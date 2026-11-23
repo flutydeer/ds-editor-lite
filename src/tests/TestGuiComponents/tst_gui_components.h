@@ -36,6 +36,7 @@ private slots:
     void shortcutTextUsesIndependentThemeColors();
     void submenuShortcutKeepsThemeColorAndGap_data();
     void submenuShortcutKeepsThemeColorAndGap();
+    void unavailablePackagesStayVisibleAcrossMenuRefresh();
     void reachesTarget_data();
     void reachesTarget();
     void replacingTargetChangesDestination();
