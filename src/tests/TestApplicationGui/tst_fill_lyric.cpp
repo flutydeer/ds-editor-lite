@@ -153,8 +153,10 @@ namespace {
             QVERIFY(preview->g2pId.isEmpty());
             QVERIFY(preview->language != QStringLiteral("unknown"));
             if (TestSupport::usingBundledVoicebank()) {
+                // The bundled fixture's cmn route accepts a pinyin syllable as-is, so the
+                // converted value is the expected constant rather than a value that differs
+                // from the input text.
                 QCOMPARE(cells.first()->syllable(), QStringLiteral("la"));
-                QVERIFY(cells.first()->syllable() != lyric);
                 QVERIFY2(preview->candidates.contains(cells.first()->syllable()),
                          "Preview must preserve the language and pronunciation candidates");
             } else {
