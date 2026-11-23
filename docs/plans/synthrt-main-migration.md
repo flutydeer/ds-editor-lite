@@ -82,3 +82,23 @@ Debug preset 下 `ctest` 的 25 个测试目标中 24 个通过，唯一失败�
   synthrt 的回滚在关闭未激活（`Prepared`）的导入绑定时触发
   `assert(m_state == State::Active)`，Debug 构型下整个测试进程中止。
   上游修好后应恢复该用例。
+
+## 6. 与主线合并后的状态
+
+分支已变基到最新 `origin/main`。主线仍停留在旧 dsinfer 架构，因此 25 个冲突文件按两条规则
+合并：同一职责被两侧各自重写的取迁移侧（`SynthrtEngine`、`PackageManager`），两侧各自新增的
+取并集。
+
+合并后补齐的贯通点：
+
+- `src/libs/PackageManager/PackageManager.cpp` 把包扫描得到的路由集合写入 `SingerInfo`，
+  语言选择框与歌词语言上下文才拿得到可转换语言。
+- `src/app/Automation/Public/PublicAutomationRegistry.cpp` 的 `voices.describe` 让
+  `g2p_ready` 以已存投影为准，只在没有投影时才查引擎路由。
+- `src/app/Modules/FillLyric/configs/tagger/cmn.json` 增加拼音音节正则，拉丁输入在 cmn
+  可路由时按拼音解析，而不是被 eng 的拉丁规则先命中。
+
+本地验收（Visual Studio 2026 x64、Qt 6.12.0、Debug preset）：25 个测试目标中 24 个通过。
+`TestApplicationGui` 内 384 通过、14 失败、1 跳过，失败集中在三族焦点与状态用例：声库
+preset 菜单未被选中、clip 工具条语言框不可见、歌词编辑器拿不到焦点。这些用例单独或成对
+运行时通过，整套运行稳定复现，属用例间状态泄漏，与 synthrt 契约无关。
