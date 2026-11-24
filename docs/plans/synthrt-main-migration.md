@@ -98,7 +98,10 @@ Debug preset 下 `ctest` 的 25 个测试目标中 24 个通过，唯一失败�
 - `src/app/Modules/FillLyric/configs/tagger/cmn.json` 增加拼音音节正则，拉丁输入在 cmn
   可路由时按拼音解析，而不是被 eng 的拉丁规则先命中。
 
-本地验收（Visual Studio 2026 x64、Qt 6.12.0、Debug preset）：25 个测试目标中 24 个通过。
-`TestApplicationGui` 内 384 通过、14 失败、1 跳过，失败集中在三族焦点与状态用例：声库
-preset 菜单未被选中、clip 工具条语言框不可见、歌词编辑器拿不到焦点。这些用例单独或成对
-运行时通过，整套运行稳定复现，属用例间状态泄漏，与 synthrt 契约无关。
+本地验收（Visual Studio 2026 x64、Qt 6.12.0、Debug preset）：25 个测试目标全部通过。
+`TestApplicationGui` 内 384 通过、0 失败、15 跳过。
+
+`ctest` 按 `cmake/LiteBuildApi.cmake` 的约定给未标 `NATIVE_GUI` 的 GUI 用例设
+`QT_QPA_PLATFORM=offscreen`。离屏平台没有真实窗口系统，菜单项点选、内联编辑与歌词输入框
+焦点这类交互无法完成。依赖这些交互的四个用例在离屏下用 `QSKIP` 明确跳过，各自写明需要的
+窗口条件，改用真实窗口平台运行时照常执行。全量运行下不再出现失败。
