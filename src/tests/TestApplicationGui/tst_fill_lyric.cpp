@@ -578,6 +578,8 @@ void ApplicationGuiTests::speakerChangesWhileTheLyricDialogIsOpenKeepEdits_data(
 
 void ApplicationGuiTests::speakerChangesWhileTheLyricDialogIsOpenKeepEdits() {
     QFETCH(bool, mixWeightOnly);
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("Typing into the lyric dialog requires a real window system");
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;

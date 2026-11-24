@@ -88,6 +88,8 @@ void ApplicationGuiTests::clipToolbarNameEditingKeepsTheOriginalTarget_data() {
 
 void ApplicationGuiTests::clipToolbarNameEditingKeepsTheOriginalTarget() {
     QFETCH(bool, secondAudio);
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("Inline editing and menu focus require a real window system");
     QTemporaryDir files;
     QVERIFY(files.isValid());
     auto &runtime = *context->m_coreRuntime;
@@ -211,6 +213,8 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget_data() {
 
 void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     QFETCH(bool, clipTarget);
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("Choosing an entry from a voice menu requires a real window system");
     SingerInfo singer;
     for (const auto &package : packageManager->installedPackages().successfulPackages) {
         for (const auto &candidate : package.singers()) {
@@ -433,6 +437,8 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
     QFETCH(QString, entry);
     QFETCH(QString, answer);
     QFETCH(QString, bump);
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("Choosing a preset entry requires a real window system");
 
     SingerInfo singer;
     for (const auto &package : packageManager->installedPackages().successfulPackages) {
