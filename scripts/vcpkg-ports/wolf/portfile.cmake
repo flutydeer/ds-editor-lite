@@ -3,7 +3,7 @@
 vcpkg_from_git(
     OUT_SOURCE_PATH SOURCE_PATH
     URL https://github.com/diffscope/wolf.git
-    REF 6ef9934cc3385e1beaf6e2c9ca1b4efef072c01e
+    REF 709b312d6326d838132d8f8b75178cc9d5fd028b
     HEAD_REF main
 )
 
@@ -17,9 +17,9 @@ vcpkg_cmake_configure(
 
 vcpkg_cmake_install()
 
-# The build copies the runtime DLLs that only its plugins load (re2, cpp-pinyin2, LuaJIT, abseil)
-# into bin so that a plain build-tree install runs. vcpkg installs those in their own ports and
-# rejects the duplicates, so only the libraries of this port stay in bin.
+# Upstream ships no applocal or plugin-DLL copies since 709b312, so bin holds only this port's
+# libraries. Each runtime dependency comes from its own port. The sweep stays as a guard: vcpkg
+# rejects duplicates if a future revision copies those DLLs again.
 foreach(_wolf_bin IN ITEMS "${CURRENT_PACKAGES_DIR}/bin" "${CURRENT_PACKAGES_DIR}/debug/bin")
     if(EXISTS "${_wolf_bin}")
         file(GLOB _wolf_runtime_files "${_wolf_bin}/*")
