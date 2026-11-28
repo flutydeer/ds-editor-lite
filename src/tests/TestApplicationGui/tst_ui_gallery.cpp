@@ -5,7 +5,6 @@
 #include "../TestSupport/WaveFixture.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
-#include "Controller/DocumentWorkflow/DocumentRecovery.h"
 #include "Controller/PlaybackController.h"
 #include "Model/Utils/ParamUtils.h"
 #include "Modules/Audio/AudioExporter.h"
@@ -578,24 +577,8 @@ namespace {
                 QStringLiteral("Could not edit the gallery project"));
         };
         editProject(lead);
-        requireCapture(QTest::qWaitFor([&] { return !lead.recoveryKey.isEmpty(); }),
-                       QStringLiteral("Missing recovery record for the edited project"));
-        const auto clearRecords = qScopeGuard([&] {
-            for (const auto &entry : windows.documents())
-                DocumentRecovery::remove(entry->recoveryKey);
-        });
         captureProjectPrompt(gallery, window, QStringLiteral("Unsaved project confirmation"),
                              [&] { windows.close(lead, TerminationSavePolicy::Prompt); });
-        {
-            // Capture the application's recovery prompt as a QWidget on every platform.
-            const auto nativeDialogs = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
-            QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
-            const auto restore = qScopeGuard([&] {
-                QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogs);
-            });
-            captureProjectPrompt(gallery, window, QStringLiteral("Recover an unsaved project"),
-                                 [&] { windows.offerRecovery(); });
-        }
         auto &harmony = createProject(QStringLiteral("Harmony"));
         editProject(harmony);
         captureProjectPrompt(gallery, window, QStringLiteral("Quit with multiple unsaved projects"),

@@ -41,7 +41,6 @@ private slots:
     void detachedPlaybackAndProjectClipboard();
     void exitRemembersTheLastEditorGeometry_data();
     void exitRemembersTheLastEditorGeometry();
-    void recoveryRecordsKeepEachProjectsUnsavedChanges();
     void dragGrip_data();
     void dragGrip();
     void effectiveDurationPolicy();

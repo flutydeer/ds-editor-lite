@@ -5,8 +5,6 @@
 #include "Automation/Public/PublicAutomationHostAdapter.h"
 #include "Bootstrap/WindowPlacement.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
-#include "Controller/DocumentWorkflow/DocumentRecovery.h"
-#include "Model/AppStatus/AppStatus.h"
 #include "MainWindow.h"
 #include "DetachedPanelWindow.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
@@ -150,15 +148,6 @@ DocumentWindowManager::Document &DocumentWindowManager::createWindow() {
     m_documents.push_back(std::move(entry));
     if (!m_active)
         m_active = &document;
-    auto *timer = new QTimer(document.window.get());
-    timer->setSingleShot(true);
-    connect(timer, &QTimer::timeout, document.window.get(),
-            [this, &document] { updateRecovery(document); });
-    const auto schedule = [timer] { timer->start(0); };
-    connect(document.context->m_historyManager, &HistoryManager::undoRedoChanged, timer, schedule);
-    connect(document.context->m_historyManager, &HistoryManager::savePointChanged, timer, schedule);
-    connect(documentWorkflowController, &DocumentWorkflowController::documentIdentityChanged, timer,
-            schedule);
     connect(documentWorkflowController, &DocumentWorkflowController::busyChanged,
             document.window.get(), [&document](bool busy) {
                 if (!busy && document.openingTask.isNull())
@@ -166,66 +155,6 @@ DocumentWindowManager::Document &DocumentWindowManager::createWindow() {
             });
     activate(document);
     return document;
-}
-
-void DocumentWindowManager::updateRecovery(Document &document) {
-    if (document.closing || document.context->m_coreRuntime->shutdownCommitted())
-        return;
-    const SingletonRegistry::Scope scope(document.context->services());
-    const auto version = document.context->m_coreRuntime->documentVersion();
-    const auto key = version.documentId.toString();
-    if (document.recoveryKey != key || document.context->m_historyManager->isOnSavePoint()) {
-        DocumentRecovery::remove(document.recoveryKey);
-        document.recoveryKey.clear();
-    }
-    if (document.context->m_historyManager->isOnSavePoint())
-        return;
-    QString error;
-    if (DocumentRecovery::write(key, documentWorkflowController->projectPath(),
-                                documentWorkflowController->projectName(),
-                                document.context->m_appModel,
-                                document.context->m_appStatus->loopSettings.get(), error))
-        document.recoveryKey = key;
-    else
-        qWarning() << "Cannot write project recovery record:" << error;
-}
-
-void DocumentWindowManager::offerRecovery() {
-    const auto records = DocumentRecovery::pending();
-    for (const auto &record : records) {
-        QPointer<QWidget> owner = active() ? active()->window.get() : nullptr;
-        const auto answer = WindowDialogs::question(
-            owner, tr("Recover project"),
-            tr("Restore unsaved changes to %1?")
-                .arg(record.name.isEmpty() ? tr("Untitled") : record.name),
-            QMessageBox::Yes | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Yes);
-        if (answer == QMessageBox::Discard) {
-            DocumentRecovery::remove(record.file);
-            continue;
-        }
-        if (answer != QMessageBox::Yes)
-            continue;
-        Automation::DocumentDraftDto draft;
-        QString error;
-        if (!DocumentRecovery::read(record, draft, error)) {
-            WindowDialogs::warning(owner, tr("Recover project"), error);
-            continue;
-        }
-        auto &entry = createWindow();
-        const SingletonRegistry::Scope scope(entry.context->services());
-        auto &runtime = *entry.context->m_coreRuntime;
-        const auto path = findPath(record.path) ? QString{} : record.path;
-        const auto restored = runtime.documents().commitOpenedDocument(
-            {.expected = runtime.documentVersion(),
-             .source = Automation::InvocationSource::TrustedGui},
-            draft, path, record.name, false);
-        if (restored) {
-            updateRecovery(entry);
-            if (!entry.recoveryKey.isEmpty())
-                DocumentRecovery::remove(record.file);
-        } else
-            WindowDialogs::warning(owner, tr("Recover project"), restored.getError().message);
-    }
 }
 
 DocumentWindowManager::Document *
@@ -374,7 +303,6 @@ bool DocumentWindowManager::confirmClose(Document &document, TerminationSavePoli
 void DocumentWindowManager::retire(Document &document) {
     const SingletonRegistry::Scope scope(document.context->services());
     document.closing = true;
-    DocumentRecovery::remove(document.recoveryKey);
     if (m_active == &document)
         m_active = nullptr;
     document.window->dockPanel();
@@ -415,8 +343,6 @@ bool DocumentWindowManager::close(Document &document, TerminationSavePolicy poli
         saveWindowGeometry(document.placement->saveGeometry(), document.window->detachedGeometry());
         retire(document);
     } else {
-        DocumentRecovery::remove(document.recoveryKey);
-        document.recoveryKey.clear();
         document.window->dockPanel();
         documentWorkflowController->initializeNewDocument();
     }
@@ -474,7 +400,6 @@ TerminationRequestResult DocumentWindowManager::terminate(TerminationMode mode,
             retire(*entry);
     }
     auto *last = remaining.back();
-    DocumentRecovery::remove(last->recoveryKey);
     const SingletonRegistry::Scope scope(last->context->services());
     m_process.commitShutdown();
     last->context->commitShutdown();

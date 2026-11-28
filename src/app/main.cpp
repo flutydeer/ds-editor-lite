@@ -299,7 +299,6 @@ int main(int argc, char *argv[]) {
             windows.configureAutomation(hostServices);
             if (!startupPaths.isEmpty())
                 windows.open(startupPaths, &first);
-            QTimer::singleShot(0, &windows, [&windows] { windows.offerRecovery(); });
             logStage(QStringLiteral("window_constructed"));
             Automation::EditorMcpController mcpController(
                 *appContext.m_coreRuntime, *appContext.m_appOptions, coordinator, hostMode,

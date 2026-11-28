@@ -37,7 +37,6 @@ public:
         std::unique_ptr<WindowPlacement> placement;
         QString openingPath;
         Automation::TaskId openingTask;
-        QString recoveryKey;
         bool closing = false;
         ~Document();
     };
@@ -68,7 +67,6 @@ public:
     }
 
     void configureAutomation(Automation::PublicAutomationHostServices &services);
-    void offerRecovery();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -79,7 +77,6 @@ private:
                       const QString &progress = {});
     void retire(Document &document);
     void releaseRetired(Document *document);
-    void updateRecovery(Document &document);
     void saveWindowGeometry(const QByteArray &main, const QByteArray &detached);
     AppContext &m_process;
     const LastWindowBehavior m_lastWindowBehavior;

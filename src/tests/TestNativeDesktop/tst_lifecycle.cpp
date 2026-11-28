@@ -10,7 +10,6 @@
 #include "Automation/CoreRuntime.h"
 #include "Automation/Public/PublicAutomationRegistry.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
-#include "Controller/DocumentWorkflow/DocumentRecovery.h"
 #include "Bootstrap/WindowPlacement.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "UI/Dialogs/Base/RestartDialog.h"
@@ -39,7 +38,6 @@
 #include <QLineEdit>
 #include <QMimeData>
 #include <QJsonDocument>
-#include <QMessageBox>
 #include <QMenu>
 
 #include <lite/GUI/Controls/Button.h>
@@ -891,69 +889,4 @@ void NativeDesktopTests::exitRemembersTheLastEditorGeometry() {
              TerminationRequestResult::Accepted);
     QCOMPARE(appOptions->window()->mainWindowGeometry(), expected);
     QCOMPARE(appOptions->window()->detachedPanelGeometry(), detached);
-}
-
-void NativeDesktopTests::recoveryRecordsKeepEachProjectsUnsavedChanges() {
-    if (!qEnvironmentVariableIsSet("DSEL_TEST_GUI_LIFECYCLE")) {
-        runIsolatedDesktopCase();
-        return;
-    }
-    GuiAppFixture fixture;
-    QVERIFY(fixture.initialize());
-    const auto path = fixture.directory.filePath("original.dspx");
-    QString error;
-    {
-        DocumentWindowManager windows(*fixture.context);
-        auto &a = windows.createWindow();
-        auto &b = windows.createWindow();
-        QVERIFY(a.context->m_coreRuntime->documents().saveDocument(
-            {.expected = a.context->m_coreRuntime->documentVersion()}, path));
-        for (const auto &entry : windows.documents()) {
-            const SingletonRegistry::Scope scope(entry->context->services());
-            auto &runtime = *entry->context->m_coreRuntime;
-            QVERIFY(runtime.project().renameTrack(
-                {.expected = runtime.documentVersion()},
-                Automation::TrackId(entry->context->m_appModel->tracks().first()->id()),
-                entry.get() == &a ? "Recovered A" : "Recovered B"));
-        }
-        QTRY_COMPARE(DocumentRecovery::pending().size(), 2);
-        for (const auto &record : DocumentRecovery::pending()) {
-            Automation::DocumentDraftDto recovered;
-            QVERIFY2(DocumentRecovery::read(record, recovered, error), qPrintable(error));
-            QCOMPARE(recovered.tracks.first().name, record.path == path
-                                                        ? QStringLiteral("Recovered A")
-                                                        : QStringLiteral("Recovered B"));
-        }
-        AppModel saved;
-        DspxProjectConverterUi converter;
-        QVERIFY2(converter.load(path, &saved, error, IProjectConverter::NewProject),
-                 qPrintable(error));
-        QVERIFY(saved.tracks().first()->name() != QStringLiteral("Recovered A"));
-        QVERIFY(windows.close(b, TerminationSavePolicy::Discard));
-        QTRY_COMPARE(DocumentRecovery::pending().size(), 1);
-        QCOMPARE(DocumentRecovery::pending().first().path, path);
-    }
-
-    DocumentWindowManager reopened(*fixture.context);
-    reopened.createWindow();
-    qApp->removeEventFilter(this);
-    const auto reinstall = qScopeGuard([this] { qApp->installEventFilter(this); });
-    QTimer::singleShot(0, this, [&] {
-        auto *prompt = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-        QVERIFY(prompt);
-        auto *button = prompt->button(QMessageBox::Yes);
-        QVERIFY(button);
-        button->click();
-    });
-    reopened.offerRecovery();
-    auto *restored = reopened.findPath(path);
-    QVERIFY(restored);
-    QCOMPARE(restored->context->m_appModel->tracks().first()->name(),
-             QStringLiteral("Recovered A"));
-    QVERIFY(!restored->context->m_historyManager->isOnSavePoint());
-    AppModel onDisk;
-    DspxProjectConverterUi converter;
-    QVERIFY2(converter.load(path, &onDisk, error, IProjectConverter::NewProject),
-             qPrintable(error));
-    QVERIFY(onDisk.tracks().first()->name() != QStringLiteral("Recovered A"));
 }

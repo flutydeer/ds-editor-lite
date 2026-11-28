@@ -2116,23 +2116,6 @@ Right drag: Erase</source>
 <context>
     <name>DocumentWindowManager</name>
     <message>
-        <location filename="../../UI/Window/DocumentWindowManager.cpp" line="200"/>
-        <location filename="../../UI/Window/DocumentWindowManager.cpp" line="213"/>
-        <location filename="../../UI/Window/DocumentWindowManager.cpp" line="229"/>
-        <source>Recover project</source>
-        <translation>恢复工程</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Window/DocumentWindowManager.cpp" line="201"/>
-        <source>Restore unsaved changes to %1?</source>
-        <translation>要恢复“%1”中未保存的更改吗？</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Window/DocumentWindowManager.cpp" line="202"/>
-        <source>Untitled</source>
-        <translation>未命名工程</translation>
-    </message>
-    <message>
         <location filename="../../UI/Window/DocumentWindowManager.cpp" line="372"/>
         <source>Failed to save project</source>
         <translation>工程保存失败</translation>
