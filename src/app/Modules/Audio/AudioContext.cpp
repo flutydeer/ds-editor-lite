@@ -209,36 +209,16 @@ AudioContext::AudioContext(QObject *parent, bool attachToOutput)
     });
 
     const auto services = SingletonRegistry::current();
-    connect(AudioSystem::outputSystem(), &OutputSystem::deviceSwitchStarting, this,
-            [this, services] {
-                const SingletonRegistry::Scope scope(services);
-                m_switchingDevice = true;
-                if (playbackController->playbackStatus() == PlaybackGlobal::Playing) {
-                    m_resumePosition = playbackController->position();
-                    playbackController->pause();
-                }
-            });
-    connect(AudioSystem::outputSystem(), &OutputSystem::deviceSwitchFinished, this,
-            [this, services](bool ok) {
-                const SingletonRegistry::Scope scope(services);
-                m_switchingDevice = false;
-                if (m_resumePosition && ok) {
-                    playbackController->setPosition(*m_resumePosition);
-                    playbackController->play();
-                }
-                m_resumePosition.reset();
-            });
-    const auto stopOnExternalChange = [this, services] {
+    const auto stopPlayback = [services] {
         const SingletonRegistry::Scope scope(services);
-        if (!m_switchingDevice)
-            playbackController->stop();
+        playbackController->stop();
     };
     connect(AudioSystem::outputSystem()->context(),
-            &talcs::AbstractOutputContext::bufferSizeChanged, this, stopOnExternalChange);
+            &talcs::AbstractOutputContext::bufferSizeChanged, this, stopPlayback);
 
     connect(AudioSystem::outputSystem()->context(),
             &talcs::AbstractOutputContext::sampleRateChanged, this,
-            [this, services, stopOnExternalChange](double sampleRate) {
+            [this, services](double sampleRate) {
                 if (!m_attachedToOutput)
                     return;
                 const SingletonRegistry::Scope scope(services);
@@ -248,11 +228,11 @@ AudioContext::AudioContext(QObject *parent, bool attachToOutput)
                 handleTimeChanged();
                 // The loop sample range depends on the sample rate
                 updateLoopingRange();
-                stopOnExternalChange();
+                playbackController->stop();
             });
 
     connect(AudioSystem::outputSystem()->context(), &talcs::AbstractOutputContext::deviceChanged,
-            this, stopOnExternalChange);
+            this, stopPlayback);
 
     connect(AudioSystem::outputSystem(), &AbstractOutputSystem::fileBufferingReadAheadSizeChanged,
             this, &AudioContext::setBufferingReadAheadSize);

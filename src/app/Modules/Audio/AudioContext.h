@@ -71,8 +71,6 @@ private:
     AppModel *m_model;
     bool m_attachedToOutput;
     double m_pendingOutputSampleRate = 0.0;
-    bool m_switchingDevice = false;
-    std::optional<double> m_resumePosition;
     AudioExporter *m_exporter = nullptr;
     double timeConversionSampleRate() const;
     qint64 tickToSample(double tick) const;

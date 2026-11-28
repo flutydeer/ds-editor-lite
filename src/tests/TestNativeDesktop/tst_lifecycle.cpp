@@ -846,7 +846,9 @@ void NativeDesktopTests::detachedPlaybackAndProjectClipboard() {
         QVERIFY(second.playback().seek({.expected = second.documentVersion()}, 2400));
     }
     QCOMPARE(a.context->m_playbackController->playbackStatus(), PlaybackGlobal::Playing);
-    QVERIFY(first.playback().stop({.expected = first.documentVersion()}));
+    QVERIFY(AudioSystem::outputSystem()->setDevice(QStringLiteral("Output B")));
+    QCOMPARE(a.context->m_playbackController->playbackStatus(), PlaybackGlobal::Stopped);
+    QCOMPARE(b.context->m_playbackController->playbackStatus(), PlaybackGlobal::Stopped);
 }
 
 void NativeDesktopTests::exitRemembersTheLastEditorGeometry_data() {
