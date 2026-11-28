@@ -163,7 +163,7 @@ namespace {
                 answered = true;
             });
             response.start(10);
-            triggerFileCommand(menu, "&Open", 'o');
+            triggerFileCommand(menu, "&Open...", 'o');
             QTRY_VERIFY(answered);
             if (accept) {
                 QTRY_VERIFY(windows.findPath(path));
