@@ -1065,7 +1065,7 @@ namespace {
                 : QJsonObject{};
         if (!combinedNativeSettled || !combinedStatusResponse ||
             combinedStatus.value(QStringLiteral("host_mode")) != QStringLiteral("headless") ||
-            combinedStatus.value(QStringLiteral("documents")).toArray().size() != 1 ||
+            combinedStatus.value(QStringLiteral("documents")).toArray().size() != 2 ||
             !combinedStatus.value(QStringLiteral("windows")).toArray().isEmpty()) {
             return fail(
                 QStringLiteral("Native route was unavailable beside MCP: %1; %2")
@@ -1132,35 +1132,35 @@ namespace {
         if (toolNames != expectedToolNames)
             return fail(QStringLiteral("Headless MCP catalog differs from eligible contracts"));
 
-        const auto combinedDocument =
-            combinedStatus.value(QStringLiteral("documents")).toArray().first().toObject();
+        QSet<QString> loadedPaths;
+        QJsonObject combinedDocument;
+        for (const auto &value : combinedStatus.value("documents").toArray()) {
+            const auto document = value.toObject();
+            const auto loaded =
+                nativeExchange(manager, combinedNativeEndpoint,
+                               nativeRequest("startup-loaded-document", "documents.get",
+                                             QJsonObject{{"document_id", document.value("document_id")}}),
+                               exchangeError, 10000);
+            const auto path = loaded ? loaded->value("result")
+                                           .toObject()
+                                           .value("snapshot")
+                                           .toObject()
+                                           .value("path")
+                                           .toString()
+                                     : QString{};
+            loadedPaths.insert(QFileInfo(path).canonicalFilePath());
+            if (QFileInfo(path).canonicalFilePath() ==
+                QFileInfo(forwardedStartupProjectPath).canonicalFilePath())
+                combinedDocument = document;
+        }
+        if (!loadedPaths.contains(QFileInfo(startupProjectPath).canonicalFilePath()) ||
+            combinedDocument.isEmpty())
+            return fail(
+                QStringLiteral("Headless readiness preceded the startup or forwarded project"));
         const auto combinedDocumentId =
             combinedDocument.value(QStringLiteral("document_id")).toString();
         const auto combinedRevision =
             combinedDocument.value(QStringLiteral("revision")).toInteger(-1);
-        const auto startupLoadedDocument =
-            nativeExchange(manager, combinedNativeEndpoint,
-                           nativeRequest(QStringLiteral("startup-loaded-document"),
-                                         QStringLiteral("documents.get"),
-                                         QJsonObject{
-                                             {QStringLiteral("document_id"), combinedDocumentId}
-        }),
-                           exchangeError, 10000);
-        const auto startupLoadedSnapshot =
-            startupLoadedDocument ? startupLoadedDocument->value(QStringLiteral("result"))
-                                        .toObject()
-                                        .value(QStringLiteral("snapshot"))
-                                        .toObject()
-                                  : QJsonObject{};
-        if (!startupLoadedDocument || startupLoadedDocument->contains(QStringLiteral("error")) ||
-            QFileInfo(startupLoadedSnapshot.value(QStringLiteral("path")).toString())
-                    .canonicalFilePath() !=
-                QFileInfo(forwardedStartupProjectPath).canonicalFilePath()) {
-            return fail(
-                QStringLiteral("Headless readiness preceded a forwarded startup project: %1")
-                    .arg(startupLoadedDocument ? compactJson(*startupLoadedDocument)
-                                               : exchangeError));
-        }
         const auto taskTrackInsertion = nativeExchange(
             manager, combinedNativeEndpoint,
             nativeRequest(QStringLiteral("task-track"), QStringLiteral("tracks.insert"),
@@ -1293,25 +1293,14 @@ namespace {
                               {QStringLiteral("expected_revision"), savedRevision     }
         }),
             exchangeError, 10000);
-        const auto blank = closedRoundTrip ? closedRoundTrip->value(QStringLiteral("result"))
-                                                 .toObject()
-                                                 .value(QStringLiteral("current"))
-                                                 .toObject()
-                                           : QJsonObject{};
-        if (!blank.value(QStringLiteral("document_id")).isString())
-            return fail(
-                QStringLiteral("Closing the saved project did not leave a blank document: %1")
-                    .arg(closedRoundTrip ? compactJson(*closedRoundTrip) : exchangeError));
+        if (!closedRoundTrip || closedRoundTrip->value("result").toObject().value(
+                                    "closed_document_id") != combinedDocumentId)
+            return fail(QStringLiteral("Could not close the saved project before reopening it"));
         const auto opened = nativeExchange(
             manager, combinedNativeEndpoint,
-            nativeRequest(
-                QStringLiteral("open-round-trip"), QStringLiteral("documents.open"),
-                QJsonObject{
-                    {QStringLiteral("current_document_id"),
-                     blank.value(QStringLiteral("document_id"))                                    },
-                    {QStringLiteral("expected_revision"),   blank.value(QStringLiteral("revision"))},
-                    {QStringLiteral("path"),                roundTripPath                          },
-                    {QStringLiteral("discard_changes"),     false                                  },
+            nativeRequest(QStringLiteral("open-round-trip"), QStringLiteral("documents.open"),
+                          QJsonObject{
+                              {QStringLiteral("path"), roundTripPath},
         }),
             exchangeError, 10000);
         const auto openTaskId = opened ? opened->value(QStringLiteral("result"))
@@ -1337,30 +1326,27 @@ namespace {
                                                     .value(QStringLiteral("documents"))
                                                     .toArray()
                                               : QJsonArray{};
-            if (currentDocuments.size() != 1) {
-                QThread::msleep(50);
-                continue;
-            }
-            const auto currentDocumentId =
-                currentDocuments.first().toObject().value(QStringLiteral("document_id")).toString();
-            const auto taskResponse = nativeExchange(
-                manager, combinedNativeEndpoint,
-                nativeRequest(QStringLiteral("open-task-%1").arg(attempt),
-                              QStringLiteral("tasks.get"),
-                              QJsonObject{
-                                  {QStringLiteral("scope"),       QStringLiteral("document")},
-                                  {QStringLiteral("document_id"), currentDocumentId         },
-                                  {QStringLiteral("task_id"),     openTaskId                },
-            }),
-                exchangeError, 5000);
-            if (taskResponse && !taskResponse->contains(QStringLiteral("error"))) {
-                openTask = taskResponse->value(QStringLiteral("result")).toObject();
-                const auto state = openTask.value(QStringLiteral("state")).toString();
-                if (state == QStringLiteral("succeeded") || state == QStringLiteral("failed") ||
-                    state == QStringLiteral("canceled")) {
+            for (const auto &document : currentDocuments) {
+                const auto currentDocumentId = document.toObject().value("document_id").toString();
+                const auto taskResponse = nativeExchange(
+                    manager, combinedNativeEndpoint,
+                    nativeRequest(QStringLiteral("open-task-%1").arg(attempt),
+                                  QStringLiteral("tasks.get"),
+                                  QJsonObject{
+                                      {QStringLiteral("scope"),       QStringLiteral("document")},
+                                      {QStringLiteral("document_id"), currentDocumentId         },
+                                      {QStringLiteral("task_id"),     openTaskId                },
+                }),
+                    exchangeError, 5000);
+                if (taskResponse && !taskResponse->contains(QStringLiteral("error"))) {
+                    openTask = taskResponse->value(QStringLiteral("result")).toObject();
                     break;
                 }
             }
+            const auto state = openTask.value(QStringLiteral("state")).toString();
+            if (state == QStringLiteral("succeeded") || state == QStringLiteral("failed") ||
+                state == QStringLiteral("canceled"))
+                break;
             QThread::msleep(50);
         }
         const auto openMutation = openTask.value(QStringLiteral("result")).toObject();
@@ -1383,7 +1369,7 @@ namespace {
         const auto reopenedStatistics =
             reopenedSnapshot.value(QStringLiteral("statistics")).toObject();
         if (openTask.value(QStringLiteral("state")) != QStringLiteral("succeeded") ||
-            openMutation.value(QStringLiteral("previous")).toObject() != blank ||
+            !openMutation.value(QStringLiteral("previous")).isNull() ||
             openedDocumentId.isEmpty() || openedDocumentId == combinedDocumentId ||
             openedDocument.value(QStringLiteral("revision")).toInteger(-1) != 0 ||
             !reopenedDocument || reopenedDocument->contains(QStringLiteral("error")) ||
@@ -2288,109 +2274,56 @@ void ProcessIntegrationTests::targetedDocumentLifecycle() {
             {"expected_revision", version.value("revision")   }
         };
     };
-    QJsonObject second;
-    const auto added = create({});
-    if (gui) {
-        second = added.value("result").toObject().value("current").toObject();
-        QVERIFY2(id(second).isString(), qPrintable(compactJson(added)));
-        QVERIFY(id(second) != original);
-        QVERIFY(added.value("result").toObject().value("previous").isNull());
-        QCOMPARE(snapshot().value("windows").toArray().size(), 2);
-        const auto extra = create({
-                                      {"current_document_id", QJsonValue::Null}
-        })
-                               .value("result")
-                               .toObject();
-        const auto transient = extra.value("current").toObject();
-        QCOMPARE(snapshot().value("documents").toArray().size(), 3);
-        QCOMPARE(call("documents.close", target(transient))
-                     .value("result")
-                     .toObject()
-                     .value("closed_document_id"),
-                 id(transient));
-    } else {
-        QVERIFY(added.contains("error"));
-        QCOMPARE(snapshot().value("documents").toArray().size(), 1);
-    }
-    auto replaced = create({
-        {"current_document_id", original                 },
-        {"expected_revision",   initial.value("revision")}
-    });
-    auto replacement = replaced.value("result").toObject().value("current").toObject();
-    QVERIFY2(id(replacement).isString(), qPrintable(compactJson(replaced)));
-    QVERIFY(id(replacement) != original);
-    QVERIFY(call("documents.get",
-                 {
-                     {"document_id", original}
-    })
-                .contains("error"));
-    QVERIFY(create({
-                       {"current_document_id", original}
-    })
-                .contains("error"));
-    if (gui) {
-        QVERIFY(call("documents.get",
-                     {
-                         {"document_id", id(second)}
-        })
-                    .contains("result"));
-        auto save = target(second);
-        const auto path = fixture.storage.filePath("second.dspx");
-        save.insert("path", path);
-        save.insert("overwrite_policy", "overwrite");
-        QVERIFY(call("documents.save_as", save).contains("result"));
-        auto collision = target(replacement);
-        collision.insert("path", path);
-        collision.insert("overwrite_policy", "overwrite");
-        QVERIFY(call("documents.save_as", collision).contains("error"));
-        const auto duplicate =
-            call("documents.open", {
-                                       {"current_document_id", id(replacement)},
-                                       {"path",                path           }
-        });
-        QVERIFY2(duplicate.contains("result"), qPrintable(compactJson(duplicate)));
-        QCOMPARE(snapshot().value("documents").toArray().size(), 2);
-        QVERIFY(call("documents.close", target(replacement)).contains("result"));
-        QVERIFY(call("documents.get",
-                     {
-                         {"document_id", id(replacement)}
-        })
-                    .contains("error"));
-        const auto remaining = snapshot().value("documents").toArray();
-        QCOMPARE(remaining.size(), 1);
-        replacement = remaining.first().toObject();
-        QCOMPARE(id(replacement), id(second));
-    } else {
-        const auto path = fixture.storage.filePath("headless.dspx");
-        auto save = target(replacement);
-        save.insert("path", path);
-        save.insert("overwrite_policy", "reject");
-        const auto saved = call("documents.save_as", save);
-        QVERIFY2(saved.contains("result"), qPrintable(compactJson(saved)));
-        const auto duplicate =
-            call("documents.open", {
-                                       {"current_document_id", id(replacement)},
-                                       {"path",                path           }
-        });
-        const auto accepted = duplicate.value("result").toObject();
-        QVERIFY2(accepted.value("task_id").isString(), qPrintable(compactJson(duplicate)));
-        const auto task = call("tasks.get",
-                               {
-                                   {"scope",       "document"               },
-                                   {"document_id", id(replacement)          },
-                                   {"task_id",     accepted.value("task_id")}
-        })
-                              .value("result")
-                              .toObject();
-        QCOMPARE(task.value("state").toString(), QStringLiteral("succeeded"));
-        QCOMPARE(id(task.value("result").toObject().value("current").toObject()), id(replacement));
-    }
-    auto edit = target(replacement);
+    const auto get = [&](const QJsonValue &document) {
+        return call("documents.get", {{"document_id", document}});
+    };
+    const auto added = create({}).value("result").toObject();
+    const auto second = added.value("current").toObject();
+    QVERIFY(id(second).isString() && id(second) != original);
+    QVERIFY(added.value("previous").isNull());
+    QCOMPARE(snapshot().value("windows").toArray().size(), gui ? 2 : 0);
+
+    const auto extra = create({{"current_document_id", QJsonValue::Null}}).value("result").toObject();
+    const auto transient = extra.value("current").toObject();
+    QCOMPARE(snapshot().value("documents").toArray().size(), 3);
+    const auto removed = call("documents.close", target(transient)).value("result").toObject();
+    QCOMPARE(removed.value("closed_document_id"), id(transient));
+
+    const auto replaced = create({{"current_document_id", original},
+                                  {"expected_revision", initial.value("revision")}})
+                              .value("result").toObject();
+    const auto replacement = replaced.value("current").toObject();
+    QVERIFY(id(replacement).isString() && id(replacement) != original);
+    QCOMPARE(id(replaced.value("previous").toObject()), original);
+    QVERIFY(get(original).contains("error"));
+    QVERIFY(create({{"current_document_id", original}}).contains("error"));
+    QVERIFY(get(id(second)).contains("result"));
+
+    const auto path = fixture.storage.filePath("second.dspx");
+    auto save = target(second);
+    save.insert("path", path);
+    save.insert("overwrite_policy", "overwrite");
+    QVERIFY(call("documents.save_as", save).contains("result"));
+    save.insert("document_id", id(replacement));
+    save.insert("expected_revision", replacement.value("revision"));
+    QVERIFY(call("documents.save_as", save).contains("error"));
+    const auto duplicate = call("documents.open", {{"current_document_id", id(replacement)},
+                                                    {"path", path}}).value("result").toObject();
+    const auto duplicateTask = call("tasks.get", {{"scope", "document"}, {"document_id", id(second)},
+                                                   {"task_id", duplicate.value("task_id")}})
+                                   .value("result").toObject();
+    QCOMPARE(duplicateTask.value("state").toString(), QStringLiteral("succeeded"));
+    QCOMPARE(id(duplicateTask.value("result").toObject().value("current").toObject()), id(second));
+    QCOMPARE(snapshot().value("documents").toArray().size(), 2);
+
+    auto edit = target(second);
     edit.insert("index", 0);
     edit.insert("tracks", QJsonArray{QJsonObject{{"name", "Unsaved track"}}});
-    const auto changed =
-        call("tracks.insert", edit).value("result").toObject().value("current").toObject();
-    QVERIFY(id(changed).isString());
+    const auto changed = call("tracks.insert", edit).value("result").toObject().value("current").toObject();
+    QCOMPARE(id(changed), id(second));
+    QVERIFY(call("application.request_exit").contains("error"));
+    QVERIFY(call("documents.close", target(replacement)).contains("result"));
+    QVERIFY(get(id(replacement)).contains("error"));
     auto close = target(changed);
     QVERIFY(call("documents.close", close).contains("error"));
     close.insert("discard_changes", true);
@@ -2398,42 +2331,42 @@ void ProcessIntegrationTests::targetedDocumentLifecycle() {
     QCOMPARE(closed.value("closed_document_id"), id(changed));
     const auto blank = closed.value("current").toObject();
     QVERIFY(id(blank).isString() && id(blank) != id(changed));
-    QCOMPARE(snapshot().value("documents").toArray().first().toObject().value("document_id"),
-             id(blank));
-    QVERIFY(call("documents.get",
-                 {
-                     {"document_id", id(blank)}
-    })
-                .contains("result"));
-    if (gui) {
-        const auto path = fixture.storage.filePath("second.dspx");
-        auto &secondary = fixture.storage.process("gui-secondary");
-        QVERIFY(fixture.start(secondary, {path, path}));
-        QVERIFY(secondary.waitForFinished(10000));
-        QCOMPARE(secondary.exitCode(), 0);
-        const auto expectedPath = QFileInfo(path).canonicalFilePath();
-        QVERIFY(!expectedPath.isEmpty());
-        const auto openedBesideBlank = [&] {
-            const auto windows = snapshot().value("windows").toArray();
-            if (windows.size() != 2)
-                return false;
-            bool hasBlank = false;
-            bool hasProject = false;
-            for (const auto &window : windows) {
-                const auto document = id(window.toObject());
-                if (document == id(blank)) {
-                    hasBlank = true;
-                    continue;
-                }
-                const auto result = call("documents.get", {{"document_id", document}})
-                                        .value("result").toObject();
-                const auto openedPath = result.value("snapshot").toObject().value("path").toString();
-                hasProject = QFileInfo(openedPath).canonicalFilePath() == expectedPath;
+    QVERIFY(get(id(blank)).contains("result"));
+
+    const auto expectedPath = QFileInfo(path).canonicalFilePath();
+    QVERIFY(!expectedPath.isEmpty());
+    const auto openedBesideBlank = [&]() -> QJsonObject {
+        const auto state = snapshot();
+        const auto documents = state.value("documents").toArray();
+        if (documents.size() != 2 || state.value("windows").toArray().size() != (gui ? 2 : 0))
+            return {};
+        QJsonObject opened;
+        bool foundBlank = false;
+        for (const auto &entry : documents) {
+            const auto doc = entry.toObject();
+            if (id(doc) == id(blank)) {
+                foundBlank = true;
+                continue;
             }
-            return hasBlank && hasProject;
-        };
-        QTRY_VERIFY(openedBesideBlank());
-    }
+            const auto content = get(id(doc)).value("result").toObject().value("snapshot").toObject();
+            if (QFileInfo(content.value("path").toString()).canonicalFilePath() == expectedPath)
+                opened = doc;
+        }
+        return foundBlank ? opened : QJsonObject{};
+    };
+    const auto open = call("documents.open", {{"current_document_id", QJsonValue::Null}, {"path", path}});
+    QVERIFY2(open.value("result").toObject().value("task_id").isString(), qPrintable(compactJson(open)));
+    QTRY_VERIFY(!openedBesideBlank().isEmpty());
+    QVERIFY(call("documents.close", target(openedBesideBlank())).contains("result"));
+
+    auto &secondary = fixture.storage.process("secondary");
+    QStringList paths{path, path};
+    if (!gui)
+        paths.prepend("--headless");
+    QVERIFY(fixture.start(secondary, paths));
+    QVERIFY(secondary.waitForFinished(10000));
+    QCOMPARE(secondary.exitCode(), 0);
+    QTRY_VERIFY(!openedBesideBlank().isEmpty());
     QVERIFY(call("application.request_exit").contains("result"));
     QVERIFY(editor.waitForFinished(15000));
     QCOMPARE(editor.exitCode(), 0);

@@ -374,7 +374,8 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
         [this](const Automation::ApplicationTerminationMode mode,
                const Automation::ApplicationTerminationSavePolicy savePolicy) {
             auto *workflow = guiDocumentWorkflowController();
-            if (workflow) {
+            auto *manager = DocumentWindowManager::instance();
+            if (workflow || manager) {
                 const auto workflowMode = mode == Automation::ApplicationTerminationMode::Exit
                                               ? TerminationMode::Exit
                                               : TerminationMode::Restart;
@@ -384,7 +385,10 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
                     : savePolicy == Automation::ApplicationTerminationSavePolicy::Discard
                         ? TerminationSavePolicy::Discard
                         : TerminationSavePolicy::RejectUnsaved;
-                switch (workflow->requestTermination(workflowMode, workflowPolicy)) {
+                const auto result =
+                    manager ? manager->terminate(workflowMode, workflowPolicy)
+                            : workflow->requestTermination(workflowMode, workflowPolicy);
+                switch (result) {
                     case TerminationRequestResult::Accepted:
                         return Automation::ApplicationTerminationRequestResult::Accepted;
                     case TerminationRequestResult::Busy:

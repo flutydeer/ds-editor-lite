@@ -31,18 +31,21 @@ DocumentWindowManager::Document::~Document() {
 }
 
 DocumentWindowManager::DocumentWindowManager(AppContext &process, LastWindowBehavior behavior)
-    : m_process(process), m_lastWindowBehavior(behavior) {
+    : m_process(process),
+      m_lastWindowBehavior(process.hasGui() ? behavior : LastWindowBehavior::Quit) {
     Q_ASSERT(!manager);
     manager = this;
     if (keepsRunningWithoutWindows()) {
         const SingletonRegistry::Scope scope(m_process.services());
         m_applicationMenu = std::make_unique<MainMenuView>(nullptr);
     }
-    qApp->installEventFilter(this);
+    if (process.hasGui())
+        qApp->installEventFilter(this);
 }
 
 DocumentWindowManager::~DocumentWindowManager() {
-    qApp->removeEventFilter(this);
+    if (m_process.hasGui())
+        qApp->removeEventFilter(this);
     m_documents.clear();
     manager = nullptr;
 }
@@ -57,14 +60,15 @@ void DocumentWindowManager::configureAutomation(
     const auto status = [this](bool windows) {
         QJsonArray result;
         for (const auto &entry : m_documents) {
-            if (entry->closing)
+            if (entry->closing || (windows && !entry->window))
                 continue;
             auto &runtime = *entry->context->m_coreRuntime;
             const auto version = runtime.documentVersion();
             QJsonObject item{
-                {QStringLiteral("document_id"), version.documentId.toString()},
-                {QStringLiteral("active"),      entry.get() == m_active      }
+                {QStringLiteral("document_id"), version.documentId.toString()}
             };
+            if (entry->window)
+                item.insert(QStringLiteral("active"), entry.get() == m_active);
             if (windows)
                 item.insert(QStringLiteral("window_id"), runtime.windowId()->toString());
             else
@@ -101,24 +105,25 @@ void DocumentWindowManager::configureAutomation(
             return;
         entry->openingPath = DocumentWorkflowPathUtils::normalizedProjectPath(path);
         entry->openingTask = task;
-        runtime.automationTasks().addTerminalCallback(
-            task,
-            [entry, owner = QPointer(entry->window.get()), task](const AutomationTaskSnapshot &) {
-                if (owner && entry->openingTask == task) {
-                    entry->openingTask = {};
-                    entry->openingPath.clear();
-                }
-            });
+        runtime.automationTasks().addTerminalCallback(task, [owner = QPointer(this),
+                                                             context = entry->context,
+                                                             task](const AutomationTaskSnapshot &) {
+            auto *entry = owner ? owner->find(context) : nullptr;
+            if (entry && entry->openingTask == task) {
+                entry->openingTask = {};
+                entry->openingPath.clear();
+            }
+        });
     };
     services.bindDocument = [this](CoreRuntime &runtime) {
         auto *entry = find(runtime.documentVersion().documentId);
         return createPublicAutomationHostServices(runtime, entry->context->m_appModel,
                                                   m_process.m_synthrtEngine);
     };
-    services.createDocumentWindow = [this] {
-        return m_terminating ? nullptr : createWindow().context->m_coreRuntime.get();
+    services.createDocument = [this] {
+        return m_terminating ? nullptr : createDocument().context->m_coreRuntime.get();
     };
-    services.discardCreatedWindow = [this](CoreRuntime &runtime) {
+    services.discardCreatedDocument = [this](CoreRuntime &runtime) {
         if (auto *entry = find(runtime.documentVersion().documentId))
             retire(*entry);
     };
@@ -132,19 +137,26 @@ void DocumentWindowManager::configureAutomation(
     };
 }
 
-DocumentWindowManager::Document &DocumentWindowManager::createWindow() {
+DocumentWindowManager::Document &DocumentWindowManager::createDocument() {
     m_windowless = false;
     auto entry = std::make_unique<Document>();
-    // The first window shares the process runtime. Each later window needs a new window ID.
+    // The first document uses the runtime that also hosts the process services.
     if (m_nextWindowNumber != 1)
         entry->ownedContext = std::make_unique<AppContext>(m_process);
     entry->context = entry->ownedContext ? entry->ownedContext.get() : &m_process;
     const SingletonRegistry::Scope scope(entry->context->services());
-    documentWorkflowController->setWindowNumber(m_nextWindowNumber++);
+    const auto number = m_nextWindowNumber++;
+    auto &document = *entry;
+    if (!m_process.hasGui()) {
+        if (entry->ownedContext)
+            entry->context->initializeDefaultDocument();
+        m_documents.push_back(std::move(entry));
+        return document;
+    }
+    documentWorkflowController->setWindowNumber(number);
     entry->window = std::make_unique<MainWindow>();
     entry->placement = std::make_unique<WindowPlacement>(*entry->window);
     entry->placement->restoreOrPlace(appOptions->window()->mainWindowGeometry());
-    auto &document = *entry;
     m_documents.push_back(std::move(entry));
     if (!m_active)
         m_active = &document;
@@ -199,12 +211,14 @@ void DocumentWindowManager::activateApplication() {
         activate(*m_active);
     } else if (m_windowless && !QApplication::activeModalWidget() &&
                !WindowDialogs::DialogExecution::activeFor(m_process.services())) {
-        createWindow();
+        createDocument();
     }
 }
 
 void DocumentWindowManager::activate(Document &document) const {
     QWidget *window = document.window.get();
+    if (!window)
+        return;
     if (window->isMinimized())
         window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
     auto *dialog = WindowDialogs::blockingDialog(window);
@@ -246,7 +260,7 @@ void DocumentWindowManager::open(const QStringList &paths, Document *firstTarget
             activate(*existing);
             continue;
         }
-        auto &document = firstTarget ? *firstTarget : createWindow();
+        auto &document = firstTarget ? *firstTarget : createDocument();
         firstTarget = nullptr;
         const SingletonRegistry::Scope scope(document.context->services());
         if (documentWorkflowController->busy())
@@ -272,7 +286,7 @@ bool DocumentWindowManager::confirmClose(Document &document, TerminationSavePoli
     if (document.context->m_historyManager->isOnSavePoint() ||
         policy == TerminationSavePolicy::Discard)
         return true;
-    if (policy == TerminationSavePolicy::RejectUnsaved)
+    if (policy == TerminationSavePolicy::RejectUnsaved || !document.window)
         return false;
     auto *workflow = documentWorkflowController;
     workflow->setDecisionPending(true);
@@ -305,8 +319,10 @@ void DocumentWindowManager::retire(Document &document) {
     document.closing = true;
     if (m_active == &document)
         m_active = nullptr;
-    document.window->dockPanel();
-    document.window->hide();
+    if (document.window) {
+        document.window->dockPanel();
+        document.window->hide();
+    }
     document.context->initializeDefaultDocument();
     QTimer::singleShot(0, this, [this, entry = &document] { releaseRetired(entry); });
     m_windowless = keepsRunningWithoutWindows() && !m_terminating && isLastProject(document);
@@ -342,16 +358,19 @@ bool DocumentWindowManager::close(Document &document, TerminationSavePolicy poli
     } else if (target == CloseTarget::MainWindow) {
         saveWindowGeometry(document.placement->saveGeometry(), document.window->detachedGeometry());
         retire(document);
-    } else {
+    } else if (document.window) {
         document.window->dockPanel();
         documentWorkflowController->initializeNewDocument();
+    } else {
+        return document.context->initializeDefaultDocument();
     }
     return true;
 }
 
 TerminationRequestResult DocumentWindowManager::terminate(TerminationMode mode,
                                                           TerminationSavePolicy policy) {
-    if (m_terminating || WindowDialogs::DialogExecution::activeFor(m_process.services()))
+    if (m_terminating ||
+        (m_process.hasGui() && WindowDialogs::DialogExecution::activeFor(m_process.services())))
         return TerminationRequestResult::Busy;
     QList<Document *> remaining;
     int dirty = 0;
@@ -365,14 +384,21 @@ TerminationRequestResult DocumentWindowManager::terminate(TerminationMode mode,
             ++dirty;
         remaining.append(entry.get());
     }
-    if (dirty && policy == TerminationSavePolicy::RejectUnsaved)
+    if (dirty && policy != TerminationSavePolicy::Discard &&
+        (policy == TerminationSavePolicy::RejectUnsaved || !m_process.hasGui()))
         return TerminationRequestResult::UnsavedChanges;
-    if (remaining.isEmpty()) {
+    if (remaining.isEmpty() || !m_process.hasGui()) {
         m_terminating = true;
         m_process.commitShutdown();
+        for (auto *entry : remaining) {
+            const SingletonRegistry::Scope scope(entry->context->services());
+            entry->context->commitShutdown();
+            entry->closing = true;
+            QTimer::singleShot(0, this, [this, entry] { releaseRetired(entry); });
+        }
         taskManager->terminateAllTasks();
         if (mode == TerminationMode::Restart)
-            qApp->setProperty("restart", true);
+            QCoreApplication::instance()->setProperty("restart", true);
         // Retired windows keep their contexts until outstanding task callbacks have finished.
         if (m_documents.empty())
             QTimer::singleShot(0, this, [] { QCoreApplication::exit(0); });

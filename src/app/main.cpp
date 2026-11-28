@@ -294,7 +294,7 @@ int main(int argc, char *argv[]) {
             DocumentWindowManager windows(appContext);
             if (windows.keepsRunningWithoutWindows())
                 QApplication::setQuitOnLastWindowClosed(false);
-            auto &first = windows.createWindow();
+            auto &first = windows.createDocument();
             auto &w = *first.window;
             windows.configureAutomation(hostServices);
             if (!startupPaths.isEmpty())
@@ -329,8 +329,10 @@ int main(int argc, char *argv[]) {
             qInfo() << "Event loop finished";
             coordinator.stopAcceptingRequests();
         } else {
-            HeadlessOpenRequestQueue requestQueue(*appContext.m_coreRuntime,
-                                                  hostServices.openDocument);
+            DocumentWindowManager documents(appContext);
+            documents.createDocument();
+            documents.configureAutomation(hostServices);
+            HeadlessOpenRequestQueue requestQueue(*appContext.m_coreRuntime, hostServices);
             const auto startupAdmission = requestQueue.take(startupRequest, true);
             if (!startupAdmission.taken)
                 qWarning().noquote()

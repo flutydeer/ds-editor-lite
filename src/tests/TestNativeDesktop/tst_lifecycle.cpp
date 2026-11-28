@@ -332,8 +332,8 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     using Behavior = DocumentWindowManager::LastWindowBehavior;
     DocumentWindowManager windows(*fixture.context,
                                   keepRunning ? Behavior::KeepRunning : Behavior::Quit);
-    auto &last = windows.createWindow();
-    auto &first = windows.createWindow();
+    auto &last = windows.createDocument();
+    auto &first = windows.createDocument();
     const auto firstId = first.context->m_coreRuntime->documentVersion().documentId;
     const auto kept = last.context->m_coreRuntime->documentVersion();
     QPointer<MainWindow> importingWindow = first.window.get();
@@ -561,8 +561,8 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     GuiDocumentFixture fixture;
     QVERIFY(fixture.initialize());
     DocumentWindowManager windows(*fixture.context);
-    auto &a = windows.createWindow();
-    auto &b = windows.createWindow();
+    auto &a = windows.createDocument();
+    auto &b = windows.createDocument();
     const auto documentA = a.context->m_coreRuntime->documentVersion().documentId;
     const auto documentB = b.context->m_coreRuntime->documentVersion().documentId;
     const auto path = fixture.directory.filePath("first.dspx");
@@ -654,7 +654,7 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
     QVERIFY(runtime.settings().updateGeneral({}, general));
 
     DocumentWindowManager windows(*fixture.context);
-    auto &source = windows.createWindow();
+    auto &source = windows.createDocument();
     const auto original = fixture.directory.filePath("original.dspx");
     QVERIFY(runtime.documents().saveDocument({.expected = runtime.documentVersion()}, original));
     const auto first = fixture.directory.filePath("first.dspx");
@@ -783,8 +783,8 @@ void NativeDesktopTests::detachedPlaybackAndProjectClipboard() {
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
     QVERIFY(selectFixtureAudioOutput());
     DocumentWindowManager windows(*fixture.context);
-    auto &a = windows.createWindow();
-    auto &b = windows.createWindow();
+    auto &a = windows.createDocument();
+    auto &b = windows.createDocument();
     QTRY_VERIFY(b.window->isVisible());
     auto &first = *a.context->m_coreRuntime;
     auto &second = *b.context->m_coreRuntime;
@@ -866,8 +866,8 @@ void NativeDesktopTests::exitRemembersTheLastEditorGeometry() {
     GuiAppFixture fixture;
     QVERIFY(fixture.initialize());
     DocumentWindowManager windows(*fixture.context);
-    auto &first = windows.createWindow();
-    auto &second = windows.createWindow();
+    auto &first = windows.createDocument();
+    auto &second = windows.createDocument();
     TestSupport::placeWindowOnScreen(*first.window, {1090, 650});
     // A high-DPI desktop can be smaller than an editor's minimum size.
     second.window->setMinimumHeight(second.window->screen()->availableGeometry().height() + 1);

@@ -540,7 +540,7 @@ namespace {
                                           ProjectWindowMode::Ask);
         DocumentWindowManager windows(process);
         const auto createProject = [&](const QString &name) -> DocumentWindowManager::Document & {
-            auto &entry = windows.createWindow();
+            auto &entry = windows.createDocument();
             requireCapture(QTest::qWaitForWindowExposed(entry.window.get()),
                            QStringLiteral("Project window was not exposed: %1").arg(name));
             const SingletonRegistry::Scope scope(entry.context->services());

@@ -37,7 +37,7 @@ namespace Automation {
     struct PublicInvocationContext {
         QString clientId;
         InvocationSource source = InvocationSource::PublicMcp;
-        bool newWindow = false;
+        bool newDocument = false;
         bool alreadyOpen = false;
         TaskId pendingOpen;
     };
@@ -55,7 +55,7 @@ namespace Automation {
         QString planDigest;
         PublicProjectInputRevalidator revalidatePlan;
         bool discardChanges = false;
-        bool newWindow = false;
+        bool newDocument = false;
     };
 
     struct PublicDocumentImportRequest {
@@ -150,8 +150,8 @@ namespace Automation {
         std::function<QJsonArray()> windowStatus;
         std::function<CoreRuntime *(const DocumentId &)> findDocument;
         std::function<CoreRuntime *(const QString &)> findOpenPath;
-        std::function<CoreRuntime *()> createDocumentWindow;
-        std::function<void(CoreRuntime &)> discardCreatedWindow;
+        std::function<CoreRuntime *()> createDocument;
+        std::function<void(CoreRuntime &)> discardCreatedDocument;
         std::function<void(CoreRuntime &)> activateWindow;
         std::function<TaskId(CoreRuntime &, const QString &)> pendingOpen;
         std::function<void(CoreRuntime &, const QString &, const TaskId &)> trackOpen;

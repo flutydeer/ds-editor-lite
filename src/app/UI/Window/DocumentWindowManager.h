@@ -41,7 +41,7 @@ public:
         ~Document();
     };
 
-    Document &createWindow();
+    Document &createDocument();
 
     const auto &documents() const {
         return m_documents;

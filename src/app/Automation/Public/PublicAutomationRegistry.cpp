@@ -2127,22 +2127,20 @@ namespace Automation {
                             ? DocumentId::fromString(
                                   arguments.value(QStringLiteral("current_document_id")).toString())
                             : documentId(arguments);
-        if (replacement && id.isNull() &&
-            (m_hostServices.hostMode == QStringLiteral("headless") ||
-             arguments.contains(QStringLiteral("expected_revision"))))
+        if (replacement && id.isNull() && arguments.contains(QStringLiteral("expected_revision")))
             return reject(AutomationError::invalidArgument(
                 QStringLiteral("current_document_id"),
                 QStringLiteral("An explicit replacement target is required")));
         CoreRuntime *target = &m_runtime;
-        if (replacement && id.isNull() && !m_hostServices.createDocumentWindow)
-            return reject(unavailable(QStringLiteral("Cannot create a project window")));
+        if (replacement && id.isNull() && !m_hostServices.createDocument)
+            return reject(unavailable(QStringLiteral("Cannot create a document")));
         if (m_hostServices.findDocument && !id.isNull()) {
             target = m_hostServices.findDocument(id);
             if (!target)
                 return reject(AutomationError::documentChanged(id, {}));
         }
         bool created = false;
-        if (replacement && (m_hostServices.createDocumentWindow || m_hostServices.findOpenPath)) {
+        if (replacement && (m_hostServices.createDocument || m_hostServices.findOpenPath)) {
             if (!id.isNull() && target->documentVersion().documentId != id)
                 return reject(
                     AutomationError::documentChanged(id, target->documentVersion().documentId));
@@ -2172,12 +2170,11 @@ namespace Automation {
                     return reject(
                         AutomationError::documentBusy(existing->documentVersion().documentId));
             } else if (id.isNull()) {
-                targetContext.newWindow = true;
+                targetContext.newDocument = true;
                 if (!arguments.value(QStringLiteral("validate_only")).toBool()) {
-                    target = m_hostServices.createDocumentWindow();
+                    target = m_hostServices.createDocument();
                     if (!target)
-                        return reject(
-                            unavailable(QStringLiteral("Cannot create a project window")));
+                        return reject(unavailable(QStringLiteral("Cannot create a document")));
                     created = true;
                 }
             }
@@ -2185,7 +2182,7 @@ namespace Automation {
         const SingletonRegistry::Scope scope(ObjectContext::of(target));
         auto result = bindingsFor(*target).invokeForTarget(*contract, arguments, targetContext);
         if (!result && created)
-            m_hostServices.discardCreatedWindow(*target);
+            m_hostServices.discardCreatedDocument(*target);
         if (result && targetContext.alreadyOpen && m_hostServices.activateWindow &&
             !arguments.value(QStringLiteral("validate_only")).toBool())
             m_hostServices.activateWindow(*target);
@@ -3367,7 +3364,7 @@ namespace Automation {
             auto current = m_runtime.documents().getDocument(context.expected.documentId);
             if (!current)
                 return AutomationResult<QJsonObject>(current.getError());
-            if (!invocation.newWindow && !current.get().saved &&
+            if (!invocation.newDocument && !current.get().saved &&
                 !arguments.value(QStringLiteral("discard_changes")).toBool(false)) {
                 return AutomationResult<QJsonObject>(
                     error(AutomationErrorCode::Busy,
@@ -3391,7 +3388,7 @@ namespace Automation {
                 }
             }
             auto mutation = committed.get();
-            if (invocation.newWindow)
+            if (invocation.newDocument)
                 mutation.previous = {};
             return AutomationResult<QJsonObject>(
                 encodeDocumentLifecycleResult(mutation, path, dirty));
@@ -3450,7 +3447,7 @@ namespace Automation {
                                     QStringLiteral("open"), format.get().id, planDigest,
                                     QStringLiteral("path"), QStringLiteral("plan_digest")),
                 .discardChanges = arguments.value(QStringLiteral("discard_changes")).toBool(false),
-                .newWindow = invocation.newWindow,
+                .newDocument = invocation.newDocument,
             };
             return taskAcceptedResult(m_hostServices.openDocument(request));
         });

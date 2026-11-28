@@ -484,7 +484,7 @@ void MainWindow::newOrOpenProject(QWidget *origin, const QStringList &paths,
         if (useCurrent)
             documentWorkflowController->requestNew();
         else
-            manager->createWindow();
+            manager->createDocument();
         return;
     }
     manager->open(paths, useCurrent ? source : nullptr);

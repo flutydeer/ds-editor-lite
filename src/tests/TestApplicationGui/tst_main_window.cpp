@@ -2126,8 +2126,8 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
                                        QGuiApplication::platformName() == QStringLiteral("offscreen")
                                            ? Backend::Legacy : Backend::RhiExperimental);
     DocumentWindowManager windows(*context);
-    auto &host = windows.createWindow();
-    auto &other = windows.createWindow();
+    auto &host = windows.createDocument();
+    auto &other = windows.createDocument();
     const auto otherPath = directory.filePath(QStringLiteral("other.dspx"));
     auto &otherRuntime = *other.context->m_coreRuntime;
     {

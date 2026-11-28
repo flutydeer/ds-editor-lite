@@ -4010,8 +4010,8 @@ namespace AutomationWire {
                 operationId == PublicToolNames::documents_open) {
                 return QStringLiteral(
                            "Run the GUI-equivalent %1 lifecycle flow without modal prompts. "
-                           "A GUI request without current_document_id creates a window. "
-                           "Headless requires an explicit replacement target. "
+                           "Omit current_document_id or pass null to create a separate document "
+                           "(in a new window on GUI hosts). Pass a document ID to replace it. "
                            "discard_changes defaults to false and only applies when replacing "
                            "a target. Set it to true to discard that target's unsaved changes. "
                            "Use current in the completed result to address the document.")

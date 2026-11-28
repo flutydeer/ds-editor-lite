@@ -186,12 +186,12 @@ namespace Automation {
                                     const bool importTempo, const bool importTimeSignature,
                                     CommandContext command,
                                     PublicProjectInputRevalidator revalidatePlan, QObject *parent,
-                                    bool newWindow)
+                                    bool newDocument)
                 : QObject(parent), m_runtime(runtime), m_path(std::move(path)),
                   m_mergeMode(std::move(mergeMode)), m_purpose(purpose),
                   m_encoding(std::move(encoding)), m_importTempo(importTempo),
                   m_importTimeSignature(importTimeSignature), m_command(std::move(command)),
-                  m_revalidatePlan(std::move(revalidatePlan)), m_newWindow(newWindow) {
+                  m_revalidatePlan(std::move(revalidatePlan)), m_newDocument(newDocument) {
             }
 
             AutomationResult<TaskAcceptedResult> prepare() {
@@ -339,7 +339,7 @@ namespace Automation {
                 }
                 if (result) {
                     auto mutation = result.get();
-                    if (m_newWindow)
+                    if (m_newDocument)
                         mutation.previous = {};
                     m_runtime.automationTasks().succeed(m_taskId, std::move(mutation));
                 } else
@@ -365,7 +365,7 @@ namespace Automation {
             bool m_importTimeSignature = true;
             CommandContext m_command;
             PublicProjectInputRevalidator m_revalidatePlan;
-            bool m_newWindow;
+            bool m_newDocument;
             TaskId m_taskId;
             IProjectFormatHandler *m_handler = nullptr;
             QPointer<IProjectLoadSession> m_session;
@@ -377,11 +377,11 @@ namespace Automation {
                              const ProjectLoadPurpose purpose, QByteArray encoding,
                              const bool importTempo, const bool importTimeSignature,
                              CommandContext command, PublicProjectInputRevalidator revalidatePlan,
-                             bool newWindow = false) {
+                             bool newDocument = false) {
             auto *state =
                 new HeadlessProjectLoadTask(runtime, path, mergeMode, purpose, std::move(encoding),
                                             importTempo, importTimeSignature, std::move(command),
-                                            std::move(revalidatePlan), &runtime, newWindow);
+                                            std::move(revalidatePlan), &runtime, newDocument);
             auto result = state->prepare();
             if (!result || result.get().validatedOnly)
                 state->deleteLater();
@@ -1998,7 +1998,7 @@ namespace Automation {
                        : nullptr;
         };
         services.openDocument = [&runtime](const PublicDocumentOpenRequest &request) {
-            if (!request.newWindow && !request.discardChanges) {
+            if (!request.newDocument && !request.discardChanges) {
                 auto state = runtime.history().getState(request.command.expected.documentId);
                 if (!state)
                     return AutomationResult<TaskAcceptedResult>(state.getError());
@@ -2011,7 +2011,7 @@ namespace Automation {
             return startProjectLoad(runtime, request.canonicalPath, {}, ProjectLoadPurpose::Open,
                                     request.encoding.toLatin1(), request.importTempo,
                                     request.importTimeSignature, request.command,
-                                    request.revalidatePlan, request.newWindow);
+                                    request.revalidatePlan, request.newDocument);
         };
         services.importDocument = [&runtime](const PublicDocumentImportRequest &request) {
             return startProjectLoad(runtime, request.canonicalPath, request.mergeMode,

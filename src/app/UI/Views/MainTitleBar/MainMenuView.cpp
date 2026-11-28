@@ -278,7 +278,7 @@ void MainMenuViewPrivate::newOrOpen(const QStringList &paths) {
     } else if (auto *windows = DocumentWindowManager::instance();
                windows && !windows->terminating()) {
         if (paths.isEmpty())
-            windows->createWindow();
+            windows->createDocument();
         else
             windows->open(paths);
     }
@@ -705,7 +705,7 @@ void MainMenuViewPrivate::initApplicationFileActions() {
     if (auto *windows = DocumentWindowManager::instance()) {
         connect(actionNewWindow, &QAction::triggered, windows, [windows] {
             if (!windows->terminating())
-                windows->createWindow();
+                windows->createDocument();
         });
     } else {
         actionNewWindow->setEnabled(false);
