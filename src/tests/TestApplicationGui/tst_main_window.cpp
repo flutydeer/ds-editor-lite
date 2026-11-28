@@ -2676,9 +2676,11 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects_data() {
 
 void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
     QFETCH(bool, forceOverflow);
+    const QScopedValueRollback detachEnabled(appOptions->developer()->enablePanelDetach, true);
     DocumentWindowManager projects(*context);
-    auto &window = *projects.createDocument().window;
     auto &other = *projects.createDocument().window;
+    auto &window = *projects.createDocument().window;
+    QVERIFY(window.setEditorPanelVisibility(true, true));
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     clickPanelButton(*bottom, "btnPanelDetach");
