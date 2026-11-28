@@ -247,8 +247,8 @@ private slots:
     void detachedPanelWindowIsRegisteredForFrameEffects();
     void detachButtonUsesRegularFluentIcon();
     void detachedMenuSaveActionsReachDocumentWorkflow();
-    void detachedMenuOptionsUseStandaloneDialog_data();
-    void detachedMenuOptionsUseStandaloneDialog();
+    void detachedMenuGlobalDialogsBlockAllProjects_data();
+    void detachedMenuGlobalDialogsBlockAllProjects();
     void standaloneOptionsDialogBlocksBackgroundInteraction();
     void logWindowFiltersLiveMessagesAndCopiesDisplayedOrder();
     void audioHashCompletionWaitsForTheSaveDecision_data();

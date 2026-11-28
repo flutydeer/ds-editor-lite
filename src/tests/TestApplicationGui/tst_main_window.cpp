@@ -50,6 +50,7 @@
 #include <lite/GUI/Controls/SwitchButton.h>
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/History/ActionSequence.h>
 #include <lite/ProjectConverters/DspxProjectConverter.h>
@@ -2667,19 +2668,17 @@ void ApplicationGuiTests::detachedMenuSaveActionsReachDocumentWorkflow() {
     }
 }
 
-void ApplicationGuiTests::detachedMenuOptionsUseStandaloneDialog_data() {
+void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects_data() {
     QTest::addColumn<bool>("forceOverflow");
     QTest::newRow("platform-default") << false;
     QTest::newRow("overflowed") << true;
 }
 
-void ApplicationGuiTests::detachedMenuOptionsUseStandaloneDialog() {
+void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
     QFETCH(bool, forceOverflow);
-    MainWindowFixture host;
-    host.show();
-    if (QTest::currentTestFailed())
-        return;
-    auto &window = *host.window;
+    DocumentWindowManager projects(*context);
+    auto &window = *projects.createDocument().window;
+    auto &other = *projects.createDocument().window;
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     clickPanelButton(*bottom, "btnPanelDetach");
@@ -2697,26 +2696,34 @@ void ApplicationGuiTests::detachedMenuOptionsUseStandaloneDialog() {
         QTRY_COMPARE(menu->overflowedMenuActions().size(), menu->topLevelMenuActions().size());
     }
 
-    QAction *general = nullptr;
-    for (auto *entry : menu->topLevelMenuActions()) {
-        if (auto *submenu = entry->menu()) {
+    const auto findCommand = [menu](const QString &label) -> QAction * {
+        for (auto *entry : menu->topLevelMenuActions()) {
+            auto *submenu = entry->menu();
+            if (!submenu)
+                continue;
             for (auto *action : submenu->actions()) {
                 auto text = action->text();
                 text.remove(QLatin1Char('&'));
-                if (text.startsWith(QStringLiteral("General")))
-                    general = action;
+                if (text.startsWith(label))
+                    return action;
             }
         }
+        return nullptr;
+    };
+    for (const auto *label : {"General", "Manage packages", "About..."}) {
+        auto *action = findCommand(QString::fromLatin1(label));
+        QVERIFY2(action, label);
+        action->trigger();
+        QTRY_VERIFY(QApplication::activeModalWidget());
+        QPointer<QWidget> modal = QApplication::activeModalWidget();
+        QCOMPARE(modal->parentWidget(), detached);
+        QCOMPARE(modal->windowModality(), Qt::ApplicationModal);
+        QCOMPARE(WindowDialogs::blockingDialog(&window), modal.data());
+        QCOMPARE(WindowDialogs::blockingDialog(&other), modal.data());
+        modal->close();
+        QTRY_VERIFY(modal.isNull());
+        QVERIFY(!WindowDialogs::blockingDialog(&other));
     }
-    QVERIFY(general);
-
-    general->trigger();
-    QTRY_VERIFY(QApplication::activeModalWidget());
-    QPointer<QWidget> modal = QApplication::activeModalWidget();
-    QCOMPARE(modal->parentWidget(), detached);
-    QCOMPARE(modal->windowModality(), Qt::ApplicationModal);
-    modal->close();
-    QTRY_VERIFY(modal.isNull());
 }
 
 void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
