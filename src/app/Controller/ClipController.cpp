@@ -422,40 +422,40 @@ void ClipController::onResetPhonemeOffsets(QWidget *parent) const {
 
 void ClipController::selectNotes(const QList<int> &notesId, const bool unselectOther) {
     Q_D(ClipController);
-    if (!d->m_clip || d->m_clip->clipType() != Clip::Singing)
+    auto *runtime = automationRuntime();
+    if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing)
         return;
     auto selectedNotes = appStatus->selectedNotes.get();
     if (unselectOther)
         selectedNotes.clear();
 
     selectedNotes.append(notesId);
-    setSelectedNotes(d->m_clip->id(), selectedNotes);
+    QList<Automation::NoteId> ids;
+    ids.reserve(selectedNotes.size());
+    for (const auto id : selectedNotes)
+        ids.append(Automation::NoteId(id));
+    const auto result = runtime->facade().setSelectedNotes(
+        guiDocumentContext(*runtime), Automation::ClipId(d->m_clip->id()), ids);
+    if (result)
+        emit hasSelectedNotesChanged(hasSelectedNotes());
 }
 
 void ClipController::unselectNotes(const QList<int> &notesId) {
     Q_D(ClipController);
-    if (!d->m_clip || d->m_clip->clipType() != Clip::Singing)
+    auto *runtime = automationRuntime();
+    if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing)
         return;
     auto selectedNotes = appStatus->selectedNotes.get();
     for (const auto id : notesId)
         selectedNotes.removeIf([=](const int note) { return note == id; });
-    setSelectedNotes(d->m_clip->id(), selectedNotes);
-}
-
-bool ClipController::setSelectedNotes(const int clipId, const QList<int> &noteIds) {
-    auto *runtime = automationRuntime();
-    if (!runtime)
-        return false;
     QList<Automation::NoteId> ids;
-    ids.reserve(noteIds.size());
-    for (const auto id : noteIds)
+    ids.reserve(selectedNotes.size());
+    for (const auto id : selectedNotes)
         ids.append(Automation::NoteId(id));
     const auto result = runtime->facade().setSelectedNotes(
-        guiDocumentContext(*runtime), Automation::ClipId(clipId), ids);
-    if (!result)
-        return false;
-    emit hasSelectedNotesChanged(hasSelectedNotes());
-    return true;
+        guiDocumentContext(*runtime), Automation::ClipId(d->m_clip->id()), ids);
+    if (result)
+        emit hasSelectedNotesChanged(hasSelectedNotes());
 }
 
 void ClipController::onParamEdited(const ParamInfo::Name name, const QList<Curve *> &curves) const {
@@ -760,9 +760,8 @@ void ClipController::onSearchLyric(QWidget *parent) {
     auto *singingClip = qobject_cast<SingingClip *>(d->m_clip.data());
     if (!singingClip)
         return;
-    auto *dialog = new SearchDialog(singingClip, parent);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->show();
+    SearchDialog dialog(singingClip, parent);
+    dialog.exec();
 }
 
 Automation::AutomationResult<NotesParamsInfo> ClipControllerPrivate::buildNoteParamsInfo() const {

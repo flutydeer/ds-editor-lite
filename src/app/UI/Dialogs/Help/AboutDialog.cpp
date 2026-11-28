@@ -14,6 +14,7 @@
 #include <QMCore/qmsystem.h>
 
 AboutDialog::AboutDialog(QWidget *parent) : Dialog(parent) {
+    setWindowModality(Qt::ApplicationModal);
     const QString appName = qApp->applicationName();
 
     setWindowTitle(QApplication::translate("Application", "About %1").arg(appName));

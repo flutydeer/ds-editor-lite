@@ -44,6 +44,7 @@ namespace {
 }
 
 PackageManagerDialog::PackageManagerDialog(QWidget *parent) : Dialog(parent) {
+    setWindowModality(Qt::ApplicationModal);
     initUi();
 }
 

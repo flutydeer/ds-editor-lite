@@ -137,6 +137,7 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
 
     PackageManagerDialog dialog;
     dialog.show();
+    QCOMPARE(dialog.windowModality(), Qt::ApplicationModal);
     dialog.activateWindow();
     auto *search = dialog.findChild<QLineEdit *>();
     auto *list =
