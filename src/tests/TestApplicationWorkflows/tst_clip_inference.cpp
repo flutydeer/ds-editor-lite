@@ -1135,8 +1135,12 @@ void ApplicationWorkflowTests::voiceExportPreparationInterruptionsAllowRetry() {
                  QStringList{QStringLiteral("voice.wav")});
         return;
     } else if (removeSourceTrack) {
-        QTRY_COMPARE_WITH_TIMEOUT(terminalState(), Automation::AutomationTaskState::Succeeded,
-                                  15000);
+        QTRY_COMPARE_WITH_TIMEOUT(terminalState(), Automation::AutomationTaskState::Failed, 15000);
+        const auto failed = runtime().tasks().getTask(previousDocument, exportId);
+        QVERIFY(failed && failed.get().error);
+        QCOMPARE(failed.get().error->code, Automation::AutomationErrorCode::IoError);
+        QCOMPARE(failed.get().error->taskId, exportId);
+        QVERIFY(!failed.get().error->message.isEmpty());
         QCOMPARE(runtime().documentVersion(), interruptedVersion);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), interruptedContent);
         QVERIFY(runtime().history().undo(commandContext()));
@@ -1150,11 +1154,11 @@ void ApplicationWorkflowTests::voiceExportPreparationInterruptionsAllowRetry() {
         QCOMPARE(HistoryManager::instance()->nextUndoEntry(), previousUndo);
     }
     QVERIFY(canceledDuringInference);
+    QVERIFY(!renderedBeforeCancellation);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), original);
+    file.close();
     if (checkOtherTrack) {
-        QVERIFY(!renderedBeforeCancellation);
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        QCOMPARE(file.readAll(), original);
-        file.close();
         QVERIFY(blockedBackground && queuedBackground);
         QTRY_COMPARE_WITH_TIMEOUT(piece->state.get(), QStringLiteral("Acoustic.Awaiting"), 10000);
         QCOMPARE(queuedBackground->state.get(), queuedBackgroundState);
@@ -1172,13 +1176,10 @@ void ApplicationWorkflowTests::voiceExportPreparationInterruptionsAllowRetry() {
         QVERIFY(QFileInfo::exists(blockedBackground->audioPath));
         QVERIFY(QFileInfo::exists(queuedBackground->audioPath));
     }
-    if (checkOtherTrack) {
-        const auto retry = runtime().audioExports().start(commandContext(), config, policy);
-        QVERIFY2(retry, qPrintable(retry ? QString() : retry.getError().message));
-        exportId = retry.get().taskId;
-        QTRY_COMPARE_WITH_TIMEOUT(terminalState(), Automation::AutomationTaskState::Succeeded,
-                                  15000);
-    }
+    const auto retry = runtime().audioExports().start(commandContext(), config, policy);
+    QVERIFY2(retry, qPrintable(retry ? QString() : retry.getError().message));
+    exportId = retry.get().taskId;
+    QTRY_COMPARE_WITH_TIMEOUT(terminalState(), Automation::AutomationTaskState::Succeeded, 15000);
     QVERIFY(file.open(QIODevice::ReadOnly));
     talcs::AudioFormatIO reader(&file);
     QVERIFY(reader.open(talcs::AbstractAudioFormatIO::Read));
