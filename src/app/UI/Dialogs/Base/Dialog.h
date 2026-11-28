@@ -4,6 +4,8 @@
 #include <QDialog>
 #include <QPointer>
 #include <QDialogButtonBox>
+#include <memory>
+#include <vector>
 
 namespace QWK {
     class WidgetWindowAgent;
@@ -80,7 +82,8 @@ private:
 
     static QPointer<QWidget> m_globalParent;
     bool m_projectModal = false;
-    QList<QPointer<QWidget>> m_blockedPeers;
+    class BlockedPeer;
+    std::vector<std::unique_ptr<BlockedPeer>> m_blockedPeers;
     QWK::WidgetWindowAgent *m_agent = nullptr;
     DialogTitleBar *m_dialogTitleBar = nullptr;
     QVBoxLayout *m_mainLayout;

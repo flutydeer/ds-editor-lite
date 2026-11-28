@@ -10,6 +10,10 @@
 #include <QTimer>
 #include <QWKWidgets/widgetwindowagent.h>
 #include <QWindow>
+#ifdef Q_OS_WIN
+#  include <QAbstractNativeEventFilter>
+#  include <qt_windows.h>
+#endif
 
 #include "DialogTitleBar.h"
 #include "Model/AppOptions/AppOptions.h"
@@ -22,6 +26,104 @@
 #include <lite/GUI/Utils/WindowDialogs.h>
 
 QPointer<QWidget> Dialog::m_globalParent;
+
+// The other editor is an independent top-level window, outside Qt's window-modal hierarchy.
+class Dialog::BlockedPeer final : public QObject
+#ifdef Q_OS_WIN
+    , public QAbstractNativeEventFilter
+#endif
+{
+public:
+    BlockedPeer(QWidget *peer, Dialog *dialog) : m_peer(peer), m_dialog(dialog) {
+        peer->installEventFilter(this);
+        if (auto *handle = peer->windowHandle())
+            handle->installEventFilter(this);
+#ifdef Q_OS_WIN
+        qApp->installNativeEventFilter(this);
+#endif
+        peer->setEnabled(false);
+    }
+
+    ~BlockedPeer() override {
+#ifdef Q_OS_WIN
+        qApp->removeNativeEventFilter(this);
+#endif
+        if (m_peer) {
+            m_peer->removeEventFilter(this);
+            if (auto *handle = m_peer->windowHandle())
+                handle->removeEventFilter(this);
+            m_peer->setEnabled(true);
+        }
+    }
+
+private:
+    void presentDialog() const {
+        auto *target = WindowDialogs::blockingDialog(m_dialog);
+        if (!target)
+            target = m_dialog;
+        target->raise();
+        target->activateWindow();
+#ifdef Q_OS_WIN
+        // QApplication::alert ignores a dialog that already has keyboard focus.
+        if (QGuiApplication::platformName() == QStringLiteral("windows")) {
+            FLASHWINFO flash{sizeof(FLASHWINFO), reinterpret_cast<HWND>(target->winId()),
+                             FLASHW_CAPTION, 3, 0};
+            FlashWindowEx(&flash);
+        }
+#else
+        QApplication::alert(target, 1000);
+#endif
+    }
+
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        switch (event->type()) {
+            case QEvent::WinIdChange:
+                if (watched == m_peer && m_peer->windowHandle())
+                    m_peer->windowHandle()->installEventFilter(this);
+                break;
+            case QEvent::MouseButtonPress:
+            case QEvent::NonClientAreaMouseButtonPress:
+            case QEvent::TouchBegin:
+            case QEvent::TabletPress:
+                presentDialog();
+                event->accept();
+                return true;
+            case QEvent::Close:
+                presentDialog();
+                event->ignore();
+                return true;
+            case QEvent::WindowActivate:
+                // The window manager may activate a frame without delivering a client click.
+                if (watched == m_peer) {
+                    QTimer::singleShot(0, this, [this] {
+                        if (m_peer && QApplication::activeWindow() == m_peer)
+                            presentDialog();
+                    });
+                }
+                break;
+            default:
+                break;
+        }
+        return false;
+    }
+
+#ifdef Q_OS_WIN
+    bool nativeEventFilter(const QByteArray &type, void *message, qintptr *result) override {
+        if (type != "windows_generic_MSG" || !m_peer)
+            return false;
+        const auto *msg = static_cast<const MSG *>(message);
+        // Eat the initiating press before DefWindowProc can drag, minimize or close the peer.
+        if (msg->message != WM_MOUSEACTIVATE ||
+            static_cast<WId>(msg->wParam) != m_peer->internalWinId())
+            return false;
+        *result = MA_NOACTIVATEANDEAT;
+        presentDialog();
+        return true;
+    }
+#endif
+    QPointer<QWidget> m_peer;
+    Dialog *m_dialog;
+};
 
 DialogHeader::DialogHeader(QWidget *parent) : QWidget(parent) {
     m_lbTitle = new QLabel;
@@ -151,6 +253,7 @@ Dialog::Dialog(QWidget *parent, const Qt::WindowFlags f)
 }
 
 Dialog::~Dialog() {
+    m_blockedPeers.clear();
     ThemeManager::instance()->removeWindow(this);
     // Let QWidget tear down the button bar after QDialog clears focus. Deleting
     // it here can send an auto-default button's focus event into a partially
@@ -170,15 +273,11 @@ bool Dialog::event(QEvent *event) {
             for (auto *peer : QApplication::topLevelWidgets()) {
                 if (peer != owner && peer->property("dsProjectWindow") == project &&
                     peer->isEnabled()) {
-                    peer->setEnabled(false);
-                    m_blockedPeers.append(peer);
+                    m_blockedPeers.push_back(std::make_unique<BlockedPeer>(peer, this));
                 }
             }
         }
     } else if (event->type() == QEvent::Hide) {
-        for (const auto &peer : std::as_const(m_blockedPeers))
-            if (peer)
-                peer->setEnabled(true);
         m_blockedPeers.clear();
     }
     // Keep the right-edge workaround filter attached to the platform window,
