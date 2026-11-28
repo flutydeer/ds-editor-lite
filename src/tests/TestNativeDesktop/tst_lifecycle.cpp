@@ -385,7 +385,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     auto *closeProject = fileMenuAction(*bar, "Close");
     QVERIFY(closeProject);
     if (keepRunning)
-        QCOMPARE(closeProject->shortcut(), QKeySequence(QKeySequence::Close));
+        QCOMPARE(closeProject->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_W));
     if (!dirty && !keepRunning) {
         const auto previousId = runtime.documentVersion().documentId;
         closeProject->trigger();
