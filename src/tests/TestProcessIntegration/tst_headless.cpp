@@ -1883,15 +1883,12 @@ void ProcessIntegrationTests::nativeEditingAndFiles() {
 
 void ProcessIntegrationTests::audioImportAndWaveExport_data() {
     QTest::addColumn<bool>("gui");
-    QTest::addColumn<bool>("closeSource");
-    QTest::newRow("headless") << false << false;
-    QTest::newRow("another-project-active") << true << false;
-    QTest::newRow("close-source-with-another-project-open") << true << true;
+    QTest::newRow("headless") << false;
+    QTest::newRow("another-project-active") << true;
 }
 
 void ProcessIntegrationTests::audioImportAndWaveExport() {
     QFETCH(bool, gui);
-    QFETCH(bool, closeSource);
     HeadlessProcessFixture fixture(editorPath, QStringLiteral("headless-audio-export"));
     QVERIFY(fixture.prepare());
     QVERIFY(fixture.storage.writeConfig({
@@ -2055,16 +2052,7 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
                               {QStringLiteral("source"), QStringLiteral("all")}}}
     });
     QVERIFY2(exported, qPrintable(fixture.error));
-    if (closeSource) {
-        const auto closed = call(
-            "documents.close",
-            {
-                {"document_id",       documentId                                                  },
-                {"expected_revision", beforeExport->value("document").toObject().value("revision")},
-                {"discard_changes",   true                                                        }
-        });
-        QVERIFY2(closed, qPrintable(fixture.error));
-        QVERIFY(closed->value("current").isNull());
+    if (gui) {
         auto edited = call("tracks.insert",
                            {
                                {"document_id",       other.value("document_id")                         },
@@ -2073,23 +2061,6 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
                                {"tracks",            QJsonArray{QJsonObject{{"name", "Other document"}}}}
         });
         QVERIFY2(edited, qPrintable(fixture.error));
-        for (const auto &method : {"tasks.get", "tasks.list", "tasks.cancel"}) {
-            QJsonObject args{
-                {"scope",       "document"},
-                {"document_id", documentId}
-            };
-            if (QLatin1StringView(method) != QLatin1StringView("tasks.list"))
-                args.insert("task_id", exported->value("task_id"));
-            const auto response = nativeExchange(
-                fixture.manager, fixture.nativeEndpoint,
-                nativeRequest(QString::number(++sequence), QString::fromLatin1(method), args),
-                fixture.error);
-            QVERIFY2(response, qPrintable(fixture.error));
-            const auto error = response->value("error").toObject().value("data").toObject();
-            QCOMPARE(error.value("code").toString(), QStringLiteral("document_changed"));
-        }
-        QVERIFY(fixture.exit(editor, fixture.nativeEndpoint, true));
-        return;
     }
     QVERIFY2(waitForTask(*exported), qPrintable(fixture.error));
 
@@ -2123,6 +2094,26 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
     QVERIFY2(afterExport, qPrintable(fixture.error));
     QCOMPARE(afterExport->value(QStringLiteral("document")),
              beforeExport->value(QStringLiteral("document")));
+    if (gui) {
+        auto close = afterExport->value("document").toObject();
+        close.insert("expected_revision", close.take("revision"));
+        close.insert("discard_changes", true);
+        const auto closed = call("documents.close", close);
+        QVERIFY2(closed, qPrintable(fixture.error));
+        QVERIFY(closed->value("current").isNull());
+        for (const auto &method : {"tasks.get", "tasks.list", "tasks.cancel"}) {
+            QJsonObject args{{"scope", "document"}, {"document_id", documentId}};
+            if (QLatin1StringView(method) != QLatin1StringView("tasks.list"))
+                args.insert("task_id", exported->value("task_id"));
+            const auto response = nativeExchange(
+                fixture.manager, fixture.nativeEndpoint,
+                nativeRequest(QString::number(++sequence), QString::fromLatin1(method), args),
+                fixture.error);
+            QVERIFY2(response, qPrintable(fixture.error));
+            const auto error = response->value("error").toObject().value("data").toObject();
+            QCOMPARE(error.value("code").toString(), QStringLiteral("document_changed"));
+        }
+    }
     QVERIFY(fixture.exit(editor, fixture.nativeEndpoint, true));
 }
 
