@@ -710,7 +710,7 @@ void MainMenuViewPrivate::initApplicationFileActions() {
         actionNewWindow->setEnabled(false);
     }
 
-    actionOpen = new QAction(tr("&Open"), this);
+    actionOpen = new QAction(tr("&Open..."), this);
     setMenuIcon(actionOpen, QStringLiteral(":/svg/icons/folder_open_16_regular.svg"));
     setActionShortcut(actionOpen, QKeySequence("Ctrl+O"), Qt::WindowShortcut);
     connect(actionOpen, &QAction::triggered, this, [this] { onOpen(); });
@@ -762,7 +762,7 @@ void MainMenuViewPrivate::initFileActions() {
         documentWorkflowController->requestSave();
     });
 
-    actionSaveAs = new QAction(tr("Save &as"), this);
+    actionSaveAs = new QAction(tr("Save &as..."), this);
     setMenuIcon(actionSaveAs, QStringLiteral(":/svg/icons/save_edit_20_regular.svg"),
                 QSize(20, 20));
     setActionShortcut(actionSaveAs, QKeySequence("Ctrl+Shift+S"), Qt::WindowShortcut);
@@ -1097,7 +1097,7 @@ Menu *MainMenuViewPrivate::buildHelpMenu() {
 void MainMenuViewPrivate::retranslateUi() {
     actionNew->setText(tr("&New"));
     actionNewWindow->setText(tr("New Window"));
-    actionOpen->setText(tr("&Open"));
+    actionOpen->setText(tr("&Open..."));
     actionClearRecentProjects->setText(tr("Clear Recent Projects"));
     actionExit->setText(tr("E&xit"));
     menuFile->setTitle(tr("&File"));
@@ -1112,7 +1112,7 @@ void MainMenuViewPrivate::retranslateUi() {
     m_undoName = historyManager->undoActionName();
     m_redoName = historyManager->redoActionName();
     actionSave->setText(tr("&Save"));
-    actionSaveAs->setText(tr("Save &as"));
+    actionSaveAs->setText(tr("Save &as..."));
     actionImportMidi->setText(tr("MIDI file..."));
     actionImportDspx->setText(tr("DiffScope project file..."));
     actionImportLibreSVIP->setText(tr("Project file (LibreSVIP)..."));
