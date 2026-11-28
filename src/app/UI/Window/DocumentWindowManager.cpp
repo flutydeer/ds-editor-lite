@@ -12,7 +12,6 @@
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Controller/PlaybackController.h"
-#include "Controller/DocumentMidiInput.h"
 #include <lite/History/HistoryManager.h>
 #include <lite/Tasking/TaskManager.h>
 #include <lite/Tasking/Task.h>
@@ -37,7 +36,6 @@ DocumentWindowManager::DocumentWindowManager(AppContext &process, LastWindowBeha
     : m_process(process), m_lastWindowBehavior(behavior) {
     Q_ASSERT(!manager);
     manager = this;
-    m_midiInput = std::make_unique<DocumentMidiInput>(*this);
     if (keepsRunningWithoutWindows()) {
         const SingletonRegistry::Scope scope(m_process.services());
         m_applicationMenu = std::make_unique<MainMenuView>(nullptr);

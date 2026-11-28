@@ -217,11 +217,11 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
     };
     playbackServices.pause = [this] {
         if (m_playbackController)
-            m_playbackController->applyPauseOrStop(PlaybackGlobal::Paused);
+            m_playbackController->applyPause();
     };
     playbackServices.stop = [this] {
         if (m_playbackController)
-            m_playbackController->applyPauseOrStop(PlaybackGlobal::Stopped);
+            m_playbackController->applyStop();
     };
     playbackServices.setPosition = [this](const double tick) {
         if (m_playbackController)

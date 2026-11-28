@@ -4037,12 +4037,6 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <translation>关闭</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="994"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1111"/>
-        <source>Record MIDI Input</source>
-        <translation>录制 MIDI 输入</translation>
-    </message>
-    <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="313"/>
         <source>Open</source>
         <translation>打开</translation>

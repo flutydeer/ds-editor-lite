@@ -1,7 +1,6 @@
 #include "MainMenuView.h"
 #include "AppContext.h"
 #include "UI/Window/DocumentWindowManager.h"
-#include "Controller/DocumentMidiInput.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 
 #include "MainMenuView_p.h"
@@ -988,17 +987,6 @@ Menu *MainMenuViewPrivate::buildEditMenu() {
     menuEdit->addSeparator();
 
     menuEdit->addAction(actionExtractPitchParam);
-    if (auto *windows = DocumentWindowManager::instance()) {
-        actionRecordMidi = menuEdit->addAction(tr("Record MIDI Input"));
-        actionRecordMidi->setCheckable(true);
-        auto *context = AppContext::instance<AppContext>();
-        connect(menuEdit, &QMenu::aboutToShow, this, [this, windows, context] {
-            actionRecordMidi->setChecked(windows->midiInput().recording(*context));
-        });
-        connect(actionRecordMidi, &QAction::triggered, this, [windows, context](bool checked) {
-            windows->midiInput().setRecording(*context, checked);
-        });
-    }
     return menuEdit;
 }
 
@@ -1105,8 +1093,6 @@ void MainMenuViewPrivate::retranslateUi() {
         return;
     menuWindow->setTitle(MainMenuView::tr("&Window"));
     actionClose->setText(tr("Close"));
-    if (actionRecordMidi)
-        actionRecordMidi->setText(tr("Record MIDI Input"));
     m_undoName = historyManager->undoActionName();
     m_redoName = historyManager->redoActionName();
     actionSave->setText(tr("&Save"));

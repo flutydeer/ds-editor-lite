@@ -45,7 +45,6 @@ public:
     QAction *actionNewWindow = nullptr;
     QAction *actionOpen = nullptr;
     QAction *actionClose = nullptr;
-    QAction *actionRecordMidi = nullptr;
     QAction *actionClearRecentProjects = nullptr;
     QAction *actionImportMidi = nullptr;
     QAction *actionImportDspx = nullptr;

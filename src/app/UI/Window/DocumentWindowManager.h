@@ -11,7 +11,6 @@ class AppContext;
 class MainWindow;
 class MainMenuView;
 class WindowPlacement;
-class DocumentMidiInput;
 
 namespace Automation {
     struct PublicAutomationHostServices;
@@ -71,10 +70,6 @@ public:
     void configureAutomation(Automation::PublicAutomationHostServices &services);
     void offerRecovery();
 
-    DocumentMidiInput &midiInput() {
-        return *m_midiInput;
-    }
-
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
@@ -88,7 +83,6 @@ private:
     void saveWindowGeometry(const QByteArray &main, const QByteArray &detached);
     AppContext &m_process;
     const LastWindowBehavior m_lastWindowBehavior;
-    std::unique_ptr<DocumentMidiInput> m_midiInput;
     std::unique_ptr<MainMenuView> m_applicationMenu;
     std::list<std::unique_ptr<Document>> m_documents;
     Document *m_active = nullptr;

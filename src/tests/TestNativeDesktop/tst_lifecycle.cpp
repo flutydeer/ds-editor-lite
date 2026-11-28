@@ -25,12 +25,8 @@
 #include "UI/Window/DocumentWindowManager.h"
 #include "Controller/TrackController.h"
 #include "Controller/PlaybackController.h"
-#include "Controller/DocumentMidiInput.h"
-#include "Modules/Audio/subsystem/MidiSystem.h"
 #include "Modules/Audio/AudioContext.h"
-#include "Modules/Audio/AudioSettings.h"
 #include "Modules/Audio/TrackInferenceHandler.h"
-#include "Modules/Audio/utils/MidiInputNoteMonitor.h"
 #include "Modules/Import/DocumentImportController.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Model/ClipboardDataModel/DecodedClipboardPayload.h"
@@ -53,12 +49,9 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
-#include <lite/ProjectModel/AppModel/Note.h>
 #include <lite/Tasking/Task.h>
 #include <TalcsDevice/AudioDriverManager.h>
-#include <TalcsCore/AudioBuffer.h>
 #include <TalcsCore/AudioSourceClipSeries.h>
-#include <TalcsCore/TransportAudioSource.h>
 #include <TalcsDspx/DspxTrackContext.h>
 
 #include <QPointer>
@@ -70,7 +63,6 @@
 #include <QTimer>
 #include <QtTest/QTest>
 #include <algorithm>
-#include <thread>
 
 namespace {
     bool selectFixtureAudioOutput() {
@@ -863,97 +855,6 @@ void NativeDesktopTests::exitRemembersTheLastEditorGeometry_data() {
     QTest::addColumn<bool>("detach");
     QTest::newRow("main-window") << false;
     QTest::newRow("detached-window") << true;
-}
-
-void NativeDesktopTests::midiRecordingFollowsItsProjectAcrossWindowFocus_data() {
-    QTest::addColumn<bool>("stopWhileHeld");
-    QTest::newRow("release-across-loop") << false;
-    QTest::newRow("stop-while-held") << true;
-}
-
-void NativeDesktopTests::midiRecordingFollowsItsProjectAcrossWindowFocus() {
-    if (!qEnvironmentVariableIsSet("DSEL_TEST_GUI_LIFECYCLE")) {
-        runIsolatedDesktopCase();
-        return;
-    }
-    QFETCH(bool, stopWhileHeld);
-    GuiAppFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
-    QVERIFY(selectFixtureAudioOutput());
-    DocumentWindowManager windows(*fixture.context);
-    auto &a = windows.createWindow();
-    QVERIFY(QTest::qWaitForWindowActive(a.window.get()));
-    auto *clip = qobject_cast<SingingClip *>(
-        a.context->m_appModel->tracks().first()->clips().toList().first());
-    QVERIFY(clip);
-    a.context->m_appStatus->activeClipId = clip->id();
-    const auto previousNotes = clip->notes().count();
-    auto &runtime = *a.context->m_coreRuntime;
-    constexpr int noteStart = 840;
-    constexpr int noteLength = 720;
-    AudioSettings::setPlayheadBehavior(0); // Return to the playback start on Stop.
-    QVERIFY(runtime.playback().setLoop({.expected = runtime.documentVersion()},
-                                       {!stopWhileHeld, 480, 480}));
-    QVERIFY(runtime.playback().seek({.expected = runtime.documentVersion()}, noteStart));
-    windows.midiInput().setRecording(*a.context, true);
-    QVERIFY(windows.midiInput().recording(*a.context));
-    auto &b = windows.createWindow();
-    QVERIFY(QTest::qWaitForWindowActive(b.window.get()));
-    const auto otherVersion = b.context->m_coreRuntime->documentVersion();
-    windows.midiInput().setRecording(*b.context, true);
-    auto *input = AudioSystem::midiSystem()->hardwareNotes();
-    QDialog prompt(b.window.get());
-    prompt.setWindowModality(Qt::WindowModal);
-    prompt.show();
-    QTRY_VERIFY(prompt.isVisible());
-    emit input->notePressed(64);
-    {
-        const SingletonRegistry::Scope scope(a.context->services());
-        auto *transport = audioContext->transport();
-        QVERIFY(transport->bufferSize() > 0 && transport->sampleRate() > 0);
-        talcs::AudioBuffer buffer(2, transport->bufferSize());
-        const auto &timeline = a.context->m_appModel->timeline();
-        const auto ms = timeline.tickToMs(noteStart + noteLength) - timeline.tickToMs(noteStart);
-        auto frames = qRound64(ms * transport->sampleRate() / 1000.0);
-        while (frames > 0) {
-            const auto block = qMin(frames, transport->bufferSize());
-            QCOMPARE(transport->read({&buffer, 0, block}), block);
-            frames -= block;
-        }
-        if (stopWhileHeld) {
-            // Let the audio thread acknowledge Stop before the GUI checks the transport state.
-            QObject deviceCallback;
-            connect(transport, &talcs::TransportAudioSource::playbackStatusChanged, &deviceCallback,
-                    [&](auto status) {
-                        if (status == talcs::TransportAudioSource::AboutToPause) {
-                            std::thread callback([&] { transport->read({&buffer, 0, 1}); });
-                            callback.join();
-                        }
-                    });
-            QVERIFY(runtime.playback().stop({.expected = runtime.documentVersion()}));
-            QCOMPARE(playbackController->position(), double(noteStart));
-            QVERIFY(!windows.midiInput().recording(*a.context));
-            QCOMPARE(clip->notes().count(), previousNotes + 1);
-        }
-    }
-    emit input->noteReleased(64);
-    QCOMPARE(clip->notes().count(), previousNotes + 1);
-    const auto *recorded = clip->notes().toList().last();
-    QCOMPARE(recorded->keyIndex(), 64);
-    QCOMPARE(recorded->globalStart(), noteStart);
-    QCOMPARE(recorded->length(), noteLength);
-    QCOMPARE(b.context->m_coreRuntime->documentVersion(), otherVersion);
-    prompt.hide();
-    prompt.setWindowModality(Qt::ApplicationModal);
-    prompt.show();
-    emit input->notePressed(65);
-    emit input->noteReleased(65);
-    QCOMPARE(clip->notes().count(), previousNotes + 1);
-    prompt.hide();
-    windows.midiInput().setRecording(*a.context, false);
-    emit input->notePressed(67);
-    emit input->noteReleased(67);
-    QCOMPARE(clip->notes().count(), previousNotes + 1);
 }
 
 void NativeDesktopTests::exitRemembersTheLastEditorGeometry() {
