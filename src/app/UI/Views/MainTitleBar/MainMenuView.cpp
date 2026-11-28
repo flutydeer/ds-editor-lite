@@ -793,7 +793,6 @@ void MainMenuViewPrivate::initFileActions() {
     connect(actionExportMidi, &QAction::triggered, this, [this] { onExportMidiFile(); });
 
     actionOpenPackageManager = new QAction(tr("Manage packages"), this);
-    setMenuIcon(actionOpenPackageManager, QStringLiteral(":/svg/icons/settings_16_regular.svg"));
     connect(actionOpenPackageManager, &QAction::triggered, this, [q] {
         auto *dialog = new PackageManagerDialog(q->window());
         dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -912,8 +911,6 @@ Menu *MainMenuViewPrivate::buildApplicationFileMenu() {
     menuFile->addAction(actionOpen);
 
     menuRecentProjects = new Menu(tr("Recent Projects"), q);
-    setMenuIcon(menuRecentProjects->menuAction(),
-                QStringLiteral(":/svg/icons/history_16_regular.svg"));
     connect(menuRecentProjects, &Menu::aboutToShow, this, [this] { refreshRecentProjectsMenu(); });
     connect(documentWorkflowController, &DocumentWorkflowController::recentProjectFilesChanged,
             this, [this] { refreshRecentProjectsMenu(); });
