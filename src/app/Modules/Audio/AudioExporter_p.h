@@ -21,7 +21,9 @@ namespace Audio {
         AudioExporterConfig::FileType fileType = AudioExporterConfig::FT_Wav;
         bool formatMono = false;
         int formatOption = 0;
-        int formatQuality = 100;
+        int formatQuality = 80;
+        int formatCompression = 5;
+        int formatBitrate = 320;
         double formatSampleRate = 44100.0;
         AudioExporterConfig::MixingOption mixingOption = AudioExporterConfig::MO_Mixed;
         bool isMuteSoloEnabled = true;

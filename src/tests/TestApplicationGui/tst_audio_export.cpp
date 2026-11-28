@@ -3,6 +3,7 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Automation/OperationIds.h"
+#include "Modules/Audio/AudioSettings.h"
 #include "UI/Dialogs/Audio/AudioExportDialog.h"
 #include "UI/Dialogs/Audio/AudioExportProgressDialog.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
@@ -50,33 +51,57 @@ namespace {
     struct ExportControls {
         explicit ExportControls(AudioExportDialog &dialog)
             : fileName(dialog.findChild<QLineEdit *>("audioExportFileName")),
+              suffix(dialog.findChild<QLabel *>("audioExportFileNameSuffix")),
               directory(dialog.findChild<QLineEdit *>("audioExportDirectory")),
               preview(dialog.findChild<QLabel *>("audioExportFileNamePreview")),
               fileType(dialog.findChild<QComboBox *>("audioExportFileType")),
               sampleRate(dialog.findChild<QComboBox *>("audioExportSampleRate")),
+              formatOption(dialog.findChild<QComboBox *>("audioExportFormatOption")),
+              compression(dialog.findChild<QComboBox *>("audioExportCompression")),
               mixing(dialog.findChild<QComboBox *>("audioExportMixing")),
               source(dialog.findChild<QComboBox *>("audioExportSource")),
               tracks(dialog.findChild<QListWidget *>("audioExportTracks")),
+              preset(dialog.findChild<QComboBox *>("audioExportPreset")),
+              warningCard(dialog.findChild<QWidget *>("audioExportWarningCard")),
+              warningText(dialog.findChild<QLabel *>("audioExportWarningText")),
               cancel(dialog.findChild<QPushButton *>("audioExportCancel")),
               exporter(dialog.findChild<AudioExporter *>()) {
         }
 
+        // Controls both modes share.
         bool valid() const {
-            return fileName && directory && preview && fileType && sampleRate && mixing && source &&
-                   tracks && cancel && exporter;
+            return fileName && suffix && directory && preview && fileType && sampleRate &&
+                   formatOption && mixing && warningCard && warningText && cancel && exporter;
+        }
+
+        // Controls only the advanced mode offers.
+        bool advanced() const {
+            return source && tracks && preset && compression;
         }
 
         QLineEdit *fileName;
         QLineEdit *directory;
+        QLabel *suffix;
         QLabel *preview;
         QComboBox *fileType;
         QComboBox *sampleRate;
+        QComboBox *formatOption;
+        QComboBox *compression;
         QComboBox *mixing;
         QComboBox *source;
         QListWidget *tracks;
+        QComboBox *preset;
+        QWidget *warningCard;
+        QLabel *warningText;
         QPushButton *cancel;
         AudioExporter *exporter;
     };
+
+    // The dialog starts from the recorded configuration, so each case has to
+    // reset it to make the defaults predictable.
+    void resetExportPreferences() {
+        AudioSettings::setAudioExporterLastConfig({});
+    }
 
     void pasteText(QLineEdit *edit, const QString &text) {
         edit->setFocus();
@@ -192,6 +217,7 @@ void ApplicationGuiTests::exportFormatUpdatesFileNamePreview() {
     createExportTracks();
     if (QTest::currentTestFailed())
         return;
+    resetExportPreferences();
     const auto nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     const auto restoreDialogs = qScopeGuard(
@@ -202,7 +228,7 @@ void ApplicationGuiTests::exportFormatUpdatesFileNamePreview() {
     const auto before = runtime.documentVersion();
     const auto settings = runtime.settings().getSettings();
     QVERIFY(settings);
-    AudioExportDialog dialog;
+    AudioExportDialog dialog(AudioExportDialog::Variant::Advanced);
     ExportControls controls(dialog);
     QVERIFY(controls.valid());
     QSignalSpy started(&dialog, &AudioExportDialog::exportStarted);
@@ -227,7 +253,8 @@ void ApplicationGuiTests::exportFormatUpdatesFileNamePreview() {
              std::pair{AudioExporterConfig::FT_Wav,       QStringLiteral("wav") }
     }) {
         QVERIFY(chooseOption(controls.fileType, format));
-        QCOMPARE(controls.fileName->text(), QStringLiteral("mix_${sampleRate}.%1").arg(extension));
+        QCOMPARE(controls.fileName->text(), QStringLiteral("mix_${sampleRate}"));
+        QCOMPARE(controls.suffix->text(), QStringLiteral(".%1").arg(extension));
         QCOMPARE(controls.exporter->config().fileType(), format);
         QCOMPARE(QFileInfo(controls.preview->text()).fileName(),
                  QStringLiteral("mix_48000.%1").arg(extension));
@@ -245,7 +272,8 @@ void ApplicationGuiTests::exportFormatUpdatesFileNamePreview() {
 
     auto *browse = exportButton(&dialog, AudioExportDialog::tr("&Browse..."));
     QVERIFY(browse);
-    const auto chooseFile = [&](bool cancel) {
+    const QDir canonicalOutput(QFileInfo(output.path()).canonicalFilePath());
+    const auto chooseDirectory = [&](bool cancel) {
         bool entered = false;
         QTimer answer;
         answer.setSingleShot(true);
@@ -258,39 +286,40 @@ void ApplicationGuiTests::exportFormatUpdatesFileNamePreview() {
                     picker->reject();
             });
             entered = true;
-            QCOMPARE(picker->acceptMode(), QFileDialog::AcceptSave);
+            QCOMPARE(picker->acceptMode(), QFileDialog::AcceptOpen);
+            QCOMPARE(picker->fileMode(), QFileDialog::Directory);
             if (cancel)
                 return;
-            auto *name = picker->findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
-            auto *type = picker->findChild<QComboBox *>(QStringLiteral("fileTypeCombo"));
+            picker->setDirectory(canonicalOutput.path());
             auto *buttons = picker->findChild<QDialogButtonBox *>();
-            QVERIFY(name && type && buttons);
-            QVERIFY(chooseOption(type, AudioExporterConfig::FT_Flac));
-            pasteText(name, output.filePath(QStringLiteral("chosen.flac")));
-            auto *save = buttons->button(QDialogButtonBox::Save);
-            QVERIFY(save && save->isEnabled());
-            QTest::mouseClick(save, Qt::LeftButton);
+            QVERIFY(buttons);
+            QAbstractButton *choose = nullptr;
+            for (auto *button : buttons->buttons()) {
+                if (buttons->buttonRole(button) == QDialogButtonBox::AcceptRole) {
+                    choose = button;
+                    break;
+                }
+            }
+            QVERIFY(choose && choose->isEnabled());
+            QTest::mouseClick(choose, Qt::LeftButton);
         });
         answer.start(0);
         QTest::mouseClick(browse, Qt::LeftButton);
         QVERIFY(entered);
     };
     const auto beforeBrowse = controls.exporter->config();
-    const QDir canonicalOutput(QFileInfo(output.path()).canonicalFilePath());
-    chooseFile(true);
+    chooseDirectory(true);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(controls.exporter->config(), beforeBrowse);
+    QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_Flac));
     for (const auto mixing : {AudioExporterConfig::MO_Mixed, AudioExporterConfig::MO_Separated}) {
         QVERIFY(chooseOption(controls.mixing, mixing));
-        chooseFile(false);
+        chooseDirectory(false);
         if (QTest::currentTestFailed())
             return;
+        pasteText(controls.fileName, QStringLiteral("chosen"));
         QCOMPARE(controls.fileType->currentIndex(), int(AudioExporterConfig::FT_Flac));
-        QCOMPARE(controls.fileName->text(),
-                 mixing == AudioExporterConfig::MO_Mixed
-                     ? QStringLiteral("chosen.flac")
-                     : QStringLiteral("chosen_${trackIndex}_${trackName}.flac"));
         QCOMPARE(QDir::cleanPath(controls.directory->text()),
                  QDir::cleanPath(canonicalOutput.path()));
         const auto expectedFiles =
@@ -313,11 +342,12 @@ void ApplicationGuiTests::exportSourcesAndMixingUpdateFilePlan() {
     createExportTracks();
     if (QTest::currentTestFailed())
         return;
+    resetExportPreferences();
     QTemporaryDir output;
     QVERIFY(output.isValid());
     auto &runtime = *context->m_coreRuntime;
     const auto before = runtime.documentVersion();
-    AudioExportDialog dialog;
+    AudioExportDialog dialog(AudioExportDialog::Variant::Advanced);
     ExportControls controls(dialog);
     QVERIFY(controls.valid());
     QSignalSpy started(&dialog, &AudioExportDialog::exportStarted);
@@ -333,7 +363,8 @@ void ApplicationGuiTests::exportSourcesAndMixingUpdateFilePlan() {
     QCOMPARE(controls.tracks->item(0)->text(), QStringLiteral("Lead"));
     QCOMPARE(controls.tracks->item(1)->text(), QStringLiteral("Harmony"));
     QVERIFY(chooseOption(controls.mixing, AudioExporterConfig::MO_Separated));
-    QCOMPARE(controls.fileName->text(), QStringLiteral("stems_${trackIndex}_${trackName}.wav"));
+    QCOMPARE(controls.fileName->text(), QStringLiteral("stems"));
+    QCOMPARE(controls.suffix->text(), QStringLiteral(".wav"));
     QCOMPARE(controls.exporter->dryRun(), QStringList({output.filePath("stems_1_Lead.wav"),
                                                        output.filePath("stems_2_Harmony.wav")}));
 
@@ -352,7 +383,7 @@ void ApplicationGuiTests::exportSourcesAndMixingUpdateFilePlan() {
              QDir::cleanPath(output.filePath("stems_2_Harmony.wav")));
 
     QVERIFY(chooseOption(controls.mixing, AudioExporterConfig::MO_Mixed));
-    QCOMPARE(controls.fileName->text(), QStringLiteral("stems.wav"));
+    QCOMPARE(controls.fileName->text(), QStringLiteral("stems"));
     QCOMPARE(controls.exporter->config().source(), QList<int>{1});
     QCOMPARE(controls.exporter->dryRun(), QStringList{output.filePath("stems.wav")});
 
@@ -378,10 +409,19 @@ void ApplicationGuiTests::exportSourcesAndMixingUpdateFilePlan() {
 
     QVERIFY(chooseOption(controls.source, AudioExporterConfig::SO_All));
     pasteText(controls.fileName, QStringLiteral("stems.wav"));
-    const QStringList collisions{output.filePath("stems.wav"), output.filePath("stems.wav")};
+    // Two tracks that share a name resolve to the same file, which the exporter
+    // reports as a duplicated file.
+    const auto first = context->m_appModel->tracks().at(0);
+    const auto second = context->m_appModel->tracks().at(1);
+    const auto secondName = second->name();
+    second->setName(first->name());
+    pasteText(controls.fileName, QStringLiteral("stems_${trackName}.wav"));
+    const QStringList collisions{output.filePath("stems_Lead.wav"),
+                                 output.filePath("stems_Lead.wav")};
     QCOMPARE(controls.exporter->dryRun(), collisions);
     QVERIFY(controls.exporter->warning() & AudioExporter::W_DuplicatedFile);
     inspectExportPlan(dialog, collisions, AudioExporter::W_DuplicatedFile);
+    second->setName(secondName);
     if (QTest::currentTestFailed())
         return;
 
@@ -409,6 +449,7 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
     createExportTracks();
     if (QTest::currentTestFailed())
         return;
+    resetExportPreferences();
     auto &runtime = *context->m_coreRuntime;
     const auto settings = runtime.settings().getSettings();
     QVERIFY(settings);
@@ -419,16 +460,13 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
         QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled);
     });
     const auto before = runtime.documentVersion();
-    AudioExportDialog dialog;
+    AudioExportDialog dialog(AudioExportDialog::Variant::Advanced);
     ExportControls controls(dialog);
     QVERIFY(controls.valid());
+    QVERIFY(controls.advanced());
     auto *save = exportButton(&dialog, AudioExportDialog::tr("Save &As..."));
     auto *remove = exportButton(&dialog, AudioExportDialog::tr("&Delete"));
-    QComboBox *presets = nullptr;
-    for (auto *label : dialog.findChildren<QLabel *>()) {
-        if (label->text() == AudioExportDialog::tr("&Preset"))
-            presets = qobject_cast<QComboBox *>(label->buddy());
-    }
+    auto *presets = controls.preset;
     QVERIFY(save && remove && presets);
     QSignalSpy started(&dialog, &AudioExportDialog::exportStarted);
     dialog.show();
@@ -485,7 +523,7 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(AudioExporter::preset(name).fileName(), QStringLiteral("initial.wav"));
-    QCOMPARE(controls.fileName->text(), QStringLiteral("updated.wav"));
+    QCOMPARE(controls.fileName->text(), QStringLiteral("updated"));
     saveAs(true, QMessageBox::Yes);
     if (QTest::currentTestFailed())
         return;
@@ -500,10 +538,195 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
     QVERIFY(!historyManager->canUndo());
 }
 
+void ApplicationGuiTests::exportDialogsShareOneConfiguration() {
+    createExportTracks();
+    if (QTest::currentTestFailed())
+        return;
+    resetExportPreferences();
+    QTemporaryDir output;
+    QVERIFY(output.isValid());
+    AudioExportDialog simple;
+    auto controls = ExportControls(simple);
+    QVERIFY(controls.valid());
+    QVERIFY(!controls.advanced());
+    QSignalSpy started(&simple, &AudioExportDialog::exportStarted);
+    simple.show();
+    simple.activateWindow();
+    QTRY_VERIFY(simple.isVisible());
+
+    pasteText(controls.directory, output.path());
+    pasteText(controls.fileName, QStringLiteral("stems"));
+    QVERIFY(chooseOption(controls.mixing, AudioExporterConfig::MO_Separated));
+    QCOMPARE(controls.exporter->config().sourceOption(), AudioExporterConfig::SO_All);
+    QVERIFY(controls.exporter->config().source().isEmpty());
+    QVERIFY(!controls.exporter->warning());
+    QCOMPARE(controls.exporter->dryRun(), QStringList({output.filePath("stems_1_Lead.wav"),
+                                                       output.filePath("stems_2_Harmony.wav")}));
+
+    // The advanced dialog opens on the configuration of the simple one.
+    AudioExportDialog advanced(AudioExportDialog::Variant::Advanced);
+    auto advancedControls = ExportControls(advanced);
+    QVERIFY(advancedControls.valid());
+    QVERIFY(advancedControls.advanced());
+    advanced.setConfiguration(simple.configuration());
+    advanced.show();
+    advanced.activateWindow();
+    QTRY_VERIFY(advanced.isVisible());
+    QCOMPARE(advancedControls.exporter->config(), controls.exporter->config());
+    QCOMPARE(advancedControls.fileName->text(), QStringLiteral("stems"));
+    QCOMPARE(advancedControls.mixing->currentIndex(),
+             int(AudioExporterConfig::MO_Separated));
+    QVERIFY(advancedControls.preset->count() >= 6);
+    QCOMPARE(advancedControls.tracks->count(), 2);
+
+    // A choice made there reaches the simple dialog, which keeps its own rows.
+    QVERIFY(chooseOption(advancedControls.fileType, AudioExporterConfig::FT_Mp3));
+    simple.setConfiguration(advanced.configuration());
+    QCOMPARE(controls.fileType->currentIndex(), int(AudioExporterConfig::FT_Mp3));
+    QCOMPARE(controls.suffix->text(), QStringLiteral(".mp3"));
+    QCOMPARE(controls.fileName->text(), QStringLiteral("stems"));
+    QCOMPARE(controls.mixing->currentIndex(), int(AudioExporterConfig::MO_Separated));
+    QCOMPARE(controls.exporter->config().sourceOption(), AudioExporterConfig::SO_All);
+    QCOMPARE(started.count(), 0);
+}
+
+void ApplicationGuiTests::exportAdvancedLinkOpensTheAdvancedDialog() {
+    createExportTracks();
+    if (QTest::currentTestFailed())
+        return;
+    resetExportPreferences();
+
+    // The dialogs are opened the way the menu does: heap allocated, window modal
+    // and deleted on close.
+    QWidget host;
+    host.show();
+    for (int round = 0; round < 3; ++round) {
+        const auto simple = new AudioExportDialog(&host);
+        simple->setAttribute(Qt::WA_DeleteOnClose);
+        QPointer<AudioExportDialog> simpleGuard(simple);
+        simple->open();
+        QTRY_VERIFY(simpleGuard && simpleGuard->isVisible());
+
+        auto *link = simple->findChild<QPushButton *>(QStringLiteral("audioExportAdvancedLink"));
+        QVERIFY(link);
+        QVERIFY(link->isVisible());
+        QVERIFY(!simple->findChild<QComboBox *>(QStringLiteral("audioExportPreset")));
+
+        QTest::mouseClick(link, Qt::LeftButton);
+        QTRY_VERIFY(!simpleGuard || !simpleGuard->isVisible());
+
+        AudioExportDialog *advanced = nullptr;
+        for (auto *candidate : host.findChildren<AudioExportDialog *>()) {
+            if (candidate->isVisible() &&
+                candidate->findChild<QComboBox *>(QStringLiteral("audioExportPreset")))
+                advanced = candidate;
+        }
+        QVERIFY(advanced);
+        QVERIFY(!advanced->findChild<QPushButton *>(QStringLiteral("audioExportAdvancedLink")));
+        advanced->close();
+        QTRY_VERIFY(!advanced->isVisible());
+    }
+    QTRY_VERIFY(host.findChildren<AudioExportDialog *>().isEmpty());
+}
+
+void ApplicationGuiTests::exportEncoderParametersFollowTheSelectedFormat() {
+    createExportTracks();
+    if (QTest::currentTestFailed())
+        return;
+    resetExportPreferences();
+    AudioExportDialog dialog(AudioExportDialog::Variant::Advanced);
+    auto controls = ExportControls(dialog);
+    QVERIFY(controls.valid());
+    QVERIFY(controls.advanced());
+    dialog.show();
+    dialog.activateWindow();
+    QTRY_VERIFY(dialog.isVisible());
+
+    // WAV names its sample format, which is the bit depth.
+    QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_Wav));
+    QCOMPARE(controls.formatOption->count(),
+             int(AudioExporterConfig::formatOptionsOfType(AudioExporterConfig::FT_Wav).size()));
+    QCOMPARE(controls.exporter->config().formatOption(), controls.formatOption->currentIndex());
+    // The compression row belongs to FLAC, so it stays hidden for WAV.
+    QVERIFY(!controls.compression->isVisible());
+
+    // FLAC adds the compression level, and the simple mode keeps the value it
+    // does not show.
+    QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_Flac));
+    QVERIFY(controls.compression->isVisible());
+    QCOMPARE(controls.compression->count(), 9);
+    QCOMPARE(controls.compression->currentIndex(), 5);
+    QVERIFY(chooseOption(controls.compression, 8));
+    QCOMPARE(controls.exporter->config().formatCompression(), 8);
+    {
+        // The simple variant has no compression row and keeps the stored value.
+        AudioExportDialog simple;
+        simple.setConfiguration(dialog.configuration());
+        const auto simpleControls = ExportControls(simple);
+        QVERIFY(simpleControls.valid());
+        QVERIFY(!simpleControls.advanced());
+        QCOMPARE(simpleControls.exporter->config().fileType(), AudioExporterConfig::FT_Flac);
+        QCOMPARE(simpleControls.exporter->config().formatCompression(), 8);
+    }
+
+    // Ogg Vorbis edits the quality on a 0 to 10 scale.
+    QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_OggVorbis));
+    QVERIFY(controls.formatOption->isEditable());
+    QCOMPARE(controls.formatOption->currentText(), QStringLiteral("8"));
+    QCOMPARE(controls.exporter->config().formatQuality(), 80);
+    auto *qualityEdit = controls.formatOption->lineEdit();
+    QVERIFY(qualityEdit);
+    qualityEdit->setText(QStringLiteral("4"));
+    QCOMPARE(controls.exporter->config().formatQuality(), 40);
+    // The configuration stays inside the quality scale.
+    qualityEdit->setText(QStringLiteral("42"));
+    QCOMPARE(controls.exporter->config().formatQuality(), 100);
+
+    // MP3 offers the bitrates that the sample rate supports.
+    QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_Mp3));
+    QVERIFY(!controls.formatOption->isEditable());
+    QCOMPARE(controls.formatOption->count(),
+             int(AudioExporterConfig::mp3BitratesForSampleRate(44100.0).size()));
+    QCOMPARE(controls.formatOption->currentData().toInt(), 320);
+    QCOMPARE(controls.exporter->config().formatBitrate(), 320);
+    auto *sampleRateEdit = controls.sampleRate->lineEdit();
+    QVERIFY(sampleRateEdit);
+    sampleRateEdit->setText(QStringLiteral("8000"));
+    QCOMPARE(controls.exporter->config().formatSampleRate(), 8000.0);
+    QCOMPARE(controls.formatOption->count(),
+             int(AudioExporterConfig::mp3BitratesForSampleRate(8000.0).size()));
+    QVERIFY(controls.exporter->config().formatBitrate() <= 64);
+    QCOMPARE(controls.formatOption->currentData().toInt(),
+             controls.exporter->config().formatBitrate());
+}
+
+void ApplicationGuiTests::exportWarningCardShowsTheActiveWarnings() {
+    createExportTracks();
+    if (QTest::currentTestFailed())
+        return;
+    resetExportPreferences();
+    AudioExportDialog dialog;
+    ExportControls controls(dialog);
+    QVERIFY(controls.valid());
+    dialog.show();
+    dialog.activateWindow();
+    QTRY_VERIFY(dialog.isVisible());
+
+    QVERIFY(controls.warningCard->isHidden());
+    QVERIFY(controls.warningText->text().isEmpty());
+    QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_Mp3));
+    QVERIFY(!controls.warningCard->isHidden());
+    QCOMPARE(controls.warningText->text(),
+             AudioExporter::warningText(AudioExporter::W_LossyFormat).join(QLatin1Char('\n')));
+    QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_Wav));
+    QVERIFY(controls.warningCard->isHidden());
+}
+
 void ApplicationGuiTests::canceledExportConfigurationDoesNotPersist() {
     createExportTracks();
     if (QTest::currentTestFailed())
         return;
+    resetExportPreferences();
     QTemporaryDir output;
     QVERIFY(output.isValid());
     auto &runtime = *context->m_coreRuntime;
@@ -540,7 +763,11 @@ void ApplicationGuiTests::canceledExportConfigurationDoesNotPersist() {
     reopened.activateWindow();
     QTRY_VERIFY(reopened.isVisible());
     QCOMPARE(controls.exporter->config().toVariantMap(), originalConfiguration);
-    QCOMPARE(controls.fileName->text(), originalConfiguration.value("fileName").toString());
+    // The simple dialog keeps the name empty and shows the project name as its
+    // placeholder, so a reopened dialog asks for a name again.
+    QVERIFY(controls.fileName->text().isEmpty());
+    QVERIFY(!controls.fileName->placeholderText().isEmpty());
+    QCOMPARE(controls.suffix->text(), QStringLiteral(".wav"));
     QCOMPARE(controls.directory->text(), originalConfiguration.value("fileDirectory").toString());
     QCOMPARE(controls.fileType->currentIndex(), originalConfiguration.value("fileType").toInt());
     QCOMPARE(controls.mixing->currentIndex(), originalConfiguration.value("mixingOption").toInt());
@@ -566,6 +793,7 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     QFETCH(bool, clipping);
     QFETCH(QString, outcome);
     QFETCH(bool, closeWindow);
+    resetExportPreferences();
     using Audio::Internal::AudioExportProgressDialog;
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
@@ -621,9 +849,10 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     const auto before = runtime.documentVersion();
     const auto contentBefore = TestSupport::projectSnapshot(*context->m_appModel);
 
-    AudioExportDialog dialog;
+    AudioExportDialog dialog(AudioExportDialog::Variant::Advanced);
     ExportControls controls(dialog);
     QVERIFY(controls.valid());
+    QVERIFY(controls.advanced());
     auto *start = exportButton(&dialog, AudioExportDialog::tr("Export"));
     QVERIFY(start);
     QCheckBox *keepOpen = nullptr;

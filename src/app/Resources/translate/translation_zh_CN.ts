@@ -237,107 +237,107 @@
 <context>
     <name>Audio::AudioExporter</name>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="508"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="535"/>
         <source>WAV - Mixed</source>
         <translation>WAV - 混合</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="509"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="537"/>
         <source>WAV - Separated</source>
         <translation>WAV - 分离</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="510"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="539"/>
         <source>FLAC - Mixed</source>
         <translation>FLAC - 混合</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="511"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="541"/>
         <source>FLAC - Separated</source>
         <translation>FLAC - 分离</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="512"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="543"/>
         <source>Ogg/Vorbis - Mixed</source>
         <translation>Ogg/Vorbis - 混合</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="513"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="545"/>
         <source>Ogg/Vorbis - Separated</source>
         <translation>Ogg/Vorbis - 分离</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="629"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="662"/>
         <source>No file will be exported. Please check if any source is selected.</source>
         <translation>没有文件将被导出。请检查是否已选择任何源。</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="632"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="665"/>
         <source>The files to be exported contain files with duplicate names. Please check if the file name template is unique for each source.</source>
         <translation>待导出的文件包含重名文件。请检查文件名模板是否对每个源都是唯一的。</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="636"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="669"/>
         <source>The files to be exported contain files with the same name as existing files. If continue, the existing files will be overwritten.</source>
         <translation>待导出的文件与现有文件重名。如果继续，现有文件将被覆盖。</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="640"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="673"/>
         <source>Unrecognized file name template. Please check the syntax of the file name template.</source>
         <translation>无法识别的文件名模板。请检查文件名模板的语法。</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="644"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="677"/>
         <source>The currently selected file type is a lossy format. To avoid loss of sound quality, please use WAV or FLAC format.</source>
         <translation>当前选择的文件类型为有损格式。为避免音质损失，请使用 WAV 或 FLAC 格式。</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="668"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="701"/>
         <source>Audio export runtime is unavailable</source>
         <translation>音频导出运行时不可用</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="712"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="745"/>
         <source>Audio export failed</source>
         <translation>音频导出失败</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="754"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="787"/>
         <source>Cannot open file for writing: %1</source>
         <translation>无法打开文件写入：%1</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="763"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="796"/>
         <source>Format not supported: %1</source>
         <translation>不支持的格式：%1</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="818"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="869"/>
         <source>Cannot reopen audio after exported</source>
         <translation>导出后无法重新打开音频</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="824"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="875"/>
         <source>Cannot start audio exporting</source>
         <translation>无法开始音频导出</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="857"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="908"/>
         <source>Internal Error</source>
         <translation>内部错误</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="880"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="931"/>
         <source>Cannot publish temporary audio file: %1</source>
         <translation>无法发布临时音频文件：%1</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="884"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="935"/>
         <source>Cannot remove temporary audio export file: %1</source>
         <translation>无法删除临时音频导出文件：%1</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="927"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="978"/>
         <source>Unknown error</source>
         <translation>未知错误</translation>
     </message>
@@ -345,29 +345,29 @@
 <context>
     <name>Audio::AudioExporterConfig</name>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="81"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="84"/>
         <source>32-bit float (IEEE 754)</source>
         <translation>32 位浮点 (IEEE 754)</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="83"/>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="89"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="86"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="92"/>
         <source>24-bit PCM</source>
         <translation>24 位 PCM</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="84"/>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="90"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="87"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="93"/>
         <source>16-bit PCM</source>
         <translation>16 位 PCM</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="85"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="88"/>
         <source>Unsigned 8-bit PCM</source>
         <translation>无符号 8 位 PCM</translation>
     </message>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="91"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="94"/>
         <source>8-bit PCM</source>
         <translation>8 位 PCM</translation>
     </message>
@@ -375,7 +375,7 @@
 <context>
     <name>Audio::AudioExporterPrivate</name>
     <message>
-        <location filename="../../Modules/Audio/AudioExporter.cpp" line="227"/>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="318"/>
         <source>Untitled</source>
         <translation>未命名</translation>
     </message>
@@ -383,292 +383,298 @@
 <context>
     <name>Audio::Internal::AudioExportDialog</name>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="48"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="127"/>
         <source>Export Audio</source>
         <translation>导出音频</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="63"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="299"/>
         <source>&amp;Delete</source>
         <translation>删除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="65"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="301"/>
         <source>&amp;Preset</source>
         <translation>预设(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="75"/>
-        <source>File Path</source>
-        <translation>文件路径</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="61"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="300"/>
         <source>Save &amp;As...</source>
         <translation>另存为(&amp;A)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="77"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="603"/>
         <source>&amp;Browse...</source>
         <translation>浏览(&amp;B)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="85"/>
-        <source>Template</source>
-        <translation>模板</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="118"/>
-        <source>&lt;p&gt;You can specify the name (including extension name) of exported files.&lt;/p&gt;&lt;p&gt;Template tags in the file name will be replaced with the corresponding text. The following are the available template tags:&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&lt;b&gt;${projectName}&lt;/b&gt;: the base name of the project file (excluding extension name)&lt;/li&gt;&lt;li&gt;&lt;b&gt;${sampleRate}&lt;/b&gt;: the sample rate specified in export configuration&lt;/li&gt;&lt;li&gt;&lt;b&gt;${today}&lt;/b&gt;: today&apos;s date in &quot;yyyyMMdd&quot; format (e. g. &quot;19260817&quot; for August 17, 1926)&lt;/li&gt;&lt;li&gt;&lt;b&gt;${$}&lt;/b&gt;: a single &quot;$&quot; character&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;In particular, the following template tags are available only when the mixing option is not &quot;mixed&quot;:&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&lt;b&gt;${trackName}&lt;/b&gt;: the name of track&lt;/li&gt;&lt;li&gt;&lt;b&gt;${trackIndex}&lt;/b&gt;: the index of track (starting from 1)&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;You can select the template tag in the pop-up menu. The selected template tag will be appended to the end of the file name.&lt;/p&gt;</source>
-        <translation>您可以指定导出文件的名称（包括扩展名）。文件名中的模板标签将被替换为相应的文本。以下是可用的模板标签：
-• ${projectName}：工程文件的基本名称（不含扩展名）
-• ${sampleRate}：导出配置中指定的采样率
-• ${today}：以 &quot;yyyyMMdd&quot; 格式表示的今天日期（例如 &quot;19260817&quot; 表示 1926 年 8 月 17 日）
-• ${$}：一个 &quot;$&quot; 字符
-当混合选项不为 &quot;mixed&quot; 时，还支持以下模板标签：
-• ${trackName}：轨道名称
-• ${trackIndex}：轨道索引（从 1 开始）
-您可以在弹出菜单中选择模板标签。选中的模板标签将追加到文件名的末尾。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="140"/>
-        <source>&amp;Name</source>
-        <translation>名称(&amp;N)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="148"/>
-        <source>(Project directory)</source>
-        <translation>（项目目录）</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="149"/>
-        <source>Dire&amp;ctory</source>
-        <translation>目录(&amp;c)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="152"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="444"/>
         <source>WAV</source>
         <translation>WAV</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="152"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="444"/>
         <source>FLAC</source>
         <translation>FLAC</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="152"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="444"/>
         <source>Ogg Vorbis</source>
         <translation>Ogg Vorbis</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="152"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="444"/>
         <source>MP3</source>
         <translation>MP3</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="153"/>
-        <source>&amp;Type</source>
-        <translation>类型(&amp;T)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="157"/>
-        <source>Format</source>
-        <translation>格式</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="161"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="480"/>
         <source>Mono</source>
         <translation>单声道</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="161"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="480"/>
         <source>Stereo</source>
         <translation>立体声</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="162"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="483"/>
         <source>C&amp;hannel</source>
         <translation>声道(&amp;h)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="164"/>
-        <source>&amp;Option</source>
-        <translation>选项(&amp;O)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="175"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="795"/>
         <source>&amp;Quality</source>
         <translation>质量(&amp;Q)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="191"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="475"/>
         <source>&amp;Sample rate</source>
         <translation>采样率(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="195"/>
-        <source>Mixer</source>
-        <translation>混音器</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="200"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="360"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="615"/>
         <source>Mixed</source>
         <translation>混合</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="201"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="361"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="616"/>
         <source>Separated</source>
         <translation>分离</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="202"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="362"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="617"/>
         <source>Separated (through master track)</source>
         <translation>分离（通过主轨）</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="208"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="366"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="621"/>
         <source>&amp;Mixing option</source>
         <translation>混音选项(&amp;M)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="209"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="372"/>
         <source>Enable m&amp;ute/solo</source>
         <translation>启用静音/独奏(&amp;u)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="215"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="378"/>
         <source>All tracks</source>
         <translation>所有轨道</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="216"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="379"/>
         <source>Selected tracks</source>
         <translation>选中轨道</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="217"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="380"/>
         <source>Custom</source>
         <translation>自定义</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="220"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="383"/>
         <source>&amp;Source</source>
         <translation>源(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="249"/>
-        <source>Time Range</source>
-        <translation>时间范围</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="252"/>
-        <source>A&amp;ll</source>
-        <translation>全部(&amp;l)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="255"/>
-        <source>Loop s&amp;ection</source>
-        <translation>循环选区(&amp;e)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="268"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="172"/>
         <source>&amp;Keep this dialog open after successful export</source>
         <translation>导出成功后保持此对话框打开(&amp;K)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="272"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="127"/>
+        <source>Export Audio (Advanced)</source>
+        <translation>导出音频（高级）</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="203"/>
+        <source>Advanced export...</source>
+        <translation>高级导出…</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="220"/>
         <source>Dry &amp;Run</source>
         <translation>预演(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="276"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="221"/>
         <source>&quot;Dry Run&quot; shows the paths of files to export. No files will actually be exported.</source>
         <translation>「预演」显示将要导出的文件路径。实际上不会导出任何文件。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="282"/>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="762"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="354"/>
+        <source>Mixing</source>
+        <translation>混音</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="439"/>
+        <source>Output Format</source>
+        <translation>输出格式</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="452"/>
+        <source>&amp;Format</source>
+        <translation>格式(&amp;F)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="492"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="807"/>
+        <source>Bit &amp;depth</source>
+        <translation>位深(&amp;D)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="502"/>
+        <source>Compression &amp;level</source>
+        <translation>压缩级别(&amp;L)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="503"/>
+        <source>Trades file size against encoding time. The decoded audio is unaffected.</source>
+        <translation>在文件大小与编码耗时之间权衡，解码后的音频不受影响。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="509"/>
+        <source>Output File</source>
+        <translation>输出文件</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="561"/>
+        <source>Insert a template tag</source>
+        <translation>插入模板标签</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="570"/>
+        <source>&lt;p&gt;Template tags in the file name are replaced with the corresponding text:&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&lt;b&gt;${projectName}&lt;/b&gt;: the base name of the project file&lt;/li&gt;&lt;li&gt;&lt;b&gt;${sampleRate}&lt;/b&gt;: the sample rate of the export configuration&lt;/li&gt;&lt;li&gt;&lt;b&gt;${today}&lt;/b&gt;: today&apos;s date in &quot;yyyyMMdd&quot; format&lt;/li&gt;&lt;li&gt;&lt;b&gt;${$}&lt;/b&gt;: a single &quot;$&quot; character&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;When the mixing option is not &quot;mixed&quot;, the following tags are available as well:&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&lt;b&gt;${trackName}&lt;/b&gt;: the name of the track&lt;/li&gt;&lt;li&gt;&lt;b&gt;${trackIndex}&lt;/b&gt;: the index of the track (starting from 1)&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;The file extension follows the format and the track tags are appended automatically unless the name already contains them.&lt;/p&gt;</source>
+        <translation>&lt;p&gt;文件名中的模板标签会替换为对应文本：&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&lt;b&gt;${projectName}&lt;/b&gt;：工程文件的基础名&lt;/li&gt;&lt;li&gt;&lt;b&gt;${sampleRate}&lt;/b&gt;：导出配置中的采样率&lt;/li&gt;&lt;li&gt;&lt;b&gt;${today}&lt;/b&gt;：今天的日期，格式为 &quot;yyyyMMdd&quot;&lt;/li&gt;&lt;li&gt;&lt;b&gt;${$}&lt;/b&gt;：单个 &quot;$&quot; 字符&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;当混音选项不是“混合”时，还可以使用以下标签：&lt;/p&gt;&lt;ul&gt;&lt;li&gt;&lt;b&gt;${trackName}&lt;/b&gt;：轨道名称&lt;/li&gt;&lt;li&gt;&lt;b&gt;${trackIndex}&lt;/b&gt;：轨道序号（从 1 开始）&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;文件扩展名跟随输出格式，轨道标签会在名称不含它们时自动追加。&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="588"/>
+        <source>File &amp;name</source>
+        <translation>文件名(&amp;N)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="608"/>
+        <source>Save &amp;to</source>
+        <translation>保存到(&amp;T)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="632"/>
+        <source>Preview</source>
+        <translation>预览</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="784"/>
+        <source>Bit &amp;rate</source>
+        <translation>比特率(&amp;R)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="788"/>
+        <source>%1 kbps</source>
+        <translation>%1 kbps</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="892"/>
+        <source>%1 and %2 files</source>
+        <translation>%1 等 %2 个文件</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="923"/>
+        <source>Select Output Folder</source>
+        <translation>选择输出文件夹</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="1244"/>
         <source>Warning</source>
         <translation>警告</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="284"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="210"/>
         <source>Export</source>
         <translation>导出</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="288"/>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="767"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="211"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="1249"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="406"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="323"/>
         <source>Preset name</source>
         <translation>预设名称</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="412"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="329"/>
         <source>Preset &quot;%1&quot; already exists. Overwrite it?</source>
         <translation>预设「%1」已存在。是否覆盖？</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="483"/>
-        <source>WAV (*.wav)</source>
-        <translation>WAV (*.wav)</translation>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="431"/>
+        <source>Tracks</source>
+        <translation>轨道</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="484"/>
-        <source>FLAC (*.flac)</source>
-        <translation>FLAC (*.flac)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="485"/>
-        <source>Ogg Vorbis (*.ogg)</source>
-        <translation>Ogg Vorbis (*.ogg)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="486"/>
-        <source>MP3 (*.mp3)</source>
-        <translation>MP3 (*.mp3)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="515"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="933"/>
         <source>File List</source>
         <translation>文件列表</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="544"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="962"/>
         <source>Warnings</source>
         <translation>警告</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="560"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="978"/>
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="566"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="984"/>
         <source>Dry Run</source>
         <translation>预演</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="645"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="1119"/>
         <source>Export canceled</source>
         <translation>已取消导出</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="763"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="1245"/>
         <source>Continue to export?</source>
         <translation>继续导出？</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="766"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="1248"/>
         <source>Continue</source>
         <translation>继续</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="769"/>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="1251"/>
         <source>Don&apos;t ask again</source>
         <translation>不再询问</translation>
     </message>
@@ -774,14 +780,14 @@
     <name>AudioClipView</name>
     <message>
         <location filename="../../UI/Views/TrackEditor/GraphicsItem/AudioClipView.cpp" line="82"/>
-        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1268"/>
+        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1291"/>
         <location filename="../../UI/Views/Common/AudioLoadHint.cpp" line="98"/>
         <source>File missing</source>
         <translation>文件缺失</translation>
     </message>
     <message>
         <location filename="../../UI/Views/TrackEditor/GraphicsItem/AudioClipView.cpp" line="83"/>
-        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1269"/>
+        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1292"/>
         <location filename="../../UI/Views/Common/AudioLoadHint.cpp" line="96"/>
         <source>Loading...</source>
         <translation>正在加载...</translation>
@@ -1521,17 +1527,17 @@
 <context>
     <name>ClipController</name>
     <message>
-        <location filename="../../Controller/ClipController.cpp" line="358"/>
+        <location filename="../../Controller/ClipController.cpp" line="395"/>
         <source>%1 (%2)</source>
         <translation>%1（%2）</translation>
     </message>
     <message>
-        <location filename="../../Controller/ClipController.cpp" line="365"/>
+        <location filename="../../Controller/ClipController.cpp" line="402"/>
         <source>Reset phoneme durations</source>
         <translation>还原音素时长</translation>
     </message>
     <message>
-        <location filename="../../Controller/ClipController.cpp" line="366"/>
+        <location filename="../../Controller/ClipController.cpp" line="403"/>
         <source>To avoid phoneme overlap, %1 adjacent word(s) will also be reset:
 %2
 
@@ -1542,12 +1548,12 @@ Reset them?</source>
 是否还原？</translation>
     </message>
     <message>
-        <location filename="../../Controller/ClipController.cpp" line="371"/>
+        <location filename="../../Controller/ClipController.cpp" line="408"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../../Controller/ClipController.cpp" line="370"/>
+        <location filename="../../Controller/ClipController.cpp" line="407"/>
         <source>Reset</source>
         <translation>还原</translation>
     </message>
@@ -3792,7 +3798,7 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     </message>
     <message>
         <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="47"/>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="224"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="238"/>
         <source>Note Count: %L1</source>
         <translation>音符数：%L1</translation>
     </message>
@@ -3837,32 +3843,32 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <translation>跳过连音音符</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="229"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="243"/>
         <source>Open Lrc File</source>
         <translation>打开 LRC 文件</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="230"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="244"/>
         <source>Lrc Files (*.lrc)</source>
         <translation>LRC 文件 (*.lrc)</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="238"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="252"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="239"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="253"/>
         <source>Failed to decode lrc file.</source>
         <translation>解码 LRC 文件失败。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="271"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="285"/>
         <source>Auto Detect</source>
         <translation>自动检测</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="303"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="318"/>
         <source>The chosen language ranks first. Characters the lyric engine cannot identify fall back to it.</source>
         <translation>所选语种排在最前，填词引擎无法识别的字会交给它。</translation>
     </message>
@@ -3962,12 +3968,12 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <translation>所有支持的文件 (%1)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1081"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1093"/>
         <source>&amp;More Menus</source>
         <translation>更多菜单(&amp;M)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1082"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1094"/>
         <source>More Menus</source>
         <translation>更多菜单</translation>
     </message>
@@ -3996,76 +4002,76 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <translation>另存为 MIDI 文件</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="399"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="726"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1016"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="406"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="736"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1028"/>
         <source>&amp;Undo</source>
         <translation>撤销(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="401"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="733"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1017"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="408"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="743"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1029"/>
         <source>&amp;Redo</source>
         <translation>重做(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="660"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1003"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="667"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1014"/>
         <source>&amp;New</source>
         <translation>新建(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="665"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1004"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="672"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1015"/>
         <source>&amp;Open...</source>
         <translation>打开(&amp;O)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="679"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1006"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="686"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1017"/>
         <source>&amp;Save</source>
         <translation>保存(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="750"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1019"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="760"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1031"/>
         <source>&amp;Delete</source>
         <translation>删除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="756"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1020"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="766"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1032"/>
         <source>Cu&amp;t</source>
         <translation>剪切(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="761"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1021"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="771"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1033"/>
         <source>&amp;Copy</source>
         <translation>复制(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="766"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1022"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="776"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1034"/>
         <source>&amp;Paste</source>
         <translation>粘贴(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="771"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1023"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="781"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1035"/>
         <source>Move an octave up</source>
         <translation>上移八度</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="775"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1024"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="785"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1036"/>
         <source>Move an octave down</source>
         <translation>下移八度</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="685"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1007"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="692"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1018"/>
         <source>Save &amp;as...</source>
         <translation>另存为(&amp;A)...</translation>
     </message>
@@ -4105,199 +4111,205 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <translation>歌声工程文件 (%1)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="455"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="462"/>
         <source>Please select a singing clip first</source>
         <translation>请先选择一个歌声剪辑</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="468"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="475"/>
         <source>Please add an audio file first</source>
         <translation>请先添加一个音频文件</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="670"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1005"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="677"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1016"/>
         <source>Clear Recent Projects</source>
         <translation>清除最近工程</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="692"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="708"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1008"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1012"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="699"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="718"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1019"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1024"/>
         <source>MIDI file...</source>
         <translation>MIDI 文件...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="696"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1009"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="703"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1020"/>
         <source>DiffScope project file...</source>
         <translation>DiffScope 工程文件...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="700"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1010"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="707"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1021"/>
         <source>Project file (LibreSVIP)...</source>
         <translation>工程文件 (LibreSVIP)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="704"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1011"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="711"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1022"/>
         <source>Audio file...</source>
         <translation>音频文件...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="712"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1013"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="714"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1023"/>
+        <source>Audio file (advanced export)...</source>
+        <translation>音频文件（高级导出）...</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="722"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1025"/>
         <source>Manage packages...</source>
         <translation>管理包...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="719"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1014"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="729"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1026"/>
         <source>E&amp;xit</source>
         <translation>退出(&amp;X)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="744"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1018"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="754"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1030"/>
         <source>Select &amp;all</source>
         <translation>全选(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="779"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1026"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="789"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1038"/>
         <source>Fill lyrics...</source>
         <translation>填入歌词...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="786"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1027"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="796"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1039"/>
         <source>Search lyrics...</source>
         <translation>搜索歌词...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="792"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1028"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="802"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1040"/>
         <source>Extract pitch parameter...</source>
         <translation>提取音高参数...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="795"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1025"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="805"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1037"/>
         <source>Quantize...</source>
         <translation>量化...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="832"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1042"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="842"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1054"/>
         <source>&amp;File</source>
         <translation>文件(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="836"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1043"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="846"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1055"/>
         <source>Recent Projects</source>
         <translation>最近工程</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="850"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1044"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="860"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1056"/>
         <source>Import</source>
         <translation>导入</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="858"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1045"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="868"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1057"/>
         <source>Export</source>
         <translation>导出</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="876"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1046"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="887"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1058"/>
         <source>&amp;Edit</source>
         <translation>编辑(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="922"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1030"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="933"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1042"/>
         <source>&amp;General...</source>
         <translation>常规(&amp;G)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="926"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1031"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="937"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1043"/>
         <source>&amp;Audio...</source>
         <translation>音频(&amp;A)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="930"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1032"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="941"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1044"/>
         <source>&amp;MIDI...</source>
         <translation>&amp;MIDI...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="934"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1033"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="945"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1045"/>
         <source>A&amp;ppearance...</source>
         <translation>外观(&amp;P)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="943"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1034"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="954"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1046"/>
         <source>&amp;Inference...</source>
         <translation>推理(&amp;I)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="947"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1035"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="958"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1047"/>
         <source>A&amp;utomation...</source>
         <translation>自动化(&amp;U)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="951"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1036"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="962"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1048"/>
         <source>&amp;Developer Options...</source>
         <translation>开发者选项(&amp;D)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="956"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1047"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="967"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1059"/>
         <source>&amp;Options</source>
         <translation>选项(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="971"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1037"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="982"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1049"/>
         <source>Check for updates</source>
         <translation>检查更新</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="974"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="985"/>
         <source>You are already up to date</source>
         <translation>已是最新版本</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="975"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1038"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="986"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1050"/>
         <source>About...</source>
         <translation>关于...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="987"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1040"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="998"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1052"/>
         <source>Open Dump Folder...</source>
         <translation>打开转储目录...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="992"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1048"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1003"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1060"/>
         <source>&amp;Help</source>
         <translation>帮助(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="982"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1039"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="993"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="1051"/>
         <source>Open Log Folder...</source>
         <translation>打开日志目录...</translation>
     </message>
@@ -6587,28 +6599,28 @@ All current mix settings will be lost.</source>
     <message>
         <location filename="../../Automation/Public/PublicAutomationRegistry.cpp" line="2625"/>
         <location filename="../../Controller/TrackController.cpp" line="95"/>
-        <location filename="../../Controller/TrackController.cpp" line="312"/>
+        <location filename="../../Controller/TrackController.cpp" line="320"/>
         <source>New Track</source>
         <translation>新轨道</translation>
     </message>
     <message>
         <location filename="../../Automation/Public/PublicAutomationRegistry.cpp" line="2704"/>
-        <location filename="../../Controller/TrackController.cpp" line="414"/>
+        <location filename="../../Controller/TrackController.cpp" line="456"/>
         <source>New Singing Clip</source>
         <translation>新歌声剪辑</translation>
     </message>
     <message>
-        <location filename="../../Controller/TrackController.cpp" line="500"/>
+        <location filename="../../Controller/TrackController.cpp" line="542"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../../Controller/TrackController.cpp" line="501"/>
+        <location filename="../../Controller/TrackController.cpp" line="543"/>
         <source>Failed to open audio file:</source>
         <translation>无法打开音频文件：</translation>
     </message>
     <message>
-        <location filename="../../Controller/TrackController.cpp" line="505"/>
+        <location filename="../../Controller/TrackController.cpp" line="547"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
@@ -6724,8 +6736,8 @@ All current mix settings will be lost.</source>
 <context>
     <name>TracksRhiWidget</name>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1374"/>
-        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1465"/>
+        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1401"/>
+        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1508"/>
         <source>(No singer)</source>
         <translation>(无歌手)</translation>
     </message>

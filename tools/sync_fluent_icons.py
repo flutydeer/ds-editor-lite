@@ -77,6 +77,7 @@ NEW_ICONS = [
     "tag_16_filled.svg",
     "link_16_filled.svg",
     "question_circle_16_filled.svg",
+    "warning_16_filled.svg",
     "add_circle_16_filled.svg",
 
     # 音符推理错误标记（钢琴卷帘角标）

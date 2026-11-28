@@ -134,6 +134,8 @@ Mute/Solo 可覆盖 checked 色相；未覆盖的状态继续使用通用矩阵�
 | `status.info` | 信息/处理中反馈 |
 | `status.success` | 成功反馈 |
 | `status.warning` | 警告反馈 |
+| `status.warning.surface` | 警告横幅背景 |
+| `status.warning.border` | 警告横幅描边 |
 | `status.error` | 错误、危险操作反馈 |
 | `shadow.popup` | 浮层、Toast、ToolTip 阴影 |
 | `overlay.scrim` | 模态遮罩、范围外压暗层 |

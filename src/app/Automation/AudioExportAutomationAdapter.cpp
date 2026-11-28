@@ -26,6 +26,8 @@ namespace Automation {
             .mono = config.formatMono(),
             .formatOption = config.formatOption(),
             .formatQuality = config.formatQuality(),
+            .formatCompression = config.formatCompression(),
+            .formatBitrate = config.formatBitrate(),
             .sampleRate = config.formatSampleRate(),
             .mixingOption = static_cast<int>(config.mixingOption()),
             .muteSoloEnabled = config.isMuteSoloEnabled(),
@@ -43,6 +45,8 @@ namespace Automation {
         result.setFormatMono(config.mono);
         result.setFormatOption(config.formatOption);
         result.setFormatQuality(config.formatQuality);
+        result.setFormatCompression(config.formatCompression);
+        result.setFormatBitrate(config.formatBitrate);
         result.setFormatSampleRate(config.sampleRate);
         result.setMixingOption(
             static_cast<Audio::AudioExporterConfig::MixingOption>(config.mixingOption));

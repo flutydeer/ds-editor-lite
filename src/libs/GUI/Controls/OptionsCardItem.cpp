@@ -8,7 +8,7 @@ OptionsCardItem::OptionsCardItem(QWidget *parent) : QWidget(parent) {
 
     m_lbTitle = new QLabel;
     m_lbTitle->setObjectName("title");
-    m_lbTitle->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    m_lbTitle->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Preferred);
 
     m_lbDesc = new QLabel;
     m_lbDesc->setObjectName("desc");
@@ -41,8 +41,21 @@ void OptionsCardItem::setTextAreaAlignment(const Qt::Alignment alignment) const 
     m_mainLayout->setAlignment(m_textLayout, alignment);
 }
 
+void OptionsCardItem::setControlGap(const int minimumWidth) const {
+    auto margins = m_textLayout->contentsMargins();
+    margins.setRight(minimumWidth);
+    m_textLayout->setContentsMargins(margins);
+}
+
 void OptionsCardItem::addWidget(QWidget *widget) const {
     m_mainLayout->addWidget(widget);
+    m_lbTitle->setBuddy(widget);
+}
+
+void OptionsCardItem::addWidget(QWidget *widget, const bool expand) const {
+    m_mainLayout->addWidget(widget, expand ? 1 : 0);
+    if (expand)
+        m_mainLayout->setStretch(m_mainLayout->indexOf(m_textLayout), 0);
     m_lbTitle->setBuddy(widget);
 }
 

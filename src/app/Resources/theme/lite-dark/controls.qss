@@ -1241,6 +1241,67 @@ OptionsCardItem>QLabel#desc {
     color: ${text.secondary};
 }
 
+/* Audio export warning banner */
+QWidget#audioExportWarningCard {
+    border-radius: 8px;
+    background-color: ${status.warning.surface};
+    border: 1px solid ${status.warning.border};
+}
+
+QLabel#audioExportWarningText {
+    color: ${status.warning.text};
+}
+
+/* Audio export card page: the scroll area fills its viewport with the palette
+   base color, and setWidget() gives the content widget the same fill. Both must
+   stay transparent so the cards float on the dialog background. */
+QScrollArea#audioExportCards {
+    padding: 0px;
+}
+
+QScrollArea#audioExportCards::viewport,
+QWidget#audioExportCardsContent {
+    background: transparent;
+}
+
+/* Audio export advanced entry: a text link rather than a button. */
+QPushButton#audioExportAdvancedLink {
+    background: transparent;
+    border: none;
+    padding: 0px;
+    color: ${text.accent};
+    text-align: left;
+}
+
+QPushButton#audioExportAdvancedLink:hover {
+    color: ${accent.hover};
+}
+
+/* Audio export output file row */
+/* The chevron is the affordance, so the platform menu arrow stays hidden. */
+ToolButton#audioExportTemplateButton::menu-indicator {
+    image: none;
+    width: 0px;
+}
+
+ToolButton#audioExportTemplateButton,
+ToolButton#audioExportTemplateHelpButton {
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
+}
+
+QLabel#audioExportFileNameSuffix {
+    font-size: 13px;
+    color: ${text.secondary};
+}
+
+QLabel#audioExportFileNamePreview {
+    font-size: 12px;
+    color: ${text.secondary};
+}
+
 
 /* ScrollArea */
 QScrollArea {

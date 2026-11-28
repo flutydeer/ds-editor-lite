@@ -56,7 +56,9 @@
         "feedback.errorStrong": "#FF6464",
         "feedback.warningStrong": "#FFDA71",
         "feedback.errorSoft": "#FFABAD",
-        "feedback.errorAlt": "#FFABDD"
+        "feedback.errorAlt": "#FFABDD",
+        "feedback.warning.alpha10": "#1AFFCD9B",
+        "feedback.warning.alpha32": "#52FFCD9B"
     },
     "tokens": {
         "surface.window": "{neutral.850}",
@@ -122,6 +124,9 @@
         "status.info": "{feedback.info}",
         "status.success": "{feedback.success}",
         "status.warning": "{feedback.warning}",
+        "status.warning.surface": "{feedback.warning.alpha10}",
+        "status.warning.border": "{feedback.warning.alpha32}",
+  "status.warning.text": "{feedback.warning}",
         "status.error": "{feedback.error}",
 
         "shadow.popup": "{neutral.black13}",

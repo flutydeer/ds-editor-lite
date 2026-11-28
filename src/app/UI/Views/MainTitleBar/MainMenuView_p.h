@@ -50,6 +50,7 @@ public:
     QAction *actionImportDspx = nullptr;
     QAction *actionImportLibreSVIP = nullptr;
     QAction *actionExportAudio = nullptr;
+    QAction *actionExportAudioAdvanced = nullptr;
     QAction *actionExportMidi = nullptr;
     QAction *actionOpenPackageManager = nullptr;
     QAction *actionExit = nullptr;
@@ -132,6 +133,7 @@ public:
     void onImportLibreSVIPFile();
     void onExportMidiFile();
     void onExportAudioFile();
+    void onExportAudioAdvancedFile();
     void onUndoRedoChanged(bool canUndo, const QString &undoName, bool canRedo,
                            const QString &redoName);
 

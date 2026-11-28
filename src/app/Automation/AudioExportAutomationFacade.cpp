@@ -66,10 +66,22 @@ namespace Automation {
                     QStringLiteral("config.format_quality"),
                     QStringLiteral("Audio export quality must be between 0 and 100"));
             }
+            if (config.formatCompression < 0 || config.formatCompression > 8) {
+                return AutomationError::invalidArgument(
+                    QStringLiteral("config.format_compression"),
+                    QStringLiteral("Audio export FLAC compression level must be between 0 and 8"));
+            }
             if (!std::isfinite(config.sampleRate) || config.sampleRate <= 0.0) {
                 return AutomationError::invalidArgument(
                     QStringLiteral("config.sample_rate"),
                     QStringLiteral("Audio export sample rate must be positive"));
+            }
+            if (config.fileType == 3 && (config.formatBitrate < 8 || config.formatBitrate > 320)) {
+                // The encoder clamps the requested bitrate to a value the sample
+                // rate supports, so only the coded domain is checked here.
+                return AutomationError::invalidArgument(
+                    QStringLiteral("config.format_bitrate"),
+                    QStringLiteral("Audio export MP3 bitrate is out of range"));
             }
             if (config.mixingOption < 0 || config.mixingOption > 2) {
                 return AutomationError::invalidArgument(

@@ -12,6 +12,7 @@ public:                                                                         
     static void writeName(int index, const valueType &);
 
 #include <QString>
+#include <QVariantMap>
 #include <QtGlobal>
 
 class AudioSettings {
@@ -66,6 +67,9 @@ class AudioSettings {
                                             setAudioExporterClippingCheckEnabled, bool)
     AUDIO_AUDIO_SETTINGS_OPTION_DECLARATION(audioExporterIgnoredWarningFlag,
                                             setAudioExporterIgnoredWarningFlag, int)
+    // Configuration of the last successful export, reused as the next default.
+    AUDIO_AUDIO_SETTINGS_OPTION_DECLARATION(audioExporterLastConfig,
+                                            setAudioExporterLastConfig, QVariantMap)
 };
 
 #endif // AUDIOSETTINGS_H

@@ -81,6 +81,10 @@ void ApplicationWorkflowTests::customExportPresetPersistsAndProducesIntegerWave(
     updated.setFormatOption(2);
     updated.setFormatMono(true);
     updated.setFormatSampleRate(44100);
+    // Encoder parameters that only some formats use still round-trip.
+    updated.setFormatQuality(60);
+    updated.setFormatCompression(7);
+    updated.setFormatBitrate(192);
     QCOMPARE(draft.fileName(), QStringLiteral("draft.wav"));
     AudioExporter::addPreset(name, updated);
     QCOMPARE(AudioExporter::presets().count(name), 1);
