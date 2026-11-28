@@ -583,22 +583,45 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     QVERIFY(QMetaObject::invokeMethod(a.window.get(), "detachBottomPanel"));
     auto *detached = a.window->detachedPanelWindow();
     QVERIFY(detached && QTest::qWaitForWindowExposed(detached));
-    a.window->setWorkflowWindow(detached);
-    QTimer::singleShot(0, this, [&] {
-        const auto cancel = qScopeGuard([] { clickDialogButton(MainWindow::tr("Cancel")); });
-        auto *prompt = QApplication::activeModalWidget();
-        QVERIFY(prompt && QTest::qWaitForWindowFocused(prompt));
-        QVERIFY(WindowDialogs::blocks(a.window.get()));
-        QVERIFY(WindowDialogs::blocks(detached));
-        QVERIFY(!WindowDialogs::blocks(b.window.get()));
-        windows.activate(b);
-        QVERIFY(QTest::qWaitForWindowActive(b.window.get()));
-        windows.activate(a);
-        QVERIFY(QTest::qWaitForWindowFocused(prompt));
-    });
-    QVERIFY(!windows.close(a, TerminationSavePolicy::Prompt));
-    if (QTest::currentTestFailed())
-        return;
+    QWidget *editors[] = {a.window.get(), detached};
+    for (auto *origin : editors) {
+        auto *peer = origin == editors[0] ? editors[1] : editors[0];
+        a.window->setWorkflowWindow(origin);
+        QTimer::singleShot(0, this, [&] {
+            const auto cancel = qScopeGuard([] { clickDialogButton(MainWindow::tr("Cancel")); });
+            auto *prompt = QApplication::activeModalWidget();
+            QVERIFY(prompt && QTest::qWaitForWindowFocused(prompt));
+            QCOMPARE(prompt->parentWidget(), origin);
+            QVERIFY(WindowDialogs::blocks(a.window.get()));
+            QVERIFY(WindowDialogs::blocks(detached));
+            QVERIFY(!WindowDialogs::blocks(b.window.get()));
+            const auto clickPeerFromOtherProject = [&](QWidget *expected) {
+                windows.activate(b);
+                QVERIFY(QTest::qWaitForWindowActive(b.window.get()));
+                QTest::mouseClick(peer->windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                                  QPoint(40, 80));
+                QVERIFY(QTest::qWaitForWindowFocused(expected));
+            };
+            clickPeerFromOtherProject(prompt);
+            QVERIFY(!peer->close());
+            QVERIFY(peer->isVisible());
+            windows.activate(b);
+            QVERIFY(QTest::qWaitForWindowActive(b.window.get()));
+            windows.activate(a);
+            QVERIFY(QTest::qWaitForWindowFocused(prompt));
+            if (origin == detached) {
+                QDialog child(prompt);
+                child.setWindowModality(Qt::WindowModal);
+                child.show();
+                QVERIFY(QTest::qWaitForWindowFocused(&child));
+                clickPeerFromOtherProject(&child);
+            }
+        });
+        QVERIFY(!windows.close(a, TerminationSavePolicy::Prompt));
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(!WindowDialogs::blocks(peer));
+    }
     QVERIFY(detached->isVisible());
     const auto previousGeometry = appOptions->window()->mainWindowGeometry();
     int decisions = 0;

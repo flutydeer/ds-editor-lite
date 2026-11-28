@@ -58,6 +58,8 @@ owned top-level 的 Win32 规则正好逐条对应上面的现象：
 
 分离窗口不是 `WA_DeleteOnClose`。跨 detach/attach 复用它，关闭请求因此不会删除发信号的窗口，编辑状态也不必重建。
 
+工程模态对话框打开时，点击所属工程的主窗或分离编辑窗都会回到等待操作的对话框。如果它还打开了子对话框，焦点回到子对话框。其他工程仍可操作。
+
 ### 几何
 
 `WindowOption` 增加 `detachedPanelGeometry`，格式与 `mainWindowGeometry` 相同：`QWidget::saveGeometry()` 的 base64 字符串。读取时要求长度合法且 base64 往返一致，否则视为无效。
