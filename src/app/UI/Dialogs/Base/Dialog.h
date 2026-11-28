@@ -69,7 +69,7 @@ public:
 
     [[nodiscard]] static QWidget *globalParent();
     static void setGlobalContext(QWidget *parent);
-    void setProjectModal();
+    void setProjectModal(bool enabled = true);
 
 protected:
     bool event(QEvent *event) override;

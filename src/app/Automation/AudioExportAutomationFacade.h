@@ -77,9 +77,6 @@ namespace Automation {
 
         [[nodiscard]] virtual AudioExportPreviewDto preview() const = 0;
 
-        virtual AutomationResult<AutomationUnit> captureSnapshot() {
-            return AutomationUnit{};
-        }
         virtual AudioExportBackendResult waitUntilReady(const AudioExportObserver &observer) = 0;
         virtual AudioExportBackendResult execute(const AudioExportObserver &observer,
                                                  bool deferPublish) = 0;

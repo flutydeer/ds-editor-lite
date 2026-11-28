@@ -99,18 +99,6 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, const AppHostMode ho
 AppContext::AppContext(AppContext &process) : AppContext(nullptr, process.hostMode(), &process) {
 }
 
-std::unique_ptr<AppContext> AppContext::createRenderContext() {
-    auto context =
-        std::unique_ptr<AppContext>(new AppContext(nullptr, AppHostMode::Headless, s_self));
-    context->m_renderProjectName = instance<AppContext>()->taskProjectName();
-    return context;
-}
-
-QString AppContext::taskProjectName() const {
-    const auto *workflow = guiDocumentWorkflowController();
-    return workflow ? workflow->projectName() : m_renderProjectName;
-}
-
 bool AppContext::hasPendingTasks() const {
     const auto &tasks = TaskManager::instance()->tasks();
     return std::any_of(tasks.cbegin(), tasks.cend(),
@@ -149,11 +137,10 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
         process ? process->m_packageManager : ObjectContext::create<PackageManager>();
     SingletonRegistry::add(m_packageManager);
     Automation::DocumentRuntimeServices documentServices;
-    if (hostMode == AppHostMode::Gui) {
-        documentServices.hasPendingDialog = [owner = m_services] {
-            return WindowDialogs::DialogExecution::activeFor(owner);
-        };
-    }
+    documentServices.modelInUse = [this] {
+        return (m_projectAudio && m_projectAudio->isExporting()) ||
+               (hasGui() && WindowDialogs::DialogExecution::activeFor(m_services));
+    };
     documentServices.applyLoopSettings = [status = m_appStatus](const LoopSettings &settings) {
         status->loopSettings.set(settings);
     };
@@ -170,8 +157,6 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
     };
     documentServices.resetDocumentScopedState = [this] { resetDocumentScopedState(); };
     documentServices.afterCommit = [this](const Automation::DocumentCommitInfo &info) {
-        if (m_process && m_hostMode == AppHostMode::Headless)
-            return;
         bool recentFilesChanged = false;
         if (!info.current.path.isEmpty() &&
             QFileInfo(info.current.path)
@@ -491,8 +476,7 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
     // Audio system (replaces old AudioSystemContext)
     if (!process)
         m_audio = std::make_unique<AudioSystemContext>();
-    m_projectAudio =
-        std::make_unique<AudioContext>(nullptr, !process || m_hostMode == AppHostMode::Gui);
+    m_projectAudio = std::make_unique<AudioContext>();
 
     initializeCommonWiring();
 

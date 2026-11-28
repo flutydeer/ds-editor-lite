@@ -59,9 +59,7 @@ public:
     explicit AppContext(std::unique_ptr<AppOptions> options,
                         AppHostMode hostMode = AppHostMode::Gui);
     explicit AppContext(AppContext &process);
-    static std::unique_ptr<AppContext> createRenderContext();
     [[nodiscard]] bool hasPendingTasks() const;
-    [[nodiscard]] QString taskProjectName() const;
     ~AppContext();
 
     const SingletonRegistry::Context &services() const {
@@ -118,7 +116,6 @@ private:
     AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode, AppContext *process);
     SingletonRegistry::Context m_services;
     AppContext *m_process;
-    QString m_renderProjectName;
     std::unique_ptr<AudioContext> m_projectAudio;
 
     void initializeCommonWiring();

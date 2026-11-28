@@ -83,8 +83,8 @@ namespace Automation {
             operationId, context,
             [this, operationId, context, document, path, projectName, savedBaseline,
              sourcePath](DocumentSession &session, const bool validateOnly) {
-                // A file read may have started before an editor dialog began using the model.
-                if (session.hasPendingDialog())
+                // A file read can finish while a dialog or an audio export uses the live model.
+                if (session.modelInUse())
                     return AutomationResult<MutationResult>(
                         AutomationError::documentBusy(session.documentId()));
                 auto validation = validate(document);

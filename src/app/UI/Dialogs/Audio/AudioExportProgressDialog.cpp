@@ -28,6 +28,7 @@ namespace Audio::Internal {
         setWindowTitle(WindowFrameUtils::composeWindowTitle(m_projectName, tr("Export Audio")));
         setTitle(tr("Export Audio"));
         setMinimumWidth(420);
+        setProjectModal();
 
         const auto mainLayout = new QVBoxLayout(body());
         mainLayout->setContentsMargins({});
@@ -188,6 +189,10 @@ namespace Audio::Internal {
 
     void AudioExportProgressDialog::enterTerminalState(const UiState state) {
         m_uiState = state;
+        const bool visible = isVisible();
+        if (visible)
+            hide();
+        setProjectModal(false);
 
         m_cancelButton->setDefault(false);
         m_cancelButton->setEnabled(false);
@@ -201,7 +206,8 @@ namespace Audio::Internal {
         } else {
             m_closeButton->setDefault(true);
         }
-
+        if (visible)
+            show();
     }
 
     void AudioExportProgressDialog::requestCancel() {

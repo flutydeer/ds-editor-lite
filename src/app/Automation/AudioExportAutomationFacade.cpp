@@ -314,9 +314,6 @@ namespace Automation {
                     });
                 }
 
-                const auto captured = validationJob.get()->captureSnapshot();
-                if (!captured)
-                    return AutomationResult<TaskAcceptedResult>(captured.getError());
                 auto state = std::make_shared<PendingJobState>();
                 {
                     const QMutexLocker locker(&state->mutex);

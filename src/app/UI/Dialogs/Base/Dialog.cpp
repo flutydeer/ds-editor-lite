@@ -274,9 +274,9 @@ QWidget *Dialog::globalParent() {
     return m_globalParent;
 }
 
-void Dialog::setProjectModal() {
-    m_projectModal = true;
-    setWindowModality(Qt::WindowModal);
+void Dialog::setProjectModal(bool enabled) {
+    m_projectModal = enabled;
+    setWindowModality(enabled ? Qt::WindowModal : Qt::NonModal);
 }
 
 QWK::WidgetWindowAgent *Dialog::windowAgent() const {

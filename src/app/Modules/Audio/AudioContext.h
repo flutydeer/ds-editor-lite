@@ -36,10 +36,11 @@ public:
         Failed,
     };
 
-    explicit AudioContext(QObject *parent = nullptr, bool attachToOutput = true);
+    explicit AudioContext(QObject *parent = nullptr);
     ~AudioContext() override;
 
     static AudioContext *instance();
+    [[nodiscard]] bool isExporting() const { return m_exporter != nullptr; }
 
     [[nodiscard]] ExportInferenceStatus exportInferenceStatus() const;
     [[nodiscard]] ExportInferenceStatus exportInferenceStatus(const QList<Track *> &tracks) const;
@@ -69,7 +70,6 @@ public:
 
 private:
     AppModel *m_model;
-    bool m_attachedToOutput;
     double m_pendingOutputSampleRate = 0.0;
     AudioExporter *m_exporter = nullptr;
     double timeConversionSampleRate() const;

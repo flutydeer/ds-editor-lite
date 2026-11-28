@@ -566,7 +566,7 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome_data() {
     QTest::addColumn<bool>("separated");
     QTest::newRow("clean") << false << QStringLiteral("success") << true << false;
     QTest::newRow("clipping-warning") << true << QStringLiteral("success") << false << false;
-    QTest::newRow("clipping-in-removed-source")
+    QTest::newRow("clipping-in-selected-track")
         << true << QStringLiteral("success") << false << true;
     QTest::newRow("cancel-rendering") << false << QStringLiteral("cancel") << false << false;
     QTest::newRow("close-during-rendering") << false << QStringLiteral("cancel") << true << false;
@@ -723,12 +723,16 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
         controls.exporter->cancel();
     });
     bool interrupted = false;
-    bool removed = false;
+    bool checkedSource = false;
     if (separated) {
         connect(controls.exporter, &AudioExporter::clippingDetected, &dialog, [&] {
-            if (!removed) {
-                QVERIFY(runtime.project().removeTracks(commandContext(), {sourceId}));
-                removed = true;
+            if (!checkedSource) {
+                auto edit = commandContext();
+                edit.source = Automation::InvocationSource::PublicJsonRpc;
+                const auto removal = runtime.project().removeTracks(edit, {sourceId});
+                QVERIFY(!removal);
+                QCOMPARE(removal.getError().code, Automation::AutomationErrorCode::Busy);
+                checkedSource = true;
             }
         });
     }
@@ -787,6 +791,7 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     }
     QVERIFY(progress);
     QVERIFY(progress->isVisible());
+    QCOMPARE(progress->windowModality(), Qt::WindowModal);
     deadline.start(15000);
     QTRY_VERIFY_WITH_TIMEOUT(!progress || progress->isTerminal() || timedOut, 15000);
     deadline.stop();
@@ -881,13 +886,9 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     QCOMPARE(accepted.size(), 1);
     QTRY_VERIFY(progress.isNull());
     QVERIFY(!dialog.isVisible());
-    if (separated) {
-        QVERIFY(removed);
-        QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-        QVERIFY(runtime.history().undo(commandContext()));
-    } else {
-        QCOMPARE(runtime.documentVersion(), before);
-    }
+    if (separated)
+        QVERIFY(checkedSource);
+    QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBefore);
     QVERIFY(!historyManager->canUndo());
 }

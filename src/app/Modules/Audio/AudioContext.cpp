@@ -87,13 +87,11 @@ double AudioContext::sampleToTick(const qint64 sample) const {
     return m_model->timeline().msToTick(static_cast<double>(sample) / sr * 1000.0);
 }
 
-AudioContext::AudioContext(QObject *parent, bool attachToOutput)
-    : DspxProjectContext(parent), m_model(appModel), m_attachedToOutput(attachToOutput) {
+AudioContext::AudioContext(QObject *parent) : DspxProjectContext(parent), m_model(appModel) {
     SingletonRegistry::add(this);
     ObjectContext::bind(this);
 
-    if (m_attachedToOutput)
-        AudioSystem::outputSystem()->context()->preMixer()->addSource(preMixer());
+    AudioSystem::outputSystem()->context()->preMixer()->addSource(preMixer());
 
     setTimeConverter([this](int tick) { return tickToSample(tick); });
 
@@ -219,8 +217,6 @@ AudioContext::AudioContext(QObject *parent, bool attachToOutput)
     connect(AudioSystem::outputSystem()->context(),
             &talcs::AbstractOutputContext::sampleRateChanged, this,
             [this, services](double sampleRate) {
-                if (!m_attachedToOutput)
-                    return;
                 const SingletonRegistry::Scope scope(services);
                 DEVICE_LOCKER;
                 // The output announces the new rate before reopening its mixer.
@@ -273,8 +269,7 @@ AudioContext::AudioContext(QObject *parent, bool attachToOutput)
 
 AudioContext::~AudioContext() {
     playbackController->setPlaybackStartGuard({});
-    if (m_attachedToOutput)
-        AudioSystem::outputSystem()->context()->preMixer()->removeSource(preMixer());
+    AudioSystem::outputSystem()->context()->preMixer()->removeSource(preMixer());
     SingletonRegistry::remove<AudioContext>();
 }
 
