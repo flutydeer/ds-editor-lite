@@ -701,6 +701,8 @@ void MainMenuViewPrivate::initApplicationFileActions() {
     connect(actionNew, &QAction::triggered, this, [this] { newOrOpen(); });
 
     actionNewWindow = new QAction(tr("New Window"), this);
+    setMenuIcon(actionNewWindow, QStringLiteral(":/svg/icons/window_new_16_regular.svg"));
+    setActionShortcut(actionNewWindow, QKeySequence("Ctrl+Shift+N"), Qt::WindowShortcut);
     if (auto *windows = DocumentWindowManager::instance()) {
         connect(actionNewWindow, &QAction::triggered, windows, [windows] {
             if (!windows->terminating())
@@ -721,11 +723,11 @@ void MainMenuViewPrivate::initApplicationFileActions() {
             [this] { onClearRecentProjects(); });
 
     actionExit = new QAction(tr("E&xit"), this);
-    setMenuIcon(actionExit, QStringLiteral(":/svg/icons/dismiss_16_regular.svg"));
+    setMenuIcon(actionExit, QStringLiteral(":/svg/icons/arrow_exit_16_regular.svg"));
+    setActionShortcut(actionExit, QKeySequence("Ctrl+Q"), Qt::WindowShortcut);
     if (auto *windows = DocumentWindowManager::instance();
         windows && windows->keepsRunningWithoutWindows()) {
         actionExit->setMenuRole(QAction::QuitRole);
-        setActionShortcut(actionExit, QKeySequence::Quit, Qt::WindowShortcut);
     }
     connect(actionExit, &QAction::triggered, this, [this] { exitApp(); });
 }
@@ -734,9 +736,8 @@ void MainMenuViewPrivate::initFileActions() {
     Q_Q(MainMenuView);
     initApplicationFileActions();
     actionClose = new QAction(tr("Close"), this);
-    if (auto *windows = DocumentWindowManager::instance();
-        windows && windows->keepsRunningWithoutWindows())
-        setActionShortcut(actionClose, QKeySequence::Close, Qt::WindowShortcut);
+    setMenuIcon(actionClose, QStringLiteral(":/svg/icons/dismiss_16_regular.svg"));
+    setActionShortcut(actionClose, QKeySequence("Ctrl+W"), Qt::WindowShortcut);
     connect(actionClose, &QAction::triggered, this,
             [this, q, context = AppContext::instance<AppContext>()] {
                 m_mainWindow->setWorkflowWindow(q);
