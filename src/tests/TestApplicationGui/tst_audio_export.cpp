@@ -812,12 +812,10 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     const auto inputPath = directory.filePath(QStringLiteral("input.wav"));
     const auto error = createWaveFixture(inputPath);
     QVERIFY2(error.isEmpty(), qPrintable(error));
-    const auto outputPath = directory.filePath(QStringLiteral("exported.wav"));
     const QByteArray existingContents = "Preserve this file until export is confirmed";
-    QFile existing(outputPath);
-    QVERIFY(existing.open(QIODevice::WriteOnly));
-    QCOMPARE(existing.write(existingContents), existingContents.size());
-    existing.close();
+    // Filled from the planned paths below: the separated mix tags each file with its
+    // track, so the exported name is only known once the dialog composes it.
+    QString outputPath;
     const auto readExisting = [&] {
         QFile file(outputPath);
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
@@ -901,6 +899,15 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     }
     pasteText(controls.directory, directory.path());
     pasteText(controls.fileName, QStringLiteral("exported.wav"));
+    const auto planned = controls.exporter->dryRun();
+    QCOMPARE(planned.size(), 1);
+    outputPath = planned.first();
+    QFile existing(outputPath);
+    QVERIFY(existing.open(QIODevice::WriteOnly));
+    QCOMPARE(existing.write(existingContents), existingContents.size());
+    existing.close();
+    // Reapply the configuration so the preview sees the file that now exists there.
+    controls.exporter->setConfig(controls.exporter->config());
     QVERIFY(controls.exporter->warning() & AudioExporter::W_WillOverwrite);
     inspectExportPlan(dialog, {outputPath}, AudioExporter::W_WillOverwrite);
     if (QTest::currentTestFailed())
