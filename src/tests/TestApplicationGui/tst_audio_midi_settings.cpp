@@ -46,6 +46,7 @@
 #include <QSignalSpy>
 #include <QFile>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QtTest/QTest>
 #include <QAbstractItemView>
 #include <QMessageBox>
@@ -888,10 +889,23 @@ void ApplicationGuiTests::midiEnvelopeCurvePlayheadFollowsTheCurve() {
     const auto held = view.voicePosition(60);
     QVERIFY(std::abs(held.y() - sustainNode.y()) < 1.0);
 
-    // Releasing follows the release segment down to the last node.
+    // Releasing follows the release segment down to the last node. The dot is
+    // dropped 260 ms after it arrives there, so sample the whole tail instead of
+    // waiting for one instant: a busy runner can miss the window otherwise.
     view.noteOff(60);
-    QTRY_VERIFY_WITH_TIMEOUT(std::abs(view.voicePosition(60).x() - releaseNode.x()) < 1.5, 1000);
-    QVERIFY(std::abs(view.voicePosition(60).y() - releaseNode.y()) < 1.5);
+    bool reachedReleaseNode = false;
+    QElapsedTimer releaseClock;
+    releaseClock.start();
+    while (releaseClock.elapsed() < 1000 && !reachedReleaseNode) {
+        const auto position = view.voicePosition(60);
+        if (position.isNull())
+            break;
+        reachedReleaseNode = std::abs(position.x() - releaseNode.x()) < 1.5 &&
+                             std::abs(position.y() - releaseNode.y()) < 1.5;
+        if (!reachedReleaseNode)
+            QTest::qWait(5);
+    }
+    QVERIFY(reachedReleaseNode);
 
     // A release before the decay reached the sustain node keeps the dot on the
     // drawn decay curve: it neither jumps to the sustain node nor leaves the
