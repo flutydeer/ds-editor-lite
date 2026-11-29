@@ -9,6 +9,8 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <functional>
+
 class QPainter;
 
 /// Editable ADSR envelope of the MIDI synthesizer. The curve is laid out in a
@@ -65,6 +67,11 @@ public:
     /// Position of an envelope handle in widget coordinates, or a null point
     /// while the widget has no area to lay the curve out in.
     [[nodiscard]] QPointF handlePosition(Handle handle) const;
+
+    /// Replaces the elapsed milliseconds the playhead reads, so a test can step
+    /// an envelope instead of waiting for the wall clock. An empty function
+    /// restores the internal clock.
+    void setElapsedTimeSource(std::function<qint64()> source);
 
     [[nodiscard]] QColor panelColor() const;
     void setPanelColor(const QColor &color);
@@ -131,6 +138,7 @@ private:
     [[nodiscard]] double voiceLevel(const Voice &voice, qint64 now) const;
     [[nodiscard]] double voiceX(const Voice &voice, qint64 now) const;
     [[nodiscard]] double voiceOpacity(const Voice &voice, qint64 now) const;
+    [[nodiscard]] qint64 elapsedMsec() const;
     void advanceVoices();
     void updateHover(const QPointF &pos);
     void paintPanel(QPainter &painter) const;
@@ -160,6 +168,7 @@ private:
 
     QHash<int, Voice> m_voices;
     QElapsedTimer m_clock;
+    std::function<qint64()> m_elapsedTimeSource;
     QTimer m_animationTimer;
 
     QColor m_panelColor;

@@ -153,7 +153,7 @@ void EnvelopeCurveView::noteOn(const int key) {
     voice.decayMsec = m_decay;
     voice.sustain = m_sustain;
     voice.releaseMsec = m_release;
-    voice.startedAt = m_clock.elapsed();
+    voice.startedAt = elapsedMsec();
     m_voices.insert(key, voice);
     if (!m_animationTimer.isActive())
         m_animationTimer.start();
@@ -166,7 +166,7 @@ void EnvelopeCurveView::noteOff(const int key) {
         return;
 
     auto &voice = *it;
-    const auto now = m_clock.elapsed();
+    const auto now = elapsedMsec();
     // Sample the level before marking the voice released, otherwise it would be
     // read from the release segment instead of the held one.
     voice.releaseLevel = voiceLevel(voice, now);
@@ -187,6 +187,14 @@ void EnvelopeCurveView::allNotesOff() {
     update();
 }
 
+void EnvelopeCurveView::setElapsedTimeSource(std::function<qint64()> source) {
+    m_elapsedTimeSource = std::move(source);
+}
+
+qint64 EnvelopeCurveView::elapsedMsec() const {
+    return m_elapsedTimeSource ? m_elapsedTimeSource() : m_clock.elapsed();
+}
+
 QPointF EnvelopeCurveView::voicePosition(const int key) const {
     const auto it = m_voices.constFind(key);
     if (it == m_voices.constEnd())
@@ -196,12 +204,12 @@ QPointF EnvelopeCurveView::voicePosition(const int key) const {
     if (!geo.isValid())
         return {};
 
-    const auto now = m_clock.elapsed();
+    const auto now = elapsedMsec();
     return {geo.xOf(voiceX(*it, now)), geo.yOf(voiceLevel(*it, now))};
 }
 
 void EnvelopeCurveView::advanceVoices() {
-    const auto now = m_clock.elapsed();
+    const auto now = elapsedMsec();
     for (auto it = m_voices.begin(); it != m_voices.end();) {
         if (it->releasedAt >= 0 && now - it->releasedAt > it->releaseMsec + kReleaseTailMsec)
             it = m_voices.erase(it);
@@ -457,7 +465,7 @@ void EnvelopeCurveView::paintVoices(QPainter &painter) const {
     if (m_voices.isEmpty())
         return;
 
-    const auto now = m_clock.elapsed();
+    const auto now = elapsedMsec();
     painter.setPen(QPen(m_handleFillColor, 1.5));
     painter.setBrush(m_curveColor);
     for (auto it = m_voices.constBegin(); it != m_voices.constEnd(); ++it) {
