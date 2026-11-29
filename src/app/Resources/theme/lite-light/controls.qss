@@ -1539,8 +1539,8 @@ TabPanelTitleBar {
 EnvelopeCurveView {
     qproperty-panelColor: ${surface.sunken};
     qproperty-curveColor: ${accent.default};
-    qproperty-gridColor: ${timeline.ruler.subdivisionTo};
-    qproperty-gridMajorColor: ${timeline.ruler.beatTick};
+    qproperty-gridColor: ${border.subtle};
+    qproperty-gridMajorColor: ${border.default};
     qproperty-labelColor: ${text.secondary};
     qproperty-handleFillColor: ${surface.panel};
     qproperty-handleActiveColor: ${text.emphasis};
