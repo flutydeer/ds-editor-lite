@@ -667,7 +667,7 @@ void ApplicationGuiTests::exportEncoderParametersFollowTheSelectedFormat() {
     QVERIFY(chooseOption(controls.compression, 8));
     QCOMPARE(controls.exporter->config().formatCompression(), 8);
     {
-        // The simple variant has no compression row and keeps the stored value.
+        // The simple variant keeps the stored compression level.
         AudioExportDialog simple;
         simple.setConfiguration(dialog.configuration());
         const auto simpleControls = ExportControls(simple);

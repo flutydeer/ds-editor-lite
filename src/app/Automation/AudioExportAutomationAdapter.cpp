@@ -289,6 +289,16 @@ namespace Automation {
                         QStringLiteral("Audio export source index is out of range"));
                 }
             }
+            if (config.fileType == 3 &&
+                !Audio::AudioExporterConfig::mp3BitratesForSampleRate(config.sampleRate)
+                     .contains(config.formatBitrate)) {
+                // The sample rate selects the MPEG version, and the encoder maps the
+                // bitrate onto a compression level without snapping it, so a bitrate
+                // outside that family would only fail once encoding starts.
+                return AutomationError::invalidArgument(
+                    QStringLiteral("config.format_bitrate"),
+                    QStringLiteral("Audio export MP3 bitrate is unavailable for the sample rate"));
+            }
             return std::shared_ptr<IAudioExportJob>(
                 std::make_shared<AudioExportJobAdapter>(model, projectPath, config));
         };

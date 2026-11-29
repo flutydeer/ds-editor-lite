@@ -78,8 +78,8 @@ namespace Automation {
                     QStringLiteral("Audio export sample rate must be positive"));
             }
             if (config.fileType == 3 && (config.formatBitrate < 8 || config.formatBitrate > 320)) {
-                // The encoder clamps the requested bitrate to a value the sample
-                // rate supports, so only the coded domain is checked here.
+                // The coded domain is checked here. Whether the sample rate can encode
+                // the bitrate is decided where the encoder is created.
                 return AutomationError::invalidArgument(
                     QStringLiteral("config.format_bitrate"),
                     QStringLiteral("Audio export MP3 bitrate is out of range"));

@@ -39,9 +39,10 @@ namespace Audio::Internal {
 
     class AudioExportProgressDialog;
 
-    // Two entry points edit the same configuration. The simple variant exposes the
-    // choices most exports need, the advanced variant adds presets, track sources,
-    // mute and solo, and the format-specific encoder details.
+    // Two entry points edit the same configuration. Both variants carry the format
+    // card, the output file card and the preview, while the advanced variant adds
+    // presets, the track list with mute and solo, the file name template tools, the
+    // dry run and the keep-open option.
     class AudioExportDialog : public Dialog {
         Q_OBJECT
     public:
