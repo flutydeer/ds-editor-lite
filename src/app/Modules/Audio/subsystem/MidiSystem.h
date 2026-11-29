@@ -11,6 +11,7 @@
 
 #include <TalcsMidi/MidiMessageListener.h>
 
+#include <Modules/Audio/AudioSettings.h>
 #include <Modules/Audio/utils/MidiPortList.h>
 
 class QTimer;
@@ -116,6 +117,20 @@ private:
     /// device that is open now.
     quint64 m_deviceGeneration = 0;
 
+    /// The values the input synthesizer plays with. Kept in milliseconds so a
+    /// sample-rate change can rebuild the durations from what is sounding
+    /// instead of from the stored settings.
+    struct SynthesizerConfig {
+        int generator = AudioSettings::MidiSynthesizerDefaults::Generator;
+        double amplitudeDecibel = AudioSettings::MidiSynthesizerDefaults::Amplitude;
+        int attackMsec = AudioSettings::MidiSynthesizerDefaults::AttackMsec;
+        int decayMsec = AudioSettings::MidiSynthesizerDefaults::DecayMsec;
+        double decayRatio = AudioSettings::MidiSynthesizerDefaults::DecayRatio;
+        int releaseMsec = AudioSettings::MidiSynthesizerDefaults::ReleaseMsec;
+    };
+
+    mutable SynthesizerConfig m_config;
+
 protected:
     /// Enumerates the ports. Exposed for tests that need a failing poll.
     virtual std::optional<QStringList> enumeratePorts();
@@ -129,6 +144,8 @@ private:
     void releaseDevice();
     void dropDevice();
 
+    /// Pushes m_config into the synthesizer, at sampleRate when given.
+    void pushConfig(double sampleRate = {}) const;
     void updateRateOnSampleRateChange(double sampleRate) const;
 };
 

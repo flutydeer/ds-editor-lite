@@ -278,6 +278,7 @@ private slots:
     void settingsSynthPreviewKeepsEnvelopeDurationsAcrossSampleRates();
     void previewKeyboardNotesReachTheSettingsMixer();
     void previewKeyPressKeepsTheSoundingNoteUncut();
+    void midiPreviewConfigSurvivesSampleRateChange();
     void audioPageInputsPersistWithoutPlayback();
     void audioDeviceChoicesApplyThroughThePage_data();
     void audioDeviceChoicesApplyThroughThePage();

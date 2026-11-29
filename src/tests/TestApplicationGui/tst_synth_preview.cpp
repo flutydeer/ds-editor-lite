@@ -281,3 +281,45 @@ void ApplicationGuiTests::previewKeyPressKeepsTheSoundingNoteUncut() {
     }
     QCOMPARE(mixer->sources(), originalSources);
 }
+
+void ApplicationGuiTests::midiPreviewConfigSurvivesSampleRateChange() {
+    auto *output = AudioSystem::outputSystem()->context();
+    QVERIFY(!output->device() || !output->device()->isStarted());
+    auto *mixer = output->preMixer();
+    auto *midi = AudioSystem::midiSystem();
+    auto *midiSynth = midi->synthesizer()->noteSynthesizer();
+    const auto previousConfig = midiSynth->config();
+    const bool wasOpen = mixer->isOpen();
+    const auto previousBufferSize = mixer->bufferSize();
+    const auto previousSampleRate = mixer->sampleRate();
+    const auto restoreOutput = qScopeGuard([&] {
+        bool restored = true;
+        if (wasOpen)
+            restored = mixer->open(previousBufferSize, previousSampleRate);
+        else
+            mixer->close();
+        // Drop the previewed values again so other cases start from the settings.
+        midi->applySynthesizerConfig(midi->generator(), midi->amplitudeDecibel(),
+                                     midi->attackMsec(), midi->decayMsec(), midi->decayRatio(),
+                                     midi->releaseMsec());
+        QVERIFY2(restored, "The fixture must restore the original output mixer configuration");
+    });
+    constexpr qint64 blockSize = 256;
+    QVERIFY(mixer->open(blockSize, 48000));
+
+    // Unsaved values from the settings page, mirrored to the input chain.
+    midi->applySynthesizerConfig(static_cast<int>(talcs::NoteSynthesizer::Triangle), -6.0, 720,
+                                 12000, 0.35, 1200);
+    QCOMPARE(midiSynth->attackTime(), qint64(48000 * 0.720));
+    QCOMPARE(midiSynth->decayTime(), qint64(48000 * 12.0));
+    QCOMPARE(midiSynth->releaseTime(), qint64(48000 * 1.2));
+
+    // The audio page can change the rate while the MIDI page still holds those
+    // values, so the durations have to be rebuilt from them, not from the
+    // settings that the page has not committed yet.
+    QVERIFY(mixer->open(blockSize, 96000));
+    emit output->sampleRateChanged(96000.0);
+    QCOMPARE(midiSynth->attackTime(), qint64(96000 * 0.720));
+    QCOMPARE(midiSynth->decayTime(), qint64(96000 * 12.0));
+    QCOMPARE(midiSynth->releaseTime(), qint64(96000 * 1.2));
+}
