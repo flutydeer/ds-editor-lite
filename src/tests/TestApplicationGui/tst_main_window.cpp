@@ -1940,6 +1940,19 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
     QVERIFY(cancelExport);
     QTest::mouseClick(cancelExport, Qt::LeftButton);
     QTRY_VERIFY(exportDialog.isNull());
+
+    // The second entry opens the advanced dialog straight away.
+    clickMainMenuAction(window, "Audio file (advanced export)...", "Export");
+    if (QTest::currentTestFailed())
+        return;
+    exportDialog = qobject_cast<AudioExportDialog *>(QApplication::activeModalWidget());
+    QTRY_VERIFY(exportDialog && exportDialog->isVisible());
+    QVERIFY(exportDialog->findChild<QComboBox *>("audioExportPreset"));
+    QVERIFY(!exportDialog->findChild<QPushButton *>("audioExportAdvancedLink"));
+    cancelExport = exportDialog->findChild<QPushButton *>("audioExportCancel");
+    QVERIFY(cancelExport);
+    QTest::mouseClick(cancelExport, Qt::LeftButton);
+    QTRY_VERIFY(exportDialog.isNull());
     QCOMPARE(runtime.documentVersion(), beforeExport);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), modelBeforeExport);
     QCOMPARE(historyManager->nextUndoEntry(), undoBeforeExport);

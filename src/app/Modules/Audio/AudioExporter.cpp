@@ -20,6 +20,9 @@
 #include <QStandardPaths>
 #include <QHash>
 
+#include <algorithm>
+#include <cstdlib>
+
 #include <TalcsCore/TransportAudioSource.h>
 #include <TalcsCore/MixerAudioSource.h>
 #include <TalcsFormat/AudioFormatIO.h>
@@ -125,6 +128,85 @@ namespace Audio {
         d->formatQuality = a_;
     }
 
+    int AudioExporterConfig::formatCompression() const {
+        return d->formatCompression;
+    }
+
+    void AudioExporterConfig::setFormatCompression(const int a_) {
+        d->formatCompression = a_;
+    }
+
+    int AudioExporterConfig::formatBitrate() const {
+        return d->formatBitrate;
+    }
+
+    void AudioExporterConfig::setFormatBitrate(const int a_) {
+        d->formatBitrate = a_;
+    }
+
+    namespace {
+        // MPEG Layer III bitrate families, mirroring libsndfile's MPEG version
+        // selection (mpeg_l3_encode.c: the encoder picks MPEG-1 at >= 32 kHz,
+        // MPEG-2 at >= 16 kHz and MPEG-2.5 below). The maximum and minimum
+        // bound the bitrate that the compression level may select, and the
+        // listed values are the ones offered to the user.
+        struct Mp3BitrateFamily {
+            double minimumSampleRate;
+            int maximumBitrate;
+            int minimumBitrate;
+            QList<int> bitrates;
+        };
+
+        const QList<Mp3BitrateFamily> &mp3BitrateFamilies() {
+            static const QList<Mp3BitrateFamily> families{
+                {32000.0, 320, 32, {96, 128, 160, 192, 256, 320}},
+                {16000.0, 160, 8,  {64, 96, 128, 160}          },
+                {0.0,     64,  8,  {32, 48, 64}                },
+            };
+            return families;
+        }
+
+        const Mp3BitrateFamily &mp3BitrateFamily(double sampleRate) {
+            for (const auto &family : mp3BitrateFamilies()) {
+                if (sampleRate >= family.minimumSampleRate)
+                    return family;
+            }
+            return mp3BitrateFamilies().last();
+        }
+    }
+
+    QList<int> AudioExporterConfig::mp3BitratesForSampleRate(const double sampleRate) {
+        return mp3BitrateFamily(sampleRate).bitrates;
+    }
+
+    int AudioExporterConfig::mp3BitrateForSampleRate(const int bitrate, const double sampleRate) {
+        const auto &bitrates = mp3BitrateFamily(sampleRate).bitrates;
+        if (bitrates.isEmpty())
+            return bitrate;
+        int nearest = bitrates.first();
+        for (const auto candidate : bitrates) {
+            if (std::abs(candidate - bitrate) < std::abs(nearest - bitrate))
+                nearest = candidate;
+        }
+        return nearest;
+    }
+
+    double AudioExporterConfig::mp3CompressionLevel(const int bitrate,
+                                                    const double sampleRate) {
+        const auto &family = mp3BitrateFamily(sampleRate);
+        const auto span = double(family.maximumBitrate - family.minimumBitrate);
+        if (span <= 0.0)
+            return 0.0;
+        // libsndfile turns the level back into an int-truncated bitrate:
+        //   bitrate = int(maximum - level * span)
+        // Aim at the middle of the interval that truncates to the requested
+        // bitrate so rounding never lands on a neighbouring table entry, which
+        // LAME would reject.
+        const auto target = std::clamp(double(bitrate) + 0.5, double(family.minimumBitrate),
+                                       double(family.maximumBitrate));
+        return std::clamp((double(family.maximumBitrate) - target) / span, 0.0, 1.0);
+    }
+
     double AudioExporterConfig::formatSampleRate() const {
         return d->formatSampleRate;
     }
@@ -181,6 +263,8 @@ namespace Audio {
             {"formatMono",        d->formatMono                 },
             {"formatOption",      d->formatOption               },
             {"formatQuality",     d->formatQuality              },
+            {"formatCompression", d->formatCompression          },
+            {"formatBitrate",     d->formatBitrate              },
             {"formatSampleRate",  d->formatSampleRate           },
             {"mixingOption",      d->mixingOption               },
             {"isMuteSoloEnabled", d->isMuteSoloEnabled          },
@@ -197,7 +281,12 @@ namespace Audio {
         config.d->fileType = static_cast<FileType>(map.value("fileType").toInt());
         config.d->formatMono = map.value("formatMono").toBool();
         config.d->formatOption = map.value("formatOption").toInt();
-        config.d->formatQuality = map.value("formatQuality").toInt();
+        config.d->formatQuality = map.value("formatQuality", config.d->formatQuality).toInt();
+        // Configurations written before the encoder parameters were split keep
+        // their per-format defaults instead of reading as zero.
+        config.d->formatCompression =
+            map.value("formatCompression", config.d->formatCompression).toInt();
+        config.d->formatBitrate = map.value("formatBitrate", config.d->formatBitrate).toInt();
         config.d->formatSampleRate = map.value("formatSampleRate").toDouble();
         config.d->mixingOption = static_cast<MixingOption>(map.value("mixingOption").toInt());
         config.d->isMuteSoloEnabled = map.value("isMuteSoloEnabled").toBool();
@@ -212,6 +301,8 @@ namespace Audio {
                d->fileType == other.d->fileType && d->formatMono == other.d->formatMono &&
                d->formatOption == other.d->formatOption &&
                d->formatQuality == other.d->formatQuality &&
+               d->formatCompression == other.d->formatCompression &&
+               d->formatBitrate == other.d->formatBitrate &&
                d->formatSampleRate == other.d->formatSampleRate &&
                d->mixingOption == other.d->mixingOption &&
                d->isMuteSoloEnabled == other.d->isMuteSoloEnabled &&
@@ -420,97 +511,39 @@ namespace Audio {
     }
 
     QList<QPair<QString, AudioExporterConfig>> AudioExporter::predefinedPresets() {
-        static auto wavMix = AudioExporterConfig::fromVariantMap({
-            {"fileName",          "${projectName}.wav"         },
-            {"fileDirectory",     {}                           },
-            {"fileType",          AudioExporterConfig::FT_Wav  },
-            {"formatMono",        false                        },
-            {"formatOption",      0                            },
-            {"formatQuality",     100                          },
-            {"formatSampleRate",  44100                        },
-            {"mixingOption",      AudioExporterConfig::MO_Mixed},
-            {"isMuteSoloEnabled", true                         },
-            {"sourceOption",      AudioExporterConfig::SO_All  },
-            {"source",            {}                           },
-            {"timeRange",         AudioExporterConfig::TR_All  },
-        });
-        static auto wavSep = AudioExporterConfig::fromVariantMap({
-            {"fileName",          "${projectName}_${trackIndex}_${trackName}.wav"},
-            {"fileDirectory",     {}                                             },
-            {"fileType",          AudioExporterConfig::FT_Wav                    },
-            {"formatMono",        false                                          },
-            {"formatOption",      0                                              },
-            {"formatQuality",     100                                            },
-            {"formatSampleRate",  44100                                          },
-            {"mixingOption",      AudioExporterConfig::MO_SeparatedThruMaster    },
-            {"isMuteSoloEnabled", true                                           },
-            {"sourceOption",      AudioExporterConfig::SO_All                    },
-            {"source",            {}                                             },
-            {"timeRange",         AudioExporterConfig::TR_All                    },
-        });
-        static auto flacMix = AudioExporterConfig::fromVariantMap({
-            {"fileName",          "${projectName}.flac"        },
-            {"fileDirectory",     {}                           },
-            {"fileType",          AudioExporterConfig::FT_Flac },
-            {"formatMono",        false                        },
-            {"formatOption",      0                            },
-            {"formatQuality",     100                          },
-            {"formatSampleRate",  44100                        },
-            {"mixingOption",      AudioExporterConfig::MO_Mixed},
-            {"isMuteSoloEnabled", true                         },
-            {"sourceOption",      AudioExporterConfig::SO_All  },
-            {"source",            {}                           },
-            {"timeRange",         AudioExporterConfig::TR_All  },
-        });
-        static auto flacSep = AudioExporterConfig::fromVariantMap({
-            {"fileName",          "${projectName}_${trackIndex}_${trackName}.flac"},
-            {"fileDirectory",     {}                                              },
-            {"fileType",          AudioExporterConfig::FT_Flac                    },
-            {"formatMono",        false                                           },
-            {"formatOption",      0                                               },
-            {"formatQuality",     100                                             },
-            {"formatSampleRate",  44100                                           },
-            {"mixingOption",      AudioExporterConfig::MO_SeparatedThruMaster     },
-            {"isMuteSoloEnabled", true                                            },
-            {"sourceOption",      AudioExporterConfig::SO_All                     },
-            {"source",            {}                                              },
-            {"timeRange",         AudioExporterConfig::TR_All                     },
-        });
-        static auto oggMix = AudioExporterConfig::fromVariantMap({
-            {"fileName",          "${projectName}.ogg"             },
-            {"fileDirectory",     {}                               },
-            {"fileType",          AudioExporterConfig::FT_OggVorbis},
-            {"formatMono",        false                            },
-            {"formatOption",      0                                },
-            {"formatQuality",     100                              },
-            {"formatSampleRate",  44100                            },
-            {"mixingOption",      AudioExporterConfig::MO_Mixed    },
-            {"isMuteSoloEnabled", true                             },
-            {"sourceOption",      AudioExporterConfig::SO_All      },
-            {"source",            {}                               },
-            {"timeRange",         AudioExporterConfig::TR_All      },
-        });
-        static auto oggSep = AudioExporterConfig::fromVariantMap({
-            {"fileName",          "${projectName}_${trackIndex}_${trackName}.ogg"},
-            {"fileDirectory",     {}                                             },
-            {"fileType",          AudioExporterConfig::FT_OggVorbis              },
-            {"formatMono",        false                                          },
-            {"formatOption",      0                                              },
-            {"formatQuality",     100                                            },
-            {"formatSampleRate",  44100                                          },
-            {"mixingOption",      AudioExporterConfig::MO_SeparatedThruMaster    },
-            {"isMuteSoloEnabled", true                                           },
-            {"sourceOption",      AudioExporterConfig::SO_All                    },
-            {"source",            {}                                             },
-            {"timeRange",         AudioExporterConfig::TR_All                    },
-        });
+        // Built from the configuration defaults so the encoder parameters have a
+        // single source of truth.
+        const auto makePreset = [](const AudioExporterConfig::FileType fileType,
+                                   const bool separated) {
+            AudioExporterConfig config;
+            config.setFileName(
+                QStringLiteral("${projectName}%1.%2")
+                    .arg(separated ? QStringLiteral("_${trackIndex}_${trackName}") : QString(),
+                         AudioExporterConfig::extensionOfType(fileType)));
+            config.setFileType(fileType);
+            config.setFormatMono(false);
+            config.setFormatOption(0);
+            config.setFormatSampleRate(44100);
+            config.setMixingOption(separated ? AudioExporterConfig::MO_SeparatedThruMaster
+                                             : AudioExporterConfig::MO_Mixed);
+            config.setMuteSoloEnabled(true);
+            config.setSourceOption(AudioExporterConfig::SO_All);
+            config.setTimeRange(AudioExporterConfig::TR_All);
+            return config;
+        };
         return {
-            {tr("WAV - Mixed"),            wavMix },
-            {tr("WAV - Separated"),        wavSep },
-            {tr("FLAC - Mixed"),           flacMix},
-            {tr("FLAC - Separated"),       flacSep},
-            {tr("Ogg/Vorbis - Mixed"),     oggMix },
-            {tr("Ogg/Vorbis - Separated"), oggSep },
+            {tr("WAV - Mixed"),
+             makePreset(AudioExporterConfig::FT_Wav, false)                  },
+            {tr("WAV - Separated"),
+             makePreset(AudioExporterConfig::FT_Wav, true)                   },
+            {tr("FLAC - Mixed"),
+             makePreset(AudioExporterConfig::FT_Flac, false)                 },
+            {tr("FLAC - Separated"),
+             makePreset(AudioExporterConfig::FT_Flac, true)                  },
+            {tr("Ogg/Vorbis - Mixed"),
+             makePreset(AudioExporterConfig::FT_OggVorbis, false)            },
+            {tr("Ogg/Vorbis - Separated"),
+             makePreset(AudioExporterConfig::FT_OggVorbis, true)             },
         };
     }
 
@@ -768,7 +801,25 @@ namespace Audio {
                     setErrorString(tr("Format not supported: %1").arg(io.errorString()));
                     return R_Fail;
                 }
-                io.setCompressionLevel(0.01 * (100 - config.formatQuality()));
+                // Each format reads its own encoder parameter. The level must be
+                // applied after opening and before the first write, because
+                // libsndfile initializes the encoder lazily from the level.
+                double compressionLevel = 0.0;
+                switch (config.fileType()) {
+                    case AudioExporterConfig::FT_Flac:
+                        compressionLevel = config.formatCompression() / 8.0;
+                        break;
+                    case AudioExporterConfig::FT_OggVorbis:
+                        compressionLevel = 1.0 - config.formatQuality() / 100.0;
+                        break;
+                    case AudioExporterConfig::FT_Mp3:
+                        compressionLevel = AudioExporterConfig::mp3CompressionLevel(
+                            config.formatBitrate(), config.formatSampleRate());
+                        break;
+                    case AudioExporterConfig::FT_Wav:
+                        break;
+                }
+                io.setCompressionLevel(compressionLevel);
             }
 
             // create and configure talcs::DspxProjectAudioExporter

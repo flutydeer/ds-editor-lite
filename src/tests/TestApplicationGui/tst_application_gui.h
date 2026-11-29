@@ -114,6 +114,10 @@ private slots:
     void timelineContextSwitchKeepsCurrentInferenceFeedback();
     void exportFormatUpdatesFileNamePreview();
     void exportSourcesAndMixingUpdateFilePlan();
+    void exportDialogsShareOneConfiguration();
+void exportAdvancedLinkOpensTheAdvancedDialog();
+    void exportEncoderParametersFollowTheSelectedFormat();
+    void exportWarningCardShowsTheActiveWarnings();
     void canceledExportConfigurationDoesNotPersist();
     void exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPreset();
     void audioExportProgressFollowsTheTaskOutcome_data();

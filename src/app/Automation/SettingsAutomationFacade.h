@@ -170,7 +170,9 @@ namespace Automation {
         int fileType = 0;
         bool mono = false;
         int formatOption = 0;
-        int formatQuality = 100;
+        int formatQuality = 80;
+        int formatCompression = 5;
+        int formatBitrate = 320;
         double sampleRate = 44100.0;
         int mixingOption = 0;
         bool muteSoloEnabled = true;
@@ -216,6 +218,7 @@ namespace Automation {
         int vstPluginPort = 28082;
         bool audioExporterClippingCheckEnabled = true;
         int audioExporterIgnoredWarningFlags = 0;
+        QVariantMap audioExporterLastConfig;
         QList<AudioExportPresetDto> audioExporterPresets;
         QString currentAudioExporterPreset;
         int legacyAudioExporterPresetIndex = 0;

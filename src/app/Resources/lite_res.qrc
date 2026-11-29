@@ -50,6 +50,8 @@
         <file>svg/icons/search_16_filled.svg</file>
         <file>svg/icons/search_16_regular.svg</file>
         <file>svg/icons/question_circle_16_filled.svg</file>
+        <file>svg/icons/question_circle_16_regular.svg</file>
+        <file>svg/icons/warning_16_filled.svg</file>
         <file>svg/icons/delete_16_filled.svg</file>
         <file>svg/icons/delete_16_regular.svg</file>
         <file>svg/icons/rename_16_filled.svg</file>

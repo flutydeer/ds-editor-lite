@@ -307,6 +307,7 @@ namespace Automation {
                     AudioSettings::audioExporterClippingCheckEnabled(),
                 .audioExporterIgnoredWarningFlags =
                     AudioSettings::audioExporterIgnoredWarningFlag(),
+                .audioExporterLastConfig = AudioSettings::audioExporterLastConfig(),
             };
             for (int index = 0; index < 4; ++index) {
                 result.pseudoSingerSynthesizers.append({
@@ -321,28 +322,26 @@ namespace Automation {
             const auto presetObject =
                 options->audio()->obj.value(QStringLiteral("audioExporterPresets")).toObject();
             for (auto it = presetObject.constBegin(); it != presetObject.constEnd(); ++it) {
-                const auto config = it.value().toObject().toVariantMap();
-                result.audioExporterPresets.append({
-                    .name = it.key(),
-                    .config =
-                        {
-                                 .fileName = config.value(QStringLiteral("fileName")).toString(),
-                                 .fileDirectory =
-                                config.value(QStringLiteral("fileDirectory")).toString(),
-                                 .fileType = config.value(QStringLiteral("fileType")).toInt(),
-                                 .mono = config.value(QStringLiteral("formatMono")).toBool(),
-                                 .formatOption = config.value(QStringLiteral("formatOption")).toInt(),
-                                 .formatQuality = config.value(QStringLiteral("formatQuality")).toInt(),
-                                 .sampleRate =
-                                config.value(QStringLiteral("formatSampleRate")).toDouble(),
-                                 .mixingOption = config.value(QStringLiteral("mixingOption")).toInt(),
-                                 .muteSoloEnabled =
-                                config.value(QStringLiteral("isMuteSoloEnabled")).toBool(),
-                                 .sourceOption = config.value(QStringLiteral("sourceOption")).toInt(),
-                                 .sources = config.value(QStringLiteral("source")).value<QList<int>>(),
-                                 .timeRange = config.value(QStringLiteral("timeRange")).toInt(),
-                                 },
-                });
+                const auto map = it.value().toObject().toVariantMap();
+                Automation::AudioExportConfigDto config;
+                config.fileName = map.value(QStringLiteral("fileName")).toString();
+                config.fileDirectory = map.value(QStringLiteral("fileDirectory")).toString();
+                config.fileType = map.value(QStringLiteral("fileType")).toInt();
+                config.mono = map.value(QStringLiteral("formatMono")).toBool();
+                config.formatOption = map.value(QStringLiteral("formatOption")).toInt();
+                config.formatQuality =
+                    map.value(QStringLiteral("formatQuality"), config.formatQuality).toInt();
+                config.formatCompression =
+                    map.value(QStringLiteral("formatCompression"), config.formatCompression).toInt();
+                config.formatBitrate =
+                    map.value(QStringLiteral("formatBitrate"), config.formatBitrate).toInt();
+                config.sampleRate = map.value(QStringLiteral("formatSampleRate")).toDouble();
+                config.mixingOption = map.value(QStringLiteral("mixingOption")).toInt();
+                config.muteSoloEnabled = map.value(QStringLiteral("isMuteSoloEnabled")).toBool();
+                config.sourceOption = map.value(QStringLiteral("sourceOption")).toInt();
+                config.sources = map.value(QStringLiteral("source")).value<QList<int>>();
+                config.timeRange = map.value(QStringLiteral("timeRange")).toInt();
+                result.audioExporterPresets.append({.name = it.key(), .config = config});
             }
             const auto currentPreset =
                 options->audio()->obj.value(QStringLiteral("audioExporterCurrentPreset"));
@@ -403,6 +402,8 @@ namespace Automation {
                 value.audioExporterClippingCheckEnabled;
             object[QStringLiteral("audioExporterIgnoredWarningFlag")] =
                 value.audioExporterIgnoredWarningFlags;
+            object[QStringLiteral("audioExporterLastConfig")] =
+                QJsonObject::fromVariantMap(value.audioExporterLastConfig);
             QJsonObject presets;
             for (const auto &preset : value.audioExporterPresets) {
                 const auto &config = preset.config;
@@ -414,6 +415,8 @@ namespace Automation {
                                    {QStringLiteral("formatMono"),        config.mono                        },
                                    {QStringLiteral("formatOption"),      config.formatOption                },
                                    {QStringLiteral("formatQuality"),     config.formatQuality               },
+                                   {QStringLiteral("formatCompression"), config.formatCompression           },
+                                   {QStringLiteral("formatBitrate"),     config.formatBitrate               },
                                    {QStringLiteral("formatSampleRate"),  config.sampleRate                  },
                                    {QStringLiteral("mixingOption"),      config.mixingOption                },
                                    {QStringLiteral("isMuteSoloEnabled"), config.muteSoloEnabled             },

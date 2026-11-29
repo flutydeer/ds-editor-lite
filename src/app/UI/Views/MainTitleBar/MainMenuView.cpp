@@ -428,6 +428,13 @@ void MainMenuViewPrivate::onExportAudioFile() {
     dialog->open();
 }
 
+void MainMenuViewPrivate::onExportAudioAdvancedFile() {
+    Q_Q(MainMenuView);
+    const auto dialog = new AudioExportDialog(AudioExportDialog::Variant::Advanced, q);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open();
+}
+
 void MainMenuViewPrivate::onUndoRedoChanged(bool canUndo, const QString &undoName, bool canRedo,
                                             const QString &redoName) {
     Q_Q(MainMenuView);
@@ -786,6 +793,9 @@ void MainMenuViewPrivate::initFileActions() {
     actionExportAudio = new QAction(tr("Audio file..."), this);
     setMenuIcon(actionExportAudio, QStringLiteral(":/svg/icons/arrow_export_16_regular.svg"));
     connect(actionExportAudio, &QAction::triggered, this, [this] { onExportAudioFile(); });
+    actionExportAudioAdvanced = new QAction(tr("Audio file (advanced export)..."), this);
+    connect(actionExportAudioAdvanced, &QAction::triggered, this,
+            [this] { onExportAudioAdvancedFile(); });
 
     actionExportMidi = new QAction(tr("MIDI file..."), this);
     setMenuIcon(actionExportMidi, QStringLiteral(":/svg/icons/arrow_export_16_regular.svg"));
@@ -941,6 +951,7 @@ Menu *MainMenuViewPrivate::buildFileMenu() {
     setMenuIcon(menuExport->menuAction(),
                 QStringLiteral(":/svg/icons/arrow_export_16_regular.svg"));
     menuExport->addAction(actionExportAudio);
+    menuExport->addAction(actionExportAudioAdvanced);
     menuExport->addAction(actionExportMidi);
     menuFile->addMenu(menuExport);
 
@@ -1101,6 +1112,7 @@ void MainMenuViewPrivate::retranslateUi() {
     actionImportDspx->setText(tr("DiffScope project file..."));
     actionImportLibreSVIP->setText(tr("Project file (LibreSVIP)..."));
     actionExportAudio->setText(tr("Audio file..."));
+    actionExportAudioAdvanced->setText(tr("Audio file (advanced export)..."));
     actionExportMidi->setText(tr("MIDI file..."));
     actionOpenPackageManager->setText(tr("Manage packages"));
 
