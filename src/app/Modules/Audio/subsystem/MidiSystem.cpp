@@ -80,11 +80,9 @@ bool MidiSystem::initialize() {
         msecToSample(AudioSettings::midiSynthesizerReleaseMsec()));
     m_synthesizerMixer->setGain(
         talcs::Decibels::decibelsToGain(AudioSettings::midiSynthesizerAmplitude()));
-    if (qFuzzyIsNull(AudioSettings::midiSynthesizerFrequencyOfA())) {
-        // TODO
-    } else {
-        m_synthesizer->setFrequencyOfA(AudioSettings::midiSynthesizerFrequencyOfA());
-    }
+    // The A4 frequency is not exposed in the UI anymore, so a value stored by an
+    // older build must not retune the synthesizer.
+    m_synthesizer->setFrequencyOfA(AudioSettings::MidiSynthesizerDefaults::FrequencyOfA);
 
     m_deviceId = AudioSettings::midiDeviceId();
     qDebug() << "Audio::MidiSystem: saved device id" << m_deviceId;
@@ -338,6 +336,19 @@ void MidiSystem::setFrequencyOfA(const double frequency) const {
     } else {
         m_synthesizer->setFrequencyOfA(frequency);
     }
+}
+
+void MidiSystem::applySynthesizerConfig(const int generator, const double amplitudeDecibel,
+                                        const int attackMsec, const int decayMsec,
+                                        const double decayRatio, const int releaseMsec) const {
+    m_synthesizer->noteSynthesizer()->setGenerator(
+        static_cast<talcs::NoteSynthesizer::Generator>(generator));
+    m_synthesizer->noteSynthesizer()->setAttackTime(msecToSample(attackMsec));
+    m_synthesizer->noteSynthesizer()->setDecayTime(msecToSample(decayMsec));
+    m_synthesizer->noteSynthesizer()->setDecayRatio(decayRatio);
+    m_synthesizer->noteSynthesizer()->setReleaseTime(msecToSample(releaseMsec));
+    m_synthesizerMixer->setGain(
+        talcs::Decibels::decibelsToGain(static_cast<float>(amplitudeDecibel)));
 }
 
 double MidiSystem::frequencyOfA() const {

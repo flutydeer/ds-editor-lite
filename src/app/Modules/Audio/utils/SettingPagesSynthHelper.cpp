@@ -1,8 +1,7 @@
 #include "SettingPagesSynthHelper.h"
 
-#include <QComboBox>
-#include <QRandomGenerator>
 #include <QCoreApplication>
+#include <QRandomGenerator>
 
 #include <TalcsCore/Decibels.h>
 #include <TalcsMidi/MidiMessage.h>
@@ -13,6 +12,7 @@
 #include <lite/GUI/Controls/SvsExpressionDoubleSpinBox.h>
 
 #include <Modules/Audio/utils/AudioHelpers.h>
+#include <Modules/Audio/AudioSettings.h>
 #include <Modules/Audio/AudioSystem.h>
 #include <Modules/Audio/subsystem/OutputSystem.h>
 
@@ -128,20 +128,19 @@ SettingPageSynthHelper::~SettingPageSynthHelper() {
     AudioSystem::outputSystem()->context()->preMixer()->removeSource(&m_testMixer);
 }
 
+void SettingPageSynthHelper::setGenerator(const int generator) {
+    m_cachedGenerator = generator;
+    m_testSynthesizer.setGenerator(static_cast<talcs::NoteSynthesizer::Generator>(generator));
+    Q_EMIT previewConfigChanged();
+}
+
 void SettingPageSynthHelper::initialize(
-    QComboBox *generatorComboBox, SVS::SeekBar *amplitudeSlider,
-    SVS::ExpressionDoubleSpinBox *amplitudeSpinBox, SVS::SeekBar *attackSlider,
-    SVS::ExpressionSpinBox *attackSpinBox, SVS::SeekBar *decaySlider,
+    SVS::SeekBar *amplitudeSlider, SVS::ExpressionDoubleSpinBox *amplitudeSpinBox,
+    SVS::SeekBar *attackSlider, SVS::ExpressionSpinBox *attackSpinBox, SVS::SeekBar *decaySlider,
     SVS::ExpressionSpinBox *decaySpinBox, SVS::SeekBar *decayRatioSlider,
-    SVS::ExpressionDoubleSpinBox *decayRatioSpinBox, SVS::SeekBar *releaseSlider,
+    SVS::ExpressionSpinBox *decayRatioSpinBox, SVS::SeekBar *releaseSlider,
     SVS::ExpressionSpinBox *releaseSpinBox, QWidget *previewButton) {
 
-    connect(generatorComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-            [this](int index) {
-                m_cachedGenerator = index;
-                m_testSynthesizer.setGenerator(
-                    static_cast<talcs::NoteSynthesizer::Generator>(index));
-            });
     connect(amplitudeSlider, &SVS::SeekBar::valueChanged, this, [=](const double value) {
         amplitudeSpinBox->setValue(DecibelLinearizer::linearValueToDecibel(value));
     });
@@ -151,6 +150,7 @@ void SettingPageSynthHelper::initialize(
                 m_cachedAmplitude = decibel;
                 amplitudeSlider->setValue(DecibelLinearizer::decibelToLinearValue(decibel));
                 m_testMixer.setGain(talcs::Decibels::decibelsToGain(decibel));
+                Q_EMIT previewConfigChanged();
             });
     connect(attackSlider, &SVS::SeekBar::valueChanged, attackSpinBox, &QSpinBox::setValue);
     connect(attackSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
@@ -160,6 +160,7 @@ void SettingPageSynthHelper::initialize(
                 attackSlider->setValue(value);
                 m_testSynthesizer.setAttackTime(
                     AudioHelpers::msecToSample(value, m_testSynthesizer.sampleRate()));
+                Q_EMIT previewConfigChanged();
             });
     connect(decaySlider, &SVS::SeekBar::valueChanged, decaySpinBox, &QSpinBox::setValue);
     connect(decaySpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
@@ -169,24 +170,26 @@ void SettingPageSynthHelper::initialize(
                 decaySlider->setValue(value);
                 m_testSynthesizer.setDecayTime(
                     AudioHelpers::msecToSample(value, m_testSynthesizer.sampleRate()));
+                Q_EMIT previewConfigChanged();
             });
-    connect(decayRatioSlider, &SVS::SeekBar::valueChanged, decayRatioSpinBox,
-            &QDoubleSpinBox::setValue);
-    connect(decayRatioSpinBox, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
-            [decayRatioSlider, this](const double value) {
+    connect(decayRatioSlider, &SVS::SeekBar::valueChanged, decayRatioSpinBox, &QSpinBox::setValue);
+    connect(decayRatioSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
+            [decayRatioSlider, this](const int percent) {
                 QSignalBlocker o(decayRatioSlider);
-                m_cachedDecayRatio = value;
-                decayRatioSlider->setValue(value);
-                m_testSynthesizer.setDecayRatio(value);
+                m_cachedDecayRatio = percent / 100.0;
+                decayRatioSlider->setValue(percent);
+                m_testSynthesizer.setDecayRatio(m_cachedDecayRatio);
+                Q_EMIT previewConfigChanged();
             });
     connect(releaseSlider, &SVS::SeekBar::valueChanged, releaseSpinBox, &QSpinBox::setValue);
     connect(releaseSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
-            [decayRatioSlider, releaseSlider, this](const int value) {
-                QSignalBlocker o(decayRatioSlider);
+            [releaseSlider, this](const int value) {
+                QSignalBlocker o(releaseSlider);
                 m_cachedReleaseMsec = value;
                 releaseSlider->setValue(value);
                 m_testSynthesizer.setReleaseTime(
                     AudioHelpers::msecToSample(value, m_testSynthesizer.sampleRate()));
+                Q_EMIT previewConfigChanged();
             });
     connect(AudioSystem::outputSystem()->context(),
             &talcs::AbstractOutputContext::sampleRateChanged, this,
@@ -199,11 +202,10 @@ void SettingPageSynthHelper::initialize(
                     AudioHelpers::msecToSample(releaseSpinBox->value(), sampleRate));
             });
 
-    generatorComboBox->setCurrentIndex(m_cachedGenerator);
     amplitudeSpinBox->setValue(m_cachedAmplitude);
     attackSpinBox->setValue(m_cachedAttackMsec);
     decaySpinBox->setValue(m_cachedDecayMsec);
-    decayRatioSpinBox->setValue(m_cachedDecayRatio);
+    decayRatioSpinBox->setValue(qRound(m_cachedDecayRatio * 100));
     releaseSpinBox->setValue(m_cachedReleaseMsec);
 
     m_testSynthesizer.setDetector(this);
@@ -270,7 +272,7 @@ talcs::NoteSynthesizerDetectorMessage SettingPageSynthHelper::nextMessage() {
         m_testMixer.sampleRate() / (97.0 / 60.0 * 4.0)));
     message.note.frequency = talcs::MidiMessage::getMidiNoteInHertz(
         static_cast<int>(message.note.frequency),
-        qFuzzyIsNull(m_cachedFrequencyOfA) ? 440.0 : m_cachedFrequencyOfA);
+        AudioSettings::MidiSynthesizerDefaults::FrequencyOfA);
     m_currentScoreIndex++;
     return message;
 }
@@ -308,7 +310,7 @@ void SettingPageSynthHelper::syncPreviewConfig() {
     // Copy per press instead of mirroring every control: the score synthesizer is
     // already kept in sync by the page's widgets, sample-rate changes included.
     m_previewMidiSynthesizer.noteSynthesizer()->setConfig(m_testSynthesizer.config());
-    m_previewMidiSynthesizer.setFrequencyOfA(qFuzzyIsNull(m_cachedFrequencyOfA)
-                                                 ? 440.0
-                                                 : m_cachedFrequencyOfA);
+    // The A4 setting is not exposed in the UI, so the preview always plays at
+    // concert pitch.
+    m_previewMidiSynthesizer.setFrequencyOfA(AudioSettings::MidiSynthesizerDefaults::FrequencyOfA);
 }

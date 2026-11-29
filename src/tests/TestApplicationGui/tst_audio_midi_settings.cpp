@@ -16,13 +16,13 @@
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "UI/Dialogs/Options/Pages/AudioPage.h"
 #include "UI/Dialogs/Options/Pages/MidiPage.h"
+#include "UI/Controls/EnvelopeCurveView.h"
 #include "UI/Controls/HorizontalPianoKeyboardView.h"
 
 #include <lite/GUI/Controls/ComboBox.h>
 #include <lite/GUI/Controls/SvsSeekbar.h>
 #include <lite/GUI/Controls/SvsExpressionSpinBox.h>
 #include <lite/GUI/Controls/SvsExpressionDoubleSpinBox.h>
-#include <lite/GUI/Controls/SwitchButton.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/History/HistoryManager.h>
 #include <TalcsCore/AudioBuffer.h>
@@ -50,6 +50,7 @@
 #include <QAbstractItemView>
 #include <QMessageBox>
 #include <QTimer>
+#include <QToolButton>
 
 #include <cmath>
 #include <memory>
@@ -125,9 +126,8 @@ namespace {
                                    QApplication::activePopupWidget()->metaObject()->className())
                              : QStringLiteral("none"))
                     .arg(editor->visibleRegion().contains(editor->rect().center()))));
-        QApplication::clipboard()->setText(text);
         QTest::keySequence(editor, QKeySequence::SelectAll);
-        QTest::keySequence(editor, QKeySequence::Paste);
+        QTest::keyClicks(editor, text);
         QTest::keyClick(editor, Qt::Key_Tab);
     }
 
@@ -587,6 +587,7 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
     const auto originalDecay = synthesizer->decayTime();
     const auto originalRelease = synthesizer->releaseTime();
     const auto originalRatio = synthesizer->decayRatio();
+    const auto storedFrequency = original.get().audio.midiSynthesizerFrequencyOfA;
     const auto restore = qScopeGuard([&] {
         const auto &audio = original.get().audio;
         midi->setGenerator(audio.midiSynthesizerGenerator);
@@ -595,7 +596,6 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         midi->setDecayMsec(audio.midiSynthesizerDecayMilliseconds);
         midi->setDecayRatio(audio.midiSynthesizerDecayRatio);
         midi->setReleaseMsec(audio.midiSynthesizerReleaseMilliseconds);
-        midi->setFrequencyOfA(audio.midiSynthesizerFrequencyOfA);
         midi->synthesizer()->setFrequencyOfA(originalFrequency);
         synthesizer->setAttackTime(originalAttack);
         synthesizer->setDecayTime(originalDecay);
@@ -612,41 +612,65 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
             return;
         auto *page = panel.findChild<MidiPage *>();
         QVERIFY(page);
-        auto *generator = page->findChild<ComboBox *>("midiGenerator");
+        auto *sineTile = page->findChild<QToolButton *>("midiWaveSine");
+        auto *squareTile = page->findChild<QToolButton *>("midiWaveSquare");
         auto *amplitude = page->findChild<SVS::ExpressionDoubleSpinBox *>("midiAmplitude");
         auto *attack = page->findChild<SVS::ExpressionSpinBox *>("midiAttack");
         auto *decay = page->findChild<SVS::ExpressionSpinBox *>("midiDecay");
-        auto *ratio = page->findChild<SVS::ExpressionDoubleSpinBox *>("midiDecayRatio");
+        auto *sustain = page->findChild<SVS::ExpressionSpinBox *>("midiSustain");
         auto *release = page->findChild<SVS::ExpressionSpinBox *>("midiRelease");
-        auto *frequency = page->findChild<SVS::ExpressionDoubleSpinBox *>("midiFrequencyOfA");
-        auto *adjust = page->findChild<SwitchButton *>("midiAdjustByProject");
+        auto *envelope = page->findChild<EnvelopeCurveView *>("midiEnvelopeView");
         auto *helper = page->findChild<SettingPageSynthHelper *>();
-        QVERIFY(generator && amplitude && attack && decay && ratio && release && frequency &&
-                adjust && helper);
-        chooseValue(*page, generator, talcs::NoteSynthesizer::Sine);
+        QVERIFY(sineTile && squareTile && amplitude && attack && decay && sustain && release &&
+                envelope && helper);
+
+        // The waveform tiles are exclusive and drive the live preview chain.
+        page->ensureWidgetVisible(squareTile);
+        QCoreApplication::processEvents();
+        QTest::mouseClick(squareTile, Qt::LeftButton);
+        QVERIFY(squareTile->isChecked());
+        QVERIFY(!sineTile->isChecked());
+        QCOMPARE(helper->m_cachedGenerator, int(talcs::NoteSynthesizer::Square));
+
         enterNumber(*page, amplitude, QLocale().toString(-12.0));
         enterNumber(*page, attack, QStringLiteral("15"));
         enterNumber(*page, decay, QStringLiteral("250"));
-        enterNumber(*page, ratio, QLocale().toString(0.35));
+        enterNumber(*page, sustain, QStringLiteral("35"));
         enterNumber(*page, release, QStringLiteral("25"));
-        if (QTest::currentTestFailed())
-            return;
-        if (adjust->value()) {
-            page->ensureWidgetVisible(adjust);
-            QTest::mouseClick(adjust, Qt::LeftButton);
-        }
-        QVERIFY(!adjust->value());
-        enterNumber(*page, frequency, QLocale().toString(442.0));
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(amplitude->value(), -12.0);
         QCOMPARE(attack->value(), 15);
         QCOMPARE(decay->value(), 250);
-        QCOMPARE(ratio->value(), 0.35);
+        QCOMPARE(sustain->value(), 35);
         QCOMPARE(release->value(), 25);
-        QCOMPARE(frequency->value(), 442.0);
         QVERIFY(std::abs(helper->m_testMixer.gain() - 0.25118864f) < 1e-6f);
         QCOMPARE(helper->m_testSynthesizer.decayRatio(), 0.35);
+        // The curve shows the values the boxes carry.
+        QCOMPARE(envelope->attack(), 15);
+        QCOMPARE(envelope->decay(), 250);
+        QCOMPARE(envelope->sustain(), 0.35);
+        QCOMPARE(envelope->release(), 25);
+
+        // Dragging the sustain node edits the same value as the box.
+        page->ensureWidgetVisible(envelope);
+        QCoreApplication::processEvents();
+        const auto sustainNode = envelope->handlePosition(EnvelopeCurveView::Handle::DecaySustain);
+        QVERIFY(!sustainNode.isNull());
+        const auto raisedNode = sustainNode - QPointF(0, 20);
+        QTest::mousePress(envelope, Qt::LeftButton, {}, sustainNode.toPoint());
+        QTest::mouseMove(envelope, raisedNode.toPoint());
+        QTest::mouseRelease(envelope, Qt::LeftButton, {}, raisedNode.toPoint());
+        QVERIFY(sustain->value() > 35);
+        QCOMPARE(envelope->sustain(), sustain->value() / 100.0);
+        QCOMPARE(decay->value(), 250);
+
+        // The box drives the curve back to the typed value.
+        enterNumber(*page, sustain, QStringLiteral("35"));
+        if (QTest::currentTestFailed())
+            return;
+        QCOMPARE(sustain->value(), 35);
+        QCOMPARE(envelope->sustain(), 0.35);
 
         // The page's keyboard is a C2-C6 bed of fixed 20px white keys, wired to
         // the live preview chain rather than the persisted MIDI system.
@@ -672,7 +696,9 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         QCOMPARE(previewConfig.decayTime(), scoreConfig.decayTime());
         QCOMPARE(previewConfig.releaseTime(), scoreConfig.releaseTime());
         QCOMPARE(previewConfig.decayRatio(), scoreConfig.decayRatio());
-        QCOMPARE(helper->m_previewMidiSynthesizer.frequencyOfA(), 442.0);
+        // The page does not expose the A4 frequency, so the preview keeps
+        // concert pitch whatever the stored setting says.
+        QCOMPARE(helper->m_previewMidiSynthesizer.frequencyOfA(), 440.0);
 
         // The page mirrors an attached MIDI keyboard. The monitor watches the
         // MIDI system's integrator, which is what the input device feeds.
@@ -684,56 +710,210 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         midiIntegrator->messageCallback(talcs::MidiMessage::allNotesOff(1));
         QTRY_VERIFY(!keyboard->isKeyHeld(64));
 
+        // An attached keyboard plays through the input synthesizer, so the page
+        // mirrors the unsaved values there while it is open.
+        QCOMPARE(synthesizer->attackTime(), qint64{720});
+        QCOMPARE(synthesizer->decayTime(), qint64{12000});
+        QCOMPARE(synthesizer->releaseTime(), qint64{1200});
+        QCOMPARE(synthesizer->decayRatio(), 0.35);
+
+        // Nothing reaches the settings before the page closes.
         const auto unchanged = runtime.settings().getSettings();
         QVERIFY(unchanged);
         QCOMPARE(unchanged.get().audio.midiSynthesizerGenerator,
                  original.get().audio.midiSynthesizerGenerator);
         QCOMPARE(unchanged.get().audio.midiSynthesizerAttackMilliseconds,
                  original.get().audio.midiSynthesizerAttackMilliseconds);
+        QCOMPARE(unchanged.get().audio.midiSynthesizerFrequencyOfA, storedFrequency);
         panel.close();
     }
-    QCOMPARE(midi->generator(), int(talcs::NoteSynthesizer::Sine));
+    QCOMPARE(midi->generator(), int(talcs::NoteSynthesizer::Square));
     QCOMPARE(midi->amplitudeDecibel(), -12.0);
     QCOMPARE(midi->attackMsec(), 15);
     QCOMPARE(midi->decayMsec(), 250);
     QCOMPARE(midi->decayRatio(), 0.35);
     QCOMPARE(midi->releaseMsec(), 25);
-    QCOMPARE(midi->frequencyOfA(), 442.0);
     QCOMPARE(synthesizer->attackTime(), qint64{720});
     QCOMPARE(synthesizer->decayTime(), qint64{12000});
     QCOMPARE(synthesizer->releaseTime(), qint64{1200});
     QCOMPARE(synthesizer->decayRatio(), 0.35);
-    QCOMPARE(midi->synthesizer()->frequencyOfA(), 442.0);
+    // The hidden A4 setting keeps its stored value and never retunes the
+    // synthesizer.
+    QCOMPARE(midi->frequencyOfA(), storedFrequency);
+    QCOMPARE(midi->synthesizer()->frequencyOfA(), 440.0);
     {
         AppOptions stored;
         const auto &audio = stored.audio()->obj;
         QCOMPARE(audio.value("midiSynthesizerGenerator").toInt(),
-                 int(talcs::NoteSynthesizer::Sine));
+                 int(talcs::NoteSynthesizer::Square));
         QCOMPARE(audio.value("midiSynthesizerAmplitude").toDouble(), -12.0);
         QCOMPARE(audio.value("midiSynthesizerAttackMsec").toInt(), 15);
         QCOMPARE(audio.value("midiSynthesizerDecayMsec").toInt(), 250);
         QCOMPARE(audio.value("midiSynthesizerDecayRatio").toDouble(), 0.35);
         QCOMPARE(audio.value("midiSynthesizerReleaseMsec").toInt(), 25);
-        QCOMPARE(audio.value("midiSynthesizerFrequencyOfA").toDouble(), 442.0);
+        QCOMPARE(audio.value("midiSynthesizerFrequencyOfA").toDouble(), storedFrequency);
     }
     {
         AppOptionsDialog reopened;
         openOptionsPage(reopened, AppOptionsGlobal::Midi);
         if (QTest::currentTestFailed())
             return;
-        auto *generator = reopened.findChild<ComboBox *>("midiGenerator");
-        auto *attack = reopened.findChild<SVS::ExpressionSpinBox *>("midiAttack");
-        auto *frequency = reopened.findChild<SVS::ExpressionDoubleSpinBox *>("midiFrequencyOfA");
-        auto *adjust = reopened.findChild<SwitchButton *>("midiAdjustByProject");
-        QVERIFY(generator && attack && frequency && adjust);
-        QCOMPARE(generator->currentData().toInt(), int(talcs::NoteSynthesizer::Sine));
+        auto *page = reopened.findChild<MidiPage *>();
+        QVERIFY(page);
+        auto *squareTile = page->findChild<QToolButton *>("midiWaveSquare");
+        auto *triangleTile = page->findChild<QToolButton *>("midiWaveTriangle");
+        auto *amplitude = page->findChild<SVS::ExpressionDoubleSpinBox *>("midiAmplitude");
+        auto *attack = page->findChild<SVS::ExpressionSpinBox *>("midiAttack");
+        auto *decay = page->findChild<SVS::ExpressionSpinBox *>("midiDecay");
+        auto *sustain = page->findChild<SVS::ExpressionSpinBox *>("midiSustain");
+        auto *release = page->findChild<SVS::ExpressionSpinBox *>("midiRelease");
+        auto *reset = page->findChild<QPushButton *>("midiSynthReset");
+        auto *helper = page->findChild<SettingPageSynthHelper *>();
+        QVERIFY(squareTile && triangleTile && amplitude && attack && decay && sustain && release &&
+                reset && helper);
+        QVERIFY(squareTile->isChecked());
         QCOMPARE(attack->value(), 15);
-        QCOMPARE(frequency->value(), 442.0);
-        QVERIFY(!adjust->value());
+        QCOMPARE(sustain->value(), 35);
+
+        // Restoring the defaults covers the waveform, the amplitude and the
+        // envelope, and closing the page persists them.
+        QTest::mouseClick(reset, Qt::LeftButton);
+        QVERIFY(triangleTile->isChecked());
+        QCOMPARE(amplitude->value(), -9.0);
+        QCOMPARE(attack->value(), 10);
+        QCOMPARE(decay->value(), 1000);
+        QCOMPARE(sustain->value(), 50);
+        QCOMPARE(release->value(), 50);
+        QCOMPARE(helper->m_cachedGenerator, int(talcs::NoteSynthesizer::Triangle));
+        QVERIFY(std::abs(helper->m_testMixer.gain() - 0.3548134f) < 1e-6f);
+        reopened.close();
     }
+    QCOMPARE(midi->generator(), int(talcs::NoteSynthesizer::Triangle));
+    QCOMPARE(midi->amplitudeDecibel(), -9.0);
+    QCOMPARE(midi->attackMsec(), 10);
+    QCOMPARE(midi->decayMsec(), 1000);
+    QCOMPARE(midi->decayRatio(), 0.5);
+    QCOMPARE(midi->releaseMsec(), 50);
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(historyManager->nextUndoEntry(), beforeUndo);
     QVERIFY(!AudioSystem::outputSystem()->isReady());
+}
+
+void ApplicationGuiTests::midiEnvelopeCurveHandleDrags() {
+    EnvelopeCurveView view;
+    view.setDefaults(10, 1000, 0.5, 50);
+    view.setAttack(20);
+    view.setDecay(400);
+    view.setSustain(0.5);
+    view.setRelease(40);
+    view.resize(600, 160);
+
+    const auto drag = [&view](const EnvelopeCurveView::Handle handle, const QPointF &offset) {
+        const auto from = view.handlePosition(handle);
+        const auto to = from + offset;
+        QTest::mousePress(&view, Qt::LeftButton, {}, from.toPoint());
+        QTest::mouseMove(&view, to.toPoint());
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, to.toPoint());
+    };
+
+    // The attack and the release only take the horizontal movement.
+    const auto attackNode = view.handlePosition(EnvelopeCurveView::Handle::Attack);
+    drag(EnvelopeCurveView::Handle::Attack, {30, 30});
+    QCOMPARE(view.decay(), 400);
+    QCOMPARE(view.sustain(), 0.5);
+    QCOMPARE(view.release(), 40);
+    QCOMPARE(view.handlePosition(EnvelopeCurveView::Handle::Attack).y(), attackNode.y());
+    QVERIFY(std::abs(view.handlePosition(EnvelopeCurveView::Handle::Attack).x() -
+                     (attackNode.x() + 30)) < 1.5);
+    const auto attackAfterDrag = view.attack();
+    QVERIFY(attackAfterDrag > 20);
+
+    const auto releaseNode = view.handlePosition(EnvelopeCurveView::Handle::Release);
+    drag(EnvelopeCurveView::Handle::Release, {20, -30});
+    QCOMPARE(view.attack(), attackAfterDrag);
+    QCOMPARE(view.decay(), 400);
+    QCOMPARE(view.sustain(), 0.5);
+    QCOMPARE(view.handlePosition(EnvelopeCurveView::Handle::Release).y(), releaseNode.y());
+    QVERIFY(std::abs(view.handlePosition(EnvelopeCurveView::Handle::Release).x() -
+                     (releaseNode.x() + 20)) < 1.5);
+    const auto releaseAfterDrag = view.release();
+    QVERIFY(releaseAfterDrag > 40);
+
+    // The decay node moves in both directions: horizontally it sets the decay,
+    // vertically the sustain level.
+    const auto sustainNode = view.handlePosition(EnvelopeCurveView::Handle::DecaySustain);
+    drag(EnvelopeCurveView::Handle::DecaySustain, {-40, -20});
+    QCOMPARE(view.attack(), attackAfterDrag);
+    QCOMPARE(view.release(), releaseAfterDrag);
+    QVERIFY(view.decay() < 400);
+    QVERIFY(view.sustain() > 0.5);
+    const auto draggedNode = view.handlePosition(EnvelopeCurveView::Handle::DecaySustain);
+    QVERIFY(std::abs(draggedNode.x() - (sustainNode.x() - 40)) < 2.0);
+    QVERIFY(std::abs(draggedNode.y() - (sustainNode.y() - 20)) < 2.0);
+
+    // Dragging past the end of the window stops at the supported maximum.
+    drag(EnvelopeCurveView::Handle::Release, {800, 0});
+    QCOMPARE(view.release(), EnvelopeCurveView::kMaxReleaseMsec);
+
+    // A double click on the decay node restores the decay and the sustain, and
+    // leaves the other two values alone.
+    QTest::mouseDClick(&view, Qt::LeftButton, {},
+                       view.handlePosition(EnvelopeCurveView::Handle::DecaySustain).toPoint());
+    QCOMPARE(view.decay(), 1000);
+    QCOMPARE(view.sustain(), 0.5);
+    QCOMPARE(view.attack(), attackAfterDrag);
+    QCOMPARE(view.release(), EnvelopeCurveView::kMaxReleaseMsec);
+}
+
+void ApplicationGuiTests::midiEnvelopeCurvePlayheadFollowsTheCurve() {
+    EnvelopeCurveView view;
+    view.setAttack(100);
+    view.setDecay(300);
+    view.setSustain(0.5);
+    view.setRelease(100);
+    view.resize(600, 160);
+
+    const auto peakNode = view.handlePosition(EnvelopeCurveView::Handle::Attack);
+    const auto sustainNode = view.handlePosition(EnvelopeCurveView::Handle::DecaySustain);
+    const auto releaseNode = view.handlePosition(EnvelopeCurveView::Handle::Release);
+    QVERIFY(!peakNode.isNull() && !sustainNode.isNull() && !releaseNode.isNull());
+    QVERIFY(peakNode.y() < sustainNode.y());
+
+    // A held note climbs away from the baseline and then rests on the decay
+    // node for as long as the key is held.
+    view.noteOn(60);
+    QVERIFY(!view.voicePosition(60).isNull());
+    QTRY_VERIFY_WITH_TIMEOUT(view.voicePosition(60).y() < releaseNode.y() - 4.0, 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(std::abs(view.voicePosition(60).x() - sustainNode.x()) < 1.0, 2000);
+    const auto held = view.voicePosition(60);
+    QVERIFY(std::abs(held.y() - sustainNode.y()) < 1.0);
+
+    // Releasing follows the release segment down to the last node.
+    view.noteOff(60);
+    QTRY_VERIFY_WITH_TIMEOUT(std::abs(view.voicePosition(60).x() - releaseNode.x()) < 1.5, 1000);
+    QVERIFY(std::abs(view.voicePosition(60).y() - releaseNode.y()) < 1.5);
+
+    // A release before the decay reached the sustain node keeps the dot on the
+    // drawn decay curve: it neither jumps to the sustain node nor leaves the
+    // curve, and it fades out.
+    view.noteOn(62);
+    QTRY_VERIFY_WITH_TIMEOUT(view.voicePosition(62).x() > peakNode.x() + 4.0, 1000);
+    view.noteOff(62);
+    const auto early = view.voicePosition(62);
+    QVERIFY(early.x() < sustainNode.x() - 1.0);
+    QVERIFY(early.y() < sustainNode.y() - 2.0);
+
+    // The faded dot is dropped once its release tail passed.
+    QTRY_VERIFY_WITH_TIMEOUT(view.voicePosition(62).isNull(), 1500);
+
+    // Two keys keep two dots, and all notes off clears them at once.
+    view.noteOn(64);
+    view.noteOn(67);
+    QVERIFY(!view.voicePosition(64).isNull());
+    QVERIFY(!view.voicePosition(67).isNull());
+    view.allNotesOff();
+    QVERIFY(view.voicePosition(64).isNull());
+    QVERIFY(view.voicePosition(67).isNull());
 }
 
 void ApplicationGuiTests::midiAutoPickFallsBackToAnotherPort() {

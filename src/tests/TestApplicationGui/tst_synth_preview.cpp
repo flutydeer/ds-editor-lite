@@ -15,7 +15,6 @@
 #include <TalcsDevice/AudioDevice.h>
 #include <TalcsMidi/MidiNoteSynthesizer.h>
 
-#include <QComboBox>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -60,8 +59,6 @@ void ApplicationGuiTests::settingsSynthPreviewKeepsEnvelopeDurationsAcrossSample
     QVERIFY(mixer->open(blockSize, 48000));
     const auto originalSources = mixer->sources();
     const auto before = context->m_coreRuntime->documentVersion();
-    QComboBox generator;
-    generator.addItems({"Sine", "Square", "Triangle", "Sawtooth"});
     SVS::SeekBar amplitudeSlider;
     SVS::ExpressionDoubleSpinBox amplitude;
     amplitude.setRange(-96, 12);
@@ -70,9 +67,9 @@ void ApplicationGuiTests::settingsSynthPreviewKeepsEnvelopeDurationsAcrossSample
     SVS::SeekBar decaySlider;
     SVS::ExpressionSpinBox decay;
     SVS::SeekBar sustainSlider;
-    SVS::ExpressionDoubleSpinBox sustain;
-    sustain.setRange(0, 1);
-    sustainSlider.setRange(0, 1);
+    SVS::ExpressionSpinBox sustain;
+    sustain.setRange(0, 100);
+    sustainSlider.setRange(0, 100);
     SVS::SeekBar releaseSlider;
     SVS::ExpressionSpinBox release;
     QPushButton preview;
@@ -84,9 +81,8 @@ void ApplicationGuiTests::settingsSynthPreviewKeepsEnvelopeDurationsAcrossSample
         helper.m_cachedDecayMsec = 30;
         helper.m_cachedDecayRatio = 0.5;
         helper.m_cachedReleaseMsec = 20;
-        helper.initialize(&generator, &amplitudeSlider, &amplitude, &attackSlider, &attack,
-                          &decaySlider, &decay, &sustainSlider, &sustain, &releaseSlider, &release,
-                          &preview);
+        helper.initialize(&amplitudeSlider, &amplitude, &attackSlider, &attack, &decaySlider,
+                          &decay, &sustainSlider, &sustain, &releaseSlider, &release, &preview);
         QVERIFY(mixer->sources().contains(&helper.m_testMixer));
         QSignalSpy finished(&helper, &SettingPageSynthHelper::testFinished);
         talcs::AudioBuffer buffer(2, blockSize);
@@ -158,8 +154,6 @@ void ApplicationGuiTests::previewKeyboardNotesReachTheSettingsMixer() {
     QVERIFY(mixer->open(blockSize, 48000));
     const auto originalSources = mixer->sources();
     const auto before = context->m_coreRuntime->documentVersion();
-    QComboBox generator;
-    generator.addItems({"Sine", "Square", "Triangle", "Sawtooth"});
     SVS::SeekBar amplitudeSlider;
     SVS::ExpressionDoubleSpinBox amplitude;
     amplitude.setRange(-96, 12);
@@ -168,9 +162,9 @@ void ApplicationGuiTests::previewKeyboardNotesReachTheSettingsMixer() {
     SVS::SeekBar decaySlider;
     SVS::ExpressionSpinBox decay;
     SVS::SeekBar sustainSlider;
-    SVS::ExpressionDoubleSpinBox sustain;
-    sustain.setRange(0, 1);
-    sustainSlider.setRange(0, 1);
+    SVS::ExpressionSpinBox sustain;
+    sustain.setRange(0, 100);
+    sustainSlider.setRange(0, 100);
     SVS::SeekBar releaseSlider;
     SVS::ExpressionSpinBox release;
     QPushButton preview;
@@ -182,9 +176,8 @@ void ApplicationGuiTests::previewKeyboardNotesReachTheSettingsMixer() {
         helper.m_cachedDecayMsec = 10;
         helper.m_cachedDecayRatio = 0.5;
         helper.m_cachedReleaseMsec = 10;
-        helper.initialize(&generator, &amplitudeSlider, &amplitude, &attackSlider, &attack,
-                          &decaySlider, &decay, &sustainSlider, &sustain, &releaseSlider, &release,
-                          &preview);
+        helper.initialize(&amplitudeSlider, &amplitude, &attackSlider, &attack, &decaySlider,
+                          &decay, &sustainSlider, &sustain, &releaseSlider, &release, &preview);
         talcs::AudioBuffer buffer(2, blockSize);
         const auto stopOnFailure = qScopeGuard([&] {
             helper.flushPreviewNotes();

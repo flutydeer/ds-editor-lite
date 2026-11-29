@@ -4748,118 +4748,96 @@ error: %2</source>
 <context>
     <name>MidiPage</name>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="47"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="329"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="82"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="455"/>
         <source>MIDI Input</source>
         <translation>MIDI 输入</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="48"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="330"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="83"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="456"/>
         <source>&amp;Device</source>
         <translation>设备(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="53"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="349"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="108"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="461"/>
+        <source>Amplitude</source>
+        <translation>振幅</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="127"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="466"/>
+        <source>Restore defaults</source>
+        <translation>恢复默认值</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="468"/>
         <source>Sine wave</source>
         <translation>正弦波</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="54"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="350"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="468"/>
         <source>Square wave</source>
         <translation>方波</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="55"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="351"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="468"/>
         <source>Triangle Wave</source>
         <translation>三角波</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="56"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="352"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="469"/>
         <source>Sawtooth wave</source>
         <translation>锯齿波</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="129"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="334"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="90"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="460"/>
         <source>Synthesizer</source>
         <translation>合成器</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="130"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="335"/>
-        <source>&amp;Generator</source>
-        <translation>生成器(&amp;G)</translation>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="198"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="462"/>
+        <source>Attack</source>
+        <translation>起音</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="132"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="336"/>
-        <source>&amp;Amplitude (dB)</source>
-        <translation>振幅(&amp;A)（dB）</translation>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="200"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="463"/>
+        <source>Decay</source>
+        <translation>衰减</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="134"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="337"/>
-        <source>A&amp;ttack (ms)</source>
-        <translation>起音(&amp;t)（ms）</translation>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="202"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="464"/>
+        <source>Sustain</source>
+        <translation>持续</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="135"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="338"/>
-        <source>D&amp;ecay (ms)</source>
-        <translation>衰减(&amp;e)（毫秒）</translation>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="204"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="465"/>
+        <source>Release</source>
+        <translation>释音</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="137"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="339"/>
-        <source>Decay rati&amp;o</source>
-        <translation>衰减比(&amp;o)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="139"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="340"/>
-        <source>&amp;Release (ms)</source>
-        <translation>释音(&amp;R)（ms）</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="140"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="341"/>
-        <source>&amp;Frequency of A</source>
-        <translation>A 的频率(&amp;F)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="142"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="342"/>
-        <source>Adjust by project cent shift</source>
-        <translation>按工程音分偏移调整</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="172"/>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="344"/>
-        <source>Keyboard</source>
-        <translation>键盘</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="290"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="393"/>
         <source>%1 (Port %2)</source>
         <translation>%1（端口 %2）</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="298"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="401"/>
         <source>(Not working)</source>
         <translation>（不可用）</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="299"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="402"/>
         <source>%1 (Not working)</source>
         <translation>%1（不可用）</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="209"/>
+        <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="334"/>
         <source>Cannot open MIDI device %1</source>
         <translation>无法打开 MIDI 设备 %1</translation>
     </message>
@@ -4877,8 +4855,8 @@ type: %L1</source>
 <context>
     <name>MidiSystem</name>
     <message>
-        <location filename="../../Modules/Audio/subsystem/MidiSystem.cpp" line="149"/>
-        <location filename="../../Modules/Audio/subsystem/MidiSystem.cpp" line="166"/>
+        <location filename="../../Modules/Audio/subsystem/MidiSystem.cpp" line="147"/>
+        <location filename="../../Modules/Audio/subsystem/MidiSystem.cpp" line="164"/>
         <source>The MIDI input device is unavailable.</source>
         <translation>MIDI 输入设备不可用。</translation>
     </message>

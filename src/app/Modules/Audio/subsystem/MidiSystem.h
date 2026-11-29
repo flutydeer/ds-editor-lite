@@ -67,6 +67,12 @@ public:
     void setFrequencyOfA(double frequency) const;
     double frequencyOfA() const;
 
+    /// Configures the input synthesizer without storing the values, so a
+    /// settings page can let an attached keyboard follow its unsaved controls.
+    /// The stored settings keep the last committed configuration.
+    void applySynthesizerConfig(int generator, double amplitudeDecibel, int attackMsec,
+                                int decayMsec, double decayRatio, int releaseMsec) const;
+
     static void updateControl();
 
     /// How often the port list is polled. A shorter interval detects an

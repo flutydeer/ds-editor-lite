@@ -115,7 +115,7 @@ private slots:
     void exportFormatUpdatesFileNamePreview();
     void exportSourcesAndMixingUpdateFilePlan();
     void exportDialogsShareOneConfiguration();
-void exportAdvancedLinkOpensTheAdvancedDialog();
+    void exportAdvancedLinkOpensTheAdvancedDialog();
     void exportEncoderParametersFollowTheSelectedFormat();
     void exportWarningCardShowsTheActiveWarnings();
     void canceledExportConfigurationDoesNotPersist();
@@ -283,6 +283,8 @@ void exportAdvancedLinkOpensTheAdvancedDialog();
     void audioSettingsSaveFailureRestoresRuntimeAndAllowsRetry();
     void midiAutoPickFallsBackToAnotherPort();
     void midiPageSynthInputsPersistWithoutPlayback();
+    void midiEnvelopeCurveHandleDrags();
+    void midiEnvelopeCurvePlayheadFollowsTheCurve();
     void midiPollFailureKeepsTheKnownPorts();
     void midiPortIdentitySurvivesReenumeration();
     void midiSourceStopSilencesTheNotesOfThatSource();

@@ -1534,3 +1534,86 @@ TabPanelTitleBar {
     qproperty-iconOnColor: ${accent.default};
     qproperty-iconOnDisabledColor: ${icon.disabled};
 }
+
+/* MIDI synthesizer settings page */
+EnvelopeCurveView {
+    qproperty-panelColor: ${surface.sunken};
+    qproperty-curveColor: ${accent.default};
+    qproperty-gridColor: ${timeline.ruler.subdivisionTo};
+    qproperty-gridMajorColor: ${timeline.ruler.beatTick};
+    qproperty-labelColor: ${text.secondary};
+    qproperty-handleFillColor: ${surface.panel};
+    qproperty-handleActiveColor: ${text.emphasis};
+}
+
+QLabel#midiParamLabel {
+    font-size: 12px;
+    color: ${text.secondary};
+}
+
+QLabel#midiParamUnit {
+    font-size: 11px;
+    color: ${text.secondary};
+}
+
+/* Waveform tiles of the synthesizer card: an icon above the name, the checked
+   tile takes the accent like a selected segment. */
+QToolButton[midiWaveTile="true"] {
+    padding: 0px;
+    min-height: 56px;
+    background: ${surface.raised};
+    border: 1px solid ${control.border.default};
+    border-radius: 6px;
+    color: ${text.secondary};
+    font-size: 12px;
+}
+
+QToolButton[midiWaveTile="true"]:hover {
+    background: ${control.fill.hover};
+    border: 1px solid ${control.border.hover};
+}
+
+QToolButton[midiWaveTile="true"]:pressed {
+    background: ${control.fill.pressed};
+    border: 1px solid ${control.border.pressed};
+}
+
+QToolButton[midiWaveTile="true"]:checked {
+    background: ${accent.subtle};
+    border: 1px solid ${accent.default};
+    color: ${text.emphasis};
+}
+
+QToolButton[midiWaveTile="true"]:focus {
+    border: 1px solid ${control.border.focus};
+}
+
+/* Restores the waveform, the amplitude and the envelope to their defaults. */
+QPushButton#midiSynthReset {
+    padding: 0px;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+}
+
+QPushButton#midiSynthReset:hover {
+    background: ${control.fill.hover};
+}
+
+QPushButton#midiSynthReset:pressed {
+    background: ${control.fill.pressed};
+}
+
+QPushButton#midiSynthReset:focus {
+    border: 1px solid ${control.border.focus};
+}
+
+/* The synthesizer card packs four value boxes into one row, so their text
+   field gets a narrower padding than the default to keep four digits readable. */
+SVS--ExpressionSpinBox#midiAttack,
+SVS--ExpressionSpinBox#midiDecay,
+SVS--ExpressionSpinBox#midiSustain,
+SVS--ExpressionSpinBox#midiRelease,
+SVS--ExpressionDoubleSpinBox#midiAmplitude {
+    padding: 0px 20px 0px 6px;
+}
