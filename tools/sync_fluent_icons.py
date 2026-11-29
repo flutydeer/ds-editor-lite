@@ -72,6 +72,8 @@ NEW_ICONS = [
     "clock_16_filled.svg",
     "document_16_filled.svg",
     "select_all_on_16_filled.svg",
+    "window_new_16_regular.svg",
+    "arrow_exit_16_regular.svg",
 
     # 编辑
     "tag_16_filled.svg",

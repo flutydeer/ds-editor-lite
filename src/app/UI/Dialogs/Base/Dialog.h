@@ -4,6 +4,8 @@
 #include <QDialog>
 #include <QPointer>
 #include <QDialogButtonBox>
+#include <memory>
+#include <vector>
 
 namespace QWK {
     class WidgetWindowAgent;
@@ -51,6 +53,7 @@ class Dialog : public QDialog {
 public:
     explicit Dialog(QWidget *parent = nullptr, Qt::WindowFlags f = Qt::WindowFlags());
     ~Dialog() override;
+    int exec() override;
 
     void setTitle(const QString &title) const;
     void setMessage(const QString &msg) const;
@@ -68,6 +71,7 @@ public:
 
     [[nodiscard]] static QWidget *globalParent();
     static void setGlobalContext(QWidget *parent);
+    void setProjectModal(bool enabled = true);
 
 protected:
     bool event(QEvent *event) override;
@@ -77,6 +81,9 @@ private:
     using QDialog::setLayout;
 
     static QPointer<QWidget> m_globalParent;
+    bool m_projectModal = false;
+    class BlockedPeer;
+    std::vector<std::unique_ptr<BlockedPeer>> m_blockedPeers;
     QWK::WidgetWindowAgent *m_agent = nullptr;
     DialogTitleBar *m_dialogTitleBar = nullptr;
     QVBoxLayout *m_mainLayout;

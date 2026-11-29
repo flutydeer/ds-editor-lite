@@ -2,6 +2,7 @@
 
 #include "Automation/CoreRuntime.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
+#include <lite/Support/ObjectContext.h>
 
 #include <QEventLoop>
 #include <QPointer>
@@ -9,9 +10,9 @@
 
 #include <utility>
 
-HeadlessOpenRequestQueue::HeadlessOpenRequestQueue(Automation::CoreRuntime &runtime,
-                                                   OpenDocument openDocument, QObject *parent)
-    : QObject(parent), m_runtime(runtime), m_openDocument(std::move(openDocument)) {
+HeadlessOpenRequestQueue::HeadlessOpenRequestQueue(
+    Automation::CoreRuntime &runtime, const Automation::PublicAutomationHostServices &services)
+    : m_runtime(runtime), m_services(services) {
 }
 
 namespace {
@@ -31,8 +32,11 @@ AdmissionResult HeadlessOpenRequestQueue::take(const SingleInstanceRequest &requ
         return AdmissionResult::rejected(QStringLiteral("request_queue_full"));
 
     if (incoming > 0) {
-        for (const auto &path : request.paths)
-            m_paths.enqueue(DocumentWorkflowPathUtils::normalizedProjectPath(path));
+        bool first = localStartup;
+        for (const auto &path : request.paths) {
+            m_paths.enqueue({DocumentWorkflowPathUtils::normalizedProjectPath(path), first});
+            first = false;
+        }
     }
     QTimer::singleShot(0, this, [this] { dispatchNext(); });
     return AdmissionResult::accepted();
@@ -49,7 +53,7 @@ void HeadlessOpenRequestQueue::waitUntilIdle() {
 }
 
 void HeadlessOpenRequestQueue::dispatchNext() {
-    if (m_busy || !m_openDocument)
+    if (m_busy)
         return;
     // A dispatch that was already queued still runs after the coordinator stops
     // handing out requests. The exit commit is the only fence that survives that
@@ -61,23 +65,24 @@ void HeadlessOpenRequestQueue::dispatchNext() {
     }
 
     while (!m_paths.isEmpty()) {
-        const auto path = m_paths.dequeue();
-        const auto current =
-            m_runtime.documents().getDocument(m_runtime.documentVersion().documentId);
-        if (current && !current.get().path.isEmpty() &&
-            DocumentWorkflowPathUtils::projectPathsEqual(path, current.get().path)) {
+        const auto [path, initialDocument] = m_paths.dequeue();
+        if (m_services.findOpenPath(path))
             continue;
-        }
-
+        auto *target = initialDocument ? &m_runtime : m_services.createDocument();
+        if (!target)
+            continue;
+        const SingletonRegistry::Scope scope(ObjectContext::of(target));
         Automation::PublicDocumentOpenRequest request;
         request.command = {
-            .expected = m_runtime.documentVersion(),
+            .expected = target->documentVersion(),
             .source = Automation::InvocationSource::InternalAutomation,
         };
         request.canonicalPath = path;
-        request.unsavedPolicy = Automation::PublicUnsavedPolicy::Reject;
-        const auto accepted = m_openDocument(request);
+        request.newDocument = !initialDocument;
+        const auto accepted = m_services.bindDocument(*target).openDocument(request);
         if (!accepted) {
+            if (!initialDocument)
+                m_services.discardCreatedDocument(*target);
             qWarning() << "Headless external project open was rejected:" << path
                        << accepted.getError().message;
             continue;
@@ -86,8 +91,9 @@ void HeadlessOpenRequestQueue::dispatchNext() {
             continue;
 
         m_busy = true;
+        m_services.trackOpen(*target, path, accepted.get().taskId);
         const QPointer<HeadlessOpenRequestQueue> guard(this);
-        if (!m_runtime.automationTasks().setTerminalCallback(
+        if (!m_runtime.automationTasks().addTerminalCallback(
                 accepted.get().taskId, [guard](const Automation::AutomationTaskSnapshot &snapshot) {
                     if (!guard)
                         return;

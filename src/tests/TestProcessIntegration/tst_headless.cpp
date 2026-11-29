@@ -1065,7 +1065,7 @@ namespace {
                 : QJsonObject{};
         if (!combinedNativeSettled || !combinedStatusResponse ||
             combinedStatus.value(QStringLiteral("host_mode")) != QStringLiteral("headless") ||
-            combinedStatus.value(QStringLiteral("documents")).toArray().size() != 1 ||
+            combinedStatus.value(QStringLiteral("documents")).toArray().size() != 2 ||
             !combinedStatus.value(QStringLiteral("windows")).toArray().isEmpty()) {
             return fail(
                 QStringLiteral("Native route was unavailable beside MCP: %1; %2")
@@ -1132,35 +1132,35 @@ namespace {
         if (toolNames != expectedToolNames)
             return fail(QStringLiteral("Headless MCP catalog differs from eligible contracts"));
 
-        const auto combinedDocument =
-            combinedStatus.value(QStringLiteral("documents")).toArray().first().toObject();
+        QSet<QString> loadedPaths;
+        QJsonObject combinedDocument;
+        for (const auto &value : combinedStatus.value("documents").toArray()) {
+            const auto document = value.toObject();
+            const auto loaded =
+                nativeExchange(manager, combinedNativeEndpoint,
+                               nativeRequest("startup-loaded-document", "documents.get",
+                                             QJsonObject{{"document_id", document.value("document_id")}}),
+                               exchangeError, 10000);
+            const auto path = loaded ? loaded->value("result")
+                                           .toObject()
+                                           .value("snapshot")
+                                           .toObject()
+                                           .value("path")
+                                           .toString()
+                                     : QString{};
+            loadedPaths.insert(QFileInfo(path).canonicalFilePath());
+            if (QFileInfo(path).canonicalFilePath() ==
+                QFileInfo(forwardedStartupProjectPath).canonicalFilePath())
+                combinedDocument = document;
+        }
+        if (!loadedPaths.contains(QFileInfo(startupProjectPath).canonicalFilePath()) ||
+            combinedDocument.isEmpty())
+            return fail(
+                QStringLiteral("Headless readiness preceded the startup or forwarded project"));
         const auto combinedDocumentId =
             combinedDocument.value(QStringLiteral("document_id")).toString();
         const auto combinedRevision =
             combinedDocument.value(QStringLiteral("revision")).toInteger(-1);
-        const auto startupLoadedDocument =
-            nativeExchange(manager, combinedNativeEndpoint,
-                           nativeRequest(QStringLiteral("startup-loaded-document"),
-                                         QStringLiteral("documents.get"),
-                                         QJsonObject{
-                                             {QStringLiteral("document_id"), combinedDocumentId}
-        }),
-                           exchangeError, 10000);
-        const auto startupLoadedSnapshot =
-            startupLoadedDocument ? startupLoadedDocument->value(QStringLiteral("result"))
-                                        .toObject()
-                                        .value(QStringLiteral("snapshot"))
-                                        .toObject()
-                                  : QJsonObject{};
-        if (!startupLoadedDocument || startupLoadedDocument->contains(QStringLiteral("error")) ||
-            QFileInfo(startupLoadedSnapshot.value(QStringLiteral("path")).toString())
-                    .canonicalFilePath() !=
-                QFileInfo(forwardedStartupProjectPath).canonicalFilePath()) {
-            return fail(
-                QStringLiteral("Headless readiness preceded a forwarded startup project: %1")
-                    .arg(startupLoadedDocument ? compactJson(*startupLoadedDocument)
-                                               : exchangeError));
-        }
         const auto taskTrackInsertion = nativeExchange(
             manager, combinedNativeEndpoint,
             nativeRequest(QStringLiteral("task-track"), QStringLiteral("tracks.insert"),
@@ -1285,14 +1285,22 @@ namespace {
                             .arg(savedAs ? compactJson(*savedAs) : exchangeError));
         }
 
+        const auto closedRoundTrip = nativeExchange(
+            manager, combinedNativeEndpoint,
+            nativeRequest(QStringLiteral("close-before-reopen"), QStringLiteral("documents.close"),
+                          QJsonObject{
+                              {QStringLiteral("document_id"),       combinedDocumentId},
+                              {QStringLiteral("expected_revision"), savedRevision     }
+        }),
+            exchangeError, 10000);
+        if (!closedRoundTrip || closedRoundTrip->value("result").toObject().value(
+                                    "closed_document_id") != combinedDocumentId)
+            return fail(QStringLiteral("Could not close the saved project before reopening it"));
         const auto opened = nativeExchange(
             manager, combinedNativeEndpoint,
             nativeRequest(QStringLiteral("open-round-trip"), QStringLiteral("documents.open"),
                           QJsonObject{
-                              {QStringLiteral("current_document_id"), combinedDocumentId      },
-                              {QStringLiteral("expected_revision"),   savedRevision           },
-                              {QStringLiteral("path"),                roundTripPath           },
-                              {QStringLiteral("unsaved_policy"),      QStringLiteral("reject")},
+                              {QStringLiteral("path"), roundTripPath},
         }),
             exchangeError, 10000);
         const auto openTaskId = opened ? opened->value(QStringLiteral("result"))
@@ -1318,30 +1326,27 @@ namespace {
                                                     .value(QStringLiteral("documents"))
                                                     .toArray()
                                               : QJsonArray{};
-            if (currentDocuments.size() != 1) {
-                QThread::msleep(50);
-                continue;
-            }
-            const auto currentDocumentId =
-                currentDocuments.first().toObject().value(QStringLiteral("document_id")).toString();
-            const auto taskResponse = nativeExchange(
-                manager, combinedNativeEndpoint,
-                nativeRequest(QStringLiteral("open-task-%1").arg(attempt),
-                              QStringLiteral("tasks.get"),
-                              QJsonObject{
-                                  {QStringLiteral("scope"),       QStringLiteral("document")},
-                                  {QStringLiteral("document_id"), currentDocumentId         },
-                                  {QStringLiteral("task_id"),     openTaskId                },
-            }),
-                exchangeError, 5000);
-            if (taskResponse && !taskResponse->contains(QStringLiteral("error"))) {
-                openTask = taskResponse->value(QStringLiteral("result")).toObject();
-                const auto state = openTask.value(QStringLiteral("state")).toString();
-                if (state == QStringLiteral("succeeded") || state == QStringLiteral("failed") ||
-                    state == QStringLiteral("canceled")) {
+            for (const auto &document : currentDocuments) {
+                const auto currentDocumentId = document.toObject().value("document_id").toString();
+                const auto taskResponse = nativeExchange(
+                    manager, combinedNativeEndpoint,
+                    nativeRequest(QStringLiteral("open-task-%1").arg(attempt),
+                                  QStringLiteral("tasks.get"),
+                                  QJsonObject{
+                                      {QStringLiteral("scope"),       QStringLiteral("document")},
+                                      {QStringLiteral("document_id"), currentDocumentId         },
+                                      {QStringLiteral("task_id"),     openTaskId                },
+                }),
+                    exchangeError, 5000);
+                if (taskResponse && !taskResponse->contains(QStringLiteral("error"))) {
+                    openTask = taskResponse->value(QStringLiteral("result")).toObject();
                     break;
                 }
             }
+            const auto state = openTask.value(QStringLiteral("state")).toString();
+            if (state == QStringLiteral("succeeded") || state == QStringLiteral("failed") ||
+                state == QStringLiteral("canceled"))
+                break;
             QThread::msleep(50);
         }
         const auto openMutation = openTask.value(QStringLiteral("result")).toObject();
@@ -1364,6 +1369,7 @@ namespace {
         const auto reopenedStatistics =
             reopenedSnapshot.value(QStringLiteral("statistics")).toObject();
         if (openTask.value(QStringLiteral("state")) != QStringLiteral("succeeded") ||
+            !openMutation.value(QStringLiteral("previous")).isNull() ||
             openedDocumentId.isEmpty() || openedDocumentId == combinedDocumentId ||
             openedDocument.value(QStringLiteral("revision")).toInteger(-1) != 0 ||
             !reopenedDocument || reopenedDocument->contains(QStringLiteral("error")) ||
@@ -1875,7 +1881,14 @@ void ProcessIntegrationTests::nativeEditingAndFiles() {
     QVERIFY(runNativeWorkflow(editorPath));
 }
 
+void ProcessIntegrationTests::audioImportAndWaveExport_data() {
+    QTest::addColumn<bool>("gui");
+    QTest::newRow("headless") << false;
+    QTest::newRow("another-project-active") << true;
+}
+
 void ProcessIntegrationTests::audioImportAndWaveExport() {
+    QFETCH(bool, gui);
     HeadlessProcessFixture fixture(editorPath, QStringLiteral("headless-audio-export"));
     QVERIFY(fixture.prepare());
     QVERIFY(fixture.storage.writeConfig({
@@ -1910,11 +1923,16 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
     const auto inputDuration = double(inputInfo.frames) / inputInfo.samplerate;
 
     auto &editor = fixture.storage.process(QStringLiteral("editor"));
-    QVERIFY(fixture.start(editor, {QStringLiteral("--headless"), QStringLiteral("--no-mcp"),
-                                   QStringLiteral("--control-level"), QStringLiteral("l3"),
-                                   QStringLiteral("--control-port"),
-                                   QString::number(fixture.controlPort)}));
-    QVERIFY(fixture.waitForStatus(editor, fixture.nativeEndpoint));
+    QStringList args{"--rpc", "--no-mcp",       "--control-level",
+                     "l3",    "--control-port", QString::number(fixture.controlPort)};
+    if (gui) {
+        fixture.environment.insert("QT_QPA_PLATFORM", "offscreen");
+        fixture.environment.insert("QT_QPA_PLATFORM_PLUGIN_PATH", platformPluginDirectory);
+    } else
+        args.prepend("--headless");
+    QVERIFY(fixture.start(editor, args));
+    const auto initialStatus = fixture.waitForStatus(editor, fixture.nativeEndpoint);
+    QVERIFY(initialStatus);
     int sequence = 0;
     const auto call = [&](const QString &operation,
                           const QJsonObject &arguments) -> std::optional<QJsonObject> {
@@ -1934,10 +1952,13 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
         }
         return response->value(QStringLiteral("result")).toObject();
     };
-    const auto created = call(QStringLiteral("documents.new"),
-                              {
-                                  {QStringLiteral("template"),       QStringLiteral("empty")  },
-                                  {QStringLiteral("unsaved_policy"), QStringLiteral("discard")}
+    const auto created = call(
+        QStringLiteral("documents.new"),
+        {
+            {QStringLiteral("current_document_id"),
+             initialStatus->value("documents").toArray().first().toObject().value("document_id")},
+            {QStringLiteral("template"),            QStringLiteral("empty")                     },
+            {QStringLiteral("discard_changes"),     true                                        }
     });
     QVERIFY2(created, qPrintable(fixture.error));
     const auto version = created->value(QStringLiteral("current")).toObject();
@@ -2008,6 +2029,14 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
     };
     const auto beforeExport = call(QStringLiteral("documents.get"), documentArguments);
     QVERIFY2(beforeExport, qPrintable(fixture.error));
+    QJsonObject other;
+    if (gui) {
+        const auto created = call("documents.new", {
+                                                       {"template", "default"}
+        });
+        QVERIFY2(created, qPrintable(fixture.error));
+        other = created->value("current").toObject();
+    }
     const auto outputPath = fixture.storage.filePath(QStringLiteral("mix.wav"));
     const auto exported =
         call(QStringLiteral("exports.audio.start"),
@@ -2023,6 +2052,16 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
                               {QStringLiteral("source"), QStringLiteral("all")}}}
     });
     QVERIFY2(exported, qPrintable(fixture.error));
+    if (gui) {
+        auto edited = call("tracks.insert",
+                           {
+                               {"document_id",       other.value("document_id")                         },
+                               {"expected_revision", other.value("revision")                            },
+                               {"index",             0                                                  },
+                               {"tracks",            QJsonArray{QJsonObject{{"name", "Other document"}}}}
+        });
+        QVERIFY2(edited, qPrintable(fixture.error));
+    }
     QVERIFY2(waitForTask(*exported), qPrintable(fixture.error));
 
     SF_INFO outputInfo{};
@@ -2055,6 +2094,26 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
     QVERIFY2(afterExport, qPrintable(fixture.error));
     QCOMPARE(afterExport->value(QStringLiteral("document")),
              beforeExport->value(QStringLiteral("document")));
+    if (gui) {
+        auto close = afterExport->value("document").toObject();
+        close.insert("expected_revision", close.take("revision"));
+        close.insert("discard_changes", true);
+        const auto closed = call("documents.close", close);
+        QVERIFY2(closed, qPrintable(fixture.error));
+        QVERIFY(closed->value("current").isNull());
+        for (const auto &method : {"tasks.get", "tasks.list", "tasks.cancel"}) {
+            QJsonObject args{{"scope", "document"}, {"document_id", documentId}};
+            if (QLatin1StringView(method) != QLatin1StringView("tasks.list"))
+                args.insert("task_id", exported->value("task_id"));
+            const auto response = nativeExchange(
+                fixture.manager, fixture.nativeEndpoint,
+                nativeRequest(QString::number(++sequence), QString::fromLatin1(method), args),
+                fixture.error);
+            QVERIFY2(response, qPrintable(fixture.error));
+            const auto error = response->value("error").toObject().value("data").toObject();
+            QCOMPARE(error.value("code").toString(), QStringLiteral("document_changed"));
+        }
+    }
     QVERIFY(fixture.exit(editor, fixture.nativeEndpoint, true));
 }
 
@@ -2162,4 +2221,144 @@ void ProcessIntegrationTests::isolatedPrimaries() {
 void ProcessIntegrationTests::crossHost() {
     QVERIFY(!platformPluginDirectory.isEmpty());
     QVERIFY(runCrossHostForwarding(editorPath, platformPluginDirectory));
+}
+
+void ProcessIntegrationTests::targetedDocumentLifecycle_data() {
+    QTest::addColumn<bool>("gui");
+    QTest::newRow("gui") << true;
+    QTest::newRow("headless") << false;
+}
+
+void ProcessIntegrationTests::targetedDocumentLifecycle() {
+    QFETCH(bool, gui);
+    HeadlessProcessFixture fixture(editorPath, QStringLiteral("document-routing"));
+    QVERIFY(fixture.prepare());
+    QStringList args{"--rpc", "--no-mcp",       "--control-level",
+                     "l3",    "--control-port", QString::number(fixture.controlPort)};
+    if (gui) {
+        fixture.environment.insert("QT_QPA_PLATFORM", "offscreen");
+        fixture.environment.insert("QT_QPA_PLATFORM_PLUGIN_PATH", platformPluginDirectory);
+    } else
+        args.prepend("--headless");
+    auto &editor = fixture.storage.process("editor");
+    QVERIFY(fixture.start(editor, args));
+    auto status = fixture.waitForStatus(editor, fixture.nativeEndpoint);
+    QVERIFY2(status, qPrintable(fixture.error));
+    auto initial = status->value("documents").toArray().first().toObject();
+    const auto id = [](const QJsonObject &version) { return version.value("document_id"); };
+    auto original = id(initial);
+    int sequence = 0;
+    const auto call = [&](const QString &method, const QJsonObject &params = QJsonObject{}) {
+        const auto response = nativeExchange(
+            fixture.manager, fixture.nativeEndpoint,
+            nativeRequest(QString::number(++sequence), method, params), fixture.error);
+        return response.value_or(QJsonObject{});
+    };
+    const auto snapshot = [&] { return call("application.get_status").value("result").toObject(); };
+    const auto create = [&](QJsonObject params) {
+        params.insert("template", "default");
+        return call("documents.new", params);
+    };
+    const auto target = [](const QJsonObject &version) {
+        return QJsonObject{
+            {"document_id",       version.value("document_id")},
+            {"expected_revision", version.value("revision")   }
+        };
+    };
+    const auto get = [&](const QJsonValue &document) {
+        return call("documents.get", {{"document_id", document}});
+    };
+    const auto added = create({}).value("result").toObject();
+    const auto second = added.value("current").toObject();
+    QVERIFY(id(second).isString() && id(second) != original);
+    QVERIFY(added.value("previous").isNull());
+    QCOMPARE(snapshot().value("windows").toArray().size(), gui ? 2 : 0);
+
+    const auto extra = create({{"current_document_id", QJsonValue::Null}}).value("result").toObject();
+    const auto transient = extra.value("current").toObject();
+    QCOMPARE(snapshot().value("documents").toArray().size(), 3);
+    const auto removed = call("documents.close", target(transient)).value("result").toObject();
+    QCOMPARE(removed.value("closed_document_id"), id(transient));
+
+    const auto replaced = create({{"current_document_id", original},
+                                  {"expected_revision", initial.value("revision")}})
+                              .value("result").toObject();
+    const auto replacement = replaced.value("current").toObject();
+    QVERIFY(id(replacement).isString() && id(replacement) != original);
+    QCOMPARE(id(replaced.value("previous").toObject()), original);
+    QVERIFY(get(original).contains("error"));
+    QVERIFY(create({{"current_document_id", original}}).contains("error"));
+    QVERIFY(get(id(second)).contains("result"));
+
+    const auto path = fixture.storage.filePath("second.dspx");
+    auto save = target(second);
+    save.insert("path", path);
+    save.insert("overwrite_policy", "overwrite");
+    QVERIFY(call("documents.save_as", save).contains("result"));
+    save.insert("document_id", id(replacement));
+    save.insert("expected_revision", replacement.value("revision"));
+    QVERIFY(call("documents.save_as", save).contains("error"));
+    const auto duplicate = call("documents.open", {{"current_document_id", id(replacement)},
+                                                    {"path", path}}).value("result").toObject();
+    const auto duplicateTask = call("tasks.get", {{"scope", "document"}, {"document_id", id(second)},
+                                                   {"task_id", duplicate.value("task_id")}})
+                                   .value("result").toObject();
+    QCOMPARE(duplicateTask.value("state").toString(), QStringLiteral("succeeded"));
+    QCOMPARE(id(duplicateTask.value("result").toObject().value("current").toObject()), id(second));
+    QCOMPARE(snapshot().value("documents").toArray().size(), 2);
+
+    auto edit = target(second);
+    edit.insert("index", 0);
+    edit.insert("tracks", QJsonArray{QJsonObject{{"name", "Unsaved track"}}});
+    const auto changed = call("tracks.insert", edit).value("result").toObject().value("current").toObject();
+    QCOMPARE(id(changed), id(second));
+    QVERIFY(call("application.request_exit").contains("error"));
+    QVERIFY(call("documents.close", target(replacement)).contains("result"));
+    QVERIFY(get(id(replacement)).contains("error"));
+    auto close = target(changed);
+    QVERIFY(call("documents.close", close).contains("error"));
+    close.insert("discard_changes", true);
+    const auto closed = call("documents.close", close).value("result").toObject();
+    QCOMPARE(closed.value("closed_document_id"), id(changed));
+    const auto blank = closed.value("current").toObject();
+    QVERIFY(id(blank).isString() && id(blank) != id(changed));
+    QVERIFY(get(id(blank)).contains("result"));
+
+    const auto expectedPath = QFileInfo(path).canonicalFilePath();
+    QVERIFY(!expectedPath.isEmpty());
+    const auto openedBesideBlank = [&]() -> QJsonObject {
+        const auto state = snapshot();
+        const auto documents = state.value("documents").toArray();
+        if (documents.size() != 2 || state.value("windows").toArray().size() != (gui ? 2 : 0))
+            return {};
+        QJsonObject opened;
+        bool foundBlank = false;
+        for (const auto &entry : documents) {
+            const auto doc = entry.toObject();
+            if (id(doc) == id(blank)) {
+                foundBlank = true;
+                continue;
+            }
+            const auto content = get(id(doc)).value("result").toObject().value("snapshot").toObject();
+            if (QFileInfo(content.value("path").toString()).canonicalFilePath() == expectedPath)
+                opened = doc;
+        }
+        return foundBlank ? opened : QJsonObject{};
+    };
+    const auto open = call("documents.open", {{"current_document_id", QJsonValue::Null}, {"path", path}});
+    QVERIFY2(open.value("result").toObject().value("task_id").isString(), qPrintable(compactJson(open)));
+    QTRY_VERIFY(!openedBesideBlank().isEmpty());
+    QVERIFY(call("documents.close", target(openedBesideBlank())).contains("result"));
+
+    auto &secondary = fixture.storage.process("secondary");
+    QStringList paths{path, path};
+    if (!gui)
+        paths.prepend("--headless");
+    QVERIFY(fixture.start(secondary, paths));
+    QVERIFY(secondary.waitForFinished(10000));
+    QCOMPARE(secondary.exitCode(), 0);
+    QTRY_VERIFY(!openedBesideBlank().isEmpty());
+    QVERIFY(call("application.request_exit").contains("result"));
+    QVERIFY(editor.waitForFinished(15000));
+    QCOMPARE(editor.exitCode(), 0);
 }

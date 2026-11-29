@@ -649,11 +649,13 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     QTimer search;
     search.setInterval(10);
     connect(&search, &QTimer::timeout, &window, [&] {
-        auto *dialog = qobject_cast<SearchDialog *>(QApplication::activeModalWidget());
+        auto *dialog = window.findChild<SearchDialog *>();
         if (!dialog)
             return;
         search.stop();
         const auto closeDialog = qScopeGuard([&] { dialog->reject(); });
+        QCOMPARE(dialog->windowModality(), Qt::WindowModal);
+        QVERIFY(runtime.documentBusy(before.documentId));
         auto *input = dialog->findChild<QLineEdit *>();
         auto *results = dialog->findChild<QListWidget *>();
         auto *next = noteDialogButton(dialog, SearchDialog::tr("Next"));
@@ -726,8 +728,8 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     });
     search.start();
     clipController->onSearchLyric(&window);
+    QTRY_VERIFY(interacted);
     search.stop();
-    QVERIFY(interacted);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 }

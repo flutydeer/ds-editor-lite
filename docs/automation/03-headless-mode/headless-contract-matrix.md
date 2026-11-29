@@ -77,7 +77,7 @@ H(headless, policy)= policy(B)
 |---|---|
 | `application.get_status` | 返回真实 `document_id/revision`、`host_mode=headless`、`windows: []` |
 | `application.request_exit/restart` | 无窗口生命周期；clean 接受，dirty 默认 `busy`，显式 discard 后事件循环退出/重启 |
-| `documents.*` | 复用单 DocumentSession、默认 draft/commit、异步 open/import 与无人值守文件策略 |
+| `documents.*` | 每个工程有独立的 DocumentSession、修订和撤销历史，支持异步打开、导入和无人值守文件操作 |
 | `tracks.*`、`clips.*`、`notes.*`、`parameters.*`、`timeline.*`、`master.*` | 使用显式文档/对象身份、History 和 revision，不依赖 selection/focus |
 | `history.*` | 与 GUI 相同的 Undo/Redo 栈和 revision 语义，不执行 GUI focus/reveal |
 | `playback.*` | 无 screen 时使用稳定 60 Hz fallback；设备/模块不可用返回真实能力事实 |
@@ -96,19 +96,20 @@ discard exit。因而它绕过公共 Policy/File Guard，但与 `application.req
 
 单实例 `OpenProjects` 同样不增加公共 operation。Headless 在首次 Automation ready 前必须将位置参数
 及最终屏障前已确认的 QLocal 转发请求送入同一串行 open queue，并等待其 Task 终态。屏障原子暂停
-open/activate dispatch；屏障后的请求暂存且不 ACK，ready 后再作为运行期请求恢复。该时序不改变
-DocumentId、revision 或单文档替换契约。
+open/activate dispatch，屏障后的请求暂存且不 ACK，ready 后再作为运行期请求恢复。冷启动的第一个路径使用初始工程，后续不同路径各打开一个独立工程。再次传入同一路径会复用已打开或正在打开的工程。
 
 ## 5. Window 与 Document 身份
 
 | 场景 | `document_id` | `window_id` |
 |---|---|---|
-| GUI status | 一个真实活动文档 | 一个真实窗口 |
-| Headless status | 一个真实活动文档 | 不存在；`windows: []` |
+| GUI status | 每个打开的工程有独立 ID | 每个工程对应一个主窗口 ID |
+| Headless status | 每个打开的工程有独立 ID | `windows: []` |
 | both 文档 operation | 按契约显式提供 | 不接受、不推导 |
 | GUI-only operation on GUI | 涉及工程状态时显式提供 | 显式真实 ID |
 | GUI-only operation on Headless | Host gate 直接拒绝 | 不读取、不校验、不要求伪造 |
 | application-scoped Task | 按既有契约可为 null | 不生成 |
+
+Headless 的 `documents.new/open` 省略 `current_document_id` 或传 `null` 时新建独立工程。传入 ID 时只替换该工程。替换有未保存改动的工程须传 `discard_changes: true`，默认值为 `false`。`documents.close` 关闭指定工程。关闭最后一个工程时返回新空白工程的 `current.document_id`。
 
 `SingleWindowContext` 在 Headless 为 `std::nullopt`。实现和 codec 不允许使用 null UUID、全零
 UUID、固定 UUID、DocumentId 转换或任何 sentinel 代替窗口。
@@ -171,7 +172,7 @@ Native 不提供工具目录。`automation.discover` 不属于 `P`，在 Native 
 4. GUI 与 Headless 的 `H(mode, policy)` 分别满足 Host gate 和最新 Access Policy。
 5. 所有 `value_sources` 的 provider 存在、可达且 Host metadata 合法。
 6. Headless GUI-only 调用在 Schema、File Guard、Admission 和 handler 前被拒绝。
-7. Headless status 为一个真实 document、零 windows，返回结构不含伪造 WindowId。
+7. Headless status 枚举所有打开的工程，窗口列表始终为空。
 8. `tool_unavailable`、`host_capability_unavailable`、`permission_denied` 与 Editor 连接错误不混淆。
 9. 代码、Wire 响应、Connector 状态和对外 descriptor 不再产生 `host_unavailable`。
 10. Headless 控制台终止复用 application Facade，GUI 不安装 handler，且不改变 `P/G/B` 集合。
