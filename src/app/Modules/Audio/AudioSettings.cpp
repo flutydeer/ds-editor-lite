@@ -92,22 +92,28 @@ AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_1(playheadBehavior, setPlayheadBehavi
 
 AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_1(midiDeviceId, setMidiDeviceId, midiDeviceId)
 AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_2(midiSynthesizerAmplitude, setMidiSynthesizerAmplitude,
-                                             -9, midiSynthesizerAmplitude)
+                                             AudioSettings::MidiSynthesizerDefaults::Amplitude,
+                                             midiSynthesizerAmplitude)
 AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_2(midiSynthesizerAttackMsec,
-                                             setMidiSynthesizerAttackMsec, 10,
+                                             setMidiSynthesizerAttackMsec,
+                                             AudioSettings::MidiSynthesizerDefaults::AttackMsec,
                                              midiSynthesizerAttackMilliseconds)
 AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_2(midiSynthesizerDecayMsec, setMidiSynthesizerDecayMsec,
-                                             1000, midiSynthesizerDecayMilliseconds)
+                                             AudioSettings::MidiSynthesizerDefaults::DecayMsec,
+                                             midiSynthesizerDecayMilliseconds)
 AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_2(midiSynthesizerDecayRatio,
-                                             setMidiSynthesizerDecayRatio, 0.5,
+                                             setMidiSynthesizerDecayRatio,
+                                             AudioSettings::MidiSynthesizerDefaults::DecayRatio,
                                              midiSynthesizerDecayRatio)
 AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_1(midiSynthesizerFrequencyOfA,
                                              setMidiSynthesizerFrequencyOfA,
                                              midiSynthesizerFrequencyOfA)
 AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_2(midiSynthesizerGenerator, setMidiSynthesizerGenerator,
-                                             3, midiSynthesizerGenerator)
+                                             AudioSettings::MidiSynthesizerDefaults::Generator,
+                                             midiSynthesizerGenerator)
 AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_2(midiSynthesizerReleaseMsec,
-                                             setMidiSynthesizerReleaseMsec, 50,
+                                             setMidiSynthesizerReleaseMsec,
+                                             AudioSettings::MidiSynthesizerDefaults::ReleaseMsec,
                                              midiSynthesizerReleaseMilliseconds)
 
 AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_2(pseudoSingerReadEnergy, setPseudoSingerReadEnergy,
@@ -144,6 +150,5 @@ AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_2(audioExporterClippingCheckEnabled,
 AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_1(audioExporterIgnoredWarningFlag,
                                              setAudioExporterIgnoredWarningFlag,
                                              audioExporterIgnoredWarningFlags)
-AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_1(audioExporterLastConfig,
-                                             setAudioExporterLastConfig,
+AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_1(audioExporterLastConfig, setAudioExporterLastConfig,
                                              audioExporterLastConfig)
