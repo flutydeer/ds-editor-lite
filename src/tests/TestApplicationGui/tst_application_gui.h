@@ -277,6 +277,7 @@ private slots:
     void trackContextMenuPastePreviewCancelsAndMatchesCommittedClip();
     void settingsSynthPreviewKeepsEnvelopeDurationsAcrossSampleRates();
     void previewKeyboardNotesReachTheSettingsMixer();
+    void previewKeyPressKeepsTheSoundingNoteUncut();
     void audioPageInputsPersistWithoutPlayback();
     void audioDeviceChoicesApplyThroughThePage_data();
     void audioDeviceChoicesApplyThroughThePage();

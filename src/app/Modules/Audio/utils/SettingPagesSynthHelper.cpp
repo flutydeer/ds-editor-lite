@@ -215,6 +215,10 @@ void SettingPageSynthHelper::initialize(
     // membership, so preview notes sound exactly like the preview score.
     m_previewMidiIntegrator.setStream(&m_previewMidiSynthesizer, false);
     m_testMixer.addSource(&m_previewMidiIntegrator);
+    // The A4 setting is not exposed in the UI, so the preview always plays at
+    // concert pitch. Setting it flushes the voices, so it happens once here
+    // instead of on every key press.
+    m_previewMidiSynthesizer.setFrequencyOfA(AudioSettings::MidiSynthesizerDefaults::FrequencyOfA);
     AudioSystem::outputSystem()->context()->preMixer()->addSource(&m_testMixer);
     m_testSynthesizer.setGenerator(
         static_cast<talcs::NoteSynthesizer::Generator>(m_cachedGenerator));
@@ -310,7 +314,4 @@ void SettingPageSynthHelper::syncPreviewConfig() {
     // Copy per press instead of mirroring every control: the score synthesizer is
     // already kept in sync by the page's widgets, sample-rate changes included.
     m_previewMidiSynthesizer.noteSynthesizer()->setConfig(m_testSynthesizer.config());
-    // The A4 setting is not exposed in the UI, so the preview always plays at
-    // concert pitch.
-    m_previewMidiSynthesizer.setFrequencyOfA(AudioSettings::MidiSynthesizerDefaults::FrequencyOfA);
 }
