@@ -2,8 +2,10 @@
 
 namespace Automation {
 
-    DocumentSession::DocumentSession(AppModel *model, HistoryManager *historyManager)
-        : m_model(model), m_historyManager(historyManager), m_documentId(DocumentId::create()) {
+    DocumentSession::DocumentSession(AppModel *model, HistoryManager *historyManager,
+                                     std::function<bool()> modelInUse)
+        : m_model(model), m_historyManager(historyManager), m_documentId(DocumentId::create()),
+          m_modelInUse(std::move(modelInUse)) {
     }
 
     DocumentVersion DocumentSession::version() const {
@@ -39,7 +41,11 @@ namespace Automation {
     }
 
     bool DocumentSession::isBusy() const {
-        return m_busy;
+        return m_busy || modelInUse();
+    }
+
+    bool DocumentSession::modelInUse() const {
+        return m_modelInUse && m_modelInUse();
     }
 
     void DocumentSession::setPathAndProjectName(QString path, QString projectName) {
