@@ -46,7 +46,6 @@
 #include <QSignalSpy>
 #include <QFile>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QtTest/QTest>
 #include <QAbstractItemView>
 #include <QMessageBox>
@@ -867,12 +866,17 @@ void ApplicationGuiTests::midiEnvelopeCurveHandleDrags() {
 }
 
 void ApplicationGuiTests::midiEnvelopeCurvePlayheadFollowsTheCurve() {
+    // Step the playhead from this counter instead of the wall clock: the
+    // checkpoints below describe instants of the envelope, and a busy runner
+    // cannot be trusted to sample them in time.
+    qint64 clock = 0;
     EnvelopeCurveView view;
     view.setAttack(100);
     view.setDecay(300);
     view.setSustain(0.5);
     view.setRelease(100);
     view.resize(600, 160);
+    view.setElapsedTimeSource([&clock] { return clock; });
 
     const auto peakNode = view.handlePosition(EnvelopeCurveView::Handle::Attack);
     const auto sustainNode = view.handlePosition(EnvelopeCurveView::Handle::DecaySustain);
@@ -880,44 +884,44 @@ void ApplicationGuiTests::midiEnvelopeCurvePlayheadFollowsTheCurve() {
     QVERIFY(!peakNode.isNull() && !sustainNode.isNull() && !releaseNode.isNull());
     QVERIFY(peakNode.y() < sustainNode.y());
 
-    // A held note climbs away from the baseline and then rests on the decay
-    // node for as long as the key is held.
+    // A held note climbs away from the baseline, rests on the decay node while
+    // the decay runs, and stays there for as long as the key is held.
     view.noteOn(60);
-    QVERIFY(!view.voicePosition(60).isNull());
-    QTRY_VERIFY_WITH_TIMEOUT(view.voicePosition(60).y() < releaseNode.y() - 4.0, 1000);
-    QTRY_VERIFY_WITH_TIMEOUT(std::abs(view.voicePosition(60).x() - sustainNode.x()) < 1.0, 2000);
-    const auto held = view.voicePosition(60);
-    QVERIFY(std::abs(held.y() - sustainNode.y()) < 1.0);
+    clock = 50;
+    const auto attacking = view.voicePosition(60);
+    QVERIFY(attacking.x() > 0.0 && attacking.x() < peakNode.x());
+    QVERIFY(attacking.y() < releaseNode.y() - 4.0);
+    clock = 400;
+    QVERIFY(std::abs(view.voicePosition(60).x() - sustainNode.x()) < 1.0);
+    QVERIFY(std::abs(view.voicePosition(60).y() - sustainNode.y()) < 1.0);
+    clock = 5000;
+    QVERIFY(std::abs(view.voicePosition(60).x() - sustainNode.x()) < 1.0);
+    QVERIFY(std::abs(view.voicePosition(60).y() - sustainNode.y()) < 1.0);
 
-    // Releasing follows the release segment down to the last node. The dot is
-    // dropped 260 ms after it arrives there, so sample the whole tail instead of
-    // waiting for one instant: a busy runner can miss the window otherwise.
+    // Releasing walks the release segment from the sustain node to the last one.
     view.noteOff(60);
-    bool reachedReleaseNode = false;
-    QElapsedTimer releaseClock;
-    releaseClock.start();
-    while (releaseClock.elapsed() < 1000 && !reachedReleaseNode) {
-        const auto position = view.voicePosition(60);
-        if (position.isNull())
-            break;
-        reachedReleaseNode = std::abs(position.x() - releaseNode.x()) < 1.5 &&
-                             std::abs(position.y() - releaseNode.y()) < 1.5;
-        if (!reachedReleaseNode)
-            QTest::qWait(5);
-    }
-    QVERIFY(reachedReleaseNode);
+    clock = 5050;
+    const auto releasing = view.voicePosition(60);
+    QVERIFY(releasing.x() > sustainNode.x() + 1.0);
+    QVERIFY(releasing.x() < releaseNode.x() - 1.0);
+    QVERIFY(releasing.y() > sustainNode.y());
+    clock = 5100;
+    QVERIFY(std::abs(view.voicePosition(60).x() - releaseNode.x()) < 1.5);
+    QVERIFY(std::abs(view.voicePosition(60).y() - releaseNode.y()) < 1.5);
 
     // A release before the decay reached the sustain node keeps the dot on the
     // drawn decay curve: it neither jumps to the sustain node nor leaves the
     // curve, and it fades out.
+    clock = 20000;
     view.noteOn(62);
-    QTRY_VERIFY_WITH_TIMEOUT(view.voicePosition(62).x() > peakNode.x() + 4.0, 1000);
+    clock = 20150;
     view.noteOff(62);
     const auto early = view.voicePosition(62);
     QVERIFY(early.x() < sustainNode.x() - 1.0);
     QVERIFY(early.y() < sustainNode.y() - 2.0);
 
     // The faded dot is dropped once its release tail passed.
+    clock = 20900;
     QTRY_VERIFY_WITH_TIMEOUT(view.voicePosition(62).isNull(), 1500);
 
     // Two keys keep two dots, and all notes off clears them at once.
