@@ -52,6 +52,7 @@ namespace Automation {
                 .pitchAnalyzer = value->pitchAnalyzer,
                 .libreSvipPath = value->libreSVIPPath,
                 .drawParamWithFinger = value->drawParamWithFinger,
+                .projectWindowMode = value->projectWindowMode,
             };
         }
 
@@ -66,6 +67,7 @@ namespace Automation {
             target->pitchAnalyzer = value.pitchAnalyzer;
             target->libreSVIPPath = value.libreSvipPath;
             target->drawParamWithFinger = value.drawParamWithFinger;
+            target->projectWindowMode = value.projectWindowMode;
         }
 
         AppearanceSettingsDto captureAppearance(AppOptions *options) {

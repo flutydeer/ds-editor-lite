@@ -19,6 +19,7 @@
 
 
 class TrackInferenceHandler;
+class AppModel;
 
 namespace talcs {
     class DspxAudioClipContext;
@@ -39,6 +40,7 @@ public:
     ~AudioContext() override;
 
     static AudioContext *instance();
+    [[nodiscard]] bool isExporting() const { return m_exporter != nullptr; }
 
     [[nodiscard]] ExportInferenceStatus exportInferenceStatus() const;
     [[nodiscard]] ExportInferenceStatus exportInferenceStatus(const QList<Track *> &tracks) const;
@@ -66,10 +68,13 @@ public:
     // so the playhead leaves the reset position by one audio block.
     void resetDocumentScopedState();
 
-signals:
-    void exporterCausedTimeChanged();
-
 private:
+    AppModel *m_model;
+    double m_pendingOutputSampleRate = 0.0;
+    AudioExporter *m_exporter = nullptr;
+    double timeConversionSampleRate() const;
+    qint64 tickToSample(double tick) const;
+    double sampleToTick(qint64 sample) const;
     enum PlayheadBehavior {
         ReturnToStart,
         KeepAtCurrent,

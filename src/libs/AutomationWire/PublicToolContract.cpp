@@ -558,8 +558,9 @@ namespace AutomationWire {
                     return nonNegativeModelIntegerSchema();
                 }
             }
+            if (name == QStringLiteral("current_document_id"))
+                return JsonSchema::oneOf(QJsonArray{uuidSchema(), JsonSchema::null()});
             if (name == QStringLiteral("document_id") ||
-                name == QStringLiteral("current_document_id") ||
                 name == QStringLiteral("task_id")) {
                 return uuidSchema();
             }
@@ -662,8 +663,6 @@ namespace AutomationWire {
             }
             if (name == QStringLiteral("partial_arguments"))
                 return JsonSchema::objectWithAdditionalSchema({}, {}, QJsonValue(true));
-            if (name == QStringLiteral("unsaved_policy"))
-                return stringDomainSchema(PublicValueDomain::UnsavedPolicy);
             if (name == QStringLiteral("template"))
                 return stringDomainSchema(PublicValueDomain::DocumentTemplate);
             if (name == QStringLiteral("language_repair"))
@@ -896,6 +895,7 @@ namespace AutomationWire {
 
         const QSet<QString> &documentWriteOperations() {
             static const QSet<QString> ids{
+                PublicToolNames::documents_close,
                 PublicToolNames::documents_save,
                 PublicToolNames::documents_save_as,
                 PublicToolNames::documents_import,
@@ -924,7 +924,6 @@ namespace AutomationWire {
                 PublicToolNames::clips_rename,
                 PublicToolNames::clips_set_gain,
                 PublicToolNames::clips_set_mute,
-                PublicToolNames::clips_set_input_language,
                 PublicToolNames::clips_use_track_voice,
                 PublicToolNames::clips_set_voice,
                 PublicToolNames::clips_clear_voice,
@@ -1018,9 +1017,8 @@ namespace AutomationWire {
 
         QHash<QString, QStringList> requiredInputFields() {
             return {
-                {PublicToolNames::documents_new,                       {QStringLiteral("unsaved_policy")}               },
                 {PublicToolNames::documents_open,
-                 {QStringLiteral("unsaved_policy"), QStringLiteral("path")}                                             },
+                 {QStringLiteral("path")}                                                                               },
                 {PublicToolNames::documents_save_as,
                  {QStringLiteral("path"), QStringLiteral("overwrite_policy")}                                           },
                 {PublicToolNames::documents_import,
@@ -1070,8 +1068,6 @@ namespace AutomationWire {
                  {QStringLiteral("clip_id"), QStringLiteral("gain")}                                                    },
                 {PublicToolNames::clips_set_mute,
                  {QStringLiteral("clip_id"), QStringLiteral("mute")}                                                    },
-                {PublicToolNames::clips_set_input_language,
-                 {QStringLiteral("clip_id"), QStringLiteral("language_id")}                                             },
                 {PublicToolNames::clips_use_track_voice,               {QStringLiteral("clip_id")}                      },
                 {PublicToolNames::clips_set_voice,
                  {QStringLiteral("clip_id"), QStringLiteral("voice")}                                                   },
@@ -1345,6 +1341,8 @@ namespace AutomationWire {
             if (documentWriteOperations().contains(id)) {
                 add(QStringLiteral("expected_revision"), true);
             }
+            if (lifecycle || id == PublicToolNames::documents_close)
+                add(QStringLiteral("discard_changes"), false);
             if (documentIdempotencyKeyOperations().contains(id)) {
                 add(QStringLiteral("idempotency_key"), false);
             }
@@ -1695,9 +1693,7 @@ namespace AutomationWire {
             },
                 {QStringLiteral("window_id"), QStringLiteral("document_id")});
             auto documents = JsonSchema::array(document);
-            documents.insert(QStringLiteral("maxItems"), 1);
             auto windows = JsonSchema::array(window);
-            windows.insert(QStringLiteral("maxItems"), 1);
             return JsonSchema::document(JsonSchema::object(
                 {
                     {QStringLiteral("editor_instance_id"), uuidSchema()},
@@ -2345,25 +2341,19 @@ namespace AutomationWire {
 
         QJsonObject clipSnapshotSchema(const bool includeVoiceContext = false) {
             QJsonObject properties{
-                {QStringLiteral("clip_id"),             identifierSchema()                             },
-                {QStringLiteral("track_id"),            identifierSchema()                             },
-                {QStringLiteral("type"),                stringDomainSchema(PublicValueDomain::ClipType)},
-                {QStringLiteral("name"),                JsonSchema::string()                           },
-                {QStringLiteral("start"),               JsonSchema::integer(0.0)                       },
-                {QStringLiteral("length"),              JsonSchema::integer(1.0)                       },
-                {QStringLiteral("gain"),                JsonSchema::number()                           },
-                {QStringLiteral("mute"),                JsonSchema::boolean()                          },
-                {QStringLiteral("input_language_id"),   JsonSchema::string()                           },
+                {QStringLiteral("clip_id"),  identifierSchema()                             },
+                {QStringLiteral("track_id"), identifierSchema()                             },
+                {QStringLiteral("type"),     stringDomainSchema(PublicValueDomain::ClipType)},
+                {QStringLiteral("name"),     JsonSchema::string()                           },
+                {QStringLiteral("start"),    JsonSchema::integer(0.0)                       },
+                {QStringLiteral("length"),   JsonSchema::integer(1.0)                       },
+                {QStringLiteral("gain"),     JsonSchema::number()                           },
+                {QStringLiteral("mute"),     JsonSchema::boolean()                          },
             };
-            QStringList required{QStringLiteral("clip_id"),
-                                 QStringLiteral("track_id"),
-                                 QStringLiteral("type"),
-                                 QStringLiteral("name"),
-                                 QStringLiteral("start"),
-                                 QStringLiteral("length"),
-                                 QStringLiteral("gain"),
-                                 QStringLiteral("mute"),
-                                 QStringLiteral("input_language_id")};
+            QStringList required{QStringLiteral("clip_id"), QStringLiteral("track_id"),
+                                 QStringLiteral("type"),    QStringLiteral("name"),
+                                 QStringLiteral("start"),   QStringLiteral("length"),
+                                 QStringLiteral("gain"),    QStringLiteral("mute")};
             if (includeVoiceContext) {
                 properties.insert(QStringLiteral("voice_context"),
                                   JsonSchema::oneOf(QJsonArray{voiceContextSnapshotSchema(),
@@ -2376,20 +2366,17 @@ namespace AutomationWire {
         QJsonObject voiceContextSnapshotSchema() {
             const auto nullableVoice =
                 JsonSchema::oneOf(QJsonArray{voiceSelectionSchema(), JsonSchema::null()});
-            const auto nullableLanguage =
-                JsonSchema::oneOf(QJsonArray{languageSelectionSchema(), JsonSchema::null()});
             return JsonSchema::object(
                 {
                     {QStringLiteral("own_voice"),          nullableVoice        },
                     {QStringLiteral("effective_voice"),    nullableVoice        },
                     {QStringLiteral("inherits_track"),     JsonSchema::boolean()},
-                    {QStringLiteral("input_language"),     nullableLanguage     },
                     {QStringLiteral("available"),          JsonSchema::boolean()},
                     {QStringLiteral("unavailable_reason"), JsonSchema::string() },
             },
                 {QStringLiteral("own_voice"), QStringLiteral("effective_voice"),
-                 QStringLiteral("inherits_track"), QStringLiteral("input_language"),
-                 QStringLiteral("available"), QStringLiteral("unavailable_reason")});
+                 QStringLiteral("inherits_track"), QStringLiteral("available"),
+                 QStringLiteral("unavailable_reason")});
         }
 
         QJsonObject audioClipSnapshotSchema() {
@@ -3855,6 +3842,12 @@ namespace AutomationWire {
                     return applicationTerminationSchema(QStringLiteral("restart"));
                 if (id == PublicToolNames::documents_new)
                     return documentLifecycleResultSchema();
+                if (id == PublicToolNames::documents_close)
+                    return JsonSchema::document(JsonSchema::object(
+                        {{QStringLiteral("closed_document_id"), uuidSchema()},
+                         {QStringLiteral("current"), JsonSchema::oneOf(
+                             QJsonArray{documentVersionSchema(), JsonSchema::null()})}},
+                        {QStringLiteral("closed_document_id"), QStringLiteral("current")}));
                 if (isPersistentPlaybackOperation(id))
                     return persistentPlaybackMutationSchema();
                 if (id.startsWith(QStringLiteral("playback.")))
@@ -4019,8 +4012,11 @@ namespace AutomationWire {
                 operationId == PublicToolNames::documents_open) {
                 return QStringLiteral(
                            "Run the GUI-equivalent %1 lifecycle flow without modal prompts. "
-                           "The unsaved-document policy and defaults are explicit, and the "
-                           "result reports the replacement document identity.")
+                           "Omit current_document_id or pass null to create a separate document "
+                           "(in a new window on GUI hosts). Pass a document ID to replace it. "
+                           "discard_changes defaults to false and only applies when replacing "
+                           "a target. Set it to true to discard that target's unsaved changes. "
+                           "Use current in the completed result to address the document.")
                     .arg(action);
             }
             if (operationId == PublicToolNames::documents_save ||
@@ -4141,10 +4137,6 @@ namespace AutomationWire {
                 add(QStringLiteral("/voice/singer"), PublicToolNames::voices_list);
                 add(QStringLiteral("/voice/speaker"), PublicToolNames::voices_describe,
                     {QStringLiteral("/voice/singer")});
-            }
-            if (id == PublicToolNames::clips_set_input_language) {
-                add(QStringLiteral("/language_id"), PublicToolNames::voices_describe,
-                    {QStringLiteral("/document_id"), QStringLiteral("/clip_id")});
             }
             if (id == PublicToolNames::clips_set_voice) {
                 add(QStringLiteral("/voice/singer"), PublicToolNames::voices_list);

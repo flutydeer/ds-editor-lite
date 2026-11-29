@@ -29,6 +29,7 @@
 
 #include <stdexcept>
 #include <atomic>
+#include <functional>
 #include <utility>
 #include <thread>
 
@@ -36,6 +37,8 @@ namespace {
     namespace Mcp = AutomationWire::Mcp;
 
     using TestSupport::expect;
+
+    constexpr int httpTimeoutMs = 5000;
 
     struct HttpResult {
         int status = 0;
@@ -69,7 +72,7 @@ namespace {
         return nullptr;
     }
 
-    HttpResult finishRequest(QNetworkReply *reply, const int timeoutMs = 5000) {
+    HttpResult finishRequest(QNetworkReply *reply, const int timeoutMs) {
         if (!reply)
             return {.timedOut = true};
         QEventLoop loop;
@@ -88,7 +91,8 @@ namespace {
             reply->abort();
         }
         result.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        result.body = reply->readAll();
+        if (reply->isReadable())
+            result.body = reply->readAll();
         result.cacheControl = reply->rawHeader("Cache-Control");
         result.contentType = reply->rawHeader("Content-Type");
         result.contentTypeOptions = reply->rawHeader("X-Content-Type-Options");
@@ -101,7 +105,7 @@ namespace {
 
     HttpResult send(QNetworkAccessManager &manager, QNetworkRequest request,
                     const QByteArray &body = {}, const HttpMethod method = HttpMethod::Post,
-                    const int timeoutMs = 5000) {
+                    const int timeoutMs = httpTimeoutMs) {
         return finishRequest(startRequest(manager, std::move(request), body, method), timeoutMs);
     }
 
@@ -1209,6 +1213,12 @@ void AutomationProtocolTests::openRpcHttpDiscovery() {
     manager.setProxy(QNetworkProxy::NoProxy);
     QNetworkRequest descriptionRequest(descriptionUrl);
     descriptionRequest.setRawHeader("Accept", "application/json");
+    // The client must allow time for document generation as well as the HTTP transfer.
+    constexpr int discoveryTimeoutMs =
+        Automation::McpHttpLimits{}.requestDeadlineMs + httpTimeoutMs;
+    const auto getDescription = [&] {
+        return send(manager, descriptionRequest, {}, HttpMethod::Get, discoveryTimeoutMs);
+    };
     const QJsonObject discovery{
         {"jsonrpc", "2.0"         },
         {"id",      5             },
@@ -1217,7 +1227,8 @@ void AutomationProtocolTests::openRpcHttpDiscovery() {
     for (const auto level : {AutomationWire::ControlLevel::L3, AutomationWire::ControlLevel::L1,
                              AutomationWire::ControlLevel::Custom}) {
         access.update(level, {QStringLiteral("tracks.list")});
-        const auto response = send(manager, descriptionRequest, {}, HttpMethod::Get);
+        const auto response = getDescription();
+        QVERIFY(!response.timedOut);
         QCOMPARE(response.status, 200);
         QCOMPARE(response.cacheControl, QByteArray("no-store"));
         QVERIFY(response.contentType.startsWith("application/json"));
@@ -1225,7 +1236,9 @@ void AutomationProtocolTests::openRpcHttpDiscovery() {
         QCOMPARE(document.value("servers").toArray().first().toObject().value("url").toString(),
                  endpoint);
         const auto rpc =
-            send(manager, nativeRequest(QUrl(endpoint)), QJsonDocument(discovery).toJson());
+            send(manager, nativeRequest(QUrl(endpoint)), QJsonDocument(discovery).toJson(),
+                 HttpMethod::Post, discoveryTimeoutMs);
+        QVERIFY(!rpc.timedOut);
         QCOMPARE(rpc.status, 200);
         QCOMPARE(bodyObject(rpc).value("result").toObject(), document);
         QSet<QString> expected{QStringLiteral("rpc.discover")};
@@ -1248,9 +1261,9 @@ void AutomationProtocolTests::openRpcHttpDiscovery() {
     foreignOrigin.setRawHeader("Origin", "https://example.com");
     QCOMPARE(send(manager, foreignOrigin, {}, HttpMethod::Get).status, 403);
     QVERIFY2(server.setRoutes({.mcp = true, .native = false}, error), qPrintable(error));
-    QCOMPARE(send(manager, descriptionRequest, {}, HttpMethod::Get).status, 404);
+    QCOMPARE(getDescription().status, 404);
     QVERIFY2(server.setRoutes({.mcp = false, .native = true}, error), qPrintable(error));
-    QCOMPARE(send(manager, descriptionRequest, {}, HttpMethod::Get).status, 200);
+    QCOMPARE(getDescription().status, 200);
     server.stop();
 }
 
@@ -1755,18 +1768,22 @@ void AutomationProtocolTests::crossConnectionCancellation_data() {
 
 void AutomationProtocolTests::crossConnectionCancellation() {
     QFETCH(bool, legacy);
-    QNetworkAccessManager manager;
-    manager.setProxy(QNetworkProxy::NoProxy);
     const Mcp::ImplementationInfo serverInfo{
         QStringLiteral("DS Editor Lite Test"), QStringLiteral("1.0"), {}, {}};
-    HandlerThreadFixture executor;
-    auto &handlerContext = executor.context;
-    QSemaphore cancellationContextEntered;
-    QSemaphore cancellationContextRelease;
-    QSemaphore canceledHandlerEntered;
+    struct HandlerContext : QObject {
+        std::function<void()> beforeNextDispatch;
+
+        bool event(QEvent *event) override {
+            if (event->type() == QEvent::MetaCall && beforeNextDispatch) {
+                const auto callback = std::exchange(beforeNextDispatch, {});
+                callback();
+            }
+            return QObject::event(event);
+        }
+    } handlerContext;
+    bool toolCalled = false;
     Automation::McpHttpLimits cancellationLimits;
     cancellationLimits.maximumGlobalInFlight = 1;
-    cancellationLimits.requestDeadlineMs = 2000;
     Automation::McpHttpServer cancellationServer(
         &handlerContext,
         [&](const Mcp::RequestEnvelope &request, const QString &) {
@@ -1775,7 +1792,7 @@ void AutomationProtocolTests::crossConnectionCancellation() {
                     request.id, Mcp::makeInitializeResult(request.protocolVersion, serverInfo), {},
                     request.protocolVersion);
             }
-            canceledHandlerEntered.release();
+            toolCalled = true;
             return Mcp::makeResultResponse(request.id,
                                            Mcp::makeToolCallResult(
                                                QJsonObject{
@@ -1818,19 +1835,6 @@ void AutomationProtocolTests::crossConnectionCancellation() {
         QCOMPARE(ready.status, 202);
     }
 
-    bool gateReleased = false;
-    const auto releaseGate = qScopeGuard([&] {
-        if (!gateReleased)
-            cancellationContextRelease.release();
-    });
-    QMetaObject::invokeMethod(
-        &handlerContext,
-        [&] {
-            cancellationContextEntered.release();
-            cancellationContextRelease.acquire();
-        },
-        Qt::QueuedConnection);
-    QVERIFY(acquireWhileProcessing(cancellationContextEntered, 2000));
     const QString requestId = QStringLiteral("cancel-before-dispatch");
     const QJsonObject params{
         {QStringLiteral("name"),      QStringLiteral("mutating.test")},
@@ -1846,9 +1850,6 @@ void AutomationProtocolTests::crossConnectionCancellation() {
         legacy ? legacyRequest(cancellationEndpoint, true, Mcp::LegacyProtocolVersion, sessionId)
                : baseRequest(cancellationEndpoint, QString::fromLatin1(Mcp::ToolsCallMethod),
                              QStringLiteral("mutating.test"));
-    auto *reply = startRequest(cancellationRequestManager, requestHeaders,
-                               QJsonDocument(request).toJson(QJsonDocument::Compact));
-    QTest::qWait(100);
     const QJsonObject cancellationParams{
         {QStringLiteral("requestId"), requestId                          },
         {QStringLiteral("reason"),    QStringLiteral("test cancellation")}
@@ -1863,9 +1864,14 @@ void AutomationProtocolTests::crossConnectionCancellation() {
     const auto notificationHeaders =
         legacy ? legacyRequest(cancellationEndpoint, true, Mcp::LegacyProtocolVersion, sessionId)
                : baseRequest(cancellationEndpoint, QString::fromLatin1(Mcp::CancelledNotification));
-    const auto canceled = send(cancellationNotificationManager, notificationHeaders,
-                               QJsonDocument(notification).toJson(QJsonDocument::Compact));
-    const auto result = finishRequest(reply, 2000);
+    HttpResult canceled;
+    // Send the notification once the request is queued, before the tool can run.
+    handlerContext.beforeNextDispatch = [&] {
+        canceled = send(cancellationNotificationManager, notificationHeaders,
+                        QJsonDocument(notification).toJson(QJsonDocument::Compact));
+    };
+    const auto result = send(cancellationRequestManager, requestHeaders,
+                             QJsonDocument(request).toJson(QJsonDocument::Compact));
     QCOMPARE(canceled.status, 202);
     QVERIFY(canceled.body.isEmpty());
     if (result.status != 204)
@@ -1873,8 +1879,6 @@ void AutomationProtocolTests::crossConnectionCancellation() {
                    << "network error:" << result.networkError << "body:" << result.body;
     QCOMPARE(result.status, 204);
     QVERIFY(result.body.isEmpty());
-    cancellationContextRelease.release();
-    gateReleased = true;
-    QVERIFY(!canceledHandlerEntered.tryAcquire(1, 250));
+    QVERIFY(!toolCalled);
     cancellationServer.stop();
 }

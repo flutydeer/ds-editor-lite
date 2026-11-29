@@ -284,7 +284,6 @@ namespace Automation {
             addInteger(hash, draft.properties.clipLen);
             addDouble(hash, draft.properties.gain);
             addInteger(hash, draft.properties.mute);
-            addString(hash, draft.inputLanguage);
             addString(hash, draft.audioPath);
             addString(hash, draft.audioPathInfo.relativeDir);
             addString(hash, draft.audioPathInfo.sha512);
@@ -470,7 +469,6 @@ namespace Automation {
 
         const auto &singing = static_cast<const SingingClip &>(clip);
         result.type = ClipDraftDto::Type::Singing;
-        result.inputLanguage = singing.inputLanguage();
         result.usesTrackVoiceContext = singing.usesTrackVoiceContext();
         // An unresolved or missing source route says nothing about the language
         // the notes were built for, so only a known route is recorded. A known
@@ -554,7 +552,6 @@ namespace Automation {
         } else {
             auto singing = std::make_unique<SingingClip>();
             appendCreatedObject(createdObjects, draft.clientRef, ObjectKind::Clip, singing->id());
-            singing->setInputLanguage(draft.inputLanguage);
             for (const auto &noteDraft : draft.notes) {
                 auto note = buildNote(noteDraft, singing.get(), createdObjects);
                 singing->insertNote(note.release());
@@ -782,6 +779,17 @@ namespace Automation {
         return true;
     }
 
+    bool validWholeClipCurve(const ParamInfo::Name name, const Param::Type layer,
+                             const CurveDraftDto &curve) {
+        constexpr int end = std::numeric_limits<int>::max();
+        if (layer == Param::Original && curve.type == CurveDraftDto::Type::Draw) {
+            // Inference includes pre-roll and model outputs beyond the editable parameter range.
+            return curve.step > 0 && !curve.values.isEmpty() &&
+                   curve.localStart + static_cast<qint64>(curve.step) * curve.values.size() <= end;
+        }
+        return validCurveDraft(name, curve, 0, end);
+    }
+
     bool hasOverlappingAnchorCurves(const QList<CurveDraftDto> &curves) {
         QList<QPair<int, int>> ranges;
         for (const auto &curve : curves) {
@@ -862,8 +870,7 @@ namespace Automation {
                             QStringLiteral("clip.parameters.curves.values"),
                             QStringLiteral("Draw curve range exceeds the supported timeline"));
                     }
-                    if (!validCurveDraft(parameter.name, curve, 0,
-                                         std::numeric_limits<int>::max())) {
+                    if (!validWholeClipCurve(parameter.name, parameter.type, curve)) {
                         return AutomationError::invalidArgument(
                             QStringLiteral("clip.parameters.curves"),
                             QStringLiteral("Draw curve position or values are invalid"));

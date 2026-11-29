@@ -16,6 +16,7 @@
 #include <lite/ProjectModel/Utils/NoteResizeUtils.h>
 #include <lite/ProjectModel/Voice/LanguageCompatibility.h>
 #include "Model/AppStatus/AppStatus.h"
+#include "Model/AppOptions/AppOptions.h"
 #include <lite/History/HistoryFocus.h>
 #include <lite/GUI/Controls/Toast.h>
 #include "UI/Dialogs/Base/MessageDialog.h"
@@ -207,7 +208,7 @@ bool ClipController::canSelectAll() const {
         return false;
     if (d->m_clip->clipType() != Clip::Singing)
         return false;
-    const auto singingClip = static_cast<SingingClip *>(d->m_clip);
+    const auto singingClip = static_cast<SingingClip *>(d->m_clip.data());
     if (singingClip->notes().count() == 0)
         return false;
     // TODO: 仅在选择和绘制模式下可全选
@@ -220,7 +221,7 @@ bool ClipController::hasSelectedNotes() const {
         return false;
     if (d->m_clip->clipType() != Clip::Singing)
         return false;
-    const auto singingClip = static_cast<SingingClip *>(d->m_clip);
+    const auto singingClip = static_cast<SingingClip *>(d->m_clip.data());
     if (singingClip->notes().count() == 0)
         return false;
     const auto selectedNotes = appStatus->selectedNotes;
@@ -275,6 +276,42 @@ void ClipController::onMoveNotes(const QList<int> &notesId, const int deltaTick,
         ids.append(Automation::NoteId(id));
     runtime->notes().moveNotes(commandContext(*runtime), Automation::ClipId(d->m_clip->id()), ids,
                                deltaTick, deltaKey);
+}
+
+QList<int> ClipController::onDuplicateNotes(const QList<int> &noteIds, const int deltaTick,
+                                            const int deltaKey) {
+    Q_D(ClipController);
+    auto *runtime = automationRuntime();
+    if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing || noteIds.isEmpty())
+        return {};
+    auto *singingClip = static_cast<SingingClip *>(d->m_clip.data());
+    auto minimumStart = std::numeric_limits<int>::max();
+    for (const auto id : noteIds) {
+        if (const auto *note = singingClip->findNoteById(id))
+            minimumStart = std::min(minimumStart, note->localStart());
+    }
+    if (minimumStart == std::numeric_limits<int>::max())
+        return {};
+    const auto targetStart = minimumStart + deltaTick;
+    if (targetStart < 0)
+        return {};
+    QList<Automation::NoteId> ids;
+    ids.reserve(noteIds.size());
+    for (const auto id : noteIds)
+        ids.append(Automation::NoteId(id));
+    const auto result = runtime->notes().duplicateNotes(
+        commandContext(*runtime), Automation::ClipId(singingClip->id()), ids,
+        Automation::ClipId(singingClip->id()), targetStart, deltaKey);
+    if (!result || !result.get().changed)
+        return {};
+    QList<int> createdIds;
+    for (const auto &object : result.get().affectedObjects) {
+        if (object.kind == Automation::ObjectKind::Note)
+            createdIds.append(object.value);
+    }
+    revealInsertedNotes(singingClip, result.get());
+    emit hasSelectedNotesChanged(hasSelectedNotes());
+    return createdIds;
 }
 
 void ClipController::onResizeNotesLeft(const QList<int> &notesId, const int deltaTick,
@@ -332,7 +369,7 @@ void ClipController::onResetPhonemeOffsets(QWidget *parent) const {
     auto *runtime = automationRuntime();
     if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing)
         return;
-    auto *singingClip = static_cast<SingingClip *>(d->m_clip);
+    auto *singingClip = static_cast<SingingClip *>(d->m_clip.data());
     const auto selectedNotes =
         ClipControllerPrivate::selectedNotesFromId(appStatus->selectedNotes, singingClip);
     if (selectedNotes.isEmpty())
@@ -367,6 +404,7 @@ void ClipController::onResetPhonemeOffsets(QWidget *parent) const {
                                 "reset:\n%2\n\nReset them?")
                                  .arg(QString::number(spilloverCount), spilloverNames.join('\n')),
                              parent);
+        dialog.setProjectModal();
         dialog.addAccentButton(tr("Reset"), resetButtonId, QDialogButtonBox::AcceptRole);
         dialog.addButton(tr("Cancel"), cancelButtonId, QDialogButtonBox::RejectRole);
         if (dialog.exec() != resetButtonId)
@@ -441,7 +479,7 @@ void ClipController::onQuantizeNotes(const int quantize, const bool quantizeStar
     auto *runtime = automationRuntime();
     if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing)
         return;
-    const auto *singingClip = static_cast<SingingClip *>(d->m_clip);
+    const auto *singingClip = static_cast<SingingClip *>(d->m_clip.data());
     QList<Automation::NoteId> noteIds;
     const auto selectedIds = appStatus->selectedNotes.get();
     if (!selectedIds.isEmpty()) {
@@ -464,7 +502,7 @@ void ClipController::onNoteLanguagesEdited(const QList<int> &noteIds, const QStr
     if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing)
         return;
 
-    auto *singingClip = static_cast<SingingClip *>(d->m_clip);
+    auto *singingClip = static_cast<SingingClip *>(d->m_clip.data());
     QList<Automation::NoteWordEditDto> edits;
     for (const auto noteId : noteIds) {
         auto *note = singingClip->findNoteById(noteId);
@@ -484,7 +522,7 @@ void ClipController::onNoteLyricEdited(const int noteId, const QString &lyric) {
     if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing)
         return;
 
-    auto *singingClip = static_cast<SingingClip *>(d->m_clip);
+    auto *singingClip = static_cast<SingingClip *>(d->m_clip.data());
     auto *note = singingClip->findNoteById(noteId);
     if (!note)
         return;
@@ -501,7 +539,7 @@ bool ClipController::canShiftWordProperties(const QList<int> &selectedNoteIds) c
     Q_D(const ClipController);
     if (!d->m_clip || d->m_clip->clipType() != Clip::Singing)
         return false;
-    return !contiguousSelectionIndices(static_cast<const SingingClip *>(d->m_clip), selectedNoteIds)
+    return !contiguousSelectionIndices(static_cast<const SingingClip *>(d->m_clip.data()), selectedNoteIds)
                 .isEmpty();
 }
 
@@ -517,7 +555,7 @@ void ClipController::onShiftWordPropertiesBackward(const QList<int> &selectedNot
     if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing)
         return;
 
-    auto *singingClip = static_cast<SingingClip *>(d->m_clip);
+    auto *singingClip = static_cast<SingingClip *>(d->m_clip.data());
     const auto indices = contiguousSelectionIndices(singingClip, selectedNoteIds);
     if (indices.isEmpty())
         return;
@@ -555,7 +593,7 @@ void ClipController::onNotePronunciationEdited(const int noteId, const QString &
     if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing)
         return;
 
-    auto *singingClip = static_cast<SingingClip *>(d->m_clip);
+    auto *singingClip = static_cast<SingingClip *>(d->m_clip.data());
     auto *note = singingClip->findNoteById(noteId);
     if (!note)
         return;
@@ -574,7 +612,7 @@ void ClipController::onNotePhonemesEdited(const int noteId,
     if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing)
         return;
 
-    auto *singingClip = static_cast<SingingClip *>(d->m_clip);
+    auto *singingClip = static_cast<SingingClip *>(d->m_clip.data());
     auto *note = singingClip->findNoteById(noteId);
     if (!note || !note->canEditPhonemes())
         return;
@@ -601,7 +639,7 @@ void ClipController::onSelectAllNotes() {
     auto *runtime = automationRuntime();
     if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing)
         return;
-    const auto singingClip = static_cast<SingingClip *>(d->m_clip);
+    const auto singingClip = static_cast<SingingClip *>(d->m_clip.data());
     QList<Automation::NoteId> noteIds;
     for (const auto note : singingClip->notes())
         noteIds.append(Automation::NoteId(note->id()));
@@ -614,7 +652,9 @@ void ClipController::onSelectAllNotes() {
 void ClipController::onFillLyric(QWidget *parent) {
     Q_D(const ClipController);
 
-    auto singingClip = static_cast<SingingClip *>(d->m_clip);
+    auto *singingClip = qobject_cast<SingingClip *>(d->m_clip.data());
+    if (!singingClip)
+        return;
     auto selectedNotes =
         ClipControllerPrivate::selectedNotesFromId(appStatus->selectedNotes, singingClip);
 
@@ -632,11 +672,25 @@ void ClipController::onFillLyric(QWidget *parent) {
     }
 
     const auto singerInfo = singingClip->singerInfo();
+    const auto supportedLanguages = LanguageCompatibility::supportedLanguages(singerInfo);
     // The selector offers the routes the singer can address and preselects the
-    // clip's stored input language, so the dialog and the write-back agree.
+    // language the notes being filled already agree on. Nothing is stored: a
+    // mixed or silent selection starts from automatic detection.
+    QStringList lyrics;
+    QStringList declaredLanguages;
+    for (const auto &note : selectedNotes) {
+        lyrics.append(note->lyric());
+        declaredLanguages.append(note->language());
+    }
     auto languageContext = std::make_shared<FillLyric::LyricLanguageContext>(
-        LanguageCompatibility::supportedLanguages(singerInfo),
-        LanguageCompatibility::fallbackLanguage(singerInfo), singingClip->inputLanguage());
+        supportedLanguages, LanguageCompatibility::fallbackLanguage(singerInfo),
+        LanguageCompatibility::dominantLanguage(lyrics, declaredLanguages,
+                                                appOptions->fillLyric()->skipSlur,
+                                                supportedLanguages),
+        [lyrics, declaredLanguages, supportedLanguages](const bool skipSlur) {
+            return LanguageCompatibility::dominantLanguage(lyrics, declaredLanguages, skipSlur,
+                                                           supportedLanguages);
+        });
 
     const auto singer = singerInfo.resolutionState() == ResolutionState::Resolved
                             ? singerInfo.identifier()
@@ -648,15 +702,6 @@ void ClipController::onFillLyric(QWidget *parent) {
 
     if (lyricDialog.result() != QDialog::Accepted)
         return;
-
-    // The dialog's language choice becomes the clip's input language for the next
-    // fill. It never touches the notes themselves.
-    if (auto *runtime = automationRuntime();
-        runtime && lyricDialog.inputLanguage() != singingClip->inputLanguage()) {
-        runtime->project().setSingingClipInputLanguage(
-            commandContext(*runtime), Automation::ClipId(singingClip->id()),
-            lyricDialog.inputLanguage());
-    }
 
     const auto lyricRes = lyricDialog.noteResult();
     auto noteRes = lyricRes.langNotes;
@@ -712,14 +757,18 @@ void ClipController::onFillLyric(QWidget *parent) {
 
 void ClipController::onSearchLyric(QWidget *parent) {
     Q_D(const ClipController);
-    const auto singingClip = static_cast<SingingClip *>(d->m_clip);
-    SearchDialog searchDialog(singingClip, parent);
-    searchDialog.show();
-    searchDialog.exec();
+    auto *singingClip = qobject_cast<SingingClip *>(d->m_clip.data());
+    if (!singingClip)
+        return;
+    SearchDialog dialog(singingClip, parent);
+    dialog.exec();
 }
 
 Automation::AutomationResult<NotesParamsInfo> ClipControllerPrivate::buildNoteParamsInfo() const {
-    const auto singingClip = static_cast<SingingClip *>(m_clip);
+    const auto *singingClip = qobject_cast<SingingClip *>(m_clip.data());
+    if (!singingClip)
+        return Automation::AutomationError::invalidArgument(QStringLiteral("clip"),
+                                                             QStringLiteral("No active singing clip"));
     auto notes = selectedNotesFromId(appStatus->selectedNotes, singingClip);
     NotesParamsInfo info;
     const auto payload = Automation::captureNoteTransfer(*singingClip, notes);

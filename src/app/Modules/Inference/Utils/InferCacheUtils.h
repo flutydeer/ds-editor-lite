@@ -10,7 +10,10 @@
 
 #include "Modules/Inference/Models/GenericInferModel.h"
 
+class AppModel;
+
 namespace InferCacheUtils {
+    void observeModel(AppModel *model);
 
     // Include the persistent model revision in every stage's disk-cache key. Explicit package
     // reloads advance it without deleting wave files still referenced by a playing document.

@@ -104,9 +104,6 @@ namespace Automation {
         ClipPropertiesDto properties;
         QMap<QString, QJsonObject> workspace;
 
-        // Language preselected when filling in lyrics. It never takes part in
-        // inference, so changing it does not touch any note.
-        QString inputLanguage;
         QList<NoteDraftDto> notes;
         QList<ParamCurvesDraftDto> params;
         bool usesTrackVoiceContext = true;
@@ -220,6 +217,8 @@ namespace Automation {
 
     [[nodiscard]] bool validCurveDraft(ParamInfo::Name name, const CurveDraftDto &curve,
                                        int sourceStart, int sourceEnd);
+    [[nodiscard]] bool validWholeClipCurve(ParamInfo::Name name, Param::Type layer,
+                                          const CurveDraftDto &curve);
     [[nodiscard]] bool hasOverlappingAnchorCurves(const QList<CurveDraftDto> &curves);
     [[nodiscard]] AutomationResult<AutomationUnit> validate(const ClipDraftDto &draft);
     [[nodiscard]] AutomationResult<AutomationUnit> validate(const TrackDraftDto &draft);

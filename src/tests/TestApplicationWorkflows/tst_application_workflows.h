@@ -93,6 +93,8 @@ private slots:
     void clearingSingerResetsPronunciationAndPhonemes_data();
     void clearingSingerResetsPronunciationAndPhonemes();
     void builtInG2pConvertsDictionaryAndUnlistedWords();
+    void builtInG2pKeepsConcurrentLyricsAligned_data();
+    void builtInG2pKeepsConcurrentLyricsAligned();
     void g2pConversionRecoversAfterInvalidRoute();
     void publicAudioPathUpdatesPrepareCommitAndUndo_data();
     void publicAudioPathUpdatesPrepareCommitAndUndo();

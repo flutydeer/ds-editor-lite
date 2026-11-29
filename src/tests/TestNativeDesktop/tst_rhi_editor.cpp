@@ -2,6 +2,8 @@
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/PointerEvents.h"
+#include "../TestSupport/PointerInput.h"
+#include "../TestSupport/WaveFixture.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -27,6 +29,7 @@
 #include "UI/Views/TrackEditor/InfoLane/InfoLaneView.h"
 #include "UI/Views/Common/TimelineView.h"
 #include "UI/Views/Common/EditorPointerUtils.h"
+#include "UI/Views/Common/EditorItemGeometry.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/MainWindow.h"
 #include "UI/Views/BottomPanelView.h"
@@ -44,6 +47,7 @@
 #include <lite/History/ActionSequence.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
+#include <lite/ProjectModel/AppModel/AudioClip.h>
 #include <lite/ProjectModel/AppModel/Note.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
@@ -109,21 +113,11 @@ namespace {
                  describe(QApplication::activeWindow()));
     }
 
-    QRhiWidget::Api platformRhiApi() {
-#if defined(Q_OS_WIN)
-        return QRhiWidget::Api::Direct3D11;
-#elif defined(Q_OS_MACOS)
-        return QRhiWidget::Api::Metal;
-#else
-        return QRhiWidget::Api::OpenGL;
-#endif
-    }
-
     bool platformRhiAvailable() {
 #if defined(Q_OS_WIN)
-        QRhiD3D11InitParams params;
+        QRhiD3D12InitParams params;
         std::unique_ptr<QRhi> device(QRhi::create(
-            QRhi::D3D11, &params, QRhi::PreferSoftwareRenderer | QRhi::SuppressSmokeTestWarnings));
+            QRhi::D3D12, &params, QRhi::PreferSoftwareRenderer | QRhi::SuppressSmokeTestWarnings));
 #elif defined(Q_OS_MACOS)
         QRhiMetalInitParams params;
         std::unique_ptr<QRhi> device(
@@ -212,12 +206,13 @@ namespace {
                    taskManager->tasks().isEmpty() &&
                    std::all_of(clip->pieces().cbegin(), clip->pieces().cend(),
                                [](const InferPiece *piece) {
-                                   return piece->state == QStringLiteral("Acoustic.Awaiting") ||
-                                          piece->state == QStringLiteral("Ready");
+                                   return !piece->dirty &&
+                                          (piece->state == QStringLiteral("Acoustic.Awaiting") ||
+                                           piece->state == QStringLiteral("Ready"));
                                });
         }
 
-        void initialize(const int clipLength = 3840, QRhiWidget::Api api = QRhiWidget::Api::Null) {
+        void initialize(const int clipLength = 3840, bool platformRenderer = false) {
             QVERIFY2(app.initialize(), qPrintable(app.error));
             Automation::NoteDraftDto note;
             note.localStart = 480;
@@ -244,7 +239,8 @@ namespace {
             appStatus->pianoRollQuantize = 16;
             appStatus->pianoRollQuantizeEnabled = true;
             canvas = std::make_unique<PianoRollRhiWidget>();
-            canvas->setApi(api);
+            if (!platformRenderer)
+                canvas->setApi(QRhiWidget::Api::Null);
             canvas->setDataContext(clip);
             canvas->setEditMode(ClipEditorGlobal::Select);
             QObject::connect(canvas.get(), &EditorRhiWidget::backendFailed, canvas.get(),
@@ -354,7 +350,7 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
         QSKIP("No graphics backend is available for framebuffer validation");
     const auto restoreSoftware = preferSoftwareRhi(scaleDisplay);
     ExistingRhiNoteFixture fixture;
-    fixture.initialize(3840, scaleDisplay ? platformRhiApi() : QRhiWidget::Api::Null);
+    fixture.initialize(3840, scaleDisplay);
     if (QTest::currentTestFailed())
         return;
     auto *screen = fixture.canvas->screen();
@@ -586,17 +582,12 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         appOptions->general()->drawParamWithFinger = false;
         const auto beforePan = piano->startTick();
         const auto beforeFrame = pianoFrames.size();
-        auto *inputWindow = viewport->window()->windowHandle();
-        QVERIFY(inputWindow);
-        const auto inputPosition = [&](const QPoint &point) {
-            return inputWindow->mapFromGlobal(viewport->mapToGlobal(point));
-        };
-        auto touch = QTest::touchEvent(inputWindow, touchDevice, false);
-        touch.press(0, inputPosition(position)).commit();
-        touch.move(0, inputPosition(position - QPoint(24, 0))).commit();
-        touch.move(0, inputPosition(position - QPoint(48, 0))).commit();
+        TestSupport::WidgetTouchSequence touch(*viewport, touchDevice);
+        touch.press(0, position).commit();
+        touch.move(0, position - QPoint(24, 0)).commit();
+        touch.move(0, position - QPoint(48, 0)).commit();
         QTRY_VERIFY2(piano->startTick() > beforePan, qPrintable(recentInput.join('\n')));
-        touch.release(0, inputPosition(position - QPoint(48, 0))).commit();
+        touch.release(0, position - QPoint(48, 0)).commit();
         verifyTimeline();
         if (QTest::currentTestFailed())
             return;
@@ -794,6 +785,122 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QVERIFY(trackErrors.isEmpty() && pianoErrors.isEmpty());
 }
 
+void NativeDesktopTests::rhiTrackWaveformAndTitleStayAlignedAtHighZoom() {
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen") || !platformRhiAvailable())
+        QSKIP("A native graphics backend is required for framebuffer validation");
+    const auto restoreSoftware = preferSoftwareRhi(true);
+    GuiDocumentFixture fixture;
+    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    const auto path = fixture.directory.filePath(QStringLiteral("waveform.wav"));
+    QVector<float> samples(48000);
+    for (int i = 0; i < samples.size(); ++i)
+        samples[i] = static_cast<float>(0.5 * std::sin(i * 0.05));
+    QVERIFY(TestSupport::writeWave(path, samples));
+
+    // Both placements show the same samples and have the same phase on the bar grid.
+    constexpr int farStart = 96000;
+    Automation::ClipDraftDto clip;
+    clip.type = Automation::ClipDraftDto::Type::Audio;
+    clip.audioPath = path;
+    clip.properties.name = QStringLiteral("Vocals");
+    clip.properties.length = clip.properties.clipLen = 960;
+    clip.properties.materialLengthMs = clip.properties.playLengthMs = 1000;
+    Automation::TrackDraftDto track;
+    track.clips.append(clip);
+    clip.properties.start = farStart;
+    track.clips.append(clip);
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    document.tracks = {track};
+    auto &runtime = *fixture.context->m_coreRuntime;
+    QVERIFY(runtime.documents().commitNewDocument({.expected = runtime.documentVersion(),
+                                                   .source = Automation::InvocationSource::Test},
+                                                  document));
+    for (const auto *modelClip : fixture.context->m_appModel->tracks().first()->clips()) {
+        const auto *audio = qobject_cast<const AudioClip *>(modelClip);
+        QVERIFY(audio);
+        QTRY_COMPARE(audio->audioInfo().frames, samples.size());
+    }
+
+    TracksRhiWidget canvas;
+    TestSupport::placeWindowOnScreen(canvas, {800, 320});
+    canvas.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+    constexpr auto localTick = 253.0;
+    QVERIFY(canvas.setViewScale(10000, 2));
+    QCOMPARE(canvas.scaleX(), 10000.0);
+    QVERIFY(canvas.centerAt(localTick, 0));
+    const auto referenceTick = canvas.viewState().centerTick;
+    const auto reference = canvas.grabFramebuffer();
+    QVERIFY(!reference.isNull());
+    const auto dpr = canvas.devicePixelRatioF();
+    const auto titleBottom = qRound(EditorItemGeometry::clipTitleHeight * dpr);
+    const QRect title(0, qRound(2 * dpr), qRound(150 * dpr), titleBottom - qRound(4 * dpr));
+    const QRect waveform(qRound(8 * dpr), titleBottom + qRound(3 * dpr),
+                         reference.width() - qRound(16 * dpr),
+                         qRound(2 * TracksEditorGlobal::trackHeight * dpr) - titleBottom -
+                             qRound(6 * dpr));
+    const auto hasInk = [&](const QRect &region) {
+        auto blank = reference.copy(region);
+        blank.fill(reference.pixelColor(region.topLeft()));
+        return reference.copy(region) != blank;
+    };
+    QVERIFY(hasInk(title));
+    QVERIFY(hasInk(waveform));
+
+    QVERIFY(canvas.centerAt(farStart + localTick, 0));
+    QCOMPARE(canvas.viewState().centerTick, farStart + referenceTick);
+    const auto direct = canvas.grabFramebuffer();
+    QCOMPARE(direct.copy(waveform), reference.copy(waveform));
+    QCOMPARE(direct.copy(title), reference.copy(title));
+    QVERIFY(canvas.setViewScale(0.0001, 2));
+    QVERIFY(!canvas.grabFramebuffer().isNull());
+    QVERIFY(canvas.setViewScale(9999, 2));
+    QVERIFY(canvas.centerAt(farStart + localTick, 0));
+    QCOMPARE(canvas.grabFramebuffer().copy(title), reference.copy(title));
+    QVERIFY(canvas.setViewScale(10000, 2));
+    QVERIFY(canvas.centerAt(farStart + localTick, 0));
+    const auto roundTrip = canvas.grabFramebuffer();
+    QCOMPARE(roundTrip.copy(waveform), reference.copy(waveform));
+    QCOMPARE(roundTrip.copy(title), reference.copy(title));
+}
+
+void NativeDesktopTests::rhiPianoViewportChangesReachTheNextFrame() {
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen") || !platformRhiAvailable())
+        QSKIP("A native graphics backend is required for framebuffer validation");
+    const auto restoreSoftware = preferSoftwareRhi(true);
+    ExistingRhiNoteFixture fixture;
+    fixture.initialize(38400, true);
+    if (QTest::currentTestFailed())
+        return;
+    auto &canvas = *fixture.canvas;
+    const auto initial = canvas.grabFramebuffer();
+    QVERIFY(!initial.isNull());
+    QVERIFY(canvas.setViewScale(2.0, 1.0));
+    const auto firstZoom = canvas.grabFramebuffer();
+    fixture.waitForFrame();
+    if (QTest::currentTestFailed())
+        return;
+    const auto settledZoom = canvas.grabFramebuffer();
+    const QRect noteRows(0, initial.height() / 3, initial.width(), initial.height() / 3);
+    QVERIFY(settledZoom.copy(noteRows) != initial.copy(noteRows));
+    QCOMPARE(firstZoom.copy(noteRows), settledZoom.copy(noteRows));
+
+    const auto originalSize = canvas.size();
+    canvas.resize(originalSize.width() - 180, originalSize.height());
+    fixture.waitForFrame();
+    if (QTest::currentTestFailed())
+        return;
+    const auto narrowWidth = canvas.grabFramebuffer().width();
+    QVERIFY(narrowWidth > 0);
+    canvas.resize(originalSize);
+    const auto firstResize = canvas.grabFramebuffer();
+    QCOMPARE(firstResize.size(), settledZoom.size());
+    const QRect exposed(narrowWidth, noteRows.y(), settledZoom.width() - narrowWidth,
+                        noteRows.height());
+    QVERIFY(!exposed.isEmpty());
+    QCOMPARE(firstResize.copy(exposed), settledZoom.copy(exposed));
+}
+
 void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("RHI widgets require a native window backend");
@@ -914,7 +1021,7 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     const auto press = canvas->rect().center();
     const auto destination = press - QPoint(40, 20);
     auto *touchDevice = QTest::createTouchDevice();
-    auto touchSequence = QTest::touchEvent(canvas, touchDevice, false);
+    TestSupport::WidgetTouchSequence touchSequence(*canvas, touchDevice);
     const auto stopPointer = qScopeGuard([&] {
         QEvent deactivate(QEvent::WindowDeactivate);
         QApplication::sendEvent(canvas, &deactivate);
@@ -1239,6 +1346,62 @@ void NativeDesktopTests::rhiNoteDragKeepsScrollingUntilTheGestureEnds() {
     QVERIFY(!historyManager->canUndo());
 }
 
+void NativeDesktopTests::rhiCtrlDraggingANoteCopiesTheSelection() {
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("RHI widgets require a native window backend");
+    ExistingRhiNoteFixture fixture;
+    fixture.initialize();
+    if (QTest::currentTestFailed())
+        return;
+    auto &canvas = *fixture.canvas;
+    QVERIFY(canvas.setViewScale(2, 1));
+    QVERIFY(canvas.centerAt(960, 60));
+    auto *note = fixture.clip->findNoteById(fixture.noteId);
+    QVERIFY(note);
+    const auto press = fixture.pointFor(720, 60);
+    const auto release = fixture.pointFor(1200, 62);
+    QVERIFY(canvas.rect().contains(press));
+    QVERIFY(canvas.rect().contains(release));
+    const auto before = fixture.runtime().documentVersion();
+    const auto original = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
+
+    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    fixture.moveTo(release);
+    // With no pointer event in between, holding Ctrl has to turn the running move
+    // into a copy: the note stays put and the preview shows where the copy lands.
+    QTest::keyPress(&canvas, Qt::Key_Control);
+    QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 1);
+    QCOMPARE(note->localStart(), 480);
+    QCOMPARE(note->keyIndex(), 60);
+    QCOMPARE(appStatus->pianoRollNoteEditPreview.get().first().rStart, 960);
+    QCOMPARE(appStatus->pianoRollNoteEditPreview.get().first().keyIndex, 62);
+    QVERIFY(editSessionManager->hasActiveTransaction());
+    QCOMPARE(fixture.runtime().documentVersion(), before);
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), original);
+
+    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+    QTest::keyRelease(&canvas, Qt::Key_Control);
+    QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
+    QVERIFY(!editSessionManager->hasActiveTransaction());
+    QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + 1);
+    QCOMPARE(note->localStart(), 480);
+    QCOMPARE(note->keyIndex(), 60);
+    QCOMPARE(fixture.clip->notes().count(), 2);
+    // The copies replace the selection, so the next gesture grabs them.
+    QCOMPARE(appStatus->selectedNotes.get().size(), 1);
+    const auto copyId = appStatus->selectedNotes.get().first();
+    QVERIFY(copyId != fixture.noteId);
+    const auto *copy = fixture.clip->findNoteById(copyId);
+    QVERIFY(copy);
+    QCOMPARE(copy->localStart(), 960);
+    QCOMPARE(copy->length(), 480);
+    QCOMPARE(copy->keyIndex(), 62);
+
+    QVERIFY(fixture.runtime().history().undo(fixture.command()));
+    QCOMPARE(fixture.clip->notes().count(), 1);
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), original);
+}
+
 void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted_data() {
     QTest::addColumn<bool>("platformRenderer");
     QTest::newRow("null-renderer") << false;
@@ -1253,7 +1416,7 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
     if (platformRenderer && !platformRhiAvailable())
         QSKIP("No graphics backend is available for framebuffer validation");
     ExistingRhiNoteFixture fixture;
-    fixture.initialize(38400, platformRenderer ? platformRhiApi() : QRhiWidget::Api::Null);
+    fixture.initialize(38400, platformRenderer);
     if (QTest::currentTestFailed())
         return;
     auto &canvas = *fixture.canvas;
@@ -3285,7 +3448,7 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
         QVERIFY(canvas.rect().contains(point));
     const auto selectRange = [&] {
         QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, start);
-        fixture.moveTo(end);
+        QTest::mouseMove(&canvas, end);
         QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, end);
         for (const auto &boundary :
              {qMakePair(fixture.pointFor(545, 60), start),
@@ -3294,11 +3457,8 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
               qMakePair(start, fixture.pointFor(520, 60)),
               qMakePair(end, fixture.pointFor(920, 60))}) {
             QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, boundary.first);
-            fixture.moveTo(boundary.second);
+            QTest::mouseMove(&canvas, boundary.second);
             QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, boundary.second);
-            fixture.waitForFrame();
-            if (QTest::currentTestFailed())
-                return;
         }
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QCOMPARE(runtime.documentVersion(), before);
@@ -3347,9 +3507,6 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
         const auto changed = runtime.documentVersion();
         QVERIFY(changed.revision > before.revision);
         QCOMPARE(snapshot(), initial);
-        fixture.waitForFrame();
-        if (QTest::currentTestFailed())
-            return;
         QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, press);
@@ -3366,16 +3523,13 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
         QCOMPARE(snapshot(), initial);
         before = runtime.documentVersion();
         QVERIFY(!historyManager->canUndo());
-        fixture.waitForFrame();
-        if (QTest::currentTestFailed())
-            return;
     }
     for (const bool rightButton : {false, true}) {
         selectRange();
         if (QTest::currentTestFailed())
             return;
         QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
-        fixture.moveTo(release);
+        QTest::mouseMove(&canvas, release);
         QVERIFY(editSessionManager->hasActiveTransaction());
         QCOMPARE(snapshot(), initial);
         QCOMPARE(runtime.documentVersion(), before);
@@ -3388,9 +3542,6 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
         QCOMPARE(snapshot(), initial);
         QCOMPARE(runtime.documentVersion(), before);
         QVERIFY(!historyManager->canUndo());
-        fixture.waitForFrame();
-        if (QTest::currentTestFailed())
-            return;
     }
 
     selectRange();
@@ -3399,7 +3550,7 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
     const auto factorHandle = QPoint(press.x(), 20);
     const auto factorRelease = factorHandle + QPoint(0, 100);
     QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, factorHandle);
-    fixture.moveTo(factorRelease);
+    QTest::mouseMove(&canvas, factorRelease);
     QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, factorRelease);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QTRY_VERIFY_WITH_TIMEOUT(settled(), 15000);
@@ -3425,12 +3576,10 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
     }
     QCOMPARE(sampleAt(200), std::optional<int>(6200));
     QCOMPARE(sampleAt(1500), std::optional<int>(6200));
-    fixture.waitForFrame();
-    if (QTest::currentTestFailed())
-        return;
     historyManager->undo();
     QCOMPARE(snapshot(), initial);
     QVERIFY(!historyManager->canUndo());
     QTRY_VERIFY_WITH_TIMEOUT(settled(), 15000);
     QCOMPARE(snapshot(), initial);
+    QVERIFY2(fixture.backendError.isEmpty(), qPrintable(fixture.backendError));
 }

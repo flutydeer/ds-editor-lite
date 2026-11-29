@@ -1,4 +1,5 @@
 #include "PublicAutomationRegistry.h"
+#include <lite/Support/ObjectContext.h>
 #include "PublicAutomationCodecs.h"
 #include "PublicCollectionPagination.h"
 
@@ -562,6 +563,8 @@ namespace Automation {
             };
             if (snapshot.mutation)
                 result.insert(QStringLiteral("result"), encodeMutation(*snapshot.mutation));
+            else if (snapshot.operationId == OperationIds::documents::open)
+                result.insert(QStringLiteral("document"), QJsonValue::Null);
             if (snapshot.applicationResult) {
                 result.insert(QStringLiteral("application_result"), *snapshot.applicationResult);
             }
@@ -608,7 +611,7 @@ namespace Automation {
                                                  const PublicInvocationContext &invocation) {
             auto context = commandContext(arguments, invocation);
             context.expected = runtime.documentVersion();
-            if (arguments.contains(QStringLiteral("current_document_id"))) {
+            if (arguments.value(QStringLiteral("current_document_id")).isString()) {
                 context.expected.documentId = DocumentId::fromString(
                     arguments.value(QStringLiteral("current_document_id")).toString());
             }
@@ -1464,24 +1467,23 @@ namespace Automation {
 
         QJsonObject encodeClipSnapshot(const ClipSnapshotDto &clip) {
             return {
-                {QStringLiteral("clip_id"),             clip.id.value()                                       },
-                {QStringLiteral("track_id"),            clip.trackId.value()                                  },
-                {QStringLiteral("type"),                clip.data.type == ClipDraftDto::Type::Singing
+                {QStringLiteral("clip_id"),  clip.id.value()                                                  },
+                {QStringLiteral("track_id"), clip.trackId.value()                                             },
+                {QStringLiteral("type"),     clip.data.type == ClipDraftDto::Type::Singing
                                              ? QStringLiteral("singing")
                                              : QStringLiteral("audio")},
-                {QStringLiteral("name"),                clip.data.properties.name                             },
-                {QStringLiteral("start"),               clip.data.properties.start                            },
-                {QStringLiteral("length"),              clip.data.properties.length                           },
-                {QStringLiteral("gain"),                clip.data.properties.gain                             },
-                {QStringLiteral("mute"),                clip.data.properties.mute                             },
-                {QStringLiteral("input_language_id"),  clip.data.inputLanguage                               },
+                {QStringLiteral("name"),     clip.data.properties.name                                        },
+                {QStringLiteral("start"),    clip.data.properties.start                                       },
+                {QStringLiteral("length"),   clip.data.properties.length                                      },
+                {QStringLiteral("gain"),     clip.data.properties.gain                                        },
+                {QStringLiteral("mute"),     clip.data.properties.mute                                        },
             };
         }
 
         QJsonObject encodeVoiceContext(const SingerInfo &ownSinger, const SpeakerInfo &ownSpeaker,
                                        const SingerInfo &effectiveSinger,
                                        const SpeakerInfo &effectiveSpeaker,
-                                       const bool inheritsTrack, const QString &inputLanguage) {
+                                       const bool inheritsTrack) {
             const bool ownAvailable = !ownSinger.isEmpty();
             const bool effectiveAvailable = !effectiveSinger.isEmpty();
             return {
@@ -1493,10 +1495,6 @@ namespace Automation {
                      ? QJsonValue(encodeVoiceSelection(effectiveSinger, effectiveSpeaker))
                      : QJsonValue(QJsonValue::Null)},
                 {QStringLiteral("inherits_track"), inheritsTrack},
-                {QStringLiteral("input_language"),
-                 inputLanguage.isEmpty()
-                     ? QJsonValue(QJsonValue::Null)
-                     : QJsonValue(encodeLanguageSelection(inputLanguage))},
                 {QStringLiteral("available"), effectiveAvailable},
                 {QStringLiteral("unavailable_reason"),
                  effectiveAvailable ? QString() : QStringLiteral("No voice is assigned")},
@@ -1728,17 +1726,6 @@ namespace Automation {
             resolved.get().speakerMix.sourcePresetName = found->name;
             resolved.get().speakerMix.sourcePresetDirty = false;
             return QPair<SpeakerMixPresetDto, EffectiveVoiceContext>{*found, resolved.get()};
-        }
-
-        QString clipInputLanguage(const ProjectSnapshotDto &project, const ClipId clipId) {
-            for (const auto &track : project.tracks) {
-                for (const auto &clip : track.clips) {
-                    if (clip.id != clipId)
-                        continue;
-                    return clip.inputLanguage;
-                }
-            }
-            return {};
         }
 
         SingerInfo effectiveClipSinger(const ProjectSnapshotDto &project, const ClipId clipId) {
@@ -2108,43 +2095,130 @@ namespace Automation {
     AutomationResult<QJsonObject>
         PublicAutomationRegistry::invoke(const QString &operationId, const QJsonObject &arguments,
                                          const PublicInvocationContext &context) {
+        const auto reject = [&operationId](AutomationError failure) {
+            failure.operationId = operationId;
+            return failure;
+        };
         const auto *contract = AutomationWire::findPublicTool(operationId);
-        if (!contract) {
-            auto result = error(AutomationErrorCode::ToolUnavailable,
-                                QStringLiteral("Public operation is not registered"));
-            result.operationId = operationId;
-            return result;
-        }
-        if (!AutomationWire::isToolAvailableOnHost(*contract, m_hostServices.hostMode)) {
-            auto result =
+        if (!contract)
+            return reject(error(AutomationErrorCode::ToolUnavailable,
+                                QStringLiteral("Public operation is not registered")));
+        if (!AutomationWire::isToolAvailableOnHost(*contract, m_hostServices.hostMode))
+            return reject(
                 error(AutomationErrorCode::HostCapabilityUnavailable,
-                      QStringLiteral("Public operation is unavailable in the current host"));
-            result.operationId = operationId;
-            return result;
-        }
-        const auto handler = m_handlers.constFind(operationId);
-        if (handler == m_handlers.cend()) {
-            auto result = error(AutomationErrorCode::ToolUnavailable,
-                                QStringLiteral("Public operation is not registered"));
-            result.operationId = operationId;
-            return result;
-        }
-        if (!m_accessPolicy.isAllowed(*contract)) {
-            auto result =
+                      QStringLiteral("Public operation is unavailable in the current host")));
+        if (!m_handlers.contains(operationId))
+            return reject(error(AutomationErrorCode::ToolUnavailable,
+                                QStringLiteral("Public operation is not registered")));
+        if (!m_accessPolicy.isAllowed(*contract))
+            return reject(
                 error(AutomationErrorCode::PermissionDenied,
-                      QStringLiteral("Public operation is disabled by the active control level"));
-            result.operationId = operationId;
-            return result;
-        }
+                      QStringLiteral("Public operation is disabled by the active control level")));
         const auto inputValidation =
             AutomationWire::validateJsonValue(arguments, contract->inputSchema);
         if (!inputValidation.valid()) {
             const auto &issue = inputValidation.issues.constFirst();
-            auto result =
-                error(AutomationErrorCode::InvalidArgument, issue.message, issue.instancePath);
-            result.operationId = operationId;
-            return result;
+            return reject(
+                error(AutomationErrorCode::InvalidArgument, issue.message, issue.instancePath));
         }
+        auto targetContext = context;
+        const bool replacement =
+            operationId == ToolNames::documents_new || operationId == ToolNames::documents_open;
+        const auto id = replacement
+                            ? DocumentId::fromString(
+                                  arguments.value(QStringLiteral("current_document_id")).toString())
+                            : documentId(arguments);
+        if (replacement && id.isNull() && arguments.contains(QStringLiteral("expected_revision")))
+            return reject(AutomationError::invalidArgument(
+                QStringLiteral("current_document_id"),
+                QStringLiteral("An explicit replacement target is required")));
+        CoreRuntime *target = &m_runtime;
+        if (replacement && id.isNull() && !m_hostServices.createDocument)
+            return reject(unavailable(QStringLiteral("Cannot create a document")));
+        if (m_hostServices.findDocument && !id.isNull()) {
+            target = m_hostServices.findDocument(id);
+            if (!target)
+                return reject(AutomationError::documentChanged(id, {}));
+        }
+        bool created = false;
+        if (replacement && (m_hostServices.createDocument || m_hostServices.findOpenPath)) {
+            if (!id.isNull() && target->documentVersion().documentId != id)
+                return reject(
+                    AutomationError::documentChanged(id, target->documentVersion().documentId));
+            if (!id.isNull() && arguments.contains(QStringLiteral("expected_revision")) &&
+                target->documentVersion().revision !=
+                    static_cast<Revision>(
+                        arguments.value(QStringLiteral("expected_revision")).toInteger()))
+                return reject(AutomationError::revisionConflict(
+                    id, arguments.value(QStringLiteral("expected_revision")).toInteger(),
+                    target->documentVersion().revision));
+            CoreRuntime *existing = nullptr;
+            if (operationId == ToolNames::documents_open && m_hostServices.findOpenPath) {
+                auto authorized = validateFileArguments(m_fileGuard, *contract, arguments);
+                if (!authorized)
+                    return reject(authorized.getError());
+                existing = m_hostServices.findOpenPath(
+                    authorized.get().value(QStringLiteral("path")).toString());
+            }
+            if (existing) {
+                target = existing;
+                targetContext.alreadyOpen = true;
+                if (m_hostServices.pendingOpen)
+                    targetContext.pendingOpen =
+                        m_hostServices.pendingOpen(*existing, arguments.value("path").toString());
+                if (targetContext.pendingOpen.isNull() &&
+                    existing->documentBusy(existing->documentVersion().documentId))
+                    return reject(
+                        AutomationError::documentBusy(existing->documentVersion().documentId));
+            } else if (id.isNull()) {
+                targetContext.newDocument = true;
+                if (!arguments.value(QStringLiteral("validate_only")).toBool()) {
+                    target = m_hostServices.createDocument();
+                    if (!target)
+                        return reject(unavailable(QStringLiteral("Cannot create a document")));
+                    created = true;
+                }
+            }
+        }
+        const SingletonRegistry::Scope scope(ObjectContext::of(target));
+        auto result = bindingsFor(*target).invokeForTarget(*contract, arguments, targetContext);
+        if (!result && created)
+            m_hostServices.discardCreatedDocument(*target);
+        if (result && targetContext.alreadyOpen && m_hostServices.activateWindow &&
+            !arguments.value(QStringLiteral("validate_only")).toBool())
+            m_hostServices.activateWindow(*target);
+        else if (result && operationId == ToolNames::documents_open && m_hostServices.trackOpen &&
+                 result.get().contains("task_id"))
+            m_hostServices.trackOpen(*target, arguments.value("path").toString(),
+                                     TaskId::fromString(result.get().value("task_id").toString()));
+        return result;
+    }
+
+    PublicAutomationRegistry &PublicAutomationRegistry::bindingsFor(CoreRuntime &runtime) {
+        if (&runtime == &m_runtime)
+            return *this;
+        auto &entry = m_documentRegistries[&runtime];
+        if (!entry) {
+            auto services = m_hostServices.bindDocument(runtime);
+            services.editorInstanceId = m_hostServices.editorInstanceId;
+            services.hostMode = m_hostServices.hostMode;
+            services.closeDocument = m_hostServices.closeDocument;
+            entry = std::make_unique<PublicAutomationRegistry>(
+                runtime, m_accessPolicy, m_fileGuard, m_admissionController, std::move(services));
+            entry->m_processExportPool = m_processExportPool;
+            QObject::connect(&runtime, &QObject::destroyed, &m_connections,
+                             [this, key = &runtime] { m_documentRegistries.erase(key); });
+        }
+        return *entry;
+    }
+
+    AutomationResult<QJsonObject>
+        PublicAutomationRegistry::invokeForTarget(const AutomationWire::ToolContract &definition,
+                                                  const QJsonObject &arguments,
+                                                  const PublicInvocationContext &context) {
+        const auto *contract = &definition;
+        const auto &operationId = contract->operationId;
+        const auto handler = m_handlers.constFind(operationId);
         auto effectiveArguments = arguments;
         const auto saveCurrent = operationId == OperationIds::documents::save &&
                                  !effectiveArguments.contains(QStringLiteral("path"));
@@ -2204,7 +2278,7 @@ namespace Automation {
                 TaskId::fromString(result.get().value(QStringLiteral("task_id")).toString());
             if (!taskId.isNull()) {
                 auto retainedLease = std::make_shared<AdmissionLease>(lease.get());
-                m_runtime.automationTasks().setTerminalCallback(
+                m_runtime.automationTasks().addTerminalCallback(
                     taskId, [retainedLease](const AutomationTaskSnapshot &) {});
             }
         }
@@ -2234,8 +2308,6 @@ namespace Automation {
                 if (!version.documentId.isNull())
                     documents.append(encodeDocumentVersion(version));
             }
-            while (documents.size() > 1)
-                documents.removeLast();
             QJsonArray windows;
             if (m_hostServices.hostMode == QStringLiteral("gui")) {
                 if (m_hostServices.windowStatus) {
@@ -2251,8 +2323,6 @@ namespace Automation {
                     }
                 }
             }
-            while (windows.size() > 1)
-                windows.removeLast();
             return AutomationResult<QJsonObject>(QJsonObject{
                 {QStringLiteral("editor_instance_id"),
                  m_hostServices.editorInstanceId.toString(QUuid::WithoutBraces)},
@@ -2752,13 +2822,6 @@ namespace Automation {
                            commandContext(arguments, invocation),
                            ClipId(arguments.value(QStringLiteral("clip_id")).toInt()),
                            arguments.value(QStringLiteral("name")).toString()));
-                   });
-        addBinding(ToolNames::clips_set_input_language,
-                   [this](const QJsonObject &arguments, const PublicInvocationContext &invocation) {
-                       return mutationResult(m_runtime.project().setSingingClipInputLanguage(
-                           commandContext(arguments, invocation),
-                           ClipId(arguments.value(QStringLiteral("clip_id")).toInt()),
-                           arguments.value(QStringLiteral("language_id")).toString()));
                    });
         addBinding(ToolNames::notes_insert, [this](const QJsonObject &arguments,
                                                    const PublicInvocationContext &invocation) {
@@ -3285,13 +3348,12 @@ namespace Automation {
             auto current = m_runtime.documents().getDocument(context.expected.documentId);
             if (!current)
                 return AutomationResult<QJsonObject>(current.getError());
-            if (!current.get().saved &&
-                arguments.value(QStringLiteral("unsaved_policy")).toString() ==
-                    QStringLiteral("reject")) {
+            if (!invocation.newDocument && !current.get().saved &&
+                !arguments.value(QStringLiteral("discard_changes")).toBool(false)) {
                 return AutomationResult<QJsonObject>(
                     error(AutomationErrorCode::Busy,
                           QStringLiteral("The current document has unsaved changes"),
-                          QStringLiteral("unsaved_policy")));
+                          QStringLiteral("discard_changes")));
             }
             const auto document = DocumentAutomationFacade::newDocumentDraft(
                 arguments.value(QStringLiteral("template")).toString() ==
@@ -3309,8 +3371,11 @@ namespace Automation {
                     dirty = !current.get().saved;
                 }
             }
+            auto mutation = committed.get();
+            if (invocation.newDocument)
+                mutation.previous = {};
             return AutomationResult<QJsonObject>(
-                encodeDocumentLifecycleResult(committed.get(), path, dirty));
+                encodeDocumentLifecycleResult(mutation, path, dirty));
         });
         addBinding(ToolNames::documents_open, [this](const QJsonObject &arguments,
                                                      const PublicInvocationContext &invocation) {
@@ -3341,6 +3406,17 @@ namespace Automation {
                         QStringLiteral("The open plan digest is stale or invalid")));
                 }
             }
+            if (invocation.alreadyOpen) {
+                const auto version = m_runtime.documentVersion();
+                if (!invocation.pendingOpen.isNull())
+                    return taskAcceptedResult(TaskAcceptedResult{invocation.pendingOpen, {}});
+                const auto task = m_runtime.automationTasks().createTask(
+                    OperationIds::documents::open, version, std::nullopt, {}, invocation.clientId);
+                m_runtime.automationTasks().markRunning(task.taskId);
+                m_runtime.automationTasks().beginCommitting(task.taskId);
+                m_runtime.automationTasks().succeed(task.taskId, {.current = version});
+                return taskAcceptedResult(TaskAcceptedResult{task.taskId, version});
+            }
             PublicDocumentOpenRequest request{
                 .command = replacementCommandContext(m_runtime, arguments, invocation),
                 .canonicalPath = path,
@@ -3354,13 +3430,45 @@ namespace Automation {
                     planRevalidator(m_runtime, m_fileGuard, formats.get(), path,
                                     QStringLiteral("open"), format.get().id, planDigest,
                                     QStringLiteral("path"), QStringLiteral("plan_digest")),
-                .unsavedPolicy = arguments.value(QStringLiteral("unsaved_policy")).toString() ==
-                                         QStringLiteral("discard")
-                                     ? PublicUnsavedPolicy::Discard
-                                     : PublicUnsavedPolicy::Reject,
+                .discardChanges = arguments.value(QStringLiteral("discard_changes")).toBool(false),
+                .newDocument = invocation.newDocument,
             };
             return taskAcceptedResult(m_hostServices.openDocument(request));
         });
+        addBinding(
+            ToolNames::documents_close,
+            [this](const QJsonObject &arguments,
+                   const PublicInvocationContext &invocation) -> AutomationResult<QJsonObject> {
+                const auto context = commandContext(arguments, invocation);
+                const auto snapshot =
+                    m_runtime.documents().getDocument(context.expected.documentId);
+                if (!snapshot)
+                    return snapshot.getError();
+                if (snapshot.get().document.revision != context.expected.revision)
+                    return AutomationError::revisionConflict(context.expected.documentId,
+                                                             context.expected.revision,
+                                                             snapshot.get().document.revision);
+                const bool discard = arguments.value(QStringLiteral("discard_changes")).toBool();
+                if (snapshot.get().busy || (!snapshot.get().saved && !discard))
+                    return AutomationError::documentBusy(context.expected.documentId);
+                DocumentVersion blank;
+                if (m_hostServices.closeDocument) {
+                    const auto closed = m_hostServices.closeDocument(m_runtime, discard);
+                    if (!closed)
+                        return closed.getError();
+                    blank = closed.get();
+                } else {
+                    const auto reset = m_runtime.documents().commitNewDocument(
+                        context, DocumentAutomationFacade::newDocumentDraft(true));
+                    if (!reset)
+                        return reset.getError();
+                    blank = reset.get().current;
+                }
+                return QJsonObject{
+                    {QStringLiteral("closed_document_id"), context.expected.documentId.toString()},
+                    {QStringLiteral("current"),            encodeNullableDocumentVersion(blank)  }
+                };
+            });
         addBinding(ToolNames::documents_import, [this](const QJsonObject &arguments,
                                                        const PublicInvocationContext &invocation) {
             if (!m_hostServices.importDocument)
@@ -3629,11 +3737,10 @@ namespace Automation {
                 OperationIds::exports::midi::start, context.expected, std::nullopt, {},
                 invocation.clientId);
             const auto taskId = snapshot.taskId;
-            auto *tasks = &m_runtime.automationTasks();
-            auto *files = &m_runtime.files();
+            const auto tasks = m_runtime.sharedTasks();
             auto *fileGuard = &m_fileGuard;
             const AuthorizedPath authorizedPath{path, FileAccessPurpose::Write};
-            auto execute = [tasks, files, fileGuard, authorizedPath, taskId, context,
+            auto execute = [tasks, fileGuard, authorizedPath, taskId, context,
                             prepared = prepared.get()] {
                 if (!tasks->markRunning(taskId)) {
                     tasks->beginCommitting(taskId);
@@ -3646,7 +3753,7 @@ namespace Automation {
                     tasks->fail(taskId, std::move(error));
                     return;
                 }
-                auto exported = files->writePreparedMidiExport(
+                auto exported = FileAutomationFacade::writePreparedMidiExport(
                     prepared, [tasks, fileGuard, authorizedPath, taskId] {
                         auto authorized = fileGuard->reauthorize(authorizedPath);
                         if (!authorized) {
@@ -3671,7 +3778,7 @@ namespace Automation {
                 completed.validatedOnly = context.validateOnly;
                 tasks->succeed(taskId, completed);
             };
-            m_exportThreadPool.start(std::move(execute));
+            m_processExportPool->start(std::move(execute));
             return AutomationResult<QJsonObject>(
                 encodeTaskAccepted({snapshot.taskId, context.expected, context.validateOnly}));
         });
@@ -3920,6 +4027,7 @@ namespace Automation {
             const auto applicationScope = arguments.value(QStringLiteral("scope")).toString() ==
                                           QStringLiteral("application");
             QList<AutomationTaskSnapshot> filtered;
+            const auto targetVersion = m_runtime.documentVersion();
             if (applicationScope) {
                 filtered = m_runtime.automationTasks().listApplication();
             } else {
@@ -3947,9 +4055,8 @@ namespace Automation {
                     {QStringLiteral("scope"),
                      applicationScope ? QStringLiteral("application") : QStringLiteral("document")},
                     {QStringLiteral("document"),
-                     applicationScope
-                         ? QJsonValue(QJsonValue::Null)
-                         : QJsonValue(m_runtime.documentVersion().documentId.toString())          },
+                     applicationScope ? QJsonValue(QJsonValue::Null)
+                                      : QJsonValue(targetVersion.documentId.toString())           },
                     {QStringLiteral("state"),      stateFilter                                    },
                     {QStringLiteral("kind"),       kindFilter                                     },
                     {QStringLiteral("task_order"), taskOrder                                      },
@@ -3982,11 +4089,11 @@ namespace Automation {
                 resultItems.append(encodeTaskSnapshot(filtered.at(static_cast<qsizetype>(index))));
             QJsonObject result{
                 {QStringLiteral("scope"),
-                 applicationScope ? QStringLiteral("application") : QStringLiteral("document")    },
+                 applicationScope ? QStringLiteral("application") : QStringLiteral("document")},
                 {QStringLiteral("document"),
                  applicationScope ? QJsonValue(QJsonValue::Null)
-                                  : QJsonValue(encodeDocumentVersion(m_runtime.documentVersion()))},
-                {QStringLiteral("tasks"),    resultItems                                          },
+                                  : QJsonValue(encodeDocumentVersion(targetVersion))          },
+                {QStringLiteral("tasks"),    resultItems                                      },
             };
             if (end < filtered.size()) {
                 const auto nextCursor = m_taskCursorCodec.issue(
@@ -4262,11 +4369,10 @@ namespace Automation {
                 const auto &track = project.get().tracks.at(index);
                 if (track.id == trackId) {
                     auto snapshot = encodeTrackSnapshot(track, index);
-                    snapshot.insert(QStringLiteral("voice_context"),
-                                    encodeVoiceContext(track.data.singerInfo,
-                                                       track.data.speakerInfo,
-                                                       track.data.singerInfo,
-                                                       track.data.speakerInfo, false, QString()));
+                    snapshot.insert(
+                        QStringLiteral("voice_context"),
+                        encodeVoiceContext(track.data.singerInfo, track.data.speakerInfo,
+                                           track.data.singerInfo, track.data.speakerInfo, false));
                     return AutomationResult<QJsonObject>(queryResult(
                         project.get().document, QStringLiteral("snapshot"), std::move(snapshot)));
                 }
@@ -4400,8 +4506,7 @@ namespace Automation {
                                             encodeVoiceContext(clip.data.ownSingerInfo,
                                                                clip.data.ownSpeakerInfo,
                                                                effectiveSinger, effectiveSpeaker,
-                                                               clip.data.usesTrackVoiceContext,
-                                                               clip.inputLanguage));
+                                                               clip.data.usesTrackVoiceContext));
                         } else {
                             snapshot.insert(QStringLiteral("voice_context"),
                                             QJsonValue(QJsonValue::Null));
@@ -4647,8 +4752,7 @@ namespace Automation {
                     if (!project)
                         return AutomationResult<QJsonObject>(project.getError());
                     // An unspecified note takes the language its voice source
-                    // resolves to. The stored input language is only a Fill Lyric
-                    // preference and may be empty or unroutable.
+                    // resolves to.
                     language = LanguageCompatibility::fallbackLanguage(
                         effectiveClipSinger(project.get(), clipId));
                 }
@@ -4706,13 +4810,6 @@ namespace Automation {
             if (!project)
                 return AutomationResult<QJsonObject>(project.getError());
             const auto options = arguments.value(QStringLiteral("options")).toObject();
-            const auto initialLanguage = clipInputLanguage(project.get(), clipId);
-            const auto languageSelection = options.value(QStringLiteral("language")).toObject();
-            const auto languageOverride =
-                options.contains(QStringLiteral("language"))
-                    ? decodeLanguageSelection(options.value(QStringLiteral("language")),
-                                              initialLanguage)
-                    : initialLanguage;
             QStringList supported;
             QString fallbackLanguage;
             for (const auto &track : project.get().tracks) {
@@ -4725,6 +4822,23 @@ namespace Automation {
                     fallbackLanguage = LanguageCompatibility::fallbackLanguage(singer);
                 }
             }
+            const bool skipSlur = options.value(QStringLiteral("skip_slur")).toBool(false);
+            // Without an explicit request the notes being filled decide the
+            // language, the same way the interactive dialog preselects it.
+            QStringList noteLyrics;
+            QStringList declaredLanguages;
+            for (const auto &note : ordered) {
+                noteLyrics.append(note.data.lyric);
+                declaredLanguages.append(note.data.language);
+            }
+            const auto initialLanguage = LanguageCompatibility::dominantLanguage(
+                noteLyrics, declaredLanguages, skipSlur, supported);
+            const auto languageSelection = options.value(QStringLiteral("language")).toObject();
+            const auto languageOverride =
+                options.contains(QStringLiteral("language"))
+                    ? decodeLanguageSelection(options.value(QStringLiteral("language")),
+                                              initialLanguage)
+                    : initialLanguage;
             const bool explicitLanguage =
                 languageSelection.value(QStringLiteral("mode")) == QStringLiteral("explicit");
             if (explicitLanguage && !supported.contains(languageOverride)) {
@@ -4732,7 +4846,6 @@ namespace Automation {
                     QStringLiteral("/options/language/language_id"),
                     QStringLiteral("The requested lyric language is unavailable")));
             }
-            // An unavailable stored preference must not participate in detection or write-back.
             const FillLyric::LyricLanguageContext languageContext(supported, fallbackLanguage,
                                                                   languageOverride);
             std::vector<std::string> priorityLanguages;
@@ -4764,7 +4877,6 @@ namespace Automation {
                 for (const auto &word : line)
                     lyrics.append(word);
             }
-            const bool skipSlur = options.value(QStringLiteral("skip_slur")).toBool(false);
             QList<NoteWordEditDto> edits;
             qsizetype lyricIndex = 0;
             for (const auto &note : ordered) {

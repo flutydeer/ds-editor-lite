@@ -239,7 +239,7 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
 
     const auto center = canvas->rect().center();
     auto *device = QTest::createTouchDevice();
-    auto touch = QTest::touchEvent(canvas, device, false);
+    TestSupport::WidgetTouchSequence touch(*canvas, device);
     bool fingersDown = false;
     const auto releaseFingers = qScopeGuard([&] {
         if (fingersDown) {
@@ -298,6 +298,92 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), model);
     QVERIFY(!historyManager->canUndo());
     QVERIFY(failed.isEmpty());
+}
+
+void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips_data() {
+    QTest::addColumn<bool>("useRhi");
+    QTest::newRow("graphics-view") << false;
+    QTest::newRow("rhi") << true;
+}
+
+void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("Track selection requires a native window backend");
+    QFETCH(bool, useRhi);
+    GuiDocumentFixture application;
+    QVERIFY2(application.initialize(), qPrintable(application.error));
+    const auto backend = appOptions->developer()->editorRenderBackend;
+    const auto originalCursor = QCursor::pos();
+    const auto restore = qScopeGuard([&] {
+        trackController->setParentWidget(nullptr);
+        appOptions->developer()->editorRenderBackend = backend;
+        QCursor::setPos(originalCursor);
+    });
+    appOptions->developer()->editorRenderBackend =
+        useRhi ? DeveloperOption::EditorRenderBackend::RhiExperimental
+               : DeveloperOption::EditorRenderBackend::Legacy;
+    TrackEditorView editor;
+    auto *rhi = editor.findChild<TracksRhiWidget *>();
+    auto *graphics = editor.findChild<TracksGraphicsView *>();
+    auto *list = editor.findChild<TrackListView *>();
+    QVERIFY(list && (useRhi ? rhi != nullptr : graphics != nullptr));
+    if (rhi)
+        rhi->setApi(QRhiWidget::Api::Null);
+    QWidget *surface = useRhi ? static_cast<QWidget *>(rhi) : graphics->viewport();
+    const EditorTouchTarget *hitTarget = useRhi ? static_cast<EditorTouchTarget *>(rhi) : graphics;
+
+    Automation::ClipDraftDto clip;
+    clip.properties.length = clip.properties.clipLen = 7680;
+    Automation::TrackDraftDto track;
+    track.clips.append(clip);
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    document.tracks = QList<Automation::TrackDraftDto>(12, track);
+    auto &runtime = *application.context->m_coreRuntime;
+    QVERIFY(runtime.documents().commitNewDocument(
+        {.expected = runtime.documentVersion(), .source = Automation::InvocationSource::Test},
+        document));
+    TestSupport::placeWindowOnScreen(editor, {1000, 480});
+    editor.show();
+    editor.activateWindow();
+    QTRY_VERIFY(editor.isActiveWindow());
+    trackController->setSelectedTrackIndex(0);
+    QVERIFY(editor.setViewScale(2.0, 2.0));
+    QVERIFY(editor.centerAt(clip.properties.clipLen, 6));
+    // Leave half a row visible. Extending the rectangle into it must not reveal the whole row.
+    constexpr int firstVisibleRow = 5;
+    const auto rowHeight = list->visualItemRect(list->item(firstVisibleRow)).height();
+    auto *scroll = list->verticalScrollBar();
+    const int initialOffset = firstVisibleRow * rowHeight + rowHeight / 2;
+    scroll->setValue(initialOffset);
+    QCOMPARE(scroll->value(), initialOffset);
+    auto *window = editor.windowHandle();
+    const auto clipEnd = surface->width() / 2;
+    const QPoint start(clipEnd + 35, surface->height() - 28);
+    const auto pressRow = list->indexAt(QPoint(1, start.y())).row();
+    const auto press = surface->mapTo(&editor, start);
+    const auto inside = surface->mapTo(&editor, QPoint(clipEnd - 35, rowHeight / 2 - 5));
+    const auto edge = surface->mapTo(&editor, QPoint(clipEnd - 35, 24));
+    QSignalSpy trackChanges(appStatus, &AppStatus::selectedTrackIndexChanged);
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, press);
+    const auto release = qScopeGuard([&] {
+        if (QGuiApplication::mouseButtons().testFlag(Qt::LeftButton))
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, edge);
+    });
+    QTest::mouseMove(window, inside);
+    QCOMPARE(scroll->value(), initialOffset);
+    QCursor::setPos(editor.mapToGlobal(edge));
+    QTest::mouseMove(window, edge);
+    QTRY_COMPARE_WITH_TIMEOUT(scroll->value(), 0, 7000);
+    QCOMPARE(hitTarget->touchContentAt({clipEnd - 10.0, 40.0}),
+             EditorTouchTarget::ContentHit::Selected);
+    QVERIFY(trackChanges.isEmpty());
+    QVERIFY(appStatus->selectedClips.get().isEmpty());
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, edge);
+    const auto &tracks = appModel->tracks();
+    const auto selected = appStatus->selectedClips.get();
+    QVERIFY(selected.contains((*tracks.at(firstVisibleRow)->clips().begin())->id()));
+    QVERIFY(selected.contains((*tracks.constFirst()->clips().begin())->id()));
+    QCOMPARE(list->currentRow(), pressRow);
 }
 
 void NativeDesktopTests::rhiClipDragScrollsAtTheEdgeAndStopsOnCancel_data() {
@@ -566,6 +652,87 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
     QTRY_VERIFY(canvas.startTick() <= 480 && canvas.endTick() >= 480);
     QCOMPARE(fixture.runtime().documentVersion(), afterEditing);
     QCOMPARE(fixture.clip()->start(), 960);
+}
+
+void NativeDesktopTests::rhiCtrlDragCopiesTheClipAndSelectsTheCopy() {
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("RHI widgets require a native window backend");
+    TrackFixture fixture;
+    QVERIFY2(fixture.initialize(), qPrintable(fixture.application.error));
+    auto &canvas = *fixture.canvas;
+    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
+    canvas.update();
+    QTRY_VERIFY(!frames.isEmpty());
+    QTRY_VERIFY(canvas.isActiveWindow());
+    QVERIFY(failed.isEmpty());
+    const auto before = fixture.runtime().documentVersion();
+    const auto original = TestSupport::projectSnapshot(*fixture.application.context->m_appModel);
+    auto *clip = fixture.clip();
+    QVERIFY(clip);
+    const auto originalStart = clip->start();
+    const auto press = fixture.point(720, 0);
+    const auto release = fixture.point(1200, 1);
+    QVERIFY(canvas.rect().contains(press));
+    QVERIFY(canvas.rect().contains(release));
+
+    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
+    // A Ctrl click that never moves still deselects, and only on release.
+    QTest::mousePress(&canvas, Qt::LeftButton, Qt::ControlModifier, press);
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
+    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::ControlModifier, press);
+    QVERIFY(appStatus->selectedClips.get().isEmpty());
+    QCOMPARE(fixture.runtime().documentVersion(), before);
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), original);
+
+    // Ctrl held before the press copies as well, the way the other DAWs do it.
+    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
+    QTest::mousePress(&canvas, Qt::LeftButton, Qt::ControlModifier, press);
+    moveWithButton(canvas, release, Qt::ControlModifier);
+    QCOMPARE(clip->start(), originalStart);
+    QCOMPARE(fixture.trackOfClip(), 0);
+    QCOMPARE(fixture.runtime().documentVersion(), before);
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), original);
+    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::ControlModifier, release);
+    QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + 1);
+    QCOMPARE(clip->start(), originalStart);
+    QCOMPARE(fixture.trackOfClip(), 0);
+    const auto &tracks = fixture.application.context->m_appModel->tracks();
+    QCOMPARE(tracks[1]->clips().count(), 1);
+    auto *copy = *tracks[1]->clips().begin();
+    QVERIFY(copy && copy->id() != fixture.clipId);
+    const auto copyId = copy->id();
+    QCOMPARE(copy->start(), originalStart + 480);
+    // The copies replace the selection, so the next gesture grabs them.
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{copyId});
+    QCOMPARE(appStatus->activeClipId.get(), copyId);
+    QVERIFY(fixture.runtime().history().undo(fixture.command()));
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), original);
+
+    // Ctrl pressed mid-drag reaches the preview without any pointer event.
+    const auto afterUndo = fixture.runtime().documentVersion();
+    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    moveWithButton(canvas, release);
+    QTest::keyPress(&canvas, Qt::Key_Control);
+    QCOMPARE(clip->start(), originalStart);
+    QCOMPARE(fixture.trackOfClip(), 0);
+    QCOMPARE(fixture.runtime().documentVersion(), afterUndo);
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), original);
+    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+    QTest::keyRelease(&canvas, Qt::Key_Control);
+    QCOMPARE(clip->start(), originalStart);
+    QCOMPARE(fixture.trackOfClip(), 0);
+    QCOMPARE(tracks[1]->clips().count(), 1);
+    copy = *tracks[1]->clips().begin();
+    QVERIFY(copy && copy->id() != fixture.clipId);
+    QCOMPARE(copy->start(), originalStart + 480);
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{copy->id()});
+    const auto secondCopyId = copy->id();
+    QVERIFY(fixture.runtime().history().undo(fixture.command()));
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), original);
+    QVERIFY(!fixture.application.context->m_appModel->findClipById(secondCopyId));
 }
 
 void NativeDesktopTests::rhiClipResizeCommitsOrCancels_data() {
@@ -848,19 +1015,27 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
         moveWithButton(canvas, selectTo);
     if (edgeScroll) {
         const auto initialOffset = canvas.startTick();
-        QVERIFY(!appStatus->selectedClips.get().contains(offscreenClipId));
+        const auto *offscreenClip = appModel->findClipById(offscreenClipId);
+        QVERIFY(offscreenClip);
+        const auto targetTick = offscreenClip->start() + offscreenClip->clipLen() / 2;
+        const EditorTouchTarget &hitTarget = canvas;
+        const auto previewIncludesClip = [&] {
+            const auto point = fixture.point(targetTick, 0);
+            return canvas.rect().contains(point) &&
+                   hitTarget.touchContentAt(point) == EditorTouchTarget::ContentHit::Selected;
+        };
         QTRY_VERIFY2_WITH_TIMEOUT(
-            appStatus->selectedClips.get().contains(offscreenClipId),
+            previewIncludesClip(),
             qPrintable(QStringLiteral("Edge selection stalled: touch=%1, active=%2, ticks=%3..%4, "
-                                      "initial=%5, selected=%6")
+                                      "target=%5")
                            .arg(EditorPointer::isTouchStreamActive())
                            .arg(fixture.host->isActiveWindow())
                            .arg(canvas.startTick())
                            .arg(canvas.endTick())
-                           .arg(initialOffset)
-                           .arg(appStatus->selectedClips.get().size())),
+                           .arg(targetTick)),
             3000);
         QVERIFY(canvas.startTick() > initialOffset);
+        QVERIFY(appStatus->selectedClips.get().isEmpty());
     }
     QCOMPARE(fixture.runtime().documentVersion(), beforeSelection);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel),
@@ -878,13 +1053,18 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     }
     selecting = false;
     const auto selection = appStatus->selectedClips.get();
-    QCOMPARE(selection.size(), edgeScroll ? 3 : 2);
-    QVERIFY(selection.contains(fixture.clipId) && selection.contains(pastedId));
+    if (touchSelection) {
+        QVERIFY(selection.isEmpty());
+    } else {
+        QCOMPARE(selection.size(), edgeScroll ? 3 : 2);
+        QVERIFY(selection.contains(fixture.clipId) && selection.contains(pastedId));
+        if (edgeScroll)
+            QVERIFY(selection.contains(offscreenClipId));
+    }
     if (edgeScroll) {
         const auto stoppedAt = canvas.startTick();
         QTest::qWait(80);
         QCOMPARE(canvas.startTick(), stoppedAt);
-        QVERIFY(selection.contains(offscreenClipId));
         QVERIFY(!editSessionManager->hasActiveTransaction());
     }
     QCOMPARE(historyManager->nextUndoEntry(), pasteUndo);
@@ -1641,8 +1821,7 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     TrackFixture fixture;
     QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
-    // The clip snapshots are rebuilt on a zero timer; hit testing needs them.
-    QCoreApplication::processEvents();
+    QVERIFY(QTest::qWaitForWindowActive(fixture.host.get()));
 
     auto *clip = fixture.clip();
     QVERIFY(clip);
@@ -1775,8 +1954,7 @@ void NativeDesktopTests::rhiTrackClipTitleSurvivesDocumentReplacement() {
     TrackFixture fixture;
     QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
-    // The clip snapshots are rebuilt on a zero timer; hit testing needs them.
-    QCoreApplication::processEvents();
+    QVERIFY(QTest::qWaitForWindowActive(fixture.host.get()));
 
     const auto titleBandPoint = [&] {
         auto point = fixture.point(960, 0);
@@ -1785,7 +1963,10 @@ void NativeDesktopTests::rhiTrackClipTitleSurvivesDocumentReplacement() {
         return point;
     };
 
-    // Open a rename and type into it, then replace the whole document.
+    // Input can arrive at the new scale before the next frame.
+    QVERIFY(canvas.setViewScale(4.0, 1.0));
+    QVERIFY(canvas.centerAt(960, 0.5));
+    QVERIFY(canvas.rect().contains(titleBandPoint()));
     QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));

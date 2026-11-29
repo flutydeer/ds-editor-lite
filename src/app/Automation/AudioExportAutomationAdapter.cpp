@@ -1,4 +1,6 @@
 #include "AudioExportAutomationAdapter.h"
+#include "AppContext.h"
+#include "CoreRuntime.h"
 
 #include "Modules/Audio/AudioContext.h"
 #include "Modules/Audio/AudioExporter.h"
@@ -8,7 +10,6 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 
-#include <QCoreApplication>
 #include <QDir>
 #include <QEventLoop>
 #include <QPointer>
@@ -150,13 +151,6 @@ namespace Automation {
                 return {.state = AudioExportBackendState::Failed,
                         .errorMessage = QStringLiteral("Inference failed")};
             }
-            // Drain queued FutureCallOut events before opening the audio graph. The last
-            // piece's promise is already finished (status reports Ready) when the loop
-            // above exits, but FutureAudioSource::d->src is only assigned when its
-            // watcher event is dispatched; opening the graph before that crashes on a
-            // null src in FutureAudioSource::open().
-            QCoreApplication::processEvents();
-
             return {.state = AudioExportBackendState::Succeeded};
         }
 
@@ -168,6 +162,9 @@ namespace Automation {
                 return {.state = AudioExportBackendState::Failed,
                         .errorMessage = QStringLiteral("Audio context is unavailable")};
             }
+            if (m_audioContext->isExporting())
+                return {.state = AudioExportBackendState::Failed,
+                        .errorMessage = QStringLiteral("Audio export is already running for this project")};
             QList<Track *> sourceTracks;
             if (!resolveSourceTracks(sourceTracks)) {
                 return {.state = AudioExportBackendState::Failed,
@@ -190,9 +187,9 @@ namespace Automation {
                 });
             const auto clippingConnection =
                 QObject::connect(m_exporter.get(), &Audio::AudioExporter::clippingDetected,
-                                 [callback = observer.clipping](const int sourceIndex) {
+                                 [callback = observer.clipping](int index, const QString &name) {
                                      if (callback)
-                                         callback(sourceIndex);
+                                         callback(index, name);
                                  });
             const auto warningConnection = QObject::connect(
                 m_exporter.get(), &Audio::AudioExporter::warningAdded,
@@ -296,9 +293,13 @@ namespace Automation {
                 std::make_shared<AudioExportJobAdapter>(model, projectPath, config));
         };
         services.schedule = [](std::function<void()> execute) {
-            if (auto *application = QCoreApplication::instance()) {
-                QTimer::singleShot(0, application,
-                                   [execute = std::move(execute)]() mutable { execute(); });
+            if (auto *runtime = AppContext::instance<CoreRuntime>()) {
+                QTimer::singleShot(0, runtime,
+                                   [context = SingletonRegistry::current(),
+                                    execute = std::move(execute)]() mutable {
+                                       const SingletonRegistry::Scope scope(context);
+                                       execute();
+                                   });
                 return;
             }
             execute();

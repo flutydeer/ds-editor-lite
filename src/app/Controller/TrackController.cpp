@@ -165,6 +165,14 @@ void TrackController::setSelectedClips(const QList<int> &clipIds) {
     runtime->facade().setSelectedClips(guiDocumentContext(*runtime), ids);
 }
 
+void TrackController::selectClipsAndTrack(const QList<int> &clipIds, int preferredTrack) {
+    setSelectedClips(clipIds);
+    if (preferredTrack < 0 && !clipIds.isEmpty())
+        appModel->findClipById(clipIds.constFirst(), preferredTrack);
+    if (preferredTrack >= 0)
+        setSelectedTrackIndex(preferredTrack);
+}
+
 void TrackController::changeTrackProperty(const Track::TrackProperties &args) {
     qDebug() << "TrackController::changeTrackProperty" << args.gain << args.pan;
     auto *runtime = automationRuntime();
@@ -337,6 +345,40 @@ void TrackController::onResizeClips(const QList<ClipGeometryEdit> &edits) {
     (void) runtime->project().setClipsProperties(commandContext(*runtime), batch);
 }
 
+QList<int> TrackController::onDuplicateClips(const QList<ClipGeometryEdit> &edits) {
+    auto *runtime = automationRuntime();
+    if (!runtime)
+        return {};
+    const auto trackCount = static_cast<int>(appModel->tracks().size());
+    QList<Automation::ClipDuplicateTargetDto> targets;
+    targets.reserve(edits.size());
+    for (const auto &edit : edits) {
+        // The gesture may outlive a clip (an import finishing, an undo from elsewhere), so every
+        // entry is re-resolved instead of trusted.
+        if (!appModel->findClipById(edit.clipId))
+            continue;
+        // A copy has to land on a real track. An out-of-range row has no destination, and
+        // duplicating onto the source track instead would put the copy under the original.
+        if (edit.trackIndex < 0 || edit.trackIndex >= trackCount)
+            continue;
+        targets.append({Automation::ClipId(edit.clipId),
+                        Automation::TrackId(appModel->tracks().at(edit.trackIndex)->id()),
+                        clipPropertiesDto(edit.properties)});
+    }
+    if (targets.isEmpty())
+        return {};
+    const auto result = runtime->project().duplicateClipsAt(commandContext(*runtime), targets);
+    if (!result || !result.get().changed)
+        return {};
+    // The command reports one affected object per target, in that order.
+    QList<int> createdIds;
+    createdIds.reserve(targets.size());
+    const auto &created = result.get().affectedObjects;
+    for (qsizetype index = 0; index < targets.size() && index < created.size(); ++index)
+        createdIds.append(created.at(index).value);
+    return createdIds;
+}
+
 void TrackController::nudgeSelectedClips(const int deltaTicks, const int deltaTracks) {
     auto *runtime = automationRuntime();
     if (!runtime)
@@ -450,6 +492,8 @@ void TrackController::copySelectedClips() {
         return;
 
     ClipsInfo info;
+    if (auto *runtime = automationRuntime())
+        info.sourceDocument = runtime->documentVersion().documentId;
     info.clips = clips;
     info.trackIndexOffsets = trackIndexOffsets;
 
@@ -470,7 +514,8 @@ void TrackController::pasteClips(const ClipsInfo &info, int tick, int trackIndex
     if (!runtime)
         return;
 
-    const auto inserts = info.preparePaste(appModel->tracks(), tick, trackIndex);
+    const auto inserts = info.preparePaste(appModel->tracks(), tick, trackIndex,
+                                           runtime->documentVersion().documentId);
     if (inserts.isEmpty())
         return;
     runtime->project().insertClips(commandContext(*runtime), inserts);
@@ -500,7 +545,8 @@ void TrackController::handleDecodeAudioTaskFinished(DecodeAudioTask *task) {
         dlg->setWindowTitle(tr("Error"));
         dlg->setTitle(tr("Failed to open audio file:"));
         dlg->setMessage(task->path);
-        dlg->setModal(true);
+        dlg->setAttribute(Qt::WA_DeleteOnClose);
+        dlg->setAttribute(Qt::WA_ShowWithoutActivating);
 
         const auto btnClose = new AccentButton(tr("Close"));
         connect(btnClose, &Button::clicked, dlg, &Dialog::accept);

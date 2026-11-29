@@ -52,8 +52,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <future>
 #include <utility>
 
 namespace {
@@ -959,6 +961,79 @@ void ApplicationWorkflowTests::builtInG2pConvertsDictionaryAndUnlistedWords() {
     QCOMPARE(HistoryManager::instance()->nextUndoEntry(), undo);
 }
 
+void ApplicationWorkflowTests::builtInG2pKeepsConcurrentLyricsAligned_data() {
+    QTest::addColumn<QString>("languageId");
+    QTest::addColumn<QStringList>("words");
+    QTest::addColumn<QStringList>("pronunciations");
+    QTest::addColumn<int>("repeats");
+    QTest::newRow("english-dictionary-and-unlisted-word")
+        << QStringLiteral("eng") << QStringList{"hello", "codexarium"} << QStringList{} << 1;
+    QTest::newRow("mandarin-syllables")
+        << QStringLiteral("cmn") << QStringList{"八", "妈"} << QStringList{"ba", "ma"} << 16;
+}
+
+void ApplicationWorkflowTests::builtInG2pKeepsConcurrentLyricsAligned() {
+    QFETCH(QString, languageId);
+    QFETCH(QStringList, words);
+    QFETCH(QStringList, pronunciations);
+    QFETCH(int, repeats);
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    auto &engine = SynthrtEngine::instance();
+    const auto singer = clip->singerIdentifier();
+    QVERIFY(engine.canConvert(singer, languageId));
+    const auto before = TestSupport::projectSnapshot(*context->m_appModel);
+    const auto version = runtime().documentVersion();
+    const auto *undo = HistoryManager::instance()->nextUndoEntry();
+    std::vector<lite::synthrt::LanguageBridge::Word> inputs;
+    for (int repeat = 0; repeat < repeats; ++repeat) {
+        for (const auto &word : words)
+            inputs.push_back({.lyric = word.toStdString()});
+    }
+    auto reversed = inputs;
+    std::reverse(reversed.begin(), reversed.end());
+    QSemaphore ready, start;
+    const auto convert = [&](const auto &phrase) {
+        return std::async(std::launch::async, [&, phrase] {
+            ready.release();
+            start.acquire();
+            return engine.convert(singer, languageId, phrase,
+                                  lite::synthrt::LanguageBridge::Depth::Pronunciation);
+        });
+    };
+    auto first = convert(inputs);
+    auto second = convert(reversed);
+    const bool bothReady = ready.tryAcquire(2, 5000);
+    start.release(2);
+    QVERIFY(bothReady);
+    const auto verify = [&](auto &worker, const auto &phrase) {
+        QVERIFY(worker.wait_for(std::chrono::seconds(15)) == std::future_status::ready);
+        const auto converted = worker.get();
+        QVERIFY2(converted, converted ? "" : converted.error().toString().c_str());
+        QCOMPARE(converted->size(), phrase.size());
+        for (size_t index = 0; index < phrase.size(); ++index) {
+            const auto &item = converted->at(index);
+            QVERIFY2(item.error.empty(), item.error.c_str());
+            QVERIFY(!item.pronunciation.empty());
+            QVERIFY(item.pronunciation != phrase[index].lyric);
+            QVERIFY(!item.candidates.empty());
+            if (!pronunciations.isEmpty()) {
+                const auto wordIndex = words.indexOf(QString::fromStdString(phrase[index].lyric));
+                QVERIFY(wordIndex >= 0);
+                QCOMPARE(QString::fromStdString(item.pronunciation),
+                         pronunciations.at(wordIndex));
+            }
+        }
+        QVERIFY(converted->front().pronunciation != converted->back().pronunciation);
+    };
+    verify(first, inputs);
+    verify(second, reversed);
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
+    QCOMPARE(runtime().documentVersion(), version);
+    QCOMPARE(HistoryManager::instance()->nextUndoEntry(), undo);
+}
+
 void ApplicationWorkflowTests::g2pConversionRecoversAfterInvalidRoute() {
     prepareVoicebankTarget();
     if (QTest::currentTestFailed())
@@ -1088,10 +1163,6 @@ void ApplicationWorkflowTests::voiceExportPreparationInterruptionsAllowRetry() {
     const auto previousContent = TestSupport::projectSnapshot(*context->m_appModel);
     auto interruptedVersion = runtime().documentVersion();
     auto interruptedContent = previousContent;
-    auto replacement = Automation::DocumentAutomationFacade::newDocumentDraft(false);
-    replacement.timeline = context->m_appModel->timeline();
-    for (const auto *track : context->m_appModel->tracks())
-        replacement.tracks.append(Automation::trackDraftDto(*track));
     const auto target = materials.filePath(QStringLiteral("voice.wav"));
     QFile file(target);
     const QByteArray original("previous export");
@@ -1119,7 +1190,8 @@ void ApplicationWorkflowTests::voiceExportPreparationInterruptionsAllowRetry() {
         QVERIFY(active.get().progress.indeterminate);
         canceledDuringInference = true;
         if (replaceDocument) {
-            QVERIFY(runtime().documents().commitNewDocument(commandContext(), replacement));
+            QVERIFY(runtime().documents().commitNewDocument(
+                commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
         } else if (removeSourceTrack) {
             QVERIFY(runtime().project().removeTracks(commandContext(), {trackId}));
             interruptedVersion = runtime().documentVersion();
@@ -1133,14 +1205,23 @@ void ApplicationWorkflowTests::voiceExportPreparationInterruptionsAllowRetry() {
     QVERIFY2(accepted, qPrintable(accepted ? QString() : accepted.getError().message));
     exportId = accepted.get().taskId;
     const auto terminalState = [&] {
-        const auto result =
-            runtime().tasks().getTask(runtime().documentVersion().documentId, exportId);
+        const auto result = runtime().tasks().getTask(previousDocument, exportId);
         return result ? result.get().state : Automation::AutomationTaskState::Failed;
     };
     if (replaceDocument) {
         QTRY_VERIFY_WITH_TIMEOUT(runtime().documentVersion().documentId != previousDocument, 15000);
-        QVERIFY(!runtime().tasks().getTask(previousDocument, exportId));
+        const auto expired = runtime().tasks().getTask(previousDocument, exportId);
+        QVERIFY(!expired);
+        QCOMPARE(expired.getError().code, Automation::AutomationErrorCode::DocumentChanged);
+        QTRY_VERIFY_WITH_TIMEOUT(!runtime().audioExports().hasActiveJobs(), 15000);
+        QVERIFY(canceledDuringInference);
+        QVERIFY(!renderedBeforeCancellation);
         QVERIFY(!HistoryManager::instance()->canUndo());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), original);
+        QCOMPARE(QDir(materials.path()).entryList(QDir::Files | QDir::Hidden),
+                 QStringList{QStringLiteral("voice.wav")});
+        return;
     } else if (removeSourceTrack) {
         QTRY_COMPARE_WITH_TIMEOUT(terminalState(), Automation::AutomationTaskState::Failed, 15000);
         const auto failed = runtime().tasks().getTask(previousDocument, exportId);

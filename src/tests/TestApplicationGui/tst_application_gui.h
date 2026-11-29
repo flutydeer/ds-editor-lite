@@ -28,9 +28,6 @@ public:
     ~ApplicationGuiTests() override;
 
 private slots:
-    void unavailableLanguageWithoutReasonKeepsFallbackTooltip();
-    void languageFallbackSkipsDisabledItems_data();
-    void languageFallbackSkipsDisabledItems();
     void initTestCase();
     void init();
     void dialogMessagesWrap_data();
@@ -73,6 +70,8 @@ private slots:
     void pianoSplitIndicatorFollowsTheMouseAndMatchesTheEdit();
     void draggingExistingNoteCommitsOrCancels_data();
     void draggingExistingNoteCommitsOrCancels();
+    void ctrlDraggingANoteCopiesTheSelectionAndLeavesTheSources();
+    void ctrlBeforeTheFirstMoveKeepsTheNoteInPlace();
     void trackClipDragCommitsOrCancels_data();
     void trackClipDragCommitsOrCancels();
     void activeClipMoveRebindsThePianoTrackColor_data();
@@ -81,6 +80,8 @@ private slots:
     void trackClipDragContinuesDuringEdgeScrollingAndStopsOnFinish();
     void trackClipGroupDragCommitsAtomically_data();
     void trackClipGroupDragCommitsAtomically();
+    void trackCtrlDragDuplicatesTheSelection();
+    void trackCtrlDragStopsCopiesAtTheLastRealTrack();
     void trackClipGroupTrimCommitsAtomically_data();
     void trackClipGroupTrimCommitsAtomically();
     void trackClipSelectionModifiersAndNudge_data();
@@ -143,7 +144,9 @@ private slots:
     void fillLyricInputsCommitOrCancel_data();
     void fillLyricInputsCommitOrCancel();
     void lyricRuleEditingChangesThePreviewAndPersists();
-    void unavailableLyricLanguageChoiceBlocksTheImport();
+    void lyricLanguageSelectorOffersOnlySingerRoutes();
+    void lyricLanguageContextKeepsTheDerivedChoiceImplicit();
+    void fillLyricDerivesLanguageFromSlurFreeNotes();
     void changingTheLyricLanguageKeepsTheEditedPreview();
     void typedLyricsSurviveALanguageChange();
     void unroutableDetectedLanguageSurvivesTheConversion();
@@ -244,8 +247,8 @@ private slots:
     void detachedPanelWindowIsRegisteredForFrameEffects();
     void detachButtonUsesRegularFluentIcon();
     void detachedMenuSaveActionsReachDocumentWorkflow();
-    void detachedMenuOptionsUseStandaloneDialog_data();
-    void detachedMenuOptionsUseStandaloneDialog();
+    void detachedMenuGlobalDialogsBlockAllProjects_data();
+    void detachedMenuGlobalDialogsBlockAllProjects();
     void standaloneOptionsDialogBlocksBackgroundInteraction();
     void logWindowFiltersLiveMessagesAndCopiesDisplayedOrder();
     void audioHashCompletionWaitsForTheSaveDecision_data();

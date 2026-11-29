@@ -149,6 +149,8 @@ public:
     std::optional<lite::synthrt::LanguageBridge::Depth> maxDepth(const SingerIdentifier &identifier,
                                                                  const QString &language) const;
 
+    /// Convert a language route. Calls are serialized across project windows because the loaded
+    /// linguists are process-wide.
     srt::Expected<std::vector<lite::synthrt::LanguageBridge::Result>>
         convert(const SingerIdentifier &identifier, const QString &language,
                 const std::vector<lite::synthrt::LanguageBridge::Word> &words,

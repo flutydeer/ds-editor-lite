@@ -19,6 +19,9 @@ class NativeDesktopTests final : public QObject {
 public:
     NativeDesktopTests();
     ~NativeDesktopTests() override;
+#ifdef Q_OS_MACOS
+    static void initMain();
+#endif
 
 private slots:
     void initTestCase();
@@ -29,7 +32,15 @@ private slots:
     void mainWindowSplitterDragRestoresPanelSizes();
     void closingMainWindowWaitsForBackgroundTasks_data();
     void closingMainWindowWaitsForBackgroundTasks();
+    void closingLastProjectWindowFollowsPlatformBehavior_data();
+    void closingLastProjectWindowFollowsPlatformBehavior();
     void detachedPanelDiesWithItsMainWindow();
+    void cancelingExitKeepsTheRemainingProject_data();
+    void cancelingExitKeepsTheRemainingProject();
+    void newAndOpenFollowTheProjectWindowPreference();
+    void detachedPlaybackAndProjectClipboard();
+    void exitRemembersTheLastEditorGeometry_data();
+    void exitRemembersTheLastEditorGeometry();
     void dragGrip_data();
     void dragGrip();
     void effectiveDurationPolicy();
@@ -44,6 +55,7 @@ private slots:
     void rhiNoteDrawingCommitsAndUndoUpdatesInteraction();
     void rhiNoteMoveCanBeCanceledAndThenCommitted_data();
     void rhiNoteMoveCanBeCanceledAndThenCommitted();
+    void rhiCtrlDraggingANoteCopiesTheSelection();
     void rhiNoteDragKeepsScrollingUntilTheGestureEnds();
     void rhiMultiNoteSelectionAndMoveCommitAtomically();
     void rhiNoteResizeUndoRestoresTheHitRegion_data();
@@ -59,9 +71,13 @@ private slots:
     void rhiContextMenuTargetsRespectPronunciationAndSelection();
     void rhiPianoMenuPasteAndVisibilityUseTheFullEditor();
     void rhiPianoNavigationInputsReachTheActiveViewport();
+    void rhiPianoViewportChangesReachTheNextFrame();
     void rhiTouchpadPinchLocksTheAxisWithoutEditing_data();
     void rhiTouchpadPinchLocksTheAxisWithoutEditing();
     void rhiTrackNavigationKeepsTheCanvasAndTrackListAligned();
+    void trackRubberBandScrollsPastPartiallyVisibleClips_data();
+    void trackRubberBandScrollsPastPartiallyVisibleClips();
+    void rhiTrackWaveformAndTitleStayAlignedAtHighZoom();
     void rhiTrackClipTitleRenamesInline();
     void rhiTrackClipTitleSurvivesDocumentReplacement();
     void rhiPitchModulationUsesTheInferredBaseline();
@@ -72,6 +88,7 @@ private slots:
     void rhiAnchorSelectionMovesTheGroupAtomically();
     void rhiClipDragCommitsAcrossTracksAndUndoRestoresView_data();
     void rhiClipDragCommitsAcrossTracksAndUndoRestoresView();
+    void rhiCtrlDragCopiesTheClipAndSelectsTheCopy();
     void rhiClipGroupDragCommitsAtomically_data();
     void rhiClipGroupDragCommitsAtomically();
     void rhiClipGroupTrimAndNudgeCommitAtomically();

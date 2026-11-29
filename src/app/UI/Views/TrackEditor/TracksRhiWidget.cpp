@@ -1,4 +1,5 @@
 #include "TracksRhiWidget.h"
+#include <lite/Support/ObjectContext.h>
 
 #include <lite/ProjectModel/Utils/ClipResizeUtils.h>
 #include "SingingClipPreviewLayout.h"
@@ -13,6 +14,7 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Inference/EditSessionManager.h"
+#include "Modules/Import/ExternalFileClassifier.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/WaveformRhiUtils.h"
 #include "UI/Views/Common/TimelineLineEmitter.h"
@@ -107,6 +109,14 @@ TracksRhiWidget::TracksRhiWidget(QWidget *parent)
     m_wheelController = std::make_unique<EditorWheelController>(&m_viewport, this, this);
     m_touchController = new EditorTouchController(this, this);
     m_penController = new EditorPenController(this, this);
+    // Ctrl pressed or released mid-gesture has to reach the preview even when
+    // the canvas does not hold the keyboard focus. The watcher is enabled only
+    // while a clip gesture owns the pointer, so the session guard is enough.
+    m_modifierWatcher =
+        new EditorModifierWatcher(this, [this](const Qt::KeyboardModifiers modifiers) {
+            if (m_dragSession.active())
+                updateDrag(m_lastPointerPosition, modifiers);
+        });
 
     m_scrollBars = new EditorRhiScrollBarController(this, this);
     connect(m_scrollBars, &EditorRhiScrollBarController::offsetChangeRequested, this,
@@ -203,13 +213,13 @@ TracksRhiWidget::TracksRhiWidget(QWidget *parent)
             &TracksRhiWidget::scheduleSnapshot);
     connect(appStatus, &AppStatus::projectEditableLengthChanged, this,
             &TracksRhiWidget::setSceneLength);
-    connect(appOptions, &AppOptions::optionsChanged, this,
-            [this](const AppOptionsGlobal::Option option) {
-                if (option == AppOptionsGlobal::DeveloperOptions ||
-                    option == AppOptionsGlobal::All) {
-                    scheduleSnapshot();
-                }
-            });
+    ObjectContext::connect(appOptions, &AppOptions::optionsChanged, this,
+                           [this](const AppOptionsGlobal::Option option) {
+                               if (option == AppOptionsGlobal::DeveloperOptions ||
+                                   option == AppOptionsGlobal::All) {
+                                   scheduleSnapshot();
+                               }
+                           });
     rebuildModelConnections();
     m_hintTicker.setInterval(16);
     connect(&m_hintTicker, &QTimer::timeout, this, &TracksRhiWidget::scheduleSnapshot);
@@ -384,8 +394,7 @@ void TracksRhiWidget::setLeftMarginPx(const double px) {
 void TracksRhiWidget::setPlaybackPosition(const double tick) {
     m_playbackPosition = tick;
     handleAutoPageTurn();
-    if (!m_snapshotScheduled)
-        updatePlaybackOverlay();
+    update();
 }
 
 void TracksRhiWidget::setLastPlaybackPosition(const double tick) {
@@ -425,19 +434,13 @@ void TracksRhiWidget::updateScrollBars() {
 }
 
 void TracksRhiWidget::scheduleSnapshot() {
-    if (m_snapshotScheduled)
-        return;
-    m_snapshotScheduled = true;
-    QTimer::singleShot(0, this, [this] {
-        m_snapshotScheduled = false;
-        rebuildSnapshot();
-    });
+    requestSnapshot();
 }
 
 void TracksRhiWidget::resizeEvent(QResizeEvent *event) {
-    EditorRhiWidget::resizeEvent(event);
     m_viewport.setViewportSize(event->size());
     emit sizeChanged(event->size());
+    EditorRhiWidget::resizeEvent(event);
 }
 
 bool TracksRhiWidget::event(QEvent *event) {
@@ -492,7 +495,7 @@ void TracksRhiWidget::mousePressEvent(QMouseEvent *event) {
     setFocus(Qt::MouseFocusReason);
     m_viewport.stopAnimation();
     disarmDragAutoScroll();
-    const auto *hit = hitTest(event->position());
+    const auto hit = hitTest(event->position());
     if (event->button() != Qt::LeftButton) {
         if (hit) {
             // A right press only decides what the menu acts on: plain semantics, so a group that
@@ -540,6 +543,7 @@ void TracksRhiWidget::mouseReleaseEvent(QMouseEvent *event) {
         if (m_dragMode == DragMode::RectSelect) {
             m_dragMode = DragMode::None;
             m_selectionModel.cancelPress();
+            commitRubberBandSelection();
         } else if (m_dragMode != DragMode::None) {
             commitDrag();
         }
@@ -571,7 +575,7 @@ void TracksRhiWidget::zoomTouchViewportBy(const double horizontalFactor,
 
 EditorTouchTarget::ContentHit
     TracksRhiWidget::touchContentAt(const QPointF &viewportPosition) const {
-    const auto *hit = hitTest(viewportPosition);
+    const auto hit = hitTest(viewportPosition);
     if (!hit)
         return ContentHit::None;
     // A finger has to select a clip before it can move or resize it, so that
@@ -621,8 +625,16 @@ void TracksRhiWidget::touchRelayTextCancel() {
 
 void TracksRhiWidget::updateRubberBandSelection(const QPointF &position) {
     m_rubberBandEnd = m_viewport.viewportToScene(position);
+    scheduleSnapshot();
+}
+
+QRectF TracksRhiWidget::rubberBandPhysicalRect(const double dpr) const {
+    return QRectF(m_rubberBandStart * dpr, m_rubberBandEnd * dpr).normalized();
+}
+
+void TracksRhiWidget::commitRubberBandSelection() {
     const auto dpr = devicePixelRatioF();
-    const QRectF selection = QRectF(m_rubberBandStart * dpr, m_rubberBandEnd * dpr).normalized();
+    const auto selection = rubberBandPhysicalRect(dpr);
     QList<int> ids;
     const auto &tracks = appModel->tracks();
     for (int trackIndex = 0; trackIndex < tracks.size(); ++trackIndex) {
@@ -633,8 +645,9 @@ void TracksRhiWidget::updateRubberBandSelection(const QPointF &position) {
             }
         }
     }
+    // The first selected clip owns the current track. Both canvases pick front to back.
+    std::reverse(ids.begin(), ids.end());
     syncSelection(ids);
-    scheduleSnapshot();
 }
 
 Qt::Orientations TracksRhiWidget::dragAutoScrollAxes() const {
@@ -690,12 +703,12 @@ void TracksRhiWidget::onDragAutoScrollFrame(const double dtMs) {
     if (m_dragMode == DragMode::RectSelect)
         updateRubberBandSelection(clamped);
     else if (m_dragMode != DragMode::None)
-        updateDrag(clamped, QGuiApplication::queryKeyboardModifiers());
+        updateDrag(clamped, m_dragModifiers);
     updateDragAutoScrollState(pointerPosition);
 }
 
 void TracksRhiWidget::mouseDoubleClickEvent(QMouseEvent *event) {
-    if (const auto *hit = hitTest(event->position())) {
+    if (const auto hit = hitTest(event->position())) {
         // The title band renames the clip in place, the body keeps opening it
         // in the clip editor.
         if (event->button() == Qt::LeftButton && !hit->pastePreview &&
@@ -749,7 +762,7 @@ void TracksRhiWidget::contextMenuEvent(QContextMenuEvent *event) {
     context.rawTick = tickAt(event->pos());
     context.snappedTick = TimelineSnapUtils::snapDown(context.rawTick, snapStep(context.rawTick),
                                                       appModel->timeline());
-    if (const auto *hit = hitTest(event->pos())) {
+    if (const auto hit = hitTest(event->pos())) {
         updateClipSelection(*hit, Qt::NoModifier);
         context.trackIndex = hit->trackIndex;
         context.clipId = hit->id;
@@ -771,7 +784,8 @@ void TracksRhiWidget::contextMenuEvent(QContextMenuEvent *event) {
 }
 
 void TracksRhiWidget::dragEnterEvent(QDragEnterEvent *event) {
-    if (event->mimeData()->hasUrls()) {
+    if (event->mimeData()->hasUrls() &&
+        !ExternalFileClassifier::classifyDrop(event->mimeData()->urls()).projectsOnly()) {
         m_wheelController->stop();
         event->acceptProposedAction();
         m_edgeAutoScroller.stopDrag();
@@ -890,20 +904,21 @@ void TracksRhiWidget::appendDropOverlay(EditorRhiFrameData &frame, const double 
     if (!m_externalDragActive || !m_dropSlot)
         return;
     const auto slot = *m_dropSlot;
-    const auto sceneWidth = m_viewport.tickToSceneX(effectiveSceneLength());
     const auto trackHeightPx = trackHeight * scaleY();
-    const auto top = slot.trackIndex * trackHeightPx;
+    const auto top = slot.trackIndex * trackHeightPx - m_viewport.verticalOffset();
+    const auto right = width() * dpr;
     EditorRhiGeometry::appendRect(frame.solidVertices,
-                                  QRectF(0, top * dpr, sceneWidth * dpr, trackHeightPx * dpr),
+                                  QRectF(0, top * dpr, right, trackHeightPx * dpr),
                                   m_dropHighlightColor);
     EditorRhiGeometry::appendPixelAlignedHorizontalLine(frame.solidVertices, top * dpr, 0.0,
-                                                        sceneWidth * dpr, m_dropIndicatorColor);
+                                                        right, m_dropIndicatorColor);
     EditorRhiGeometry::appendPixelAlignedHorizontalLine(frame.solidVertices,
-                                                        (top + trackHeightPx) * dpr, 0.0,
-                                                        sceneWidth * dpr, m_dropIndicatorColor);
-    const auto contentHeight = (appModel->tracks().size() + 1) * trackHeightPx * dpr;
+                                                        (top + trackHeightPx) * dpr, 0.0, right,
+                                                        m_dropIndicatorColor);
+    const auto bottom =
+        ((appModel->tracks().size() + 1) * trackHeightPx - m_viewport.verticalOffset()) * dpr;
     EditorRhiGeometry::appendPixelAlignedVerticalLine(
-        frame.solidVertices, m_viewport.tickToSceneX(slot.snappedTick) * dpr, 0.0, contentHeight,
+        frame.solidVertices, physicalViewportX(slot.snappedTick, dpr), 0.0, bottom,
         m_dropIndicatorColor);
 }
 
@@ -916,9 +931,10 @@ void TracksRhiWidget::appendSplitPreviewOverlay(EditorRhiFrameData &frame, const
     constexpr double forkLength = 6.0;
     constexpr double forkAngle = 45.0;
     const auto trackHeightPx = trackHeight * scaleY();
-    const auto x = m_viewport.tickToSceneX(m_splitPreviewTick) * dpr;
-    const auto lineTop = (m_splitPreviewTrackIndex * trackHeightPx - extensionLength) * dpr;
-    const auto lineBottom = ((m_splitPreviewTrackIndex + 1) * trackHeightPx + extensionLength) * dpr;
+    const auto x = physicalViewportX(m_splitPreviewTick, dpr);
+    const auto top = m_splitPreviewTrackIndex * trackHeightPx - m_viewport.verticalOffset();
+    const auto lineTop = (top - extensionLength) * dpr;
+    const auto lineBottom = (top + trackHeightPx + extensionLength) * dpr;
     const auto forkAngleRad = forkAngle * std::numbers::pi / 180.0;
     const auto forkOffsetX = forkLength * std::sin(forkAngleRad) * dpr;
     const auto forkOffsetY = forkLength * std::cos(forkAngleRad) * dpr;
@@ -989,24 +1005,19 @@ void TracksRhiWidget::leaveEvent(QEvent *event) {
     EditorRhiWidget::leaveEvent(event);
 }
 
-void TracksRhiWidget::onRhiReady() {
-    scheduleSnapshot();
-}
-
 void TracksRhiWidget::onDevicePixelRatioChanged() {
     EditorRhiWidget::onDevicePixelRatioChanged();
     m_glyphAtlas.clear();
     scheduleSnapshot();
 }
 
-void TracksRhiWidget::rebuildSnapshot() {
+void TracksRhiWidget::rebuildSnapshot(EditorRhiFrameData &frame) {
     const auto dpr = devicePixelRatioF();
-    auto frame = acquireFrame();
     frame.solidVertices.clear();
     frame.drawList.clear();
     frame.clearColor = m_backgroundColor;
-    frame.physicalCameraOffset =
-        QPointF(m_viewport.horizontalOffset(), m_viewport.verticalOffset()) * dpr;
+    // Subtract the camera in double precision before packing viewport geometry into GPU floats.
+    frame.physicalCameraOffset = {};
     m_glyphAtlas.beginFrame();
     appendGrid(frame, dpr);
     appendClips(frame, dpr);
@@ -1024,7 +1035,7 @@ void TracksRhiWidget::rebuildSnapshot() {
     appendDropOverlay(frame, dpr);
     appendSplitPreviewOverlay(frame, dpr);
     if (m_dragMode == DragMode::RectSelect) {
-        const auto rect = QRectF(m_rubberBandStart * dpr, m_rubberBandEnd * dpr).normalized();
+        const auto rect = rubberBandPhysicalRect(dpr).translated(-m_viewport.offset() * dpr);
         const auto radius = EditorItemGeometry::adaptiveCornerRadius(rect, 6.0 * dpr);
         EditorRhiGeometry::appendRoundedRect(frame.solidVertices, rect, radius,
                                              m_rubberBandFillColor);
@@ -1033,8 +1044,6 @@ void TracksRhiWidget::rebuildSnapshot() {
     }
     frame.drawList.finish(frame.solidVertices.size());
     m_glyphAtlas.populateTextureBatches(frame.textureBatches);
-    submitFrame(std::move(frame));
-    updatePlaybackOverlay();
 }
 
 void TracksRhiWidget::rebuildModelConnections() {
@@ -1058,8 +1067,6 @@ void TracksRhiWidget::rebuildModelConnections() {
                 scheduleSnapshot();
             });
             if (const auto *singing = qobject_cast<const SingingClip *>(clip)) {
-                connect(singing, &SingingClip::inputLanguageChanged, this,
-                        &TracksRhiWidget::scheduleSnapshot);
                 connect(singing, &SingingClip::noteChanged, this,
                         &TracksRhiWidget::scheduleSnapshot);
                 connect(singing, &SingingClip::voiceContextChanged, this,
@@ -1080,36 +1087,38 @@ void TracksRhiWidget::rebuildModelConnections() {
     }
 }
 
+double TracksRhiWidget::physicalViewportX(const double tick, const double dpr) const {
+    return (m_viewport.tickToSceneX(tick) - m_viewport.horizontalOffset()) * dpr;
+}
+
 void TracksRhiWidget::appendGrid(EditorRhiFrameData &frame, const double dpr) const {
-    const auto visible = m_viewport.visibleSceneRect();
-    const auto sceneWidth = m_viewport.tickToSceneX(effectiveSceneLength());
+    const auto right = width() * dpr;
     if (appStatus->selectedTrackIndex >= 0) {
-        const auto top = appStatus->selectedTrackIndex * trackHeight * scaleY();
+        const auto top = appStatus->selectedTrackIndex * trackHeight * scaleY() -
+                         m_viewport.verticalOffset();
         EditorRhiGeometry::appendRect(
-            frame.solidVertices,
-            QRectF(0, top * dpr, sceneWidth * dpr, trackHeight * scaleY() * dpr),
+            frame.solidVertices, QRectF(0, top * dpr, right, trackHeight * scaleY() * dpr),
             m_selectedTrackColor);
     }
     for (int row = 1; row <= appModel->tracks().size(); ++row) {
-        const auto y = row * trackHeight * scaleY() * dpr;
-        EditorRhiGeometry::appendAntialiasedHorizontalLine(frame.solidVertices, y, 0.0,
-                                                           sceneWidth * dpr, dpr, m_commonLineColor,
-                                                           m_viewport.verticalOffset() * dpr);
+        const auto y = (row * trackHeight * scaleY() - m_viewport.verticalOffset()) * dpr;
+        EditorRhiGeometry::appendAntialiasedHorizontalLine(frame.solidVertices, y, 0.0, right, dpr,
+                                                           m_commonLineColor);
     }
 
     TimelineLineEmitter emitter;
     emitter.emitLines(appModel->timeline(), 128, m_viewport.startTick(), m_viewport.endTick(),
-                      visible.width(), m_barLineColor, m_beatLineColor, m_commonLineColor,
-                      [this, &frame, dpr, visible](const int tick, const QColor &color) {
+                      width(), m_barLineColor, m_beatLineColor, m_commonLineColor,
+                      [this, &frame, dpr](const int tick, const QColor &color) {
                           EditorRhiGeometry::appendAntialiasedVerticalLine(
-                              frame.solidVertices, m_viewport.tickToSceneX(tick) * dpr,
-                              visible.top() * dpr, visible.bottom() * dpr, dpr, color,
-                              m_viewport.horizontalOffset() * dpr);
+                              frame.solidVertices, physicalViewportX(tick, dpr), 0.0,
+                              height() * dpr, dpr, color);
                       });
 }
 
 void TracksRhiWidget::appendClips(EditorRhiFrameData &frame, const double dpr) {
     m_clipSnapshots.clear();
+    m_copyGhostSnapshots.clear();
     QSet<int> sampledAudioClipIds;
     const auto visiblePhysical = QRectF(m_viewport.visibleSceneRect().topLeft() * dpr,
                                         m_viewport.visibleSceneRect().size() * dpr)
@@ -1117,6 +1126,24 @@ void TracksRhiWidget::appendClips(EditorRhiFrameData &frame, const double dpr) {
     const auto &tracks = appModel->tracks();
     for (int trackIndex = 0; trackIndex < tracks.size(); ++trackIndex) {
         for (const auto *clip : tracks.at(trackIndex)->clips()) {
+            // The copy preview is culled on its own rect: scrolling can take the
+            // source out of the viewport while the copy stays under the pointer.
+            if (auto ghost = buildCopyGhostSnapshot(clip, trackIndex, dpr);
+                ghost && visiblePhysical.intersects(ghost->paintPhysicalRect)) {
+                // The ghost stands where the copy will land, so an audio copy has
+                // to sample its own waveform instead of reusing the source shape.
+                if (const auto audio = qobject_cast<const AudioClip *>(clip);
+                    audio && ghost->loadState == AppGlobal::AudioClipLoadState::Loaded) {
+                    sampledAudioClipIds.insert(ghost->id);
+                    auto &sampler = m_audioWaveformSamplers[ghost->id];
+                    if (!sampler)
+                        sampler = std::make_shared<AudioWaveformSampler>();
+                    sampler->setPath(audio->path());
+                    ghost->waveform =
+                        sampleAudioWaveform(*sampler, audio->audioInfo(), *ghost, dpr);
+                }
+                m_copyGhostSnapshots.append(*ghost);
+            }
             auto snapshot = buildClipSnapshot(clip, trackIndex, dpr);
             if (!visiblePhysical.intersects(snapshot.paintPhysicalRect))
                 continue;
@@ -1135,6 +1162,9 @@ void TracksRhiWidget::appendClips(EditorRhiFrameData &frame, const double dpr) {
             appendClip(frame, m_clipSnapshots.constLast(), dpr);
         }
     }
+    // The copies sit above every clip they came from, the way the paste preview does.
+    for (const auto &ghost : m_copyGhostSnapshots)
+        appendClip(frame, ghost, dpr);
     for (const auto &preview : m_pastePreviewSnapshots) {
         if (visiblePhysical.intersects(preview.paintPhysicalRect))
             appendClip(frame, preview, dpr);
@@ -1161,11 +1191,12 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
         for (auto *color : {&fill, &selectedFill, &transparent, &foreground, &border})
             color->setAlphaF(color->alphaF() * opacity);
     }
-    const auto &paintRect = clip.paintPhysicalRect;
+    const auto camera = m_viewport.offset() * dpr;
+    const auto paintRect = clip.paintPhysicalRect.translated(-camera);
     const auto radius = EditorItemGeometry::adaptiveCornerRadius(
         paintRect, EditorItemGeometry::clipCornerRadius * dpr);
     const auto titleHeight = EditorItemGeometry::clipTitleHeight * dpr;
-    const auto preview = clipPreviewRect(clip, dpr);
+    const auto preview = clipPreviewRect(clip, dpr).translated(-camera);
     // The title owns its own strip only while the body below it is tall enough
     // for a preview. The test runs on logical units so both backends share it.
     const auto hasPreview =
@@ -1188,14 +1219,11 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
 
     QFont font = this->font();
     const QFontMetricsF metrics(font);
-    const auto rawLeft = clip.modelPhysicalRect.left();
-    const auto rawRight = clip.modelPhysicalRect.right();
-    const auto visibleLeft = m_viewport.horizontalOffset() * dpr;
-    const auto titleLeft = visibleLeft < rawLeft
-                               ? paintRect.left()
-                               : visibleLeft + EditorItemGeometry::clipHorizontalPadding * dpr;
-    const auto titleWidth =
-        rawRight - std::max(rawLeft, visibleLeft) - EditorItemGeometry::clipBorderWidth * 2.0 * dpr;
+    const auto modelRect = clip.modelPhysicalRect.translated(-camera);
+    const auto titleLeft =
+        modelRect.left() > 0.0 ? paintRect.left() : EditorItemGeometry::clipHorizontalPadding * dpr;
+    const auto titleWidth = modelRect.right() - std::max(0.0, modelRect.left()) -
+                            EditorItemGeometry::clipBorderWidth * 2.0 * dpr;
     constexpr double iconWidth = 4.0;
     // An open inline rename is the only place the name shows.
     if (!clip.titleEditing &&
@@ -1209,8 +1237,7 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
                               hasPreview ? titleHeight : paintRect.height());
         const auto textSpan = m_glyphAtlas.appendText(
             clip.title, font, QPointF(titleLeft + iconWidth * dpr, textTop), foreground, textClip,
-            dpr, QPointF(m_viewport.horizontalOffset(), m_viewport.verticalOffset()) * dpr,
-            physicalWindowOffset());
+            dpr, {}, physicalWindowOffset());
         frame.drawList.appendTexture(textSpan, frame.solidVertices.size());
     }
 
@@ -1230,8 +1257,8 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
                 std::min(clip.visibleEndTick, clip.contentStartTick + note.rStart + note.length);
             if (end <= start)
                 continue;
-            const auto left = std::max(preview.left(), m_viewport.tickToSceneX(start) * dpr);
-            const auto right = std::min(preview.right(), m_viewport.tickToSceneX(end) * dpr);
+            const auto left = std::max(preview.left(), physicalViewportX(start, dpr));
+            const auto right = std::min(preview.right(), physicalViewportX(end, dpr));
             const auto top = contentTop + (high - note.keyIndex) * noteHeight;
             EditorRhiGeometry::appendRect(frame.solidVertices,
                                           QRectF(left, top, right - left, noteHeight), noteColor);
@@ -1246,11 +1273,8 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
             if (overlayEnd > overlayStart) {
                 const auto overlayTop = contentTop + (high - pianoRollRect.bottom()) * noteHeight;
                 const auto overlayBottom = contentTop + (high - pianoRollRect.top()) * noteHeight;
-                const QRectF overlay(
-                    m_viewport.tickToSceneX(overlayStart) * dpr, overlayTop,
-                    (m_viewport.tickToSceneX(overlayEnd) - m_viewport.tickToSceneX(overlayStart)) *
-                        dpr,
-                    overlayBottom - overlayTop);
+                const QRectF overlay(QPointF(physicalViewportX(overlayStart, dpr), overlayTop),
+                                     QPointF(physicalViewportX(overlayEnd, dpr), overlayBottom));
                 const auto overlayColor = palette.clipBorder(clip.colorIndex);
                 QVector<EditorRhiSolidVertex> overlayVertices;
                 EditorRhiGeometry::appendRoundedRectStroke(overlayVertices, overlay, radius,
@@ -1275,13 +1299,9 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
                                   std::ceil(metrics.height() * dpr));
             // Centre inside the visible slice of the clip: on a long clip scrolled away from its
             // middle, the geometric centre is off-screen and the hint would never be seen.
-            auto labelRect = preview;
-            const auto visiblePhysical = QRectF(m_viewport.visibleSceneRect().topLeft() * dpr,
-                                                m_viewport.visibleSceneRect().size() * dpr);
-            const auto clippedLabel = labelRect.intersected(visiblePhysical);
-            if (clippedLabel.isEmpty())
+            const auto labelRect = preview.intersected(QRectF(QPointF(), QSizeF(size()) * dpr));
+            if (labelRect.isEmpty())
                 return;
-            labelRect = clippedLabel;
             auto topLeft =
                 labelRect.center() - QPointF(textSize.width() * 0.5, textSize.height() * 0.5);
             if (!isMissing) {
@@ -1304,47 +1324,51 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
                 topLeft.setX(block.textLeft);
             }
             const auto textSpan = m_glyphAtlas.appendText(
-                text, font, topLeft, textColor, labelRect, dpr,
-                QPointF(m_viewport.horizontalOffset(), m_viewport.verticalOffset()) * dpr,
-                physicalWindowOffset());
+                text, font, topLeft, textColor, labelRect, dpr, {}, physicalWindowOffset());
             frame.drawList.appendTexture(textSpan, frame.solidVertices.size());
             return;
         }
-        WaveformRhiUtils::appendWaveform(
-            frame.solidVertices, clip.waveform, preview, waveformColor, dpr,
-            QPointF(m_viewport.horizontalOffset(), m_viewport.verticalOffset()) * dpr);
+        WaveformRhiUtils::appendWaveform(frame.solidVertices, clip.waveform, preview, waveformColor,
+                                         dpr, {}, m_viewport.offset());
     }
 }
 
 void TracksRhiWidget::appendLastPlaybackIndicator(EditorRhiFrameData &frame,
                                                   const double dpr) const {
-    const auto visible = m_viewport.visibleSceneRect();
-    const auto top = visible.top() * dpr;
-    const auto bottom = visible.bottom() * dpr;
-    const auto lastX = m_viewport.tickToSceneX(m_lastPlaybackPosition) * dpr;
-    for (auto dashTop = top; dashTop < bottom; dashTop += 6.0 * dpr) {
+    const auto bottom = height() * dpr;
+    const auto lastX = physicalViewportX(m_lastPlaybackPosition, dpr);
+    for (auto dashTop = 0.0; dashTop < bottom; dashTop += 6.0 * dpr) {
         EditorRhiGeometry::appendAntialiasedVerticalLine(
             frame.solidVertices, lastX, dashTop, std::min(dashTop + 4.0 * dpr, bottom), dpr,
-            m_lastPlayPosIndicatorColor, m_viewport.horizontalOffset() * dpr);
+            m_lastPlayPosIndicatorColor);
     }
 }
 
-void TracksRhiWidget::updatePlaybackOverlay() {
+void TracksRhiWidget::appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
     const auto dpr = devicePixelRatioF();
-    m_playbackOverlayRects.clear();
     EditorRhiGeometry::appendAntialiasedVerticalOverlay(
-        m_playbackOverlayRects,
-        (m_viewport.tickToSceneX(m_playbackPosition) - m_viewport.horizontalOffset()) * dpr, 0.0,
-        height() * dpr, dpr, m_playPosIndicatorColor);
-    m_playbackOverlayRects = submitOverlay(std::move(m_playbackOverlayRects));
+        rects, physicalViewportX(m_playbackPosition, dpr), 0.0, height() * dpr, dpr,
+        m_playPosIndicatorColor);
+}
+
+TracksRhiWidget::ClipSnapshot TracksRhiWidget::buildClipSnapshot(const Clip *clip,
+                                                                const int trackIndex,
+                                                                const double dpr) const {
+    return buildClipSnapshot(clip, trackIndex, dpr, ClipDisplay{});
 }
 
 TracksRhiWidget::ClipSnapshot TracksRhiWidget::buildClipSnapshot(const Clip *clip,
                                                                  const int trackIndex,
-                                                                 const double dpr) const {
-    const auto props = previewOrModelProperties(clip);
-    const auto placement = m_placements.constFind(clip->id());
-    const auto displayTrack = placement != m_placements.cend() ? placement->trackIndex : trackIndex;
+                                                                 const double dpr,
+                                                                 const ClipDisplay &display) const {
+    const auto props = display.properties ? *display.properties : previewOrModelProperties(clip);
+    // A copy gesture keeps the placements for its ghosts, so the originals must
+    // not read them here.
+    const auto placement = m_copyDrag ? m_placements.cend() : m_placements.constFind(clip->id());
+    const auto displayTrack = display.trackIndex >= 0
+                                  ? display.trackIndex
+                                  : (placement != m_placements.cend() ? placement->trackIndex
+                                                                     : trackIndex);
     ClipSnapshot result;
     result.id = clip->id();
     result.trackIndex = displayTrack;
@@ -1357,12 +1381,16 @@ TracksRhiWidget::ClipSnapshot TracksRhiWidget::buildClipSnapshot(const Clip *cli
     result.contentStartTick = props.start;
     result.visibleStartTick = props.start + props.clipStart;
     result.visibleEndTick = result.visibleStartTick + props.clipLen;
-    result.selected = appStatus->selectedClips.get().contains(clip->id());
-    result.active = appStatus->activeClipId == clip->id();
     result.modelPhysicalRect = clipModelPhysicalRect(props, displayTrack, dpr);
+    result.selected = !display.pastePreview &&
+                      (m_dragMode == DragMode::RectSelect
+                           ? rubberBandPhysicalRect(dpr).intersects(result.modelPhysicalRect)
+                           : appStatus->selectedClips.get().contains(clip->id()));
+    result.active = display.pastePreview ? false : appStatus->activeClipId == clip->id();
+    result.pastePreview = display.pastePreview;
     result.paintPhysicalRect = EditorItemGeometry::clipPaintRect(result.modelPhysicalRect, dpr);
     result.title = commonClipTitle(props, clip->id(), scaleX(), scaleY());
-    result.titleEditing = clip->id() == m_titleEditingClipId;
+    result.titleEditing = display.pastePreview ? false : clip->id() == m_titleEditingClipId;
     if (const auto audio = qobject_cast<const AudioClip *>(clip)) {
         result.loadState = audioDecodingController->loadState(audio);
     }
@@ -1383,6 +1411,22 @@ TracksRhiWidget::ClipSnapshot TracksRhiWidget::buildClipSnapshot(const Clip *cli
                                                         appStatus->pianoRollNoteErasePreview.get());
     }
     return result;
+}
+
+// The duplicate a Ctrl drag paints under the pointer. It has no model identity:
+// the copies only exist once the gesture commits.
+std::optional<TracksRhiWidget::ClipSnapshot>
+    TracksRhiWidget::buildCopyGhostSnapshot(const Clip *clip, const int trackIndex,
+                                            const double dpr) const {
+    if (!m_copyDrag)
+        return std::nullopt;
+    const auto placement = m_placements.constFind(clip->id());
+    if (placement == m_placements.cend())
+        return std::nullopt;
+    return buildClipSnapshot(clip, trackIndex, dpr,
+                             {.properties = &placement->properties,
+                              .trackIndex = placement->trackIndex,
+                              .pastePreview = true});
 }
 
 QRectF TracksRhiWidget::clipModelPhysicalRect(const Clip::ClipCommonProperties &properties,
@@ -1506,13 +1550,15 @@ void TracksRhiWidget::clearTrackSplitPreview() {
     scheduleSnapshot();
 }
 
-const TracksRhiWidget::ClipSnapshot *
+std::optional<TracksRhiWidget::ClipSnapshot>
     TracksRhiWidget::hitTest(const QPointF &viewportPosition) const {
+    // Input may arrive between a viewport or model change and the queued paint.
+    ensureSnapshot();
     const auto physicalScene = m_viewport.viewportToScene(viewportPosition) * devicePixelRatioF();
     for (auto iterator = m_clipSnapshots.crbegin(); iterator != m_clipSnapshots.crend(); ++iterator)
         if (iterator->modelPhysicalRect.contains(physicalScene))
-            return &*iterator;
-    return nullptr;
+            return *iterator;
+    return std::nullopt;
 }
 
 int TracksRhiWidget::trackIndexAt(const QPointF &viewportPosition) const {
@@ -1624,6 +1670,9 @@ void TracksRhiWidget::beginClipDrag(const ClipSnapshot &clip, const QMouseEvent 
     m_dragSession.begin(gesture, m_dragAnchorId, states, environment,
                         m_viewport.sceneXToTick(pressScene.x()), m_dragTrackIndex);
     m_dragMoved = false;
+    m_dragModifiers = event->modifiers();
+    m_copyDrag = false;
+    m_modifierWatcher->setEnabled(true);
     clearDragPlacements();
 
     auto clipIds = appStatus->selectedClips.get();
@@ -1637,20 +1686,64 @@ void TracksRhiWidget::beginClipDrag(const ClipSnapshot &clip, const QMouseEvent 
 void TracksRhiWidget::updateDrag(const QPointF &position, const Qt::KeyboardModifiers modifiers) {
     if (!m_dragSession.active())
         return;
+    m_lastPointerPosition = position;
+    m_dragModifiers = modifiers;
     const auto scene = m_viewport.viewportToScene(position);
+    // Ctrl turns a move into a copy, the way the office suites do it: the
+    // selection stays where it is and a duplicate follows the pointer. Resizing
+    // has no duplicate form, so the flag only follows move gestures.
+    const auto copyDrag = m_dragSession.gesture() == ClipSelectionDrag::Gesture::Move &&
+                          modifiers.testFlag(Qt::ControlModifier);
     // A pointer above the lanes keeps the last row it was over, so the block
     // stops at the track range instead of jumping to the opposite end. Below
     // the last track the virtual append row is a real target: the block may
-    // enter it, and the commit creates that track.
-    const auto trackIndex = dragRowAt(position);
+    // enter it, and the commit creates that track. A copy has no row to create,
+    // so it stops at the last real track instead.
+    auto trackIndex = dragRowAt(position);
+    if (copyDrag && trackIndex >= appModel->tracks().size())
+        trackIndex = static_cast<int>(appModel->tracks().size()) - 1;
     if (trackIndex >= 0)
         m_dragTrackIndex = trackIndex;
+    // Alt suspends snapping for the gesture, so the two modifiers combine: a
+    // Ctrl drag parks the copies on unsnapped positions while Alt is held.
+    const auto copyRowLimit =
+        copyDrag ? static_cast<int>(appModel->tracks().size()) : -1;
     if (!m_dragSession.update(m_viewport.sceneXToTick(scene.x()), m_dragTrackIndex,
-                              modifiers == Qt::AltModifier))
+                              modifiers.testFlag(Qt::AltModifier), copyRowLimit))
         return;
+    setCopyDrag(copyDrag);
     applyDragPlacements(m_dragSession.placements());
     m_dragMoved = m_dragSession.moved();
     scheduleSnapshot();
+}
+
+void TracksRhiWidget::setCopyDrag(const bool copy) {
+    if (m_copyDrag == copy)
+        return;
+    m_copyDrag = copy;
+    // The originals are back on their model geometry and the anchor track keeps
+    // the colour it started on until the copies actually land.
+    if (copy)
+        restoreAnchorTrackColor();
+    scheduleSnapshot();
+}
+
+bool TracksRhiWidget::selectDuplicatedClips(const QList<ClipGeometryEdit> &edits,
+                                            const QList<int> &copies) {
+    if (copies.isEmpty())
+        return false;
+    // The anchor's copy keeps the bottom panel on what the gesture created.
+    auto anchorIndex = -1;
+    for (qsizetype index = 0; index < edits.size() && index < copies.size(); ++index) {
+        if (edits.at(index).clipId == m_dragAnchorId) {
+            anchorIndex = static_cast<int>(index);
+            break;
+        }
+    }
+    const auto anchorCopy = anchorIndex >= 0 ? copies.at(anchorIndex) : copies.constFirst();
+    syncSelection(copies, anchorIndex >= 0 ? edits.at(anchorIndex).trackIndex : -1);
+    trackController->setActiveClip(anchorCopy);
+    return true;
 }
 
 QList<int> TracksRhiWidget::orderedClipIds() const {
@@ -1696,6 +1789,10 @@ void TracksRhiWidget::applyDragPlacements(const QList<ClipSelectionDrag::Placeme
     m_placements.clear();
     for (const auto &placement : placements)
         m_placements.insert(placement.clipId, placement);
+    // A copy gesture leaves every clip on its own track, so the anchor keeps the
+    // track colour it started on.
+    if (m_copyDrag)
+        return;
     for (const auto &placement : placements) {
         if (placement.clipId != m_dragAnchorId)
             continue;
@@ -1742,6 +1839,8 @@ void TracksRhiWidget::nudgeSelection(const int deltaTicks, const int deltaTracks
 
 void TracksRhiWidget::commitDrag() {
     const auto committed = m_dragSession.active() && m_dragMoved;
+    const auto copyDrag = committed && m_copyDrag;
+    auto selectionAssigned = false;
     if (committed) {
         const auto placements = m_dragSession.placements();
         QList<ClipGeometryEdit> edits;
@@ -1749,21 +1848,40 @@ void TracksRhiWidget::commitDrag() {
         for (const auto &placement : placements)
             edits.append({placement.clipId, placement.trackIndex, placement.properties});
         if (!edits.isEmpty()) {
-            if (m_dragSession.gesture() == ClipSelectionDrag::Gesture::Move)
+            if (copyDrag) {
+                // One command for the whole gesture: the copies land together
+                // and one undo takes them back.
+                const auto copies = trackController->onDuplicateClips(edits);
+                if (copies.size() == edits.size()) {
+                    // Duplicating a selection replaces it with the copies it
+                    // produced, so the next gesture grabs the new clips.
+                    selectionAssigned = selectDuplicatedClips(edits, copies);
+                } else {
+                    syncSelection(appStatus->selectedClips.get());
+                }
+            } else if (m_dragSession.gesture() == ClipSelectionDrag::Gesture::Move) {
                 trackController->onMoveClips(edits);
-            else
+            } else {
                 trackController->onResizeClips(edits);
+            }
         }
         // The committed track colour stays on the bottom panel: the active clip now lives there.
     } else {
         restoreAnchorTrackColor();
     }
     finishDragSession(committed ? EditSessionEndReason::Commit : EditSessionEndReason::Discard);
-    // A plain click on a clip that was already part of the selection collapses it to that clip,
-    // matching how notes and parameter anchors behave.
-    const auto collapsed = m_selectionModel.release(appStatus->selectedClips.get(), committed);
-    if (collapsed != appStatus->selectedClips.get())
-        syncSelection(collapsed);
+    if (selectionAssigned) {
+        m_selectionModel.cancelPress();
+    } else {
+        // A plain click on a clip that was already part of the selection collapses it to that clip,
+        // matching how notes and parameter anchors behave.
+        const auto collapsed =
+            m_selectionModel.release(appStatus->selectedClips.get(), committed);
+        if (collapsed != appStatus->selectedClips.get())
+            syncSelection(collapsed);
+    }
+    m_copyDrag = false;
+    m_modifierWatcher->setEnabled(false);
     clearDragPlacements();
     m_dragSession.reset();
     m_dragMode = DragMode::None;
@@ -1772,12 +1890,15 @@ void TracksRhiWidget::commitDrag() {
     m_dragTrackIndex = -1;
     disarmDragAutoScroll();
     setSceneLengthExtension(0);
+    scheduleSnapshot();
 }
 
 void TracksRhiWidget::discardDrag() {
     restoreAnchorTrackColor();
     finishDragSession(EditSessionEndReason::Discard);
     m_selectionModel.cancelPress();
+    m_copyDrag = false;
+    m_modifierWatcher->setEnabled(false);
     clearDragPlacements();
     m_dragSession.reset();
     m_dragMode = DragMode::None;
@@ -1807,28 +1928,22 @@ bool TracksRhiWidget::updateClipSelection(const ClipSnapshot &clip,
     syncSelection(result.selection, targetSelected ? clip.trackIndex : -1);
     if (!targetSelected)
         return false;
-    trackController->setActiveClip(clip.id);
+    // A Ctrl press that only deselects on release must not move the active clip.
+    if (!result.deselectOnRelease)
+        trackController->setActiveClip(clip.id);
     return true;
 }
 
 void TracksRhiWidget::syncSelection(const QList<int> &ids, const int preferredTrack) {
-    trackController->setSelectedClips(ids);
+    trackController->selectClipsAndTrack(ids, preferredTrack);
     // Keep the range anchor in step with the platform selection. Clearing the selection through the
     // blank canvas has to drop the anchor too, otherwise a later Shift click ranges from a clip
     // that is not selected any more.
     m_selectionModel.synchronize(ids);
-    auto trackIndex = preferredTrack;
-    if (trackIndex < 0 && !ids.isEmpty()) {
-        Track *track = nullptr;
-        if (appModel->findClipById(ids.constFirst(), track) && track)
-            trackIndex = appModel->tracks().indexOf(track);
-    }
-    if (trackIndex >= 0)
-        trackController->setSelectedTrackIndex(trackIndex);
 }
 
 void TracksRhiWidget::updateCursor(const QPointF &position) {
-    const auto *clip = hitTest(position);
+    const auto clip = hitTest(position);
     if (!clip) {
         unsetCursor();
         return;
@@ -1878,6 +1993,10 @@ void TracksRhiWidget::updateAutoPageTurnAvailability() {
 }
 
 Clip::ClipCommonProperties TracksRhiWidget::previewOrModelProperties(const Clip *clip) const {
+    // A copy gesture leaves the originals on their model geometry: only the
+    // ghosts follow the pointer.
+    if (m_copyDrag)
+        return Clip::ClipCommonProperties(*clip);
     const auto placement = m_placements.constFind(clip->id());
     if (placement != m_placements.cend())
         return placement->properties;
@@ -1926,7 +2045,7 @@ QColor TracksRhiWidget::playPosIndicatorColor() const {
 
 void TracksRhiWidget::setPlayPosIndicatorColor(const QColor &color) {
     m_playPosIndicatorColor = color;
-    updatePlaybackOverlay();
+    update();
 }
 
 QColor TracksRhiWidget::lastPlayPosIndicatorColor() const {

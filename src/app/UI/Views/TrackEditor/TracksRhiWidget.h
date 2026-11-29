@@ -9,6 +9,7 @@
 #include "TrackEditorContextMenuController.h"
 #include "TracksGraphicsScene.h"
 #include "UI/Views/Common/EditorGlyphAtlas.h"
+#include "UI/Views/Common/EditorModifierWatcher.h"
 #include "UI/Views/Common/EditorPenTarget.h"
 #include "UI/Views/Common/EditorRhiWidget.h"
 #include "UI/Views/Common/EditorSelectionUtils.h"
@@ -35,6 +36,7 @@ class QDropEvent;
 class QHideEvent;
 class QKeyEvent;
 class QMouseEvent;
+struct ClipGeometryEdit;
 class EditorPenController;
 class EditorRhiScrollBarController;
 class EditorTouchController;
@@ -138,7 +140,6 @@ protected:
     void dragLeaveEvent(QDragLeaveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
     void leaveEvent(QEvent *event) override;
-    void onRhiReady() override;
     void onDevicePixelRatioChanged() override;
 
     // --- EditorTouchTarget ---
@@ -191,17 +192,30 @@ private:
         AudioWaveformSampler::Result waveform;
     };
 
-    void rebuildSnapshot();
+    void rebuildSnapshot(EditorRhiFrameData &frame) override;
     void rebuildModelConnections();
+    [[nodiscard]] double physicalViewportX(double tick, double dpr) const;
     void appendGrid(EditorRhiFrameData &frame, double dpr) const;
     void appendClips(EditorRhiFrameData &frame, double dpr);
     void appendClip(EditorRhiFrameData &frame, const ClipSnapshot &clip, double dpr);
     void appendLastPlaybackIndicator(EditorRhiFrameData &frame, double dpr) const;
-    void updatePlaybackOverlay();
+    void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const override;
     void appendDropOverlay(EditorRhiFrameData &frame, double dpr) const;
     void appendSplitPreviewOverlay(EditorRhiFrameData &frame, double dpr) const;
+    // Paints a clip somewhere other than where the model keeps it. A Ctrl drag
+    // uses it for the translucent duplicate that follows the pointer while the
+    // clip it copies stays put.
+    struct ClipDisplay {
+        const Clip::ClipCommonProperties *properties = nullptr;
+        int trackIndex = -1;
+        bool pastePreview = false;
+    };
     [[nodiscard]] ClipSnapshot buildClipSnapshot(const Clip *clip, int trackIndex,
                                                  double dpr) const;
+    [[nodiscard]] ClipSnapshot buildClipSnapshot(const Clip *clip, int trackIndex, double dpr,
+                                                 const ClipDisplay &display) const;
+    [[nodiscard]] std::optional<ClipSnapshot>
+        buildCopyGhostSnapshot(const Clip *clip, int trackIndex, double dpr) const;
     [[nodiscard]] QRectF clipModelPhysicalRect(const Clip::ClipCommonProperties &properties,
                                                int trackIndex, double dpr) const;
     [[nodiscard]] static QRectF clipPreviewRect(const ClipSnapshot &clip, double dpr);
@@ -209,7 +223,7 @@ private:
                                                                    const AudioInfoModel &audioInfo,
                                                                    const ClipSnapshot &clip,
                                                                    double dpr) const;
-    [[nodiscard]] const ClipSnapshot *hitTest(const QPointF &viewportPosition) const;
+    [[nodiscard]] std::optional<ClipSnapshot> hitTest(const QPointF &viewportPosition) const;
     // The band that carries the clip title, in viewport coordinates. Empty when
     // the clip is too short to draw its title as its own strip.
     [[nodiscard]] QRectF titleBandViewportRect(const ClipSnapshot &clip) const;
@@ -223,7 +237,15 @@ private:
     [[nodiscard]] int snapTick(int tick) const;
     void beginClipDrag(const ClipSnapshot &clip, const QMouseEvent *event);
     void updateDrag(const QPointF &position, Qt::KeyboardModifiers modifiers);
+    // Switches the gesture between moving the selection and copying it. The
+    // clips never move while copies are showing: only the ghost follows.
+    void setCopyDrag(bool copy);
+    // Hands the selection to the clips a copy gesture created, keeping the
+    // gesture anchor active. Returns false when the model created nothing.
+    bool selectDuplicatedClips(const QList<ClipGeometryEdit> &edits, const QList<int> &copies);
     void updateRubberBandSelection(const QPointF &position);
+    [[nodiscard]] QRectF rubberBandPhysicalRect(double dpr) const;
+    void commitRubberBandSelection();
     void commitDrag();
     void discardDrag();
     void finishDragSession(EditSessionEndReason reason);
@@ -305,9 +327,8 @@ private:
     QPointF m_titleEditOffset;
     QHash<int, std::shared_ptr<AudioWaveformSampler>> m_audioWaveformSamplers;
     QVector<ClipSnapshot> m_clipSnapshots;
+    QVector<ClipSnapshot> m_copyGhostSnapshots;
     QVector<ClipSnapshot> m_pastePreviewSnapshots;
-    QVector<EditorRhiOverlayRect> m_playbackOverlayRects;
-    bool m_snapshotScheduled = false;
     // rebuildModelConnections() runs on every model change; this keeps the controller connection
     // from stacking up across those rebuilds.
     bool m_loadStateConnected = false;
@@ -332,6 +353,16 @@ private:
     int m_dragAnchorId = -1;
     int m_dragTrackIndex = -1;
     bool m_dragMoved = false;
+    // A Ctrl drag copies the selection: the gesture plans the same placements,
+    // but the canvas paints the originals where the model keeps them and adds a
+    // translucent duplicate at each placement.
+    bool m_copyDrag = false;
+    // Last modifier state seen during the gesture. Auto scroll repaints without
+    // a new pointer event, so it replays this instead of querying the keyboard.
+    Qt::KeyboardModifiers m_dragModifiers;
+    // Reports the modifier presses and releases that arrive while the gesture
+    // owns the pointer but not the keyboard focus.
+    EditorModifierWatcher *m_modifierWatcher = nullptr;
     quint64 m_dragSessionId = 0;
 
     // External file drag-and-drop state (Phase 1)

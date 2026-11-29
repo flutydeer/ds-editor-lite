@@ -7,14 +7,15 @@
 namespace Extractors {
 
     void showErrorDialog(const QString &title, const QString &closeText, const QString &message) {
-        Dialog dialog;
-        dialog.setTitle(title);
-        dialog.setMessage(message);
-        dialog.setModal(true);
+        auto *dialog = new Dialog(Dialog::globalParent());
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setAttribute(Qt::WA_ShowWithoutActivating);
+        dialog->setTitle(title);
+        dialog->setMessage(message);
         const auto close = new AccentButton(closeText);
-        QObject::connect(close, &Button::clicked, &dialog, &Dialog::accept);
-        dialog.setPositiveButton(close, QDialogButtonBox::RejectRole);
-        dialog.exec();
+        QObject::connect(close, &Button::clicked, dialog, &Dialog::accept);
+        dialog->setPositiveButton(close, QDialogButtonBox::RejectRole);
+        dialog->show();
     }
 
 }

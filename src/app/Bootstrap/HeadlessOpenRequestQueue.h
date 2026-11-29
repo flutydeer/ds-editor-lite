@@ -15,11 +15,8 @@ namespace Automation {
 
 class HeadlessOpenRequestQueue final : public QObject {
 public:
-    using OpenDocument = std::function<Automation::AutomationResult<Automation::TaskAcceptedResult>(
-        const Automation::PublicDocumentOpenRequest &)>;
-
-    HeadlessOpenRequestQueue(Automation::CoreRuntime &runtime, OpenDocument openDocument,
-                             QObject *parent = nullptr);
+    HeadlessOpenRequestQueue(Automation::CoreRuntime &runtime,
+                             const Automation::PublicAutomationHostServices &services);
 
     // Admission is independent of GUI readiness: a healthy Headless primary
     // has no window, and that is not a failure. localStartup bypasses the
@@ -33,8 +30,12 @@ private:
     void completeIdleWait();
 
     Automation::CoreRuntime &m_runtime;
-    OpenDocument m_openDocument;
-    QQueue<QString> m_paths;
+    const Automation::PublicAutomationHostServices &m_services;
+    struct OpenPath {
+        QString path;
+        bool initialDocument;
+    };
+    QQueue<OpenPath> m_paths;
     bool m_busy = false;
     std::function<void()> m_idleCallback;
 };

@@ -1,4 +1,5 @@
 #include "ExtractionAutomationFacade.h"
+#include <QPointer>
 #include "OperationIds.h"
 
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -223,14 +224,12 @@ namespace Automation {
                         });
                     Q_ASSERT(bound);
                 }
-                auto execute = [this, alive = std::weak_ptr<int>(m_lifetime),
-                                taskId = task.taskId, base = session.version(),
-                                input = std::move(prepared.get().input), job = std::move(job),
-                                observer = std::move(observer)]() mutable {
-                    if (alive.expired())
-                        return;
-                    executePitchTask(taskId, base, std::move(input), std::move(job),
-                                     std::move(observer));
+                auto execute = [self = QPointer(this), taskId = task.taskId,
+                                base = session.version(), input = std::move(prepared.get().input),
+                                job = std::move(job), observer = std::move(observer)]() mutable {
+                    if (self)
+                        self->executePitchTask(taskId, base, std::move(input), std::move(job),
+                                               std::move(observer));
                 };
                 if (m_services.schedule)
                     m_services.schedule(std::move(execute));
@@ -371,14 +370,12 @@ namespace Automation {
                         });
                     Q_ASSERT(bound);
                 }
-                auto execute = [this, alive = std::weak_ptr<int>(m_lifetime),
-                                taskId = task.taskId, base = session.version(),
-                                input = std::move(prepared.get().input), job = std::move(job),
-                                observer = std::move(observer)]() mutable {
-                    if (alive.expired())
-                        return;
-                    executeMidiTask(taskId, base, std::move(input), std::move(job),
-                                    std::move(observer));
+                auto execute = [self = QPointer(this), taskId = task.taskId,
+                                base = session.version(), input = std::move(prepared.get().input),
+                                job = std::move(job), observer = std::move(observer)]() mutable {
+                    if (self)
+                        self->executeMidiTask(taskId, base, std::move(input), std::move(job),
+                                              std::move(observer));
                 };
                 if (m_services.schedule)
                     m_services.schedule(std::move(execute));
@@ -406,23 +403,22 @@ namespace Automation {
             return;
         }
         ExtractionJobCallbacks callbacks;
-        const std::weak_ptr<int> alive = m_lifetime;
-        callbacks.progress = [this, alive, taskId](AutomationTaskProgress progress,
-                                                   const QString &message) {
-            if (!alive.expired())
-                m_tasks.updateProgress(taskId, std::move(progress), message);
+        callbacks.progress = [self = QPointer(this), taskId](AutomationTaskProgress progress,
+                                                             const QString &message) {
+            if (self)
+                self->m_tasks.updateProgress(taskId, std::move(progress), message);
         };
-        callbacks.cancelRequested = [this, alive, documentId = baseDocument.documentId, taskId] {
-            if (!alive.expired())
-                m_tasks.requestCancel(documentId, taskId);
+        callbacks.cancelRequested = [self = QPointer(this), documentId = baseDocument.documentId,
+                                     taskId] {
+            if (self)
+                self->m_tasks.requestCancel(documentId, taskId);
         };
-        job->start(std::move(callbacks),
-                   [this, alive, taskId, baseDocument, input = std::move(input),
-                    observer = std::move(observer)](PitchExtractionBackendResult result) mutable {
-                       if (alive.expired())
-                           return;
-                       completePitchTask(taskId, baseDocument, input, std::move(result), observer);
-                   });
+        job->start(std::move(callbacks), [self = QPointer(this), taskId, baseDocument,
+                                          input = std::move(input), observer = std::move(observer)](
+                                             PitchExtractionBackendResult result) mutable {
+            if (self)
+                self->completePitchTask(taskId, baseDocument, input, std::move(result), observer);
+        });
     }
 
     void ExtractionAutomationFacade::executeMidiTask(const TaskId &taskId,
@@ -443,23 +439,22 @@ namespace Automation {
             return;
         }
         ExtractionJobCallbacks callbacks;
-        const std::weak_ptr<int> alive = m_lifetime;
-        callbacks.progress = [this, alive, taskId](AutomationTaskProgress progress,
-                                                   const QString &message) {
-            if (!alive.expired())
-                m_tasks.updateProgress(taskId, std::move(progress), message);
+        callbacks.progress = [self = QPointer(this), taskId](AutomationTaskProgress progress,
+                                                             const QString &message) {
+            if (self)
+                self->m_tasks.updateProgress(taskId, std::move(progress), message);
         };
-        callbacks.cancelRequested = [this, alive, documentId = baseDocument.documentId, taskId] {
-            if (!alive.expired())
-                m_tasks.requestCancel(documentId, taskId);
+        callbacks.cancelRequested = [self = QPointer(this), documentId = baseDocument.documentId,
+                                     taskId] {
+            if (self)
+                self->m_tasks.requestCancel(documentId, taskId);
         };
-        job->start(std::move(callbacks),
-                   [this, alive, taskId, baseDocument, input = std::move(input),
-                    observer = std::move(observer)](MidiExtractionBackendResult result) mutable {
-                       if (alive.expired())
-                           return;
-                       completeMidiTask(taskId, baseDocument, input, std::move(result), observer);
-                   });
+        job->start(std::move(callbacks), [self = QPointer(this), taskId, baseDocument,
+                                          input = std::move(input), observer = std::move(observer)](
+                                             MidiExtractionBackendResult result) mutable {
+            if (self)
+                self->completeMidiTask(taskId, baseDocument, input, std::move(result), observer);
+        });
     }
 
     void ExtractionAutomationFacade::completePitchTask(const TaskId &taskId,
@@ -565,6 +560,10 @@ namespace Automation {
                 .length = note.length,
                 .keyIndex = note.keyIndex,
                 .lyric = input.defaultLyric,
+                // The requested language describes the extracted material, so
+                // every note declares it instead of resolving through whichever
+                // singer the destination clip ends up with.
+                .language = input.defaultLanguage,
             });
         }
 
@@ -585,7 +584,6 @@ namespace Automation {
                 input.destinationMode.isEmpty() ? input.audioClipStartTick : input.targetStart;
             clip.properties.length = input.audioClipLengthTick;
             clip.properties.clipLen = input.audioClipLengthTick;
-            clip.inputLanguage = input.defaultLanguage;
             clip.notes = extractedNotes;
             if (input.targetTrackId) {
                 insertedClips.append({*input.targetTrackId, clip});

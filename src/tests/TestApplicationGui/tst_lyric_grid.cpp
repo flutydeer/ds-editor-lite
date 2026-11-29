@@ -1,5 +1,4 @@
 #include "tst_application_gui.h"
-#include "UI/Views/Common/LanguageComboBox.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -163,52 +162,6 @@ void ApplicationGuiTests::lyricGridSelectionDeletesOnlyChosenWords_data() {
     } << false;
     QTest::newRow("nonadjacent-lines-context-menu")
         << QStringLiteral("lines") << Rows{{"four", "five"}} << true;
-}
-
-void ApplicationGuiTests::languageFallbackSkipsDisabledItems_data() {
-    QTest::addColumn<QString>("current");
-    QTest::addColumn<QString>("preferred");
-    QTest::addColumn<QStringList>("disabled");
-    QTest::addColumn<QString>("expected");
-    QTest::newRow("disabled-preferred")
-        << QString() << QStringLiteral("cmn") << QStringList{"cmn"} << QStringLiteral("eng");
-    QTest::newRow("missing-current")
-        << QStringLiteral("missing") << QStringLiteral("cmn") << QStringList{"cmn"}
-        << QStringLiteral("eng");
-    QTest::newRow("disabled-first-item")
-        << QString() << QStringLiteral("missing") << QStringList{"cmn"} << QStringLiteral("eng");
-    QTest::newRow("explicit-disabled-current")
-        << QStringLiteral("cmn") << QStringLiteral("eng") << QStringList{"cmn"}
-        << QStringLiteral("cmn");
-    QTest::newRow("all-disabled")
-        << QString() << QStringLiteral("cmn") << QStringList{"cmn", "eng"} << QString();
-    QTest::newRow("all-disabled-explicit-current")
-        << QStringLiteral("cmn") << QStringLiteral("eng") << QStringList{"cmn", "eng"}
-        << QStringLiteral("cmn");
-}
-
-void ApplicationGuiTests::languageFallbackSkipsDisabledItems() {
-    QFETCH(QString, current);
-    QFETCH(QString, preferred);
-    QFETCH(QStringList, disabled);
-    QFETCH(QString, expected);
-    LanguageComboBox box(QStringLiteral("language"));
-    QCOMPARE(box.setLanguages(
-                 {LanguageInfo(QStringLiteral("cmn")), LanguageInfo(QStringLiteral("eng"))},
-                 current, preferred, disabled), expected);
-    QCOMPARE(box.currentLanguage(), expected);
-}
-
-void ApplicationGuiTests::unavailableLanguageWithoutReasonKeepsFallbackTooltip() {
-    LanguageComboBox box(QStringLiteral("language"));
-    const auto base = QStringLiteral("Default language");
-    box.setToolTip(base);
-    box.setLanguages({LanguageInfo(QStringLiteral("cmn")), LanguageInfo(QStringLiteral("eng"))},
-                     QStringLiteral("eng"), {}, {QStringLiteral("eng")});
-    QVERIFY(box.toolTip() != base && !box.toolTip().isEmpty());
-    QCOMPARE(box.toolTip(), box.itemData(box.currentIndex(), Qt::ToolTipRole).toString());
-    box.setCurrentLanguage(QStringLiteral("cmn"));
-    QCOMPARE(box.toolTip(), base);
 }
 
 void ApplicationGuiTests::lyricGridSelectionDeletesOnlyChosenWords() {

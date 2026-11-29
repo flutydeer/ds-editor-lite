@@ -1,4 +1,5 @@
 #include "InferPipeline.h"
+#include <lite/Support/ObjectContext.h>
 
 #include "Modules/Inference/InferLogging.h"
 
@@ -24,12 +25,16 @@
 #include <QFinalState>
 
 InferPipeline::InferPipeline(InferPiece &piece, bool acousticInferenceRequested)
-    : QObject(&piece), m_piece(piece), m_acousticInferenceRequested(acousticInferenceRequested) {
+    : QObject(&piece), m_piece(piece), m_acousticInferenceRequested(acousticInferenceRequested),
+      stateMachine(this) {
+    // Queued transitions and task completions must resolve services in this piece's document.
+    ObjectContext::bind(this);
     qCDebug(logInferState) << "InferPipeline created: pieceId =" << m_piece.id();
     initStates();
     initTransitions();
 
-    connect(appOptions, &AppOptions::optionsChanged, this, &InferPipeline::onAppOptionsChanged);
+    ObjectContext::connect(appOptions, &AppOptions::optionsChanged, this,
+                           &InferPipeline::onAppOptionsChanged);
 }
 
 InferPipeline::~InferPipeline() {

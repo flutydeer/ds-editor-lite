@@ -5,7 +5,6 @@
 #include "Automation/CoreRuntime.h"
 #include "Controller/EditorViewController.h"
 #include "Controller/TrackController.h"
-#include "Global/AppGlobal.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/Voice/LanguageCompatibility.h>
@@ -30,9 +29,7 @@
 #include <lite/GUI/Utils/IconUtils.h>
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Utils/QuantizeOptions.h"
-#include "UI/Views/Common/LanguageComboBox.h"
 #include "UI/Views/Common/EditorShortcutUtils.h"
-#include <lite/SynthrtEngine/SynthrtEngine.h>
 
 #include <QButtonGroup>
 #include <QDialogButtonBox>
@@ -73,7 +70,7 @@ namespace {
             const bool ownPopup = popup && window->isAncestorOf(popup);
             if (popup && !ownPopup)
                 return false;
-            if (auto *modal = QApplication::activeModalWidget(); modal && modal != window)
+            if (WindowDialogs::blocks(window))
                 return false;
             if (QApplication::activeWindow() != window && !ownPopup)
                 return false;
@@ -162,7 +159,7 @@ ClipEditorToolBarView::ClipEditorToolBarView(QWidget *parent)
         d->m_cbSinger->setEnabled(false);
         d->m_cbSinger->setLoadingText(tr("(Scanning packages...)"));
     }
-    connect(packageManager, &PackageManager::packagesRefreshed, d, [d] {
+    ObjectContext::connect(packageManager, &PackageManager::packagesRefreshed, d, [d] {
         d->m_cbSinger->setItems(packageManager->installedPackages().successfulPackages);
         d->refreshSingerComboPresentation();
     });
@@ -180,23 +177,14 @@ ClipEditorToolBarView::ClipEditorToolBarView(QWidget *parent)
             &ClipEditorToolBarViewPrivate::onSingerEdited);
     connect(d->m_cbSinger, &TwoLevelComboBox::itemsPopulated, d,
             &ClipEditorToolBarViewPrivate::refreshSingerComboPresentation);
-    // 预设变化时刷新下拉框（如其他轨道保存/删除了同名预设）
-    connect(appOptions, &AppOptions::optionsChanged, d, [d](AppOptionsGlobal::Option option) {
-        if (option == AppOptionsGlobal::Option::General || option == AppOptionsGlobal::Option::All)
-            d->refreshSingerComboPresentation();
-    });
-    // Queue availability refresh to avoid re-entering synchronous G2P callers.
-    if (auto *engine = AppContext::instance<SynthrtEngine>()) {
-        connect(
-            engine, &SynthrtEngine::languageRouteFailed, d,
-            [d](const QString &) { d->refreshLanguageComboPresentation(); }, Qt::QueuedConnection);
-    }
 
-    d->m_cbClipLanguage = new LanguageComboBox(QString(), WheelEventPolicy::Handle);
-    d->m_cbClipLanguage->setObjectName("cbClipLanguage");
-    d->m_cbClipLanguage->setFixedHeight(d->m_contentHeight);
-    d->m_cbClipLanguage->installEventFilter(new ToolTipFilter(d->m_cbClipLanguage, 500));
-    d->m_cbClipLanguage->setToolTip(tr("Input Language"));
+    // 预设变化时刷新下拉框（如其他轨道保存/删除了同名预设）
+    ObjectContext::connect(appOptions, &AppOptions::optionsChanged, d,
+                           [d](AppOptionsGlobal::Option option) {
+                               if (option == AppOptionsGlobal::Option::General ||
+                                   option == AppOptionsGlobal::Option::All)
+                                   d->refreshSingerComboPresentation();
+                           });
 
     d->m_cbPianoRollQuantize = new ComboBox(WheelEventPolicy::Handle);
     d->m_cbPianoRollQuantize->setObjectName("cbPianoRollQuantize");
@@ -308,7 +296,6 @@ ClipEditorToolBarView::ClipEditorToolBarView(QWidget *parent)
 
     d->m_adaptiveToolBar->addWidget(d->m_leClipName, {0, 0, 2});
     d->m_adaptiveToolBar->addWidget(d->m_cbSinger, {0, 1, 1});
-    d->m_adaptiveToolBar->addWidget(d->m_cbClipLanguage, {0, 2, 0});
     d->m_adaptiveToolBar->addWidget(d->m_btnArrow, {1, 0, 12});
     d->m_adaptiveToolBar->addWidget(d->m_btnBeam, {1, 1, 11});
     d->m_adaptiveToolBar->addWidget(d->m_btnNotePencil, {1, 2, 10});
@@ -476,19 +463,6 @@ void ClipEditorToolBarViewPrivate::onClipPropertyChanged() const {
     m_leClipName->setText(m_clip->name());
 }
 
-void ClipEditorToolBarViewPrivate::onClipInputLanguageChanged(const QString &language) const {
-    m_cbClipLanguage->setCurrentLanguage(language);
-    refreshLanguageComboPresentation();
-}
-
-void ClipEditorToolBarViewPrivate::onInputLanguageEdited(const QString &language) const {
-    if (!m_singingClip || m_singingClip->inputLanguage() == language)
-        return;
-    if (auto *runtime = AppContext::instance<Automation::CoreRuntime>())
-        runtime->project().setSingingClipInputLanguage(
-            commandContext(*runtime), Automation::ClipId(m_singingClip->id()), language);
-}
-
 void ClipEditorToolBarViewPrivate::moveToNullClipState() const {
     m_leClipName->setEnabled(false);
     m_leClipName->setText(QString());
@@ -518,7 +492,6 @@ void ClipEditorToolBarViewPrivate::moveToAudioClipState() const {
 void ClipEditorToolBarViewPrivate::setItemsApplicable(const bool name, const bool singing) const {
     m_adaptiveToolBar->setItemApplicable(m_leClipName, name);
     m_adaptiveToolBar->setItemApplicable(m_cbSinger, singing);
-    m_adaptiveToolBar->setItemApplicable(m_cbClipLanguage, singing);
     for (auto *button : m_toolButtonGroup->buttons())
         m_adaptiveToolBar->setItemApplicable(button, singing);
     m_adaptiveToolBar->setItemApplicable(m_cbPianoRollQuantize, singing);
@@ -587,7 +560,6 @@ void ClipEditorToolBarViewPrivate::setPianoRollToolsEnabled(const bool on) const
         btn->setEnabled(on);
 
     m_cbSinger->setEnabled(on && appStatus->packageModuleStatus == AppStatus::ModuleStatus::Ready);
-    m_cbClipLanguage->setEnabled(on);
     m_cbPianoRollQuantize->setEnabled(on);
     updateToolShortcuts();
 
@@ -597,24 +569,12 @@ void ClipEditorToolBarViewPrivate::setPianoRollToolsEnabled(const bool on) const
                 &ClipEditorToolBarViewPrivate::onSingerEdited, Qt::UniqueConnection);
         connect(m_singingClip, &SingingClip::voiceContextChanged, this,
                 [this](const VoiceContextChange &) { refreshSingerComboPresentation(); });
-
-        connect(m_cbClipLanguage, &LanguageComboBox::currentLanguageChanged, this,
-                &ClipEditorToolBarViewPrivate::onInputLanguageEdited, Qt::UniqueConnection);
-        connect(m_singingClip, &SingingClip::inputLanguageChanged, this,
-                &ClipEditorToolBarViewPrivate::onClipInputLanguageChanged);
     } else {
         disconnect(m_cbSinger, &TwoLevelComboBox::currentDataChanged, this,
                    &ClipEditorToolBarViewPrivate::onSingerEdited);
         if (m_singingClip) {
             disconnect(m_singingClip, &SingingClip::voiceContextChanged, this, nullptr);
-            disconnect(m_singingClip, &SingingClip::inputLanguageChanged, this,
-                       &ClipEditorToolBarViewPrivate::onClipInputLanguageChanged);
         }
-
-        disconnect(m_cbClipLanguage, &LanguageComboBox::currentLanguageChanged, this,
-                   &ClipEditorToolBarViewPrivate::onInputLanguageEdited);
-        m_cbClipLanguage->setConversionLanguages({}, QString());
-        m_adaptiveToolBar->invalidateItemSize(m_cbClipLanguage);
     }
 }
 
@@ -655,6 +615,7 @@ bool ClipEditorToolBarViewPrivate::confirmLanguageRepair(
     }
 
     auto *dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'), const_cast<ClipEditorToolBarView *>(q_ptr));
+    dialog->setProjectModal();
     dialog->addButton(tr("Cancel"), 0, QDialogButtonBox::RejectRole);
     dialog->addButton(tr("Keep Languages"), 1, QDialogButtonBox::AcceptRole);
     if (!targetLanguage.isEmpty())
@@ -721,28 +682,6 @@ void ClipEditorToolBarViewPrivate::refreshSingerComboPresentation() const {
     m_cbSinger->setToolTip(m_cbSinger->currentText());
     populatePresetMenus();
     m_adaptiveToolBar->invalidateItemSize(m_cbSinger);
-    refreshLanguageComboPresentation();
-}
-
-void ClipEditorToolBarViewPrivate::refreshLanguageComboPresentation() const {
-    if (!m_singingClip || !m_cbClipLanguage)
-        return;
-
-    // Only the routes the singer can actually address are offered. The stored
-    // value is never rewritten here: an unavailable one stays selected and
-    // flagged so the user can see the mismatch and reselect.
-    const auto support = LanguageCompatibility::conversionSupport(m_singingClip->singerInfo());
-    m_cbClipLanguage->setConversionLanguages(support.languageIds,
-                                             m_singingClip->inputLanguage());
-    m_cbClipLanguage->setEnabled(support.isKnown());
-    if (m_cbClipLanguage->currentLanguageUnavailable()) {
-        m_cbClipLanguage->setToolTip(
-            tr("The singer cannot use this input language. Lyrics will be filled with another "
-               "language."));
-    } else {
-        m_cbClipLanguage->setToolTip(tr("Input Language"));
-    }
-    m_adaptiveToolBar->invalidateItemSize(m_cbClipLanguage);
 }
 
 void ClipEditorToolBarViewPrivate::populatePresetMenus() const {
@@ -824,14 +763,13 @@ void ClipEditorToolBarViewPrivate::onManagePresetsAction(const SingerInfo &singe
     const QPointer<SingingClip> clip = m_singingClip;
     const auto clipId = Automation::ClipId(clip->id());
     Q_Q(const ClipEditorToolBarView);
-    auto *parent = Dialog::globalParent();
-    if (!parent)
-        parent = const_cast<ClipEditorToolBarView *>(q);
+    auto *parent = q->window();
 
     const auto initialData = clip->singerInfo().identifier() == singerInfo.identifier()
                                  ? clip->speakerMixData()
                                  : SpeakerMixData();
     SpeakerMixDialog dialog(singerInfo, initialData, parent);
+    dialog.setProjectModal();
     if (dialog.exec() == QDialog::Accepted && clip && m_singingClip == clip) {
         const auto data = dialog.speakerMixData();
         if (!SpeakerMixModel::isSpeakerMixDataSingle(data)) {
@@ -868,7 +806,6 @@ void ClipEditorToolBarViewPrivate::retranslateUi() const {
         m_cbSinger->setLoadingText(ClipEditorToolBarView::tr("(Scanning packages...)"));
     else
         m_cbSinger->setItems(packageManager->installedPackages().successfulPackages);
-    m_cbClipLanguage->setToolTip(ClipEditorToolBarView::tr("Input Language"));
     m_cbPianoRollQuantize->setToolTip(ClipEditorToolBarView::tr("Piano Roll Quantize"));
 
     const auto setToolTip = [](Button *button, const QString &title,
@@ -908,7 +845,6 @@ void ClipEditorToolBarViewPrivate::retranslateUi() const {
     }
     refreshSingerComboPresentation();
     m_adaptiveToolBar->invalidateItemSize(m_cbSinger);
-    m_adaptiveToolBar->invalidateItemSize(m_cbClipLanguage);
     m_adaptiveToolBar->invalidateItemSize(m_cbPianoRollQuantize);
 }
 

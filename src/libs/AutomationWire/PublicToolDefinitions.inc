@@ -3,7 +3,7 @@
 AUTOMATION_WIRE_PUBLIC_TOOL(application_get_info, "application.get_info", "application", L0,
                             Query, Synchronous, 1, ReadOnly, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(application_get_status, "application.get_status", "application", L0,
-                            Query, Synchronous, 1, ReadOnly, Idempotent, ClosedWorld)
+                            Query, Synchronous, 2, ReadOnly, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(application_request_exit, "application.request_exit", "application", L0,
                             Command, Synchronous, 1, Destructive, NonIdempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(application_request_restart, "application.request_restart", "application",
@@ -17,11 +17,13 @@ AUTOMATION_WIRE_PUBLIC_TOOL(documents_get, "documents.get", "documents", L1, Que
 AUTOMATION_WIRE_PUBLIC_TOOL(documents_list_recent, "documents.list_recent", "documents", L2, Query,
                             Synchronous, 1, ReadOnly, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(documents_new, "documents.new", "documents", L2, Command, Synchronous,
-                            1, Destructive, NonIdempotent, ClosedWorld)
+                            2, Destructive, NonIdempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(documents_open, "documents.open", "documents", L2, Command,
-                            Asynchronous, 1, Destructive, NonIdempotent, ClosedWorld)
+                            Asynchronous, 2, Destructive, NonIdempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(documents_save, "documents.save", "documents", L2, Command, Synchronous,
                             1, Destructive, NonIdempotent, ClosedWorld)
+AUTOMATION_WIRE_PUBLIC_TOOL(documents_close, "documents.close", "documents", L2, Command, Synchronous,
+                            2, Destructive, NonIdempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(documents_save_as, "documents.save_as", "documents", L2, Command,
                             Synchronous, 1, Destructive, NonIdempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(documents_import, "documents.import", "documents", L2, Command,
@@ -94,8 +96,6 @@ AUTOMATION_WIRE_PUBLIC_TOOL(clips_set_gain, "clips.set_gain", "clips", L1, Comma
                             NonDestructive, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(clips_set_mute, "clips.set_mute", "clips", L1, Command, Synchronous, 1,
                             NonDestructive, Idempotent, ClosedWorld)
-AUTOMATION_WIRE_PUBLIC_TOOL(clips_set_input_language, "clips.set_input_language", "clips", L1,
-                            Command, Synchronous, 1, NonDestructive, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(clips_use_track_voice, "clips.use_track_voice", "clips", L1, Command,
                             Synchronous, 1, NonDestructive, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(clips_set_voice, "clips.set_voice", "clips", L1, Command, Synchronous,

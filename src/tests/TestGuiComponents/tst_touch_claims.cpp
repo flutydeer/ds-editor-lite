@@ -1,4 +1,5 @@
 #include "tst_gui_components.h"
+#include "../TestSupport/PointerInput.h"
 
 #include <lite/GUI/Controls/DragHandle.h>
 #include <lite/GUI/Controls/SvsSeekbar.h>
@@ -91,33 +92,18 @@ namespace {
     // Drags the primary touch point from \p from to \p to in viewport-local
     // coordinates, spacing the moves so QScroller can estimate a flick velocity.
     void touchDrag(QWidget *viewport, QPointingDevice *device, const QPoint &from, const QPoint &to,
-                   int steps, QStringList *trace = nullptr) {
-        QElapsedTimer elapsed;
-        elapsed.start();
-        const auto record = [&] {
-            if (!trace)
-                return;
-            const auto *scroller = QScroller::scroller(viewport);
-            trace->append(QStringLiteral("t=%1 state=%2 velocity=%3,%4")
-                              .arg(elapsed.elapsed())
-                              .arg(static_cast<int>(scroller->state()))
-                              .arg(scroller->velocity().x())
-                              .arg(scroller->velocity().y()));
-        };
-        QTest::touchEvent(viewport, device).press(0, from);
+                   int steps) {
+        TestSupport::WidgetTouchSequence touch(*viewport, device);
+        touch.press(0, from).commit();
         QApplication::processEvents();
-        record();
         // Carry the final motion in the release; an idle pause at the endpoint is not a flick.
         for (int i = 1; i < steps; ++i) {
-            QTest::touchEvent(viewport, device).move(0, from + (to - from) * i / steps);
+            touch.move(0, from + (to - from) * i / steps).commit();
             QApplication::processEvents();
-            record();
             QTest::qWait(15);
         }
-        record();
-        QTest::touchEvent(viewport, device).release(0, to);
+        touch.release(0, to).commit();
         QApplication::processEvents();
-        record();
     }
 
 } // namespace
@@ -298,18 +284,19 @@ void GuiComponentTests::itemViewTouchKeepsScrollingAndSelectionSeparate() {
     const auto from = QPoint(viewport->width() / 2, viewport->height() - 16);
     const auto to = QPoint(from.x(), 16);
     const auto beforeScroll = view.verticalScrollBar()->value();
-    QTest::touchEvent(viewport, device).press(0, from);
+    TestSupport::WidgetTouchSequence touch(*viewport, device);
+    touch.press(0, from).commit();
     send(QEvent::MouseButtonPress, from, Qt::MouseEventSynthesizedBySystem);
     for (int step = 1; step <= 8; ++step) {
         const auto position = from + (to - from) * step / 8;
-        QTest::touchEvent(viewport, device).move(0, position);
+        touch.move(0, position).commit();
         send(QEvent::MouseMove, position, Qt::MouseEventSynthesizedBySystem);
         if (step == 4)
             send(QEvent::MouseButtonPress, position, Qt::MouseEventSynthesizedByQt);
         QTest::qWait(15);
     }
     send(QEvent::MouseButtonRelease, to, Qt::MouseEventSynthesizedBySystem);
-    QTest::touchEvent(viewport, device).release(0, to);
+    touch.release(0, to).commit();
     QTRY_VERIFY(view.verticalScrollBar()->value() > beforeScroll);
     QTRY_COMPARE(scroller->state(), QScroller::Inactive);
     QCOMPARE(view.currentRow(), 3);
@@ -473,6 +460,7 @@ void GuiComponentTests::touchClaimsKeepControlsIndependentOfPageScrolling() {
     auto *scrollBar = scrollArea.verticalScrollBar();
     touchDrag(viewport, touchDevice, QPoint(200, 260), QPoint(200, 40), 10);
     QVERIFY2((scrollBar->value() > 0), "touch drag scrolls the area");
+    QVERIFY(scrollerHandle->state() != QScroller::Dragging);
 
     // --- drag-owning children are claimed automatically ---
     QScrollArea sliderArea;
@@ -635,11 +623,12 @@ void GuiComponentTests::touchClaimsKeepControlsIndependentOfPageScrolling() {
 
     // Control: while the inner widget does not own the touch, the page scroller
     // engages as usual - so the assertion below cannot pass for lack of a client.
-    QTest::touchEvent(inner->viewport(), touchDevice).press(0, QPoint(190, 180));
+    TestSupport::WidgetTouchSequence innerTouch(*inner->viewport(), touchDevice);
+    innerTouch.press(0, QPoint(190, 180)).commit();
     QApplication::processEvents();
     QVERIFY2((pageHandle->state() != QScroller::Inactive),
              "an unclaimed touch engages the page's scroller");
-    QTest::touchEvent(inner->viewport(), touchDevice).release(0, QPoint(190, 180));
+    innerTouch.release(0, QPoint(190, 180)).commit();
     QApplication::processEvents();
     pageHandle->stop();
     page.verticalScrollBar()->setValue(0);
@@ -647,26 +636,23 @@ void GuiComponentTests::touchClaimsKeepControlsIndependentOfPageScrolling() {
     // Owned: every ancestor scroller has to be pinned back to Inactive, or the
     // page keeps dragging while the claimed widget is dragged.
     claimOwnsTouches = true;
-    QTest::touchEvent(inner->viewport(), touchDevice).press(0, QPoint(190, 180));
+    innerTouch.press(0, QPoint(190, 180)).commit();
     QApplication::processEvents();
     QVERIFY2((pageHandle->state() == QScroller::Inactive),
              "a claim on an inner viewport pins the page's scroller back to Inactive");
     for (int i = 1; i <= 6; ++i) {
-        QTest::touchEvent(inner->viewport(), touchDevice).move(0, QPoint(190, 180 - i * 20));
+        innerTouch.move(0, QPoint(190, 180 - i * 20)).commit();
         QApplication::processEvents();
     }
     QVERIFY2((pageHandle->state() == QScroller::Inactive),
              "the page's scroller stays out of the claimed drag");
     QVERIFY2((page.verticalScrollBar()->value() == 0),
              "a claim on an inner viewport keeps the page from scrolling too");
-    QTest::touchEvent(inner->viewport(), touchDevice).release(0, QPoint(190, 60));
+    innerTouch.release(0, QPoint(190, 60)).commit();
     QApplication::processEvents();
 }
 
 void GuiComponentTests::touchFlickContinuesAfterRelease() {
-    auto *touchDevice = QTest::createTouchDevice();
-
-    // --- attachTo installs touch kinetic scrolling on the viewport ---
     QScrollArea scrollArea;
     scrollArea.setWidget(makeTallContent(1200));
     scrollArea.resize(400, 300);
@@ -686,24 +672,14 @@ void GuiComponentTests::touchFlickContinuesAfterRelease() {
     const auto ppm = scrollerHandle->pixelPerMeter();
     if (!qIsFinite(ppm.x()) || !qIsFinite(ppm.y()) || ppm.x() <= 0 || ppm.y() <= 0)
         QSKIP("The platform does not report usable physical metrics for QScroller inertia");
-    auto *viewport = scrollArea.viewport();
-    QStringList trace;
-    touchDrag(viewport, touchDevice, QPoint(200, 260), QPoint(200, 40), 10, &trace);
-    QVERIFY2(
-        scrollerHandle->state() == QScroller::Scrolling,
-        qPrintable(
-            QStringLiteral(
-                "state=%1 ppm=%2,%3 velocity=%4,%5 minimum=%6 value=%7 maximum=%8 trace=%9")
-                .arg(static_cast<int>(scrollerHandle->state()))
-                .arg(ppm.x())
-                .arg(ppm.y())
-                .arg(scrollerHandle->velocity().x())
-                .arg(scrollerHandle->velocity().y())
-                .arg(testProperties.scrollMetric(QScrollerProperties::MinimumVelocity).toReal())
-                .arg(scrollArea.verticalScrollBar()->value())
-                .arg(scrollArea.verticalScrollBar()->maximum())
-                .arg(trace.join(QStringLiteral("; ")))));
+    // Explicit input times keep the flick speed independent of event-loop scheduling.
+    scrollerHandle->handleInput(QScroller::InputPress, {200, 260}, 0);
+    scrollerHandle->handleInput(QScroller::InputMove, {200, 230}, 16);
+    scrollerHandle->handleInput(QScroller::InputMove, {200, 170}, 32);
     auto *scrollBar = scrollArea.verticalScrollBar();
+    QTRY_VERIFY(scrollBar->value() > 0);
     const auto valueAtRelease = scrollBar->value();
+    scrollerHandle->handleInput(QScroller::InputRelease, {200, 170}, 33);
+    QCOMPARE(scrollerHandle->state(), QScroller::Scrolling);
     QTRY_VERIFY(scrollBar->value() > valueAtRelease);
 }
