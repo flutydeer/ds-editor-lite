@@ -1,6 +1,5 @@
 #include "LanguageBridge.h"
 
-#include <mutex>
 #include <utility>
 
 #include <synthrt/SVS/SingerContrib.h>
@@ -95,10 +94,6 @@ namespace lite::synthrt {
         }
 
         wolf::LinguistSession session;
-
-        // Shared cancellation token for language conversions.
-        std::mutex mutex;
-        wolf::CancelToken token;
     };
 
     LanguageBridge::LanguageBridge(srt::SynthUnit &unit) : _impl(std::make_unique<Impl>(unit)) {
@@ -190,11 +185,9 @@ namespace lite::synthrt {
             input.words.push_back(std::move(one));
         }
 
+        // Each conversion owns its token, so cancelling one request cannot stop the conversions
+        // another project window issued.
         wolf::CancelToken token;
-        {
-            std::lock_guard guard(_impl->mutex);
-            token = _impl->token;
-        }
 
         auto produced =
             _impl->session.convert(refOf(singer), language, input, token);

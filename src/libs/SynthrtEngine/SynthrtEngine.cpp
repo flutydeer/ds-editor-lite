@@ -684,10 +684,8 @@ srt::Expected<std::vector<lite::synthrt::LanguageBridge::Result>>
         if (!_impl->language) {
             return srt::Error(srt::Error::InvalidArgument, "the engine is not initialized");
         }
-        // The loaded linguists are process-wide while every project window converts on its own
-        // thread, so conversions run one at a time.
-        static std::mutex conversionMutex;
-        const std::lock_guard conversion(conversionMutex);
+        // Concurrent callers each lease their own linguist executor, so no conversion lock is
+        // needed here.
         converted = _impl->language->convert(singerOf(_impl->resolved(identifier)),
                                              language.toStdString(), words, depth);
     }
