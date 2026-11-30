@@ -56,6 +56,18 @@ namespace lite::synthrt {
         std::mutex mutex;
         std::unique_ptr<srt::SingerPipelineExecutive> pipeline;
 
+        /// Returns the pipeline as the DiffSinger contract that create() established.
+        ///
+        /// This converts with a static cast instead of the as<> helper. That helper asserts the
+        /// dynamic type through RTTI, which cannot match across modules here: the provider builds
+        /// the executive in its own binary, and the DiffSinger API interface classes carry no
+        /// export attribute while synthrt builds with hidden visibility, so the provider's type
+        /// information and ours are distinct on macOS. The contract is already known because
+        /// create() resolves the extension by the DiffSinger pipeline contract.
+        Ds::PipelineExecutive *typedPipeline() const {
+            return static_cast<Ds::PipelineExecutive *>(pipeline.get());
+        }
+
         ds::Api::Duration::L1::Executive *durationStage = nullptr;
         ds::Api::Pitch::L1::Executive *pitchStage = nullptr;
         ds::Api::Variance::L1::Executive *varianceStage = nullptr;
@@ -107,7 +119,7 @@ namespace lite::synthrt {
     SingerPipeline::~SingerPipeline() = default;
 
     srt::Expected<ds::Api::Duration::L1::Executive *> SingerPipeline::duration() {
-        auto *typed = _impl->pipeline->as<Ds::PipelineExecutive>();
+        auto *typed = _impl->typedPipeline();
         return _impl->stage<ds::Api::Duration::L1::Executive,
                             ds::Api::Duration::L1::RuntimeOptions,
                             ds::Api::Duration::L1::InitArgs>(
@@ -116,7 +128,7 @@ namespace lite::synthrt {
     }
 
     srt::Expected<ds::Api::Pitch::L1::Executive *> SingerPipeline::pitch() {
-        auto *typed = _impl->pipeline->as<Ds::PipelineExecutive>();
+        auto *typed = _impl->typedPipeline();
         return _impl->stage<ds::Api::Pitch::L1::Executive,
                             ds::Api::Pitch::L1::RuntimeOptions,
                             ds::Api::Pitch::L1::InitArgs>(
@@ -125,7 +137,7 @@ namespace lite::synthrt {
     }
 
     srt::Expected<ds::Api::Variance::L1::Executive *> SingerPipeline::variance() {
-        auto *typed = _impl->pipeline->as<Ds::PipelineExecutive>();
+        auto *typed = _impl->typedPipeline();
         return _impl->stage<ds::Api::Variance::L1::Executive,
                             ds::Api::Variance::L1::RuntimeOptions,
                             ds::Api::Variance::L1::InitArgs>(
@@ -134,7 +146,7 @@ namespace lite::synthrt {
     }
 
     srt::Expected<ds::Api::Acoustic::L1::Executive *> SingerPipeline::acoustic() {
-        auto *typed = _impl->pipeline->as<Ds::PipelineExecutive>();
+        auto *typed = _impl->typedPipeline();
         return _impl->stage<ds::Api::Acoustic::L1::Executive,
                             ds::Api::Acoustic::L1::RuntimeOptions,
                             ds::Api::Acoustic::L1::InitArgs>(
@@ -143,7 +155,7 @@ namespace lite::synthrt {
     }
 
     srt::Expected<ds::Api::Vocoder::L1::Executive *> SingerPipeline::vocoder() {
-        auto *typed = _impl->pipeline->as<Ds::PipelineExecutive>();
+        auto *typed = _impl->typedPipeline();
         return _impl->stage<ds::Api::Vocoder::L1::Executive,
                             ds::Api::Vocoder::L1::RuntimeOptions,
                             ds::Api::Vocoder::L1::InitArgs>(
