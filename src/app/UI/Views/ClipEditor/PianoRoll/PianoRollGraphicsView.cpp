@@ -1747,7 +1747,8 @@ void PianoRollGraphicsViewPrivate::applyLyricEdit(const int noteId, const QStrin
 
     auto lyric = text.trimmed();
     if (lyric.isEmpty())
-        lyric = appOptions->general()->defaultLyricForLanguage(note->language());
+        // Empty edits restore the default for the note's effective singing language.
+        lyric = appOptions->general()->defaultLyricForLanguage(note->resolvedLanguage());
     if (lyric == note->lyric())
         return;
 

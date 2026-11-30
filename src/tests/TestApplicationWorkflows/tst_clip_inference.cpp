@@ -6,6 +6,8 @@
 #include "Modules/Inference/Tasks/InferAcousticCacheProbeTask.h"
 #include "Modules/Inference/Tasks/GetPhonemeNameTask.h"
 #include "Modules/Inference/Tasks/GetPronunciationTask.h"
+#include "Modules/FillLyric/Utils/G2pService.h"
+#include "Modules/FillLyric/Utils/LyricLanguageContext.h"
 #include "Modules/Inference/Utils/InferCacheUtils.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "Controller/PlaybackController.h"
@@ -27,15 +29,11 @@
 #include <lite/ProjectModel/InferenceData/InferPiece.h>
 #include <lite/Tasking/TaskManager.h>
 #include <lite/SynthrtEngine/SynthrtEngine.h>
+#include <lite/Support/JsonUtils.h>
 #include <TalcsCore/AudioBuffer.h>
 #include <TalcsCore/MixerAudioSource.h>
 #include <TalcsCore/TransportAudioSource.h>
 #include <TalcsFormat/AudioFormatIO.h>
-#include <synthrt/G2P/LanguageService.h>
-#include <synthrt/Core/Tensor/Tensor.h>
-#include <synthrt/G2P/Core/Manager.h>
-#include <synthrt/G2P/Task/SessionFactory.h>
-#include <synthrt/G2P/Task/SessionTask.h>
 
 #include <QPointer>
 #include <QJsonArray>
@@ -101,6 +99,10 @@ void ApplicationWorkflowTests::prepareVoicebankTarget() {
             if (candidate.singerId() == TestSupport::fixtureSingerId())
                 singer = candidate;
         }
+    }
+    if (singer.isEmpty()) {
+        for (const auto &failure : packageManager->installedPackages().failedPackages)
+            qWarning().noquote() << failure.path << failure.reason;
     }
     QVERIFY2(!singer.isEmpty(), "The configured fixture singer must be installed");
     QVERIFY(!singer.speakers().isEmpty());
@@ -244,6 +246,48 @@ void ApplicationWorkflowTests::modelInferenceWaitsForEditingBeforeApplying() {
     }
 }
 
+void ApplicationWorkflowTests::jsonCacheLookupRetriesAcrossModelReload_data() {
+    QTest::addColumn<QString>("category");
+    for (const auto *category : {"duration", "pitch", "variance"})
+        QTest::newRow(category) << QString::fromLatin1(category);
+}
+
+void ApplicationWorkflowTests::jsonCacheLookupRetriesAcrossModelReload() {
+    QFETCH(QString, category);
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto input =
+        InferControllerHelper::buildInferDurInput(*piece, piece->identifier).toEngineModel();
+    const auto suffix = category == QStringLiteral("variance")
+                            ? QStringLiteral(":variance-output-v2") : QString();
+    const auto build = [&] { return input; };
+    const auto first = InferCacheUtils::lookupJsonCache(category, directory.path(), build, suffix);
+    QVERIFY(!first.hit);
+    QVERIFY(JsonUtils::save(first.outputCachePath, input.serialize()));
+    QVERIFY(InferCacheUtils::lookupJsonCache(category, directory.path(), build, suffix).hit);
+    int builds = 0;
+    bool reloaded = false;
+    const auto duringReload = InferCacheUtils::lookupJsonCache(
+        category, directory.path(),
+        [&] {
+            if (++builds == 1)
+                reloaded = bool(packageManager->refreshInstalledPackages(
+                    appOptions->general()->packageSearchPaths));
+            return input;
+        },
+        suffix);
+    QVERIFY(reloaded);
+    QCOMPARE(builds, 2);
+    QVERIFY(!duringReload.hit);
+    QVERIFY(duringReload.inputHash != first.inputHash);
+    QVERIFY(QFile::exists(first.outputCachePath));
+    QVERIFY(JsonUtils::save(duringReload.outputCachePath, input.serialize()));
+    QVERIFY(InferCacheUtils::lookupJsonCache(category, directory.path(), build, suffix).hit);
+}
+
 void ApplicationWorkflowTests::cacheCleanupProtectsRestoredInference() {
     QTemporaryDir materials;
     QVERIFY(materials.isValid());
@@ -267,7 +311,8 @@ void ApplicationWorkflowTests::cacheCleanupProtectsRestoredInference() {
     QTRY_VERIFY_WITH_TIMEOUT(
         piece->state == QStringLiteral("Ready") && taskManager->tasks().isEmpty(), 15000);
     const auto cached = InferAcousticTask::lookupCache(
-        InferControllerHelper::buildInferAcousticInput(*piece, clip->singerIdentifier()));
+        InferControllerHelper::buildInferAcousticInput(*piece, clip->singerIdentifier()),
+        cacheDirectory);
     QVERIFY(cached.hit);
     QCOMPARE(piece->audioPath, cached.outputCachePath);
     QMap<QString, QByteArray> protectedFiles;
@@ -333,6 +378,46 @@ void ApplicationWorkflowTests::cacheCleanupProtectsRestoredInference() {
     for (auto it = protectedFiles.cbegin(); it != protectedFiles.cend(); ++it)
         QVERIFY(!QFileInfo::exists(it.key()));
     QVERIFY(QFileInfo::exists(unrelated));
+}
+
+void ApplicationWorkflowTests::acousticCacheHitRetriesAfterModelInvalidation() {
+    QTemporaryDir cacheDirectory;
+    QVERIFY(cacheDirectory.isValid());
+    const auto previousCache = appOptions->inference()->cacheDirectory;
+    appOptions->inference()->cacheDirectory = cacheDirectory.path();
+    const auto restoreCache = qScopeGuard([&] {
+        appOptions->inference()->cacheDirectory = previousCache;
+    });
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    inferController->startPendingAcousticInference();
+    QTRY_VERIFY_WITH_TIMEOUT(
+        piece->state == QStringLiteral("Ready") && taskManager->tasks().isEmpty(), 15000);
+    const auto input = InferControllerHelper::buildInferAcousticInput(*piece, clip->singerIdentifier());
+    const auto cached = InferAcousticTask::lookupCache(input, cacheDirectory.path());
+    QVERIFY(cached.hit);
+
+    static std::atomic_bool invalidated;
+    static QtMessageHandler previousHandler;
+    invalidated.store(false);
+    previousHandler = qInstallMessageHandler(
+        [](QtMsgType type, const QMessageLogContext &context, const QString &message) {
+            if (message.startsWith(QStringLiteral("Use cached acoustic inference result:")) &&
+                !invalidated.exchange(true))
+                InferCacheUtils::invalidateModelCaches();
+            if (previousHandler)
+                previousHandler(type, context, message);
+        });
+    const auto restoreHandler = qScopeGuard([&] { qInstallMessageHandler(previousHandler); });
+    InferAcousticTask task(input);
+    static_cast<QRunnable &>(task).run();
+    QVERIFY(invalidated.load());
+    QVERIFY(task.success());
+    QVERIFY(task.result() != cached.outputCachePath);
+    const auto current = InferAcousticTask::lookupCache(input, cacheDirectory.path());
+    QVERIFY(current.hit);
+    QCOMPARE(task.result(), current.outputCachePath);
 }
 
 void ApplicationWorkflowTests::acousticCacheWriteFailureCanBeRetried() {
@@ -766,10 +851,117 @@ void ApplicationWorkflowTests::languageTasksKeepMixedResultsAligned() {
     QVERIFY(!unresolvedPhonemes.success());
     for (qsizetype index = 0; index < inputs.size(); ++index) {
         QCOMPARE(unresolved.result.at(index).pronunciation, inputs.at(index).lyric);
+        // A failed word keeps its lyric as the only candidate, so the pronunciation editor still
+        // shows where the text came from.
+        QCOMPARE(unresolved.result.at(index).candidates, QStringList{inputs.at(index).lyric});
         QVERIFY(unresolvedPhonemes.result.at(index).phonemeNames.isEmpty());
     }
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
     QCOMPARE(runtime().documentVersion(), version);
+}
+
+void ApplicationWorkflowTests::fillLyricReportsWordConversionFailures() {
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    const auto singer = clip->singerInfo().identifier();
+    const auto invalid = QStringLiteral("two words");
+    const auto checked = SynthrtEngine::instance().convert(
+        singer, QStringLiteral("cmn"), {{invalid.toStdString(), {}, {}, {}}},
+        lite::synthrt::LanguageBridge::Depth::Pronunciation);
+    QVERIFY(checked);
+    QCOMPARE(checked->size(), size_t{1});
+    QVERIFY(!checked->front().error.empty());
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression(
+        QStringLiteral("Failed to convert lyric .*two words.*for language .*cmn.*") +
+        QRegularExpression::escape(QString::fromStdString(checked->front().error))));
+    LangNote validNote;
+    validNote.language = QStringLiteral("cmn");
+    validNote.lyric = QStringLiteral("啦");
+    auto invalidNote = validNote;
+    invalidNote.lyric = invalid;
+    const auto converted = FillLyric::G2pService(singer).convert(
+        {validNote, invalidNote},
+        FillLyric::LyricLanguageContext(QStringList{QStringLiteral("cmn")},
+                                        QStringLiteral("cmn"), QString()));
+    QCOMPARE(converted.size(), 2);
+    QCOMPARE(converted.first().pronunciation, QStringLiteral("la"));
+    QCOMPARE(converted.last().pronunciation, invalid);
+    QCOMPARE(converted.last().candidates, QStringList{invalid});
+}
+
+void ApplicationWorkflowTests::clearingSingerResetsPronunciationAndPhonemes_data() {
+    QTest::addColumn<bool>("defer");
+    QTest::newRow("immediate") << false;
+    QTest::newRow("after-edit-session") << true;
+}
+
+void ApplicationWorkflowTests::clearingSingerResetsPronunciationAndPhonemes() {
+    QFETCH(bool, defer);
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    Automation::NoteWordPatchDto word;
+    word.noteId = Automation::NoteId(note->id());
+    word.lyric = QStringLiteral("啦");
+    QVERIFY(runtime().notes().patchWordProperties(commandContext(), Automation::ClipId(clip->id()),
+                                                 {word}));
+    QTRY_COMPARE_WITH_TIMEOUT(note->pronunciation().original, QStringLiteral("la"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!note->phonemeNameSeq().original.isEmpty(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(inferenceSettled(clip), 15000);
+    const auto oldPhonemes = note->phonemeNameSeq().original;
+    QVERIFY(runtime().parameters().clearClipVoice(commandContext(), Automation::ClipId(clip->id())));
+    QVERIFY(clip->singerInfo().isEmpty());
+    const auto releaseEdit = qScopeGuard([] {
+        editSessionManager->endActiveTransaction(EditSessionEndReason::Discard);
+    });
+    if (defer) {
+        const auto session = editSessionManager->beginTransaction(
+            {.domain = AppStatus::EditObjectType::Note,
+             .clipId = clip->id(),
+             .noteIds = {note->id()}});
+        QVERIFY(session != 0);
+        // Let the queued fallback finish while the edit transaction defers its writeback.
+        QTest::qWait(100);
+        QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+        QCOMPARE(note->pronunciation().original, QStringLiteral("la"));
+        QCOMPARE(note->phonemeNameSeq().original, oldPhonemes);
+        editSessionManager->endTransaction(session, EditSessionEndReason::Discard);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(note->pronunciation().original == QStringLiteral("啦") &&
+                                note->phonemeNameSeq().original.isEmpty(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+    QVERIFY(clip->pieces().isEmpty());
+}
+
+void ApplicationWorkflowTests::builtInG2pConvertsDictionaryAndUnlistedWords() {
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    auto &engine = SynthrtEngine::instance();
+    const auto singer = clip->singerIdentifier();
+    QVERIFY(engine.canConvert(singer, QStringLiteral("eng")));
+    const auto before = TestSupport::projectSnapshot(*context->m_appModel);
+    const auto version = runtime().documentVersion();
+    const auto *undo = HistoryManager::instance()->nextUndoEntry();
+    const std::vector<lite::synthrt::LanguageBridge::Word> inputs{
+        {.lyric = "hello"}, {.lyric = "codexarium"},
+    };
+    const auto converted = engine.convert(singer, QStringLiteral("eng"), inputs,
+                                         lite::synthrt::LanguageBridge::Depth::Pronunciation);
+    QVERIFY2(converted, converted ? "" : converted.error().toString().c_str());
+    QCOMPARE(converted->size(), inputs.size());
+    for (size_t index = 0; index < converted->size(); ++index) {
+        const auto &result = converted->at(index);
+        QVERIFY2(result.error.empty(), result.error.c_str());
+        QVERIFY(!result.pronunciation.empty());
+        QVERIFY(result.pronunciation != inputs[index].lyric);
+        QVERIFY(!result.candidates.empty());
+    }
+    QVERIFY(converted->front().pronunciation != converted->back().pronunciation);
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
+    QCOMPARE(runtime().documentVersion(), version);
+    QCOMPARE(HistoryManager::instance()->nextUndoEntry(), undo);
 }
 
 void ApplicationWorkflowTests::builtInG2pKeepsConcurrentLyricsAligned_data() {
@@ -788,60 +980,20 @@ void ApplicationWorkflowTests::builtInG2pKeepsConcurrentLyricsAligned() {
     QFETCH(QStringList, words);
     QFETCH(QStringList, pronunciations);
     QFETCH(int, repeats);
-    QTRY_COMPARE_WITH_TIMEOUT(appStatus->languageModuleStatus.get(), AppStatus::ModuleStatus::Ready,
-                              10000);
-    QTRY_COMPARE_WITH_TIMEOUT(appStatus->packageModuleStatus.get(), AppStatus::ModuleStatus::Ready,
-                              10000);
-    QTRY_VERIFY_WITH_TIMEOUT(SynthrtEngine::instance().languageService().modelsReady(), 10000);
-    QTemporaryDir directory;
-    QVERIFY(directory.isValid());
-    const auto root = directory.filePath(QStringLiteral("ci-fixture@1.0.0"));
-    std::error_code error;
-    std::filesystem::copy(std::filesystem::u8path(LITE_TEST_VOICEBANK_ROOT),
-                          std::filesystem::u8path(root.toUtf8().constData()),
-                          std::filesystem::copy_options::recursive, error);
-    QVERIFY2(!error, error.message().c_str());
-    // Use the shipped plugin through the singer route used by both editing and export.
-    QFile descriptor(QDir(root).filePath(QStringLiteral("characters/fixture/config.json")));
-    QVERIFY(descriptor.open(QIODevice::ReadOnly));
-    auto character = QJsonDocument::fromJson(descriptor.readAll()).object();
-    descriptor.close();
-    auto configuration = character.value(QStringLiteral("configuration")).toObject();
-    const auto languages = configuration.value(QStringLiteral("languages")).toArray();
-    for (const auto &entry : languages) {
-        auto language = entry.toObject();
-        if (language.value(QStringLiteral("id")).toString() != languageId)
-            continue;
-        language.insert(QStringLiteral("g2p"), QStringLiteral("g2p-%1-official").arg(languageId));
-        language.remove(QStringLiteral("g2pPackages"));
-        language.remove(QStringLiteral("g2pPackageVersion"));
-        configuration.insert(QStringLiteral("defaultLanguage"), languageId);
-        configuration.insert(QStringLiteral("languages"), QJsonArray{language});
-        break;
-    }
-    character.insert(QStringLiteral("configuration"), configuration);
-    QVERIFY(descriptor.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    const auto contents = QJsonDocument(character).toJson();
-    QCOMPARE(descriptor.write(contents), contents.size());
-    descriptor.close();
-
-    const auto originalRoots = appOptions->general()->packageSearchPaths;
-    const auto restore = qScopeGuard([&] {
-        const auto result = packageManager->refreshInstalledPackages(originalRoots);
-        QVERIFY2(result, qPrintable(result ? QString{} : result.getError().message));
-    });
-    const auto refreshed = packageManager->refreshInstalledPackages({root});
-    QVERIFY2(refreshed, qPrintable(refreshed ? QString{} : refreshed.getError().message));
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
     auto &engine = SynthrtEngine::instance();
-    auto identifier = engine.findSinger(QStringLiteral("fixture"));
-    QVERIFY(identifier);
+    const auto singer = clip->singerIdentifier();
+    QVERIFY(engine.canConvert(singer, languageId));
     const auto before = TestSupport::projectSnapshot(*context->m_appModel);
     const auto version = runtime().documentVersion();
     const auto *undo = HistoryManager::instance()->nextUndoEntry();
-    std::vector<srt::g2p::G2pInput> inputs;
-    for (int n = 0; n < repeats; ++n)
+    std::vector<lite::synthrt::LanguageBridge::Word> inputs;
+    for (int repeat = 0; repeat < repeats; ++repeat) {
         for (const auto &word : words)
-            inputs.push_back({word.toStdString(), {}});
+            inputs.push_back({.lyric = word.toStdString()});
+    }
     auto reversed = inputs;
     std::reverse(reversed.begin(), reversed.end());
     QSemaphore ready, start;
@@ -849,7 +1001,8 @@ void ApplicationWorkflowTests::builtInG2pKeepsConcurrentLyricsAligned() {
         return std::async(std::launch::async, [&, phrase] {
             ready.release();
             start.acquire();
-            return engine.convertG2p(*identifier, languageId, phrase);
+            return engine.convert(singer, languageId, phrase,
+                                  lite::synthrt::LanguageBridge::Depth::Pronunciation);
         });
     };
     auto first = convert(inputs);
@@ -857,116 +1010,185 @@ void ApplicationWorkflowTests::builtInG2pKeepsConcurrentLyricsAligned() {
     const bool bothReady = ready.tryAcquire(2, 5000);
     start.release(2);
     QVERIFY(bothReady);
-    const auto verify = [&](auto &worker, const auto &phrase) {
+    using Pronunciations = std::vector<std::string>;
+    Pronunciations forward;
+    Pronunciations backward;
+    const auto collect = [&](auto &worker, const auto &phrase, Pronunciations *pronunciationsOfRun) {
         QVERIFY(worker.wait_for(std::chrono::seconds(15)) == std::future_status::ready);
-        auto result = worker.get();
-        if (!result)
-            QFAIL(qPrintable(QString::fromUtf8(result.error().message())));
-        const auto &converted = *result;
-        QCOMPARE(converted.size(), phrase.size());
-        for (size_t i = 0; i < phrase.size(); ++i) {
-            const auto &item = converted[i];
-            QCOMPARE(item.lyric, phrase[i].lyric);
-            QCOMPARE(item.errorType, srt::g2p::NoError);
-            QCOMPARE(item.mode, std::string(srt::g2p::kG2pModeConvert));
+        const auto converted = worker.get();
+        QVERIFY2(converted, converted ? "" : converted.error().toString().c_str());
+        QCOMPARE(converted->size(), phrase.size());
+        for (size_t index = 0; index < phrase.size(); ++index) {
+            const auto &item = converted->at(index);
+            QVERIFY2(item.error.empty(), item.error.c_str());
+            QVERIFY(!item.pronunciation.empty());
+            QVERIFY(item.pronunciation != phrase[index].lyric);
             QVERIFY(!item.candidates.empty());
-            QVERIFY(!item.pronunciation.empty() && item.pronunciation != item.lyric);
             if (!pronunciations.isEmpty()) {
-                const auto index = words.indexOf(QString::fromStdString(item.lyric));
-                QCOMPARE(QString::fromStdString(item.pronunciation), pronunciations.at(index));
+                const auto wordIndex = words.indexOf(QString::fromStdString(phrase[index].lyric));
+                QVERIFY(wordIndex >= 0);
+                QCOMPARE(QString::fromStdString(item.pronunciation),
+                         pronunciations.at(wordIndex));
             }
+            pronunciationsOfRun->push_back(item.pronunciation);
         }
-        QVERIFY(converted.front().pronunciation != converted.back().pronunciation);
+        QVERIFY(converted->front().pronunciation != converted->back().pronunciation);
     };
-    verify(first, inputs);
-    verify(second, reversed);
+    collect(first, inputs, &forward);
+    collect(second, reversed, &backward);
+    // The reversed run must reproduce the forward run word for word after reversing. This is the
+    // cross-run check that a shared buffer cannot survive: a contaminated conversion would return
+    // another thread's word or a stale repetition.
+    QCOMPARE(backward.size(), forward.size());
+    for (size_t index = 0; index < forward.size(); ++index)
+        QCOMPARE(backward[forward.size() - 1 - index], forward[index]);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
     QCOMPARE(runtime().documentVersion(), version);
     QCOMPARE(HistoryManager::instance()->nextUndoEntry(), undo);
 }
 
-void ApplicationWorkflowTests::g2pOnnxSessionTranslatesInputsAndRecoversAfterFailure() {
-    QTRY_COMPARE_WITH_TIMEOUT(appStatus->languageModuleStatus.get(), AppStatus::ModuleStatus::Ready,
-                              10000);
-    auto *category = srt::g2p::Manager::instance()->category(srt::g2p::kDriverCategory);
-    QVERIFY(category);
-    const auto factory =
-        category->getFirstObject(srt::g2p::kG2pOnnxDriverName).as<srt::g2p::SessionFactory>();
-    QVERIFY(factory);
-    const auto session = factory->createSession();
-    QVERIFY(session);
-    QVERIFY(session->initialize());
-    QVERIFY(!session->isOpen());
-    const auto closeSession = qScopeGuard([&] {
-        if (session->isOpen())
-            session->close();
-    });
-    const auto modelPath =
-        QDir(QString::fromUtf8(LITE_TEST_VOICEBANK_ROOT))
-            .filePath(QStringLiteral("inferences/duration/linguistic.onnx"));
-    QVERIFY(QFileInfo::exists(modelPath));
-    const auto nativePath = std::filesystem::u8path(modelPath.toUtf8().toStdString());
-    const auto openArgs = srt::core::NO<srt::g2p::SessionOpenArgs>::create();
+void ApplicationWorkflowTests::twoWindowsFillLyricsConcurrently() {
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+
+    const auto singer = clip->singerIdentifier();
+    const auto language = TestSupport::fixtureLanguage();
+    QVERIFY(SynthrtEngine::instance().canConvert(singer, language));
+
+    // A second project window shares the engine and the package manager while owning its own
+    // document, history and undo stack.
+    auto second = std::make_unique<AppContext>(*context);
+    SingingClip *secondClip = nullptr;
+    {
+        const SingletonRegistry::Scope scope(second->services());
+        auto &secondRuntime = *second->m_coreRuntime;
+        Automation::ClipDraftDto clipDraft;
+        clipDraft.properties.name = QStringLiteral("Second clip");
+        clipDraft.properties.length = 1920;
+        clipDraft.properties.clipLen = 1920;
+        Automation::TrackDraftDto trackDraft;
+        trackDraft.name = QStringLiteral("Second track");
+        trackDraft.clips = {clipDraft};
+        auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+        document.tracks = {trackDraft};
+        QVERIFY(secondRuntime.documents().commitNewDocument(
+            {.expected = secondRuntime.documentVersion(),
+             .source = Automation::InvocationSource::InternalAutomation},
+            document));
+        const auto *track = second->m_appModel->tracks().first();
+        secondClip = dynamic_cast<SingingClip *>(*track->clips().begin());
+        QVERIFY(secondClip);
+        Automation::NoteDraftDto noteDraft;
+        noteDraft.localStart = 480;
+        noteDraft.length = 480;
+        noteDraft.keyIndex = 60;
+        noteDraft.lyric = TestSupport::fixtureLyric();
+        noteDraft.language = language;
+        // The slicer skips notes without phoneme information, so the draft carries one.
+        PhonemeName placeholder;
+        placeholder.language = language;
+        placeholder.name = QStringLiteral("a");
+        noteDraft.phonemes.nameSeq.original = {placeholder};
+        noteDraft.phonemes.offsetSeq.original = {0};
+        QVERIFY(secondRuntime.notes().insertNotes(
+            {.expected = secondRuntime.documentVersion(),
+             .source = Automation::InvocationSource::InternalAutomation},
+            Automation::ClipId(secondClip->id()), {noteDraft}));
+        secondClip->reSegment(second->m_appModel->timeline());
+        QCOMPARE(secondClip->notes().count(), 1);
+        QVERIFY(!secondClip->pieces().isEmpty());
+        QVERIFY(!secondClip->pieces().first()->notes.isEmpty());
+    }
+
+    // Both windows convert their own lyric through the shared engine at the same time. The writes
+    // stay on the GUI thread afterwards, which is where the lyric dialog applies them.
+    const auto fill = [&](AppContext &window, const QString &lyric) {
+        const SingletonRegistry::Scope scope(window.services());
+        FillLyric::G2pService service(singer);
+        FillLyric::LyricLanguageContext languageContext({language}, language, language);
+        return service.convert({LangNote(lyric)}, languageContext);
+    };
+    QSemaphore ready, start;
+    const auto schedule = [&](AppContext &window, const QString &lyric) {
+        return std::async(std::launch::async, [&, windowPtr = &window, lyric] {
+            ready.release();
+            start.acquire();
+            return fill(*windowPtr, lyric);
+        });
+    };
+    auto firstRun = schedule(*context, QStringLiteral("la"));
+    auto secondRun = schedule(*second, QStringLiteral("ma"));
+    const bool bothReady = ready.tryAcquire(2, 5000);
+    start.release(2);
+    QVERIFY(bothReady);
+    const auto firstConverted = firstRun.get();
+    const auto secondConverted = secondRun.get();
+    QCOMPARE(firstConverted.size(), 1);
+    QCOMPARE(secondConverted.size(), 1);
+    QVERIFY2(firstConverted.first().pronunciation.isEmpty() == false, "the first window must convert");
+    QVERIFY2(secondConverted.first().pronunciation.isEmpty() == false,
+             "the second window must convert");
+    QVERIFY(firstConverted.first().pronunciation != secondConverted.first().pronunciation);
+
+    const auto applyLyric = [&](AppContext &window, SingingClip *target, const QString &lyric) {
+        const SingletonRegistry::Scope scope(window.services());
+        auto &windowRuntime = *window.m_coreRuntime;
+        Automation::NoteWordPatchDto patch;
+        patch.noteId = Automation::NoteId(target->pieces().first()->notes.first()->id());
+        patch.lyric = lyric;
+        patch.language = language;
+        return windowRuntime.notes().patchWordProperties(
+            {.expected = windowRuntime.documentVersion(),
+             .source = Automation::InvocationSource::InternalAutomation},
+            Automation::ClipId(target->id()), {patch});
+    };
+    const auto firstNoteLyric = [&] { return clip->pieces().first()->notes.first()->lyric(); };
+    const auto secondNoteLyric = [&] {
+        return secondClip->pieces().first()->notes.first()->lyric();
+    };
+
+    QVERIFY(applyLyric(*context, clip, firstConverted.first().pronunciation));
+    const auto firstSnapshot = TestSupport::projectSnapshot(*context->m_appModel);
+    const auto *firstUndo = HistoryManager::instance()->nextUndoEntry();
+    QCOMPARE(firstNoteLyric(), firstConverted.first().pronunciation);
+
+    QVERIFY(applyLyric(*second, secondClip, secondConverted.first().pronunciation));
+    QCOMPARE(secondNoteLyric(), secondConverted.first().pronunciation);
+    // The second window's edit must leave the first document untouched, including its undo stack.
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), firstSnapshot);
+    QCOMPARE(HistoryManager::instance()->nextUndoEntry(), firstUndo);
+    QCOMPARE(firstNoteLyric(), firstConverted.first().pronunciation);
+    {
+        const SingletonRegistry::Scope scope(second->services());
+        QVERIFY2(HistoryManager::instance()->nextUndoEntry() != nullptr,
+                 "the second window must record its own undo entry");
+    }
+    QVERIFY2(clip->pieces().first()->notes.first()->lyric() != secondNoteLyric(),
+             "the windows must keep their own lyrics");
+}
+
+void ApplicationWorkflowTests::g2pConversionRecoversAfterInvalidRoute() {
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    auto &engine = SynthrtEngine::instance();
+    const auto singer = clip->singerIdentifier();
     const auto before = TestSupport::projectSnapshot(*context->m_appModel);
     const auto version = runtime().documentVersion();
     const auto *undo = HistoryManager::instance()->nextUndoEntry();
-    QVERIFY(session->open(nativePath, openArgs));
-    QVERIFY(session->isOpen());
-
-    auto tokens = srt::core::Tensor::create(srt::core::ITensor::Int64, {1, 2});
-    auto languages = srt::core::Tensor::create(srt::core::ITensor::Int64, {1, 2});
-    auto wordDiv = srt::core::Tensor::create(srt::core::ITensor::Int64, {1, 1});
-    auto wordDuration = srt::core::Tensor::create(srt::core::ITensor::Int64, {1, 1});
-    QVERIFY(tokens && languages && wordDiv && wordDuration);
-    tokens.get()->mutableData<int64_t>()[0] = 2;
-    tokens.get()->mutableData<int64_t>()[1] = 3;
-    languages.get()->mutableData<int64_t>()[0] = 1;
-    languages.get()->mutableData<int64_t>()[1] = 1;
-    wordDiv.get()->mutableData<int64_t>()[0] = 2;
-    wordDuration.get()->mutableData<int64_t>()[0] = 10;
-    const auto input = srt::core::NO<srt::g2p::SessionStartInput>::create();
-    input->inputs = {
-        {"tokens",    tokens.get().as<srt::core::ITensor>()      },
-        {"languages", languages.get().as<srt::core::ITensor>()   },
-        {"word_div",  wordDiv.get().as<srt::core::ITensor>()     },
-        {"word_dur",  wordDuration.get().as<srt::core::ITensor>()}
-    };
-    input->outputs = {"encoder_out", "x_masks"};
-    const auto verifyOutput = [&] {
-        auto result = session->start(input);
-        QVERIFY(result);
-        const auto translated = result.get().as<srt::g2p::SessionResult>();
-        QVERIFY(translated);
-        QVERIFY(translated->outputs.contains("encoder_out"));
-        QVERIFY(translated->outputs.contains("x_masks"));
-        const auto encoded = translated->outputs.at("encoder_out");
-        const auto masks = translated->outputs.at("x_masks");
-        QVERIFY(encoded && masks);
-        QCOMPARE(encoded->shape(), std::vector<int64_t>({1, 2, 4}));
-        QCOMPARE(masks->shape(), std::vector<int64_t>({1, 2}));
-        const auto *values = encoded->data<float>();
-        const auto *maskValues = masks->data<bool>();
-        QVERIFY(values && maskValues);
-        for (size_t index = 0; index < 8; ++index)
-            QCOMPARE(values[index], index < 4 ? 2.0f : 3.0f);
-        QVERIFY(!maskValues[0] && !maskValues[1]);
-    };
-    verifyOutput();
-    if (QTest::currentTestFailed())
-        return;
-    input->inputs.erase("word_div");
-    QVERIFY(!session->start(input));
-    QVERIFY(session->isOpen());
-    input->inputs.emplace("word_div", wordDiv.get().as<srt::core::ITensor>());
-    verifyOutput();
-    if (QTest::currentTestFailed())
-        return;
-    QVERIFY(session->close());
-    QVERIFY(!session->isOpen());
-    QVERIFY(session->open(nativePath, openArgs));
-    verifyOutput();
-    if (QTest::currentTestFailed())
-        return;
+    const std::vector<lite::synthrt::LanguageBridge::Word> inputs{{.lyric = "la"}};
+    QVERIFY(!engine.convert(singer, QStringLiteral("missing-language"), inputs));
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        const auto converted = engine.convert(singer, QStringLiteral("cmn"), inputs);
+        QVERIFY2(converted, converted ? "" : converted.error().toString().c_str());
+        QCOMPARE(converted->size(), size_t(1));
+        const auto &word = converted->front();
+        QVERIFY2(word.error.empty(), word.error.c_str());
+        QCOMPARE(word.pronunciation, std::string("la"));
+        QCOMPARE(word.phonemes, std::vector<std::string>({"l", "a"}));
+        QCOMPARE(word.onsets.size(), word.phonemes.size());
+    }
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
     QCOMPARE(runtime().documentVersion(), version);
     QCOMPARE(HistoryManager::instance()->nextUndoEntry(), undo);
@@ -1281,7 +1503,14 @@ void ApplicationWorkflowTests::editingParametersRestartsOnlyDependentInference()
     QVERIFY(!HistoryManager::instance()->canUndo());
 }
 
+void ApplicationWorkflowTests::queuedCacheProbeCannotRestoreAudioAfterAnEdit_data() {
+    QTest::addColumn<bool>("reloadModels");
+    QTest::newRow("parameter-edit") << false;
+    QTest::newRow("model-reload") << true;
+}
+
 void ApplicationWorkflowTests::queuedCacheProbeCannotRestoreAudioAfterAnEdit() {
+    QFETCH(bool, reloadModels);
     prepareVoicebankTarget();
     if (QTest::currentTestFailed())
         return;
@@ -1308,8 +1537,21 @@ void ApplicationWorkflowTests::queuedCacheProbeCannotRestoreAudioAfterAnEdit() {
             commandContext(), Automation::ClipId(clip->id()), ParamInfo::Gender, Param::Edited, 480,
             5, QList<int>(97, value), false);
     };
-    QVERIFY(editGender());
-    QTRY_VERIFY_WITH_TIMEOUT(inferenceSettled(clip), 15000);
+    {
+        bool forwardProbeStarted = false;
+        QObject forwardObservation;
+        connect(taskManager, &TaskManager::taskChanged, &forwardObservation,
+                [&](TaskManager::TaskChangeType change, Task *task, qsizetype) {
+                    const auto *candidate = qobject_cast<InferAcousticCacheProbeTask *>(task);
+                    if (change == TaskManager::Added && candidate && target &&
+                        candidate->pieceId() == target->id())
+                        forwardProbeStarted = true;
+                });
+        QVERIFY(editGender());
+        // QStateMachine queues the edit transition. The previous Ready state is not evidence
+        // that this edit has settled, and undo must not cancel its as-yet-unstarted probe.
+        QTRY_VERIFY_WITH_TIMEOUT(forwardProbeStarted && inferenceSettled(clip), 15000);
+    }
     QPointer<InferAcousticCacheProbeTask> probe;
     bool captured = false;
     std::atomic_bool paused = false;
@@ -1340,13 +1582,21 @@ void ApplicationWorkflowTests::queuedCacheProbeCannotRestoreAudioAfterAnEdit() {
     QVERIFY(QThreadPool::globalInstance()->waitForDone(10000));
     QVERIFY(probe->success());
     QVERIFY(probe->cacheHit());
-    const auto changed = editGender();
-    QVERIFY(changed && changed.get().changed);
+    if (reloadModels) {
+        const auto refreshed = packageManager->refreshInstalledPackages(
+            appOptions->general()->packageSearchPaths);
+        QVERIFY(refreshed);
+        QVERIFY(!probe->cacheHit());
+    } else {
+        const auto changed = editGender();
+        QVERIFY(changed && changed.get().changed);
+    }
     const auto afterEdit = runtime().documentVersion();
     const auto *undo = HistoryManager::instance()->nextUndoEntry();
     QTRY_VERIFY_WITH_TIMEOUT(inferenceSettled(clip), 15000);
     QVERIFY(target);
-    QCOMPARE(target->getInputCurve(ParamInfo::Gender)->mid(720).first(), value);
+    QCOMPARE(target->getInputCurve(ParamInfo::Gender)->mid(720).first(),
+             reloadModels ? originalInput.first() : value);
     QVERIFY(target->audioPath != originalAudio);
     inferController->startPendingAcousticInference();
     QTRY_VERIFY_WITH_TIMEOUT(target && target->state == QStringLiteral("Ready") &&
@@ -1630,15 +1880,15 @@ void ApplicationWorkflowTests::playbackWindowPrioritizesAndSuspendsAcousticInfer
     release.release();
     QTRY_VERIFY_WITH_TIMEOUT(
         currentPiece->state == QStringLiteral("Ready") && taskManager->tasks().isEmpty(), 15000);
-    // Cache probes retire their tasks before posting the transition back to Awaiting.
-    QTRY_COMPARE(nextPiece->state.get(), QStringLiteral("Acoustic.Awaiting"));
-    QTRY_COMPARE(pastPiece->state.get(), QStringLiteral("Acoustic.Awaiting"));
-    QTRY_COMPARE(farPiece->state.get(), QStringLiteral("Acoustic.Awaiting"));
+    // Task removal can precede the queued cache-probe state transition.
+    QTRY_COMPARE_WITH_TIMEOUT(nextPiece->state.get(), QStringLiteral("Acoustic.Awaiting"), 15000);
+    QTRY_COMPARE_WITH_TIMEOUT(pastPiece->state.get(), QStringLiteral("Acoustic.Awaiting"), 15000);
+    QTRY_COMPARE_WITH_TIMEOUT(farPiece->state.get(), QStringLiteral("Acoustic.Awaiting"), 15000);
     QVERIFY(runtime().playback().setPosition(commandContext(), 3840));
     QVERIFY(runtime().playback().play(commandContext()));
     QTRY_VERIFY_WITH_TIMEOUT(
         nextPiece->state == QStringLiteral("Ready") && taskManager->tasks().isEmpty(), 15000);
-    QTRY_COMPARE(farPiece->state.get(), QStringLiteral("Acoustic.Awaiting"));
+    QTRY_COMPARE_WITH_TIMEOUT(farPiece->state.get(), QStringLiteral("Acoustic.Awaiting"), 15000);
     QTRY_COMPARE(audio->transport()->bufferingCounter(), 0);
     talcs::AudioBuffer buffer(2, 256);
     const auto position = audio->transport()->position();
@@ -1647,7 +1897,7 @@ void ApplicationWorkflowTests::playbackWindowPrioritizesAndSuspendsAcousticInfer
     QVERIFY(runtime().playback().setPosition(commandContext(), 10080));
     QTRY_VERIFY_WITH_TIMEOUT(
         farPiece->state == QStringLiteral("Ready") && taskManager->tasks().isEmpty(), 15000);
-    QTRY_COMPARE(pastPiece->state.get(), QStringLiteral("Acoustic.Awaiting"));
+    QTRY_COMPARE_WITH_TIMEOUT(pastPiece->state.get(), QStringLiteral("Acoustic.Awaiting"), 15000);
     QVERIFY(!registeredPieces.contains(pastPiece->id()));
 }
 

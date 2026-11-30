@@ -2,9 +2,8 @@
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
-#include "UI/Dialogs/Base/Dialog.h"
+#include "ExtractionErrorDialog.h"
 
-#include <lite/GUI/Controls/AccentButton.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 
@@ -14,15 +13,8 @@ namespace {
     }
 
     void showExtractionError(const QString &message) {
-        auto *dialog = new Dialog(Dialog::globalParent());
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        dialog->setAttribute(Qt::WA_ShowWithoutActivating);
-        dialog->setTitle(PitchExtractController::tr("Task Failed"));
-        dialog->setMessage(message);
-        const auto close = new AccentButton(PitchExtractController::tr("Close"));
-        QObject::connect(close, &Button::clicked, dialog, &Dialog::accept);
-        dialog->setPositiveButton(close, QDialogButtonBox::RejectRole);
-        dialog->show();
+        Extractors::showErrorDialog(PitchExtractController::tr("Task Failed"),
+                                    PitchExtractController::tr("Close"), message);
     }
 }
 

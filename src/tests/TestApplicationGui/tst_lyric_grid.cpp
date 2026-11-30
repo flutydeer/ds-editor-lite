@@ -173,8 +173,7 @@ void ApplicationGuiTests::lyricGridSelectionDeletesOnlyChosenWords() {
         return;
     const auto before = context->m_coreRuntime->documentVersion();
     const auto original = TestSupport::projectSnapshot(*context->m_appModel);
-    FillLyric::G2pService g2p(singingClip->singerIdentifier(),
-                              SynthrtEngine::instance().languageService());
+    FillLyric::G2pService g2p(singingClip->singerIdentifier());
     FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p);
     showGrid(grid, {
                        {"one", "two", "three"},
@@ -245,8 +244,7 @@ void ApplicationGuiTests::lyricGridMovesSelectedLinesTogether() {
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
-    FillLyric::G2pService g2p(singingClip->singerIdentifier(),
-                              SynthrtEngine::instance().languageService());
+    FillLyric::G2pService g2p(singingClip->singerIdentifier());
     FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p);
     const Rows original{{"one"}, {"two"}, {"three"}, {"four"}};
     showGrid(grid, original);
@@ -316,8 +314,7 @@ void ApplicationGuiTests::lyricGridSplitKeepsTheNewLineEditable() {
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
-    FillLyric::G2pService g2p(singingClip->singerIdentifier(),
-                              SynthrtEngine::instance().languageService());
+    FillLyric::G2pService g2p(singingClip->singerIdentifier());
     FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p);
     showGrid(grid, {
                        {"one", "two", "three"}
@@ -356,8 +353,7 @@ void ApplicationGuiTests::lyricGridMenusInsertAndClearWords() {
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
-    FillLyric::G2pService g2p(singingClip->singerIdentifier(),
-                              SynthrtEngine::instance().languageService());
+    FillLyric::G2pService g2p(singingClip->singerIdentifier());
     FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p);
     showGrid(grid, {
                        {"one", "two"},
@@ -418,8 +414,7 @@ void ApplicationGuiTests::lyricGridZoomAndScrollKeepWordsSelectable() {
     if (QTest::currentTestFailed())
         return;
     const auto before = context->m_coreRuntime->documentVersion();
-    FillLyric::G2pService g2p(singingClip->singerIdentifier(),
-                              SynthrtEngine::instance().languageService());
+    FillLyric::G2pService g2p(singingClip->singerIdentifier());
     FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p);
     auto font = grid.font();
     font.setPointSizeF(12);

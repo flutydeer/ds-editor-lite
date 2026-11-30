@@ -133,5 +133,4 @@ void NativeDesktopTests::cleanupTestCase() {
     qApp->removeEventFilter(this);
 }
 
-QTEST_MAIN_WRAPPER(NativeDesktopTests,
-                   QTEST_QAPP_SETUP(EditorApplication) QTEST_DISABLE_KEYPAD_NAVIGATION)
+QTEST_MAIN_WRAPPER(NativeDesktopTests, QTEST_QAPP_SETUP(EditorApplication))
