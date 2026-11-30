@@ -851,6 +851,9 @@ void ApplicationWorkflowTests::languageTasksKeepMixedResultsAligned() {
     QVERIFY(!unresolvedPhonemes.success());
     for (qsizetype index = 0; index < inputs.size(); ++index) {
         QCOMPARE(unresolved.result.at(index).pronunciation, inputs.at(index).lyric);
+        // A failed word keeps its lyric as the only candidate, so the pronunciation editor still
+        // shows where the text came from.
+        QCOMPARE(unresolved.result.at(index).candidates, QStringList{inputs.at(index).lyric});
         QVERIFY(unresolvedPhonemes.result.at(index).phonemeNames.isEmpty());
     }
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
@@ -1007,7 +1010,10 @@ void ApplicationWorkflowTests::builtInG2pKeepsConcurrentLyricsAligned() {
     const bool bothReady = ready.tryAcquire(2, 5000);
     start.release(2);
     QVERIFY(bothReady);
-    const auto verify = [&](auto &worker, const auto &phrase) {
+    using Pronunciations = std::vector<std::string>;
+    Pronunciations forward;
+    Pronunciations backward;
+    const auto collect = [&](auto &worker, const auto &phrase, Pronunciations *pronunciationsOfRun) {
         QVERIFY(worker.wait_for(std::chrono::seconds(15)) == std::future_status::ready);
         const auto converted = worker.get();
         QVERIFY2(converted, converted ? "" : converted.error().toString().c_str());
@@ -1024,14 +1030,142 @@ void ApplicationWorkflowTests::builtInG2pKeepsConcurrentLyricsAligned() {
                 QCOMPARE(QString::fromStdString(item.pronunciation),
                          pronunciations.at(wordIndex));
             }
+            pronunciationsOfRun->push_back(item.pronunciation);
         }
         QVERIFY(converted->front().pronunciation != converted->back().pronunciation);
     };
-    verify(first, inputs);
-    verify(second, reversed);
+    collect(first, inputs, &forward);
+    collect(second, reversed, &backward);
+    // The reversed run must reproduce the forward run word for word after reversing. This is the
+    // cross-run check that a shared buffer cannot survive: a contaminated conversion would return
+    // another thread's word or a stale repetition.
+    QCOMPARE(backward.size(), forward.size());
+    for (size_t index = 0; index < forward.size(); ++index)
+        QCOMPARE(backward[forward.size() - 1 - index], forward[index]);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
     QCOMPARE(runtime().documentVersion(), version);
     QCOMPARE(HistoryManager::instance()->nextUndoEntry(), undo);
+}
+
+void ApplicationWorkflowTests::twoWindowsFillLyricsConcurrently() {
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+
+    const auto singer = clip->singerIdentifier();
+    const auto language = TestSupport::fixtureLanguage();
+    QVERIFY(SynthrtEngine::instance().canConvert(singer, language));
+
+    // A second project window shares the engine and the package manager while owning its own
+    // document, history and undo stack.
+    auto second = std::make_unique<AppContext>(*context);
+    SingingClip *secondClip = nullptr;
+    {
+        const SingletonRegistry::Scope scope(second->services());
+        auto &secondRuntime = *second->m_coreRuntime;
+        Automation::ClipDraftDto clipDraft;
+        clipDraft.properties.name = QStringLiteral("Second clip");
+        clipDraft.properties.length = 1920;
+        clipDraft.properties.clipLen = 1920;
+        Automation::TrackDraftDto trackDraft;
+        trackDraft.name = QStringLiteral("Second track");
+        trackDraft.clips = {clipDraft};
+        auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+        document.tracks = {trackDraft};
+        QVERIFY(secondRuntime.documents().commitNewDocument(
+            {.expected = secondRuntime.documentVersion(),
+             .source = Automation::InvocationSource::InternalAutomation},
+            document));
+        const auto *track = second->m_appModel->tracks().first();
+        secondClip = dynamic_cast<SingingClip *>(*track->clips().begin());
+        QVERIFY(secondClip);
+        Automation::NoteDraftDto noteDraft;
+        noteDraft.localStart = 480;
+        noteDraft.length = 480;
+        noteDraft.keyIndex = 60;
+        noteDraft.lyric = TestSupport::fixtureLyric();
+        noteDraft.language = language;
+        // The slicer skips notes without phoneme information, so the draft carries one.
+        PhonemeName placeholder;
+        placeholder.language = language;
+        placeholder.name = QStringLiteral("a");
+        noteDraft.phonemes.nameSeq.original = {placeholder};
+        noteDraft.phonemes.offsetSeq.original = {0};
+        QVERIFY(secondRuntime.notes().insertNotes(
+            {.expected = secondRuntime.documentVersion(),
+             .source = Automation::InvocationSource::InternalAutomation},
+            Automation::ClipId(secondClip->id()), {noteDraft}));
+        secondClip->reSegment(second->m_appModel->timeline());
+        QCOMPARE(secondClip->notes().count(), 1);
+        QVERIFY(!secondClip->pieces().isEmpty());
+        QVERIFY(!secondClip->pieces().first()->notes.isEmpty());
+    }
+
+    // Both windows convert their own lyric through the shared engine at the same time. The writes
+    // stay on the GUI thread afterwards, which is where the lyric dialog applies them.
+    const auto fill = [&](AppContext &window, const QString &lyric) {
+        const SingletonRegistry::Scope scope(window.services());
+        FillLyric::G2pService service(singer);
+        FillLyric::LyricLanguageContext languageContext({language}, language, language);
+        return service.convert({LangNote(lyric)}, languageContext);
+    };
+    QSemaphore ready, start;
+    const auto schedule = [&](AppContext &window, const QString &lyric) {
+        return std::async(std::launch::async, [&, windowPtr = &window, lyric] {
+            ready.release();
+            start.acquire();
+            return fill(*windowPtr, lyric);
+        });
+    };
+    auto firstRun = schedule(*context, QStringLiteral("la"));
+    auto secondRun = schedule(*second, QStringLiteral("ma"));
+    const bool bothReady = ready.tryAcquire(2, 5000);
+    start.release(2);
+    QVERIFY(bothReady);
+    const auto firstConverted = firstRun.get();
+    const auto secondConverted = secondRun.get();
+    QCOMPARE(firstConverted.size(), 1);
+    QCOMPARE(secondConverted.size(), 1);
+    QVERIFY2(firstConverted.first().pronunciation.isEmpty() == false, "the first window must convert");
+    QVERIFY2(secondConverted.first().pronunciation.isEmpty() == false,
+             "the second window must convert");
+    QVERIFY(firstConverted.first().pronunciation != secondConverted.first().pronunciation);
+
+    const auto applyLyric = [&](AppContext &window, SingingClip *target, const QString &lyric) {
+        const SingletonRegistry::Scope scope(window.services());
+        auto &windowRuntime = *window.m_coreRuntime;
+        Automation::NoteWordPatchDto patch;
+        patch.noteId = Automation::NoteId(target->pieces().first()->notes.first()->id());
+        patch.lyric = lyric;
+        patch.language = language;
+        return windowRuntime.notes().patchWordProperties(
+            {.expected = windowRuntime.documentVersion(),
+             .source = Automation::InvocationSource::InternalAutomation},
+            Automation::ClipId(target->id()), {patch});
+    };
+    const auto firstNoteLyric = [&] { return clip->pieces().first()->notes.first()->lyric(); };
+    const auto secondNoteLyric = [&] {
+        return secondClip->pieces().first()->notes.first()->lyric();
+    };
+
+    QVERIFY(applyLyric(*context, clip, firstConverted.first().pronunciation));
+    const auto firstSnapshot = TestSupport::projectSnapshot(*context->m_appModel);
+    const auto *firstUndo = HistoryManager::instance()->nextUndoEntry();
+    QCOMPARE(firstNoteLyric(), firstConverted.first().pronunciation);
+
+    QVERIFY(applyLyric(*second, secondClip, secondConverted.first().pronunciation));
+    QCOMPARE(secondNoteLyric(), secondConverted.first().pronunciation);
+    // The second window's edit must leave the first document untouched, including its undo stack.
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), firstSnapshot);
+    QCOMPARE(HistoryManager::instance()->nextUndoEntry(), firstUndo);
+    QCOMPARE(firstNoteLyric(), firstConverted.first().pronunciation);
+    {
+        const SingletonRegistry::Scope scope(second->services());
+        QVERIFY2(HistoryManager::instance()->nextUndoEntry() != nullptr,
+                 "the second window must record its own undo entry");
+    }
+    QVERIFY2(clip->pieces().first()->notes.first()->lyric() != secondNoteLyric(),
+             "the windows must keep their own lyrics");
 }
 
 void ApplicationWorkflowTests::g2pConversionRecoversAfterInvalidRoute() {

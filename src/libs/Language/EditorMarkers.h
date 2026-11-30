@@ -8,8 +8,8 @@ namespace Language {
     /// They are syntax, so they must reach the editor unchanged and never be treated as lyrics to
     /// convert. Kept free of any project dependency so the rule can be tested on its own.
     ///
-    /// TODO: voicebanks declare their own reserved keys. Once the editor reads that declaration,
-    /// this predicate should answer from it as well instead of naming the two markers here.
+    /// Singer-declared reserved keys are not covered here. ReservedPhonemes merges those with the
+    /// forced SP/AP pair, so the lyric path consults both this predicate and that set.
     inline bool isEditorMarker(const QString &lyric) {
         return lyric == QStringLiteral("-") || lyric == QStringLiteral("AP");
     }
