@@ -896,8 +896,8 @@ public:
         const auto noteRect = noteViewportRect(note);
         const QRectF visibleRect(QPointF(), QSizeF(q->size()));
         const auto font = lyricFont();
-        const auto layout =
-            NoteLyricPresentation::layout(noteRect, note->lyric(), font, horizontalScale());
+        const auto layout = NoteLyricPresentation::layout(
+            EditorItemGeometry::noteItemBounds(noteRect), note->lyric(), font, horizontalScale());
         if (!NoteLyricPresentation::isElidedInRect(layout, note->lyric(), font, visibleRect)) {
             hideHoverToolTips();
             return;
@@ -2470,8 +2470,9 @@ private:
     void appendFullNoteShape(const QRectF &rect, const QColor &fill, const QColor &border) {
         if (rect.isEmpty())
             return;
-        const auto rawPhysical = QRectF(rect.topLeft() * dpr, rect.size() * dpr);
-        const auto physical = EditorItemGeometry::notePaintRect(rawPhysical, dpr);
+        const auto bounds = EditorItemGeometry::noteItemBounds(rect);
+        const auto physical =
+            EditorItemGeometry::scaledRect(EditorItemGeometry::notePaintRect(bounds), dpr);
         const auto radius = EditorItemGeometry::adaptiveCornerRadius(
             physical, EditorItemGeometry::noteCornerRadius * dpr);
         EditorRhiGeometry::appendRoundedRect(vertices, physical, radius, fill);
@@ -2480,10 +2481,11 @@ private:
     }
 
     void appendCompactNoteShape(const QRectF &rect, const QColor &fill) {
-        const auto width = std::max(2.0, rect.width() - EditorItemGeometry::noteBorderWidth);
-        const auto height = std::max(2.0, rect.height() - EditorItemGeometry::noteBorderWidth);
-        appendLogicalRect(QRectF(rect.left() + EditorItemGeometry::noteBorderWidth * 0.5,
-                                 rect.top() + EditorItemGeometry::noteBorderWidth * 0.5, width,
+        const auto bounds = EditorItemGeometry::noteItemBounds(rect);
+        const auto width = std::max(2.0, bounds.width() - EditorItemGeometry::noteBorderWidth);
+        const auto height = std::max(2.0, bounds.height() - EditorItemGeometry::noteBorderWidth);
+        appendLogicalRect(QRectF(bounds.left() + EditorItemGeometry::noteBorderWidth * 0.5,
+                                 bounds.top() + EditorItemGeometry::noteBorderWidth * 0.5, width,
                                  height),
                           fill);
     }
@@ -2543,7 +2545,8 @@ private:
 
         const auto font = lyricFont();
         const QFontMetricsF metrics(font);
-        const auto layout = NoteLyricPresentation::layout(rect, lyric, font, horizontalScale());
+        const auto bounds = EditorItemGeometry::noteItemBounds(rect);
+        const auto layout = NoteLyricPresentation::layout(bounds, lyric, font, horizontalScale());
 
         const auto physicalTextRect =
             QRectF(layout.textRect.topLeft() * dpr, layout.textRect.size() * dpr);
@@ -2562,9 +2565,11 @@ private:
             return;
         }
         QFont pronunciationFont = q->font();
-        const QRectF pronunciationRect(
-            (rect.left() + EditorItemGeometry::noteBorderWidth + 2.0) * dpr, rect.bottom() * dpr,
-            (rect.width() - EditorItemGeometry::noteBorderWidth * 2.0 - 4.0) * dpr, 20.0 * dpr);
+        const auto pronunciationBounds = EditorItemGeometry::noteItemBounds(
+            {rect.x(), rect.y() + bounds.height(), bounds.width(), 20.0});
+        const double inset = EditorItemGeometry::noteBorderWidth + 2.0;
+        const auto pronunciationRect = EditorItemGeometry::scaledRect(
+            pronunciationBounds.adjusted(inset, 0.0, -inset, 0.0), dpr);
         const auto pronunciationSpan = glyphAtlas.appendText(
             pronunciation, pronunciationFont, pronunciationRect.topLeft(), pronunciationColor,
             pronunciationRect, dpr, physicalCameraOffset(), q->physicalWindowOffset());

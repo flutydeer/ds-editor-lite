@@ -22,6 +22,12 @@ namespace EditorItemGeometry {
     // but centred over the whole clip, so the clip has no title band to target.
     inline constexpr float clipTitleStripMinPreviewHeight = 32.0f;
 
+    // The note body and its text are laid out inside the bounds of a rect item
+    // with a one-logical-pixel pen. Timing and hit geometry use the model rect.
+    inline QRectF noteItemBounds(const QRectF &modelRect) {
+        return modelRect.isEmpty() ? QRectF{} : modelRect.adjusted(-0.5, -0.5, 0.5, 0.5);
+    }
+
     inline QRectF paintRect(const QRectF &modelRect, const double horizontalPadding,
                             const double verticalPadding, const double minimumVisualWidth) {
         if (modelRect.isEmpty() || horizontalPadding < 0.0 || verticalPadding < 0.0 ||
