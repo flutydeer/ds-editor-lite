@@ -1123,42 +1123,31 @@ void TracksRhiWidget::appendClips(EditorRhiFrameData &frame, const double dpr) {
     const auto visiblePhysical = QRectF(m_viewport.visibleSceneRect().topLeft() * dpr,
                                         m_viewport.visibleSceneRect().size() * dpr)
                                      .adjusted(-width() * dpr, 0, width() * dpr, 0);
+    const auto samplePreview = [&](const Clip *clip, ClipSnapshot &snapshot) {
+        const auto *audio = qobject_cast<const AudioClip *>(clip);
+        if (!audio || snapshot.loadState != AppGlobal::AudioClipLoadState::Loaded)
+            return;
+        sampledAudioClipIds.insert(snapshot.id);
+        auto &sampler = m_audioWaveformSamplers[snapshot.id];
+        if (!sampler)
+            sampler = std::make_shared<AudioWaveformSampler>();
+        sampler->setPath(audio->path());
+        snapshot.waveform = sampleAudioWaveform(*sampler, audio->audioInfo(), snapshot, dpr);
+    };
     const auto &tracks = appModel->tracks();
     for (int trackIndex = 0; trackIndex < tracks.size(); ++trackIndex) {
         for (const auto *clip : tracks.at(trackIndex)->clips()) {
             // The copy preview is culled on its own rect: scrolling can take the
             // source out of the viewport while the copy stays under the pointer.
-            if (auto ghost = buildCopyGhostSnapshot(clip, trackIndex, dpr);
-                ghost && visiblePhysical.intersects(ghost->paintPhysicalRect)) {
-                // The ghost stands where the copy will land, so an audio copy has
-                // to sample its own waveform instead of reusing the source shape.
-                if (const auto audio = qobject_cast<const AudioClip *>(clip);
-                    audio && ghost->loadState == AppGlobal::AudioClipLoadState::Loaded) {
-                    sampledAudioClipIds.insert(ghost->id);
-                    auto &sampler = m_audioWaveformSamplers[ghost->id];
-                    if (!sampler)
-                        sampler = std::make_shared<AudioWaveformSampler>();
-                    sampler->setPath(audio->path());
-                    ghost->waveform =
-                        sampleAudioWaveform(*sampler, audio->audioInfo(), *ghost, dpr);
-                }
-                m_copyGhostSnapshots.append(*ghost);
+            if (auto ghost = buildCopyGhostSnapshot(clip, trackIndex, dpr, visiblePhysical)) {
+                samplePreview(clip, *ghost);
+                m_copyGhostSnapshots.append(std::move(*ghost));
             }
-            auto snapshot = buildClipSnapshot(clip, trackIndex, dpr);
-            if (!visiblePhysical.intersects(snapshot.paintPhysicalRect))
+            auto snapshot = buildClipSnapshot(clip, trackIndex, dpr, visiblePhysical, {});
+            if (!snapshot)
                 continue;
-            if (const auto audio = qobject_cast<const AudioClip *>(clip)) {
-                if (snapshot.loadState == AppGlobal::AudioClipLoadState::Loaded) {
-                    sampledAudioClipIds.insert(snapshot.id);
-                    auto &sampler = m_audioWaveformSamplers[snapshot.id];
-                    if (!sampler)
-                        sampler = std::make_shared<AudioWaveformSampler>();
-                    sampler->setPath(audio->path());
-                    snapshot.waveform =
-                        sampleAudioWaveform(*sampler, audio->audioInfo(), snapshot, dpr);
-                }
-            }
-            m_clipSnapshots.append(std::move(snapshot));
+            samplePreview(clip, *snapshot);
+            m_clipSnapshots.append(std::move(*snapshot));
             appendClip(frame, m_clipSnapshots.constLast(), dpr);
         }
     }
@@ -1351,16 +1340,9 @@ void TracksRhiWidget::appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects
         m_playPosIndicatorColor);
 }
 
-TracksRhiWidget::ClipSnapshot TracksRhiWidget::buildClipSnapshot(const Clip *clip,
-                                                                const int trackIndex,
-                                                                const double dpr) const {
-    return buildClipSnapshot(clip, trackIndex, dpr, ClipDisplay{});
-}
-
-TracksRhiWidget::ClipSnapshot TracksRhiWidget::buildClipSnapshot(const Clip *clip,
-                                                                 const int trackIndex,
-                                                                 const double dpr,
-                                                                 const ClipDisplay &display) const {
+std::optional<TracksRhiWidget::ClipSnapshot>
+    TracksRhiWidget::buildClipSnapshot(const Clip *clip, const int trackIndex, const double dpr,
+                                       const QRectF &visible, const ClipDisplay &display) const {
     const auto props = display.properties ? *display.properties : previewOrModelProperties(clip);
     // A copy gesture keeps the placements for its ghosts, so the originals must
     // not read them here.
@@ -1370,6 +1352,10 @@ TracksRhiWidget::ClipSnapshot TracksRhiWidget::buildClipSnapshot(const Clip *cli
                                   : (placement != m_placements.cend() ? placement->trackIndex
                                                                      : trackIndex);
     ClipSnapshot result;
+    result.modelPhysicalRect = clipModelPhysicalRect(props, displayTrack, dpr);
+    result.paintPhysicalRect = EditorItemGeometry::clipPaintRect(result.modelPhysicalRect, dpr);
+    if (!visible.intersects(result.paintPhysicalRect))
+        return std::nullopt;
     result.id = clip->id();
     result.trackIndex = displayTrack;
     // A placement on the append row has no track yet, so the preview keeps the
@@ -1381,14 +1367,12 @@ TracksRhiWidget::ClipSnapshot TracksRhiWidget::buildClipSnapshot(const Clip *cli
     result.contentStartTick = props.start;
     result.visibleStartTick = props.start + props.clipStart;
     result.visibleEndTick = result.visibleStartTick + props.clipLen;
-    result.modelPhysicalRect = clipModelPhysicalRect(props, displayTrack, dpr);
     result.selected = !display.pastePreview &&
                       (m_dragMode == DragMode::RectSelect
                            ? rubberBandPhysicalRect(dpr).intersects(result.modelPhysicalRect)
                            : appStatus->selectedClips.get().contains(clip->id()));
     result.active = display.pastePreview ? false : appStatus->activeClipId == clip->id();
     result.pastePreview = display.pastePreview;
-    result.paintPhysicalRect = EditorItemGeometry::clipPaintRect(result.modelPhysicalRect, dpr);
     result.title = commonClipTitle(props, clip->id(), scaleX(), scaleY());
     result.titleEditing = display.pastePreview ? false : clip->id() == m_titleEditingClipId;
     if (const auto audio = qobject_cast<const AudioClip *>(clip)) {
@@ -1417,13 +1401,13 @@ TracksRhiWidget::ClipSnapshot TracksRhiWidget::buildClipSnapshot(const Clip *cli
 // the copies only exist once the gesture commits.
 std::optional<TracksRhiWidget::ClipSnapshot>
     TracksRhiWidget::buildCopyGhostSnapshot(const Clip *clip, const int trackIndex,
-                                            const double dpr) const {
+                                            const double dpr, const QRectF &visible) const {
     if (!m_copyDrag)
         return std::nullopt;
     const auto placement = m_placements.constFind(clip->id());
     if (placement == m_placements.cend())
         return std::nullopt;
-    return buildClipSnapshot(clip, trackIndex, dpr,
+    return buildClipSnapshot(clip, trackIndex, dpr, visible,
                              {.properties = &placement->properties,
                               .trackIndex = placement->trackIndex,
                               .pastePreview = true});
