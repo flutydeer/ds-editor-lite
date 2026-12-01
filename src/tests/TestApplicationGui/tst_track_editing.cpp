@@ -10,6 +10,7 @@
 #include "TestSupport/MainWindowFixture.h"
 #include "TestSupport/PointerInput.h"
 #include "Global/TracksEditorGlobal.h"
+#include "UI/Views/ClipEditor/PianoRoll/PhonemeView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h"
 #include "UI/Views/Common/ClipTitleInlineEdit.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
@@ -481,6 +482,26 @@ void ApplicationGuiTests::trackClipDragCommitsOrCancels() {
     QVERIFY(item);
     QCOMPARE(item->start() + item->clipStart(), expectedLeft);
     QCOMPARE(item->clipLen(), expectedLength);
+}
+
+void ApplicationGuiTests::playheadFollowsSeeksWhileAnEditorLaneIsCollapsed() {
+    const auto check = [](auto &lane) {
+        lane.resize(640, 40);
+        lane.setTimeRange(0, 1920);
+        lane.setPosition(480);
+        const auto at480 = lane.grab().toImage();
+        lane.setPosition(960);
+        QVERIFY(lane.grab().toImage() != at480);
+
+        lane.setTimeRange(480, 480);
+        lane.setPosition(480);
+        lane.setTimeRange(0, 1920);
+        QCOMPARE(lane.grab().toImage(), at480);
+    };
+    TimelineView ruler;
+    PhonemeView phonemes;
+    check(ruler);
+    check(phonemes);
 }
 
 void ApplicationGuiTests::timelineGesturesSeekAndCommitLoopEdits_data() {

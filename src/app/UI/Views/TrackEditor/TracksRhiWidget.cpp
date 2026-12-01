@@ -444,6 +444,9 @@ void TracksRhiWidget::resizeEvent(QResizeEvent *event) {
 }
 
 bool TracksRhiWidget::event(QEvent *event) {
+    // Parenting the input controllers delivers child events during construction.
+    if (!m_penController)
+        return EditorRhiWidget::event(event);
     // The pen layer first: it only claims tablet events, and it has to see them
     // before anything else decides what they mean.
     if (m_penController->handleEvent(event))

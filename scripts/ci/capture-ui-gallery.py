@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,28 @@ def run(command, log, env, cwd, timeout=300):
         except (subprocess.SubprocessError, OSError):
             print(log.read_text(encoding="utf-8", errors="replace"), flush=True)
             raise
+
+
+def capture_canvas_images(gallery, log, env, cwd):
+    command = [str(gallery), "captureUiGallery", "-v2"]
+    try:
+        run(command, log, env, cwd, 180)
+    except subprocess.CalledProcessError as failure:
+        debugger = {
+            "Linux": ["gdb", "--batch", "-nx", "-ex", "run", "-ex", "thread apply all bt",
+                      "--args"],
+            "Darwin": ["lldb", "--batch", "-o", "run", "-k", "thread backtrace all", "--"],
+        }.get(platform.system())
+        if failure.returncode < 0 and debugger and shutil.which(debugger[0]):
+            # Keep the first capture and its exit status even if the crash is intermittent.
+            with tempfile.TemporaryDirectory() as replay, log.with_suffix(".backtrace.log").open(
+                    "w", encoding="utf-8") as trace:
+                try:
+                    subprocess.run(debugger + command, cwd=cwd, env=env | {"LITE_UI_GALLERY": replay},
+                                   stdout=trace, stderr=subprocess.STDOUT, timeout=90)
+                except (OSError, subprocess.TimeoutExpired) as error:
+                    print(error, file=trace)
+        raise
 
 
 @contextmanager
@@ -120,8 +143,8 @@ def capture(build, output, qt):
                                         "LITE_CAPTURE_EDITOR_CANVASES": renderer}
                     if renderer == "quick":
                         canvas_env["LITE_EDITOR_CANVAS_REFERENCE"] = str(canvases.parent / "legacy")
-                    run([str(gallery), "captureUiGallery", "-v1"],
-                        diagnostics / f"canvases-{renderer}.log", canvas_env, binaries, 180)
+                    capture_canvas_images(gallery, diagnostics / f"canvases-{renderer}.log",
+                                          canvas_env, binaries)
             run([sys.executable, str(Path(__file__).with_name("verify-ui-gallery.py")),
                  str(directory), "--theme", theme], diagnostics / "verify.log", env, binaries)
             print((diagnostics / "verify.log").read_text(encoding="utf-8"), flush=True)

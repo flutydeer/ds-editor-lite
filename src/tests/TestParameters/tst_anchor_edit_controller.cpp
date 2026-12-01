@@ -501,6 +501,7 @@ namespace {
         mergeController.hoverMoveAt({400, 400});
         expect(mergeController.state().showMergePreview,
                "adjacent endpoint must offer merge preview");
+        mergeController.hoverLeave();
         mergeController.pressAt({400, 400}, Qt::LeftButton);
         expect(mergeController.curves().size() == 1, "endpoint merge must combine adjacent curves");
         delete left;

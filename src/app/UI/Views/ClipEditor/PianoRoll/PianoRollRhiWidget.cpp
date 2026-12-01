@@ -3431,7 +3431,8 @@ public:
 };
 
 PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
-    : EditorRhiWidget(QStringLiteral("PianoRollRhi"), parent), d(std::make_unique<Private>(this)) {
+    : EditorRhiWidget(QStringLiteral("PianoRollRhi"), parent) {
+    d = std::make_unique<Private>(this);
     setObjectName(QStringLiteral("PianoRollRhiWidget"));
     setMouseTracking(true);
     setAttribute(Qt::WA_AcceptTouchEvents);
@@ -3701,8 +3702,8 @@ void PianoRollRhiWidget::showEvent(QShowEvent *event) {
 }
 
 bool PianoRollRhiWidget::event(QEvent *event) {
-    // Destroying private child widgets can deliver events after the private state is released.
-    if (!d)
+    // Child events also arrive while the input controllers are being constructed or destroyed.
+    if (!d || !d->penController)
         return EditorRhiWidget::event(event);
     // The pen layer first: it only claims tablet events, and it has to see them
     // before anything else decides what they mean.

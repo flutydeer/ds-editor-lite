@@ -501,12 +501,14 @@ void TimelineView::drawPieceDebugOverlay(QPainter *painter, const InferPiece *pi
 }
 
 double TimelineView::tickToX(double tick) const {
-    auto ratio = (tick - m_startTick) / (m_endTick - m_startTick);
-    auto x = rect().width() * ratio;
-    return x;
+    if (m_endTick <= m_startTick)
+        return 0;
+    return width() * ((tick - m_startTick) / (m_endTick - m_startTick));
 }
 
 double TimelineView::xToTick(double x) const {
+    if (width() <= 0)
+        return m_startTick;
     auto tick = 1.0 * x / rect().width() * (m_endTick - m_startTick) + m_startTick;
     if (tick < 0)
         tick = 0;

@@ -70,8 +70,7 @@ void PhonemeView::setTimeRange(const double startTick, const double endTick) {
     const bool rangeChanged = m_startTick != startTick || m_endTick != endTick;
     m_startTick = startTick;
     m_endTick = endTick;
-    const auto ticksPerPixel = (m_endTick - m_startTick) / rect().width();
-    m_resizeToleranceInTick = ticksPerPixel * AppGlobal::resizeTolerance;
+    m_resizeToleranceInTick = ticksPerPixel() * AppGlobal::resizeTolerance;
     if (rangeChanged)
         invalidateWaveformCache();
     update();
@@ -513,12 +512,14 @@ void PhonemeView::moveToNullClipState() {
 }
 
 double PhonemeView::tickToX(const double tick) const {
-    const auto ratio = (tick - m_startTick) / (m_endTick - m_startTick);
-    const auto x = rect().width() * ratio;
-    return x;
+    if (m_endTick <= m_startTick)
+        return 0;
+    return width() * ((tick - m_startTick) / (m_endTick - m_startTick));
 }
 
 double PhonemeView::xToTick(const double x) const {
+    if (width() <= 0)
+        return m_startTick;
     auto tick = 1.0 * x / rect().width() * (m_endTick - m_startTick) + m_startTick;
     if (tick < 0)
         tick = 0;
@@ -526,11 +527,12 @@ double PhonemeView::xToTick(const double x) const {
 }
 
 double PhonemeView::ticksPerPixel() const {
-    return (m_endTick - m_startTick) / rect().width();
+    return width() > 0 ? (m_endTick - m_startTick) / width() : 0;
 }
 
 bool PhonemeView::canEdit() const {
-    return ticksPerPixel() < m_canEditTicksPerPixelThreshold;
+    const auto resolution = ticksPerPixel();
+    return resolution > 0 && resolution < m_canEditTicksPerPixelThreshold;
 }
 
 PhonemeView::PhonemeViewModel *PhonemeView::phonemeAtTick(const double tick) {

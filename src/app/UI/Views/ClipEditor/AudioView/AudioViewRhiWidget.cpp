@@ -383,7 +383,8 @@ public:
 };
 
 AudioViewRhiWidget::AudioViewRhiWidget(QWidget *parent)
-    : EditorRhiWidget(QStringLiteral("AudioViewRhi"), parent), d(std::make_unique<Private>(this)) {
+    : EditorRhiWidget(QStringLiteral("AudioViewRhi"), parent) {
+    d = std::make_unique<Private>(this);
     setObjectName(QStringLiteral("AudioViewRhiWidget"));
     // Without this the platform turns fingers into mouse events and the touch controller
     // never sees a gesture, so pinch and two-finger pan would do nothing
@@ -515,11 +516,13 @@ bool AudioViewRhiWidget::touchFingerEdits() const {
 }
 
 bool AudioViewRhiWidget::event(QEvent *event) {
+    if (!d || !d->touchController)
+        return EditorRhiWidget::event(event);
     // The gesture layer sees a touch stream before anything else can turn it into
     // a mouse event, and a window that loses focus ends whatever gesture was running
-    if (d->touchController && d->touchController->handleEvent(event))
+    if (d->touchController->handleEvent(event))
         return true;
-    if (event->type() == QEvent::WindowDeactivate && d->touchController)
+    if (event->type() == QEvent::WindowDeactivate)
         d->touchController->cancel();
     return EditorRhiWidget::event(event);
 }
