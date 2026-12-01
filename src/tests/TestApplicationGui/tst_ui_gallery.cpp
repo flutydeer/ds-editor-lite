@@ -6,6 +6,9 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/PlaybackController.h"
+#include "Controller/AudioDecodingController.h"
+#include "Model/AppOptions/AppOptions.h"
+#include "Model/AppStatus/AppStatus.h"
 #include "Model/Utils/ParamUtils.h"
 #include "Modules/Audio/AudioExporter.h"
 #include "Modules/Audio/AudioSettings.h"
@@ -46,6 +49,10 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 #include "UI/Views/ClipEditor/PianoRoll/GhostNoteOverlay.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
+#include "UI/Views/ClipEditor/AudioView/AudioViewGraphicsView.h"
+#include "UI/Views/ClipEditor/AudioView/AudioViewRhiWidget.h"
+#include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "UI/Views/MainTitleBar/FilePopupWidget.h"
 #include "UI/Views/MainTitleBar/TimeComboBox.h"
 #include "UI/Views/MainTitleBar/TimePopupWidget.h"
@@ -88,6 +95,7 @@
 #include <QPlainTextEdit>
 #include <QPainter>
 #include <QScopeGuard>
+#include <QSignalSpy>
 #include <QScopedValueRollback>
 #include <QTabWidget>
 #include <QTimer>
@@ -95,6 +103,7 @@
 #include <QLayout>
 #include <QRegularExpression>
 #include <QStringList>
+#include <rhi/qrhi.h>
 
 #include <numbers>
 #include <memory>
@@ -104,6 +113,79 @@
 #include <exception>
 
 namespace {
+    void compareCanvas(const QImage &candidate, const QString &referencePath,
+                       const QString &differencePath, QJsonObject &details) {
+        const auto before = QImage(referencePath).convertToFormat(QImage::Format_RGB32);
+        QVERIFY2(!before.isNull(), qPrintable(referencePath));
+        const auto after = candidate.convertToFormat(QImage::Format_RGB32);
+        QImage difference(before.size().expandedTo(after.size()), QImage::Format_RGB32);
+        int different = 0, overEight = 0, maximum = 0;
+        for (int y = 0; y < difference.height(); ++y) {
+            const auto *a = y < before.height()
+                                ? reinterpret_cast<const QRgb *>(before.constScanLine(y)) : nullptr;
+            const auto *b = y < after.height()
+                                ? reinterpret_cast<const QRgb *>(after.constScanLine(y)) : nullptr;
+            auto *out = reinterpret_cast<QRgb *>(difference.scanLine(y));
+            for (int x = 0; x < difference.width(); ++x) {
+                const bool inA = a && x < before.width(), inB = b && x < after.width();
+                int delta = inA == inB ? 0 : 255;
+                if (inA && inB)
+                    delta = std::max({std::abs(qRed(a[x]) - qRed(b[x])),
+                                      std::abs(qGreen(a[x]) - qGreen(b[x])),
+                                      std::abs(qBlue(a[x]) - qBlue(b[x]))});
+                different += delta > 0;
+                overEight += delta > 8;
+                maximum = std::max(maximum, delta);
+                const auto shade = std::min(255, 4 * delta);
+                out[x] = qRgb(shade, shade, shade);
+            }
+        }
+        QVERIFY(difference.save(differencePath));
+        details.insert("differingPixels", different);
+        details.insert("pixelsOver8", overEight);
+        details.insert("maximumChannelDelta", maximum);
+        details.insert("referenceWidth", before.width());
+        details.insert("referenceHeight", before.height());
+    }
+
+    template <class Graphics, class Quick>
+    void captureCanvas(QWidget &owner, bool useQuick, const QDir &output, const QString &name,
+                       QJsonObject &report) {
+        QImage frame;
+        QJsonObject details;
+        if (useQuick) {
+            auto *canvas = owner.findChild<Quick *>();
+            QVERIFY(canvas && canvas->isVisible());
+            QSignalSpy submitted(canvas, &EditorRhiWidget::frameSubmitted);
+            canvas->requestFrame();
+            QTRY_VERIFY(!submitted.isEmpty());
+            frame = canvas->grabFramebuffer();
+            const auto *device = canvas->quickWindow()->rhi();
+            QVERIFY(device);
+            details.insert("api", QString::fromLatin1(device->backendName()));
+            details.insert("adapter", QString::fromUtf8(device->driverInfo().deviceName));
+            details.insert("startTick", canvas->startTick());
+            details.insert("endTick", canvas->endTick());
+            details.insert("dpr", canvas->devicePixelRatioF());
+        } else {
+            auto *canvas = owner.findChild<Graphics *>();
+            QVERIFY(canvas && canvas->viewport()->isVisible());
+            frame = canvas->viewport()->grab().toImage();
+            details.insert("startTick", canvas->startTick());
+            details.insert("endTick", canvas->endTick());
+            details.insert("dpr", canvas->devicePixelRatioF());
+        }
+        QVERIFY(!frame.isNull());
+        QVERIFY(frame.save(output.filePath(name + QStringLiteral(".png"))));
+        const auto reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
+        if (!reference.isEmpty())
+            compareCanvas(frame, QDir(reference).filePath(name + QStringLiteral(".png")),
+                          output.filePath(name + QStringLiteral("-difference.png")), details);
+        details.insert("width", frame.width());
+        details.insert("height", frame.height());
+        report.insert(name, details);
+    }
+
     // Keep the real task widget at a reproducible progress point during capture.
     class GalleryTask final : public Task {
     protected:
@@ -773,17 +855,26 @@ void ApplicationGuiTests::captureUiGallery() try {
         QSKIP("Set LITE_UI_GALLERY to generate the UI review artifact");
     QVERIFY(QDir().mkpath(output));
     Gallery gallery(output);
+    const auto canvasMode = qEnvironmentVariable("LITE_CAPTURE_EDITOR_CANVASES");
+    const auto useQuick = canvasMode == QStringLiteral("quick");
+    QVERIFY(canvasMode.isEmpty() || useQuick || canvasMode == QStringLiteral("legacy"));
+    auto &backend = appOptions->developer()->editorRenderBackend;
+    const QScopedValueRollback guard(backend);
+    if (!canvasMode.isEmpty())
+        backend = useQuick ? DeveloperOption::EditorRenderBackend::RhiExperimental
+                           : DeveloperOption::EditorRenderBackend::Legacy;
     const auto nativeReference = QStringLiteral("modules/01-workspace/title-bar-native-frame.png");
     const auto framelessReference = QStringLiteral("modules/01-workspace/title-bar-frameless.png");
-    if (qEnvironmentVariableIsSet("LITE_SCREENSHOT_DESKTOP_CAPTURE") ||
-        QFileInfo::exists(QDir(output).filePath(nativeReference))) {
+    if (canvasMode.isEmpty() && (qEnvironmentVariableIsSet("LITE_SCREENSHOT_DESKTOP_CAPTURE") ||
+                                 QFileInfo::exists(QDir(output).filePath(nativeReference)))) {
         gallery.addReference(Module::Workspace, QStringLiteral("Main window - system frame"),
                              nativeReference);
         gallery.addReference(Module::Workspace, QStringLiteral("Main window - frameless"),
                              framelessReference);
     }
 
-    captureProjectWindows(gallery, *context);
+    if (canvasMode.isEmpty())
+        captureProjectWindows(gallery, *context);
     TestSupport::MainWindowFixture host(
         TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
     createLyricSelection(480, true);
@@ -960,6 +1051,45 @@ void ApplicationGuiTests::captureUiGallery() try {
                     *std::min_element(curve->values().cbegin(), curve->values().cend()) >
                 30000);
     };
+
+    if (!canvasMode.isEmpty()) {
+        QJsonObject report;
+        const QDir directory(output);
+        QTRY_COMPARE(audioDecodingController->loadState(audioClip),
+                     AppGlobal::AudioClipLoadState::Loaded);
+        QVERIFY(window.setEditorPanelVisibility(true, true));
+        QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
+        editor->onActiveClipChanged(singingClip->id());
+        QVERIFY(editor->setRegionVisibility(true, true));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        QVERIFY(trackEditor->setViewScale(2.0, 1.0));
+        QVERIFY(trackEditor->centerAt(1920, 1.0));
+        QVERIFY(editor->setViewScale(2.0, 1.0));
+        QVERIFY(editor->centerAt(1920, 61.0));
+        playbackController->setPosition(960);
+        captureCanvas<TracksGraphicsView, TracksRhiWidget>(*trackEditor, useQuick, directory,
+                                                           QStringLiteral("tracks"), report);
+        QVERIFY(editor->setEditMode(EditorViewGlobal::Select));
+        appStatus->selectedNotes = QList<int>{};
+        captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
+            *editor, useQuick, directory, QStringLiteral("notes"), report);
+        appStatus->selectedNotes = QList<int>{(*singingClip->notes().begin())->id()};
+        captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
+            *editor, useQuick, directory, QStringLiteral("selected-note"), report);
+        QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
+        captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
+            *editor, useQuick, directory, QStringLiteral("pitch-anchors"), report);
+        editor->onActiveClipChanged(audioClip->id());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        QVERIFY(editor->setTimeViewport(960, 2.0));
+        captureCanvas<AudioViewGraphicsView, AudioViewRhiWidget>(
+            *editor, useQuick, directory, QStringLiteral("waveform"), report);
+        QFile manifest(directory.filePath(QStringLiteral("viewports.json")));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        const auto bytes = QJsonDocument(report).toJson();
+        QCOMPARE(manifest.write(bytes), bytes.size());
+        return;
+    }
 
     QVERIFY(window.setEditorPanelVisibility(true, false));
     const auto laneActions = {"actionTimeLane", "actionTempoLane", "actionTimeSignatureLane"};

@@ -114,6 +114,14 @@ def capture(build, output, qt):
                     run([str(app)], diagnostics / f"main-{mode}.log", capture_env, binaries, 180)
                 run([str(gallery), "captureUiGallery", "-v1"], diagnostics / "gallery.log",
                     env | {"LITE_UI_GALLERY": str(directory)}, binaries, 360)
+                for renderer in ("legacy", "quick"):
+                    canvases = directory / "editor-canvases" / renderer
+                    canvas_env = env | {"LITE_UI_GALLERY": str(canvases),
+                                        "LITE_CAPTURE_EDITOR_CANVASES": renderer}
+                    if renderer == "quick":
+                        canvas_env["LITE_EDITOR_CANVAS_REFERENCE"] = str(canvases.parent / "legacy")
+                    run([str(gallery), "captureUiGallery", "-v1"],
+                        diagnostics / f"canvases-{renderer}.log", canvas_env, binaries, 180)
             run([sys.executable, str(Path(__file__).with_name("verify-ui-gallery.py")),
                  str(directory), "--theme", theme], diagnostics / "verify.log", env, binaries)
             print((diagnostics / "verify.log").read_text(encoding="utf-8"), flush=True)
