@@ -76,13 +76,13 @@ int Clip::endTick() const {
 
 int Clip::compareTo(const Clip *obj) const {
     const auto curVisibleStart = start() + clipStart();
-    const auto other = obj;
-    const auto otherVisibleStart = other->start() + other->clipStart();
+    const auto otherVisibleStart = obj->start() + obj->clipStart();
     if (curVisibleStart < otherVisibleStart)
         return -1;
     if (curVisibleStart > otherVisibleStart)
         return 1;
-    return 0;
+    // Coincident clips are drawn in creation order, with the newer clip on top.
+    return (id() > obj->id()) - (id() < obj->id());
 }
 
 bool Clip::isOverlappedWith(const Clip *obj) const {

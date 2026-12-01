@@ -128,6 +128,10 @@ void EditorRhiWidget::requestBackendFailure(const QString &reason) {
 }
 
 bool EditorRhiWidget::event(QEvent *event) {
+    // QQuickWidget sends Leave directly to its offscreen window. The editor also
+    // owns hover feedback on the widget, including the keyboard and note tooltip.
+    if (event->type() == QEvent::Leave)
+        leaveEvent(event);
     const auto handled = QQuickWidget::event(event);
     if (event->type() == QEvent::DevicePixelRatioChange && m_canvas)
         onDevicePixelRatioChanged();

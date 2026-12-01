@@ -153,6 +153,15 @@ namespace {
                        QJsonObject &report) {
         QImage frame;
         QJsonObject details;
+        const auto recordViewport = [&details](const auto &canvas) {
+            details.insert("startTick", canvas.startTick());
+            details.insert("endTick", canvas.endTick());
+            details.insert("dpr", canvas.devicePixelRatioF());
+            if constexpr (requires { canvas.topKeyIndex(); canvas.bottomKeyIndex(); }) {
+                details.insert("topKey", canvas.topKeyIndex());
+                details.insert("bottomKey", canvas.bottomKeyIndex());
+            }
+        };
         if (useQuick) {
             auto *canvas = owner.findChild<Quick *>();
             QVERIFY(canvas && canvas->isVisible());
@@ -164,16 +173,12 @@ namespace {
             QVERIFY(device);
             details.insert("api", QString::fromLatin1(device->backendName()));
             details.insert("adapter", QString::fromUtf8(device->driverInfo().deviceName));
-            details.insert("startTick", canvas->startTick());
-            details.insert("endTick", canvas->endTick());
-            details.insert("dpr", canvas->devicePixelRatioF());
+            recordViewport(*canvas);
         } else {
             auto *canvas = owner.findChild<Graphics *>();
             QVERIFY(canvas && canvas->viewport()->isVisible());
             frame = canvas->viewport()->grab().toImage();
-            details.insert("startTick", canvas->startTick());
-            details.insert("endTick", canvas->endTick());
-            details.insert("dpr", canvas->devicePixelRatioF());
+            recordViewport(*canvas);
         }
         QVERIFY(!frame.isNull());
         QVERIFY(frame.save(output.filePath(name + QStringLiteral(".png"))));

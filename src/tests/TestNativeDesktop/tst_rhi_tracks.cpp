@@ -179,6 +179,28 @@ namespace {
     }
 }
 
+void NativeDesktopTests::coincidentClipsSelectTheVisibleClip() {
+    TrackFixture fixture;
+    QVERIFY2(fixture.initialize(), qPrintable(fixture.application.error));
+    Automation::ClipDraftDto overlay;
+    overlay.properties.name = QStringLiteral("Upper phrase");
+    overlay.properties.start = 360;
+    overlay.properties.clipStart = 120;
+    overlay.properties.length = 1920;
+    overlay.properties.clipLen = 960;
+    const auto added = fixture.runtime().project().insertClips(
+        fixture.command(), {{.trackId = Automation::TrackId(fixture.firstTrackId), .clip = overlay}});
+    QVERIFY(added);
+    const int upperId = added.get().affectedObjects.first().value;
+    const auto point = fixture.point(720, 0);
+    QVERIFY(fixture.canvas->rect().contains(point));
+    QTest::mouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, point);
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{upperId});
+    historyManager->undo();
+    QTest::mouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, point);
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
+}
+
 void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("RHI widgets require a native window backend");
