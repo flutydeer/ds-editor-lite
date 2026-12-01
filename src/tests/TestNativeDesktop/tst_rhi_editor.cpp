@@ -792,10 +792,11 @@ void NativeDesktopTests::quickWaveformColumnsMatchCosmeticPenPixels() {
     };
 
     QQuickWindow window;
-    window.resize(96, 64);
+    window.setFlags(Qt::Window | Qt::FramelessWindowHint);
+    window.resize(240, 128);
+    window.create();
     auto *item = new Peaks(window.contentItem());
     item->setSize(window.size());
-    window.create();
     const auto dpr = window.effectiveDevicePixelRatio();
     item->waveform.geometry = WaveformRenderUtils::Geometry::VerticalPeaks;
     for (const double x : {7.0, 16.25, 25.5, 34.75}) {
@@ -815,7 +816,16 @@ void NativeDesktopTests::quickWaveformColumnsMatchCosmeticPenPixels() {
                                         item->waveform);
     painter.end();
     QCOMPARE(reference.pixelColor(16, 12), item->ink);
-    QCOMPARE(rendered, reference);
+    for (int y = 0; y < reference.height(); ++y) {
+        for (int x = 0; x < reference.width(); ++x) {
+            const auto actual = rendered.pixel(x, y);
+            const auto expected = reference.pixel(x, y);
+            if (actual != expected)
+                QFAIL(qPrintable(QStringLiteral("Pixel (%1, %2) at DPR %3: got %4, expected %5")
+                                     .arg(x).arg(y).arg(dpr)
+                                     .arg(QColor(actual).name(), QColor(expected).name())));
+        }
+    }
 }
 
 void NativeDesktopTests::rhiTrackWaveformAndTitleStayAlignedAtHighZoom() {
