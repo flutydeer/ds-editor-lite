@@ -59,24 +59,19 @@ namespace WaveformRhiUtils {
                                                                     runStart.x(), runEnd.x(), color);
             }
         } else if (waveform.geometry == WaveformRenderUtils::Geometry::VerticalPeaks) {
-            auto cosmeticLineOffset = 0.0;
-            if (!waveform.peaks.isEmpty()) {
-                const auto firstPhysicalX = physicalPoint({waveform.peaks.constFirst().x, 0.0}).x();
-                const auto firstScreenX = firstPhysicalX - physicalCameraOffset.x();
-                const auto pixelPhase = firstScreenX - std::floor(firstScreenX);
-                // Preserve QPainter's aliased cosmetic-pen phase after the RHI camera transform.
-                cosmeticLineOffset = pixelPhase < 0.5 ? -0.5 : 0.0;
-            }
+            // A cosmetic vertical stroke occupies one device column and includes both
+            // endpoint pixels. Snap in the viewport, after subtracting the camera.
+            const auto columnOrRow = [devicePixelRatio](double value, double origin, double camera) {
+                return std::floor((value - origin) * devicePixelRatio - camera) + camera;
+            };
             for (const auto &point : waveform.peaks) {
-                const auto top = physicalPoint({point.x, std::min(point.yMin, point.yMax)});
-                const auto bottom = physicalPoint({point.x, std::max(point.yMin, point.yMax)});
-                const auto lineTop = top.y() - 0.5;
-                const auto lineBottom = bottom.y() + 0.5;
-                const auto lineX = std::floor(top.x() - physicalCameraOffset.x()) +
-                                   physicalCameraOffset.x() + cosmeticLineOffset;
+                const auto x = columnOrRow(point.x, logicalOrigin.x(), physicalCameraOffset.x());
+                const auto top = columnOrRow(std::min(point.yMin, point.yMax), logicalOrigin.y(),
+                                             physicalCameraOffset.y());
+                const auto bottom = columnOrRow(std::max(point.yMin, point.yMax), logicalOrigin.y(),
+                                                physicalCameraOffset.y());
                 EditorRhiGeometry::appendRect(
-                    waveformVertices,
-                    QRectF(lineX, lineTop, 1.0, std::max(1.0, lineBottom - lineTop)), color);
+                    waveformVertices, QRectF(x, top, 1.0, bottom - top + 1.0), color);
             }
         } else if (waveform.geometry == WaveformRenderUtils::Geometry::Curve) {
             QVector<QPointF> curve;

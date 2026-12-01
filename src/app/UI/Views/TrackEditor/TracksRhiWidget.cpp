@@ -394,7 +394,7 @@ void TracksRhiWidget::setLeftMarginPx(const double px) {
 void TracksRhiWidget::setPlaybackPosition(const double tick) {
     m_playbackPosition = tick;
     handleAutoPageTurn();
-    update();
+    requestFrame();
 }
 
 void TracksRhiWidget::setLastPlaybackPosition(const double tick) {
@@ -2045,7 +2045,7 @@ QColor TracksRhiWidget::playPosIndicatorColor() const {
 
 void TracksRhiWidget::setPlayPosIndicatorColor(const QColor &color) {
     m_playPosIndicatorColor = color;
-    update();
+    requestFrame();
 }
 
 QColor TracksRhiWidget::lastPlayPosIndicatorColor() const {

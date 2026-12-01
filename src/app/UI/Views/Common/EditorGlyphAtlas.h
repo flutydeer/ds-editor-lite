@@ -1,7 +1,7 @@
 #ifndef EDITORGLYPHATLAS_H
 #define EDITORGLYPHATLAS_H
 
-#include "EditorRhiWidget.h"
+#include "EditorCanvasFrame.h"
 
 #include <QColor>
 #include <QFont>

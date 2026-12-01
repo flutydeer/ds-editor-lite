@@ -1,0 +1,291 @@
+#include "EditorCanvasItem.h"
+
+#include <QQuickWindow>
+#include <QSGGeometryNode>
+#include <QSGMaterial>
+#include <QSGRectangleNode>
+#include <QSGTexture>
+#include <QSGTransformNode>
+
+#include <algorithm>
+#include <cstring>
+#include <memory>
+
+namespace {
+    using BatchType = EditorRhiDrawCommand::Type;
+
+    class CanvasMaterial final : public QSGMaterial {
+    public:
+        explicit CanvasMaterial(BatchType kind) : kind(kind) {
+            setFlag(Blending);
+            setFlag(RequiresFullMatrix);
+        }
+
+        QSGMaterialType *type() const override {
+            static QSGMaterialType solid, glyph;
+            return kind == BatchType::Solid ? &solid : &glyph;
+        }
+        QSGMaterialShader *createShader(QSGRendererInterface::RenderMode) const override;
+        int compare(const QSGMaterial *other) const override {
+            const auto *rhs = static_cast<const CanvasMaterial *>(other);
+            if (texture != rhs->texture)
+                return std::less<QSGTexture *>{}(texture.get(), rhs->texture.get()) ? -1 : 1;
+            const quint64 a = color.rgba64(), b = rhs->color.rgba64();
+            return a == b ? 0 : (a < b ? -1 : 1);
+        }
+
+        const BatchType kind;
+        std::shared_ptr<QSGTexture> texture;
+        QColor color;
+    };
+
+    class CanvasShader final : public QSGMaterialShader {
+    public:
+        explicit CanvasShader(BatchType kind) {
+            const auto path = kind == BatchType::Solid ? QStringLiteral(":/editor_rhi/solid")
+                                                       : QStringLiteral(":/editor_rhi/texture");
+            setShaderFileName(VertexStage, path + QStringLiteral(".vert.qsb"));
+            setShaderFileName(FragmentStage, path + QStringLiteral(".frag.qsb"));
+            setFlag(UpdatesGraphicsPipelineState, kind == BatchType::Texture);
+        }
+        bool updateUniformData(RenderState &state, QSGMaterial *, QSGMaterial *) override {
+            auto *bytes = state.uniformData()->data();
+            if (state.isMatrixDirty())
+                std::memcpy(bytes, state.combinedMatrix().constData(), 64);
+            if (state.isOpacityDirty()) {
+                const float opacity = state.opacity();
+                std::memcpy(bytes + 64, &opacity, sizeof(opacity));
+            }
+            return state.isMatrixDirty() || state.isOpacityDirty();
+        }
+        void updateSampledImage(RenderState &state, int binding, QSGTexture **texture,
+                                QSGMaterial *material, QSGMaterial *) override {
+            if (binding == 1) {
+                *texture = static_cast<CanvasMaterial *>(material)->texture.get();
+                (*texture)->commitTextureOperations(state.rhi(), state.resourceUpdateBatch());
+            }
+        }
+        bool updateGraphicsPipelineState(RenderState &, GraphicsPipelineState *state,
+                                         QSGMaterial *material, QSGMaterial *) override {
+            // The glyph atlas stores per-channel coverage. Preserve the destination
+            // alpha while blending the text color separately for each RGB channel.
+            state->blendEnable = true;
+            state->srcColor = GraphicsPipelineState::ConstantColor;
+            state->dstColor = GraphicsPipelineState::OneMinusSrcColor;
+            state->colorWrite = GraphicsPipelineState::R | GraphicsPipelineState::G |
+                                GraphicsPipelineState::B;
+            state->blendConstant = static_cast<CanvasMaterial *>(material)->color;
+            return true;
+        }
+    };
+
+    QSGMaterialShader *CanvasMaterial::createShader(QSGRendererInterface::RenderMode) const {
+        return new CanvasShader(kind);
+    }
+
+    const QSGGeometry::AttributeSet &attributes(BatchType type) {
+        using Attribute = QSGGeometry::Attribute;
+        static const Attribute solid[] = {Attribute::create(0, 2, QSGGeometry::FloatType, true),
+                                          Attribute::create(1, 4, QSGGeometry::FloatType),
+                                          Attribute::create(2, 1, QSGGeometry::FloatType)};
+        static const Attribute glyph[] = {Attribute::create(0, 2, QSGGeometry::FloatType, true),
+                                          Attribute::create(1, 2, QSGGeometry::FloatType),
+                                          Attribute::create(2, 4, QSGGeometry::FloatType)};
+        static const QSGGeometry::AttributeSet solids{3, sizeof(EditorRhiSolidVertex), solid};
+        static const QSGGeometry::AttributeSet glyphs{3, sizeof(EditorRhiTextVertex), glyph};
+        return type == BatchType::Solid ? solids : glyphs;
+    }
+
+    class BatchNode final : public QSGGeometryNode {
+    public:
+        explicit BatchNode(BatchType type) : vertices(attributes(type), 0), paint(type) {
+            vertices.setDrawingMode(QSGGeometry::DrawTriangles);
+            vertices.setVertexDataPattern(QSGGeometry::DynamicPattern);
+            setGeometry(&vertices);
+            setMaterial(&paint);
+        }
+        void setVertices(const void *data, int count) {
+            if (count > capacity) {
+                capacity = std::max(count, capacity + capacity / 2);
+                vertices.allocate(capacity);
+            }
+            vertices.setVertexCount(count);
+            std::memcpy(vertices.vertexData(), data, size_t(count) * vertices.sizeOfVertex());
+            vertices.markVertexDataDirty();
+            markDirty(DirtyGeometry);
+        }
+
+        QSGGeometry vertices;
+        CanvasMaterial paint;
+        int capacity = 0;
+    };
+
+    struct TexturePage {
+        quint64 generation = 0;
+        std::shared_ptr<QSGTexture> texture;
+    };
+
+    class CanvasNode final : public QSGNode {
+    public:
+        explicit CanvasNode(QQuickWindow *window) : background(window->createRectangleNode()) {
+            appendChildNode(background);
+            appendChildNode(content);
+            appendChildNode(playhead);
+        }
+
+        void setScene(QQuickWindow *window, const EditorRhiFrameData &frame, qreal dpr) {
+            background->setColor(frame.clearColor);
+            QMatrix4x4 transform;
+            transform.scale(1.0 / dpr, 1.0 / dpr);
+            transform.translate(-frame.physicalCameraOffset.x(), -frame.physicalCameraOffset.y());
+            content->setMatrix(transform);
+
+            QHash<int, TexturePage> currentPages;
+            QHash<int, const EditorRhiTextureBatch *> batches;
+            for (const auto &batch : frame.textureBatches) {
+                auto page = pages.value(batch.pageId);
+                if (!page.texture || page.generation != batch.generation) {
+                    page.texture.reset(window->createTextureFromImage(batch.image));
+                    if (!page.texture)
+                        continue;
+                    page.texture->setFiltering(QSGTexture::Linear);
+                    page.generation = batch.generation;
+                }
+                currentPages.insert(batch.pageId, page);
+                batches.insert(batch.pageId, &batch);
+            }
+            pages = std::move(currentPages);
+
+            auto *next = content->firstChild();
+            const auto draw = [&](const EditorRhiDrawCommand &command) {
+                if (command.vertexCount <= 0)
+                    return;
+                const void *data;
+                if (command.type == BatchType::Solid) {
+                    data = frame.solidVertices.constData() + command.vertexOffset;
+                } else {
+                    const auto *batch = batches.value(command.pageId);
+                    if (!batch)
+                        return;
+                    data = batch->vertices.constData() + command.vertexOffset;
+                }
+
+                auto *node = static_cast<BatchNode *>(next);
+                if (node && node->paint.kind == command.type) {
+                    next = next->nextSibling();
+                } else {
+                    node = new BatchNode(command.type);
+                    if (next)
+                        content->insertChildNodeBefore(node, next);
+                    else
+                        content->appendChildNode(node);
+                }
+                if (command.type == BatchType::Texture) {
+                    node->paint.texture = pages.value(command.pageId).texture;
+                    node->paint.color = command.color;
+                    node->markDirty(DirtyMaterial);
+                }
+                node->setVertices(data, int(command.vertexCount));
+            };
+            if (frame.drawList.commands.isEmpty()) {
+                draw({BatchType::Solid, -1, 0, frame.solidVertices.size(), {}});
+            } else {
+                for (const auto &command : frame.drawList.commands)
+                    draw(command);
+            }
+            while (next) {
+                auto *unused = next;
+                next = next->nextSibling();
+                delete unused;
+            }
+        }
+
+        void setPlayhead(QQuickWindow *window, const QVector<EditorRhiOverlayRect> &rects,
+                         qreal dpr) {
+            auto *next = playhead->firstChild();
+            for (const auto &overlay : rects) {
+                auto *node = static_cast<QSGRectangleNode *>(next);
+                if (node) {
+                    next = node->nextSibling();
+                } else {
+                    node = window->createRectangleNode();
+                    playhead->appendChildNode(node);
+                }
+                const auto &rect = overlay.physicalViewportRect;
+                node->setRect({rect.x() / dpr, rect.y() / dpr, rect.width() / dpr,
+                               rect.height() / dpr});
+                auto color = overlay.color;
+                color.setAlphaF(std::clamp(color.alphaF() * overlay.coverage, 0.0f, 1.0f));
+                node->setColor(color);
+            }
+            while (next) {
+                auto *unused = next;
+                next = next->nextSibling();
+                delete unused;
+            }
+        }
+
+        QSGRectangleNode *background;
+        QSGTransformNode *content = new QSGTransformNode;
+        QSGNode *playhead = new QSGNode;
+        QHash<int, TexturePage> pages;
+        quint64 revision = 0;
+    };
+}
+
+EditorCanvasItem::EditorCanvasItem(QQuickItem *parent) : QQuickItem(parent) {
+    setFlag(ItemHasContents);
+    setClip(true);
+    requestFrame();
+}
+
+void EditorCanvasItem::requestSnapshot() {
+    m_snapshotDirty = true;
+    requestFrame();
+}
+
+void EditorCanvasItem::ensureSnapshot() {
+    if (m_snapshotDirty) {
+        m_snapshotDirty = false;
+        rebuildSnapshot(m_frame);
+        ++m_revision;
+    }
+}
+
+void EditorCanvasItem::requestFrame() {
+    polish();
+    update();
+}
+
+void EditorCanvasItem::updatePolish() {
+    if (window())
+        m_dpr = window()->effectiveDevicePixelRatio();
+    ensureSnapshot();
+    m_overlay.clear();
+    appendPlaybackOverlay(m_overlay);
+}
+
+QSGNode *EditorCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
+    auto *node = static_cast<CanvasNode *>(oldNode);
+    if (!node)
+        node = new CanvasNode(window());
+    node->background->setRect(boundingRect());
+    if (node->revision != m_revision) {
+        node->setScene(window(), m_frame, m_dpr);
+        node->revision = m_revision;
+    }
+    node->setPlayhead(window(), m_overlay, m_dpr);
+    return node;
+}
+
+void EditorCanvasItem::itemChange(ItemChange change, const ItemChangeData &data) {
+    QQuickItem::itemChange(change, data);
+    if (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged)
+        requestSnapshot();
+}
+
+void EditorCanvasItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) {
+    QQuickItem::geometryChange(newGeometry, oldGeometry);
+    if (newGeometry.size() != oldGeometry.size())
+        requestSnapshot();
+}

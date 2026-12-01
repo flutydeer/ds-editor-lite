@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Svg GuiPrivate)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick Svg GuiPrivate)
 find_path(INTERVAL_TREE_INCLUDE_DIRS "interval-tree/interval_tree.hpp" REQUIRED)
 
 add_library(EditorGuiCore STATIC
@@ -11,6 +11,7 @@ add_library(EditorGuiCore STATIC
     Views/ClipEditor/PianoRoll/PianoRollCoord.cpp
     Views/Common/AudioLoadHint.cpp
     Views/Common/EdgeAutoScroller.cpp
+    Views/Common/EditorCanvasItem.cpp
     Views/Common/EditorGlyphAtlas.cpp
     Views/Common/EditorRhiGeometry.cpp
     Views/Common/EditorTouchGesture.cpp
@@ -35,7 +36,18 @@ target_include_directories(EditorGuiCore PUBLIC
 target_link_libraries(EditorGuiCore PUBLIC
     EditorAutomationCore EditorPreferencesCore
     lite::GUI lite::PackageManager
-    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Svg Qt6::GuiPrivate
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Svg Qt6::GuiPrivate
+)
+
+qt_add_shaders(EditorGuiCore "editor_rhi_shaders"
+    BATCHABLE
+    BASE Views/Common/shaders
+    PREFIX "/editor_rhi"
+    FILES
+        Views/Common/shaders/solid.vert
+        Views/Common/shaders/solid.frag
+        Views/Common/shaders/texture.vert
+        Views/Common/shaders/texture.frag
 )
 
 # Separate moc objects let component consumers link without the application-bound controllers.

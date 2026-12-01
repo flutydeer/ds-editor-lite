@@ -14,7 +14,7 @@ if(MSVC)
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS
-    Core Widgets Network HttpServer Concurrent StateMachine LinguistTools GuiPrivate ShaderTools
+    Core Widgets QuickWidgets Network HttpServer Concurrent StateMachine LinguistTools GuiPrivate ShaderTools
 )
 find_package(OpenGL)
 find_package(QWindowKit CONFIG REQUIRED)
@@ -77,6 +77,7 @@ endif()
 target_link_libraries(EditorRuntime PUBLIC
         Qt6::Core
         Qt6::Widgets
+        Qt6::QuickWidgets
         Qt6::Network
         Qt6::HttpServer
         Qt6::Concurrent
@@ -125,22 +126,6 @@ lite_add_application(${PROJECT_NAME}
     QT_AUTOGEN
     SOURCES main.cpp
     LINKS_PRIVATE EditorRuntime
-)
-
-qt_add_shaders(EditorRuntime "editor_rhi_shaders"
-    BASE
-        UI/Views/Common/shaders
-    PREFIX
-        "/editor_rhi"
-    FILES
-        UI/Views/Common/shaders/solid.vert
-        UI/Views/Common/shaders/solid.frag
-        UI/Views/Common/shaders/texture.vert
-        UI/Views/Common/shaders/texture.frag
-        UI/Views/Common/shaders/scene.vert
-        UI/Views/Common/shaders/scene.frag
-        UI/Views/Common/shaders/overlay.vert
-        UI/Views/Common/shaders/overlay.frag
 )
 
 if(APPLE)

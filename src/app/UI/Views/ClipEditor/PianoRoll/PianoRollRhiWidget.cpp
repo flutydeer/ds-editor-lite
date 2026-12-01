@@ -454,7 +454,7 @@ public:
     void setPlaybackPosition(const double tick) {
         playbackPosition = tick;
         handleAutoPageTurn();
-        q->update();
+        q->requestFrame();
     }
 
     void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
@@ -4160,7 +4160,7 @@ QColor PianoRollRhiWidget::playPosIndicatorColor() const {
 
 void PianoRollRhiWidget::setPlayPosIndicatorColor(const QColor &color) {
     d->playPosIndicatorColor = color;
-    update();
+    requestFrame();
 }
 
 QColor PianoRollRhiWidget::lastPlayPosIndicatorColor() const {

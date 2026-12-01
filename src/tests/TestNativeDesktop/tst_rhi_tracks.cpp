@@ -104,7 +104,6 @@ namespace {
                 application.error = QStringLiteral("The RHI track canvas was not created");
                 return false;
             }
-            canvas->setApi(QRhiWidget::Api::Null);
             auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
             Automation::ClipDraftDto clip;
             clip.properties.name = QStringLiteral("Movable phrase");
@@ -201,9 +200,9 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     QTRY_VERIFY(fixture.host->isActiveWindow());
     QVERIFY(canvas->setViewScale(2.0, 2.0));
     QVERIFY(canvas->centerAt(1920, 3));
-    QSignalSpy frames(canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(canvas, &QRhiWidget::renderFailed);
-    canvas->update();
+    QSignalSpy frames(canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(canvas, &EditorRhiWidget::backendFailed);
+    canvas->requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     const auto before = fixture.runtime().documentVersion();
     const auto model = TestSupport::projectSnapshot(*fixture.application.context->m_appModel);
@@ -292,7 +291,7 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     QTRY_COMPARE(tracks->currentRow(), tracks->trackCount() - 1);
     QTRY_COMPARE(qRound(canvas->logicalVisibleRect().top()), tracks->verticalScrollBar()->value());
     const auto previousFrame = frames.size();
-    canvas->update();
+    canvas->requestFrame();
     QTRY_VERIFY(frames.size() > previousFrame);
     QCOMPARE(fixture.runtime().documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), model);
@@ -327,8 +326,6 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
     auto *graphics = editor.findChild<TracksGraphicsView *>();
     auto *list = editor.findChild<TrackListView *>();
     QVERIFY(list && (useRhi ? rhi != nullptr : graphics != nullptr));
-    if (rhi)
-        rhi->setApi(QRhiWidget::Api::Null);
     QWidget *surface = useRhi ? static_cast<QWidget *>(rhi) : graphics->viewport();
     const EditorTouchTarget *hitTarget = useRhi ? static_cast<EditorTouchTarget *>(rhi) : graphics;
 
@@ -411,9 +408,9 @@ void NativeDesktopTests::rhiClipDragScrollsAtTheEdgeAndStopsOnCancel() {
         QVERIFY(canvas.centerAt(projectTail, 0.5));
         historyManager->reset();
     }
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     QTRY_VERIFY(canvas.isActiveWindow());
     const auto oldCursor = QCursor::pos();
@@ -468,9 +465,9 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
     auto &canvas = *fixture.canvas;
     connect(&canvas, &EditorRhiWidget::backendFailed, &canvas,
             [&](const QString &reason) { backendError = reason; });
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty() || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
     QTRY_VERIFY(canvas.isActiveWindow());
@@ -660,9 +657,9 @@ void NativeDesktopTests::rhiCtrlDragCopiesTheClipAndSelectsTheCopy() {
     TrackFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     QTRY_VERIFY(canvas.isActiveWindow());
     QVERIFY(failed.isEmpty());
@@ -751,9 +748,9 @@ void NativeDesktopTests::rhiClipResizeCommitsOrCancels() {
     auto &canvas = *fixture.canvas;
     connect(&canvas, &EditorRhiWidget::backendFailed, &canvas,
             [&](const QString &reason) { backendError = reason; });
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty() || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
     QTRY_VERIFY(canvas.isActiveWindow());
@@ -834,9 +831,9 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
         appOptions->developer()->logTouchEvents = true;
     const auto restoreTouchLogging =
         qScopeGuard([&] { appOptions->developer()->logTouchEvents = previousTouchLogging; });
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     QVERIFY(failed.isEmpty());
     QTRY_VERIFY(fixture.host->isActiveWindow());
@@ -1117,14 +1114,14 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     };
     const auto sourceTrack = sourceContent();
     QSignalSpy failures(&canvas, &EditorRhiWidget::backendFailed);
-    QTest::ignoreMessage(QtCriticalMsg, "[TracksRhi] QRhiWidget reported render failure");
-    canvas.renderFailed();
-    canvas.renderFailed();
+    const auto reason = QStringLiteral("graphics context unavailable");
+    QTest::ignoreMessage(QtCriticalMsg, "[TracksRhi] graphics context unavailable");
+    canvas.sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
+    canvas.sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
     QCOMPARE(failures.size(), 0);
     QTRY_VERIFY(fixture.canvas.isNull());
     QCOMPARE(failures.size(), 1);
-    QCOMPARE(failures.first().first().toString(),
-             QStringLiteral("QRhiWidget reported render failure"));
+    QCOMPARE(failures.first().first().toString(), reason);
     auto *legacy = editor->findChild<TracksGraphicsView *>();
     auto *list = editor->findChild<TrackListView *>();
     QVERIFY(legacy && list);
@@ -1174,9 +1171,9 @@ void NativeDesktopTests::rhiTrackFileDropImportsAtTheChosenSlot() {
     auto &canvas = *fixture.canvas;
     const auto path = fixture.application.directory.filePath(QStringLiteral("drop.wav"));
     QVERIFY(TestSupport::writeWave(path, QVector<float>(4800, 0.125f)));
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     QTRY_VERIFY(fixture.host->isActiveWindow());
     auto *list = fixture.host->findChild<TrackListView *>();
@@ -1234,9 +1231,9 @@ void NativeDesktopTests::rhiTrackClipDropOnAppendRowCreatesTrack() {
     TrackFixture fixture;
     QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     QTRY_VERIFY(fixture.host->isActiveWindow());
     auto *model = fixture.application.context->m_appModel;
@@ -1290,9 +1287,9 @@ void NativeDesktopTests::rhiAppendRowDoubleClickCreatesTrack() {
     TrackFixture fixture;
     QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     QTRY_VERIFY(fixture.host->isActiveWindow());
     auto *model = fixture.application.context->m_appModel;
@@ -1318,11 +1315,11 @@ void NativeDesktopTests::rhiFileDropScrollsUntilTheDragLeaves() {
     auto &canvas = *fixture.canvas;
     TestSupport::placeWindowOnScreen(*fixture.host, {1200, 500});
     QTRY_VERIFY(fixture.host->isActiveWindow());
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
     QVERIFY(canvas.setViewScale(2, 4));
     QVERIFY(canvas.centerAt(1920, 1));
-    canvas.update();
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     const auto path = fixture.application.directory.filePath(QStringLiteral("scroll-drop.wav"));
     QVERIFY(TestSupport::writeWave(path, QVector<float>(4800, 0.125f)));
@@ -1395,9 +1392,9 @@ void NativeDesktopTests::rhiAudioClipTrimAndMovePreserveTimeAnchors() {
     QString backendError;
     connect(&canvas, &EditorRhiWidget::backendFailed, &canvas,
             [&](const QString &reason) { backendError = reason; });
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty() || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
     QTRY_VERIFY(canvas.isActiveWindow());
@@ -1434,7 +1431,7 @@ void NativeDesktopTests::rhiAudioClipTrimAndMovePreserveTimeAnchors() {
         const auto rendered = frames.size();
         QVERIFY(canvas.setViewScale(scale, 1));
         QVERIFY(canvas.centerAt(960, 0));
-        canvas.update();
+        canvas.requestFrame();
         QTRY_VERIFY(frames.size() > rendered || !backendError.isEmpty());
         QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
         QVERIFY(canvas.startTick() < 960 && canvas.endTick() > 960);
@@ -1544,9 +1541,9 @@ void NativeDesktopTests::rhiClipGroupDragCommitsAtomically() {
     const auto secondClipId = secondClip->id();
     historyManager->reset();
 
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     QTRY_VERIFY(canvas.isActiveWindow());
     QVERIFY(failed.isEmpty());
@@ -1609,7 +1606,7 @@ void NativeDesktopTests::rhiClipGroupDragCommitsAtomically() {
         // The canvas decides what a finger grabbed from its snapshots, so they have to catch up
         // with the selection before the press arrives.
         const auto selectedFrame = frames.size();
-        canvas.update();
+        canvas.requestFrame();
         QTRY_VERIFY(frames.size() > selectedFrame);
     } else {
         QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, firstPoint);
@@ -1688,9 +1685,9 @@ void NativeDesktopTests::rhiClipGroupTrimAndNudgeCommitAtomically() {
     const auto originalSecondLen = secondClip->clipLen();
     historyManager->reset();
 
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     QTRY_VERIFY(canvas.isActiveWindow());
     QVERIFY(failed.isEmpty());
@@ -1781,9 +1778,9 @@ void NativeDesktopTests::rhiClipRangeAnchorClearsWithTheSelection() {
     const auto secondClipId = secondClip->id();
     historyManager->reset();
 
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-    canvas.update();
+    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     QTRY_VERIFY(canvas.isActiveWindow());
     QVERIFY(failed.isEmpty());

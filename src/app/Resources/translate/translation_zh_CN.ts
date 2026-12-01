@@ -1812,8 +1812,8 @@ Right drag: Erase</source>
     </message>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="139"/>
-        <source>Experimental (QRhiWidget)</source>
-        <translation>实验性 (QRhiWidget)</translation>
+        <source>Experimental (Qt Quick)</source>
+        <translation>实验性 (Qt Quick)</translation>
     </message>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="147"/>

@@ -136,7 +136,7 @@ QWidget *DeveloperPage::createContentWidget() {
         tr("Legacy (QGraphicsView)"),
         static_cast<int>(DeveloperOption::EditorRenderBackend::Legacy));
     m_cbxEditorRenderBackend->addItem(
-        tr("Experimental (QRhiWidget)"),
+        tr("Experimental (Qt Quick)"),
         static_cast<int>(DeveloperOption::EditorRenderBackend::RhiExperimental));
     m_cbxEditorRenderBackend->setCurrentIndex(
         m_cbxEditorRenderBackend->findData(static_cast<int>(option->editorRenderBackend)));

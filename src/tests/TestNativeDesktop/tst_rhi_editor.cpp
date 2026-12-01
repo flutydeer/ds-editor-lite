@@ -30,6 +30,8 @@
 #include "UI/Views/Common/TimelineView.h"
 #include "UI/Views/Common/EditorPointerUtils.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
+#include "UI/Views/Common/EditorCanvasItem.h"
+#include "UI/Utils/WaveformRhiUtils.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/MainWindow.h"
 #include "UI/Views/BottomPanelView.h"
@@ -81,13 +83,10 @@
 #include <QNativeGestureEvent>
 #include <QPointingDevice>
 #include <QtTest/QTest>
-#include <rhi/qrhi.h>
-#include <rhi/qrhi_platform.h>
+#include <QQuickWindow>
+#include <QPainter>
 #include <QtGui/private/qhighdpiscaling_p.h>
 #include <qpa/qwindowsysteminterface.h>
-#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
-#include <QOffscreenSurface>
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -114,22 +113,13 @@ namespace {
     }
 
     bool platformRhiAvailable() {
-#if defined(Q_OS_WIN)
-        QRhiD3D12InitParams params;
-        std::unique_ptr<QRhi> device(QRhi::create(
-            QRhi::D3D12, &params, QRhi::PreferSoftwareRenderer | QRhi::SuppressSmokeTestWarnings));
-#elif defined(Q_OS_MACOS)
-        QRhiMetalInitParams params;
-        std::unique_ptr<QRhi> device(
-            QRhi::create(QRhi::Metal, &params, QRhi::SuppressSmokeTestWarnings));
-#else
-        std::unique_ptr<QOffscreenSurface> surface(QRhiGles2InitParams::newFallbackSurface());
-        QRhiGles2InitParams params;
-        params.fallbackSurface = surface.get();
-        std::unique_ptr<QRhi> device(
-            QRhi::create(QRhi::OpenGLES2, &params, QRhi::SuppressSmokeTestWarnings));
-#endif
-        return bool(device);
+        QQuickWindow window;
+        window.resize(8, 8);
+        window.setColor(Qt::cyan);
+        window.create();
+        const auto image = window.grabWindow();
+        return !image.isNull() && image.pixelColor(0, 0) == Qt::cyan &&
+               window.rendererInterface()->graphicsApi() != QSGRendererInterface::Software;
     }
 
     auto preferSoftwareRhi(bool enabled) {
@@ -212,7 +202,7 @@ namespace {
                                });
         }
 
-        void initialize(const int clipLength = 3840, bool platformRenderer = false) {
+        void initialize(const int clipLength = 3840) {
             QVERIFY2(app.initialize(), qPrintable(app.error));
             Automation::NoteDraftDto note;
             note.localStart = 480;
@@ -239,13 +229,11 @@ namespace {
             appStatus->pianoRollQuantize = 16;
             appStatus->pianoRollQuantizeEnabled = true;
             canvas = std::make_unique<PianoRollRhiWidget>();
-            if (!platformRenderer)
-                canvas->setApi(QRhiWidget::Api::Null);
             canvas->setDataContext(clip);
             canvas->setEditMode(ClipEditorGlobal::Select);
             QObject::connect(canvas.get(), &EditorRhiWidget::backendFailed, canvas.get(),
                              [this](const QString &reason) { backendError = reason; });
-            submitted = std::make_unique<QSignalSpy>(canvas.get(), &QRhiWidget::frameSubmitted);
+            submitted = std::make_unique<QSignalSpy>(canvas.get(), &EditorRhiWidget::frameSubmitted);
             TestSupport::placeWindowOnScreen(*canvas, {900, 500});
             canvas->show();
             QTRY_VERIFY2(canvas->windowHandle() && canvas->windowHandle()->isExposed(),
@@ -312,11 +300,11 @@ namespace {
             QEventLoop loop;
             QTimer timeout;
             timeout.setSingleShot(true);
-            QObject::connect(canvas.get(), &QRhiWidget::frameSubmitted, &loop, &QEventLoop::quit);
+            QObject::connect(canvas.get(), &EditorRhiWidget::frameSubmitted, &loop, &QEventLoop::quit);
             QObject::connect(canvas.get(), &EditorRhiWidget::backendFailed, &loop,
                              &QEventLoop::quit);
             QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-            canvas->update();
+            canvas->requestFrame();
             if (submitted->size() == count && backendError.isEmpty()) {
                 timeout.start(5000);
                 loop.exec(flags);
@@ -350,7 +338,7 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
         QSKIP("No graphics backend is available for framebuffer validation");
     const auto restoreSoftware = preferSoftwareRhi(scaleDisplay);
     ExistingRhiNoteFixture fixture;
-    fixture.initialize(3840, scaleDisplay);
+    fixture.initialize(3840);
     if (QTest::currentTestFailed())
         return;
     auto *screen = fixture.canvas->screen();
@@ -497,10 +485,10 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     auto *pianoTimeline = window.findChild<TimelineView *>("pianoRollTimelineView");
     auto *tracksTimeline = window.findChild<TimelineView *>("tracksTimelineView");
     QVERIFY(tracks && piano && editor && pianoTimeline && tracksTimeline);
-    QSignalSpy trackFrames(tracks, &QRhiWidget::frameSubmitted);
-    QSignalSpy pianoFrames(piano, &QRhiWidget::frameSubmitted);
-    QSignalSpy trackErrors(tracks, &QRhiWidget::renderFailed);
-    QSignalSpy pianoErrors(piano, &QRhiWidget::renderFailed);
+    QSignalSpy trackFrames(tracks, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy pianoFrames(piano, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy trackErrors(tracks, &EditorRhiWidget::backendFailed);
+    QSignalSpy pianoErrors(piano, &EditorRhiWidget::backendFailed);
     auto &runtime = *fixture.context->m_coreRuntime;
     const auto command = [&] {
         return Automation::CommandContext{.expected = runtime.documentVersion(),
@@ -785,6 +773,51 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QVERIFY(trackErrors.isEmpty() && pianoErrors.isEmpty());
 }
 
+void NativeDesktopTests::quickWaveformColumnsMatchCosmeticPenPixels() {
+    class Peaks final : public EditorCanvasItem {
+    public:
+        using EditorCanvasItem::EditorCanvasItem;
+        WaveformRenderUtils::SampledWaveform waveform;
+        const QPointF camera{3.25, 4.75};
+        const QColor ink{86, 198, 227};
+        void rebuildSnapshot(EditorRhiFrameData &frame) override {
+            const auto dpr = window()->effectiveDevicePixelRatio();
+            frame.clearColor = Qt::black;
+            frame.physicalCameraOffset = camera;
+            frame.solidVertices.clear();
+            WaveformRhiUtils::appendWaveform(frame.solidVertices, waveform,
+                                             QRectF(camera, size() * dpr), ink, dpr, camera);
+        }
+        void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &) const override {}
+    };
+
+    QQuickWindow window;
+    window.resize(96, 64);
+    auto *item = new Peaks(window.contentItem());
+    item->setSize(window.size());
+    window.create();
+    const auto dpr = window.effectiveDevicePixelRatio();
+    item->waveform.geometry = WaveformRenderUtils::Geometry::VerticalPeaks;
+    for (const double x : {7.0, 16.25, 25.5, 34.75}) {
+        item->waveform.peaks.append({(x + item->camera.x()) / dpr,
+                                     (24.75 + item->camera.y()) / dpr,
+                                     (9.25 + item->camera.y()) / dpr});
+    }
+    item->requestSnapshot();
+    const auto rendered = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    QVERIFY(!rendered.isNull());
+    QImage reference(rendered.size(), QImage::Format_RGB32);
+    reference.setDevicePixelRatio(dpr);
+    reference.fill(Qt::black);
+    QPainter painter(&reference);
+    painter.translate(-item->camera / dpr);
+    WaveformRenderUtils::renderWaveform(&painter, item->ink, WaveformRenderUtils::LineMode,
+                                        item->waveform);
+    painter.end();
+    QCOMPARE(reference.pixelColor(16, 12), item->ink);
+    QCOMPARE(rendered, reference);
+}
+
 void NativeDesktopTests::rhiTrackWaveformAndTitleStayAlignedAtHighZoom() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen") || !platformRhiAvailable())
         QSKIP("A native graphics backend is required for framebuffer validation");
@@ -869,7 +902,7 @@ void NativeDesktopTests::rhiPianoViewportChangesReachTheNextFrame() {
         QSKIP("A native graphics backend is required for framebuffer validation");
     const auto restoreSoftware = preferSoftwareRhi(true);
     ExistingRhiNoteFixture fixture;
-    fixture.initialize(38400, true);
+    fixture.initialize(38400);
     if (QTest::currentTestFailed())
         return;
     auto &canvas = *fixture.canvas;
@@ -927,7 +960,6 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     auto *keyboard = editor.findChild<PianoKeyboardView *>();
     auto *timeline = editor.findChild<TimelineView *>();
     QVERIFY(canvas && keyboard && timeline);
-    canvas->setApi(QRhiWidget::Api::Null);
     auto *clip = dynamic_cast<SingingClip *>(
         *fixture.context->m_appModel->tracks().first()->clips().begin());
     QVERIFY(clip);
@@ -938,9 +970,9 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     QTRY_VERIFY(editor.isActiveWindow());
     QVERIFY(editor.setViewScale(1, 1));
     QVERIFY(editor.centerAt(1920, 60));
-    QSignalSpy frames(canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(canvas, &QRhiWidget::renderFailed);
-    canvas->update();
+    QSignalSpy frames(canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(canvas, &EditorRhiWidget::backendFailed);
+    canvas->requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     const auto before = fixture.context->m_coreRuntime->documentVersion();
     const auto model = TestSupport::projectSnapshot(*fixture.context->m_appModel);
@@ -1033,7 +1065,7 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     QVERIFY(!editSessionManager->hasActiveTransaction());
     touchSequence.release(0, destination).commit();
     const auto previousFrame = frames.size();
-    canvas->update();
+    canvas->requestFrame();
     QTRY_VERIFY(frames.size() > previousFrame);
     QCOMPARE(fixture.context->m_coreRuntime->documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
@@ -1068,7 +1100,6 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
     historyManager->reset();
 
     const auto exercise = [&](auto &canvas, double verticalCenter) {
-        canvas.setApi(QRhiWidget::Api::Null);
         TestSupport::placeWindowOnScreen(canvas, {900, 450});
         canvas.show();
         canvas.activateWindow();
@@ -1076,9 +1107,9 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
         QTRY_VERIFY(canvas.isActiveWindow());
         QVERIFY(canvas.setViewScale(1, 1));
         QVERIFY(canvas.centerAt(1920, verticalCenter));
-        QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-        QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-        canvas.update();
+        QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
+        QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+        canvas.requestFrame();
         QTRY_VERIFY(!frames.isEmpty());
         auto *device = QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad,
                                               QInputDevice::Capability::Position |
@@ -1184,8 +1215,6 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
 
     QString backendError;
     PianoRollRhiWidget canvas;
-    // Null exercises the real RHI widget and command path without asserting GPU pixels.
-    canvas.setApi(QRhiWidget::Api::Null);
     canvas.setDataContext(clip);
     canvas.setEditMode(doubleClick ? ClipEditorGlobal::Select : ClipEditorGlobal::DrawNote);
     const auto detach = qScopeGuard([&] {
@@ -1194,8 +1223,8 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
     });
     connect(&canvas, &EditorRhiWidget::backendFailed, &canvas,
             [&](const QString &reason) { backendError = reason; });
-    QSignalSpy submitted(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy renderFailed(&canvas, &QRhiWidget::renderFailed);
+    QSignalSpy submitted(&canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy renderFailed(&canvas, &EditorRhiWidget::backendFailed);
     canvas.resize(900, 500);
     canvas.show();
     canvas.activateWindow();
@@ -1203,7 +1232,6 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
     QTRY_VERIFY(!submitted.isEmpty() || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
     QVERIFY(renderFailed.isEmpty());
-    QCOMPARE(canvas.api(), QRhiWidget::Api::Null);
     QVERIFY(canvas.setViewScale(1.0, 1.0));
     QVERIFY(canvas.centerAt(1920, 60));
     QTRY_VERIFY(canvas.startTick() < 480 && canvas.endTick() > 1080);
@@ -1416,7 +1444,7 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
     if (platformRenderer && !platformRhiAvailable())
         QSKIP("No graphics backend is available for framebuffer validation");
     ExistingRhiNoteFixture fixture;
-    fixture.initialize(38400, platformRenderer);
+    fixture.initialize(38400);
     if (QTest::currentTestFailed())
         return;
     auto &canvas = *fixture.canvas;
@@ -3063,7 +3091,6 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     PianoRollView editor;
     auto *canvas = editor.findChild<PianoRollRhiWidget *>();
     QVERIFY(canvas);
-    canvas->setApi(QRhiWidget::Api::Null);
     editor.setDataContext(clip);
     const auto clearContext = qScopeGuard([&] {
         editor.setDataContext(nullptr);
@@ -3071,8 +3098,8 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     });
     const auto previousCursor = QCursor::pos();
     const auto restore = qScopeGuard([&] { QCursor::setPos(previousCursor); });
-    QSignalSpy frames(canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(canvas, &QRhiWidget::renderFailed);
+    QSignalSpy frames(canvas, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy failed(canvas, &EditorRhiWidget::backendFailed);
     editor.resize(1000, 550);
     editor.show();
     editor.activateWindow();
@@ -3248,14 +3275,14 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     const auto onePixelTicks = (canvas->endTick() - canvas->startTick()) / canvas->width();
     QPointer<PianoRollRhiWidget> previousCanvas(canvas);
     QSignalSpy failures(canvas, &EditorRhiWidget::backendFailed);
-    QTest::ignoreMessage(QtCriticalMsg, "[PianoRollRhi] QRhiWidget reported render failure");
-    canvas->renderFailed();
-    canvas->renderFailed();
+    const auto reason = QStringLiteral("graphics context unavailable");
+    QTest::ignoreMessage(QtCriticalMsg, "[PianoRollRhi] graphics context unavailable");
+    canvas->sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
+    canvas->sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
     QCOMPARE(failures.size(), 0);
     QTRY_VERIFY(previousCanvas.isNull());
     QCOMPARE(failures.size(), 1);
-    QCOMPARE(failures.first().first().toString(),
-             QStringLiteral("QRhiWidget reported render failure"));
+    QCOMPARE(failures.first().first().toString(), reason);
     auto *legacy = editor.findChild<PianoRollGraphicsView *>();
     QVERIFY(legacy);
     QTRY_VERIFY(legacy->isVisible());

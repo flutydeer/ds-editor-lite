@@ -468,7 +468,7 @@ void AudioViewRhiWidget::setHorizontalBarValue(const int value) {
 
 void AudioViewRhiWidget::setPlaybackPosition(const double tick) {
     d->playbackPosition = tick;
-    update();
+    requestFrame();
 }
 
 void AudioViewRhiWidget::setLastPlaybackPosition(const double tick) {
@@ -637,7 +637,7 @@ QColor AudioViewRhiWidget::playPosIndicatorColor() const {
 
 void AudioViewRhiWidget::setPlayPosIndicatorColor(const QColor &color) {
     d->playPosIndicatorColor = color;
-    update();
+    requestFrame();
 }
 
 QColor AudioViewRhiWidget::lastPlayPosIndicatorColor() const {
