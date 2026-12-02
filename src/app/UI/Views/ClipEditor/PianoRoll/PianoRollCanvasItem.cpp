@@ -2566,8 +2566,9 @@ private:
     }
 
     void appendNoteText(const QRectF &rect, const QString &lyric, const QString &pronunciation,
-                        const QColor &foreground, const QColor &pronunciationColor,
-                        const bool editingLyric, const bool editingPronunciation) {
+                        const QColor &foreground, const QColor &background,
+                        const QColor &pronunciationColor, const bool editingLyric,
+                        const bool editingPronunciation) {
         if (editingLyric)
             return;
 
@@ -2583,7 +2584,7 @@ private:
         if (layout.isVisible()) {
             const auto lyricSpan = glyphAtlas.appendText(
                 layout.displayText, font, QPointF(physicalTextRect.left(), textTop), foreground,
-                physicalTextRect, dpr, rasterCamera, windowPixelOrigin);
+                physicalTextRect, dpr, rasterCamera, windowPixelOrigin, background);
             drawList.appendTexture(lyricSpan, vertices.size());
         }
 
@@ -2596,9 +2597,14 @@ private:
         const double inset = EditorItemGeometry::noteBorderWidth + 2.0;
         const auto pronunciationRect = EditorItemGeometry::scaledRect(
             pronunciationBounds(rect).adjusted(inset, 0.0, -inset, 0.0), dpr);
+        const auto textCenterY =
+            pronunciationRect.top() / dpr + QFontMetricsF(pronunciationFont).height() / 2;
+        const auto key = keyAt({0.0, textCenterY - verticalOffset()});
+        const auto rowColor =
+            PianoPaintUtils::isWhiteKey(key) ? q->whiteKeyColor() : q->blackKeyColor();
         const auto pronunciationSpan = glyphAtlas.appendText(
             pronunciation, pronunciationFont, pronunciationRect.topLeft(), pronunciationColor,
-            pronunciationRect, dpr, rasterCamera, windowPixelOrigin);
+            pronunciationRect, dpr, rasterCamera, windowPixelOrigin, rowColor);
         drawList.appendTexture(pronunciationSpan, vertices.size());
     }
 
@@ -2747,7 +2753,7 @@ private:
                 inlineEditField == InlineEditField::Lyric && inlineEditingNoteId == note->id();
             const auto editingPronunciation = inlineEditField == InlineEditField::Pronunciation &&
                                               inlineEditingNoteId == note->id();
-            appendNoteText(rect, note->lyric(), pronunciation.result(), foreground,
+            appendNoteText(rect, note->lyric(), pronunciation.result(), foreground, fill,
                            pronunciation.isEdited() ? palette->phonemeEdited(trackColorIndex)
                                                     : q->pronunciationTextColor(),
                            editingLyric, editingPronunciation);
@@ -2761,7 +2767,8 @@ private:
             } else {
                 appendFullNoteShape(rect, selectedFill, selectedBorder);
                 appendNoteText(rect, PianoRollGraphicsViewHelper::defaultLyricForNewNote(clip), {},
-                               normalForeground, q->pronunciationTextColor(), false, false);
+                               normalForeground, selectedFill, q->pronunciationTextColor(), false,
+                               false);
             }
         }
     }
@@ -2806,7 +2813,7 @@ private:
                 continue;
             }
             appendFullNoteShape(rect, noteFill, noteBorder);
-            appendNoteText(rect, note.lyric, note.pronunciation, noteForeground,
+            appendNoteText(rect, note.lyric, note.pronunciation, noteForeground, noteFill,
                            note.pronunciationEdited ? pronunciationEdited : pronunciationNormal,
                            false, false);
         }
@@ -2841,7 +2848,7 @@ private:
                 continue;
             }
             appendFullNoteShape(rect, fill, border);
-            appendNoteText(rect, note->lyric(), note->pronunciation().result(), foreground,
+            appendNoteText(rect, note->lyric(), note->pronunciation().result(), foreground, fill,
                            pronunciation, false, false);
         }
     }
