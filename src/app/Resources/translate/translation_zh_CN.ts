@@ -5788,6 +5788,17 @@ type: %L1</source>
     </message>
 </context>
 <context>
+    <name>PianoRollCanvasItem</name>
+    <message>
+        <source>Lyric</source>
+        <translation>歌词</translation>
+    </message>
+    <message>
+        <source>Pronunciation</source>
+        <translation>发音</translation>
+    </message>
+</context>
+<context>
     <name>PlaybackView</name>
     <message>
         <source>Stop</source>

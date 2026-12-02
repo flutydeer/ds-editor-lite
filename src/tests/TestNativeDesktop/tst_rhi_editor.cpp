@@ -68,7 +68,7 @@
 #include <QCursor>
 #include <QEventLoop>
 #include <QFileInfo>
-#include <QLineEdit>
+#include <QAccessible>
 #include <QMenu>
 #include <QMap>
 #include <QMouseEvent>
@@ -2493,30 +2493,34 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
             QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, position);
             QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, position);
         }
-        auto *edit = canvas.findChild<QLineEdit *>();
+        auto *edit =
+            canvas.rootObject()->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
         QVERIFY(edit);
-        QTRY_VERIFY(edit->isVisible() && edit->hasFocus());
-        QCOMPARE(edit->property("editRole").toString(), role);
+        QTRY_VERIFY(edit->isVisible() && edit->hasActiveFocus());
+        const auto *accessible = QAccessible::queryAccessibleInterface(edit);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name),
+                 QCoreApplication::translate("PianoRollCanvasItem", role.toUtf8().constData()));
         if (touch) {
             const auto version = fixture.runtime().documentVersion();
             const auto *undoBeforeTouch = historyManager->nextUndoEntry();
-            const auto left = edit->mapTo(&canvas, QPoint(3, edit->height() / 2));
-            const auto right = edit->mapTo(&canvas, QPoint(edit->width() - 4, edit->height() / 2));
+            const auto left = edit->mapToScene({3, edit->height() / 2}).toPoint();
+            const auto right = edit->mapToScene({edit->width() - 4, edit->height() / 2}).toPoint();
             touchSequence.press(0, right).commit();
             touchSequence.move(0, left).commit();
-            QVERIFY(edit->hasSelectedText());
+            QVERIFY(!edit->property("selectedText").toString().isEmpty());
             QTouchEvent cancel(QEvent::TouchCancel, touchDevice);
             cancel.setAccepted(false);
             QApplication::sendEvent(&canvas, &cancel);
             QVERIFY(cancel.isAccepted());
             touchSequence.release(0, left).commit();
-            QVERIFY(edit->isVisible() && edit->hasFocus());
+            QVERIFY(edit->isVisible() && edit->hasActiveFocus());
             QCOMPARE(fixture.runtime().documentVersion(), version);
             QCOMPARE(historyManager->nextUndoEntry(), undoBeforeTouch);
             QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
             touchSequence.press(0, right).commit();
             touchSequence.move(0, left).commit();
-            QVERIFY(edit->hasSelectedText());
+            QVERIFY(!edit->property("selectedText").toString().isEmpty());
             touchSequence.release(0, left).commit();
             QVERIFY(edit->isVisible());
             QCOMPARE(fixture.runtime().documentVersion(), version);
@@ -2527,26 +2531,27 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     beginEditing(fixture.pointFor(720, 60), QStringLiteral("Lyric"));
     if (QTest::currentTestFailed())
         return;
-    auto *edit = canvas.findChild<QLineEdit *>();
-    QCOMPARE(edit->text(), QStringLiteral("la"));
-    QTest::keySequence(edit, QKeySequence::SelectAll);
-    QTest::keyClicks(edit, "hello world");
-    QTest::keyClick(edit, Qt::Key_Tab);
+    auto *edit =
+        canvas.rootObject()->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("la"));
+    QTest::keySequence(&canvas, QKeySequence::SelectAll);
+    QTest::keyClicks(&canvas, "hello world");
+    QTest::keyClick(&canvas, Qt::Key_Tab);
     QCOMPARE(first->lyric(), QStringLiteral("hello world"));
-    QTRY_VERIFY(edit->isVisible() && edit->hasFocus());
-    QCOMPARE(edit->text(), QStringLiteral("li"));
+    QTRY_VERIFY(edit->isVisible() && edit->hasActiveFocus());
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("li"));
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{second->id()});
-    QTest::keySequence(edit, QKeySequence::SelectAll);
-    QTest::keyClicks(edit, "world");
-    QTest::keyClick(edit, Qt::Key_Backtab);
+    QTest::keySequence(&canvas, QKeySequence::SelectAll);
+    QTest::keyClicks(&canvas, "world");
+    QTest::keyClick(&canvas, Qt::Key_Backtab);
     QCOMPARE(second->lyric(), QStringLiteral("world"));
-    QTRY_VERIFY(edit->isVisible() && edit->hasFocus());
-    QCOMPARE(edit->text(), QStringLiteral("hello world"));
+    QTRY_VERIFY(edit->isVisible() && edit->hasActiveFocus());
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("hello world"));
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{first->id()});
     const auto beforeCancel = fixture.runtime().documentVersion();
-    QTest::keySequence(edit, QKeySequence::SelectAll);
-    QTest::keyClicks(edit, "discard this");
-    QTest::keyClick(edit, Qt::Key_Escape);
+    QTest::keySequence(&canvas, QKeySequence::SelectAll);
+    QTest::keyClicks(&canvas, "discard this");
+    QTest::keyClick(&canvas, Qt::Key_Escape);
     QTRY_VERIFY(!edit->isVisible());
     QCOMPARE(first->lyric(), QStringLiteral("hello world"));
     QCOMPARE(fixture.runtime().documentVersion(), beforeCancel);
@@ -2558,7 +2563,7 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
-    auto *tooltip = canvas.findChild<ToolTip *>();
+    auto *tooltip = canvas.rootObject()->findChild<ToolTip *>();
     QVERIFY(tooltip);
     QSignalSpy hoverCleared(&canvas, &PianoRollRhiWidget::keyHoverCleared);
     QSignalSpy keyHovered(&canvas, &PianoRollRhiWidget::keyHovered);
@@ -2608,8 +2613,8 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
         beginEditing(fixture.pointFor(720, 60), QStringLiteral("Lyric"));
         if (QTest::currentTestFailed())
             return;
-        QTest::keySequence(edit, QKeySequence::SelectAll);
-        QTest::keyClicks(edit, "committed on tool change");
+        QTest::keySequence(&canvas, QKeySequence::SelectAll);
+        QTest::keyClicks(&canvas, "committed on tool change");
         QCOMPARE(fixture.runtime().documentVersion(), beforeMode);
         canvas.setEditMode(ClipEditorGlobal::DrawNote);
         QTRY_VERIFY(!edit->isVisible());
@@ -2654,10 +2659,10 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
         beginEditing(fixture.pointFor(720, 60), QStringLiteral("Lyric"));
         if (QTest::currentTestFailed())
             return;
-        QTest::keySequence(edit, QKeySequence::SelectAll);
-        QTest::keyClick(edit, Qt::Key_Backspace);
-        QVERIFY(edit->text().isEmpty());
-        QTest::keyClick(edit, Qt::Key_Return);
+        QTest::keySequence(&canvas, QKeySequence::SelectAll);
+        QTest::keyClick(&canvas, Qt::Key_Backspace);
+        QVERIFY(edit->property("text").toString().isEmpty());
+        QTest::keyClick(&canvas, Qt::Key_Return);
         QTRY_VERIFY(!edit->isVisible());
         QCOMPARE(first->lyric(), QStringLiteral("ah"));
         QCOMPARE(second->lyric(), QStringLiteral("li"));
@@ -2674,9 +2679,9 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     beginEditing(fixture.pointFor(720, 60), QStringLiteral("Lyric"));
     if (QTest::currentTestFailed())
         return;
-    QTest::keySequence(edit, QKeySequence::SelectAll);
-    QTest::keyClicks(edit, "discarded after deleting the note");
-    const auto pendingText = edit->text();
+    QTest::keySequence(&canvas, QKeySequence::SelectAll);
+    QTest::keyClicks(&canvas, "discarded after deleting the note");
+    const auto pendingText = edit->property("text").toString();
     QVERIFY(fixture.runtime().notes().setPronunciation(
         fixture.command(), Automation::ClipId(fixture.clip->id()), Automation::NoteId(second->id()),
         true, QStringLiteral("lu")));
@@ -2684,12 +2689,12 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     if (QTest::currentTestFailed())
         return;
     QVERIFY(edit->isVisible());
-    QCOMPARE(edit->text(), pendingText);
+    QCOMPARE(edit->property("text").toString(), pendingText);
     QCOMPARE(first->lyric(), QStringLiteral("la"));
     historyManager->undo();
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), contentBeforeRemoval);
     QVERIFY(edit->isVisible());
-    QCOMPARE(edit->text(), pendingText);
+    QCOMPARE(edit->property("text").toString(), pendingText);
     const auto beforeRemoval = fixture.runtime().documentVersion();
     QVERIFY(fixture.runtime().notes().removeNotes(fixture.command(),
                                                   Automation::ClipId(fixture.clip->id()),
@@ -2714,10 +2719,10 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     beginEditing(pronunciationPosition, QStringLiteral("Pronunciation"));
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(edit->text(), QStringLiteral("la"));
-    QTest::keySequence(edit, QKeySequence::SelectAll);
-    QTest::keyClicks(edit, "lu");
-    QTest::keyClick(edit, Qt::Key_Return);
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("la"));
+    QTest::keySequence(&canvas, QKeySequence::SelectAll);
+    QTest::keyClicks(&canvas, "lu");
+    QTest::keyClick(&canvas, Qt::Key_Return);
     QTRY_VERIFY(!edit->isVisible());
     QCOMPARE(first->pronunciation().edited, QStringLiteral("lu"));
     QCOMPARE(first->pronunciation().result(), QStringLiteral("lu"));
@@ -2728,8 +2733,8 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     beginEditing(pronunciationPosition, QStringLiteral("Pronunciation"));
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(edit->text(), QStringLiteral("la"));
-    QTest::keyClick(edit, Qt::Key_Escape);
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("la"));
+    QTest::keyClick(&canvas, Qt::Key_Escape);
 }
 
 void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit_data() {

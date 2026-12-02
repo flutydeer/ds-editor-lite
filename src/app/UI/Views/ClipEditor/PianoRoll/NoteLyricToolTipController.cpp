@@ -3,9 +3,8 @@
 #include <lite/GUI/Controls/ToolTip.h>
 
 #include <QTextDocument>
-#include <QWidget>
 
-NoteLyricToolTipController::NoteLyricToolTipController(QWidget *parent)
+NoteLyricToolTipController::NoteLyricToolTipController(QObject *parent)
     : m_toolTip(std::make_unique<ToolTip>(QString(), parent)) {
     m_toolTip->setAnimationEnabled(false);
 }

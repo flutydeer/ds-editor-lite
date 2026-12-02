@@ -48,6 +48,9 @@ private slots:
     void drawingCommitsOnceAndUndoRedoUpdatesTheScene();
     void pianoTouchDrawingCommitsOrCancels_data();
     void pianoTouchDrawingCommitsOrCancels();
+    void nativePianoRollCommitsNotesAndInlineLyrics();
+    void nativePianoRollDiscardsAnInterruptedStroke_data();
+    void nativePianoRollDiscardsAnInterruptedStroke();
     void pianoTouchpadContactsDoNotEditOrNavigate_data();
     void pianoTouchpadContactsDoNotEditOrNavigate();
     void pianoTouchpadPinchUsesTouchAxisLock_data();
@@ -354,6 +357,7 @@ private slots:
     void cleanupTestCase();
 
 private:
+    void createPianoRollProject();
     void createPianoRoll();
     void createExportTracks();
     QString createWaveFixture(const QString &path) const;

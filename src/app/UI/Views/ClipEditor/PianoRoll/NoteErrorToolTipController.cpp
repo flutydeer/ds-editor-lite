@@ -8,7 +8,7 @@
 #include <QApplication>
 #include <QWidget>
 
-NoteErrorToolTipController::NoteErrorToolTipController(QWidget *parent)
+NoteErrorToolTipController::NoteErrorToolTipController(QObject *parent)
     : m_toolTip(std::make_unique<ToolTip>(QString(), parent)) {
     m_hoverTimer.setSingleShot(true);
     QObject::connect(&m_hoverTimer, &QTimer::timeout, [this] { showPending(); });
