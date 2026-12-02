@@ -8,28 +8,6 @@
 #include <algorithm>
 #include <utility>
 
-class EditorSnapshotWidget::Canvas final : public EditorCanvasItem {
-public:
-    void rebuildSnapshot(EditorRhiFrameData &frame) override {
-        if (host)
-            host->rebuildSnapshot(frame);
-    }
-    void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const override {
-        if (host)
-            host->appendPlaybackOverlay(rects);
-    }
-    EditorSnapshotWidget *host = nullptr;
-};
-
-EditorSnapshotWidget::EditorSnapshotWidget(QString diagnosticsTag, QWidget *parent)
-    : EditorRhiWidget(std::move(diagnosticsTag), new Canvas, parent) {
-    static_cast<Canvas *>(canvasItem())->host = this;
-}
-
-EditorSnapshotWidget::~EditorSnapshotWidget() {
-    static_cast<Canvas *>(canvasItem())->host = nullptr;
-}
-
 EditorRhiWidget::EditorRhiWidget(QString diagnosticsTag, EditorCanvasItem *canvas, QWidget *parent)
     : QQuickWidget(parent), m_canvas(canvas), m_diagnosticsTag(std::move(diagnosticsTag)) {
     setFocusPolicy(Qt::StrongFocus);
@@ -105,24 +83,8 @@ EditorRhiWidget::~EditorRhiWidget() {
     disconnect(m_frameConnection);
 }
 
-void EditorRhiWidget::requestSnapshot() {
-    m_canvas->requestSnapshot();
-}
-
-void EditorRhiWidget::ensureSnapshot() const {
-    m_canvas->ensureSnapshot();
-}
-
 void EditorRhiWidget::requestFrame() {
     m_canvas->requestFrame();
-}
-
-QPointF EditorRhiWidget::physicalWindowOffset() const {
-    return mapTo(window(), QPointF()) * devicePixelRatioF();
-}
-
-QSize EditorRhiWidget::physicalViewportSize() const {
-    return size() * devicePixelRatioF();
 }
 
 void EditorRhiWidget::requestBackendFailure(const QString &reason) {
@@ -141,10 +103,6 @@ bool EditorRhiWidget::event(QEvent *event) {
         leaveEvent(event);
     const auto handled = QQuickWidget::event(event);
     if (event->type() == QEvent::DevicePixelRatioChange && m_canvas)
-        onDevicePixelRatioChanged();
+        m_canvas->requestSnapshot();
     return handled;
-}
-
-void EditorRhiWidget::onDevicePixelRatioChanged() {
-    requestSnapshot();
 }
