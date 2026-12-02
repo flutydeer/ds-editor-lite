@@ -289,6 +289,7 @@ namespace {
         QRectF field;
         qreal dpr;
         QJsonObject details;
+        std::function<void(bool, QImage &)> captureState;
         const auto recordField = [&](QWidget &viewport) {
             const auto at = viewport.mapTo(viewport.window(), QPointF()) + field.topLeft();
             details.insert("fieldX", field.x());
@@ -296,37 +297,39 @@ namespace {
             details.insert("windowX", at.x());
             details.insert("windowY", at.y());
 #ifdef Q_OS_WIN
-            QString reason;
             const QSize size(qRound(field.width() * dpr), qRound(field.height() * dpr));
             const QRect area((at * dpr).toPoint(), size);
             const QPoint from = (field.topLeft() * dpr).toPoint();
             const auto fieldFill = frame.pixelColor(from.x() + size.width() / 2, from.y());
             auto *main = viewport.window();
-            main->repaint();
-            QGuiApplication::sync();
-            const auto editorPresented = [&] {
-                const auto screen = capturePresentedClient(*main, reason);
-                if (screen.isNull()) {
-                    details.insert("presentationCapture", reason);
-                    return true;
-                }
-                if (!screen.rect().contains(area))
-                    return false;
-                presented = screen.copy(area);
-                // The compositor can still be presenting the clip title from before editing.
-                // Wait until the field background appears before measuring text or edge pixels.
-                int matches = 0;
-                for (int n = 2; n <= 6; ++n) {
-                    const auto color = presented.pixelColor(n * size.width() / 8, 0);
-                    const int delta = std::max({qAbs(color.red() - fieldFill.red()),
-                                                qAbs(color.green() - fieldFill.green()),
-                                                qAbs(color.blue() - fieldFill.blue())});
-                    if (delta <= 4)
-                        ++matches;
-                }
-                return matches >= 4;
+            captureState = [main, area, fieldFill, &details](bool editing, QImage &result) {
+                main->repaint();
+                QGuiApplication::sync();
+                const auto sample = [&] {
+                    QString reason;
+                    const auto screen = capturePresentedClient(*main, reason);
+                    if (screen.isNull()) {
+                        details.insert("presentationCapture", reason);
+                        return true;
+                    }
+                    if (!screen.rect().contains(area))
+                        return false;
+                    result = screen.copy(area);
+                    // The desktop may still be showing the frame before the edit changed.
+                    int matches = 0;
+                    for (int n = 2; n <= 6; ++n) {
+                        const auto color = result.pixelColor(n * area.width() / 8, 0);
+                        const int delta = std::max({qAbs(color.red() - fieldFill.red()),
+                                                    qAbs(color.green() - fieldFill.green()),
+                                                    qAbs(color.blue() - fieldFill.blue())});
+                        if (delta <= 4)
+                            ++matches;
+                    }
+                    return (matches >= 4) == editing;
+                };
+                QTRY_VERIFY2_WITH_TIMEOUT(sample(), "The expected clip title state was not presented", 3000);
             };
-            QTRY_VERIFY2_WITH_TIMEOUT(editorPresented(), "The inline editor was not presented", 3000);
+            captureState(true, presented);
 #endif
         };
         if (useQuick) {
@@ -381,10 +384,15 @@ namespace {
         details.insert("dpr", dpr);
         const QString reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
         saveCanvas(frame.copy(pixels), directory, QStringLiteral("clip-title"), details, report, reference);
-        if (!presented.isNull())
+        if (!presented.isNull()) {
             saveCanvas(presented, directory, QStringLiteral("clip-title-presented"), details, report,
                        QFileInfo::exists(QDir(reference).filePath(QStringLiteral("clip-title-presented.png")))
                            ? reference : QString());
+            QImage underlay;
+            captureState(false, underlay);
+            if (!underlay.isNull())
+                QVERIFY(underlay.save(directory.filePath(QStringLiteral("clip-title-backdrop.png"))));
+        }
     }
 
     template <class Graphics, class Quick>
