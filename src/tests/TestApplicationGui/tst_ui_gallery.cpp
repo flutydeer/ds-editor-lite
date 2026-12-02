@@ -76,6 +76,7 @@
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/GUI/Controls/ToolTip.h>
+#include <lite/GUI/Controls/OverlayScrollBar.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -289,8 +290,10 @@ namespace {
         QRectF field;
         qreal dpr;
         QJsonObject details;
+        QWidget *canvasViewport = nullptr;
         std::function<void(bool, QImage &)> captureState;
         const auto recordField = [&](QWidget &viewport) {
+            canvasViewport = &viewport;
             const auto at = viewport.mapTo(viewport.window(), QPointF()) + field.topLeft();
             details.insert("fieldX", field.x());
             details.insert("fieldY", field.y());
@@ -393,6 +396,35 @@ namespace {
         details.insert("dpr", dpr);
         const QString reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
         saveCanvas(frame.copy(pixels), directory, QStringLiteral("clip-title"), details, report, reference);
+        auto *main = canvasViewport->window();
+        const auto topLeft = canvasViewport->mapTo(main, QPointF());
+        const QRect clientArea((topLeft * dpr).toPoint(), canvasViewport->size() * dpr);
+        QTest::mouseMove(canvasViewport, field.center().toPoint());
+        const auto bars = owner.findChildren<OverlayScrollBar *>();
+        const auto handlesHaveFaded = [&] {
+            for (auto *bar : bars) {
+                if (!bar->isVisible() ||
+                    !QRectF(topLeft, canvasViewport->size()).intersects(
+                        QRectF(bar->mapTo(main, QPointF()), bar->size())))
+                    continue;
+                const auto image = bar->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+                for (int y = 0; y < image.height(); ++y) {
+                    const auto *row = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+                    if (std::any_of(row, row + image.width(), [](QRgb pixel) {
+                            return qAlpha(pixel) > 0;
+                        }))
+                        return false;
+                }
+            }
+            return true;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(handlesHaveFaded(), 6000);
+        const auto client = main->grab().toImage();
+        QVERIFY(client.rect().contains(clientArea));
+        saveCanvas(client.copy(clientArea), directory, QStringLiteral("tracks-client"),
+                   {{"dpr", dpr}, {"windowX", topLeft.x()}, {"windowY", topLeft.y()}}, report,
+                   QFileInfo::exists(QDir(reference).filePath(QStringLiteral("tracks-client.png")))
+                       ? reference : QString());
         if (!presented.isNull()) {
             saveCanvas(presented, directory, QStringLiteral("clip-title-presented"), details, report,
                        QFileInfo::exists(QDir(reference).filePath(QStringLiteral("clip-title-presented.png")))
