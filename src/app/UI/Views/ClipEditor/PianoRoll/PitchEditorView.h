@@ -26,8 +26,6 @@ public:
 
 private:
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
-    void drawGraduates(QPainter *painter, const QStyleOptionGraphicsItem *option,
-                       QWidget *widget) override;
     [[nodiscard]] QPainterPath coveragePath(const QList<PitchDisplayInterval> &coverage) const;
     void drawCurveLayer(QPainter *painter, const QList<DrawCurve *> &curves, const QColor &color,
                         const QList<PitchDisplayInterval> &hiddenCoverage,

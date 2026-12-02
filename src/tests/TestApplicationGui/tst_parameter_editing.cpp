@@ -7,8 +7,6 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "Model/Utils/ParamUtils.h"
 #include "Modules/Inference/EditSessionManager.h"
-#include "UI/Views/ClipEditor/CommonParamEditorView.h"
-#include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsScene.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
 #include "../TestSupport/PointerInput.h"
@@ -28,6 +26,7 @@
 
 #include <QApplication>
 #include <QMouseEvent>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QContextMenuEvent>
@@ -61,24 +60,14 @@ namespace {
 
     struct ParameterEditorFixture {
         explicit ParameterEditorFixture(SingingClip *clip)
-            : view(&scene, foregroundProperties, backgroundProperties) {
-            QObject::connect(&view, &TimeGraphicsView::sizeChanged, &scene,
-                             &ParamEditorGraphicsScene::onViewResized);
+            : view(foregroundProperties, backgroundProperties), foreground(view.foregroundLayer()) {
             view.setForeground(ParamInfo::MouthOpening, foregroundProperties);
             view.setDataContext(clip);
             view.setEditMode(ParamEditorEditMode::Draw);
-            view.setAnimationEnabled(false);
             view.resize(900, 300);
             view.show();
             view.activateWindow();
             view.setFocus();
-            for (auto *item : scene.items()) {
-                auto *editor = dynamic_cast<CommonParamEditorView *>(item);
-                if (editor && !editor->transparentMouseEvents()) {
-                    foreground = editor;
-                    break;
-                }
-            }
         }
 
         ~ParameterEditorFixture() {
@@ -102,11 +91,65 @@ namespace {
 
         MouthOpeningParamProperties foregroundProperties;
         TensionParamProperties backgroundProperties;
-        ParamEditorGraphicsScene scene;
         ParamEditorGraphicsView view;
-        CommonParamEditorView *foreground = nullptr;
+        ParamCurveModel *foreground;
         const QPoint originalCursor = QCursor::pos();
     };
+}
+
+void ApplicationGuiTests::parameterQuickWindowDrawsAndUndoesAStroke() {
+    auto *clip = defaultSingingClip(*context->m_appModel);
+    QVERIFY(clip);
+    clipController->setClip(clip);
+    appStatus->activeClipId = clip->id();
+    auto &runtime = *context->m_coreRuntime;
+    MouthOpeningParamProperties foreground;
+    TensionParamProperties background;
+    QQuickWindow window;
+    window.resize(800, 260);
+    auto *item = new ParamEditorItem(foreground, background, window.contentItem());
+    item->setSize(window.size());
+    item->setForeground(ParamInfo::MouthOpening, foreground);
+    item->setDataContext(clip);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(item->setViewportScale(2, 1));
+    item->setViewportStartTick(clip->start());
+    const auto at = [&](double tick, double value) {
+        const double x = (clip->start() + tick - item->startTick()) * item->width() /
+                         (item->endTick() - item->startTick());
+        return QPoint(qRound(x), qRound(item->foregroundLayer()->sceneYForValue(value)));
+    };
+    const auto start = at(240, 350), end = at(720, 720);
+    QVERIFY(item->contains(start) && item->contains(end));
+    const auto before = TestSupport::projectSnapshot(*context->m_appModel);
+    auto *parameter = clip->params.getParamByName(ParamInfo::MouthOpening);
+    QVERIFY(parameter && parameter->curves(Param::Edited).isEmpty());
+    const auto empty = window.grabWindow();
+    QVERIFY(!empty.isNull());
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(&window, end);
+    QVERIFY(editSessionManager->hasActiveTransaction());
+    QVERIFY(parameter->curves(Param::Edited).isEmpty());
+    QVERIFY(window.grabWindow() != empty);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, end);
+    QCOMPARE(parameter->curves(Param::Edited).size(), 1);
+    QVERIFY(!editSessionManager->hasActiveTransaction());
+    const auto *drawn = dynamic_cast<const DrawCurve *>(parameter->curves(Param::Edited).first());
+    QVERIFY(drawn);
+    QCOMPARE(drawn->localStart(), 240);
+    QCOMPARE(drawn->localEndTick(), 720);
+    QVERIFY(drawn->values().first() < drawn->values().last());
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
+    QCOMPARE(window.grabWindow(), empty);
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(&window, end);
+    QVERIFY(editSessionManager->hasActiveTransaction());
+    delete item;
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, end);
+    QVERIFY(!editSessionManager->hasActiveTransaction());
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
 }
 
 void ApplicationGuiTests::parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument_data() {
@@ -195,19 +238,19 @@ void ApplicationGuiTests::parameterToolbarSwapsTheVisiblePairWithoutEditingTheDo
     const auto backgroundText = background->currentText();
     QVERIFY(canvas->setViewportScale(2.0, 1.0));
     canvas->setViewportStartTick(0);
-    const auto originalImage = canvas->viewport()->grab().toImage();
+    const auto originalImage = canvas->grabFramebuffer();
     QVERIFY(!originalImage.isNull());
     QTest::mouseClick(swap, Qt::LeftButton);
     QCOMPARE(panel.viewState().foreground, ParamInfo::Gender);
     QCOMPARE(panel.viewState().background, ParamInfo::MouthOpening);
     QCOMPARE(foreground->currentText(), backgroundText);
     QCOMPARE(background->currentText(), foregroundText);
-    const auto swappedImage = canvas->viewport()->grab().toImage();
+    const auto swappedImage = canvas->grabFramebuffer();
     QVERIFY(swappedImage != originalImage);
     background->setFocus();
     QTest::keyClick(background, Qt::Key_Home);
     QCOMPARE(panel.viewState().background, ParamInfo::Unknown);
-    QVERIFY(canvas->viewport()->grab().toImage() != swappedImage);
+    QVERIFY(canvas->grabFramebuffer() != swappedImage);
     QTest::mouseClick(swap, Qt::LeftButton);
     QCOMPARE(panel.viewState().foreground, ParamInfo::Gender);
     QCOMPARE(panel.viewState().background, ParamInfo::Unknown);
@@ -224,7 +267,7 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
     appStatus->activeClipId = clip->id();
     ParameterEditorFixture editor(clip);
     QVERIFY(editor.foreground);
-    QTRY_VERIFY(editor.view.isActiveWindow() && editor.scene.height() > 200);
+    QTRY_VERIFY(editor.view.isActiveWindow() && editor.view.canvasItem()->height() > 200);
     QVERIFY(editor.view.setViewportScale(2.0, 1.0));
     editor.view.setViewportStartTick(0);
     editor.view.setEditMode(ParamEditorEditMode::Anchor);
@@ -268,7 +311,7 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
     auto *viewport = editor.view.viewport();
     const auto idlePoint = QPoint(20, 10);
     TestSupport::hoverWidget(*viewport, idlePoint);
-    const auto drawOnlyImage = viewport->grab().toImage();
+    const auto drawOnlyImage = editor.view.grabFramebuffer();
     QVERIFY(!drawOnlyImage.isNull());
     const auto first = editor.pointFor(480, 200);
     const auto last = editor.pointFor(960, 800);
@@ -281,10 +324,11 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
     begin();
     QVERIFY(editSessionManager->hasActiveTransaction());
     QVERIFY(!curve());
-    const auto firstPreview = viewport->grab().toImage();
+    const auto firstPreview = editor.view.grabFramebuffer();
     TestSupport::hoverWidget(*viewport, last);
-    QTRY_VERIFY(!viewport->grab().toImage().isNull() && viewport->grab().toImage() != firstPreview);
-    const auto segmentPreview = viewport->grab().toImage();
+    QTRY_VERIFY(!editor.view.grabFramebuffer().isNull() &&
+                editor.view.grabFramebuffer() != firstPreview);
+    const auto segmentPreview = editor.view.grabFramebuffer();
     QVERIFY(!segmentPreview.isNull() && segmentPreview != firstPreview);
     QCOMPARE(runtime.documentVersion(), before);
     verifyDraw();
@@ -303,7 +347,7 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
     if (QTest::currentTestFailed())
         return;
     TestSupport::hoverWidget(*viewport, idlePoint);
-    QTRY_VERIFY(viewport->grab().toImage() != drawOnlyImage);
+    QTRY_VERIFY(editor.view.grabFramebuffer() != drawOnlyImage);
     const auto nodes = curve()->nodes().toList();
     QCOMPARE(nodes.size(), 2);
     QVERIFY(qAbs(nodes.first()->pos() - 480) <= 4);
@@ -323,13 +367,13 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
         TestSupport::hoverWidget(*viewport, first);
         QTest::mousePress(viewport, Qt::LeftButton, Qt::NoModifier, first);
         dragPressed = true;
-        const auto selectedImage = viewport->grab().toImage();
+        const auto selectedImage = editor.view.grabFramebuffer();
         editor.moveWithButton(movedPosition);
         QVERIFY(editSessionManager->hasActiveTransaction());
         QCOMPARE(runtime.documentVersion(), beforeDrag);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDrag);
         QCOMPARE(historyManager->nextUndoEntry(), undoBeforeDrag);
-        QTRY_VERIFY(viewport->grab().toImage() != selectedImage);
+        QTRY_VERIFY(editor.view.grabFramebuffer() != selectedImage);
     };
     const auto releaseDrag = qScopeGuard([&] {
         if (dragPressed)
@@ -415,7 +459,7 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
         return;
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     TestSupport::hoverWidget(*viewport, idlePoint);
-    QTRY_COMPARE(viewport->grab().toImage(), drawOnlyImage);
+    QTRY_COMPARE(editor.view.grabFramebuffer(), drawOnlyImage);
     QVERIFY(!historyManager->canUndo());
     QVERIFY(clip->params.getParamByName(ParamInfo::Tension)->curves(Param::Edited).isEmpty());
     editor.view.activateWindow();
@@ -460,7 +504,7 @@ void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView() {
     ParameterEditorFixture editor(clip);
     editor.view.setEditMode(traceOriginal ? ParamEditorEditMode::Trace : ParamEditorEditMode::Draw);
     QVERIFY(editor.foreground);
-    QTRY_VERIFY(editor.view.isVisible() && editor.scene.height() > 200);
+    QTRY_VERIFY(editor.view.isVisible() && editor.view.canvasItem()->height() > 200);
     QVERIFY(editor.view.setViewportScale(1.0, 1.0));
     editor.view.setViewportStartTick(0);
     QCoreApplication::processEvents();
@@ -475,8 +519,8 @@ void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView() {
     const auto release = editor.pointFor(960, 500);
     QVERIFY(editor.view.viewport()->rect().contains(press));
     QVERIFY(editor.view.viewport()->rect().contains(release));
-    QSignalSpy started(editor.foreground, &CommonParamEditorView::editStarted);
-    QSignalSpy committed(editor.foreground, &CommonParamEditorView::editCommitted);
+    QSignalSpy started(editor.foreground, &ParamCurveModel::editStarted);
+    QSignalSpy committed(editor.foreground, &ParamCurveModel::editCommitted);
 
     const auto previousFingerDrawing = appOptions->general()->drawParamWithFinger;
     auto *device = QTest::createTouchDevice();
@@ -624,7 +668,7 @@ void ApplicationGuiTests::parameterStrokeInterruptionPreservesDocumentAndAllowsR
     appStatus->activeClipId = clip->id();
     ParameterEditorFixture editor(clip);
     QVERIFY(editor.foreground);
-    QTRY_VERIFY(editor.view.isVisible() && editor.scene.height() > 200);
+    QTRY_VERIFY(editor.view.isVisible() && editor.view.canvasItem()->height() > 200);
     QVERIFY(editor.view.setViewportScale(1.0, 1.0));
     editor.view.setViewportStartTick(0);
     QCoreApplication::processEvents();
@@ -648,8 +692,8 @@ void ApplicationGuiTests::parameterStrokeInterruptionPreservesDocumentAndAllowsR
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
     const auto *historyEntry = historyManager->nextUndoEntry();
     QVERIFY(historyEntry);
-    QSignalSpy committed(editor.foreground, &CommonParamEditorView::editCommitted);
-    QSignalSpy discarded(editor.foreground, &CommonParamEditorView::editDiscarded);
+    QSignalSpy committed(editor.foreground, &ParamCurveModel::editCommitted);
+    QSignalSpy discarded(editor.foreground, &ParamCurveModel::editDiscarded);
 
     const auto overwriteStart = editor.pointFor(600, 750);
     const auto overwriteEnd = editor.pointFor(840, 750);
@@ -787,7 +831,7 @@ void ApplicationGuiTests::parameterTransformGesturesCommitAndCancel() {
     QVERIFY(parameter);
     ParameterEditorFixture editor(clip);
     QVERIFY(editor.foreground);
-    QTRY_VERIFY(editor.view.isVisible() && editor.scene.height() > 200);
+    QTRY_VERIFY(editor.view.isVisible() && editor.view.canvasItem()->height() > 200);
     QVERIFY(editor.view.setViewportScale(1.0, 1.0));
     editor.view.setViewportStartTick(0);
     editor.view.setEditMode(mode);
@@ -828,8 +872,8 @@ void ApplicationGuiTests::parameterTransformGesturesCommitAndCancel() {
         return;
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
-    QSignalSpy committed(editor.foreground, &CommonParamEditorView::editCommitted);
-    QSignalSpy discarded(editor.foreground, &CommonParamEditorView::editDiscarded);
+    QSignalSpy committed(editor.foreground, &ParamCurveModel::editCommitted);
+    QSignalSpy discarded(editor.foreground, &ParamCurveModel::editDiscarded);
     const auto press = editor.pointFor(720, 500);
     const auto release = press + QPoint(0, 50);
     QVERIFY(editor.view.viewport()->rect().contains(release));
@@ -902,7 +946,7 @@ void ApplicationGuiTests::parameterTransformHandlesControlTheTransitionRange() {
                                                   ParamInfo::MouthOpening, Param::Edited, {draft}));
     ParameterEditorFixture editor(clip);
     QVERIFY(editor.foreground);
-    QTRY_VERIFY(editor.view.isActiveWindow() && editor.scene.height() > 200);
+    QTRY_VERIFY(editor.view.isActiveWindow() && editor.view.canvasItem()->height() > 200);
     QVERIFY(editor.view.setViewportScale(1.0, 1.0));
     editor.view.setViewportStartTick(0);
     editor.view.setEditMode(ParamEditorEditMode::Scale);
@@ -910,7 +954,7 @@ void ApplicationGuiTests::parameterTransformHandlesControlTheTransitionRange() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto baseline = TestSupport::projectSnapshot(*context->m_appModel);
-    QSignalSpy committed(editor.foreground, &CommonParamEditorView::editCommitted);
+    QSignalSpy committed(editor.foreground, &ParamCurveModel::editCommitted);
     const auto dragRange = [&](int fromTick, int toTick) {
         const auto start = editor.pointFor(fromTick, 500);
         const auto end = editor.pointFor(toTick, 500);
@@ -927,7 +971,7 @@ void ApplicationGuiTests::parameterTransformHandlesControlTheTransitionRange() {
     dragRange(480, 960);
     if (QTest::currentTestFailed())
         return;
-    const auto selectionImage = editor.view.viewport()->grab().toImage();
+    const auto selectionImage = editor.view.grabFramebuffer();
     // The default 60 ms shoulders span 55 ticks at 120 BPM.
     // Collapse and reopen each shoulder before moving the core boundaries.
     for (const auto [from, to] :
@@ -938,8 +982,8 @@ void ApplicationGuiTests::parameterTransformHandlesControlTheTransitionRange() {
         if (QTest::currentTestFailed())
             return;
     }
-    QVERIFY(editor.view.viewport()->grab().toImage() != selectionImage);
-    const auto top = editor.foreground->sceneBoundingRect().top();
+    QVERIFY(editor.view.grabFramebuffer() != selectionImage);
+    const auto top = editor.view.visibleRect().top();
     const QPoint handle(editor.pointFor(720, 500).x(),
                         editor.view.mapFromScene(QPointF(0, top + 20)).y());
     const auto end = handle + QPoint(0, 50);

@@ -1,25 +1,19 @@
 #ifndef PARAMEDITORGRAPHICSVIEW_H
 #define PARAMEDITORGRAPHICSVIEW_H
 
-#include "Interface/IAtomicAction.h"
-#include "ParamEditorEditMode.h"
-#include "UI/Views/ClipEditor/AnchorEditor/AnchorEditController.h"
-#include <lite/ProjectModel/AppModel/Params.h>
-#include "UI/Views/Common/EditorPenTarget.h"
-#include "UI/Views/Common/TimeGraphicsView.h"
+#include "ParamEditorItem.h"
+#include "UI/Views/Common/EditorTouchTarget.h"
+#include "UI/Views/Common/EditorWheelController.h"
 
-#include <utility>
+#include <QQuickWidget>
 
-class ParamProperties;
-class SingingClip;
-class DrawCurve;
-class AnchorCurve;
-class CommonParamEditorView;
-class ParamEditorGraphicsScene;
-class ParamAnchorOverlayView;
-class SpeakerMixEditorView;
+class EditorPenController;
+class EditorTouchController;
 
-class ParamEditorGraphicsView final : public TimeGraphicsView, public IAtomicAction {
+class ParamEditorGraphicsView final : public QQuickWidget,
+                                      public IAtomicAction,
+                                      public EditorTouchTarget,
+                                      public EditorPenTarget {
     Q_OBJECT
     Q_PROPERTY(QColor paramGraduateColor READ paramGraduateColor WRITE setParamGraduateColor)
     Q_PROPERTY(QColor paramOriginalCurveColor READ paramOriginalCurveColor WRITE
@@ -36,122 +30,255 @@ class ParamEditorGraphicsView final : public TimeGraphicsView, public IAtomicAct
     Q_PROPERTY(QColor anchorPreviewColor READ anchorPreviewColor WRITE setAnchorPreviewColor)
 
 public:
-    explicit ParamEditorGraphicsView(ParamEditorGraphicsScene *scene,
-                                     const ParamProperties &foregroundProperties,
-                                     const ParamProperties &backgroundProperties,
-                                     QWidget *parent = nullptr);
-    void setDataContext(SingingClip *clip);
-    [[nodiscard]] SpeakerMixEditorView *speakerMixView() const;
-    void discardAction() override;
-    void commitAction() override;
-    void setEditMode(ParamEditorEditMode mode);
-    [[nodiscard]] ParamEditorEditMode editMode() const;
-    [[nodiscard]] std::pair<double, double> normalizedValueViewport() const;
-    bool setValueViewport(double centerRatio, double verticalScale);
-    void setForegroundBaseCurveVisible(bool visible);
-    void setBackgroundBaseCurveVisible(bool visible);
+    ParamEditorGraphicsView(const ParamProperties &foreground, const ParamProperties &background,
+                            QWidget *parent = nullptr);
+    ~ParamEditorGraphicsView() override;
 
-public slots:
-    void deleteSelection();
-    void setForeground(ParamInfo::Name name, const ParamProperties &properties);
-    void setBackground(ParamInfo::Name name, const ParamProperties &properties);
-    void updateForeground(Param::Type type, const Param &param);
-    void updateBackground(Param::Type type, const Param &param) const;
+    ParamEditorItem *canvasItem() const {
+        return m_item;
+    }
+
+    ParamCurveModel *foregroundLayer() const {
+        return m_item->foregroundLayer();
+    }
+
+    SpeakerMixEditorView *speakerMixView() const {
+        return m_item->speakerMixView();
+    }
+
+    QWidget *viewport() {
+        return this;
+    }
+
+    QRectF visibleRect() const {
+        return m_item->visibleRect();
+    }
+
+    QPointF mapToScene(QPointF point) const {
+        return point + visibleRect().topLeft();
+    }
+
+    QPoint mapFromScene(QPointF point) const {
+        return (point - visibleRect().topLeft()).toPoint();
+    }
+
+    double startTick() const {
+        return m_item->startTick();
+    }
+
+    double endTick() const {
+        return m_item->endTick();
+    }
+
+    double scaleX() const {
+        return m_item->scaleX();
+    }
+
+    int horizontalBarValue() const {
+        return m_item->horizontalBarValue();
+    }
+
+    void setScaleX(double scale) {
+        m_item->setScaleX(scale);
+    }
+
+    void setHorizontalBarValue(int pixels) {
+        m_item->setHorizontalBarValue(pixels);
+    }
+
+    void setViewportStartTick(double tick) {
+        m_item->setViewportStartTick(tick);
+    }
+
+    void setViewportCenterAtTick(double tick) {
+        m_item->setViewportCenterAtTick(tick);
+    }
+
+    bool setViewportScale(double horizontal, double vertical) {
+        return m_item->setViewportScale(horizontal, vertical);
+    }
+
+    void setPlaybackPosition(double tick) {
+        m_item->setPlaybackPosition(tick);
+    }
+
+    void setLastPlaybackPosition(double tick) {
+        m_item->setLastPlaybackPosition(tick);
+    }
+
+    void setDataContext(SingingClip *clip) {
+        m_item->setDataContext(clip);
+    }
+
+    void discardAction() override {
+        m_item->discardAction();
+    }
+
+    void commitAction() override {
+        m_item->commitAction();
+    }
+
+    void setEditMode(ParamEditorEditMode mode) {
+        m_item->setEditMode(mode);
+    }
+
+    ParamEditorEditMode editMode() const {
+        return m_item->editMode();
+    }
+
+    std::pair<double, double> normalizedValueViewport() const {
+        return m_item->normalizedValueViewport();
+    }
+
+    bool setValueViewport(double centerRatio, double verticalScale) {
+        return m_item->setValueViewport(centerRatio, verticalScale);
+    }
+
+    void setForegroundBaseCurveVisible(bool visible) {
+        m_item->setForegroundBaseCurveVisible(visible);
+    }
+
+    void setBackgroundBaseCurveVisible(bool visible) {
+        m_item->setBackgroundBaseCurveVisible(visible);
+    }
+
+    void setForeground(ParamInfo::Name name, const ParamProperties &properties) {
+        m_item->setForeground(name, properties);
+    }
+
+    void setBackground(ParamInfo::Name name, const ParamProperties &properties) {
+        m_item->setBackground(name, properties);
+    }
+
+    void deleteSelection() {
+        m_item->deleteSelection();
+    }
 
 signals:
     void wheelHorScale(QWheelEvent *event);
     void wheelHorScroll(QWheelEvent *event);
-    // The parameter panel shares its timeline with the piano roll, which owns the
-    // horizontal position (Shift + wheel is forwarded the same way). A finger pan
-    // applied here alone would leave the curves misaligned with the notes above,
-    // so its horizontal component is forwarded instead of being used locally.
     void horizontalPanRequested(double deltaPixels);
-
-private slots:
-    void onClipPropertyChanged();
-    void onParamChanged(ParamInfo::Name name, Param::Type type);
-    void onSpeakerMixChanged() const;
-    void onEditStarted();
-    void onEditCommitted();
-    void onEditDiscarded();
-    void onEditCompleted(const QList<DrawCurve *> &curves);
-    void showAnchorContextMenu(QPointF scenePos, QPoint screenPos);
+    void horizontalZoomRequested(double centerTick, double scale);
+    void sizeChanged(QSize size);
 
 private:
-    // --- EditorTouchTarget ---
-    // The parameter editor is tool driven by default: whatever the toolbar has
-    // armed (draw, erase, trace, shape...) is what a finger drag does. With the
-    // "draw parameters with finger" setting off, the finger is navigation only
-    // instead (see fingerEditingEnabled()).
-    [[nodiscard]] ContentHit touchContentAt(const QPointF &viewportPosition) const override;
-    [[nodiscard]] BlankDragAction touchBlankDragAction() const override;
-    [[nodiscard]] bool touchFingerEdits() const override;
-    void panTouchViewportBy(const QPointF &deltaPixels) override;
-    void cancelTouchPointerInteraction() override;
-
-    // --- EditorPenTarget ---
-    // Draw, erase and trace can all be interrupted by an eraser; the curve
-    // transforms (shape, scale) and anchor editing cannot, and get their
-    // strokes swallowed whole.
-    [[nodiscard]] EditorPenEraser penEraserAction() const override;
-    void beginPenEraserStroke() override;
-    void endPenEraserStroke() override;
-    void abortPenEraseStroke() override;
-
     bool event(QEvent *event) override;
-    void wheelEvent(QWheelEvent *event) override;
-    void onEdgeAutoScrollFrame(const QPoint &clampedViewportPos,
-                               Qt::KeyboardModifiers modifiers) override;
-    void moveToNullClipState();
-    void moveToSingingClipState(SingingClip *clip);
-    void updateSpeakerMixViewData() const;
+    void resizeEvent(QResizeEvent *event) override;
+    void stopTouchViewportAnimation() override;
+    void panTouchViewportBy(const QPointF &deltaPixels) override;
+    void zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
+                             const QPointF &anchor) override;
 
-    [[nodiscard]] QColor paramGraduateColor() const;
-    void setParamGraduateColor(const QColor &color);
-    [[nodiscard]] QColor paramOriginalCurveColor() const;
-    void setParamOriginalCurveColor(const QColor &color);
-    [[nodiscard]] QColor paramEditedCurveColor() const;
-    void setParamEditedCurveColor(const QColor &color);
-    [[nodiscard]] bool paramUseTrackColorForEditedCurve() const;
-    void setParamUseTrackColorForEditedCurve(bool on);
-    [[nodiscard]] QColor paramBackgroundLayerColor() const;
-    void setParamBackgroundLayerColor(const QColor &color);
-    [[nodiscard]] QColor anchorColor() const;
-    void setAnchorColor(const QColor &color);
-    [[nodiscard]] QColor anchorSelectedColor() const;
-    void setAnchorSelectedColor(const QColor &color);
-    [[nodiscard]] QColor anchorCurveColor() const;
-    void setAnchorCurveColor(const QColor &color);
-    [[nodiscard]] QColor anchorPreviewColor() const;
-    void setAnchorPreviewColor(const QColor &color);
+    ContentHit touchContentAt(const QPointF &) const override {
+        return ContentHit::None;
+    }
 
-    static QList<DrawCurve *> getDrawCurves(const QList<Curve *> &curves);
-    static QList<AnchorCurve *> getAnchorCurves(const QList<Curve *> &curves);
-    bool beginAnchorEditSession();
-    void publishAnchors(const QList<AnchorCurve *> &curves);
-    void finishAnchorEditSession(AnchorEditor::EditFinishReason reason);
-    void onAnchorStateChanged();
-    void refreshCurveTransformMode();
-    // Sole source of truth for the finger-editing setting: touchFingerEdits() and
-    // touchBlankDragAction() both read it, so the two can never disagree.
-    [[nodiscard]] bool fingerEditingEnabled() const;
+    BlankDragAction touchBlankDragAction() const override {
+        return touchFingerEdits() ? BlankDragAction::SyntheticMouse : BlankDragAction::Pan;
+    }
 
-    bool m_debugMode = false;
-    bool m_speakerMixMode = false;
-    bool m_anchorContextMenuOpen = false;
-    SingingClip *m_clip = nullptr;
-    CommonParamEditorView *m_foreground = nullptr;
-    CommonParamEditorView *m_background = nullptr;
-    SpeakerMixEditorView *m_speakerMixView = nullptr;
-    ParamAnchorOverlayView *m_anchorOverlay = nullptr;
-    AnchorEditor::AnchorEditController m_anchorController;
-    quint64 m_drawSessionId = 0;
-    quint64 m_anchorSessionId = 0;
-    quint64 m_renderedAnchorRevision = 0;
-    ParamEditorEditMode m_editMode = ParamEditorEditMode::Draw;
+    bool touchFingerEdits() const override {
+        return m_item->fingerEditingEnabled();
+    }
 
-    ParamInfo::Name m_foregroundParam = ParamInfo::Breathiness;
-    ParamInfo::Name m_backgroundParam = ParamInfo::Tension;
+    void cancelTouchPointerInteraction() override {
+        m_item->interruptPointer();
+    }
+
+    EditorPenEraser penEraserAction() const override {
+        return m_item->penEraserAction();
+    }
+
+    void beginPenEraserStroke() override {
+        m_item->beginPenEraserStroke();
+    }
+
+    void endPenEraserStroke() override {
+        m_item->endPenEraserStroke();
+    }
+
+    void abortPenEraseStroke() override {
+        discardAction();
+        endPenEraserStroke();
+    }
+
+    QColor paramGraduateColor() const {
+        return m_item->paramGraduateColor();
+    }
+
+    void setParamGraduateColor(const QColor &color) {
+        m_item->setParamGraduateColor(color);
+    }
+
+    QColor paramOriginalCurveColor() const {
+        return m_item->paramOriginalCurveColor();
+    }
+
+    void setParamOriginalCurveColor(const QColor &color) {
+        m_item->setParamOriginalCurveColor(color);
+    }
+
+    QColor paramEditedCurveColor() const {
+        return m_item->paramEditedCurveColor();
+    }
+
+    void setParamEditedCurveColor(const QColor &color) {
+        m_item->setParamEditedCurveColor(color);
+    }
+
+    bool paramUseTrackColorForEditedCurve() const {
+        return m_item->paramUseTrackColorForEditedCurve();
+    }
+
+    void setParamUseTrackColorForEditedCurve(bool on) {
+        m_item->setParamUseTrackColorForEditedCurve(on);
+    }
+
+    QColor paramBackgroundLayerColor() const {
+        return m_item->paramBackgroundLayerColor();
+    }
+
+    void setParamBackgroundLayerColor(const QColor &color) {
+        m_item->setParamBackgroundLayerColor(color);
+    }
+
+    QColor anchorColor() const {
+        return m_item->anchorColor();
+    }
+
+    void setAnchorColor(const QColor &color) {
+        m_item->setAnchorColor(color);
+    }
+
+    QColor anchorSelectedColor() const {
+        return m_item->anchorSelectedColor();
+    }
+
+    void setAnchorSelectedColor(const QColor &color) {
+        m_item->setAnchorSelectedColor(color);
+    }
+
+    QColor anchorCurveColor() const {
+        return m_item->anchorCurveColor();
+    }
+
+    void setAnchorCurveColor(const QColor &color) {
+        m_item->setAnchorCurveColor(color);
+    }
+
+    QColor anchorPreviewColor() const {
+        return m_item->anchorPreviewColor();
+    }
+
+    void setAnchorPreviewColor(const QColor &color) {
+        m_item->setAnchorPreviewColor(color);
+    }
+
+    ParamEditorItem *m_item = nullptr;
+    EditorTouchController *m_touch = nullptr;
+    EditorPenController *m_pen = nullptr;
+    WheelInputController m_wheelInput;
+    EditorWheelController m_wheel;
 };
 
 #endif // PARAMEDITORGRAPHICSVIEW_H

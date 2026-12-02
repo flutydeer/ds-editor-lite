@@ -28,6 +28,7 @@ public:
     explicit ParamEditorView(QWidget *parent = nullptr);
     ~ParamEditorView() override;
     void setDataContext(SingingClip *clip);
+    void setTrackColorIndex(int index);
     [[nodiscard]] ParamEditorGraphicsView *graphicsView() const;
     [[nodiscard]] ParameterEditorViewState viewState() const;
     [[nodiscard]] bool hasDataContext() const;

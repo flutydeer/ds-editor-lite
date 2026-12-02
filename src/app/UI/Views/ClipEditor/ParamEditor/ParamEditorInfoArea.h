@@ -1,13 +1,12 @@
 #ifndef PARAMEDITORINFOAREA_H
 #define PARAMEDITORINFOAREA_H
 
-#include <QWidget>
+#include <QQuickWidget>
 
 
-class QLabel;
 class ParamProperties;
 
-class ParamEditorInfoArea final : public QWidget {
+class ParamEditorInfoArea final : public QQuickWidget {
     Q_OBJECT
 
 public:
@@ -16,9 +15,8 @@ public:
     void clearParamProperties();
 
 private:
-    const ParamProperties *m_paramProperties = nullptr;
-    QLabel *m_lbMax;
-    QLabel *m_lbMin;
+    void changeEvent(QEvent *event) override;
+    void updateTheme();
 };
 
 

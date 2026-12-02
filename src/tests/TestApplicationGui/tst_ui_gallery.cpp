@@ -1285,28 +1285,25 @@ void ApplicationGuiTests::captureUiGallery() try {
     // alongside pitch modulation instead of duplicating every armed tool.
     QVERIFY(editor->setEditMode(EditorViewGlobal::ModulatePitch));
     QVERIFY(editor->setParameterEditMode(EditorViewGlobal::ParameterEditMode::Scale));
-    const auto selectTransformRange = [&](TimeGraphicsView &graphics, double value) {
-        CommonParamEditorView *foreground = nullptr;
-        for (auto *item : graphics.scene()->items()) {
-            auto *candidate = dynamic_cast<CommonParamEditorView *>(item);
-            if (candidate && !candidate->transparentMouseEvents()) {
-                foreground = candidate;
-                break;
-            }
-        }
-        QVERIFY(foreground);
+    const auto selectTransformRange = [&](auto &graphics, const ParamCurveLayer &foreground,
+                                          double value) {
         const auto point = [&](int tick) {
             const auto visible = graphics.visibleRect();
             const auto ratio =
                 (tick - graphics.startTick()) / (graphics.endTick() - graphics.startTick());
             return graphics.mapFromScene(QPointF(visible.left() + ratio * visible.width(),
-                                                 foreground->sceneYForValue(value)));
+                                                 foreground.sceneYForValue(value)));
         };
         const auto start = point(480);
         const auto end = point(1080);
         QVERIFY(graphics.viewport()->rect().contains(start));
         QVERIFY(graphics.viewport()->rect().contains(end));
-        const auto before = graphics.viewport()->grab().toImage();
+        const auto frame = [&] {
+            if (auto *quick = qobject_cast<QQuickWidget *>(graphics.viewport()))
+                return quick->grabFramebuffer();
+            return graphics.viewport()->grab().toImage();
+        };
+        const auto before = frame();
         QTest::mousePress(graphics.viewport(), Qt::LeftButton, Qt::NoModifier, start);
         QMouseEvent move(QEvent::MouseMove, QPointF(end),
                          QPointF(graphics.viewport()->mapToGlobal(end)), Qt::NoButton,
@@ -1314,12 +1311,23 @@ void ApplicationGuiTests::captureUiGallery() try {
         QApplication::sendEvent(graphics.viewport(), &move);
         QTest::mouseRelease(graphics.viewport(), Qt::LeftButton, Qt::NoModifier, end);
         QCoreApplication::processEvents();
-        QVERIFY(before != graphics.viewport()->grab().toImage());
+        QVERIFY(before != frame());
     };
-    selectTransformRange(*piano, 6000);
+    CommonParamEditorView *pitchLayer = nullptr;
+    for (auto *item : piano->scene()->items()) {
+        auto *layer = dynamic_cast<CommonParamEditorView *>(item);
+        if (layer && !layer->transparentMouseEvents()) {
+            pitchLayer = layer;
+            break;
+        }
+    }
+    QVERIFY(pitchLayer);
+    selectTransformRange(*piano, *pitchLayer, 6000);
     if (QTest::currentTestFailed())
         return;
-    selectTransformRange(*parameters->graphicsView(), -40000);
+    auto *parameterCanvas = parameters->graphicsView();
+    QVERIFY(parameterCanvas->foregroundLayer());
+    selectTransformRange(*parameterCanvas, *parameterCanvas->foregroundLayer(), -40000);
     if (QTest::currentTestFailed())
         return;
     gallery.take(*bottom, Module::Notes, QStringLiteral("Pitch and parameter transform ranges"),

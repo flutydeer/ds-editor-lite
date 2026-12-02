@@ -20,7 +20,6 @@
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "Controller/EditorViewController.h"
-#include "UI/Views/ClipEditor/CommonParamEditorView.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
 #include "UI/Views/ClipEditor/ParamEditor/SpeakerMixEditorView.h"
@@ -855,19 +854,14 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
     }
     QVERIFY(editor.setClipEditorTimeViewport(gui, {.centerTick = 1440, .horizontalScale = 2}));
     QVERIFY(editor.setParameterEditMode(document, EditorViewGlobal::ParameterEditMode::Draw));
-    CommonParamEditorView *foreground = nullptr;
-    for (auto *item : parameterCanvas->scene()->items()) {
-        if (auto *candidate = dynamic_cast<CommonParamEditorView *>(item);
-            candidate && !candidate->transparentMouseEvents())
-            foreground = candidate;
-    }
+    auto *foreground = parameterCanvas->foregroundLayer();
     QVERIFY(foreground);
     auto *parameterInput = parameterCanvas->viewport();
     const auto press = parameterInput->rect().center() - QPoint(40, 0);
     const auto release = press + QPoint(80, -20);
     QVERIFY(parameterInput->rect().contains(press) && parameterInput->rect().contains(release));
-    QSignalSpy started(foreground, &CommonParamEditorView::editStarted);
-    QSignalSpy committed(foreground, &CommonParamEditorView::editCommitted);
+    QSignalSpy started(foreground, &ParamCurveModel::editStarted);
+    QSignalSpy committed(foreground, &ParamCurveModel::editCommitted);
     bool pressed = true;
     const auto releaseInput = qScopeGuard([&] {
         if (pressed) {
@@ -1094,12 +1088,7 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
     QVERIFY(panel && panel->isVisible());
     auto *graphics = panel->graphicsView();
     QVERIFY(graphics && graphics->isVisible());
-    CommonParamEditorView *foreground = nullptr;
-    for (auto *item : graphics->scene()->items()) {
-        if (auto *candidate = dynamic_cast<CommonParamEditorView *>(item);
-            candidate && !candidate->transparentMouseEvents())
-            foreground = candidate;
-    }
+    auto *foreground = graphics->foregroundLayer();
     QVERIFY(foreground);
     if (speakerMix)
         QVERIFY(editor.setParameterForeground(document, ParamInfo::SpeakerMix));
@@ -1133,7 +1122,7 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
     const auto visible = graphics->visibleRect();
     const auto ratio =
         (960 - graphics->startTick()) / (graphics->endTick() - graphics->startTick());
-    const auto y = speakerMix ? mix->mapToScene(QPointF(0, mix->rect().height() * 0.9)).y()
+    const auto y = speakerMix ? mix->mapToScene(QPointF(0, mix->height() * 0.9)).y()
                               : foreground->sceneYForValue(500);
     auto *viewport = graphics->viewport();
     const auto position =

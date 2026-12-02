@@ -92,6 +92,7 @@ private slots:
     void trackAppendRowDoubleClickCreatesTrack();
     void parameterStrokeCommitsOnceAndUndoRestoresView_data();
     void parameterStrokeCommitsOnceAndUndoRestoresView();
+    void parameterQuickWindowDrawsAndUndoesAStroke();
     void parameterAnchorEditingPreviewsAndUsesTheContextMenu();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument_data();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument();

@@ -329,7 +329,7 @@ void ClipEditorView::applyTrackColor(const int colorIndex) const {
     NoteView::setTrackColorIndex(colorIndex);
     m_pianoRollEditorView->pianoRollView()->setTrackColorIndex(colorIndex);
     m_pianoRollEditorView->pianoRollView()->update();
-    m_pianoRollEditorView->paramEditorView()->update();
+    m_pianoRollEditorView->paramEditorView()->setTrackColorIndex(colorIndex);
     // The audio view colours its waveforms from the same track palette
     m_audioView->setTrackColorIndex(colorIndex);
 }

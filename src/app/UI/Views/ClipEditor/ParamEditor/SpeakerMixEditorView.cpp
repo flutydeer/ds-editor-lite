@@ -9,14 +9,13 @@
 #include "Utils/UiLanguageManager.h"
 
 #include <QApplication>
-#include <QGraphicsScene>
-#include <QGraphicsSceneContextMenuEvent>
-#include <QGraphicsSceneHoverEvent>
-#include <QGraphicsSceneMouseEvent>
-#include <QGraphicsView>
+#include <QHoverEvent>
+#include <QMouseEvent>
+#include <QQuickWindow>
 #include <QKeyEvent>
 #include <QLocale>
 #include <QPainter>
+#include <QPainterPath>
 #include <QWidget>
 
 #include <algorithm>
@@ -45,10 +44,10 @@ namespace {
     }
 }
 
-SpeakerMixEditorView::SpeakerMixEditorView() {
-    setPixelsPerQuarterNote(ClipEditorGlobal::pixelsPerQuarterNote);
-    setTransparentMouseEvents(false);
-    setFlag(ItemIsFocusable);
+SpeakerMixEditorView::SpeakerMixEditorView(QQuickItem *parent) : QQuickPaintedItem(parent) {
+    setAcceptedMouseButtons(Qt::LeftButton);
+    setAcceptHoverEvents(true);
+    setAntialiasing(true);
 
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             [this] { refreshThemeColors(); });
@@ -147,34 +146,59 @@ double SpeakerMixEditorView::nextKeyframeTick(double currentTick) const {
     return -1;
 }
 
-void SpeakerMixEditorView::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
-                                 QWidget *widget) {
-    Q_UNUSED(option)
-    Q_UNUSED(widget)
-
+void SpeakerMixEditorView::paint(QPainter *painter) {
     if (m_speakers.isEmpty() || m_keyframes.isEmpty())
         return;
 
+    const auto dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
+    const auto matrix = painter->deviceTransform();
+    if (matrix.m11() > 0 && matrix.m22() > 0)
+        painter->scale(dpr / matrix.m11(), dpr / matrix.m22());
+    painter->translate(m_pixelPhase / dpr);
     painter->setRenderHint(QPainter::Antialiasing, true);
     drawStackedArea(painter);
     drawKeyframeDots(painter);
     drawSelectionRect(painter);
     if (m_dynamicBypassed) {
         painter->setPen(m_textColor);
-        painter->drawText(QRectF(8, 4, rect().width() - 16, 20), Qt::AlignRight | Qt::AlignTop,
+        painter->drawText(QRectF(8, 4, width() - 16, 20), Qt::AlignRight | Qt::AlignTop,
                           tr("Bypassed"));
     }
 }
 
-void SpeakerMixEditorView::updateRectAndPos() {
-    const auto pos = visibleRect().topLeft();
-    setPos(pos);
-    setRect(QRectF(0, 0, visibleRect().width(), visibleRect().height()));
+void SpeakerMixEditorView::setViewport(double left, double pixelsPerTick) {
+    if (m_left == left && m_pixelsPerTick == pixelsPerTick)
+        return;
+    m_left = left;
+    m_pixelsPerTick = pixelsPerTick;
     update();
 }
 
-void SpeakerMixEditorView::mousePressEvent(QGraphicsSceneMouseEvent *event) {
-    m_lastPointerScreenPos = event->screenPos();
+void SpeakerMixEditorView::setPopupParent(QWidget *parent) {
+    m_popupParent = parent;
+}
+
+void SpeakerMixEditorView::setPixelPhase(const QPointF &phase) {
+    if (m_pixelPhase != phase) {
+        m_pixelPhase = phase;
+        update();
+    }
+}
+
+void SpeakerMixEditorView::hoverLeaveEvent(QHoverEvent *) {
+    m_state.hoveredKeyframeIndex = m_state.hoveredSplitIndex = -1;
+    unsetCursor();
+    hideSplitHoverToolTip();
+    update();
+}
+
+void SpeakerMixEditorView::mouseUngrabEvent() {
+    if (m_state.dragging || m_state.selecting || m_state.dragSplitIndex >= 0)
+        discard();
+}
+
+void SpeakerMixEditorView::mousePressEvent(QMouseEvent *event) {
+    m_lastPointerScreenPos = event->globalPosition().toPoint();
 
     if (!m_editable) {
         event->ignore();
@@ -186,16 +210,16 @@ void SpeakerMixEditorView::mousePressEvent(QGraphicsSceneMouseEvent *event) {
         return;
     }
 
-    setFocus();
+    forceActiveFocus(Qt::MouseFocusReason);
 
-    const auto itemPos = event->pos();
+    const auto itemPos = event->position();
     const auto hit = hitTest(itemPos);
 
     if (hit.keyframeIndex >= 0) {
         m_state.selectedKeyframeIndex = hit.keyframeIndex;
         m_state.selectedSplitIndex = hit.splitIndex;
         m_state.selectedKeyframeIndices.clear();
-        startDrag(event->scenePos());
+        startDrag(contentPoint(event->position()));
     } else {
         m_state.selectedKeyframeIndex = -1;
         m_state.selectedSplitIndex = -1;
@@ -207,8 +231,8 @@ void SpeakerMixEditorView::mousePressEvent(QGraphicsSceneMouseEvent *event) {
     event->accept();
 }
 
-void SpeakerMixEditorView::mouseMoveEvent(QGraphicsSceneMouseEvent *event) {
-    m_lastPointerScreenPos = event->screenPos();
+void SpeakerMixEditorView::mouseMoveEvent(QMouseEvent *event) {
+    m_lastPointerScreenPos = event->globalPosition().toPoint();
 
     if (!m_editable) {
         event->ignore();
@@ -217,19 +241,19 @@ void SpeakerMixEditorView::mouseMoveEvent(QGraphicsSceneMouseEvent *event) {
 
     if (event->buttons() & Qt::LeftButton) {
         if (m_state.dragging || m_state.selectedKeyframeIndex >= 0) {
-            updateDrag(event->scenePos());
+            updateDrag(contentPoint(event->position()), event->modifiers());
         } else if (m_state.selecting) {
-            updateIntervalSelection(event->pos());
+            updateIntervalSelection(event->position());
         }
     } else {
-        updateHover(event->pos());
+        updateHover(event->position());
     }
     update();
     event->accept();
 }
 
-void SpeakerMixEditorView::mouseReleaseEvent(QGraphicsSceneMouseEvent *event) {
-    m_lastPointerScreenPos = event->screenPos();
+void SpeakerMixEditorView::mouseReleaseEvent(QMouseEvent *event) {
+    m_lastPointerScreenPos = event->globalPosition().toPoint();
 
     if (!m_editable) {
         event->ignore();
@@ -247,7 +271,7 @@ void SpeakerMixEditorView::mouseReleaseEvent(QGraphicsSceneMouseEvent *event) {
     event->accept();
 }
 
-void SpeakerMixEditorView::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event) {
+void SpeakerMixEditorView::mouseDoubleClickEvent(QMouseEvent *event) {
     if (!m_editable) {
         event->ignore();
         return;
@@ -256,11 +280,10 @@ void SpeakerMixEditorView::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event
     if (event->button() != Qt::LeftButton)
         return;
 
-    const auto itemPos = event->pos();
+    const auto itemPos = event->position();
     const auto hit = hitTest(itemPos);
     if (hit.keyframeIndex < 0) {
-        const double sceneX = itemPos.x() + pos().x();
-        const int tick = static_cast<int>(sceneXToTick(sceneX));
+        const int tick = static_cast<int>(tickAt(itemPos.x()));
         addKeyframeAt(tick);
         commit();
     }
@@ -268,9 +291,9 @@ void SpeakerMixEditorView::mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event
     event->accept();
 }
 
-void SpeakerMixEditorView::hoverMoveEvent(QGraphicsSceneHoverEvent *event) {
-    m_lastPointerScreenPos = event->screenPos();
-    updateHover(event->pos());
+void SpeakerMixEditorView::hoverMoveEvent(QHoverEvent *event) {
+    m_lastPointerScreenPos = event->globalPosition().toPoint();
+    updateHover(event->position());
     update();
     event->accept();
 }
@@ -294,12 +317,11 @@ void SpeakerMixEditorView::keyPressEvent(QKeyEvent *event) {
     event->ignore();
 }
 
-void SpeakerMixEditorView::contextMenuEvent(QGraphicsSceneContextMenuEvent *event) {
+void SpeakerMixEditorView::showContextMenu(const QPointF &position, const QPoint &globalPosition) {
     if (!m_editable)
         return;
 
-    const auto itemPos = event->pos();
-    const auto hit = hitTest(itemPos);
+    const auto hit = hitTest(position);
 
     if (hit.keyframeIndex < 0)
         return;
@@ -314,15 +336,13 @@ void SpeakerMixEditorView::contextMenuEvent(QGraphicsSceneContextMenuEvent *even
     auto &kf = m_keyframes[hit.keyframeIndex];
     const bool isInitial = (kf.tick == 0);
 
-    auto views = scene()->views();
-    auto *menu = new Menu(views.isEmpty() ? nullptr : views.first());
+    Menu menu(m_popupParent);
 
-    auto *deleteAction = menu->addAction(tr("Delete"));
+    auto *deleteAction = menu.addAction(tr("Delete"));
     deleteAction->setEnabled(!isInitial);
     connect(deleteAction, &QAction::triggered, this, &SpeakerMixEditorView::deleteSelection);
 
-    menu->exec(event->screenPos());
-    menu->deleteLater();
+    menu.exec(globalPosition);
 }
 
 void SpeakerMixEditorView::deleteSelection() {
@@ -343,8 +363,8 @@ QList<double> SpeakerMixEditorView::interpolateWeights(const double tick) const 
 }
 
 void SpeakerMixEditorView::drawStackedArea(QPainter *painter) const {
-    const double viewWidth = visibleRect().width();
-    const double viewHeight = visibleRect().height();
+    const double viewWidth = width();
+    const double viewHeight = height();
     const int n = m_speakers.size();
 
     if (viewWidth <= 0 || viewHeight <= 0)
@@ -372,8 +392,7 @@ void SpeakerMixEditorView::drawStackedArea(QPainter *painter) const {
 
     for (int s = 0; s <= sampleCount; s++) {
         const double localX = s * step;
-        const double sceneX = localX + visibleRect().left();
-        const double tick = sceneXToTick(sceneX);
+        const double tick = tickAt(localX);
         const auto weights = interpolateWeights(tick);
 
         double cumulative = 0;
@@ -434,7 +453,7 @@ void SpeakerMixEditorView::drawStackedArea(QPainter *painter) const {
 }
 
 void SpeakerMixEditorView::drawKeyframeDots(QPainter *painter) const {
-    const double viewHeight = visibleRect().height();
+    const double viewHeight = height();
     const int n = m_speakers.size();
     const double areaTop = kPadding;
     const double areaHeight = viewHeight - 2 * kPadding;
@@ -442,7 +461,7 @@ void SpeakerMixEditorView::drawKeyframeDots(QPainter *painter) const {
     for (auto &kf : m_keyframes) {
         const double localX = tickToItemX(kf.tick);
 
-        if (localX < -kDotRadius || localX > visibleRect().width() + kDotRadius)
+        if (localX < -kDotRadius || localX > width() + kDotRadius)
             continue;
 
         const int kfIndex = &kf - &m_keyframes.first();
@@ -500,7 +519,7 @@ void SpeakerMixEditorView::drawSelectionRect(QPainter *painter) const {
 }
 
 SpeakerMixHitResult SpeakerMixEditorView::hitTest(const QPointF &itemPos) const {
-    const double viewHeight = visibleRect().height();
+    const double viewHeight = height();
     const int n = m_speakers.size();
     const double areaTop = kPadding;
     const double areaHeight = viewHeight - 2 * kPadding;
@@ -544,13 +563,13 @@ double SpeakerMixEditorView::cumWeightAtSplit(const SpeakerMixKeyframe &kf, int 
 }
 
 double SpeakerMixEditorView::cumWeightFromItemY(double itemY) const {
-    const double viewHeight = visibleRect().height();
+    const double viewHeight = height();
     const double areaHeight = viewHeight - 2 * kPadding;
-    return (itemY - kPadding) / areaHeight;
+    return areaHeight > 0.0 ? (itemY - kPadding) / areaHeight : 0.0;
 }
 
 double SpeakerMixEditorView::cumWeightToItemY(double cumWeight) const {
-    const double viewHeight = visibleRect().height();
+    const double viewHeight = height();
     const double areaHeight = viewHeight - 2 * kPadding;
     return kPadding + areaHeight * cumWeight;
 }
@@ -600,14 +619,14 @@ void SpeakerMixEditorView::hideSplitHoverToolTip() {
 void SpeakerMixEditorView::startIntervalSelection(const QPointF &itemPos) {
     m_state.selecting = true;
     m_state.selectionStartPos = itemPos;
-    m_state.selectionRect = QRectF(itemPos.x(), 0, 0, visibleRect().height());
+    m_state.selectionRect = QRectF(itemPos.x(), 0, 0, height());
     m_state.selectedKeyframeIndices.clear();
 }
 
 void SpeakerMixEditorView::updateIntervalSelection(const QPointF &itemPos) {
     const double left = std::min(m_state.selectionStartPos.x(), itemPos.x());
     const double right = std::max(m_state.selectionStartPos.x(), itemPos.x());
-    m_state.selectionRect = QRectF(left, 0, right - left, visibleRect().height());
+    m_state.selectionRect = QRectF(left, 0, right - left, height());
 
     m_state.selectedKeyframeIndices.clear();
 
@@ -638,7 +657,7 @@ void SpeakerMixEditorView::startDrag(const QPointF &scenePos) {
     }
 }
 
-void SpeakerMixEditorView::updateDrag(const QPointF &scenePos) {
+void SpeakerMixEditorView::updateDrag(const QPointF &scenePos, Qt::KeyboardModifiers modifiers) {
     if (m_state.selectedKeyframeIndex < 0)
         return;
 
@@ -670,7 +689,7 @@ void SpeakerMixEditorView::updateDrag(const QPointF &scenePos) {
             return;
 
         const double newSceneX = m_state.dragStartScenePos.x() + delta.x();
-        int newTick = static_cast<int>(sceneXToTick(newSceneX));
+        int newTick = static_cast<int>(newSceneX / m_pixelsPerTick);
 
         const int prevTick = (ki > 0) ? m_keyframes[ki - 1].tick + 1 : 1;
         const int nextTick = (ki < m_keyframes.size() - 1) ? m_keyframes[ki + 1].tick - 1
@@ -680,8 +699,7 @@ void SpeakerMixEditorView::updateDrag(const QPointF &scenePos) {
         return;
     }
 
-    const auto *view = scene()->views().isEmpty() ? nullptr : scene()->views().first();
-    const bool altHeld = view ? (QApplication::keyboardModifiers() & Qt::AltModifier) : false;
+    const bool altHeld = modifiers.testFlag(Qt::AltModifier);
     m_state.altDrag = altHeld;
 
     const double deltaItemY = delta.y();
@@ -746,12 +764,7 @@ void SpeakerMixEditorView::hideSplitDragToolTip() {
 
 ToolTip *SpeakerMixEditorView::ensureToolTip() {
     if (!m_tooltip) {
-        QWidget *parent = nullptr;
-        if (scene() && !scene()->views().isEmpty())
-            parent = scene()->views().first();
-        if (!parent)
-            parent = QApplication::activeWindow();
-        m_tooltip = new ToolTip(QString(), parent);
+        m_tooltip = new ToolTip(QString(), m_popupParent);
         // A hover or drag readout must not fade in: the value under the
         // pointer changes on every move, so the fade would never settle.
         m_tooltip->setAnimationEnabled(false);
@@ -871,7 +884,7 @@ void SpeakerMixEditorView::syncWorkingFromCommitted() {
         m_keyframes.append({0, m_committedData.fixedWeights, 0});
     }
 
-    setTransparentMouseEvents(!m_editable);
+    setAcceptedMouseButtons(m_editable ? Qt::LeftButton : Qt::NoButton);
     update();
 }
 

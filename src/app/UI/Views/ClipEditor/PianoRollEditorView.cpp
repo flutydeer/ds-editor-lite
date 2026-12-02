@@ -23,8 +23,6 @@ PianoRollEditorView::PianoRollEditorView(QWidget *parent) : OverlaySplitter(Qt::
     setStretchFactor(1, 1);
 
     const auto paramGraphicsView = m_paramEditorView->graphicsView();
-    // The piano roll owns page turning and forwards its horizontal position to this view.
-    paramGraphicsView->setAutoTurnPage(false);
     connect(playbackController, &PlaybackController::visualPositionChanged, this,
             [=](const double tick) { m_pianoRollView->setPlaybackPosition(tick); });
     connect(playbackController, &PlaybackController::visualPositionChanged, this,
@@ -43,6 +41,8 @@ PianoRollEditorView::PianoRollEditorView(QWidget *parent) : OverlaySplitter(Qt::
     });
     connect(paramGraphicsView, &ParamEditorGraphicsView::wheelHorScale, m_pianoRollView,
             &PianoRollView::onWheelHorScale);
+    connect(paramGraphicsView, &ParamEditorGraphicsView::horizontalZoomRequested, m_pianoRollView,
+            &PianoRollView::setTimeViewport);
     connect(paramGraphicsView, &ParamEditorGraphicsView::wheelHorScroll, m_pianoRollView,
             &PianoRollView::onWheelHorScroll);
     // A finger pan over the parameter panel scrolls the shared timeline, so it

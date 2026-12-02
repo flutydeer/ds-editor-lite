@@ -1,6 +1,5 @@
 #include "ParamEditorView.h"
 
-#include "ParamEditorGraphicsScene.h"
 #include "ParamEditorGraphicsView.h"
 #include "ParamEditorInfoArea.h"
 #include "ParamEditorToolBarView.h"
@@ -53,11 +52,8 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
     m_infoArea->setParamProperties(*foregroundProperties);
     m_infoArea->setFixedWidth(ClipEditorGlobal::pianoKeyboardWidth);
 
-    const auto scene = new ParamEditorGraphicsScene;
     m_graphicsView =
-        new ParamEditorGraphicsView(scene, *foregroundProperties, *backgroundProperties, this);
-    connect(m_graphicsView, &ParamEditorGraphicsView::sizeChanged, scene,
-            &ParamEditorGraphicsScene::onViewResized);
+        new ParamEditorGraphicsView(*foregroundProperties, *backgroundProperties, this);
     connect(m_graphicsView, &ParamEditorGraphicsView::sizeChanged, this,
             &ParamEditorView::updateEmptyStateGeometry);
 
@@ -168,6 +164,10 @@ void ParamEditorView::setDataContext(SingingClip *clip) {
 
 ParamEditorGraphicsView *ParamEditorView::graphicsView() const {
     return m_graphicsView;
+}
+
+void ParamEditorView::setTrackColorIndex(int index) {
+    m_graphicsView->canvasItem()->setTrackColorIndex(index);
 }
 
 ParameterEditorViewState ParamEditorView::viewState() const {

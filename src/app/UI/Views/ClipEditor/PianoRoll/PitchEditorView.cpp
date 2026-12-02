@@ -75,10 +75,6 @@ void PitchEditorView::paint(QPainter *painter, const QStyleOptionGraphicsItem *o
     drawCurveTransformOverlay(painter);
 }
 
-void PitchEditorView::drawGraduates(QPainter *painter, const QStyleOptionGraphicsItem *option,
-                                    QWidget *widget) {
-}
-
 QPainterPath PitchEditorView::coveragePath(const QList<PitchDisplayInterval> &coverage) const {
     QPainterPath path;
     const auto verticalMargin = 4.0;
