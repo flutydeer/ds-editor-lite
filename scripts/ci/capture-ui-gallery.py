@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture both UI themes on a dedicated CI desktop after the test suite passes."""
+"""Capture both UI themes on a dedicated CI desktop."""
 
 import argparse
 from contextlib import contextmanager, ExitStack
