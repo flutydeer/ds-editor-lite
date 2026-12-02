@@ -93,6 +93,13 @@
 #include <cmath>
 
 namespace {
+    void sendStationaryHover(PianoRollRhiWidget &canvas, const QPoint &point) {
+        auto *item = canvas.rootObject();
+        const auto scene = item->mapToScene(point);
+        QHoverEvent hover(QEvent::HoverMove, scene, item->mapToGlobal(point), point);
+        QCoreApplication::sendEvent(item, &hover);
+    }
+
     QString windowInputState(const QWidget &owner, const QWidget &target) {
         const auto describe = [](const QWidget *widget) {
             return widget
@@ -2063,6 +2070,7 @@ void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically() {
             QCursor::setPos(canvas.mapToGlobal(release));
             QTest::mouseMove(canvas.windowHandle(), release);
             QVERIFY(QGuiApplication::mouseButtons().testFlag(Qt::LeftButton));
+            sendStationaryHover(canvas, press);
         } else {
             QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
             QTest::mouseMove(&canvas, release);
@@ -3109,6 +3117,8 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
             qWarning().noquote() << recentInput.join('\n');
         }
         QCOMPARE(preview.size(), 2);
+        sendStationaryHover(canvas, start);
+        QCOMPARE(appStatus->selectedNotes.get(), preview);
         fixture.waitForFrame(QEventLoop::ExcludeUserInputEvents);
         QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, end);
         QCoreApplication::processEvents();
@@ -3547,7 +3557,7 @@ void NativeDesktopTests::rhiInferenceErrorBadgesExplainOverlapsAndFollowUndo() {
         return PianoRollGraphicsViewHelper::noteErrorBadgeRect(rect).center().toPoint();
     };
     const auto errorToolTip = [&]() -> ToolTip * {
-        for (auto *tip : canvas.findChildren<ToolTip *>()) {
+        for (auto *tip : canvas.rootObject()->findChildren<ToolTip *>()) {
             QTextDocument text;
             text.setHtml(tip->title());
             if (tip->isVisible() && text.toPlainText() == QStringLiteral("Overlapping note"))

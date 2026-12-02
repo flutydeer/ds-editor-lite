@@ -19,6 +19,7 @@ PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
     setMouseTracking(true);
     setAttribute(Qt::WA_AcceptTouchEvents);
     setAttribute(Qt::WA_TouchPadAcceptSingleTouchEvents);
+    m_canvas->setFocus(true);
     m_canvas->setCanvasFont(font());
     m_canvas->setPresentationEnabled(isVisible());
     observeQuickWidgetOrigin(*this, *m_canvas,
@@ -50,6 +51,18 @@ PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
 
 bool PianoRollRhiWidget::event(QEvent *event) {
     switch (event->type()) {
+        case QEvent::ShortcutOverride:
+        case QEvent::KeyPress: {
+            const auto *focus = quickWindow()->activeFocusItem();
+            // Closing a native menu can restore widget focus before the Quick focus item.
+            if (!focus || focus == quickWindow()->contentItem()) {
+                event->setAccepted(event->type() == QEvent::KeyPress);
+                QCoreApplication::sendEvent(m_canvas, event);
+                if (event->isAccepted())
+                    return true;
+            }
+            break;
+        }
         case QEvent::MouseButtonPress:
         case QEvent::MouseButtonRelease:
         case QEvent::MouseButtonDblClick:
@@ -61,12 +74,15 @@ bool PianoRollRhiWidget::event(QEvent *event) {
                 // The widget owns the desktop mouse sequence, including a drag beginning on a
                 // double click.
                 QCoreApplication::sendEvent(m_canvas, event);
+                if (cursor() != m_canvas->cursor())
+                    setCursor(m_canvas->cursor());
                 return true;
             }
             break;
         }
         case QEvent::Leave:
             m_canvas->clearPointerHover();
+            unsetCursor();
             break;
         case QEvent::NativeGesture:
         case QEvent::TouchBegin:

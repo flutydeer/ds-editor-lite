@@ -1859,6 +1859,7 @@ public:
     // without a release: window deactivation, or a second finger promoting the
     // gesture to navigation.
     void abortPointerInteractions() {
+        primaryPointerDown = false;
         hideHoverToolTips();
         disarmEdgeAutoScroll();
         discardNoteInteraction();
@@ -3399,6 +3400,7 @@ public:
     // scroll must read this instead of QCursor::pos(), which does not follow a
     // finger across the glass.
     QPointF lastPointerPosition;
+    bool primaryPointerDown = false;
     double playbackPosition = 0.0;
     double lastPlaybackPosition = 0.0;
     bool autoPageTurn = true;
@@ -3831,6 +3833,16 @@ bool PianoRollCanvasItem::event(QEvent *event) {
     if (!d || !d->penController)
         return EditorCanvasItem::event(event);
     const SingletonRegistry::Scope scope(m_context);
+    const auto type = event->type();
+    if (type == QEvent::HoverMove || type == QEvent::HoverEnter || type == QEvent::HoverLeave ||
+        (type == QEvent::MouseMove && static_cast<QMouseEvent *>(event)->buttons() == Qt::NoButton)) {
+        // A scene update can report the stationary system cursor during a grabbed drag.
+        if (d->primaryPointerDown || d->touchController->isGestureActive() ||
+            d->penController->isStrokeActive()) {
+            event->accept();
+            return true;
+        }
+    }
     if (routePointerInput(event))
         return true;
     if (d->clip && d->editMode == EditPitchAnchor && event->type() == QEvent::ShortcutOverride &&
@@ -3952,8 +3964,9 @@ void PianoRollCanvasItem::updatePolish() {
 }
 
 void PianoRollCanvasItem::mouseUngrabEvent() {
-    if (d && (d->interaction != Private::Interaction::None || d->pitchEditing ||
-              d->pitchTransformMouseDown || d->noteErasing || d->anchorEditSessionId != 0))
+    if (d && (d->primaryPointerDown || d->interaction != Private::Interaction::None ||
+              d->pitchEditing || d->pitchTransformMouseDown || d->noteErasing ||
+              d->anchorEditSessionId != 0))
         d->abortPointerInteractions();
     EditorCanvasItem::mouseUngrabEvent();
 }
@@ -3968,8 +3981,10 @@ void PianoRollCanvasItem::mousePressEvent(QMouseEvent *event) {
     d->lastPointerPosition = event->position();
     d->wheel.stop();
     forceActiveFocus(Qt::MouseFocusReason);
-    if (event->button() == Qt::LeftButton)
+    if (event->button() == Qt::LeftButton) {
+        d->primaryPointerDown = true;
         d->prepareEdgeAutoScroll(event->position());
+    }
     d->mousePress(event);
     event->accept();
 }
@@ -3982,6 +3997,8 @@ void PianoRollCanvasItem::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void PianoRollCanvasItem::mouseReleaseEvent(QMouseEvent *event) {
+    if (event->button() == Qt::LeftButton)
+        d->primaryPointerDown = false;
     d->lastPointerPosition = event->position();
     d->mouseRelease(event);
     d->disarmEdgeAutoScroll();
@@ -3992,6 +4009,7 @@ void PianoRollCanvasItem::mouseDoubleClickEvent(QMouseEvent *event) {
     d->lastPointerPosition = event->position();
     d->hideHoverToolTips();
     if (d->clip && d->editMode == EditPitchAnchor && event->button() == Qt::LeftButton) {
+        d->primaryPointerDown = true;
         forceActiveFocus(Qt::MouseFocusReason);
         d->prepareEdgeAutoScroll(event->position());
         d->anchorController.doubleClickAt(d->scenePositionAt(event->position()), event->button());
@@ -4001,6 +4019,7 @@ void PianoRollCanvasItem::mouseDoubleClickEvent(QMouseEvent *event) {
     const auto supportsInlineEditing =
         d->editMode == Select || d->editMode == IntervalSelect || d->editMode == DrawNote;
     if (d->clip && supportsInlineEditing && event->button() == Qt::LeftButton) {
+        d->primaryPointerDown = false;
         d->interaction = Private::Interaction::None;
         d->interactionNoteId = -1;
         if (auto *note = d->pronunciationAt(event->position())) {
@@ -4014,6 +4033,7 @@ void PianoRollCanvasItem::mouseDoubleClickEvent(QMouseEvent *event) {
             return;
         }
         if (d->editMode == Select) {
+            d->primaryPointerDown = true;
             d->beginDrawNote(event->position());
             d->prepareEdgeAutoScroll(event->position());
             event->accept();
