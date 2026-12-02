@@ -8,10 +8,8 @@ TextField {
     signal editedText(string value)
     property bool navigationEnabled: false
     property real fieldPadding: 4
-    property real cornerRadius: 2
     property bool fullBorder: false
-    property color fillColor
-    property color underlineColor
+    property string fieldName
     readonly property bool menuVisible: ContextMenu.menu.visible
     function popupAt(position) {
         if (!menuVisible)
@@ -24,6 +22,14 @@ TextField {
     padding: 0
     leftPadding: fieldPadding
     rightPadding: fieldPadding
+    topPadding: fullBorder ? 1 : 0
+    bottomPadding: 1
+    Accessible.name: fieldName
+    color: "transparent"
+    selectionColor: "transparent"
+    selectedTextColor: "transparent"
+    background: null
+    cursorDelegate: Item {}
     verticalAlignment: TextInput.AlignVCenter
     renderType: Text.NativeRendering
     selectByMouse: true
@@ -59,20 +65,4 @@ TextField {
         }
     }
 
-    background: Rectangle {
-        radius: field.cornerRadius
-        color: field.fillColor
-        border.width: field.fullBorder ? 1 : 0
-        border.color: field.underlineColor
-        Rectangle {
-            visible: !field.fullBorder
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: field.cornerRadius
-            anchors.rightMargin: field.cornerRadius
-            height: 1
-            color: field.underlineColor
-        }
-    }
 }

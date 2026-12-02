@@ -1,4 +1,5 @@
 #include "QuickInlineTextEdit.h"
+#include "QuickInlineTextVisual.h"
 
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -17,6 +18,7 @@ QuickInlineTextEdit::QuickInlineTextEdit(QQuickItem *host) : QObject(host), m_ho
 }
 
 QuickInlineTextEdit::~QuickInlineTextEdit() {
+    delete m_visual;
     delete m_field.data();
 }
 
@@ -39,6 +41,8 @@ bool QuickInlineTextEdit::ensureField() {
     QQmlEngine::setObjectOwnership(m_field, QQmlEngine::CppOwnership);
     m_field->setParent(this);
     m_field->setParentItem(m_host);
+    m_visual = new QuickInlineTextVisual(m_host, m_field);
+    m_visual->setParent(this);
     m_field->installEventFilter(this);
     connect(m_field, SIGNAL(accepted()), this, SLOT(submit()));
     connect(m_field, SIGNAL(cancelRequested()), this, SLOT(cancel()));
@@ -54,21 +58,21 @@ bool QuickInlineTextEdit::showAt(const QRectF &rect, const QString &text, const 
     ++m_session;
     setGeometry(rect);
     m_field->setProperty("font", font);
-    m_field->setProperty("color", style.foreground);
+    m_field->setProperty("fieldName", style.accessibleName);
     const auto palette = QGuiApplication::palette();
-    m_field->setProperty("selectionColor",
-                         style.selection.isValid() ? style.selection : palette.highlight().color());
-    m_field->setProperty("selectedTextColor", style.selectedText.isValid() ? style.selectedText
-                                                                          : palette.highlightedText().color());
-    m_field->setProperty("fillColor", style.background);
-    m_field->setProperty("underlineColor", style.underline);
+    auto colors = style;
+    if (!colors.selection.isValid())
+        colors.selection = palette.highlight().color();
+    if (!colors.selectedText.isValid())
+        colors.selectedText = palette.highlightedText().color();
+    m_visual->configure(font, colors);
     m_field->setProperty("fieldPadding", style.horizontalPadding + 2 + int(style.fullBorder));
     m_field->setProperty("fullBorder", style.fullBorder);
-    m_field->setProperty("cornerRadius", style.radius);
     m_field->setProperty("navigationEnabled", navigationEnabled);
     m_field->setProperty("text", text);
     m_editing = true;
     m_field->setVisible(true);
+    m_visual->setVisible(true);
     m_field->forceActiveFocus(Qt::OtherFocusReason);
     QMetaObject::invokeMethod(m_field, "selectAll");
     return true;
@@ -78,6 +82,8 @@ void QuickInlineTextEdit::setGeometry(const QRectF &rect) {
     if (m_field) {
         m_field->setPosition(rect.topLeft());
         m_field->setSize(rect.size());
+        m_visual->setPosition(rect.topLeft());
+        m_visual->setSize(rect.size());
     }
 }
 
@@ -94,6 +100,7 @@ bool QuickInlineTextEdit::finish(bool commitInputMethod) {
         m_host->forceActiveFocus(Qt::OtherFocusReason);
     }
     m_field->setVisible(false);
+    m_visual->setVisible(false);
     return true;
 }
 
@@ -169,6 +176,8 @@ void QuickInlineTextEdit::relayTouchCancel() {
 }
 
 bool QuickInlineTextEdit::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == m_field && m_editing && event->type() == QEvent::InputMethod)
+        m_visual->setComposition(*static_cast<QInputMethodEvent *>(event));
     if (watched == m_field && m_editing && event->type() == QEvent::FocusOut) {
         const auto reason = static_cast<QFocusEvent *>(event)->reason();
         if (reason != Qt::ActiveWindowFocusReason && reason != Qt::PopupFocusReason) {

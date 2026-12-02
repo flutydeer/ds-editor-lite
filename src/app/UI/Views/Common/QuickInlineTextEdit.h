@@ -10,6 +10,7 @@
 
 class QQuickItem;
 class QQmlEngine;
+class QuickInlineTextVisual;
 
 // Single-line editing inside the owning Quick scene. Its caller decides which
 // model entry is edited and how to navigate between adjacent entries.
@@ -23,6 +24,7 @@ public:
         qreal horizontalPadding = 4;
         qreal radius = 2;
         bool fullBorder = false;
+        QString accessibleName;
     };
     explicit QuickInlineTextEdit(QQuickItem *host);
     ~QuickInlineTextEdit() override;
@@ -57,6 +59,7 @@ private:
                         Qt::MouseButtons buttons);
     QQuickItem *const m_host;
     QPointer<QQuickItem> m_field;
+    QuickInlineTextVisual *m_visual = nullptr;
     QQmlEngine *m_engine = nullptr;
     quint64 m_session = 0;
     bool m_editing = false;
