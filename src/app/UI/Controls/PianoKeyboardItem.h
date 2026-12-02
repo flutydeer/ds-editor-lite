@@ -52,8 +52,6 @@ protected:
     void itemChange(ItemChange change, const ItemChangeData &data) override;
 
     [[nodiscard]] QColor overlayColor(int alpha) const;
-    void drawKeyLabel(QPainter &painter, const QRectF &rect, Qt::Alignment alignment,
-                      const QString &label) const;
     static constexpr qreal penWidth = 1;
     double m_top = 0;
     double m_bottom = 127;

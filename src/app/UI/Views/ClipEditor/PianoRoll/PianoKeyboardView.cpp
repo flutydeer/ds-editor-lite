@@ -1,6 +1,7 @@
 #include "PianoKeyboardView.h"
 
 #include "UI/Controls/PianoPaintUtils.h"
+#include "UI/Utils/ScreenTextImage.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 
 #include "Modules/Audio/AudioSystem.h"
@@ -110,8 +111,8 @@ void PianoRollKeyboardItem::paintKeyboard(QPainter &painter) const {
         if (textRect.height() > fontMetrics.height()) {
             pen.setColor(m_blackKeyColor);
             painter.setPen(pen);
-            drawKeyLabel(painter, textRect, Qt::AlignVCenter | Qt::AlignRight,
-                         PianoPaintUtils::noteName(i));
+            ScreenTextImage::drawText(painter, textRect, Qt::AlignVCenter | Qt::AlignRight,
+                                      PianoPaintUtils::noteName(i));
         }
     }
 

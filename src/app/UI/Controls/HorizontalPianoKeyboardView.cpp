@@ -1,6 +1,7 @@
 #include "HorizontalPianoKeyboardView.h"
 
 #include "UI/Controls/PianoPaintUtils.h"
+#include "UI/Utils/ScreenTextImage.h"
 
 #include <QFontMetrics>
 #include <QPainter>
@@ -187,8 +188,9 @@ void HorizontalPianoKeyboardItem::paintKeyboard(QPainter &painter) const {
                 continue;
             pen.setColor(m_blackKeyColor);
             painter.setPen(pen);
-            drawKeyLabel(painter, QRectF(i * whiteKeyWidth, 0, whiteKeyWidth, bedHeight - 4),
-                         Qt::AlignHCenter | Qt::AlignBottom, PianoPaintUtils::noteName(key));
+            ScreenTextImage::drawText(
+                painter, QRectF(i * whiteKeyWidth, 0, whiteKeyWidth, bedHeight - 4),
+                Qt::AlignHCenter | Qt::AlignBottom, PianoPaintUtils::noteName(key));
         }
     }
 

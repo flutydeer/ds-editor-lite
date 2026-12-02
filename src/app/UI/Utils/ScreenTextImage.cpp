@@ -2,6 +2,8 @@
 
 #include <private/qfontengine_p.h>
 #include <private/qpaintengine_raster_p.h>
+#include <QPixmap>
+#include <algorithm>
 #include <utility>
 
 namespace {
@@ -50,4 +52,56 @@ ScreenTextImage::~ScreenTextImage() = default;
 
 QPaintEngine *ScreenTextImage::paintEngine() const {
     return m_engine.get();
+}
+
+void ScreenTextImage::drawText(QPainter &painter, const QRectF &rect, Qt::Alignment alignment,
+                               const QString &text) {
+    const auto *device = painter.device();
+    const auto transform = painter.deviceTransform();
+    const bool image = device->devType() == QInternal::Image;
+    const bool pixmap = device->devType() == QInternal::Pixmap &&
+                        painter.paintEngine()->type() == QPaintEngine::Raster;
+    if ((!image && !pixmap) || transform.type() > QTransform::TxScale ||
+        !transform.isInvertible()) {
+        painter.drawText(rect, alignment, text);
+        return;
+    }
+    const auto bounds = painter.boundingRect(rect, alignment, text).adjusted(-1, -1, 1, 1);
+    if (painter.hasClipping() && !painter.clipBoundingRect().intersects(bounds))
+        return;
+    const auto pixels = transform.mapRect(bounds).toAlignedRect().intersected(
+        {0, 0, device->width(), device->height()});
+    if (pixels.isEmpty())
+        return;
+
+    // LCD glyphs need the actual opaque backdrop. A translucent edge must keep
+    // its alpha until the scene graph composites it with the item underneath.
+    auto patch = image ? static_cast<const QImage *>(device)->copy(pixels)
+                       : static_cast<const QPixmap *>(device)->copy(pixels).toImage();
+    if (patch.isNull()) {
+        painter.drawText(rect, alignment, text);
+        return;
+    }
+    if (patch.hasAlphaChannel()) {
+        patch.convertTo(QImage::Format_ARGB32_Premultiplied);
+        for (int y = 0; y < patch.height(); ++y) {
+            const auto *row = reinterpret_cast<const QRgb *>(patch.constScanLine(y));
+            if (std::any_of(row, row + patch.width(),
+                            [](QRgb pixel) { return qAlpha(pixel) != 255; })) {
+                painter.drawText(rect, alignment, text);
+                return;
+            }
+        }
+    }
+    patch.convertTo(QImage::Format_RGB32);
+    ScreenTextImage label(std::move(patch));
+    label.setDevicePixelRatio(1);
+    QPainter brush(&label);
+    brush.setRenderHints(painter.renderHints());
+    brush.setFont(painter.font());
+    brush.setPen(painter.pen());
+    brush.setTransform(transform * QTransform::fromTranslate(-pixels.x(), -pixels.y()));
+    brush.drawText(rect, alignment, text);
+    brush.end();
+    painter.drawImage(transform.inverted().mapRect(QRectF(pixels)), label);
 }

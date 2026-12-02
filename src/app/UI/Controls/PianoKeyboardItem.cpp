@@ -1,17 +1,13 @@
 #include "PianoKeyboardItem.h"
-#include "UI/Utils/ScreenTextImage.h"
 
 #include <QGuiApplication>
 #include <QHoverEvent>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPaintEngine>
-#include <QPixmap>
 #include <QQuickWindow>
 #include <QWheelEvent>
 
 #include <cmath>
-#include <algorithm>
 #include <utility>
 
 PianoKeyboardItem::PianoKeyboardItem(QQuickItem *parent)
@@ -113,53 +109,6 @@ QColor PianoKeyboardItem::overlayColor(int alpha) const {
     auto color = m_highlightColor;
     color.setAlpha(alpha);
     return color;
-}
-
-void PianoKeyboardItem::drawKeyLabel(QPainter &painter, const QRectF &rect,
-                                     Qt::Alignment alignment, const QString &label) const {
-    const auto bounds = painter.boundingRect(rect, alignment, label).adjusted(-1, -1, 1, 1);
-    if (painter.hasClipping() && !painter.clipBoundingRect().intersects(bounds))
-        return;
-    const auto transform = painter.deviceTransform();
-    const auto *device = painter.device();
-    const auto pixels = transform.mapRect(bounds).toAlignedRect().intersected(
-        {0, 0, device->width(), device->height()});
-    if (pixels.isEmpty())
-        return;
-
-    // Native subpixel text uses the RGB backdrop under the glyph. Only copy the label's
-    // pixels from the CPU paint device. Rounded, translucent key edges retain their alpha.
-    QImage patch;
-    if (device->devType() == QInternal::Image)
-        patch = static_cast<const QImage *>(device)->copy(pixels);
-    else if (device->devType() == QInternal::Pixmap &&
-             painter.paintEngine()->type() == QPaintEngine::Raster)
-        patch = static_cast<const QPixmap *>(device)->copy(pixels).toImage();
-    bool opaque = !patch.isNull();
-    if (opaque && patch.hasAlphaChannel()) {
-        patch.convertTo(QImage::Format_ARGB32_Premultiplied);
-        for (int y = 0; y < patch.height() && opaque; ++y) {
-            const auto *row = reinterpret_cast<const QRgb *>(patch.constScanLine(y));
-            opaque = std::all_of(row, row + patch.width(),
-                                 [](QRgb pixel) { return qAlpha(pixel) == 255; });
-        }
-    }
-    if (!opaque) {
-        painter.drawText(rect, alignment, label);
-        return;
-    }
-
-    patch.convertTo(QImage::Format_RGB32);
-    ScreenTextImage labelPixels(std::move(patch));
-    labelPixels.setDevicePixelRatio(1);
-    QPainter text(&labelPixels);
-    text.setRenderHints(painter.renderHints());
-    text.setFont(painter.font());
-    text.setPen(painter.pen());
-    text.setTransform(transform * QTransform::fromTranslate(-pixels.x(), -pixels.y()));
-    text.drawText(rect, alignment, label);
-    text.end();
-    painter.drawImage(transform.inverted().mapRect(QRectF(pixels)), labelPixels);
 }
 
 void PianoKeyboardItem::paint(QPainter *painter) {
