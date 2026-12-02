@@ -405,35 +405,29 @@ namespace {
         auto *main = canvasViewport->window();
         const auto topLeft = canvasViewport->mapTo(main, QPointF());
         const QRect clientArea((topLeft * dpr).toPoint(), canvasViewport->size() * dpr);
-        QTest::mouseMove(canvasViewport, field.center().toPoint());
+        QTest::mouseMove(main, QPoint(1, 1));
         const auto bars = owner.findChildren<OverlayScrollBar *>();
-        const auto *quickHost = qobject_cast<QQuickWidget *>(canvasViewport);
+        auto *quickHost = qobject_cast<EditorRhiWidget *>(canvasViewport);
         const auto quickBars = quickHost ? quickHost->rootObject()->findChildren<EditorScrollBar *>()
                                          : QList<EditorScrollBar *>{};
         const auto handlesHaveFaded = [&] {
             for (auto *bar : quickBars)
-                if (bar->isVisible() && bar->handleVisibility() > 0)
+                if (bar->isVisible() && !bar->handleHasFaded())
                     return false;
             for (auto *bar : bars) {
-                if (!bar->isVisible() ||
-                    !QRectF(topLeft, canvasViewport->size()).intersects(
+                if (bar->isVisible() && bar->maximum() > bar->minimum() &&
+                    !bar->handleHasFaded() && QRectF(topLeft, canvasViewport->size()).intersects(
                         QRectF(bar->mapTo(main, QPointF()), bar->size())))
-                    continue;
-                QImage image(bar->size() * dpr, QImage::Format_ARGB32_Premultiplied);
-                image.setDevicePixelRatio(dpr);
-                image.fill(Qt::transparent);
-                bar->render(&image, {}, {}, QWidget::RenderFlags{});
-                for (int y = 0; y < image.height(); ++y) {
-                    const auto *row = reinterpret_cast<const QRgb *>(image.constScanLine(y));
-                    if (std::any_of(row, row + image.width(), [](QRgb pixel) {
-                            return qAlpha(pixel) > 0;
-                        }))
-                        return false;
-                }
+                    return false;
             }
             return true;
         };
         QTRY_VERIFY_WITH_TIMEOUT(handlesHaveFaded(), 6000);
+        if (quickHost) {
+            QSignalSpy submitted(quickHost, &EditorRhiWidget::frameSubmitted);
+            quickHost->requestFrame();
+            QTRY_VERIFY(!submitted.isEmpty());
+        }
         const auto client = main->grab().toImage();
         QVERIFY(client.rect().contains(clientArea));
         saveCanvas(client.copy(clientArea), directory, QStringLiteral("tracks-client"),

@@ -294,6 +294,7 @@ void EditorInteractionTests::heldScrollThumbRemainsVisibleUntilRelease() {
     bars.setMetrics({800, 400}, {});
     auto *horizontal = bars.horizontalBar();
     auto *vertical = bars.verticalBar();
+    QVERIFY(!vertical->handleHasFaded());
     const auto grip = horizontal->mapToScene({20, 12}).toPoint();
     QTest::mousePress(&window, Qt::LeftButton, {}, grip);
     const auto outside = grip + QPoint(20, -35);
@@ -303,6 +304,7 @@ void EditorInteractionTests::heldScrollThumbRemainsVisibleUntilRelease() {
     QCOMPARE(horizontal->handleVisibility(), 1.0);
     QTest::mouseRelease(&window, Qt::LeftButton, {}, outside);
     QTRY_VERIFY_WITH_TIMEOUT(horizontal->handleVisibility() == 0, 5000);
+    QVERIFY(horizontal->handleHasFaded());
 }
 
 void EditorInteractionTests::touchpadAndWheelDelta() {

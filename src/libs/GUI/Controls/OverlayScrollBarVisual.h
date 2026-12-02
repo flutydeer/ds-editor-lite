@@ -28,6 +28,11 @@ public:
         return m_visibility;
     }
 
+    [[nodiscard]] bool handleHasFaded() const {
+        // The first frame of a fade-in can still have zero opacity.
+        return !m_idleVisible && !m_hovered && !m_pressed && m_visibility == 0;
+    }
+
     [[nodiscard]] QColor handleColor() const {
         return m_color;
     }
