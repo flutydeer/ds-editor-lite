@@ -2,12 +2,43 @@
 
 #include <QtTest/QTest>
 #include "UI/Views/Common/EditorGlyphAtlas.h"
+#include "UI/Utils/ScreenTextImage.h"
 
 #include <QApplication>
 #include <QFontMetricsF>
 #include <QTextStream>
+#include <QPainter>
+#include <QWidget>
 
 #include <cmath>
+
+void EditorRenderingTests::opaqueLabelsMatchTheDisplayRasterizer() {
+    class Label final : public QWidget {
+    public:
+        void paintLabel(QPainter &painter) const {
+            painter.fillRect(rect(), QColor(169, 193, 248));
+            painter.setFont(font());
+            painter.setPen(QColor(60, 65, 72));
+            painter.drawText(QRectF(2.25, 1.5, 70, 22), Qt::AlignCenter, QStringLiteral("C4 la"));
+        }
+        void paintEvent(QPaintEvent *) override {
+            QPainter painter(this);
+            paintLabel(painter);
+        }
+    } label;
+    label.resize(76, 26);
+    auto font = label.font();
+    font.setPixelSize(13);
+    label.setFont(font);
+    const auto display = label.grab().toImage().convertToFormat(QImage::Format_RGB32);
+    QVERIFY(!display.isNull());
+    ScreenTextImage candidate(QImage(display.size(), QImage::Format_RGB32));
+    candidate.setDevicePixelRatio(display.devicePixelRatio());
+    QPainter painter(&candidate);
+    label.paintLabel(painter);
+    painter.end();
+    QCOMPARE(static_cast<const QImage &>(candidate), display);
+}
 
 void EditorRenderingTests::imageIconsPreserveCoverageAndReuseTexturesAcrossThemeColors() {
     QImage icon(8, 8, QImage::Format_ARGB32);

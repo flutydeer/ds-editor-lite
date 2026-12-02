@@ -7,6 +7,7 @@ add_library(EditorGuiCore STATIC
     ../Model/AppStatus/AppStatus.cpp
     Controls/TwoLevelComboBox.cpp
     Dialogs/Base/DialogTitleBar.cpp
+    Utils/ScreenTextImage.cpp
     Utils/WaveformRenderUtils.cpp
     Views/ClipEditor/PianoRoll/PianoRollCoord.cpp
     Views/Common/AudioLoadHint.cpp

@@ -1,4 +1,5 @@
 #include "PianoKeyboardItem.h"
+#include "UI/Utils/ScreenTextImage.h"
 
 #include <QGuiApplication>
 #include <QHoverEvent>
@@ -149,15 +150,16 @@ void PianoKeyboardItem::drawKeyLabel(QPainter &painter, const QRectF &rect,
     }
 
     patch.convertTo(QImage::Format_RGB32);
-    patch.setDevicePixelRatio(1);
-    QPainter text(&patch);
+    ScreenTextImage labelPixels(std::move(patch));
+    labelPixels.setDevicePixelRatio(1);
+    QPainter text(&labelPixels);
     text.setRenderHints(painter.renderHints());
     text.setFont(painter.font());
     text.setPen(painter.pen());
     text.setTransform(transform * QTransform::fromTranslate(-pixels.x(), -pixels.y()));
     text.drawText(rect, alignment, label);
     text.end();
-    painter.drawImage(transform.inverted().mapRect(QRectF(pixels)), patch);
+    painter.drawImage(transform.inverted().mapRect(QRectF(pixels)), labelPixels);
 }
 
 void PianoKeyboardItem::paint(QPainter *painter) {

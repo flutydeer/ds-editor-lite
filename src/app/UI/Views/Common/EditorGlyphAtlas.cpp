@@ -1,4 +1,5 @@
 #include "EditorGlyphAtlas.h"
+#include "UI/Utils/ScreenTextImage.h"
 
 #include <QFontInfo>
 #include <QPainter>
@@ -185,7 +186,7 @@ EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureBlock(const QFont &font, const 
     const QRect targetBlock(page->cursorX, page->cursorY, blockSize.width(), blockSize.height());
     const auto contentRect =
         targetBlock.adjusted(kBlockPadding, kBlockPadding, -kBlockPadding, -kBlockPadding);
-    QImage rasterizedText(blockSize, QImage::Format_RGB32);
+    ScreenTextImage rasterizedText(QImage(blockSize, QImage::Format_RGB32));
     rasterizedText.setDevicePixelRatio(devicePixelRatio);
     rasterizedText.fill(background);
     {
