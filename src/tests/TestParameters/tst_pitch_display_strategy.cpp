@@ -123,6 +123,22 @@ namespace {
         const auto clipped = CurveRenderUtils::sampleCurve(curve, 12, 20, 1.0, 1.0);
         expect(clipped.pointIndices == QVector<int>({2, 3, 4, 5}) && clipped.lastVisitedIndex == 5,
                "sampling must retain one accepted point beyond the visible end");
+
+        // A short viewport of a long imported curve fits in a few dozen pixels.
+        curve.setValues(QList<int>(1'000'000, 0));
+        curve.replaceValue(100'026, 800);
+        const auto longCurve = CurveRenderUtils::sampleCurve(curve, 500'000, 500'200, 0.125, 1.0);
+        expect(longCurve.pointIndices.first() == 100'000 &&
+                   longCurve.pointIndices.last() == 100'040 &&
+                   longCurve.lastVisitedIndex == 100'041,
+               "sampling must retain the viewport's first and last crossings in a long curve");
+        expect(longCurve.pointIndices.contains(100'026),
+               "the same narrow extrema must remain visible after clipping a long curve");
+        expect(longCurve.pointIndices.capacity() * sizeof(int) < 4096,
+               "a short viewport must not allocate storage for the rest of the recording");
+        const auto overview = CurveRenderUtils::sampleCurve(curve, 0, 4'999'995, 0.0001, 1.0);
+        expect(overview.pointIndices.size() <= 501 && overview.lastVisitedIndex == 999'999,
+               "an overview must visit the final sample within a screen-sized vertex budget");
     }
 
     void testMergedCurveCache() {
