@@ -1825,6 +1825,7 @@ void ApplicationGuiTests::captureUiGallery() try {
             std::unique_ptr<QQuickWindow> nativeWindow;
             if (qEnvironmentVariableIntValue("LITE_EDITOR_FRAME_PROFILE_NATIVE_WINDOW")) {
                 nativeWindow = std::make_unique<QQuickWindow>();
+                nativeWindow->setTitle(QStringLiteral("Editor frame profile"));
                 nativeWindow->setScreen(host->screen());
                 nativeWindow->setFlags(Qt::Window | Qt::FramelessWindowHint);
                 nativeWindow->setGeometry(QRect(host->mapToGlobal(QPoint()), host->size()));

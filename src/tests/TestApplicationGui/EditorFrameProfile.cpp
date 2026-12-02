@@ -19,6 +19,7 @@
 #if defined(Q_OS_WIN)
 #include <windows.h>
 #include <psapi.h>
+#  include <d3d11.h>
 #  include <dxgi1_4.h>
 #  include <wrl/client.h>
 #  include <rhi/qrhi_platform.h>
@@ -37,39 +38,78 @@
 #include <utility>
 
 namespace {
-    QString deviceClass(QRhiDriverInfo::DeviceType type) {
-        switch (type) {
+#ifdef Q_OS_WIN
+    ID3D11Device *d3d11Device(QRhi &rhi) {
+        const auto *handles = static_cast<const QRhiD3D11NativeHandles *>(rhi.nativeHandles());
+        return handles ? static_cast<ID3D11Device *>(handles->dev) : nullptr;
+    }
+
+    Microsoft::WRL::ComPtr<IDXGIAdapter3> d3d11Adapter(ID3D11Device *device) {
+        using Microsoft::WRL::ComPtr;
+        ComPtr<IDXGIDevice> dxgiDevice;
+        ComPtr<IDXGIAdapter> base;
+        ComPtr<IDXGIAdapter3> adapter;
+        if (device && SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgiDevice))) &&
+            SUCCEEDED(dxgiDevice->GetAdapter(&base)))
+            base.As(&adapter);
+        return adapter;
+    }
+#endif
+
+    QString deviceClass(QRhi &rhi) {
+        switch (rhi.driverInfo().deviceType) {
             case QRhiDriverInfo::IntegratedDevice: return QStringLiteral("integrated");
             case QRhiDriverInfo::DiscreteDevice:   return QStringLiteral("discrete");
             case QRhiDriverInfo::ExternalDevice:   return QStringLiteral("external");
             case QRhiDriverInfo::VirtualDevice:    return QStringLiteral("virtual");
             case QRhiDriverInfo::CpuDevice:        return QStringLiteral("cpu");
-            default:                               return QStringLiteral("unknown");
+            default:                               break;
         }
+#ifdef Q_OS_WIN
+        if (rhi.backend() == QRhi::D3D11) {
+            auto *device = d3d11Device(rhi);
+            const auto adapter = d3d11Adapter(device);
+            DXGI_ADAPTER_DESC1 desc{};
+            if (adapter && SUCCEEDED(adapter->GetDesc1(&desc)) &&
+                (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE))
+                return QStringLiteral("cpu");
+            D3D11_FEATURE_DATA_D3D11_OPTIONS2 options{};
+            if (device && SUCCEEDED(device->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS2,
+                                                                 &options, sizeof(options))))
+                return options.UnifiedMemoryArchitecture ? QStringLiteral("integrated")
+                                                         : QStringLiteral("discrete");
+        }
+#endif
+        return QStringLiteral("unknown");
     }
 
-    qint64 residentBytes() {
+    QJsonObject processMemory() {
 #if defined(Q_OS_WIN)
-        PROCESS_MEMORY_COUNTERS counters{};
-        if (GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
-            return static_cast<qint64>(counters.WorkingSetSize);
+        PROCESS_MEMORY_COUNTERS_EX counters{};
+        if (GetProcessMemoryInfo(GetCurrentProcess(),
+                                 reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&counters),
+                                 sizeof(counters)))
+            return {{"residentBytes", qint64(counters.WorkingSetSize)},
+                    {"privateCommittedBytes", qint64(counters.PrivateUsage)}};
 #elif defined(Q_OS_MACOS)
         mach_task_basic_info_data_t info{};
         mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
         if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
                       reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
-            return static_cast<qint64>(info.resident_size);
+            return {{"residentBytes", static_cast<qint64>(info.resident_size)}};
 #elif defined(Q_OS_LINUX)
         QFile status(QStringLiteral("/proc/self/status"));
         if (status.open(QIODevice::ReadOnly)) {
             const auto lines = status.readAll().split('\n');
             for (const auto &line : lines) {
-                if (line.startsWith("VmRSS:"))
-                    return line.simplified().split(' ').value(1).toLongLong() * 1024;
+                if (line.startsWith("VmRSS:")) {
+                    const auto kib = line.simplified().split(' ').value(1).toLongLong();
+                    return {{"residentBytes", kib * 1024}};
+                }
             }
         }
 #endif
-        return -1;
+        return {};
     }
 
     void recordGraphicsMemory(QJsonObject &sample, QRhi *rhi) {
@@ -84,14 +124,8 @@ namespace {
         }
 #ifdef Q_OS_WIN
         if (rhi->backend() == QRhi::D3D11) {
-            using Microsoft::WRL::ComPtr;
-            const auto *handles = static_cast<const QRhiD3D11NativeHandles *>(rhi->nativeHandles());
-            auto *device = handles ? static_cast<IUnknown *>(handles->dev) : nullptr;
-            ComPtr<IDXGIDevice> dxgiDevice;
-            ComPtr<IDXGIAdapter> adapter;
-            ComPtr<IDXGIAdapter3> memoryAdapter;
-            if (!device || FAILED(device->QueryInterface(IID_PPV_ARGS(&dxgiDevice))) ||
-                FAILED(dxgiDevice->GetAdapter(&adapter)) || FAILED(adapter.As(&memoryAdapter)))
+            const auto memoryAdapter = d3d11Adapter(d3d11Device(*rhi));
+            if (!memoryAdapter)
                 return;
             DXGI_QUERY_VIDEO_MEMORY_INFO info{};
             if (SUCCEEDED(
@@ -124,11 +158,12 @@ namespace {
         qsizetype pending = 0;
 
         void sample(qint64 time) {
-            const auto bytes = residentBytes();
-            if (bytes <= 0)
+            auto sample = processMemory();
+            if (sample.isEmpty())
                 return;
+            sample.insert("elapsedMs", time);
             const QMutexLocker lock(&mutex);
-            samples.append(QJsonObject{{"elapsedMs", time}, {"residentBytes", bytes}});
+            samples.append(sample);
             requested.store(true);
         }
 
@@ -140,7 +175,7 @@ namespace {
             if (device.isEmpty()) {
                 if (rhi) {
                     device.insert("api", QString::fromLatin1(rhi->backendName()));
-                    device.insert("deviceClass", deviceClass(rhi->driverInfo().deviceType));
+                    device.insert("deviceClass", deviceClass(*rhi));
                 } else if (window.rendererInterface()->graphicsApi() ==
                            QSGRendererInterface::Software) {
                     device.insert("api", QStringLiteral("Software"));
