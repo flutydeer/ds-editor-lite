@@ -140,11 +140,11 @@ namespace {
     void drawRounded(QImage &image, const QPointF &camera,
                      std::span<const EditorRoundedRectVertex> vertices) {
         QPainter painter(&image);
-        painter.translate(-camera);
         painter.setRenderHint(QPainter::Antialiasing);
         for (size_t i = 0; i + 5 < vertices.size(); i += 6) {
             const auto &v = vertices[i];
-            const QRectF rect(v.x - v.localX - v.halfWidth, v.y - v.localY - v.halfHeight,
+            const QRectF rect((v.x - camera.x()) - v.localX - v.halfWidth,
+                              (v.y - camera.y()) - v.localY - v.halfHeight,
                               2.0 * v.halfWidth, 2.0 * v.halfHeight);
             painter.setPen(Qt::NoPen);
             painter.setBrush(unpremultiplied(v.fill));
@@ -233,13 +233,17 @@ namespace {
 }
 
 QImage rasterizeEditorCanvas(const EditorRhiFrameData &frame, const QSize &size) {
-    QImage image(size, QImage::Format_ARGB32_Premultiplied);
+    const auto format = frame.clearColor.alpha() == 255 ? QImage::Format_RGB32
+                                                        : QImage::Format_ARGB32_Premultiplied;
+    QImage image(size, format);
     if (image.isNull())
         return {};
     image.fill(frame.clearColor);
     const auto camera = frame.physicalCameraOffset;
+    const std::span solids(frame.solidVertices.constData(), size_t(frame.solidVertices.size()));
+    const std::span rounded(frame.roundedRects.constData(), size_t(frame.roundedRects.size()));
     if (frame.drawList.commands.isEmpty())
-        drawSolids(image, camera, frame.solidVertices);
+        drawSolids(image, camera, solids);
     QHash<int, const EditorRhiTextureBatch *> pages;
     for (const auto &batch : frame.textureBatches)
         pages.insert(batch.pageId, &batch);
@@ -247,10 +251,10 @@ QImage rasterizeEditorCanvas(const EditorRhiFrameData &frame, const QSize &size)
         const size_t start = command.vertexOffset, count = command.vertexCount;
         switch (command.type) {
             case EditorRhiDrawCommand::Type::Solid:
-                drawSolids(image, camera, std::span(frame.solidVertices).subspan(start, count));
+                drawSolids(image, camera, solids.subspan(start, count));
                 break;
             case EditorRhiDrawCommand::Type::RoundedRect:
-                drawRounded(image, camera, std::span(frame.roundedRects).subspan(start, count));
+                drawRounded(image, camera, rounded.subspan(start, count));
                 break;
             case EditorRhiDrawCommand::Type::Texture:
                 if (const auto *batch = pages.value(command.pageId))
