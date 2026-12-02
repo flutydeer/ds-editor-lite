@@ -19,6 +19,7 @@
 #include "UI/Views/TrackEditor/InfoLane/TimeSignatureLaneView.h"
 
 #include <lite/GUI/Controls/DividerLine.h>
+#include <lite/ProjectModel/AppModel/SingingClip.h>
 
 #include <QApplication>
 #include <QLabel>
@@ -393,6 +394,7 @@ void PianoRollView::onEditModeChanged(const PianoRollEditMode mode) const {
 void PianoRollView::setTrackColorIndex(int index) const {
     m_trackColorIndex = index;
     m_keyboardView->setTrackColorIndex(index);
+    m_phonemeView->setTrackColorIndex(index);
     if (m_rhiView)
         m_rhiView->setTrackColorIndex(index);
 }

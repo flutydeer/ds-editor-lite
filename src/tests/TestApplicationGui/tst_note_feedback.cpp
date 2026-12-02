@@ -8,7 +8,7 @@
 #include "UI/Views/ClipEditor/PianoRoll/NoteView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.h"
-#include "UI/Views/Common/TimelineView.h"
+#include "UI/Views/Common/TimelineItem.h"
 
 #include <lite/GUI/Controls/ToolTip.h>
 #include <lite/History/HistoryManager.h>
@@ -19,6 +19,7 @@
 #include <lite/Tasking/TaskManager.h>
 
 #include <QLabel>
+#include <QQuickWindow>
 #include <QTextDocument>
 #include <QtTest/QTest>
 
@@ -61,17 +62,20 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
             .boundingRect();
     QVERIFY(view->viewport()->rect().contains(badgeRect));
     const auto cleanBadge = view->viewport()->grab(badgeRect).toImage();
-    TimelineView timeline;
-    timeline.resize(900, 40);
+    QQuickWindow feedback;
+    feedback.resize(900, 40);
+    feedback.create();
+    auto *timeline = new TimelineItem(feedback.contentItem());
+    timeline->setSize(feedback.size());
     const auto timelineStart = singingClip->start();
-    timeline.setTimeRange(timelineStart, timelineStart + 3840);
-    timeline.setDataContext(singingClip);
+    timeline->setTimeRange(timelineStart, timelineStart + 3840);
+    timeline->setDataContext(singingClip);
     const auto indicatorColor = [&] {
-        const auto image = timeline.grab().toImage();
+        const auto image = feedback.grabWindow();
         return image.pixelColor(qRound(720.0 * image.width() / 3840), image.height() - 1);
     };
     const auto cleanIndicator = indicatorColor();
-    const auto failedIndicator = timeline.property("pieceFailedColor").value<QColor>();
+    const auto failedIndicator = timeline->pieceFailedColor();
     QVERIFY(cleanIndicator != failedIndicator);
     const auto cleanProject = TestSupport::projectSnapshot(*context->m_appModel);
     const auto initialVersion = runtime.documentVersion();
@@ -164,14 +168,17 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
 }
 
 void ApplicationGuiTests::timelineContextSwitchKeepsCurrentInferenceFeedback() {
-    class ObservedTimeline final : public TimelineView {
+    class ObservedRuler final : public TimelineItem {
     public:
-        int paintCount = 0;
+        using TimelineItem::TimelineItem;
+        int refreshCount = 0;
+        QElapsedTimer sinceRefresh;
 
     protected:
-        void paintEvent(QPaintEvent *event) override {
-            TimelineView::paintEvent(event);
-            ++paintCount;
+        void updatePolish() override {
+            TimelineItem::updatePolish();
+            ++refreshCount;
+            sinceRefresh.start();
         }
     };
 
@@ -199,28 +206,35 @@ void ApplicationGuiTests::timelineContextSwitchKeepsCurrentInferenceFeedback() {
     const auto *undo = historyManager->nextUndoEntry();
     auto *piece = current->pieces().first();
     piece->acousticInferStatus = Running;
-    ObservedTimeline timeline;
-    timeline.resize(900, 40);
-    timeline.setTimeRange(0, 1440);
-    timeline.setDataContext(previous.get());
-    timeline.setDataContext(current.get());
-    timeline.show();
-    QTRY_VERIFY(timeline.paintCount > 0);
+    QQuickWindow window;
+    window.resize(900, 40);
+    auto *timeline = new ObservedRuler(window.contentItem());
+    timeline->setSize(window.size());
+    timeline->setTimeRange(0, 1440);
+    timeline->setDataContext(previous.get());
+    timeline->setDataContext(current.get());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTRY_VERIFY(timeline->refreshCount > 0);
 
     previous->removeAllPieces();
     QCoreApplication::sendPostedEvents(nullptr, QEvent::UpdateRequest);
     QCoreApplication::processEvents();
-    const auto beforeCompletion = timeline.paintCount;
+    const auto beforeCompletion = timeline->refreshCount;
     piece->acousticInferStatus = Success;
-    QTRY_VERIFY(timeline.paintCount > beforeCompletion);
-    const auto success = timeline.property("pieceSuccessColor").value<QColor>();
-    QTRY_COMPARE(timeline.grab().toImage().pixelColor(timeline.width() / 2, timeline.height() - 1),
-                 success);
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::UpdateRequest);
-    QCoreApplication::processEvents();
-    const auto settled = timeline.paintCount;
-    QTest::qWait(50);
-    QCOMPARE(timeline.paintCount, settled);
+    QTRY_VERIFY(timeline->refreshCount > beforeCompletion);
+    const auto success = timeline->pieceSuccessColor();
+    const auto statusColor = [&] {
+        const auto image = window.grabWindow();
+        return image.pixelColor(image.width() / 2, image.height() - 1);
+    };
+    QTRY_COMPARE(statusColor(), success);
+    // Allow the final scheduled polish to consume the end of the color transition.
+    QTRY_VERIFY_WITH_TIMEOUT(timeline->sinceRefresh.hasExpired(64), 1000);
+    const auto settled = timeline->refreshCount;
+    timeline->setPlaybackPosition(800);
+    QVERIFY(!window.grabWindow().isNull());
+    QCOMPARE(timeline->refreshCount, settled);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), document);
     QCOMPARE(context->m_coreRuntime->documentVersion(), version);
     QCOMPARE(historyManager->nextUndoEntry(), undo);

@@ -108,6 +108,8 @@ private slots:
     void pronunciationMenuChangesOnlyTheClickedNote_data();
     void pronunciationMenuChangesOnlyTheClickedNote();
     void phonemeBoundaryDragCommitsAndUndoRestoresOffsets();
+    void quickPhonemeDragCancelsWhenLaneOrClipDisappears();
+    void quickPhonemePlayheadStaysClippedAfterMovingToAnotherWindow();
     void phonemeWaveformsLoadAndDiscardResultsAfterChangingClips();
     void inferenceErrorBadgesExplainOverlapsAndFollowUndo_data();
     void inferenceErrorBadgesExplainOverlapsAndFollowUndo();
@@ -175,6 +177,8 @@ private slots:
     void playheadFollowsSeeksWhileAnEditorLaneIsCollapsed();
     void timelineGesturesSeekAndCommitLoopEdits_data();
     void timelineGesturesSeekAndCommitLoopEdits();
+    void quickTimelinePlayheadMatchesFractionalPainterCoverage();
+    void hidingQuickTimelineRollsBackLoopPreview();
     void resizingANotePreviewsAndCommitsItsBoundary_data();
     void resizingANotePreviewsAndCommitsItsBoundary();
     void speakerMixSelectionAndDrag_data();

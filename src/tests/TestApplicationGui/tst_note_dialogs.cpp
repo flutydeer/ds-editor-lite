@@ -20,6 +20,7 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PhonemeView.h"
+#include "UI/Views/ClipEditor/PianoRoll/PhonemeItem.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/Common/LanguageComboBox.h"
 #include "UI/Window/MainWindow.h"
@@ -42,6 +43,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPointer>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSemaphore>
@@ -864,6 +866,100 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
     dragAndUndo(middle, vowel, middleEnd + 120, changedRightBoundary);
 }
 
+void ApplicationGuiTests::quickPhonemeDragCancelsWhenLaneOrClipDisappears() {
+    createLyricSelection(480);
+    if (QTest::currentTestFailed())
+        return;
+
+    QQuickWindow window;
+    window.resize(960, 100);
+    auto *lane = new PhonemeItem(window.contentItem());
+    lane->setSize(window.size());
+    constexpr int endTick = 2400;
+    lane->setTimeRange(0, endTick);
+    lane->setDataContext(singingClip);
+    window.show();
+    QTRY_VERIFY(window.isExposed());
+
+    const auto *note = singingClip->notes().toList().at(1);
+    const auto offsets = note->phonemeOffsetSeq().result();
+    QVERIFY(!offsets.isEmpty());
+    const auto tick = appModel->msToTick(appModel->tickToMs(note->globalStart()) + offsets.first());
+    const QPoint handle(qRound(tick * lane->width() / endTick), 50);
+    const auto revision = context->m_coreRuntime->documentVersion();
+    QSignalSpy hint(lane, &PhonemeItem::durationHintChanged);
+    QSignalSpy dismissed(lane, &PhonemeItem::durationHintHidden);
+    enum class Interruption { HideItem, HideWindow, RemoveFromScene, ChangeClip };
+    for (auto interruption : {Interruption::HideItem, Interruption::HideWindow,
+                              Interruption::RemoveFromScene, Interruption::ChangeClip}) {
+        lane->setParentItem(window.contentItem());
+        lane->setVisible(true);
+        window.show();
+        QTRY_VERIFY(window.isExposed());
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, handle);
+        QVERIFY(editSessionManager->hasActiveTransaction());
+        QVERIFY(!hint.isEmpty());
+        QVERIFY(hint.last().at(0).toInt() >= 0);
+        QTest::mouseMove(&window, handle + QPoint(14, 0));
+        switch (interruption) {
+            case Interruption::HideItem:
+                lane->setVisible(false);
+                break;
+            case Interruption::HideWindow:
+                window.hide();
+                break;
+            case Interruption::RemoveFromScene:
+                lane->setParentItem(nullptr);
+                break;
+            case Interruption::ChangeClip:
+                lane->setDataContext(nullptr);
+                break;
+        }
+        QVERIFY(!editSessionManager->hasActiveTransaction());
+        QCOMPARE(appStatus->currentEditObject.get(), AppStatus::EditObjectType::None);
+        QCOMPARE(dismissed.size(), 1);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, handle + QPoint(14, 0));
+        QCOMPARE(note->phonemeOffsetSeq().result(), offsets);
+        QCOMPARE(context->m_coreRuntime->documentVersion(), revision);
+        QVERIFY(!historyManager->canUndo());
+        hint.clear();
+        dismissed.clear();
+    }
+}
+
+void ApplicationGuiTests::quickPhonemePlayheadStaysClippedAfterMovingToAnotherWindow() {
+    QQuickWindow first, second;
+    const QColor outside(12, 44, 76);
+    for (auto *window : {&first, &second}) {
+        window->resize(240, 64);
+        window->setColor(outside);
+    }
+    PhonemeItem lane;
+    lane.setPosition(QPointF(24, 8));
+    lane.setSize({192, 40});
+    lane.setTimeRange(0, 192);
+    lane.setFillColor(Qt::black);
+    lane.setPositionLineColor(Qt::white);
+    lane.setLastPosition(-1000);
+    lane.setPlaybackPosition(0);
+    for (auto *window : {&first, &second}) {
+        lane.setParentItem(window->contentItem());
+        window->show();
+        QTRY_VERIFY(window->isExposed());
+        const auto image = window->grabWindow();
+        QVERIFY(!image.isNull());
+        const qreal dpr = window->effectiveDevicePixelRatio();
+        const int edge = qRound(24 * dpr);
+        const int row = qRound(20 * dpr);
+        QCOMPARE(image.pixelColor(edge - 1, row), outside);
+        QVERIFY(image.pixelColor(edge, row).red() > 50);
+        QCOMPARE(image.pixelColor(edge + 3, row), QColor(Qt::black));
+        lane.setParentItem(nullptr);
+        window->hide();
+        window->releaseResources();
+    }
+}
+
 void ApplicationGuiTests::phonemeWaveformsLoadAndDiscardResultsAfterChangingClips() {
     createLyricSelection();
     if (QTest::currentTestFailed())
@@ -898,9 +994,9 @@ void ApplicationGuiTests::phonemeWaveformsLoadAndDiscardResultsAfterChangingClip
                              10000);
     auto *pool = QThreadPool::globalInstance();
     QVERIFY(pool->waitForDone(5000));
-    QCoreApplication::sendPostedEvents(&phonemes, QEvent::MetaCall);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
     const auto waveformVisible = [&] {
-        const auto image = phonemes.grab().toImage();
+        const auto image = phonemes.grabFramebuffer();
         const QColor waveformColor(14, 231, 107);
         for (int y = 0; y < image.height(); ++y) {
             for (int x = 0; x < image.width(); ++x) {
@@ -956,7 +1052,7 @@ void ApplicationGuiTests::phonemeWaveformsLoadAndDiscardResultsAfterChangingClip
     phonemes.setDataContext(nullptr);
     releaseWorker.release();
     QVERIFY(pool->waitForDone(5000));
-    QCoreApplication::sendPostedEvents(&phonemes, QEvent::MetaCall);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
     QCOMPARE(loaded.count(), completedLoads);
 
     QTemporaryDir waveFiles;
@@ -987,8 +1083,8 @@ void ApplicationGuiTests::phonemeWaveformsLoadAndDiscardResultsAfterChangingClip
                                          }),
                              10000);
     QVERIFY(pool->waitForDone(5000));
-    QCoreApplication::sendPostedEvents(&phonemes, QEvent::MetaCall);
-    const auto transientWaveform = phonemes.grab().toImage();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    const auto transientWaveform = phonemes.grabFramebuffer();
     QRect peakBounds;
     for (int y = 0; y < transientWaveform.height(); ++y) {
         for (int x = 0; x < transientWaveform.width(); ++x) {

@@ -33,7 +33,9 @@
 #include <QImage>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPixmap>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QScrollBar>
 #include <QtTest/QTest>
@@ -487,16 +489,20 @@ void ApplicationGuiTests::trackClipDragCommitsOrCancels() {
 void ApplicationGuiTests::playheadFollowsSeeksWhileAnEditorLaneIsCollapsed() {
     const auto check = [](auto &lane) {
         lane.resize(640, 40);
+        lane.show();
         lane.setTimeRange(0, 1920);
         lane.setPosition(480);
-        const auto at480 = lane.grab().toImage();
+        const auto at480 = lane.grabFramebuffer();
+        QVERIFY(!at480.isNull());
         lane.setPosition(960);
-        QVERIFY(lane.grab().toImage() != at480);
+        QVERIFY(lane.grabFramebuffer() != at480);
 
+        lane.hide();
         lane.setTimeRange(480, 480);
         lane.setPosition(480);
         lane.setTimeRange(0, 1920);
-        QCOMPARE(lane.grab().toImage(), at480);
+        lane.show();
+        QCOMPARE(lane.grabFramebuffer(), at480);
     };
     TimelineView ruler;
     PhonemeView phonemes;
@@ -534,14 +540,15 @@ void ApplicationGuiTests::timelineGesturesSeekAndCommitLoopEdits() {
                          Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(&ruler, &move);
     };
-    const auto enabledImage = ruler.grab().toImage();
+    const auto enabledImage = ruler.grabFramebuffer();
     QVERIFY(!enabledImage.isNull());
     QVERIFY(runtime.playback().setLoop(commandContext(), LoopSettings(false, 480, 960)));
-    const auto disabledImage = ruler.grab().toImage();
+    const auto disabledImage = ruler.grabFramebuffer();
     QVERIFY(!disabledImage.isNull());
     const auto colorAt = [&](const QImage &image, const int y) {
-        const auto location = QPointF(point(960, y)) * image.devicePixelRatio();
-        return image.pixelColor(location.toPoint());
+        const auto logical = point(960, y);
+        return image.pixelColor(qRound(qreal(logical.x()) * image.width() / ruler.width()),
+                                qRound(qreal(logical.y()) * image.height() / ruler.height()));
     };
     QVERIFY(colorAt(enabledImage, 1) != colorAt(disabledImage, 1));
     QVERIFY(colorAt(enabledImage, 6) != colorAt(disabledImage, 6));
@@ -606,6 +613,80 @@ void ApplicationGuiTests::timelineGesturesSeekAndCommitLoopEdits() {
     QCOMPARE(appStatus->loopSettings.get(), moved);
     historyManager->undo();
     QCOMPARE(appStatus->loopSettings.get(), original);
+    QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::quickTimelinePlayheadMatchesFractionalPainterCoverage() {
+    QQuickWindow window;
+    window.setColor(QColor(36, 51, 69));
+    window.resize(640, 40);
+    window.create();
+    auto *ruler = new TimelineItem(window.contentItem());
+    ruler->setSize(window.size());
+    ruler->setTimeRange(0, 1280);
+    ruler->setPlaybackPosition(-100);
+    const auto backdrop = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    QVERIFY(!backdrop.isNull());
+    const QColor ink(215, 193, 175);
+    ruler->setPlayheadColor(ink);
+    for (const double x : {-0.25, 101.0, 221.25, 448.875, 639.75}) {
+        ruler->setPlaybackPosition(2 * x);
+        const auto actual = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+        QCOMPARE(actual.size(), backdrop.size());
+        auto expected = backdrop;
+        expected.setDevicePixelRatio(window.effectiveDevicePixelRatio());
+        QPainter painter(&expected);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(ink, 2, Qt::SolidLine, Qt::RoundCap));
+        painter.setBrush(ink);
+        const qreal tip = ruler->height() - 2, top = tip - 1.73205 * 6;
+        const QPolygonF triangle{
+            {x - 6, top},
+            {x + 6, top},
+            {x,     tip}
+        };
+        painter.drawPolygon(triangle);
+        painter.end();
+        for (int row = 0; row < actual.height(); ++row) {
+            const auto *result = reinterpret_cast<const QRgb *>(actual.constScanLine(row));
+            const auto *reference = reinterpret_cast<const QRgb *>(expected.constScanLine(row));
+            for (int col = 0; col < actual.width(); ++col) {
+                const auto a = result[col], b = reference[col];
+                const int delta = std::max({qAbs(qRed(a) - qRed(b)), qAbs(qGreen(a) - qGreen(b)),
+                                            qAbs(qBlue(a) - qBlue(b))});
+                QVERIFY2(delta <= 3, qPrintable(QStringLiteral("Pixel (%1, %2) at %3 differs by %4")
+                                                    .arg(col)
+                                                    .arg(row)
+                                                    .arg(x)
+                                                    .arg(delta)));
+            }
+        }
+    }
+}
+
+void ApplicationGuiTests::hidingQuickTimelineRollsBackLoopPreview() {
+    auto &runtime = *context->m_coreRuntime;
+    const LoopSettings original(true, 480, 960);
+    QVERIFY(runtime.playback().setLoop(commandContext(), original));
+    historyManager->reset();
+    const auto version = runtime.documentVersion();
+
+    QQuickWindow window;
+    window.resize(640, 40);
+    auto *ruler = new TimelineItem(window.contentItem());
+    ruler->setSize(window.size());
+    ruler->setTimeRange(0, 1920);
+    ruler->setQuantize(16);
+    ruler->setCanEditLoop(true);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(320, 4));
+    QTest::mouseMove(&window, QPoint(400, 4));
+    QTRY_COMPARE(appStatus->loopSettings.get(), LoopSettings(true, 720, 960));
+    ruler->setVisible(false);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(400, 4));
+    QCOMPARE(appStatus->loopSettings.get(), original);
+    QCOMPARE(runtime.documentVersion(), version);
     QVERIFY(!historyManager->canUndo());
 }
 

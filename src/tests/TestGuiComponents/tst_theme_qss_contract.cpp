@@ -44,6 +44,8 @@ namespace {
         static const QRegularExpression templateRe(QStringLiteral(R"re(<[^>]*>)re"));
         static const QRegularExpression identifierRe(
             QStringLiteral(R"re(^[A-Za-z_][A-Za-z0-9_]*$)re"));
+        static const QRegularExpression propertyRe(
+            QStringLiteral(R"re(\bQ_(PRIVATE_)?PROPERTY\s*\()re"));
 
         ClassMap classes;
         QDirIterator it(sourceRoot, {QStringLiteral("*.h"), QStringLiteral("*.hpp")}, QDir::Files,
@@ -71,12 +73,13 @@ namespace {
                 classStarts.append({match.capturedStart(), match.captured(1)});
             }
 
-            // Q_PROPERTY(type name READ ...) may span lines, so match the
-            // parentheses instead of relying on a single-line regex.
-            const auto marker = QStringLiteral("Q_PROPERTY(");
+            // Properties may span lines and contain nested parentheses. A private
+            // property has a leading delegate argument before the type and name.
             qsizetype pos = 0;
-            while ((pos = text.indexOf(marker, pos)) != -1) {
-                auto end = pos + marker.size();
+            QRegularExpressionMatch property;
+            while ((property = propertyRe.match(text, pos)).hasMatch()) {
+                const auto argsStart = property.capturedEnd();
+                auto end = argsStart;
                 auto depth = 1;
                 while (end < text.size() && depth > 0) {
                     const auto ch = text.at(end);
@@ -86,12 +89,13 @@ namespace {
                         --depth;
                     ++end;
                 }
-                const auto body =
-                    text.mid(pos + marker.size(), end - pos - marker.size() - 1).simplified();
+                auto body = text.mid(argsStart, end - argsStart - 1).simplified();
+                if (property.hasCaptured(1))
+                    body = body.section(QLatin1Char(','), 1).trimmed();
                 const auto tokens = body.split(QLatin1Char(' '), Qt::SkipEmptyParts);
                 if (tokens.size() >= 2) {
                     for (auto i = classStarts.size() - 1; i >= 0; --i) {
-                        if (classStarts.at(i).first < pos) {
+                        if (classStarts.at(i).first < property.capturedStart()) {
                             classes[classStarts.at(i).second].properties.insert(tokens.at(1));
                             break;
                         }
