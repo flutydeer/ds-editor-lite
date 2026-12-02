@@ -302,7 +302,10 @@ namespace {
             const QPoint from = (field.topLeft() * dpr).toPoint();
             const auto fieldFill = frame.pixelColor(from.x() + size.width() / 2, from.y());
             auto *main = viewport.window();
-            captureState = [main, area, fieldFill, &details](bool editing, QImage &result) {
+            const auto origin = viewport.mapTo(main, QPointF());
+            const QRect canvasArea((origin * dpr).toPoint(), (viewport.size() * dpr));
+            captureState = [main, area, canvasArea, fieldFill, &directory, &details](bool editing,
+                                                                                   QImage &result) {
                 main->repaint();
                 QGuiApplication::sync();
                 const auto sample = [&] {
@@ -325,7 +328,13 @@ namespace {
                         if (delta <= 4)
                             ++matches;
                     }
-                    return (matches >= 4) == editing;
+                    if ((matches >= 4) != editing)
+                        return false;
+                    if (!editing && screen.rect().contains(canvasArea)) {
+                        const auto path = directory.filePath(QStringLiteral("tracks-presented.png"));
+                        return screen.copy(canvasArea).save(path);
+                    }
+                    return true;
                 };
                 QTRY_VERIFY2_WITH_TIMEOUT(sample(), "The expected clip title state was not presented", 3000);
             };
