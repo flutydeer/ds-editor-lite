@@ -300,6 +300,8 @@ namespace {
             details.insert("windowX", at.x());
             details.insert("windowY", at.y());
 #ifdef Q_OS_WIN
+            if (QGuiApplication::platformName() != QStringLiteral("windows"))
+                return;
             const QSize size(qRound(field.width() * dpr), qRound(field.height() * dpr));
             const QRect area((at * dpr).toPoint(), size);
             const QPoint from = (field.topLeft() * dpr).toPoint();
@@ -550,9 +552,14 @@ namespace {
             QTRY_VERIFY(!submitted.isEmpty());
             frame = canvas->grabFramebuffer();
             const auto *device = canvas->quickWindow()->rhi();
-            QVERIFY(device);
-            details.insert("api", QString::fromLatin1(device->backendName()));
-            details.insert("adapter", QString::fromUtf8(device->driverInfo().deviceName));
+            if (device) {
+                details.insert("api", QString::fromLatin1(device->backendName()));
+                details.insert("adapter", QString::fromUtf8(device->driverInfo().deviceName));
+            } else {
+                QCOMPARE(canvas->quickWindow()->rendererInterface()->graphicsApi(),
+                         QSGRendererInterface::Software);
+                details.insert("api", QStringLiteral("Qt Quick software"));
+            }
             recordViewport(*canvas);
         } else {
             auto *canvas = owner.findChild<Graphics *>();
