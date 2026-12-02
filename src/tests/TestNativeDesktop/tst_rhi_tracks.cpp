@@ -178,6 +178,14 @@ namespace {
                          Qt::NoButton, Qt::LeftButton, modifiers);
         QApplication::sendEvent(&canvas, &move);
     }
+
+    void reevaluateHover(TracksRhiWidget &canvas) {
+        // Layout and frame updates can re-evaluate hover while a button owns the drag.
+        auto *item = canvas.rootObject();
+        const auto idle = item->boundingRect().center();
+        QHoverEvent hover(QEvent::HoverMove, idle, item->mapToGlobal(idle), idle);
+        QCoreApplication::sendEvent(item, &hover);
+    }
 }
 
 void NativeDesktopTests::quickArrangementMovesClipsAndTargetsFileDropsInSceneCoordinates() {
@@ -477,13 +485,8 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
     QCOMPARE(scroll->value(), initialOffset);
     QCursor::setPos(editor.mapToGlobal(edge));
     QTest::mouseMove(window, edge);
-    if (useRhi) {
-        // A layout update may re-evaluate the hover cursor before the next edge-scroll frame.
-        auto *item = rhi->rootObject();
-        const auto idle = item->boundingRect().center();
-        QHoverEvent hover(QEvent::HoverMove, idle, item->mapToGlobal(idle), idle);
-        QCoreApplication::sendEvent(item, &hover);
-    }
+    if (useRhi)
+        reevaluateHover(*rhi);
     QTRY_COMPARE_WITH_TIMEOUT(scroll->value(), 0, 7000);
     QCOMPARE(hitTarget->touchContentAt({clipEnd - 10.0, 40.0}),
              EditorTouchTarget::ContentHit::Selected);
@@ -541,6 +544,7 @@ void NativeDesktopTests::rhiClipDragScrollsAtTheEdgeAndStopsOnCancel() {
     QCursor::setPos(canvas.mapToGlobal(edge));
     QTest::mouseMove(canvas.windowHandle(), edge);
     QVERIFY(editSessionManager->hasActiveTransaction());
+    reevaluateHover(canvas);
     const auto afterMove = canvas.startTick();
     const auto previewFrame = frames.size();
     QTRY_VERIFY_WITH_TIMEOUT(canvas.startTick() > afterMove + 60, 3000);
