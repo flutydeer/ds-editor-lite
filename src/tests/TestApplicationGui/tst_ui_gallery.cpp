@@ -1,4 +1,7 @@
 #include "tst_application_gui.h"
+#ifdef Q_OS_WIN
+#  include "PresentedClientCapture.h"
+#endif
 #include "EditorFrameProfile.h"
 
 #include "../TestSupport/MainWindowFixture.h"
@@ -116,20 +119,17 @@
 #include <exception>
 
 namespace {
-    void compareCanvas(const QImage &candidate, const QString &referencePath,
-                       const QString &differencePath, QJsonObject &details) {
-        const auto before = QImage(referencePath).convertToFormat(QImage::Format_RGB32);
-        QVERIFY2(!before.isNull(), qPrintable(referencePath));
-        const auto after = candidate.convertToFormat(QImage::Format_RGB32);
-        QImage difference(before.size().expandedTo(after.size()), QImage::Format_RGB32);
+    void comparePixels(const QImage &before, const QImage &after, QJsonObject &details,
+                       QImage *difference = nullptr) {
+        const auto size = before.size().expandedTo(after.size());
         int different = 0, overEight = 0, maximum = 0;
-        for (int y = 0; y < difference.height(); ++y) {
+        for (int y = 0; y < size.height(); ++y) {
             const auto *a = y < before.height()
                                 ? reinterpret_cast<const QRgb *>(before.constScanLine(y)) : nullptr;
             const auto *b = y < after.height()
                                 ? reinterpret_cast<const QRgb *>(after.constScanLine(y)) : nullptr;
-            auto *out = reinterpret_cast<QRgb *>(difference.scanLine(y));
-            for (int x = 0; x < difference.width(); ++x) {
+            auto *out = difference ? reinterpret_cast<QRgb *>(difference->scanLine(y)) : nullptr;
+            for (int x = 0; x < size.width(); ++x) {
                 const bool inA = a && x < before.width(), inB = b && x < after.width();
                 int delta = inA == inB ? 0 : 255;
                 if (inA && inB)
@@ -139,16 +139,27 @@ namespace {
                 different += delta > 0;
                 overEight += delta > 8;
                 maximum = std::max(maximum, delta);
-                const auto shade = std::min(255, 4 * delta);
-                out[x] = qRgb(shade, shade, shade);
+                if (out) {
+                    const auto shade = std::min(255, 4 * delta);
+                    out[x] = qRgb(shade, shade, shade);
+                }
             }
         }
-        QVERIFY(difference.save(differencePath));
         details.insert("differingPixels", different);
         details.insert("pixelsOver8", overEight);
         details.insert("maximumChannelDelta", maximum);
         details.insert("referenceWidth", before.width());
         details.insert("referenceHeight", before.height());
+    }
+
+    void compareCanvas(const QImage &candidate, const QString &referencePath,
+                       const QString &differencePath, QJsonObject &details) {
+        const auto before = QImage(referencePath).convertToFormat(QImage::Format_RGB32);
+        QVERIFY2(!before.isNull(), qPrintable(referencePath));
+        const auto after = candidate.convertToFormat(QImage::Format_RGB32);
+        QImage difference(before.size().expandedTo(after.size()), QImage::Format_RGB32);
+        comparePixels(before, after, details, &difference);
+        QVERIFY(difference.save(differencePath));
     }
 
     void saveCanvas(const QImage &frame, const QDir &output, const QString &name,
@@ -210,6 +221,58 @@ namespace {
             QCOMPARE(frame.size(), QImage(QDir(reference).filePath(name + ".png")).size());
         saveCanvas(frame, output, name, {{"dpr", keyboard.devicePixelRatioF()}}, report, reference);
     }
+
+#ifdef Q_OS_WIN
+    void capturePresentedEditor(QWidget &window, const QDir &output) {
+        const QString folder = QStringLiteral("presented-client");
+        QVERIFY(output.mkpath(folder));
+        const QDir files(output.filePath(folder));
+        QString reason;
+        const QImage frame = capturePresentedClient(window, reason);
+        QJsonObject report{
+            {"available", !frame.isNull()}
+        };
+        if (!frame.isNull()) {
+            const auto reference = window.grab().toImage().convertToFormat(QImage::Format_RGB32);
+            const auto presented = frame.convertToFormat(QImage::Format_RGB32);
+            QCOMPARE(presented.size(), reference.size());
+            QVERIFY(reference.save(files.filePath(QStringLiteral("qt-client.png"))));
+            QVERIFY(frame.save(files.filePath(QStringLiteral("windows-graphics-capture.png"))));
+            QImage difference(reference.size(), QImage::Format_RGB32);
+            comparePixels(reference, presented, report, &difference);
+            QVERIFY(difference.save(files.filePath(QStringLiteral("difference.png"))));
+            QJsonArray regions;
+            const auto scale = window.devicePixelRatioF();
+            for (auto *view : window.findChildren<QQuickWidget *>()) {
+                if (!view->isVisible() || view->window() != &window)
+                    continue;
+                const auto origin = (view->mapTo(&window, QPointF()) * scale).toPoint();
+                const auto bounds =
+                    reference.rect().intersected(QRect(origin, view->size() * scale));
+                if (bounds.isEmpty())
+                    continue;
+                QJsonObject region{
+                    {"class",  view->metaObject()->className()},
+                    {"name",   view->objectName()             },
+                    {"x",      bounds.x()                     },
+                    {"y",      bounds.y()                     },
+                    {"width",  bounds.width()                 },
+                    {"height", bounds.height()                }
+                };
+                comparePixels(reference.copy(bounds), presented.copy(bounds), region);
+                regions.append(region);
+            }
+            report.insert("regions", regions);
+        } else {
+            report.insert("reason", reason);
+        }
+        QSaveFile manifest(files.filePath(QStringLiteral("capture.json")));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        const auto bytes = QJsonDocument(report).toJson();
+        QCOMPARE(manifest.write(bytes), bytes.size());
+        QVERIFY(manifest.commit());
+    }
+#endif
 
     // Keep the real task widget at a reproducible progress point during capture.
     class GalleryTask final : public Task {
@@ -1098,6 +1161,9 @@ void ApplicationGuiTests::captureUiGallery() try {
         appStatus->selectedNotes = QList<int>{};
         captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
             *editor, useQuick, directory, QStringLiteral("notes"), report);
+#ifdef Q_OS_WIN
+        capturePresentedEditor(window, directory);
+#endif
         appStatus->selectedNotes = QList<int>{(*singingClip->notes().begin())->id()};
         captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
             *editor, useQuick, directory, QStringLiteral("selected-note"), report);
@@ -1120,6 +1186,26 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(editor->setTimeViewport(960, 2.0));
         captureCanvas<AudioViewGraphicsView, AudioViewRhiWidget>(
             *editor, useQuick, directory, QStringLiteral("waveform"), report);
+#ifdef Q_OS_WIN
+        {
+            auto *toggle = window.findChild<QAction *>(QStringLiteral("actionTimeLane"));
+            auto *timeLane = trackEditor->findChild<TimeAxisLaneView *>();
+            QVERIFY(toggle && timeLane);
+            const auto originallyChecked = toggle->isChecked();
+            const auto restoreLane = qScopeGuard([&] {
+                if (toggle->isChecked() != originallyChecked)
+                    toggle->trigger();
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+            });
+            if (!originallyChecked)
+                toggle->trigger();
+            QTRY_VERIFY(timeLane->isVisible());
+            QSignalSpy drawn(timeLane->quickWindow(), &QQuickWindow::afterRendering);
+            timeLane->rootObject()->update();
+            QTRY_VERIFY(!drawn.isEmpty());
+            capturePresentedEditor(window, QDir(directory.filePath(QStringLiteral("audio"))));
+        }
+#endif
         QFile manifest(directory.filePath(QStringLiteral("viewports.json")));
         QVERIFY(manifest.open(QIODevice::WriteOnly));
         const auto bytes = QJsonDocument(report).toJson();
