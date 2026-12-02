@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QFont>
+#include <QImage>
 #include <QQuickPaintedItem>
 
 // Screen-aligned text for controls whose layout uses the application's widget font metrics.
@@ -46,12 +47,19 @@ class ScreenShapeRaster : public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(QColor fill MEMBER m_fill NOTIFY appearanceChanged)
     Q_PROPERTY(QColor underlay MEMBER m_underlay NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor stroke MEMBER m_stroke NOTIFY appearanceChanged)
+    Q_PROPERTY(QImage backdrop MEMBER m_backdrop NOTIFY appearanceChanged)
+    Q_PROPERTY(bool hasBackdrop READ hasBackdrop NOTIFY appearanceChanged)
     Q_PROPERTY(qreal radius MEMBER m_radius NOTIFY appearanceChanged)
     Q_PROPERTY(qreal inset MEMBER m_inset NOTIFY appearanceChanged)
     Q_PROPERTY(bool circle MEMBER m_circle NOTIFY appearanceChanged)
     Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY appearanceChanged)
 public:
     explicit ScreenShapeRaster(QQuickItem *parent = nullptr);
+
+    bool hasBackdrop() const {
+        return !m_backdrop.isNull();
+    }
 
 signals:
     void appearanceChanged();
@@ -60,6 +68,8 @@ private:
     void paint(QPainter *painter) override;
     QColor m_fill;
     QColor m_underlay;
+    QColor m_stroke = Qt::transparent;
+    QImage m_backdrop;
     qreal m_radius = 0;
     qreal m_inset = 0;
     bool m_circle = false;

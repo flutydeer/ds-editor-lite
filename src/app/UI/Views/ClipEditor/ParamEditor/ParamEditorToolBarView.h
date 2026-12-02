@@ -70,5 +70,6 @@ private:
     ParamInfo::Name m_background;
     ParamEditorEditMode m_mode = ParamEditorEditMode::Draw;
     ToolTipFilter *m_hint;
+    QPointer<QQuickItem> m_openSelector;
     QPointer<QWindow> m_openPopup;
 };

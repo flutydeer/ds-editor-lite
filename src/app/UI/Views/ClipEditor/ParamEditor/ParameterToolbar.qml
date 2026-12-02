@@ -162,7 +162,7 @@ Item {
             y: control.height - 1
             width: control.width
             implicitHeight: Math.min(contentItem.implicitHeight + 2 * padding, Screen.height - 16)
-            padding: 4
+            padding: strip.systemPopupBorder ? 4 : 5
             margins: 0
             popupType: Basic.Popup.Window
             onAboutToShow: strip.popupOpening(control)
@@ -180,7 +180,7 @@ Item {
             background: ScreenControlShape {
                 radius: 6
                 fill: strip.colors["surface.popup"]
-                focusColor: strip.systemPopupBorder ? "transparent" : strip.colors["control.border.default"]
+                stroke: strip.systemPopupBorder ? "transparent" : strip.colors["control.border.default"]
                 originRoot: Window.window ? Window.window.contentItem : null
                 rootOrigin: Window.window === strip.Window.window ? strip.windowOrigin : Qt.point(0, 0)
             }

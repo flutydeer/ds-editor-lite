@@ -5315,7 +5315,7 @@ type: %L1</source>
         <translation>背景</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamEditorToolBarView.cpp" line="129"/>
+        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamEditorToolBarView.cpp" line="133"/>
         <source>(None)</source>
         <translation>(无)</translation>
     </message>

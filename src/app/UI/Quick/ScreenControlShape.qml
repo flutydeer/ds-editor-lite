@@ -9,6 +9,8 @@ Item {
     required property point rootOrigin
     required property color fill
     property color underlay: "transparent"
+    property alias backdrop: raster.backdrop
+    property alias stroke: raster.stroke
     property color focusColor: "transparent"
     property real radius: 4
     property real inset: 0
@@ -16,7 +18,7 @@ Item {
 
     ScreenShapeRaster {
         id: raster
-        visible: shape.fill.a > 0 || shape.underlay.a > 0
+        visible: shape.fill.a > 0 || shape.underlay.a > 0 || stroke.a > 0 || hasBackdrop
         readonly property point nominal: Geometry.screenOrigin(shape, shape.originRoot, shape.rootOrigin)
         readonly property point snap: Geometry.snapOffset(Qt.point(nominal.x - 1, nominal.y - 1),
                                                          shape.rootOrigin, Screen.devicePixelRatio)

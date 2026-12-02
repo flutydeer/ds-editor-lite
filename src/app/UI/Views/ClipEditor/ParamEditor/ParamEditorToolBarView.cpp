@@ -12,6 +12,7 @@
 
 #include <QEvent>
 #include <QGuiApplication>
+#include <QPainter>
 #include <QFontMetrics>
 #include <QPointer>
 #include <QQmlEngine>
@@ -114,8 +115,11 @@ void ParamEditorToolBarView::updateTheme() {
     setClearColor(colors.value(QStringLiteral("surface.panel")).value<QColor>());
     if (auto *strip = rootObject())
         strip->setProperty("colors", colors);
-    if (m_openPopup)
+    if (m_openPopup) {
         applyPopupTheme(*m_openPopup);
+        if (m_openSelector)
+            placeSelectorPopup(m_openSelector);
+    }
 }
 
 void ParamEditorToolBarView::updateMetrics() {
@@ -154,6 +158,8 @@ void ParamEditorToolBarView::updateMetrics() {
 #ifdef Q_OS_WIN
     strip->setProperty("systemPopupBorder", SystemUtils::isWindows11());
 #endif
+    if (m_openSelector && m_openPopup)
+        placeSelectorPopup(m_openSelector);
 }
 
 void ParamEditorToolBarView::refreshSelection() {
@@ -292,12 +298,14 @@ void ParamEditorToolBarView::bindPopupWindow(QQuickItem *content) {
 void ParamEditorToolBarView::placeSelectorPopup(QQuickItem *selector) {
     auto *popup = selector->property("popup").value<QObject *>();
     const auto field = mapToGlobal(selector->mapToScene(QPointF())).toPoint();
-    const auto center = mapToGlobal(selector->mapToScene(selector->boundingRect().center())).toPoint();
+    const auto center =
+        mapToGlobal(selector->mapToScene(selector->boundingRect().center())).toPoint();
     const auto *display = QGuiApplication::screenAt(center);
     if (!display)
         display = screen();
     if (!popup || !display)
         return;
+    m_openSelector = selector;
     const auto screen = display->availableGeometry();
     if (screen.isEmpty())
         return;
@@ -330,6 +338,21 @@ void ParamEditorToolBarView::placeSelectorPopup(QQuickItem *selector) {
     popup->setProperty("y", offset.y());
     popup->setProperty("width", width);
     popup->setProperty("height", height);
+    if (auto *background = popup->property("background").value<QQuickItem *>()) {
+        QImage backdrop;
+        if (alignSelection && width && height) {
+            const auto dpr = qreal(float(display->devicePixelRatio()));
+            backdrop = QImage(QSize(width, height) * dpr, QImage::Format_ARGB32_Premultiplied);
+            backdrop.setDevicePixelRatio(dpr);
+            backdrop.fill(Qt::transparent);
+            QStyleOption option;
+            option.initFrom(this);
+            option.rect = QRect(0, 0, width, height);
+            QPainter painter(&backdrop);
+            style()->drawPrimitive(QStyle::PE_PanelMenu, &option, &painter, this);
+        }
+        background->setProperty("backdrop", backdrop);
+    }
 }
 
 void ParamEditorToolBarView::popupVisibilityChanged(bool visible) {
@@ -342,8 +365,10 @@ void ParamEditorToolBarView::popupVisibilityChanged(bool visible) {
         });
         return;
     }
-    if (m_openPopup == popup)
+    if (m_openPopup == popup) {
         m_openPopup.clear();
+        m_openSelector.clear();
+    }
     QTimer::singleShot(0, this, [this, popup] {
         // A list hosted by a render-control scene can leave keyboard focus in its hidden window.
         if (popup && !popup->isVisible() && QGuiApplication::focusWindow() == popup &&
@@ -361,6 +386,7 @@ void ParamEditorToolBarView::changeEvent(QEvent *event) {
     QQuickWidget::changeEvent(event);
     if (event->type() == QEvent::LanguageChange)
         engine()->retranslate();
-    if (event->type() == QEvent::LanguageChange || event->type() == QEvent::FontChange)
+    if (event->type() == QEvent::LanguageChange || event->type() == QEvent::FontChange ||
+        event->type() == QEvent::StyleChange || event->type() == QEvent::DevicePixelRatioChange)
         updateMetrics();
 }

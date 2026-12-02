@@ -1,6 +1,7 @@
 #include "ScreenControlRaster.h"
 #include "UI/Utils/ScreenTextImage.h"
 
+#include <private/qcssutil_p.h>
 #include <QCoreApplication>
 #include <QFontMetrics>
 #include <QPainter>
@@ -138,6 +139,8 @@ void ScreenShapeRaster::paint(QPainter *painter) {
     alignToWindow(painter, window(), m_pixelOffset);
     // Allow fractional coverage on both sides of the logical control.
     const auto bounds = boundingRect().adjusted(1, 1, -1, -1);
+    if (!m_backdrop.isNull())
+        painter->drawImage(bounds.topLeft(), m_backdrop);
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
     if (m_circle) {
@@ -148,9 +151,23 @@ void ScreenShapeRaster::paint(QPainter *painter) {
     // The widget's paintable region begins at the rounded device edge.
     clipToDeviceEdges(*painter, bounds);
     QPainterPath shape;
-    shape.addRoundedRect(bounds.adjusted(m_inset, m_inset, -m_inset, -m_inset), m_radius, m_radius);
+    const auto shapeBounds = bounds.adjusted(m_inset, m_inset, -m_inset, -m_inset);
+    const bool outlined = m_stroke.isValid() && m_stroke.alpha() > 0;
+    const auto inset = outlined ? 0.5 : 0.0;
+    const auto radius = std::max<qreal>(0, m_radius - inset);
+    shape.addRoundedRect(shapeBounds.adjusted(inset, inset, -inset, -inset), radius, radius);
     if (m_underlay.isValid() && m_underlay.alpha())
         painter->fillPath(shape, m_underlay);
     if (m_fill.isValid() && m_fill.alpha())
         painter->fillPath(shape, m_fill);
+    if (outlined) {
+        constexpr auto solid = QCss::BorderStyle_Solid;
+        constexpr QCss::BorderStyle styles[] = {solid, solid, solid, solid};
+        constexpr int widths[] = {1, 1, 1, 1};
+        const QBrush brush(m_stroke);
+        const QBrush brushes[] = {brush, brush, brush, brush};
+        const QSize corner(qRound(m_radius), qRound(m_radius));
+        const QSize radii[] = {corner, corner, corner, corner};
+        qDrawBorder(painter, shapeBounds.toRect(), styles, widths, brushes, radii);
+    }
 }
