@@ -21,28 +21,34 @@ namespace {
     constexpr int minLabelPixelSize = 8;
 }
 
-HorizontalPianoKeyboardView::HorizontalPianoKeyboardView(QWidget *parent)
-    : PianoKeyboardBase(parent) {
-    // The 29 white keys fit a normal options card, so the bed keeps its natural
-    // size instead of stretching with the layout. The owner puts it in a scroll
-    // area to cover windows too narrow for it.
-    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+HorizontalPianoKeyboardItem::HorizontalPianoKeyboardItem(QQuickItem *parent)
+    : PianoKeyboardItem(parent) {
     setKeyRange(highestKey, lowestKey);
 }
 
+HorizontalPianoKeyboardView::HorizontalPianoKeyboardView(QWidget *parent)
+    : PianoKeyboardBase(new HorizontalPianoKeyboardItem, parent) {
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    const auto resizeToKeys = [this] { setFixedSize(sizeHint()); };
+    connect(m_item, &QQuickItem::implicitWidthChanged, this, resizeToKeys);
+    resizeToKeys();
+    connect(m_item, &PianoKeyboardItem::noteOn, this, &HorizontalPianoKeyboardView::noteOn);
+    connect(m_item, &PianoKeyboardItem::noteOff, this, &HorizontalPianoKeyboardView::noteOff);
+}
+
 QSize HorizontalPianoKeyboardView::sizeHint() const {
-    return {static_cast<int>(totalWidth()), keyboardHeight};
+    return {qRound(m_item->implicitWidth()), keyboardHeight};
 }
 
 QSize HorizontalPianoKeyboardView::minimumSizeHint() const {
     return sizeHint();
 }
 
-void HorizontalPianoKeyboardView::keyRangeChanged() {
+void HorizontalPianoKeyboardItem::keyRangeChanged() {
     rebuildLayout();
 }
 
-void HorizontalPianoKeyboardView::rebuildLayout() {
+void HorizontalPianoKeyboardItem::rebuildLayout() {
     m_whiteKeys.clear();
     for (int key = static_cast<int>(m_bottom); key <= static_cast<int>(m_top); ++key) {
         if (PianoPaintUtils::isWhiteKey(key))
@@ -62,30 +68,29 @@ void HorizontalPianoKeyboardView::rebuildLayout() {
             m_blackKeysByBoundary[whiteSeen] = key;
     }
 
-    setFixedSize(sizeHint());
-    updateGeometry();
+    setImplicitSize(totalWidth(), keyboardHeight);
 }
 
-int HorizontalPianoKeyboardView::whiteKeyCount() const {
+int HorizontalPianoKeyboardItem::whiteKeyCount() const {
     return static_cast<int>(m_whiteKeys.size());
 }
 
-double HorizontalPianoKeyboardView::totalWidth() const {
+double HorizontalPianoKeyboardItem::totalWidth() const {
     return whiteKeyCount() * whiteKeyWidth;
 }
 
-int HorizontalPianoKeyboardView::blackKeyAtBoundary(const int boundary) const {
+int HorizontalPianoKeyboardItem::blackKeyAtBoundary(const int boundary) const {
     if (boundary < 0 || boundary >= m_blackKeysByBoundary.size())
         return -1;
     return m_blackKeysByBoundary.at(boundary);
 }
 
-QRectF HorizontalPianoKeyboardView::whiteKeyRect(const int whiteIndex) const {
+QRectF HorizontalPianoKeyboardItem::whiteKeyRect(const int whiteIndex) const {
     constexpr auto keyWidth = static_cast<double>(whiteKeyWidth);
     return {whiteIndex * keyWidth, 0.0, keyWidth, static_cast<double>(height())};
 }
 
-QRectF HorizontalPianoKeyboardView::blackKeyRect(const int boundary) const {
+QRectF HorizontalPianoKeyboardItem::blackKeyRect(const int boundary) const {
     constexpr auto blackWidth = whiteKeyWidth * blackKeyWidthRatio;
     constexpr auto blackHeight = static_cast<double>(blackKeyHeight);
     const auto center = boundary * static_cast<double>(whiteKeyWidth);
@@ -94,7 +99,7 @@ QRectF HorizontalPianoKeyboardView::blackKeyRect(const int boundary) const {
     return {center - blackWidth / 2, -keyRadius, blackWidth, blackHeight + keyRadius};
 }
 
-int HorizontalPianoKeyboardView::keyAtPosition(const QPointF &pos) const {
+int HorizontalPianoKeyboardItem::keyAtPosition(const QPointF &pos) const {
     if (m_whiteKeys.isEmpty())
         return -1;
     const auto x = pos.x();
@@ -119,7 +124,15 @@ int HorizontalPianoKeyboardView::keyAtPosition(const QPointF &pos) const {
     return m_whiteKeys.at(whiteIndex);
 }
 
-void HorizontalPianoKeyboardView::paintKeyboard(QPainter &painter) const {
+QRectF HorizontalPianoKeyboardItem::keyBounds(int key) const {
+    const auto white = m_whiteKeys.indexOf(key);
+    if (white >= 0)
+        return whiteKeyRect(white);
+    const auto black = m_blackKeysByBoundary.indexOf(key);
+    return black >= 0 ? blackKeyRect(black) : QRectF();
+}
+
+void HorizontalPianoKeyboardItem::paintKeyboard(QPainter &painter) const {
     const auto bedHeight = static_cast<double>(height());
     QPen pen;
     pen.setWidthF(penWidth);
@@ -161,7 +174,7 @@ void HorizontalPianoKeyboardView::paintKeyboard(QPainter &painter) const {
         return QFontMetrics(labelFont).horizontalAdvance(QStringLiteral("C8")) + labelPadding <=
                whiteKeyWidth;
     };
-    auto labelFont = font();
+    auto labelFont = m_keyboardFont;
     auto labelPixelSize = labelFont.pixelSize() > 0 ? labelFont.pixelSize() : 12;
     labelFont.setPixelSize(labelPixelSize);
     while (labelPixelSize > minLabelPixelSize && !labelFits(labelFont))
@@ -174,8 +187,8 @@ void HorizontalPianoKeyboardView::paintKeyboard(QPainter &painter) const {
                 continue;
             pen.setColor(m_blackKeyColor);
             painter.setPen(pen);
-            painter.drawText(QRectF(i * whiteKeyWidth, 0, whiteKeyWidth, bedHeight - 4),
-                             Qt::AlignHCenter | Qt::AlignBottom, PianoPaintUtils::noteName(key));
+            drawKeyLabel(painter, QRectF(i * whiteKeyWidth, 0, whiteKeyWidth, bedHeight - 4),
+                         Qt::AlignHCenter | Qt::AlignBottom, PianoPaintUtils::noteName(key));
         }
     }
 
@@ -199,7 +212,7 @@ void HorizontalPianoKeyboardView::paintKeyboard(QPainter &painter) const {
     painter.drawRect(QRectF(0.5, 0.5, width() - 1.0, bedHeight - 1.0));
 }
 
-int HorizontalPianoKeyboardView::keyTintAlpha(const int key) const {
+int HorizontalPianoKeyboardItem::keyTintAlpha(const int key) const {
     if (key < 0)
         return 0;
     // A mouse press wins over an external hold, which wins over hover.
@@ -208,12 +221,4 @@ int HorizontalPianoKeyboardView::keyTintAlpha(const int key) const {
     if (key == m_hoveredKeyIndex)
         return hoverAlpha;
     return 0;
-}
-
-void HorizontalPianoKeyboardView::playNoteOn(const int key) {
-    emit noteOn(key);
-}
-
-void HorizontalPianoKeyboardView::playNoteOff(const int key) {
-    emit noteOff(key);
 }

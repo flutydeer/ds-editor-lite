@@ -83,19 +83,19 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     const auto before = context->m_coreRuntime->documentVersion();
     QEvent baselineLeave(QEvent::Leave);
     QApplication::sendEvent(&keyboard, &baselineLeave);
-    const auto idleKeys = keyboard.grab().toImage();
+    const auto idleKeys = keyboard.grabFramebuffer();
     QVERIFY(!idleKeys.isNull());
     QTest::mouseMove(keyboard.windowHandle(), whiteC);
-    const auto whiteHover = keyboard.grab().toImage().pixelColor(whiteC);
+    const auto whiteHover = keyboard.grabFramebuffer().pixelColor(whiteC);
     QVERIFY(whiteHover != idleKeys.pixelColor(whiteC));
     QVERIFY(receipt.events.isEmpty());
     QTest::mouseMove(keyboard.windowHandle(), blackCSharp);
-    const auto blackHover = keyboard.grab().toImage().pixelColor(blackCSharp);
+    const auto blackHover = keyboard.grabFramebuffer().pixelColor(blackCSharp);
     QVERIFY(blackHover != idleKeys.pixelColor(blackCSharp));
-    QCOMPARE(keyboard.grab().toImage().pixelColor(whiteC), idleKeys.pixelColor(whiteC));
+    QCOMPARE(keyboard.grabFramebuffer().pixelColor(whiteC), idleKeys.pixelColor(whiteC));
     QVERIFY(receipt.events.isEmpty());
     QApplication::sendEvent(&keyboard, &baselineLeave);
-    QCOMPARE(keyboard.grab().toImage(), idleKeys);
+    QCOMPARE(keyboard.grabFramebuffer(), idleKeys);
     QCursor::setPos(keyboard.mapToGlobal(whiteC));
     QCoreApplication::processEvents();
     const auto moveTo = [&](const QPoint &position) {
@@ -108,7 +108,7 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     QCOMPARE(receipt.events, (QList<NoteEvent>{
                                  {60, true}
     }));
-    const auto whitePressed = keyboard.grab().toImage().pixelColor(whiteC);
+    const auto whitePressed = keyboard.grabFramebuffer().pixelColor(whiteC);
     QVERIFY(whitePressed != idleKeys.pixelColor(whiteC));
     QVERIFY(whitePressed != whiteHover);
     moveTo(blackCSharp);
@@ -118,7 +118,7 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
         {61, true }
     };
     QCOMPARE(receipt.events, crossedBlackKey);
-    const auto blackPressed = keyboard.grab().toImage().pixelColor(blackCSharp);
+    const auto blackPressed = keyboard.grabFramebuffer().pixelColor(blackCSharp);
     QVERIFY(blackPressed != idleKeys.pixelColor(blackCSharp));
     QVERIFY(blackPressed != blackHover);
     moveTo(blackCSharp + QPoint(1, 0));
@@ -169,7 +169,7 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
         {60, false}
     };
     QCOMPARE(receipt.events, releasedOnLeave);
-    QCOMPARE(keyboard.grab().toImage(), idleKeys);
+    QCOMPARE(keyboard.grabFramebuffer(), idleKeys);
     QTest::mouseRelease(&keyboard, Qt::LeftButton, Qt::NoModifier, whiteC);
     QCOMPARE(receipt.events, releasedOnLeave);
 
@@ -262,7 +262,7 @@ void ApplicationGuiTests::horizontalPreviewKeyboardMapsKeysAndReleasesOnHide() {
     // Painting order: a white-key highlight must not bleed over the half of the
     // black key that straddles it, and black keys have square tops because the
     // bed is cut off at the widget's top edge.
-    const auto grab = [&] { return keyboard.grab().toImage(); };
+    const auto grab = [&] { return keyboard.grabFramebuffer(); };
     const auto overlap = QPoint(15 * keyWidth - 3, 10);
     const auto underBlackKey = QPoint(15 * keyWidth - 3, 48);
     QEvent leave(QEvent::Leave);

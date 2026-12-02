@@ -773,6 +773,28 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QVERIFY(trackErrors.isEmpty() && pianoErrors.isEmpty());
 }
 
+void NativeDesktopTests::quickKeyboardReleasesItsNoteWhenHidden() {
+    QList<int> played, released;
+    QQuickWindow window;
+    window.resize(48, 240);
+    auto *keys = new PianoRollKeyboardItem(window.contentItem());
+    keys->setSize(window.size());
+    keys->setKeyRange(72, 60);
+    connect(keys, &PianoKeyboardItem::noteOn, this, [&](int key) { played.append(key); });
+    connect(keys, &PianoKeyboardItem::noteOff, this, [&](int key) { released.append(key); });
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(42, 230));
+    QCOMPARE(played, QList<int>{60});
+    QTest::mouseMove(&window, QPoint(12, 230));
+    QTRY_COMPARE(played, (QList<int>{60, 61}));
+    QCOMPARE(released, QList<int>{60});
+    keys->setVisible(false);
+    QCOMPARE(released, (QList<int>{60, 61}));
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(12, 230));
+    QCOMPARE(released, (QList<int>{60, 61}));
+}
+
 void NativeDesktopTests::quickWaveformColumnsMatchCosmeticPenPixels() {
     class Peaks final : public EditorCanvasItem {
     public:

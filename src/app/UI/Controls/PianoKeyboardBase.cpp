@@ -6,202 +6,92 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QMetaMethod>
-#include <QPainter>
+#include <QMouseEvent>
 #include <QWheelEvent>
 
-PianoKeyboardBase::PianoKeyboardBase(QWidget *parent) : QWidget(parent) {
+PianoKeyboardBase::PianoKeyboardBase(PianoKeyboardItem *item, QWidget *parent)
+    : QQuickWidget(parent), m_item(item) {
     setMouseTracking(true);
-    m_primaryColor = AppColorPalette::instance()->keyHighlight(m_trackColorIndex);
-
+    setFocusPolicy(Qt::NoFocus);
+    setClearColor(Qt::transparent);
+    setResizeMode(QQuickWidget::SizeRootObjectToView);
+    setContent({}, nullptr, m_item);
+    // Hover belongs to the visible widget. The offscreen Quick window has its own cursor origin.
+    m_item->setAcceptHoverEvents(false);
+    m_item->setKeyboardFont(font());
+    refreshThemeColors();
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            [this] { refreshThemeColors(); });
+            &PianoKeyboardBase::refreshThemeColors);
+    connect(m_item, &PianoKeyboardItem::pointerPressed, this,
+            [this] { TouchClaimFilter::stopAncestorScrollers(this); });
+    connect(m_item, &PianoKeyboardItem::wheelScroll, this, [this](QWheelEvent *event) {
+        if (isSignalConnected(QMetaMethod::fromSignal(&PianoKeyboardBase::wheelScroll))) {
+            event->accept();
+            emit wheelScroll(event);
+        }
+    });
+}
+
+bool PianoKeyboardBase::event(QEvent *event) {
+    if (event->type() == QEvent::Leave || event->type() == QEvent::Hide)
+        m_item->cancelPointer();
+    else if (event->type() == QEvent::MouseMove)
+        m_item->hoverAt(static_cast<QMouseEvent *>(event)->position());
+    const bool handled = QQuickWidget::event(event);
+    if (event->type() == QEvent::FontChange)
+        m_item->setKeyboardFont(font());
+    return handled;
 }
 
 QColor PianoKeyboardBase::whiteKeyColor() const {
-    return m_whiteKeyColor;
+    return m_item->whiteKeyColor();
 }
 
-void PianoKeyboardBase::setWhiteKeyColor(const QColor &whiteKeyColor) {
-    m_whiteKeyColor = whiteKeyColor;
-    update();
+void PianoKeyboardBase::setWhiteKeyColor(const QColor &color) {
+    m_item->setWhiteKeyColor(color);
 }
 
 QColor PianoKeyboardBase::blackKeyColor() const {
-    return m_blackKeyColor;
+    return m_item->blackKeyColor();
 }
 
-void PianoKeyboardBase::setBlackKeyColor(const QColor &blackKeyColor) {
-    m_blackKeyColor = blackKeyColor;
-    update();
+void PianoKeyboardBase::setBlackKeyColor(const QColor &color) {
+    m_item->setBlackKeyColor(color);
 }
 
 QColor PianoKeyboardBase::dividerColor() const {
-    return m_dividerColor;
+    return m_item->dividerColor();
 }
 
-void PianoKeyboardBase::setDividerColor(const QColor &dividerColor) {
-    m_dividerColor = dividerColor;
-    update();
+void PianoKeyboardBase::setDividerColor(const QColor &color) {
+    m_item->setDividerColor(color);
 }
 
-void PianoKeyboardBase::setHoveredKeyIndex(const int keyIndex) {
-    if (keyIndex != m_hoveredKeyIndex) {
-        m_hoveredKeyIndex = keyIndex;
-        update();
-    }
+void PianoKeyboardBase::setHoveredKeyIndex(int key) {
+    m_item->setHoveredKeyIndex(key);
 }
 
-void PianoKeyboardBase::setTrackColorIndex(const int index) {
+void PianoKeyboardBase::setTrackColorIndex(int index) {
     m_trackColorIndex = index;
-    m_primaryColor = AppColorPalette::instance()->keyHighlight(index);
-    update();
+    refreshThemeColors();
 }
 
-void PianoKeyboardBase::setHeldKey(const int key, const bool held) {
-    if (key < 0)
-        return;
-    const bool changed = held ? !m_heldKeys.contains(key) : m_heldKeys.contains(key);
-    if (!changed)
-        return;
-    if (held)
-        m_heldKeys.insert(key);
-    else
-        m_heldKeys.remove(key);
-    update();
+void PianoKeyboardBase::setHeldKey(int key, bool held) {
+    m_item->setHeldKey(key, held);
 }
 
 void PianoKeyboardBase::clearHeldKeys() {
-    if (m_heldKeys.isEmpty())
-        return;
-    m_heldKeys.clear();
-    update();
+    m_item->clearHeldKeys();
 }
 
-bool PianoKeyboardBase::isKeyHeld(const int key) const {
-    return m_heldKeys.contains(key);
+bool PianoKeyboardBase::isKeyHeld(int key) const {
+    return m_item->isKeyHeld(key);
 }
 
-const QSet<int> &PianoKeyboardBase::heldKeys() const {
-    return m_heldKeys;
+void PianoKeyboardBase::setKeyRange(double top, double bottom) {
+    m_item->setKeyRange(top, bottom);
 }
 
 void PianoKeyboardBase::refreshThemeColors() {
-    m_primaryColor = AppColorPalette::instance()->keyHighlight(m_trackColorIndex);
-    update();
-}
-
-void PianoKeyboardBase::setKeyRange(const double top, const double bottom) {
-    m_top = top;
-    m_bottom = bottom;
-    keyRangeChanged();
-    update();
-}
-
-void PianoKeyboardBase::keyRangeChanged() {
-}
-
-int PianoKeyboardBase::hoveredKeyIndex() const {
-    return m_hoveredKeyIndex;
-}
-
-int PianoKeyboardBase::pressedKeyIndex() const {
-    return m_pressedKeyIndex;
-}
-
-double PianoKeyboardBase::keyRangeTop() const {
-    return m_top;
-}
-
-double PianoKeyboardBase::keyRangeBottom() const {
-    return m_bottom;
-}
-
-QColor PianoKeyboardBase::overlayColor(const int alpha) const {
-    QColor color = m_primaryColor;
-    color.setAlpha(alpha);
-    return color;
-}
-
-void PianoKeyboardBase::paintEvent(QPaintEvent *event) {
-    Q_UNUSED(event)
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    paintKeyboard(painter);
-}
-
-void PianoKeyboardBase::wheelEvent(QWheelEvent *event) {
-    // Forward only when someone listens: the piano roll scales its key range
-    // with the wheel, while a keyboard embedded in a settings page has to let
-    // the event reach the enclosing scroll area.
-    if (isSignalConnected(QMetaMethod::fromSignal(&PianoKeyboardBase::wheelScroll))) {
-        emit wheelScroll(event);
-        event->accept();
-        return;
-    }
-    QWidget::wheelEvent(event);
-}
-
-void PianoKeyboardBase::leaveEvent(QEvent *event) {
-    QWidget::leaveEvent(event);
-    releaseCurrentNote();
-    if (m_hoveredKeyIndex != -1) {
-        m_hoveredKeyIndex = -1;
-        update();
-    }
-}
-
-void PianoKeyboardBase::mousePressEvent(QMouseEvent *event) {
-    QWidget::mousePressEvent(event);
-    if (event->button() != Qt::LeftButton)
-        return;
-    // A touch-initiated press owns the gesture: pin the ancestor scrollers (a
-    // running glide included) so the Qt-synthesized mouse drag plays a
-    // glissando instead of scrolling the page. A real mouse never drives a
-    // QScroller, so for it the call only stops a glide still in progress.
-    TouchClaimFilter::stopAncestorScrollers(this);
-    const int keyIndex = keyAtPosition(event->position());
-    if (keyIndex >= 0) {
-        m_pressedKeyIndex = keyIndex;
-        playNoteOn(keyIndex);
-        update();
-    }
-}
-
-void PianoKeyboardBase::mouseReleaseEvent(QMouseEvent *event) {
-    QWidget::mouseReleaseEvent(event);
-    if (event->button() != Qt::LeftButton)
-        return;
-    releaseCurrentNote();
-    update();
-}
-
-void PianoKeyboardBase::mouseMoveEvent(QMouseEvent *event) {
-    QWidget::mouseMoveEvent(event);
-    const int keyIndex = keyAtPosition(event->position());
-    if (keyIndex != m_hoveredKeyIndex) {
-        m_hoveredKeyIndex = keyIndex;
-        update();
-    }
-    if (event->buttons() & Qt::LeftButton) {
-        if (keyIndex != m_pressedKeyIndex) {
-            releaseCurrentNote();
-            if (keyIndex >= 0) {
-                m_pressedKeyIndex = keyIndex;
-                playNoteOn(keyIndex);
-            }
-            update();
-        }
-    }
-}
-
-void PianoKeyboardBase::hideEvent(QHideEvent *event) {
-    releaseCurrentNote();
-    QWidget::hideEvent(event);
-}
-
-void PianoKeyboardBase::releaseCurrentNote() {
-    if (m_pressedKeyIndex >= 0) {
-        playNoteOff(m_pressedKeyIndex);
-        m_pressedKeyIndex = -1;
-    }
+    m_item->setHighlightColor(AppColorPalette::instance()->keyHighlight(m_trackColorIndex));
 }

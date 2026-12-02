@@ -3,19 +3,14 @@
 
 #include "UI/Controls/PianoKeyboardBase.h"
 
-/// Vertical key column of the piano roll: the key bed follows the canvas key
-/// range, and clicking or dragging a key plays notes through the MIDI system.
-class PianoKeyboardView : public PianoKeyboardBase {
-    Q_OBJECT
-
+class PianoRollKeyboardItem final : public PianoKeyboardItem {
 public:
-    explicit PianoKeyboardView(QWidget *parent = nullptr);
+    explicit PianoRollKeyboardItem(QQuickItem *parent = nullptr);
 
 protected:
     int keyAtPosition(const QPointF &pos) const override;
+    QRectF keyBounds(int key) const override;
     void paintKeyboard(QPainter &painter) const override;
-    void playNoteOn(int key) override;
-    void playNoteOff(int key) override;
 
 private:
     [[nodiscard]] double pixelsPerBlackKey() const;
@@ -25,6 +20,13 @@ private:
     [[nodiscard]] double whiteKeyY(double key) const;
     void drawWhiteKeyOverlay(QPainter &painter, int keyIndex, int alpha) const;
     void drawBlackKeyOverlay(QPainter &painter, int keyIndex, int alpha) const;
+};
+
+/// Connects the piano roll's vertical key bed to the project's MIDI output.
+class PianoKeyboardView : public PianoKeyboardBase {
+    Q_OBJECT
+public:
+    explicit PianoKeyboardView(QWidget *parent = nullptr);
 };
 
 #endif // PIANOKEYBOARDVIEW_H

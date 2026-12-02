@@ -198,6 +198,15 @@ namespace {
         saveCanvas(frame, output, name, details, report);
     }
 
+    void captureKeyboard(PianoKeyboardBase &keyboard, const QDir &output, const QString &name,
+                         QJsonObject &report) {
+        QSignalSpy rendered(keyboard.quickWindow(), &QQuickWindow::afterRendering);
+        keyboard.rootObject()->update();
+        QTRY_VERIFY(!rendered.isEmpty());
+        saveCanvas(keyboard.grab().toImage(), output, name,
+                   {{"dpr", keyboard.devicePixelRatioF()}}, report);
+    }
+
     // Keep the real task widget at a reproducible progress point during capture.
     class GalleryTask final : public Task {
     protected:
@@ -1094,15 +1103,13 @@ void ApplicationGuiTests::captureUiGallery() try {
         auto *keyboard = editor->findChild<PianoKeyboardView *>();
         QVERIFY(keyboard && keyboard->isVisible());
         keyboard->setHoveredKeyIndex(60);
-        saveCanvas(keyboard->grab().toImage(), directory, QStringLiteral("piano-keyboard"),
-                   {{"dpr", keyboard->devicePixelRatioF()}}, report);
+        captureKeyboard(*keyboard, directory, QStringLiteral("piano-keyboard"), report);
         {
             HorizontalPianoKeyboardView preview(&window);
             preview.show();
             preview.setHeldKey(60, true);
             preview.setHeldKey(61, true);
-            saveCanvas(preview.grab().toImage(), directory, QStringLiteral("midi-keyboard"),
-                       {{"dpr", preview.devicePixelRatioF()}}, report);
+            captureKeyboard(preview, directory, QStringLiteral("midi-keyboard"), report);
         }
         editor->onActiveClipChanged(audioClip->id());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);

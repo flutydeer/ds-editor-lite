@@ -682,7 +682,7 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
         QMouseEvent hover(QEvent::MouseMove, QPointF(point), QPointF(keyboard->mapToGlobal(point)),
                           Qt::NoButton, Qt::NoButton, Qt::NoModifier);
         QApplication::sendEvent(keyboard, &hover);
-        return keyboard->grab().toImage();
+        return keyboard->grabFramebuffer();
     };
     const auto originalKeyboard = keyboardImage();
     historyManager->reset();

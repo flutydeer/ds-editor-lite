@@ -19,35 +19,45 @@ namespace {
     constexpr auto pressedAlpha = 200;
 }
 
-PianoKeyboardView::PianoKeyboardView(QWidget *parent) : PianoKeyboardBase(parent) {
-    setFixedWidth(ClipEditorGlobal::pianoKeyboardWidth);
+PianoRollKeyboardItem::PianoRollKeyboardItem(QQuickItem *parent) : PianoKeyboardItem(parent) {
+    setImplicitWidth(ClipEditorGlobal::pianoKeyboardWidth);
 }
 
-double PianoKeyboardView::pixelsPerBlackKey() const {
+double PianoRollKeyboardItem::pixelsPerBlackKey() const {
     return height() / (m_top - m_bottom);
 }
 
-double PianoKeyboardView::pixelsPerWhiteKey() const {
+double PianoRollKeyboardItem::pixelsPerWhiteKey() const {
     return pixelsPerBlackKey() * 12 / 7;
 }
 
-double PianoKeyboardView::blackKeyY(const double key) const {
+double PianoRollKeyboardItem::blackKeyY(const double key) const {
     return height() * (key - m_top) / (m_bottom - m_top);
 }
 
-double PianoKeyboardView::closestBlackKeyY(const double key) const {
+double PianoRollKeyboardItem::closestBlackKeyY(const double key) const {
     const auto remain = static_cast<int>(key) % 12;
     const auto bIndex = key + 12 - remain - 1;
     return blackKeyY(bIndex);
 }
 
-double PianoKeyboardView::whiteKeyY(const double key) const {
+double PianoRollKeyboardItem::whiteKeyY(const double key) const {
     static constexpr int whiteIndexInOctave[12] = {0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6};
     const auto index = qMax(whiteIndexInOctave[static_cast<int>(key) % 12], 0);
     return closestBlackKeyY(key) + (6 - index) * pixelsPerWhiteKey();
 }
 
-void PianoKeyboardView::paintKeyboard(QPainter &painter) const {
+QRectF PianoRollKeyboardItem::keyBounds(int key) const {
+    if (m_top <= m_bottom)
+        return {};
+    if (PianoPaintUtils::isWhiteKey(key))
+        return {-keyRadius, whiteKeyY(key), width() + keyRadius, pixelsPerWhiteKey()};
+    return {-keyRadius, blackKeyY(key), width() * 0.6 + keyRadius, pixelsPerBlackKey()};
+}
+
+void PianoRollKeyboardItem::paintKeyboard(QPainter &painter) const {
+    if (m_top <= m_bottom || height() <= 0)
+        return;
     const auto prevKeyIndex = static_cast<int>(m_top) + 1;
     const auto prevWhiteKeyIndex =
         PianoPaintUtils::isWhiteKey(prevKeyIndex) ? prevKeyIndex : prevKeyIndex + 1;
@@ -55,7 +65,7 @@ void PianoKeyboardView::paintKeyboard(QPainter &painter) const {
     QPen pen;
     pen.setWidthF(penWidth);
 
-    for (int i = prevWhiteKeyIndex; i > m_bottom - 1; i--) {
+    for (int i = prevWhiteKeyIndex; i >= 0 && i > m_bottom - 1; i--) {
         if (!PianoPaintUtils::isWhiteKey(i))
             continue;
 
@@ -90,7 +100,7 @@ void PianoKeyboardView::paintKeyboard(QPainter &painter) const {
             keyRadius);
     }
 
-    for (int i = prevWhiteKeyIndex; i > m_bottom - 1; i--) {
+    for (int i = prevWhiteKeyIndex; i >= 0 && i > m_bottom - 1; i--) {
         if (!PianoPaintUtils::isWhiteKey(i) || i % 12 != 0)
             continue;
 
@@ -100,8 +110,8 @@ void PianoKeyboardView::paintKeyboard(QPainter &painter) const {
         if (textRect.height() > fontMetrics.height()) {
             pen.setColor(m_blackKeyColor);
             painter.setPen(pen);
-            painter.drawText(textRect, PianoPaintUtils::noteName(i),
-                             QTextOption(Qt::AlignVCenter | Qt::AlignRight));
+            drawKeyLabel(painter, textRect, Qt::AlignVCenter | Qt::AlignRight,
+                         PianoPaintUtils::noteName(i));
         }
     }
 
@@ -114,7 +124,7 @@ void PianoKeyboardView::paintKeyboard(QPainter &painter) const {
         drawBlackKeyOverlay(painter, m_pressedKeyIndex, pressedAlpha);
 }
 
-void PianoKeyboardView::drawWhiteKeyOverlay(QPainter &painter, const int keyIndex,
+void PianoRollKeyboardItem::drawWhiteKeyOverlay(QPainter &painter, const int keyIndex,
                                             const int alpha) const {
     painter.setBrush(overlayColor(alpha));
     painter.setPen(Qt::NoPen);
@@ -123,7 +133,7 @@ void PianoKeyboardView::drawWhiteKeyOverlay(QPainter &painter, const int keyInde
         keyRadius, keyRadius);
 }
 
-void PianoKeyboardView::drawBlackKeyOverlay(QPainter &painter, const int keyIndex,
+void PianoRollKeyboardItem::drawBlackKeyOverlay(QPainter &painter, const int keyIndex,
                                             const int alpha) const {
     painter.setBrush(overlayColor(alpha));
     painter.setPen(Qt::NoPen);
@@ -132,10 +142,10 @@ void PianoKeyboardView::drawBlackKeyOverlay(QPainter &painter, const int keyInde
         keyRadius, keyRadius);
 }
 
-int PianoKeyboardView::keyAtPosition(const QPointF &pos) const {
+int PianoRollKeyboardItem::keyAtPosition(const QPointF &pos) const {
     const auto x = pos.x();
     const auto y = pos.y();
-    if (y < 0 || y > height())
+    if (m_top <= m_bottom || height() <= 0 || y < 0 || y > height())
         return -1;
 
     const auto prevKeyIndex = static_cast<int>(m_top) + 1;
@@ -155,7 +165,7 @@ int PianoKeyboardView::keyAtPosition(const QPointF &pos) const {
 
     const auto prevWhiteKeyIndex =
         PianoPaintUtils::isWhiteKey(prevKeyIndex) ? prevKeyIndex : prevKeyIndex + 1;
-    for (int i = prevWhiteKeyIndex; i > m_bottom - 1; i--) {
+    for (int i = prevWhiteKeyIndex; i >= 0 && i > m_bottom - 1; i--) {
         if (!PianoPaintUtils::isWhiteKey(i))
             continue;
         const auto keyY = whiteKeyY(i);
@@ -168,14 +178,15 @@ int PianoKeyboardView::keyAtPosition(const QPointF &pos) const {
     return static_cast<int>(m_top - ratio * (m_top - m_bottom));
 }
 
-void PianoKeyboardView::playNoteOn(const int key) {
-    auto integrator = AudioSystem::midiSystem()->integrator();
-    if (integrator)
-        integrator->messageCallback(talcs::MidiMessage::noteOn(1, key, 0.8f));
-}
-
-void PianoKeyboardView::playNoteOff(const int key) {
-    auto integrator = AudioSystem::midiSystem()->integrator();
-    if (integrator)
-        integrator->messageCallback(talcs::MidiMessage::noteOff(1, key));
+PianoKeyboardView::PianoKeyboardView(QWidget *parent)
+    : PianoKeyboardBase(new PianoRollKeyboardItem, parent) {
+    setFixedWidth(ClipEditorGlobal::pianoKeyboardWidth);
+    connect(m_item, &PianoKeyboardItem::noteOn, this, [](int key) {
+        if (auto *integrator = AudioSystem::midiSystem()->integrator())
+            integrator->messageCallback(talcs::MidiMessage::noteOn(1, key, 0.8f));
+    });
+    connect(m_item, &PianoKeyboardItem::noteOff, this, [](int key) {
+        if (auto *integrator = AudioSystem::midiSystem()->integrator())
+            integrator->messageCallback(talcs::MidiMessage::noteOff(1, key));
+    });
 }
