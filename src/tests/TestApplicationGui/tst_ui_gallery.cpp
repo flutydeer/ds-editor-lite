@@ -1728,7 +1728,8 @@ void ApplicationGuiTests::captureUiGallery() try {
         const auto bytes = QJsonDocument(report).toJson();
         QCOMPARE(manifest.write(bytes), bytes.size());
         const auto profilePath = qEnvironmentVariable("LITE_EDITOR_FRAME_PROFILE");
-        if (useQuick && !profilePath.isEmpty()) {
+        const auto pitchProfilePath = qEnvironmentVariable("LITE_EDITOR_PITCH_FRAME_PROFILE");
+        if (useQuick && (!profilePath.isEmpty() || !pitchProfilePath.isEmpty())) {
             constexpr int noteCount = 1536, spacing = 30;
             constexpr int clipLength = noteCount * spacing;
             Automation::ClipDraftDto dense;
@@ -1759,7 +1760,33 @@ void ApplicationGuiTests::captureUiGallery() try {
             QVERIFY(editor->setRegionVisibility(true, false));
             auto *canvas = editor->findChild<PianoRollRhiWidget *>();
             QTRY_VERIFY(canvas && canvas->isVisible());
-            recordEditorFrameProfile(*canvas, profilePath, noteCount, clipLength);
+            if (!profilePath.isEmpty())
+                recordEditorFrameProfile(*canvas, profilePath, clipLength, {{"notes", noteCount}});
+            if (!pitchProfilePath.isEmpty()) {
+                Automation::CurveDraftDto contour;
+                for (int tick = 0; tick < clipLength; tick += contour.step) {
+                    const auto phase = 2 * std::numbers::pi * tick / 1440.0;
+                    contour.values.append(qRound(6000 + 420 * std::sin(phase) +
+                                                 36 * std::sin(13 * phase)));
+                }
+                Automation::CurveDraftDto guide;
+                guide.type = Automation::CurveDraftDto::Type::Anchor;
+                for (int tick = 0; tick < clipLength; tick += 240)
+                    guide.nodes.append({tick, contour.values.at(tick / contour.step) + 50,
+                                        AnchorNode::Hermite});
+                const auto denseId = Automation::ClipId(clip->id());
+                QVERIFY(runtime.parameters().replaceParameter(commandContext(), denseId,
+                                                              ParamInfo::Pitch, Param::Original,
+                                                              {contour}));
+                QVERIFY(runtime.parameters().replaceParameter(commandContext(), denseId,
+                                                              ParamInfo::Pitch, Param::Edited,
+                                                              {guide}));
+                canvas->setEditMode(ClipEditorGlobal::DrawPitch);
+                recordEditorFrameProfile(*canvas, pitchProfilePath, clipLength,
+                                         {{"notes", noteCount},
+                                          {"pitchSamples", contour.values.size()},
+                                          {"anchorNodes", guide.nodes.size()}});
+            }
         }
         return;
     }

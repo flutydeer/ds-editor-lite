@@ -28,12 +28,14 @@ def run(command, log, env, cwd, timeout=300):
 def capture_canvas_images(gallery, log, env, cwd):
     command = [str(gallery), "captureUiGallery", "-v2"]
     timeout = 180
-    if env.get("LITE_EDITOR_FRAME_PROFILE") and "LITE_EDITOR_FRAME_PROFILE_REQUESTS" in env:
+    profile_count = sum(bool(env.get(key)) for key in
+                        ("LITE_EDITOR_FRAME_PROFILE", "LITE_EDITOR_PITCH_FRAME_PROFILE"))
+    if profile_count and "LITE_EDITOR_FRAME_PROFILE_REQUESTS" in env:
         requests = int(env["LITE_EDITOR_FRAME_PROFILE_REQUESTS"])
         if requests < 1:
             raise ValueError("LITE_EDITOR_FRAME_PROFILE_REQUESTS must be a positive integer")
-        # Both phases allow four 16 ms timer intervals per request, plus gallery setup.
-        timeout = max(timeout, 60 + (requests + 48) * 128 // 1000)
+        # Each workload measures playback and navigation at the same cadence.
+        timeout = max(timeout, 60 + (requests + 48) * 128 * profile_count // 1000)
         env = env.copy()
         env.setdefault("QTEST_FUNCTION_TIMEOUT", str(timeout * 1000))
     try:
@@ -167,6 +169,8 @@ def capture(build, output, qt):
                         if theme == "dark":
                             canvas_env["LITE_EDITOR_FRAME_PROFILE"] = str(
                                 directory / "editor-frame-profile.json")
+                            canvas_env["LITE_EDITOR_PITCH_FRAME_PROFILE"] = str(
+                                directory / "pitch-frame-profile.json")
                     capture_canvas_images(gallery, diagnostics / f"canvases-{renderer}.log",
                                           canvas_env, binaries)
             run([sys.executable, str(Path(__file__).with_name("verify-ui-gallery.py")),

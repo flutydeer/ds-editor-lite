@@ -223,8 +223,8 @@ namespace {
     }
 }
 
-void recordEditorFrameProfile(PianoRollRhiWidget &canvas, const QString &path, int noteCount,
-                              int clipLength) {
+void recordEditorFrameProfile(PianoRollRhiWidget &canvas, const QString &path, int clipLength,
+                              QJsonObject report) {
     int requests = 180;
     if (qEnvironmentVariableIsSet("LITE_EDITOR_FRAME_PROFILE_REQUESTS")) {
         bool ok = false;
@@ -236,8 +236,9 @@ void recordEditorFrameProfile(PianoRollRhiWidget &canvas, const QString &path, i
     canvas.setAutoPageTurn(false);
     canvas.setViewScale(0.4, 1.0);
     canvas.centerAt(clipLength * 0.5, 60);
-    QJsonObject report{{"notes", noteCount}, {"width", canvas.width()}, {"height", canvas.height()},
-                       {"dpr", canvas.devicePixelRatioF()}};
+    report.insert("width", canvas.width());
+    report.insert("height", canvas.height());
+    report.insert("dpr", canvas.devicePixelRatioF());
     if (const auto *rhi = canvas.quickWindow()->rhi()) {
         report.insert("api", QString::fromLatin1(rhi->backendName()));
         report.insert("deviceClass", deviceClass(rhi->driverInfo().deviceType));
