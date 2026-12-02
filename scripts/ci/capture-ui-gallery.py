@@ -143,6 +143,16 @@ def capture(build, output, qt):
                                         "LITE_CAPTURE_EDITOR_CANVASES": renderer}
                     if renderer == "quick":
                         canvas_env["LITE_EDITOR_CANVAS_REFERENCE"] = str(canvases.parent / "legacy")
+                        # Both product modes use the Quick keyboards. The widget references
+                        # were captured by the same gallery on the platform's CI desktop.
+                        fixtures = (Path(__file__).resolve().parents[2] / "src/tests" /
+                                    "TestApplicationGui/references/keyboards" / platform_id / theme)
+                        reference = canvases.parent / "keyboard-reference"
+                        shutil.copytree(fixtures, reference, dirs_exist_ok=True)
+                        canvas_env["LITE_KEYBOARD_REFERENCE"] = str(reference)
+                        if theme == "dark":
+                            canvas_env["LITE_EDITOR_FRAME_PROFILE"] = str(
+                                directory / "editor-frame-profile.json")
                     capture_canvas_images(gallery, diagnostics / f"canvases-{renderer}.log",
                                           canvas_env, binaries)
             run([sys.executable, str(Path(__file__).with_name("verify-ui-gallery.py")),

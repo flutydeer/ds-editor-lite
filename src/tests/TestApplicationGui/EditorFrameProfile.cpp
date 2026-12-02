@@ -1,0 +1,158 @@
+#include "EditorFrameProfile.h"
+
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
+
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QTimer>
+#include <rhi/qrhi.h>
+
+#if defined(Q_OS_WIN)
+#include <windows.h>
+#include <psapi.h>
+#elif defined(Q_OS_MACOS)
+#include <mach/mach.h>
+#endif
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
+
+namespace {
+    QString deviceClass(QRhiDriverInfo::DeviceType type) {
+        switch (type) {
+            case QRhiDriverInfo::IntegratedDevice: return QStringLiteral("integrated");
+            case QRhiDriverInfo::DiscreteDevice:   return QStringLiteral("discrete");
+            case QRhiDriverInfo::ExternalDevice:   return QStringLiteral("external");
+            case QRhiDriverInfo::VirtualDevice:    return QStringLiteral("virtual");
+            case QRhiDriverInfo::CpuDevice:        return QStringLiteral("cpu");
+            default:                               return QStringLiteral("unknown");
+        }
+    }
+
+    qint64 residentBytes() {
+#if defined(Q_OS_WIN)
+        PROCESS_MEMORY_COUNTERS counters{};
+        if (GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
+            return static_cast<qint64>(counters.WorkingSetSize);
+#elif defined(Q_OS_MACOS)
+        mach_task_basic_info_data_t info{};
+        mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+        if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
+                      reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
+            return static_cast<qint64>(info.resident_size);
+#elif defined(Q_OS_LINUX)
+        QFile status(QStringLiteral("/proc/self/status"));
+        if (status.open(QIODevice::ReadOnly)) {
+            const auto lines = status.readAll().split('\n');
+            for (const auto &line : lines) {
+                if (line.startsWith("VmRSS:"))
+                    return line.simplified().split(' ').value(1).toLongLong() * 1024;
+            }
+        }
+#endif
+        return -1;
+    }
+
+    QJsonObject distribution(QList<double> samples) {
+        if (samples.isEmpty())
+            return {};
+        std::sort(samples.begin(), samples.end());
+        const auto percentile = [&](double fraction) {
+            return samples.at(qCeil(fraction * samples.size()) - 1);
+        };
+        return {{"count", samples.size()}, {"p50", percentile(0.5)}, {"p95", percentile(0.95)},
+                {"p99", percentile(0.99)}, {"maximum", samples.last()}};
+    }
+
+    QJsonObject measure(PianoRollRhiWidget &canvas, int clipLength, bool navigate) {
+        constexpr int cadenceMs = 16;
+        constexpr int warmup = 48;
+        constexpr int requests = 180;
+        QEventLoop loop;
+        QElapsedTimer clock;
+        QTimer ticker, deadline;
+        ticker.setTimerType(Qt::PreciseTimer);
+        ticker.setInterval(cadenceMs);
+        deadline.setSingleShot(true);
+        QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
+        int issued = 0, coalesced = 0;
+        qint64 pending = -1, previous = -1;
+        QList<double> latency, intervals;
+        QJsonArray memory;
+        const auto sampleMemory = [&] {
+            const auto bytes = residentBytes();
+            if (bytes > 0)
+                memory.append(QJsonObject{{"elapsedMs", clock.elapsed()}, {"residentBytes", bytes}});
+        };
+        QObject::connect(&canvas, &EditorRhiWidget::frameSubmitted, &loop, [&] {
+            if (pending < 0)
+                return;
+            const auto now = clock.nsecsElapsed();
+            if (issued > warmup) {
+                latency.append((now - pending) / 1e6);
+                if (previous >= 0)
+                    intervals.append((now - previous) / 1e6);
+                previous = now;
+            }
+            pending = -1;
+            if (issued == warmup + requests)
+                loop.quit();
+        });
+        QObject::connect(&ticker, &QTimer::timeout, &loop, [&] {
+            if (issued == warmup)
+                sampleMemory();
+            if (issued > warmup && pending >= 0)
+                ++coalesced;
+            pending = clock.nsecsElapsed();
+            ++issued;
+            const auto phase = issued * (2.0 * std::numbers::pi / 90.0);
+            if (navigate) {
+                canvas.setViewScale(0.4 + 0.22 * std::cos(phase), 1.0);
+                canvas.centerAt(clipLength * (0.5 + 0.30 * std::sin(phase)), 60);
+            }
+            const auto start = canvas.startTick(), end = canvas.endTick();
+            canvas.setPlaybackPosition(start + (end - start) * (0.5 + 0.4 * std::sin(phase)));
+            if (issued > warmup && (issued - warmup) % 30 == 0)
+                sampleMemory();
+            if (issued == warmup + requests)
+                ticker.stop();
+        });
+        clock.start();
+        deadline.start(30000);
+        ticker.start();
+        loop.exec();
+        if (!deadline.isActive() || latency.isEmpty() || memory.isEmpty())
+            throw std::runtime_error("Editor frame profile did not collect a complete sample");
+        sampleMemory();
+        return {{"cadenceMs", cadenceMs}, {"warmupRequests", warmup}, {"requests", requests},
+                {"coalescedRequests", coalesced}, {"requestToSubmissionMs", distribution(latency)},
+                {"submissionIntervalMs", distribution(intervals)}, {"memory", memory}};
+    }
+}
+
+void recordEditorFrameProfile(PianoRollRhiWidget &canvas, const QString &path, int noteCount,
+                              int clipLength) {
+    canvas.setAutoPageTurn(false);
+    canvas.setViewScale(0.4, 1.0);
+    canvas.centerAt(clipLength * 0.5, 60);
+    QJsonObject report{{"notes", noteCount}, {"width", canvas.width()}, {"height", canvas.height()},
+                       {"dpr", canvas.devicePixelRatioF()}};
+    if (const auto *rhi = canvas.quickWindow()->rhi()) {
+        report.insert("api", QString::fromLatin1(rhi->backendName()));
+        report.insert("deviceClass", deviceClass(rhi->driverInfo().deviceType));
+    }
+    report.insert("playhead", measure(canvas, clipLength, false));
+    report.insert("panZoom", measure(canvas, clipLength, true));
+    QSaveFile output(path);
+    const auto bytes = QJsonDocument(report).toJson();
+    if (!output.open(QIODevice::WriteOnly) || output.write(bytes) != bytes.size() ||
+        !output.commit())
+        throw std::runtime_error("Cannot save editor frame profile");
+}

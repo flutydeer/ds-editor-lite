@@ -24,6 +24,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_main_menu_overflow.cpp
     tst_title_bar_layout.cpp
     tst_ui_gallery.cpp
+    EditorFrameProfile.cpp
     tst_dialog_button_layout.cpp
     tst_resources.cpp
     tst_main_window.cpp
@@ -45,7 +46,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport)
 if(WIN32)
-    target_link_libraries(${PROJECT_NAME} PRIVATE ole32)
+    target_link_libraries(${PROJECT_NAME} PRIVATE ole32 psapi)
 endif()
 # Reuse the workflow suite's external conversion subprocess fixture.
 add_dependencies(${PROJECT_NAME} DsEditorLite TestApplicationWorkflows)

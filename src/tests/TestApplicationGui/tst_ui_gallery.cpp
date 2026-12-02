@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "EditorFrameProfile.h"
 
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/VoicebankFixture.h"
@@ -151,10 +152,9 @@ namespace {
     }
 
     void saveCanvas(const QImage &frame, const QDir &output, const QString &name,
-                    QJsonObject details, QJsonObject &report) {
+                    QJsonObject details, QJsonObject &report, const QString &reference) {
         QVERIFY(!frame.isNull());
         QVERIFY(frame.save(output.filePath(name + QStringLiteral(".png"))));
-        const auto reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
         if (!reference.isEmpty())
             compareCanvas(frame, QDir(reference).filePath(name + QStringLiteral(".png")),
                           output.filePath(name + QStringLiteral("-difference.png")), details);
@@ -195,7 +195,8 @@ namespace {
             frame = canvas->viewport()->grab().toImage();
             recordViewport(*canvas);
         }
-        saveCanvas(frame, output, name, details, report);
+        saveCanvas(frame, output, name, details, report,
+                   qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE"));
     }
 
     void captureKeyboard(PianoKeyboardBase &keyboard, const QDir &output, const QString &name,
@@ -203,8 +204,11 @@ namespace {
         QSignalSpy rendered(keyboard.quickWindow(), &QQuickWindow::afterRendering);
         keyboard.rootObject()->update();
         QTRY_VERIFY(!rendered.isEmpty());
-        saveCanvas(keyboard.grab().toImage(), output, name,
-                   {{"dpr", keyboard.devicePixelRatioF()}}, report);
+        const auto frame = keyboard.grab().toImage();
+        const auto reference = qEnvironmentVariable("LITE_KEYBOARD_REFERENCE");
+        if (!reference.isEmpty())
+            QCOMPARE(frame.size(), QImage(QDir(reference).filePath(name + ".png")).size());
+        saveCanvas(frame, output, name, {{"dpr", keyboard.devicePixelRatioF()}}, report, reference);
     }
 
     // Keep the real task widget at a reproducible progress point during capture.
@@ -1100,11 +1104,11 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
         captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
             *editor, useQuick, directory, QStringLiteral("pitch-anchors"), report);
-        auto *keyboard = editor->findChild<PianoKeyboardView *>();
-        QVERIFY(keyboard && keyboard->isVisible());
-        keyboard->setHoveredKeyIndex(60);
-        captureKeyboard(*keyboard, directory, QStringLiteral("piano-keyboard"), report);
-        {
+        if (useQuick) {
+            auto *keyboard = editor->findChild<PianoKeyboardView *>();
+            QVERIFY(keyboard && keyboard->isVisible());
+            keyboard->setHoveredKeyIndex(60);
+            captureKeyboard(*keyboard, directory, QStringLiteral("piano-keyboard"), report);
             HorizontalPianoKeyboardView preview(&window);
             preview.show();
             preview.setHeldKey(60, true);
@@ -1120,6 +1124,40 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(manifest.open(QIODevice::WriteOnly));
         const auto bytes = QJsonDocument(report).toJson();
         QCOMPARE(manifest.write(bytes), bytes.size());
+        const auto profilePath = qEnvironmentVariable("LITE_EDITOR_FRAME_PROFILE");
+        if (useQuick && !profilePath.isEmpty()) {
+            constexpr int noteCount = 1536, spacing = 30;
+            constexpr int clipLength = noteCount * spacing;
+            Automation::ClipDraftDto dense;
+            dense.type = Automation::ClipDraftDto::Type::Singing;
+            dense.properties.name = QStringLiteral("Keyboard and pitch");
+            dense.properties.length = dense.properties.clipLen = clipLength;
+            dense.notes.reserve(noteCount);
+            for (int index = 0; index < noteCount; ++index) {
+                Automation::NoteDraftDto note;
+                note.localStart = index * spacing;
+                note.length = spacing - 3;
+                note.keyIndex = 48 + index % 24;
+                note.lyric = index % 2 ? QStringLiteral("la") : QStringLiteral("na");
+                note.language = QStringLiteral("eng");
+                dense.notes.append(note);
+            }
+            Automation::TrackDraftDto track;
+            track.clips.append(std::move(dense));
+            const auto trackIndex = context->m_appModel->tracks().size();
+            QVERIFY(runtime.project().insertTrack(commandContext(), trackIndex, track));
+            const auto &clips = context->m_appModel->tracks().last()->clips();
+            QCOMPARE(clips.count(), 1);
+            auto *clip = qobject_cast<SingingClip *>(*clips.begin());
+            QVERIFY(clip);
+            QCOMPARE(clip->notes().count(), noteCount);
+            QVERIFY(window.setEditorPanelVisibility(false, true));
+            editor->onActiveClipChanged(clip->id());
+            QVERIFY(editor->setRegionVisibility(true, false));
+            auto *canvas = editor->findChild<PianoRollRhiWidget *>();
+            QTRY_VERIFY(canvas && canvas->isVisible());
+            recordEditorFrameProfile(*canvas, profilePath, noteCount, clipLength);
+        }
         return;
     }
 
