@@ -1,10 +1,12 @@
 #include "EditorFrameProfile.h"
 
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
+#include "UI/Views/Common/EditorInputSurface.h"
 
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -229,6 +231,14 @@ namespace {
         QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
         qint64 issued = 0;
         auto *window = canvas.window();
+        auto *focusOwner = EditorInputSurface(&canvas).renderWindow();
+        int activeRequests = 0;
+#ifdef Q_OS_WIN
+        HWND foregroundTarget = nullptr;
+        if (focusOwner && QGuiApplication::platformName() == QStringLiteral("windows"))
+            foregroundTarget = reinterpret_cast<HWND>(focusOwner->winId());
+        int foregroundRequests = 0;
+#endif
         const auto previousTiming = canvas.preparationTimingEnabled();
         const auto restoreTiming =
             qScopeGuard([&] { canvas.setPreparationTimingEnabled(previousTiming); });
@@ -307,6 +317,12 @@ namespace {
             }
             const auto now = clock.nsecsElapsed();
             if (issued >= warmup) {
+                if (focusOwner && QGuiApplication::focusWindow() == focusOwner)
+                    ++activeRequests;
+#ifdef Q_OS_WIN
+                if (foregroundTarget && GetForegroundWindow() == foregroundTarget)
+                    ++foregroundRequests;
+#endif
                 if (!requestTimes.isEmpty())
                     requestIntervals.append((now - requestTimes.constLast()) / 1e6);
                 requestTimes.append(now);
@@ -360,6 +376,7 @@ namespace {
             {"cadenceMs",                   cadenceMs                     },
             {"warmupRequests",              warmup                        },
             {"requests",                    requests                      },
+            {"activeWindowRequests",        activeRequests                },
             {"coalescedRequests",           requests - log->frames.size() },
             {"requestToSubmissionMs",       distribution(latency)         },
             {"oldestRequestToSubmissionMs", distribution(oldestLatency)   },
@@ -372,6 +389,8 @@ namespace {
             {"memory",                      memory->samples               }
         };
 #ifdef Q_OS_WIN
+        if (foregroundTarget)
+            result.insert("foregroundWindowRequests", foregroundRequests);
         // ETW presentation events use the same system-wide performance counter.
         LARGE_INTEGER frequency{};
         if (firstRequestQpc.QuadPart && log->lastSubmissionQpc.QuadPart &&

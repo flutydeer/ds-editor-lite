@@ -1837,6 +1837,7 @@ void ApplicationGuiTests::captureUiGallery() try {
                 window.hide();
                 nativeWindow->show();
                 QVERIFY(QTest::qWaitForWindowExposed(nativeWindow.get()));
+                nativeWindow->requestActivate();
             }
             QVERIFY(canvas->accessibleLabel().contains(clip->name()));
             const auto surface = nativeWindow ? QStringLiteral("QQuickWindow")
