@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 
@@ -106,10 +107,10 @@ namespace {
                 {"p99", percentile(0.99)}, {"maximum", samples.last()}};
     }
 
-    QJsonObject measure(PianoRollRhiWidget &canvas, int clipLength, bool navigate) {
+    QJsonObject measure(PianoRollRhiWidget &canvas, int clipLength, bool navigate, int requests) {
         constexpr int cadenceMs = 16;
         constexpr int warmup = 48;
-        constexpr int requests = 180;
+        const auto totalRequests = qint64(warmup) + requests;
         QEventLoop loop;
         QElapsedTimer clock;
         QTimer ticker, deadline;
@@ -117,7 +118,8 @@ namespace {
         ticker.setInterval(cadenceMs);
         deadline.setSingleShot(true);
         QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
-        int issued = 0, coalesced = 0;
+        qint64 issued = 0;
+        int coalesced = 0;
         qint64 pending = -1, oldestPending = -1, previous = -1, previousRequest = -1;
 #ifdef Q_OS_WIN
         LARGE_INTEGER firstRequestQpc{}, lastSubmissionQpc{};
@@ -148,7 +150,7 @@ namespace {
             }
             pending = -1;
             oldestPending = -1;
-            if (issued == warmup + requests) {
+            if (issued == totalRequests) {
 #ifdef Q_OS_WIN
                 QueryPerformanceCounter(&lastSubmissionQpc);
 #endif
@@ -184,11 +186,13 @@ namespace {
             canvas.setPlaybackPosition(start + (end - start) * (0.5 + 0.4 * std::sin(phase)));
             if (issued > warmup && (issued - warmup) % 30 == 0)
                 sampleMemory();
-            if (issued == warmup + requests)
+            if (issued == totalRequests)
                 ticker.stop();
         });
         clock.start();
-        deadline.start(30000);
+        const auto budgetMs = std::clamp<qint64>(totalRequests * cadenceMs * 4, 30000,
+                                                 std::numeric_limits<int>::max());
+        deadline.start(int(budgetMs));
         ticker.start();
         loop.exec();
         if (!deadline.isActive() || latency.isEmpty() || memory.isEmpty())
@@ -221,6 +225,14 @@ namespace {
 
 void recordEditorFrameProfile(PianoRollRhiWidget &canvas, const QString &path, int noteCount,
                               int clipLength) {
+    int requests = 180;
+    if (qEnvironmentVariableIsSet("LITE_EDITOR_FRAME_PROFILE_REQUESTS")) {
+        bool ok = false;
+        requests = qEnvironmentVariableIntValue("LITE_EDITOR_FRAME_PROFILE_REQUESTS", &ok);
+        if (!ok || requests < 1)
+            throw std::invalid_argument(
+                "LITE_EDITOR_FRAME_PROFILE_REQUESTS must be a positive integer");
+    }
     canvas.setAutoPageTurn(false);
     canvas.setViewScale(0.4, 1.0);
     canvas.centerAt(clipLength * 0.5, 60);
@@ -230,8 +242,8 @@ void recordEditorFrameProfile(PianoRollRhiWidget &canvas, const QString &path, i
         report.insert("api", QString::fromLatin1(rhi->backendName()));
         report.insert("deviceClass", deviceClass(rhi->driverInfo().deviceType));
     }
-    report.insert("playhead", measure(canvas, clipLength, false));
-    report.insert("panZoom", measure(canvas, clipLength, true));
+    report.insert("playhead", measure(canvas, clipLength, false, requests));
+    report.insert("panZoom", measure(canvas, clipLength, true, requests));
     QSaveFile output(path);
     const auto bytes = QJsonDocument(report).toJson();
     if (!output.open(QIODevice::WriteOnly) || output.write(bytes) != bytes.size() ||
