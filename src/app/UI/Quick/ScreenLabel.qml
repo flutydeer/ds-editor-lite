@@ -1,0 +1,34 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import DsEditor.Controls
+import "ScreenGeometry.js" as Geometry
+
+Item {
+    id: label
+    property alias text: raster.text
+    property alias font: raster.labelFont
+    property alias color: raster.color
+    property alias horizontalAlignment: raster.horizontalAlignment
+    property alias elide: raster.elide
+    property alias backgroundColor: raster.surface
+    property alias wrap: raster.wrap
+    property alias translucentSurface: raster.translucentSurface
+    required property Item originRoot
+    required property point rootOrigin
+    readonly property point screenOrigin: Geometry.screenOrigin(label, originRoot, rootOrigin)
+    implicitWidth: raster.implicitWidth
+    implicitHeight: raster.implicitHeight
+
+    ScreenLabelRaster {
+        id: raster
+        readonly property point snap: Geometry.snapOffset(Qt.point(label.screenOrigin.x - 2,
+                                                                    label.screenOrigin.y - 2),
+                                                          label.rootOrigin,
+                                                          Screen.devicePixelRatio)
+        x: -2 + snap.x
+        y: -2 + snap.y
+        width: label.width + 4
+        height: label.height + 4
+        pixelOffset: Geometry.paintOffset(label.rootOrigin, snap, Screen.devicePixelRatio)
+    }
+}

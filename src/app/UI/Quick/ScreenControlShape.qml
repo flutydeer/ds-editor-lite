@@ -1,0 +1,40 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import DsEditor.Controls
+import "ScreenGeometry.js" as Geometry
+
+Item {
+    id: shape
+    required property Item originRoot
+    required property point rootOrigin
+    required property color fill
+    property color underlay: "transparent"
+    property color focusColor: "transparent"
+    property real radius: 4
+    property bool circle: false
+
+    ScreenShapeRaster {
+        id: raster
+        visible: shape.fill.a > 0 || shape.underlay.a > 0
+        readonly property point nominal: Geometry.screenOrigin(shape, shape.originRoot, shape.rootOrigin)
+        readonly property point snap: Geometry.snapOffset(Qt.point(nominal.x - 1, nominal.y - 1),
+                                                         shape.rootOrigin, Screen.devicePixelRatio)
+        x: -1 + snap.x
+        y: -1 + snap.y
+        width: parent.width + 2
+        height: parent.height + 2
+        fill: shape.fill
+        underlay: shape.underlay
+        circle: shape.circle
+        radius: shape.radius
+        pixelOffset: Geometry.paintOffset(shape.rootOrigin, snap, Screen.devicePixelRatio)
+    }
+    Rectangle {
+        anchors.fill: parent
+        visible: shape.focusColor.a > 0
+        border.width: 1
+        border.color: shape.focusColor
+        radius: shape.radius
+        color: "transparent"
+    }
+}

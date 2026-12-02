@@ -1,0 +1,149 @@
+#include "ScreenControlRaster.h"
+#include "UI/Utils/ScreenTextImage.h"
+
+#include <QCoreApplication>
+#include <QFontMetrics>
+#include <QPainter>
+#include <QPainterPath>
+#include <QQuickWindow>
+#include <qqml.h>
+#include <algorithm>
+
+static void registerScreenControls() {
+    qmlRegisterType<ScreenLabelRaster>("DsEditor.Controls", 1, 0, "ScreenLabelRaster");
+    qmlRegisterType<ScreenShapeRaster>("DsEditor.Controls", 1, 0, "ScreenShapeRaster");
+}
+Q_COREAPP_STARTUP_FUNCTION(registerScreenControls)
+
+namespace {
+    void alignToWindow(QPainter *painter, QQuickWindow *window, QPointF offset) {
+        const qreal dpr = window ? qreal(float(window->effectiveDevicePixelRatio())) : 1;
+        const auto transform = painter->deviceTransform();
+        if (transform.m11() > 0 && transform.m22() > 0)
+            painter->scale(dpr / transform.m11(), dpr / transform.m22());
+        painter->translate(offset);
+    }
+
+    void drawOverTranslucentSurface(QPainter &painter, const QRectF &bounds, int flags,
+                                    const QString &text, QColor surface) {
+        const auto transform = painter.deviceTransform();
+        const auto pixels =
+            transform.mapRect(painter.boundingRect(bounds, flags, text).adjusted(-1, -1, 1, 1))
+                .toAlignedRect()
+                .intersected(QRect(0, 0, painter.device()->width(), painter.device()->height()));
+        if (pixels.isEmpty())
+            return;
+        ScreenTextImage glyphs(QImage(pixels.size(), QImage::Format_RGB32));
+        glyphs.fill(surface.rgb());
+        QPainter textPainter(&glyphs);
+        textPainter.setFont(painter.font());
+        textPainter.setPen(painter.pen());
+        textPainter.setTransform(transform * QTransform::fromTranslate(-pixels.x(), -pixels.y()));
+        textPainter.drawText(bounds, flags, text);
+        textPainter.end();
+
+        // Retain the screen's colored glyph coverage without covering the content
+        // behind the translucent notice. Only pixels touched by a glyph carry alpha.
+        const auto ink = painter.pen().color();
+        const int base[] = {surface.red(), surface.green(), surface.blue()};
+        const int foreground[] = {ink.red(), ink.green(), ink.blue()};
+        QImage mask(pixels.size(), QImage::Format_ARGB32_Premultiplied);
+        for (int y = 0; y < mask.height(); ++y) {
+            const auto *line = reinterpret_cast<const QRgb *>(glyphs.constScanLine(y));
+            auto *output = reinterpret_cast<QRgb *>(mask.scanLine(y));
+            for (int x = 0; x < mask.width(); ++x) {
+                const int color[] = {qRed(line[x]), qGreen(line[x]), qBlue(line[x])};
+                int alpha = 0;
+                for (int k = 0; k < 3; ++k) {
+                    const int change = color[k] - base[k];
+                    const int full = foreground[k] - base[k];
+                    if (change && full)
+                        alpha = std::max(alpha, qBound(0, qRound(255.0 * change / full), 255));
+                }
+                const auto channel = [&](int k) {
+                    return qBound(0, color[k] - qRound(base[k] * (255 - alpha) / 255.0), alpha);
+                };
+                output[x] = qRgba(channel(0), channel(1), channel(2), alpha);
+            }
+        }
+        painter.drawImage(transform.inverted().mapRect(QRectF(pixels)), mask);
+    }
+}
+
+ScreenLabelRaster::ScreenLabelRaster(QQuickItem *parent) : QQuickPaintedItem(parent) {
+    setSmooth(false);
+    connect(this, &ScreenLabelRaster::labelChanged, this, &ScreenLabelRaster::updateMetrics);
+    connect(this, &ScreenLabelRaster::appearanceChanged, this, &QQuickItem::update);
+}
+
+void ScreenLabelRaster::geometryChange(const QRectF &geometry, const QRectF &oldGeometry) {
+    QQuickPaintedItem::geometryChange(geometry, oldGeometry);
+    if (m_wrap && geometry.width() != oldGeometry.width())
+        updateMetrics();
+}
+
+void ScreenLabelRaster::updateMetrics() {
+    const QFontMetrics metrics(m_font);
+    const auto natural = metrics.size(Qt::TextSingleLine, m_text);
+    const int fittedHeight =
+        m_wrap && width() > 4
+            ? metrics.boundingRect(QRect(0, 0, qRound(width()) - 4, 0), Qt::TextWordWrap, m_text)
+                  .height()
+            : natural.height();
+    setImplicitSize(natural.width(), fittedHeight);
+    update();
+}
+
+void ScreenLabelRaster::paint(QPainter *painter) {
+    if (m_text.isEmpty())
+        return;
+    alignToWindow(painter, window(), m_pixelOffset);
+    painter->setFont(m_font);
+    painter->setPen(m_color);
+    const auto alignment = Qt::AlignVCenter | (m_alignment & Qt::AlignHorizontal_Mask);
+    const auto flags =
+        Qt::Alignment::fromInt(int(alignment) | (m_wrap ? Qt::TextWordWrap : Qt::TextSingleLine));
+    // An LCD glyph can cover a pixel just outside its logical advance.
+    const auto bounds = boundingRect().adjusted(2, 2, -2, -2);
+    const QString visibleText =
+        m_wrap ? m_text : QFontMetrics(m_font).elidedText(m_text, m_elide, qRound(bounds.width()));
+    if (m_translucentSurface) {
+        drawOverTranslucentSurface(*painter, bounds, flags, visibleText, m_surface);
+        return;
+    }
+    if (m_surface.isValid() && m_surface.alpha() == 255) {
+        // LCD text needs the solid color directly behind the glyphs.
+        painter->fillRect(painter->boundingRect(bounds, flags, visibleText).adjusted(-2, -2, 2, 2),
+                          m_surface);
+    }
+    ScreenTextImage::drawText(*painter, bounds, flags, visibleText);
+}
+
+ScreenShapeRaster::ScreenShapeRaster(QQuickItem *parent) : QQuickPaintedItem(parent) {
+    setSmooth(false);
+    connect(this, &ScreenShapeRaster::appearanceChanged, this, &QQuickItem::update);
+}
+
+void ScreenShapeRaster::paint(QPainter *painter) {
+    alignToWindow(painter, window(), m_pixelOffset);
+    // Allow fractional coverage on both sides of the logical control.
+    const auto bounds = boundingRect().adjusted(1, 1, -1, -1);
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    if (m_circle) {
+        painter->setBrush(m_fill);
+        painter->drawEllipse(bounds);
+        return;
+    }
+    // The widget's paintable region begins at the rounded device edge.
+    const auto transform = painter->deviceTransform();
+    const auto device = transform.mapRect(bounds);
+    const QRectF clip(QPointF(device.topLeft().toPoint()), QPointF(device.bottomRight().toPoint()));
+    painter->setClipRect(transform.inverted().mapRect(clip), Qt::IntersectClip);
+    QPainterPath shape;
+    shape.addRoundedRect(bounds, m_radius, m_radius);
+    if (m_underlay.isValid() && m_underlay.alpha())
+        painter->fillPath(shape, m_underlay);
+    if (m_fill.isValid() && m_fill.alpha())
+        painter->fillPath(shape, m_fill);
+}

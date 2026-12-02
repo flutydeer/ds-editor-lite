@@ -5,6 +5,9 @@
         <file alias="ui/TransportButtons.qml">../UI/Quick/TransportButtons.qml</file>
         <file alias="ui/ParameterValueLabels.qml">../UI/Views/ClipEditor/ParamEditor/ParameterValueLabels.qml</file>
         <file alias="ui/ParameterToolbar.qml">../UI/Views/ClipEditor/ParamEditor/ParameterToolbar.qml</file>
+        <file alias="ui/ScreenGeometry.js">../UI/Quick/ScreenGeometry.js</file>
+        <file alias="ui/ScreenControlShape.qml">../UI/Quick/ScreenControlShape.qml</file>
+        <file alias="ui/ScreenLabel.qml">../UI/Quick/ScreenLabel.qml</file>
         <file alias="ui/ParameterTextButton.qml">../UI/Views/ClipEditor/ParamEditor/ParameterTextButton.qml</file>
         <file alias="ui/ParameterEmptyState.qml">../UI/Views/ClipEditor/ParamEditor/ParameterEmptyState.qml</file>
         <file>svg/app/diffsinger.svg</file>

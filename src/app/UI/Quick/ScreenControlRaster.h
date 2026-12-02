@@ -1,0 +1,61 @@
+#pragma once
+
+#include <QFont>
+#include <QQuickPaintedItem>
+
+// Screen-aligned text for controls whose layout uses the application's widget font metrics.
+class ScreenLabelRaster : public QQuickPaintedItem {
+    Q_OBJECT
+    Q_PROPERTY(QString text MEMBER m_text NOTIFY labelChanged)
+    Q_PROPERTY(QFont labelFont MEMBER m_font NOTIFY labelChanged)
+    Q_PROPERTY(QColor color MEMBER m_color NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor surface MEMBER m_surface NOTIFY appearanceChanged)
+    Q_PROPERTY(Qt::Alignment horizontalAlignment MEMBER m_alignment NOTIFY appearanceChanged)
+    Q_PROPERTY(Qt::TextElideMode elide MEMBER m_elide NOTIFY appearanceChanged)
+    Q_PROPERTY(bool wrap MEMBER m_wrap NOTIFY labelChanged)
+    Q_PROPERTY(bool translucentSurface MEMBER m_translucentSurface NOTIFY appearanceChanged)
+    Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY appearanceChanged)
+
+public:
+    explicit ScreenLabelRaster(QQuickItem *parent = nullptr);
+
+signals:
+    void labelChanged();
+    void appearanceChanged();
+
+private:
+    void updateMetrics();
+    void geometryChange(const QRectF &geometry, const QRectF &oldGeometry) override;
+    void paint(QPainter *painter) override;
+    QString m_text;
+    QFont m_font;
+    QColor m_color;
+    QColor m_surface;
+    QPointF m_pixelOffset;
+    Qt::Alignment m_alignment = Qt::AlignLeft;
+    Qt::TextElideMode m_elide = Qt::ElideRight;
+    bool m_wrap = false;
+    bool m_translucentSurface = false;
+};
+
+class ScreenShapeRaster : public QQuickPaintedItem {
+    Q_OBJECT
+    Q_PROPERTY(QColor fill MEMBER m_fill NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor underlay MEMBER m_underlay NOTIFY appearanceChanged)
+    Q_PROPERTY(qreal radius MEMBER m_radius NOTIFY appearanceChanged)
+    Q_PROPERTY(bool circle MEMBER m_circle NOTIFY appearanceChanged)
+    Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY appearanceChanged)
+public:
+    explicit ScreenShapeRaster(QQuickItem *parent = nullptr);
+
+signals:
+    void appearanceChanged();
+
+private:
+    void paint(QPainter *painter) override;
+    QColor m_fill;
+    QColor m_underlay;
+    qreal m_radius = 0;
+    bool m_circle = false;
+    QPointF m_pixelOffset;
+};
