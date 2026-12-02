@@ -240,6 +240,8 @@ private slots:
     void uiGalleryLayoutGroupsModules();
     void uiGalleryCaptureFailuresStopImmediately();
     void captureUiGallery();
+    void overlayScrollBarsCompositeOnTheCanvas_data();
+    void overlayScrollBarsCompositeOnTheCanvas();
     void captureTitleBarTransportStates();
     void captureProjectTitleStates();
     void pianoEditControlsFollowTheVisibleSelectionAndUndo();

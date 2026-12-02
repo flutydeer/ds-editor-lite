@@ -42,7 +42,7 @@
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/ToolTip.h>
-#include <lite/GUI/Controls/OverlayScrollBar.h>
+#include "UI/Views/Common/EditorScrollBars.h"
 
 #include <lite/GUI/Theme/ThemeIds.h>
 #include <lite/GUI/Theme/ThemeLoader.h>
@@ -1168,8 +1168,9 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     QCOMPARE(canvas->scaleX(), 1.25);
     QCOMPARE(canvas->scaleY(), 1.25);
     QVERIFY(std::abs(tickAtPosition() - anchorTick) <= ticksPerPixel);
-    const auto wheel = [](QWidget &target, int delta = 120) {
-        const auto position = target.rect().center();
+    const auto wheel = [](QWidget &target, int delta = 120, QPoint position = {}) {
+        if (position.isNull())
+            position = target.rect().center();
         QWheelEvent event(position, target.mapToGlobal(position), {}, {0, delta}, Qt::NoButton,
                           Qt::NoModifier, Qt::NoScrollPhase, false);
         event.setAccepted(false);
@@ -1197,7 +1198,7 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
         QCOMPARE(canvas->startTick(), previousTick);
         QCOMPARE(QPointF(canvas->scaleX(), canvas->scaleY()), previousScale);
     }
-    const auto bars = canvas->findChildren<OverlayScrollBar *>();
+    const auto bars = canvas->rootObject()->findChildren<EditorScrollBar *>();
     for (const auto orientation : {Qt::Horizontal, Qt::Vertical}) {
         const auto found = std::find_if(bars.begin(), bars.end(), [&](const auto *bar) {
             return bar->orientation() == orientation;
@@ -1208,7 +1209,7 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
         const auto barValue = bar->value();
         const auto previousTick = canvas->startTick();
         const auto previousKey = canvas->centerKeyIndex();
-        wheel(*bar, -120);
+        wheel(*canvas, -120, bar->mapToScene(bar->boundingRect().center()).toPoint());
         QTRY_VERIFY(bar->value() > barValue);
         // Scrollbar offsets have integer logical-pixel precision.
         if (bar->orientation() == Qt::Horizontal) {
@@ -1216,6 +1217,21 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
             QVERIFY(std::abs(canvas->centerKeyIndex() - previousKey) *
                         ClipEditorGlobal::noteHeight * canvas->scaleY() <=
                     1.0);
+            bar->setValue(0);
+            const auto initialTick = canvas->startTick();
+            const QPoint grip = bar->mapToScene({12, 12}).toPoint();
+            const QPoint outside = grip + QPoint(74, -38);
+            const QPointingDevice pen(
+                QStringLiteral("Scroll pen"), 8, QInputDevice::DeviceType::Stylus,
+                QPointingDevice::PointerType::Pen,
+                QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 1);
+            QVERIFY(TestSupport::sendTabletEvent(*canvas, pen, QEvent::TabletPress, grip, 0.8,
+                                                 Qt::LeftButton, Qt::LeftButton));
+            QVERIFY(TestSupport::sendTabletEvent(*canvas, pen, QEvent::TabletMove, outside, 0.8,
+                                                 Qt::NoButton, Qt::LeftButton));
+            QVERIFY(TestSupport::sendTabletEvent(*canvas, pen, QEvent::TabletRelease, outside, 0,
+                                                 Qt::LeftButton, Qt::NoButton));
+            QTRY_VERIFY(canvas->startTick() > initialTick);
         } else {
             QTRY_VERIFY(canvas->centerKeyIndex() < previousKey);
             QVERIFY(std::abs(canvas->startTick() - previousTick) <=

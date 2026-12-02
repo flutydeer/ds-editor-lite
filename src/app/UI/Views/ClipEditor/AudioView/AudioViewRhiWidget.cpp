@@ -1,16 +1,13 @@
 #include "AudioViewRhiWidget.h"
 
 #include "UI/Utils/QuickWidgetOrigin.h"
-#include "UI/Views/Common/EditorRhiScrollBarController.h"
 #include <QNativeGestureEvent>
-#include <algorithm>
 
 AudioViewRhiWidget::AudioViewRhiWidget(QWidget *parent)
     : EditorRhiWidget(QStringLiteral("AudioViewRhi"),
                       new AudioCanvasItem(nullptr, AudioCanvasItem::ThemeSource::HostProperties),
                       parent),
-      m_item(static_cast<AudioCanvasItem *>(canvasItem())),
-      m_scrollBars(new EditorRhiScrollBarController(this, this)) {
+      m_item(static_cast<AudioCanvasItem *>(canvasItem())) {
     setObjectName(QStringLiteral("AudioViewRhiWidget"));
     setAttribute(Qt::WA_AcceptTouchEvents);
     m_item->setCanvasFont(font());
@@ -23,14 +20,6 @@ AudioViewRhiWidget::AudioViewRhiWidget(QWidget *parent)
             &AudioViewRhiWidget::horizontalBarValueChanged);
     connect(this, &EditorRhiWidget::backendFailed, this,
             [this](const QString &) { emit backendUnavailable(); });
-    const auto updateBars = [this] {
-        m_scrollBars->setMetrics(m_item->scrollContentSize(), m_item->scrollOffset(),
-                                 QSizeF(std::max(1, width() / 10), std::max(1, height() / 10)));
-    };
-    connect(m_item, &AudioCanvasItem::scrollMetricsChanged, this, updateBars);
-    connect(m_scrollBars, &EditorRhiScrollBarController::offsetChangeRequested, this,
-            [this](const QPointF &offset) { m_item->setHorizontalBarValue(qRound(offset.x())); });
-    updateBars();
 }
 
 bool AudioViewRhiWidget::event(QEvent *event) {

@@ -6,6 +6,8 @@
 #include <QQuickItem>
 #include <QFont>
 
+class EditorScrollBars;
+
 // The GUI thread prepares the frame during polish. Scene graph synchronization
 // reads only this snapshot, including when a window has its own render thread.
 class EditorCanvasItem : public QQuickItem {
@@ -20,8 +22,11 @@ public:
     void setCanvasFont(const QFont &font);
     const QFont &canvasFont() const { return m_font; }
     void setRasterOrigin(const QPointF &origin);
+    bool routesScrollBarEvent(QEvent *event) const;
+    bool handleScrollBarEvent(QEvent *event) const;
 
 protected:
+    EditorScrollBars &createScrollBars();
     [[nodiscard]] qreal deviceScale() const;
     [[nodiscard]] QSize physicalViewportSize() const;
     [[nodiscard]] QPointF physicalWindowOffset() const;
@@ -44,6 +49,7 @@ protected:
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
 
 private:
+    EditorScrollBars *m_scrollBars = nullptr;
     EditorRhiFrameData m_frame;
     QVector<EditorRhiOverlayRect> m_overlay;
     quint64 m_revision = 0;

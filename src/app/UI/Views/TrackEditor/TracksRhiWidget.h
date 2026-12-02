@@ -4,7 +4,6 @@
 #include "TrackCanvasItem.h"
 #include "UI/Views/Common/EditorRhiWidget.h"
 
-class EditorRhiScrollBarController;
 
 class TracksRhiWidget final : public EditorRhiWidget, public ITrackEditorPreviewHost {
     Q_OBJECT
@@ -85,7 +84,6 @@ protected:
 
 private:
     TrackCanvasItem *const m_canvas;
-    EditorRhiScrollBarController *const m_scrollBars;
 };
 
 #endif // TRACKSRHIWIDGET_H

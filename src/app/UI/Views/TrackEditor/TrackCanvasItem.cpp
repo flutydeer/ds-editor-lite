@@ -1,4 +1,5 @@
 #include "TrackCanvasItem.h"
+#include "UI/Views/Common/EditorScrollBars.h"
 #include <lite/Support/ObjectContext.h>
 
 #include <lite/ProjectModel/Utils/ClipResizeUtils.h>
@@ -219,6 +220,7 @@ TrackCanvasItem::TrackCanvasItem(QQuickItem *parent, ThemeSource theme)
     m_hintTicker.setInterval(16);
     connect(&m_hintTicker, &QTimer::timeout, this, &TrackCanvasItem::scheduleSnapshot);
     watchWindow(window());
+    createScrollBars().bind(*this);
     QTimer::singleShot(0, this, [this] {
         const SingletonRegistry::Scope scope(m_context);
         emit scrollMetricsChanged();
@@ -552,7 +554,7 @@ bool TrackCanvasItem::eventFilter(QObject *watched, QEvent *event) {
             setCanvasFont(QGuiApplication::font());
         if (event->type() == QEvent::LanguageChange)
             scheduleSnapshot();
-        if (m_penController->handleWindowTablet(*this, event))
+        if (handleScrollBarEvent(event) || m_penController->handleWindowTablet(*this, event))
             return true;
     }
     return EditorCanvasItem::eventFilter(watched, event);

@@ -91,6 +91,7 @@ private slots:
     void sceneAttachment();
     void overlayStartupAndZoom();
     void rhiScrollbars();
+    void heldScrollThumbRemainsVisibleUntilRelease();
     void touchpadAndWheelDelta();
     void discreteWheelWithPixelDelta();
     void horizontalAndShiftGestures();

@@ -1,7 +1,6 @@
 #include "TracksRhiWidget.h"
 
 #include "UI/Utils/QuickWidgetOrigin.h"
-#include "UI/Views/Common/EditorRhiScrollBarController.h"
 #include <QCoreApplication>
 #include <QContextMenuEvent>
 #include <QDragEnterEvent>
@@ -15,8 +14,7 @@ TracksRhiWidget::TracksRhiWidget(QWidget *parent)
     : EditorRhiWidget(QStringLiteral("TracksRhi"),
                       new TrackCanvasItem(nullptr, TrackCanvasItem::ThemeSource::HostProperties),
                       parent),
-      m_canvas(static_cast<TrackCanvasItem *>(canvasItem())),
-      m_scrollBars(new EditorRhiScrollBarController(this, this)) {
+      m_canvas(static_cast<TrackCanvasItem *>(canvasItem())) {
     setObjectName(QStringLiteral("TracksRhiWidget"));
     setMouseTracking(true);
     setAcceptDrops(true);
@@ -44,14 +42,6 @@ TracksRhiWidget::TracksRhiWidget(QWidget *parent)
             &TracksRhiWidget::autoPageTurnAvailabilityChanged);
     connect(m_canvas, &TrackCanvasItem::externalDropRequested, this,
             &TracksRhiWidget::externalDropRequested);
-    const auto updateBars = [this] {
-        m_scrollBars->setMetrics(m_canvas->scrollContentSize(), m_canvas->scrollOffset(),
-                                 m_canvas->scrollSteps());
-    };
-    connect(m_canvas, &TrackCanvasItem::scrollMetricsChanged, this, updateBars);
-    connect(m_scrollBars, &EditorRhiScrollBarController::offsetChangeRequested, m_canvas,
-            &TrackCanvasItem::setScrollOffset);
-    updateBars();
 }
 
 bool TracksRhiWidget::event(QEvent *event) {

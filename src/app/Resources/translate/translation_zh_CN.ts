@@ -5054,69 +5054,95 @@ type: %L1</source>
     </message>
 </context>
 <context>
+    <name>EditorScrollBar</name>
+    <message>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="12"/>
+        <source>Horizontal scroll bar</source>
+        <translation>水平滚动条</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="12"/>
+        <source>Vertical scroll bar</source>
+        <translation>垂直滚动条</translation>
+    </message>
+</context>
+<context>
     <name>OverlayScrollBar</name>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="190"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="82"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="104"/>
         <source>Scroll here</source>
         <translation>滚动至此</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="192"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="87"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="106"/>
         <source>Left edge</source>
         <translation>左边缘</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="192"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="88"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="106"/>
         <source>Top</source>
         <translation>顶端</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="193"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="92"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="107"/>
         <source>Right edge</source>
         <translation>右边缘</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="193"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="93"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="107"/>
         <source>Bottom</source>
         <translation>底部</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="195"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="98"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="109"/>
         <source>Page left</source>
         <translation>向左翻页</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="195"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="99"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="109"/>
         <source>Page up</source>
         <translation>向上翻页</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="196"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="103"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="110"/>
         <source>Page right</source>
         <translation>向右翻页</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="196"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="104"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="110"/>
         <source>Page down</source>
         <translation>向下翻页</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="198"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="109"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="112"/>
         <source>Scroll left</source>
         <translation>向左滚动</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="198"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="110"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="112"/>
         <source>Scroll up</source>
         <translation>向上滚动</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="199"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="114"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="113"/>
         <source>Scroll right</source>
         <translation>向右滚动</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="199"/>
+        <location filename="../../UI/Quick/EditorScrollBar.qml" line="115"/>
+        <location filename="../../../libs/GUI/Controls/OverlayScrollBar.cpp" line="113"/>
         <source>Scroll down</source>
         <translation>向下滚动</translation>
     </message>

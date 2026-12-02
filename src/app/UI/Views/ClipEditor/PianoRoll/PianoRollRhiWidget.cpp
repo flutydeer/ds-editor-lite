@@ -1,7 +1,6 @@
 #include "PianoRollRhiWidget.h"
 
 #include "UI/Utils/QuickWidgetOrigin.h"
-#include "UI/Views/Common/EditorRhiScrollBarController.h"
 #include <QCoreApplication>
 #include <QMouseEvent>
 #include <QQuickWindow>
@@ -13,8 +12,7 @@ PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
           QStringLiteral("PianoRollRhi"),
           new PianoRollCanvasItem(nullptr, PianoRollCanvasItem::ThemeSource::HostProperties),
           parent),
-      m_canvas(static_cast<PianoRollCanvasItem *>(canvasItem())),
-      m_scrollBars(new EditorRhiScrollBarController(this, this)) {
+      m_canvas(static_cast<PianoRollCanvasItem *>(canvasItem())) {
     setObjectName(QStringLiteral("PianoRollRhiWidget"));
     setMouseTracking(true);
     setAttribute(Qt::WA_AcceptTouchEvents);
@@ -39,14 +37,6 @@ PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
             &PianoRollRhiWidget::contextMenuRequested);
     connect(m_canvas, &PianoRollCanvasItem::autoPageTurnAvailabilityChanged, this,
             &PianoRollRhiWidget::autoPageTurnAvailabilityChanged);
-    const auto updateBars = [this] {
-        m_scrollBars->setMetrics(m_canvas->scrollContentSize(), m_canvas->scrollOffset(),
-                                 m_canvas->scrollSteps());
-    };
-    connect(m_canvas, &PianoRollCanvasItem::scrollMetricsChanged, this, updateBars);
-    connect(m_scrollBars, &EditorRhiScrollBarController::offsetChangeRequested, m_canvas,
-            &PianoRollCanvasItem::setScrollOffset);
-    updateBars();
 }
 
 bool PianoRollRhiWidget::event(QEvent *event) {

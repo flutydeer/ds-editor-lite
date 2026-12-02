@@ -59,6 +59,8 @@ public:
     bool routeNativeGesture(QNativeGestureEvent *event);
     [[nodiscard]] QSizeF scrollContentSize() const;
     [[nodiscard]] QPointF scrollOffset() const;
+    [[nodiscard]] QSizeF scrollSteps() const;
+    void setScrollOffset(QPointF offset);
 
     QColor laneBackgroundColor() const;
     void setLaneBackgroundColor(const QColor &color);

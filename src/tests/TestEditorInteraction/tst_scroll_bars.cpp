@@ -4,9 +4,11 @@
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/ComboBox.h>
 #include <lite/GUI/Controls/OverlayScrollBar.h>
+#include <lite/GUI/Controls/Menu.h>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Controls/WheelInputController.h>
 
-#include "UI/Views/Common/EditorRhiScrollBarController.h"
+#include "UI/Views/Common/EditorScrollBars.h"
 #include "UI/Views/Common/TimeGraphicsScene.h"
 
 #include <QGraphicsRectItem>
@@ -16,7 +18,12 @@
 #include <QApplication>
 #include <QWheelEvent>
 #include <QWidget>
+#include <QQuickWindow>
 #include <QPointingDevice>
+#include <QAccessible>
+#include <QContextMenuEvent>
+#include <QStyle>
+#include <QDir>
 
 #include <algorithm>
 
@@ -147,11 +154,18 @@ void EditorInteractionTests::overlayStartupAndZoom() {
 }
 
 void EditorInteractionTests::rhiScrollbars() {
-    QWidget rhiViewport;
+    const QDir imageDirectory(qEnvironmentVariable("LITE_SCROLLBAR_IMAGES"));
+    const bool captureMenus = qEnvironmentVariableIsSet("LITE_SCROLLBAR_IMAGES");
+    if (captureMenus) {
+        QVERIFY(imageDirectory.mkpath("."));
+        QVERIFY(ThemeManager::instance()->applyTheme(
+            qEnvironmentVariable("DS_EDITOR_THEME", "lite-dark")));
+    }
+    QQuickWindow rhiViewport;
     rhiViewport.resize(900, 500);
-    EditorRhiScrollBarController rhiBars(&rhiViewport, &rhiViewport);
+    EditorScrollBars rhiBars(*rhiViewport.contentItem());
     QPointF requestedOffset(-1, -1);
-    QObject::connect(&rhiBars, &EditorRhiScrollBarController::offsetChangeRequested, &rhiViewport,
+    QObject::connect(&rhiBars, &EditorScrollBars::offsetChangeRequested, &rhiViewport,
                      [&requestedOffset](const QPointF &offset) { requestedOffset = offset; });
     rhiBars.setMetrics(QSizeF(1800, 1000), QPointF(0, 0), QSizeF(90, 50));
     rhiViewport.show();
@@ -168,10 +182,97 @@ void EditorInteractionTests::rhiScrollbars() {
     QVERIFY2((rhiHorizontal->width() == 884 && rhiVertical->height() == 484),
              "companion RHI bars must leave the bottom-right corner unobstructed");
 
-    QTest::keyClick(rhiHorizontal, Qt::Key_End);
+    rhiHorizontal->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&rhiViewport, Qt::Key_End);
     flush();
     QVERIFY2((requestedOffset == QPointF(900, 0)),
              "keyboard input on an RHI bar must request the corresponding camera offset");
+
+    rhiBars.setMetrics({1800, 1000}, {0, 0}, {90, 50});
+    const auto start = rhiHorizontal->mapToScene({12, 12}).toPoint();
+    QTest::mousePress(&rhiViewport, Qt::LeftButton, {}, start);
+    QTest::mouseMove(&rhiViewport, start + QPoint(320, -40));
+    QTest::mouseRelease(&rhiViewport, Qt::LeftButton, {}, start + QPoint(320, -40));
+    QVERIFY(requestedOffset.x() > 500 && requestedOffset.x() < 900);
+    QCOMPARE(requestedOffset.y(), 0.0);
+
+    auto *accessible = QAccessible::queryAccessibleInterface(rhiHorizontal);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->role(), QAccessible::ScrollBar);
+    QVERIFY(!accessible->text(QAccessible::Name).isEmpty());
+    auto *values = accessible->valueInterface();
+    QVERIFY(values);
+    QCOMPARE(values->maximumValue().toInt(), 900);
+    values->setCurrentValue(280);
+    QCOMPARE(requestedOffset, QPointF(280, 0));
+
+    auto *touchDevice = QTest::createTouchDevice();
+    const QPoint verticalStart = rhiVertical->mapToScene({12, 12}).toPoint();
+    auto touch = QTest::touchEvent(&rhiViewport, touchDevice);
+    touch.press(0, verticalStart, &rhiViewport).commit();
+    touch.move(0, verticalStart + QPoint(-50, 160), &rhiViewport).commit();
+    touch.release(0, verticalStart + QPoint(-50, 160), &rhiViewport).commit();
+    QCOMPARE(requestedOffset.x(), 280.0);
+    QVERIFY(requestedOffset.y() > 250 && requestedOffset.y() < 450);
+
+    const auto previousY = requestedOffset.y();
+    const QPointF wheelPoint = rhiHorizontal->mapToScene({20, 10});
+    QWheelEvent trackpad(wheelPoint, rhiViewport.mapToGlobal(wheelPoint), {0, -30}, {},
+                         Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
+    QCoreApplication::sendEvent(&rhiViewport, &trackpad);
+    QCOMPARE(requestedOffset, QPointF(310, previousY));
+
+    if (QApplication::style()->styleHint(QStyle::SH_ScrollBar_ContextMenu)) {
+        QContextMenuEvent menuEvent(QContextMenuEvent::Mouse, start,
+                                    rhiViewport.mapToGlobal(start));
+        QCoreApplication::sendEvent(&rhiViewport, &menuEvent);
+        auto *menu = rhiHorizontal->property("activeMenu").value<QObject *>();
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *menuContent = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(menuContent);
+        QTRY_VERIFY(menuContent->window());
+        QVERIFY(menuContent->width() >= QFontMetrics(QGuiApplication::font())
+                                            .horizontalAdvance(QCoreApplication::translate(
+                                                "OverlayScrollBar", "Scroll here")));
+        if (captureMenus)
+            QVERIFY(menuContent->window()->grabWindow().save(
+                imageDirectory.filePath("menu-quick.png")));
+        QTest::keyClick(menuContent->window(), Qt::Key_Down);
+        QTRY_VERIFY(menu->property("currentIndex").toInt() >= 0);
+        const int activeIndex = menu->property("currentIndex").toInt();
+        if (captureMenus)
+            QVERIFY(menuContent->window()->grabWindow().save(
+                imageDirectory.filePath("menu-highlight-quick.png")));
+        QTest::keyClick(menuContent->window(), Qt::Key_Return);
+        QTRY_VERIFY(requestedOffset.x() < 40);
+        QCOMPARE(requestedOffset.y(), previousY);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        if (captureMenus) {
+            OverlayScrollBar reference(Qt::Horizontal);
+            reference.setStyleSheet(ThemeManager::instance()->styleSheet());
+            reference.resize(884, 16);
+            reference.setRange(0, 900);
+            reference.setPageStep(900);
+            bool saved = false;
+            QTimer::singleShot(0, &reference, [&] {
+                if (auto *popup = qobject_cast<Menu *>(QApplication::activePopupWidget())) {
+                    popup->setActiveAction(nullptr);
+                    saved = popup->grab().save(imageDirectory.filePath("menu-reference.png"));
+                    if (const auto action = popup->actions().value(activeIndex)) {
+                        popup->setActiveAction(action);
+                        saved = saved && popup->grab().save(imageDirectory.filePath(
+                                             "menu-highlight-reference.png"));
+                    }
+                    popup->close();
+                }
+            });
+            QContextMenuEvent originalMenu(QContextMenuEvent::Mouse, {12, 12},
+                                           rhiViewport.mapToGlobal(start));
+            QCoreApplication::sendEvent(&reference, &originalMenu);
+            QVERIFY(saved);
+        }
+    }
 
     rhiBars.setMetrics(QSizeF(900, 500), QPointF(0, 0));
     flush();
@@ -182,6 +283,26 @@ void EditorInteractionTests::rhiScrollbars() {
     flush();
     QVERIFY2((!rhiHorizontal->isVisible() && !rhiVertical->isVisible()),
              "subpixel layout noise must not create a false RHI scroll range");
+}
+
+void EditorInteractionTests::heldScrollThumbRemainsVisibleUntilRelease() {
+    QQuickWindow window;
+    window.resize(400, 200);
+    EditorScrollBars bars(*window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    bars.setMetrics({800, 400}, {});
+    auto *horizontal = bars.horizontalBar();
+    auto *vertical = bars.verticalBar();
+    const auto grip = horizontal->mapToScene({20, 12}).toPoint();
+    QTest::mousePress(&window, Qt::LeftButton, {}, grip);
+    const auto outside = grip + QPoint(20, -35);
+    QTest::mouseMove(&window, outside);
+    QTRY_VERIFY(vertical->handleVisibility() > 0);
+    QTRY_VERIFY_WITH_TIMEOUT(vertical->handleVisibility() == 0, 5000);
+    QCOMPARE(horizontal->handleVisibility(), 1.0);
+    QTest::mouseRelease(&window, Qt::LeftButton, {}, outside);
+    QTRY_VERIFY_WITH_TIMEOUT(horizontal->handleVisibility() == 0, 5000);
 }
 
 void EditorInteractionTests::touchpadAndWheelDelta() {

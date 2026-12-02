@@ -1,4 +1,5 @@
 #include "PianoRollCanvasItem.h"
+#include "UI/Views/Common/EditorScrollBars.h"
 
 #include "GhostNoteLayer.h"
 #include "GhostNoteSource.h"
@@ -3530,6 +3531,7 @@ PianoRollCanvasItem::PianoRollCanvasItem(QQuickItem *parent, ThemeSource theme)
     m_modifierWatcher->setEnabled(true);
     QAccessible::installActivationObserver(this);
     accessibilityActiveChanged(QAccessible::isActive());
+    createScrollBars().bind(*this);
 }
 
 PianoRollCanvasItem::~PianoRollCanvasItem() {
@@ -3938,7 +3940,8 @@ bool PianoRollCanvasItem::eventFilter(QObject *watched, QEvent *event) {
             emit accessibleContentChanged();
             requestSnapshot();
         }
-        if (m_presentationEnabled && d->penController->handleWindowTablet(*this, event))
+        if (m_presentationEnabled &&
+            (handleScrollBarEvent(event) || d->penController->handleWindowTablet(*this, event)))
             return true;
     }
     return EditorCanvasItem::eventFilter(watched, event);

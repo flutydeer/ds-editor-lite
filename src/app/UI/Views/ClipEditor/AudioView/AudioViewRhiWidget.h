@@ -4,7 +4,6 @@
 #include "AudioCanvasItem.h"
 #include "UI/Views/Common/EditorRhiWidget.h"
 
-class EditorRhiScrollBarController;
 
 // Connects the Quick audio canvas to the desktop layout and overlay scroll bars.
 class AudioViewRhiWidget final : public EditorRhiWidget {
@@ -79,7 +78,6 @@ protected:
 
 private:
     AudioCanvasItem *const m_item;
-    EditorRhiScrollBarController *const m_scrollBars;
 };
 
 #endif // AUDIOVIEWRHIWIDGET_H

@@ -1,4 +1,5 @@
 #include "EditorCanvasItem.h"
+#include "EditorScrollBars.h"
 #include "EditorRhiGeometry.h"
 #include "EditorCanvasRaster.h"
 
@@ -429,8 +430,24 @@ void EditorCanvasItem::setCanvasFont(const QFont &font) {
 void EditorCanvasItem::setRasterOrigin(const QPointF &origin) {
     if (m_hostOrigin != origin) {
         m_hostOrigin = origin;
+        if (m_scrollBars)
+            m_scrollBars->setHostOrigin(origin);
         requestSnapshot();
     }
+}
+
+EditorScrollBars &EditorCanvasItem::createScrollBars() {
+    m_scrollBars = new EditorScrollBars(*this);
+    m_scrollBars->setHostOrigin(m_hostOrigin);
+    return *m_scrollBars;
+}
+
+bool EditorCanvasItem::routesScrollBarEvent(QEvent *event) const {
+    return m_scrollBars && m_scrollBars->routesPointerEvent(event);
+}
+
+bool EditorCanvasItem::handleScrollBarEvent(QEvent *event) const {
+    return m_scrollBars && m_scrollBars->handleDirectEvent(event);
 }
 
 qreal EditorCanvasItem::deviceScale() const {

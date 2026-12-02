@@ -5,6 +5,7 @@
 #include <lite/Support/ObjectContext.h>
 
 #include <QEvent>
+#include <QMouseEvent>
 #include <algorithm>
 #include <utility>
 
@@ -48,6 +49,7 @@ EditorRhiWidget::EditorRhiWidget(QString diagnosticsTag, EditorCanvasItem *canva
                 requestBackendFailure(reason);
             });
     setContent({}, nullptr, m_canvas);
+    installEventFilter(this);
 }
 
 void EditorRhiWidget::recordFrameTiming() {
@@ -84,6 +86,7 @@ EditorCanvasItem *EditorRhiWidget::canvasItem() const {
 }
 
 EditorRhiWidget::~EditorRhiWidget() {
+    removeEventFilter(this);
     disconnect(m_canvas, nullptr, this, nullptr);
     disconnect(m_frameConnection);
 }
@@ -110,4 +113,17 @@ bool EditorRhiWidget::event(QEvent *event) {
     if (event->type() == QEvent::DevicePixelRatioChange && m_canvas)
         m_canvas->requestSnapshot();
     return handled;
+}
+
+bool EditorRhiWidget::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == this && m_canvas->handleScrollBarEvent(event))
+        return true;
+    if (watched == this && m_canvas->routesScrollBarEvent(event)) {
+        if (event->type() == QEvent::MouseButtonDblClick) {
+            QQuickWidget::mouseDoubleClickEvent(static_cast<QMouseEvent *>(event));
+            return true;
+        }
+        return QQuickWidget::event(event);
+    }
+    return QQuickWidget::eventFilter(watched, event);
 }

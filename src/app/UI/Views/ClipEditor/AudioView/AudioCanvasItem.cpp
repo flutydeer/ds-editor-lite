@@ -1,4 +1,5 @@
 #include "AudioCanvasItem.h"
+#include "UI/Views/Common/EditorScrollBars.h"
 
 #include "AudioLaneGeometry.h"
 #include "Global/AppGlobal.h"
@@ -358,6 +359,7 @@ AudioCanvasItem::AudioCanvasItem(QQuickItem *parent, ThemeSource theme)
     connect(appModel, &AppModel::timelineChanged, this, &AudioCanvasItem::requestSnapshot);
     connect(appStatus, &AppStatus::pianoRollQuantizeChanged, this, &AudioCanvasItem::requestSnapshot);
     watchWindow(window());
+    createScrollBars().bind(*this);
 }
 
 void AudioCanvasItem::applyTheme() {
@@ -501,6 +503,14 @@ QSizeF AudioCanvasItem::scrollContentSize() const {
 
 QPointF AudioCanvasItem::scrollOffset() const {
     return d->viewport.offset();
+}
+
+QSizeF AudioCanvasItem::scrollSteps() const {
+    return {qreal(std::max(1, qFloor(width() / 10))), qreal(std::max(1, qFloor(height() / 10)))};
+}
+
+void AudioCanvasItem::setScrollOffset(QPointF offset) {
+    setHorizontalBarValue(qRound(offset.x()));
 }
 
 void AudioCanvasItem::cancelNavigation() {

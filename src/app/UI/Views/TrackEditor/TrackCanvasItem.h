@@ -39,7 +39,6 @@ class QKeyEvent;
 class QMouseEvent;
 struct ClipGeometryEdit;
 class EditorPenController;
-class EditorRhiScrollBarController;
 class EditorTouchController;
 class EditorWheelController;
 class ClipTitleInlineEdit;

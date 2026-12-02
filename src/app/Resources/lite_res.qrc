@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file alias="ui/DocumentActions.qml">../UI/Quick/DocumentActions.qml</file>
+        <file alias="ui/EditorScrollBar.qml">../UI/Quick/EditorScrollBar.qml</file>
         <file alias="ui/PianoRollAccessibility.qml">../UI/Quick/PianoRollAccessibility.qml</file>
         <file alias="ui/ProjectTitle.qml">../UI/Quick/ProjectTitle.qml</file>
         <file alias="ui/InlineTextEdit.qml">../UI/Quick/InlineTextEdit.qml</file>

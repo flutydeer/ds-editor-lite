@@ -3,6 +3,7 @@
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QWidget>
+#include <QWindow>
 
 #include <windows.h>
 #include <roapi.h>
@@ -53,9 +54,16 @@ namespace {
 }
 
 QImage capturePresentedClient(QWidget &window, QString &reason) {
-    const auto hwnd = reinterpret_cast<HWND>(window.internalWinId());
+    if (window.isWindow() && window.windowHandle())
+        return capturePresentedClient(*window.windowHandle(), reason);
+    reason = QStringLiteral("The test window is not available for capture");
+    return {};
+}
+
+QImage capturePresentedClient(QWindow &window, QString &reason) {
+    const auto hwnd = window.handle() ? reinterpret_cast<HWND>(window.winId()) : nullptr;
     DWORD pid = 0;
-    if (!hwnd || !window.isWindow() || !window.isVisible() ||
+    if (!hwnd || !window.isTopLevel() || !window.isVisible() ||
         !GetWindowThreadProcessId(hwnd, &pid) || pid != GetCurrentProcessId()) {
         reason = QStringLiteral("The test window is not available for capture");
         return {};
@@ -80,7 +88,7 @@ QImage capturePresentedClient(QWidget &window, QString &reason) {
         const auto size = item.Size();
         const QSize pixels(size.Width, size.Height);
         const auto client = clientInFrame(hwnd, pixels);
-        if (client.isEmpty() || client.size() != window.size() * window.devicePixelRatioF()) {
+        if (client.isEmpty() || client.size() != window.size() * window.devicePixelRatio()) {
             reason = QStringLiteral("The compositor frame does not match the client geometry");
             return {};
         }

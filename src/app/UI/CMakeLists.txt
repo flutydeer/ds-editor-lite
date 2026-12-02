@@ -21,7 +21,7 @@ add_library(EditorGuiCore STATIC
     Views/Common/EditorTouchTarget.cpp
     Views/Common/EditorPenStroke.cpp
     Views/Common/EditorPenTarget.cpp
-    Views/Common/EditorRhiScrollBarController.cpp
+    Views/Common/EditorScrollBars.cpp
     Views/Common/EditorViewportAnimation.cpp
     Views/Common/EditorViewportController.cpp
     Views/Common/TimeGraphicsScene.cpp
@@ -64,7 +64,7 @@ qt6_wrap_cpp(EditorGuiCore
     Controls/TwoLevelComboBox.h
     Dialogs/Base/DialogTitleBar.h
     Views/Common/EdgeAutoScroller.h
-    Views/Common/EditorRhiScrollBarController.h
+    Views/Common/EditorScrollBars.h
     Views/Common/EditorViewportController.h
     Views/Common/TimeGraphicsScene.h
 )

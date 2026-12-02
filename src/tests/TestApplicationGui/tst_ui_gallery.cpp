@@ -77,6 +77,7 @@
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Controls/OverlayScrollBar.h>
+#include "UI/Views/Common/EditorScrollBars.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -406,7 +407,13 @@ namespace {
         const QRect clientArea((topLeft * dpr).toPoint(), canvasViewport->size() * dpr);
         QTest::mouseMove(canvasViewport, field.center().toPoint());
         const auto bars = owner.findChildren<OverlayScrollBar *>();
+        const auto *quickHost = qobject_cast<QQuickWidget *>(canvasViewport);
+        const auto quickBars = quickHost ? quickHost->rootObject()->findChildren<EditorScrollBar *>()
+                                         : QList<EditorScrollBar *>{};
         const auto handlesHaveFaded = [&] {
+            for (auto *bar : quickBars)
+                if (bar->isVisible() && bar->handleVisibility() > 0)
+                    return false;
             for (auto *bar : bars) {
                 if (!bar->isVisible() ||
                     !QRectF(topLeft, canvasViewport->size()).intersects(

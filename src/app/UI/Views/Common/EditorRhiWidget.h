@@ -21,6 +21,7 @@ protected:
     EditorRhiWidget(QString diagnosticsTag, EditorCanvasItem *canvas, QWidget *parent);
     EditorCanvasItem *canvasItem() const;
     bool event(QEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void requestBackendFailure(const QString &reason);

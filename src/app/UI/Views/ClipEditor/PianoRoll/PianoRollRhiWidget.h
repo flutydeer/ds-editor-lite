@@ -4,7 +4,6 @@
 #include "PianoRollCanvasItem.h"
 #include "UI/Views/Common/EditorRhiWidget.h"
 
-class EditorRhiScrollBarController;
 
 class PianoRollRhiWidget final : public EditorRhiWidget,
                                  public IPianoRollPreviewHost,
@@ -106,7 +105,6 @@ protected:
 
 private:
     PianoRollCanvasItem *const m_canvas;
-    EditorRhiScrollBarController *const m_scrollBars;
 };
 
 #endif // PIANOROLLRHIWIDGET_H
