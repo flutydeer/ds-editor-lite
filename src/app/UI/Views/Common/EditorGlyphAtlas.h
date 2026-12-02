@@ -23,12 +23,11 @@ public:
 
     void beginFrame();
     void clear();
-    EditorRhiTextureDrawSpan appendText(const QString &text, const QFont &logicalFont,
-                                        const QPointF &physicalTopLeft, const QColor &color,
-                                        const QRectF &physicalClip = {},
-                                        double devicePixelRatio = 1.0,
-                                        const QPointF &physicalCameraOffset = {},
-                                        const QPointF &physicalWindowOffset = {});
+    EditorRhiTextureDrawSpan
+        appendText(const QString &text, const QFont &logicalFont, const QPointF &physicalTopLeft,
+                   const QColor &color, const QRectF &physicalClip = {},
+                   double devicePixelRatio = 1.0, const QPointF &physicalCameraOffset = {},
+                   const QPointF &physicalWindowOffset = {}, const QColor &opaqueBackground = {});
     // Blits a rasterized ARGB image (e.g. a tinted SVG icon) as a tinted textured
     // quad. `imageKey` identifies the content for block caching; the image is only
     // consumed when the cache block is (re)created. The image dimensions are
@@ -60,7 +59,7 @@ private:
     };
 
     Block *ensureBlock(const QFont &font, const QString &text, double devicePixelRatio,
-                       const QPointF &physicalPhase);
+                       const QPointF &physicalPhase, const QColor &ink, const QColor &background);
     Block *ensureImageBlock(const QString &key, const QImage &image);
     Page *allocatePageFor(const QSize &blockSize);
     Page *createPage();

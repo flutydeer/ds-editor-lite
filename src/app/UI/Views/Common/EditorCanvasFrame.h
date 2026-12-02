@@ -37,7 +37,7 @@ struct EditorRhiTextureDrawSpan {
 };
 
 struct EditorRhiDrawCommand {
-    enum class Type { Solid, Texture };
+    enum class Type { Solid, Texture, RoundedRect };
 
     Type type = Type::Solid;
     int pageId = -1;
@@ -53,29 +53,39 @@ struct EditorRhiDrawList {
     }
 
     void appendTexture(const EditorRhiTextureDrawSpan &span, const qsizetype solidVertexCount) {
-        if (!span.isValid())
-            return;
-        appendPendingSolid(solidVertexCount);
-        if (!commands.isEmpty()) {
-            auto &last = commands.last();
-            if (last.type == EditorRhiDrawCommand::Type::Texture && last.pageId == span.pageId &&
-                last.color == span.color &&
-                last.vertexOffset + last.vertexCount == span.vertexOffset) {
-                last.vertexCount += span.vertexCount;
-                return;
-            }
-        }
-        commands.append({EditorRhiDrawCommand::Type::Texture, span.pageId, span.vertexOffset,
-                         span.vertexCount, span.color});
+        if (span.isValid())
+            appendBatch({EditorRhiDrawCommand::Type::Texture, span.pageId, span.vertexOffset,
+                         span.vertexCount, span.color},
+                        solidVertexCount);
     }
 
     void finish(const qsizetype solidVertexCount) {
         appendPendingSolid(solidVertexCount);
     }
 
+    void appendRoundedRect(qsizetype offset, qsizetype count, qsizetype solidVertexCount) {
+        if (count > 0)
+            appendBatch({EditorRhiDrawCommand::Type::RoundedRect, -1, offset, count},
+                        solidVertexCount);
+    }
+
     QVector<EditorRhiDrawCommand> commands;
 
 private:
+    void appendBatch(const EditorRhiDrawCommand &command, qsizetype solidVertexCount) {
+        appendPendingSolid(solidVertexCount);
+        if (!commands.isEmpty()) {
+            auto &last = commands.last();
+            if (last.type == command.type && last.pageId == command.pageId &&
+                last.color == command.color &&
+                last.vertexOffset + last.vertexCount == command.vertexOffset) {
+                last.vertexCount += command.vertexCount;
+                return;
+            }
+        }
+        commands.append(command);
+    }
+
     void appendPendingSolid(const qsizetype solidVertexCount) {
         const auto count = solidVertexCount - committedSolidVertexCount;
         if (count <= 0)
@@ -91,6 +101,7 @@ struct EditorRhiFrameData {
     QColor clearColor = Qt::black;
     QPointF physicalCameraOffset;
     QVector<EditorRhiSolidVertex> solidVertices;
+    QVector<EditorRoundedRectVertex> roundedRects;
     QVector<EditorRhiTextureBatch> textureBatches;
     EditorRhiDrawList drawList;
 };

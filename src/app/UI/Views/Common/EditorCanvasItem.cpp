@@ -22,8 +22,16 @@ namespace {
         }
 
         QSGMaterialType *type() const override {
-            static QSGMaterialType solid, glyph;
-            return kind == BatchType::Solid ? &solid : &glyph;
+            static QSGMaterialType solid, glyph, roundedRect;
+            switch (kind) {
+                case BatchType::Solid:
+                    return &solid;
+                case BatchType::Texture:
+                    return &glyph;
+                case BatchType::RoundedRect:
+                    return &roundedRect;
+            }
+            Q_UNREACHABLE();
         }
         QSGMaterialShader *createShader(QSGRendererInterface::RenderMode) const override;
         int compare(const QSGMaterial *other) const override {
@@ -42,8 +50,18 @@ namespace {
     class CanvasShader final : public QSGMaterialShader {
     public:
         explicit CanvasShader(BatchType kind) {
-            const auto path = kind == BatchType::Solid ? QStringLiteral(":/editor_rhi/solid")
-                                                       : QStringLiteral(":/editor_rhi/texture");
+            QString path;
+            switch (kind) {
+                case BatchType::Solid:
+                    path = QStringLiteral(":/editor_rhi/solid");
+                    break;
+                case BatchType::Texture:
+                    path = QStringLiteral(":/editor_rhi/texture");
+                    break;
+                case BatchType::RoundedRect:
+                    path = QStringLiteral(":/editor_rhi/roundedrect");
+                    break;
+            }
             setShaderFileName(VertexStage, path + QStringLiteral(".vert.qsb"));
             setShaderFileName(FragmentStage, path + QStringLiteral(".frag.qsb"));
             setFlag(UpdatesGraphicsPipelineState, kind == BatchType::Texture);
@@ -93,7 +111,21 @@ namespace {
                                           Attribute::create(2, 4, QSGGeometry::FloatType)};
         static const QSGGeometry::AttributeSet solids{3, sizeof(EditorRhiSolidVertex), solid};
         static const QSGGeometry::AttributeSet glyphs{3, sizeof(EditorRhiTextVertex), glyph};
-        return type == BatchType::Solid ? solids : glyphs;
+        static const Attribute rounded[] = {Attribute::create(0, 2, QSGGeometry::FloatType, true),
+                                            Attribute::create(1, 2, QSGGeometry::FloatType),
+                                            Attribute::create(2, 4, QSGGeometry::FloatType),
+                                            Attribute::create(3, 4, QSGGeometry::FloatType),
+                                            Attribute::create(4, 4, QSGGeometry::FloatType)};
+        static const QSGGeometry::AttributeSet rects{5, sizeof(EditorRoundedRectVertex), rounded};
+        switch (type) {
+            case BatchType::Solid:
+                return solids;
+            case BatchType::Texture:
+                return glyphs;
+            case BatchType::RoundedRect:
+                return rects;
+        }
+        Q_UNREACHABLE();
     }
 
     class BatchNode final : public QSGGeometryNode {
@@ -175,6 +207,8 @@ namespace {
                 const void *data;
                 if (command.type == BatchType::Solid) {
                     data = frame.solidVertices.constData() + command.vertexOffset;
+                } else if (command.type == BatchType::RoundedRect) {
+                    data = frame.roundedRects.constData() + command.vertexOffset;
                 } else {
                     const auto *batch = batches.value(command.pageId);
                     if (!batch)

@@ -795,6 +795,65 @@ void NativeDesktopTests::quickKeyboardReleasesItsNoteWhenHidden() {
     QCOMPARE(released, (QList<int>{60, 61}));
 }
 
+void NativeDesktopTests::quickRoundedNotesPreservePenCoverageAndDrawOrder() {
+    class Notes final : public EditorCanvasItem {
+    public:
+        using EditorCanvasItem::EditorCanvasItem;
+        const QRectF note{12.25, 10.75, 80, 35};
+        const QColor fill{150, 110, 40, 138}, pen{30, 180, 220, 200};
+
+        void rebuildSnapshot(EditorRhiFrameData &frame) override {
+            frame = {};
+            EditorRhiGeometry::appendRect(frame.solidVertices, {0, 0, 110, 60}, Qt::darkGray);
+            EditorRhiGeometry::appendOutlinedRectQuad(frame.roundedRects, note, 4, 2.5, fill, pen);
+            frame.drawList.appendRoundedRect(0, frame.roundedRects.size(),
+                                             frame.solidVertices.size());
+            EditorRhiGeometry::appendRect(frame.solidVertices, {39, 0, 3, 60}, Qt::white);
+            frame.drawList.finish(frame.solidVertices.size());
+        }
+
+        void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &) const override {
+        }
+    };
+
+    QQuickWindow window;
+    window.setFlags(Qt::Window | Qt::FramelessWindowHint);
+    window.resize(130, 80);
+    window.create();
+    auto *item = new Notes(window.contentItem());
+    item->setSize(window.size());
+    const auto image = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    QVERIFY(!image.isNull());
+    QImage reference(image.size(), QImage::Format_RGB32);
+    reference.fill(Qt::black);
+    QPainter painter(&reference);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.fillRect(QRect(0, 0, 110, 60), Qt::darkGray);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(item->fill);
+    painter.drawRoundedRect(item->note, 4, 4);
+    painter.setPen(QPen(item->pen, 2.5));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRoundedRect(item->note, 4, 4);
+    painter.fillRect(QRect(39, 0, 3, 60), Qt::white);
+    painter.end();
+    const auto check = [&](int x, int y) {
+        const QColor actual = image.pixelColor(x, y), expected = reference.pixelColor(x, y);
+        const auto error =
+            std::max({qAbs(actual.red() - expected.red()), qAbs(actual.green() - expected.green()),
+                      qAbs(actual.blue() - expected.blue())});
+        QVERIFY2(error <= 2, qPrintable(QStringLiteral("Pixel (%1, %2): %3 vs %4")
+                                            .arg(x)
+                                            .arg(y)
+                                            .arg(actual.name(), expected.name())));
+    };
+    // The two cross-sections cover both pen edges, transparency and the overlay.
+    for (int x = 0; x < 110; ++x)
+        check(x, 24);
+    for (int y = 0; y < 60; ++y)
+        check(50, y);
+}
+
 void NativeDesktopTests::quickWaveformColumnsMatchCosmeticPenPixels() {
     class Peaks final : public EditorCanvasItem {
     public:

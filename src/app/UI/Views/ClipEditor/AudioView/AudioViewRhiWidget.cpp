@@ -167,8 +167,8 @@ public:
         if (hasContent()) {
             const auto currentX = viewport.tickToSceneX(playbackPosition) * dpr;
             EditorRhiGeometry::appendAntialiasedVerticalOverlay(
-                rects, currentX - viewport.horizontalOffset() * dpr, 0.0, q->height() * dpr, dpr,
-                playPosIndicatorColor);
+                rects, currentX - viewport.horizontalOffset() * dpr, 0.0,
+                q->physicalViewportSize().height(), dpr, playPosIndicatorColor);
         }
     }
 
@@ -234,7 +234,7 @@ public:
         const auto visible = viewport.visibleSceneRect();
         const auto width = std::max(1.0, visible.width());
         const auto top = visible.top();
-        const auto bottom = visible.bottom();
+        const auto bottom = top + q->physicalViewportSize().height() / dpr;
         timelineEmitter.emitLines(
             appModel->timeline(), appStatus->pianoRollQuantize, viewport.startTick(),
             viewport.endTick(), width, barLineColor, beatLineColor, commonLineColor,

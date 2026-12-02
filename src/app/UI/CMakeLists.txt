@@ -48,6 +48,8 @@ qt_add_shaders(EditorGuiCore "editor_rhi_shaders"
         Views/Common/shaders/solid.frag
         Views/Common/shaders/texture.vert
         Views/Common/shaders/texture.frag
+        Views/Common/shaders/roundedrect.vert
+        Views/Common/shaders/roundedrect.frag
 )
 
 # Separate moc objects let component consumers link without the application-bound controllers.

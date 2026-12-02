@@ -23,6 +23,7 @@ protected:
     virtual void rebuildSnapshot(EditorRhiFrameData &frame) = 0;
     virtual void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const = 0;
     [[nodiscard]] QPointF physicalWindowOffset() const;
+    [[nodiscard]] QSize physicalViewportSize() const;
     void requestBackendFailure(const QString &reason);
     bool event(QEvent *event) override;
     virtual void onDevicePixelRatioChanged();

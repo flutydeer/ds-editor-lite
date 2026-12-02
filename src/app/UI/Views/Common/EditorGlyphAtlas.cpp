@@ -50,7 +50,8 @@ void EditorGlyphAtlas::clear() {
 EditorRhiTextureDrawSpan EditorGlyphAtlas::appendText(
     const QString &text, const QFont &logicalFont, const QPointF &physicalTopLeft,
     const QColor &color, const QRectF &physicalClip, const double devicePixelRatio,
-    const QPointF &physicalCameraOffset, const QPointF &physicalWindowOffset) {
+    const QPointF &physicalCameraOffset, const QPointF &physicalWindowOffset,
+    const QColor &opaqueBackground) {
     if (text.isEmpty() || color.alpha() == 0 || !std::isfinite(devicePixelRatio) ||
         devicePixelRatio <= 0.0) {
         return {};
@@ -64,7 +65,11 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendText(
                                 qtFixedPointPhase(windowTopLeft.y()));
     const QPointF alignedViewportTopLeft(std::floor(viewportTopLeft.x()),
                                          std::floor(viewportTopLeft.y()));
-    auto *block = ensureBlock(logicalFont, text, devicePixelRatio, physicalPhase);
+    const bool solidBackdrop =
+        opaqueBackground.isValid() && opaqueBackground.alpha() == 255 && color.alpha() == 255;
+    auto *block = ensureBlock(logicalFont, text, devicePixelRatio, physicalPhase,
+                              solidBackdrop ? color : QColor(Qt::black),
+                              solidBackdrop ? opaqueBackground : QColor(Qt::white));
     if (!block || block->rect.isEmpty())
         return {};
     auto pageIterator = std::find_if(m_pages.begin(), m_pages.end(),
@@ -152,8 +157,13 @@ double EditorGlyphAtlas::hitRate() const {
 
 EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureBlock(const QFont &font, const QString &text,
                                                        const double devicePixelRatio,
-                                                       const QPointF &physicalPhase) {
-    const auto key = blockKey(font, text, devicePixelRatio, physicalPhase);
+                                                       const QPointF &physicalPhase,
+                                                       const QColor &ink,
+                                                       const QColor &background) {
+    auto key = blockKey(font, text, devicePixelRatio, physicalPhase);
+    if (ink != Qt::black || background != Qt::white)
+        key.prepend(QString::number(ink.rgb(), 16) + QLatin1Char('/') +
+                    QString::number(background.rgb(), 16) + QLatin1Char('\n'));
     const auto existing = m_blocks.find(key);
     if (existing != m_blocks.end()) {
         ++m_hitCount;
@@ -177,11 +187,11 @@ EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureBlock(const QFont &font, const 
         targetBlock.adjusted(kBlockPadding, kBlockPadding, -kBlockPadding, -kBlockPadding);
     QImage rasterizedText(blockSize, QImage::Format_RGB32);
     rasterizedText.setDevicePixelRatio(devicePixelRatio);
-    rasterizedText.fill(Qt::white);
+    rasterizedText.fill(background);
     {
         QPainter painter(&rasterizedText);
         painter.setRenderHint(QPainter::TextAntialiasing, true);
-        painter.setPen(Qt::black);
+        painter.setPen(ink);
         painter.setFont(font);
         const QTextOption option(Qt::AlignLeft | Qt::AlignTop);
         painter.drawText(QRectF((kBlockPadding + physicalPhase.x()) / devicePixelRatio,
@@ -192,13 +202,24 @@ EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureBlock(const QFont &font, const 
     }
     QImage coverage(blockSize, QImage::Format_RGBA8888_Premultiplied);
     coverage.fill(Qt::transparent);
+    // The native text rasterizer can adjust antialiasing for contrast. Recover
+    // channel coverage from the colors actually used to paint the title.
+    const auto scale = [](int foreground, int backdrop) {
+        return foreground == backdrop ? 0.0 : 255.0 / (foreground - backdrop);
+    };
+    const auto rScale = scale(ink.red(), background.red());
+    const auto gScale = scale(ink.green(), background.green());
+    const auto bScale = scale(ink.blue(), background.blue());
+    const auto channel = [](int sample, int backdrop, double factor) {
+        return std::clamp(qRound((sample - backdrop) * factor), 0, 255);
+    };
     for (int y = 0; y < blockSize.height(); ++y) {
         auto *target = coverage.scanLine(y);
         for (int x = 0; x < blockSize.width(); ++x) {
             const auto source = rasterizedText.pixel(x, y);
-            const auto red = 255 - qRed(source);
-            const auto green = 255 - qGreen(source);
-            const auto blue = 255 - qBlue(source);
+            const auto red = channel(qRed(source), background.red(), rScale);
+            const auto green = channel(qGreen(source), background.green(), gScale);
+            const auto blue = channel(qBlue(source), background.blue(), bScale);
             const auto alpha = std::max({red, green, blue});
             target[x * 4] = static_cast<uchar>(red);
             target[x * 4 + 1] = static_cast<uchar>(green);

@@ -118,6 +118,10 @@ QPointF EditorRhiWidget::physicalWindowOffset() const {
     return mapTo(window(), QPointF()) * devicePixelRatioF();
 }
 
+QSize EditorRhiWidget::physicalViewportSize() const {
+    return size() * devicePixelRatioF();
+}
+
 void EditorRhiWidget::requestBackendFailure(const QString &reason) {
     if (m_failureRequested)
         return;

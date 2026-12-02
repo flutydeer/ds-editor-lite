@@ -461,8 +461,8 @@ public:
         if (clip && q->width() > 0 && q->height() > 0) {
             const auto currentX = viewport.tickToSceneX(playbackPosition - clip->start()) * dpr;
             EditorRhiGeometry::appendAntialiasedVerticalOverlay(
-                rects, currentX - horizontalOffset() * dpr, 0.0, q->height() * dpr, dpr,
-                q->playPosIndicatorColor());
+                rects, currentX - horizontalOffset() * dpr, 0.0, q->physicalViewportSize().height(),
+                dpr, q->playPosIndicatorColor());
         }
     }
 
@@ -2270,6 +2270,8 @@ public:
     void rebuildSnapshot(EditorRhiFrameData &frame) {
         vertices = std::move(frame.solidVertices);
         vertices.clear();
+        roundedRects = std::move(frame.roundedRects);
+        roundedRects.clear();
         drawList = std::move(frame.drawList);
         drawList.clear();
         dpr = q->devicePixelRatioF();
@@ -2279,7 +2281,7 @@ public:
             const auto localStart = viewport.startTick();
             const auto localEnd = viewport.endTick();
             const auto sceneTop = verticalOffset();
-            const auto sceneBottom = verticalOffset() + q->height();
+            const auto sceneBottom = sceneTop + q->physicalViewportSize().height() / dpr;
 
             appendBackground(localStart, localEnd, sceneTop, sceneBottom);
             appendTimeline(localStart, localEnd, sceneTop, sceneBottom);
@@ -2304,6 +2306,7 @@ public:
         frame.physicalCameraOffset = physicalCameraOffset();
         drawList.finish(vertices.size());
         frame.solidVertices = std::move(vertices);
+        frame.roundedRects = std::move(roundedRects);
         frame.drawList = std::move(drawList);
         glyphAtlas.populateTextureBatches(frame.textureBatches);
     }
@@ -2477,9 +2480,11 @@ private:
             EditorItemGeometry::scaledRect(EditorItemGeometry::notePaintRect(bounds), dpr);
         const auto radius = EditorItemGeometry::adaptiveCornerRadius(
             physical, EditorItemGeometry::noteCornerRadius * dpr);
-        EditorRhiGeometry::appendRoundedRect(vertices, physical, radius, fill);
-        EditorRhiGeometry::appendRoundedRectStroke(
-            vertices, physical, radius, EditorItemGeometry::noteBorderWidth * dpr, border);
+        const auto offset = roundedRects.size();
+        EditorRhiGeometry::appendOutlinedRectQuad(roundedRects, physical, radius,
+                                                  EditorItemGeometry::noteBorderWidth * dpr, fill,
+                                                  border);
+        drawList.appendRoundedRect(offset, roundedRects.size() - offset, vertices.size());
     }
 
     void appendCompactNoteShape(const QRectF &rect, const QColor &fill) {
@@ -3395,6 +3400,7 @@ public:
     QVector<Vertex> vertices;
     TimelineLineEmitter timelineEmitter;
     EditorGlyphAtlas glyphAtlas;
+    QVector<EditorRoundedRectVertex> roundedRects;
     EditorRhiDrawList drawList;
     EdgeAutoScroller edgeAutoScroller;
     int noteFontPixelSize = 13;

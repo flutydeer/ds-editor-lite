@@ -391,6 +391,40 @@ void EditorRhiGeometry::appendClippedTriangles(QVector<EditorRhiSolidVertex> &ve
     }
 }
 
+void EditorRhiGeometry::appendOutlinedRectQuad(QVector<EditorRoundedRectVertex> &vertices,
+                                               const QRectF &rect, double radius, double penWidth,
+                                               const QColor &fill, const QColor &border) {
+    if (rect.isEmpty())
+        return;
+    const auto halfWidth = float(rect.width() * 0.5), halfHeight = float(rect.height() * 0.5);
+    const auto corner = std::clamp(float(radius), 0.0f, std::min(halfWidth, halfHeight));
+    const auto halfPen = float(penWidth * 0.5);
+    const auto brush = premultipliedColor(fill), pen = premultipliedColor(border);
+    const auto center = rect.center();
+    const auto vertex = [&](float x, float y) -> EditorRoundedRectVertex {
+        return {
+            float(center.x() + x),
+            float(center.y() + y),
+            x,
+            y,
+            halfWidth,
+            halfHeight,
+            corner,
+            halfPen,
+            {brush.r, brush.g, brush.b, brush.a},
+            {pen.r,   pen.g,   pen.b,   pen.a  }
+        };
+    };
+    const auto x = halfWidth + halfPen + 0.5f, y = halfHeight + halfPen + 0.5f;
+    const auto topLeft = vertex(-x, -y), bottomRight = vertex(x, y);
+    vertices.append(topLeft);
+    vertices.append(vertex(x, -y));
+    vertices.append(bottomRight);
+    vertices.append(topLeft);
+    vertices.append(bottomRight);
+    vertices.append(vertex(-x, y));
+}
+
 void EditorRhiGeometry::appendRoundedRect(QVector<EditorRhiSolidVertex> &vertices,
                                           const QRectF &physicalRect, const double radius,
                                           const QColor &color) {

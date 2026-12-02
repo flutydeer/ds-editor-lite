@@ -1095,7 +1095,8 @@ double TracksRhiWidget::physicalViewportX(const double tick, const double dpr) c
 }
 
 void TracksRhiWidget::appendGrid(EditorRhiFrameData &frame, const double dpr) const {
-    const auto right = width() * dpr;
+    const auto physicalSize = physicalViewportSize();
+    const auto right = physicalSize.width();
     if (appStatus->selectedTrackIndex >= 0) {
         const auto top = appStatus->selectedTrackIndex * trackHeight * scaleY() -
                          m_viewport.verticalOffset();
@@ -1110,13 +1111,13 @@ void TracksRhiWidget::appendGrid(EditorRhiFrameData &frame, const double dpr) co
     }
 
     TimelineLineEmitter emitter;
-    emitter.emitLines(appModel->timeline(), 128, m_viewport.startTick(), m_viewport.endTick(),
-                      width(), m_barLineColor, m_beatLineColor, m_commonLineColor,
-                      [this, &frame, dpr](const int tick, const QColor &color) {
-                          EditorRhiGeometry::appendAntialiasedVerticalLine(
-                              frame.solidVertices, physicalViewportX(tick, dpr), 0.0,
-                              height() * dpr, dpr, color);
-                      });
+    emitter.emitLines(
+        appModel->timeline(), 128, m_viewport.startTick(), m_viewport.endTick(), width(),
+        m_barLineColor, m_beatLineColor, m_commonLineColor,
+        [this, &frame, dpr, bottom = physicalSize.height()](const int tick, const QColor &color) {
+            EditorRhiGeometry::appendAntialiasedVerticalLine(
+                frame.solidVertices, physicalViewportX(tick, dpr), 0.0, bottom, dpr, color);
+        });
 }
 
 void TracksRhiWidget::appendClips(EditorRhiFrameData &frame, const double dpr) {
@@ -1229,7 +1230,7 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
                               hasPreview ? titleHeight : paintRect.height());
         const auto textSpan = m_glyphAtlas.appendText(
             clip.title, font, QPointF(titleLeft + iconWidth * dpr, textTop), foreground, textClip,
-            dpr);
+            dpr, {}, {}, clip.selected ? selectedFill : fill);
         frame.drawList.appendTexture(textSpan, frame.solidVertices.size());
     }
 
@@ -1329,7 +1330,7 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
 
 void TracksRhiWidget::appendLastPlaybackIndicator(EditorRhiFrameData &frame,
                                                   const double dpr) const {
-    const auto bottom = height() * dpr;
+    const double bottom = physicalViewportSize().height();
     const auto lastX = physicalViewportX(m_lastPlaybackPosition, dpr);
     for (auto dashTop = 0.0; dashTop < bottom; dashTop += 6.0 * dpr) {
         EditorRhiGeometry::appendAntialiasedVerticalLine(
@@ -1341,8 +1342,8 @@ void TracksRhiWidget::appendLastPlaybackIndicator(EditorRhiFrameData &frame,
 void TracksRhiWidget::appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
     const auto dpr = devicePixelRatioF();
     EditorRhiGeometry::appendAntialiasedVerticalOverlay(
-        rects, physicalViewportX(m_playbackPosition, dpr), 0.0, height() * dpr, dpr,
-        m_playPosIndicatorColor);
+        rects, physicalViewportX(m_playbackPosition, dpr), 0.0, physicalViewportSize().height(),
+        dpr, m_playPosIndicatorColor);
 }
 
 std::optional<TracksRhiWidget::ClipSnapshot>

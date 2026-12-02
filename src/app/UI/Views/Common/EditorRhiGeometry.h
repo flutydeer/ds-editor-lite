@@ -22,7 +22,18 @@ struct EditorRhiOverlayRect {
     float coverage = 1.0f;
 };
 
+struct EditorRoundedRectVertex {
+    float x, y;
+    float localX, localY;
+    float halfWidth, halfHeight, radius, halfPenWidth;
+    float fill[4];
+    float border[4];
+};
+
 namespace EditorRhiGeometry {
+    void appendOutlinedRectQuad(QVector<EditorRoundedRectVertex> &vertices, const QRectF &rect,
+                                double radius, double penWidth, const QColor &fill,
+                                const QColor &border);
     void appendRect(QVector<EditorRhiSolidVertex> &vertices, const QRectF &physicalRect,
                     const QColor &color, float coverage = 1.0f);
     void appendClippedTriangles(QVector<EditorRhiSolidVertex> &vertices,
