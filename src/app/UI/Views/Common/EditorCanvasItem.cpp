@@ -306,7 +306,9 @@ void EditorCanvasItem::setRasterOrigin(const QPointF &origin) {
 }
 
 qreal EditorCanvasItem::deviceScale() const {
-    return window() ? window()->effectiveDevicePixelRatio() : 1.0;
+    // The scene graph places vertices at float precision. Discard scale-factor
+    // multiplication noise before selecting physical pixel columns or glyph phases.
+    return window() ? qreal(float(window()->effectiveDevicePixelRatio())) : 1.0;
 }
 
 QPointF EditorCanvasItem::physicalWindowOffset() const {
@@ -335,7 +337,7 @@ void EditorCanvasItem::updatePolish() {
     if (m_measurePreparation)
         timer.start();
     if (window())
-        m_dpr = window()->effectiveDevicePixelRatio();
+        m_dpr = deviceScale();
     ensureSnapshot();
     m_overlay.clear();
     appendPlaybackOverlay(m_overlay);
