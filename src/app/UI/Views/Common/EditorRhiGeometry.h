@@ -66,8 +66,9 @@ namespace EditorRhiGeometry {
                                        double top, double bottom, double physicalWidth,
                                        const QColor &color, double physicalCameraX = 0.0);
     void appendAntialiasedVerticalOverlay(QVector<EditorRhiOverlayRect> &rects,
-                                          double physicalViewportX, double top, double bottom,
-                                          double physicalWidth, const QColor &color);
+                                          double physicalX, double top, double bottom,
+                                          double physicalWidth, const QColor &color,
+                                          double physicalOriginX = 0.0);
     void appendAntialiasedHorizontalLine(QVector<EditorRhiSolidVertex> &vertices, double physicalY,
                                          double left, double right, double physicalWidth,
                                          const QColor &color, double physicalCameraY = 0.0);

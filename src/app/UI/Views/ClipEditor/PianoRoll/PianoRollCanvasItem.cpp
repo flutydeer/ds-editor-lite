@@ -457,10 +457,8 @@ public:
 
     void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
         if (clip && q->width() > 0 && q->height() > 0) {
-            const auto currentX = viewport.tickToSceneX(playbackPosition - clip->start()) * dpr;
-            EditorRhiGeometry::appendAntialiasedVerticalOverlay(
-                rects, currentX - horizontalOffset() * dpr, 0.0, q->physicalViewportSize().height(),
-                dpr, q->playPosIndicatorColor());
+            const auto currentX = viewport.tickToSceneX(playbackPosition - clip->start());
+            q->appendPlayhead(rects, currentX - horizontalOffset(), q->playPosIndicatorColor());
         }
     }
 

@@ -1,4 +1,5 @@
 #include "EditorCanvasItem.h"
+#include "EditorRhiGeometry.h"
 
 #include <QQuickWindow>
 #include <QElapsedTimer>
@@ -319,6 +320,18 @@ QSize EditorCanvasItem::physicalViewportSize() const {
     return (size() * deviceScale()).toSize();
 }
 
+void EditorCanvasItem::appendPlayhead(QVector<EditorRhiOverlayRect> &rects, qreal viewportX,
+                                      const QColor &color) const {
+    const auto scale = deviceScale();
+    const auto host = m_hostOrigin.x() * scale;
+    const auto scene = mapToScene({}).x() * scale;
+    // The host texture is presented at a rounded pixel. Inside a Quick window, item
+    // coordinates retain their fractional origin until the scene graph draws them.
+    const auto center = host + scene + viewportX * scale;
+    EditorRhiGeometry::appendAntialiasedVerticalOverlay(
+        rects, center, 0.0, physicalViewportSize().height(), scale, color, qRound(host) + scene);
+}
+
 void EditorCanvasItem::ensureSnapshot() {
     if (m_snapshotDirty) {
         m_snapshotDirty = false;
@@ -364,6 +377,8 @@ void EditorCanvasItem::itemChange(ItemChange change, const ItemChangeData &data)
     QQuickItem::itemChange(change, data);
     if (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged)
         requestSnapshot();
+    else if (change == ItemTransformHasChanged)
+        requestFrame();
 }
 
 void EditorCanvasItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) {

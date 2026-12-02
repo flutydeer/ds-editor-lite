@@ -573,17 +573,18 @@ void EditorRhiGeometry::appendAntialiasedVerticalLine(QVector<EditorRhiSolidVert
 }
 
 void EditorRhiGeometry::appendAntialiasedVerticalOverlay(QVector<EditorRhiOverlayRect> &rects,
-                                                         const double physicalViewportX,
+                                                         const double physicalX,
                                                          const double top, const double bottom,
                                                          const double physicalWidth,
-                                                         const QColor &color) {
+                                                         const QColor &color,
+                                                         const double physicalOriginX) {
     if (bottom <= top || physicalWidth <= 0.0 || color.alpha() == 0)
         return;
-    const auto lineStart = physicalViewportX - physicalWidth * 0.5;
-    const auto lineEnd = physicalViewportX + physicalWidth * 0.5;
+    const auto lineStart = physicalX - physicalWidth * 0.5;
+    const auto lineEnd = physicalX + physicalWidth * 0.5;
     for (const auto &span : pixelCoverageSpans(lineStart, lineEnd)) {
-        rects.append(
-            {QRectF(span.start, top, span.end - span.start, bottom - top), color, span.coverage});
+        rects.append({QRectF(span.start - physicalOriginX, top, span.end - span.start, bottom - top),
+                      color, span.coverage});
     }
 }
 

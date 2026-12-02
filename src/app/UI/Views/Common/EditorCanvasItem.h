@@ -24,6 +24,8 @@ protected:
     [[nodiscard]] qreal deviceScale() const;
     [[nodiscard]] QSize physicalViewportSize() const;
     [[nodiscard]] QPointF physicalWindowOffset() const;
+    void appendPlayhead(QVector<EditorRhiOverlayRect> &rects, qreal viewportX,
+                        const QColor &color) const;
     virtual void rebuildSnapshot(EditorRhiFrameData &frame) = 0;
     virtual void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const = 0;
     void updatePolish() override;
