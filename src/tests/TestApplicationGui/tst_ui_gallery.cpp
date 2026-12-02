@@ -1,4 +1,7 @@
 #include "tst_application_gui.h"
+#include "Global/TracksEditorGlobal.h"
+#include "UI/Views/Common/EditorItemGeometry.h"
+#include <QStyleHints>
 #ifdef Q_OS_WIN
 #  include "PresentedClientCapture.h"
 #endif
@@ -256,6 +259,62 @@ namespace {
         details.insert("width", frame.width());
         details.insert("height", frame.height());
         report.insert(name, details);
+    }
+
+    void captureClipTitle(TrackEditorView &owner, const Clip &clip, bool useQuick,
+                          const QDir &directory, QJsonObject &report) {
+        auto *hints = QGuiApplication::styleHints();
+        const int blink = hints->cursorFlashTime();
+        hints->setCursorFlashTime(0);
+        const auto restore = qScopeGuard([&] { hints->setCursorFlashTime(blink); });
+        QImage frame;
+        QRectF field;
+        qreal dpr;
+        if (useQuick) {
+            auto *canvas = owner.findChild<TracksRhiWidget *>();
+            QVERIFY(canvas && canvas->isVisible());
+            int track = -1;
+            QVERIFY(appModel->findClipById(clip.id(), track));
+            const auto tick = clip.start() + clip.clipStart() + clip.clipLen() * 0.5;
+            const QPoint point(qRound((tick - canvas->startTick()) * canvas->width() /
+                                      (canvas->endTick() - canvas->startTick())),
+                               qRound(track * TracksEditorGlobal::trackHeight * canvas->scaleY() -
+                                      canvas->logicalVisibleRect().top() +
+                                      EditorItemGeometry::clipTitleHeight * 0.5));
+            QVERIFY(canvas->rect().contains(point));
+            QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, point);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, point);
+            auto *input = canvas->rootObject()->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+            QVERIFY(input && input->isVisible() && input->property("text").toString() == clip.name());
+            const auto close = qScopeGuard([&] { canvas->cancelClipTitleEditing(); });
+            QSignalSpy drawn(canvas, &EditorRhiWidget::frameSubmitted);
+            canvas->requestFrame();
+            QTRY_VERIFY(!drawn.isEmpty());
+            frame = canvas->grabFramebuffer();
+            field = {input->position(), input->size()};
+            dpr = canvas->devicePixelRatioF();
+        } else {
+            auto *canvas = owner.findChild<TracksGraphicsView *>();
+            auto *item = owner.findClipItemById(clip.id());
+            QVERIFY(canvas && item && !item->titleBandRect().isEmpty());
+            const auto point = canvas->mapFromScene(item->mapToScene(item->titleBandRect().center()));
+            QVERIFY(canvas->viewport()->rect().contains(point));
+            QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+            QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+            QTRY_VERIFY(item->isTitleEditing());
+            auto *input = qobject_cast<QLineEdit *>(QApplication::focusWidget());
+            QVERIFY(input && input->text() == clip.name());
+            field = QRect(input->mapTo(canvas->viewport(), QPoint()), input->size());
+            dpr = canvas->devicePixelRatioF();
+            frame = canvas->viewport()->grab().toImage();
+            QTest::keyClick(input, Qt::Key_Escape);
+            QTRY_VERIFY(!item->isTitleEditing());
+        }
+        const QRect pixels(QPoint(qRound(field.x() * dpr), qRound(field.y() * dpr)),
+                           QSize(qRound(field.width() * dpr), qRound(field.height() * dpr)));
+        QVERIFY(frame.rect().contains(pixels));
+        saveCanvas(frame.copy(pixels), directory, QStringLiteral("clip-title"), {{"dpr", dpr}},
+                   report, qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE"));
     }
 
     template <class Graphics, class Quick>
@@ -1321,6 +1380,7 @@ void ApplicationGuiTests::captureUiGallery() try {
             QTRY_VERIFY(!drawn.isEmpty());
             capturePresentedEditor(window, QDir(directory.filePath(QStringLiteral("audio"))));
         }
+        captureClipTitle(*trackEditor, *audioClip, useQuick, directory, report);
         QFile manifest(directory.filePath(QStringLiteral("viewports.json")));
         QVERIFY(manifest.open(QIODevice::WriteOnly));
         const auto bytes = QJsonDocument(report).toJson();
