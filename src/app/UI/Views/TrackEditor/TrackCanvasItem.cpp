@@ -1720,7 +1720,8 @@ void TrackCanvasItem::beginClipTitleEdit(const ClipSnapshot &clip) {
     // Remember the offset the band was anchored at, so a later viewport change
     // can tell a moved content from a mere host resize.
     m_titleEditOffset = m_viewport.offset();
-    m_titleEditor->begin(clip.id, band, modelClip->name(), canvasFont());
+    const QRect anchor(band.topLeft().toPoint(), band.bottomRight().toPoint());
+    m_titleEditor->begin(clip.id, anchor, modelClip->name(), canvasFont());
 }
 
 void TrackCanvasItem::finishClipTitleEditing() {

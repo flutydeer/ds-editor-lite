@@ -297,15 +297,36 @@ namespace {
             details.insert("windowY", at.y());
 #ifdef Q_OS_WIN
             QString reason;
-            const auto screen = capturePresentedClient(*viewport.window(), reason);
-            if (!screen.isNull()) {
-                const QRect area(QPoint(qRound(at.x() * dpr), qRound(at.y() * dpr)),
-                                 QSize(qRound(field.width() * dpr), qRound(field.height() * dpr)));
-                if (screen.rect().contains(area))
-                    presented = screen.copy(area);
-            } else {
-                details.insert("presentationCapture", reason);
-            }
+            const QSize size(qRound(field.width() * dpr), qRound(field.height() * dpr));
+            const QRect area((at * dpr).toPoint(), size);
+            const QPoint from = (field.topLeft() * dpr).toPoint();
+            const auto fieldFill = frame.pixelColor(from.x() + size.width() / 2, from.y());
+            auto *main = viewport.window();
+            main->repaint();
+            QGuiApplication::sync();
+            const auto editorPresented = [&] {
+                const auto screen = capturePresentedClient(*main, reason);
+                if (screen.isNull()) {
+                    details.insert("presentationCapture", reason);
+                    return true;
+                }
+                if (!screen.rect().contains(area))
+                    return false;
+                presented = screen.copy(area);
+                // The compositor can still be presenting the clip title from before editing.
+                // Wait until the field background appears before measuring text or edge pixels.
+                int matches = 0;
+                for (int n = 2; n <= 6; ++n) {
+                    const auto color = presented.pixelColor(n * size.width() / 8, 0);
+                    const int delta = std::max({qAbs(color.red() - fieldFill.red()),
+                                                qAbs(color.green() - fieldFill.green()),
+                                                qAbs(color.blue() - fieldFill.blue())});
+                    if (delta <= 4)
+                        ++matches;
+                }
+                return matches >= 4;
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(editorPresented(), "The inline editor was not presented", 3000);
 #endif
         };
         if (useQuick) {
