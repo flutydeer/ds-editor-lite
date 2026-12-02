@@ -1144,7 +1144,8 @@ void TrackCanvasItem::rebuildSnapshot(EditorRhiFrameData &frame) {
     frame.drawList.clear();
     frame.clearColor = m_backgroundColor;
     // Subtract the camera in double precision before packing viewport geometry into GPU floats.
-    frame.physicalCameraOffset = {};
+    m_pixels = rasterCoordinates();
+    frame.physicalCameraOffset = m_pixels.sceneGraphCamera;
     m_glyphAtlas.beginFrame();
     appendGrid(frame, dpr);
     appendClips(frame, dpr);
@@ -1230,8 +1231,8 @@ void TrackCanvasItem::appendGrid(EditorRhiFrameData &frame, const double dpr) co
     }
     for (int row = 1; row <= appModel->tracks().size(); ++row) {
         const auto y = (row * trackHeight * scaleY() - m_viewport.verticalOffset()) * dpr;
-        EditorRhiGeometry::appendAntialiasedHorizontalLine(frame.solidVertices, y, 0.0, right, dpr,
-                                                           m_commonLineColor);
+        EditorRhiGeometry::appendAntialiasedHorizontalLine(
+            frame.solidVertices, y, 0.0, right, dpr, m_commonLineColor, m_pixels.rasterCamera.y());
     }
 
     TimelineLineEmitter emitter;
@@ -1240,7 +1241,8 @@ void TrackCanvasItem::appendGrid(EditorRhiFrameData &frame, const double dpr) co
         m_barLineColor, m_beatLineColor, m_commonLineColor,
         [this, &frame, dpr, bottom = physicalSize.height()](const int tick, const QColor &color) {
             EditorRhiGeometry::appendAntialiasedVerticalLine(
-                frame.solidVertices, physicalViewportX(tick, dpr), 0.0, bottom, dpr, color);
+                frame.solidVertices, physicalViewportX(tick, dpr), 0.0, bottom, dpr, color,
+                m_pixels.rasterCamera.x());
         });
 }
 
@@ -1354,7 +1356,8 @@ void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
                               hasPreview ? titleHeight : paintRect.height());
         const auto textSpan = m_glyphAtlas.appendText(
             clip.title, font, QPointF(titleLeft + iconWidth * dpr, textTop), foreground, textClip,
-            dpr, {}, {}, clip.selected ? selectedFill : fill);
+            dpr, m_pixels.rasterCamera, m_pixels.windowPixelOrigin,
+            clip.selected ? selectedFill : fill);
         frame.drawList.appendTexture(textSpan, frame.solidVertices.size());
     }
 
@@ -1443,26 +1446,30 @@ void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
                 topLeft.setX(block.textLeft);
             }
             const auto textSpan = m_glyphAtlas.appendText(
-                text, font, topLeft, textColor, labelRect, dpr, {}, physicalWindowOffset());
+                text, font, topLeft, textColor, labelRect, dpr, m_pixels.rasterCamera,
+                m_pixels.windowPixelOrigin);
             frame.drawList.appendTexture(textSpan, frame.solidVertices.size());
             return;
         }
         WaveformRhiUtils::appendWaveform(frame.solidVertices, clip.waveform, preview, waveformColor,
-                                         dpr, {}, m_viewport.offset());
+                                         dpr, m_pixels.rasterCamera, m_viewport.offset());
     }
 }
 
 void TrackCanvasItem::appendLastPlaybackIndicator(EditorRhiFrameData &frame,
                                                   const double dpr) {
     const auto viewport = physicalViewportSize();
-    const auto x = physicalViewportX(m_lastPlaybackPosition, dpr);
+    const auto x = physicalViewportX(m_lastPlaybackPosition, dpr) - m_pixels.rasterCamera.x();
     if (viewport.isEmpty() || x + dpr < 0.0 || x - dpr > viewport.width())
         return;
     const auto left = qFloor(x - dpr * 0.5);
     const auto center = x - left;
+    const auto top = -m_pixels.rasterCamera.y();
     auto &stroke = m_lastPlaybackStroke;
-    if (stroke.center != center || stroke.height != viewport.height() || stroke.dpr != dpr) {
+    if (stroke.center != center || stroke.top != top || stroke.height != viewport.height() ||
+        stroke.dpr != dpr) {
         stroke.center = center;
+        stroke.top = top;
         stroke.height = viewport.height();
         stroke.dpr = dpr;
         stroke.runs.clear();
@@ -1475,7 +1482,7 @@ void TrackCanvasItem::appendLastPlaybackIndicator(EditorRhiFrameData &frame,
             painter.scale(dpr, dpr);
             painter.setRenderHint(QPainter::Antialiasing);
             painter.setPen(QPen(Qt::white, 1, Qt::DashLine));
-            painter.drawLine(QLineF(center / dpr, 0.0, center / dpr, height()));
+            painter.drawLine(QLineF(center / dpr, top / dpr, center / dpr, height() + top / dpr));
         }
         for (int column = 0; column < mask.width(); ++column) {
             int start = 0;
@@ -1489,16 +1496,20 @@ void TrackCanvasItem::appendLastPlaybackIndicator(EditorRhiFrameData &frame,
             }
         }
     }
+    const auto position = QPointF(left, 0.0) + m_pixels.rasterCamera;
     for (const auto &[rect, coverage] : std::as_const(stroke.runs))
-        EditorRhiGeometry::appendRect(frame.solidVertices, rect.translated(left, 0),
+        EditorRhiGeometry::appendRect(frame.solidVertices, QRectF(rect).translated(position),
                                       m_lastPlayPosIndicatorColor, coverage);
 }
 
 void TrackCanvasItem::appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
     const auto dpr = deviceScale();
     EditorRhiGeometry::appendAntialiasedVerticalOverlay(
-        rects, physicalViewportX(m_playbackPosition, dpr), 0.0, physicalViewportSize().height(),
-        dpr, m_playPosIndicatorColor);
+        rects, physicalViewportX(m_playbackPosition, dpr) - m_pixels.rasterCamera.x(), 0.0,
+        physicalViewportSize().height(), dpr, m_playPosIndicatorColor);
+    const auto offset = m_pixels.rasterCamera.x() - m_pixels.sceneGraphCamera.x();
+    for (auto &rect : rects)
+        rect.physicalViewportRect.translate(offset, 0.0);
 }
 
 std::optional<TrackCanvasItem::ClipSnapshot>

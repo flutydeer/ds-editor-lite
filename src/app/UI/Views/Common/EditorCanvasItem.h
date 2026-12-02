@@ -26,6 +26,13 @@ protected:
     [[nodiscard]] QPointF physicalWindowOffset() const;
     void appendPlayhead(QVector<EditorRhiOverlayRect> &rects, qreal viewportX,
                         const QColor &color) const;
+
+    struct RasterCoordinates {
+        QPointF windowPixelOrigin;
+        QPointF rasterCamera;
+        QPointF sceneGraphCamera;
+    };
+    [[nodiscard]] RasterCoordinates rasterCoordinates(QPointF physicalCamera = {}) const;
     virtual void rebuildSnapshot(EditorRhiFrameData &frame) = 0;
     virtual void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const = 0;
     void updatePolish() override;

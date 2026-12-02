@@ -316,6 +316,15 @@ QPointF EditorCanvasItem::physicalWindowOffset() const {
     return (m_hostOrigin + mapToScene(QPointF())) * deviceScale();
 }
 
+EditorCanvasItem::RasterCoordinates EditorCanvasItem::rasterCoordinates(QPointF camera) const {
+    const auto origin = physicalWindowOffset();
+    const auto pixels = QPointF(origin.toPoint());
+    const auto host = m_hostOrigin * deviceScale();
+    // Sample on the client pixel grid. Only the embedded host is rounded again
+    // when its texture is composed into the top-level window.
+    return {pixels, camera + pixels - origin, camera + QPointF(host.toPoint()) - host};
+}
+
 QSize EditorCanvasItem::physicalViewportSize() const {
     return (size() * deviceScale()).toSize();
 }
@@ -375,7 +384,8 @@ QSGNode *EditorCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData
 
 void EditorCanvasItem::itemChange(ItemChange change, const ItemChangeData &data) {
     QQuickItem::itemChange(change, data);
-    if (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged)
+    if (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged ||
+        change == ItemTransformHasChanged)
         requestSnapshot();
     else if (change == ItemTransformHasChanged)
         requestFrame();

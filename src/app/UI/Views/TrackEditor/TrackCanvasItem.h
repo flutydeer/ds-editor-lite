@@ -359,8 +359,10 @@ private:
     QTimer m_hintTicker;
     double m_playbackPosition = 0.0;
     double m_lastPlaybackPosition = 0.0;
+    RasterCoordinates m_pixels;
     struct {
         qreal center = 0.0;
+        qreal top = 0.0;
         qreal dpr = 0.0;
         int height = 0;
         QVector<QPair<QRect, float>> runs;
