@@ -9,8 +9,8 @@ InfoLaneHeaderView::InfoLaneHeaderView(QWidget *parent)
     setClearColor(Qt::transparent);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
     setContent({}, nullptr, m_item);
-    observeQuickWidgetOrigin(*this, *m_item,
-                             [this](QPointF origin) { m_item->setRasterOrigin(origin); });
+    m_item->setBackgroundProvider(observeQuickWidgetBackground(
+        *this, *m_item, [item = m_item](QPointF origin) { item->setRasterOrigin(origin); }));
     m_item->setLaneFont(font());
 }
 
@@ -18,9 +18,6 @@ bool InfoLaneHeaderView::event(QEvent *event) {
     const auto handled = QQuickWidget::event(event);
     if (event->type() == QEvent::FontChange)
         m_item->setLaneFont(font());
-    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::Polish ||
-        event->type() == QEvent::StyleChange)
-        m_item->setBackdropColor(palette().color(QPalette::Window));
     return handled;
 }
 

@@ -25,12 +25,13 @@ ParamEditorInfoArea::ParamEditorInfoArea(QWidget *parent) : QQuickWidget(parent)
         {"labelFont",  font()                                             }
     });
     setSource(QUrl(QStringLiteral("qrc:/ui/ParameterValueLabels.qml")));
-    if (auto *axis = rootObject()) {
-        observeQuickWidgetOrigin(*this, *axis, [this, axis](QPointF origin) {
-            const qreal dpr = qreal(float(devicePixelRatioF()));
-            const auto pixels = origin * dpr;
-            axis->setProperty("pixelOffset", (pixels - QPointF(pixels.toPoint())) / dpr);
-        });
+    if (auto *axis = qobject_cast<ParamValueAxis *>(rootObject())) {
+        axis->setHostBackground(
+            observeQuickWidgetBackground(*this, *axis, [this, axis](QPointF origin) {
+                const qreal dpr = qreal(float(devicePixelRatioF()));
+                const auto pixels = origin * dpr;
+                axis->setProperty("pixelOffset", (pixels - QPointF(pixels.toPoint())) / dpr);
+            }));
     }
     connect(theme, &ThemeManager::themeChanged, this, &ParamEditorInfoArea::updateTheme);
 }

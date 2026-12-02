@@ -53,7 +53,7 @@ ActionButtonsView::ActionButtonsView(QWidget *parent)
     setInitialProperties(properties);
     setSource(QUrl(QStringLiteral("qrc:/ui/DocumentActions.qml")));
     if (auto *strip = rootObject()) {
-        observeQuickWidgetOrigin(*this, *strip,
+        addQuickWidgetBackground(*this, *strip,
                                  [strip](QPointF p) { strip->setProperty("windowOrigin", p); });
         const auto sizeToButtons = [this, strip] {
             setFixedWidth(qRound(strip->implicitWidth()));

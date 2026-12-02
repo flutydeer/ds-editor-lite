@@ -179,6 +179,7 @@ private slots:
     void timelineGesturesSeekAndCommitLoopEdits_data();
     void timelineGesturesSeekAndCommitLoopEdits();
     void quickTimelinePlayheadMatchesFractionalPainterCoverage();
+    void embeddedRulerKeepsStyledBackdropInsideItsQuickSurface();
     void hidingQuickTimelineRollsBackLoopPreview();
     void resizingANotePreviewsAndCommitsItsBoundary_data();
     void resizingANotePreviewsAndCommitsItsBoundary();

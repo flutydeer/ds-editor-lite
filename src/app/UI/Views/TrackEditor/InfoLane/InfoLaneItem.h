@@ -7,6 +7,7 @@
 #include <QFont>
 #include <QImage>
 #include <QQuickItem>
+#include <functional>
 
 class InfoLaneItem final : public QQuickItem, public ITimelinePainter {
     Q_OBJECT
@@ -41,6 +42,7 @@ public:
     void setTitleMargins(int left, int right);
     void setLaneFont(const QFont &font);
     void setRasterOrigin(const QPointF &origin);
+    void setBackgroundProvider(std::function<QImage()> provider);
     void setBackdropColor(const QColor &color);
     void setSeparatorColor(const QColor &color);
 
@@ -161,6 +163,7 @@ private:
     int m_titleLeft = 12, m_titleRight = 4;
     QFont m_font;
     QImage m_snapshot;
+    std::function<QImage()> m_background;
     QPointF m_origin, m_phase, m_textureOffset;
     QColor m_backdrop, m_separatorColor;
     QColor m_textColor{200, 201, 204};

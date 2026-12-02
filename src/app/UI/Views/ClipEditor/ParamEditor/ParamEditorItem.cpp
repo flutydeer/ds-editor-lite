@@ -119,17 +119,16 @@ ParamEditorItem::ParamEditorItem(const ParamProperties &foreground,
                            [this](double y) { return m_foreground->valueAtSceneY(y); }),
       m_context(SingletonRegistry::current()),
       m_foreground(new ParamCurveModel(foreground, false, this)),
-      m_background(new ParamCurveModel(background, true, this)),
-      m_speakerMixView(new SpeakerMixEditorView(this)),
-      m_playbackLine(new ParamPlaybackLine(Qt::SolidLine, this)),
-      m_lastPlaybackLine(new ParamPlaybackLine(Qt::DashLine, this)),
-      m_font(QGuiApplication::font()) {
+      m_background(new ParamCurveModel(background, true, this)), m_font(QGuiApplication::font()) {
     ObjectContext::bind(this);
+    setFlag(ItemIsFocusScope);
+    m_speakerMixView = new SpeakerMixEditorView(this);
+    m_playbackLine = new ParamPlaybackLine(Qt::SolidLine, this);
+    m_lastPlaybackLine = new ParamPlaybackLine(Qt::DashLine, this);
     setClip(true);
     setAntialiasing(true);
     setAcceptHoverEvents(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
-    setFlag(ItemIsFocusScope);
     setFocus(true);
     setDisplayMode(PitchDisplayMode::Anchor);
     setOverlayState(&m_anchorController.state());
@@ -248,7 +247,15 @@ void ParamEditorItem::invalidateAnchors() {
     requestDrawing();
 }
 
+void ParamEditorItem::setHostBackground(std::function<QImage()> source) {
+    m_hostBackgroundSource = std::move(source);
+    polish();
+    update();
+}
+
 void ParamEditorItem::updatePolish() {
+    if (m_hostBackgroundSource)
+        m_hostBackground = m_hostBackgroundSource();
     if (!m_drawingDirty)
         return;
     const SingletonRegistry::Scope scope(m_context);
@@ -329,6 +336,13 @@ void ParamEditorItem::paint(QPainter *painter) {
             painter->fillRect(QRectF(0, 0, aligned.left(), pixels.height()), Qt::black);
         if (aligned.top() > 0)
             painter->fillRect(QRectF(0, 0, pixels.width(), aligned.top()), Qt::black);
+        painter->restore();
+    }
+    if (!m_hostBackground.isNull()) {
+        painter->save();
+        painter->setWorldTransform(physicalPaintTransform);
+        painter->setCompositionMode(QPainter::CompositionMode_DestinationOver);
+        painter->drawImage(QPointF(), m_hostBackground);
         painter->restore();
     }
 }

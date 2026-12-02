@@ -16,7 +16,6 @@ class InfoLaneView : public QQuickWidget {
     Q_PRIVATE_PROPERTY(m_item, QColor playheadColor READ playheadColor WRITE setPlayheadColor)
     Q_PRIVATE_PROPERTY(m_item,
                        QColor lastPlayheadColor READ lastPlayheadColor WRITE setLastPlayheadColor)
-    Q_PRIVATE_PROPERTY(m_item, QColor separatorColor READ separatorColor WRITE setSeparatorColor)
 
 public:
     void setPixelsPerQuarterNote(int pixels);

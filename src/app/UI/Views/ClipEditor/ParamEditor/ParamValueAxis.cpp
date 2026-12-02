@@ -14,7 +14,21 @@ ParamValueAxis::ParamValueAxis(QQuickItem *parent) : QQuickPaintedItem(parent) {
 }
 
 int ParamValueAxis::labelHeight() const {
-    return QFontMetrics(m_labelFont).height();
+    const QFontMetrics metrics(m_labelFont);
+    return metrics
+        .boundingRect(QRect(0, 0, qMax(1, qRound(width()) - 8), 2000), Qt::AlignRight, m_lowerValue)
+        .height();
+}
+
+void ParamValueAxis::setHostBackground(std::function<QImage()> source) {
+    m_backgroundSource = std::move(source);
+    polish();
+    update();
+}
+
+void ParamValueAxis::updatePolish() {
+    if (m_backgroundSource)
+        m_background = m_backgroundSource();
 }
 
 void ParamValueAxis::paint(QPainter *painter) {
@@ -30,7 +44,10 @@ void ParamValueAxis::paint(QPainter *painter) {
     background.lineTo(radius, height());
     background.arcTo(0, height() - 2 * radius, 2 * radius, 2 * radius, -90, -90);
     background.closeSubpath();
-    painter->fillPath(background, m_panelColor);
+    if (m_background.isNull())
+        painter->fillPath(background, m_panelColor);
+    else
+        painter->drawImage(QPointF(), m_background);
     painter->translate(m_pixelOffset);
     painter->setFont(m_labelFont);
     painter->setPen(m_textColor);

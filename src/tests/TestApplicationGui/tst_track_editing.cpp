@@ -664,6 +664,41 @@ void ApplicationGuiTests::quickTimelinePlayheadMatchesFractionalPainterCoverage(
     }
 }
 
+void ApplicationGuiTests::embeddedRulerKeepsStyledBackdropInsideItsQuickSurface() {
+    QWidget panel;
+    panel.setObjectName(QStringLiteral("backdropPanel"));
+    panel.resize(240, 80);
+    TimelineView ruler(&panel);
+    ruler.setGeometry(17, 11, 192, 40);
+    ruler.setTimeRange(0, 1920);
+    ruler.setPosition(-480);
+    const auto style = [&](const QColor &background, const QColor &fill) {
+        panel.setStyleSheet(
+            QStringLiteral("QWidget#backdropPanel { background: %1; } "
+                           "TimelineView { background: %2; border-top-right-radius: 12px; }")
+                .arg(background.name(), fill.name()));
+    };
+    const QColor panelColor(52, 73, 91), first(87, 109, 144), second(92, 128, 107);
+    style(panelColor, first);
+    panel.show();
+    const auto colorAt = [&](qreal x, qreal y) {
+        const auto surface = ruler.grabFramebuffer();
+        if (surface.isNull())
+            return QColor{};
+        return surface.pixelColor(qFloor(x * surface.width() / ruler.width()),
+                                  qFloor(y * surface.height() / ruler.height()));
+    };
+    QTRY_COMPARE(colorAt(40, 3), first);
+    QCOMPARE(colorAt(191, 1), panelColor);
+    style(panelColor, second);
+    QTRY_COMPARE(colorAt(40, 3), second);
+    QCOMPARE(colorAt(191, 1), panelColor);
+    panel.setStyleSheet(QStringLiteral("QWidget#backdropPanel { background: %1; } "
+                                       "TimelineView { background: transparent; }")
+                            .arg(panelColor.name()));
+    QTRY_COMPARE(colorAt(40, 3), panelColor);
+}
+
 void ApplicationGuiTests::hidingQuickTimelineRollsBackLoopPreview() {
     auto &runtime = *context->m_coreRuntime;
     const LoopSettings original(true, 480, 960);

@@ -7,6 +7,7 @@
 #include <QMap>
 #include <QImage>
 #include <QPointer>
+#include <functional>
 
 #include <lite/Core/SingletonRegistry.h>
 #include <lite/ProjectModel/AppModel/LoopSettings.h>
@@ -45,6 +46,7 @@ public:
     void setTimeRange(double startTick, double endTick);
     void setPlaybackPosition(double tick);
     void setRasterOrigin(const QPointF &windowOrigin);
+    void setBackgroundProvider(std::function<QImage()> provider);
     void setQuantize(int quantize) override;
     void setDataContext(SingingClip *clip);
 
@@ -124,6 +126,7 @@ private:
 
     const SingletonRegistry::Context m_context;
     QImage m_ruler;
+    std::function<QImage()> m_background;
     QPointF m_windowOrigin;
     QPointF m_devicePhase;
     QPointF m_textureOffset;

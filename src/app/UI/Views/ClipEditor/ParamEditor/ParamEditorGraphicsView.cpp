@@ -25,8 +25,8 @@ ParamEditorGraphicsView::ParamEditorGraphicsView(const ParamProperties &foregrou
     m_item->setPopupParent(this);
     m_item->setCanvasFont(font());
     setContent({}, nullptr, m_item);
-    observeQuickWidgetOrigin(*this, *m_item,
-                             [item = m_item](QPointF origin) { item->setWindowOrigin(origin); });
+    m_item->setHostBackground(observeQuickWidgetBackground(
+        *this, *m_item, [item = m_item](QPointF origin) { item->setWindowOrigin(origin); }));
     connect(m_item, &ParamEditorItem::wheelHorScale, this, &ParamEditorGraphicsView::wheelHorScale);
     connect(m_item, &ParamEditorItem::wheelHorScroll, this,
             &ParamEditorGraphicsView::wheelHorScroll);

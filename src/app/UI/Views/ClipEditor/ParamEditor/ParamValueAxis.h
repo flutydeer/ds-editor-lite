@@ -3,6 +3,8 @@
 
 #include <QQuickPaintedItem>
 #include <QFont>
+#include <QImage>
+#include <functional>
 
 class ParamValueAxis : public QQuickPaintedItem {
     Q_OBJECT
@@ -17,12 +19,16 @@ class ParamValueAxis : public QQuickPaintedItem {
 public:
     explicit ParamValueAxis(QQuickItem *parent = nullptr);
     int labelHeight() const;
+    void setHostBackground(std::function<QImage()> source);
 
 signals:
     void appearanceChanged();
 
 private:
     void paint(QPainter *painter) override;
+    void updatePolish() override;
+    std::function<QImage()> m_backgroundSource;
+    QImage m_background;
     QColor m_panelColor;
     QColor m_textColor;
     QFont m_labelFont;

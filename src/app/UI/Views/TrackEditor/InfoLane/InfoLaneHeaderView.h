@@ -7,7 +7,6 @@
 class InfoLaneHeaderView : public QQuickWidget {
     Q_OBJECT
     Q_PRIVATE_PROPERTY(m_item, QColor textColor READ textColor WRITE setTextColor)
-    Q_PRIVATE_PROPERTY(m_item, QColor separatorColor READ separatorColor WRITE setSeparatorColor)
 
 public:
     explicit InfoLaneHeaderView(QWidget *parent = nullptr);

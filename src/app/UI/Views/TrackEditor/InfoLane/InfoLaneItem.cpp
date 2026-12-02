@@ -169,6 +169,11 @@ void InfoLaneItem::refresh() {
     update();
 }
 
+void InfoLaneItem::setBackgroundProvider(std::function<QImage()> provider) {
+    m_background = std::move(provider);
+    refresh();
+}
+
 void InfoLaneItem::setRasterOrigin(const QPointF &origin) {
     if (m_origin == origin)
         return;
@@ -523,12 +528,13 @@ void InfoLaneItem::paintSurface(QPainter &painter) {
     painter.setRenderHint(QPainter::Antialiasing);
     painter.translate(m_phase / painter.device()->devicePixelRatioF());
     painter.setFont(m_font);
-    if (m_separatorColor.isValid())
+    if (!m_background && m_separatorColor.isValid())
         painter.fillRect(QRectF(0, 0, width(), 1), m_separatorColor);
     if (m_kind == Kind::Header) {
+        const auto textArea = boundingRect().adjusted(m_titleLeft, 0, -m_titleRight, 0);
+        painter.setClipRect(textArea, Qt::IntersectClip);
         painter.setPen(m_textColor);
-        painter.drawText(boundingRect().adjusted(m_titleLeft, 0, -m_titleRight, 0),
-                         Qt::AlignLeft | Qt::AlignVCenter, m_title);
+        painter.drawText(textArea, Qt::AlignLeft | Qt::AlignVCenter, m_title);
         return;
     }
     if (m_kind == Kind::Seconds)
@@ -558,11 +564,16 @@ void InfoLaneItem::updatePolish() {
     const SingletonRegistry::Scope scope(m_document);
     const auto format =
         m_backdrop.alpha() == 255 ? QImage::Format_RGB32 : QImage::Format_ARGB32_Premultiplied;
-    if (m_snapshot.size() != pixels || m_snapshot.format() != format)
-        m_snapshot = QImage(pixels, format);
-    m_snapshot.setDevicePixelRatio(dpr);
-    m_snapshot.fill(m_backdrop);
-    if (format == QImage::Format_RGB32) {
+    const auto background = m_background ? m_background() : QImage{};
+    if (!background.isNull() && background.size() == pixels)
+        m_snapshot = background;
+    else {
+        if (m_snapshot.size() != pixels || m_snapshot.format() != format)
+            m_snapshot = QImage(pixels, format);
+        m_snapshot.setDevicePixelRatio(dpr);
+        m_snapshot.fill(m_backdrop);
+    }
+    if (m_snapshot.format() == QImage::Format_RGB32) {
         ScreenTextImage screen(std::move(m_snapshot));
         QPainter painter(&screen);
         paintSurface(painter);
@@ -638,20 +649,8 @@ void InfoLaneItem::itemChange(ItemChange change, const ItemChangeData &data) {
 }
 
 void InfoLaneItem::setBackdropColor(const QColor &color) {
-    auto backdrop = color;
-    if (backdrop.alpha() < 255) {
-        const auto panel = ThemeManager::instance()->semanticColor(QStringLiteral("surface.panel"));
-        if (panel.isValid() && panel.alpha() == 255) {
-            QImage pixel(1, 1, QImage::Format_RGB32);
-            pixel.fill(panel);
-            QPainter painter(&pixel);
-            painter.fillRect(pixel.rect(), backdrop);
-            painter.end();
-            backdrop = pixel.pixelColor(0, 0);
-        }
-    }
-    if (m_backdrop != backdrop) {
-        m_backdrop = backdrop;
+    if (m_backdrop != color) {
+        m_backdrop = color;
         refresh();
     }
 }

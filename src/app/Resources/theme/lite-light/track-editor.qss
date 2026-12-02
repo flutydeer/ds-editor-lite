@@ -12,7 +12,6 @@ TimelineView#tracksTimelineView {
 InfoLaneView,
 InfoLaneHeaderView {
     border-top: 1px solid ${border.subtle};
-    qproperty-separatorColor: ${border.subtle};
 }
 
 /* Info lanes below the timeline ruler */

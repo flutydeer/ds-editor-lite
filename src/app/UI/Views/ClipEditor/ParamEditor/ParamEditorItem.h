@@ -9,6 +9,7 @@
 #include <lite/Core/SingletonRegistry.h>
 
 #include <QPicture>
+#include <QImage>
 #include <QPointer>
 #include <QQuickPaintedItem>
 
@@ -77,6 +78,7 @@ public:
     void setTrackColorIndex(int index);
     void setDataContext(SingingClip *clip);
     void setWindowOrigin(const QPointF &position);
+    void setHostBackground(std::function<QImage()> source);
     void discardAction() override;
     void commitAction() override;
     void setEditMode(ParamEditorEditMode mode);
@@ -204,9 +206,9 @@ private:
     const SingletonRegistry::Context m_context;
     ParamCurveModel *m_foreground;
     ParamCurveModel *m_background;
-    SpeakerMixEditorView *m_speakerMixView;
-    ParamPlaybackLine *m_playbackLine;
-    ParamPlaybackLine *m_lastPlaybackLine;
+    SpeakerMixEditorView *m_speakerMixView = nullptr;
+    ParamPlaybackLine *m_playbackLine = nullptr;
+    ParamPlaybackLine *m_lastPlaybackLine = nullptr;
     QPointer<QWidget> m_popupParent;
     QMetaObject::Connection m_windowActivation;
     QPointer<SingingClip> m_clip;
@@ -220,6 +222,8 @@ private:
     double m_lastPlaybackTick = 0.0;
     QFont m_font;
     QPicture m_drawing;
+    std::function<QImage()> m_hostBackgroundSource;
+    QImage m_hostBackground;
     QPicture m_anchors;
     ParamCurveLayer::TransformLabel m_transformLabel;
     QColor m_canvasColor;

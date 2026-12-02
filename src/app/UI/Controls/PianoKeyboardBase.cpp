@@ -1,6 +1,7 @@
 #include "PianoKeyboardBase.h"
 
 #include "UI/Utils/AppColorPalette.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 
 #include <lite/GUI/Controls/TouchClaimFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -16,6 +17,7 @@ PianoKeyboardBase::PianoKeyboardBase(PianoKeyboardItem *item, QWidget *parent)
     setClearColor(Qt::transparent);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
     setContent({}, nullptr, m_item);
+    addQuickWidgetBackground(*this, *m_item);
     // Hover belongs to the visible widget. The offscreen Quick window has its own cursor origin.
     m_item->setAcceptHoverEvents(false);
     m_item->setKeyboardFont(font());

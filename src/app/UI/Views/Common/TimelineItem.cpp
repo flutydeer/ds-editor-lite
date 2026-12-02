@@ -258,9 +258,15 @@ void TimelineItem::requestRuler() {
     update();
 }
 
+void TimelineItem::setBackgroundProvider(std::function<QImage()> provider) {
+    m_background = std::move(provider);
+    requestRuler();
+}
+
 void TimelineItem::updatePolish() {
     if (!window())
         return;
+    const SingletonRegistry::Scope scope(m_context);
     const auto dpr = window()->effectiveDevicePixelRatio();
     const auto scenePixels = mapToScene(QPointF()) * dpr;
     const auto windowPixels = m_windowOrigin * dpr + scenePixels;
@@ -268,15 +274,19 @@ void TimelineItem::updatePolish() {
     m_devicePhase = windowPixels - QPointF(windowPixels.toPoint());
     m_textureOffset = (QPointF(scenePixels.toPoint()) - scenePixels) / dpr;
     const auto pixels = (size() * dpr).toSize();
-    if (m_ruler.size() != pixels)
-        m_ruler = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
+    const auto background = m_background ? m_background() : QImage{};
+    if (!background.isNull() && background.size() == pixels)
+        m_ruler = background;
+    else {
+        if (m_ruler.size() != pixels || m_ruler.format() != QImage::Format_ARGB32_Premultiplied)
+            m_ruler = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
+        m_ruler.setDevicePixelRatio(dpr);
+        m_ruler.fill(Qt::transparent);
+    }
     if (m_ruler.isNull())
         return;
-    m_ruler.setDevicePixelRatio(dpr);
-    m_ruler.fill(Qt::transparent);
 
     // The model and pixmap cache belong to the document's GUI thread.
-    const SingletonRegistry::Scope scope(m_context);
     QPainter painter(&m_ruler);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.translate(m_devicePhase / dpr);
