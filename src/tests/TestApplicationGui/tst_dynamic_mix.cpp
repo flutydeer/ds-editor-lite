@@ -253,6 +253,7 @@ void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
     const auto selectTo = speakerMixPoint(*graphics, 1200, 0.1);
     QVERIFY(graphics->viewport()->rect().contains(selectFrom));
     QVERIFY(graphics->viewport()->rect().contains(selectTo));
+    QTest::mouseMove(graphics->viewport(), speakerMixPoint(*graphics, 480, 0.5));
     QTest::mousePress(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, selectFrom);
     const auto beforeSelection = graphics->grabFramebuffer();
     QVERIFY(!beforeSelection.isNull());

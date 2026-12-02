@@ -213,6 +213,8 @@ void SpeakerMixEditorView::mousePressEvent(QMouseEvent *event) {
     forceActiveFocus(Qt::MouseFocusReason);
 
     const auto itemPos = event->position();
+    // Tablet presses and window activation can arrive without a preceding hover move.
+    updateHover(itemPos);
     const auto hit = hitTest(itemPos);
 
     if (hit.keyframeIndex >= 0) {
