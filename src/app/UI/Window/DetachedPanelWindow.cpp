@@ -125,6 +125,9 @@ void DetachedPanelWindow::setContent(QWidget *content) {
     content->setParent(m_contentHost);
     m_contentLayout->addWidget(content);
     m_content = content;
+    // The canvas selects the surface type before the window agent applies native flags.
+    if (!m_useNativeFrame && !m_agent)
+        setupWindowAgent();
     content->show();
 }
 
@@ -190,9 +193,6 @@ bool DetachedPanelWindow::event(QEvent *event) {
             window->installEventFilter(this);
         }
     } else if (event->type() == QEvent::Show && !m_useNativeFrame) {
-        // On first show the panel and its Quick canvases share the final native surface.
-        if (!m_agent)
-            setupWindowAgent();
         // As in MainWindow, AppKit may attach the NSWindow after Show. Repeat
         // the idempotent merge once it is on screen, including re-detach flows.
         QTimer::singleShot(0, this, [this] { WindowFrameUtils::mergeTitleBarIntoContent(this); });
