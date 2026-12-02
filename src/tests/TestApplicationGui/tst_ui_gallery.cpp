@@ -60,6 +60,7 @@
 #include "UI/Views/ClipEditor/AudioView/AudioViewRhiWidget.h"
 #include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "UI/Views/MainTitleBar/FilePopupWidget.h"
+#include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/TimeComboBox.h"
 #include "UI/Views/MainTitleBar/TimePopupWidget.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
@@ -109,6 +110,8 @@
 #include <QTemporaryDir>
 #include <QLayout>
 #include <QRegularExpression>
+#include <QQuickWidget>
+#include <QGraphicsOpacityEffect>
 #include <QStringList>
 #include <rhi/qrhi.h>
 
@@ -120,6 +123,85 @@
 #include <exception>
 
 namespace {
+    void captureTransport(QWidget &window, const QDir &output) {
+        auto *playback = window.findChild<PlaybackView *>();
+        QVERIFY(playback && playback->isVisible());
+        window.raise();
+        window.activateWindow();
+        QTRY_VERIFY(window.isActiveWindow());
+        if (auto *fade =
+                qobject_cast<QGraphicsOpacityEffect *>(playback->parentWidget()->graphicsEffect()))
+            QTRY_COMPARE(fade->opacity(), 1.0);
+        auto *time = playback->findChild<TimeComboBox *>(QStringLiteral("elTime"));
+        QVERIFY(time);
+        const QPoint timePos = time->mapTo(playback, QPoint());
+        const QRect controls(0, timePos.y(), timePos.x() - 1, time->height());
+        QVERIFY(!controls.isEmpty());
+        QVERIFY(output.mkpath(QStringLiteral("transport")));
+        const auto save = [&](const QString &state) {
+            QCoreApplication::processEvents();
+            const auto path = output.filePath("transport/" + state + ".png");
+            if (auto *quick = playback->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"))) {
+                QVERIFY(quick->grabFramebuffer().save(path));
+                return;
+            }
+            const auto frame = window.grab();
+            const auto dpr = frame.devicePixelRatio();
+            const auto topLeft = playback->mapTo(&window, controls.topLeft());
+            const auto end = topLeft + QPoint(controls.width(), controls.height());
+            const QRect region(qRound(topLeft.x() * dpr), qRound(topLeft.y() * dpr),
+                               qRound(end.x() * dpr) - qRound(topLeft.x() * dpr),
+                               qRound(end.y() * dpr) - qRound(topLeft.y() * dpr));
+            QVERIFY(frame.copy(region).save(path));
+        };
+        const auto loop = appStatus->loopSettings.get();
+        const bool autoPage = appStatus->trackAutoPageTurnEnabled;
+        const bool available = appStatus->trackAutoPageTurnAvailable;
+        const auto restore = qScopeGuard([&] {
+            playback->onPlaybackStatusChanged(playbackController->playbackStatus());
+            appStatus->loopSettings = loop;
+            appStatus->trackAutoPageTurnEnabled = autoPage;
+            appStatus->trackAutoPageTurnAvailable = available;
+        });
+        QTest::mouseMove(window.windowHandle(), QPoint(2, 2));
+        appStatus->loopSettings = LoopSettings{};
+        appStatus->trackAutoPageTurnEnabled = false;
+        appStatus->trackAutoPageTurnAvailable = true;
+        playback->onPlaybackStatusChanged(PlaybackGlobal::Stopped);
+        save(QStringLiteral("stopped"));
+        playback->onPlaybackStatusChanged(PlaybackGlobal::Playing);
+        save(QStringLiteral("playing"));
+        playback->onPlaybackStatusChanged(PlaybackGlobal::Paused);
+        save(QStringLiteral("paused"));
+        playback->onPlaybackStatusChanged(PlaybackGlobal::Stopped);
+        appStatus->loopSettings = LoopSettings(true, 480, 1920);
+        appStatus->trackAutoPageTurnEnabled = true;
+        save(QStringLiteral("loop-and-auto-page"));
+        appStatus->trackAutoPageTurnAvailable = false;
+        save(QStringLiteral("short-page"));
+        appStatus->loopSettings = LoopSettings{};
+        appStatus->trackAutoPageTurnEnabled = false;
+        appStatus->trackAutoPageTurnAvailable = true;
+        const QPoint stopCenter(controls.height() / 2, controls.center().y());
+        auto *target = playback->childAt(stopCenter);
+        QVERIFY(target);
+        const auto local = target->mapFrom(playback, stopCenter);
+        const QPointF scene = target->mapTo(&window, local);
+        const QPointF global = target->mapToGlobal(local);
+        QEnterEvent enter(local, scene, global);
+        QCoreApplication::sendEvent(target, &enter);
+        QMouseEvent move(QEvent::MouseMove, local, scene, global, Qt::NoButton,
+                         Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(target, &move);
+        save(QStringLiteral("hover"));
+        QTest::mousePress(target, Qt::LeftButton, {}, local);
+        save(QStringLiteral("pressed"));
+        QTest::mouseRelease(target, Qt::LeftButton, {}, QPoint(-5, -5));
+        QEvent leave(QEvent::Leave);
+        QCoreApplication::sendEvent(target, &leave);
+        QTest::mouseMove(window.windowHandle(), QPoint(2, 2));
+    }
+
     void comparePixels(const QImage &before, const QImage &after, QJsonObject &details,
                        QImage *difference = nullptr) {
         const auto size = before.size().expandedTo(after.size());
@@ -959,6 +1041,18 @@ void ApplicationGuiTests::uiGalleryCaptureFailuresStopImmediately() {
                                                 Gallery::Capture::WidgetContent),
                              std::runtime_error);
     QVERIFY(!QFileInfo::exists(blocked.filePath("ui-review.json")));
+}
+
+void ApplicationGuiTests::captureTitleBarTransportStates() {
+    const auto output = qEnvironmentVariable("LITE_UI_GALLERY");
+    if (output.isEmpty())
+        QSKIP("Set LITE_UI_GALLERY to capture the transport control states");
+    TestSupport::MainWindowFixture host(
+        TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
+    host.show();
+    if (QTest::currentTestFailed())
+        return;
+    captureTransport(*host.window, QDir(output));
 }
 
 void ApplicationGuiTests::captureUiGallery() try {
