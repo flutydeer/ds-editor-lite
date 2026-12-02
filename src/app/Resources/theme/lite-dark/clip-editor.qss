@@ -292,70 +292,6 @@ PianoRollEditorView::handle:vertical {
     background-color: ${surface.panel};
 }
 
-ParamEditorToolBarView {
-    background: ${surface.panel};
-    border-top: 1px solid ${border.subtle};
-}
-
-ParamEditorToolBarView>QLabel#lbForegroundParam,
-ParamEditorToolBarView>QLabel#lbBackgroundParam {
-    color: ${control.foreground.disabled};
-}
-
-ParamEditorToolBarView>ComboBox#cbForegroundParam,
-ParamEditorToolBarView>ComboBox#cbBackgroundParam {
-    border: none;
-    padding-left: 8px;
-    background: transparent;
-    color: ${text.secondary};
-}
-
-ParamEditorToolBarView>ComboBox#cbForegroundParam:hover,
-ParamEditorToolBarView>ComboBox#cbBackgroundParam:hover {
-    color: ${text.emphasis};
-}
-
-ParamEditorToolBarView>ToolButton#btnSwap {
-    border: none;
-    background: transparent;
-}
-
-ParamEditToolBarView>Button {
-    width: 24px;
-    height: 24px;
-    min-width: 24px;
-    max-width: 24px;
-    min-height: 24px;
-    max-height: 24px;
-    padding: 0px;
-    border: none;
-    border-radius: 4px;
-    background: transparent;
-}
-
-ParamEditToolBarView>Button:hover {
-    background: ${control.fill.hover};
-}
-
-ParamEditToolBarView>Button:pressed {
-    background: ${control.fill.pressed};
-}
-
-ParamEditToolBarView>Button:checked {
-    background: ${selection.fill};
-}
-
-ParamEditToolBarView>Button:checked:hover {
-    background: ${selection.hoverFill};
-}
-
-ParamEditorToolBarView Button#btnPrevKeyframe,
-ParamEditorToolBarView Button#btnNextKeyframe {
-    padding: 0px;
-    border: none;
-    background: transparent;
-}
-
 ParamEditorInfoArea {
     background: ${surface.panel};
     border-bottom-left-radius: 6px;
@@ -368,14 +304,6 @@ ParamEditorInfoArea>QLabel {
 QLabel#clipEditorPlaceholder {
     color: ${control.foreground.disabled};
     font-size: 14px;
-}
-
-QWidget#speakerMixEmptyState {
-    background-color: ${speakerMix.emptyState.fill};
-}
-
-QWidget#speakerMixEmptyState QLabel {
-    color: ${speakerMix.emptyState.text};
 }
 
 PhonemeView {
@@ -435,13 +363,6 @@ QWidget#audioViewTopLeftSpacing {
 }
 
 ClipEditorToolBarView {
-    qproperty-iconColor: ${icon.primary};
-    qproperty-iconDisabledColor: ${icon.disabled};
-    qproperty-iconOnColor: ${accent.default};
-    qproperty-iconOnDisabledColor: ${accent.muted};
-}
-
-ParamEditToolBarView {
     qproperty-iconColor: ${icon.primary};
     qproperty-iconDisabledColor: ${icon.disabled};
     qproperty-iconOnColor: ${accent.default};

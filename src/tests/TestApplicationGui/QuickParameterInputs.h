@@ -1,0 +1,79 @@
+#pragma once
+
+#include <QQuickItem>
+#include <QQuickWidget>
+#include <QQuickWindow>
+#include <QtTest/QTest>
+
+namespace ParameterInputs {
+    inline QQuickItem *find(QQuickItem *item, const QString &name) {
+        if (!item || item->objectName() == name)
+            return item;
+        for (auto *child : item->childItems()) {
+            if (auto *result = find(child, name))
+                return result;
+        }
+        return nullptr;
+    }
+
+    inline QQuickItem *find(QWidget &panel, const QString &name) {
+        for (auto *host : panel.findChildren<QQuickWidget *>()) {
+            if (auto *item = find(host->rootObject(), name))
+                return item;
+        }
+        return nullptr;
+    }
+
+    inline QQuickWidget *hostFor(QWidget &panel, QQuickItem &item) {
+        for (auto *host : panel.findChildren<QQuickWidget *>()) {
+            if (host->quickWindow() == item.window())
+                return host;
+        }
+        return nullptr;
+    }
+
+    inline void click(QWidget &panel, QQuickItem &item) {
+        auto *host = hostFor(panel, item);
+        QVERIFY(host);
+        QTRY_VERIFY(item.isVisible() && !item.size().isEmpty() && host->isVisible());
+        // Rows and columns lay out newly visible children when the frame is polished.
+        QTRY_VERIFY(!host->grabFramebuffer().isNull());
+        QTest::mouseClick(host, Qt::LeftButton, Qt::NoModifier,
+                          item.mapToScene(item.boundingRect().center()).toPoint());
+    }
+
+    enum class ChoiceInput { Keyboard, Pointer };
+
+    inline void choose(QWidget &panel, QQuickItem &combo, const QString &name,
+                       ChoiceInput input = ChoiceInput::Keyboard) {
+        const int index = combo.property("model").toStringList().indexOf(name);
+        QVERIFY(index >= 0);
+        auto *popup = combo.property("popup").value<QObject *>();
+        QVERIFY(popup);
+        click(panel, combo);
+        QTRY_VERIFY(popup->property("visible").toBool());
+        if (input == ChoiceInput::Pointer) {
+            auto *list = popup->property("contentItem").value<QQuickItem *>();
+            QVERIFY(list && list->window());
+            QQuickItem *option = nullptr;
+            QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex",
+                                                  Q_RETURN_ARG(QQuickItem *, option),
+                                                  Q_ARG(int, index)) &&
+                        option);
+            const auto point = option->mapToScene(option->boundingRect().center()).toPoint();
+            QVERIFY(QRect(QPoint(), list->window()->size()).contains(point));
+            QTest::mouseClick(list->window(), Qt::LeftButton, Qt::NoModifier, point);
+        } else {
+            // The selector retains keyboard focus while its non-focusable list window is open.
+            auto *host = hostFor(panel, combo);
+            QVERIFY(host);
+            QTest::keyClick(host, Qt::Key_Home);
+            for (int row = 0; row < index; ++row)
+                QTest::keyClick(host, Qt::Key_Down);
+            QTest::keyClick(host, Qt::Key_Return);
+        }
+        QCOMPARE(combo.property("currentIndex").toInt(), index);
+        QCOMPARE(combo.property("currentText").toString(), name);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+    }
+}

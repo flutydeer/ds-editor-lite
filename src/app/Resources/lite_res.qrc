@@ -3,6 +3,9 @@
         <file alias="ui/DocumentActions.qml">../UI/Quick/DocumentActions.qml</file>
         <file alias="ui/InlineTextEdit.qml">../UI/Quick/InlineTextEdit.qml</file>
         <file alias="ui/ParameterValueLabels.qml">../UI/Views/ClipEditor/ParamEditor/ParameterValueLabels.qml</file>
+        <file alias="ui/ParameterToolbar.qml">../UI/Views/ClipEditor/ParamEditor/ParameterToolbar.qml</file>
+        <file alias="ui/ParameterTextButton.qml">../UI/Views/ClipEditor/ParamEditor/ParameterTextButton.qml</file>
+        <file alias="ui/ParameterEmptyState.qml">../UI/Views/ClipEditor/ParamEditor/ParameterEmptyState.qml</file>
         <file>svg/app/diffsinger.svg</file>
         <file>images/dspx.png</file>
         <file>svg/checkbox/check-line.svg</file>

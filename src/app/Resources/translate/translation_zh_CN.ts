@@ -6415,6 +6415,14 @@ All current mix settings will be lost.</source>
 <context>
     <name>SpeakerMixToolBarView</name>
     <message>
+        <source>Previous keyframe</source>
+        <translation>上一个关键帧</translation>
+    </message>
+    <message>
+        <source>Next keyframe</source>
+        <translation>下一个关键帧</translation>
+    </message>
+    <message>
         <location filename="../../UI/Views/ClipEditor/ParamEditor/SpeakerMixToolBarView.cpp" line="13"/>
         <location filename="../../UI/Views/ClipEditor/ParamEditor/SpeakerMixToolBarView.cpp" line="124"/>
         <source>Bypass</source>

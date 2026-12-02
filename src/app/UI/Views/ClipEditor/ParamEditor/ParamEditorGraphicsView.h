@@ -33,6 +33,7 @@ public:
     ParamEditorGraphicsView(const ParamProperties &foreground, const ParamProperties &background,
                             QWidget *parent = nullptr);
     ~ParamEditorGraphicsView() override;
+    void setEditorInputBlocked(bool blocked);
 
     ParamEditorItem *canvasItem() const {
         return m_item;
@@ -276,6 +277,7 @@ private:
 
     ParamEditorItem *m_item = nullptr;
     EditorTouchController *m_touch = nullptr;
+    bool m_editorInputBlocked = false;
     EditorPenController *m_pen = nullptr;
     WheelInputController m_wheelInput;
     EditorWheelController m_wheel;

@@ -1,256 +1,243 @@
 #include "ParamEditorToolBarView.h"
 
+#include "ParameterControlPalette.h"
 #include "Model/AppOptions/AppOptions.h"
-#include <lite/GUI/Controls/ComboBox.h>
-#include <lite/GUI/Controls/IconLabel.h>
-#include <lite/GUI/Controls/ToolButton.h>
-#include <lite/GUI/Theme/ThemeManager.h>
-#include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "Model/Utils/ParamUtils.h"
-#include "ParamEditToolBarView.h"
-#include "SpeakerMixToolBarView.h"
+#include "UI/Utils/QuickIconProvider.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Views/ClipEditor/ClipEditorGlobal.h"
+#include <lite/GUI/Controls/ToolTipFilter.h>
 
 #include <QEvent>
-#include <QHBoxLayout>
-#include <QSignalBlocker>
-#include <QStackedWidget>
+#include <QGuiApplication>
+#include <QFontMetrics>
+#include <QPointer>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTimer>
 
-ParamEditorToolBarView::ParamEditorToolBarView(QWidget *parent) : QWidget(parent) {
-    setAttribute(Qt::WA_StyledBackground);
-    setFixedHeight(ClipEditorGlobal::paramEditorToolBarHeight);
+namespace {
+    bool validForeground(ParamInfo::Name name) {
+        return name > ParamInfo::Pitch && name < ParamInfo::Unknown;
+    }
 
-    lbForegroundParam = new IconLabel;
-    lbForegroundParam->setObjectName("lbForegroundParam");
-    lbForegroundParam->setToolTip(tr("Foreground"));
-    lbForegroundParam->setIcon(QStringLiteral(":/svg/icons/edit_16_regular.svg"));
-    lbForegroundParam->setColorToken(QStringLiteral("text.secondary"));
+    bool validBackground(ParamInfo::Name name) {
+        return name >= ParamInfo::Expressiveness && name != ParamInfo::SpeakerMix &&
+               name <= ParamInfo::Unknown;
+    }
 
-    cbForegroundParam = new ComboBox(WheelEventPolicy::Handle);
-    cbForegroundParam->setObjectName("cbForegroundParam");
-    cbForegroundParam->addItems(paramUtils->names());
-    cbForegroundParam->removeItem(0); // Remove pitch
-
-    m_btnSwap = new ToolButton;
-    m_btnSwap->setObjectName("btnSwap");
-    m_btnSwap->setActionIcon(QStringLiteral(":/svg/icons/arrow_swap_20_regular.svg"),
-                             QSize(20, 20));
-    m_btnSwap->setActionIconHoverColor(
-        ThemeManager::instance()->semanticColor(QStringLiteral("text.emphasis")));
-    m_btnSwap->setToolTip(tr("Swap"));
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
-        m_btnSwap->setActionIconHoverColor(
-            ThemeManager::instance()->semanticColor(QStringLiteral("text.emphasis")));
-    });
-
-    lbBackgroundParam = new IconLabel;
-    lbBackgroundParam->setObjectName("lbBackgroundParam");
-    lbBackgroundParam->setToolTip(tr("Background"));
-    lbBackgroundParam->setIcon(QStringLiteral(":/svg/icons/eye_16_regular.svg"));
-    lbBackgroundParam->setColorToken(QStringLiteral("text.secondary"));
-
-    cbBackgroundParam = new ComboBox(WheelEventPolicy::Handle);
-    cbBackgroundParam->setObjectName("cbBackgroundParam");
-    cbBackgroundParam->addItem(tr("(None)"));
-    cbBackgroundParam->addItems(paramUtils->names());
-    cbBackgroundParam->removeItem(1);                              // Remove pitch
-    cbBackgroundParam->removeItem(cbBackgroundParam->count() - 1); // Remove speaker mix
-
-    m_paramEditToolBar = new ParamEditToolBarView;
-    m_speakerMixToolBar = new SpeakerMixToolBarView;
-    m_toolBarStack = new QStackedWidget;
-    m_toolBarStack->setObjectName("paramEditorToolBarStack");
-    m_toolBarStack->addWidget(m_paramEditToolBar);
-    m_toolBarStack->addWidget(m_speakerMixToolBar);
-    m_toolBarStack->setCurrentWidget(m_paramEditToolBar);
-    m_toolBarStack->setFixedHeight(ClipEditorGlobal::paramEditorToolControlHeight);
-
-    lbForegroundParam->setMaximumHeight(ClipEditorGlobal::paramEditorToolControlHeight);
-    cbForegroundParam->setFixedHeight(ClipEditorGlobal::paramEditorToolControlHeight);
-    m_btnSwap->setFixedHeight(ClipEditorGlobal::paramEditorToolControlHeight);
-    lbBackgroundParam->setMaximumHeight(ClipEditorGlobal::paramEditorToolControlHeight);
-    cbBackgroundParam->setFixedHeight(ClipEditorGlobal::paramEditorToolControlHeight);
-
-    // The default size adjust policy only fits the width to contents on first show,
-    // which leaves stale widths after items are rebuilt on language change
-    cbForegroundParam->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    cbBackgroundParam->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-
-    const auto layout = new QHBoxLayout();
-    layout->addSpacing(64);
-    layout->addWidget(lbForegroundParam);
-    layout->addWidget(cbForegroundParam);
-    layout->addWidget(m_btnSwap);
-    layout->addWidget(lbBackgroundParam);
-    layout->addWidget(cbBackgroundParam);
-    layout->addWidget(m_toolBarStack);
-    layout->addStretch();
-    layout->setSpacing(4);
-    layout->setContentsMargins(8, ClipEditorGlobal::paramEditorToolBarVerticalMargin, 4,
-                               ClipEditorGlobal::paramEditorToolBarVerticalMargin);
-
-    setLayout(layout);
-
-    connect(cbForegroundParam, &ComboBox::currentIndexChanged, this,
-            &ParamEditorToolBarView::onForegroundSelectionChanged);
-    connect(cbBackgroundParam, &ComboBox::currentIndexChanged, this,
-            &ParamEditorToolBarView::onBackgroundSelectionChanged);
-    connect(m_btnSwap, &QPushButton::clicked, this, &ParamEditorToolBarView::onSwap);
-    connect(m_paramEditToolBar, &ParamEditToolBarView::editModeChanged, this,
-            &ParamEditorToolBarView::editModeChanged);
-    connect(m_speakerMixToolBar, &SpeakerMixToolBarView::previousKeyframe, this,
-            &ParamEditorToolBarView::previousKeyframe);
-    connect(m_speakerMixToolBar, &SpeakerMixToolBarView::nextKeyframe, this,
-            &ParamEditorToolBarView::nextKeyframe);
-    connect(m_speakerMixToolBar, &SpeakerMixToolBarView::bypassDynamicMix, this,
-            &ParamEditorToolBarView::bypassDynamicMix);
-    connect(m_speakerMixToolBar, &SpeakerMixToolBarView::resumeDynamicMix, this,
-            &ParamEditorToolBarView::resumeDynamicMix);
-    connect(m_speakerMixToolBar, &SpeakerMixToolBarView::stopDynamicMix, this,
-            &ParamEditorToolBarView::stopDynamicMix);
-
-    cbForegroundParam->setCurrentIndex(appOptions->general()->defaultForegroundParam - 1);
-    cbBackgroundParam->setCurrentIndex(appOptions->general()->defaultBackgroundParam);
-    setSpeakerMixMode(static_cast<ParamInfo::Name>(cbForegroundParam->currentIndex() + 1) ==
-                      ParamInfo::SpeakerMix);
-    refreshEditModeVisibility();
-    retranslateUi();
+    int selectorWidth(const QStringList &names, const QFontMetrics &metrics) {
+        int width = 0;
+        for (const auto &name : names)
+            width = std::max(width, metrics.boundingRect(name).width());
+        return width + 46;
+    }
 }
 
-void ParamEditorToolBarView::setSpeakerMixMode(bool on) {
-    m_toolBarStack->setCurrentWidget(on ? static_cast<QWidget *>(m_speakerMixToolBar)
-                                        : static_cast<QWidget *>(m_paramEditToolBar));
+ParamEditorToolBarView::ParamEditorToolBarView(QWidget *parent)
+    : QQuickWidget(parent), m_foreground(appOptions->general()->defaultForegroundParam),
+      m_background(appOptions->general()->defaultBackgroundParam), m_hint(new ToolTipFilter(this)) {
+    setFixedHeight(ClipEditorGlobal::paramEditorToolBarHeight);
+    setResizeMode(QQuickWidget::SizeRootObjectToView);
+    setFocusPolicy(Qt::StrongFocus);
+    installEditorQuickIcons(*engine());
+    setInitialProperties({
+        {"colors",      parameterControlPalette()},
+        {"controlFont", font()                   }
+    });
+    setSource(QUrl(QStringLiteral("qrc:/ui/ParameterToolbar.qml")));
+    if (auto *strip = rootObject()) {
+        observeQuickWidgetOrigin(
+            *this, *strip, [strip](QPointF origin) { strip->setProperty("windowOrigin", origin); });
+        connect(strip, SIGNAL(foregroundRequested(int)), this, SLOT(chooseForeground(int)));
+        connect(strip, SIGNAL(backgroundRequested(int)), this, SLOT(chooseBackground(int)));
+        connect(strip, SIGNAL(editModeRequested(int)), this, SLOT(chooseEditMode(int)));
+        connect(strip, SIGNAL(swapRequested()), this, SLOT(swapParameters()));
+        connect(strip, SIGNAL(previousRequested()), this, SIGNAL(previousKeyframe()));
+        connect(strip, SIGNAL(nextRequested()), this, SIGNAL(nextKeyframe()));
+        connect(strip, SIGNAL(bypassRequested()), this, SIGNAL(bypassDynamicMix()));
+        connect(strip, SIGNAL(resumeRequested()), this, SIGNAL(resumeDynamicMix()));
+        connect(strip, SIGNAL(stopRequested()), this, SIGNAL(stopDynamicMix()));
+        connect(strip, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
+        connect(strip, SIGNAL(popupWindowAvailable(QQuickItem *)), this,
+                SLOT(bindPopupWindow(QQuickItem *)));
+    }
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &ParamEditorToolBarView::updateTheme);
+    updateTheme();
+    updateMetrics();
+    refreshSelection();
+}
+
+void ParamEditorToolBarView::updateTheme() {
+    const auto colors = parameterControlPalette();
+    setClearColor(colors.value(QStringLiteral("surface.panel")).value<QColor>());
+    if (auto *strip = rootObject())
+        strip->setProperty("colors", colors);
+}
+
+void ParamEditorToolBarView::updateMetrics() {
+    auto *strip = rootObject();
+    if (!strip)
+        return;
+    auto names = paramUtils->names();
+    names.removeFirst();
+    auto background = names;
+    background.removeLast();
+    background.prepend(tr("(None)"));
+    const auto metrics = fontMetrics();
+    strip->setProperty("controlFont", font());
+    strip->setProperty("foregroundNames", names);
+    strip->setProperty("backgroundNames", background);
+    strip->setProperty("foregroundWidth", selectorWidth(names, metrics));
+    strip->setProperty("backgroundWidth", selectorWidth(background, metrics));
+}
+
+void ParamEditorToolBarView::refreshSelection() {
+    if (!supportsEditMode(m_mode))
+        setEditMode(ParamEditorEditMode::Draw);
+    if (auto *strip = rootObject()) {
+        strip->setProperty("foregroundIndex", static_cast<int>(m_foreground) - 1);
+        strip->setProperty("backgroundIndex",
+                           m_background == ParamInfo::Unknown ? 0 : int(m_background));
+        QVariantList availableModes;
+        for (const auto mode : {ParamEditorEditMode::Draw, ParamEditorEditMode::Erase,
+                                ParamEditorEditMode::Trace, ParamEditorEditMode::Shape,
+                                ParamEditorEditMode::Scale, ParamEditorEditMode::Anchor}) {
+            if (supportsEditMode(mode))
+                availableModes.append(static_cast<int>(mode));
+        }
+        strip->setProperty("availableModes", availableModes);
+        strip->setProperty("modeIndex", static_cast<int>(m_mode));
+        strip->setProperty("mixMode", m_foreground == ParamInfo::SpeakerMix);
+    }
 }
 
 void ParamEditorToolBarView::setSpeakers(const QStringList &names, const QList<QColor> &colors) {
-    m_speakerMixToolBar->setSpeakers(names, colors);
-}
-
-void ParamEditorToolBarView::setSpeakerMixDynamicState(const SpeakerMixDynamicUiState state) {
-    m_speakerMixToolBar->setDynamicState(state);
-}
-
-ParamInfo::Name ParamEditorToolBarView::foreground() const {
-    return static_cast<ParamInfo::Name>(cbForegroundParam->currentIndex() + 1);
-}
-
-ParamInfo::Name ParamEditorToolBarView::background() const {
-    const auto index = cbBackgroundParam->currentIndex();
-    return index == 0 ? ParamInfo::Unknown : static_cast<ParamInfo::Name>(index);
-}
-
-ParamEditorEditMode ParamEditorToolBarView::editMode() const {
-    return m_paramEditToolBar->editMode();
-}
-
-bool ParamEditorToolBarView::supportsEditMode(const ParamEditorEditMode mode) const {
-    return m_paramEditToolBar->supportsEditMode(mode);
-}
-
-bool ParamEditorToolBarView::setForeground(const ParamInfo::Name name) {
-    if (name <= ParamInfo::Pitch || name >= ParamInfo::Unknown)
-        return false;
-    const auto index = static_cast<int>(name) - 1;
-    if (cbForegroundParam->currentIndex() == index)
-        return true;
-    cbForegroundParam->setCurrentIndex(index);
-    return cbForegroundParam->currentIndex() == index;
-}
-
-bool ParamEditorToolBarView::setBackground(const ParamInfo::Name name) {
-    if (name < ParamInfo::Expressiveness || name == ParamInfo::SpeakerMix ||
-        name > ParamInfo::Unknown)
-        return false;
-    const auto index = name == ParamInfo::Unknown ? 0 : static_cast<int>(name);
-    if (cbBackgroundParam->currentIndex() == index)
-        return true;
-    cbBackgroundParam->setCurrentIndex(index);
-    return cbBackgroundParam->currentIndex() == index;
-}
-
-bool ParamEditorToolBarView::setParameterPair(const ParamInfo::Name foregroundName,
-                                              const ParamInfo::Name backgroundName) {
-    if (foregroundName <= ParamInfo::Pitch || foregroundName >= ParamInfo::Unknown ||
-        backgroundName < ParamInfo::Expressiveness || backgroundName == ParamInfo::SpeakerMix ||
-        backgroundName > ParamInfo::Unknown) {
-        return false;
+    if (auto *strip = rootObject()) {
+        QVariantList speakers;
+        for (qsizetype i = 0; i < std::min(names.size(), colors.size()); ++i)
+            speakers.append(QVariantMap{
+                {"name",  names[i] },
+                {"color", colors[i]}
+            });
+        if (strip->property("speakers").toList() != speakers)
+            strip->setProperty("speakers", speakers);
     }
-    const auto foregroundIndex = static_cast<int>(foregroundName) - 1;
-    const auto backgroundIndex =
-        backgroundName == ParamInfo::Unknown ? 0 : static_cast<int>(backgroundName);
-    const QSignalBlocker foregroundBlocker(cbForegroundParam);
-    const QSignalBlocker backgroundBlocker(cbBackgroundParam);
-    cbForegroundParam->setCurrentIndex(foregroundIndex);
-    cbBackgroundParam->setCurrentIndex(backgroundIndex);
-    if (cbForegroundParam->currentIndex() != foregroundIndex ||
-        cbBackgroundParam->currentIndex() != backgroundIndex) {
-        return false;
+}
+
+void ParamEditorToolBarView::setSpeakerMixDynamicState(SpeakerMixDynamicUiState state) {
+    if (auto *strip = rootObject()) {
+        strip->setProperty("hasDynamic", state == SpeakerMixDynamicUiState::Active ||
+                                             state == SpeakerMixDynamicUiState::Bypassed);
+        strip->setProperty("bypassed", state == SpeakerMixDynamicUiState::Bypassed);
     }
-    setSpeakerMixMode(foregroundName == ParamInfo::SpeakerMix);
-    refreshEditModeVisibility();
+}
+
+bool ParamEditorToolBarView::supportsEditMode(ParamEditorEditMode mode) const {
+    return isParamEditorEditModeVisible(mode, m_foreground);
+}
+
+bool ParamEditorToolBarView::setEditMode(ParamEditorEditMode mode) {
+    if (!supportsEditMode(mode))
+        return false;
+    if (m_mode != mode) {
+        m_mode = mode;
+        if (auto *strip = rootObject())
+            strip->setProperty("modeIndex", static_cast<int>(mode));
+        emit editModeChanged(mode);
+    }
+    return true;
+}
+
+bool ParamEditorToolBarView::setForeground(ParamInfo::Name name) {
+    if (!validForeground(name))
+        return false;
+    if (m_foreground != name) {
+        m_foreground = name;
+        refreshSelection();
+        emit foregroundChanged(name);
+    }
+    return true;
+}
+
+bool ParamEditorToolBarView::setBackground(ParamInfo::Name name) {
+    if (!validBackground(name))
+        return false;
+    if (m_background != name) {
+        m_background = name;
+        refreshSelection();
+        emit backgroundChanged(name);
+    }
+    return true;
+}
+
+bool ParamEditorToolBarView::setParameterPair(ParamInfo::Name foregroundName,
+                                              ParamInfo::Name backgroundName) {
+    if (!validForeground(foregroundName) || !validBackground(backgroundName))
+        return false;
+    m_foreground = foregroundName;
+    m_background = backgroundName;
+    refreshSelection();
     emit foregroundChanged(foregroundName);
     emit backgroundChanged(backgroundName);
     return true;
 }
 
 bool ParamEditorToolBarView::swapParameters() {
-    const auto foregroundName = foreground();
-    const auto backgroundName = background();
-    if (foregroundName == ParamInfo::SpeakerMix || backgroundName == ParamInfo::Unknown)
-        return false;
-    return setParameterPair(backgroundName, foregroundName);
+    return m_foreground != ParamInfo::SpeakerMix && m_background != ParamInfo::Unknown &&
+           setParameterPair(m_background, m_foreground);
 }
 
-bool ParamEditorToolBarView::setEditMode(const ParamEditorEditMode mode) {
-    return m_paramEditToolBar->setEditMode(mode);
+void ParamEditorToolBarView::chooseForeground(int index) {
+    setForeground(static_cast<ParamInfo::Name>(index + 1));
 }
 
-void ParamEditorToolBarView::onForegroundSelectionChanged(const int index) {
-    const auto name = static_cast<ParamInfo::Name>(index + 1);
-    setSpeakerMixMode(name == ParamInfo::SpeakerMix);
-    refreshEditModeVisibility();
-    emit foregroundChanged(name);
+void ParamEditorToolBarView::chooseBackground(int index) {
+    setBackground(index ? static_cast<ParamInfo::Name>(index) : ParamInfo::Unknown);
 }
 
-void ParamEditorToolBarView::onBackgroundSelectionChanged(const int index) {
-    if (index == 0) {
-        emit backgroundChanged(ParamInfo::Unknown);
-        return;
+void ParamEditorToolBarView::chooseEditMode(int mode) {
+    setEditMode(static_cast<ParamEditorEditMode>(mode));
+}
+
+void ParamEditorToolBarView::showHint(const QString &text) {
+    m_hint->setHovered(false);
+    if (!text.isEmpty()) {
+        m_hint->setTitle(text);
+        m_hint->setHovered(true);
     }
-    emit backgroundChanged(static_cast<ParamInfo::Name>(index));
 }
 
-void ParamEditorToolBarView::onSwap() {
-    swapParameters();
+void ParamEditorToolBarView::bindPopupWindow(QQuickItem *content) {
+    auto *popup = content ? content->window() : nullptr;
+    if (popup && popup != quickWindow())
+        connect(popup, &QWindow::visibleChanged, this,
+                &ParamEditorToolBarView::popupVisibilityChanged, Qt::UniqueConnection);
+}
+
+void ParamEditorToolBarView::popupVisibilityChanged(bool visible) {
+    if (visible)
+        return;
+    const QPointer<QWindow> popup(qobject_cast<QWindow *>(sender()));
+    QTimer::singleShot(0, this, [this, popup] {
+        // A list hosted by a render-control scene can leave keyboard focus in its hidden window.
+        if (popup && !popup->isVisible() && QGuiApplication::focusWindow() == popup &&
+            window()->isActiveWindow() && window()->windowHandle())
+            window()->windowHandle()->requestActivate();
+    });
+}
+
+void ParamEditorToolBarView::hideEvent(QHideEvent *event) {
+    m_hint->setHovered(false);
+    QQuickWidget::hideEvent(event);
 }
 
 void ParamEditorToolBarView::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
+    QQuickWidget::changeEvent(event);
     if (event->type() == QEvent::LanguageChange)
-        retranslateUi();
-}
-
-void ParamEditorToolBarView::refreshEditModeVisibility() {
-    m_paramEditToolBar->setParameter(foreground());
-}
-
-void ParamEditorToolBarView::retranslateUi() {
-    lbForegroundParam->setToolTip(tr("Foreground"));
-    lbBackgroundParam->setToolTip(tr("Background"));
-    m_btnSwap->setToolTip(tr("Swap"));
-
-    const auto foregroundIndex = cbForegroundParam->currentIndex();
-    const QSignalBlocker foregroundBlocker(cbForegroundParam);
-    cbForegroundParam->clear();
-    cbForegroundParam->addItems(paramUtils->names());
-    cbForegroundParam->removeItem(0);
-    cbForegroundParam->setCurrentIndex(foregroundIndex);
-
-    const auto backgroundIndex = cbBackgroundParam->currentIndex();
-    const QSignalBlocker backgroundBlocker(cbBackgroundParam);
-    cbBackgroundParam->clear();
-    cbBackgroundParam->addItem(tr("(None)"));
-    cbBackgroundParam->addItems(paramUtils->names());
-    cbBackgroundParam->removeItem(1);
-    cbBackgroundParam->removeItem(cbBackgroundParam->count() - 1);
-    cbBackgroundParam->setCurrentIndex(backgroundIndex);
+        engine()->retranslate();
+    if (event->type() == QEvent::LanguageChange || event->type() == QEvent::FontChange)
+        updateMetrics();
 }

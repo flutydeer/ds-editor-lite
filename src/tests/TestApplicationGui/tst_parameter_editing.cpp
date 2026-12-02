@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "QuickParameterInputs.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -15,7 +16,6 @@
 
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
-#include <lite/GUI/Controls/ComboBox.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/DrawCurve.h>
 #include <lite/ProjectModel/AppModel/AnchorCurve.h>
@@ -33,8 +33,6 @@
 #include <QMenu>
 #include <QTimer>
 #include <QTouchEvent>
-#include <QAbstractButton>
-#include <QAbstractItemView>
 #include <QtTest/QTest>
 
 #include <algorithm>
@@ -193,38 +191,35 @@ void ApplicationGuiTests::parameterToolbarSwapsTheVisiblePairWithoutEditingTheDo
     panel.show();
     panel.activateWindow();
     QTRY_VERIFY(panel.isActiveWindow());
-    auto *foreground = panel.findChild<ComboBox *>("cbForegroundParam");
-    auto *background = panel.findChild<ComboBox *>("cbBackgroundParam");
-    auto *swap = panel.findChild<QAbstractButton *>("btnSwap");
+    auto *foreground = ParameterInputs::find(panel, "cbForegroundParam");
+    auto *background = ParameterInputs::find(panel, "cbBackgroundParam");
+    auto *swap = ParameterInputs::find(panel, "btnSwap");
     auto *canvas = panel.findChild<ParamEditorGraphicsView *>();
     QVERIFY(foreground && background && swap && canvas);
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto model = TestSupport::projectSnapshot(*context->m_appModel);
-    const auto choose = [&](ComboBox *combo, ParamInfo::Name name) {
-        const auto index = combo->findText(paramUtils->nameFromType(name));
-        QVERIFY(index >= 0);
-        QTest::mouseClick(combo, Qt::LeftButton);
-        QTRY_VERIFY(combo->view()->isVisible());
-        QTest::keyClick(combo->view(), Qt::Key_Home);
-        for (int row = 0; row < index; ++row)
-            QTest::keyClick(combo->view(), Qt::Key_Down);
-        QTest::keyClick(combo->view(), Qt::Key_Return);
-        QCOMPARE(combo->currentIndex(), index);
+    const auto choose = [&](QQuickItem *combo, ParamInfo::Name name) {
+        ParameterInputs::choose(panel, *combo, paramUtils->nameFromType(name));
     };
     choose(foreground, ParamInfo::MouthOpening);
-    choose(background, ParamInfo::Gender);
+    ParameterInputs::choose(panel, *background, paramUtils->nameFromType(ParamInfo::Gender),
+                            ParameterInputs::ChoiceInput::Pointer);
     if (QTest::currentTestFailed())
         return;
-    auto *prompt = panel.findChild<QWidget *>("speakerMixEmptyState");
+    auto *prompt = ParameterInputs::find(panel, "speakerMixEmptyState");
     QVERIFY(prompt);
     if (withVoice) {
         QTRY_VERIFY(prompt->isVisible());
-        auto *acknowledge = prompt->findChild<QAbstractButton *>();
+        auto *acknowledge = ParameterInputs::find(prompt, "parameterEmptyStateAction");
         QVERIFY(acknowledge && acknowledge->isVisible() && acknowledge->isEnabled());
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
-        QTest::mouseClick(acknowledge, Qt::LeftButton);
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(15, 15));
+        QVERIFY(prompt->isVisible());
+        QCOMPARE(runtime.documentVersion(), before);
+        QTRY_VERIFY(acknowledge->hasActiveFocus());
+        QTest::keyClick(canvas, Qt::Key_Space);
         QTRY_VERIFY(!prompt->isVisible());
         choose(foreground, ParamInfo::Gender);
         choose(foreground, ParamInfo::MouthOpening);
@@ -234,27 +229,33 @@ void ApplicationGuiTests::parameterToolbarSwapsTheVisiblePairWithoutEditingTheDo
     }
     QCOMPARE(panel.viewState().foreground, ParamInfo::MouthOpening);
     QCOMPARE(panel.viewState().background, ParamInfo::Gender);
-    const auto foregroundText = foreground->currentText();
-    const auto backgroundText = background->currentText();
+    auto *shape = ParameterInputs::find(panel, "btnParamShape");
+    QVERIFY(shape && shape->isVisible());
+    ParameterInputs::click(panel, *shape);
+    QCOMPARE(panel.viewState().editMode, ParamEditorEditMode::Shape);
+    const auto foregroundText = foreground->property("currentText").toString();
+    const auto backgroundText = background->property("currentText").toString();
     QVERIFY(canvas->setViewportScale(2.0, 1.0));
     canvas->setViewportStartTick(0);
     const auto originalImage = canvas->grabFramebuffer();
     QVERIFY(!originalImage.isNull());
-    QTest::mouseClick(swap, Qt::LeftButton);
+    ParameterInputs::click(panel, *swap);
     QCOMPARE(panel.viewState().foreground, ParamInfo::Gender);
     QCOMPARE(panel.viewState().background, ParamInfo::MouthOpening);
-    QCOMPARE(foreground->currentText(), backgroundText);
-    QCOMPARE(background->currentText(), foregroundText);
+    QCOMPARE(panel.viewState().editMode, ParamEditorEditMode::Draw);
+    QVERIFY(!shape->isVisible());
+    QCOMPARE(foreground->property("currentText").toString(), backgroundText);
+    QCOMPARE(background->property("currentText").toString(), foregroundText);
     const auto swappedImage = canvas->grabFramebuffer();
     QVERIFY(swappedImage != originalImage);
-    background->setFocus();
-    QTest::keyClick(background, Qt::Key_Home);
+    background->forceActiveFocus();
+    QTest::keyClick(ParameterInputs::hostFor(panel, *background), Qt::Key_Home);
     QCOMPARE(panel.viewState().background, ParamInfo::Unknown);
     QVERIFY(canvas->grabFramebuffer() != swappedImage);
-    QTest::mouseClick(swap, Qt::LeftButton);
+    ParameterInputs::click(panel, *swap);
     QCOMPARE(panel.viewState().foreground, ParamInfo::Gender);
     QCOMPARE(panel.viewState().background, ParamInfo::Unknown);
-    QCOMPARE(foreground->currentText(), backgroundText);
+    QCOMPARE(foreground->property("currentText").toString(), backgroundText);
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
     QVERIFY(!historyManager->canUndo());

@@ -4,7 +4,7 @@
 #include "ParamEditorInfoArea.h"
 #include "ParamEditorToolBarView.h"
 #include "SpeakerMixEditorView.h"
-#include <lite/GUI/Controls/Button.h>
+#include "ParameterControlPalette.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "Utils/UiLanguageManager.h"
 
@@ -18,11 +18,10 @@
 #include "Model/Utils/ParamUtils.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 
-#include <algorithm>
-#include <QFontMetrics>
 #include <QEvent>
 #include <QHBoxLayout>
-#include <QLabel>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QResizeEvent>
 #include <QVBoxLayout>
 
@@ -54,8 +53,6 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
 
     m_graphicsView =
         new ParamEditorGraphicsView(*foregroundProperties, *backgroundProperties, this);
-    connect(m_graphicsView, &ParamEditorGraphicsView::sizeChanged, this,
-            &ParamEditorView::updateEmptyStateGeometry);
 
     connect(m_graphicsView->speakerMixView(), &SpeakerMixEditorView::speakerColorsChanged, this,
             &ParamEditorView::refreshSpeakerMixToolBar);
@@ -71,28 +68,20 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
     layout->addWidget(m_graphicsView);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    m_emptyState = new QWidget(m_graphicsView->viewport());
-    m_emptyState->setObjectName("speakerMixEmptyState");
-    m_emptyState->setAttribute(Qt::WA_NoMousePropagation);
-    m_emptyState->setAttribute(Qt::WA_StyledBackground);
-    m_emptyState->setVisible(false);
-
-    m_emptyStateTitle = new QLabel;
-    m_emptyStateTitle->setAlignment(Qt::AlignCenter);
-    m_emptyStateMessage = new QLabel;
-    m_emptyStateMessage->setAlignment(Qt::AlignCenter);
-    m_emptyStateMessage->setWordWrap(true);
-    m_emptyStateActionButton = new Button;
-
-    m_emptyStateLayout = new QVBoxLayout;
-    m_emptyStateLayout->addStretch();
-    m_emptyStateLayout->addWidget(m_emptyStateTitle, 0, Qt::AlignCenter);
-    m_emptyStateLayout->addWidget(m_emptyStateMessage, 0, Qt::AlignCenter);
-    m_emptyStateLayout->addWidget(m_emptyStateActionButton, 0, Qt::AlignCenter);
-    m_emptyStateLayout->addStretch();
-    m_emptyStateLayout->setContentsMargins(48, 12, 48, 12);
-    m_emptyStateLayout->setSpacing(8);
-    m_emptyState->setLayout(m_emptyStateLayout);
+    QQmlComponent notice(m_graphicsView->engine(),
+                         QUrl(QStringLiteral("qrc:/ui/ParameterEmptyState.qml")));
+    auto *canvas = m_graphicsView->canvasItem();
+    m_emptyState = qobject_cast<QQuickItem *>(notice.createWithInitialProperties(
+        {{"parent", QVariant::fromValue<QQuickItem *>(canvas)}, {"controlFont", font()},
+         {"colors", parameterControlPalette()}}));
+    if (m_emptyState) {
+        m_emptyState->setParent(canvas);
+        connect(m_emptyState, SIGNAL(actionRequested()), this, SLOT(onEmptyStateAction()));
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, m_emptyState,
+                [this] { m_emptyState->setProperty("colors", parameterControlPalette()); });
+    } else {
+        qWarning() << notice.errors();
+    }
 
     m_toolBar = new ParamEditorToolBarView;
 
@@ -120,7 +109,6 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
             &ParamEditorView::onResumeDynamicMix);
     connect(m_toolBar, &ParamEditorToolBarView::stopDynamicMix, this,
             &ParamEditorView::onStopDynamicMix);
-    connect(m_emptyStateActionButton, &Button::clicked, this, &ParamEditorView::onEmptyStateAction);
     connect(
         editorViewController, &EditorViewController::editCommandRequested, this,
         [this](const EditorInteraction::Target target, const EditorInteraction::Command command) {
@@ -229,6 +217,8 @@ void ParamEditorView::changeEvent(QEvent *event) {
     QWidget::changeEvent(event);
     if (event->type() == QEvent::LanguageChange)
         refreshParameterSupportState();
+    if (event->type() == QEvent::FontChange && m_emptyState)
+        m_emptyState->setProperty("controlFont", font());
 }
 
 void ParamEditorView::resizeEvent(QResizeEvent *event) {
@@ -482,61 +472,26 @@ void ParamEditorView::setEmptyState(const EmptyStateKind kind, const QString &ti
     m_emptyStateKind = kind;
     m_emptyStateAction = actionText ? action : EmptyStateAction::None;
     m_emptyStateParameter = parameter;
-    m_emptyStateTitle->setText(title);
-    m_emptyStateTitle->setVisible(!title.isEmpty());
-    m_emptyStateMessageText = message;
-    m_emptyStateMessage->setText(message);
-    if (actionText)
-        m_emptyStateActionButton->setText(*actionText);
-    m_emptyStateActionButton->setVisible(actionText.has_value());
-    m_emptyStateMessage->setToolTip({});
-    m_emptyStateActionButton->setToolTip({});
-    m_emptyState->setToolTip({});
-    updateEmptyStateGeometry();
-    m_emptyState->show();
-    m_emptyState->raise();
+    if (m_emptyState) {
+        m_emptyState->setProperty("title", title);
+        m_emptyState->setProperty("message", message);
+        m_emptyState->setProperty("actionLabel", actionText.value_or(QString{}));
+        m_graphicsView->setEditorInputBlocked(true);
+        m_emptyState->setVisible(true);
+        if (m_graphicsView->hasFocus())
+            m_emptyState->forceActiveFocus();
+    }
 }
 
 void ParamEditorView::hideEmptyState() {
     m_emptyStateKind = EmptyStateKind::None;
     m_emptyStateAction = EmptyStateAction::None;
     m_emptyStateParameter = ParamInfo::Unknown;
-    if (m_emptyState)
-        m_emptyState->hide();
-}
-
-void ParamEditorView::updateEmptyStateGeometry() {
-    if (!m_emptyState)
-        return;
-
-    const auto viewportRect = m_graphicsView->viewport()->rect();
-    m_emptyState->setGeometry(viewportRect);
-
-    const int height = viewportRect.height();
-    const bool compact = height < 180;
-    const bool minimal = height < 120;
-    const int horizontalMargin = minimal ? 12 : compact ? 24 : 48;
-    const int verticalMargin = minimal ? 4 : compact ? 8 : 12;
-    const int contentWidth =
-        std::max(1, std::min(840, viewportRect.width() - horizontalMargin * 2));
-
-    m_emptyStateTitle->setFixedWidth(contentWidth);
-    m_emptyStateMessage->setFixedWidth(contentWidth);
-    m_emptyStateMessage->setVisible(true);
-
-    if (compact) {
-        m_emptyStateMessage->setWordWrap(false);
-        m_emptyStateMessage->setText(m_emptyStateMessage->fontMetrics().elidedText(
-            m_emptyStateMessageText, Qt::ElideRight, contentWidth));
-    } else {
-        m_emptyStateMessage->setWordWrap(true);
-        m_emptyStateMessage->setText(m_emptyStateMessageText);
-    }
-
-    if (m_emptyStateLayout) {
-        m_emptyStateLayout->setContentsMargins(horizontalMargin, verticalMargin, horizontalMargin,
-                                               verticalMargin);
-        m_emptyStateLayout->setSpacing(minimal ? 4 : compact ? 6 : 8);
+    if (m_emptyState) {
+        if (m_emptyState->hasActiveFocus())
+            m_graphicsView->canvasItem()->forceActiveFocus();
+        m_emptyState->setVisible(false);
+        m_graphicsView->setEditorInputBlocked(false);
     }
 }
 

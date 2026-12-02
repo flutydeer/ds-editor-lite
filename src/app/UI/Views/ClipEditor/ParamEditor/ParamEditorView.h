@@ -16,10 +16,8 @@ class ParamEditorInfoArea;
 class SingingClip;
 class ParamEditorGraphicsView;
 class ParamEditorToolBarView;
-class Button;
-class QLabel;
+class QQuickItem;
 class QResizeEvent;
-class QVBoxLayout;
 
 class ParamEditorView final : public QWidget {
     Q_OBJECT
@@ -72,7 +70,6 @@ private:
                        EmptyStateAction action = EmptyStateAction::None,
                        ParamInfo::Name parameter = ParamInfo::Unknown);
     void hideEmptyState();
-    void updateEmptyStateGeometry();
     static bool hasFixedMixBase(const SpeakerMixModel::SpeakerMixData &data);
     static SpeakerMixModel::SpeakerMixData
         dataWithDynamicEnabled(const SpeakerMixModel::SpeakerMixData &data);
@@ -84,12 +81,7 @@ private:
     ParamEditorGraphicsView *m_graphicsView;
     ParamEditorInfoArea *m_infoArea;
     ParamEditorToolBarView *m_toolBar;
-    QWidget *m_emptyState = nullptr;
-    QVBoxLayout *m_emptyStateLayout = nullptr;
-    QLabel *m_emptyStateTitle = nullptr;
-    QLabel *m_emptyStateMessage = nullptr;
-    Button *m_emptyStateActionButton = nullptr;
-    QString m_emptyStateMessageText;
+    QQuickItem *m_emptyState = nullptr;
     EmptyStateKind m_emptyStateKind = EmptyStateKind::None;
     EmptyStateAction m_emptyStateAction = EmptyStateAction::None;
     ParamInfo::Name m_emptyStateParameter = ParamInfo::Unknown;

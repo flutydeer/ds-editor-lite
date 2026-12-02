@@ -44,7 +44,7 @@ ParamEditorGraphicsView::~ParamEditorGraphicsView() {
 }
 
 bool ParamEditorGraphicsView::event(QEvent *event) {
-    if (!m_pen || !m_touch)
+    if (!m_pen || !m_touch || m_editorInputBlocked)
         return QQuickWidget::event(event);
     if (m_pen->handleEvent(event) || m_touch->handleEvent(event) ||
         m_wheel.handleTouchpadEvent(event))
@@ -99,6 +99,19 @@ bool ParamEditorGraphicsView::event(QEvent *event) {
             break;
     }
     return QQuickWidget::event(event);
+}
+
+void ParamEditorGraphicsView::setEditorInputBlocked(bool blocked) {
+    if (m_editorInputBlocked == blocked)
+        return;
+    m_editorInputBlocked = blocked;
+    if (blocked) {
+        m_touch->cancel();
+        m_pen->interrupt();
+        m_wheel.stop();
+        m_item->interruptPointer();
+        m_item->leaveCanvas();
+    }
 }
 
 void ParamEditorGraphicsView::resizeEvent(QResizeEvent *event) {

@@ -2,6 +2,7 @@
 #ifdef Q_OS_WIN
 #  include "PresentedClientCapture.h"
 #endif
+#include "QuickParameterInputs.h"
 #include "EditorFrameProfile.h"
 
 #include "../TestSupport/MainWindowFixture.h"
@@ -1457,7 +1458,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(framePitchCurves());
     auto *parameters = editor->findChild<ParamEditorView *>();
     QVERIFY(parameters);
-    auto *parameterPrompt = parameters->findChild<QWidget *>("speakerMixEmptyState");
+    auto *parameterPrompt = ParameterInputs::find(*parameters, "speakerMixEmptyState");
     QVERIFY(parameterPrompt);
     QTRY_VERIFY(!parameterPrompt->isVisible());
     parameters->graphicsView()->setForegroundBaseCurveVisible(true);
@@ -1785,7 +1786,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     gallery.take(*parameters, Module::Notes, QStringLiteral("Unsupported parameter"),
                  Gallery::Capture::WidgetContent);
     QVERIFY(editor->setParameterForeground(ParamInfo::SpeakerMix));
-    auto *mixEmpty = editor->findChild<QWidget *>("speakerMixEmptyState");
+    auto *mixEmpty = ParameterInputs::find(*parameters, "speakerMixEmptyState");
     QVERIFY(mixEmpty);
     QTRY_VERIFY(mixEmpty->isVisible());
     auto *mixEditor = editor->findChild<ParamEditorView *>();
@@ -1793,9 +1794,9 @@ void ApplicationGuiTests::captureUiGallery() try {
     QTRY_VERIFY(mixEditor->isVisible());
     gallery.take(*mixEditor, Module::Mixing, QStringLiteral("Enable dynamic speaker mix"),
                  Gallery::Capture::WidgetContent);
-    auto *enableDynamicMix = mixEmpty->findChild<QAbstractButton *>();
+    auto *enableDynamicMix = ParameterInputs::find(mixEmpty, "parameterEmptyStateAction");
     QVERIFY(enableDynamicMix && enableDynamicMix->isVisible() && enableDynamicMix->isEnabled());
-    QTest::mouseClick(enableDynamicMix, Qt::LeftButton);
+    ParameterInputs::click(*parameters, *enableDynamicMix);
     QTRY_VERIFY(!mixEmpty->isVisible());
     QCOMPARE(singingClip->speakerMixData().mode, SpeakerMixModel::SingerSourceMode::DynamicMix);
     mix = singingClip->speakerMixData();

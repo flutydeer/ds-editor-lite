@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "QuickParameterInputs.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -10,12 +11,10 @@
 #include "UI/Views/ClipEditor/ParamEditor/SpeakerMixEditorView.h"
 
 #include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ComboBox.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 
 #include <QApplication>
-#include <QAbstractItemView>
 #include <QContextMenuEvent>
 #include <QMenu>
 #include <QMouseEvent>
@@ -31,17 +30,10 @@ namespace {
         panel.resize(900, 360);
         panel.show();
         panel.activateWindow();
-        auto *foreground = panel.findChild<ComboBox *>("cbForegroundParam");
+        QTRY_VERIFY(panel.isActiveWindow());
+        auto *foreground = ParameterInputs::find(panel, "cbForegroundParam");
         QVERIFY(foreground);
-        const auto index = foreground->findText(paramUtils->nameFromType(ParamInfo::SpeakerMix));
-        QVERIFY(index >= 0);
-        QTest::mouseClick(foreground, Qt::LeftButton);
-        QTRY_VERIFY(foreground->view()->isVisible());
-        QTest::keyClick(foreground->view(), Qt::Key_Home);
-        for (int row = 0; row < index; ++row)
-            QTest::keyClick(foreground->view(), Qt::Key_Down);
-        QTest::keyClick(foreground->view(), Qt::Key_Return);
-        QCOMPARE(foreground->currentIndex(), index);
+        ParameterInputs::choose(panel, *foreground, paramUtils->nameFromType(ParamInfo::SpeakerMix));
         QCOMPARE(panel.viewState().foreground, ParamInfo::SpeakerMix);
     }
 
@@ -115,12 +107,12 @@ void ApplicationGuiTests::dynamicSpeakerMixGesturesPreserveIdentityAndUndo() {
     showSpeakerMixPanel(panel, singingClip);
     if (QTest::currentTestFailed())
         return;
-    auto *empty = panel.findChild<QWidget *>("speakerMixEmptyState");
+    auto *empty = ParameterInputs::find(panel, "speakerMixEmptyState");
     QVERIFY(empty);
     QTRY_VERIFY(empty->isVisible());
-    auto *enable = empty->findChild<Button *>();
+    auto *enable = ParameterInputs::find(empty, "parameterEmptyStateAction");
     QVERIFY(enable);
-    QTest::mouseClick(enable, Qt::LeftButton);
+    ParameterInputs::click(panel, *enable);
     QTRY_VERIFY(!empty->isVisible());
     QCOMPARE(singingClip->speakerMixData().mode, SpeakerMixModel::SingerSourceMode::DynamicMix);
     auto *graphics = panel.graphicsView();
@@ -357,27 +349,27 @@ void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
     showSpeakerMixPanel(panel, singingClip);
     if (QTest::currentTestFailed())
         return;
-    auto *toggle = panel.findChild<Button *>("btnDynamicMixBypassToggle");
-    auto *stop = panel.findChild<Button *>("btnStopDynamicMix");
-    auto *empty = panel.findChild<QWidget *>("speakerMixEmptyState");
+    auto *toggle = ParameterInputs::find(panel, "btnDynamicMixBypassToggle");
+    auto *stop = ParameterInputs::find(panel, "btnStopDynamicMix");
+    auto *empty = ParameterInputs::find(panel, "speakerMixEmptyState");
     auto *mix = panel.graphicsView()->speakerMixView();
     QVERIFY(toggle && stop && empty && mix);
     QTRY_VERIFY(toggle->isVisible() && stop->isVisible());
     const auto original = singingClip->speakerMixData();
     historyManager->reset();
-    QTest::mouseClick(toggle, Qt::LeftButton);
-    QVERIFY(toggle->isChecked());
+    ParameterInputs::click(panel, *toggle);
+    QVERIFY(toggle->property("checked").toBool());
     QVERIFY(singingClip->speakerMixData().dynamicBypassed);
     QCOMPARE(singingClip->speakerMixData().dynamicKeyframes, original.dynamicKeyframes);
     QCOMPARE(mix->workingMixData(), singingClip->speakerMixData());
-    QTest::mouseClick(toggle, Qt::LeftButton);
-    QVERIFY(!toggle->isChecked());
+    ParameterInputs::click(panel, *toggle);
+    QVERIFY(!toggle->property("checked").toBool());
     QCOMPARE(singingClip->speakerMixData(), original);
     historyManager->undo();
-    QVERIFY(toggle->isChecked());
+    QVERIFY(toggle->property("checked").toBool());
     QVERIFY(singingClip->speakerMixData().dynamicBypassed);
     historyManager->undo();
-    QVERIFY(!toggle->isChecked());
+    QVERIFY(!toggle->property("checked").toBool());
     QCOMPARE(singingClip->speakerMixData(), original);
     QVERIFY(!historyManager->canUndo());
 
@@ -404,7 +396,7 @@ void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
             answered = true;
         });
         answer.start(0);
-        QTest::mouseClick(stop, Qt::LeftButton);
+        ParameterInputs::click(panel, *stop);
         answer.stop();
         QVERIFY(answered);
         if (!accept) {
@@ -447,27 +439,27 @@ void ApplicationGuiTests::dynamicSpeakerMixNavigationUsesProjectTime() {
     showSpeakerMixPanel(panel, singingClip);
     if (QTest::currentTestFailed())
         return;
-    auto *previous = panel.findChild<Button *>("btnPrevKeyframe");
-    auto *next = panel.findChild<Button *>("btnNextKeyframe");
+    auto *previous = ParameterInputs::find(panel, "btnPrevKeyframe");
+    auto *next = ParameterInputs::find(panel, "btnNextKeyframe");
     QVERIFY(previous && next);
     QTRY_VERIFY(previous->isVisible() && next->isVisible());
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto mix = singingClip->speakerMixData();
     QVERIFY(runtime.playback().setPosition(commandContext(), clipStart));
-    QTest::mouseClick(next, Qt::LeftButton);
+    ParameterInputs::click(panel, *next);
     QCOMPARE(playbackController->position(), clipStart + 480.0);
     QTRY_VERIFY(panel.graphicsView()->startTick() <= clipStart + 480.0 &&
                 panel.graphicsView()->endTick() >= clipStart + 480.0);
-    QTest::mouseClick(next, Qt::LeftButton);
+    ParameterInputs::click(panel, *next);
     QCOMPARE(playbackController->position(), clipStart + 960.0);
-    QTest::mouseClick(next, Qt::LeftButton);
+    ParameterInputs::click(panel, *next);
     QCOMPARE(playbackController->position(), clipStart + 960.0);
-    QTest::mouseClick(previous, Qt::LeftButton);
+    ParameterInputs::click(panel, *previous);
     QCOMPARE(playbackController->position(), clipStart + 480.0);
-    QTest::mouseClick(previous, Qt::LeftButton);
+    ParameterInputs::click(panel, *previous);
     QCOMPARE(playbackController->position(), double(clipStart));
-    QTest::mouseClick(previous, Qt::LeftButton);
+    ParameterInputs::click(panel, *previous);
     QCOMPARE(playbackController->position(), double(clipStart));
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(singingClip->speakerMixData(), mix);

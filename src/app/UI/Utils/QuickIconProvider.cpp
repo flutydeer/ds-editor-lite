@@ -8,7 +8,8 @@
 namespace {
     class QuickIconProvider final : public QQuickImageProvider {
     public:
-        QuickIconProvider() : QQuickImageProvider(Pixmap) {}
+        QuickIconProvider() : QQuickImageProvider(Pixmap) {
+        }
 
         QPixmap requestPixmap(const QString &id, QSize *size, const QSize &) override {
             const auto parts = id.split(QLatin1Char('/'));

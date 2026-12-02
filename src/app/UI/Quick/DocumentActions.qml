@@ -38,7 +38,7 @@ Item {
                 readonly property real originY: strip.windowOrigin.y + buttons.y + button.y
                 x: Math.round((originX + (parent.width - width) / 2) * scaleFactor) / scaleFactor - originX
                 y: Math.round((originY + (parent.height - height) / 2) * scaleFactor) / scaleFactor - originY
-                source: "image://document-icons/" + button.glyph + "/"
+                source: "image://editor-icons/" + button.glyph + "/16/"
                         + (button.enabled ? strip.iconColor : strip.disabledIconColor).toString().slice(1)
                         + "/" + scaleFactor
                 smooth: false

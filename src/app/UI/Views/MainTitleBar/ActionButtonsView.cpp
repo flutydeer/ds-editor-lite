@@ -3,47 +3,21 @@
 #include <lite/History/HistoryManager.h>
 #include "Controller/UndoRedoController.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/IconUtils.h>
 
 #include <QEvent>
 #include <QQmlEngine>
-#include <QQuickImageProvider>
 #include <QQuickItem>
-
-namespace {
-    class ActionIcons final : public QQuickImageProvider {
-    public:
-        ActionIcons() : QQuickImageProvider(Pixmap) {
-        }
-
-        QPixmap requestPixmap(const QString &id, QSize *size, const QSize &) override {
-            const auto parts = id.split(QLatin1Char('/'));
-            if (parts.size() != 3)
-                return {};
-            const auto tint = QColor::fromString(QLatin1Char('#') + parts.at(1));
-            const auto dpr = parts.at(2).toDouble();
-            if (!tint.isValid() || dpr <= 0.0)
-                return {};
-            const QSize logicalSize(16, 16);
-            const auto icon = IconUtils::createTintedSvgIcon(
-                QStringLiteral(":/svg/icons/%1.svg").arg(parts.front()), logicalSize, tint, tint);
-            auto pixmap = icon.pixmap(logicalSize, dpr);
-            if (size)
-                *size = pixmap.size();
-            pixmap.setDevicePixelRatio(1);
-            return pixmap;
-        }
-    };
-}
 
 ActionButtonsView::ActionButtonsView(QWidget *parent)
     : QQuickWidget(parent), m_hint(new ToolTipFilter(this)) {
     setClearColor(Qt::transparent);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
     setFocusPolicy(Qt::StrongFocus);
-    engine()->addImageProvider(QStringLiteral("document-icons"), new ActionIcons);
+    installEditorQuickIcons(*engine());
     m_undoActionName = historyManager->undoActionName();
     m_redoActionName = historyManager->redoActionName();
     auto properties = colors();
