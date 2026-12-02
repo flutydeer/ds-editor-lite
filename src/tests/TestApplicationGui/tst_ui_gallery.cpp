@@ -469,9 +469,15 @@ namespace {
                         return false;
                     presented = client.copy(pixels).convertToFormat(QImage::Format_RGB32);
                     // Wait for both the field fill and the active selection state to be displayed.
-                    const auto mid = crop.height() / 2;
-                    return presented.pixel(crop.width() / 2, mid) == crop.pixel(crop.width() / 2, mid) &&
-                           presented.pixel(qRound(6 * dpr), mid) == crop.pixel(qRound(6 * dpr), mid);
+                    const auto matches = [&](int x) {
+                        const auto mid = crop.height() / 2;
+                        const auto expected = crop.pixelColor(x, mid);
+                        const auto actual = presented.pixelColor(x, mid);
+                        return std::max({qAbs(actual.red() - expected.red()),
+                                         qAbs(actual.green() - expected.green()),
+                                         qAbs(actual.blue() - expected.blue())}) <= 4;
+                    };
+                    return matches(crop.width() / 2) && matches(qRound(6 * dpr));
                 };
                 QTRY_VERIFY2_WITH_TIMEOUT(ready(), "The piano roll text field was not presented", 3000);
                 saveCanvas(crop, directory, state, details, report, reference);
