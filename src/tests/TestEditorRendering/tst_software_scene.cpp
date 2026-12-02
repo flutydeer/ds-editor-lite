@@ -1,10 +1,14 @@
 #include "UI/Views/Common/EditorCanvasItem.h"
+#include "UI/Views/Common/EditorCanvasRaster.h"
 #include "UI/Views/Common/EditorRhiGeometry.h"
 
 #include <QPainter>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
+#include <QThreadPool>
 #include <QtTest/QTest>
+#include <algorithm>
 
 namespace {
     class Surface final : public EditorCanvasItem {
@@ -131,6 +135,73 @@ private slots:
                 }
             }
         }
+    }
+
+    void largeCanvasRetainsLayerCoverageAcrossAllRows_data() {
+        QTest::addColumn<int>("threadLimit");
+        QTest::newRow("one-thread") << 1;
+        QTest::newRow("multiple-threads") << 3;
+    }
+
+    void largeCanvasRetainsLayerCoverageAcrossAllRows() {
+        QFETCH(int, threadLimit);
+        auto *pool = QThreadPool::globalInstance();
+        const auto savedLimit = pool->maxThreadCount();
+        const auto restore = qScopeGuard([&] { pool->setMaxThreadCount(savedLimit); });
+        pool->setMaxThreadCount(threadLimit);
+
+        const QSize size(1536, 1025);
+        const QColor background(24, 32, 48);
+        const QColor fill(57, 87, 129);
+        const QRectF rect(54.5, 27.25, 640, 970);
+        constexpr qreal radius = 310;
+        const QPointF camera(127.5, 93.25);
+        EditorRhiFrameData frame;
+        frame.clearColor = background;
+        frame.physicalCameraOffset = camera;
+        EditorRhiGeometry::appendOutlinedRectQuad(frame.roundedRects, rect.translated(camera),
+                                                  radius, 0, fill, Qt::transparent);
+        frame.drawList.appendRoundedRect(0, frame.roundedRects.size(), 0);
+
+        EditorRhiTextureBatch stripe;
+        stripe.pageId = -2;
+        stripe.image = QImage(1, size.height(), QImage::Format_RGBA8888_Premultiplied);
+        const auto corner = [camera](int x, int y, float u, float v) {
+            return EditorRhiTextVertex{float(x + camera.x()), float(y + camera.y()),
+                                       u, v, 1, 1, 1, 1};
+        };
+        const auto h = size.height();
+        const auto a = corner(300, 0, 0, 0), b = corner(301, 0, 1, 0);
+        const auto c = corner(301, h, 1, 1), d = corner(300, h, 0, 1);
+        stripe.vertices = {a, b, c, a, c, d};
+        QImage expected(size, QImage::Format_RGB32);
+        expected.fill(background);
+        {
+            QPainter painter(&expected);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setBrush(fill);
+            painter.setPen(Qt::NoPen);
+            painter.drawRoundedRect(rect, radius, radius);
+            for (int y = 0; y < h; ++y) {
+                const QColor ink(255, 255, 255, (y * 7) % 256);
+                stripe.image.setPixelColor(0, y, ink);
+                painter.fillRect(QRect(300, y, 1, 1), ink);
+            }
+        }
+        frame.textureBatches.append(stripe);
+        frame.drawList.appendTexture({-2, 0, 6, Qt::white}, 0);
+        const auto result = rasterizeEditorCanvas(frame, size);
+        QCOMPARE(result.size(), expected.size());
+        int maximum = 0;
+        for (int y = 0; y < size.height(); ++y) {
+            const auto *actual = reinterpret_cast<const QRgb *>(result.constScanLine(y));
+            const auto *wanted = reinterpret_cast<const QRgb *>(expected.constScanLine(y));
+            for (int x = 0; x < size.width(); ++x)
+                maximum = std::max({maximum, qAbs(qRed(actual[x]) - qRed(wanted[x])),
+                                    qAbs(qGreen(actual[x]) - qGreen(wanted[x])),
+                                    qAbs(qBlue(actual[x]) - qBlue(wanted[x]))});
+        }
+        QVERIFY2(maximum <= 2, qPrintable(QString::number(maximum)));
     }
 };
 
