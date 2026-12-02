@@ -381,13 +381,8 @@ namespace {
         saveCanvas(frame, output, name, {{"dpr", keyboard.devicePixelRatioF()}}, report, reference);
     }
 
-    void capturePresentedEditor(QWidget &window, const QDir &output) {
-        const QString folder = QStringLiteral("presented-client");
-        QVERIFY(output.mkpath(folder));
-        const QDir files(output.filePath(folder));
-        QString reason;
-        QJsonObject report;
-        QString method;
+    QImage presentedClientFrame(QWidget &window, QJsonObject &report) {
+        QString reason, method;
 #ifdef Q_OS_WIN
         QImage frame = capturePresentedClient(window, reason);
         method = QStringLiteral("windows-graphics-capture");
@@ -405,13 +400,25 @@ namespace {
 #  endif
 #endif
         report.insert("available", !frame.isNull());
-        if (!frame.isNull()) {
+        if (!frame.isNull())
             report.insert("method", method);
+        else
+            report.insert("reason", reason);
+        return frame;
+    }
+
+    void capturePresentedEditor(QWidget &window, const QDir &output) {
+        const QString folder = QStringLiteral("presented-client");
+        QVERIFY(output.mkpath(folder));
+        const QDir files(output.filePath(folder));
+        QJsonObject report;
+        const QImage frame = presentedClientFrame(window, report);
+        if (!frame.isNull()) {
             const auto reference = window.grab().toImage().convertToFormat(QImage::Format_RGB32);
             const auto presented = frame.convertToFormat(QImage::Format_RGB32);
             QCOMPARE(presented.size(), reference.size());
             QVERIFY(reference.save(files.filePath(QStringLiteral("qt-client.png"))));
-            QVERIFY(frame.save(files.filePath(method + QStringLiteral(".png"))));
+            QVERIFY(frame.save(files.filePath(report.value("method").toString() + ".png")));
             QImage difference(reference.size(), QImage::Format_RGB32);
             comparePixels(reference, presented, report, &difference);
             QVERIFY(difference.save(files.filePath(QStringLiteral("difference.png"))));
@@ -437,8 +444,6 @@ namespace {
                 regions.append(region);
             }
             report.insert("regions", regions);
-        } else {
-            report.insert("reason", reason);
         }
         QSaveFile manifest(files.filePath(QStringLiteral("capture.json")));
         QVERIFY(manifest.open(QIODevice::WriteOnly));
@@ -1129,6 +1134,71 @@ void ApplicationGuiTests::captureTitleBarTransportStates() {
     if (QTest::currentTestFailed())
         return;
     captureTransport(*host.window, QDir(output));
+}
+
+void ApplicationGuiTests::captureProjectTitleStates() {
+    const auto output = qEnvironmentVariable("LITE_UI_GALLERY");
+    if (output.isEmpty())
+        QSKIP("Set LITE_UI_GALLERY to capture the project title");
+    TestSupport::MainWindowFixture host(
+        TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
+    host.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto &window = *host.window;
+    auto *title = window.findChild<TitleBarComboBox *>();
+    QVERIFY(title && title->isVisible());
+    window.raise();
+    window.activateWindow();
+    QTRY_VERIFY(window.isActiveWindow());
+    if (auto *fade = qobject_cast<QGraphicsOpacityEffect *>(title->parentWidget()->graphicsEffect()))
+        QTRY_COMPARE(fade->opacity(), 1.0);
+    const QDir dir(QDir(output).filePath(QStringLiteral("project-title")));
+    QVERIFY(dir.mkpath("."));
+    QJsonObject states;
+    const auto capture = [&](const QString &state) {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        QCoreApplication::processEvents();
+        const qreal scale = window.devicePixelRatioF();
+        const QPointF start = title->mapTo(&window, QPointF());
+        const auto origin = (start * scale).toPoint();
+        const auto end = ((start + QPointF(title->width(), title->height())) * scale).toPoint();
+        const QRect crop(origin, QSize(end.x() - origin.x(), end.y() - origin.y()));
+        const auto widgetFrame = window.grab().toImage();
+        QVERIFY(widgetFrame.rect().contains(crop));
+        const auto widgetCrop = widgetFrame.copy(crop).convertToFormat(QImage::Format_RGB32);
+        QVERIFY(widgetCrop.save(dir.filePath(state + ".png")));
+        QJsonObject details;
+        const auto actual = presentedClientFrame(window, details);
+        if (!actual.isNull()) {
+            QCOMPARE(actual.size(), widgetFrame.size());
+            const auto pixels = actual.copy(crop).convertToFormat(QImage::Format_RGB32);
+            QVERIFY(pixels.save(dir.filePath(state + "-presented.png")));
+            comparePixels(widgetCrop, pixels, details);
+        }
+        states.insert(state, details);
+    };
+    window.setWindowTitle(QStringLiteral("Nocturne & Piano"));
+    QTest::mouseMove(window.windowHandle(), QPoint(2, title->height() + 45));
+    capture(QStringLiteral("idle"));
+    QTest::mouseMove(window.windowHandle(), title->mapTo(&window, title->rect().center()));
+    capture(QStringLiteral("hover"));
+    title->showPopup();
+    QTRY_VERIFY(title->popupWidget()->isVisible());
+    capture(QStringLiteral("expanded"));
+    title->hidePopup();
+    QTest::mouseMove(window.windowHandle(), QPoint(2, title->height() + 45));
+    title->setEnabled(false);
+    capture(QStringLiteral("disabled"));
+    title->setEnabled(true);
+    window.setWindowTitle(QStringLiteral("Nocturne - %1").arg(QStringLiteral("Piano ").repeated(24)));
+    QTRY_VERIFY(title->visibleTitle() != window.windowTitle());
+    capture(QStringLiteral("elided"));
+    QSaveFile manifest(dir.filePath("capture.json"));
+    QVERIFY(manifest.open(QIODevice::WriteOnly));
+    const auto bytes = QJsonDocument(states).toJson();
+    QCOMPARE(manifest.write(bytes), bytes.size());
+    QVERIFY(manifest.commit());
 }
 
 void ApplicationGuiTests::captureUiGallery() try {

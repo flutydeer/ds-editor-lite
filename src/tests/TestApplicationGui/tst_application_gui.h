@@ -235,6 +235,7 @@ private slots:
     void uiGalleryCaptureFailuresStopImmediately();
     void captureUiGallery();
     void captureTitleBarTransportStates();
+    void captureProjectTitleStates();
     void pianoEditControlsFollowTheVisibleSelectionAndUndo();
     void editorAutomationConfiguresTheVisibleWorkspaceWithoutEditingTheDocument();
     void undoShortcutRevealsTheTrackEditBeforeChangingIt_data();

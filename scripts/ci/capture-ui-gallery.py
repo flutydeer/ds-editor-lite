@@ -144,7 +144,8 @@ def capture(build, output, qt):
                     capture_env = env | {"LITE_CHROME_CAPTURE": str(directory),
                                          "LITE_FORCE_NATIVE_FRAME": mode}
                     run([str(app)], diagnostics / f"main-{mode}.log", capture_env, binaries, 180)
-                run([str(gallery), "captureUiGallery", "captureTitleBarTransportStates", "-v1"],
+                run([str(gallery), "captureUiGallery", "captureTitleBarTransportStates",
+                     "captureProjectTitleStates", "-v1"],
                     diagnostics / "gallery.log",
                     env | {"LITE_UI_GALLERY": str(directory)}, binaries, 360)
                 for renderer in ("legacy", "quick"):
