@@ -8,11 +8,12 @@
 #include <utility>
 
 namespace {
-    constexpr int tileSide = 1024;
+    constexpr int maximumTileWidth = 256;
+    constexpr int maximumTileHeight = 1024;
 
     QImage paintTile(const QRect &tile, const QPainterPath &path, const QPen &pen, qreal dpr,
                      const QVector<quint8> &coverage) {
-        QImage mask(tile.size(), QImage::Format_RGBA8888_Premultiplied);
+        QImage mask(tile.size(), QImage::Format_ARGB32_Premultiplied);
         if (mask.isNull())
             return {};
         mask.fill(Qt::transparent);
@@ -36,6 +37,9 @@ namespace {
                 }
             }
         }
+        // Premultiplied white has identical alpha, red, green and blue bytes.
+        // The native painter format can therefore be uploaded without a swizzle.
+        mask.reinterpretAsFormat(QImage::Format_RGBA8888_Premultiplied);
         return mask;
     }
 }
@@ -77,7 +81,8 @@ QVector<EditorStrokeRasterizer::Tile>
         if (x == endX)
             break;
         const int left = x++;
-        while (x < endX && x - left < tileSide && (columnCoverage.isEmpty() || columnCoverage[x]))
+        while (x < endX && x - left < maximumTileWidth &&
+               (columnCoverage.isEmpty() || columnCoverage[x]))
             ++x;
         auto first = std::lower_bound(points.cbegin(), points.cend(),
                                       camera.x() + left - margin, byX);
@@ -101,8 +106,8 @@ QVector<EditorStrokeRasterizer::Tile>
         if (dashed)
             pen.setDashOffset(dashOffset + distances[first - points.cbegin()] / pen.widthF());
         const int endY = qCeil(bottom);
-        for (int y = qFloor(top); y < endY; y += tileSide) {
-            const QRect tile(left, y, x - left, std::min(tileSide, endY - y));
+        for (int y = qFloor(top); y < endY; y += maximumTileHeight) {
+            const QRect tile(left, y, x - left, std::min(maximumTileHeight, endY - y));
             auto mask = paintTile(tile, path, pen, dpr, columnCoverage);
             if (!mask.isNull())
                 tiles.append({tile.topLeft(), std::move(mask)});
