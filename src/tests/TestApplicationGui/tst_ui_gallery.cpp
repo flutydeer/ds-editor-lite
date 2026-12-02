@@ -2,6 +2,7 @@
 #include "Global/TracksEditorGlobal.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
 #include <QStyleHints>
+#include <QStyleOptionFrame>
 #ifdef Q_OS_WIN
 #  include "PresentedClientCapture.h"
 #endif
@@ -284,8 +285,29 @@ namespace {
         hints->setCursorFlashTime(0);
         const auto restore = qScopeGuard([&] { hints->setCursorFlashTime(blink); });
         QImage frame;
+        QImage presented;
         QRectF field;
         qreal dpr;
+        QJsonObject details;
+        const auto recordField = [&](QWidget &viewport) {
+            const auto at = viewport.mapTo(viewport.window(), QPointF()) + field.topLeft();
+            details.insert("fieldX", field.x());
+            details.insert("fieldY", field.y());
+            details.insert("windowX", at.x());
+            details.insert("windowY", at.y());
+#ifdef Q_OS_WIN
+            QString reason;
+            const auto screen = capturePresentedClient(*viewport.window(), reason);
+            if (!screen.isNull()) {
+                const QRect area(QPoint(qRound(at.x() * dpr), qRound(at.y() * dpr)),
+                                 QSize(qRound(field.width() * dpr), qRound(field.height() * dpr)));
+                if (screen.rect().contains(area))
+                    presented = screen.copy(area);
+            } else {
+                details.insert("presentationCapture", reason);
+            }
+#endif
+        };
         if (useQuick) {
             auto *canvas = owner.findChild<TracksRhiWidget *>();
             QVERIFY(canvas && canvas->isVisible());
@@ -309,6 +331,8 @@ namespace {
             frame = canvas->grabFramebuffer();
             field = {input->position(), input->size()};
             dpr = canvas->devicePixelRatioF();
+            details.insert("cursorWidth", QApplication::style()->pixelMetric(QStyle::PM_TextCursorWidth));
+            recordField(*canvas);
         } else {
             auto *canvas = owner.findChild<TracksGraphicsView *>();
             auto *item = owner.findClipItemById(clip.id());
@@ -321,16 +345,25 @@ namespace {
             auto *input = qobject_cast<QLineEdit *>(QApplication::focusWidget());
             QVERIFY(input && input->text() == clip.name());
             field = QRect(input->mapTo(canvas->viewport(), QPoint()), input->size());
+            QStyleOptionFrame option;
+            option.initFrom(input);
+            details.insert("cursorWidth", input->style()->pixelMetric(QStyle::PM_TextCursorWidth, &option, input));
             dpr = canvas->devicePixelRatioF();
             frame = canvas->viewport()->grab().toImage();
+            recordField(*canvas->viewport());
             QTest::keyClick(input, Qt::Key_Escape);
             QTRY_VERIFY(!item->isTitleEditing());
         }
         const QRect pixels(QPoint(qRound(field.x() * dpr), qRound(field.y() * dpr)),
                            QSize(qRound(field.width() * dpr), qRound(field.height() * dpr)));
         QVERIFY(frame.rect().contains(pixels));
-        saveCanvas(frame.copy(pixels), directory, QStringLiteral("clip-title"), {{"dpr", dpr}},
-                   report, qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE"));
+        details.insert("dpr", dpr);
+        const QString reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
+        saveCanvas(frame.copy(pixels), directory, QStringLiteral("clip-title"), details, report, reference);
+        if (!presented.isNull())
+            saveCanvas(presented, directory, QStringLiteral("clip-title-presented"), details, report,
+                       QFileInfo::exists(QDir(reference).filePath(QStringLiteral("clip-title-presented.png")))
+                           ? reference : QString());
     }
 
     template <class Graphics, class Quick>
