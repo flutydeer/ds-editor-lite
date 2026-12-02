@@ -27,8 +27,17 @@ def run(command, log, env, cwd, timeout=300):
 
 def capture_canvas_images(gallery, log, env, cwd):
     command = [str(gallery), "captureUiGallery", "-v2"]
+    timeout = 180
+    if env.get("LITE_EDITOR_FRAME_PROFILE") and "LITE_EDITOR_FRAME_PROFILE_REQUESTS" in env:
+        requests = int(env["LITE_EDITOR_FRAME_PROFILE_REQUESTS"])
+        if requests < 1:
+            raise ValueError("LITE_EDITOR_FRAME_PROFILE_REQUESTS must be a positive integer")
+        # Both phases allow four 16 ms timer intervals per request, plus gallery setup.
+        timeout = max(timeout, 60 + (requests + 48) * 128 // 1000)
+        env = env.copy()
+        env.setdefault("QTEST_FUNCTION_TIMEOUT", str(timeout * 1000))
     try:
-        run(command, log, env, cwd, 180)
+        run(command, log, env, cwd, timeout)
     except subprocess.CalledProcessError as failure:
         debugger = {
             "Linux": ["gdb", "--batch", "-nx", "-ex", "run", "-ex", "thread apply all bt",
