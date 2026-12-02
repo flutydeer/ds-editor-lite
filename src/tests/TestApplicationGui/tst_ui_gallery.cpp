@@ -395,6 +395,70 @@ namespace {
         }
     }
 
+    void capturePianoInlineText(ClipEditorView &editor, const Note &note, bool useQuick,
+                                const QDir &directory, QJsonObject &report) {
+        auto *quick = useQuick ? editor.findChild<PianoRollRhiWidget *>() : nullptr;
+        auto *graphics = useQuick ? nullptr : editor.findChild<PianoRollGraphicsView *>();
+        QWidget *viewport = quick ? static_cast<QWidget *>(quick)
+                                  : graphics ? graphics->viewport() : nullptr;
+        QVERIFY(viewport && viewport->isVisible());
+        const auto tick = note.localStart() + note.length() / 2.0;
+        const auto scale = quick ? quick->scaleY() : graphics->scaleY();
+        const auto noteHeight = ClipEditorGlobal::noteHeight * scale;
+        const auto center = quick
+                                ? QPoint(qRound((tick - quick->startTick()) * quick->width() /
+                                                (quick->endTick() - quick->startTick())),
+                                         qRound(quick->height() / 2.0 +
+                                                (quick->centerKeyIndex() - note.keyIndex()) * noteHeight))
+                                : graphics->mapFromScene(
+                                      {graphics->tickToSceneX(tick),
+                                       PianoRollCoord::keyIndexToCenterY(note.keyIndex(), noteHeight)});
+        const auto dpr = viewport->devicePixelRatioF();
+        auto *hints = QGuiApplication::styleHints();
+        const auto blink = hints->cursorFlashTime();
+        hints->setCursorFlashTime(0);
+        const auto restore = qScopeGuard([&] { hints->setCursorFlashTime(blink); });
+        for (const bool pronunciation : {false, true}) {
+            const auto point = pronunciation ? center + QPoint(0, qRound(noteHeight / 2) + 7) : center;
+            QVERIFY(viewport->rect().contains(point));
+            QTest::mouseDClick(viewport, Qt::LeftButton, {}, point);
+            QTest::mouseRelease(viewport, Qt::LeftButton, {}, point);
+            auto *field = quick ? quick->rootObject()->findChild<QQuickItem *>(
+                                      QStringLiteral("inlineEditTextField"))
+                                : nullptr;
+            auto *line = qobject_cast<QLineEdit *>(QApplication::focusWidget());
+            QVERIFY((field && field->isVisible()) || (line && line->isVisible()));
+            const auto expected = pronunciation ? note.pronunciation().result() : note.lyric();
+            QVERIFY(!expected.isEmpty());
+            QCOMPARE(field ? field->property("text").toString() : line->text(), expected);
+            auto *window = viewport->window();
+            const QRectF logical = field ? QRectF(viewport->mapTo(window, field->mapToScene({})),
+                                                   field->size())
+                                         : QRectF(line->mapTo(window, QPoint()), line->size());
+            const QRect pixels((logical.topLeft() * dpr).toPoint(), (logical.size() * dpr).toSize());
+            auto *keyTarget = field ? viewport : static_cast<QWidget *>(line);
+            const auto close = qScopeGuard([&] { QTest::keyClick(keyTarget, Qt::Key_Escape); });
+            const QString name = pronunciation ? QStringLiteral("pronunciation-edit")
+                                               : QStringLiteral("lyric-edit");
+            for (const bool selected : {true, false}) {
+                if (!selected)
+                    QTest::keyClick(keyTarget, Qt::Key_End);
+                QCoreApplication::processEvents();
+                if (field) {
+                    QSignalSpy drawn(quick, &EditorRhiWidget::frameSubmitted);
+                    quick->requestFrame();
+                    QTRY_VERIFY(!drawn.isEmpty());
+                }
+                // Use the client's raster origin for both captures at fractional display scales.
+                const auto frame = window->grab().toImage();
+                QVERIFY(frame.rect().contains(pixels));
+                saveCanvas(frame.copy(pixels), directory, selected ? name + "-selected" : name,
+                           {{"dpr", dpr}, {"windowX", logical.x()}, {"windowY", logical.y()}},
+                           report, qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE"));
+            }
+        }
+    }
+
     template <class Graphics, class Quick>
     void captureCanvas(QWidget &owner, bool useQuick, const QDir &output, const QString &name,
                        QJsonObject &report) {
@@ -1523,6 +1587,9 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
         captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
             *editor, useQuick, directory, QStringLiteral("pitch-anchors"), report);
+        QVERIFY(editor->setEditMode(EditorViewGlobal::Select));
+        capturePianoInlineText(*editor, **singingClip->notes().begin(), useQuick, directory, report);
+        QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
         if (useQuick) {
             auto *keyboard = editor->findChild<PianoKeyboardView *>();
             QVERIFY(keyboard && keyboard->isVisible());
