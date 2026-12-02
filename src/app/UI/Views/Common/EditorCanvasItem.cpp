@@ -1,6 +1,7 @@
 #include "EditorCanvasItem.h"
 #include "EditorRhiGeometry.h"
 
+#include <QPainter>
 #include <QQuickWindow>
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -16,6 +17,47 @@
 
 namespace {
     using BatchType = EditorRhiDrawCommand::Type;
+
+    constexpr int cornerSamples = 8;
+    constexpr float maxSampledRadius = 16;
+
+    QImage cornerCoverage(qreal radius, qreal halfPen, qreal scale) {
+        const int inset = qCeil(radius + halfPen + 2);
+        const int cell = inset * 3 + 4;
+        QImage samples(cell * cornerSamples, cell * cornerSamples, QImage::Format_RGB32);
+        samples.fill(Qt::black);
+        samples.setDevicePixelRatio(scale);
+        QPainter painter(&samples);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setCompositionMode(QPainter::CompositionMode_Plus);
+        painter.setBrush(Qt::red);
+        painter.setPen(halfPen > 0 ? QPen(Qt::green, 2 * halfPen / scale) : QPen(Qt::NoPen));
+        for (int y = 0; y < cornerSamples; ++y) {
+            for (int x = 0; x < cornerSamples; ++x) {
+                const QPointF center(x * cell + inset + qreal(x) / cornerSamples,
+                                     y * cell + inset + qreal(y) / cornerSamples);
+                painter.drawRoundedRect(
+                    {(center - QPointF(radius, radius)) / scale,
+                     QSizeF(2 * inset + 1, 2 * inset + 1) / scale}, radius / scale, radius / scale);
+            }
+        }
+        painter.end();
+        // Each texel holds fill and stroke coverage of one device pixel at a
+        // subpixel offset from the corner's centre. Integer translations reuse it.
+        const int size = (inset + 1) * cornerSamples + 1;
+        QImage table(size, size, QImage::Format_RGB32);
+        const auto sample = [cell, inset](int i) {
+            const int offset = i + cornerSamples / 2;
+            return (offset % cornerSamples) * cell + inset + 1 - offset / cornerSamples;
+        };
+        for (int y = 0; y < size; ++y) {
+            const auto *source = reinterpret_cast<const QRgb *>(samples.constScanLine(sample(y)));
+            auto *target = reinterpret_cast<QRgb *>(table.scanLine(y));
+            for (int x = 0; x < size; ++x)
+                target[x] = source[sample(x)];
+        }
+        return table;
+    }
 
     class CanvasMaterial final : public QSGMaterial {
     public:
@@ -48,6 +90,7 @@ namespace {
         const BatchType kind;
         std::shared_ptr<QSGTexture> texture;
         QColor color;
+        QVector4D cornerParameters;
     };
 
     class CanvasShader final : public QSGMaterialShader {
@@ -69,7 +112,7 @@ namespace {
             setShaderFileName(FragmentStage, path + QStringLiteral(".frag.qsb"));
             setFlag(UpdatesGraphicsPipelineState, kind == BatchType::Texture);
         }
-        bool updateUniformData(RenderState &state, QSGMaterial *, QSGMaterial *) override {
+        bool updateUniformData(RenderState &state, QSGMaterial *value, QSGMaterial *) override {
             auto *bytes = state.uniformData()->data();
             if (state.isMatrixDirty())
                 std::memcpy(bytes, state.combinedMatrix().constData(), 64);
@@ -77,13 +120,21 @@ namespace {
                 const float opacity = state.opacity();
                 std::memcpy(bytes + 64, &opacity, sizeof(opacity));
             }
+            const auto *material = static_cast<CanvasMaterial *>(value);
+            static_assert(sizeof(QVector4D) == 4 * sizeof(float));
+            if (material->kind == BatchType::RoundedRect &&
+                std::memcmp(bytes + 80, &material->cornerParameters, sizeof(QVector4D))) {
+                std::memcpy(bytes + 80, &material->cornerParameters, sizeof(QVector4D));
+                return true;
+            }
             return state.isMatrixDirty() || state.isOpacityDirty();
         }
         void updateSampledImage(RenderState &state, int binding, QSGTexture **texture,
                                 QSGMaterial *material, QSGMaterial *) override {
             if (binding == 1) {
                 *texture = static_cast<CanvasMaterial *>(material)->texture.get();
-                (*texture)->commitTextureOperations(state.rhi(), state.resourceUpdateBatch());
+                if (*texture)
+                    (*texture)->commitTextureOperations(state.rhi(), state.resourceUpdateBatch());
             }
         }
         bool updateGraphicsPipelineState(RenderState &, GraphicsPipelineState *state,
@@ -186,6 +237,8 @@ namespace {
             QMatrix4x4 transform;
             transform.translate(-frame.physicalCameraOffset.x(), -frame.physicalCameraOffset.y());
             content->setMatrix(transform);
+            if (!frame.roundedRects.isEmpty())
+                updateCornerCoverage(window, frame.roundedRects);
 
             QHash<int, TexturePage> currentPages;
             QHash<int, const EditorRhiTextureBatch *> batches;
@@ -233,6 +286,11 @@ namespace {
                     node->paint.texture = pages.value(command.pageId).texture;
                     node->paint.color = command.color;
                     node->markDirty(DirtyMaterial);
+                } else if (command.type == BatchType::RoundedRect &&
+                           node->paint.texture != cornerTexture) {
+                    node->paint.texture = cornerTexture;
+                    node->paint.cornerParameters = cornerParams;
+                    node->markDirty(DirtyMaterial);
                 }
                 node->setVertices(data, int(command.vertexCount));
             };
@@ -277,6 +335,46 @@ namespace {
         QSGNode *playhead = new QSGNode;
         QHash<int, TexturePage> pages;
         quint64 revision = 0;
+
+    private:
+        void updateCornerCoverage(QQuickWindow *window,
+                                  const QVector<EditorRoundedRectVertex> &vertices) {
+            const auto scale = qreal(float(window->effectiveDevicePixelRatio()));
+            // Sample one recurring style. Small notes whose opposite corners touch
+            // use the shader's area integral without changing this texture.
+            for (qsizetype i = 0; i < vertices.size(); i += 6) {
+                const auto &shape = vertices[i];
+                if (shape.radius <= 0 || shape.radius > maxSampledRadius ||
+                    shape.halfPenWidth > maxSampledRadius ||
+                    std::min(shape.halfWidth, shape.halfHeight) - shape.radius <= 0.5f)
+                    continue;
+                if (cornerScale == scale && cornerParams.x() == shape.radius &&
+                    cornerParams.y() == shape.halfPenWidth && cornerTexture)
+                    return;
+                const auto table = cornerCoverage(shape.radius, shape.halfPenWidth, scale);
+                cornerTexture.reset(window->createTextureFromImage(table));
+                if (cornerTexture) {
+                    cornerTexture->setFiltering(QSGTexture::Linear);
+                    cornerParams = {shape.radius, shape.halfPenWidth, cornerSamples,
+                                    1.0f / table.width()};
+                    cornerScale = scale;
+                    return;
+                }
+                break;
+            }
+            if (!cornerTexture) {
+                // A sampled image binding must be valid even for an analytical draw.
+                QImage empty(1, 1, QImage::Format_RGB32);
+                empty.fill(Qt::black);
+                cornerTexture.reset(window->createTextureFromImage(empty));
+                cornerParams = {};
+                cornerScale = 0;
+            }
+        }
+
+        std::shared_ptr<QSGTexture> cornerTexture;
+        QVector4D cornerParams;
+        qreal cornerScale = 0;
     };
 }
 

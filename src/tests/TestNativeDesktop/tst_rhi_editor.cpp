@@ -832,34 +832,45 @@ void NativeDesktopTests::quickRoundedNotesPreservePenCoverageAndDrawOrder() {
     item->setSize(window.size());
     const auto image = window.grabWindow().convertToFormat(QImage::Format_RGB32);
     QVERIFY(!image.isNull());
+    const qreal dpr = window.effectiveDevicePixelRatio();
     QImage reference(image.size(), QImage::Format_RGB32);
+    reference.setDevicePixelRatio(dpr);
     reference.fill(Qt::black);
     QPainter painter(&reference);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.fillRect(QRect(0, 0, 110, 60), Qt::darkGray);
+    painter.fillRect(QRectF(0, 0, 110 / dpr, 60 / dpr), Qt::darkGray);
+    const QRectF note(item->note.topLeft() / dpr, item->note.size() / dpr);
     painter.setPen(Qt::NoPen);
     painter.setBrush(item->fill);
-    painter.drawRoundedRect(item->note, 4, 4);
-    painter.setPen(QPen(item->pen, 2.5));
+    painter.drawRoundedRect(note, 4 / dpr, 4 / dpr);
+    painter.setPen(QPen(item->pen, 2.5 / dpr));
     painter.setBrush(Qt::NoBrush);
-    painter.drawRoundedRect(item->note, 4, 4);
-    painter.fillRect(QRect(39, 0, 3, 60), Qt::white);
+    painter.drawRoundedRect(note, 4 / dpr, 4 / dpr);
+    painter.fillRect(QRectF(39 / dpr, 0, 3 / dpr, 60 / dpr), Qt::white);
     painter.end();
-    const auto check = [&](int x, int y) {
+    const auto check = [&](int x, int y, int tolerance) {
         const QColor actual = image.pixelColor(x, y), expected = reference.pixelColor(x, y);
         const auto error =
             std::max({qAbs(actual.red() - expected.red()), qAbs(actual.green() - expected.green()),
                       qAbs(actual.blue() - expected.blue())});
-        QVERIFY2(error <= 2, qPrintable(QStringLiteral("Pixel (%1, %2): %3 vs %4")
+        QVERIFY2(error <= tolerance, qPrintable(QStringLiteral("Pixel (%1, %2): %3 vs %4")
                                             .arg(x)
                                             .arg(y)
                                             .arg(actual.name(), expected.name())));
     };
-    // The two cross-sections cover both pen edges, transparency and the overlay.
+    // Check both pen edges, transparency and the overlay, then each curved corner.
     for (int x = 0; x < 110; ++x)
-        check(x, 24);
+        check(x, 24, 2);
     for (int y = 0; y < 60; ++y)
-        check(50, y);
+        check(50, y, 2);
+    const auto bounds = item->note.toAlignedRect().adjusted(-2, -2, 2, 2);
+    for (const auto &topLeft : {bounds.topLeft(), bounds.topRight() - QPoint(8, 0),
+                                bounds.bottomLeft() - QPoint(0, 8),
+                                bounds.bottomRight() - QPoint(8, 8)}) {
+        for (int y = topLeft.y(); y <= topLeft.y() + 8; ++y)
+            for (int x = topLeft.x(); x <= topLeft.x() + 8; ++x)
+                check(x, y, 4);
+    }
 }
 
 void NativeDesktopTests::quickWaveformColumnsMatchCosmeticPenPixels() {

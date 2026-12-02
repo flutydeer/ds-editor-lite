@@ -5,10 +5,12 @@ layout(location = 1) in vec4 parameters;
 layout(location = 2) in vec4 fill;
 layout(location = 3) in vec4 pen;
 layout(location = 0) out vec4 fragColor;
+layout(binding = 1) uniform sampler2D cornerCoverage;
 
 layout(std140, binding = 0) uniform buf {
     mat4 qt_Matrix;
     float qt_Opacity;
+    vec4 corner;
 } ubuf;
 
 // Intersect the pixel with the straight edges exactly. Only a corner needs
@@ -35,10 +37,21 @@ float coverage(vec2 point, vec2 halfSize, float radius) {
 }
 
 void main() {
-    float fillCoverage = coverage(local, parameters.xy, parameters.z);
-    float outer = coverage(local, parameters.xy + parameters.w, parameters.z + parameters.w);
-    float inner = coverage(local, parameters.xy - parameters.w, max(parameters.z - parameters.w, 0.0));
-    float strokeCoverage = clamp(outer - inner, 0.0, 1.0);
+    vec2 relative = abs(local) - (parameters.xy - parameters.z);
+    float fillCoverage, strokeCoverage;
+    if (ubuf.corner.z > 0.0 && all(lessThan(abs(parameters.zw - ubuf.corner.xy), vec2(0.0001)))
+            && all(greaterThan(parameters.xy - parameters.z, vec2(0.5)))
+            && all(greaterThan(relative, vec2(-0.5)))) {
+        vec2 uv = ((relative + vec2(1.0)) * ubuf.corner.z + vec2(0.5)) * ubuf.corner.w;
+        vec2 mask = texture(cornerCoverage, uv).rg;
+        fillCoverage = mask.r;
+        strokeCoverage = mask.g;
+    } else {
+        fillCoverage = coverage(local, parameters.xy, parameters.z);
+        float outer = coverage(local, parameters.xy + parameters.w, parameters.z + parameters.w);
+        float inner = coverage(local, parameters.xy - parameters.w, max(parameters.z - parameters.w, 0.0));
+        strokeCoverage = clamp(outer - inner, 0.0, 1.0);
+    }
     vec4 stroke = pen * strokeCoverage;
     fragColor = (stroke + fill * fillCoverage * (1.0 - stroke.a)) * ubuf.qt_Opacity;
 }
