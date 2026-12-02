@@ -144,10 +144,14 @@ def capture(build, output, qt):
                     capture_env = env | {"LITE_CHROME_CAPTURE": str(directory),
                                          "LITE_FORCE_NATIVE_FRAME": mode}
                     run([str(app)], diagnostics / f"main-{mode}.log", capture_env, binaries, 180)
+                references = (Path(__file__).resolve().parents[2] / "src/tests" /
+                              "TestApplicationGui/references")
                 run([str(gallery), "captureUiGallery", "captureTitleBarTransportStates",
                      "captureProjectTitleStates", "-v1"],
                     diagnostics / "gallery.log",
-                    env | {"LITE_UI_GALLERY": str(directory)}, binaries, 360)
+                    env | {"LITE_UI_GALLERY": str(directory),
+                           "LITE_TRANSPORT_REFERENCE": str(references / "transport" / theme)},
+                    binaries, 360)
                 for renderer in ("legacy", "quick"):
                     canvases = directory / "editor-canvases" / renderer
                     canvas_env = env | {"LITE_UI_GALLERY": str(canvases),
@@ -156,8 +160,7 @@ def capture(build, output, qt):
                         canvas_env["LITE_EDITOR_CANVAS_REFERENCE"] = str(canvases.parent / "legacy")
                         # Both product modes use the Quick keyboards. The widget references
                         # were captured by the same gallery on the platform's CI desktop.
-                        fixtures = (Path(__file__).resolve().parents[2] / "src/tests" /
-                                    "TestApplicationGui/references/keyboards" / platform_id / theme)
+                        fixtures = references / "keyboards" / platform_id / theme
                         reference = canvases.parent / "keyboard-reference"
                         shutil.copytree(fixtures, reference, dirs_exist_ok=True)
                         canvas_env["LITE_KEYBOARD_REFERENCE"] = str(reference)

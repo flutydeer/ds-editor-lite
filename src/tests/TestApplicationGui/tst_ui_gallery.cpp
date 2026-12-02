@@ -1188,6 +1188,28 @@ void ApplicationGuiTests::captureTitleBarTransportStates() {
     if (QTest::currentTestFailed())
         return;
     captureTransport(*host.window, QDir(output));
+    const auto baseline = qEnvironmentVariable("LITE_TRANSPORT_REFERENCE");
+    if (baseline.isEmpty() || QTest::currentTestFailed())
+        return;
+    const QDir reference(baseline);
+    const QDir images(QDir(output).filePath("transport"));
+    const auto names = reference.entryList({"*.png"}, QDir::Files);
+    QVERIFY(!names.isEmpty());
+    QJsonObject states;
+    for (const auto &name : names) {
+        const auto frame = QImage(images.filePath(name));
+        QVERIFY2(!frame.isNull(), qPrintable(name));
+        const auto state = QFileInfo(name).completeBaseName();
+        QJsonObject metrics;
+        compareCanvas(frame, reference.filePath(name), images.filePath(state + "-difference.png"),
+                      metrics);
+        states.insert(state, metrics);
+    }
+    QSaveFile manifest(images.filePath("comparison.json"));
+    QVERIFY(manifest.open(QIODevice::WriteOnly));
+    const auto data = QJsonDocument(states).toJson();
+    QCOMPARE(manifest.write(data), data.size());
+    QVERIFY(manifest.commit());
 }
 
 void ApplicationGuiTests::captureProjectTitleStates() {
@@ -1213,6 +1235,14 @@ void ApplicationGuiTests::captureProjectTitleStates() {
     const auto capture = [&](const QString &state) {
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         QCoreApplication::processEvents();
+        if (auto *quick = qobject_cast<QQuickWidget *>(title)) {
+            QVERIFY(quick->rootObject());
+            QSignalSpy rendered(quick->quickWindow(), &QQuickWindow::afterFrameEnd);
+            quick->rootObject()->update();
+            QTRY_VERIFY(!rendered.isEmpty());
+        }
+        window.repaint();
+        QGuiApplication::sync();
         const qreal scale = window.devicePixelRatioF();
         const QPointF start = title->mapTo(&window, QPointF());
         const auto origin = (start * scale).toPoint();
