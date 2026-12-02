@@ -16,6 +16,7 @@ add_library(EditorGuiCore STATIC
     Views/Common/EditorCanvasRaster.cpp
     Views/Common/EditorGlyphAtlas.cpp
     Views/Common/EditorRhiGeometry.cpp
+    Views/Common/EditorStrokeRasterizer.cpp
     Views/Common/EditorTouchGesture.cpp
     Views/Common/EditorTouchTarget.cpp
     Views/Common/EditorPenStroke.cpp

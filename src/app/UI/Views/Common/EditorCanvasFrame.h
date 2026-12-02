@@ -32,7 +32,7 @@ struct EditorRhiTextureDrawSpan {
     QColor color;
 
     [[nodiscard]] bool isValid() const {
-        return pageId >= 0 && vertexOffset >= 0 && vertexCount > 0;
+        return pageId != -1 && vertexOffset >= 0 && vertexCount > 0;
     }
 };
 

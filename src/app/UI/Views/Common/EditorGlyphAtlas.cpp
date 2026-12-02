@@ -36,12 +36,16 @@ EditorGlyphAtlas::EditorGlyphAtlas(const QSize pageSize, const int maximumPages)
 
 void EditorGlyphAtlas::beginFrame() {
     ++m_useCounter;
+    m_frameMasks.clear();
+    m_frameMaskIndices.clear();
     for (const auto &page : m_pages)
         page->vertices.clear();
 }
 
 void EditorGlyphAtlas::clear() {
     m_pages.clear();
+    m_frameMasks.clear();
+    m_frameMaskIndices.clear();
     m_blocks.clear();
     m_nextPageId = 0;
     m_hitCount = 0;
@@ -107,24 +111,13 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendImage(const QString &imageKey, 
                                                        const QColor &color,
                                                        const QRectF &physicalClip,
                                                        const QPointF &physicalCameraOffset) {
-    if (image.isNull())
-        return {};
-    return appendImage(imageKey, [&image] { return image; }, physicalTopLeft, color, physicalClip,
-                       physicalCameraOffset);
-}
-
-EditorRhiTextureDrawSpan
-    EditorGlyphAtlas::appendImage(const QString &imageKey,
-                                 const std::function<QImage()> &imageForCacheMiss,
-                                 const QPointF &physicalTopLeft, const QColor &color,
-                                 const QRectF &physicalClip, const QPointF &physicalCameraOffset) {
-    if (color.alpha() == 0)
+    if (image.isNull() || image.size().isEmpty() || color.alpha() == 0)
         return {};
 
     const auto viewportTopLeft = physicalTopLeft - physicalCameraOffset;
     const QPointF alignedViewportTopLeft(std::floor(viewportTopLeft.x()),
                                          std::floor(viewportTopLeft.y()));
-    auto *block = ensureImageBlock(QStringLiteral("img\n%1").arg(imageKey), imageForCacheMiss);
+    auto *block = ensureImageBlock(QStringLiteral("img\n%1").arg(imageKey), image);
     if (!block || block->rect.isEmpty())
         return {};
     auto pageIterator = std::find_if(m_pages.begin(), m_pages.end(),
@@ -150,11 +143,36 @@ EditorRhiTextureDrawSpan
     return {page.id, vertexOffset, page.vertices.size() - vertexOffset, color};
 }
 
+EditorRhiTextureDrawSpan EditorGlyphAtlas::appendFrameMask(QImage mask,
+                                                           const QPointF &physicalTopLeft,
+                                                           const QColor &color,
+                                                           const QRect &source) {
+    if (mask.isNull() || color.alpha() == 0)
+        return {};
+    const auto key = mask.cacheKey();
+    auto index = m_frameMaskIndices.value(key, -1);
+    if (index < 0) {
+        index = m_frameMasks.size();
+        auto &batch = m_frameMasks.emplaceBack();
+        // Persistent atlas pages have nonnegative IDs. -1 denotes an invalid span.
+        batch.pageId = -2 - int(index);
+        batch.generation = quint64(key);
+        batch.image = std::move(mask);
+        m_frameMaskIndices.insert(key, index);
+    }
+    auto &batch = m_frameMasks[index];
+    const auto rect = source.isEmpty() ? batch.image.rect() : source;
+    const auto offset = batch.vertices.size();
+    appendTexturedRect(batch.vertices, {physicalTopLeft, rect.size()}, rect,
+                       batch.image.size(), color);
+    return {batch.pageId, offset, batch.vertices.size() - offset, color};
+}
+
 void EditorGlyphAtlas::populateTextureBatches(QVector<EditorRhiTextureBatch> &batches) const {
     const auto batchCount = std::count_if(m_pages.cbegin(), m_pages.cend(), [](const auto &page) {
         return !page->vertices.isEmpty();
     });
-    batches.resize(batchCount);
+    batches.resize(batchCount + m_frameMasks.size());
     auto batchIndex = qsizetype(0);
     for (const auto &page : m_pages) {
         if (page->vertices.isEmpty())
@@ -166,6 +184,7 @@ void EditorGlyphAtlas::populateTextureBatches(QVector<EditorRhiTextureBatch> &ba
         batch.vertices.resize(page->vertices.size());
         std::copy(page->vertices.cbegin(), page->vertices.cend(), batch.vertices.begin());
     }
+    std::copy(m_frameMasks.cbegin(), m_frameMasks.cend(), batches.begin() + batchIndex);
 }
 
 double EditorGlyphAtlas::hitRate() const {
@@ -273,9 +292,8 @@ EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureBlock(const QFont &font, const 
     return &inserted.value();
 }
 
-EditorGlyphAtlas::Block *
-    EditorGlyphAtlas::ensureImageBlock(const QString &key,
-                                       const std::function<QImage()> &imageForCacheMiss) {
+EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureImageBlock(const QString &key,
+                                                            const QImage &image) {
     const auto existing = m_blocks.find(key);
     if (existing != m_blocks.end()) {
         ++m_hitCount;
@@ -284,9 +302,6 @@ EditorGlyphAtlas::Block *
     }
     ++m_missCount;
 
-    const auto image = imageForCacheMiss();
-    if (image.isNull())
-        return nullptr;
     const auto blockSize = image.size() + QSize(2 * kBlockPadding, 2 * kBlockPadding);
     if (blockSize.width() + 2 > m_pageSize.width() || blockSize.height() + 2 > m_pageSize.height())
         return nullptr;

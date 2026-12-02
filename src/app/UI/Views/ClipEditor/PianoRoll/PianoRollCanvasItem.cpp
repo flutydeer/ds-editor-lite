@@ -34,6 +34,7 @@
 #include "UI/Views/Common/EditorResizeUtils.h"
 #include "UI/Views/Common/EditorRhiGeometry.h"
 #include "UI/Views/Common/EditorGlyphAtlas.h"
+#include "UI/Views/Common/EditorStrokeRasterizer.h"
 #include "UI/Views/Common/EditorPointerUtils.h"
 #include "UI/Views/Common/EditorInputSurface.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
@@ -75,6 +76,7 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <climits>
@@ -2424,7 +2426,8 @@ private:
     void appendPixelAlignedHorizontalLine(const double y, const double left, const double right,
                                           const QColor &color) {
         EditorRhiGeometry::appendAntialiasedHorizontalLine(
-            vertices, y * dpr, left * dpr, right * dpr, dpr, color, rasterCamera.y());
+            vertices, y * dpr, (left - 0.5) * dpr, (right + 0.5) * dpr, dpr, color,
+            rasterCamera.y());
     }
 
     void appendLine(const QPointF &from, const QPointF &to, const double logicalWidth,
@@ -2466,9 +2469,9 @@ private:
         const auto rowHeight = noteHeight * verticalScale();
         for (int key = firstKey; key >= lastKey; --key) {
             const auto y = viewport.unitToSceneY(127 - key);
-            EditorRhiGeometry::appendAntialiasedHorizontalLine(
-                vertices, (y + rowHeight * 0.5) * dpr, left * dpr, right * dpr, rowHeight * dpr,
-                PianoPaintUtils::isWhiteKey(key) ? white : black, rasterCamera.y());
+            EditorRhiGeometry::appendAntialiasedRect(
+                vertices, {left * dpr, y * dpr, (right - left) * dpr, rowHeight * dpr},
+                PianoPaintUtils::isWhiteKey(key) ? white : black, rasterCamera);
             if ((key + 1) % 12 == 0)
                 appendPixelAlignedHorizontalLine(y, left, right, octave);
         }
@@ -2980,15 +2983,35 @@ private:
         return points;
     }
 
-    void appendStrokeCoverage(const QVector<EditorRhiSolidVertex> &stroke,
-                              const QList<PitchDisplayInterval> &coverage) {
-        for (const auto &interval : coverage) {
-            const auto left = interval.startTick * pixelsPerTick() * dpr;
-            const auto right = interval.endTick * pixelsPerTick() * dpr;
-            const QRectF clipRect(left, (verticalOffset() - 4.0) * dpr, right - left,
-                                  (q->height() + 8.0) * dpr);
-            EditorRhiGeometry::appendClippedTriangles(vertices, stroke, clipRect);
+    void appendCurveMask(const QVector<QPointF> &points, const QColor &color, const QPen &pen,
+                         const QVector<quint8> &coverage = {}) {
+        auto tiles = EditorStrokeRasterizer::render(points, q->physicalViewportSize(), rasterCamera,
+                                                   dpr, pen, coverage);
+        for (auto &tile : tiles) {
+            const auto span = glyphAtlas.appendFrameMask(std::move(tile.mask),
+                                                         rasterCamera + tile.viewportOrigin, color);
+            drawList.appendTexture(span, vertices.size());
         }
+    }
+
+    QVector<quint8> pitchColumnCoverage(const QList<PitchDisplayInterval> &intervals) const {
+        if (intervals.isEmpty())
+            return {};
+        QVector<quint8> columns(q->physicalViewportSize().width());
+        const auto scale = pixelsPerTick() * dpr;
+        for (const auto &interval : intervals) {
+            const auto left = std::max(0.0, interval.startTick * scale - rasterCamera.x());
+            const auto right =
+                std::min(qreal(columns.size()), interval.endTick * scale - rasterCamera.x());
+            if (left >= right)
+                continue;
+            const auto pastLast = qCeil(right);
+            for (int x = qFloor(left); x < pastLast; ++x) {
+                const auto overlap = std::min(qreal(x + 1), right) - std::max(qreal(x), left);
+                columns[x] = quint8(std::min(255, int(columns[x]) + qRound(overlap * 255)));
+            }
+        }
+        return columns;
     }
 
     void appendPitchLayer(const QList<DrawCurve *> &curves, const double localStart,
@@ -2997,14 +3020,19 @@ private:
                           const QList<PitchDisplayInterval> &dashedCoverage) {
         if (curves.isEmpty())
             return;
+        const auto edgeMargin = 2.0 / pixelsPerTick();
         const QList<PitchDisplayInterval> viewport{
-            {localStart, localEnd}
+            {localStart - edgeMargin, localEnd + edgeMargin}
         };
         const auto hidden = clippedCoverage(hiddenCoverage, localStart, localEnd);
         const auto visible = subtractCoverage(viewport, hidden);
         const auto dashed =
             intersectCoverage(visible, clippedCoverage(dashedCoverage, localStart, localEnd));
-        const auto solid = subtractCoverage(visible, dashed);
+        const auto solidColumns = pitchColumnCoverage(subtractCoverage(visible, dashed));
+        const auto dashedColumns = pitchColumnCoverage(dashed);
+        const QPen solidPen(Qt::white, kPitchLineWidth, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin);
+        auto dashedPen = solidPen;
+        dashedPen.setDashPattern({4, 3});
         for (const auto *curve : curves) {
             if (!curve || curve->localEndTick() < localStart)
                 continue;
@@ -3013,20 +3041,10 @@ private:
             const auto points = pitchCurvePoints(*curve, localStart, localEnd);
             if (points.size() < 2)
                 continue;
-            if (!solid.isEmpty()) {
-                QVector<EditorRhiSolidVertex> stroke;
-                EditorRhiGeometry::appendAntialiasedStroke(stroke, points, kPitchLineWidth * dpr,
-                                                           color, 1.0, 3.0, Qt::FlatCap,
-                                                           Qt::RoundJoin);
-                appendStrokeCoverage(stroke, solid);
-            }
-            if (!dashed.isEmpty()) {
-                QVector<EditorRhiSolidVertex> stroke;
-                EditorRhiGeometry::appendAntialiasedDashedStroke(
-                    stroke, points, kPitchLineWidth * dpr, color, 4.0 * kPitchLineWidth * dpr,
-                    3.0 * kPitchLineWidth * dpr, 1.0, 3.0, Qt::FlatCap, Qt::RoundJoin);
-                appendStrokeCoverage(stroke, dashed);
-            }
+            if (!solidColumns.isEmpty())
+                appendCurveMask(points, color, solidPen, solidColumns);
+            if (!dashedColumns.isEmpty())
+                appendCurveMask(points, color, dashedPen, dashedColumns);
         }
     }
 
@@ -3085,19 +3103,8 @@ private:
 
         if (points.size() < 2)
             return;
-        QVector<EditorRhiSolidVertex> stroke;
-        if (!dashed) {
-            EditorRhiGeometry::appendAntialiasedStroke(stroke, points, kPitchLineWidth * dpr, color,
-                                                       1.0, 3.0, Qt::SquareCap, Qt::BevelJoin);
-        } else {
-            EditorRhiGeometry::appendAntialiasedDashedStroke(
-                stroke, points, kPitchLineWidth * dpr, color, 4.0 * kPitchLineWidth * dpr,
-                2.0 * kPitchLineWidth * dpr, 1.0, 3.0, Qt::SquareCap, Qt::BevelJoin);
-        }
-        vertices.reserve(vertices.size() + stroke.size());
-        for (const auto &vertex : stroke)
-            vertices.append(
-                {vertex.x, vertex.y, vertex.r, vertex.g, vertex.b, vertex.a, vertex.coverage});
+        appendCurveMask(points, color,
+                        QPen(Qt::white, kPitchLineWidth, dashed ? Qt::DashLine : Qt::SolidLine));
     }
 
     void appendAnchorNode(const AnchorNode *node, const QColor &color, const bool emphasized) {
@@ -3107,37 +3114,43 @@ private:
             center.x() > q->width() * dpr + extent || center.y() > q->height() * dpr + extent)
             return;
 
-        // Bound the number of marker masks during continuous pan and zoom.
-        // Whole-pixel translations and color changes reuse the same atlas entry.
-        constexpr int phaseSteps = 32;
-        const auto pixel = center.toPoint();
-        const auto phase = ((center - pixel) * phaseSteps).toPoint();
-        const auto maskKey = QStringLiteral("anchor/%1/%2/%3/%4")
-                                 .arg(dpr, 0, 'g', 9)
-                                 .arg(phase.x())
-                                 .arg(phase.y())
-                                 .arg(emphasized);
-        const auto span = glyphAtlas.appendImage(
-            maskKey,
-            [&] {
-                QImage mask(2 * extent + 1, 2 * extent + 1, QImage::Format_ARGB32_Premultiplied);
-                mask.fill(Qt::transparent);
-                mask.setDevicePixelRatio(dpr);
-                QPainter painter(&mask);
-                painter.setRenderHint(QPainter::Antialiasing);
-                const auto origin = (QPointF(extent, extent) + QPointF(phase) / phaseSteps) / dpr;
-                painter.setPen(Qt::NoPen);
-                painter.setBrush(Qt::white);
-                painter.drawEllipse(origin, 2, 2);
-                if (emphasized) {
-                    painter.setPen(QPen(Qt::white, 1.5));
-                    painter.setBrush(Qt::NoBrush);
-                    painter.drawEllipse(origin, 6, 6);
+        const int side = 2 * extent + 1;
+        const int phases = std::clamp(1024 / side, 1, 16);
+        if (dpr != anchorMaskDpr) {
+            anchorMasks = {};
+            anchorMaskDpr = dpr;
+        }
+        auto &mask = anchorMasks[emphasized ? 1 : 0];
+        if (mask.isNull()) {
+            mask = QImage(side * phases, side * phases, QImage::Format_RGBA8888_Premultiplied);
+            mask.fill(Qt::transparent);
+            mask.setDevicePixelRatio(dpr);
+            QPainter painter(&mask);
+            painter.setRenderHint(QPainter::Antialiasing);
+            for (int y = 0; y < phases; ++y) {
+                for (int x = 0; x < phases; ++x) {
+                    const QPointF origin(x * side + extent + qreal(x) / phases,
+                                         y * side + extent + qreal(y) / phases);
+                    painter.setPen(Qt::NoPen);
+                    painter.setBrush(Qt::white);
+                    painter.drawEllipse(origin / dpr, 2, 2);
+                    if (emphasized) {
+                        painter.setPen(QPen(Qt::white, 1.5));
+                        painter.setBrush(Qt::NoBrush);
+                        painter.drawEllipse(origin / dpr, 6, 6);
+                    }
                 }
-                painter.end();
-                return mask;
-            },
-            QPointF(pixel - QPoint(extent, extent)) + rasterCamera, color, {}, rasterCamera);
+            }
+        }
+        // Choose an atlas cell by the subpixel position. Panning only updates
+        // the texture coordinates attached to the marker's quad.
+        const auto subpixel = (center * phases).toPoint();
+        const QPoint pixel(qFloor(qreal(subpixel.x()) / phases),
+                           qFloor(qreal(subpixel.y()) / phases));
+        const auto cell = (subpixel - pixel * phases) * side;
+        const auto topLeft = rasterCamera + pixel - QPoint(extent, extent);
+        const auto span = glyphAtlas.appendFrameMask(mask, topLeft, color,
+                                                     QRect(cell, QSize(side, side)));
         drawList.appendTexture(span, vertices.size());
     }
 
@@ -3435,6 +3448,8 @@ public:
     QVector<Vertex> vertices;
     TimelineLineEmitter timelineEmitter;
     EditorGlyphAtlas glyphAtlas;
+    std::array<QImage, 2> anchorMasks;
+    qreal anchorMaskDpr = 0;
     QVector<EditorRoundedRectVertex> roundedRects;
     EditorRhiDrawList drawList;
     EdgeAutoScroller edgeAutoScroller;

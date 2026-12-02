@@ -14,7 +14,6 @@
 #include <QString>
 #include <QVector>
 
-#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -39,11 +38,9 @@ public:
                                          const QPointF &physicalTopLeft, const QColor &color,
                                          const QRectF &physicalClip,
                                          const QPointF &physicalCameraOffset);
-    EditorRhiTextureDrawSpan appendImage(const QString &imageKey,
-                                         const std::function<QImage()> &imageForCacheMiss,
-                                         const QPointF &physicalTopLeft, const QColor &color,
-                                         const QRectF &physicalClip,
-                                         const QPointF &physicalCameraOffset);
+    // Frame masks use premultiplied white RGBA coverage at device resolution.
+    EditorRhiTextureDrawSpan appendFrameMask(QImage mask, const QPointF &physicalTopLeft,
+                                             const QColor &color, const QRect &source = {});
     void populateTextureBatches(QVector<EditorRhiTextureBatch> &batches) const;
     [[nodiscard]] double hitRate() const;
 
@@ -69,7 +66,7 @@ private:
     Block *ensureBlock(const QFont &font, const QString &text, double devicePixelRatio,
                        const QPointF &physicalPhase, const QColor &ink, const QColor &background,
                        std::optional<QPointF> logicalLayoutPhase);
-    Block *ensureImageBlock(const QString &key, const std::function<QImage()> &imageForCacheMiss);
+    Block *ensureImageBlock(const QString &key, const QImage &image);
     Page *allocatePageFor(const QSize &blockSize);
     Page *createPage();
     void clearPage(Page &page);
@@ -89,6 +86,8 @@ private:
     quint64 m_hitCount = 0;
     quint64 m_missCount = 0;
     std::vector<std::unique_ptr<Page>> m_pages;
+    QVector<EditorRhiTextureBatch> m_frameMasks;
+    QHash<qint64, qsizetype> m_frameMaskIndices;
     QHash<QString, Block> m_blocks;
 };
 

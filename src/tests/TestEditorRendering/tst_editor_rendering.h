@@ -22,6 +22,7 @@ private slots:
     void stretchedClipEdgesKeepPainterCoverage();
     void triangleClipping();
     void roundedStrokeClipping();
+    void croppedPitchDashesRemainContinuous();
     void hairlineDeduplication();
     void shortStrokeEndCaps();
     void subpixelOverlayCoverage();

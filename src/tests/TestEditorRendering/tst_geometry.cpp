@@ -5,10 +5,12 @@
 #include "UI/Views/Common/EditorRhiGeometry.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
 #include "UI/Views/TrackEditor/TrackClipPaintCache.h"
+#include "UI/Views/Common/EditorStrokeRasterizer.h"
 
 #include <QCoreApplication>
 #include <QImage>
 #include <QPainter>
+#include <QPainterPath>
 #include <QTextStream>
 
 #include <algorithm>
@@ -105,6 +107,56 @@ void EditorRenderingTests::stretchedClipEdgesKeepPainterCoverage() {
                                                             .arg(x).arg(y)));
                 }
             }
+        }
+    }
+}
+
+void EditorRenderingTests::croppedPitchDashesRemainContinuous() {
+    const QSize size(1860, 100);
+    const qreal dpr = 1.5;
+    const QPointF camera(13907.25, 74.625);
+    QVector<QPointF> points;
+    QPainterPath path;
+    for (int x = -12; x < size.width() + 12; x += 4) {
+        const QPointF pixel(x + 0.25, 48.125 + 13.0 * std::sin(x / 41.0));
+        points.append(camera + pixel);
+        if (points.size() == 1)
+            path.moveTo(pixel / dpr);
+        else
+            path.lineTo(pixel / dpr);
+    }
+    QPen pen(Qt::white, 1.5, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin);
+    pen.setDashPattern({4, 3});
+    pen.setDashOffset(0.375);
+    QImage reference(size, QImage::Format_RGBA8888_Premultiplied);
+    reference.fill(Qt::transparent);
+    reference.setDevicePixelRatio(dpr);
+    {
+        QPainter painter(&reference);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPath(path);
+    }
+
+    QVector<quint8> coverage(size.width(), 255);
+    std::fill(coverage.begin() + 431, coverage.begin() + 477, 0);
+    coverage[477] = 128;
+    QImage actual(size, QImage::Format_RGBA8888_Premultiplied);
+    actual.fill(Qt::transparent);
+    QPainter compositor(&actual);
+    const auto tiles = EditorStrokeRasterizer::render(points, size, camera, dpr, pen, coverage);
+    for (const auto &tile : tiles)
+        compositor.drawImage(QRect(tile.viewportOrigin, tile.mask.size()), tile.mask,
+                             tile.mask.rect());
+    compositor.end();
+    for (int y = 0; y < size.height(); ++y) {
+        for (int x = 0; x < size.width(); ++x) {
+            const int expected = (qAlpha(reference.pixel(x, y)) * coverage[x] + 127) / 255;
+            const int observed = qAlpha(actual.pixel(x, y));
+            QVERIFY2(qAbs(observed - expected) <= 5,
+                     qPrintable(QStringLiteral("Coverage at (%1, %2) was %3, expected %4")
+                                    .arg(x).arg(y).arg(observed).arg(expected)));
         }
     }
 }
