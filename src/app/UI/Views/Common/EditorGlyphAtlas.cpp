@@ -52,7 +52,7 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendText(
     const QString &text, const QFont &logicalFont, const QPointF &physicalTopLeft,
     const QColor &color, const QRectF &physicalClip, const double devicePixelRatio,
     const QPointF &physicalCameraOffset, const QPointF &physicalWindowOffset,
-    const QColor &opaqueBackground) {
+    const QColor &opaqueBackground, const std::optional<QPointF> logicalLayoutOrigin) {
     if (text.isEmpty() || color.alpha() == 0 || !std::isfinite(devicePixelRatio) ||
         devicePixelRatio <= 0.0) {
         return {};
@@ -62,15 +62,21 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendText(
     // QPainter chooses glyph coverage from the final device position. Include the widget's
     // physical window origin for that phase, while keeping the RHI quad in viewport coordinates.
     const auto windowTopLeft = viewportTopLeft + physicalWindowOffset;
-    const QPointF physicalPhase(qtFixedPointPhase(windowTopLeft.x()),
-                                qtFixedPointPhase(windowTopLeft.y()));
+    const auto fraction = [](qreal coordinate) { return coordinate - std::floor(coordinate); };
+    const QPointF physicalPhase = logicalLayoutOrigin
+        ? QPointF(fraction(windowTopLeft.x()), fraction(windowTopLeft.y()))
+        : QPointF(qtFixedPointPhase(windowTopLeft.x()), qtFixedPointPhase(windowTopLeft.y()));
+    std::optional<QPointF> logicalPhase;
+    if (logicalLayoutOrigin)
+        logicalPhase = QPointF(std::fmod(logicalLayoutOrigin->x(), 1.0),
+                               std::fmod(logicalLayoutOrigin->y(), 1.0));
     const QPointF alignedViewportTopLeft(std::floor(viewportTopLeft.x()),
                                          std::floor(viewportTopLeft.y()));
     const bool solidBackdrop =
         opaqueBackground.isValid() && opaqueBackground.alpha() == 255 && color.alpha() == 255;
     auto *block = ensureBlock(logicalFont, text, devicePixelRatio, physicalPhase,
                               solidBackdrop ? color : QColor(Qt::black),
-                              solidBackdrop ? opaqueBackground : QColor(Qt::white));
+                              solidBackdrop ? opaqueBackground : QColor(Qt::white), logicalPhase);
     if (!block || block->rect.isEmpty())
         return {};
     auto pageIterator = std::find_if(m_pages.begin(), m_pages.end(),
@@ -171,8 +177,12 @@ EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureBlock(const QFont &font, const 
                                                        const double devicePixelRatio,
                                                        const QPointF &physicalPhase,
                                                        const QColor &ink,
-                                                       const QColor &background) {
+                                                       const QColor &background,
+                                                       std::optional<QPointF> logicalLayoutPhase) {
     auto key = blockKey(font, text, devicePixelRatio, physicalPhase);
+    if (logicalLayoutPhase)
+        key.prepend(QStringLiteral("%1/%2\n").arg(logicalLayoutPhase->x(), 0, 'f', 6)
+                                           .arg(logicalLayoutPhase->y(), 0, 'f', 6));
     if (ink != Qt::black || background != Qt::white)
         key.prepend(QString::number(ink.rgb(), 16) + QLatin1Char('/') +
                     QString::number(background.rgb(), 16) + QLatin1Char('\n'));
@@ -207,10 +217,14 @@ EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureBlock(const QFont &font, const 
         painter.setFont(font);
         QTextOption option(Qt::AlignLeft | Qt::AlignTop);
         option.setWrapMode(QTextOption::NoWrap);
-        painter.drawText(QRectF((kBlockPadding + physicalPhase.x()) / devicePixelRatio,
-                                (kBlockPadding + physicalPhase.y()) / devicePixelRatio,
-                                (contentRect.width() - phaseWidth) / devicePixelRatio,
-                                (contentRect.height() - phaseHeight) / devicePixelRatio),
+        const QPointF target = (QPointF(kBlockPadding, kBlockPadding) + physicalPhase) /
+                               devicePixelRatio;
+        const auto origin = logicalLayoutPhase.value_or(target);
+        // Text shaping fixes the logical line origin before the painter maps it
+        // to device pixels. Keep that distinction for text laid out in an item.
+        painter.translate(target - origin);
+        painter.drawText(QRectF(origin, QSizeF(contentRect.width() - phaseWidth,
+                                              contentRect.height() - phaseHeight) / devicePixelRatio),
                          text, option);
     }
     QImage coverage(blockSize, QImage::Format_RGBA8888_Premultiplied);

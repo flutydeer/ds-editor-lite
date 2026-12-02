@@ -24,7 +24,7 @@ TracksRhiWidget::TracksRhiWidget(QWidget *parent)
     setAttribute(Qt::WA_TouchPadAcceptSingleTouchEvents);
     m_canvas->setCanvasFont(font());
     m_canvas->setPresentationEnabled(isVisible());
-    observeQuickWidgetOrigin(*this, *m_canvas,
+    addQuickWidgetBackground(*this, *m_canvas,
                              [this](QPointF origin) { m_canvas->setRasterOrigin(origin); });
     connect(m_canvas, &TrackCanvasItem::scaleChanged, this,
             &TracksRhiWidget::scaleChanged);

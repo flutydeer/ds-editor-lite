@@ -36,6 +36,8 @@ namespace EditorRhiGeometry {
                                 const QColor &border);
     void appendRect(QVector<EditorRhiSolidVertex> &vertices, const QRectF &physicalRect,
                     const QColor &color, float coverage = 1.0f);
+    void appendAntialiasedRect(QVector<EditorRhiSolidVertex> &vertices, const QRectF &physicalRect,
+                               const QColor &color, const QPointF &physicalCamera);
     void appendClippedTriangles(QVector<EditorRhiSolidVertex> &vertices,
                                 const QVector<EditorRhiSolidVertex> &triangles,
                                 const QRectF &physicalClipRect);

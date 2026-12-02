@@ -3,7 +3,9 @@
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
+#include <algorithm>
 #include <cmath>
+#include <utility>
 
 void TrackClipPaintCache::append(QVector<EditorRhiSolidVertex> &vertices, const QRectF &rect,
                                  const QPointF &rasterCamera, const QRectF &viewport,

@@ -1,4 +1,5 @@
 #include "EditorRhiGeometry.h"
+#include <QVarLengthArray>
 
 #include <algorithm>
 #include <array>
@@ -131,13 +132,17 @@ namespace {
         float coverage;
     };
 
-    QVector<PixelCoverageSpan> pixelCoverageSpans(const double start, const double end) {
-        QVector<PixelCoverageSpan> result;
+    QVarLengthArray<PixelCoverageSpan, 3> pixelCoverageSpans(const double start, const double end) {
+        QVarLengthArray<PixelCoverageSpan, 3> result;
         if (end <= start)
             return result;
 
         const auto firstPixel = std::floor(start);
         const auto lastPixel = std::ceil(end) - 1.0;
+        if (firstPixel == start && lastPixel + 1.0 == end) {
+            result.append({start, end, 1.0f});
+            return result;
+        }
         if (firstPixel == lastPixel) {
             result.append({firstPixel, firstPixel + 1.0,
                            static_cast<float>(std::clamp(end - start, 0.0, 1.0))});
@@ -320,6 +325,24 @@ void EditorRhiGeometry::appendRect(QVector<EditorRhiSolidVertex> &vertices,
                    coverage);
     appendTriangle(vertices, topLeft, bottomRight, bottomLeft, vertexColor, coverage, coverage,
                    coverage);
+}
+
+void EditorRhiGeometry::appendAntialiasedRect(QVector<EditorRhiSolidVertex> &vertices,
+                                              const QRectF &physicalRect, const QColor &color,
+                                              const QPointF &physicalCamera) {
+    if (physicalRect.isEmpty() || color.alpha() == 0)
+        return;
+    const auto rect = physicalRect.translated(-physicalCamera);
+    const auto columns = pixelCoverageSpans(rect.left(), rect.right());
+    const auto rows = pixelCoverageSpans(rect.top(), rect.bottom());
+    for (const auto &row : rows)
+        for (const auto &column : columns) {
+            const auto coverage = row.coverage * column.coverage;
+            appendRect(vertices, QRectF(column.start + physicalCamera.x(),
+                                        row.start + physicalCamera.y(), column.end - column.start,
+                                        row.end - row.start),
+                       color, coverage);
+        }
 }
 
 void EditorRhiGeometry::appendClippedTriangles(QVector<EditorRhiSolidVertex> &vertices,

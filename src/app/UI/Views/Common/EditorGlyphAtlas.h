@@ -16,6 +16,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 class EditorGlyphAtlas final {
@@ -28,7 +29,8 @@ public:
         appendText(const QString &text, const QFont &logicalFont, const QPointF &physicalTopLeft,
                    const QColor &color, const QRectF &physicalClip = {},
                    double devicePixelRatio = 1.0, const QPointF &physicalCameraOffset = {},
-                   const QPointF &physicalWindowOffset = {}, const QColor &opaqueBackground = {});
+                   const QPointF &physicalWindowOffset = {}, const QColor &opaqueBackground = {},
+                   std::optional<QPointF> logicalLayoutOrigin = {});
     // Blits a rasterized ARGB image (e.g. a tinted SVG icon) as a tinted textured
     // quad. `imageKey` identifies the content for block caching; the image is only
     // consumed when the cache block is (re)created. The image dimensions are
@@ -65,7 +67,8 @@ private:
     };
 
     Block *ensureBlock(const QFont &font, const QString &text, double devicePixelRatio,
-                       const QPointF &physicalPhase, const QColor &ink, const QColor &background);
+                       const QPointF &physicalPhase, const QColor &ink, const QColor &background,
+                       std::optional<QPointF> logicalLayoutPhase);
     Block *ensureImageBlock(const QString &key, const std::function<QImage()> &imageForCacheMiss);
     Page *allocatePageFor(const QSize &blockSize);
     Page *createPage();

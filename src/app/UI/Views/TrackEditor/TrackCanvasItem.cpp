@@ -1142,11 +1142,15 @@ void TrackCanvasItem::rebuildSnapshot(EditorRhiFrameData &frame) {
     const auto dpr = deviceScale();
     frame.solidVertices.clear();
     frame.drawList.clear();
-    frame.clearColor = m_backgroundColor;
+    frame.clearColor = Qt::transparent;
     // Subtract the camera in double precision before packing viewport geometry into GPU floats.
     m_pixels = rasterCoordinates();
     frame.physicalCameraOffset = m_pixels.sceneGraphCamera;
     m_glyphAtlas.beginFrame();
+    const QRectF canvas(QPointF(), size() * dpr);
+    m_clipPaint.append(frame.solidVertices, canvas, m_pixels.rasterCamera,
+                       canvas.adjusted(-1, -1, 1, 1),
+                       {m_backgroundColor, {}, {}, 6.0 * dpr, 0.0, 0.0});
     appendGrid(frame, dpr);
     appendClips(frame, dpr);
     // The loading ring turns on its own, so the ticker runs only while a visible clip still has no
@@ -1229,21 +1233,23 @@ void TrackCanvasItem::appendGrid(EditorRhiFrameData &frame, const double dpr) co
             frame.solidVertices, QRectF(0, top * dpr, right, trackHeight * scaleY() * dpr),
             m_selectedTrackColor);
     }
-    for (int row = 1; row <= appModel->tracks().size(); ++row) {
-        const auto y = (row * trackHeight * scaleY() - m_viewport.verticalOffset()) * dpr;
-        EditorRhiGeometry::appendAntialiasedHorizontalLine(
-            frame.solidVertices, y, 0.0, right, dpr, m_commonLineColor, m_pixels.rasterCamera.y());
-    }
-
     TimelineLineEmitter emitter;
+    // Full-width and full-height strokes cover the last client pixel even when
+    // the viewport ends halfway through a device pixel.
     emitter.emitLines(
         appModel->timeline(), 128, m_viewport.startTick(), m_viewport.endTick(), width(),
         m_barLineColor, m_beatLineColor, m_commonLineColor,
         [this, &frame, dpr, bottom = physicalSize.height()](const int tick, const QColor &color) {
             EditorRhiGeometry::appendAntialiasedVerticalLine(
-                frame.solidVertices, physicalViewportX(tick, dpr), 0.0, bottom, dpr, color,
-                m_pixels.rasterCamera.x());
+                frame.solidVertices, physicalViewportX(tick, dpr), -dpr, bottom + dpr, dpr,
+                color, m_pixels.rasterCamera.x());
         });
+    for (int row = 1; row <= appModel->tracks().size(); ++row) {
+        const auto y = (row * trackHeight * scaleY() - m_viewport.verticalOffset()) * dpr;
+        EditorRhiGeometry::appendAntialiasedHorizontalLine(
+            frame.solidVertices, y, -dpr, right + dpr, dpr, m_commonLineColor,
+            m_pixels.rasterCamera.y());
+    }
 }
 
 void TrackCanvasItem::appendClips(EditorRhiFrameData &frame, const double dpr) {
@@ -1348,10 +1354,11 @@ void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
         // The first glyph can antialias into the padding before its layout origin.
         const QRectF textClip(titleLeft, paintRect.top(), titleWidth,
                               hasPreview ? titleHeight : paintRect.height());
+        const QPointF textOrigin(titleLeft + iconWidth * dpr, textTop);
         const auto textSpan = m_glyphAtlas.appendText(
-            clip.title, font, QPointF(titleLeft + iconWidth * dpr, textTop), foreground, textClip,
+            clip.title, font, textOrigin, foreground, textClip,
             dpr, m_pixels.rasterCamera, m_pixels.windowPixelOrigin,
-            clip.selected ? selectedFill : fill);
+            clip.selected ? selectedFill : fill, (textOrigin - modelRect.topLeft()) / dpr);
         frame.drawList.appendTexture(textSpan, frame.solidVertices.size());
     }
 
@@ -1374,8 +1381,9 @@ void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
             const auto left = std::max(preview.left(), physicalViewportX(start, dpr));
             const auto right = std::min(preview.right(), physicalViewportX(end, dpr));
             const auto top = contentTop + (high - note.keyIndex) * noteHeight;
-            EditorRhiGeometry::appendRect(frame.solidVertices,
-                                          QRectF(left, top, right - left, noteHeight), noteColor);
+            EditorRhiGeometry::appendAntialiasedRect(
+                frame.solidVertices, QRectF(left, top, right - left, noteHeight), noteColor,
+                m_pixels.rasterCamera);
         }
 
         const QRectF pianoRollRect = appStatus->pianoRollVisibleRect;
