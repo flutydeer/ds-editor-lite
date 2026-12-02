@@ -6868,10 +6868,10 @@ All current mix settings will be lost.</source>
     </message>
 </context>
 <context>
-    <name>TracksRhiWidget</name>
+    <name>TrackCanvasItem</name>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1404"/>
-        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1511"/>
+        <location filename="../../UI/Views/TrackEditor/TrackCanvasItem.cpp" line="1563"/>
+        <location filename="../../UI/Views/TrackEditor/TrackCanvasItem.cpp" line="1670"/>
         <source>(No singer)</source>
         <translation>(无歌手)</translation>
     </message>

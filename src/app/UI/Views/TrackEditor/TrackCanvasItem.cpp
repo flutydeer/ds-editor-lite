@@ -55,6 +55,7 @@
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QPainter>
+#include <QPainter>
 #include <QQuickWindow>
 #include <QSet>
 #include <QTabletEvent>
@@ -1452,14 +1453,45 @@ void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
 }
 
 void TrackCanvasItem::appendLastPlaybackIndicator(EditorRhiFrameData &frame,
-                                                  const double dpr) const {
-    const double bottom = physicalViewportSize().height();
-    const auto lastX = physicalViewportX(m_lastPlaybackPosition, dpr);
-    for (auto dashTop = 0.0; dashTop < bottom; dashTop += 6.0 * dpr) {
-        EditorRhiGeometry::appendAntialiasedVerticalLine(
-            frame.solidVertices, lastX, dashTop, std::min(dashTop + 4.0 * dpr, bottom), dpr,
-            m_lastPlayPosIndicatorColor);
+                                                  const double dpr) {
+    const auto viewport = physicalViewportSize();
+    const auto x = physicalViewportX(m_lastPlaybackPosition, dpr);
+    if (viewport.isEmpty() || x + dpr < 0.0 || x - dpr > viewport.width())
+        return;
+    const auto left = qFloor(x - dpr * 0.5);
+    const auto center = x - left;
+    auto &stroke = m_lastPlaybackStroke;
+    if (stroke.center != center || stroke.height != viewport.height() || stroke.dpr != dpr) {
+        stroke.center = center;
+        stroke.height = viewport.height();
+        stroke.dpr = dpr;
+        stroke.runs.clear();
+        // Qt uses different cap and dash coverage for single-device-pixel pens.
+        // Cache the narrow stroke independently of its viewport position and color.
+        QImage mask(qCeil(center + dpr * 0.5), stroke.height, QImage::Format_Alpha8);
+        mask.fill(0);
+        {
+            QPainter painter(&mask);
+            painter.scale(dpr, dpr);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(QPen(Qt::white, 1, Qt::DashLine));
+            painter.drawLine(QLineF(center / dpr, 0.0, center / dpr, height()));
+        }
+        for (int column = 0; column < mask.width(); ++column) {
+            int start = 0;
+            for (int end = 1; end <= mask.height(); ++end) {
+                const auto alpha = mask.constScanLine(start)[column];
+                if (end < mask.height() && mask.constScanLine(end)[column] == alpha)
+                    continue;
+                if (alpha)
+                    stroke.runs.append({QRect(column, start, 1, end - start), alpha / 255.0f});
+                start = end;
+            }
+        }
     }
+    for (const auto &[rect, coverage] : std::as_const(stroke.runs))
+        EditorRhiGeometry::appendRect(frame.solidVertices, rect.translated(left, 0),
+                                      m_lastPlayPosIndicatorColor, coverage);
 }
 
 void TrackCanvasItem::appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
@@ -1513,7 +1545,7 @@ std::optional<TrackCanvasItem::ClipSnapshot>
         const auto speakerName = SpeakerMixDisplayUtils::speakerDisplayName(
             singing->singerInfo(), singing->speakerInfo(), singing->speakerMixData());
         result.title +=
-            QStringLiteral("%1%2")
+            QStringLiteral("%1%2 ")
                 .arg(singerName.isEmpty() ? tr("(No singer)") : singerName,
                      speakerName.isEmpty() ? QString() : QStringLiteral(" / ") + speakerName);
         for (const auto *note : singing->notes()) {
@@ -1620,7 +1652,7 @@ void TrackCanvasItem::showTrackPastePreview(const TrackPastePreviewData &data,
                 targetTrack->singerInfo(), targetTrack->speakerInfo(),
                 targetTrack->speakerMixData());
             snapshot.title +=
-                QStringLiteral("%1%2")
+                QStringLiteral("%1%2 ")
                     .arg(singerName.isEmpty() ? tr("(No singer)") : singerName,
                          speakerName.isEmpty() ? QString() : QStringLiteral(" / ") + speakerName);
             for (const auto &note : clip.notes)
