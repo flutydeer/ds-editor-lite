@@ -5,6 +5,7 @@
 #include <QtGlobal>
 
 class QWidget;
+class QWindow;
 class QImage;
 
 class WindowFrameUtils {
@@ -27,6 +28,8 @@ public:
 
     static void applyFrameEffects(QWidget *widget);
     static void applyPopupEffects(QWidget *widget,
+                                  CornerPreference cornerPreference = CornerPreference::Round);
+    static void applyPopupEffects(QWindow &window,
                                   CornerPreference cornerPreference = CornerPreference::Round);
     // macOS: extends the content view under the title bar and hides the title,
     // so a custom title bar can reclaim that row and the traffic lights can be
@@ -67,6 +70,9 @@ inline void WindowFrameUtils::applyPopupEffects(QWidget *widget,
                                                 CornerPreference cornerPreference) {
     Q_UNUSED(widget);
     Q_UNUSED(cornerPreference);
+}
+
+inline void WindowFrameUtils::applyPopupEffects(QWindow &, CornerPreference) {
 }
 #endif
 

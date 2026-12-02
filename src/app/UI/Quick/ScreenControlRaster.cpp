@@ -24,6 +24,14 @@ namespace {
         painter->translate(offset);
     }
 
+    void clipToDeviceEdges(QPainter &painter, const QRectF &bounds) {
+        const auto transform = painter.deviceTransform();
+        const auto pixels = transform.mapRect(bounds);
+        const QRectF clip(QPointF(pixels.topLeft().toPoint()),
+                          QPointF(pixels.bottomRight().toPoint()));
+        painter.setClipRect(transform.inverted().mapRect(clip), Qt::IntersectClip);
+    }
+
     void drawOverTranslucentSurface(QPainter &painter, const QRectF &bounds, int flags,
                                     const QString &text, QColor surface) {
         const auto transform = painter.deviceTransform();
@@ -100,23 +108,25 @@ void ScreenLabelRaster::paint(QPainter *painter) {
     alignToWindow(painter, window(), m_pixelOffset);
     painter->setFont(m_font);
     painter->setPen(m_color);
-    const auto alignment = Qt::AlignVCenter | (m_alignment & Qt::AlignHorizontal_Mask);
+    const auto alignment =
+        (m_verticalAlignment & Qt::AlignVertical_Mask) | (m_alignment & Qt::AlignHorizontal_Mask);
     const auto flags =
         Qt::Alignment::fromInt(int(alignment) | (m_wrap ? Qt::TextWordWrap : Qt::TextSingleLine));
     // An LCD glyph can cover a pixel just outside its logical advance.
     const auto bounds = boundingRect().adjusted(2, 2, -2, -2);
     const QString visibleText =
         m_wrap ? m_text : QFontMetrics(m_font).elidedText(m_text, m_elide, qRound(bounds.width()));
-    if (m_translucentSurface) {
-        drawOverTranslucentSurface(*painter, bounds, flags, visibleText, m_surface);
-        return;
-    }
-    if (m_surface.isValid() && m_surface.alpha() == 255) {
+    if (!m_translucentSurface && m_surface.isValid() && m_surface.alpha() == 255) {
         // LCD text needs the solid color directly behind the glyphs.
         painter->fillRect(painter->boundingRect(bounds, flags, visibleText).adjusted(-2, -2, 2, 2),
                           m_surface);
     }
-    ScreenTextImage::drawText(*painter, bounds, flags, visibleText);
+    if (m_clipGlyphs)
+        clipToDeviceEdges(*painter, bounds);
+    if (m_translucentSurface)
+        drawOverTranslucentSurface(*painter, bounds, flags, visibleText, m_surface);
+    else
+        ScreenTextImage::drawText(*painter, bounds, flags, visibleText);
 }
 
 ScreenShapeRaster::ScreenShapeRaster(QQuickItem *parent) : QQuickPaintedItem(parent) {
@@ -136,10 +146,7 @@ void ScreenShapeRaster::paint(QPainter *painter) {
         return;
     }
     // The widget's paintable region begins at the rounded device edge.
-    const auto transform = painter->deviceTransform();
-    const auto device = transform.mapRect(bounds);
-    const QRectF clip(QPointF(device.topLeft().toPoint()), QPointF(device.bottomRight().toPoint()));
-    painter->setClipRect(transform.inverted().mapRect(clip), Qt::IntersectClip);
+    clipToDeviceEdges(*painter, bounds);
     QPainterPath shape;
     shape.addRoundedRect(bounds.adjusted(m_inset, m_inset, -m_inset, -m_inset), m_radius, m_radius);
     if (m_underlay.isValid() && m_underlay.alpha())

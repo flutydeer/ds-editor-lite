@@ -150,6 +150,25 @@ void ApplicationGuiTests::parameterQuickWindowDrawsAndUndoesAStroke() {
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
 }
 
+void ApplicationGuiTests::parameterSelectorClosesWithItsEditor() {
+    auto editor = std::make_unique<ParamEditorView>();
+    editor->resize(600, 300);
+    editor->show();
+    editor->activateWindow();
+    QTRY_VERIFY(editor->isActiveWindow());
+    auto *field = ParameterInputs::find(*editor, "cbForegroundParam");
+    QVERIFY(field);
+    ParameterInputs::click(*editor, *field);
+    auto *popup = field->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    QTRY_VERIFY(popup->property("visible").toBool());
+    auto *list = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(list && list->window());
+    QPointer<QQuickWindow> window = list->window();
+    editor.reset();
+    QTRY_VERIFY(!window || !window->isVisible());
+}
+
 void ApplicationGuiTests::parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument_data() {
     QTest::addColumn<bool>("withVoice");
     QTest::newRow("unselected-voice") << false;

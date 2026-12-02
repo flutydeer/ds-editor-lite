@@ -7,6 +7,8 @@
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
+#include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/Support/SystemUtils.h>
 
 #include <QEvent>
 #include <QGuiApplication>
@@ -15,6 +17,11 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
+#include <QStyle>
+#include <QStyleOptionComboBox>
+#include <QStyleOptionViewItem>
+#include <QTextLayout>
 #include <QTimer>
 
 namespace {
@@ -32,6 +39,27 @@ namespace {
         for (const auto &name : names)
             width = std::max(width, metrics.boundingRect(name).width());
         return width + 46;
+    }
+
+    bool usesNativePopupBorder() {
+#ifdef Q_OS_WIN
+        return SystemUtils::isWindows11() &&
+               QGuiApplication::platformName() == QStringLiteral("windows") &&
+               ThemeManager::instance()->colorType() != ThemeManager::ThemeColorType::Light;
+#else
+        return false;
+#endif
+    }
+
+    void applyPopupTheme(QWindow &window) {
+        if (auto *popup = qobject_cast<QQuickWindow *>(&window)) {
+            const auto surface =
+                ThemeManager::instance()->semanticColor(QStringLiteral("surface.popup"));
+            popup->setColor(usesNativePopupBorder() && surface.alpha() == 255
+                                ? surface
+                                : QColor(Qt::transparent));
+        }
+        WindowFrameUtils::applyPopupEffects(window);
     }
 }
 
@@ -62,6 +90,8 @@ ParamEditorToolBarView::ParamEditorToolBarView(QWidget *parent)
         connect(strip, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
         connect(strip, SIGNAL(popupWindowAvailable(QQuickItem *)), this,
                 SLOT(bindPopupWindow(QQuickItem *)));
+        connect(strip, SIGNAL(popupOpening(QQuickItem *)), this,
+                SLOT(placeSelectorPopup(QQuickItem *)));
     }
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &ParamEditorToolBarView::updateTheme);
@@ -70,11 +100,22 @@ ParamEditorToolBarView::ParamEditorToolBarView(QWidget *parent)
     refreshSelection();
 }
 
+ParamEditorToolBarView::~ParamEditorToolBarView() {
+    if (auto *strip = rootObject())
+        disconnect(strip, nullptr, this, nullptr);
+    if (m_openPopup) {
+        disconnect(m_openPopup, nullptr, this, nullptr);
+        m_openPopup->hide();
+    }
+}
+
 void ParamEditorToolBarView::updateTheme() {
     const auto colors = parameterControlPalette();
     setClearColor(colors.value(QStringLiteral("surface.panel")).value<QColor>());
     if (auto *strip = rootObject())
         strip->setProperty("colors", colors);
+    if (m_openPopup)
+        applyPopupTheme(*m_openPopup);
 }
 
 void ParamEditorToolBarView::updateMetrics() {
@@ -92,6 +133,27 @@ void ParamEditorToolBarView::updateMetrics() {
     strip->setProperty("backgroundNames", background);
     strip->setProperty("foregroundWidth", selectorWidth(names, metrics));
     strip->setProperty("backgroundWidth", selectorWidth(background, metrics));
+    QStyleOptionViewItem row;
+    row.initFrom(this);
+    row.features = QStyleOptionViewItem::HasDisplay;
+    row.text = names.value(0);
+    row.font = font();
+    row.fontMetrics = metrics;
+    const int rowHeight =
+        8 + style()->sizeFromContents(QStyle::CT_ItemViewItem, &row, {}, this).height();
+    QTextLayout text(row.text, font());
+    text.beginLayout();
+    if (auto line = text.createLine(); line.isValid())
+        line.setLineWidth(std::max(1, metrics.horizontalAdvance(row.text)));
+    text.endLayout();
+    strip->setProperty("optionHeight", rowHeight);
+    strip->setProperty("optionTextTop",
+                       (rowHeight - text.boundingRect().size().toSize().height()) / 2);
+    strip->setProperty("optionPadding",
+                       5 + style()->pixelMetric(QStyle::PM_FocusFrameHMargin, &row, this));
+#ifdef Q_OS_WIN
+    strip->setProperty("systemPopupBorder", SystemUtils::isWindows11());
+#endif
 }
 
 void ParamEditorToolBarView::refreshSelection() {
@@ -212,15 +274,76 @@ void ParamEditorToolBarView::showHint(const QString &text) {
 
 void ParamEditorToolBarView::bindPopupWindow(QQuickItem *content) {
     auto *popup = content ? content->window() : nullptr;
-    if (popup && popup != quickWindow())
-        connect(popup, &QWindow::visibleChanged, this,
-                &ParamEditorToolBarView::popupVisibilityChanged, Qt::UniqueConnection);
+    if (!popup || popup == quickWindow())
+        return;
+#ifdef Q_OS_WIN
+    const auto surface = ThemeManager::instance()->semanticColor(QStringLiteral("surface.popup"));
+    if (!popup->handle() && surface.alpha() == 255 && usesNativePopupBorder()) {
+        popup->setColor(surface);
+        auto format = popup->format();
+        format.setAlphaBufferSize(0);
+        popup->setFormat(format);
+    }
+#endif
+    connect(popup, &QWindow::visibleChanged, this, &ParamEditorToolBarView::popupVisibilityChanged,
+            Qt::UniqueConnection);
+}
+
+void ParamEditorToolBarView::placeSelectorPopup(QQuickItem *selector) {
+    auto *popup = selector->property("popup").value<QObject *>();
+    const auto field = mapToGlobal(selector->mapToScene(QPointF())).toPoint();
+    const auto center = mapToGlobal(selector->mapToScene(selector->boundingRect().center())).toPoint();
+    const auto *display = QGuiApplication::screenAt(center);
+    if (!display)
+        display = screen();
+    if (!popup || !display)
+        return;
+    const auto screen = display->availableGeometry();
+    if (screen.isEmpty())
+        return;
+    const int width = std::min(qRound(selector->width()), screen.width());
+    const int row = rootObject()->property("optionHeight").toInt();
+    const int frame = 2 * qRound(popup->property("padding").toReal());
+    int height = std::min(selector->property("count").toInt() * row + frame, screen.height());
+    const auto fieldHeight = qRound(selector->height());
+    QStyleOptionComboBox styleOption;
+    styleOption.initFrom(this);
+    const bool alignSelection = style()->styleHint(QStyle::SH_ComboBox_Popup, &styleOption, this);
+    int top = field.y();
+    if (alignSelection) {
+        top -= selector->property("currentIndex").toInt() * row;
+    } else {
+        const int below = std::max(0, screen.bottom() + 1 - (field.y() + fieldHeight - 1));
+        const int above = std::max(0, field.y() + 1 - screen.top());
+        if (height <= below || (above < height && below >= above)) {
+            height = std::min(height, below);
+            top += fieldHeight - 1;
+        } else {
+            height = std::min(height, above);
+            top += 1 - height;
+        }
+    }
+    const int left = std::clamp(field.x(), screen.left(), screen.right() - width + 1);
+    top = std::clamp(top, screen.top(), screen.bottom() - height + 1);
+    const auto offset = QPointF(left, top) - selector->mapToGlobal(QPointF());
+    popup->setProperty("x", offset.x());
+    popup->setProperty("y", offset.y());
+    popup->setProperty("width", width);
+    popup->setProperty("height", height);
 }
 
 void ParamEditorToolBarView::popupVisibilityChanged(bool visible) {
-    if (visible)
-        return;
     const QPointer<QWindow> popup(qobject_cast<QWindow *>(sender()));
+    if (visible) {
+        m_openPopup = popup;
+        QTimer::singleShot(0, this, [popup] {
+            if (popup && popup->isVisible())
+                applyPopupTheme(*popup);
+        });
+        return;
+    }
+    if (m_openPopup == popup)
+        m_openPopup.clear();
     QTimer::singleShot(0, this, [this, popup] {
         // A list hosted by a render-control scene can leave keyboard focus in its hidden window.
         if (popup && !popup->isVisible() && QGuiApplication::focusWindow() == popup &&

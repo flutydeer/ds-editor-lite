@@ -5,6 +5,8 @@
 
 #ifdef Q_OS_WIN
 #  include <QWidget>
+#  include <QGuiApplication>
+#  include <QWindow>
 #  include <dwmapi.h>
 
 namespace {
@@ -59,11 +61,8 @@ void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
     applyTheme(hwnd, kDwmColorDefault);
 }
 
-void WindowFrameUtils::applyPopupEffects(QWidget *widget, const CornerPreference cornerPreference) {
-    if (!widget || !widget->winId())
-        return;
-
-    HWND hwnd = reinterpret_cast<HWND>(widget->winId());
+static void applyPopupEffects(HWND hwnd,
+                              const WindowFrameUtils::CornerPreference cornerPreference) {
     DWMNCRENDERINGPOLICY renderingPolicy = DWMNCRP_ENABLED;
     DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, &renderingPolicy,
                           sizeof(renderingPolicy));
@@ -84,6 +83,16 @@ void WindowFrameUtils::applyPopupEffects(QWidget *widget, const CornerPreference
     // is idempotent per color type, so double pushes are cheap.
     UxThemeDarkMode::updateFromColorType(dark);
     applyTheme(hwnd, dark ? kDwmColorDefault : kDwmColorNone);
+}
+
+void WindowFrameUtils::applyPopupEffects(QWidget *widget, const CornerPreference preference) {
+    if (widget && widget->winId())
+        ::applyPopupEffects(reinterpret_cast<HWND>(widget->winId()), preference);
+}
+
+void WindowFrameUtils::applyPopupEffects(QWindow &window, const CornerPreference preference) {
+    if (QGuiApplication::platformName() == QStringLiteral("windows") && window.handle())
+        ::applyPopupEffects(reinterpret_cast<HWND>(window.winId()), preference);
 }
 
 #endif

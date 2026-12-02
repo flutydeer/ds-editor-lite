@@ -9,9 +9,11 @@ Item {
     property alias font: raster.labelFont
     property alias color: raster.color
     property alias horizontalAlignment: raster.horizontalAlignment
+    property alias verticalAlignment: raster.verticalAlignment
     property alias elide: raster.elide
     property alias backgroundColor: raster.surface
     property alias wrap: raster.wrap
+    property alias clipGlyphs: raster.clipGlyphs
     property alias translucentSurface: raster.translucentSurface
     required property Item originRoot
     required property point rootOrigin

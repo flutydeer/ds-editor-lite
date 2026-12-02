@@ -3,6 +3,7 @@
 #include "ParamEditorEditMode.h"
 
 #include <QQuickWidget>
+#include <QPointer>
 
 class ToolTipFilter;
 
@@ -12,6 +13,7 @@ class ParamEditorToolBarView final : public QQuickWidget {
     Q_OBJECT
 public:
     explicit ParamEditorToolBarView(QWidget *parent = nullptr);
+    ~ParamEditorToolBarView() override;
 
     void setSpeakers(const QStringList &names, const QList<QColor> &colors);
     void setSpeakerMixDynamicState(SpeakerMixDynamicUiState state);
@@ -57,6 +59,7 @@ private slots:
     void chooseEditMode(int mode);
     void showHint(const QString &text);
     void bindPopupWindow(QQuickItem *content);
+    void placeSelectorPopup(QQuickItem *selector);
     void popupVisibilityChanged(bool visible);
 
 private:
@@ -67,4 +70,5 @@ private:
     ParamInfo::Name m_background;
     ParamEditorEditMode m_mode = ParamEditorEditMode::Draw;
     ToolTipFilter *m_hint;
+    QPointer<QWindow> m_openPopup;
 };

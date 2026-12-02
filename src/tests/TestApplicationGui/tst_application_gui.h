@@ -99,6 +99,7 @@ private slots:
     void parameterAnchorEditingPreviewsAndUsesTheContextMenu();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument_data();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument();
+    void parameterSelectorClosesWithItsEditor();
     void parameterStrokeInterruptionPreservesDocumentAndAllowsRetry_data();
     void parameterStrokeInterruptionPreservesDocumentAndAllowsRetry();
     void pitchAnchorCreationPreviewsBeforeCommitting();

@@ -12,6 +12,10 @@ Item {
     property var backgroundNames: []
     property int foregroundWidth
     property int backgroundWidth
+    property int optionHeight: 24
+    property int optionTextTop: 4
+    property int optionPadding: 7
+    property bool systemPopupBorder: false
     property int foregroundIndex
     property int backgroundIndex
     property int modeIndex
@@ -31,6 +35,7 @@ Item {
     signal stopRequested()
     signal hintRequested(string text)
     signal popupWindowAvailable(Item content)
+    signal popupOpening(Item selector)
     clip: true
 
     Rectangle {
@@ -120,37 +125,47 @@ Item {
             id: option
             required property int index
             required property string modelData
+            readonly property Item surfaceRoot: Window.window ? Window.window.contentItem : null
+            readonly property point surfaceOrigin: Window.window === strip.Window.window
+                                                   ? strip.windowOrigin : Qt.point(0, 0)
+            readonly property bool pointerOver: pointer.hovered
+            readonly property color fill: highlighted ? strip.colors["selection.fill"] : pointerOver
+                                         ? strip.colors["control.fill.hover"] : "transparent"
             width: ListView.view.width
-            height: Math.ceil(implicitContentHeight) + 8
-            leftPadding: 4
-            rightPadding: 4
-            topPadding: 0
-            bottomPadding: 0
+            height: strip.optionHeight
+            leftPadding: strip.optionPadding
+            rightPadding: strip.optionPadding
+            topPadding: strip.optionTextTop
+            bottomPadding: 4
             highlighted: control.highlightedIndex === index
-            hoverEnabled: true
+            hoverEnabled: false
             text: modelData
-            contentItem: Text {
+            HoverHandler { id: pointer }
+            contentItem: ScreenLabel {
                 text: option.text
                 font: strip.controlFont
-                verticalAlignment: Text.AlignVCenter
-                color: option.highlighted || control.currentIndex === option.index
-                       ? strip.colors["accent.default"] : option.hovered
+                verticalAlignment: Qt.AlignTop
+                backgroundColor: Qt.tint(strip.colors["surface.popup"], option.fill)
+                originRoot: option.surfaceRoot
+                rootOrigin: option.surfaceOrigin
+                color: option.highlighted
+                       ? strip.colors["accent.default"] : option.pointerOver
                        ? strip.colors["text.emphasis"] : strip.colors["text.primary"]
-                renderType: Text.NativeRendering
             }
-            background: Rectangle {
-                radius: 4
-                color: option.highlighted ? strip.colors["selection.fill"] : option.hovered
-                       ? strip.colors["control.fill.hover"] : "transparent"
+            background: ScreenControlShape {
+                originRoot: option.surfaceRoot
+                rootOrigin: option.surfaceOrigin
+                fill: option.fill
             }
         }
         popup: Basic.Popup {
-            y: control.height
+            y: control.height - 1
             width: control.width
             implicitHeight: Math.min(contentItem.implicitHeight + 2 * padding, Screen.height - 16)
             padding: 4
-            margins: 4
+            margins: 0
             popupType: Basic.Popup.Window
+            onAboutToShow: strip.popupOpening(control)
             contentItem: ListView {
                 id: options
                 Window.onWindowChanged: strip.popupWindowAvailable(options)
@@ -162,10 +177,12 @@ Item {
                 boundsBehavior: Flickable.StopAtBounds
                 Basic.ScrollBar.vertical: Basic.ScrollBar {}
             }
-            background: Rectangle {
+            background: ScreenControlShape {
                 radius: 6
-                color: strip.colors["surface.popup"]
-                border.color: strip.colors["control.border.default"]
+                fill: strip.colors["surface.popup"]
+                focusColor: strip.systemPopupBorder ? "transparent" : strip.colors["control.border.default"]
+                originRoot: Window.window ? Window.window.contentItem : null
+                rootOrigin: Window.window === strip.Window.window ? strip.windowOrigin : Qt.point(0, 0)
             }
         }
     }
@@ -333,7 +350,7 @@ Item {
                             }
                         }
                         ScreenLabel {
-                            clip: true
+                            clipGlyphs: true
                             width: implicitWidth
                             height: 24
                             text: speaker.modelData.name
