@@ -1134,8 +1134,9 @@ void TrackCanvasItem::keyPressEvent(QKeyEvent *event) {
 }
 
 void TrackCanvasItem::hoverMoveEvent(QHoverEvent *event) {
-    m_lastPointerPosition = event->position();
-    updateCursor(m_lastPointerPosition);
+    // Scene updates can deliver mouse hover while a stationary finger owns an edge drag.
+    if (m_dragMode == DragMode::None && !m_touchController->isGestureActive())
+        updateCursor(event->position());
     event->accept();
 }
 
