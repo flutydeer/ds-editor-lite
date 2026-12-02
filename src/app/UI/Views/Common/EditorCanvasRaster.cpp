@@ -1,16 +1,13 @@
 #include "EditorCanvasRaster.h"
 #include "EditorCanvasFrame.h"
+#include "EditorRasterRanges.h"
 
 #include <QHash>
 #include <QPainter>
-#include <QScopeGuard>
-#include <QSemaphore>
-#include <QThreadPool>
 #include <QVector4D>
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <memory>
 #include <span>
 
 namespace {
@@ -272,34 +269,16 @@ QImage rasterizeEditorCanvas(const EditorRhiFrameData &frame, const QSize &size)
 
     constexpr qint64 pixelsPerStrip = 512 * 1024;
     const auto pixels = qint64(size.width()) * size.height();
-    auto *pool = QThreadPool::globalInstance();
-    const int count = std::min({int(std::min<qint64>(pixels / pixelsPerStrip, 4)),
-                                size.height(), pool->maxThreadCount()});
+    const int count = int(std::min<qint64>(pixels / pixelsPerStrip, 4));
     if (count < 2) {
         drawFrame(image, 0, frame, pages);
         return image;
     }
     auto *bits = image.bits();
     const auto stride = image.bytesPerLine();
-    const auto drawStrip = [&](int top, int bottom) {
+    paintEditorRasterRanges(size.height(), count, [&](int top, int bottom) {
         QImage strip(bits + top * stride, size.width(), bottom - top, stride, format);
         drawFrame(strip, top, frame, pages);
-    };
-    // Disjoint rows share the immutable snapshot and retain its full drawing order.
-    // Leave busy workers alone and draw the remaining rows on the render thread.
-    const auto done = std::make_shared<QSemaphore>();
-    int top = 0, workers = 0;
-    const auto wait = qScopeGuard([&] { done->acquire(workers); });
-    for (int i = 1; i < count; ++i) {
-        const int bottom = int(qint64(i) * size.height() / count);
-        if (!pool->tryStart([&, top, bottom, done] {
-                const auto signal = qScopeGuard([&] { done->release(); });
-                drawStrip(top, bottom);
-            }))
-            break;
-        ++workers;
-        top = bottom;
-    }
-    drawStrip(top, size.height());
+    });
     return image;
 }
