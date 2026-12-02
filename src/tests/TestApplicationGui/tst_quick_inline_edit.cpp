@@ -3,6 +3,7 @@
 #include "UI/Views/Common/QuickInlineTextEdit.h"
 
 #include <QClipboard>
+#include <QAccessible>
 #include <QInputMethodEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -18,7 +19,8 @@ void ApplicationGuiTests::quickInlineTextSupportsCompositionClipboardAndNavigati
     window.show();
     window.requestActivate();
     QVERIFY(QTest::qWaitForWindowActive(&window));
-    const QuickInlineTextEdit::Style style{Qt::white, Qt::black, Qt::cyan};
+    QuickInlineTextEdit::Style style{Qt::white, Qt::black, Qt::cyan};
+    style.accessibleName = QStringLiteral("Clip name");
     const QRectF band(25, 18, 180, 24);
     QSignalSpy submitted(&editor, &QuickInlineTextEdit::textSubmitted);
     QSignalSpy navigated(&editor, &QuickInlineTextEdit::navigationRequested);
@@ -26,6 +28,9 @@ void ApplicationGuiTests::quickInlineTextSupportsCompositionClipboardAndNavigati
     QVERIFY(editor.showAt(band, QStringLiteral("Phrase"), QGuiApplication::font(), style, true));
     auto *field = window.activeFocusItem();
     QVERIFY(field);
+    const auto *accessible = QAccessible::queryAccessibleInterface(field);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->text(QAccessible::Name), style.accessibleName);
     QCOMPARE(field->property("selectedText").toString(), QStringLiteral("Phrase"));
     QGuiApplication::clipboard()->setText(QStringLiteral("Clipboard text"));
     QTest::keySequence(&window, QKeySequence::Paste);

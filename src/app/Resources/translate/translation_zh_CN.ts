@@ -1554,6 +1554,13 @@ Reset them?</source>
     </message>
 </context>
 <context>
+    <name>ClipTitleInlineEdit</name>
+    <message>
+        <source>Clip name</source>
+        <translation>剪辑名称</translation>
+    </message>
+</context>
+<context>
     <name>ClipEditorToolBarView</name>
     <message>
         <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="127"/>
