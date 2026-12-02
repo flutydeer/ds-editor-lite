@@ -134,8 +134,11 @@ void QuickInlineTextVisual::updatePolish() {
     const QSize pixels(span.x(), span.y());
     if (pixels.isEmpty())
         return;
-    m_rect = QRectF((QPointF(snapped) - QPointF(renderOffset) * dpr) / dpr - scene,
-                    QSizeF(pixels) / dpr);
+    QPointF surfaceOrigin = QPointF(renderOffset) * dpr;
+    // The software scene is copied into the widget backing store at an integer pixel.
+    if (window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software)
+        surfaceOrigin = surfaceOrigin.toPoint();
+    m_rect = QRectF((QPointF(snapped) - surfaceOrigin) / dpr - scene, QSizeF(pixels) / dpr);
     m_image = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
     m_image.fill(Qt::transparent);
     m_image.setDevicePixelRatio(dpr);

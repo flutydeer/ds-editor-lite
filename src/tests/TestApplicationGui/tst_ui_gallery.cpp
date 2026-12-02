@@ -366,7 +366,10 @@ namespace {
             QSignalSpy drawn(canvas, &EditorRhiWidget::frameSubmitted);
             canvas->requestFrame();
             QTRY_VERIFY(!drawn.isEmpty());
-            frame = canvas->grabFramebuffer();
+            const auto api = canvas->quickWindow()->rendererInterface()->graphicsApi();
+            // Software widgets already hold the committed scene in their backing store.
+            frame = api == QSGRendererInterface::Software ? canvas->grab().toImage()
+                                                          : canvas->grabFramebuffer();
             field = {input->position(), input->size()};
             dpr = canvas->devicePixelRatioF();
             details.insert("cursorWidth", QApplication::style()->pixelMetric(QStyle::PM_TextCursorWidth));
