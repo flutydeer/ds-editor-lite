@@ -15,7 +15,7 @@ AudioViewRhiWidget::AudioViewRhiWidget(QWidget *parent)
     setAttribute(Qt::WA_AcceptTouchEvents);
     m_item->setCanvasFont(font());
     m_item->setPresentationEnabled(isVisible());
-    observeQuickWidgetOrigin(*this, *m_item,
+    addQuickWidgetBackground(*this, *m_item,
                              [this](QPointF origin) { m_item->setRasterOrigin(origin); });
     connect(m_item, &AudioCanvasItem::timeRangeChanged, this, &AudioViewRhiWidget::timeRangeChanged);
     connect(m_item, &AudioCanvasItem::scaleChanged, this, &AudioViewRhiWidget::scaleChanged);

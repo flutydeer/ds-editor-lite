@@ -538,8 +538,9 @@ namespace {
 
     template <class Graphics, class Quick>
     void captureCanvas(QWidget &owner, bool useQuick, const QDir &output, const QString &name,
-                       QJsonObject &report) {
+                       QJsonObject &report, bool includeClient = false) {
         QImage frame;
+        QWidget *viewport = nullptr;
         QJsonObject details;
         const auto recordViewport = [&details](const auto &canvas) {
             details.insert("startTick", canvas.startTick());
@@ -553,6 +554,7 @@ namespace {
         if (useQuick) {
             auto *canvas = owner.findChild<Quick *>();
             QVERIFY(canvas && canvas->isVisible());
+            viewport = canvas;
             QSignalSpy submitted(canvas, &EditorRhiWidget::frameSubmitted);
             canvas->requestFrame();
             QTRY_VERIFY(!submitted.isEmpty());
@@ -570,11 +572,24 @@ namespace {
         } else {
             auto *canvas = owner.findChild<Graphics *>();
             QVERIFY(canvas && canvas->viewport()->isVisible());
-            frame = canvas->viewport()->grab().toImage();
+            viewport = canvas->viewport();
+            frame = viewport->grab().toImage();
             recordViewport(*canvas);
         }
-        saveCanvas(frame, output, name, details, report,
-                   qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE"));
+        const auto reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
+        saveCanvas(frame, output, name, details, report, reference);
+        if (includeClient) {
+            auto *window = viewport->window();
+            const auto dpr = viewport->devicePixelRatioF();
+            const QRect pixels((viewport->mapTo(window, QPointF{}) * dpr).toPoint(),
+                               viewport->size() * dpr);
+            const auto client = window->grab().toImage();
+            QVERIFY(client.rect().contains(pixels));
+            const auto clientName = name + QStringLiteral("-client");
+            saveCanvas(client.copy(pixels), output, clientName, details, report,
+                       QFileInfo::exists(QDir(reference).filePath(clientName + ".png"))
+                           ? reference : QString());
+        }
     }
 
     void captureKeyboard(PianoKeyboardBase &keyboard, const QDir &output, const QString &name,
@@ -1748,7 +1763,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         QVERIFY(editor->setTimeViewport(960, 2.0));
         captureCanvas<AudioViewGraphicsView, AudioViewRhiWidget>(
-            *editor, useQuick, directory, QStringLiteral("waveform"), report);
+            *editor, useQuick, directory, QStringLiteral("waveform"), report, true);
         {
             auto *toggle = window.findChild<QAction *>(QStringLiteral("actionTimeLane"));
             auto *timeLane = trackEditor->findChild<TimeAxisLaneView *>();

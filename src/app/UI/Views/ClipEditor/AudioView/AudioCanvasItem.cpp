@@ -129,6 +129,9 @@ public:
         drawList.clear();
         frame.textureBatches.clear();
         dpr = q->deviceScale();
+        const auto coordinates = q->rasterCoordinates(viewport.offset() * dpr);
+        rasterCamera = coordinates.rasterCamera;
+        windowPixelOrigin = coordinates.windowPixelOrigin;
         glyphAtlas.beginFrame();
 
         if (hasContent()) {
@@ -140,8 +143,8 @@ public:
             appendLastPlaybackIndicator();
         }
 
-        frame.clearColor = content.isValid() ? laneBackgroundColor : emptyViewBackgroundColor;
-        frame.physicalCameraOffset = viewport.offset() * dpr;
+        frame.clearColor = hasContent() ? QColor(Qt::transparent) : emptyViewBackgroundColor;
+        frame.physicalCameraOffset = coordinates.sceneGraphCamera;
         drawList.finish(vertices.size());
         glyphAtlas.populateTextureBatches(frame.textureBatches);
         frame.solidVertices = std::move(vertices);
@@ -150,10 +153,8 @@ public:
 
     void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
         if (hasContent()) {
-            const auto currentX = viewport.tickToSceneX(playbackPosition) * dpr;
-            EditorRhiGeometry::appendAntialiasedVerticalOverlay(
-                rects, currentX - viewport.horizontalOffset() * dpr, 0.0,
-                q->physicalViewportSize().height(), dpr, playPosIndicatorColor);
+            const auto x = viewport.tickToSceneX(playbackPosition) - viewport.horizontalOffset();
+            q->appendPlayhead(rects, x, playPosIndicatorColor);
         }
     }
 
@@ -161,44 +162,23 @@ public:
         return AudioLaneGeometry::laneRect(viewport.visibleSceneRect(), content.channels(), lane);
     }
 
-    void appendVertex(const double x, const double y, const QColor &color,
-                      const float coverage = 1.0f) {
-        const auto alpha = static_cast<float>(color.alphaF());
-        vertices.append({static_cast<float>(x), static_cast<float>(y),
-                         static_cast<float>(color.redF()) * alpha,
-                         static_cast<float>(color.greenF()) * alpha,
-                         static_cast<float>(color.blueF()) * alpha, alpha, coverage});
-    }
-
-    void appendPhysicalRect(const double left, const double top, const double right,
-                            const double bottom, const QColor &color) {
-        if (right <= left || bottom <= top || color.alpha() == 0)
-            return;
-        appendVertex(left, top, color);
-        appendVertex(right, top, color);
-        appendVertex(right, bottom, color);
-        appendVertex(left, top, color);
-        appendVertex(right, bottom, color);
-        appendVertex(left, bottom, color);
-    }
-
     void appendSceneRect(const QRectF &rect, const QColor &color) {
-        appendPhysicalRect(rect.left() * dpr, rect.top() * dpr, rect.right() * dpr,
-                           rect.bottom() * dpr, color);
+        EditorRhiGeometry::appendAntialiasedRect(vertices, {rect.topLeft() * dpr, rect.size() * dpr},
+                                                 color, rasterCamera);
     }
 
     void appendPixelAlignedVerticalLine(const double x, const double top, const double bottom,
                                         const QColor &color, const double logicalWidth = 1.0) {
         EditorRhiGeometry::appendAntialiasedVerticalLine(vertices, x * dpr, top * dpr, bottom * dpr,
                                                          logicalWidth * dpr, color,
-                                                         viewport.horizontalOffset() * dpr);
+                                                         rasterCamera.x());
     }
 
     void appendHorizontalLine(const double y, const double left, const double right,
                               const QColor &color) {
-        EditorRhiGeometry::appendAntialiasedHorizontalLine(vertices, y * dpr, left * dpr,
-                                                           right * dpr, dpr, color,
-                                                           viewport.verticalOffset() * dpr);
+        EditorRhiGeometry::appendAntialiasedHorizontalLine(vertices, y * dpr, (left - 0.5) * dpr,
+                                                           (right + 0.5) * dpr, dpr, color,
+                                                           rasterCamera.y());
     }
 
     void appendBackground() {
@@ -218,8 +198,8 @@ public:
     void appendTimeline() {
         const auto visible = viewport.visibleSceneRect();
         const auto width = std::max(1.0, visible.width());
-        const auto top = visible.top();
-        const auto bottom = top + q->physicalViewportSize().height() / dpr;
+        const auto top = visible.top() - 0.5;
+        const auto bottom = visible.top() + q->physicalViewportSize().height() / dpr + 0.5;
         timelineEmitter.emitLines(
             appModel->timeline(), appStatus->pianoRollQuantize, viewport.startTick(),
             viewport.endTick(), width, barLineColor, beatLineColor, commonLineColor,
@@ -258,10 +238,11 @@ public:
                 .sceneTickOffset = content.contentStartTick(),
                 .devicePixelRatio = dpr,
             });
-            WaveformRhiUtils::appendWaveform(
-                vertices, waveform,
-                QRectF(band.left() * dpr, band.top() * dpr, band.width() * dpr, band.height() * dpr),
-                color, dpr, viewport.offset() * dpr);
+            const QRectF physicalBand(band.topLeft() * dpr, band.size() * dpr);
+            const auto visiblePixels = physicalBand.translated(-rasterCamera).toAlignedRect();
+            WaveformRhiUtils::appendWaveform(vertices, waveform,
+                                             QRectF(visiblePixels).translated(rasterCamera),
+                                             color, dpr, rasterCamera);
         }
     }
 
@@ -305,7 +286,7 @@ public:
             topLeft.setX(block.textLeft);
         }
         const auto span = glyphAtlas.appendText(text, font, topLeft, color, labelRect, dpr,
-                                                viewport.offset() * dpr, q->physicalWindowOffset());
+                                                rasterCamera, windowPixelOrigin);
         drawList.appendTexture(span, vertices.size());
     }
 
@@ -348,6 +329,8 @@ public:
 
     QVector<EditorRhiSolidVertex> vertices;
     EditorRhiDrawList drawList;
+    QPointF rasterCamera;
+    QPointF windowPixelOrigin;
     double dpr = 1.0;
     double playbackPosition = 0.0;
     double lastPlaybackPosition = 0.0;

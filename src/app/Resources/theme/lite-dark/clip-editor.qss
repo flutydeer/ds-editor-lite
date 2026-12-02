@@ -340,8 +340,10 @@ AudioViewGraphicsView {
     background: ${editor.canvasAlternate};
 }
 
-/* Only the RHI backend clears the frame itself when no clip content is drawable. */
+/* The rounded canvas backing remains visible along fractional device-pixel edges. */
 AudioViewRhiWidget {
+    background: ${editor.canvasAlternate};
+    border-radius: 6px;
     qproperty-emptyViewBackgroundColor: ${editor.canvasAlternate};
 }
 
