@@ -11,6 +11,7 @@ Item {
     property color underlay: "transparent"
     property color focusColor: "transparent"
     property real radius: 4
+    property real inset: 0
     property bool circle: false
 
     ScreenShapeRaster {
@@ -27,6 +28,7 @@ Item {
         underlay: shape.underlay
         circle: shape.circle
         radius: shape.radius
+        inset: shape.inset
         pixelOffset: Geometry.paintOffset(shape.rootOrigin, snap, Screen.devicePixelRatio)
     }
     Rectangle {

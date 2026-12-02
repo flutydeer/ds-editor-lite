@@ -17,6 +17,7 @@ Item {
         id: button
         anchors.fill: parent
         padding: 0
+        horizontalPadding: 0
         focusPolicy: Qt.NoFocus
         hoverEnabled: true
         text: root.title
@@ -28,21 +29,18 @@ Item {
                                       : hovered && enabled ? root.colors.hover : "transparent"
         onPressed: root.menuRequested()
 
-        background: Item {
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 0.5
-                radius: 3.5
-                color: button.fill
-                antialiasing: true
-            }
+        background: ScreenControlShape {
+            originRoot: root
+            rootOrigin: root.windowOrigin
+            fill: button.fill
+            inset: 0.5
+            radius: 3.5
         }
         contentItem: Item {
             ScreenLabel {
-                x: root.textInset - 2
-                y: -2
-                width: Math.max(0, parent.width - root.textInset - root.arrowAreaWidth + 4)
-                height: parent.height + 4
+                x: root.textInset
+                width: Math.max(0, parent.width - root.textInset - root.arrowAreaWidth)
+                height: parent.height
                 originRoot: root
                 rootOrigin: root.windowOrigin
                 text: root.title
@@ -55,9 +53,10 @@ Item {
                 height: 16
                 readonly property real dpr: Screen.devicePixelRatio
                 readonly property real arrowX: parent.width - (root.arrowAreaWidth + width) / 2
-                x: Math.round((root.windowOrigin.x + arrowX) * dpr) / dpr - root.windowOrigin.x
-                y: Math.round((root.windowOrigin.y + (parent.height - height) / 2) * dpr) / dpr
-                   - root.windowOrigin.y
+                x: (Math.round((root.windowOrigin.x + arrowX) * dpr)
+                    - Math.round(root.windowOrigin.x * dpr)) / dpr
+                y: (Math.round((root.windowOrigin.y + (parent.height - height) / 2) * dpr)
+                    - Math.round(root.windowOrigin.y * dpr)) / dpr
                 source: "image://editor-icons/chevron_down_16_regular/16/"
                         + root.colors.ink.toString().slice(1) + "/" + dpr
                 smooth: false

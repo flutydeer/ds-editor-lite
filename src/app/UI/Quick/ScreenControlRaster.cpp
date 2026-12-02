@@ -141,7 +141,7 @@ void ScreenShapeRaster::paint(QPainter *painter) {
     const QRectF clip(QPointF(device.topLeft().toPoint()), QPointF(device.bottomRight().toPoint()));
     painter->setClipRect(transform.inverted().mapRect(clip), Qt::IntersectClip);
     QPainterPath shape;
-    shape.addRoundedRect(bounds, m_radius, m_radius);
+    shape.addRoundedRect(bounds.adjusted(m_inset, m_inset, -m_inset, -m_inset), m_radius, m_radius);
     if (m_underlay.isValid() && m_underlay.alpha())
         painter->fillPath(shape, m_underlay);
     if (m_fill.isValid() && m_fill.alpha())

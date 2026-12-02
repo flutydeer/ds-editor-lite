@@ -43,6 +43,7 @@ class ScreenShapeRaster : public QQuickPaintedItem {
     Q_PROPERTY(QColor fill MEMBER m_fill NOTIFY appearanceChanged)
     Q_PROPERTY(QColor underlay MEMBER m_underlay NOTIFY appearanceChanged)
     Q_PROPERTY(qreal radius MEMBER m_radius NOTIFY appearanceChanged)
+    Q_PROPERTY(qreal inset MEMBER m_inset NOTIFY appearanceChanged)
     Q_PROPERTY(bool circle MEMBER m_circle NOTIFY appearanceChanged)
     Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY appearanceChanged)
 public:
@@ -56,6 +57,7 @@ private:
     QColor m_fill;
     QColor m_underlay;
     qreal m_radius = 0;
+    qreal m_inset = 0;
     bool m_circle = false;
     QPointF m_pixelOffset;
 };
