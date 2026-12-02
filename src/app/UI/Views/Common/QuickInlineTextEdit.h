@@ -22,6 +22,7 @@ public:
         QColor selection, selectedText;
         qreal horizontalPadding = 4;
         qreal radius = 2;
+        bool fullBorder = false;
     };
     explicit QuickInlineTextEdit(QQuickItem *host);
     ~QuickInlineTextEdit() override;

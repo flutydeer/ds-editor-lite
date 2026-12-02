@@ -62,7 +62,8 @@ bool QuickInlineTextEdit::showAt(const QRectF &rect, const QString &text, const 
                                                                           : palette.highlightedText().color());
     m_field->setProperty("fillColor", style.background);
     m_field->setProperty("underlineColor", style.underline);
-    m_field->setProperty("fieldPadding", style.horizontalPadding);
+    m_field->setProperty("fieldPadding", style.horizontalPadding + 2 + int(style.fullBorder));
+    m_field->setProperty("fullBorder", style.fullBorder);
     m_field->setProperty("cornerRadius", style.radius);
     m_field->setProperty("navigationEnabled", navigationEnabled);
     m_field->setProperty("text", text);
