@@ -24,6 +24,7 @@ add_library(EditorGuiCore STATIC
     Views/Common/EditorViewportController.cpp
     Views/Common/TimeGraphicsScene.cpp
     Views/TrackEditor/SingingClipPreviewLayout.cpp
+    Views/TrackEditor/TrackClipPaintCache.cpp
     ../Resources/lite_res.qrc
 )
 set_target_properties(EditorGuiCore PROPERTIES AUTOMOC OFF AUTORCC ON)

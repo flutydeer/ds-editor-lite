@@ -1165,10 +1165,10 @@ void TrackCanvasItem::rebuildSnapshot(EditorRhiFrameData &frame) {
     if (m_dragMode == DragMode::RectSelect) {
         const auto rect = rubberBandPhysicalRect(dpr).translated(-m_viewport.offset() * dpr);
         const auto radius = EditorItemGeometry::adaptiveCornerRadius(rect, 6.0 * dpr);
-        EditorRhiGeometry::appendRoundedRect(frame.solidVertices, rect, radius,
-                                             m_rubberBandFillColor);
-        EditorRhiGeometry::appendRoundedRectStroke(frame.solidVertices, rect, radius, 1.5 * dpr,
-                                                   m_rubberBandBorderColor);
+        m_clipPaint.append(frame.solidVertices, rect, m_pixels.rasterCamera,
+                           QRectF(QPointF(), physicalViewportSize()).adjusted(-1, -1, 1, 1),
+                           {m_rubberBandFillColor, {}, m_rubberBandBorderColor, radius, 0.0,
+                            1.5 * dpr});
     }
     frame.drawList.finish(frame.solidVertices.size());
     m_glyphAtlas.populateTextureBatches(frame.textureBatches);
@@ -1320,21 +1320,15 @@ void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
     // for a preview. The test runs on logical units so both backends share it.
     const auto hasPreview =
         EditorItemGeometry::clipHasTitleStrip(EditorItemGeometry::scaledRect(paintRect, 1.0 / dpr));
-    const auto bodyColor = hasPreview ? transparent : (clip.selected ? selectedFill : fill);
-    EditorRhiGeometry::appendRoundedRect(frame.solidVertices, paintRect, radius, bodyColor);
-    if (hasPreview) {
-        const auto titleBottom =
-            paintRect.top() + titleHeight - EditorItemGeometry::clipVerticalPadding * dpr;
-        const QRectF titleRect(paintRect.left(), paintRect.top(), paintRect.width(),
-                               std::max(0.0, titleBottom - paintRect.top()));
-        const auto titleColor = clip.selected ? selectedFill : fill;
-        EditorRhiGeometry::appendTopRoundedRect(frame.solidVertices, titleRect, radius, titleColor);
-    }
-    if (clip.selected || clip.active) {
-        EditorRhiGeometry::appendRoundedRectStroke(frame.solidVertices, paintRect, radius,
-                                                   EditorItemGeometry::clipBorderWidth * dpr,
-                                                   border);
-    }
+    const auto titleColor = clip.selected ? selectedFill : fill;
+    const auto band =
+        hasPreview ? titleHeight - EditorItemGeometry::clipVerticalPadding * dpr : 0.0;
+    const auto penWidth =
+        clip.selected || clip.active ? EditorItemGeometry::clipBorderWidth * dpr : 0.0;
+    m_clipPaint.append(frame.solidVertices, paintRect, m_pixels.rasterCamera,
+                       QRectF(QPointF(), physicalViewportSize()).adjusted(-1, -1, 1, 1),
+                       {hasPreview ? transparent : titleColor, titleColor, border, radius, band,
+                        penWidth});
 
     QFont font = canvasFont();
     const QFontMetricsF metrics(font);
@@ -1351,8 +1345,8 @@ void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
         const auto textTop =
             hasPreview ? paintRect.top()
                        : paintRect.top() + (paintRect.height() - metrics.height() * dpr) * 0.5;
-        const QRectF textClip(titleLeft + iconWidth * dpr, paintRect.top(),
-                              titleWidth - iconWidth * dpr,
+        // The first glyph can antialias into the padding before its layout origin.
+        const QRectF textClip(titleLeft, paintRect.top(), titleWidth,
                               hasPreview ? titleHeight : paintRect.height());
         const auto textSpan = m_glyphAtlas.appendText(
             clip.title, font, QPointF(titleLeft + iconWidth * dpr, textTop), foreground, textClip,
@@ -1396,13 +1390,11 @@ void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
                 const QRectF overlay(QPointF(physicalViewportX(overlayStart, dpr), overlayTop),
                                      QPointF(physicalViewportX(overlayEnd, dpr), overlayBottom));
                 const auto overlayColor = palette.clipBorder(clip.colorIndex);
-                QVector<EditorRhiSolidVertex> overlayVertices;
                 const auto overlayRadius = EditorItemGeometry::adaptiveCornerRadius(
                     overlay, EditorItemGeometry::clipCornerRadius * dpr);
-                EditorRhiGeometry::appendRoundedRectStroke(overlayVertices, overlay, overlayRadius,
-                                                           1.2 * dpr, overlayColor);
-                EditorRhiGeometry::appendClippedTriangles(frame.solidVertices, overlayVertices,
-                                                          preview);
+                m_clipPaint.append(frame.solidVertices, overlay, m_pixels.rasterCamera, preview,
+                                   {Qt::transparent, {}, overlayColor, overlayRadius, 0.0,
+                                    1.2 * dpr});
             }
         }
     } else if (clip.type == IClip::Audio) {

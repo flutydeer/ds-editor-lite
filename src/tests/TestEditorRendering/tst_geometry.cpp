@@ -4,6 +4,7 @@
 #include "UI/Views/Common/AudioLoadHint.h"
 #include "UI/Views/Common/EditorRhiGeometry.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
+#include "UI/Views/TrackEditor/TrackClipPaintCache.h"
 
 #include <QCoreApplication>
 #include <QImage>
@@ -59,6 +60,53 @@ void EditorRenderingTests::clipTitleBandGeometry() {
     // cannot express (it has no division operator).
     QCOMPARE(scaledRect(QRectF(10.0, 20.0, 100.0, 50.0), 0.5), QRectF(5.0, 10.0, 50.0, 25.0));
     QVERIFY(scaledRect(tall, 0.0).isEmpty());
+}
+
+void EditorRenderingTests::stretchedClipEdgesKeepPainterCoverage() {
+    TrackClipPaintCache cache;
+    const QColor background(36, 38, 44), body(170, 120, 210, 64), border(230, 220, 255);
+    for (const auto &size : {QSizeF(48.8, 36.6), QSizeF(172.8, 93.6)}) {
+        const QRectF bounds(QPointF(7.6, 4.2), size);
+        for (const auto &camera : {QPointF(), QPointF(0.5, 0.5)}) {
+            QImage expected(190, 110, QImage::Format_RGB32);
+            expected.fill(background);
+            auto result = expected.copy();
+            QPainter reference(&expected);
+            reference.setRenderHint(QPainter::Antialiasing);
+            reference.translate(-camera);
+            reference.setBrush(body);
+            reference.setPen(QPen(border, 1.8));
+            reference.drawRoundedRect(bounds, 6.0, 6.0);
+            reference.end();
+
+            QVector<EditorRhiSolidVertex> vertices;
+            cache.append(vertices, bounds, camera, result.rect(),
+                         {body, {}, border, 6.0, 0.0, 1.8});
+            QPainter output(&result);
+            output.translate(-camera);
+            output.setPen(Qt::NoPen);
+            for (qsizetype i = 0; i < vertices.size(); i += 3) {
+                const auto &a = vertices.at(i);
+                const auto &b = vertices.at(i + 1);
+                const auto &c = vertices.at(i + 2);
+                output.setBrush(QColor::fromRgbF(a.r / a.a, a.g / a.a, a.b / a.a, a.a));
+                output.drawPolygon(QPolygonF{{a.x, a.y}, {b.x, b.y}, {c.x, c.y}});
+            }
+            output.end();
+            for (int y = 0; y < result.height(); ++y) {
+                for (int x = 0; x < result.width(); ++x) {
+                    const auto actual = result.pixelColor(x, y);
+                    const auto native = expected.pixelColor(x, y);
+                    const auto difference =
+                        std::max({std::abs(actual.red() - native.red()),
+                                  std::abs(actual.green() - native.green()),
+                                  std::abs(actual.blue() - native.blue())});
+                    QVERIFY2(difference <= 3, qPrintable(QStringLiteral("Clip pixel (%1, %2)")
+                                                            .arg(x).arg(y)));
+                }
+            }
+        }
+    }
 }
 
 void EditorRenderingTests::minimumItemGeometry() {

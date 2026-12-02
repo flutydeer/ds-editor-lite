@@ -7,6 +7,7 @@
 #include "Model/AppStatus/EditorPreview.h"
 #include "TrackEditorContextMenuController.h"
 #include "TrackDropSlot.h"
+#include "TrackClipPaintCache.h"
 #include "UI/Views/Common/EditorGlyphAtlas.h"
 #include "UI/Views/Common/EditorModifierWatcher.h"
 #include "UI/Views/Common/EditorPenTarget.h"
@@ -341,6 +342,7 @@ private:
     // with a finger.
     QPointF m_lastPointerPosition;
     EditorGlyphAtlas m_glyphAtlas;
+    TrackClipPaintCache m_clipPaint;
     // Shared inline rename session for clip titles (see ClipTitleInlineEdit).
     ClipTitleInlineEdit *m_titleEditor = nullptr;
     int m_titleEditingClipId = -1;

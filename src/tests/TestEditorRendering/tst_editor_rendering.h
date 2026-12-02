@@ -19,6 +19,7 @@ private slots:
     void currentFramePagesAreNotEvicted();
     void minimumItemGeometry();
     void clipTitleBandGeometry();
+    void stretchedClipEdgesKeepPainterCoverage();
     void triangleClipping();
     void roundedStrokeClipping();
     void hairlineDeduplication();
