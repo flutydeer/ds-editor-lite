@@ -42,11 +42,9 @@ bool ToolTipFilter::eventFilter(QObject *object, QEvent *event) {
     if (type == QEvent::ToolTip)
         return true;
     if (type == QEvent::Hide || type == QEvent::Leave) {
-        hideToolTip();
-        mouseInParent = false;
+        setHovered(false);
     } else if (type == QEvent::Enter) {
-        mouseInParent = true;
-        m_timer.start();
+        setHovered(true);
     } else if (type == QEvent::MouseButtonPress) {
         hideToolTip();
     } else if (type == QEvent::HoverMove) {
@@ -55,6 +53,16 @@ bool ToolTipFilter::eventFilter(QObject *object, QEvent *event) {
     }
 
     return QObject::eventFilter(object, event);
+}
+
+void ToolTipFilter::setHovered(bool hovered) {
+    mouseInParent = hovered;
+    if (hovered) {
+        m_timer.start();
+    } else {
+        m_timer.stop();
+        hideToolTip();
+    }
 }
 
 ToolTipFilter::~ToolTipFilter() {

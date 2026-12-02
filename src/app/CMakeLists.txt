@@ -14,7 +14,7 @@ if(MSVC)
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS
-    Core Widgets QuickWidgets Network HttpServer Concurrent StateMachine LinguistTools GuiPrivate ShaderTools
+    Core Widgets QuickWidgets QuickControls2 Network HttpServer Concurrent StateMachine LinguistTools GuiPrivate ShaderTools
 )
 find_package(OpenGL)
 find_package(QWindowKit CONFIG REQUIRED)

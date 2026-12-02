@@ -3,6 +3,7 @@ set -euo pipefail
 
 deploy_tool="$1"
 bundle_dir="$(cd "$2" && pwd)"
+qml_dir="${3:-$(cd "$(dirname "$0")/../src/app/UI" && pwd)}"
 
 # Plugin manifests and models must be sealed as resources, not nested code.
 # Relative links preserve the layout expected by third-party plugin loaders.
@@ -23,7 +24,7 @@ while IFS= read -r -d '' resource; do
     ln -s "$link_target" "$resource"
 done < <(find "$bundle_dir/Contents/MacOS" "$bundle_dir/Contents/PlugIns" -type f -print0)
 
-arguments=("$bundle_dir" -verbose=1 -always-overwrite)
+arguments=("$bundle_dir" -verbose=1 -always-overwrite "-qmldir=$qml_dir")
 # Explicit plugin binaries make Qt use loader-relative dependency paths.
 while IFS= read -r -d '' library; do
     arguments+=("-executable=$library")

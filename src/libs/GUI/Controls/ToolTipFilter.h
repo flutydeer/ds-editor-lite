@@ -20,6 +20,7 @@ public:
     void setAnimation(bool on);
     [[nodiscard]] QString title() const;
     void setTitle(const QString &text) const;
+    void setHovered(bool hovered);
     [[nodiscard]] QString shortcutKey() const;
     void setShortcutKey(const QString &text);
     [[nodiscard]] QList<QString> message() const;

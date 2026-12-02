@@ -1,12 +1,11 @@
 #ifndef ACTIONBUTTONSVIEW_H
 #define ACTIONBUTTONSVIEW_H
 
-#include <QSize>
-#include <QWidget>
+#include <QQuickWidget>
 
-class ToolButton;
+class ToolTipFilter;
 
-class ActionButtonsView final : public QWidget {
+class ActionButtonsView final : public QQuickWidget {
     Q_OBJECT
 
 public:
@@ -23,16 +22,16 @@ public slots:
 
 protected:
     void changeEvent(QEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+
+private slots:
+    void showHint(const QString &text);
 
 private:
-    void retranslateUi();
-
-    int m_contentHeight = 30;
-    QSize m_iconSize = QSize(16, 16);
-
-    ToolButton *m_btnSave;
-    ToolButton *m_btnUndo;
-    ToolButton *m_btnRedo;
+    QVariantMap labels() const;
+    QVariantMap colors() const;
+    void updateProperties(const QVariantMap &properties);
+    ToolTipFilter *m_hint;
     QString m_undoActionName;
     QString m_redoActionName;
 };

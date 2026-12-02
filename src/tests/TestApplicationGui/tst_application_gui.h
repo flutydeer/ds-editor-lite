@@ -308,6 +308,7 @@ private slots:
     void timeAxisLaneStepKeepsLabelsApartAcrossTempos();
     void timeAxisLaneDividesEachTempoSegmentAtItsOwnStep();
     void playbackTextInputsValidateCommitAndCancel();
+    void documentButtonsSaveAndNavigateHistory();
     void loopControlsCommitAndUndoTheSelectedRange_data();
     void loopControlsCommitAndUndoTheSelectedRange();
     void tapTempoMeasuresASequenceAndResetsAfterInactivity();

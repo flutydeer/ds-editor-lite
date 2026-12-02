@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file alias="ui/DocumentActions.qml">../UI/Quick/DocumentActions.qml</file>
         <file>svg/app/diffsinger.svg</file>
         <file>images/dspx.png</file>
         <file>svg/checkbox/check-line.svg</file>

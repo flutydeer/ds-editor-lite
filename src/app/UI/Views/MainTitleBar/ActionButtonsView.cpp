@@ -2,77 +2,138 @@
 
 #include <lite/History/HistoryManager.h>
 #include "Controller/UndoRedoController.h"
-#include <lite/GUI/Controls/ToolButton.h>
+#include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Utils/IconUtils.h>
 
-#include <QHBoxLayout>
 #include <QEvent>
-#include <QPushButton>
+#include <QQmlEngine>
+#include <QQuickImageProvider>
+#include <QQuickItem>
 
-ActionButtonsView::ActionButtonsView(QWidget *parent) : QWidget(parent) {
-    m_btnSave = new ToolButton;
-    m_btnSave->setObjectName("btnSave");
-    m_btnSave->setFixedSize(m_contentHeight, m_contentHeight);
-    m_btnSave->setActionIcon(QStringLiteral(":/svg/icons/save_16_regular.svg"));
-    m_btnSave->setToolTip(tr("Save Project"));
-    m_btnSave->installEventFilter(new ToolTipFilter(m_btnSave));
-    connect(m_btnSave, &QPushButton::clicked, this, [this] { emit saveTriggered(); });
+namespace {
+    class ActionIcons final : public QQuickImageProvider {
+    public:
+        ActionIcons() : QQuickImageProvider(Pixmap) {
+        }
 
-    m_btnUndo = new ToolButton;
-    m_btnUndo->setObjectName("btnUndo");
-    m_btnUndo->setFixedSize(m_contentHeight, m_contentHeight);
-    m_btnUndo->setActionIcon(QStringLiteral(":/svg/icons/arrow_undo_16_regular.svg"));
-    m_btnUndo->setEnabled(false);
-    m_btnUndo->setToolTip(tr("Undo"));
-    m_btnUndo->installEventFilter(new ToolTipFilter(m_btnUndo));
-    connect(m_btnUndo, &QPushButton::clicked, this, [this] { emit undoTriggered(); });
+        QPixmap requestPixmap(const QString &id, QSize *size, const QSize &) override {
+            const auto parts = id.split(QLatin1Char('/'));
+            if (parts.size() != 3)
+                return {};
+            const auto tint = QColor::fromString(QLatin1Char('#') + parts.at(1));
+            const auto dpr = parts.at(2).toDouble();
+            if (!tint.isValid() || dpr <= 0.0)
+                return {};
+            const QSize logicalSize(16, 16);
+            const auto icon = IconUtils::createTintedSvgIcon(
+                QStringLiteral(":/svg/icons/%1.svg").arg(parts.front()), logicalSize, tint, tint);
+            auto pixmap = icon.pixmap(logicalSize, dpr);
+            if (size)
+                *size = pixmap.size();
+            pixmap.setDevicePixelRatio(1);
+            return pixmap;
+        }
+    };
+}
 
-    m_btnRedo = new ToolButton;
-    m_btnRedo->setObjectName("btnRedo");
-    m_btnRedo->setFixedSize(m_contentHeight, m_contentHeight);
-    m_btnRedo->setActionIcon(QStringLiteral(":/svg/icons/arrow_redo_16_regular.svg"));
-    m_btnRedo->setEnabled(false);
-    m_btnRedo->setToolTip(tr("Redo"));
-    m_btnRedo->installEventFilter(new ToolTipFilter(m_btnRedo));
-    connect(m_btnRedo, &QPushButton::clicked, this, [this] { emit redoTriggered(); });
-
-    auto mainLayout = new QHBoxLayout;
-    mainLayout->setContentsMargins(0, 0, 6, 0);
-    mainLayout->setSpacing(4);
-    setLayout(mainLayout);
-    setContentsMargins({});
-    mainLayout->addWidget(m_btnSave);
-    mainLayout->addWidget(m_btnUndo);
-    mainLayout->addWidget(m_btnRedo);
-
+ActionButtonsView::ActionButtonsView(QWidget *parent)
+    : QQuickWidget(parent), m_hint(new ToolTipFilter(this)) {
+    setClearColor(Qt::transparent);
+    setResizeMode(QQuickWidget::SizeRootObjectToView);
+    setFocusPolicy(Qt::StrongFocus);
+    engine()->addImageProvider(QStringLiteral("document-icons"), new ActionIcons);
+    m_undoActionName = historyManager->undoActionName();
+    m_redoActionName = historyManager->redoActionName();
+    auto properties = colors();
+    properties.insert(labels());
+    properties.insert("canUndo", historyManager->canUndo());
+    properties.insert("canRedo", historyManager->canRedo());
+    setInitialProperties(properties);
+    setSource(QUrl(QStringLiteral("qrc:/ui/DocumentActions.qml")));
+    if (auto *strip = rootObject()) {
+        observeQuickWidgetOrigin(*this, *strip,
+                                 [strip](QPointF p) { strip->setProperty("windowOrigin", p); });
+        const auto sizeToButtons = [this, strip] {
+            setFixedWidth(qRound(strip->implicitWidth()));
+            setMinimumHeight(qRound(strip->implicitHeight()));
+        };
+        connect(strip, &QQuickItem::implicitWidthChanged, this, sizeToButtons);
+        connect(strip, &QQuickItem::implicitHeightChanged, this, sizeToButtons);
+        sizeToButtons();
+        connect(strip, SIGNAL(saveRequested()), this, SIGNAL(saveTriggered()));
+        connect(strip, SIGNAL(undoRequested()), this, SIGNAL(undoTriggered()));
+        connect(strip, SIGNAL(redoRequested()), this, SIGNAL(redoTriggered()));
+        connect(strip, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
+    }
     connect(this, &ActionButtonsView::undoTriggered, undoRedoController,
             &UndoRedoController::requestUndo);
     connect(this, &ActionButtonsView::redoTriggered, undoRedoController,
             &UndoRedoController::requestRedo);
     connect(historyManager, &HistoryManager::undoRedoChanged, this,
             &ActionButtonsView::onUndoRedoChanged);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            [this] { updateProperties(colors()); });
+}
+
+QVariantMap ActionButtonsView::colors() const {
+    const auto palette = IconUtils::defaultActionPalette();
+    const auto *theme = ThemeManager::instance();
+    return {
+        {"iconColor",         palette.normal                                       },
+        {"disabledIconColor", palette.disabled                                     },
+        {"hoverColor",        theme->semanticColor(QStringLiteral("accent.subtle"))},
+        {"pressedColor",      theme->semanticColor(QStringLiteral("accent.muted")) }
+    };
+}
+
+QVariantMap ActionButtonsView::labels() const {
+    const auto actionLabel = [](const QString &verb, const QString &name) {
+        return name.isEmpty() ? verb : verb + QLatin1Char(' ') + name;
+    };
+    return {
+        {"saveLabel", tr("Save Project")},
+        {"undoLabel", actionLabel(tr("Undo"), m_undoActionName)},
+        {"redoLabel", actionLabel(tr("Redo"), m_redoActionName)}
+    };
+}
+
+void ActionButtonsView::updateProperties(const QVariantMap &properties) {
+    if (auto *strip = rootObject()) {
+        for (auto it = properties.cbegin(); it != properties.cend(); ++it)
+            strip->setProperty(it.key().toLatin1().constData(), it.value());
+    }
 }
 
 void ActionButtonsView::onUndoRedoChanged(bool canUndo, const QString &undoActionName, bool canRedo,
                                           const QString &redoActionName) {
     m_undoActionName = undoActionName;
     m_redoActionName = redoActionName;
-    m_btnUndo->setEnabled(canUndo);
-    m_btnUndo->setToolTip(tr("Undo") + " " + undoActionName);
-    m_btnRedo->setEnabled(canRedo);
-    m_btnRedo->setToolTip(tr("Redo") + " " + redoActionName);
+    auto properties = labels();
+    properties.insert("canUndo", canUndo);
+    properties.insert("canRedo", canRedo);
+    updateProperties(properties);
 }
 
 void ActionButtonsView::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        retranslateUi();
+    QQuickWidget::changeEvent(event);
+    if (event->type() == QEvent::LanguageChange) {
+        m_undoActionName = historyManager->undoActionName();
+        m_redoActionName = historyManager->redoActionName();
+        updateProperties(labels());
+    }
 }
 
-void ActionButtonsView::retranslateUi() {
-    m_undoActionName = historyManager->undoActionName();
-    m_redoActionName = historyManager->redoActionName();
-    m_btnSave->setToolTip(tr("Save Project"));
-    m_btnUndo->setToolTip(tr("Undo") + " " + m_undoActionName);
-    m_btnRedo->setToolTip(tr("Redo") + " " + m_redoActionName);
+void ActionButtonsView::showHint(const QString &text) {
+    m_hint->setHovered(false);
+    if (!text.isEmpty()) {
+        m_hint->setTitle(text);
+        m_hint->setHovered(true);
+    }
+}
+
+void ActionButtonsView::hideEvent(QHideEvent *event) {
+    m_hint->setHovered(false);
+    QQuickWidget::hideEvent(event);
 }

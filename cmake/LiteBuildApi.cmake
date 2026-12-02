@@ -114,6 +114,7 @@ function(lite_deploy_application _target)
     qm_import(Filesystem)
 
     _lite_find_qt_deploy_tool(_deploy_tool)
+    set(_qml_dir "${CMAKE_CURRENT_SOURCE_DIR}/UI")
 
     if(LITE_INSTALL)
         set(_install_copy_args INSTALL_DIR .)
@@ -127,6 +128,7 @@ function(lite_deploy_application _target)
             COMMAND "${_deploy_tool}"
                 --verbose 0
                 --translations zh_CN
+                --qmldir "${_qml_dir}"
                 --plugindir "$<TARGET_FILE_DIR:${_target}>/plugins"
                 --no-system-d3d-compiler
                 --no-compiler-runtime
@@ -202,7 +204,7 @@ function(lite_deploy_application _target)
                     "$<TARGET_FILE_DIR:FFmpeg::avcodec>/ffmpeg-builds"
                     "$<TARGET_BUNDLE_CONTENT_DIR:${_target}>/Frameworks/ffmpeg-builds"
                 COMMAND bash "${LITE_SOURCE_DIR}/scripts/deploy_macos.sh"
-                    "${_deploy_tool}" "$<TARGET_BUNDLE_DIR:${_target}>"
+                    "${_deploy_tool}" "$<TARGET_BUNDLE_DIR:${_target}>" "${_qml_dir}"
                 COMMENT "Deploy and sign macOS runtime dependencies"
                 VERBATIM
             )
@@ -441,6 +443,7 @@ function(lite_deploy_application _target)
                     --libdir \"\${CMAKE_INSTALL_PREFIX}/${LITE_INSTALL_RUNTIME_DIR}\"
                     --plugindir \"\${CMAKE_INSTALL_PREFIX}/${LITE_INSTALL_RUNTIME_DIR}/plugins\"
                     --translations zh_CN
+                    --qmldir \"${_qml_dir}\"
                     --no-system-d3d-compiler
                     --no-compiler-runtime
                     --no-opengl-sw

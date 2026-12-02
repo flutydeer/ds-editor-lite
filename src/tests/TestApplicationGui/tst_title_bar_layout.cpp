@@ -1,6 +1,9 @@
 #include "tst_application_gui.h"
 
 #include "../TestSupport/MainWindowFixture.h"
+#include "AppContext.h"
+#include "Automation/CoreRuntime.h"
+#include "UI/Views/MainTitleBar/ActionButtonsView.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
@@ -15,6 +18,10 @@
 #include <QLayoutItem>
 #include <QScopeGuard>
 #include <QWindow>
+#include <QQuickItem>
+#include <QSignalSpy>
+#include <lite/History/HistoryManager.h>
+#include <lite/ProjectModel/AppModel/AppModel.h>
 #include <QtTest/QTest>
 
 namespace {
@@ -31,6 +38,40 @@ namespace {
         return item ? item->widget() : nullptr;
     }
 } // namespace
+
+void ApplicationGuiTests::documentButtonsSaveAndNavigateHistory() {
+    historyManager->reset();
+    ActionButtonsView actions;
+    actions.resize(actions.width(), 40);
+    actions.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&actions));
+    auto *strip = actions.rootObject();
+    QVERIFY(strip);
+    const auto save = strip->findChild<QQuickItem *>("btnSave");
+    const auto undo = strip->findChild<QQuickItem *>("btnUndo");
+    const auto redo = strip->findChild<QQuickItem *>("btnRedo");
+    QVERIFY(save && undo && redo);
+    const auto click = [&](QQuickItem *button) {
+        QTest::mouseClick(&actions, Qt::LeftButton, {},
+                          button->mapToScene(button->boundingRect().center()).toPoint());
+    };
+    QSignalSpy saved(&actions, &ActionButtonsView::saveTriggered);
+    click(save);
+    QCOMPARE(saved.size(), 1);
+    QVERIFY(!undo->isEnabled() && !redo->isEnabled());
+
+    const double original = context->m_appModel->timeline().tempoAt(0);
+    const double edited = original + 12.5;
+    QVERIFY(context->m_coreRuntime->timeline().setTempo(commandContext(), 0, edited));
+    QTRY_VERIFY(undo->isEnabled());
+    click(undo);
+    QTRY_COMPARE(context->m_appModel->timeline().tempoAt(0), original);
+    QVERIFY(!undo->isEnabled() && redo->isEnabled());
+    redo->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&actions, Qt::Key_Space);
+    QTRY_COMPARE(context->m_appModel->timeline().tempoAt(0), edited);
+    QVERIFY(undo->isEnabled() && !redo->isEnabled());
+}
 
 void ApplicationGuiTests::dialogTitleBarFollowsFrameMode_data() {
     QTest::addColumn<bool>("storedFrame");
