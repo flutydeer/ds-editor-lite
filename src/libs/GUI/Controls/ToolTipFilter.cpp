@@ -63,14 +63,16 @@ ToolTipFilter::~ToolTipFilter() {
 
 void ToolTipFilter::showToolTip() {
     if (!m_tooltip) {
-        m_tooltip = new ToolTip(m_parent->toolTip(), m_parent);
-        m_tooltip->setAnimationEnabled(m_animationEnabled);
+        auto *tip = new ToolTip(m_parent->toolTip(), m_parent);
+        m_tooltip = tip;
+        tip->setAnimationEnabled(m_animationEnabled);
         if (!m_shortcutKey.isEmpty())
-            m_tooltip->setShortcutKey(m_shortcutKey);
-        m_tooltip->setMessage(m_message);
-        connect(m_tooltip, &ToolTip::hideAnimationFinished, this, [this] {
-            m_tooltip->deleteLater();
-            m_tooltip = nullptr;
+            tip->setShortcutKey(m_shortcutKey);
+        tip->setMessage(m_message);
+        connect(tip, &ToolTip::hideAnimationFinished, this, [this, tip] {
+            if (m_tooltip == tip)
+                m_tooltip.clear();
+            tip->deleteLater();
         });
     }
     m_tooltip->setTitle(m_parent->toolTip());

@@ -174,6 +174,9 @@ void GuiComponentTests::tooltipHoverRestoresUpdatedContent() {
 
     QEvent leave(QEvent::Leave);
     QApplication::sendEvent(&button, &leave);
+    // An owner can dismiss the same card while its deferred deletion is pending.
+    if (tip)
+        tip->hideWithAnimation();
     QTRY_VERIFY(tip.isNull());
     button.setToolTip(QStringLiteral("Changed action"));
     filter.setMessage({QStringLiteral("Description after reopening")});

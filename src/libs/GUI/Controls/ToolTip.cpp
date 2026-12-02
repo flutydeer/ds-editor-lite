@@ -29,13 +29,16 @@ namespace {
         }
 
         QAccessibleInterface *parent() const override {
-            if (auto *parent = window()->transientParent())
-                return QAccessible::queryAccessibleInterface(parent);
+            auto *tip = window();
+            if (!tip)
+                return nullptr;
+            if (auto *owner = tip->transientParent())
+                return QAccessible::queryAccessibleInterface(owner);
             return QAccessible::queryAccessibleInterface(qGuiApp);
         }
 
-        QWindow *window() const override {
-            return static_cast<ToolTip *>(object());
+        ToolTip *window() const override {
+            return qobject_cast<ToolTip *>(object());
         }
 
         QAccessibleInterface *child(int) const override {
@@ -55,18 +58,23 @@ namespace {
         }
 
         QRect rect() const override {
-            return static_cast<ToolTip *>(object())->visibleCardGeometry();
+            const auto *tip = window();
+            return tip ? tip->visibleCardGeometry() : QRect();
         }
 
         QAccessible::State state() const override {
             QAccessible::State result;
-            result.invisible = !window()->isVisible();
+            const auto *tip = window();
+            result.invalid = !tip;
+            result.invisible = !tip || !tip->isVisible();
             result.readOnly = true;
             return result;
         }
 
         QString text(QAccessible::Text kind) const override {
-            const auto *tip = static_cast<ToolTip *>(object());
+            const auto *tip = window();
+            if (!tip)
+                return {};
             if (kind == QAccessible::Name)
                 return plainText(tip->title());
             if (kind == QAccessible::Accelerator)
