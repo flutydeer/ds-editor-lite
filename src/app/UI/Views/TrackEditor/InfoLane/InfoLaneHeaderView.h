@@ -12,6 +12,8 @@ public:
     explicit InfoLaneHeaderView(QWidget *parent = nullptr);
     void setTitle(const QString &title);
     void setTitleMargins(int left, int right);
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 protected:
     bool event(QEvent *event) override;

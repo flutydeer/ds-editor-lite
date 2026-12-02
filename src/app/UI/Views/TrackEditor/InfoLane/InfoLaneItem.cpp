@@ -190,12 +190,14 @@ void InfoLaneItem::setLaneFont(const QFont &font) {
         return;
     m_font = font;
     rebuildChips();
+    updateTitleSize();
     refresh();
 }
 
 void InfoLaneItem::setTitle(const QString &title) {
     if (m_title != title) {
         m_title = title;
+        updateTitleSize();
         refresh();
     }
 }
@@ -203,7 +205,16 @@ void InfoLaneItem::setTitle(const QString &title) {
 void InfoLaneItem::setTitleMargins(int left, int right) {
     m_titleLeft = left;
     m_titleRight = right;
+    updateTitleSize();
     refresh();
+}
+
+void InfoLaneItem::updateTitleSize() {
+    if (m_kind == Kind::Header) {
+        const QFontMetrics metrics(m_font);
+        setImplicitSize(m_titleLeft + metrics.horizontalAdvance(m_title) + m_titleRight,
+                        metrics.height());
+    }
 }
 
 void InfoLaneItem::setTimeline(const Timeline &value) {
@@ -430,14 +441,16 @@ QList<InfoLaneItem::Division> InfoLaneItem::divisionsInView(qreal laneWidth) con
     auto lastLabelX = std::numeric_limits<double>::lowest();
 
     const auto &tempos = projectTimeline.tempos();
-    for (qsizetype index = 0; index < tempos.size(); ++index) {
-        const auto &tempo = tempos.at(index);
-        if (tempo.pos >= endTick)
-            break;
+    auto first = std::upper_bound(tempos.cbegin(), tempos.cend(), startTick,
+                                  [](double tick, const Tempo &tempo) { return tick < tempo.pos; });
+    if (first != tempos.cbegin())
+        --first;
+    for (auto it = first; it != tempos.cend() && it->pos < endTick; ++it) {
+        const auto &tempo = *it;
         const auto segmentStartTick = std::max<double>(tempo.pos, startTick);
-        const auto segmentEndTick = index + 1 < tempos.size()
-                                        ? std::min<double>(tempos.at(index + 1).pos, endTick)
-                                        : endTick;
+        const auto next = std::next(it);
+        const auto segmentEndTick =
+            next != tempos.cend() ? std::min<double>(next->pos, endTick) : endTick;
         if (segmentEndTick <= segmentStartTick)
             continue;
 

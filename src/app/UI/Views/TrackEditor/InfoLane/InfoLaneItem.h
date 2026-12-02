@@ -141,6 +141,7 @@ private:
     void refresh();
     void applyTheme();
     void rebuildChips();
+    void updateTitleSize();
     [[nodiscard]] double tickToX(double tick) const;
     [[nodiscard]] double xToTick(double x) const;
     [[nodiscard]] QRectF chipRect(int index) const;

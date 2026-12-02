@@ -12,6 +12,8 @@ InfoLaneHeaderView::InfoLaneHeaderView(QWidget *parent)
     m_item->setBackgroundProvider(observeQuickWidgetBackground(
         *this, *m_item, [item = m_item](QPointF origin) { item->setRasterOrigin(origin); }));
     m_item->setLaneFont(font());
+    connect(m_item, &QQuickItem::implicitWidthChanged, this, &QWidget::updateGeometry);
+    connect(m_item, &QQuickItem::implicitHeightChanged, this, &QWidget::updateGeometry);
 }
 
 bool InfoLaneHeaderView::event(QEvent *event) {
@@ -28,4 +30,12 @@ void InfoLaneHeaderView::setTitle(const QString &title) {
 
 void InfoLaneHeaderView::setTitleMargins(int left, int right) {
     m_item->setTitleMargins(left, right);
+}
+
+QSize InfoLaneHeaderView::sizeHint() const {
+    return QSizeF(m_item->implicitWidth(), m_item->implicitHeight()).toSize();
+}
+
+QSize InfoLaneHeaderView::minimumSizeHint() const {
+    return sizeHint();
 }
