@@ -305,7 +305,10 @@ void ParamEditorItem::paint(QPainter *painter) {
     backdrop.lineTo(right - radius, bounds.height());
     backdrop.lineTo(0, bounds.height());
     backdrop.closeSubpath();
-    painter->fillPath(backdrop, m_canvasColor);
+    if (m_hostBackground.isNull())
+        painter->fillPath(backdrop, m_canvasColor);
+    else
+        painter->drawImage(QPointF(), m_hostBackground);
     painter->translate(m_pixelPhase / dpr);
     painter->drawPicture(QPointF(), m_drawing);
     if (!m_transformLabel.text.isEmpty()) {
@@ -316,7 +319,7 @@ void ParamEditorItem::paint(QPainter *painter) {
     }
     if (!m_anchors.isNull())
         painter->drawPicture(QPointF(), m_anchors);
-    if (!m_pixelPhase.isNull()) {
+    if (m_hostBackground.isNull() && !m_pixelPhase.isNull()) {
         // A rounded offscreen texture can contain part of the adjacent panel border.
         // Keep that coverage transparent when the two surfaces are composed.
         const QRectF pixels(QPointF(), QSizeF(qRound(width() * dpr), qRound(height() * dpr)) / dpr);
@@ -336,13 +339,6 @@ void ParamEditorItem::paint(QPainter *painter) {
             painter->fillRect(QRectF(0, 0, aligned.left(), pixels.height()), Qt::black);
         if (aligned.top() > 0)
             painter->fillRect(QRectF(0, 0, pixels.width(), aligned.top()), Qt::black);
-        painter->restore();
-    }
-    if (!m_hostBackground.isNull()) {
-        painter->save();
-        painter->setWorldTransform(physicalPaintTransform);
-        painter->setCompositionMode(QPainter::CompositionMode_DestinationOver);
-        painter->drawImage(QPointF(), m_hostBackground);
         painter->restore();
     }
 }
