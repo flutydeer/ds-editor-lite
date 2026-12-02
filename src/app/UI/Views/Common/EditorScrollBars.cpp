@@ -13,6 +13,7 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QStyle>
+#include <QStyleHints>
 #include <QStyleOptionSlider>
 #include <QTabletEvent>
 #include <QTouchEvent>
@@ -23,6 +24,13 @@ static void registerEditorScrollBars() {
     qmlRegisterType<EditorScrollBar>("DsEditor.Canvas", 1, 0, "EditorScrollBarItem");
 }
 Q_COREAPP_STARTUP_FUNCTION(registerEditorScrollBars)
+
+namespace {
+    QStyle *widgetStyle() {
+        return qobject_cast<QApplication *>(QCoreApplication::instance()) ? QApplication::style()
+                                                                          : nullptr;
+    }
+}
 
 EditorScrollBar::EditorScrollBar(QQuickItem *parent)
     : QQuickPaintedItem(parent), OverlayScrollBarVisual(this, [this] {
@@ -132,10 +140,10 @@ void EditorScrollBar::beginAt(QPointF point, Qt::MouseButton button,
     QStyleOptionSlider option;
     option.orientation = m_orientation;
     option.keyboardModifiers = modifiers;
-    const bool jump = QApplication::style()->styleHint(
-        button == Qt::MiddleButton ? QStyle::SH_ScrollBar_MiddleClickAbsolutePosition
-                                   : QStyle::SH_ScrollBar_LeftClickAbsolutePosition,
-        &option);
+    const auto hint = button == Qt::MiddleButton ? QStyle::SH_ScrollBar_MiddleClickAbsolutePosition
+                                                 : QStyle::SH_ScrollBar_LeftClickAbsolutePosition;
+    const auto *style = widgetStyle();
+    const bool jump = style ? style->styleHint(hint, &option) : button == Qt::MiddleButton;
     if (button != Qt::LeftButton && !(button == Qt::MiddleButton && jump))
         return;
     if (hit || jump) {
@@ -246,7 +254,9 @@ void EditorScrollBar::wheelEvent(QWheelEvent *event) {
     if (!pixels) {
         const bool pages = event->modifiers().testAnyFlags(Qt::ShiftModifier | Qt::ControlModifier);
         change = std::clamp(
-            change / 120.0 * (pages ? m_page : QApplication::wheelScrollLines() * double(m_step)),
+            change / 120.0 *
+                (pages ? m_page
+                       : QGuiApplication::styleHints()->wheelScrollLines() * double(m_step)),
             -double(m_page), double(m_page));
     }
     if ((change < 0 && !m_value) || (change > 0 && m_value == m_maximum)) {
@@ -296,7 +306,8 @@ void EditorScrollBar::keyPressEvent(QKeyEvent *event) {
 }
 
 bool EditorScrollBar::openMenu(QContextMenuEvent *event) {
-    if (!QApplication::style()->styleHint(QStyle::SH_ScrollBar_ContextMenu))
+    if (const auto *style = widgetStyle();
+        style && !style->styleHint(QStyle::SH_ScrollBar_ContextMenu))
         return false;
     const auto point = event->reason() == QContextMenuEvent::Keyboard
                            ? thumb().center()
