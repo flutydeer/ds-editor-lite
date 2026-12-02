@@ -142,7 +142,8 @@ namespace {
             QMatrix4x4 scale;
             scale.scale(qreal(logicalSize.width()) / pixels.width(),
                         qreal(logicalSize.height()) / pixels.height());
-            physicalLayer->setMatrix(scale);
+            if (physicalLayer->matrix() != scale)
+                physicalLayer->setMatrix(scale);
         }
 
         void setScene(QQuickWindow *window, const EditorRhiFrameData &frame) {
@@ -278,7 +279,8 @@ QSGNode *EditorCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData
     auto *node = static_cast<CanvasNode *>(oldNode);
     if (!node)
         node = new CanvasNode(window());
-    node->background->setRect(boundingRect());
+    if (node->background->rect() != boundingRect())
+        node->background->setRect(boundingRect());
     node->setPixelScale(window()->size(), m_dpr);
     if (node->revision != m_revision) {
         node->setScene(window(), m_frame);
