@@ -8,6 +8,7 @@ inline QVariantMap parameterControlPalette() {
     QVariantMap colors;
     for (const auto *token : {"surface.panel",
                               "border.subtle",
+                              "editor.canvas",
                               "surface.popup",
                               "text.primary",
                               "text.secondary",

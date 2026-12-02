@@ -4,30 +4,34 @@ import QtQuick.Controls.Basic as Basic
 Basic.Button {
     id: button
     required property var colors
+    required property Item originRoot
+    required property point rootOrigin
+    required property color underlyingColor
+    readonly property color fill: flat ? "transparent" : checked
+        ? colors[down ? "control.fill.checkedPressed" : hovered ? "control.fill.checkedHover" : "control.fill.checked"]
+        : colors[down ? "control.fill.pressed" : hovered ? "control.fill.hover" : "control.fill.default"]
+    readonly property color underlay: flat ? "transparent" : colors[hovered ? "control.fill.hover" : "control.fill.default"]
     height: 28
     implicitWidth: Math.ceil(implicitContentWidth) + (flat ? 0 : 24)
     padding: 0
     hoverEnabled: true
-    contentItem: Text {
+    contentItem: ScreenLabel {
         text: button.text
         font: button.font
-        topPadding: 2
-        renderType: Text.NativeRendering
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
+        horizontalAlignment: Qt.AlignHCenter
+        backgroundColor: Qt.tint(Qt.tint(button.underlyingColor, button.underlay), button.fill)
+        originRoot: button.originRoot
+        rootOrigin: button.rootOrigin
         color: button.down ? button.colors[button.checked ? "control.foreground.checkedPressed"
                                                          : "control.foreground.pressed"]
                            : button.colors[button.checked ? "control.foreground.checked"
                                                           : "control.foreground.default"]
     }
-    background: Rectangle {
-        radius: 4
-        color: button.flat ? "transparent" : button.checked
-               ? button.colors[button.down ? "control.fill.checkedPressed" : button.hovered
-                               ? "control.fill.checkedHover" : "control.fill.checked"]
-               : button.colors[button.down ? "control.fill.pressed" : button.hovered
-                               ? "control.fill.hover" : "control.fill.default"]
-        border.color: button.visualFocus ? button.colors["accent.default"] : "transparent"
-        border.width: 1
+    background: ScreenControlShape {
+        fill: button.fill
+        underlay: button.underlay
+        originRoot: button.originRoot
+        rootOrigin: button.rootOrigin
+        focusColor: button.visualFocus ? button.colors["accent.default"] : "transparent"
     }
 }

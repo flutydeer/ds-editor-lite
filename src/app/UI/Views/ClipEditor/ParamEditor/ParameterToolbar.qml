@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "ScreenGeometry.js" as Geometry
 
 Item {
     id: strip
@@ -36,10 +37,13 @@ Item {
         anchors.fill: parent
         color: strip.colors["surface.panel"]
     }
-    Rectangle {
+    ScreenControlShape {
         width: parent.width
         height: 1
-        color: strip.colors["border.subtle"]
+        originRoot: strip
+        rootOrigin: strip.windowOrigin
+        radius: 0
+        fill: strip.colors["border.subtle"]
     }
 
     component Glyph: Item {
@@ -47,25 +51,20 @@ Item {
         required property string glyph
         required property color tint
         property int side: 16
-        readonly property point cellOrigin: {
-            let px = 0
-            let py = 0
-            for (let item = cell; item && item !== strip; item = item.parent) {
-                px += item.x
-                py += item.y
-            }
-            return Qt.point(px, py)
-        }
+        property string sampling
+        readonly property point cellOrigin: Geometry.screenOrigin(cell, strip, strip.windowOrigin)
         Image {
             width: cell.side
             height: cell.side
             readonly property real dpr: Screen.devicePixelRatio
-            readonly property real originX: strip.windowOrigin.x + cell.cellOrigin.x
-            readonly property real originY: strip.windowOrigin.y + cell.cellOrigin.y
-            x: Math.round((originX + (cell.width - width) / 2) * dpr) / dpr - originX
-            y: Math.round((originY + (cell.height - height) / 2) * dpr) / dpr - originY
+            readonly property real originX: cell.cellOrigin.x
+            readonly property real originY: cell.cellOrigin.y
+            x: (Math.round((originX + (cell.width - width) / 2) * dpr)
+                - Math.round(strip.windowOrigin.x * dpr)) / dpr - (originX - strip.windowOrigin.x)
+            y: (Math.round((originY + (cell.height - height) / 2) * dpr)
+                - Math.round(strip.windowOrigin.y * dpr)) / dpr - (originY - strip.windowOrigin.y)
             source: "image://editor-icons/" + cell.glyph + "/" + cell.side + "/"
-                    + cell.tint.toString().slice(1) + "/" + dpr
+                    + cell.tint.toString().slice(1) + "/" + dpr + (cell.sampling ? "/" + cell.sampling : "")
             smooth: false
         }
     }
@@ -76,6 +75,7 @@ Item {
         width: 24
         height: 24
         tint: strip.colors["text.secondary"]
+        sampling: "label"
         Accessible.ignored: true
         HoverHandler {
             onHoveredChanged: strip.hintRequested(hovered ? layer.title : "")
@@ -100,14 +100,13 @@ Item {
             border.width: 1
             radius: 4
         }
-        contentItem: Text {
+        contentItem: ScreenLabel {
             text: control.displayText
             font: control.font
-            topPadding: 2
             color: control.hovered ? strip.colors["text.emphasis"] : strip.colors["text.secondary"]
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-            renderType: Text.NativeRendering
+            backgroundColor: strip.colors["surface.panel"]
+            originRoot: strip
+            rootOrigin: strip.windowOrigin
         }
         indicator: Glyph {
             x: control.width - 28
@@ -115,6 +114,7 @@ Item {
             height: control.height
             tint: control.hovered ? strip.colors["text.emphasis"] : strip.colors["text.secondary"]
             glyph: "chevron_down_16_regular"
+            sampling: "svg"
         }
         delegate: Basic.ItemDelegate {
             id: option
@@ -186,17 +186,27 @@ Item {
                   ? strip.colors["accent.default"] : !tool.checkable && tool.hovered
                   ? strip.colors["text.emphasis"] : strip.colors["icon.primary"]
         }
-        background: Rectangle {
-            radius: 4
-            border.color: tool.visualFocus ? strip.colors["accent.default"] : "transparent"
-            border.width: 1
-            color: !tool.checkable ? "transparent" : tool.checked
+        background: ScreenControlShape {
+            originRoot: strip
+            rootOrigin: strip.windowOrigin
+            focusColor: tool.visualFocus ? strip.colors["accent.default"] : "transparent"
+            underlay: tool.checkable && tool.hovered ? strip.colors["control.fill.hover"] : "transparent"
+            fill: !tool.checkable ? "transparent" : tool.checked
                    ? (tool.hovered ? strip.colors["selection.hoverFill"] : strip.colors["selection.fill"])
                    : tool.down ? strip.colors["control.fill.pressed"]
                    : tool.hovered ? strip.colors["control.fill.hover"] : "transparent"
         }
         onHoveredChanged: strip.hintRequested(hovered ? text : "")
         onPressed: strip.hintRequested("")
+    }
+
+    component MixButton: ParameterTextButton {
+        colors: strip.colors
+        font: strip.controlFont
+        height: 24
+        originRoot: strip
+        rootOrigin: strip.windowOrigin
+        underlyingColor: strip.colors["surface.panel"]
     }
 
     Row {
@@ -266,48 +276,36 @@ Item {
         Row {
             visible: strip.mixMode
             spacing: 4
-            ParameterTextButton {
+            MixButton {
                 objectName: "btnDynamicMixBypassToggle"
                 visible: strip.hasDynamic
-                colors: strip.colors
-                font: strip.controlFont
-                height: 24
                 checkable: true
                 checked: strip.bypassed
                 text: strip.bypassed ? qsTranslate("SpeakerMixToolBarView", "Cancel Bypass")
                                      : qsTranslate("SpeakerMixToolBarView", "Bypass")
                 onClicked: checked ? strip.bypassRequested() : strip.resumeRequested()
             }
-            ParameterTextButton {
+            MixButton {
                 objectName: "btnStopDynamicMix"
                 visible: strip.hasDynamic
-                colors: strip.colors
-                font: strip.controlFont
-                height: 24
                 text: qsTranslate("SpeakerMixToolBarView", "Stop Dynamic...")
                 onClicked: strip.stopRequested()
             }
             Item { width: 4; height: 1 }
-            ParameterTextButton {
+            MixButton {
                 objectName: "btnPrevKeyframe"
                 visible: strip.hasDynamic
-                colors: strip.colors
-                font: strip.controlFont
                 flat: true
                 width: 24
-                height: 24
                 text: "\u25C0"
                 Accessible.name: qsTranslate("SpeakerMixToolBarView", "Previous keyframe")
                 onClicked: strip.previousRequested()
             }
-            ParameterTextButton {
+            MixButton {
                 objectName: "btnNextKeyframe"
                 visible: strip.hasDynamic
-                colors: strip.colors
-                font: strip.controlFont
                 flat: true
                 width: 24
-                height: 24
                 text: "\u25B6"
                 Accessible.name: qsTranslate("SpeakerMixToolBarView", "Next keyframe")
                 onClicked: strip.nextRequested()
@@ -324,23 +322,28 @@ Item {
                         Item {
                             width: 24
                             height: 24
-                            Rectangle {
+                            ScreenControlShape {
                                 anchors.centerIn: parent
                                 width: 12
                                 height: 12
-                                radius: 6
-                                color: speaker.modelData.color
+                                fill: speaker.modelData.color
+                                circle: true
+                                originRoot: strip
+                                rootOrigin: strip.windowOrigin
                             }
                         }
-                        Text {
-                            width: Math.ceil(implicitWidth)
+                        ScreenLabel {
+                            clip: true
+                            width: implicitWidth
                             height: 24
                             text: speaker.modelData.name
-                            topPadding: 2
                             font: strip.controlFont
                             color: strip.colors["text.primary"]
-                            verticalAlignment: Text.AlignVCenter
-                            renderType: Text.NativeRendering
+                            backgroundColor: strip.colors["surface.panel"]
+                            originRoot: strip
+                            rootOrigin: strip.windowOrigin
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: text
                         }
                     }
                 }

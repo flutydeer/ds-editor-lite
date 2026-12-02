@@ -13,7 +13,7 @@ namespace {
 
         QPixmap requestPixmap(const QString &id, QSize *size, const QSize &) override {
             const auto parts = id.split(QLatin1Char('/'));
-            if (parts.size() != 4)
+            if (parts.size() < 4 || parts.size() > 5)
                 return {};
             const int side = parts.at(1).toInt();
             const QColor color = QColor::fromString(QLatin1Char('#') + parts.at(2));
@@ -23,11 +23,16 @@ namespace {
                 return {};
             const auto path = QStringLiteral(":/svg/icons/%1.svg").arg(parts.front());
             const QSize logical(side, side);
-            // QIcons built for buttons use the same densities as the other application controls.
-            QPixmap image = parts.front() == QLatin1String("chevron_down_16_regular")
-                                ? IconUtils::renderTintedSvgPixmap(path, logical, color, dpr)
-                                : IconUtils::createTintedSvgIcon(path, logical, color, color)
-                                      .pixmap(logical, dpr);
+            const auto mode = parts.value(4);
+            QPixmap image;
+            if (mode == QLatin1String("svg")) {
+                image = IconUtils::renderTintedSvgPixmap(path, logical, color, dpr);
+            } else {
+                auto icon = IconUtils::createTintedSvgIcon(path, logical, color, color);
+                if (mode == QLatin1String("label"))
+                    icon = QIcon(icon.pixmap(logical));
+                image = icon.pixmap(logical, dpr);
+            }
             if (size)
                 *size = image.size();
             image.setDevicePixelRatio(1);

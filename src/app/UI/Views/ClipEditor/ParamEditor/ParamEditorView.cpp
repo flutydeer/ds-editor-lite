@@ -5,6 +5,7 @@
 #include "ParamEditorToolBarView.h"
 #include "SpeakerMixEditorView.h"
 #include "ParameterControlPalette.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "Utils/UiLanguageManager.h"
 
@@ -76,6 +77,9 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
          {"colors", parameterControlPalette()}}));
     if (m_emptyState) {
         m_emptyState->setParent(canvas);
+        observeQuickWidgetOrigin(*m_graphicsView, *m_emptyState, [item = m_emptyState](QPointF p) {
+            item->setProperty("windowOrigin", p);
+        });
         connect(m_emptyState, SIGNAL(actionRequested()), this, SLOT(onEmptyStateAction()));
         connect(ThemeManager::instance(), &ThemeManager::themeChanged, m_emptyState,
                 [this] { m_emptyState->setProperty("colors", parameterControlPalette()); });
@@ -473,6 +477,10 @@ void ParamEditorView::setEmptyState(const EmptyStateKind kind, const QString &ti
     m_emptyStateAction = actionText ? action : EmptyStateAction::None;
     m_emptyStateParameter = parameter;
     if (m_emptyState) {
+        const auto &speakers = m_graphicsView->speakerMixView()->speakers();
+        const auto underlay = kind == EmptyStateKind::SpeakerMix && !speakers.isEmpty()
+                                  ? speakers.first().fillColor : QColor(Qt::transparent);
+        m_emptyState->setProperty("speakerFill", underlay);
         m_emptyState->setProperty("title", title);
         m_emptyState->setProperty("message", message);
         m_emptyState->setProperty("actionLabel", actionText.value_or(QString{}));

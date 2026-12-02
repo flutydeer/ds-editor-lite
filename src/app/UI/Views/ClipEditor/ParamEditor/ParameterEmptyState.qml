@@ -10,11 +10,15 @@ FocusScope {
     clip: true
     required property var colors
     required property font controlFont
+    property point windowOrigin
     property string title
     property string message
     property string actionLabel
     readonly property bool compact: height < 180
     readonly property bool minimal: height < 120
+    property color speakerFill: "transparent"
+    readonly property color textSurface: Qt.tint(Qt.tint(colors["editor.canvas"], speakerFill),
+                                                 colors["speakerMix.emptyState.fill"])
     readonly property real contentWidth: Math.max(1, Math.min(840, width - 2 * (minimal ? 12 : compact ? 24 : 48)))
     signal actionRequested()
     Accessible.role: Accessible.Pane
@@ -41,25 +45,30 @@ FocusScope {
         width: notice.contentWidth
         spacing: notice.minimal ? 4 : notice.compact ? 6 : 8
 
-        Text {
+        ScreenLabel {
             width: parent.width
             visible: text.length > 0
             text: notice.title
             font: notice.controlFont
-            renderType: Text.NativeRendering
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: Qt.AlignHCenter
+            translucentSurface: true
+            backgroundColor: notice.textSurface
+            originRoot: notice
+            rootOrigin: notice.windowOrigin
             color: notice.colors["speakerMix.emptyState.text"]
             Accessible.role: Accessible.StaticText
             Accessible.name: text
         }
-        Text {
+        ScreenLabel {
             width: parent.width
             text: notice.message
             font: notice.controlFont
-            renderType: Text.NativeRendering
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: notice.compact ? Text.NoWrap : Text.WordWrap
-            elide: notice.compact ? Text.ElideRight : Text.ElideNone
+            horizontalAlignment: Qt.AlignHCenter
+            wrap: !notice.compact
+            translucentSurface: true
+            backgroundColor: notice.textSurface
+            originRoot: notice
+            rootOrigin: notice.windowOrigin
             color: notice.colors["speakerMix.emptyState.text"]
             Accessible.role: Accessible.StaticText
             Accessible.name: text
@@ -71,6 +80,9 @@ FocusScope {
             focus: visible
             text: notice.actionLabel
             colors: notice.colors
+            originRoot: notice
+            rootOrigin: notice.windowOrigin
+            underlyingColor: notice.textSurface
             font: notice.controlFont
             onClicked: notice.actionRequested()
         }
