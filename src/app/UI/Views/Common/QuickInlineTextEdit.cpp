@@ -25,12 +25,20 @@ QuickInlineTextEdit::~QuickInlineTextEdit() {
 bool QuickInlineTextEdit::ensureField() {
     if (m_field)
         return true;
-    if (!m_engine) {
-        m_engine = qmlEngine(m_host);
-        if (!m_engine)
-            m_engine = new QQmlEngine(this);
+    QQmlEngine *engine = nullptr;
+    for (auto *item = m_host; item && !engine; item = item->parentItem())
+        engine = qmlEngine(item);
+    if (!engine) {
+        // C++ scenes share the Controls component cache while any editor uses it.
+        static std::weak_ptr<QQmlEngine> shared;
+        m_ownedEngine = shared.lock();
+        if (!m_ownedEngine) {
+            m_ownedEngine = std::make_shared<QQmlEngine>();
+            shared = m_ownedEngine;
+        }
+        engine = m_ownedEngine.get();
     }
-    QQmlComponent component(m_engine, QUrl(QStringLiteral("qrc:/ui/InlineTextEdit.qml")));
+    QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/ui/InlineTextEdit.qml")));
     auto *object = component.create();
     m_field = qobject_cast<QQuickItem *>(object);
     if (!m_field) {

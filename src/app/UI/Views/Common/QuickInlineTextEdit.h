@@ -7,6 +7,7 @@
 #include <QPointer>
 #include <QRectF>
 #include <QTimer>
+#include <memory>
 
 class QQuickItem;
 class QQmlEngine;
@@ -60,7 +61,7 @@ private:
     QQuickItem *const m_host;
     QPointer<QQuickItem> m_field;
     QuickInlineTextVisual *m_visual = nullptr;
-    QQmlEngine *m_engine = nullptr;
+    std::shared_ptr<QQmlEngine> m_ownedEngine;
     quint64 m_session = 0;
     bool m_editing = false;
     QTimer m_longPress;

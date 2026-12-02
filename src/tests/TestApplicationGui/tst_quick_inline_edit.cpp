@@ -4,6 +4,7 @@
 
 #include <QClipboard>
 #include <QAccessible>
+#include <QContextMenuEvent>
 #include <QInputMethodEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -32,6 +33,21 @@ void ApplicationGuiTests::quickInlineTextSupportsCompositionClipboardAndNavigati
     QVERIFY(accessible);
     QCOMPARE(accessible->text(QAccessible::Name), style.accessibleName);
     QCOMPARE(field->property("selectedText").toString(), QStringLiteral("Phrase"));
+    const auto scene = field->mapToScene({12, 8}).toPoint();
+    QContextMenuEvent context(QContextMenuEvent::Mouse, scene, window.mapToGlobal(scene));
+    QGuiApplication::sendEvent(&window, &context);
+    QTRY_VERIFY(field->property("menuVisible").toBool());
+    QVERIFY(editor.isEditing());
+    auto *menuWindow = &window;
+    for (auto *top : QGuiApplication::topLevelWindows())
+        if (top->isVisible() && top->type() == Qt::Popup)
+            if (auto *popup = qobject_cast<QQuickWindow *>(top))
+                menuWindow = popup;
+    QTest::keyClick(menuWindow, Qt::Key_Escape);
+    QTRY_VERIFY(!field->property("menuVisible").toBool());
+    QTRY_VERIFY(field->hasActiveFocus());
+    QCOMPARE(submitted.size(), 0);
+    QCOMPARE(cancelled.size(), 0);
     QGuiApplication::clipboard()->setText(QStringLiteral("Clipboard text"));
     QTest::keySequence(&window, QKeySequence::Paste);
     QCOMPARE(field->property("text").toString(), QStringLiteral("Clipboard text"));
