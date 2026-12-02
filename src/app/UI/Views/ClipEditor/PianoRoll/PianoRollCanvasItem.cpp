@@ -2293,6 +2293,14 @@ public:
         drawList = std::move(frame.drawList);
         drawList.clear();
         dpr = q->deviceScale();
+        const auto clientOrigin = q->physicalWindowOffset();
+        const auto hostOrigin = clientOrigin - q->mapToScene({}) * dpr;
+        const auto camera = viewport.offset() * dpr;
+        windowPixelOrigin = clientOrigin.toPoint();
+        rasterCamera = camera + windowPixelOrigin - clientOrigin;
+        // Geometry is sampled on the client pixel grid. Only the offscreen host is
+        // rounded again when Qt places its texture in the enclosing window.
+        frame.physicalCameraOffset = camera + QPointF(hostOrigin.toPoint()) - hostOrigin;
         glyphAtlas.beginFrame();
 
         if (clip && q->width() > 0 && q->height() > 0) {
@@ -2321,7 +2329,6 @@ public:
         }
         noteHandleFrameShown = noteHandleFrameVisible();
         frame.clearColor = q->whiteKeyColor();
-        frame.physicalCameraOffset = physicalCameraOffset();
         drawList.finish(vertices.size());
         frame.solidVertices = std::move(vertices);
         frame.roundedRects = std::move(roundedRects);
@@ -2372,10 +2379,6 @@ private:
         return viewport.ensureVisible(bounds, xMargin, yMargin, animated);
     }
 
-    QPointF physicalCameraOffset() const {
-        return viewport.offset() * dpr;
-    }
-
     double pixelsPerTick() const {
         return pixelsPerQuarterNote * horizontalScale() / AppGlobal::ticksPerQuarterNote;
     }
@@ -2418,13 +2421,13 @@ private:
                                         const QColor &color, const double logicalWidth = 1.0) {
         EditorRhiGeometry::appendAntialiasedVerticalLine(vertices, x * dpr, top * dpr, bottom * dpr,
                                                          logicalWidth * dpr, color,
-                                                         horizontalOffset() * dpr);
+                                                         rasterCamera.x());
     }
 
     void appendPixelAlignedHorizontalLine(const double y, const double left, const double right,
                                           const QColor &color) {
         EditorRhiGeometry::appendAntialiasedHorizontalLine(
-            vertices, y * dpr, left * dpr, right * dpr, dpr, color, verticalOffset() * dpr);
+            vertices, y * dpr, left * dpr, right * dpr, dpr, color, rasterCamera.y());
     }
 
     void appendLine(const QPointF &from, const QPointF &to, const double logicalWidth,
@@ -2468,7 +2471,7 @@ private:
             const auto y = viewport.unitToSceneY(127 - key);
             EditorRhiGeometry::appendAntialiasedHorizontalLine(
                 vertices, (y + rowHeight * 0.5) * dpr, left * dpr, right * dpr, rowHeight * dpr,
-                PianoPaintUtils::isWhiteKey(key) ? white : black, verticalOffset() * dpr);
+                PianoPaintUtils::isWhiteKey(key) ? white : black, rasterCamera.y());
             if ((key + 1) % 12 == 0)
                 appendPixelAlignedHorizontalLine(y, left, right, octave);
         }
@@ -2558,7 +2561,7 @@ private:
                 continue;
             EditorRhiGeometry::appendAntialiasedVerticalLine(
                 vertices, grip.center().x(), grip.top(), grip.bottom(), grip.width(), gripColor,
-                horizontalOffset() * dpr);
+                rasterCamera.x());
         }
     }
 
@@ -2580,7 +2583,7 @@ private:
         if (layout.isVisible()) {
             const auto lyricSpan = glyphAtlas.appendText(
                 layout.displayText, font, QPointF(physicalTextRect.left(), textTop), foreground,
-                physicalTextRect, dpr, physicalCameraOffset(), q->physicalWindowOffset());
+                physicalTextRect, dpr, rasterCamera, windowPixelOrigin);
             drawList.appendTexture(lyricSpan, vertices.size());
         }
 
@@ -2595,7 +2598,7 @@ private:
             pronunciationBounds(rect).adjusted(inset, 0.0, -inset, 0.0), dpr);
         const auto pronunciationSpan = glyphAtlas.appendText(
             pronunciation, pronunciationFont, pronunciationRect.topLeft(), pronunciationColor,
-            pronunciationRect, dpr, physicalCameraOffset(), q->physicalWindowOffset());
+            pronunciationRect, dpr, rasterCamera, windowPixelOrigin);
         drawList.appendTexture(pronunciationSpan, vertices.size());
     }
 
@@ -2645,7 +2648,7 @@ private:
             const auto badgeRect = PianoRollGraphicsViewHelper::noteErrorBadgeRect(rect);
             const auto span = glyphAtlas.appendImage(
                 imageKey, icon, QPointF(badgeRect.left() * dpr, badgeRect.top() * dpr), markColor,
-                {}, physicalCameraOffset());
+                {}, rasterCamera);
             drawList.appendTexture(span, vertices.size());
         }
     }
@@ -2947,7 +2950,7 @@ private:
         const auto span =
             glyphAtlas.appendText(text, font, textPosition,
                                   semanticColor("editor.transform.handleText"), physicalHandle, dpr,
-                                  physicalCameraOffset(), q->physicalWindowOffset());
+                                  rasterCamera, windowPixelOrigin);
         drawList.appendTexture(span, vertices.size());
     }
 
@@ -3406,6 +3409,7 @@ public:
     bool autoPageTurn = true;
     bool autoPageTurnAvailable = false;
     double dpr = 1.0;
+    QPointF rasterCamera, windowPixelOrigin;
     QVector<Vertex> vertices;
     TimelineLineEmitter timelineEmitter;
     EditorGlyphAtlas glyphAtlas;
@@ -3929,7 +3933,9 @@ void PianoRollCanvasItem::itemChange(ItemChange change, const ItemChangeData &da
     if (!d || !d->inlineEditor)
         return;
     const SingletonRegistry::Scope scope(m_context);
-    if (change == ItemSceneChange) {
+    if (change == ItemTransformHasChanged) {
+        requestSnapshot();
+    } else if (change == ItemSceneChange) {
         d->inlineEditor->cancel();
         interruptNavigation();
         watchWindow(data.window);
