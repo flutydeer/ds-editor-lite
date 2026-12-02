@@ -466,6 +466,55 @@ void EditorCanvasItem::appendPlayhead(QVector<EditorRhiOverlayRect> &rects, qrea
         raster.sceneGraphCamera.x() - raster.rasterCamera.x());
 }
 
+void EditorCanvasItem::appendPreviousPlayhead(QVector<EditorRhiSolidVertex> &vertices,
+                                               qreal physicalSceneX, QPointF physicalScroll,
+                                               const QColor &color) {
+    const auto viewport = physicalViewportSize();
+    const auto dpr = deviceScale();
+    const auto raster = rasterCoordinates(physicalScroll).rasterCamera;
+    const auto x = physicalSceneX - raster.x();
+    if (viewport.isEmpty() || x + dpr < 0 || x - dpr > viewport.width() || color.alpha() == 0)
+        return;
+    const auto left = qFloor(x - dpr * 0.5);
+    const auto center = x - left;
+    const auto top = physicalScroll.y() - raster.y();
+    auto &stroke = m_previousStroke;
+    if (stroke.center != center || stroke.top != top || stroke.logicalHeight != height() ||
+        stroke.pixelHeight != viewport.height() || stroke.dpr != dpr) {
+        stroke.center = center;
+        stroke.top = top;
+        stroke.logicalHeight = height();
+        stroke.pixelHeight = viewport.height();
+        stroke.dpr = dpr;
+        stroke.runs.clear();
+        // Qt uses different cap and dash coverage for single-device-pixel pens.
+        // Cache the narrow stroke independently of its viewport position and color.
+        QImage mask(qCeil(center + dpr * 0.5), stroke.pixelHeight, QImage::Format_Alpha8);
+        mask.fill(0);
+        {
+            QPainter painter(&mask);
+            painter.scale(dpr, dpr);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(QPen(Qt::white, 1, Qt::DashLine));
+            painter.drawLine(QLineF(center / dpr, top / dpr, center / dpr, height() + top / dpr));
+        }
+        for (int column = 0; column < mask.width(); ++column) {
+            int start = 0;
+            for (int end = 1; end <= mask.height(); ++end) {
+                const auto alpha = mask.constScanLine(start)[column];
+                if (end < mask.height() && mask.constScanLine(end)[column] == alpha)
+                    continue;
+                if (alpha)
+                    stroke.runs.append({QRect(column, start, 1, end - start), alpha / 255.0f});
+                start = end;
+            }
+        }
+    }
+    const auto position = QPointF(left, 0) + raster;
+    for (const auto &[rect, coverage] : std::as_const(stroke.runs))
+        EditorRhiGeometry::appendRect(vertices, QRectF(rect).translated(position), color, coverage);
+}
+
 void EditorCanvasItem::ensureSnapshot() {
     if (m_snapshotDirty) {
         m_snapshotDirty = false;

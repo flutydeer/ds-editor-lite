@@ -214,7 +214,6 @@ private:
     void appendGrid(EditorRhiFrameData &frame, double dpr) const;
     void appendClips(EditorRhiFrameData &frame, double dpr);
     void appendClip(EditorRhiFrameData &frame, const ClipSnapshot &clip, double dpr);
-    void appendLastPlaybackIndicator(EditorRhiFrameData &frame, double dpr);
     void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const override;
     void appendDropOverlay(EditorRhiFrameData &frame, double dpr) const;
     void appendSplitPreviewOverlay(EditorRhiFrameData &frame, double dpr) const;
@@ -362,13 +361,6 @@ private:
     double m_playbackPosition = 0.0;
     double m_lastPlaybackPosition = 0.0;
     RasterCoordinates m_pixels;
-    struct {
-        qreal center = 0.0;
-        qreal top = 0.0;
-        qreal dpr = 0.0;
-        int height = 0;
-        QVector<QPair<QRect, float>> runs;
-    } m_lastPlaybackStroke;
     bool m_autoTurnPage = true;
     bool m_autoPageTurnAvailable = false;
     double m_leftMarginPx = 0.0;

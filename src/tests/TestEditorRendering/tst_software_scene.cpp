@@ -1,7 +1,9 @@
 #include "UI/Views/Common/EditorCanvasItem.h"
 #include "UI/Views/Common/EditorRhiGeometry.h"
 
+#include <QPainter>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QtTest/QTest>
 
 namespace {
@@ -11,6 +13,10 @@ namespace {
         void movePlayhead() {
             playheadX = 90;
             requestFrame();
+        }
+        void setPreviousPlayhead(qreal x) {
+            previousX = x;
+            requestSnapshot();
         }
 
     private:
@@ -44,6 +50,7 @@ namespace {
                   std::pair{QPointF(5, 35), 1.0f}})
                 frame.solidVertices.append({float(point.x() * d), float(point.y() * d), 1, 0, 0,
                                             1, coverage});
+            appendPreviousPlayhead(frame.solidVertices, previousX * d, {}, Qt::white);
             frame.drawList.finish(frame.solidVertices.size());
         }
 
@@ -52,6 +59,7 @@ namespace {
             overlay.append({QRectF(playheadX * d, 0, 3 * d, height() * d), Qt::yellow});
         }
         int playheadX = 85;
+        qreal previousX = -10;
     };
 }
 
@@ -88,6 +96,41 @@ private slots:
         }());
         QCOMPARE(pixel(86, 28), QColor(10, 20, 150));
         QCOMPARE(pixel(22, 12), QColor(225, 25, 60));
+    }
+
+    void previousPlaybackPositionUsesTheDashedDisplayPen() {
+        QQuickWindow window;
+        window.resize(100, 64);
+        Surface canvas(window.contentItem());
+        canvas.setSize(window.size());
+        window.show();
+        QTRY_VERIFY(window.isExposed());
+        for (qreal x : {92.25, 96.75}) {
+            QSignalSpy rendered(&window, &QQuickWindow::afterRendering);
+            canvas.setPreviousPlayhead(x);
+            QTRY_VERIFY(!rendered.isEmpty());
+            auto actual = window.grabWindow();
+            QVERIFY(!actual.isNull());
+            const auto dpr = qreal(actual.width()) / window.width();
+            QImage expected(actual.size(), QImage::Format_RGB32);
+            expected.fill(QColor(10, 20, 150));
+            {
+                QPainter painter(&expected);
+                painter.scale(dpr, dpr);
+                painter.setRenderHint(QPainter::Antialiasing);
+                painter.setPen(QPen(Qt::white, 1, Qt::DashLine));
+                painter.drawLine(QLineF(x, 0, x, window.height()));
+            }
+            for (int y = 0; y < actual.height(); ++y) {
+                for (int column = qFloor(91 * dpr); column < actual.width(); ++column) {
+                    const auto before = expected.pixelColor(column, y);
+                    const auto after = actual.pixelColor(column, y);
+                    QVERIFY(qAbs(before.red() - after.red()) <= 2);
+                    QVERIFY(qAbs(before.green() - after.green()) <= 2);
+                    QVERIFY(qAbs(before.blue() - after.blue()) <= 2);
+                }
+            }
+        }
     }
 };
 

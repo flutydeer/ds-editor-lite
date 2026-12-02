@@ -2322,7 +2322,9 @@ public:
             appendClipMask(localStart, localEnd, sceneTop, sceneBottom);
             appendNoteErrorBadges(localStart, localEnd);
             appendNoteHandles();
-            appendLastPlaybackIndicator(sceneTop, sceneBottom);
+            const auto lastX = (lastPlaybackPosition - clip->start()) * pixelsPerTick();
+            q->appendPreviousPlayhead(vertices, lastX * dpr, viewport.offset() * dpr,
+                                      q->lastPlayPosIndicatorColor());
             appendRubberBand();
             appendSplitPreview();
         }
@@ -3287,14 +3289,6 @@ private:
             appendLogicalRect(QRectF(start * pixelsPerTick(), sceneTop,
                                      (localEnd - start) * pixelsPerTick(), sceneBottom - sceneTop),
                               color);
-        }
-    }
-
-    void appendLastPlaybackIndicator(const double sceneTop, const double sceneBottom) {
-        const auto lastX = (lastPlaybackPosition - clip->start()) * pixelsPerTick();
-        for (auto top = sceneTop; top < sceneBottom; top += 6.0) {
-            appendPixelAlignedVerticalLine(lastX, top, std::min(top + 4.0, sceneBottom),
-                                           q->lastPlayPosIndicatorColor());
         }
     }
 

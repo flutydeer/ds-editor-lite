@@ -26,6 +26,8 @@ protected:
     [[nodiscard]] QPointF physicalWindowOffset() const;
     void appendPlayhead(QVector<EditorRhiOverlayRect> &rects, qreal viewportX,
                         const QColor &color) const;
+    void appendPreviousPlayhead(QVector<EditorRhiSolidVertex> &vertices, qreal physicalSceneX,
+                                QPointF physicalScroll, const QColor &color);
 
     struct RasterCoordinates {
         QPointF windowPixelOrigin;
@@ -47,6 +49,14 @@ private:
     qreal m_dpr = 1.0;
     QFont m_font;
     QPointF m_hostOrigin;
+    struct {
+        qreal center = 0;
+        qreal top = 0;
+        qreal dpr = 0;
+        qreal logicalHeight = 0;
+        int pixelHeight = 0;
+        QVector<QPair<QRect, float>> runs;
+    } m_previousStroke;
     bool m_snapshotDirty = true;
     bool m_measurePreparation = false;
     double m_preparationMs = 0;

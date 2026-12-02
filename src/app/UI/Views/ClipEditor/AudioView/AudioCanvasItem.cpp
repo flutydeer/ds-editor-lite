@@ -140,7 +140,8 @@ public:
             appendWaveforms();
             appendLoadHint();
             appendClipMask();
-            appendLastPlaybackIndicator();
+            q->appendPreviousPlayhead(vertices, viewport.tickToSceneX(lastPlaybackPosition) * dpr,
+                                      viewport.offset() * dpr, lastPlayPosIndicatorColor);
         }
 
         frame.clearColor = hasContent() ? QColor(Qt::transparent) : emptyViewBackgroundColor;
@@ -304,15 +305,6 @@ public:
             const auto left = std::max(visible.left(), contentEnd);
             appendSceneRect(QRectF(left, visible.top(), visible.right() - left, visible.height()),
                             clipRangeOverlayColor);
-        }
-    }
-
-    void appendLastPlaybackIndicator() {
-        const auto visible = viewport.visibleSceneRect();
-        const auto x = viewport.tickToSceneX(lastPlaybackPosition);
-        for (auto top = visible.top(); top < visible.bottom(); top += 6.0) {
-            appendPixelAlignedVerticalLine(x, top, std::min(top + 4.0, visible.bottom()),
-                                           lastPlayPosIndicatorColor);
         }
     }
 

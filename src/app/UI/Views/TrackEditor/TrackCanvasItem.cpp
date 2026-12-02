@@ -54,8 +54,6 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
-#include <QPainter>
-#include <QPainter>
 #include <QQuickWindow>
 #include <QSet>
 #include <QTabletEvent>
@@ -1163,7 +1161,8 @@ void TrackCanvasItem::rebuildSnapshot(EditorRhiFrameData &frame) {
         m_hintTicker.start();
     else if (!hintAnimated && m_hintTicker.isActive())
         m_hintTicker.stop();
-    appendLastPlaybackIndicator(frame, dpr);
+    appendPreviousPlayhead(frame.solidVertices, physicalViewportX(m_lastPlaybackPosition, dpr), {},
+                           m_lastPlayPosIndicatorColor);
     appendDropOverlay(frame, dpr);
     appendSplitPreviewOverlay(frame, dpr);
     if (m_dragMode == DragMode::RectSelect) {
@@ -1454,52 +1453,6 @@ void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
         WaveformRhiUtils::appendWaveform(frame.solidVertices, clip.waveform, preview, waveformColor,
                                          dpr, m_pixels.rasterCamera, m_viewport.offset());
     }
-}
-
-void TrackCanvasItem::appendLastPlaybackIndicator(EditorRhiFrameData &frame,
-                                                  const double dpr) {
-    const auto viewport = physicalViewportSize();
-    const auto x = physicalViewportX(m_lastPlaybackPosition, dpr) - m_pixels.rasterCamera.x();
-    if (viewport.isEmpty() || x + dpr < 0.0 || x - dpr > viewport.width())
-        return;
-    const auto left = qFloor(x - dpr * 0.5);
-    const auto center = x - left;
-    const auto top = -m_pixels.rasterCamera.y();
-    auto &stroke = m_lastPlaybackStroke;
-    if (stroke.center != center || stroke.top != top || stroke.height != viewport.height() ||
-        stroke.dpr != dpr) {
-        stroke.center = center;
-        stroke.top = top;
-        stroke.height = viewport.height();
-        stroke.dpr = dpr;
-        stroke.runs.clear();
-        // Qt uses different cap and dash coverage for single-device-pixel pens.
-        // Cache the narrow stroke independently of its viewport position and color.
-        QImage mask(qCeil(center + dpr * 0.5), stroke.height, QImage::Format_Alpha8);
-        mask.fill(0);
-        {
-            QPainter painter(&mask);
-            painter.scale(dpr, dpr);
-            painter.setRenderHint(QPainter::Antialiasing);
-            painter.setPen(QPen(Qt::white, 1, Qt::DashLine));
-            painter.drawLine(QLineF(center / dpr, top / dpr, center / dpr, height() + top / dpr));
-        }
-        for (int column = 0; column < mask.width(); ++column) {
-            int start = 0;
-            for (int end = 1; end <= mask.height(); ++end) {
-                const auto alpha = mask.constScanLine(start)[column];
-                if (end < mask.height() && mask.constScanLine(end)[column] == alpha)
-                    continue;
-                if (alpha)
-                    stroke.runs.append({QRect(column, start, 1, end - start), alpha / 255.0f});
-                start = end;
-            }
-        }
-    }
-    const auto position = QPointF(left, 0.0) + m_pixels.rasterCamera;
-    for (const auto &[rect, coverage] : std::as_const(stroke.runs))
-        EditorRhiGeometry::appendRect(frame.solidVertices, QRectF(rect).translated(position),
-                                      m_lastPlayPosIndicatorColor, coverage);
 }
 
 void TrackCanvasItem::appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
