@@ -122,6 +122,15 @@ void ApplicationGuiTests::nativePianoRollCommitsNotesAndInlineLyrics() {
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     window.requestActivate();
     QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
+    const bool previousAccessibility = QAccessible::isActive();
+    QAccessible::setActive(true);
+    const auto restoreAccessibility = qScopeGuard([&] { QAccessible::setActive(previousAccessibility); });
+    auto *canvasAccessible = QAccessible::queryAccessibleInterface(&canvas);
+    QVERIFY(canvasAccessible);
+    QCOMPARE(canvasAccessible->role(), QAccessible::Canvas);
+    QVERIFY(canvasAccessible->text(QAccessible::Name).contains(singingClip->name()));
+    const auto *windowAccessible = QAccessible::queryAccessibleInterface(&window);
+    QVERIFY(windowAccessible && windowAccessible->indexOfChild(canvasAccessible) >= 0);
     QVERIFY(canvas.setViewScale(1, 1));
     QVERIFY(canvas.centerAt(1920, 60));
     const auto pointAt = [&](double tick, double key) {
@@ -149,6 +158,9 @@ void ApplicationGuiTests::nativePianoRollCommitsNotesAndInlineLyrics() {
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     canvas.setEditMode(ClipEditorGlobal::Select);
+    QTest::mouseClick(&window, Qt::LeftButton, {}, pointAt(640, 60));
+    QVERIFY(canvasAccessible->text(QAccessible::Description).contains(note->lyric()));
+    QVERIFY(canvasAccessible->text(QAccessible::Description).contains(QStringLiteral("C4")));
     QTest::mouseDClick(&window, Qt::LeftButton, {}, pointAt(640, 60));
     auto *field = canvas.findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
     QVERIFY(field);

@@ -5788,6 +5788,34 @@ type: %L1</source>
 <context>
     <name>PianoRollCanvasItem</name>
     <message>
+        <source>Piano roll</source>
+        <translation>钢琴卷帘</translation>
+    </message>
+    <message>
+        <source>Piano roll, %1</source>
+        <translation>钢琴卷帘，%1</translation>
+    </message>
+    <message>
+        <source>No singing clip selected</source>
+        <translation>未选择歌声剪辑</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n note(s)</source>
+        <translation><numerusform>%n 个音符</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n selected note(s)</source>
+        <translation><numerusform>已选择 %n 个音符</numerusform></translation>
+    </message>
+    <message>
+        <source>%1, %2, pronounced %3, at %4</source>
+        <translation>%1，%2，发音 %3，位置 %4</translation>
+    </message>
+    <message>
+        <source>%1, %2, at %3</source>
+        <translation>%1，%2，位置 %3</translation>
+    </message>
+    <message>
         <source>Lyric</source>
         <translation>歌词</translation>
     </message>

@@ -55,6 +55,9 @@
 #include <lite/MusicBase/TimelineSnapUtils.h>
 
 #include <QGuiApplication>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QThread>
 #include <QStyleHints>
 #include <QContextMenuEvent>
 #include <QCursor>
@@ -289,6 +292,7 @@ public:
                                    [this] { setDataContext(nullptr); });
             ObjectContext::connect(clip.data(), &SingingClip::noteChanged, q, [this] {
                 hideHoverToolTips();
+                emit q->accessibleContentChanged();
                 if (inlineEditor && inlineEditor->isEditing() &&
                     !clip->findNoteById(inlineEditingNoteId)) {
                     inlineEditor->cancel();
@@ -315,6 +319,7 @@ public:
                                        }
                                    });
             ObjectContext::connect(clip.data(), &SingingClip::propertyChanged, q, [this] {
+                emit q->accessibleContentChanged();
                 viewport.setContentTickRange(0.0, effectiveSceneLength());
                 if (pitchTransformEnabled()) {
                     cancelPitchTransform();
@@ -339,6 +344,7 @@ public:
             initializeCamera();
         updateScrollBars();
         updateAutoPageTurnAvailability();
+        emit q->accessibleContentChanged();
         scheduleSnapshot();
     }
 
@@ -3460,10 +3466,12 @@ PianoRollCanvasItem::PianoRollCanvasItem(QQuickItem *parent, ThemeSource theme)
     ObjectContext::connect(appStatus, &AppStatus::noteSelectionChanged, this,
                            [this](const QList<int> &selection) {
                                d->noteSelection.synchronize(selection);
+                               emit accessibleContentChanged();
                                d->scheduleSnapshot();
                            });
     d->noteSelection.synchronize(appStatus->selectedNotes.get());
     ObjectContext::connect(appModel, &AppModel::timelineChanged, this, [this] {
+        emit accessibleContentChanged();
         if (d->pitchTransformEnabled()) {
             d->cancelPitchTransform();
             d->pitchTransformContext.invalidate();
@@ -3480,9 +3488,12 @@ PianoRollCanvasItem::PianoRollCanvasItem(QQuickItem *parent, ThemeSource theme)
             d->onModifierChange(modifiers);
         });
     m_modifierWatcher->setEnabled(true);
+    QAccessible::installActivationObserver(this);
+    accessibilityActiveChanged(QAccessible::isActive());
 }
 
 PianoRollCanvasItem::~PianoRollCanvasItem() {
+    QAccessible::removeActivationObserver(this);
     const SingletonRegistry::Scope scope(m_context);
     watchWindow(nullptr);
     m_modifierWatcher->setEnabled(false);
@@ -3493,6 +3504,62 @@ PianoRollCanvasItem::~PianoRollCanvasItem() {
     d->cancelPitchTransform(false);
     d->anchorController.cancel();
     d.reset();
+}
+
+void PianoRollCanvasItem::accessibilityActiveChanged(bool active) {
+    if (!active)
+        return;
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this] { accessibilityActiveChanged(true); }, Qt::QueuedConnection);
+        return;
+    }
+    if (m_accessibility)
+        return;
+    auto *engine = qmlEngine(this);
+    if (!engine) {
+        // Items constructed directly in a QQuickWindow have no QML engine.
+        static QPointer<QQmlEngine> nativeEngine;
+        if (!nativeEngine)
+            nativeEngine = new QQmlEngine(QCoreApplication::instance());
+        engine = nativeEngine;
+    }
+    QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/ui/PianoRollAccessibility.qml")));
+    m_accessibility = component.createWithInitialProperties(
+        {{"canvas", QVariant::fromValue<QQuickItem *>(this)}});
+    if (m_accessibility)
+        m_accessibility->setParent(this);
+    else
+        qWarning().noquote() << component.errorString();
+}
+
+QString PianoRollCanvasItem::accessibleLabel() const {
+    return d && d->clip && !d->clip->name().isEmpty() ? tr("Piano roll, %1").arg(d->clip->name())
+                                                      : tr("Piano roll");
+}
+
+QString PianoRollCanvasItem::accessibleDescription() const {
+    if (!d || !d->clip)
+        return tr("No singing clip selected");
+    const SingletonRegistry::Scope scope(m_context);
+    const Note *selected = nullptr;
+    int count = 0;
+    for (const auto id : appStatus->selectedNotes.get()) {
+        if (const auto *note = d->clip->findNoteById(id)) {
+            selected = note;
+            ++count;
+        }
+    }
+    if (!selected)
+        return tr("%n note(s)", nullptr, d->clip->notes().count());
+    if (count > 1)
+        return tr("%n selected note(s)", nullptr, count);
+    const auto pitch = PianoPaintUtils::noteName(selected->keyIndex());
+    const auto position =
+        appModel->timeline().getBarBeatTickTime(d->clip->start() + selected->localStart());
+    const auto pronunciation = selected->pronunciation().result();
+    if (!pronunciation.isEmpty() && pronunciation != selected->lyric())
+        return tr("%1, %2, pronounced %3, at %4").arg(pitch, selected->lyric(), pronunciation, position);
+    return tr("%1, %2, at %3").arg(pitch, selected->lyric(), position);
 }
 
 void PianoRollCanvasItem::setDataContext(SingingClip *clip) {
@@ -3817,8 +3884,10 @@ bool PianoRollCanvasItem::eventFilter(QObject *watched, QEvent *event) {
     if (watched == m_watchedWindow && d && d->penController) {
         if (event->type() == QEvent::ApplicationFontChange && m_applicationAppearance)
             setCanvasFont(QGuiApplication::font());
-        if (event->type() == QEvent::LanguageChange)
+        if (event->type() == QEvent::LanguageChange) {
+            emit accessibleContentChanged();
             requestSnapshot();
+        }
         if (m_presentationEnabled && d->penController->handleWindowTablet(*this, event))
             return true;
     }

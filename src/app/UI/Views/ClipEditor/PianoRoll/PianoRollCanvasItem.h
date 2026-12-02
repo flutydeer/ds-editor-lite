@@ -11,6 +11,7 @@
 #include "UI/Views/Common/EditorTouchTarget.h"
 
 #include <lite/History/HistoryFocus.h>
+#include <QAccessible>
 
 #include <memory>
 
@@ -26,8 +27,11 @@ class PianoRollCanvasItem final : public EditorCanvasItem,
                                   public IPianoRollPreviewHost,
                                   public IAnchorCommandHost,
                                   public EditorTouchTarget,
-                                  public EditorPenTarget {
+                                  public EditorPenTarget,
+                                  private QAccessible::ActivationObserver {
     Q_OBJECT
+    Q_PROPERTY(QString accessibleLabel READ accessibleLabel NOTIFY accessibleContentChanged)
+    Q_PROPERTY(QString accessibleDescription READ accessibleDescription NOTIFY accessibleContentChanged)
     Q_PROPERTY(int noteFontPixelSize READ noteFontPixelSize WRITE setNoteFontPixelSize)
     Q_PROPERTY(QColor whiteKeyColor READ whiteKeyColor WRITE setWhiteKeyColor)
     Q_PROPERTY(QColor blackKeyColor READ blackKeyColor WRITE setBlackKeyColor)
@@ -102,6 +106,8 @@ public:
     [[nodiscard]] QSizeF scrollContentSize() const;
     [[nodiscard]] QPointF scrollOffset() const;
     [[nodiscard]] QSizeF scrollSteps() const;
+    [[nodiscard]] QString accessibleLabel() const;
+    [[nodiscard]] QString accessibleDescription() const;
 
 public slots:
     void onWheelHorScale(QWheelEvent *event);
@@ -113,6 +119,7 @@ public slots:
     void setLastPlaybackPosition(double tick);
 
 signals:
+    void accessibleContentChanged();
     void timeRangeChanged(double startTick, double endTick);
     void keyRangeChanged(double topKeyIndex, double bottomKeyIndex);
     void scaleChanged(double horizontal, double vertical);
@@ -169,6 +176,8 @@ private:
     const SingletonRegistry::Context m_context;
     const bool m_applicationAppearance;
     std::unique_ptr<Private> d;
+    QPointer<QObject> m_accessibility;
+    void accessibilityActiveChanged(bool active) override;
     QPointer<QQuickWindow> m_watchedWindow;
     QMetaObject::Connection m_visibility, m_activation;
     bool m_presentationEnabled = true;
