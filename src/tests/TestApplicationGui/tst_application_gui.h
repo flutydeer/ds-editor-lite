@@ -100,6 +100,7 @@ private slots:
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument_data();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument();
     void parameterSelectorClosesWithItsEditor();
+    void parameterSelectorAcceptsKeysAfterActivatingItsWindow();
     void parameterStrokeInterruptionPreservesDocumentAndAllowsRetry_data();
     void parameterStrokeInterruptionPreservesDocumentAndAllowsRetry();
     void pitchAnchorCreationPreviewsBeforeCommitting();

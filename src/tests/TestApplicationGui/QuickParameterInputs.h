@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QQuickItem>
+#include <QGuiApplication>
 #include <QQuickWidget>
 #include <QQuickWindow>
 #include <QtTest/QTest>
@@ -36,6 +37,9 @@ namespace ParameterInputs {
         auto *host = hostFor(panel, item);
         QVERIFY(host);
         QTRY_VERIFY(item.isVisible() && !item.size().isEmpty() && host->isVisible());
+        auto *owner = host->window();
+        owner->activateWindow();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), owner->windowHandle());
         // Rows and columns lay out newly visible children when the frame is polished.
         QTRY_VERIFY(!host->grabFramebuffer().isNull());
         QTest::mouseClick(host, Qt::LeftButton, Qt::NoModifier,
@@ -67,6 +71,7 @@ namespace ParameterInputs {
             // The selector retains keyboard focus while its non-focusable list window is open.
             auto *host = hostFor(panel, combo);
             QVERIFY(host);
+            QTRY_VERIFY(combo.hasActiveFocus());
             QTest::keyClick(host, Qt::Key_Home);
             for (int row = 0; row < index; ++row)
                 QTest::keyClick(host, Qt::Key_Down);

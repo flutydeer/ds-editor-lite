@@ -92,7 +92,7 @@ ParamEditorToolBarView::ParamEditorToolBarView(QWidget *parent)
         connect(strip, SIGNAL(popupWindowAvailable(QQuickItem *)), this,
                 SLOT(bindPopupWindow(QQuickItem *)));
         connect(strip, SIGNAL(popupOpening(QQuickItem *)), this,
-                SLOT(placeSelectorPopup(QQuickItem *)));
+                SLOT(openSelectorPopup(QQuickItem *)));
     }
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &ParamEditorToolBarView::updateTheme);
@@ -293,6 +293,17 @@ void ParamEditorToolBarView::bindPopupWindow(QQuickItem *content) {
 #endif
     connect(popup, &QWindow::visibleChanged, this, &ParamEditorToolBarView::popupVisibilityChanged,
             Qt::UniqueConnection);
+}
+
+void ParamEditorToolBarView::openSelectorPopup(QQuickItem *selector) {
+    // The field owns keyboard navigation while its separate list window handles the pointer.
+    if (auto *owner = window()->windowHandle(); owner && QGuiApplication::focusWindow() != owner)
+        owner->requestActivate();
+    if (!hasFocus())
+        setFocus(Qt::PopupFocusReason);
+    if (!selector->hasActiveFocus())
+        selector->forceActiveFocus(Qt::PopupFocusReason);
+    placeSelectorPopup(selector);
 }
 
 void ParamEditorToolBarView::placeSelectorPopup(QQuickItem *selector) {

@@ -59,10 +59,11 @@ private slots:
     void chooseEditMode(int mode);
     void showHint(const QString &text);
     void bindPopupWindow(QQuickItem *content);
-    void placeSelectorPopup(QQuickItem *selector);
+    void openSelectorPopup(QQuickItem *selector);
     void popupVisibilityChanged(bool visible);
 
 private:
+    void placeSelectorPopup(QQuickItem *selector);
     void refreshSelection();
     void updateMetrics();
     void updateTheme();

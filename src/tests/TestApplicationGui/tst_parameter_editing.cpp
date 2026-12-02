@@ -169,6 +169,31 @@ void ApplicationGuiTests::parameterSelectorClosesWithItsEditor() {
     QTRY_VERIFY(!window || !window->isVisible());
 }
 
+void ApplicationGuiTests::parameterSelectorAcceptsKeysAfterActivatingItsWindow() {
+    ParamEditorView panel;
+    panel.resize(600, 300);
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+
+    QWidget otherWindow;
+    otherWindow.show();
+    otherWindow.activateWindow();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), otherWindow.windowHandle());
+
+    auto *field = ParameterInputs::find(panel, "cbForegroundParam");
+    QVERIFY(field);
+    ParameterInputs::click(panel, *field);
+    auto *popup = field->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    QTRY_VERIFY(popup->property("visible").toBool() && field->hasActiveFocus());
+    auto *host = ParameterInputs::hostFor(panel, *field);
+    QVERIFY(host);
+    QTest::keyClick(host, Qt::Key_End);
+    QTest::keyClick(host, Qt::Key_Return);
+    QCOMPARE(panel.viewState().foreground, ParamInfo::SpeakerMix);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+}
+
 void ApplicationGuiTests::parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument_data() {
     QTest::addColumn<bool>("withVoice");
     QTest::newRow("unselected-voice") << false;
