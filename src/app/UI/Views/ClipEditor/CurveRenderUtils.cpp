@@ -36,11 +36,14 @@ CurveRenderSamples CurveRenderUtils::sampleCurve(const DrawCurve &curve, const d
     const auto stride =
         qsizetype(std::clamp(std::floor(minimumPointDistance / (pixelsPerTick * curve.step)), 1.0,
                              double(last - startIndex)));
+    // Round each screen coordinate before subtracting. A fused multiply-subtract
+    // can turn a distance of exactly one pixel into a value just above it.
+    const auto screenX = [&](qsizetype i) {
+        return std::fma(double(tickAt(i)), pixelsPerTick, 0.0);
+    };
     for (qsizetype accepted = startIndex; accepted < last;) {
-        const double x = tickAt(accepted) * pixelsPerTick;
-        const auto passes = [&](qsizetype i) {
-            return tickAt(i) * pixelsPerTick - x > minimumPointDistance;
-        };
+        const double x = screenX(accepted);
+        const auto passes = [&](qsizetype i) { return screenX(i) - x > minimumPointDistance; };
         auto next = accepted + std::min(stride, last - accepted);
         while (next > accepted + 1 && passes(next - 1))
             --next;
