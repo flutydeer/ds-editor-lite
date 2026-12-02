@@ -220,9 +220,17 @@ void QuickInlineTextVisual::updatePolish() {
     const QRect textPixels =
         pixelsFromItem.mapRect(QRectF(content)).toRect().intersected(m_image.rect());
     m_image.setDevicePixelRatio(1);
-    text.setDevicePixelRatio(1);
-    QPainter composite(&m_image);
-    composite.drawImage(textPixels, text, textPixels);
+    // The text area can end inside an antialiased border pixel at a fractional scale.
+    // Only copy ink, selection and caret pixels from the opaque display glyph surface.
+    const QRgb background = m_style.background.rgb();
+    for (int y = textPixels.top(); y <= textPixels.bottom(); ++y) {
+        const auto *source = reinterpret_cast<const QRgb *>(text.constScanLine(y));
+        auto *target = reinterpret_cast<QRgb *>(m_image.scanLine(y));
+        for (int x = textPixels.left(); x <= textPixels.right(); ++x) {
+            if (source[x] != background)
+                target[x] = source[x];
+        }
+    }
 }
 
 QSGNode *QuickInlineTextVisual::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
