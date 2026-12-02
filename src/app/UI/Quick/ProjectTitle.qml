@@ -54,8 +54,8 @@ Item {
                 width: 16
                 height: 16
                 readonly property real dpr: Screen.devicePixelRatio
-                readonly property real left: parent.width - (root.arrowAreaWidth + width) / 2
-                x: Math.round((root.windowOrigin.x + left) * dpr) / dpr - root.windowOrigin.x
+                readonly property real arrowX: parent.width - (root.arrowAreaWidth + width) / 2
+                x: Math.round((root.windowOrigin.x + arrowX) * dpr) / dpr - root.windowOrigin.x
                 y: Math.round((root.windowOrigin.y + (parent.height - height) / 2) * dpr) / dpr
                    - root.windowOrigin.y
                 source: "image://editor-icons/chevron_down_16_regular/16/"
