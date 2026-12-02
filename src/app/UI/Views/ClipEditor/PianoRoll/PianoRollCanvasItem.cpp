@@ -1061,15 +1061,18 @@ public:
         return noteSceneRect(note).translated(-viewport.offset());
     }
 
+    static QRectF pronunciationBounds(const QRectF &modelRect) {
+        const auto noteBounds = EditorItemGeometry::noteItemBounds(modelRect);
+        return EditorItemGeometry::noteItemBounds(
+            {modelRect.x(), modelRect.y() + noteBounds.height(), noteBounds.width(), 20.0});
+    }
+
     Note *pronunciationAt(const QPointF &viewportPosition) const {
         if (!clip)
             return nullptr;
         for (auto iterator = clip->notes().rbegin(); iterator != clip->notes().rend(); ++iterator) {
             auto *note = *iterator;
-            const auto noteRect = noteViewportRect(note);
-            const QRectF pronunciationRect(noteRect.left(), noteRect.bottom(), noteRect.width(),
-                                           20.0);
-            if (pronunciationRect.contains(viewportPosition) &&
+            if (pronunciationBounds(noteViewportRect(note)).contains(viewportPosition) &&
                 !note->pronunciation().result().isEmpty()) {
                 return note;
             }
@@ -1088,9 +1091,10 @@ public:
         return {noteAt(viewportPosition), false};
     }
 
-    QRect inlineAnchorRect(const QRectF &source) const {
+    QRect inlineAnchorRect(const QRectF &bounds) const {
         const auto viewportRect = q->boundingRect().toAlignedRect();
-        QRect anchorRect = source.toAlignedRect();
+        // The field includes both rounded endpoints of the note or pronunciation outline.
+        QRect anchorRect(bounds.topLeft().toPoint(), bounds.bottomRight().toPoint());
         const int width = std::min(viewportRect.width(), std::max(40, anchorRect.width()));
         const int height = std::min(viewportRect.height(), std::max(20, anchorRect.height()));
         anchorRect.setSize({width, height});
@@ -1103,7 +1107,10 @@ public:
         const auto *theme = ThemeManager::instance();
         QuickInlineTextEdit::Style style;
         style.foreground = theme->semanticColor(QStringLiteral("control.foreground.default"));
-        style.background = theme->semanticColor(QStringLiteral("surface.input"));
+        const auto fill = theme->colorType() == ThemeManager::ThemeColorType::Light
+                              ? QStringLiteral("surface.sunken")
+                              : QStringLiteral("surface.input");
+        style.background = theme->semanticColor(fill);
         style.underline = theme->semanticColor(QStringLiteral("border.focus"));
         style.selection = theme->semanticColor(QStringLiteral("selection.textFill"));
         style.selectedText = theme->semanticColor(QStringLiteral("selection.text"));
@@ -1126,7 +1133,8 @@ public:
         inlineEditingNoteId = note->id();
         QFont font = q->canvasFont();
         font.setPixelSize(q->noteFontPixelSize());
-        if (!inlineEditor->showAt(inlineAnchorRect(noteViewportRect(note)), note->lyric(), font,
+        const auto bounds = EditorItemGeometry::noteItemBounds(noteViewportRect(note));
+        if (!inlineEditor->showAt(inlineAnchorRect(bounds), note->lyric(), font,
                                   inlineStyle(PianoRollCanvasItem::tr("Lyric")), true))
             cancelInlineEdit();
 
@@ -1144,8 +1152,7 @@ public:
         finishInlineEditing();
         inlineEditField = InlineEditField::Pronunciation;
         inlineEditingNoteId = note->id();
-        const auto noteRect = noteViewportRect(note);
-        const QRectF pronunciationRect(noteRect.left(), noteRect.bottom(), noteRect.width(), 20.0);
+        const auto pronunciationRect = pronunciationBounds(noteViewportRect(note));
         QFont font = q->canvasFont();
         font.setPixelSize(q->noteFontPixelSize());
         const auto pronunciation = note->pronunciation();
@@ -2584,11 +2591,9 @@ private:
             return;
         }
         QFont pronunciationFont = q->canvasFont();
-        const auto pronunciationBounds = EditorItemGeometry::noteItemBounds(
-            {rect.x(), rect.y() + bounds.height(), bounds.width(), 20.0});
         const double inset = EditorItemGeometry::noteBorderWidth + 2.0;
         const auto pronunciationRect = EditorItemGeometry::scaledRect(
-            pronunciationBounds.adjusted(inset, 0.0, -inset, 0.0), dpr);
+            pronunciationBounds(rect).adjusted(inset, 0.0, -inset, 0.0), dpr);
         const auto pronunciationSpan = glyphAtlas.appendText(
             pronunciation, pronunciationFont, pronunciationRect.topLeft(), pronunciationColor,
             pronunciationRect, dpr, physicalCameraOffset(), q->physicalWindowOffset());
