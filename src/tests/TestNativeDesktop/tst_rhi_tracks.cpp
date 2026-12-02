@@ -32,6 +32,7 @@
 #include <QApplication>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QHoverEvent>
 #include <QContextMenuEvent>
 #include <QCursor>
 #include <QDragEnterEvent>
@@ -476,6 +477,13 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
     QCOMPARE(scroll->value(), initialOffset);
     QCursor::setPos(editor.mapToGlobal(edge));
     QTest::mouseMove(window, edge);
+    if (useRhi) {
+        // A layout update may re-evaluate the hover cursor before the next edge-scroll frame.
+        auto *item = rhi->rootObject();
+        const auto idle = item->boundingRect().center();
+        QHoverEvent hover(QEvent::HoverMove, idle, item->mapToGlobal(idle), idle);
+        QCoreApplication::sendEvent(item, &hover);
+    }
     QTRY_COMPARE_WITH_TIMEOUT(scroll->value(), 0, 7000);
     QCOMPARE(hitTarget->touchContentAt({clipEnd - 10.0, 40.0}),
              EditorTouchTarget::ContentHit::Selected);
