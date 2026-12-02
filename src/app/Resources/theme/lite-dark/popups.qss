@@ -1,5 +1,5 @@
 /* ================================================== */
-/*  Popups (Toast, ToolTip)                           */
+/*  Toast notifications                               */
 /* ================================================== */
 
 /* Toast */
@@ -15,31 +15,6 @@ ToastWidget QFrame#toastContainer {
     font-size: 10pt;
 }
 
-/* ToolTip */
-ToolTip QLabel#toolTipTitle {
-    color: ${text.emphasis};
-    font-size: 10pt;
-}
-
-ToolTip QLabel#toolTipShortcutKey {
-    color: ${text.secondary};
-}
-
-ToolTip QLabel#toolTipMessage {
-    color: ${tooltip.text};
-}
-
-ToolTip QFrame#toolTipContainer {
-    background: ${tooltip.background};
-    border: 1px solid ${tooltip.border};
-    border-radius: 6px;
-    font-size: 10pt;
-}
-
 ToastWidget {
-    qproperty-shadowColor: ${shadow.popup};
-}
-
-ToolTip {
     qproperty-shadowColor: ${shadow.popup};
 }

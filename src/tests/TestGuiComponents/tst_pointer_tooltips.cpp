@@ -3,16 +3,14 @@
 #include <lite/GUI/Controls/ToolTip.h>
 
 #include <QApplication>
-#include <QLayout>
+#include <QQuickItem>
 #include <QScreen>
 #include <QWidget>
 #include <QtTest/QTest>
 
 namespace {
     QRect visibleCard(const ToolTip &toolTip) {
-        const auto margins = toolTip.layout()->contentsMargins();
-        return toolTip.geometry().adjusted(margins.left(), margins.top(), -margins.right(),
-                                           -margins.bottom());
+        return toolTip.visibleCardGeometry();
     }
 
     bool closeEnough(int actual, int expected) {
@@ -28,11 +26,13 @@ void GuiComponentTests::tooltipHoverFitsNearScreenEdge() {
     const auto available = screen->availableGeometry();
     QWidget host;
     ToolTip toolTip(QStringLiteral("Maximize or restore"), &host);
-    toolTip.setAttribute(Qt::WA_DontShowOnScreen);
     toolTip.setAnimationEnabled(false);
     toolTip.showAt(QPoint(available.right() - 16, available.center().y()));
 
     QVERIFY(toolTip.isVisible());
+    QVERIFY(available.contains(visibleCard(toolTip)));
+    toolTip.setTitle(QString(available.width(), u'W'));
+    toolTip.showAbovePointer(available.center());
     QVERIFY(available.contains(visibleCard(toolTip)));
 }
 
@@ -49,7 +49,6 @@ void GuiComponentTests::tooltipPointerAnchorsFollowContentAndVisibility() {
         QSKIP("Pointer placement requires a screen");
     const auto available = screen->availableGeometry();
     ToolTip toolTip(QStringLiteral("123 ms"));
-    toolTip.setAttribute(Qt::WA_DontShowOnScreen);
     toolTip.setAnimationEnabled(false);
     const auto clearance = ToolTip::pointerClearance(screen);
     QVERIFY(clearance >= 24);
@@ -122,7 +121,6 @@ void GuiComponentTests::tooltipYieldsToPopups() {
         QSKIP("Popup interaction requires a screen");
     const QRect anchor(screen->availableGeometry().center() - QPoint(20, 10), QSize(40, 20));
     ToolTip toolTip(QStringLiteral("card"));
-    toolTip.setAttribute(Qt::WA_DontShowOnScreen);
     toolTip.setAnimationEnabled(false);
 
     {
@@ -137,9 +135,35 @@ void GuiComponentTests::tooltipYieldsToPopups() {
     }
 
     // The hover delay fires while a popup is open: no card may be raised over it.
-    QWidget popup(nullptr, Qt::Popup);
+    {
+        QWidget popup(nullptr, Qt::Popup);
+        popup.show();
+        QVERIFY(QApplication::activePopupWidget());
+        toolTip.showAbove(anchor);
+        QVERIFY(!toolTip.isVisible());
+    }
+
+    QQuickWindow owner;
+    owner.resize(160, 80);
+    owner.show();
+    ToolTip quickTip(QStringLiteral("Quick editor"), owner.contentItem());
+    quickTip.setAnimationEnabled(false);
+    quickTip.showAbove(anchor);
+    QTRY_VERIFY(quickTip.isExposed());
+    QCOMPARE(quickTip.transientParent(), &owner);
+    QVERIFY(quickTip.flags().testFlag(Qt::WindowTransparentForInput));
+    QVERIFY(quickTip.flags().testFlag(Qt::WindowDoesNotAcceptFocus));
+    QQuickWindow popup;
+    popup.setFlags(Qt::Popup);
+    popup.setTransientParent(&owner);
+    popup.resize(80, 40);
     popup.show();
-    QVERIFY(QApplication::activePopupWidget());
-    toolTip.showAbove(anchor);
-    QVERIFY(!toolTip.isVisible());
+    QTRY_VERIFY(!quickTip.isVisible());
+    quickTip.showAbove(anchor);
+    QVERIFY(!quickTip.isVisible());
+    popup.hide();
+    quickTip.showAbove(anchor);
+    QTRY_VERIFY(quickTip.isVisible());
+    owner.hide();
+    QTRY_VERIFY(!quickTip.isVisible());
 }

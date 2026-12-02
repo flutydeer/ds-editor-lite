@@ -13,6 +13,7 @@
 #include <QAbstractAnimation>
 #include <QApplication>
 #include <QGraphicsOpacityEffect>
+#include <QLineEdit>
 #include <QScreen>
 #include <QVariantAnimation>
 
@@ -127,7 +128,6 @@ void NativeDesktopTests::toolTipImmediateCompletion() {
     theme->setAnimationSettings(true, 2.0);
 
     ToolTip toolTip(QStringLiteral("Animation settings"));
-    toolTip.setAttribute(Qt::WA_DontShowOnScreen);
 
     toolTip.showAt(QPoint());
     expect(!qFuzzyCompare(toolTip.windowOpacity(), 1.0),
@@ -152,11 +152,19 @@ void NativeDesktopTests::toolTipAnchorScreenClamping() {
     if (!screen)
         return;
 
-    ToolTip toolTip(QStringLiteral("Anchored tooltip"));
-    toolTip.setAttribute(Qt::WA_DontShowOnScreen);
+    QLineEdit editor;
+    editor.show();
+    editor.raise();
+    editor.activateWindow();
+    editor.setFocus();
+    QTRY_VERIFY(editor.hasFocus());
+    ToolTip toolTip(QStringLiteral("Anchored tooltip"), &editor);
     toolTip.setAnimationEnabled(false);
     const auto available = screen->availableGeometry();
     toolTip.showAbove({available.topLeft(), QSize(8, 8)});
+    QTRY_VERIFY(toolTip.isExposed());
+    QCOMPARE(QGuiApplication::focusWindow(), editor.windowHandle());
+    QVERIFY(editor.hasFocus());
 
     const auto geometry = toolTip.frameGeometry();
     expect(geometry.left() >= available.left() && geometry.top() >= available.top(),

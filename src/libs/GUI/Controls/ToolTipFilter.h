@@ -30,7 +30,7 @@ public:
 
 protected:
     QTimer m_timer;
-    ToolTip *m_tooltip;
+    ToolTip *m_tooltip = nullptr;
     QWidget *m_parent;
     int m_showDelay;
     bool m_followCursor;

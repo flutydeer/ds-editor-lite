@@ -69,6 +69,7 @@
 #include "UI/Window/TaskWindow.h"
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -424,6 +425,15 @@ namespace {
             window.activateWindow();
             take(window, module, title);
             window.hide();
+        }
+
+        void addQuickFrame(const QImage &frame, Module module, const QString &title) {
+            requireCapture(m_output.mkpath(QStringLiteral("modules/%1").arg(moduleId(module))),
+                           QStringLiteral("Screenshot directory creation failed"));
+            const auto path = imagePath(module, title);
+            requireCapture(!frame.isNull() && frame.save(path),
+                           QStringLiteral("Screenshot operation failed: %1").arg(title));
+            addImage(module, title, path, QStringLiteral("qt-quick-window"));
         }
 
         void writeSheet() const {
@@ -1367,6 +1377,23 @@ void ApplicationGuiTests::captureUiGallery() try {
         gallery.take(*bottom, Module::Notes, QString::fromLatin1(caption),
                      Gallery::Capture::WidgetContent);
     }
+    QImage toolTipImage;
+    {
+        auto *tool = editor->toolBar()->findChild<QWidget *>(QStringLiteral("btnNotePencil"));
+        QVERIFY(tool && tool->isVisible());
+        const QPointF center = tool->rect().center();
+        QEnterEvent enter(center, tool->mapTo(tool->window(), center), tool->mapToGlobal(center));
+        QApplication::sendEvent(tool, &enter);
+        QTRY_VERIFY(tool->findChild<ToolTip *>() && tool->findChild<ToolTip *>()->isExposed());
+        auto *tip = tool->findChild<ToolTip *>();
+        QCOMPARE(tip->title(), tool->toolTip());
+        QVERIFY(!tip->message().isEmpty());
+        toolTipImage = tip->grabWindow();
+        QVERIFY(!toolTipImage.isNull());
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(tool, &leave);
+        QTRY_VERIFY(!tool->findChild<ToolTip *>() || !tool->findChild<ToolTip *>()->isVisible());
+    }
     // Shape and Scale share the range/shoulder/percentage overlay. Show one
     // alongside pitch modulation instead of duplicating every armed tool.
     QVERIFY(editor->setEditMode(EditorViewGlobal::ModulatePitch));
@@ -1695,6 +1722,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     gallery.show(task, Module::Diagnostics, QStringLiteral("Task progress"));
     show(RestartDialog(QStringLiteral("Restart the editor to apply the settings."), true, &window),
          Module::Settings, QStringLiteral("Restart prompt"));
+    gallery.addQuickFrame(toolTipImage, Module::Notes, QStringLiteral("Draw note tooltip"));
     gallery.writeSheet();
 } catch (const std::exception &error) {
 

@@ -18,7 +18,6 @@
 #include <lite/ProjectModel/InferenceData/InferPiece.h>
 #include <lite/Tasking/TaskManager.h>
 
-#include <QLabel>
 #include <QQuickWindow>
 #include <QTextDocument>
 #include <QtTest/QTest>
@@ -26,11 +25,9 @@
 #include <algorithm>
 
 namespace {
-    QString plainText(const QLabel *label) {
-        if (!label)
-            return {};
+    QString plainText(const QString &text) {
         QTextDocument document;
-        document.setHtml(label->text());
+        document.setHtml(text);
         return document.toPlainText();
     }
 }
@@ -121,8 +118,7 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     const auto selected = appStatus->selectedNotes.get();
     const auto visibleErrorToolTip = [&]() -> ToolTip * {
         for (auto *tip : view->findChildren<ToolTip *>())
-            if (tip->isVisible() && plainText(tip->findChild<QLabel *>("toolTipTitle")) ==
-                                        QStringLiteral("Overlapping note"))
+            if (tip->isVisible() && plainText(tip->title()) == QStringLiteral("Overlapping note"))
                 return tip;
         return nullptr;
     };
@@ -131,7 +127,7 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     QTest::mouseMove(view->viewport(), badgeCenter);
     QTRY_VERIFY(visibleErrorToolTip());
     auto *tip = visibleErrorToolTip();
-    QCOMPARE(plainText(tip->findChild<QLabel *>("toolTipMessage")),
+    QCOMPARE(plainText(tip->message().value(0)),
              QStringLiteral("This note overlaps another note and is ignored"));
     QTest::mouseMove(view->viewport(), pointFor(1800, 66));
     QTRY_VERIFY(!visibleErrorToolTip());

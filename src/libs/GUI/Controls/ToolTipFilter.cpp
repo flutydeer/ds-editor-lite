@@ -14,19 +14,11 @@ ToolTipFilter::ToolTipFilter(QWidget *parent, const int showDelay, const bool fo
     m_followCursor = followCursor;
     m_animationEnabled = animation;
 
-    m_tooltip = new ToolTip(m_parent->toolTip(), parent);
-    m_tooltip->setAnimationEnabled(animation);
     if (const auto button = dynamic_cast<QAbstractButton *>(parent)) {
         const auto shortcut = button->shortcut();
-        if (!shortcut.isEmpty()) {
+        if (!shortcut.isEmpty())
             m_shortcutKey = shortcut.toString();
-            m_tooltip->setShortcutKey(shortcut.toString());
-        }
     }
-    connect(m_tooltip, &ToolTip::hideAnimationFinished, this, [this] {
-        m_tooltip->deleteLater();
-        m_tooltip = nullptr;
-    });
 
     m_timer.setInterval(m_showDelay);
     m_timer.setSingleShot(true);

@@ -3,6 +3,7 @@
 #include <lite/GUI/Controls/ToolTip.h>
 
 #include <QTextDocument>
+#include <QWidget>
 
 NoteLyricToolTipController::NoteLyricToolTipController(QWidget *parent)
     : m_toolTip(std::make_unique<ToolTip>(QString(), parent)) {

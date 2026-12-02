@@ -1,4 +1,5 @@
 #include "tst_gui_components.h"
+#include <QAccessible>
 
 #include <lite/GUI/Animation/ElasticAnimator.h>
 #include <lite/GUI/Controls/Toast.h>
@@ -147,40 +148,42 @@ void GuiComponentTests::tooltipHoverRestoresUpdatedContent() {
         QApplication::sendEvent(&button, &event);
     };
     enter();
+    QTRY_VERIFY(button.findChild<ToolTip *>());
     auto tip = QPointer(button.findChild<ToolTip *>());
     QVERIFY(tip);
-    QTRY_VERIFY(tip->isVisible());
-    QCOMPARE(tip->findChild<QLabel *>("toolTipTitle")->text(), button.toolTip());
-    QCOMPARE(tip->findChild<QLabel *>("toolTipShortcutKey")->text(),
-             button.shortcut().toString());
-    QList<QPointer<QLabel>> oldLabels;
-    for (auto *label : tip->findChildren<QLabel *>("toolTipMessage"))
-        oldLabels.append(label);
-    QCOMPARE(oldLabels.size(), 2);
+    QTRY_VERIFY(tip->isExposed());
+    QCOMPARE(tip->title(), button.toolTip());
+    QCOMPARE(tip->shortcutKey(), button.shortcut().toString());
+    QCOMPARE(tip->message(), filter.message());
+#if QT_CONFIG(accessibility)
+    const auto *accessible = QAccessible::queryAccessibleInterface(tip);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->role(), QAccessible::ToolTip);
+    QCOMPARE(accessible->text(QAccessible::Name), button.toolTip());
+    QCOMPARE(accessible->text(QAccessible::Accelerator), button.shortcut().toString());
+    QCOMPARE(accessible->text(QAccessible::Description), filter.message().join('\n'));
+#endif
+    const auto original = tip->grabWindow();
+    QVERIFY(!original.isNull());
     filter.setMessage({QStringLiteral("Updated description")});
-    QTRY_COMPARE(tip->findChildren<QLabel *>("toolTipMessage").size(), 1);
-    const auto updated = tip->findChildren<QLabel *>("toolTipMessage");
-    QCOMPARE(updated.size(), 1);
-    QCOMPARE(updated.first()->text(), QStringLiteral("Updated description"));
-    for (const auto &label : oldLabels)
-        QVERIFY(!label || tip->isAncestorOf(label));
+    QCOMPARE(tip->message(), QStringList{QStringLiteral("Updated description")});
+    QTRY_VERIFY([&] {
+        const auto updated = tip->grabWindow();
+        return !updated.isNull() && updated.height() < original.height();
+    }());
 
     QEvent leave(QEvent::Leave);
     QApplication::sendEvent(&button, &leave);
     QTRY_VERIFY(tip.isNull());
-    for (const auto &label : oldLabels)
-        QVERIFY(label.isNull());
     button.setToolTip(QStringLiteral("Changed action"));
     filter.setMessage({QStringLiteral("Description after reopening")});
     enter();
     QTRY_VERIFY(button.findChild<ToolTip *>());
     tip = button.findChild<ToolTip *>();
     QTRY_VERIFY(tip->isVisible());
-    QCOMPARE(tip->findChild<QLabel *>("toolTipTitle")->text(), button.toolTip());
-    QCOMPARE(tip->findChild<QLabel *>("toolTipShortcutKey")->text(),
-             button.shortcut().toString());
-    QCOMPARE(tip->findChild<QLabel *>("toolTipMessage")->text(),
-             QStringLiteral("Description after reopening"));
+    QCOMPARE(tip->title(), button.toolTip());
+    QCOMPARE(tip->shortcutKey(), button.shortcut().toString());
+    QCOMPARE(tip->message(), QStringList{QStringLiteral("Description after reopening")});
     button.hide();
     QTRY_VERIFY(tip.isNull());
 }
