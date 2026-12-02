@@ -1818,10 +1818,32 @@ void ApplicationGuiTests::captureUiGallery() try {
             QVERIFY(window.setEditorPanelVisibility(false, true));
             editor->onActiveClipChanged(clip->id());
             QVERIFY(editor->setRegionVisibility(true, false));
-            auto *canvas = editor->findChild<PianoRollRhiWidget *>();
-            QTRY_VERIFY(canvas && canvas->isVisible());
-            if (!profilePath.isEmpty())
-                recordEditorFrameProfile(*canvas, profilePath, clipLength, {{"notes", noteCount}});
+            auto *host = editor->findChild<PianoRollRhiWidget *>();
+            QTRY_VERIFY(host && host->isVisible());
+            auto *canvas = qobject_cast<PianoRollCanvasItem *>(host->rootObject());
+            QVERIFY(canvas);
+            std::unique_ptr<QQuickWindow> nativeWindow;
+            if (qEnvironmentVariableIntValue("LITE_EDITOR_FRAME_PROFILE_NATIVE_WINDOW")) {
+                nativeWindow = std::make_unique<QQuickWindow>();
+                nativeWindow->setScreen(host->screen());
+                nativeWindow->setFlags(Qt::Window | Qt::FramelessWindowHint);
+                nativeWindow->setGeometry(QRect(host->mapToGlobal(QPoint()), host->size()));
+                canvas = new PianoRollCanvasItem(nativeWindow->contentItem());
+                canvas->setSize(host->size());
+                canvas->setCanvasFont(host->font());
+                canvas->setDataContext(clip);
+                canvas->setTrackColorIndex(context->m_appModel->tracks().last()->colorIndex());
+                window.hide();
+                nativeWindow->show();
+                QVERIFY(QTest::qWaitForWindowExposed(nativeWindow.get()));
+            }
+            QVERIFY(canvas->accessibleLabel().contains(clip->name()));
+            const auto surface = nativeWindow ? QStringLiteral("QQuickWindow")
+                                              : QStringLiteral("QQuickWidget");
+            if (!profilePath.isEmpty()) {
+                recordEditorFrameProfile(*canvas, profilePath, clipLength,
+                                         {{"notes", noteCount}, {"surface", surface}});
+            }
             if (!pitchProfilePath.isEmpty()) {
                 Automation::CurveDraftDto contour;
                 for (int tick = 0; tick < clipLength; tick += contour.step) {
@@ -1843,7 +1865,7 @@ void ApplicationGuiTests::captureUiGallery() try {
                                                               {guide}));
                 canvas->setEditMode(ClipEditorGlobal::DrawPitch);
                 recordEditorFrameProfile(*canvas, pitchProfilePath, clipLength,
-                                         {{"notes", noteCount},
+                                         {{"notes", noteCount}, {"surface", surface},
                                           {"pitchSamples", contour.values.size()},
                                           {"anchorNodes", guide.nodes.size()}});
             }

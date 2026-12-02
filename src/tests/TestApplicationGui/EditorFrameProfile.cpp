@@ -1,7 +1,6 @@
 #include "EditorFrameProfile.h"
 
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
-#include "UI/Views/Common/EditorCanvasItem.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
 
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -9,8 +8,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutex>
+#include <QQuickWindow>
 #include <QSaveFile>
 #include <QScopeGuard>
+#include <QThread>
 #include <QTimer>
 #include <rhi/qrhi.h>
 
@@ -32,6 +34,7 @@
 #include <memory>
 #include <numbers>
 #include <stdexcept>
+#include <utility>
 
 namespace {
     QString deviceClass(QRhiDriverInfo::DeviceType type) {
@@ -112,39 +115,104 @@ namespace {
                 {"p99", percentile(0.99)}, {"maximum", samples.last()}};
     }
 
-    QJsonObject measure(PianoRollRhiWidget &canvas, int clipLength, bool navigate, int requests) {
+    // Graphics allocations and the device belong to the scene graph thread.
+    struct FrameMemory {
+        QMutex mutex;
+        QJsonArray samples;
+        QJsonObject device;
+        std::atomic_bool requested = true;
+        qsizetype pending = 0;
+
+        void sample(qint64 time) {
+            const auto bytes = residentBytes();
+            if (bytes <= 0)
+                return;
+            const QMutexLocker lock(&mutex);
+            samples.append(QJsonObject{{"elapsedMs", time}, {"residentBytes", bytes}});
+            requested.store(true);
+        }
+
+        void render(QQuickWindow &window) {
+            if (!requested.exchange(false))
+                return;
+            auto *rhi = window.rhi();
+            const QMutexLocker lock(&mutex);
+            if (device.isEmpty()) {
+                if (rhi) {
+                    device.insert("api", QString::fromLatin1(rhi->backendName()));
+                    device.insert("deviceClass", deviceClass(rhi->driverInfo().deviceType));
+                } else if (window.rendererInterface()->graphicsApi() ==
+                           QSGRendererInterface::Software) {
+                    device.insert("api", QStringLiteral("Software"));
+                    device.insert("deviceClass", QStringLiteral("cpu"));
+                }
+                device.insert("threadedSceneGraph", QThread::currentThread() != window.thread());
+            }
+            if (pending == samples.size())
+                return;
+            QJsonObject graphics;
+            recordGraphicsMemory(graphics, rhi);
+            for (; pending < samples.size(); ++pending) {
+                auto sample = samples.at(pending).toObject();
+                for (auto it = graphics.begin(); it != graphics.end(); ++it)
+                    sample.insert(it.key(), it.value());
+                samples.replace(pending, sample);
+            }
+        }
+    };
+
+    struct ProfileFrame {
+        qint64 request, submittedNs;
+        double preparationMs;
+        qint64 syncNs, renderingNs;
+    };
+
+    struct FrameLog {
+        std::atomic<qint64> issued = 0;
+        std::atomic_bool complete = false;
+        // The render thread owns this history until it publishes the final frame.
+        qint64 synchronized = 0;
+        double preparationMs = 0;
+        QList<ProfileFrame> frames;
+#ifdef Q_OS_WIN
+        LARGE_INTEGER lastSubmissionQpc{};
+#endif
+    };
+
+    QJsonObject measure(PianoRollCanvasItem &canvas, int clipLength, bool navigate, int requests,
+                        QJsonObject &renderer) {
         constexpr int cadenceMs = 16;
         constexpr int warmup = 48;
         const auto totalRequests = qint64(warmup) + requests;
         QEventLoop loop;
         QElapsedTimer clock;
+        clock.start();
         QTimer ticker, deadline;
         ticker.setTimerType(Qt::PreciseTimer);
         ticker.setInterval(cadenceMs);
         deadline.setSingleShot(true);
         QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
         qint64 issued = 0;
-        auto *item = static_cast<EditorCanvasItem *>(canvas.rootObject());
-        const auto previousTiming = item->preparationTimingEnabled();
+        auto *window = canvas.window();
+        const auto previousTiming = canvas.preparationTimingEnabled();
         const auto restoreTiming =
-            qScopeGuard([=] { item->setPreparationTimingEnabled(previousTiming); });
-        item->setPreparationTimingEnabled(true);
+            qScopeGuard([&] { canvas.setPreparationTimingEnabled(previousTiming); });
+        canvas.setPreparationTimingEnabled(true);
         struct Stage {
             std::chrono::steady_clock::time_point start;
-            std::atomic<qint64> lastElapsedNs = 0;
+            qint64 lastElapsedNs = 0;
         };
         const auto observe = [&](auto begin, auto end) {
             auto span = std::make_shared<Stage>();
             QObject::connect(
-                canvas.quickWindow(), begin, &loop,
+                window, begin, &loop,
                 [span] { span->start = std::chrono::steady_clock::now(); }, Qt::DirectConnection);
             QObject::connect(
-                canvas.quickWindow(), end, &loop,
+                window, end, &loop,
                 [span] {
                     const auto elapsed = std::chrono::steady_clock::now() - span->start;
-                    span->lastElapsedNs.store(
-                        std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count(),
-                        std::memory_order_relaxed);
+                    span->lastElapsedNs =
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
                 },
                 Qt::DirectConnection);
             return span;
@@ -153,71 +221,61 @@ namespace {
                                   &QQuickWindow::afterSynchronizing);
         const auto rendering =
             observe(&QQuickWindow::beforeRendering, &QQuickWindow::afterRendering);
-        int coalesced = 0;
-        qint64 pending = -1, oldestPending = -1, previous = -1, previousRequest = -1;
 #ifdef Q_OS_WIN
-        LARGE_INTEGER firstRequestQpc{}, lastSubmissionQpc{};
+        LARGE_INTEGER firstRequestQpc{};
 #endif
-        QList<double> latency, oldestLatency, intervals, requestIntervals;
-        QList<double> inputDurations, preparationDurations, syncDurations, renderingDurations;
-        QJsonArray memory;
-        const auto sampleMemory = [&] {
-            const auto bytes = residentBytes();
-            if (bytes > 0) {
-                QJsonObject sample{
-                    {"elapsedMs",     clock.elapsed()},
-                    {"residentBytes", bytes          }
-                };
-                recordGraphicsMemory(sample, canvas.quickWindow()->rhi());
-                memory.append(sample);
-            }
-        };
-        QObject::connect(&canvas, &EditorRhiWidget::frameSubmitted, &loop, [&] {
-            if (pending < 0)
-                return;
-            const auto now = clock.nsecsElapsed();
-            if (issued > warmup) {
-                preparationDurations.append(item->preparationTimeMs());
-                const auto syncNs = sync->lastElapsedNs.load(std::memory_order_relaxed);
-                const auto renderingNs = rendering->lastElapsedNs.load(std::memory_order_relaxed);
-                if (syncNs > 0)
-                    syncDurations.append(syncNs / 1e6);
-                if (renderingNs > 0)
-                    renderingDurations.append(renderingNs / 1e6);
-                latency.append((now - pending) / 1e6);
-                oldestLatency.append((now - oldestPending) / 1e6);
-                if (previous >= 0)
-                    intervals.append((now - previous) / 1e6);
-                previous = now;
-            }
-            pending = -1;
-            oldestPending = -1;
-            if (issued == totalRequests) {
+        QList<qint64> requestTimes;
+        QList<double> inputDurations, requestIntervals;
+        const auto log = std::make_shared<FrameLog>();
+        QObject::connect(
+            window, &QQuickWindow::beforeSynchronizing, &loop,
+            [log, &canvas] {
+                // The GUI thread is blocked while the scene graph consumes this request.
+                log->synchronized = log->issued.load(std::memory_order_acquire);
+                log->preparationMs = canvas.preparationTimeMs();
+            },
+            Qt::DirectConnection);
+        const auto memory = std::make_shared<FrameMemory>();
+        QObject::connect(window, &QQuickWindow::afterRendering, &loop,
+                         [=] { memory->render(*window); }, Qt::DirectConnection);
+        const auto frameEnd = window->rendererInterface()->graphicsApi() ==
+                                      QSGRendererInterface::Software
+                                  ? &QQuickWindow::afterRendering
+                                  : &QQuickWindow::afterFrameEnd;
+        QObject::connect(
+            window, frameEnd, &loop,
+            [=] {
+                const auto request = log->synchronized;
+                if (request <= warmup ||
+                    (!log->frames.isEmpty() && request == log->frames.constLast().request))
+                    return;
+                log->frames.append({request, clock.nsecsElapsed(), log->preparationMs,
+                                    sync->lastElapsedNs, rendering->lastElapsedNs});
+                if (request != totalRequests)
+                    return;
 #ifdef Q_OS_WIN
-                QueryPerformanceCounter(&lastSubmissionQpc);
+                QueryPerformanceCounter(&log->lastSubmissionQpc);
 #endif
+                log->complete.store(true, std::memory_order_release);
+            },
+            Qt::DirectConnection);
+        QObject::connect(window, frameEnd, &loop, [&] {
+            if (log->complete.load(std::memory_order_acquire))
                 loop.quit();
-            }
         });
         QObject::connect(&ticker, &QTimer::timeout, &loop, [&] {
             if (issued == warmup) {
-                sampleMemory();
+                memory->sample(clock.elapsed());
 #ifdef Q_OS_WIN
                 QueryPerformanceCounter(&firstRequestQpc);
 #endif
             }
             const auto now = clock.nsecsElapsed();
             if (issued >= warmup) {
-                if (previousRequest >= 0) {
-                    requestIntervals.append((now - previousRequest) / 1e6);
-                    if (pending >= 0)
-                        ++coalesced;
-                }
-                previousRequest = now;
+                if (!requestTimes.isEmpty())
+                    requestIntervals.append((now - requestTimes.constLast()) / 1e6);
+                requestTimes.append(now);
             }
-            if (pending < 0 || issued == warmup)
-                oldestPending = now;
-            pending = now;
             ++issued;
             const auto phase = issued * (2.0 * std::numbers::pi / 90.0);
             if (navigate) {
@@ -226,27 +284,48 @@ namespace {
             }
             const auto start = canvas.startTick(), end = canvas.endTick();
             canvas.setPlaybackPosition(start + (end - start) * (0.5 + 0.4 * std::sin(phase)));
+            log->issued.store(issued, std::memory_order_release);
             if (issued > warmup)
                 inputDurations.append((clock.nsecsElapsed() - now) / 1e6);
             if (issued > warmup && (issued - warmup) % 30 == 0)
-                sampleMemory();
+                memory->sample(clock.elapsed());
             if (issued == totalRequests)
                 ticker.stop();
         });
-        clock.start();
         const auto budgetMs = std::clamp<qint64>(totalRequests * cadenceMs * 4, 30000,
                                                  std::numeric_limits<int>::max());
         deadline.start(int(budgetMs));
         ticker.start();
         loop.exec();
-        if (!deadline.isActive() || latency.isEmpty() || memory.isEmpty())
+        memory->sample(clock.elapsed());
+        const QMutexLocker memoryLock(&memory->mutex);
+        if (!deadline.isActive() || !log->complete.load(std::memory_order_acquire) ||
+            memory->samples.isEmpty())
             throw std::runtime_error("Editor frame profile did not collect a complete sample");
-        sampleMemory();
+        renderer = memory->device;
+        QList<double> latency, oldestLatency, intervals;
+        QList<double> preparationDurations, syncDurations, renderingDurations;
+        qsizetype firstUnsubmitted = 0;
+        qint64 previousSubmission = -1;
+        for (const auto &frame : std::as_const(log->frames)) {
+            const qsizetype latest = frame.request - warmup - 1;
+            latency.append((frame.submittedNs - requestTimes.at(latest)) / 1e6);
+            oldestLatency.append((frame.submittedNs - requestTimes.at(firstUnsubmitted)) / 1e6);
+            if (previousSubmission >= 0)
+                intervals.append((frame.submittedNs - previousSubmission) / 1e6);
+            previousSubmission = frame.submittedNs;
+            firstUnsubmitted = latest + 1;
+            preparationDurations.append(frame.preparationMs);
+            if (frame.syncNs > 0)
+                syncDurations.append(frame.syncNs / 1e6);
+            if (frame.renderingNs > 0)
+                renderingDurations.append(frame.renderingNs / 1e6);
+        }
         QJsonObject result{
             {"cadenceMs",                   cadenceMs                     },
             {"warmupRequests",              warmup                        },
             {"requests",                    requests                      },
-            {"coalescedRequests",           coalesced                     },
+            {"coalescedRequests",           requests - log->frames.size() },
             {"requestToSubmissionMs",       distribution(latency)         },
             {"oldestRequestToSubmissionMs", distribution(oldestLatency)   },
             {"requestIntervalMs",           distribution(requestIntervals)},
@@ -255,15 +334,15 @@ namespace {
             {"canvasPreparationMs",         distribution(preparationDurations)},
             {"sceneGraphSynchronizationMs", distribution(syncDurations)       },
             {"sceneGraphRenderRecordingMs", distribution(renderingDurations)  },
-            {"memory",                      memory                        }
+            {"memory",                      memory->samples               }
         };
 #ifdef Q_OS_WIN
         // ETW presentation events use the same system-wide performance counter.
         LARGE_INTEGER frequency{};
-        if (firstRequestQpc.QuadPart && lastSubmissionQpc.QuadPart &&
+        if (firstRequestQpc.QuadPart && log->lastSubmissionQpc.QuadPart &&
             QueryPerformanceFrequency(&frequency)) {
             result.insert("firstRequestQpc", firstRequestQpc.QuadPart);
-            result.insert("lastSubmissionQpc", lastSubmissionQpc.QuadPart);
+            result.insert("lastSubmissionQpc", log->lastSubmissionQpc.QuadPart);
             result.insert("qpcFrequencyHz", frequency.QuadPart);
         }
 #endif
@@ -271,7 +350,7 @@ namespace {
     }
 }
 
-void recordEditorFrameProfile(PianoRollRhiWidget &canvas, const QString &path, int clipLength,
+void recordEditorFrameProfile(PianoRollCanvasItem &canvas, const QString &path, int clipLength,
                               QJsonObject report) {
     int requests = 180;
     if (qEnvironmentVariableIsSet("LITE_EDITOR_FRAME_PROFILE_REQUESTS")) {
@@ -286,17 +365,12 @@ void recordEditorFrameProfile(PianoRollRhiWidget &canvas, const QString &path, i
     canvas.centerAt(clipLength * 0.5, 60);
     report.insert("width", canvas.width());
     report.insert("height", canvas.height());
-    report.insert("dpr", canvas.devicePixelRatioF());
-    if (const auto *rhi = canvas.quickWindow()->rhi()) {
-        report.insert("api", QString::fromLatin1(rhi->backendName()));
-        report.insert("deviceClass", deviceClass(rhi->driverInfo().deviceType));
-    } else if (canvas.quickWindow()->rendererInterface()->graphicsApi() ==
-               QSGRendererInterface::Software) {
-        report.insert("api", QStringLiteral("Qt Quick software"));
-        report.insert("deviceClass", QStringLiteral("cpu"));
-    }
-    report.insert("playhead", measure(canvas, clipLength, false, requests));
-    report.insert("panZoom", measure(canvas, clipLength, true, requests));
+    report.insert("dpr", canvas.window()->effectiveDevicePixelRatio());
+    QJsonObject renderer;
+    report.insert("playhead", measure(canvas, clipLength, false, requests, renderer));
+    report.insert("panZoom", measure(canvas, clipLength, true, requests, renderer));
+    for (auto it = renderer.begin(); it != renderer.end(); ++it)
+        report.insert(it.key(), it.value());
     QSaveFile output(path);
     const auto bytes = QJsonDocument(report).toJson();
     if (!output.open(QIODevice::WriteOnly) || output.write(bytes) != bytes.size() ||
