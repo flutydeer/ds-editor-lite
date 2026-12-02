@@ -69,6 +69,7 @@
 #include <QLineF>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
+#include <QPainter>
 #include <QSet>
 #include <QTimer>
 #include <QWheelEvent>
@@ -3100,23 +3101,44 @@ private:
     }
 
     void appendAnchorNode(const AnchorNode *node, const QColor &color, const bool emphasized) {
-        const auto center = anchorNodeScenePosition(node) * dpr;
-        const auto radius = 2.0 * dpr;
-        EditorRhiGeometry::appendRoundedRect(
-            vertices, QRectF(center.x() - radius, center.y() - radius, radius * 2.0, radius * 2.0),
-            radius, color);
-        if (!emphasized)
+        const auto center = anchorNodeScenePosition(node) * dpr - rasterCamera;
+        const auto extent = qCeil((emphasized ? 6.75 : 2.0) * dpr + 1);
+        if (center.x() < -extent || center.y() < -extent ||
+            center.x() > q->width() * dpr + extent || center.y() > q->height() * dpr + extent)
             return;
 
-        QVector<QPointF> ring;
-        constexpr int segments = 24;
-        const auto ringRadius = 6.0 * dpr;
-        ring.reserve(segments + 1);
-        for (int i = 0; i <= segments; ++i) {
-            const auto angle = i * 2.0 * std::numbers::pi_v<double> / segments;
-            ring.append(center + QPointF(std::cos(angle), std::sin(angle)) * ringRadius);
-        }
-        EditorRhiGeometry::appendAntialiasedStroke(vertices, ring, 1.5 * dpr, color, 1.0, 3.0);
+        // Bound the number of marker masks during continuous pan and zoom.
+        // Whole-pixel translations and color changes reuse the same atlas entry.
+        constexpr int phaseSteps = 32;
+        const auto pixel = center.toPoint();
+        const auto phase = ((center - pixel) * phaseSteps).toPoint();
+        const auto maskKey = QStringLiteral("anchor/%1/%2/%3/%4")
+                                 .arg(dpr, 0, 'g', 9)
+                                 .arg(phase.x())
+                                 .arg(phase.y())
+                                 .arg(emphasized);
+        const auto span = glyphAtlas.appendImage(
+            maskKey,
+            [&] {
+                QImage mask(2 * extent + 1, 2 * extent + 1, QImage::Format_ARGB32_Premultiplied);
+                mask.fill(Qt::transparent);
+                mask.setDevicePixelRatio(dpr);
+                QPainter painter(&mask);
+                painter.setRenderHint(QPainter::Antialiasing);
+                const auto origin = (QPointF(extent, extent) + QPointF(phase) / phaseSteps) / dpr;
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(Qt::white);
+                painter.drawEllipse(origin, 2, 2);
+                if (emphasized) {
+                    painter.setPen(QPen(Qt::white, 1.5));
+                    painter.setBrush(Qt::NoBrush);
+                    painter.drawEllipse(origin, 6, 6);
+                }
+                painter.end();
+                return mask;
+            },
+            QPointF(pixel - QPoint(extent, extent)) + rasterCamera, color, {}, rasterCamera);
+        drawList.appendTexture(span, vertices.size());
     }
 
     void appendAnchorCurve(AnchorCurve *curve, const double localStart, const double localEnd,
@@ -3214,11 +3236,7 @@ private:
         fill.setAlpha(PitchDisplayStrategy::anchorSelectionFillAlpha());
         auto border = q->anchorPreviewColor();
         border.setAlpha(PitchDisplayStrategy::anchorSelectionBorderAlpha());
-        appendLogicalRect(sceneRect, fill);
-        appendLine(sceneRect.topLeft(), sceneRect.topRight(), 1.5, border);
-        appendLine(sceneRect.topRight(), sceneRect.bottomRight(), 1.5, border);
-        appendLine(sceneRect.bottomRight(), sceneRect.bottomLeft(), 1.5, border);
-        appendLine(sceneRect.bottomLeft(), sceneRect.topLeft(), 1.5, border);
+        appendSelectionBox(sceneRect, fill, border);
     }
 
     void appendAnchors(const double localStart, const double localEnd) {
@@ -3267,28 +3285,29 @@ private:
         }
     }
 
+    void appendSelectionBox(const QRectF &sceneRect, const QColor &fill, const QColor &border) {
+        const auto physical = EditorItemGeometry::scaledRect(sceneRect, dpr);
+        const auto radius = EditorItemGeometry::adaptiveCornerRadius(physical, 6.0 * dpr);
+        const auto offset = roundedRects.size();
+        EditorRhiGeometry::appendOutlinedRectQuad(roundedRects, physical, radius, 1.5 * dpr,
+                                                  fill, border);
+        drawList.appendRoundedRect(offset, roundedRects.size() - offset, vertices.size());
+    }
+
     void appendRubberBand() {
         if (interaction != Interaction::RectSelect)
             return;
         auto sceneRect = QRectF(rubberBandStart, rubberBandEnd).normalized();
-        const auto intervalSelect = editMode == IntervalSelect;
-        if (intervalSelect) {
+        if (editMode == IntervalSelect) {
             sceneRect.setTop(0.0);
             sceneRect.setBottom(sceneHeight());
-        }
-        if (intervalSelect) {
             appendLogicalRect(sceneRect, q->rubberBandFillColor());
             appendLine(sceneRect.topLeft(), sceneRect.bottomLeft(), 1.5,
                        q->rubberBandBorderColor());
             appendLine(sceneRect.topRight(), sceneRect.bottomRight(), 1.5,
                        q->rubberBandBorderColor());
         } else {
-            const auto physicalRect = QRectF(sceneRect.topLeft() * dpr, sceneRect.size() * dpr);
-            const auto radius = EditorItemGeometry::adaptiveCornerRadius(physicalRect, 6.0 * dpr);
-            EditorRhiGeometry::appendRoundedRect(vertices, physicalRect, radius,
-                                                 q->rubberBandFillColor());
-            EditorRhiGeometry::appendRoundedRectStroke(vertices, physicalRect, radius, 1.5 * dpr,
-                                                       q->rubberBandBorderColor());
+            appendSelectionBox(sceneRect, q->rubberBandFillColor(), q->rubberBandBorderColor());
         }
     }
 

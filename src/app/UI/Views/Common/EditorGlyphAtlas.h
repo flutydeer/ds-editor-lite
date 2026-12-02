@@ -14,6 +14,7 @@
 #include <QString>
 #include <QVector>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -33,6 +34,11 @@ public:
     // consumed when the cache block is (re)created. The image dimensions are
     // physical pixels
     EditorRhiTextureDrawSpan appendImage(const QString &imageKey, const QImage &image,
+                                         const QPointF &physicalTopLeft, const QColor &color,
+                                         const QRectF &physicalClip,
+                                         const QPointF &physicalCameraOffset);
+    EditorRhiTextureDrawSpan appendImage(const QString &imageKey,
+                                         const std::function<QImage()> &imageForCacheMiss,
                                          const QPointF &physicalTopLeft, const QColor &color,
                                          const QRectF &physicalClip,
                                          const QPointF &physicalCameraOffset);
@@ -60,7 +66,7 @@ private:
 
     Block *ensureBlock(const QFont &font, const QString &text, double devicePixelRatio,
                        const QPointF &physicalPhase, const QColor &ink, const QColor &background);
-    Block *ensureImageBlock(const QString &key, const QImage &image);
+    Block *ensureImageBlock(const QString &key, const std::function<QImage()> &imageForCacheMiss);
     Page *allocatePageFor(const QSize &blockSize);
     Page *createPage();
     void clearPage(Page &page);

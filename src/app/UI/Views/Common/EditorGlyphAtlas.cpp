@@ -101,13 +101,24 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendImage(const QString &imageKey, 
                                                        const QColor &color,
                                                        const QRectF &physicalClip,
                                                        const QPointF &physicalCameraOffset) {
-    if (image.isNull() || image.size().isEmpty() || color.alpha() == 0)
+    if (image.isNull())
+        return {};
+    return appendImage(imageKey, [&image] { return image; }, physicalTopLeft, color, physicalClip,
+                       physicalCameraOffset);
+}
+
+EditorRhiTextureDrawSpan
+    EditorGlyphAtlas::appendImage(const QString &imageKey,
+                                 const std::function<QImage()> &imageForCacheMiss,
+                                 const QPointF &physicalTopLeft, const QColor &color,
+                                 const QRectF &physicalClip, const QPointF &physicalCameraOffset) {
+    if (color.alpha() == 0)
         return {};
 
     const auto viewportTopLeft = physicalTopLeft - physicalCameraOffset;
     const QPointF alignedViewportTopLeft(std::floor(viewportTopLeft.x()),
                                          std::floor(viewportTopLeft.y()));
-    auto *block = ensureImageBlock(QStringLiteral("img\n%1").arg(imageKey), image);
+    auto *block = ensureImageBlock(QStringLiteral("img\n%1").arg(imageKey), imageForCacheMiss);
     if (!block || block->rect.isEmpty())
         return {};
     auto pageIterator = std::find_if(m_pages.begin(), m_pages.end(),
@@ -248,8 +259,9 @@ EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureBlock(const QFont &font, const 
     return &inserted.value();
 }
 
-EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureImageBlock(const QString &key,
-                                                            const QImage &image) {
+EditorGlyphAtlas::Block *
+    EditorGlyphAtlas::ensureImageBlock(const QString &key,
+                                       const std::function<QImage()> &imageForCacheMiss) {
     const auto existing = m_blocks.find(key);
     if (existing != m_blocks.end()) {
         ++m_hitCount;
@@ -258,6 +270,9 @@ EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureImageBlock(const QString &key,
     }
     ++m_missCount;
 
+    const auto image = imageForCacheMiss();
+    if (image.isNull())
+        return nullptr;
     const auto blockSize = image.size() + QSize(2 * kBlockPadding, 2 * kBlockPadding);
     if (blockSize.width() + 2 > m_pageSize.width() || blockSize.height() + 2 > m_pageSize.height())
         return nullptr;
