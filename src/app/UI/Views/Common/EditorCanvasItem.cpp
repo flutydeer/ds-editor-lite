@@ -2,6 +2,7 @@
 
 #include <QQuickWindow>
 #include <QElapsedTimer>
+#include <QGuiApplication>
 #include <QSGGeometryNode>
 #include <QSGMaterial>
 #include <QSGRectangleNode>
@@ -278,7 +279,8 @@ namespace {
     };
 }
 
-EditorCanvasItem::EditorCanvasItem(QQuickItem *parent) : QQuickItem(parent) {
+EditorCanvasItem::EditorCanvasItem(QQuickItem *parent)
+    : QQuickItem(parent), m_font(QGuiApplication::font()) {
     setFlag(ItemHasContents);
     setClip(true);
     requestFrame();
@@ -287,6 +289,32 @@ EditorCanvasItem::EditorCanvasItem(QQuickItem *parent) : QQuickItem(parent) {
 void EditorCanvasItem::requestSnapshot() {
     m_snapshotDirty = true;
     requestFrame();
+}
+
+void EditorCanvasItem::setCanvasFont(const QFont &font) {
+    if (m_font != font) {
+        m_font = font;
+        requestSnapshot();
+    }
+}
+
+void EditorCanvasItem::setRasterOrigin(const QPointF &origin) {
+    if (m_hostOrigin != origin) {
+        m_hostOrigin = origin;
+        requestSnapshot();
+    }
+}
+
+qreal EditorCanvasItem::deviceScale() const {
+    return window() ? window()->effectiveDevicePixelRatio() : 1.0;
+}
+
+QPointF EditorCanvasItem::physicalWindowOffset() const {
+    return (m_hostOrigin + mapToScene(QPointF())) * deviceScale();
+}
+
+QSize EditorCanvasItem::physicalViewportSize() const {
+    return (size() * deviceScale()).toSize();
 }
 
 void EditorCanvasItem::ensureSnapshot() {

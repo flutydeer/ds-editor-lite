@@ -10,6 +10,8 @@
 #include <QString>
 
 class InlineTextEditOverlay;
+class QuickInlineTextEdit;
+class QQuickItem;
 class QWidget;
 
 // Inline rename of a clip title, shared by both arrangement backends.
@@ -35,6 +37,7 @@ public:
     static constexpr int maximumEditorWidth = 320;
 
     explicit ClipTitleInlineEdit(QWidget *host, QObject *parent = nullptr);
+    explicit ClipTitleInlineEdit(QQuickItem *host);
 
     // Start (or retarget) the session. Ignored when already editing this clip.
     // Retargeting commits the previous clip first.
@@ -73,6 +76,8 @@ private:
     [[nodiscard]] QRect editorRectFor(const QString &text) const;
 
     QWidget *m_host = nullptr;
+    QQuickItem *m_quickHost = nullptr;
+    QuickInlineTextEdit *m_quickEditor = nullptr;
     QPointer<InlineTextEditOverlay> m_overlay;
     QMetaObject::Connection m_textChangedConnection;
     // The title band the session was opened on, in host coordinates, and the

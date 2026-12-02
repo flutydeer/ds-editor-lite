@@ -3,6 +3,7 @@
 
 #include "EditorPenStroke.h"
 #include "EditorPenTarget.h"
+#include "EditorInputSurface.h"
 
 #include <QCursor>
 #include <QElapsedTimer>
@@ -46,6 +47,7 @@ class EditorPenController final : public QObject {
 public:
     EditorPenController(EditorPenTarget *target, QWidget *widget,
                         QWidget *eventTarget = nullptr, QObject *parent = nullptr);
+    EditorPenController(EditorPenTarget *target, QQuickItem *item);
     ~EditorPenController() override;
 
     // Call from the widget's event()/viewportEvent() override. Returns true
@@ -97,6 +99,8 @@ public:
     [[nodiscard]] static bool isProbeEnabled();
 
 private:
+    EditorPenController(EditorPenTarget *target, EditorInputSurface surface,
+                        EditorInputSurface eventTarget, QObject *parent);
     bool handleTabletEvent(QTabletEvent *event);
     // Synthetic mouse translation of a stroke intent.
     void dispatch(const EditorPenStroke::Intents &intents);
@@ -108,7 +112,6 @@ private:
     // posted rather than sent: the menu runs a nested event loop.
     void postContextMenu(const QPointF &position);
 
-    [[nodiscard]] QWidget *cursorWidget() const;
     void refreshHoverCursor(const QPointF &position);
     void clearHoverCursor();
 
@@ -119,8 +122,8 @@ private:
     [[nodiscard]] static EditorPenStroke::Sample sampleFrom(const QTabletEvent *event);
 
     EditorPenTarget *m_target;
-    QPointer<QWidget> m_widget;
-    QPointer<QWidget> m_eventTarget;
+    EditorInputSurface m_surface;
+    EditorInputSurface m_eventTarget;
     const QPointingDevice *m_device = nullptr;
 
     EditorPenStroke m_stroke;

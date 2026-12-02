@@ -54,8 +54,6 @@ public slots:
     void onWheelHorScroll(QWheelEvent *event);
 
 public:
-    void setCanvasFont(const QFont &font);
-    void setRasterOrigin(const QPointF &origin);
     void setPresentationEnabled(bool enabled);
     void cancelNavigation();
     bool routeNativeGesture(QNativeGestureEvent *event);
@@ -110,13 +108,8 @@ private:
     void notifyViewportChanged();
     void applyTheme();
     void watchWindow(QQuickWindow *window);
-    [[nodiscard]] qreal deviceScale() const;
-    [[nodiscard]] QSize physicalViewportSize() const;
-    [[nodiscard]] QPointF physicalWindowOffset() const;
 
     const SingletonRegistry::Context m_document;
-    QFont m_font;
-    QPointF m_hostOrigin;
     bool m_presentationEnabled = true;
     QMetaObject::Connection m_visibility;
     QMetaObject::Connection m_active;

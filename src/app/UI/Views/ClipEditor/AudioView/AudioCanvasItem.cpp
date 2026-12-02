@@ -282,7 +282,7 @@ public:
         if (labelRect.isEmpty())
             return;
 
-        const QFont &font = q->m_font;
+        const QFont &font = q->canvasFont();
         const QFontMetricsF metrics(font);
         const auto textSize = QSizeF(std::ceil(metrics.horizontalAdvance(text) * dpr),
                                      std::ceil(metrics.height() * dpr));
@@ -367,7 +367,7 @@ public:
 
 AudioCanvasItem::AudioCanvasItem(QQuickItem *parent, ThemeSource theme)
     : EditorCanvasItem(parent), m_document(SingletonRegistry::current()),
-      m_font(QGuiApplication::font()), d(std::make_unique<Private>(this)) {
+      d(std::make_unique<Private>(this)) {
     ObjectContext::bind(this);
     setAcceptTouchEvents(true);
     d->touchController = new EditorTouchController(this, this);
@@ -516,32 +516,6 @@ EditorTouchTarget::BlankDragAction AudioCanvasItem::touchBlankDragAction() const
 
 bool AudioCanvasItem::touchFingerEdits() const {
     return false;
-}
-
-void AudioCanvasItem::setCanvasFont(const QFont &font) {
-    if (m_font != font) {
-        m_font = font;
-        requestSnapshot();
-    }
-}
-
-void AudioCanvasItem::setRasterOrigin(const QPointF &origin) {
-    if (m_hostOrigin != origin) {
-        m_hostOrigin = origin;
-        requestSnapshot();
-    }
-}
-
-qreal AudioCanvasItem::deviceScale() const {
-    return window() ? window()->effectiveDevicePixelRatio() : 1.0;
-}
-
-QPointF AudioCanvasItem::physicalWindowOffset() const {
-    return (m_hostOrigin + mapToScene(QPointF())) * deviceScale();
-}
-
-QSize AudioCanvasItem::physicalViewportSize() const {
-    return (size() * deviceScale()).toSize();
 }
 
 QSizeF AudioCanvasItem::scrollContentSize() const {

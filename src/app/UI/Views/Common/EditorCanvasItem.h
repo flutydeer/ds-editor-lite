@@ -4,6 +4,7 @@
 #include "EditorCanvasFrame.h"
 
 #include <QQuickItem>
+#include <QFont>
 
 // The GUI thread prepares the frame during polish. Scene graph synchronization
 // reads only this snapshot, including when a window has its own render thread.
@@ -15,8 +16,14 @@ public:
     void requestFrame();
     void setPreparationTimingEnabled(bool enabled) { m_measurePreparation = enabled; }
     double preparationTimeMs() const { return m_preparationMs; }
+    void setCanvasFont(const QFont &font);
+    const QFont &canvasFont() const { return m_font; }
+    void setRasterOrigin(const QPointF &origin);
 
 protected:
+    [[nodiscard]] qreal deviceScale() const;
+    [[nodiscard]] QSize physicalViewportSize() const;
+    [[nodiscard]] QPointF physicalWindowOffset() const;
     virtual void rebuildSnapshot(EditorRhiFrameData &frame) = 0;
     virtual void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const = 0;
     void updatePolish() override;
@@ -29,6 +36,8 @@ private:
     QVector<EditorRhiOverlayRect> m_overlay;
     quint64 m_revision = 0;
     qreal m_dpr = 1.0;
+    QFont m_font;
+    QPointF m_hostOrigin;
     bool m_snapshotDirty = true;
     bool m_measurePreparation = false;
     double m_preparationMs = 0;

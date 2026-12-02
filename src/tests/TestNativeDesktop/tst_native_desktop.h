@@ -83,6 +83,7 @@ private slots:
     void rhiTrackWaveformAndTitleStayAlignedAtHighZoom();
     void quickWaveformColumnsMatchCosmeticPenPixels();
     void quickAudioCanvasDrawsStereoPeaksAndThePlaybackPosition();
+    void quickArrangementMovesClipsAndTargetsFileDropsInSceneCoordinates();
     void rhiTrackClipTitleRenamesInline();
     void rhiTrackClipTitleSurvivesDocumentReplacement();
     void rhiPitchModulationUsesTheInferredBaseline();

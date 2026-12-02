@@ -41,3 +41,17 @@ QWindow *EditorInputSurface::renderWindow() const {
     }
     return quick;
 }
+
+void EditorInputSurface::setCursor(const QCursor &cursor) const {
+    if (m_item)
+        m_item->setCursor(cursor);
+    else if (m_widget)
+        m_widget->setCursor(cursor);
+}
+
+void EditorInputSurface::unsetCursor() const {
+    if (m_item)
+        m_item->unsetCursor();
+    else if (m_widget)
+        m_widget->unsetCursor();
+}

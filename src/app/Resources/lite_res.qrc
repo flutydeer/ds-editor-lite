@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file alias="ui/DocumentActions.qml">../UI/Quick/DocumentActions.qml</file>
+        <file alias="ui/InlineTextEdit.qml">../UI/Quick/InlineTextEdit.qml</file>
         <file alias="ui/ParameterValueLabels.qml">../UI/Views/ClipEditor/ParamEditor/ParameterValueLabels.qml</file>
         <file>svg/app/diffsinger.svg</file>
         <file>images/dspx.png</file>

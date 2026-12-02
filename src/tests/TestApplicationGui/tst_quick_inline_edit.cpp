@@ -1,0 +1,60 @@
+#include "tst_application_gui.h"
+#include "../TestSupport/ClipboardSnapshot.h"
+#include "UI/Views/Common/QuickInlineTextEdit.h"
+
+#include <QClipboard>
+#include <QInputMethodEvent>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QtTest/QTest>
+
+void ApplicationGuiTests::quickInlineTextSupportsCompositionClipboardAndNavigation() {
+    TestSupport::ClipboardSnapshot previous;
+    QQuickWindow window;
+    window.resize(320, 100);
+    auto *host = window.contentItem();
+    QuickInlineTextEdit editor(host);
+    window.show();
+    window.requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    const QuickInlineTextEdit::Style style{Qt::white, Qt::black, Qt::cyan};
+    const QRectF band(25, 18, 180, 24);
+    QSignalSpy submitted(&editor, &QuickInlineTextEdit::textSubmitted);
+    QSignalSpy navigated(&editor, &QuickInlineTextEdit::navigationRequested);
+    QSignalSpy cancelled(&editor, &QuickInlineTextEdit::editCancelled);
+    QVERIFY(editor.showAt(band, QStringLiteral("Phrase"), QGuiApplication::font(), style, true));
+    auto *field = window.activeFocusItem();
+    QVERIFY(field);
+    QCOMPARE(field->property("selectedText").toString(), QStringLiteral("Phrase"));
+    QGuiApplication::clipboard()->setText(QStringLiteral("Clipboard text"));
+    QTest::keySequence(&window, QKeySequence::Paste);
+    QCOMPARE(field->property("text").toString(), QStringLiteral("Clipboard text"));
+    QTest::keySequence(&window, QKeySequence::SelectAll);
+    QInputMethodEvent composing(QStringLiteral("mi"), {});
+    QGuiApplication::sendEvent(field, &composing);
+    QCOMPARE(field->property("preeditText").toString(), QStringLiteral("mi"));
+    QInputMethodEvent commit;
+    const auto lyric = QString::fromUtf8("\xe3\x81\xbf");
+    commit.setCommitString(lyric);
+    QGuiApplication::sendEvent(field, &commit);
+    QTest::keyClick(&window, Qt::Key_Return);
+    QCOMPARE(submitted.size(), 1);
+    QCOMPARE(submitted.takeFirst().at(0).toString(), lyric);
+    QVERIFY(!editor.isEditing());
+
+    for (const bool backwards : {false, true}) {
+        QVERIFY(editor.showAt(band, lyric, QGuiApplication::font(), style, true));
+        QTest::keyClick(&window, backwards ? Qt::Key_Backtab : Qt::Key_Tab);
+        QCOMPARE(navigated.size(), 1);
+        const auto args = navigated.takeFirst();
+        QCOMPARE(args.at(0).toString(), lyric);
+        QCOMPARE(args.at(1).toBool(), backwards);
+        QVERIFY(!editor.isEditing());
+    }
+    QVERIFY(editor.showAt(band, lyric, QGuiApplication::font(), style));
+    QTest::keyClick(&window, Qt::Key_Escape);
+    QCOMPARE(cancelled.size(), 1);
+    QCOMPARE(submitted.size(), 0);
+    QVERIFY(!editor.isEditing());
+}

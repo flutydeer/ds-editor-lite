@@ -4,6 +4,7 @@
 #include <QPointer>
 
 class QQuickItem;
+class QCursor;
 class QWidget;
 class QWindow;
 
@@ -19,6 +20,8 @@ public:
     QPointF mapToGlobal(const QPointF &position) const;
     QPointF mapToScene(const QPointF &position) const;
     QWindow *renderWindow() const;
+    void setCursor(const QCursor &cursor) const;
+    void unsetCursor() const;
 
 private:
     QPointer<QWidget> m_widget;

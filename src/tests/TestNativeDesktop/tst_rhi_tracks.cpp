@@ -20,7 +20,6 @@
 #include "UI/Views/Common/EditorItemGeometry.h"
 #include "UI/Views/Common/ClipTitleInlineEdit.h"
 
-#include <lite/GUI/Controls/InlineTextEditOverlay.h>
 #include <lite/History/ActionSequence.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -45,6 +44,7 @@
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScrollBar>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QTouchEvent>
@@ -177,6 +177,83 @@ namespace {
                          Qt::NoButton, Qt::LeftButton, modifiers);
         QApplication::sendEvent(&canvas, &move);
     }
+}
+
+void NativeDesktopTests::quickArrangementMovesClipsAndTargetsFileDropsInSceneCoordinates() {
+    GuiDocumentFixture app;
+    QVERIFY2(app.initialize(), qPrintable(app.error));
+    auto &runtime = *app.context->m_coreRuntime;
+    const auto command = [&] {
+        return Automation::CommandContext{.expected = runtime.documentVersion(),
+                                          .source = Automation::InvocationSource::Test};
+    };
+    Automation::ClipDraftDto clip;
+    clip.properties.name = QStringLiteral("Phrase");
+    clip.properties.start = 480;
+    clip.properties.length = clip.properties.clipLen = 960;
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    Automation::TrackDraftDto first, second;
+    first.clips.append(clip);
+    document.tracks = {first, second};
+    QVERIFY(runtime.documents().commitNewDocument(command(), document));
+    auto *model = app.context->m_appModel;
+    const auto clipId = (*model->tracks().front()->clips().begin())->id();
+    historyManager->reset();
+
+    QQuickWindow window;
+    window.resize(900, 330);
+    auto *canvas = new TrackCanvasItem(window.contentItem());
+    canvas->setPosition({31, 29});
+    canvas->setSize({820, 260});
+    QVERIFY(canvas->setViewScale(2.0, 1.0));
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto point = [&](int tick, int track) {
+        return canvas->mapToScene({(tick - canvas->startTick()) * canvas->width() /
+                                       (canvas->endTick() - canvas->startTick()),
+                                   (track + 0.5) * TracksEditorGlobal::trackHeight * canvas->scaleY() -
+                                       canvas->logicalVisibleRect().top()}).toPoint();
+    };
+
+    const auto before = runtime.documentVersion();
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, point(960, 0));
+    QTest::mouseMove(&window, point(1440, 1));
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, point(1440, 1));
+    int movedTrack = -1;
+    auto *moved = model->findClipById(clipId, movedTrack);
+    QVERIFY(moved);
+    QCOMPARE(movedTrack, 1);
+    QCOMPARE(moved->start(), 960);
+    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
+    historyManager->undo();
+    moved = model->findClipById(clipId, movedTrack);
+    QVERIFY(moved);
+    QCOMPARE(movedTrack, 0);
+    QCOMPARE(moved->start(), 480);
+
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(QStringLiteral("stereo.wav"))});
+    std::optional<TrackDropSlot> destination;
+    QList<QUrl> dropped;
+    connect(canvas, &TrackCanvasItem::externalDropRequested, this,
+            [&](const TrackDropSlot &slot, const QList<QUrl> &urls) {
+                destination = slot;
+                dropped = urls;
+            });
+    const auto site = point(1440, 1);
+    QDragEnterEvent enter(site, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QGuiApplication::sendEvent(&window, &enter);
+    QVERIFY(enter.isAccepted());
+    QDragMoveEvent move(site, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QGuiApplication::sendEvent(&window, &move);
+    QDropEvent drop(site, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QGuiApplication::sendEvent(&window, &drop);
+    QVERIFY(drop.isAccepted());
+    QVERIFY(destination.has_value());
+    QCOMPARE(destination->kind, TrackDropSlot::Kind::ExistingTrack);
+    QCOMPARE(destination->trackIndex, 1);
+    QCOMPARE(destination->snappedTick, 1440);
+    QCOMPARE(dropped, mime.urls());
 }
 
 void NativeDesktopTests::coincidentClipsSelectTheVisibleClip() {
@@ -349,7 +426,10 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
     auto *list = editor.findChild<TrackListView *>();
     QVERIFY(list && (useRhi ? rhi != nullptr : graphics != nullptr));
     QWidget *surface = useRhi ? static_cast<QWidget *>(rhi) : graphics->viewport();
-    const EditorTouchTarget *hitTarget = useRhi ? static_cast<EditorTouchTarget *>(rhi) : graphics;
+    const EditorTouchTarget *hitTarget =
+        useRhi ? static_cast<EditorTouchTarget *>(qobject_cast<TrackCanvasItem *>(rhi->rootObject()))
+               : graphics;
+    QVERIFY(hitTarget);
 
     Automation::ClipDraftDto clip;
     clip.properties.length = clip.properties.clipLen = 7680;
@@ -1037,7 +1117,9 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
         const auto *offscreenClip = appModel->findClipById(offscreenClipId);
         QVERIFY(offscreenClip);
         const auto targetTick = offscreenClip->start() + offscreenClip->clipLen() / 2;
-        const EditorTouchTarget &hitTarget = canvas;
+        const auto *trackCanvas = qobject_cast<TrackCanvasItem *>(canvas.rootObject());
+        QVERIFY(trackCanvas);
+        const EditorTouchTarget &hitTarget = *trackCanvas;
         const auto previewIncludesClip = [&] {
             const auto point = fixture.point(targetTick, 0);
             return canvas.rect().contains(point) &&
@@ -1840,6 +1922,9 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     TrackFixture fixture;
     QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
+    const auto editor = [&] {
+        return canvas.rootObject()->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+    };
     QVERIFY(QTest::qWaitForWindowActive(fixture.host.get()));
 
     auto *clip = fixture.clip();
@@ -1859,8 +1944,8 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     QVERIFY(canvas.rect().contains(bodyPoint));
     QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, bodyPoint);
     QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, bodyPoint);
-    auto *overlay = canvas.findChild<InlineTextEditOverlay *>();
-    QVERIFY(!overlay || !overlay->isEditing());
+    auto *overlay = editor();
+    QVERIFY(!overlay || !overlay->isVisible());
     QCOMPARE(fixture.clip()->name(), originalName);
     QCOMPARE(fixture.runtime().documentVersion(), before);
 
@@ -1868,25 +1953,24 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     QVERIFY(canvas.rect().contains(titleBandPoint()));
     QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    auto *lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QCOMPARE(lineEdit->text(), originalName);
-    QVERIFY(lineEdit->hasSelectedText());
-    overlay = canvas.findChild<InlineTextEditOverlay *>();
-    QVERIFY(overlay && overlay->isEditing());
+    QTRY_VERIFY(editor() && editor()->hasActiveFocus());
+    QCOMPARE(editor()->property("text").toString(), originalName);
+    QCOMPARE(editor()->property("selectedText").toString(), originalName);
+    overlay = editor();
+    QVERIFY(overlay && overlay->isVisible());
     // A band anchor is one title high; the clip body would have been far taller.
-    QVERIFY(overlay->geometry().height() >= EditorItemGeometry::clipTitleHeight / 2);
-    QVERIFY(overlay->geometry().height() <=
+    QVERIFY(QRectF(overlay->position(), overlay->size()).height() >= EditorItemGeometry::clipTitleHeight / 2);
+    QVERIFY(QRectF(overlay->position(), overlay->size()).height() <=
             qRound(EditorItemGeometry::clipTitleHeight) + 4);
-    QVERIFY(qAbs(overlay->geometry().center().y() - titleBandPoint().y()) <= 3);
+    QVERIFY(qAbs(QRectF(overlay->position(), overlay->size()).center().y() - titleBandPoint().y()) <= 3);
     // The width hugs the name instead of covering the whole band.
-    QVERIFY(overlay->geometry().width() >= ClipTitleInlineEdit::minimumEditorWidth);
-    QVERIFY(overlay->geometry().width() <= ClipTitleInlineEdit::maximumEditorWidth);
+    QVERIFY(QRectF(overlay->position(), overlay->size()).width() >= ClipTitleInlineEdit::minimumEditorWidth);
+    QVERIFY(QRectF(overlay->position(), overlay->size()).width() <= ClipTitleInlineEdit::maximumEditorWidth);
 
     // Esc drops the text and leaves no action behind.
-    QTest::keyClicks(lineEdit, QStringLiteral("Discarded"));
-    QTest::keyClick(lineEdit, Qt::Key_Escape);
-    QTRY_VERIFY(!overlay->isEditing());
+    QTest::keyClicks(&canvas, QStringLiteral("Discarded"));
+    QTest::keyClick(&canvas, Qt::Key_Escape);
+    QTRY_VERIFY(!overlay->isVisible());
     QCOMPARE(fixture.clip()->name(), originalName);
     QCOMPARE(fixture.runtime().documentVersion(), before);
 
@@ -1895,14 +1979,13 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     // rename before anything can be typed.
     QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
+    QTRY_VERIFY(editor() && editor()->hasActiveFocus());
     const auto hostSize = fixture.host->size();
     fixture.host->resize(hostSize.width(), hostSize.height() - 60);
     QCoreApplication::processEvents();
-    QVERIFY(overlay->isEditing());
-    QTest::keyClicks(lineEdit, QStringLiteral("Resized phrase"));
-    QTest::keyClick(lineEdit, Qt::Key_Return);
+    QVERIFY(overlay->isVisible());
+    QTest::keyClicks(&canvas, QStringLiteral("Resized phrase"));
+    QTest::keyClick(&canvas, Qt::Key_Return);
     QTRY_COMPARE(fixture.clip()->name(), QStringLiteral("Resized phrase"));
     historyManager->undo();
     QTRY_COMPARE(fixture.clip()->name(), originalName);
@@ -1913,13 +1996,12 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     const auto beforeEnter = fixture.runtime().documentVersion();
     QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QTest::keyClicks(lineEdit, QStringLiteral("Renamed phrase"));
-    QTest::keyClick(lineEdit, Qt::Key_Return);
+    QTRY_VERIFY(editor() && editor()->hasActiveFocus());
+    QTest::keyClicks(&canvas, QStringLiteral("Renamed phrase"));
+    QTest::keyClick(&canvas, Qt::Key_Return);
     QTRY_COMPARE(fixture.clip()->name(), QStringLiteral("Renamed phrase"));
     QCOMPARE(fixture.runtime().documentVersion().revision, beforeEnter.revision + 1);
-    QTRY_VERIFY(!overlay->isEditing());
+    QTRY_VERIFY(!overlay->isVisible());
     QVERIFY(historyManager->canUndo());
     historyManager->undo();
     QTRY_COMPARE(fixture.clip()->name(), originalName);
@@ -1927,12 +2009,11 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     // Zooming is an external event: the open edit commits instead of drifting.
     QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QTest::keyClicks(lineEdit, QStringLiteral("Zoomed phrase"));
+    QTRY_VERIFY(editor() && editor()->hasActiveFocus());
+    QTest::keyClicks(&canvas, QStringLiteral("Zoomed phrase"));
     QVERIFY(canvas.setViewScale(2.5, 1.0));
     QTRY_COMPARE(fixture.clip()->name(), QStringLiteral("Zoomed phrase"));
-    QTRY_VERIFY(!overlay->isEditing());
+    QTRY_VERIFY(!overlay->isVisible());
     historyManager->undo();
     QTRY_COMPARE(fixture.clip()->name(), originalName);
     QVERIFY(canvas.setViewScale(2.0, 1.0));
@@ -1951,7 +2032,7 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     }();
     QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, shortClipPoint);
     QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, shortClipPoint);
-    QVERIFY(!overlay->isEditing());
+    QVERIFY(!overlay->isVisible());
     QVERIFY(canvas.setViewScale(2.0, 1.0));
     QVERIFY(canvas.centerAt(1920, 0.5));
     QCoreApplication::processEvents();
@@ -1959,11 +2040,10 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     // Deleting the target under an open editor closes it without writing.
     QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QTest::keyClicks(lineEdit, QStringLiteral("Removed phrase"));
+    QTRY_VERIFY(editor() && editor()->hasActiveFocus());
+    QTest::keyClicks(&canvas, QStringLiteral("Removed phrase"));
     trackController->onRemoveClips({fixture.clipId});
-    QTRY_VERIFY(!overlay->isEditing());
+    QTRY_VERIFY(!overlay->isVisible());
     QVERIFY(!fixture.application.context->m_appModel->findClipById(fixture.clipId));
 }
 
@@ -1973,6 +2053,9 @@ void NativeDesktopTests::rhiTrackClipTitleSurvivesDocumentReplacement() {
     TrackFixture fixture;
     QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
+    const auto editor = [&] {
+        return canvas.rootObject()->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+    };
     QVERIFY(QTest::qWaitForWindowActive(fixture.host.get()));
 
     const auto titleBandPoint = [&] {
@@ -1988,11 +2071,10 @@ void NativeDesktopTests::rhiTrackClipTitleSurvivesDocumentReplacement() {
     QVERIFY(canvas.rect().contains(titleBandPoint()));
     QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    auto *lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    auto *overlay = canvas.findChild<InlineTextEditOverlay *>();
-    QVERIFY(overlay && overlay->isEditing());
-    QTest::keyClicks(lineEdit, QStringLiteral("Stale phrase"));
+    QTRY_VERIFY(editor() && editor()->hasActiveFocus());
+    auto *overlay = editor();
+    QVERIFY(overlay && overlay->isVisible());
+    QTest::keyClicks(&canvas, QStringLiteral("Stale phrase"));
 
     const auto staleClipId = fixture.clipId;
     auto replacement = Automation::DocumentAutomationFacade::newDocumentDraft(false);
@@ -2010,7 +2092,7 @@ void NativeDesktopTests::rhiTrackClipTitleSurvivesDocumentReplacement() {
     // asked to submit while the new document is already installed.
     QVERIFY(fixture.runtime().documents().commitNewDocument(fixture.command(), replacement));
 
-    QTRY_VERIFY(!overlay->isEditing());
+    QTRY_VERIFY(!overlay->isVisible());
     const auto *tracks = fixture.application.context->m_appModel->tracks().first();
     QVERIFY(tracks && tracks->clips().count() > 0);
     const auto *replacementModelClip = *tracks->clips().begin();

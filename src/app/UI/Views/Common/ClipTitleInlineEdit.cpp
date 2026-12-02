@@ -1,6 +1,9 @@
 #include "ClipTitleInlineEdit.h"
+#include "QuickInlineTextEdit.h"
 
 #include <lite/GUI/Controls/InlineTextEditOverlay.h>
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/Support/ObjectContext.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Clip.h>
 
@@ -8,6 +11,7 @@
 
 #include <QFontMetricsF>
 #include <QLineEdit>
+#include <QQuickItem>
 #include <QVariantMap>
 #include <QWidget>
 
@@ -27,9 +31,18 @@ ClipTitleInlineEdit::ClipTitleInlineEdit(QWidget *host, QObject *parent)
     : QObject(parent), m_host(host) {
 }
 
+ClipTitleInlineEdit::ClipTitleInlineEdit(QQuickItem *host) : QObject(host), m_quickHost(host) {
+    ObjectContext::bind(this);
+    m_quickEditor = new QuickInlineTextEdit(host);
+    ObjectContext::connect(m_quickEditor, &QuickInlineTextEdit::textSubmitted, this,
+                           &ClipTitleInlineEdit::onTextSubmitted);
+    connect(m_quickEditor, &QuickInlineTextEdit::editCancelled, this, &ClipTitleInlineEdit::endSession);
+    connect(m_quickEditor, &QuickInlineTextEdit::textChanged, this, &ClipTitleInlineEdit::applyEditorWidth);
+}
+
 void ClipTitleInlineEdit::begin(const int clipId, const QRectF &titleRect, const QString &name,
                                 const QFont &font) {
-    if (!m_host || clipId < 0 || titleRect.isEmpty())
+    if ((!m_host && !m_quickHost) || clipId < 0 || titleRect.isEmpty())
         return;
     if (m_clipId == clipId && isEditing())
         return;
@@ -37,13 +50,24 @@ void ClipTitleInlineEdit::begin(const int clipId, const QRectF &titleRect, const
     // the overlay is repointed at the new one.
     submit();
 
-    ensureOverlay();
-    if (!m_overlay)
-        return;
-
     m_clipId = clipId;
     m_font = font;
     m_anchorBand = titleRect.toAlignedRect();
+    if (m_quickEditor) {
+        const auto *theme = ThemeManager::instance();
+        const QString fill = theme->colorType() == ThemeManager::ThemeColorType::Light
+                                 ? QStringLiteral("surface.sunken") : QStringLiteral("surface.input");
+        const QuickInlineTextEdit::Style style{
+            theme->semanticColor(QStringLiteral("control.foreground.default")),
+            theme->semanticColor(fill),
+            theme->semanticColor(QStringLiteral("border.focus")),
+            theme->semanticColor(QStringLiteral("selection.textFill")),
+            theme->semanticColor(QStringLiteral("selection.text"))};
+        if (!m_quickEditor->showAt(editorRectFor(name), name, font, style))
+            endSession();
+        return;
+    }
+    ensureOverlay();
     // The ClipTitle role is themed for the canvas, with the text inset the
     // painted title uses so the name does not shift when the editor opens.
     const QVariantMap editorProperties = {
@@ -79,7 +103,7 @@ int ClipTitleInlineEdit::editorWidthFor(const QString &text) const {
 
 QRect ClipTitleInlineEdit::editorRectFor(const QString &text) const {
     auto rect = m_anchorBand;
-    const auto hostRect = m_host->rect();
+    const auto hostRect = m_quickHost ? m_quickHost->boundingRect().toAlignedRect() : m_host->rect();
     rect.setWidth(editorWidthFor(text));
     rect.setHeight(std::clamp(rect.height(), kEditorMinimumHeight,
                               std::max(kEditorMinimumHeight, hostRect.height())));
@@ -93,27 +117,34 @@ QRect ClipTitleInlineEdit::editorRectFor(const QString &text) const {
 }
 
 void ClipTitleInlineEdit::applyEditorWidth(const QString &text) {
-    if (m_clipId < 0 || !m_overlay || !m_overlay->isEditing())
+    if (m_clipId < 0 || !isEditing())
         return;
-    m_overlay->setGeometry(editorRectFor(text));
+    if (m_quickEditor)
+        m_quickEditor->setGeometry(editorRectFor(text));
+    else
+        m_overlay->setGeometry(editorRectFor(text));
 }
 
 void ClipTitleInlineEdit::submit() {
-    if (m_overlay && m_overlay->isEditing())
+    if (m_quickEditor && m_quickEditor->isEditing())
+        m_quickEditor->submit();
+    else if (m_overlay && m_overlay->isEditing())
         m_overlay->submit();
     else
         endSession();
 }
 
 void ClipTitleInlineEdit::cancel() {
-    if (m_overlay && m_overlay->isEditing())
+    if (m_quickEditor && m_quickEditor->isEditing())
+        m_quickEditor->cancel();
+    else if (m_overlay && m_overlay->isEditing())
         m_overlay->dismiss(true);
     else
         endSession();
 }
 
 bool ClipTitleInlineEdit::isEditing() const {
-    return m_overlay && m_overlay->isEditing();
+    return m_quickEditor ? m_quickEditor->isEditing() : m_overlay && m_overlay->isEditing();
 }
 
 int ClipTitleInlineEdit::editingClipId() const {
@@ -121,27 +152,37 @@ int ClipTitleInlineEdit::editingClipId() const {
 }
 
 bool ClipTitleInlineEdit::containsViewportPoint(const QPointF &viewportPosition) const {
+    if (m_quickEditor)
+        return m_quickEditor->contains(m_quickHost->mapToGlobal(viewportPosition));
     return isEditing() && m_overlay->geometry().contains(viewportPosition.toPoint());
 }
 
 bool ClipTitleInlineEdit::relayTouchBegin(const QPointF &viewportPosition) {
+    if (m_quickEditor)
+        return m_quickEditor->relayTouchBegin(m_quickHost->mapToGlobal(viewportPosition));
     if (!containsViewportPoint(viewportPosition))
         return false;
     return m_overlay->relayTouchBegin(m_host->mapToGlobal(viewportPosition.toPoint()));
 }
 
 void ClipTitleInlineEdit::relayTouchMove(const QPointF &viewportPosition) {
-    if (m_overlay)
+    if (m_quickEditor)
+        m_quickEditor->relayTouchMove(m_quickHost->mapToGlobal(viewportPosition));
+    else if (m_overlay)
         m_overlay->relayTouchMove(m_host->mapToGlobal(viewportPosition.toPoint()));
 }
 
 void ClipTitleInlineEdit::relayTouchEnd(const QPointF &viewportPosition) {
-    if (m_overlay)
+    if (m_quickEditor)
+        m_quickEditor->relayTouchEnd(m_quickHost->mapToGlobal(viewportPosition));
+    else if (m_overlay)
         m_overlay->relayTouchEnd(m_host->mapToGlobal(viewportPosition.toPoint()));
 }
 
 void ClipTitleInlineEdit::relayTouchCancel() {
-    if (m_overlay)
+    if (m_quickEditor)
+        m_quickEditor->relayTouchCancel();
+    else if (m_overlay)
         m_overlay->relayTouchCancel();
 }
 
