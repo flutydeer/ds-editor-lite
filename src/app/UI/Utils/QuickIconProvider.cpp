@@ -17,7 +17,8 @@ namespace {
                 return {};
             const int side = parts.at(1).toInt();
             const QColor color = QColor::fromString(QLatin1Char('#') + parts.at(2));
-            const auto dpr = parts.at(3).toDouble();
+            // Use the scene graph's precision when choosing a cached icon density.
+            const qreal dpr = float(parts.at(3).toDouble());
             if (!color.isValid() || side <= 0 || dpr <= 0)
                 return {};
             const auto path = QStringLiteral(":/svg/icons/%1.svg").arg(parts.front());
