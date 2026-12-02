@@ -395,6 +395,8 @@ namespace {
         }
     }
 
+    QImage presentedClientFrame(QWidget &window, QJsonObject &report);
+
     void capturePianoInlineText(ClipEditorView &editor, const Note &note, bool useQuick,
                                 const QDir &directory, QJsonObject &report) {
         auto *quick = useQuick ? editor.findChild<PianoRollRhiWidget *>() : nullptr;
@@ -452,9 +454,29 @@ namespace {
                 // Use the client's raster origin for both captures at fractional display scales.
                 const auto frame = window->grab().toImage();
                 QVERIFY(frame.rect().contains(pixels));
-                saveCanvas(frame.copy(pixels), directory, selected ? name + "-selected" : name,
-                           {{"dpr", dpr}, {"windowX", logical.x()}, {"windowY", logical.y()}},
-                           report, qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE"));
+                const auto state = selected ? name + "-selected" : name;
+                const auto reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
+                const auto crop = frame.copy(pixels).convertToFormat(QImage::Format_RGB32);
+                QJsonObject details{{"dpr", dpr}, {"windowX", logical.x()}, {"windowY", logical.y()}};
+                window->repaint();
+                QGuiApplication::sync();
+                QImage presented;
+                const auto ready = [&] {
+                    const auto client = presentedClientFrame(*window, details);
+                    if (client.isNull())
+                        return true;
+                    if (!client.rect().contains(pixels))
+                        return false;
+                    presented = client.copy(pixels).convertToFormat(QImage::Format_RGB32);
+                    // Wait for both the field fill and the active selection state to be displayed.
+                    const auto mid = crop.height() / 2;
+                    return presented.pixel(crop.width() / 2, mid) == crop.pixel(crop.width() / 2, mid) &&
+                           presented.pixel(qRound(6 * dpr), mid) == crop.pixel(qRound(6 * dpr), mid);
+                };
+                QTRY_VERIFY2_WITH_TIMEOUT(ready(), "The piano roll text field was not presented", 3000);
+                saveCanvas(crop, directory, state, details, report, reference);
+                if (!presented.isNull())
+                    saveCanvas(presented, directory, state + "-presented", details, report, reference);
             }
         }
     }
