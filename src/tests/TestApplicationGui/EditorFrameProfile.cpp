@@ -118,8 +118,8 @@ namespace {
         deadline.setSingleShot(true);
         QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
         int issued = 0, coalesced = 0;
-        qint64 pending = -1, previous = -1;
-        QList<double> latency, intervals;
+        qint64 pending = -1, oldestPending = -1, previous = -1, previousRequest = -1;
+        QList<double> latency, oldestLatency, intervals, requestIntervals;
         QJsonArray memory;
         const auto sampleMemory = [&] {
             const auto bytes = residentBytes();
@@ -138,20 +138,31 @@ namespace {
             const auto now = clock.nsecsElapsed();
             if (issued > warmup) {
                 latency.append((now - pending) / 1e6);
+                oldestLatency.append((now - oldestPending) / 1e6);
                 if (previous >= 0)
                     intervals.append((now - previous) / 1e6);
                 previous = now;
             }
             pending = -1;
+            oldestPending = -1;
             if (issued == warmup + requests)
                 loop.quit();
         });
         QObject::connect(&ticker, &QTimer::timeout, &loop, [&] {
             if (issued == warmup)
                 sampleMemory();
-            if (issued > warmup && pending >= 0)
-                ++coalesced;
-            pending = clock.nsecsElapsed();
+            const auto now = clock.nsecsElapsed();
+            if (issued >= warmup) {
+                if (previousRequest >= 0) {
+                    requestIntervals.append((now - previousRequest) / 1e6);
+                    if (pending >= 0)
+                        ++coalesced;
+                }
+                previousRequest = now;
+            }
+            if (pending < 0 || issued == warmup)
+                oldestPending = now;
+            pending = now;
             ++issued;
             const auto phase = issued * (2.0 * std::numbers::pi / 90.0);
             if (navigate) {
@@ -174,6 +185,8 @@ namespace {
         sampleMemory();
         return {{"cadenceMs", cadenceMs}, {"warmupRequests", warmup}, {"requests", requests},
                 {"coalescedRequests", coalesced}, {"requestToSubmissionMs", distribution(latency)},
+                {"oldestRequestToSubmissionMs", distribution(oldestLatency)},
+                {"requestIntervalMs", distribution(requestIntervals)},
                 {"submissionIntervalMs", distribution(intervals)}, {"memory", memory}};
     }
 }
