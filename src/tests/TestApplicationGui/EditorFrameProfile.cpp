@@ -1,6 +1,7 @@
 #include "EditorFrameProfile.h"
 
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
+#include "UI/Views/Common/EditorCanvasItem.h"
 
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -9,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QTimer>
 #include <rhi/qrhi.h>
 
@@ -23,8 +25,11 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <stdexcept>
 
@@ -119,12 +124,42 @@ namespace {
         deadline.setSingleShot(true);
         QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
         qint64 issued = 0;
+        auto *item = static_cast<EditorCanvasItem *>(canvas.rootObject());
+        const auto previousTiming = item->preparationTimingEnabled();
+        const auto restoreTiming =
+            qScopeGuard([=] { item->setPreparationTimingEnabled(previousTiming); });
+        item->setPreparationTimingEnabled(true);
+        struct Stage {
+            std::chrono::steady_clock::time_point start;
+            std::atomic<qint64> lastElapsedNs = 0;
+        };
+        const auto observe = [&](auto begin, auto end) {
+            auto span = std::make_shared<Stage>();
+            QObject::connect(
+                canvas.quickWindow(), begin, &loop,
+                [span] { span->start = std::chrono::steady_clock::now(); }, Qt::DirectConnection);
+            QObject::connect(
+                canvas.quickWindow(), end, &loop,
+                [span] {
+                    const auto elapsed = std::chrono::steady_clock::now() - span->start;
+                    span->lastElapsedNs.store(
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count(),
+                        std::memory_order_relaxed);
+                },
+                Qt::DirectConnection);
+            return span;
+        };
+        const auto sync = observe(&QQuickWindow::beforeSynchronizing,
+                                  &QQuickWindow::afterSynchronizing);
+        const auto rendering =
+            observe(&QQuickWindow::beforeRendering, &QQuickWindow::afterRendering);
         int coalesced = 0;
         qint64 pending = -1, oldestPending = -1, previous = -1, previousRequest = -1;
 #ifdef Q_OS_WIN
         LARGE_INTEGER firstRequestQpc{}, lastSubmissionQpc{};
 #endif
         QList<double> latency, oldestLatency, intervals, requestIntervals;
+        QList<double> inputDurations, preparationDurations, syncDurations, renderingDurations;
         QJsonArray memory;
         const auto sampleMemory = [&] {
             const auto bytes = residentBytes();
@@ -142,6 +177,13 @@ namespace {
                 return;
             const auto now = clock.nsecsElapsed();
             if (issued > warmup) {
+                preparationDurations.append(item->preparationTimeMs());
+                const auto syncNs = sync->lastElapsedNs.load(std::memory_order_relaxed);
+                const auto renderingNs = rendering->lastElapsedNs.load(std::memory_order_relaxed);
+                if (syncNs > 0)
+                    syncDurations.append(syncNs / 1e6);
+                if (renderingNs > 0)
+                    renderingDurations.append(renderingNs / 1e6);
                 latency.append((now - pending) / 1e6);
                 oldestLatency.append((now - oldestPending) / 1e6);
                 if (previous >= 0)
@@ -184,6 +226,8 @@ namespace {
             }
             const auto start = canvas.startTick(), end = canvas.endTick();
             canvas.setPlaybackPosition(start + (end - start) * (0.5 + 0.4 * std::sin(phase)));
+            if (issued > warmup)
+                inputDurations.append((clock.nsecsElapsed() - now) / 1e6);
             if (issued > warmup && (issued - warmup) % 30 == 0)
                 sampleMemory();
             if (issued == totalRequests)
@@ -207,6 +251,10 @@ namespace {
             {"oldestRequestToSubmissionMs", distribution(oldestLatency)   },
             {"requestIntervalMs",           distribution(requestIntervals)},
             {"submissionIntervalMs",        distribution(intervals)       },
+            {"inputHandlerMs",              distribution(inputDurations)      },
+            {"canvasPreparationMs",         distribution(preparationDurations)},
+            {"sceneGraphSynchronizationMs", distribution(syncDurations)       },
+            {"sceneGraphRenderRecordingMs", distribution(renderingDurations)  },
             {"memory",                      memory                        }
         };
 #ifdef Q_OS_WIN

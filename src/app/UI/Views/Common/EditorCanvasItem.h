@@ -15,6 +15,7 @@ public:
     void ensureSnapshot();
     void requestFrame();
     void setPreparationTimingEnabled(bool enabled) { m_measurePreparation = enabled; }
+    bool preparationTimingEnabled() const { return m_measurePreparation; }
     double preparationTimeMs() const { return m_preparationMs; }
     void setCanvasFont(const QFont &font);
     const QFont &canvasFont() const { return m_font; }
