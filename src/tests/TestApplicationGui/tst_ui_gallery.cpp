@@ -409,7 +409,10 @@ namespace {
                     !QRectF(topLeft, canvasViewport->size()).intersects(
                         QRectF(bar->mapTo(main, QPointF()), bar->size())))
                     continue;
-                const auto image = bar->grab().toImage().convertToFormat(QImage::Format_ARGB32);
+                QImage image(bar->size() * dpr, QImage::Format_ARGB32_Premultiplied);
+                image.setDevicePixelRatio(dpr);
+                image.fill(Qt::transparent);
+                bar->render(&image, {}, {}, QWidget::RenderFlags{});
                 for (int y = 0; y < image.height(); ++y) {
                     const auto *row = reinterpret_cast<const QRgb *>(image.constScanLine(y));
                     if (std::any_of(row, row + image.width(), [](QRgb pixel) {
