@@ -1,5 +1,6 @@
 #include "QuickInlineTextEdit.h"
 #include "QuickInlineTextVisual.h"
+#include "EditorInputSurface.h"
 
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -8,6 +9,7 @@
 #include <QInputMethod>
 #include <QMouseEvent>
 #include <QQuickItem>
+#include <QWindow>
 #include <QStyleHints>
 #include <QPalette>
 #include <QTimer>
@@ -56,6 +58,7 @@ bool QuickInlineTextEdit::ensureField() {
     connect(m_field, SIGNAL(cancelRequested()), this, SLOT(cancel()));
     connect(m_field, SIGNAL(navigateRequested(bool)), this, SLOT(navigate(bool)));
     connect(m_field, SIGNAL(editedText(QString)), this, SIGNAL(textChanged(QString)));
+    connect(m_field, SIGNAL(menuVisibleChanged()), this, SLOT(menuVisibilityChanged()));
     return true;
 }
 
@@ -99,6 +102,7 @@ bool QuickInlineTextEdit::finish(bool commitInputMethod) {
     if (!m_editing)
         return false;
     m_editing = false;
+    m_menuOwnsFocus = false;
     relayTouchCancel();
     if (m_field->hasActiveFocus()) {
         if (commitInputMethod)
@@ -125,6 +129,29 @@ void QuickInlineTextEdit::cancel() {
 void QuickInlineTextEdit::navigate(bool backwards) {
     if (finish(true))
         emit navigationRequested(m_field->property("text").toString(), backwards);
+}
+
+void QuickInlineTextEdit::menuVisibilityChanged() {
+    if (!m_editing)
+        return;
+    if (m_field->property("menuVisible").toBool()) {
+        m_menuOwnsFocus = true;
+        return;
+    }
+    if (!m_menuOwnsFocus)
+        return;
+    QTimer::singleShot(0, this, [this, session = m_session] {
+        if (m_session != session || !m_editing || m_field->property("menuVisible").toBool())
+            return;
+        auto *owner = EditorInputSurface(m_field).renderWindow();
+        auto *active = QGuiApplication::focusWindow();
+        if (owner && (!active || active == owner || active->transientParent() == owner)) {
+            if (!owner->isActive() && QGuiApplication::applicationState() == Qt::ApplicationActive)
+                owner->requestActivate();
+            m_field->forceActiveFocus(Qt::PopupFocusReason);
+        }
+        m_menuOwnsFocus = false;
+    });
 }
 
 bool QuickInlineTextEdit::contains(const QPointF &globalPosition) const {
@@ -190,7 +217,7 @@ bool QuickInlineTextEdit::eventFilter(QObject *watched, QEvent *event) {
         const auto reason = static_cast<QFocusEvent *>(event)->reason();
         if (reason != Qt::ActiveWindowFocusReason && reason != Qt::PopupFocusReason) {
             QTimer::singleShot(0, this, [this, session = m_session] {
-                if (session == m_session && m_editing && !m_field->hasActiveFocus() &&
+                if (session == m_session && m_editing && !m_menuOwnsFocus && !m_field->hasActiveFocus() &&
                     !m_field->property("menuVisible").toBool())
                     submit();
             });

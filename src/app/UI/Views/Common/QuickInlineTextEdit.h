@@ -53,6 +53,9 @@ signals:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
+private slots:
+    void menuVisibilityChanged();
+
 private:
     bool ensureField();
     bool finish(bool commitInputMethod);
@@ -64,6 +67,7 @@ private:
     std::shared_ptr<QQmlEngine> m_ownedEngine;
     quint64 m_session = 0;
     bool m_editing = false;
+    bool m_menuOwnsFocus = false;
     QTimer m_longPress;
     QPointF m_touchStart, m_touchPosition;
     bool m_touching = false, m_menuPending = false;
