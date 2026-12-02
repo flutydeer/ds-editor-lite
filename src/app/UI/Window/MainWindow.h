@@ -114,6 +114,7 @@ private:
     static void restartApp();
     void updateShutdownBlockReason();
     [[nodiscard]] bool mainMenuInWindow() const;
+    void setupTitleBar();
 
     bool m_restartRequested = false;
     bool m_isCloseRequested = false;

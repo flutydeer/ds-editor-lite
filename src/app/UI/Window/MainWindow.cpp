@@ -92,59 +92,11 @@ MainWindow::MainWindow() {
         setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
     }
 #endif
-    auto useNativeFrame = m_useNativeFrame;
     setProperty(EditorShortcutUtils::kEditorWindowProperty, true);
     m_mainMenu = new MainMenuView(this);
-    auto sections = TitleBarSections::forMainWindow(useNativeFrame);
+    auto sections = TitleBarSections::forMainWindow(m_useNativeFrame);
     sections.mainMenu = mainMenuInWindow();
     m_titleBar = new MainTitleBar(m_mainMenu, this, sections);
-
-    if (!useNativeFrame) {
-        auto agent = new QWK::WidgetWindowAgent(this);
-        agent->setup(this);
-        agent->setTitleBar(m_titleBar);
-        // Custom buttons exist only on platforms that have no native ones left.
-        if (m_titleBar->minimizeButton()) {
-            agent->setSystemButton(QWK::WindowAgentBase::Minimize, m_titleBar->minimizeButton());
-            agent->setSystemButton(QWK::WindowAgentBase::Maximize, m_titleBar->maximizeButton());
-            agent->setSystemButton(QWK::WindowAgentBase::Close, m_titleBar->closeButton());
-
-            connect(m_titleBar, &MainTitleBar::minimizeTriggered, this,
-                    &MainMenuView::showMinimized);
-            connect(m_titleBar, &MainTitleBar::maximizeTriggered, this, [this](bool max) {
-                if (max)
-                    showMaximized();
-                else
-                    showNormal();
-                emulateLeaveEvent(m_titleBar->maximizeButton());
-            });
-            connect(m_titleBar, &MainTitleBar::closeTriggered, this, &MainWindow::close);
-        }
-#ifdef Q_OS_MAC
-        // macOS keeps its traffic lights and only repositions them. The area has
-        // to be set after setTitleBar(), which clears it on macOS.
-        agent->setSystemButtonArea(m_titleBar->trafficLightArea());
-        // Keep the AppKit title hidden as well as its background transparent.
-        WindowFrameUtils::mergeTitleBarIntoContent(this);
-#endif
-        agent->setHitTestVisible(m_titleBar->menuView());
-        agent->setHitTestVisible(m_titleBar->actionButtonsView());
-        agent->setHitTestVisible(m_titleBar->playbackView());
-        agent->setHitTestVisible(m_titleBar->titleComboBox());
-    } else {
-        // With a native frame there is no window agent to turn a double click on
-        // the title bar into a zoom, and the platform's own title bar is a
-        // separate strip above this row. The custom title bar handles it itself,
-        // so double clicking anywhere on the title bar behaves the same.
-        connect(m_titleBar, &MainTitleBar::doubleClicked, this, [this] {
-            if (isFullScreen())
-                return;
-            if (isMaximized())
-                showNormal();
-            else
-                showMaximized();
-        });
-    }
 
     // Connect file popup actions
     auto *filePopup = m_titleBar->titleComboBox()->popupWidget();
@@ -259,6 +211,8 @@ MainWindow::MainWindow() {
     mainWidget->setLayout(mainLayout);
 
     this->setCentralWidget(mainWidget);
+    // Quick canvases select the top-level surface type. Bind native chrome to the final surface.
+    setupTitleBar();
     editorViewController->setView(this);
 
     QTimer::singleShot(0, this, [this] {
@@ -275,6 +229,55 @@ MainWindow::MainWindow() {
                 Toast::show(undo ? tr("Press Undo again to apply")
                                  : tr("Press Redo again to apply"));
             });
+}
+
+void MainWindow::setupTitleBar() {
+    if (!m_useNativeFrame) {
+        auto agent = new QWK::WidgetWindowAgent(this);
+        agent->setup(this);
+        agent->setTitleBar(m_titleBar);
+        // Custom buttons exist only on platforms that have no native ones left.
+        if (m_titleBar->minimizeButton()) {
+            agent->setSystemButton(QWK::WindowAgentBase::Minimize, m_titleBar->minimizeButton());
+            agent->setSystemButton(QWK::WindowAgentBase::Maximize, m_titleBar->maximizeButton());
+            agent->setSystemButton(QWK::WindowAgentBase::Close, m_titleBar->closeButton());
+
+            connect(m_titleBar, &MainTitleBar::minimizeTriggered, this,
+                    &MainMenuView::showMinimized);
+            connect(m_titleBar, &MainTitleBar::maximizeTriggered, this, [this](bool max) {
+                if (max)
+                    showMaximized();
+                else
+                    showNormal();
+                emulateLeaveEvent(m_titleBar->maximizeButton());
+            });
+            connect(m_titleBar, &MainTitleBar::closeTriggered, this, &MainWindow::close);
+        }
+#ifdef Q_OS_MAC
+        // macOS keeps its traffic lights and only repositions them. The area has
+        // to be set after setTitleBar(), which clears it on macOS.
+        agent->setSystemButtonArea(m_titleBar->trafficLightArea());
+        // Keep the AppKit title hidden as well as its background transparent.
+        WindowFrameUtils::mergeTitleBarIntoContent(this);
+#endif
+        agent->setHitTestVisible(m_titleBar->menuView());
+        agent->setHitTestVisible(m_titleBar->actionButtonsView());
+        agent->setHitTestVisible(m_titleBar->playbackView());
+        agent->setHitTestVisible(m_titleBar->titleComboBox());
+    } else {
+        // With a native frame there is no window agent to turn a double click on
+        // the title bar into a zoom, and the platform's own title bar is a
+        // separate strip above this row. The custom title bar handles it itself,
+        // so double clicking anywhere on the title bar behaves the same.
+        connect(m_titleBar, &MainTitleBar::doubleClicked, this, [this] {
+            if (isFullScreen())
+                return;
+            if (isMaximized())
+                showNormal();
+            else
+                showMaximized();
+        });
+    }
 }
 
 MainWindow::~MainWindow() {

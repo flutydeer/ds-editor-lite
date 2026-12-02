@@ -57,8 +57,6 @@ DetachedPanelWindow::DetachedPanelWindow(MainWindow *mainWindow, const bool useN
     }
 
     buildChrome(mainWindow, useNativeFrame);
-    if (!useNativeFrame)
-        setupWindowAgent();
 
     setMinimumWidth(kMinimumWindowWidth);
     ThemeManager::instance()->addStyleRoot(this);
@@ -192,6 +190,9 @@ bool DetachedPanelWindow::event(QEvent *event) {
             window->installEventFilter(this);
         }
     } else if (event->type() == QEvent::Show && !m_useNativeFrame) {
+        // On first show the panel and its Quick canvases share the final native surface.
+        if (!m_agent)
+            setupWindowAgent();
         // As in MainWindow, AppKit may attach the NSWindow after Show. Repeat
         // the idempotent merge once it is on screen, including re-detach flows.
         QTimer::singleShot(0, this, [this] { WindowFrameUtils::mergeTitleBarIntoContent(this); });
