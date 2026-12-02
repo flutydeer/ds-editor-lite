@@ -2442,10 +2442,12 @@ private:
             std::min(127, static_cast<int>(std::ceil(127.0 - viewport.sceneYToUnit(sceneTop))));
         const auto lastKey =
             std::max(0, static_cast<int>(std::floor(127.0 - viewport.sceneYToUnit(sceneBottom))));
+        const auto rowHeight = noteHeight * verticalScale();
         for (int key = firstKey; key >= lastKey; --key) {
             const auto y = viewport.unitToSceneY(127 - key);
-            appendLogicalRect(QRectF(left, y, right - left, noteHeight * verticalScale()),
-                              PianoPaintUtils::isWhiteKey(key) ? white : black);
+            EditorRhiGeometry::appendAntialiasedHorizontalLine(
+                vertices, (y + rowHeight * 0.5) * dpr, left * dpr, right * dpr, rowHeight * dpr,
+                PianoPaintUtils::isWhiteKey(key) ? white : black, verticalOffset() * dpr);
             if ((key + 1) % 12 == 0)
                 appendPixelAlignedHorizontalLine(y, left, right, octave);
         }
@@ -2477,7 +2479,7 @@ private:
             physical, EditorItemGeometry::noteCornerRadius * dpr);
         EditorRhiGeometry::appendRoundedRect(vertices, physical, radius, fill);
         EditorRhiGeometry::appendRoundedRectStroke(
-            vertices, physical, radius, EditorItemGeometry::noteBorderWidth * dpr, border, 0.5);
+            vertices, physical, radius, EditorItemGeometry::noteBorderWidth * dpr, border);
     }
 
     void appendCompactNoteShape(const QRectF &rect, const QColor &fill) {
@@ -2523,7 +2525,7 @@ private:
         EditorRhiGeometry::appendRoundedRectStroke(
             vertices, outer.adjusted(outlineInset, outlineInset, -outlineInset, -outlineInset),
             NoteHandleGeometry::outerRadius(physicalRect, dpr) - outlineInset,
-            logicalToPhysical(NoteHandleGeometry::outlineWidth), border, 0.5);
+            logicalToPhysical(NoteHandleGeometry::outlineWidth), border);
 
         // The grip indicator line centered in each vertical band
         const auto gripColor = q->noteHandleGripColor();
@@ -2912,8 +2914,7 @@ private:
                                              semanticColor("editor.transform.handleFill"));
         EditorRhiGeometry::appendRoundedRectStroke(vertices, physicalHandle, 4.0 * dpr,
                                                    boundaryLineWidth * dpr,
-                                                   semanticColor("editor.transform.handleBorder"),
-                                                   0.5);
+                                                   semanticColor("editor.transform.handleBorder"));
 
         const auto text = QString::number(qRound(pitchTransform.factor() * 100.0)) + "%";
         const auto font = q->font();
@@ -3260,7 +3261,7 @@ private:
             EditorRhiGeometry::appendRoundedRect(vertices, physicalRect, radius,
                                                  q->rubberBandFillColor());
             EditorRhiGeometry::appendRoundedRectStroke(vertices, physicalRect, radius, 1.5 * dpr,
-                                                       q->rubberBandBorderColor(), 0.5);
+                                                       q->rubberBandBorderColor());
         }
     }
 

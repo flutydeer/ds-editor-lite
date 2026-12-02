@@ -164,7 +164,7 @@ namespace {
             EditorRhiGeometry::appendRect(vertices, physicalRect, color);
             return;
         }
-        constexpr double feather = 0.75;
+        constexpr double feather = 0.5;
         const auto innerRect = physicalRect.adjusted(feather, feather, -feather, -feather);
         if (innerRect.isEmpty()) {
             const auto contour = roundedRectContour(physicalRect, r, roundBottomCorners);
@@ -442,41 +442,31 @@ void EditorRhiGeometry::appendTopRoundedRect(QVector<EditorRhiSolidVertex> &vert
 
 void EditorRhiGeometry::appendRoundedRectStroke(QVector<EditorRhiSolidVertex> &vertices,
                                                 const QRectF &physicalRect, const double radius,
-                                                const double width, const QColor &color,
-                                                const double feather) {
+                                                const double width, const QColor &color) {
     if (physicalRect.isEmpty() || width <= 0.0 || color.alpha() == 0)
         return;
+    // Convolving a centered stroke with a one-pixel footprint gives a trapezoid.
+    // A subpixel stroke has peak coverage equal to its width.
+    const auto extent = (width + 1.0) * 0.5;
+    const auto plateau = std::abs(width - 1.0) * 0.5;
+    const auto center = -std::min(physicalRect.width(), physicalRect.height()) * 0.5;
+    const auto contour = [&](double offset) {
+        return roundedRectContour(physicalRect.adjusted(-offset, -offset, offset, offset),
+                                  std::max(0.0, radius + offset));
+    };
     const auto vertexColor = premultipliedColor(color);
-    const auto halfWidth = width * 0.5;
-    const auto fadeWidth = std::max(0.5, feather);
-    const auto outerFade =
-        roundedRectContour(physicalRect.adjusted(-halfWidth - fadeWidth, -halfWidth - fadeWidth,
-                                                 halfWidth + fadeWidth, halfWidth + fadeWidth),
-                           radius + halfWidth + fadeWidth);
-    const auto outer = roundedRectContour(
-        physicalRect.adjusted(-halfWidth, -halfWidth, halfWidth, halfWidth), radius + halfWidth);
-    const auto innerRect = physicalRect.adjusted(halfWidth, halfWidth, -halfWidth, -halfWidth);
-    if (innerRect.isEmpty()) {
-        appendRoundedRect(vertices, physicalRect, radius, color);
-        return;
+    auto outer = contour(extent);
+    float outerCoverage = 0;
+    for (const auto boundary : {plateau, -plateau, -extent}) {
+        const auto offset = std::max(boundary, center);
+        const auto inner = contour(offset);
+        const float coverage = std::clamp(extent - std::abs(offset), 0.0, std::min(1.0, width));
+        appendContourBand(vertices, outer, inner, vertexColor, outerCoverage, coverage);
+        if (offset == center)
+            break;
+        outer = inner;
+        outerCoverage = coverage;
     }
-    const auto inner = roundedRectContour(innerRect, std::max(0.0, radius - halfWidth));
-    const auto innerFadeRect = innerRect.adjusted(fadeWidth, fadeWidth, -fadeWidth, -fadeWidth);
-    if (innerFadeRect.isEmpty()) {
-        appendContourBand(vertices, outerFade, outer, vertexColor, 0.0f, 1.0f);
-        const auto center = innerRect.center();
-        for (qsizetype index = 0; index < inner.size(); ++index) {
-            const auto next = (index + 1) % inner.size();
-            appendTriangle(vertices, center, inner[index], inner[next], vertexColor, 1.0f, 1.0f,
-                           1.0f);
-        }
-        return;
-    }
-    const auto innerFade =
-        roundedRectContour(innerFadeRect, std::max(0.0, radius - halfWidth - fadeWidth));
-    appendContourBand(vertices, outerFade, outer, vertexColor, 0.0f, 1.0f);
-    appendContourBand(vertices, outer, inner, vertexColor, 1.0f, 1.0f);
-    appendContourBand(vertices, inner, innerFade, vertexColor, 1.0f, 0.0f);
 }
 
 void EditorRhiGeometry::appendRoundedRectRing(QVector<EditorRhiSolidVertex> &vertices,

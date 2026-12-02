@@ -183,7 +183,7 @@ EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureBlock(const QFont &font, const 
         painter.setRenderHint(QPainter::TextAntialiasing, true);
         painter.setPen(Qt::black);
         painter.setFont(font);
-        const QTextOption option(Qt::AlignLeft | Qt::AlignVCenter);
+        const QTextOption option(Qt::AlignLeft | Qt::AlignTop);
         painter.drawText(QRectF((kBlockPadding + physicalPhase.x()) / devicePixelRatio,
                                 (kBlockPadding + physicalPhase.y()) / devicePixelRatio,
                                 (contentRect.width() - phaseWidth) / devicePixelRatio,

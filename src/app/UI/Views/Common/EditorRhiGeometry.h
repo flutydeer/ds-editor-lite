@@ -37,7 +37,7 @@ namespace EditorRhiGeometry {
                               double radius, const QColor &color);
     void appendRoundedRectStroke(QVector<EditorRhiSolidVertex> &vertices,
                                  const QRectF &physicalRect, double radius, double width,
-                                 const QColor &color, double feather = 1.0);
+                                 const QColor &color);
     // A rounded rectangle punched out of a rounded rectangle: the outer edge is
     // the inner rectangle expanded by horizontalBand on the left/right and by
     // verticalBand on the top/bottom, with the outer radius grown by verticalBand

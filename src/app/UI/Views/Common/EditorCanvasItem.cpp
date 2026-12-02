@@ -129,14 +129,25 @@ namespace {
     public:
         explicit CanvasNode(QQuickWindow *window) : background(window->createRectangleNode()) {
             appendChildNode(background);
-            appendChildNode(content);
-            appendChildNode(playhead);
+            appendChildNode(physicalLayer);
+            physicalLayer->appendChildNode(content);
+            physicalLayer->appendChildNode(playhead);
         }
 
-        void setScene(QQuickWindow *window, const EditorRhiFrameData &frame, qreal dpr) {
+        void setPixelScale(const QSize &logicalSize, qreal dpr) {
+            // Qt projects the rounded physical target onto an integer logical viewport.
+            const auto pixels = logicalSize * dpr;
+            if (pixels.isEmpty())
+                return;
+            QMatrix4x4 scale;
+            scale.scale(qreal(logicalSize.width()) / pixels.width(),
+                        qreal(logicalSize.height()) / pixels.height());
+            physicalLayer->setMatrix(scale);
+        }
+
+        void setScene(QQuickWindow *window, const EditorRhiFrameData &frame) {
             background->setColor(frame.clearColor);
             QMatrix4x4 transform;
-            transform.scale(1.0 / dpr, 1.0 / dpr);
             transform.translate(-frame.physicalCameraOffset.x(), -frame.physicalCameraOffset.y());
             content->setMatrix(transform);
 
@@ -200,8 +211,7 @@ namespace {
             }
         }
 
-        void setPlayhead(QQuickWindow *window, const QVector<EditorRhiOverlayRect> &rects,
-                         qreal dpr) {
+        void setPlayhead(QQuickWindow *window, const QVector<EditorRhiOverlayRect> &rects) {
             auto *next = playhead->firstChild();
             for (const auto &overlay : rects) {
                 auto *node = static_cast<QSGRectangleNode *>(next);
@@ -211,9 +221,7 @@ namespace {
                     node = window->createRectangleNode();
                     playhead->appendChildNode(node);
                 }
-                const auto &rect = overlay.physicalViewportRect;
-                node->setRect({rect.x() / dpr, rect.y() / dpr, rect.width() / dpr,
-                               rect.height() / dpr});
+                node->setRect(overlay.physicalViewportRect);
                 auto color = overlay.color;
                 color.setAlphaF(std::clamp(color.alphaF() * overlay.coverage, 0.0f, 1.0f));
                 node->setColor(color);
@@ -226,6 +234,7 @@ namespace {
         }
 
         QSGRectangleNode *background;
+        QSGTransformNode *physicalLayer = new QSGTransformNode;
         QSGTransformNode *content = new QSGTransformNode;
         QSGNode *playhead = new QSGNode;
         QHash<int, TexturePage> pages;
@@ -270,11 +279,12 @@ QSGNode *EditorCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData
     if (!node)
         node = new CanvasNode(window());
     node->background->setRect(boundingRect());
+    node->setPixelScale(window()->size(), m_dpr);
     if (node->revision != m_revision) {
-        node->setScene(window(), m_frame, m_dpr);
+        node->setScene(window(), m_frame);
         node->revision = m_revision;
     }
-    node->setPlayhead(window(), m_overlay, m_dpr);
+    node->setPlayhead(window(), m_overlay);
     return node;
 }
 

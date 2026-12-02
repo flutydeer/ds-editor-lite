@@ -46,6 +46,8 @@
 #include "UI/Views/TrackEditor/InfoLane/TimeAxisLaneView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h"
+#include "UI/Controls/HorizontalPianoKeyboardView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 #include "UI/Views/ClipEditor/PianoRoll/GhostNoteOverlay.h"
@@ -148,6 +150,19 @@ namespace {
         details.insert("referenceHeight", before.height());
     }
 
+    void saveCanvas(const QImage &frame, const QDir &output, const QString &name,
+                    QJsonObject details, QJsonObject &report) {
+        QVERIFY(!frame.isNull());
+        QVERIFY(frame.save(output.filePath(name + QStringLiteral(".png"))));
+        const auto reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
+        if (!reference.isEmpty())
+            compareCanvas(frame, QDir(reference).filePath(name + QStringLiteral(".png")),
+                          output.filePath(name + QStringLiteral("-difference.png")), details);
+        details.insert("width", frame.width());
+        details.insert("height", frame.height());
+        report.insert(name, details);
+    }
+
     template <class Graphics, class Quick>
     void captureCanvas(QWidget &owner, bool useQuick, const QDir &output, const QString &name,
                        QJsonObject &report) {
@@ -180,15 +195,7 @@ namespace {
             frame = canvas->viewport()->grab().toImage();
             recordViewport(*canvas);
         }
-        QVERIFY(!frame.isNull());
-        QVERIFY(frame.save(output.filePath(name + QStringLiteral(".png"))));
-        const auto reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
-        if (!reference.isEmpty())
-            compareCanvas(frame, QDir(reference).filePath(name + QStringLiteral(".png")),
-                          output.filePath(name + QStringLiteral("-difference.png")), details);
-        details.insert("width", frame.width());
-        details.insert("height", frame.height());
-        report.insert(name, details);
+        saveCanvas(frame, output, name, details, report);
     }
 
     // Keep the real task widget at a reproducible progress point during capture.
@@ -1084,6 +1091,19 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
         captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
             *editor, useQuick, directory, QStringLiteral("pitch-anchors"), report);
+        auto *keyboard = editor->findChild<PianoKeyboardView *>();
+        QVERIFY(keyboard && keyboard->isVisible());
+        keyboard->setHoveredKeyIndex(60);
+        saveCanvas(keyboard->grab().toImage(), directory, QStringLiteral("piano-keyboard"),
+                   {{"dpr", keyboard->devicePixelRatioF()}}, report);
+        {
+            HorizontalPianoKeyboardView preview(&window);
+            preview.show();
+            preview.setHeldKey(60, true);
+            preview.setHeldKey(61, true);
+            saveCanvas(preview.grab().toImage(), directory, QStringLiteral("midi-keyboard"),
+                       {{"dpr", preview.devicePixelRatioF()}}, report);
+        }
         editor->onActiveClipChanged(audioClip->id());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         QVERIFY(editor->setTimeViewport(960, 2.0));

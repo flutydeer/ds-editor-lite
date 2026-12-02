@@ -1206,7 +1206,7 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
     if (clip.selected || clip.active) {
         EditorRhiGeometry::appendRoundedRectStroke(frame.solidVertices, paintRect, radius,
                                                    EditorItemGeometry::clipBorderWidth * dpr,
-                                                   border, 0.5);
+                                                   border);
     }
 
     QFont font = this->font();
@@ -1229,7 +1229,7 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
                               hasPreview ? titleHeight : paintRect.height());
         const auto textSpan = m_glyphAtlas.appendText(
             clip.title, font, QPointF(titleLeft + iconWidth * dpr, textTop), foreground, textClip,
-            dpr, {}, physicalWindowOffset());
+            dpr);
         frame.drawList.appendTexture(textSpan, frame.solidVertices.size());
     }
 
@@ -1269,7 +1269,9 @@ void TracksRhiWidget::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
                                      QPointF(physicalViewportX(overlayEnd, dpr), overlayBottom));
                 const auto overlayColor = palette.clipBorder(clip.colorIndex);
                 QVector<EditorRhiSolidVertex> overlayVertices;
-                EditorRhiGeometry::appendRoundedRectStroke(overlayVertices, overlay, radius,
+                const auto overlayRadius = EditorItemGeometry::adaptiveCornerRadius(
+                    overlay, EditorItemGeometry::clipCornerRadius * dpr);
+                EditorRhiGeometry::appendRoundedRectStroke(overlayVertices, overlay, overlayRadius,
                                                            1.2 * dpr, overlayColor);
                 EditorRhiGeometry::appendClippedTriangles(frame.solidVertices, overlayVertices,
                                                           preview);
