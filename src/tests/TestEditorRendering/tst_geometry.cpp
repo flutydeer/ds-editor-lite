@@ -11,10 +11,14 @@
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QTextStream>
+#include <QThreadPool>
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <numbers>
 
 namespace {
@@ -111,7 +115,33 @@ void EditorRenderingTests::stretchedClipEdgesKeepPainterCoverage() {
     }
 }
 
+void EditorRenderingTests::croppedPitchDashesRemainContinuous_data() {
+    QTest::addColumn<bool>("busy");
+    QTest::newRow("available-workers") << false;
+    QTest::newRow("busy-workers") << true;
+}
+
 void EditorRenderingTests::croppedPitchDashesRemainContinuous() {
+    QFETCH(bool, busy);
+    auto *pool = QThreadPool::globalInstance();
+    const auto previousLimit = pool->maxThreadCount();
+    pool->setMaxThreadCount(2);
+    QSemaphore started, resume;
+    const auto finished = std::make_shared<QSemaphore>();
+    const int workers = busy ? 2 : 0;
+    for (int i = 0; i < workers; ++i) {
+        pool->start([&, finished] {
+            started.release();
+            resume.acquire();
+            finished->release();
+        });
+    }
+    const auto restore = qScopeGuard([&] {
+        resume.release(workers);
+        finished->acquire(workers);
+        pool->setMaxThreadCount(previousLimit);
+    });
+    QVERIFY(started.tryAcquire(workers, 5000));
     const QSize size(1860, 100);
     const qreal dpr = 1.5;
     const QPointF camera(13907.25, 74.625);

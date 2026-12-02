@@ -1,4 +1,5 @@
 #include "EditorStrokeRasterizer.h"
+#include "EditorRasterRanges.h"
 
 #include <QLineF>
 #include <QPainter>
@@ -6,6 +7,7 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 namespace {
     constexpr int maximumTileWidth = 256;
@@ -74,7 +76,14 @@ QVector<EditorStrokeRasterizer::Tile>
     const auto byX = [](QPointF p, qreal x) { return p.x() < x; };
     const auto byY = [](QPointF a, QPointF b) { return a.y() < b.y(); };
     const int endX = qCeil(rightEdge);
-    QVector<Tile> tiles;
+    struct Column {
+        QRect bounds;
+        QPainterPath path;
+        QPen pen;
+        qsizetype firstTile;
+    };
+    std::vector<Column> columns;
+    qsizetype visibleSegments = 0, tileCount = 0;
     for (int x = qFloor(leftEdge); x < endX;) {
         while (x < endX && !columnCoverage.isEmpty() && !columnCoverage[x])
             ++x;
@@ -105,13 +114,30 @@ QVector<EditorStrokeRasterizer::Tile>
             path.lineTo((*p - camera) / dpr);
         if (dashed)
             pen.setDashOffset(dashOffset + distances[first - points.cbegin()] / pen.widthF());
-        const int endY = qCeil(bottom);
-        for (int y = qFloor(top); y < endY; y += maximumTileHeight) {
-            const QRect tile(left, y, x - left, std::min(maximumTileHeight, endY - y));
-            auto mask = paintTile(tile, path, pen, dpr, columnCoverage);
-            if (!mask.isNull())
-                tiles.append({tile.topLeft(), std::move(mask)});
-        }
+        const auto bounds = QRect(left, qFloor(top), x - left, qCeil(bottom) - qFloor(top));
+        columns.push_back({bounds, std::move(path), pen, tileCount});
+        tileCount += 1 + (bounds.height() - 1) / maximumTileHeight;
+        visibleSegments += end - first - 1;
     }
+    // Each time column keeps its own joins, dash phase and ordered vertical tiles.
+    // Short outlines can finish before dispatching a worker would pay off.
+    constexpr int segmentsPerPart = 96;
+    const auto parts = int(std::min<qsizetype>(4, visibleSegments / segmentsPerPart));
+    QVector<Tile> tiles(tileCount);
+    auto *output = tiles.data();
+    paintEditorRasterRanges(int(columns.size()), parts, [&](int first, int end) {
+        for (int i = first; i < end; ++i) {
+            const auto &column = columns[i];
+            const auto &area = column.bounds;
+            auto index = column.firstTile;
+            for (int y = area.top(); y <= area.bottom(); y += maximumTileHeight) {
+                const QRect tile(area.left(), y, area.width(),
+                                 std::min(maximumTileHeight, area.bottom() - y + 1));
+                output[index++] = {tile.topLeft(),
+                                   paintTile(tile, column.path, column.pen, dpr, columnCoverage)};
+            }
+        }
+    });
+    tiles.removeIf([](const Tile &tile) { return tile.mask.isNull(); });
     return tiles;
 }
