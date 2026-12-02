@@ -142,10 +142,16 @@ namespace {
         const QRect controls(0, timePos.y(), timePos.x() - 1, time->height());
         QVERIFY(!controls.isEmpty());
         QVERIFY(output.mkpath(QStringLiteral("transport")));
+        auto *quick = playback->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
+        if (quick) {
+            const auto *rhi = quick->quickWindow()->rhi();
+            qInfo() << "Transport scene graph" << (rhi ? rhi->backendName() : "software") << "DPR"
+                    << quick->devicePixelRatioF();
+        }
         const auto save = [&](const QString &state) {
             QCoreApplication::processEvents();
             const auto path = output.filePath("transport/" + state + ".png");
-            if (auto *quick = playback->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"))) {
+            if (quick) {
                 QVERIFY(quick->grabFramebuffer().save(path));
                 return;
             }
@@ -204,6 +210,16 @@ namespace {
         QEvent leave(QEvent::Leave);
         QCoreApplication::sendEvent(target, &leave);
         QTest::mouseMove(window.windowHandle(), QPoint(2, 2));
+        if (quick) {
+            quick->setFocus(Qt::TabFocusReason);
+            auto *button = quick->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnStop"));
+            QVERIFY(button);
+            button->forceActiveFocus();
+        } else {
+            target->setFocus();
+        }
+        QTest::keyClick(window.windowHandle(), Qt::Key_Tab);
+        save(QStringLiteral("keyboard-focus"));
     }
 
     void comparePixels(const QImage &before, const QImage &after, QJsonObject &details,
