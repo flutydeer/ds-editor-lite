@@ -242,6 +242,10 @@ void recordEditorFrameProfile(PianoRollRhiWidget &canvas, const QString &path, i
     if (const auto *rhi = canvas.quickWindow()->rhi()) {
         report.insert("api", QString::fromLatin1(rhi->backendName()));
         report.insert("deviceClass", deviceClass(rhi->driverInfo().deviceType));
+    } else if (canvas.quickWindow()->rendererInterface()->graphicsApi() ==
+               QSGRendererInterface::Software) {
+        report.insert("api", QStringLiteral("Qt Quick software"));
+        report.insert("deviceClass", QStringLiteral("cpu"));
     }
     report.insert("playhead", measure(canvas, clipLength, false, requests));
     report.insert("panZoom", measure(canvas, clipLength, true, requests));
