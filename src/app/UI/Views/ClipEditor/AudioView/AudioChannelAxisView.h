@@ -1,14 +1,10 @@
 #ifndef AUDIOCHANNELAXISVIEW_H
 #define AUDIOCHANNELAXISVIEW_H
 
-#include <QColor>
-#include <QWidget>
+#include <QQuickWidget>
+#include "AudioChannelAxisItem.h"
 
-// Left column of the audio view. Occupies the place the piano keyboard has in
-// the piano roll and carries one dB axis per channel lane plus the channel tag.
-// It is a plain widget rather than part of the canvas, so both render backends
-// (QGraphicsView and RHI) share exactly one axis implementation.
-class AudioChannelAxisView final : public QWidget {
+class AudioChannelAxisView final : public QQuickWidget {
     Q_OBJECT
     Q_PROPERTY(QColor tickColor READ tickColor WRITE setTickColor)
     Q_PROPERTY(QColor labelColor READ labelColor WRITE setLabelColor)
@@ -37,16 +33,10 @@ public:
     void setLaneBackgroundColor(const QColor &color);
 
 protected:
-    void paintEvent(QPaintEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private:
-    int m_channelCount = 1;
-    QColor m_tickColor = {90, 96, 110};
-    QColor m_labelColor = {140, 146, 160};
-    QColor m_infiniteLabelColor = {110, 116, 130};
-    QColor m_separatorColor = {60, 65, 78};
-    QColor m_channelTagColor = {96, 102, 116};
-    QColor m_laneBackgroundColor = {32, 35, 43};
+    AudioChannelAxisItem *const m_item;
 };
 
 #endif // AUDIOCHANNELAXISVIEW_H

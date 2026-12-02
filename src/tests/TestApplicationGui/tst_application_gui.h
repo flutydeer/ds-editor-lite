@@ -197,6 +197,7 @@ private slots:
     void clipToolbarNameEditingKeepsTheOriginalTarget_data();
     void clipToolbarNameEditingKeepsTheOriginalTarget();
     void audioDbAxisTickLadderFollowsTheLaneHeight();
+    void quickAudioChannelAxisMovesChannelLabelsToTheirLaneOrigins();
     void audioWaveformSamplerUsesTheRequestedChannelLane();
     void audioViewDrawsThePlaybackPosition();
     void audioLoadHintMapsTheLoadStates();
