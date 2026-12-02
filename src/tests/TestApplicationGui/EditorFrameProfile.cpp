@@ -119,6 +119,9 @@ namespace {
         QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
         int issued = 0, coalesced = 0;
         qint64 pending = -1, oldestPending = -1, previous = -1, previousRequest = -1;
+#ifdef Q_OS_WIN
+        LARGE_INTEGER firstRequestQpc{}, lastSubmissionQpc{};
+#endif
         QList<double> latency, oldestLatency, intervals, requestIntervals;
         QJsonArray memory;
         const auto sampleMemory = [&] {
@@ -145,12 +148,20 @@ namespace {
             }
             pending = -1;
             oldestPending = -1;
-            if (issued == warmup + requests)
+            if (issued == warmup + requests) {
+#ifdef Q_OS_WIN
+                QueryPerformanceCounter(&lastSubmissionQpc);
+#endif
                 loop.quit();
+            }
         });
         QObject::connect(&ticker, &QTimer::timeout, &loop, [&] {
-            if (issued == warmup)
+            if (issued == warmup) {
                 sampleMemory();
+#ifdef Q_OS_WIN
+                QueryPerformanceCounter(&firstRequestQpc);
+#endif
+            }
             const auto now = clock.nsecsElapsed();
             if (issued >= warmup) {
                 if (previousRequest >= 0) {
@@ -183,11 +194,28 @@ namespace {
         if (!deadline.isActive() || latency.isEmpty() || memory.isEmpty())
             throw std::runtime_error("Editor frame profile did not collect a complete sample");
         sampleMemory();
-        return {{"cadenceMs", cadenceMs}, {"warmupRequests", warmup}, {"requests", requests},
-                {"coalescedRequests", coalesced}, {"requestToSubmissionMs", distribution(latency)},
-                {"oldestRequestToSubmissionMs", distribution(oldestLatency)},
-                {"requestIntervalMs", distribution(requestIntervals)},
-                {"submissionIntervalMs", distribution(intervals)}, {"memory", memory}};
+        QJsonObject result{
+            {"cadenceMs",                   cadenceMs                     },
+            {"warmupRequests",              warmup                        },
+            {"requests",                    requests                      },
+            {"coalescedRequests",           coalesced                     },
+            {"requestToSubmissionMs",       distribution(latency)         },
+            {"oldestRequestToSubmissionMs", distribution(oldestLatency)   },
+            {"requestIntervalMs",           distribution(requestIntervals)},
+            {"submissionIntervalMs",        distribution(intervals)       },
+            {"memory",                      memory                        }
+        };
+#ifdef Q_OS_WIN
+        // ETW presentation events use the same system-wide performance counter.
+        LARGE_INTEGER frequency{};
+        if (firstRequestQpc.QuadPart && lastSubmissionQpc.QuadPart &&
+            QueryPerformanceFrequency(&frequency)) {
+            result.insert("firstRequestQpc", firstRequestQpc.QuadPart);
+            result.insert("lastSubmissionQpc", lastSubmissionQpc.QuadPart);
+            result.insert("qpcFrequencyHz", frequency.QuadPart);
+        }
+#endif
+        return result;
     }
 }
 
