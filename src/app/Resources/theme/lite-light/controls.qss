@@ -220,33 +220,6 @@ QComboBox:editable:focus {
     border-bottom: 1px solid ${control.border.focus};
 }
 
-QToolButton#titleBarComboBox {
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    color: ${control.foreground.default};
-    padding: 0px 28px 0px 12px;
-    height: 28px;
-}
-
-QToolButton#titleBarComboBox[popupVisible="true"],
-QToolButton#titleBarComboBox:hover {
-    background: ${control.fill.default};
-}
-
-QToolButton#titleBarComboBox:pressed {
-    background: ${control.fill.hover};
-}
-
-QToolButton#titleBarComboBox::drop-down {
-    width: 28px;
-    border: none;
-}
-
-QToolButton#titleBarComboBox::down-arrow {
-    image: none;
-}
-
 /* QToolButton */
 QToolButton {
     background: ${control.fill.default};

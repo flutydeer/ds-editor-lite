@@ -2,14 +2,14 @@
 
 #include "FilePopupWidget.h"
 #include "TitleBarSections.h"
-#include <lite/GUI/Utils/IconUtils.h>
+#include "UI/Utils/QuickIconProvider.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
+#include <lite/GUI/Theme/ThemeManager.h>
 
-#include <QMouseEvent>
 #include <QCursor>
+#include <QEvent>
 #include <QGuiApplication>
-#include <QPainter>
-#include <QStyle>
-#include <QStyleOptionToolButton>
+#include <QQuickItem>
 
 namespace {
 
@@ -24,8 +24,6 @@ namespace {
     constexpr int kArrowAreaWidth = 28;
     constexpr int kArrowIconSize = 16;
 
-    // Left padding plus the arrow area on the right, measured the same way
-    // paintEvent() lays the text out.
     int preferredWidthForText(const QFontMetrics &metrics, const QString &text) {
         const int textWidth = metrics.horizontalAdvance(text) + TitleBarSections::titleTextInset +
                               kTextArrowSpacing + kArrowIconSize +
@@ -33,21 +31,40 @@ namespace {
         return qBound(kMinComboWidth, textWidth, kMaxComboWidth);
     }
 
+    QVariantMap titleColors() {
+        const auto *theme = ThemeManager::instance();
+        return {
+            {"surface", theme->semanticColor(QStringLiteral("surface.window"))},
+            {"ink", theme->semanticColor(QStringLiteral("control.foreground.default"))},
+            {"hover", theme->semanticColor(QStringLiteral("control.fill.default"))},
+            {"pressed", theme->semanticColor(QStringLiteral("control.fill.hover"))}
+        };
+    }
 }
 
-TitleBarComboBox::TitleBarComboBox(QWidget *parent) : QToolButton(parent) {
+TitleBarComboBox::TitleBarComboBox(QWidget *parent) : QQuickWidget(parent) {
     setObjectName("titleBarComboBox");
     setFixedHeight(kComboHeight);
     setMinimumWidth(kMinComboWidth);
     setMaximumWidth(kMaxComboWidth);
-    // A tool button is Fixed by default, which pins it to sizeHint. Preferred
-    // lets the title bar layout shrink the selector when the window is narrow,
-    // with minimumSizeHint as the floor.
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     setFocusPolicy(Qt::NoFocus);
-    setToolButtonStyle(Qt::ToolButtonTextOnly);
-    setAutoRaise(true);
-
+    setResizeMode(QQuickWidget::SizeRootObjectToView);
+    installEditorQuickIcons(*engine());
+    setInitialProperties({
+        {"colors", titleColors()}, {"labelFont", font()},
+        {"textInset", TitleBarSections::titleTextInset}, {"arrowAreaWidth", kArrowAreaWidth}
+    });
+    setSource(QUrl(QStringLiteral("qrc:/ui/ProjectTitle.qml")));
+    if (auto *control = rootObject()) {
+        addQuickWidgetBackground(*this, *control, [control](QPointF origin) {
+            control->setProperty("windowOrigin", origin);
+        });
+        connect(control, SIGNAL(menuRequested()), this, SLOT(togglePopup()));
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, control, [control] {
+            control->setProperty("colors", titleColors());
+        });
+    }
     m_popup = new FilePopupWidget(this);
     m_popup->installEventFilter(this);
 }
@@ -58,12 +75,12 @@ void TitleBarComboBox::setTitle(const QString &title) {
     if (m_title == title)
         return;
     m_title = title;
-    setText(title);
+    if (auto *control = rootObject())
+        control->setProperty("title", title);
     // The visible text is elided once the bar squeezes the selector, so the
     // tooltip is the place that always carries the complete project name.
     setToolTip(title);
     updateGeometry();
-    update();
 }
 
 FilePopupWidget *TitleBarComboBox::popupWidget() const {
@@ -106,43 +123,7 @@ void TitleBarComboBox::hidePopup() {
     setPopupVisible(false);
 }
 
-void TitleBarComboBox::paintEvent(QPaintEvent *event) {
-    Q_UNUSED(event)
-
-    QPainter painter(this);
-    QStyleOptionToolButton option;
-    option.initFrom(this);
-    option.features = QStyleOptionToolButton::None;
-    option.toolButtonStyle = Qt::ToolButtonTextOnly;
-    style()->drawComplexControl(QStyle::CC_ToolButton, &option, &painter, this);
-
-    const QColor textColor = option.palette.color(
-        isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::ButtonText);
-    QRect textRect = option.rect;
-    textRect.adjust(TitleBarSections::titleTextInset, 0, -kArrowAreaWidth, 0);
-    painter.setPen(textColor);
-    // The selector has a fixed maximum and can be squeezed, so a long title
-    // must never paint into the arrow area. Elide it and let the tooltip carry
-    // the full name.
-    if (textRect.width() > 0)
-        painter.drawText(textRect, TitleBarSections::titleAlignment, visibleTitle());
-
-    const QRect arrowRect(width() - kArrowAreaWidth, 0, kArrowAreaWidth, height());
-    const QSize iconSize(16, 16);
-    const QPoint iconPos(arrowRect.x() + (arrowRect.width() - iconSize.width()) / 2,
-                         arrowRect.y() + (arrowRect.height() - iconSize.height()) / 2);
-    const auto arrowIcon = IconUtils::createTintedSvgIcon(
-        QStringLiteral(":/svg/icons/chevron_down_16_regular.svg"), iconSize, textColor, textColor);
-    painter.drawPixmap(iconPos,
-                       arrowIcon.pixmap(iconSize, isEnabled() ? QIcon::Normal : QIcon::Disabled));
-}
-
-void TitleBarComboBox::mousePressEvent(QMouseEvent *event) {
-    if (event->button() != Qt::LeftButton) {
-        QToolButton::mousePressEvent(event);
-        return;
-    }
-
+void TitleBarComboBox::togglePopup() {
     if (m_popup->isVisible()) {
         m_hidingPopupFromCombo = true;
         hidePopup();
@@ -150,7 +131,18 @@ void TitleBarComboBox::mousePressEvent(QMouseEvent *event) {
     } else {
         showPopup();
     }
-    event->accept();
+}
+
+void TitleBarComboBox::changeEvent(QEvent *event) {
+    QQuickWidget::changeEvent(event);
+    if (auto *control = rootObject()) {
+        if (event->type() == QEvent::FontChange) {
+            control->setProperty("labelFont", font());
+            updateGeometry();
+        } else if (event->type() == QEvent::EnabledChange) {
+            control->setEnabled(isEnabled());
+        }
+    }
 }
 
 bool TitleBarComboBox::eventFilter(QObject *watched, QEvent *event) {
@@ -160,14 +152,10 @@ bool TitleBarComboBox::eventFilter(QObject *watched, QEvent *event) {
             m_ignoreNextShow = true;
         setPopupVisible(false);
     }
-    return QToolButton::eventFilter(watched, event);
+    return QQuickWidget::eventFilter(watched, event);
 }
 
 void TitleBarComboBox::setPopupVisible(bool visible) {
-    if (property("popupVisible").toBool() == visible)
-        return;
-    setProperty("popupVisible", visible);
-    style()->unpolish(this);
-    style()->polish(this);
-    update();
+    if (auto *control = rootObject())
+        control->setProperty("expanded", visible);
 }

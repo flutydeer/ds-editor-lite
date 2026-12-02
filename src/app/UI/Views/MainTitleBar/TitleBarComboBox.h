@@ -1,12 +1,11 @@
 #ifndef TITLEBARCOMBOBOX_H
 #define TITLEBARCOMBOBOX_H
 
-#include <QToolButton>
+#include <QQuickWidget>
 
 class FilePopupWidget;
-class QMouseEvent;
 
-class TitleBarComboBox : public QToolButton {
+class TitleBarComboBox : public QQuickWidget {
     Q_OBJECT
 
 public:
@@ -25,9 +24,11 @@ public:
     void hidePopup();
 
 protected:
-    void paintEvent(QPaintEvent *event) override;
-    void mousePressEvent(QMouseEvent *event) override;
+    void changeEvent(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
+
+private slots:
+    void togglePopup();
 
 private:
     void setPopupVisible(bool visible);
