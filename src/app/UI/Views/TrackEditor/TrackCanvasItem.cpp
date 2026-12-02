@@ -228,6 +228,7 @@ TrackCanvasItem::TrackCanvasItem(QQuickItem *parent, ThemeSource theme)
 }
 
 TrackCanvasItem::~TrackCanvasItem() {
+    const SingletonRegistry::Scope scope(m_context);
     finishDragSession(EditSessionEndReason::Discard);
 }
 
@@ -479,9 +480,9 @@ void TrackCanvasItem::geometryChange(const QRectF &next, const QRectF &previous)
     }
 }
 
-bool TrackCanvasItem::event(QEvent *event) {
+bool TrackCanvasItem::routePointerInput(QEvent *event) {
     if (!m_penController)
-        return EditorCanvasItem::event(event);
+        return false;
     const SingletonRegistry::Scope scope(m_context);
     if (m_penController->handleEvent(event) || m_touchController->handleEvent(event) ||
         m_wheelController->handleTouchpadEvent(event))
@@ -491,6 +492,15 @@ bool TrackCanvasItem::event(QEvent *event) {
         event->accept();
         return true;
     }
+    return false;
+}
+
+bool TrackCanvasItem::event(QEvent *event) {
+    if (!m_penController)
+        return EditorCanvasItem::event(event);
+    const SingletonRegistry::Scope scope(m_context);
+    if (routePointerInput(event))
+        return true;
     if (event->type() == QEvent::WindowDeactivate)
         interruptNavigation();
     if (event->type() == QEvent::ContextMenu)

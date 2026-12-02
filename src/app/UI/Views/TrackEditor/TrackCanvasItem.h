@@ -103,6 +103,7 @@ public:
 
     void setPresentationEnabled(bool enabled);
     void interruptNavigation();
+    bool routePointerInput(QEvent *event);
     void setScrollOffset(const QPointF &offset);
     [[nodiscard]] QSizeF scrollContentSize() const;
     [[nodiscard]] QPointF scrollOffset() const;

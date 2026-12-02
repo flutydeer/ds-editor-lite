@@ -206,7 +206,9 @@ void NativeDesktopTests::quickArrangementMovesClipsAndTargetsFileDropsInSceneCoo
     canvas->setPosition({31, 29});
     canvas->setSize({820, 260});
     QVERIFY(canvas->setViewScale(2.0, 1.0));
+    QVERIFY(canvas->centerAt(1920, 0.5));
     window.show();
+    window.requestActivate();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     const auto point = [&](int tick, int track) {
         return canvas->mapToScene({(tick - canvas->startTick()) * canvas->width() /
@@ -216,6 +218,8 @@ void NativeDesktopTests::quickArrangementMovesClipsAndTargetsFileDropsInSceneCoo
     };
 
     const auto before = runtime.documentVersion();
+    QVERIFY(canvas->contains(canvas->mapFromScene(point(960, 0))));
+    QVERIFY(canvas->contains(canvas->mapFromScene(point(1440, 1))));
     QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, point(960, 0));
     QTest::mouseMove(&window, point(1440, 1));
     QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, point(1440, 1));

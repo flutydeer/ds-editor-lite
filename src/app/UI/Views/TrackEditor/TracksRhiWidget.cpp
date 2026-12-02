@@ -56,13 +56,25 @@ TracksRhiWidget::TracksRhiWidget(QWidget *parent)
 
 bool TracksRhiWidget::event(QEvent *event) {
     switch (event->type()) {
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease: {
+            auto *mouse = static_cast<QMouseEvent *>(event);
+            if (mouse->button() == Qt::RightButton && !m_canvas->inlineEditorContains(mouse->position())) {
+                // The desktop window delivers its own context-menu event after the right click.
+                QCoreApplication::sendEvent(m_canvas, event);
+                return true;
+            }
+            break;
+        }
         case QEvent::NativeGesture:
+        case QEvent::TouchBegin:
+        case QEvent::TouchUpdate:
+        case QEvent::TouchEnd:
+        case QEvent::TouchCancel:
         case QEvent::TabletPress:
         case QEvent::TabletMove:
         case QEvent::TabletRelease:
-            event->ignore();
-            QCoreApplication::sendEvent(m_canvas, event);
-            if (event->isAccepted())
+            if (m_canvas->routePointerInput(event))
                 return true;
             break;
         case QEvent::ContextMenu:
