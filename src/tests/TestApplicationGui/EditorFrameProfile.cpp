@@ -15,6 +15,9 @@
 #if defined(Q_OS_WIN)
 #include <windows.h>
 #include <psapi.h>
+#  include <dxgi1_4.h>
+#  include <wrl/client.h>
+#  include <rhi/qrhi_platform.h>
 #elif defined(Q_OS_MACOS)
 #include <mach/mach.h>
 #endif
@@ -60,6 +63,38 @@ namespace {
         return -1;
     }
 
+    void recordGraphicsMemory(QJsonObject &sample, QRhi *rhi) {
+        if (!rhi)
+            return;
+        if (rhi->backend() == QRhi::Vulkan || rhi->backend() == QRhi::D3D12) {
+            const auto stats = rhi->statistics();
+            sample.insert("graphicsAllocatorUsedBytes", qint64(stats.usedBytes));
+            sample.insert("graphicsAllocatorUnusedBytes", qint64(stats.unusedBytes));
+            if (stats.totalUsageBytes)
+                sample.insert("graphicsLocalBytes", qint64(stats.totalUsageBytes));
+        }
+#ifdef Q_OS_WIN
+        if (rhi->backend() == QRhi::D3D11) {
+            using Microsoft::WRL::ComPtr;
+            const auto *handles = static_cast<const QRhiD3D11NativeHandles *>(rhi->nativeHandles());
+            auto *device = handles ? static_cast<IUnknown *>(handles->dev) : nullptr;
+            ComPtr<IDXGIDevice> dxgiDevice;
+            ComPtr<IDXGIAdapter> adapter;
+            ComPtr<IDXGIAdapter3> memoryAdapter;
+            if (!device || FAILED(device->QueryInterface(IID_PPV_ARGS(&dxgiDevice))) ||
+                FAILED(dxgiDevice->GetAdapter(&adapter)) || FAILED(adapter.As(&memoryAdapter)))
+                return;
+            DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+            if (SUCCEEDED(
+                    memoryAdapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info)))
+                sample.insert("graphicsLocalBytes", qint64(info.CurrentUsage));
+            if (SUCCEEDED(memoryAdapter->QueryVideoMemoryInfo(
+                    0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &info)))
+                sample.insert("graphicsNonLocalBytes", qint64(info.CurrentUsage));
+        }
+#endif
+    }
+
     QJsonObject distribution(QList<double> samples) {
         if (samples.isEmpty())
             return {};
@@ -88,8 +123,14 @@ namespace {
         QJsonArray memory;
         const auto sampleMemory = [&] {
             const auto bytes = residentBytes();
-            if (bytes > 0)
-                memory.append(QJsonObject{{"elapsedMs", clock.elapsed()}, {"residentBytes", bytes}});
+            if (bytes > 0) {
+                QJsonObject sample{
+                    {"elapsedMs",     clock.elapsed()},
+                    {"residentBytes", bytes          }
+                };
+                recordGraphicsMemory(sample, canvas.quickWindow()->rhi());
+                memory.append(sample);
+            }
         };
         QObject::connect(&canvas, &EditorRhiWidget::frameSubmitted, &loop, [&] {
             if (pending < 0)
