@@ -332,13 +332,11 @@ QSize EditorCanvasItem::physicalViewportSize() const {
 void EditorCanvasItem::appendPlayhead(QVector<EditorRhiOverlayRect> &rects, qreal viewportX,
                                       const QColor &color) const {
     const auto scale = deviceScale();
-    const auto host = m_hostOrigin.x() * scale;
-    const auto scene = mapToScene({}).x() * scale;
-    // The host texture is presented at a rounded pixel. Inside a Quick window, item
-    // coordinates retain their fractional origin until the scene graph draws them.
-    const auto center = host + scene + viewportX * scale;
+    const auto raster = rasterCoordinates();
+    const auto center = viewportX * scale - raster.rasterCamera.x();
     EditorRhiGeometry::appendAntialiasedVerticalOverlay(
-        rects, center, 0.0, physicalViewportSize().height(), scale, color, qRound(host) + scene);
+        rects, center, 0.0, physicalViewportSize().height(), scale, color,
+        raster.sceneGraphCamera.x() - raster.rasterCamera.x());
 }
 
 void EditorCanvasItem::ensureSnapshot() {
@@ -387,8 +385,6 @@ void EditorCanvasItem::itemChange(ItemChange change, const ItemChangeData &data)
     if (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged ||
         change == ItemTransformHasChanged)
         requestSnapshot();
-    else if (change == ItemTransformHasChanged)
-        requestFrame();
 }
 
 void EditorCanvasItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) {

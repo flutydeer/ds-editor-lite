@@ -2293,14 +2293,10 @@ public:
         drawList = std::move(frame.drawList);
         drawList.clear();
         dpr = q->deviceScale();
-        const auto clientOrigin = q->physicalWindowOffset();
-        const auto hostOrigin = clientOrigin - q->mapToScene({}) * dpr;
-        const auto camera = viewport.offset() * dpr;
-        windowPixelOrigin = clientOrigin.toPoint();
-        rasterCamera = camera + windowPixelOrigin - clientOrigin;
-        // Geometry is sampled on the client pixel grid. Only the offscreen host is
-        // rounded again when Qt places its texture in the enclosing window.
-        frame.physicalCameraOffset = camera + QPointF(hostOrigin.toPoint()) - hostOrigin;
+        const auto coordinates = q->rasterCoordinates(viewport.offset() * dpr);
+        rasterCamera = coordinates.rasterCamera;
+        windowPixelOrigin = coordinates.windowPixelOrigin;
+        frame.physicalCameraOffset = coordinates.sceneGraphCamera;
         glyphAtlas.beginFrame();
 
         if (clip && q->width() > 0 && q->height() > 0) {
@@ -3940,9 +3936,7 @@ void PianoRollCanvasItem::itemChange(ItemChange change, const ItemChangeData &da
     if (!d || !d->inlineEditor)
         return;
     const SingletonRegistry::Scope scope(m_context);
-    if (change == ItemTransformHasChanged) {
-        requestSnapshot();
-    } else if (change == ItemSceneChange) {
+    if (change == ItemSceneChange) {
         d->inlineEditor->cancel();
         interruptNavigation();
         watchWindow(data.window);
