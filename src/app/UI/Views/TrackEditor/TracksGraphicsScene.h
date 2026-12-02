@@ -2,18 +2,7 @@
 #define DATASET_TOOLS_TRACKSGRAPHICSSCENE_H
 
 #include "UI/Views/Common/TimeGraphicsScene.h"
-
-// Drag-and-drop hit result for the track canvas. Unlike trackIndexAt(),
-// which only ever hits real tracks, this also resolves the virtual append
-// slot at the bottom of the canvas.
-struct TrackDropSlot {
-    enum class Kind { ExistingTrack, Append };
-    Kind kind = Kind::ExistingTrack;
-    // Real track index for ExistingTrack; track count (the next row) for
-    // Append, used as the geometric row index of the append slot.
-    int trackIndex = -1;
-    int snappedTick = 0;
-};
+#include "TrackDropSlot.h"
 
 class TracksGraphicsScene final : public TimeGraphicsScene {
 public:

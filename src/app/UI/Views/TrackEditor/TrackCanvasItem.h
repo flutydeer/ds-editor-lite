@@ -6,7 +6,7 @@
 #include "Interface/EditorViewState.h"
 #include "Model/AppStatus/EditorPreview.h"
 #include "TrackEditorContextMenuController.h"
-#include "TracksGraphicsScene.h"
+#include "TrackDropSlot.h"
 #include "UI/Views/Common/EditorGlyphAtlas.h"
 #include "UI/Views/Common/EditorModifierWatcher.h"
 #include "UI/Views/Common/EditorPenTarget.h"
