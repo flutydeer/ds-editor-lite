@@ -24,13 +24,18 @@ EditorRhiWidget::EditorRhiWidget(QString diagnosticsTag, EditorCanvasItem *canva
     connect(m_canvas, &QQuickItem::windowChanged, this, [this](QQuickWindow *window) {
         disconnect(m_frameConnection);
         if (window) {
-            m_frameConnection = connect(window, &QQuickWindow::afterFrameEnd, this, [this, window] {
+            // A software QQuickRenderControl finishes its raster work synchronously
+            // without opening an RHI frame.
+            const bool software =
+                window->rendererInterface()->graphicsApi() == QSGRendererInterface::Software;
+            const auto frameEnd =
+                software ? &QQuickWindow::afterRendering : &QQuickWindow::afterFrameEnd;
+            m_frameConnection = connect(window, frameEnd, this, [this, window] {
                 if (window != m_canvas->window())
                     return;
                 const auto api = window->rendererInterface()->graphicsApi();
-                if (api == QSGRendererInterface::Software || api == QSGRendererInterface::Null) {
-                    requestBackendFailure(
-                        QStringLiteral("The editor scene needs an RHI graphics device"));
+                if (api == QSGRendererInterface::Null) {
+                    requestBackendFailure(QStringLiteral("The scene graph has no drawing surface"));
                     return;
                 }
                 recordFrameTiming();

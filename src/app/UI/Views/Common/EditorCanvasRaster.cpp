@@ -1,0 +1,262 @@
+#include "EditorCanvasRaster.h"
+#include "EditorCanvasFrame.h"
+
+#include <QHash>
+#include <QPainter>
+#include <QVector4D>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <span>
+
+namespace {
+    int multiply(int channel, int factor) {
+        const auto product = channel * factor + 128;
+        return (product + (product >> 8)) >> 8;
+    }
+
+    QRgb sourceOver(QRgb source, QRgb destination) {
+        const auto inverse = 255 - qAlpha(source);
+        return qRgba(qRed(source) + multiply(qRed(destination), inverse),
+                     qGreen(source) + multiply(qGreen(destination), inverse),
+                     qBlue(source) + multiply(qBlue(destination), inverse),
+                     qAlpha(source) + multiply(qAlpha(destination), inverse));
+    }
+
+    QRgb pixelColor(const QVector4D &color, float coverage) {
+        const auto factor = 255.0f * std::clamp(coverage, 0.0f, 1.0f);
+        return qRgba(qRound(color.x() * factor), qRound(color.y() * factor),
+                     qRound(color.z() * factor), qRound(color.w() * factor));
+    }
+
+    void fillSpan(QRgb *first, QRgb *last, QRgb color) {
+        if (qAlpha(color) == 255) {
+            std::fill(first, last, color);
+        } else if (qAlpha(color)) {
+            for (; first < last; ++first)
+                *first = sourceOver(color, *first);
+        }
+    }
+
+    int firstSample(qreal edge, int limit) {
+        return int(std::clamp(std::ceil(edge - 0.5), 0.0, qreal(limit)));
+    }
+
+    QVector4D colorOf(const EditorRhiSolidVertex &v) {
+        return {v.r, v.g, v.b, v.a};
+    }
+
+    bool sameInk(const EditorRhiSolidVertex &a, const EditorRhiSolidVertex &b) {
+        return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a &&
+               a.coverage == b.coverage;
+    }
+
+    bool solidRect(std::span<const EditorRhiSolidVertex> v) {
+        return v.size() >= 6 && v[0].y == v[1].y && v[1].x == v[2].x &&
+               v[3].x == v[0].x && v[3].y == v[0].y && v[4].x == v[2].x &&
+               v[4].y == v[2].y && v[5].x == v[0].x && v[5].y == v[2].y &&
+               v[2].x >= v[0].x && v[2].y >= v[0].y &&
+               std::all_of(v.begin() + 1, v.begin() + 6, [&](const auto &b) {
+                   return sameInk(v.front(), b);
+               });
+    }
+
+    void drawTriangle(QImage &image, const QPointF &camera, const EditorRhiSolidVertex &a,
+                      const EditorRhiSolidVertex &b, const EditorRhiSolidVertex &c) {
+        const QPointF pa = QPointF(a.x, a.y) - camera;
+        const QPointF pb = QPointF(b.x, b.y) - camera;
+        const QPointF pc = QPointF(c.x, c.y) - camera;
+        const auto ab = pb - pa, ac = pc - pa;
+        const auto area = ab.x() * ac.y() - ab.y() * ac.x();
+        if (area == 0.0)
+            return;
+        const auto y1 = firstSample(std::min({pa.y(), pb.y(), pc.y()}), image.height());
+        const auto y2 = firstSample(std::max({pa.y(), pb.y(), pc.y()}), image.height());
+        const auto uniform = sameInk(a, b) && sameInk(a, c);
+        const auto ca = colorOf(a), cb = colorOf(b) - ca, cc = colorOf(c) - ca;
+        const auto solid = pixelColor(ca, a.coverage);
+        const auto stepB = ac.y() / area, stepC = -ab.y() / area;
+        const std::array edges{pa, pb, pc};
+        for (int y = y1; y < y2; ++y) {
+            const qreal cy = y + 0.5;
+            qreal left = image.width(), right = 0.0;
+            for (size_t i = 0; i < edges.size(); ++i) {
+                const auto &start = edges[i], &end = edges[(i + 1) % edges.size()];
+                if (cy < std::min(start.y(), end.y()) || cy >= std::max(start.y(), end.y()))
+                    continue;
+                const auto x = start.x() + (cy - start.y()) * (end.x() - start.x()) /
+                                               (end.y() - start.y());
+                left = std::min(left, x);
+                right = std::max(right, x);
+            }
+            const auto x1 = firstSample(left, image.width());
+            const auto x2 = firstSample(right, image.width());
+            if (x1 >= x2)
+                continue;
+            auto *row = reinterpret_cast<QRgb *>(image.scanLine(y));
+            if (uniform) {
+                fillSpan(row + x1, row + x2, solid);
+                continue;
+            }
+            const auto cyOffset = cy - pa.y();
+            const auto cxOffset = x1 + 0.5 - pa.x();
+            auto wb = (cxOffset * ac.y() - cyOffset * ac.x()) / area;
+            auto wc = (ab.x() * cyOffset - ab.y() * cxOffset) / area;
+            for (int x = x1; x < x2; ++x, wb += stepB, wc += stepC) {
+                const auto coverage = a.coverage + (b.coverage - a.coverage) * float(wb) +
+                                      (c.coverage - a.coverage) * float(wc);
+                const auto color = ca + cb * float(wb) + cc * float(wc);
+                row[x] = sourceOver(pixelColor(color, coverage), row[x]);
+            }
+        }
+    }
+
+    void drawSolids(QImage &image, const QPointF &camera, std::span<const EditorRhiSolidVertex> v) {
+        while (v.size() >= 3) {
+            if (solidRect(v)) {
+                const auto x1 = firstSample(v[0].x - camera.x(), image.width());
+                const auto x2 = firstSample(v[2].x - camera.x(), image.width());
+                const auto y1 = firstSample(v[0].y - camera.y(), image.height());
+                const auto y2 = firstSample(v[2].y - camera.y(), image.height());
+                const auto color = pixelColor(colorOf(v[0]), v[0].coverage);
+                for (int y = y1; y < y2; ++y) {
+                    auto *row = reinterpret_cast<QRgb *>(image.scanLine(y));
+                    fillSpan(row + x1, row + x2, color);
+                }
+                v = v.subspan(6);
+            } else {
+                drawTriangle(image, camera, v[0], v[1], v[2]);
+                v = v.subspan(3);
+            }
+        }
+    }
+
+    QColor unpremultiplied(const float color[4]) {
+        const auto a = color[3];
+        return a > 0.0f ? QColor::fromRgbF(color[0] / a, color[1] / a, color[2] / a, a)
+                        : QColor(Qt::transparent);
+    }
+
+    void drawRounded(QImage &image, const QPointF &camera,
+                     std::span<const EditorRoundedRectVertex> vertices) {
+        QPainter painter(&image);
+        painter.translate(-camera);
+        painter.setRenderHint(QPainter::Antialiasing);
+        for (size_t i = 0; i + 5 < vertices.size(); i += 6) {
+            const auto &v = vertices[i];
+            const QRectF rect(v.x - v.localX - v.halfWidth, v.y - v.localY - v.halfHeight,
+                              2.0 * v.halfWidth, 2.0 * v.halfHeight);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(unpremultiplied(v.fill));
+            painter.drawRoundedRect(rect, v.radius, v.radius);
+            if (v.halfPenWidth > 0.0f && v.border[3] > 0.0f) {
+                painter.setBrush(Qt::NoBrush);
+                painter.setPen(QPen(unpremultiplied(v.border), 2.0 * v.halfPenWidth));
+                painter.drawRoundedRect(rect, v.radius, v.radius);
+            }
+        }
+    }
+
+    int glyphChannel(int background, int ink, qreal mask, qreal opacity) {
+        return qRound(background + (ink - background) * mask * opacity / 255.0);
+    }
+
+    void drawText(QImage &image, const QPointF &camera, const EditorRhiTextureBatch &batch,
+                  const EditorRhiDrawCommand &command) {
+        const auto atlas = batch.image.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
+        if (atlas.isNull())
+            return;
+        const auto ink = command.color.rgb();
+        for (auto i = command.vertexOffset; i + 5 < command.vertexOffset + command.vertexCount;
+             i += 6) {
+            const auto &a = batch.vertices.at(i), &b = batch.vertices.at(i + 2);
+            const auto left = a.x - camera.x(), top = a.y - camera.y();
+            const auto right = b.x - camera.x(), bottom = b.y - camera.y();
+            if (right <= left || bottom <= top)
+                continue;
+            const auto x1 = firstSample(left, image.width());
+            const auto x2 = firstSample(right, image.width());
+            const auto y1 = firstSample(top, image.height());
+            const auto y2 = firstSample(bottom, image.height());
+            if (x1 >= x2 || y1 >= y2)
+                continue;
+            const auto xScale = (b.u - a.u) * atlas.width() / (right - left);
+            const auto yScale = (b.v - a.v) * atlas.height() / (bottom - top);
+            const auto startU = a.u * atlas.width() + (x1 + 0.5 - left) * xScale - 0.5;
+            const auto startV = a.v * atlas.height() + (y1 + 0.5 - top) * yScale - 0.5;
+            const auto mix = [ink, opacity = a.a](QRgb dst, qreal r, qreal g, qreal b) {
+                return qRgba(glyphChannel(qRed(dst), qRed(ink), r, opacity),
+                             glyphChannel(qGreen(dst), qGreen(ink), g, opacity),
+                             glyphChannel(qBlue(dst), qBlue(ink), b, opacity), qAlpha(dst));
+            };
+            // Pixel-aligned glyphs and masks already contain device-pixel coverage.
+            const auto uPixel = qRound(startU), vPixel = qRound(startV);
+            constexpr qreal tolerance = 1.0e-5;
+            const bool aligned = std::abs(xScale - 1.0) < tolerance &&
+                                 std::abs(yScale - 1.0) < tolerance &&
+                                 std::abs(startU - uPixel) < tolerance &&
+                                 std::abs(startV - vPixel) < tolerance && uPixel >= 0 &&
+                                 vPixel >= 0 && uPixel + (x2 - x1) <= atlas.width() &&
+                                 vPixel + (y2 - y1) <= atlas.height();
+            for (int y = y1; y < y2; ++y) {
+                auto *row = reinterpret_cast<QRgb *>(image.scanLine(y));
+                if (aligned) {
+                    const auto *mask = atlas.constScanLine(vPixel + y - y1) + 4 * uPixel;
+                    for (int x = x1; x < x2; ++x, mask += 4)
+                        if (mask[3])
+                            row[x] = mix(row[x], mask[0], mask[1], mask[2]);
+                    continue;
+                }
+                const auto v = std::clamp(startV + (y - y1) * yScale,
+                                          0.0, qreal(atlas.height() - 1));
+                const auto v0 = int(v);
+                const auto *first = atlas.constScanLine(v0);
+                const auto *next = atlas.constScanLine(std::min(v0 + 1, atlas.height() - 1));
+                const auto fy = v - v0;
+                auto u = startU;
+                for (int x = x1; x < x2; ++x, u += xScale) {
+                    const auto sample = std::clamp(u, 0.0, qreal(atlas.width() - 1));
+                    const auto u0 = int(sample), u1 = std::min(u0 + 1, atlas.width() - 1);
+                    const auto fx = sample - u0;
+                    const auto mask = [&](int channel) {
+                        const auto topMask = std::lerp(qreal(first[u0 * 4 + channel]),
+                                                       qreal(first[u1 * 4 + channel]), fx);
+                        const auto bottomMask = std::lerp(qreal(next[u0 * 4 + channel]),
+                                                          qreal(next[u1 * 4 + channel]), fx);
+                        return std::lerp(topMask, bottomMask, fy);
+                    };
+                    row[x] = mix(row[x], mask(0), mask(1), mask(2));
+                }
+            }
+        }
+    }
+}
+
+QImage rasterizeEditorCanvas(const EditorRhiFrameData &frame, const QSize &size) {
+    QImage image(size, QImage::Format_ARGB32_Premultiplied);
+    if (image.isNull())
+        return {};
+    image.fill(frame.clearColor);
+    const auto camera = frame.physicalCameraOffset;
+    if (frame.drawList.commands.isEmpty())
+        drawSolids(image, camera, frame.solidVertices);
+    QHash<int, const EditorRhiTextureBatch *> pages;
+    for (const auto &batch : frame.textureBatches)
+        pages.insert(batch.pageId, &batch);
+    for (const auto &command : frame.drawList.commands) {
+        const size_t start = command.vertexOffset, count = command.vertexCount;
+        switch (command.type) {
+            case EditorRhiDrawCommand::Type::Solid:
+                drawSolids(image, camera, std::span(frame.solidVertices).subspan(start, count));
+                break;
+            case EditorRhiDrawCommand::Type::RoundedRect:
+                drawRounded(image, camera, std::span(frame.roundedRects).subspan(start, count));
+                break;
+            case EditorRhiDrawCommand::Type::Texture:
+                if (const auto *batch = pages.value(command.pageId))
+                    drawText(image, camera, *batch, command);
+                break;
+        }
+    }
+    return image;
+}

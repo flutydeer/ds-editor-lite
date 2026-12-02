@@ -1,11 +1,13 @@
 #include "EditorCanvasItem.h"
 #include "EditorRhiGeometry.h"
+#include "EditorCanvasRaster.h"
 
 #include <QPainter>
 #include <QQuickWindow>
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QSGGeometryNode>
+#include <QSGImageNode>
 #include <QSGMaterial>
 #include <QSGRectangleNode>
 #include <QSGTexture>
@@ -217,6 +219,10 @@ namespace {
             appendChildNode(background);
             appendChildNode(physicalLayer);
             physicalLayer->appendChildNode(content);
+            if (window->rendererInterface()->graphicsApi() == QSGRendererInterface::Software) {
+                rasterNode = window->createImageNode();
+                physicalLayer->appendChildNode(rasterNode);
+            }
             physicalLayer->appendChildNode(playhead);
         }
 
@@ -226,13 +232,34 @@ namespace {
             if (pixels.isEmpty())
                 return;
             QMatrix4x4 scale;
-            scale.scale(qreal(logicalSize.width()) / pixels.width(),
-                        qreal(logicalSize.height()) / pixels.height());
+            if (rasterNode) {
+                // The raster paint device applies its DPR directly to logical coordinates.
+                scale.scale(1.0 / dpr, 1.0 / dpr);
+            } else {
+                scale.scale(qreal(logicalSize.width()) / pixels.width(),
+                            qreal(logicalSize.height()) / pixels.height());
+            }
             if (physicalLayer->matrix() != scale)
                 physicalLayer->setMatrix(scale);
         }
 
-        void setScene(QQuickWindow *window, const EditorRhiFrameData &frame) {
+        void setScene(QQuickWindow *window, const EditorRhiFrameData &frame, const QSize &size) {
+            if (rasterNode) {
+                const auto image = rasterizeEditorCanvas(frame, size);
+                if (image.isNull()) {
+                    rasterNode->setRect({});
+                    background->setColor(frame.clearColor);
+                    return;
+                }
+                auto texture = std::unique_ptr<QSGTexture>(window->createTextureFromImage(image));
+                if (texture) {
+                    background->setColor(Qt::transparent);
+                    rasterNode->setTexture(texture.get());
+                    rasterNode->setRect(QRectF(QPointF(), size));
+                    rasterTexture = std::move(texture);
+                }
+                return;
+            }
             background->setColor(frame.clearColor);
             QMatrix4x4 transform;
             transform.translate(-frame.physicalCameraOffset.x(), -frame.physicalCameraOffset.y());
@@ -333,6 +360,8 @@ namespace {
         QSGTransformNode *physicalLayer = new QSGTransformNode;
         QSGTransformNode *content = new QSGTransformNode;
         QSGNode *playhead = new QSGNode;
+        QSGImageNode *rasterNode = nullptr;
+        std::unique_ptr<QSGTexture> rasterTexture;
         QHash<int, TexturePage> pages;
         quint64 revision = 0;
 
@@ -471,7 +500,7 @@ QSGNode *EditorCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData
         node->background->setRect(boundingRect());
     node->setPixelScale(window()->size(), m_dpr);
     if (node->revision != m_revision) {
-        node->setScene(window(), m_frame);
+        node->setScene(window(), m_frame, physicalViewportSize());
         node->revision = m_revision;
     }
     node->setPlayhead(window(), m_overlay);

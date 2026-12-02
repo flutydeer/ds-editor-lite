@@ -13,6 +13,7 @@ add_library(EditorGuiCore STATIC
     Views/Common/AudioLoadHint.cpp
     Views/Common/EdgeAutoScroller.cpp
     Views/Common/EditorCanvasItem.cpp
+    Views/Common/EditorCanvasRaster.cpp
     Views/Common/EditorGlyphAtlas.cpp
     Views/Common/EditorRhiGeometry.cpp
     Views/Common/EditorTouchGesture.cpp
