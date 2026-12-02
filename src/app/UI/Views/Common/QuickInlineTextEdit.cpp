@@ -146,7 +146,8 @@ void QuickInlineTextEdit::menuVisibilityChanged() {
         auto *owner = EditorInputSurface(m_field).renderWindow();
         auto *active = QGuiApplication::focusWindow();
         if (owner && (!active || active == owner || active->transientParent() == owner)) {
-            if (!owner->isActive() && QGuiApplication::applicationState() == Qt::ApplicationActive)
+            // A popup's asynchronous activation can still be queued after its close event.
+            if (QGuiApplication::applicationState() == Qt::ApplicationActive)
                 owner->requestActivate();
             m_field->forceActiveFocus(Qt::PopupFocusReason);
         }
