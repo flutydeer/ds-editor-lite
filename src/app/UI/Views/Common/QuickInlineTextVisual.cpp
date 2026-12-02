@@ -123,7 +123,7 @@ void QuickInlineTextVisual::itemChange(ItemChange change, const ItemChangeData &
 void QuickInlineTextVisual::updatePolish() {
     if (!isVisible() || !window() || size().isEmpty())
         return;
-    const auto dpr = window()->effectiveDevicePixelRatio();
+    const qreal dpr = float(window()->effectiveDevicePixelRatio());
     QPoint renderOffset;
     QQuickRenderControl::renderWindowFor(window(), &renderOffset);
     const auto scene = mapToScene({});
@@ -138,11 +138,11 @@ void QuickInlineTextVisual::updatePolish() {
                     QSizeF(pixels) / dpr);
     m_image = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
     m_image.fill(Qt::transparent);
-    QTransform transform;
-    transform.translate(phase.x(), phase.y());
-    transform.scale(dpr, dpr);
+    m_image.setDevicePixelRatio(dpr);
+    const QTransform originTransform = QTransform::fromTranslate(phase.x() / dpr, phase.y() / dpr);
     QPainter surface(&m_image);
-    surface.setTransform(transform);
+    surface.setTransform(originTransform);
+    const auto pixelsFromItem = surface.deviceTransform();
     drawField(surface, size().toSize(), m_style);
     surface.end();
 
@@ -195,9 +195,12 @@ void QuickInlineTextVisual::updatePolish() {
     const QPoint origin(content.x() + 2 - m_scroll, content.y() + (content.height() - height + 1) / 2 +
                           fm.ascent() - qRound(line.ascent()));
     ScreenTextImage text(QImage(pixels, QImage::Format_RGB32));
+    text.setDevicePixelRatio(dpr);
     text.fill(m_style.background);
     QPainter painter(&text);
-    painter.setTransform(transform);
+    // Text layout aligns carets differently under a scaled world transform.
+    // Both surfaces carry the display DPR directly, like the native backing store.
+    painter.setTransform(originTransform);
     painter.setPen(m_style.foreground);
     painter.setClipRect(content);
     QList<QTextLayout::FormatRange> selection;
@@ -211,9 +214,13 @@ void QuickInlineTextVisual::updatePolish() {
     const auto *style = QApplication::style();
     if (m_cursorLit && showCursor && m_field->hasActiveFocus() &&
         (start == end || style->styleHint(QStyle::SH_BlinkCursorWhenTextSelected)))
-        layout.drawCursor(&painter, origin, compositionCursor, style->pixelMetric(QStyle::PM_TextCursorWidth));
+        layout.drawCursor(&painter, origin, compositionCursor,
+                          style->pixelMetric(QStyle::PM_TextCursorWidth));
     painter.end();
-    const QRect textPixels = transform.mapRect(QRectF(content)).toRect().intersected(m_image.rect());
+    const QRect textPixels =
+        pixelsFromItem.mapRect(QRectF(content)).toRect().intersected(m_image.rect());
+    m_image.setDevicePixelRatio(1);
+    text.setDevicePixelRatio(1);
     QPainter composite(&m_image);
     composite.drawImage(textPixels, text, textPixels);
 }
