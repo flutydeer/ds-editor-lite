@@ -1,0 +1,19 @@
+Backport of https://github.com/stdware/qwindowkit/commit/739d1d66dc2b11dfddb00eaaa14507737d0a7265
+
+diff --git a/src/core/contexts/cocoawindowcontext.mm b/src/core/contexts/cocoawindowcontext.mm
+--- a/src/core/contexts/cocoawindowcontext.mm
++++ b/src/core/contexts/cocoawindowcontext.mm
+@@ -148,5 +148,5 @@
+         NSWindowProxy(NSView *macView) {
+-            nsview = macView;
+-
++            nsview = [macView retain];
++
+             observer = [[QWK_NSViewObserver alloc] initWithProxy:this];
+             [nsview addObserver:observer
+@@ -158,4 +158,5 @@
+         ~NSWindowProxy() override {
+             [nsview removeObserver:observer forKeyPath:@"window"];
+             [observer release];
++            [nsview release];
+         }
