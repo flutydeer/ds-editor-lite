@@ -38,6 +38,8 @@
 #include <QFileInfo>
 #include <QAbstractItemView>
 #include <QPushButton>
+#include <QQuickItem>
+#include <QQuickWidget>
 #include <QSignalSpy>
 #include <QtTest/QTest>
 
@@ -371,9 +373,15 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
 
     auto *controls = mainWindow.window->findChild<PlaybackView *>();
     QVERIFY(controls);
-    auto *play = controls->findChild<QPushButton *>("btnPlay");
-    auto *pause = controls->findChild<QPushButton *>("btnPause");
-    auto *stop = controls->findChild<QPushButton *>("btnStop");
+    auto *strip = controls->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
+    QVERIFY(strip && strip->rootObject());
+    auto *play = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnPlay"));
+    auto *pause = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnPause"));
+    auto *stop = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnStop"));
+    const auto click = [strip](const QQuickItem *button) {
+        QTest::mouseClick(strip, Qt::LeftButton, {},
+                          button->mapToScene(button->boundingRect().center()).toPoint());
+    };
     auto *position = controls->findChild<InlineEditLabel *>("elTime");
     QVERIFY(play && pause && stop && position);
     const auto path = fixture.directory.filePath(QStringLiteral("silence.wav"));
@@ -403,26 +411,26 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
         QCOMPARE(AudioSettings::playheadBehavior(), behavior);
         QVERIFY(runtime.playback().seek(command(), 480));
         QSignalSpy visualPositions(playbackController, &PlaybackController::visualPositionChanged);
-        QTest::mouseClick(play, Qt::LeftButton);
+        click(play);
         QTRY_VERIFY(snapshot() && snapshot().get().state == Automation::PlaybackState::Playing);
         QVERIFY(deviceContext->device()->isStarted());
-        QVERIFY(play->isChecked() && !pause->isChecked());
+        QVERIFY(play->property("checked").toBool() && !pause->property("checked").toBool());
         QTRY_VERIFY_WITH_TIMEOUT(playbackController->position() > 500, 5000);
         QTRY_VERIFY(
             std::any_of(visualPositions.cbegin(), visualPositions.cend(),
                         [](const auto &arguments) { return arguments.first().toDouble() > 480; }));
         QTRY_COMPARE(position->text(), fixture.context->m_appModel->timeline().getBarBeatTickTime(
                                            static_cast<int>(playbackController->position())));
-        QTest::mouseClick(pause, Qt::LeftButton);
+        click(pause);
         QTRY_COMPARE(AudioContext::instance()->transport()->playbackStatus(),
                      talcs::TransportAudioSource::Paused);
         QTRY_VERIFY(snapshot() && snapshot().get().state == Automation::PlaybackState::Paused);
-        QVERIFY(!play->isChecked() && pause->isChecked());
+        QVERIFY(!play->property("checked").toBool() && pause->property("checked").toBool());
         const auto pausedAt = playbackController->position();
         QVERIFY(pausedAt > 480);
-        QTest::mouseClick(stop, Qt::LeftButton);
+        click(stop);
         QTRY_VERIFY(snapshot() && snapshot().get().state == Automation::PlaybackState::Stopped);
-        QVERIFY(!play->isChecked() && !pause->isChecked());
+        QVERIFY(!play->property("checked").toBool() && !pause->property("checked").toBool());
         QTRY_VERIFY(qAbs(playbackController->position() - (behavior == 0 ? 480 : pausedAt)) < 1.0);
         QCOMPARE(playbackController->lastPosition(), 480.0);
 
@@ -442,7 +450,7 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
         QVERIFY(qAbs(playbackController->lastPosition() - restartAt) < 1.0);
         QTest::keyClick(mainWindow.window.get(), Qt::Key_Space);
         QTRY_VERIFY(snapshot() && snapshot().get().state == Automation::PlaybackState::Paused);
-        QVERIFY(!play->isChecked() && pause->isChecked());
+        QVERIFY(!play->property("checked").toBool() && pause->property("checked").toBool());
         QVERIFY(runtime.playback().stop(command()));
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);

@@ -1,28 +1,23 @@
 #ifndef PLAYBACKVIEW_H
 #define PLAYBACKVIEW_H
 
-#include <QSize>
+#include <QVariantMap>
 #include <QWidget>
 
 #include "Global/PlaybackGlobal.h"
 #include "Model/AppOptions/Options/AppearanceOption.h"
 #include "TitleBarSections.h"
 
-class QPushButton;
+class QQuickWidget;
+class ToolTipFilter;
 class TempoComboBox;
 class TimeSignatureComboBox;
 class TimeComboBox;
-class InlineEditLabel;
 
 using namespace PlaybackGlobal;
 
 class PlaybackView final : public QWidget {
     Q_OBJECT
-    Q_PROPERTY(QColor actionIconColor READ actionIconColor WRITE setActionIconColor)
-    Q_PROPERTY(QColor actionIconDisabledColor READ actionIconDisabledColor WRITE
-                   setActionIconDisabledColor)
-    Q_PROPERTY(QColor playAccentColor READ playAccentColor WRITE setPlayAccentColor)
-    Q_PROPERTY(QColor pauseAccentColor READ pauseAccentColor WRITE setPauseAccentColor)
 public:
     explicit PlaybackView(QWidget *parent = nullptr);
 
@@ -42,34 +37,19 @@ public slots:
 
 protected:
     void changeEvent(QEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+
+private slots:
+    void toggleLoop();
+    void toggleAutoPageTurn();
+    void showTransportHint(const QString &text);
 
 private:
-    // Theme color accessors (QSS-overridable via qproperty-*); setters
-    // re-tint the already-generated button icons
-    [[nodiscard]] QColor actionIconColor() const;
-    void setActionIconColor(const QColor &color);
-    [[nodiscard]] QColor actionIconDisabledColor() const;
-    void setActionIconDisabledColor(const QColor &color);
-    [[nodiscard]] QColor playAccentColor() const;
-    void setPlayAccentColor(const QColor &color);
-    [[nodiscard]] QColor pauseAccentColor() const;
-    void setPauseAccentColor(const QColor &color);
-    // Re-tint playback button icons from the current theme colors
-    void rebuildIcons();
-
-    QColor m_actionIconColor = {240, 240, 240};
-    QColor m_actionIconDisabledColor = {240, 240, 240, 102};
-    QColor m_playAccentColor = {155, 186, 255};
-    QColor m_pauseAccentColor = {255, 205, 155};
-
+    [[nodiscard]] QVariantMap transportLabels() const;
+    QQuickWidget *m_transport = nullptr;
+    ToolTipFilter *m_hint = nullptr;
     TempoComboBox *m_elTempo = nullptr;
-    QPushButton *m_btnStop = nullptr;
     TimeSignatureComboBox *m_elTimeSignature = nullptr;
-    QPushButton *m_btnPlay = nullptr;
-    QPushButton *m_btnPause = nullptr;
-    QPushButton *m_btnPlayPause = nullptr;
-    QPushButton *m_btnLoop = nullptr;
-    QPushButton *m_btnAutoPageTurn = nullptr;
     TimeComboBox *m_elTime = nullptr;
 
     double m_tempo = 120;
@@ -85,7 +65,6 @@ private:
     bool m_engineBuffering = false;
 
     int m_contentHeight = 28;
-    QSize m_iconSize = QSize(16, 16);
 
     // Format the transport readout currently uses (persisted appearance option).
     [[nodiscard]] AppearanceOption::TimecodeFormat timecodeFormat() const;
@@ -106,7 +85,6 @@ private:
     void updatePlaybackControlView();
     void updateLoopButtonView();
     void updateAutoPageTurnButtonView();
-    void updatePlayButtonTooltip();
 };
 
 #endif // PLAYBACKVIEW_H

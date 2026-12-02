@@ -5783,6 +5783,14 @@ type: %L1</source>
 <context>
     <name>PlaybackView</name>
     <message>
+        <source>Stop</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>暂停</translation>
+    </message>
+    <message>
         <location filename="../../UI/Views/MainTitleBar/PlaybackView.cpp" line="393"/>
         <source>Play</source>
         <translation>播放</translation>

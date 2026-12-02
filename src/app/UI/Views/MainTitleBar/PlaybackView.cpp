@@ -1,7 +1,8 @@
 #include "PlaybackView.h"
 #include <lite/Support/ObjectContext.h>
 
-#include "MainTitleBarIconPalette.h"
+#include "UI/Utils/QuickIconProvider.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Controls/ControlGroup.h>
 #include "Controller/AppController.h"
 #include "Controller/EditorViewController.h"
@@ -11,41 +12,40 @@
 #include "Model/AppStatus/AppStatus.h"
 #include <lite/GUI/Controls/InlineEditLabel.h>
 #include <lite/GUI/Controls/ToolTipFilter.h>
-#include <lite/GUI/Utils/IconUtils.h>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include "UI/Utils/TimecodeFormatUtils.h"
 #include "Utils/FontManager.h"
 #include "TempoComboBox.h"
 #include "TimeComboBox.h"
 #include "TimeSignatureComboBox.h"
 #include "Global/AppGlobal.h"
-#include "UI/Views/BottomPanelView.h"
 #include "UI/Views/Common/EditorShortcutUtils.h"
-#include "UI/Window/MainWindow.h"
 
 #include <QColor>
 #include <QEvent>
 #include <QHBoxLayout>
-#include <QIcon>
-#include <QLabel>
 #include <QLocale>
-#include <QPushButton>
-#include <QShortcut>
-#include <QStyle>
+#include <QQuickItem>
+#include <QQuickWidget>
 
 #include <cmath>
 
 namespace {
-    QIcon buildActionIcon(const QString &svgPath, const QSize &iconSize, const QColor &normalColor,
-                          const QColor &disabledColor) {
-        return IconUtils::createTintedSvgIcon(
-            svgPath, iconSize, MainTitleBarIconPalette::actionPalette(normalColor, disabledColor));
-    }
-
-    QIcon buildToggleIcon(const QString &svgPath, const QSize &iconSize, const QColor &normalColor,
-                          const QColor &disabledColor, const QColor &checkedColor) {
-        return IconUtils::createTintedSvgIcon(
-            svgPath, iconSize,
-            MainTitleBarIconPalette::toggledPalette(normalColor, disabledColor, checkedColor));
+    QVariantMap transportColors() {
+        const auto *theme = ThemeManager::instance();
+        return {
+            {"icon",         theme->semanticColor(QStringLiteral("icon.primary"))                },
+            {"disabledIcon", theme->semanticColor(QStringLiteral("icon.disabled"))               },
+            {"accent",       theme->semanticColor(QStringLiteral("accent.default"))              },
+            {"warning",      theme->semanticColor(QStringLiteral("status.warning"))              },
+            {"fill",         theme->semanticColor(QStringLiteral("surface.raised"))              },
+            {"hover",        theme->semanticColor(QStringLiteral("control.fill.hover"))          },
+            {"pressed",      theme->semanticColor(QStringLiteral("control.fill.pressed"))        },
+            {"playing",      theme->semanticColor(QStringLiteral("playback.control.playingFill"))},
+            {"paused",       theme->semanticColor(QStringLiteral("playback.control.pausedFill")) },
+            {"selection",    theme->semanticColor(QStringLiteral("selection.fill"))              },
+            {"unavailable",  theme->semanticColor(QStringLiteral("control.fill.disabled"))       }
+        };
     }
 }
 
@@ -89,78 +89,42 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent) {
                (denominator & (denominator - 1)) == 0;
     });
 
-    m_btnStop = new QPushButton;
-    m_btnStop->setObjectName("btnStop");
-    m_btnStop->setIconSize(m_iconSize);
-    m_btnStop->setIcon(buildActionIcon(":svg/icons/stop_16_regular.svg", m_iconSize,
-                                       m_actionIconColor, m_actionIconDisabledColor));
-
-    m_btnPlay = new QPushButton;
-    m_btnPlay->setObjectName("btnPlay");
-    m_btnPlay->setIconSize(m_iconSize);
-    m_btnPlay->setIcon(buildToggleIcon(":svg/icons/play_16_regular.svg", m_iconSize,
-                                       m_actionIconColor, m_actionIconDisabledColor,
-                                       playAccentColor()));
-    m_btnPlay->setCheckable(true);
-    m_btnPlay->installEventFilter(new ToolTipFilter(m_btnPlay));
-    updatePlayButtonTooltip();
-
-    m_btnPlayPause = new QPushButton(this);
-    connect(m_btnPlayPause, &QPushButton::pressed, this, [this] {
-        if (m_status == Paused || m_status == Stopped)
-            playTriggered();
-        else if (m_status == Playing)
-            pauseTriggered();
+    m_transport = new QQuickWidget(this);
+    m_transport->setObjectName(QStringLiteral("playbackButtons"));
+    m_transport->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    m_transport->setFocusPolicy(Qt::StrongFocus);
+    m_transport->setClearColor(Qt::transparent);
+    installEditorQuickIcons(*m_transport->engine());
+    m_hint = new ToolTipFilter(m_transport);
+    m_transport->setInitialProperties({
+        {"colors",   transportColors()},
+        {"labels",   transportLabels()},
+        {"embedded", true             }
     });
-    m_btnPlayPause->setFixedSize(0, 0);
-
-    EditorShortcutUtils::addWindow(this, QKeySequence(Qt::Key_Space), m_btnPlayPause,
-                                   &QPushButton::click);
-
-    m_btnLoop = new QPushButton;
-    m_btnLoop->setObjectName("btnLoop");
-    m_btnLoop->setIconSize(m_iconSize);
-    m_btnLoop->setIcon(buildToggleIcon(":svg/icons/arrow_repeat_all_16_regular.svg", m_iconSize,
-                                       m_actionIconColor, m_actionIconDisabledColor,
-                                       playAccentColor()));
-    m_btnLoop->setCheckable(true);
-    m_btnLoop->setToolTip(tr("Loop"));
-    EditorShortcutUtils::addWindow(this, QKeySequence(Qt::ALT | Qt::Key_L), m_btnLoop,
-                                   &QPushButton::click);
-    connect(m_btnLoop, &QPushButton::clicked, this, [this](bool checked) {
-        auto settings = appStatus->loopSettings.get();
-        settings.enabled = checked;
-
-        // Initialize loop region based on current position when enabling
-        if (checked && settings.length == 0) {
-            int currentTick = static_cast<int>(playbackController->position());
-            int barTicks = AppGlobal::ticksPerWholeNote * m_numerator / m_denominator;
-
-            // Snap to bar line
-            int startBar = currentTick / barTicks;
-            settings.start = startBar * barTicks;
-            settings.length = barTicks; // One bar length
-        }
-
-        playbackController->setLoopSettings(settings);
-        updateLoopButtonView();
+    m_transport->setSource(QUrl(QStringLiteral("qrc:/ui/TransportButtons.qml")));
+    if (auto *buttons = m_transport->rootObject()) {
+        m_transport->setFixedSize(qRound(buttons->implicitWidth()),
+                                  qRound(buttons->implicitHeight()));
+        addQuickWidgetBackground(*m_transport, *buttons, [buttons](QPointF point) {
+            buttons->setProperty("windowOrigin", point);
+        });
+        connect(buttons, SIGNAL(stopRequested()), this, SIGNAL(stopTriggered()));
+        connect(buttons, SIGNAL(playRequested()), this, SIGNAL(playTriggered()));
+        connect(buttons, SIGNAL(pauseRequested()), this, SIGNAL(pauseTriggered()));
+        connect(buttons, SIGNAL(loopRequested()), this, SLOT(toggleLoop()));
+        connect(buttons, SIGNAL(autoPageTurnRequested()), this, SLOT(toggleAutoPageTurn()));
+        connect(buttons, SIGNAL(hintRequested(QString)), this, SLOT(showTransportHint(QString)));
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, buttons,
+                [buttons] { buttons->setProperty("colors", transportColors()); });
+    }
+    EditorShortcutUtils::addWindow(this, QKeySequence(Qt::Key_Space), this, [this] {
+        if (m_status == Playing)
+            emit pauseTriggered();
+        else
+            emit playTriggered();
     });
-
-    m_btnPause = new QPushButton;
-    m_btnPause->setObjectName("btnPause");
-    m_btnPause->setIconSize(m_iconSize);
-    m_btnPause->setIcon(buildToggleIcon(":svg/icons/pause_16_regular.svg", m_iconSize,
-                                        m_actionIconColor, m_actionIconDisabledColor,
-                                        pauseAccentColor()));
-    m_btnPause->setCheckable(true);
-
-    m_btnAutoPageTurn = new QPushButton;
-    m_btnAutoPageTurn->setObjectName("btnAutoPageTurn");
-    m_btnAutoPageTurn->setIconSize(m_iconSize);
-    m_btnAutoPageTurn->setCheckable(true);
-    m_btnAutoPageTurn->setToolTip(tr("Auto Page Turn"));
-    connect(m_btnAutoPageTurn, &QPushButton::clicked, this,
-            [](const bool checked) { editorViewController->setTrackAutoPageTurn(checked); });
+    EditorShortcutUtils::addWindow(this, QKeySequence(Qt::ALT | Qt::Key_L), this,
+                                   &PlaybackView::toggleLoop);
 
     m_elTime = new TimeComboBox;
     m_elTime->setObjectName("elTime");
@@ -205,25 +169,8 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent) {
     connect(m_elTime, &TimeComboBox::positionSubmitted, this,
             [this](const int tick) { emit setPositionTriggered(tick); });
     connect(m_elTime, &TimeComboBox::formatChanged, this, &PlaybackView::applyTimecodeFormat);
-    connect(m_btnPlay, &QPushButton::clicked, this, [this] {
-        emit playTriggered();
-        updatePlaybackControlView();
-    });
-    connect(m_btnPause, &QPushButton::clicked, this, [this] {
-        emit pauseTriggered();
-        updatePlaybackControlView();
-    });
-    connect(m_btnStop, &QPushButton::clicked, this, [this] {
-        emit stopTriggered();
-        updatePlaybackControlView();
-    });
-
     auto transportLayout = new QHBoxLayout;
-    transportLayout->addWidget(m_btnStop);
-    transportLayout->addWidget(m_btnPlay);
-    transportLayout->addWidget(m_btnPause);
-    transportLayout->addWidget(m_btnLoop);
-    transportLayout->addWidget(m_btnAutoPageTurn);
+    transportLayout->addWidget(m_transport);
     transportLayout->addWidget(m_elTime);
     transportLayout->setSpacing(1);
     transportLayout->setContentsMargins({});
@@ -266,7 +213,8 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent) {
     connect(playbackController, &PlaybackController::engineBufferingChanged, this,
             [this](const bool buffering) {
                 m_engineBuffering = buffering;
-                updatePlayButtonTooltip();
+                if (auto *buttons = m_transport->rootObject())
+                    buttons->setProperty("labels", transportLabels());
             });
     connect(appModel, &AppModel::modelChanged, this, &PlaybackView::updateView);
     connect(appModel, &AppModel::timelineChanged, this, &PlaybackView::onTimelineChanged);
@@ -283,7 +231,7 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent) {
                                m_elTime->setFormat(timecodeFormat());
                                updateTimeView();
                            });
-    updateAutoPageTurnButtonView();
+    updateView();
 }
 
 void PlaybackView::updateView() {
@@ -374,120 +322,70 @@ void PlaybackView::updateTimeView() {
 }
 
 void PlaybackView::updatePlaybackControlView() {
-    if (m_status == Playing) {
-        m_btnPlay->setChecked(true);
-
-        m_btnPause->setChecked(false);
-    } else if (m_status == Paused) {
-        m_btnPlay->setChecked(false);
-
-        m_btnPause->setChecked(true);
-    } else {
-        m_btnPlay->setChecked(false);
-
-        m_btnPause->setChecked(false);
+    if (auto *buttons = m_transport->rootObject()) {
+        buttons->setProperty("playing", m_status == Playing);
+        buttons->setProperty("paused", m_status == Paused);
     }
 }
 
-void PlaybackView::updatePlayButtonTooltip() {
-    m_btnPlay->setToolTip(m_engineBuffering ? tr("Waiting for synthesis") : tr("Play"));
+void PlaybackView::toggleLoop() {
+    auto settings = appStatus->loopSettings.get();
+    settings.enabled = !settings.enabled;
+    if (settings.enabled && settings.length == 0) {
+        const int currentTick = static_cast<int>(playbackController->position());
+        const int barTicks = AppGlobal::ticksPerWholeNote * m_numerator / m_denominator;
+        settings.start = currentTick / barTicks * barTicks;
+        settings.length = barTicks;
+    }
+    playbackController->setLoopSettings(settings);
+}
+
+void PlaybackView::toggleAutoPageTurn() {
+    editorViewController->setTrackAutoPageTurn(!appStatus->trackAutoPageTurnEnabled);
 }
 
 void PlaybackView::updateLoopButtonView() {
-    const bool enabled = appStatus->loopSettings.get().enabled;
-    m_btnLoop->setChecked(enabled);
+    if (auto *buttons = m_transport->rootObject())
+        buttons->setProperty("looping", appStatus->loopSettings.get().enabled);
 }
 
 void PlaybackView::updateAutoPageTurnButtonView() {
-    const bool enabled = appStatus->trackAutoPageTurnEnabled;
-    const bool available = appStatus->trackAutoPageTurnAvailable;
-    m_btnAutoPageTurn->setChecked(enabled);
-    if (m_btnAutoPageTurn->property("autoPageTurnAvailable").toBool() != available ||
-        !m_btnAutoPageTurn->property("autoPageTurnAvailable").isValid()) {
-        m_btnAutoPageTurn->setProperty("autoPageTurnAvailable", available);
-        m_btnAutoPageTurn->style()->unpolish(m_btnAutoPageTurn);
-        m_btnAutoPageTurn->style()->polish(m_btnAutoPageTurn);
-        m_btnAutoPageTurn->update();
+    if (auto *buttons = m_transport->rootObject()) {
+        buttons->setProperty("autoPageTurn", bool(appStatus->trackAutoPageTurnEnabled));
+        buttons->setProperty("autoPageTurnAvailable", bool(appStatus->trackAutoPageTurnAvailable));
     }
-    rebuildIcons();
+}
+
+QVariantMap PlaybackView::transportLabels() const {
+    return {
+        {"stop",         tr("Stop")                                                  },
+        {"play",         tr("Play")                                                  },
+        {"playHint",     m_engineBuffering ? tr("Waiting for synthesis") : tr("Play")},
+        {"pause",        tr("Pause")                                                 },
+        {"loop",         tr("Loop")                                                  },
+        {"autoPageTurn", tr("Auto Page Turn")                                        }
+    };
+}
+
+void PlaybackView::showTransportHint(const QString &text) {
+    m_hint->setHovered(false);
+    if (!text.isEmpty()) {
+        m_hint->setTitle(text);
+        m_hint->setHovered(true);
+    }
 }
 
 void PlaybackView::changeEvent(QEvent *event) {
     QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange) {
-        m_btnLoop->setToolTip(tr("Loop"));
-        m_btnAutoPageTurn->setToolTip(tr("Auto Page Turn"));
-        updatePlayButtonTooltip();
+    if (m_transport && m_transport->rootObject()) {
+        if (event->type() == QEvent::LanguageChange)
+            m_transport->rootObject()->setProperty("labels", transportLabels());
+        else if (event->type() == QEvent::EnabledChange)
+            m_transport->rootObject()->setEnabled(isEnabled());
     }
 }
 
-QColor PlaybackView::playAccentColor() const {
-    return m_playAccentColor;
-}
-
-QColor PlaybackView::actionIconColor() const {
-    return m_actionIconColor;
-}
-
-void PlaybackView::setActionIconColor(const QColor &color) {
-    if (m_actionIconColor == color)
-        return;
-    m_actionIconColor = color;
-    rebuildIcons();
-}
-
-QColor PlaybackView::actionIconDisabledColor() const {
-    return m_actionIconDisabledColor;
-}
-
-void PlaybackView::setActionIconDisabledColor(const QColor &color) {
-    if (m_actionIconDisabledColor == color)
-        return;
-    m_actionIconDisabledColor = color;
-    rebuildIcons();
-}
-
-void PlaybackView::setPlayAccentColor(const QColor &color) {
-    if (m_playAccentColor == color)
-        return;
-    m_playAccentColor = color;
-    rebuildIcons();
-}
-
-QColor PlaybackView::pauseAccentColor() const {
-    return m_pauseAccentColor;
-}
-
-void PlaybackView::setPauseAccentColor(const QColor &color) {
-    if (m_pauseAccentColor == color)
-        return;
-    m_pauseAccentColor = color;
-    rebuildIcons();
-}
-
-void PlaybackView::rebuildIcons() {
-    if (m_btnStop)
-        m_btnStop->setIcon(buildActionIcon(":svg/icons/stop_16_regular.svg", m_iconSize,
-                                           m_actionIconColor, m_actionIconDisabledColor));
-    if (m_btnPlay)
-        m_btnPlay->setIcon(buildToggleIcon(":svg/icons/play_16_regular.svg", m_iconSize,
-                                           m_actionIconColor, m_actionIconDisabledColor,
-                                           m_playAccentColor));
-    if (m_btnLoop)
-        m_btnLoop->setIcon(buildToggleIcon(":svg/icons/arrow_repeat_all_16_regular.svg", m_iconSize,
-                                           m_actionIconColor, m_actionIconDisabledColor,
-                                           m_playAccentColor));
-    if (m_btnAutoPageTurn) {
-        // Temporary unavailability (visible page shorter than the minimum) is
-        // shown by the gray background (QSS [autoPageTurnAvailable="false"]);
-        // the icon keeps its solid color so it stays distinguishable from the
-        // truly-disabled (fully gray) state.
-        m_btnAutoPageTurn->setIcon(buildToggleIcon(":svg/icons/arrow_right_16_regular.svg",
-                                                   m_iconSize, m_actionIconColor,
-                                                   m_actionIconDisabledColor, m_playAccentColor));
-    }
-    if (m_btnPause)
-        m_btnPause->setIcon(buildToggleIcon(":svg/icons/pause_16_regular.svg", m_iconSize,
-                                            m_actionIconColor, m_actionIconDisabledColor,
-                                            m_pauseAccentColor));
+void PlaybackView::hideEvent(QHideEvent *event) {
+    m_hint->setHovered(false);
+    QWidget::hideEvent(event);
 }

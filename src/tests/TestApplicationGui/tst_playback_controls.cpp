@@ -3,6 +3,7 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/PlaybackController.h"
+#include "UI/Utils/QuickIconProvider.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "UI/Views/Common/SegmentedTabBar.h"
 #include "UI/Views/Common/TempoEditWidget.h"
@@ -25,6 +26,12 @@
 #include <QClipboard>
 #include <QLineEdit>
 #include <QLocale>
+#include <QAccessible>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWidget>
+#include <QQuickWindow>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -287,8 +294,10 @@ void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange() {
     QTRY_VERIFY(controls.isActiveWindow());
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 0, 3, 4));
     QVERIFY(runtime.playback().clearLoop(commandContext()));
-    auto *loop = controls.findChild<QPushButton *>("btnLoop");
-    QVERIFY(loop && !loop->isChecked());
+    auto *strip = controls.findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
+    QVERIFY(strip && strip->rootObject());
+    auto *loop = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnLoop"));
+    QVERIFY(loop && !loop->property("checked").toBool());
     QVERIFY(runtime.playback().seek(commandContext(), 1920));
     historyManager->reset();
     const auto before = runtime.documentVersion();
@@ -298,11 +307,12 @@ void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange() {
         if (shortcut)
             QTest::keyClick(&controls, Qt::Key_L, Qt::AltModifier);
         else
-            QTest::mouseClick(loop, Qt::LeftButton);
+            QTest::mouseClick(strip, Qt::LeftButton, {},
+                              loop->mapToScene(loop->boundingRect().center()).toPoint());
     };
 
     toggle();
-    QVERIFY(loop->isChecked());
+    QVERIFY(loop->property("checked").toBool());
     QVERIFY(snapshot() && snapshot().get().loop.enabled);
     const LoopSettings selected(true, 1440, 1440);
     QCOMPARE(snapshot().get().loop.start, selected.start);
@@ -311,22 +321,89 @@ void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange() {
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), project);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(snapshot().get().loop, LoopSettings{});
-    QVERIFY(!loop->isChecked());
+    QVERIFY(!loop->property("checked").toBool());
     QVERIFY(!historyManager->canUndo());
     QVERIFY(runtime.history().redo(commandContext()));
     QCOMPARE(snapshot().get().loop, selected);
-    QVERIFY(loop->isChecked());
+    QVERIFY(loop->property("checked").toBool());
 
     const auto beforeDisable = runtime.documentVersion();
     toggle();
     QTRY_VERIFY(snapshot() && !snapshot().get().loop.enabled);
     QCOMPARE(snapshot().get().loop, LoopSettings(false, selected.start, selected.length));
-    QVERIFY(!loop->isChecked());
+    QVERIFY(!loop->property("checked").toBool());
     QCOMPARE(runtime.documentVersion().revision, beforeDisable.revision + 1);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(snapshot().get().loop, selected);
-    QVERIFY(loop->isChecked());
+    QVERIFY(loop->property("checked").toBool());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), project);
+}
+
+void ApplicationGuiTests::nativeTransportSupportsAccessibleKeyboardAndPointerActions() {
+    PlaybackView host;
+    auto *embedded = host.findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
+    QVERIFY(embedded && embedded->rootObject());
+    QQmlEngine engine;
+    installEditorQuickIcons(engine);
+    QQmlComponent component(&engine, embedded->source());
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    QQuickWindow window;
+    std::unique_ptr<QObject> owner(component.createWithInitialProperties({
+        {"colors", embedded->rootObject()->property("colors")},
+        {"labels", embedded->rootObject()->property("labels")}
+    }));
+    auto *buttons = qobject_cast<QQuickItem *>(owner.get());
+    QVERIFY2(buttons, qPrintable(component.errorString()));
+    buttons->setParentItem(window.contentItem());
+    buttons->setPosition({13, 7});
+    buttons->setSize({buttons->implicitWidth(), buttons->implicitHeight()});
+    window.resize(260, 60);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
+    auto *loop = buttons->findChild<QQuickItem *>(QStringLiteral("btnLoop"));
+    QVERIFY(loop);
+    const auto *accessible = QAccessible::queryAccessibleInterface(loop);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->role(), QAccessible::Button);
+    QCOMPARE(accessible->text(QAccessible::Name), PlaybackView::tr("Loop"));
+    QVERIFY(accessible->state().checkable);
+    QVERIFY(!accessible->state().checked);
+    QSignalSpy toggled(buttons, SIGNAL(loopRequested()));
+    QSignalSpy hints(buttons, SIGNAL(hintRequested(QString)));
+    const auto center = loop->mapToScene(loop->boundingRect().center()).toPoint();
+    QTest::mouseMove(&window, center);
+    QTRY_VERIFY(!hints.isEmpty() && hints.constLast().first() == PlaybackView::tr("Loop"));
+    QTest::mousePress(&window, Qt::LeftButton, {}, center);
+    QVERIFY(loop->property("down").toBool());
+    QCOMPARE(hints.last().first().toString(), QString{});
+    QTest::mouseRelease(&window, Qt::LeftButton, {}, QPoint(2, 2));
+    QCOMPARE(toggled.size(), 0);
+    QTest::mouseClick(&window, Qt::LeftButton, {}, center);
+    QCOMPARE(toggled.size(), 1);
+    buttons->setProperty("looping", true);
+    QVERIFY(accessible->state().checked);
+    auto *pause = buttons->findChild<QQuickItem *>(QStringLiteral("btnPause"));
+    QVERIFY(pause);
+    pause->forceActiveFocus();
+    QTest::keyClick(&window, Qt::Key_Tab);
+    QTRY_VERIFY(loop->hasActiveFocus() && loop->property("visualFocus").toBool());
+    QTest::keyClick(&window, Qt::Key_Space);
+    QCOMPARE(toggled.size(), 2);
+    QVERIFY(accessible->state().checked);
+    buttons->setProperty("looping", false);
+    QVERIFY(!accessible->state().checked);
+    auto *autoPage = buttons->findChild<QQuickItem *>(QStringLiteral("btnAutoPageTurn"));
+    QVERIFY(autoPage);
+    QSignalSpy pageRequested(buttons, SIGNAL(autoPageTurnRequested()));
+    buttons->setProperty("autoPageTurnAvailable", false);
+    const auto pageCenter = autoPage->mapToScene(autoPage->boundingRect().center()).toPoint();
+    QTest::mouseClick(&window, Qt::LeftButton, {}, pageCenter);
+    QCOMPARE(pageRequested.size(), 1);
+    buttons->setEnabled(false);
+    QTest::mouseClick(&window, Qt::LeftButton, {}, pageCenter);
+    QCOMPARE(pageRequested.size(), 1);
 }
 
 void ApplicationGuiTests::tapTempoMeasuresASequenceAndResetsAfterInactivity() {

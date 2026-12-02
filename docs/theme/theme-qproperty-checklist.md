@@ -162,9 +162,8 @@
 | shadowColor | rgba(0, 0, 0, 32) |
 
 ### ToolTip
-| 属性 | lite-dark 值 |
-|---|---|
-| shadowColor | rgba(0, 0, 0, 32) |
+
+提示卡从 `shadow.popup` 读取阴影颜色。卡片背景、边框和辅助文字分别使用 `tooltip.background`、`tooltip.border` 和 `tooltip.text`。
 
 ## title-bar.qss
 
@@ -187,10 +186,8 @@
 | iconColor | #C8C9CC |
 
 ### PlaybackView
-| 属性 | lite-dark 值 |
-|---|---|
-| playAccentColor | #9BBAFF |
-| pauseAccentColor | #FFCD9B |
+
+播放和暂停图标分别使用 `accent.default` 和 `status.warning`。对应的选中背景分别使用 `playback.control.playingFill` 和 `playback.control.pausedFill`。
 
 ## track-editor.qss
 

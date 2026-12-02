@@ -317,6 +317,7 @@ private slots:
     void documentButtonsSaveAndNavigateHistory();
     void loopControlsCommitAndUndoTheSelectedRange_data();
     void loopControlsCommitAndUndoTheSelectedRange();
+    void nativeTransportSupportsAccessibleKeyboardAndPointerActions();
     void tapTempoMeasuresASequenceAndResetsAfterInactivity();
     void mixerChannelInputsAndLevelsStayScoped_data();
     void mixerChannelInputsAndLevelsStayScoped();
