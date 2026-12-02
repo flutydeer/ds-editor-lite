@@ -561,12 +561,68 @@ namespace {
         return frame;
     }
 
+    // Observing this marker appear and disappear orders captures after the page change.
+    // The measured frame contains only application content, even when a canvas failed to draw.
+    class PresentationMarker final : public QWidget {
+    public:
+        explicit PresentationMarker(QWidget &owner) : QWidget(&owner) {
+            setAttribute(Qt::WA_TransparentForMouseEvents);
+            setFocusPolicy(Qt::NoFocus);
+            setGeometry(QRect(owner.rect().center(), QSize(12, 6)));
+        }
+
+        bool presentIn(const QImage &frame) const {
+            const auto matches = [&](const QPoint &local, const QColor &mark) {
+                const auto at = (mapTo(window(), QPointF(local)) * devicePixelRatioF()).toPoint();
+                if (!frame.rect().contains(at))
+                    return false;
+                const auto observed = frame.pixelColor(at);
+                return std::max({qAbs(observed.red() - mark.red()),
+                                 qAbs(observed.green() - mark.green()),
+                                 qAbs(observed.blue() - mark.blue())}) <= 8;
+            };
+            return matches({3, 3}, first) && matches({9, 3}, second);
+        }
+
+    protected:
+        void paintEvent(QPaintEvent *) override {
+            QPainter painter(this);
+            painter.fillRect(0, 0, 6, 6, first);
+            painter.fillRect(6, 0, 6, 6, second);
+        }
+
+    private:
+        const QColor first{247, 9, 129}, second{11, 235, 69};
+    };
+
     void capturePresentedEditor(QWidget &window, const QDir &output) {
         const QString folder = QStringLiteral("presented-client");
         QVERIFY(output.mkpath(folder));
         const QDir files(output.filePath(folder));
         QJsonObject report;
-        const QImage frame = presentedClientFrame(window, report);
+        QCoreApplication::processEvents();
+        window.repaint();
+        QGuiApplication::sync();
+        QImage frame = presentedClientFrame(window, report);
+        bool synchronized = true;
+        if (!frame.isNull()) {
+            PresentationMarker marker(window);
+            marker.show();
+            marker.raise();
+            const auto awaitMarker = [&](bool visible) {
+                window.repaint();
+                QGuiApplication::sync();
+                return QTest::qWaitFor([&] {
+                    frame = presentedClientFrame(window, report);
+                    return !frame.isNull() && marker.presentIn(frame) == visible;
+                }, 3000);
+            };
+            const auto appeared = awaitMarker(true);
+            marker.hide();
+            const auto disappeared = awaitMarker(false);
+            synchronized = appeared && disappeared;
+            report.insert("presentationSynchronized", synchronized);
+        }
         if (!frame.isNull()) {
             const auto reference = window.grab().toImage().convertToFormat(QImage::Format_RGB32);
             const auto presented = frame.convertToFormat(QImage::Format_RGB32);
@@ -578,17 +634,17 @@ namespace {
             QVERIFY(difference.save(files.filePath(QStringLiteral("difference.png"))));
             QJsonArray regions;
             const auto scale = window.devicePixelRatioF();
-            for (auto *view : window.findChildren<QQuickWidget *>()) {
-                if (!view->isVisible() || view->window() != &window)
-                    continue;
-                const auto origin = (view->mapTo(&window, QPointF()) * scale).toPoint();
+            const auto recordRegion = [&](QWidget &view, QWidget &viewport) {
+                if (!viewport.isVisible() || viewport.window() != &window)
+                    return;
+                const auto origin = (viewport.mapTo(&window, QPointF()) * scale).toPoint();
                 const auto bounds =
-                    reference.rect().intersected(QRect(origin, view->size() * scale));
+                    reference.rect().intersected(QRect(origin, viewport.size() * scale));
                 if (bounds.isEmpty())
-                    continue;
+                    return;
                 QJsonObject region{
-                    {"class",  view->metaObject()->className()},
-                    {"name",   view->objectName()             },
+                    {"class",  view.metaObject()->className()},
+                    {"name",   view.objectName()             },
                     {"x",      bounds.x()                     },
                     {"y",      bounds.y()                     },
                     {"width",  bounds.width()                 },
@@ -596,7 +652,11 @@ namespace {
                 };
                 comparePixels(reference.copy(bounds), presented.copy(bounds), region);
                 regions.append(region);
-            }
+            };
+            for (auto *view : window.findChildren<QQuickWidget *>())
+                recordRegion(*view, *view);
+            for (auto *view : window.findChildren<QGraphicsView *>())
+                recordRegion(*view, *view->viewport());
             report.insert("regions", regions);
         }
         QSaveFile manifest(files.filePath(QStringLiteral("capture.json")));
@@ -604,6 +664,7 @@ namespace {
         const auto bytes = QJsonDocument(report).toJson();
         QCOMPARE(manifest.write(bytes), bytes.size());
         QVERIFY(manifest.commit());
+        QVERIFY2(synchronized, "The display did not present the current editor page");
     }
 
     // Keep the real task widget at a reproducible progress point during capture.
