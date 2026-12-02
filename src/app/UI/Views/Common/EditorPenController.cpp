@@ -18,6 +18,7 @@
 #include <utility>
 
 #include <lite/GUI/Utils/IconUtils.h>
+#include <lite/Support/ObjectContext.h>
 
 namespace {
     // How long a hover sighting stays valid. The pen state can change without
@@ -209,6 +210,25 @@ EditorPenStroke::Sample EditorPenController::sampleFrom(const QTabletEvent *even
     const auto *device = event->pointingDevice();
     sample.pointerType = device ? device->pointerType() : QPointingDevice::PointerType::Unknown;
     return sample;
+}
+
+bool EditorPenController::handleWindowTablet(QQuickItem &item, QEvent *event) {
+    if (event->type() != QEvent::TabletPress && event->type() != QEvent::TabletMove &&
+        event->type() != QEvent::TabletRelease)
+        return false;
+    const auto *pen = static_cast<QTabletEvent *>(event);
+    const auto position = item.mapFromScene(pen->position());
+    if (!isStrokeActive() && (!item.isVisible() || !item.contains(position)))
+        return false;
+    const SingletonRegistry::Scope scope(ObjectContext::of(&item));
+    QTabletEvent local(event->type(), pen->pointingDevice(), position, pen->globalPosition(),
+                       pen->pressure(), pen->xTilt(), pen->yTilt(), pen->tangentialPressure(),
+                       pen->rotation(), pen->z(), pen->modifiers(), pen->button(), pen->buttons());
+    local.setTimestamp(pen->timestamp());
+    if (!handleEvent(&local))
+        return false;
+    event->accept();
+    return true;
 }
 
 bool EditorPenController::handleEvent(QEvent *event) {

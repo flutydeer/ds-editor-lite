@@ -53,6 +53,7 @@ public:
     // Call from the widget's event()/viewportEvent() override. Returns true
     // when the event was consumed and must not reach the base class.
     bool handleEvent(QEvent *event);
+    bool handleWindowTablet(QQuickItem &item, QEvent *event);
 
     // The pen left the digitizer range with a stroke claimed and its end frame
     // never reached the widget: release the stroke in flight, exactly like a

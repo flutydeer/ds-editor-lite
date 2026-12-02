@@ -553,22 +553,8 @@ bool TrackCanvasItem::eventFilter(QObject *watched, QEvent *event) {
             setCanvasFont(QGuiApplication::font());
         if (event->type() == QEvent::LanguageChange)
             scheduleSnapshot();
-        if (event->type() == QEvent::TabletPress || event->type() == QEvent::TabletMove ||
-            event->type() == QEvent::TabletRelease) {
-            const auto *pen = static_cast<QTabletEvent *>(event);
-            const auto pos = mapFromScene(pen->position());
-            if (m_penController->isStrokeActive() || (isVisible() && contains(pos))) {
-                const SingletonRegistry::Scope scope(m_context);
-                QTabletEvent local(event->type(), pen->pointingDevice(), pos, pen->globalPosition(),
-                                   pen->pressure(), pen->xTilt(), pen->yTilt(), pen->tangentialPressure(),
-                                   pen->rotation(), pen->z(), pen->modifiers(), pen->button(), pen->buttons());
-                local.setTimestamp(pen->timestamp());
-                if (m_penController->handleEvent(&local)) {
-                    event->accept();
-                    return true;
-                }
-            }
-        }
+        if (m_penController->handleWindowTablet(*this, event))
+            return true;
     }
     return EditorCanvasItem::eventFilter(watched, event);
 }
