@@ -223,22 +223,37 @@ namespace {
         saveCanvas(frame, output, name, {{"dpr", keyboard.devicePixelRatioF()}}, report, reference);
     }
 
-#ifdef Q_OS_WIN
     void capturePresentedEditor(QWidget &window, const QDir &output) {
         const QString folder = QStringLiteral("presented-client");
         QVERIFY(output.mkpath(folder));
         const QDir files(output.filePath(folder));
         QString reason;
-        const QImage frame = capturePresentedClient(window, reason);
-        QJsonObject report{
-            {"available", !frame.isNull()}
-        };
+        QJsonObject report;
+        QString method;
+#ifdef Q_OS_WIN
+        QImage frame = capturePresentedClient(window, reason);
+        method = QStringLiteral("windows-graphics-capture");
+        if (frame.isNull() && qEnvironmentVariable("LITE_SCREENSHOT_DESKTOP_CAPTURE") == "1") {
+            report.insert("graphicsCaptureFailure", reason);
+            frame = WindowFrameUtils::capturePresentedClient(&window, reason);
+            method = QStringLiteral("windows-desktop-client");
+        }
+#else
+        const QImage frame = WindowFrameUtils::capturePresentedClient(&window, reason);
+#  ifdef Q_OS_MACOS
+        method = QStringLiteral("screencapturekit-client");
+#  else
+        method = QStringLiteral("x11-client-without-compositor");
+#  endif
+#endif
+        report.insert("available", !frame.isNull());
         if (!frame.isNull()) {
+            report.insert("method", method);
             const auto reference = window.grab().toImage().convertToFormat(QImage::Format_RGB32);
             const auto presented = frame.convertToFormat(QImage::Format_RGB32);
             QCOMPARE(presented.size(), reference.size());
             QVERIFY(reference.save(files.filePath(QStringLiteral("qt-client.png"))));
-            QVERIFY(frame.save(files.filePath(QStringLiteral("windows-graphics-capture.png"))));
+            QVERIFY(frame.save(files.filePath(method + QStringLiteral(".png"))));
             QImage difference(reference.size(), QImage::Format_RGB32);
             comparePixels(reference, presented, report, &difference);
             QVERIFY(difference.save(files.filePath(QStringLiteral("difference.png"))));
@@ -273,7 +288,6 @@ namespace {
         QCOMPARE(manifest.write(bytes), bytes.size());
         QVERIFY(manifest.commit());
     }
-#endif
 
     // Keep the real task widget at a reproducible progress point during capture.
     class GalleryTask final : public Task {
@@ -1171,9 +1185,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         appStatus->selectedNotes = QList<int>{};
         captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
             *editor, useQuick, directory, QStringLiteral("notes"), report);
-#ifdef Q_OS_WIN
         capturePresentedEditor(window, directory);
-#endif
         appStatus->selectedNotes = QList<int>{(*singingClip->notes().begin())->id()};
         captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
             *editor, useQuick, directory, QStringLiteral("selected-note"), report);
@@ -1196,7 +1208,6 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(editor->setTimeViewport(960, 2.0));
         captureCanvas<AudioViewGraphicsView, AudioViewRhiWidget>(
             *editor, useQuick, directory, QStringLiteral("waveform"), report);
-#ifdef Q_OS_WIN
         {
             auto *toggle = window.findChild<QAction *>(QStringLiteral("actionTimeLane"));
             auto *timeLane = trackEditor->findChild<TimeAxisLaneView *>();
@@ -1215,7 +1226,6 @@ void ApplicationGuiTests::captureUiGallery() try {
             QTRY_VERIFY(!drawn.isEmpty());
             capturePresentedEditor(window, QDir(directory.filePath(QStringLiteral("audio"))));
         }
-#endif
         QFile manifest(directory.filePath(QStringLiteral("viewports.json")));
         QVERIFY(manifest.open(QIODevice::WriteOnly));
         const auto bytes = QJsonDocument(report).toJson();

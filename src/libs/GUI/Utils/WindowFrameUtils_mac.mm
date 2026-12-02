@@ -12,6 +12,8 @@
 #  include <QWidget>
 #  include <QStyle>
 #  include <QGuiApplication>
+#  include <QImage>
+#  include <QPointer>
 #  include <QFile>
 #  include <QElapsedTimer>
 
@@ -34,7 +36,8 @@ namespace {
         bool serviceFailure = false;
     };
 
-    QByteArray captureCompositedWindow(NSWindow *window, QString &reason) {
+    QByteArray captureCompositedWindow(NSWindow *window, QString &reason,
+                                       bool includeShadow = true) {
         // A failed service must not add a timeout for every gallery item.
         static QString unavailableReason;
         if (!unavailableReason.isEmpty()) {
@@ -74,7 +77,7 @@ namespace {
                     // Leave space for the compositor's real shadow. This is
                     // capture padding, not a synthesized border or shadow.
                     const auto scale = filter.pointPixelScale;
-                    constexpr double shadowPadding = 64.0;
+                    const double shadowPadding = includeShadow ? 64.0 : 0.0;
                     config.width = static_cast<size_t>(
                         std::ceil((filter.contentRect.size.width + 2 * shadowPadding) * scale));
                     config.height = static_cast<size_t>(
@@ -85,7 +88,9 @@ namespace {
                     config.showsCursor = NO;
                     config.capturesAudio = NO;
                     config.includeChildWindows = NO;
-                    config.ignoreShadowsSingleWindow = NO;
+                    config.ignoreShadowsSingleWindow = !includeShadow;
+                    if (!includeShadow)
+                        config.colorSpaceName = kCGColorSpaceSRGB;
                     config.ignoreGlobalClipSingleWindow = YES;
                     config.shouldBeOpaque = NO;
                     config.backgroundColor = CGColorGetConstantColor(kCGColorClear);
@@ -147,6 +152,50 @@ namespace {
         }
         return {};
     }
+#  endif
+}
+
+QImage WindowFrameUtils::capturePresentedClient(QWidget *widget, QString &reason) {
+#  if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140400
+    if (![NSThread isMainThread] || !widget || !widget->isWindow() || !widget->isVisible() ||
+        widget->isMinimized() || QGuiApplication::platformName() != QStringLiteral("cocoa")) {
+        reason = QStringLiteral("Capture requires a visible Cocoa window on the GUI thread");
+        return {};
+    }
+    const QPointer<QWidget> target(widget);
+    const auto id = widget->internalWinId();
+    NSView *view = reinterpret_cast<NSView *>(id);
+    NSWindow *window = view.window;
+    if (!window) {
+        reason = QStringLiteral("The test window has no native view");
+        return {};
+    }
+    const NSRect frame = window.frame;
+    const auto clientRect = [view, window] {
+        return [window convertRectToScreen:[view convertRect:view.bounds toView:nil]];
+    };
+    const NSRect client = clientRect();
+    const auto scale = window.backingScaleFactor;
+    const auto png = captureCompositedWindow(window, reason, false);
+    if (png.isEmpty())
+        return {};
+    const auto image = QImage::fromData(png, "PNG");
+    const QRect crop(qRound((NSMinX(client) - NSMinX(frame)) * scale),
+                     qRound((NSMaxY(frame) - NSMaxY(client)) * scale),
+                     qRound(NSWidth(client) * scale), qRound(NSHeight(client) * scale));
+    if (!target || target->internalWinId() != id || view.window != window ||
+        !NSEqualRects(window.frame, frame) || !NSEqualRects(clientRect(), client) ||
+        image.size() != QSize(qRound(NSWidth(frame) * scale), qRound(NSHeight(frame) * scale)) ||
+        crop.size() != target->size() * target->devicePixelRatioF() ||
+        !image.rect().contains(crop)) {
+        reason = QStringLiteral("The ScreenCaptureKit frame does not match the client geometry");
+        return {};
+    }
+    return image.copy(crop);
+#  else
+    Q_UNUSED(widget);
+    reason = QStringLiteral("Built without own-window ScreenCaptureKit capture");
+    return {};
 #  endif
 }
 

@@ -5,6 +5,7 @@
 #include <QtGlobal>
 
 class QWidget;
+class QImage;
 
 class WindowFrameUtils {
 public:
@@ -45,6 +46,8 @@ public:
     [[nodiscard]] static bool captureWindowChrome(QWidget *widget, const QString &filePath,
                                                   QString *captureMethod = nullptr,
                                                   CaptureBounds bounds = CaptureBounds::Default);
+    // Screenshot harness only. Returns native client pixels at the window's device scale.
+    [[nodiscard]] static QImage capturePresentedClient(QWidget *widget, QString &reason);
 };
 
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MAC)

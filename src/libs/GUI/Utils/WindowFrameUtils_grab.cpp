@@ -234,7 +234,8 @@ namespace {
 #  endif
 
 #  if defined(LITE_HAS_X11_CAPTURE)
-    QPixmap captureX11WithoutCompositor(QWidget *widget, QRect captureRect, QString &reason) {
+    QPixmap captureX11WithoutCompositor(QWidget *widget, QRect captureRect, QString &reason,
+                                        bool clientOnly) {
         // This deliberately captures the real Openbox frame without shadows.
         // Do not read redirected root contents or retain an overlay fallback.
         if (QGuiApplication::screens().size() != 1 ||
@@ -424,6 +425,8 @@ namespace {
             reason = QStringLiteral("X11 frame capture returned no complete client image");
             return {};
         }
+        if (clientOnly)
+            return capture.copy(client);
         // Retain the regression guard for the observed black-window failure,
         // excluding all window-manager decorations from the sampled rectangle.
         int black = 0, count = 0;
@@ -472,7 +475,7 @@ namespace {
 
     QPixmap captureDesktopWindow(QWidget *widget,
                                  [[maybe_unused]] WindowFrameUtils::CaptureBounds bounds,
-                                 QString &reason) {
+                                 QString &reason, bool clientOnly = false) {
         // Root capture can contain overlapping windows. It is deliberately
         // opt-in for the isolated screenshot CI process, never a local default.
         if (qEnvironmentVariable("LITE_SCREENSHOT_DESKTOP_CAPTURE") != QStringLiteral("1")) {
@@ -527,7 +530,7 @@ namespace {
         }
         if (platform == QStringLiteral("xcb")) {
 #  if defined(LITE_HAS_X11_CAPTURE)
-            return captureX11WithoutCompositor(target, captureRect, reason);
+            return captureX11WithoutCompositor(target, captureRect, reason, clientOnly);
 #  else
             reason = QStringLiteral("built without X11 capture headers");
             return {};
@@ -598,7 +601,7 @@ namespace {
             return {};
         }
 #  if defined(Q_OS_WIN)
-        if (bounds == WindowFrameUtils::CaptureBounds::WindowsVisibleFrame) {
+        if (clientOnly || bounds == WindowFrameUtils::CaptureBounds::WindowsVisibleFrame) {
             const auto hwnd = reinterpret_cast<HWND>(target->internalWinId());
             const auto frame = visibleWindowsFrame(hwnd);
             MONITORINFO monitor{};
@@ -612,7 +615,21 @@ namespace {
             // scales its screen-relative logical origin before reading the desktop.
             const auto desktopOrigin = QPoint(monitor.rcMonitor.left, monitor.rcMonitor.top) +
                                        origin * image.devicePixelRatio();
-            const auto crop = frame.translated(-desktopOrigin);
+            QRect crop = frame.translated(-desktopOrigin);
+            if (clientOnly) {
+                RECT client{};
+                POINT clientOrigin{};
+                if (!GetClientRect(hwnd, &client) || !ClientToScreen(hwnd, &clientOrigin)) {
+                    reason = QStringLiteral("Windows client geometry is unavailable");
+                    return {};
+                }
+                crop = QRect(QPoint(clientOrigin.x, clientOrigin.y) - desktopOrigin,
+                             QSize(client.right - client.left, client.bottom - client.top));
+                if (crop.size() != widget->size() * image.devicePixelRatio()) {
+                    reason = QStringLiteral("Windows client and Qt dimensions differ");
+                    return {};
+                }
+            }
             if (!image.rect().contains(crop)) {
                 reason = QStringLiteral("visible Windows frame is outside the captured pixels");
                 return {};
@@ -624,6 +641,14 @@ namespace {
 #  endif
         return image;
     }
+}
+
+QImage WindowFrameUtils::capturePresentedClient(QWidget *widget, QString &reason) {
+    if (!widget || !qApp || QThread::currentThread() != qApp->thread()) {
+        reason = QStringLiteral("Window capture requires a widget on the GUI thread");
+        return {};
+    }
+    return captureDesktopWindow(widget, CaptureBounds::Default, reason, true).toImage();
 }
 
 bool WindowFrameUtils::captureWindowChrome(QWidget *widget, const QString &filePath,
