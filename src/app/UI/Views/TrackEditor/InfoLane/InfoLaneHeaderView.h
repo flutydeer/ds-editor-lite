@@ -1,24 +1,24 @@
 #ifndef INFOLANEHEADERVIEW_H
 #define INFOLANEHEADERVIEW_H
 
-#include <QWidget>
+#include "InfoLaneItem.h"
+#include <QQuickWidget>
 
-class QLabel;
-
-// Left-panel companion row of an InfoLaneView: shows the lane title, aligned
-// with the lane on the right side of the splitter.
-class InfoLaneHeaderView : public QWidget {
+class InfoLaneHeaderView : public QQuickWidget {
     Q_OBJECT
+    Q_PRIVATE_PROPERTY(m_item, QColor textColor READ textColor WRITE setTextColor)
+    Q_PRIVATE_PROPERTY(m_item, QColor separatorColor READ separatorColor WRITE setSeparatorColor)
 
 public:
     explicit InfoLaneHeaderView(QWidget *parent = nullptr);
-
     void setTitle(const QString &title);
-    // Tighter title margins for narrow hosts (e.g. the piano roll keyboard column)
     void setTitleMargins(int left, int right);
 
+protected:
+    bool event(QEvent *event) override;
+
 private:
-    QLabel *m_titleLabel = nullptr;
+    InfoLaneItem *const m_item;
 };
 
 #endif // INFOLANEHEADERVIEW_H

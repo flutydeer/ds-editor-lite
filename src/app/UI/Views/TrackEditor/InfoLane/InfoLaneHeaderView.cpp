@@ -1,26 +1,34 @@
 #include "InfoLaneHeaderView.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
+#include <QEvent>
 
-#include <QHBoxLayout>
-#include <QLabel>
+InfoLaneHeaderView::InfoLaneHeaderView(QWidget *parent)
+    : QQuickWidget(parent), m_item(new InfoLaneItem(InfoLaneItem::Kind::Header, nullptr,
+                                                    InfoLaneItem::ThemeSource::HostProperties)) {
+    setFocusPolicy(Qt::NoFocus);
+    setClearColor(Qt::transparent);
+    setResizeMode(QQuickWidget::SizeRootObjectToView);
+    setContent({}, nullptr, m_item);
+    observeQuickWidgetOrigin(*this, *m_item,
+                             [this](QPointF origin) { m_item->setRasterOrigin(origin); });
+    m_item->setLaneFont(font());
+}
 
-InfoLaneHeaderView::InfoLaneHeaderView(QWidget *parent) : QWidget(parent) {
-    setAttribute(Qt::WA_StyledBackground);
-
-    m_titleLabel = new QLabel;
-    m_titleLabel->setObjectName("laneTitleLabel");
-
-    const auto mainLayout = new QHBoxLayout;
-    mainLayout->setContentsMargins(12, 0, 4, 0);
-    mainLayout->setSpacing(4);
-    mainLayout->addWidget(m_titleLabel);
-    mainLayout->addStretch();
-    setLayout(mainLayout);
+bool InfoLaneHeaderView::event(QEvent *event) {
+    const auto handled = QQuickWidget::event(event);
+    if (event->type() == QEvent::FontChange)
+        m_item->setLaneFont(font());
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::Polish ||
+        event->type() == QEvent::StyleChange)
+        m_item->setBackdropColor(palette().color(QPalette::Window));
+    return handled;
 }
 
 void InfoLaneHeaderView::setTitle(const QString &title) {
-    m_titleLabel->setText(title);
+    setAccessibleName(title);
+    m_item->setTitle(title);
 }
 
-void InfoLaneHeaderView::setTitleMargins(const int left, const int right) {
-    static_cast<QHBoxLayout *>(layout())->setContentsMargins(left, 0, right, 0);
+void InfoLaneHeaderView::setTitleMargins(int left, int right) {
+    m_item->setTitleMargins(left, right);
 }

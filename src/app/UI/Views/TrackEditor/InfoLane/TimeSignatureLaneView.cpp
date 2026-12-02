@@ -7,27 +7,15 @@
 #include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Utils/IconUtils.h>
 
-TimeSignatureLaneView::TimeSignatureLaneView(QWidget *parent) : InfoLaneView(parent) {
-    setObjectName("timeSignatureLaneView");
-
-    connect(appModel, &AppModel::modelChanged, this, &TimeSignatureLaneView::rebuildChips);
-    connect(appModel, &AppModel::timelineChanged, this, &TimeSignatureLaneView::rebuildChips);
-    rebuildChips();
+TimeSignatureLaneView::TimeSignatureLaneView(QWidget *parent)
+    : InfoLaneView(InfoLaneItem::Kind::TimeSignature, parent) {
+    setObjectName(QStringLiteral("timeSignatureLaneView"));
+    connect(m_item, &InfoLaneItem::editRequested, this, &TimeSignatureLaneView::openEditorFor);
+    connect(m_item, &InfoLaneItem::markerMenuRequested, this,
+            &TimeSignatureLaneView::openMarkerMenu);
 }
 
-void TimeSignatureLaneView::chipDoubleClicked(const Chip &chip) {
-    openEditorFor(chip.id);
-}
-
-void TimeSignatureLaneView::blankDoubleClicked(const QPoint &pos) {
-    // Insert at the bar under the mouse, mirroring how double-clicking blank
-    // track area creates a new clip at the clicked position
-    const int tick = qMax(0, qRound(xToTick(pos.x())));
-    openEditorFor(appModel->timeline().tickToTime(tick).measure);
-}
-
-void TimeSignatureLaneView::chipContextMenuRequested(const Chip &chip, const QPoint &globalPos) {
-    const int barIndex = chip.id;
+void TimeSignatureLaneView::openMarkerMenu(int barIndex, const QPoint &globalPos) {
     Menu menu(this);
 
     auto *editAction = menu.addAction(tr("Edit Time Signature..."), this,
@@ -42,16 +30,6 @@ void TimeSignatureLaneView::chipContextMenuRequested(const Chip &chip, const QPo
     removeAction->setEnabled(barIndex != 0);
 
     menu.exec(globalPos);
-}
-
-void TimeSignatureLaneView::rebuildChips() {
-    const auto &timeline = appModel->timeline();
-    QList<Chip> chips;
-    for (const auto &signature : timeline.timeSignatures())
-        chips.append(
-            {signature.barIndex, timeline.barToTick(signature.barIndex),
-             QStringLiteral("%L1/%L2").arg(signature.numerator).arg(signature.denominator)});
-    setChips(std::move(chips));
 }
 
 void TimeSignatureLaneView::openEditorFor(const int barIndex) {

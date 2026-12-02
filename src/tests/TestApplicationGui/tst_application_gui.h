@@ -305,6 +305,7 @@ private slots:
     void timePopupEditsPositionAndDisplayFormat();
     void timelineLaneInputsEditAndRemoveMarkers_data();
     void timelineLaneInputsEditAndRemoveMarkers();
+    void quickInfoLanesRouteMarkerAndBlankInputInSceneCoordinates();
     void tempoDialogReportsTheBarBeatTickPosition();
     void timeAxisLaneStepKeepsLabelsApartAcrossTempos();
     void timeAxisLaneDividesEachTempoSegmentAtItsOwnStep();

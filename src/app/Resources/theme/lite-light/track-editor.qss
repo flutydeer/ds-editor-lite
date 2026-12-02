@@ -12,6 +12,7 @@ TimelineView#tracksTimelineView {
 InfoLaneView,
 InfoLaneHeaderView {
     border-top: 1px solid ${border.subtle};
+    qproperty-separatorColor: ${border.subtle};
 }
 
 /* Info lanes below the timeline ruler */
@@ -41,10 +42,7 @@ TimeAxisLaneView {
 
 InfoLaneHeaderView {
     background: transparent;
-}
-
-InfoLaneHeaderView>QLabel {
-    color: ${text.secondary};
+    qproperty-textColor: ${text.secondary};
 }
 
 /* TrackListHeaderView */
