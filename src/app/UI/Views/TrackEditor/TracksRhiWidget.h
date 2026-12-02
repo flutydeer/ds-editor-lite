@@ -47,7 +47,7 @@ class QResizeEvent;
 class QShowEvent;
 class QWheelEvent;
 
-class TracksRhiWidget final : public EditorRhiWidget,
+class TracksRhiWidget final : public EditorSnapshotWidget,
                               public ITrackEditorPreviewHost,
                               public EditorTouchTarget,
                               public EditorPenTarget {

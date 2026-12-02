@@ -3,13 +3,15 @@
 
 #include "EditorCanvasFrame.h"
 
+#include <QElapsedTimer>
 #include <QQuickWidget>
+
+class EditorCanvasItem;
 
 class EditorRhiWidget : public QQuickWidget {
     Q_OBJECT
 
 public:
-    explicit EditorRhiWidget(QString diagnosticsTag, QWidget *parent = nullptr);
     ~EditorRhiWidget() override;
     void requestFrame();
 
@@ -18,10 +20,10 @@ signals:
     void frameSubmitted();
 
 protected:
+    EditorRhiWidget(QString diagnosticsTag, EditorCanvasItem *canvas, QWidget *parent);
+    EditorCanvasItem *canvasItem() const;
     void requestSnapshot();
     void ensureSnapshot() const;
-    virtual void rebuildSnapshot(EditorRhiFrameData &frame) = 0;
-    virtual void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const = 0;
     [[nodiscard]] QPointF physicalWindowOffset() const;
     [[nodiscard]] QSize physicalViewportSize() const;
     void requestBackendFailure(const QString &reason);
@@ -29,11 +31,25 @@ protected:
     virtual void onDevicePixelRatioChanged();
 
 private:
-    class Canvas;
-    Canvas *m_canvas;
+    void recordFrameTiming();
+    EditorCanvasItem *const m_canvas;
     const QString m_diagnosticsTag;
     QMetaObject::Connection m_frameConnection;
+    QElapsedTimer m_lastFrame;
+    QVector<double> m_intervals, m_preparation;
     bool m_failureRequested = false;
+};
+
+// Connects canvases whose snapshot and input still belong to the enclosing widget.
+class EditorSnapshotWidget : public EditorRhiWidget {
+protected:
+    explicit EditorSnapshotWidget(QString diagnosticsTag, QWidget *parent = nullptr);
+    ~EditorSnapshotWidget() override;
+    virtual void rebuildSnapshot(EditorRhiFrameData &frame) = 0;
+    virtual void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const = 0;
+
+private:
+    class Canvas;
 };
 
 #endif // EDITORRHIWIDGET_H

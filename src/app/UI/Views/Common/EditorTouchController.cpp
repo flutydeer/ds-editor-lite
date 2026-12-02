@@ -13,11 +13,13 @@
 #include <QInputDevice>
 #include <QList>
 #include <QMouseEvent>
+#include <QQuickItem>
 #include <QTimer>
 #include <QTouchEvent>
 #include <QWidget>
 
 #include <cmath>
+#include <utility>
 
 namespace {
     // Inertia glide after a flick. Exponential decay is frame-rate independent,
@@ -122,8 +124,17 @@ namespace {
 
 EditorTouchController::EditorTouchController(EditorTouchTarget *target, QWidget *widget,
                                              QWidget *eventTarget, QObject *parent)
-    : QObject(parent ? parent : widget), m_target(target), m_widget(widget),
-      m_eventTarget(eventTarget ? eventTarget : widget),
+    : EditorTouchController(target, EditorInputSurface(widget),
+                            EditorInputSurface(eventTarget ? eventTarget : widget),
+                            parent ? parent : widget) {}
+
+EditorTouchController::EditorTouchController(EditorTouchTarget *target, QQuickItem *item)
+    : EditorTouchController(target, EditorInputSurface(item), EditorInputSurface(item), item) {}
+
+EditorTouchController::EditorTouchController(EditorTouchTarget *target, EditorInputSurface surface,
+                                             EditorInputSurface eventTarget, QObject *parent)
+    : QObject(parent), m_target(target), m_surface(std::move(surface)),
+      m_eventTarget(std::move(eventTarget)),
       m_longPressTimer(new QTimer(this)), m_inertiaTimer(new QTimer(this)) {
     m_clock.start();
     // The interesting failure is one where touch stops reaching this widget, so
@@ -133,7 +144,7 @@ EditorTouchController::EditorTouchController(EditorTouchTarget *target, QWidget 
     // press-and-hold has to stand down: it turns the same contact into a right
     // click on release and draws a translucent square the whole time. Answering
     // that costs nothing here, because the long press already has an owner.
-    EditorSystemGestureSuppressor::addWindow(m_widget);
+    EditorSystemGestureSuppressor::addWindow(m_surface);
 
     m_longPressTimer->setSingleShot(true);
     connect(m_longPressTimer, &QTimer::timeout, this,
@@ -275,7 +286,7 @@ void EditorTouchController::dropPendingContextMenu() {
 bool EditorTouchController::handleTouchEvent(QTouchEvent *event) {
     // Touchpads also send raw contacts on macOS. Their mouse, wheel and native
     // gesture events already own clicking and navigation.
-    if (!m_target || !m_widget || event->deviceType() != QInputDevice::DeviceType::TouchScreen)
+    if (!m_target || !m_surface || event->deviceType() != QInputDevice::DeviceType::TouchScreen)
         return false;
 
     if (event->type() == QEvent::TouchCancel) {
@@ -641,15 +652,15 @@ void EditorTouchController::onLongPress(const EditorTouchGesture::Event &event) 
 void EditorTouchController::sendSyntheticMouse(const QEvent::Type type, const QPointF &position,
                                                const Qt::MouseButton button,
                                                const Qt::MouseButtons buttons) {
-    auto *target = m_eventTarget ? m_eventTarget.data() : m_widget.data();
+    const auto &target = m_eventTarget ? m_eventTarget : m_surface;
     if (!target)
         return;
-    const auto global = target->mapToGlobal(position);
+    const auto global = target.mapToGlobal(position);
     // The touch device travels with the event: that is how the rest of the
     // codebase recognizes a finger-driven mouse stream (EditorPointer). The
     // flag wraps the synchronous delivery, so swallowForeignMouseEvent lets
     // our own press, move and release through.
-    QMouseEvent event(type, position, position, global, button, buttons,
+    QMouseEvent event(type, position, target.mapToScene(position), global, button, buttons,
                       QApplication::keyboardModifiers(),
                       m_device ? m_device : QPointingDevice::primaryPointingDevice());
     const auto wasSending = m_sendingSyntheticMouse;
@@ -660,19 +671,19 @@ void EditorTouchController::sendSyntheticMouse(const QEvent::Type type, const QP
     // renders the affordance for the new state.
     if (type == QEvent::MouseButtonPress)
         EditorPointer::latchTouchAffordance();
-    QCoreApplication::sendEvent(target, &event);
+    QCoreApplication::sendEvent(target.object(), &event);
     m_sendingSyntheticMouse = wasSending;
 }
 
 void EditorTouchController::postContextMenu(const QPointF &position) {
-    auto *target = m_eventTarget ? m_eventTarget.data() : m_widget.data();
+    const auto &target = m_eventTarget ? m_eventTarget : m_surface;
     if (!target)
         return;
-    const auto global = target->mapToGlobal(position).toPoint();
+    const auto global = target.mapToGlobal(position).toPoint();
     // Posted, never sent: context menus run a nested event loop through exec(),
     // and doing that from inside touch delivery wedges the gesture stream.
     QCoreApplication::postEvent(
-        target, new QContextMenuEvent(QContextMenuEvent::Other, position.toPoint(), global,
+        target.object(), new QContextMenuEvent(QContextMenuEvent::Other, target.mapToScene(position).toPoint(), global,
                                       QApplication::keyboardModifiers()));
 }
 
@@ -693,7 +704,7 @@ void EditorTouchController::stopInertia() {
 }
 
 void EditorTouchController::onInertiaFrame() {
-    if (!m_target || !m_widget || !m_widget->isVisible()) {
+    if (!m_target || !m_surface.isVisible()) {
         stopInertia();
         return;
     }

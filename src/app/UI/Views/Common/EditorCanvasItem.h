@@ -13,6 +13,8 @@ public:
     void requestSnapshot();
     void ensureSnapshot();
     void requestFrame();
+    void setPreparationTimingEnabled(bool enabled) { m_measurePreparation = enabled; }
+    double preparationTimeMs() const { return m_preparationMs; }
 
 protected:
     virtual void rebuildSnapshot(EditorRhiFrameData &frame) = 0;
@@ -28,6 +30,8 @@ private:
     quint64 m_revision = 0;
     qreal m_dpr = 1.0;
     bool m_snapshotDirty = true;
+    bool m_measurePreparation = false;
+    double m_preparationMs = 0;
 };
 
 #endif // EDITORCANVASITEM_H

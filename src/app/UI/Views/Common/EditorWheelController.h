@@ -2,6 +2,7 @@
 #define EDITORWHEELCONTROLLER_H
 
 #include "EditorTouchGesture.h"
+#include "EditorInputSurface.h"
 
 #include <QElapsedTimer>
 #include <QPointF>
@@ -37,7 +38,7 @@ public:
     // and zoom targets to the viewport controller. `touchTarget` receives the
     // touchpad pan and pinch strokes.
     EditorWheelController(EditorViewportController *viewport, EditorTouchTarget *touchTarget,
-                          QWidget *widget);
+                          EditorInputSurface surface);
     // Legacy TimeGraphicsView family: the view owns its WheelInputController
     // and its wheel routing; this controller adds the precision-touchpad
     // behavior on top of that input.
@@ -52,6 +53,7 @@ public:
     bool horizontalScroll(QWheelEvent *event);
     bool verticalScroll(QWheelEvent *event);
     void stop();
+    void cancelGesture();
 
 private:
     void initializeGlide();
@@ -77,7 +79,7 @@ private:
 
     EditorViewportController *m_viewport;
     EditorTouchTarget *m_touchTarget;
-    QWidget *m_widget;
+    EditorInputSurface m_surface;
     WheelInputController m_ownedInput;
     WheelInputController *m_input = nullptr;
 

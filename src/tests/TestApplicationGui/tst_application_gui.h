@@ -199,6 +199,7 @@ private slots:
     void audioLoadHintMapsTheLoadStates();
     void audioViewStartsAtTheLeftEnd();
     void audioViewRhiTakesTouchGestures();
+    void quickAudioViewportAnchorsWheelAndPinchInSceneCoordinates();
     void audioViewKeepsItsLocalScrollWhenTheClipMoves();
     void packageSearchShowsTheSelectedPackageDetails();
     void missingAudioResourceRelinkCanBeCanceledAndCommitted();

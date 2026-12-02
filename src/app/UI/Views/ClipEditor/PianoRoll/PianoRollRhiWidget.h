@@ -23,7 +23,7 @@ class QShowEvent;
 class QWheelEvent;
 class SingingClip;
 
-class PianoRollRhiWidget final : public EditorRhiWidget,
+class PianoRollRhiWidget final : public EditorSnapshotWidget,
                                  public IPianoRollPreviewHost,
                                  public IAnchorCommandHost,
                                  public EditorTouchTarget,

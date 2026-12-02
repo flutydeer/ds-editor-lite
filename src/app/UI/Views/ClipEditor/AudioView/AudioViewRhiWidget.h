@@ -1,23 +1,13 @@
 #ifndef AUDIOVIEWRHIWIDGET_H
 #define AUDIOVIEWRHIWIDGET_H
 
-#include "AudioViewContent.h"
+#include "AudioCanvasItem.h"
 #include "UI/Views/Common/EditorRhiWidget.h"
-#include "UI/Views/Common/EditorTouchTarget.h"
 
-#include <QColor>
+class EditorRhiScrollBarController;
 
-#include <memory>
-
-class QHideEvent;
-class QResizeEvent;
-class QShowEvent;
-class QWheelEvent;
-
-// RHI backend of the audio view. Shares the lane geometry and the dB axis with
-// the QGraphicsView backend, but draws the waveforms as triangles so a long
-// clip keeps its frame time when the view is zoomed out.
-class AudioViewRhiWidget final : public EditorRhiWidget, public EditorTouchTarget {
+// Connects the Quick audio canvas to the desktop layout and overlay scroll bars.
+class AudioViewRhiWidget final : public EditorRhiWidget {
     Q_OBJECT
     Q_PROPERTY(QColor laneBackgroundColor READ laneBackgroundColor WRITE setLaneBackgroundColor)
     Q_PROPERTY(QColor laneSeparatorColor READ laneSeparatorColor WRITE setLaneSeparatorColor)
@@ -37,8 +27,6 @@ class AudioViewRhiWidget final : public EditorRhiWidget, public EditorTouchTarge
 
 public:
     explicit AudioViewRhiWidget(QWidget *parent = nullptr);
-    ~AudioViewRhiWidget() override;
-
     void setContent(const AudioViewContent &content);
     [[nodiscard]] const AudioViewContent &content() const;
 
@@ -57,33 +45,6 @@ public slots:
     void setLastPlaybackPosition(double tick);
     void onWheelHorScale(QWheelEvent *event);
     void onWheelHorScroll(QWheelEvent *event);
-
-signals:
-    void timeRangeChanged(double startTick, double endTick);
-    void scaleChanged(double horizontal);
-    void horizontalBarValueChanged(int value);
-    void backendUnavailable();
-
-protected:
-    bool event(QEvent *event) override;
-    void showEvent(QShowEvent *event) override;
-    void hideEvent(QHideEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
-    void wheelEvent(QWheelEvent *event) override;
-    void rebuildSnapshot(EditorRhiFrameData &frame) override;
-    void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const override;
-    void onDevicePixelRatioChanged() override;
-
-    // --- EditorTouchTarget ---
-    // Read-only canvas: nothing here can be grabbed, so a finger only pans and
-    // pinches, and a tap is consumed
-    void stopTouchViewportAnimation() override;
-    void panTouchViewportBy(const QPointF &deltaPixels) override;
-    void zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
-                             const QPointF &anchor) override;
-    [[nodiscard]] ContentHit touchContentAt(const QPointF &viewportPosition) const override;
-    [[nodiscard]] BlankDragAction touchBlankDragAction() const override;
-    [[nodiscard]] bool touchFingerEdits() const override;
 
 public:
     QColor laneBackgroundColor() const;
@@ -107,11 +68,18 @@ public:
     QColor emptyViewBackgroundColor() const;
     void setEmptyViewBackgroundColor(const QColor &color);
 
-private:
-    void notifyViewportChanged();
+signals:
+    void timeRangeChanged(double startTick, double endTick);
+    void scaleChanged(double horizontal);
+    void horizontalBarValueChanged(int value);
+    void backendUnavailable();
 
-    class Private;
-    std::unique_ptr<Private> d;
+protected:
+    bool event(QEvent *event) override;
+
+private:
+    AudioCanvasItem *const m_item;
+    EditorRhiScrollBarController *const m_scrollBars;
 };
 
 #endif // AUDIOVIEWRHIWIDGET_H

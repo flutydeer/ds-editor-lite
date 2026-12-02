@@ -3438,7 +3438,7 @@ public:
 };
 
 PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
-    : EditorRhiWidget(QStringLiteral("PianoRollRhi"), parent) {
+    : EditorSnapshotWidget(QStringLiteral("PianoRollRhi"), parent) {
     d = std::make_unique<Private>(this);
     setObjectName(QStringLiteral("PianoRollRhiWidget"));
     setMouseTracking(true);

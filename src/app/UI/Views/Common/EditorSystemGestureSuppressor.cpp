@@ -1,4 +1,5 @@
 #include "EditorSystemGestureSuppressor.h"
+#include "EditorInputSurface.h"
 
 #include <QAbstractNativeEventFilter>
 #include <QCoreApplication>
@@ -6,17 +7,16 @@
 #include <QPointer>
 #include <QWidget>
 #include <QWindow>
+#include <algorithm>
 
 #ifdef Q_OS_WIN
 #  include <windows.h>
 #endif
 
 namespace {
-    // One entry per touch-enabled editor widget, never more than a handful.
-    // QPointer keeps a view that goes away from being answered for.
-    QList<QPointer<QWidget>> &claimedWidgets() {
-        static QList<QPointer<QWidget>> widgets;
-        return widgets;
+    QList<EditorInputSurface> &claimedSurfaces() {
+        static QList<EditorInputSurface> surfaces;
+        return surfaces;
     }
 
 #ifdef Q_OS_WIN
@@ -36,12 +36,9 @@ namespace {
         const HWND root = GetAncestor(window, GA_ROOT);
         if (!root)
             return false;
-        for (const auto &widget : claimedWidgets()) {
-            if (!widget)
-                continue;
-            const QWidget *topLevel = widget->window();
-            const QWindow *handle = topLevel ? topLevel->windowHandle() : nullptr;
-            if (handle && reinterpret_cast<HWND>(handle->winId()) == root)
+        for (const auto &surface : claimedSurfaces()) {
+            const auto *handle = surface.renderWindow();
+            if (handle && handle->handle() && reinterpret_cast<HWND>(handle->winId()) == root)
                 return true;
         }
         return false;
@@ -76,13 +73,16 @@ namespace {
 
 namespace EditorSystemGestureSuppressor {
 
-    void addWindow(QWidget *editorWidget) {
-        if (!editorWidget)
+    void addWindow(const EditorInputSurface &surface) {
+        if (!surface)
             return;
 
-        auto &widgets = claimedWidgets();
-        if (!widgets.contains(editorWidget))
-            widgets.append(editorWidget);
+        auto &surfaces = claimedSurfaces();
+        surfaces.removeIf([](const auto &entry) { return !entry; });
+        if (std::none_of(surfaces.cbegin(), surfaces.cend(), [&](const auto &entry) {
+                return entry.object() == surface.object();
+            }))
+            surfaces.append(surface);
 
         auto *app = QCoreApplication::instance();
         if (!app)

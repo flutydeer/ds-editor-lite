@@ -2,16 +2,14 @@
 
 #include "EditorCanvasItem.h"
 #include "Model/AppOptions/AppOptions.h"
+#include <lite/Support/ObjectContext.h>
 
-#include <QElapsedTimer>
 #include <QEvent>
-
 #include <algorithm>
+#include <utility>
 
-class EditorRhiWidget::Canvas final : public EditorCanvasItem {
+class EditorSnapshotWidget::Canvas final : public EditorCanvasItem {
 public:
-    explicit Canvas(EditorRhiWidget *host) : host(host) {}
-
     void rebuildSnapshot(EditorRhiFrameData &frame) override {
         if (host)
             host->rebuildSnapshot(frame);
@@ -20,58 +18,31 @@ public:
         if (host)
             host->appendPlaybackOverlay(rects);
     }
-    void updatePolish() override {
-        if (!host || !appOptions->developer()->enableDiagnostics) {
-            EditorCanvasItem::updatePolish();
-            return;
-        }
-        QElapsedTimer timer;
-        timer.start();
-        EditorCanvasItem::updatePolish();
-        lastPreparationMs = timer.nsecsElapsed() / 1.0e6;
-    }
-    void submitted() {
-        if (!appOptions->developer()->enableDiagnostics) {
-            lastFrame.invalidate();
-            intervals.clear();
-            preparation.clear();
-            return;
-        }
-        if (lastFrame.isValid()) {
-            const double ms = lastFrame.nsecsElapsed() / 1.0e6;
-            if (ms < 500.0) {
-                intervals.append(ms);
-                preparation.append(lastPreparationMs);
-            }
-        }
-        lastFrame.start();
-        if (intervals.size() >= 120) {
-            std::sort(intervals.begin(), intervals.end());
-            std::sort(preparation.begin(), preparation.end());
-            qInfo().noquote() << QStringLiteral("[%1Stats] intervalMs p50=%2 p95=%3 p99=%4 "
-                                                "prepareMs p95=%5")
-                                     .arg(host->m_diagnosticsTag)
-                                     .arg(intervals.at(59), 0, 'f', 2)
-                                     .arg(intervals.at(113), 0, 'f', 2)
-                                     .arg(intervals.at(118), 0, 'f', 2)
-                                     .arg(preparation.at(113), 0, 'f', 2);
-            intervals.clear();
-            preparation.clear();
-        }
-    }
-
-    EditorRhiWidget *host;
-    QElapsedTimer lastFrame;
-    QVector<double> intervals;
-    QVector<double> preparation;
-    double lastPreparationMs = 0.0;
+    EditorSnapshotWidget *host = nullptr;
 };
 
-EditorRhiWidget::EditorRhiWidget(QString diagnosticsTag, QWidget *parent)
-    : QQuickWidget(parent), m_canvas(new Canvas(this)),
-      m_diagnosticsTag(std::move(diagnosticsTag)) {
+EditorSnapshotWidget::EditorSnapshotWidget(QString diagnosticsTag, QWidget *parent)
+    : EditorRhiWidget(std::move(diagnosticsTag), new Canvas, parent) {
+    static_cast<Canvas *>(canvasItem())->host = this;
+}
+
+EditorSnapshotWidget::~EditorSnapshotWidget() {
+    static_cast<Canvas *>(canvasItem())->host = nullptr;
+}
+
+EditorRhiWidget::EditorRhiWidget(QString diagnosticsTag, EditorCanvasItem *canvas, QWidget *parent)
+    : QQuickWidget(parent), m_canvas(canvas), m_diagnosticsTag(std::move(diagnosticsTag)) {
     setFocusPolicy(Qt::StrongFocus);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
+    const auto updateTiming = [this] {
+        m_canvas->setPreparationTimingEnabled(appOptions->developer()->enableDiagnostics);
+    };
+    updateTiming();
+    ObjectContext::connect(appOptions, &AppOptions::optionsChanged, this,
+                           [updateTiming](AppOptionsGlobal::Option option) {
+                               if (option == AppOptionsGlobal::DeveloperOptions)
+                                   updateTiming();
+                           });
     connect(m_canvas, &QQuickItem::windowChanged, this, [this](QQuickWindow *window) {
         disconnect(m_frameConnection);
         if (window) {
@@ -84,7 +55,7 @@ EditorRhiWidget::EditorRhiWidget(QString diagnosticsTag, QWidget *parent)
                         QStringLiteral("The editor scene needs an RHI graphics device"));
                     return;
                 }
-                m_canvas->submitted();
+                recordFrameTiming();
                 emit frameSubmitted();
             });
         }
@@ -96,8 +67,40 @@ EditorRhiWidget::EditorRhiWidget(QString diagnosticsTag, QWidget *parent)
     setContent({}, nullptr, m_canvas);
 }
 
+void EditorRhiWidget::recordFrameTiming() {
+    if (!appOptions->developer()->enableDiagnostics) {
+        m_lastFrame.invalidate();
+        m_intervals.clear();
+        m_preparation.clear();
+        return;
+    }
+    if (m_lastFrame.isValid()) {
+        const double ms = m_lastFrame.nsecsElapsed() / 1.0e6;
+        if (ms < 500.0) {
+            m_intervals.append(ms);
+            m_preparation.append(m_canvas->preparationTimeMs());
+        }
+    }
+    m_lastFrame.start();
+    if (m_intervals.size() < 120)
+        return;
+    std::sort(m_intervals.begin(), m_intervals.end());
+    std::sort(m_preparation.begin(), m_preparation.end());
+    qInfo().noquote() << QStringLiteral("[%1Stats] intervalMs p50=%2 p95=%3 p99=%4 prepareMs p95=%5")
+                             .arg(m_diagnosticsTag)
+                             .arg(m_intervals.at(59), 0, 'f', 2)
+                             .arg(m_intervals.at(113), 0, 'f', 2)
+                             .arg(m_intervals.at(118), 0, 'f', 2)
+                             .arg(m_preparation.at(113), 0, 'f', 2);
+    m_intervals.clear();
+    m_preparation.clear();
+}
+
+EditorCanvasItem *EditorRhiWidget::canvasItem() const {
+    return m_canvas;
+}
+
 EditorRhiWidget::~EditorRhiWidget() {
-    m_canvas->host = nullptr;
     disconnect(m_canvas, nullptr, this, nullptr);
     disconnect(m_frameConnection);
 }

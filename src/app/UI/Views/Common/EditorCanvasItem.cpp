@@ -1,6 +1,7 @@
 #include "EditorCanvasItem.h"
 
 #include <QQuickWindow>
+#include <QElapsedTimer>
 #include <QSGGeometryNode>
 #include <QSGMaterial>
 #include <QSGRectangleNode>
@@ -302,11 +303,16 @@ void EditorCanvasItem::requestFrame() {
 }
 
 void EditorCanvasItem::updatePolish() {
+    QElapsedTimer timer;
+    if (m_measurePreparation)
+        timer.start();
     if (window())
         m_dpr = window()->effectiveDevicePixelRatio();
     ensureSnapshot();
     m_overlay.clear();
     appendPlaybackOverlay(m_overlay);
+    if (m_measurePreparation)
+        m_preparationMs = timer.nsecsElapsed() / 1.0e6;
 }
 
 QSGNode *EditorCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {

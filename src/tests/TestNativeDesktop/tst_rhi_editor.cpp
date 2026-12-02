@@ -16,6 +16,7 @@
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/OutputSystem.h"
 #include "Modules/Inference/EditSessionManager.h"
+#include "UI/Views/ClipEditor/AudioView/AudioCanvasItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h"
@@ -907,6 +908,71 @@ void NativeDesktopTests::quickWaveformColumnsMatchCosmeticPenPixels() {
                                      .arg(QColor(actual).name(), QColor(expected).name())));
         }
     }
+}
+
+void NativeDesktopTests::quickAudioCanvasDrawsStereoPeaksAndThePlaybackPosition() {
+    GuiDocumentFixture app;
+    QVERIFY2(app.initialize(), qPrintable(app.error));
+    QQuickWindow window;
+    window.setColor(Qt::yellow);
+    window.resize(360, 200);
+    window.create();
+    auto *canvas = new AudioCanvasItem(window.contentItem());
+    canvas->setPosition({20, 16});
+    canvas->setSize({320, 160});
+    canvas->setLastPlaybackPosition(-480);
+    canvas->setPlaybackPosition(-480);
+
+    AudioViewContent content;
+    content.clipId = 1;
+    content.length = content.clipLen = 9600;
+    content.loadState = AppGlobal::AudioClipLoadState::Loaded;
+    auto &info = content.audioInfo;
+    info.channels = 2;
+    info.chunkSize = 16;
+    info.mipmapScale = 8;
+    info.sampleRate = 48000;
+    info.frames = 256000;
+    canvas->setContent(content);
+    canvas->positionViewportAtContent();
+    const auto silent = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    QVERIFY(!silent.isNull());
+    using Peaks = QList<std::tuple<short, short>>;
+    info.peakCache = Peaks(16000, {0, 0});
+    info.peakCacheMipmap = Peaks(2000, {0, 0});
+    info.peakCacheChannels = {Peaks(16000, {-24576, 24576}), Peaks(16000, {-8192, 8192})};
+    info.peakCacheMipmapChannels = {Peaks(2000, {-24576, 24576}), Peaks(2000, {-8192, 8192})};
+    canvas->setContent(content);
+    const auto stereo = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    QCOMPARE(stereo.size(), silent.size());
+    QCOMPARE(stereo.pixelColor(0, 0), QColor(Qt::yellow));
+    const qreal dpr = window.effectiveDevicePixelRatio();
+    const auto laneCoverage = [&](int logicalTop) {
+        const auto area = QRect(QPoint(qRound(30 * dpr), qRound(logicalTop * dpr)),
+                                QSize(qRound(290 * dpr), qRound(80 * dpr)));
+        int changed = 0;
+        for (int y = area.top(); y <= area.bottom(); ++y)
+            for (int x = area.left(); x <= area.right(); ++x)
+                changed += stereo.pixel(x, y) != silent.pixel(x, y);
+        return double(changed) / (area.width() * area.height());
+    };
+    const auto left = laneCoverage(16);
+    const auto right = laneCoverage(96);
+    QVERIFY2(left > 0.65 && left < 0.85, qPrintable(QString::number(left)));
+    QVERIFY2(right > 0.18 && right < 0.32, qPrintable(QString::number(right)));
+
+    canvas->setPlaybackPosition(canvas->viewCenterTick());
+    const auto withCursor = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    QCOMPARE(withCursor.size(), stereo.size());
+    int rowsWithCursor = 0;
+    const int middle = qRound(180 * dpr);
+    for (int y = qRound(17 * dpr); y < qRound(175 * dpr); ++y) {
+        bool found = false;
+        for (int x = middle - qCeil(2 * dpr); x <= middle + qCeil(2 * dpr); ++x)
+            found |= withCursor.pixel(x, y) != stereo.pixel(x, y);
+        rowsWithCursor += found;
+    }
+    QVERIFY(rowsWithCursor >= qFloor(150 * dpr));
 }
 
 void NativeDesktopTests::rhiTrackWaveformAndTitleStayAlignedAtHighZoom() {

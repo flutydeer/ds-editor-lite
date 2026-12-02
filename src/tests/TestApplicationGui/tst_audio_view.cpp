@@ -4,6 +4,7 @@
 #include "UI/Views/ClipEditor/AudioView/AudioViewGraphicsScene.h"
 #include "UI/Views/ClipEditor/AudioView/AudioViewGraphicsView.h"
 #include "UI/Views/ClipEditor/AudioView/AudioViewRhiWidget.h"
+#include "UI/Views/ClipEditor/AudioView/AudioCanvasItem.h"
 #include "UI/Views/Common/AudioLoadHint.h"
 #include "UI/Views/ClipEditor/AudioView/AudioView.h"
 #include "UI/Views/TrackEditor/AudioWaveformSampler.h"
@@ -27,6 +28,9 @@
 
 #include <QColor>
 #include <QCoreApplication>
+#include <QNativeGestureEvent>
+#include <QQuickWindow>
+#include <QWheelEvent>
 #include <QScrollBar>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -339,6 +343,74 @@ void ApplicationGuiTests::audioViewRhiTakesTouchGestures() {
     QTest::qWait(80);
     QVERIFY2(view.scaleX() > before,
              qPrintable(QStringLiteral("before=%1 after=%2").arg(before).arg(view.scaleX())));
+}
+
+void ApplicationGuiTests::quickAudioViewportAnchorsWheelAndPinchInSceneCoordinates() {
+    QQuickWindow window;
+    window.resize(760, 300);
+    auto *canvas = new AudioCanvasItem(window.contentItem());
+    canvas->setPosition({73, 41});
+    canvas->setSize({600, 190});
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    AudioViewContent clip;
+    clip.clipId = 3;
+    clip.start = 1440;
+    clip.clipStart = 480;
+    clip.clipLen = 90000;
+    clip.length = 96000;
+    clip.loadState = AppGlobal::AudioClipLoadState::Loaded;
+    canvas->setContent(clip);
+    QCOMPARE(canvas->startTick(), double(clip.contentStartTick()));
+    canvas->setHorizontalBarValue(300);
+
+    const QPointF anchor(230, 60);
+    const auto scene = canvas->mapToScene(anchor);
+    const auto global = window.mapToGlobal(scene);
+    const auto anchorTick = [&] {
+        return canvas->startTick() + (canvas->endTick() - canvas->startTick()) *
+                                         anchor.x() / canvas->width();
+    };
+    const auto beforeWheel = anchorTick();
+    const auto originalScale = canvas->scaleX();
+    QWheelEvent wheel(scene, global, QPoint(0, 18), QPoint(0, 60), Qt::NoButton,
+                      Qt::ControlModifier, Qt::ScrollUpdate, false);
+    QGuiApplication::sendEvent(&window, &wheel);
+    QVERIFY(wheel.isAccepted());
+    QTRY_VERIFY(canvas->scaleX() > originalScale);
+    QVERIFY(qAbs(anchorTick() - beforeWheel) < 0.001);
+
+    auto *pad = QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad);
+    const auto beforePinch = canvas->scaleX();
+    for (const auto type : {Qt::BeginNativeGesture, Qt::ZoomNativeGesture, Qt::EndNativeGesture}) {
+        QNativeGestureEvent gesture(type, pad, 2, scene, scene, global,
+                                    type == Qt::ZoomNativeGesture ? 0.25 : 0.0, {});
+        QGuiApplication::sendEvent(&window, &gesture);
+    }
+    QVERIFY(qAbs(canvas->scaleX() - beforePinch * 1.25) < 0.0001);
+    QVERIFY(qAbs(anchorTick() - beforeWheel) < 0.001);
+    canvas->cancelNavigation();
+
+    auto *screen = QTest::createTouchDevice();
+    const auto start = canvas->mapToScene({450, 90}).toPoint();
+    auto drag = QTest::touchEvent(&window, screen, false);
+    const auto previousOffset = canvas->scrollOffset().x();
+    drag.press(0, start).commit();
+    drag.move(0, start - QPoint(60, 0)).commit();
+    drag.move(0, start - QPoint(160, 0)).commit();
+    drag.release(0, start - QPoint(160, 0)).commit();
+    QTRY_VERIFY(canvas->scrollOffset().x() > previousOffset + 50.0);
+    canvas->setVisible(false);
+
+    const auto localOffset = canvas->startTick() - clip.contentStartTick();
+    clip.start += 9600;
+    canvas->setContent(clip);
+    QCOMPARE(canvas->startTick() - clip.contentStartTick(), localOffset);
+    canvas->setVisible(true);
+    ++clip.clipId;
+    canvas->setContent(clip);
+    QCOMPARE(canvas->scrollOffset().x(), 0.0);
+    QCOMPARE(canvas->startTick(), double(clip.contentStartTick()));
 }
 
 // Dragging the clip along the timeline only moves the material, it does not change
