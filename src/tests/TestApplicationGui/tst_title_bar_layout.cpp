@@ -245,9 +245,8 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
 }
 
 void ApplicationGuiTests::titleBarComboBoxCapsAndSqueezesTheProjectTitle() {
-    // The selector lives in a standalone host here: the main window cannot be
-    // narrowed far enough to squeeze a section of its title bar.
-    QWidget host;
+    // Native caption buttons can impose a minimum width larger than the selector.
+    QWidget host(nullptr, Qt::FramelessWindowHint);
     auto *layout = new QHBoxLayout(&host);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);

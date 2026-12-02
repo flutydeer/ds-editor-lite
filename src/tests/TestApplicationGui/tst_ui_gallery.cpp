@@ -1237,9 +1237,8 @@ void ApplicationGuiTests::captureProjectTitleStates() {
         QCoreApplication::processEvents();
         if (auto *quick = qobject_cast<QQuickWidget *>(title)) {
             QVERIFY(quick->rootObject());
-            QSignalSpy rendered(quick->quickWindow(), &QQuickWindow::afterFrameEnd);
-            quick->rootObject()->update();
-            QTRY_VERIFY(!rendered.isEmpty());
+            QVERIFY(!quick->grabFramebuffer().isNull());
+            quick->repaint();
         }
         window.repaint();
         QGuiApplication::sync();
