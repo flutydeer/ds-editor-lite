@@ -5,6 +5,9 @@
 #include "ParamEditor/ParamEditorView.h"
 #include "PianoRoll/PianoRollView.h"
 
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <QQmlComponent>
+#include <QQuickItem>
 #include <QScrollBar>
 
 #include <algorithm>
@@ -64,6 +67,76 @@ PianoRollEditorView::PianoRollEditorView(QWidget *parent) : OverlaySplitter(Qt::
             });
 }
 
+PianoRollEditorView::~PianoRollEditorView() {
+    disconnect(m_slotDestroyed);
+    m_pianoRollView->attachQuickPresentation(nullptr);
+    m_paramEditorView->attachQuickPresentation(nullptr);
+}
+
+void PianoRollEditorView::attachQuickPresentation(QQuickItem *slot) {
+    const bool attached = slot != nullptr;
+    if (m_quickAttached == attached && m_quickSlot == slot)
+        return;
+
+    const bool firstAttachment = !m_quickContent;
+    if (firstAttachment) {
+        QQmlComponent component(m_paramEditorView->graphicsView()->engine(),
+                                QUrl(QStringLiteral("qrc:/ui/PianoRollEditorPane.qml")));
+        m_quickContent = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
+            {{"pianoMinimumHeight", m_pianoRollView->minimumHeight()},
+             {"parameterMinimumHeight", m_paramEditorView->minimumHeight()}}));
+        if (!m_quickContent)
+            qFatal("%s", qPrintable(component.errorString()));
+        m_quickContent->setParent(this);
+        const auto updateAppearance = [this] {
+            const auto *theme = ThemeManager::instance();
+            m_quickContent->setProperty(
+                "backgroundColor", theme->semanticColor(QStringLiteral("piano.roll.background")));
+            m_quickContent->setProperty(
+                "dividerColor", theme->semanticColor(QStringLiteral("selection.border")));
+        };
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, updateAppearance);
+        updateAppearance();
+    }
+    if (attached && !m_quickAttached && (firstAttachment || isVisible())) {
+        const auto current = sizes();
+        if (current.size() == 2 && current.at(0) + current.at(1) > 0) {
+            m_quickContent->setProperty("showPiano", current.at(0) > 0);
+            m_quickContent->setProperty("showParameters", current.at(1) > 0);
+            if (current.at(0) > 0 && current.at(1) > 0)
+                m_quickContent->setProperty("parameterExtent", current.at(1));
+        }
+    }
+
+    disconnect(m_slotDestroyed);
+    m_quickSlot = slot;
+    const bool changed = m_quickAttached != attached;
+    m_quickAttached = attached;
+    if (slot) {
+        m_quickContent->setParentItem(slot);
+        m_slotDestroyed = connect(slot, &QObject::destroyed, this,
+                                  [this] { attachQuickPresentation(nullptr); });
+    }
+    if (changed) {
+        const auto pane = [this, slot](const char *name) {
+            return slot ? m_quickContent->property(name).value<QQuickItem *>() : nullptr;
+        };
+        m_pianoRollView->attachQuickPresentation(pane("pianoSlot"));
+        m_paramEditorView->attachQuickPresentation(pane("parameterSlot"));
+    }
+    if (!slot) {
+        const int total = std::max(3, height());
+        const bool piano = m_quickContent->property("showPiano").toBool();
+        const bool params = m_quickContent->property("showParameters").toBool();
+        const int requested = m_quickContent->property("parameterExtent").toInt();
+        int lower = params ? total : 0;
+        if (piano && params)
+            lower = requested > 0 ? std::min(total - 1, requested) : total / 3;
+        setSizes({total - lower, lower});
+        m_quickContent->setParentItem(nullptr);
+    }
+}
+
 PianoRollView *PianoRollEditorView::pianoRollView() const {
     return m_pianoRollView;
 }
@@ -73,6 +146,13 @@ ParamEditorView *PianoRollEditorView::paramEditorView() const {
 }
 
 bool PianoRollEditorView::regionVisible(const EditorViewGlobal::Region region) const {
+    if (m_quickAttached) {
+        if (region == EditorViewGlobal::Region::PianoRoll)
+            return m_quickContent->property("showPiano").toBool();
+        if (region == EditorViewGlobal::Region::Parameters)
+            return m_quickContent->property("showParameters").toBool();
+        return false;
+    }
     const auto currentSizes = sizes();
     if (currentSizes.size() < 2)
         return false;
@@ -96,6 +176,11 @@ bool PianoRollEditorView::setRegionVisibility(const bool pianoRollVisible,
                                               const bool parametersVisible) {
     if (!pianoRollVisible && !parametersVisible)
         return false;
+    if (m_quickAttached) {
+        m_quickContent->setProperty("showPiano", pianoRollVisible);
+        m_quickContent->setProperty("showParameters", parametersVisible);
+        return true;
+    }
     const auto currentSizes = sizes();
     if (currentSizes.size() < 2)
         return false;
@@ -121,6 +206,8 @@ bool PianoRollEditorView::showRegion(const EditorViewGlobal::Region region) {
         region != EditorViewGlobal::Region::Parameters) {
         return false;
     }
+    if (m_quickAttached)
+        return regionVisible(region) || setRegionVisibility(true, true);
     const auto currentSizes = sizes();
     if (currentSizes.size() < 2)
         return false;

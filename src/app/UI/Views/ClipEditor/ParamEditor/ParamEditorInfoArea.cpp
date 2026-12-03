@@ -1,12 +1,15 @@
 #include "ParamEditorInfoArea.h"
 #include "ParamValueAxis.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
 
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/ParamProperties.h>
 #include <QCoreApplication>
 #include <QEvent>
+#include <QQmlComponent>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <qqml.h>
 
 static void registerParameterAxis() {
@@ -19,32 +22,51 @@ ParamEditorInfoArea::ParamEditorInfoArea(QWidget *parent) : QQuickWidget(parent)
     setClearColor(Qt::transparent);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
     const auto *theme = ThemeManager::instance();
-    setInitialProperties({
+    QQmlComponent component(engine(), QUrl(QStringLiteral("qrc:/ui/ParameterValueLabels.qml")));
+    m_axis = qobject_cast<ParamValueAxis *>(component.createWithInitialProperties({
         {"panelColor", theme->semanticColor("surface.panel")              },
         {"textColor",  theme->semanticColor("control.foreground.disabled")},
         {"labelFont",  font()                                             }
-    });
-    setSource(QUrl(QStringLiteral("qrc:/ui/ParameterValueLabels.qml")));
-    if (auto *axis = qobject_cast<ParamValueAxis *>(rootObject())) {
+    }));
+    if (auto *axis = m_axis) {
+        m_presentation = new QuickWidgetPresentation(*this, *axis);
         axis->setHostBackground(
-            observeQuickWidgetBackground(*this, *axis, [this, axis](QPointF origin) {
-                const qreal dpr = qreal(float(devicePixelRatioF()));
-                const auto pixels = origin * dpr;
-                axis->setProperty("pixelOffset", (pixels - QPointF(pixels.toPoint())) / dpr);
+            observeEmbeddedQuickWidgetBackground(*this, *axis, [this](QPointF origin) {
+                setOrigin(m_presentation->isExternal() ? quickItemWindowOrigin(*m_axis) : origin);
             }));
+    } else {
+        qWarning() << component.errors();
     }
     connect(theme, &ThemeManager::themeChanged, this, &ParamEditorInfoArea::updateTheme);
 }
 
+void ParamEditorInfoArea::attachQuickPresentation(QQuickItem *slot) {
+    if (m_presentation)
+        m_presentation->attach(slot);
+}
+
+void ParamEditorInfoArea::syncQuickOrigin() {
+    if (m_axis && m_presentation->isExternal())
+        setOrigin(quickItemWindowOrigin(*m_axis));
+}
+
+void ParamEditorInfoArea::setOrigin(QPointF origin) {
+    const auto *surface = m_axis->window();
+    const qreal dpr = qreal(float(surface ? surface->effectiveDevicePixelRatio()
+                                          : devicePixelRatioF()));
+    const auto pixels = origin * dpr;
+    m_axis->setProperty("pixelOffset", (pixels - QPointF(pixels.toPoint())) / dpr);
+}
+
 void ParamEditorInfoArea::setParamProperties(const ParamProperties &properties) {
-    if (auto *axis = rootObject()) {
+    if (auto *axis = m_axis) {
         axis->setProperty("upperValue", properties.valueToString(properties.maximum, true, 1));
         axis->setProperty("lowerValue", properties.valueToString(properties.minimum, true, 1));
     }
 }
 
 void ParamEditorInfoArea::clearParamProperties() {
-    if (auto *axis = rootObject()) {
+    if (auto *axis = m_axis) {
         axis->setProperty("upperValue", QString());
         axis->setProperty("lowerValue", QString());
     }
@@ -52,12 +74,12 @@ void ParamEditorInfoArea::clearParamProperties() {
 
 void ParamEditorInfoArea::changeEvent(QEvent *event) {
     QQuickWidget::changeEvent(event);
-    if (event->type() == QEvent::FontChange && rootObject())
-        rootObject()->setProperty("labelFont", font());
+    if (event->type() == QEvent::FontChange && m_axis)
+        m_axis->setProperty("labelFont", font());
 }
 
 void ParamEditorInfoArea::updateTheme() {
-    if (auto *axis = rootObject()) {
+    if (auto *axis = m_axis) {
         const auto *theme = ThemeManager::instance();
         axis->setProperty("panelColor", theme->semanticColor("surface.panel"));
         axis->setProperty("textColor", theme->semanticColor("control.foreground.disabled"));

@@ -23,6 +23,8 @@
 #include <QHBoxLayout>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QResizeEvent>
 #include <QVBoxLayout>
 
@@ -77,8 +79,16 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
          {"colors", parameterControlPalette()}}));
     if (m_emptyState) {
         m_emptyState->setParent(canvas);
-        observeQuickWidgetOrigin(*m_graphicsView, *m_emptyState, [item = m_emptyState](QPointF p) {
-            item->setProperty("windowOrigin", p);
+        observeQuickWidgetOrigin(*m_graphicsView, *m_emptyState, [this](QPointF origin) {
+            if (!m_quickSlot)
+                m_emptyState->setProperty("renderOrigin", origin);
+        });
+        connect(m_emptyState, &QQuickItem::windowChanged, this, [this] {
+            const bool external = bool(m_quickSlot);
+            m_emptyState->setProperty("renderOrigin",
+                                      external ? quickRenderWindowOffset(*m_emptyState)
+                                               : m_graphicsView->mapTo(window(), QPointF()));
+            m_emptyState->setProperty("externalScene", external);
         });
         connect(m_emptyState, SIGNAL(actionRequested()), this, SLOT(onEmptyStateAction()));
         connect(ThemeManager::instance(), &ThemeManager::themeChanged, m_emptyState,
@@ -130,7 +140,63 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
 }
 
 ParamEditorView::~ParamEditorView() {
+    attachQuickPresentation(nullptr);
     editorViewController->unregisterInteractionArea(this);
+}
+
+void ParamEditorView::attachQuickPresentation(QQuickItem *slot) {
+    if ((!m_quickContent && !slot) || (slot && m_quickSlot == slot))
+        return;
+    if (!m_quickContent) {
+        QQmlComponent component(m_graphicsView->engine(),
+                                QUrl(QStringLiteral("qrc:/ui/ParameterEditorPane.qml")));
+        m_quickContent = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
+            {{"axisWidth", ClipEditorGlobal::pianoKeyboardWidth},
+             {"toolbarHeight", ClipEditorGlobal::paramEditorToolBarHeight}}));
+        if (!m_quickContent)
+            qFatal("%s", qPrintable(component.errorString()));
+        m_quickContent->setParent(this);
+        const auto syncVisibility = [this] {
+            if (m_quickSlot)
+                editorViewController->syncEditTargetVisibility(
+                    EditorInteraction::Target::Parameters,
+                    m_quickContent->isVisible() && m_quickContent->height() > 0,
+                    AppGlobal::ClipEditor);
+        };
+        connect(m_quickContent, &QQuickItem::visibleChanged, this, syncVisibility);
+        connect(m_quickContent, &QQuickItem::heightChanged, this, syncVisibility);
+        connect(m_quickContent, SIGNAL(windowOriginChanged()), this, SLOT(syncQuickOrigins()));
+        connect(m_quickContent, SIGNAL(rasterScaleChanged()), this, SLOT(syncQuickOrigins()));
+        connect(m_quickContent, &QQuickItem::windowChanged, this, [this] {
+            m_quickContent->setProperty("renderOrigin", quickRenderWindowOffset(*m_quickContent));
+            syncQuickOrigins();
+        });
+    }
+    disconnect(m_slotDestroyed);
+    m_quickSlot = slot;
+    m_quickContent->setParentItem(slot);
+    const auto pane = [this, slot](const char *name) {
+        return slot ? m_quickContent->property(name).value<QQuickItem *>() : nullptr;
+    };
+    m_infoArea->attachQuickPresentation(pane("axisSlot"));
+    m_graphicsView->attachQuickPresentation(pane("canvasSlot"));
+    m_toolBar->attachQuickPresentation(pane("toolbarSlot"));
+    m_infoArea->setVisible(!slot);
+    m_graphicsView->setVisible(!slot);
+    m_toolBar->setVisible(!slot);
+    if (slot) {
+        m_slotDestroyed = connect(slot, &QObject::destroyed, this,
+                                  [this] { attachQuickPresentation(nullptr); });
+        syncQuickOrigins();
+    }
+}
+
+void ParamEditorView::syncQuickOrigins() {
+    if (!m_quickSlot)
+        return;
+    auto *canvas = m_graphicsView->canvasItem();
+    canvas->setWindowOrigin(quickItemWindowOrigin(*canvas));
+    m_infoArea->syncQuickOrigin();
 }
 
 void ParamEditorView::executeEditCommand(const EditorInteraction::Command command) const {
@@ -210,11 +276,30 @@ void ParamEditorView::resetDocumentScopedToolState() {
 }
 
 bool ParamEditorView::focusEditor() {
-    if (!m_clip || !isVisibleTo(window()))
+    if (!m_clip)
+        return false;
+    if (m_quickSlot) {
+        auto *canvas = m_graphicsView->canvasItem();
+        if (!canvas->isVisible() || !canvas->window())
+            return false;
+        auto *focus = m_emptyState && m_emptyState->isVisible() ? m_emptyState : canvas;
+        focus->forceActiveFocus(Qt::OtherFocusReason);
+        return hasEditorFocus();
+    }
+    if (!isVisibleTo(window()))
         return false;
     m_graphicsView->setFocus(Qt::OtherFocusReason);
+    return hasEditorFocus();
+}
+
+bool ParamEditorView::hasEditorFocus() const {
+    if (m_quickSlot) {
+        auto *surface = m_quickContent->window();
+        auto *focus = surface ? surface->activeFocusItem() : nullptr;
+        return focus && (focus == m_quickContent || m_quickContent->isAncestorOf(focus));
+    }
     auto *focused = QApplication::focusWidget();
-    return focused == m_graphicsView || m_graphicsView->isAncestorOf(focused);
+    return focused && (focused == this || isAncestorOf(focused));
 }
 
 void ParamEditorView::changeEvent(QEvent *event) {
@@ -227,8 +312,10 @@ void ParamEditorView::changeEvent(QEvent *event) {
 
 void ParamEditorView::resizeEvent(QResizeEvent *event) {
     QWidget::resizeEvent(event);
-    editorViewController->syncEditTargetVisibility(
-        EditorInteraction::Target::Parameters, event->size().height() > 0, AppGlobal::ClipEditor);
+    if (!m_quickSlot)
+        editorViewController->syncEditTargetVisibility(
+            EditorInteraction::Target::Parameters, event->size().height() > 0,
+            AppGlobal::ClipEditor);
 }
 
 void ParamEditorView::onForegroundChanged(const ParamInfo::Name name) {
@@ -486,7 +573,7 @@ void ParamEditorView::setEmptyState(const EmptyStateKind kind, const QString &ti
         m_emptyState->setProperty("actionLabel", actionText.value_or(QString{}));
         m_graphicsView->setEditorInputBlocked(true);
         m_emptyState->setVisible(true);
-        if (m_graphicsView->hasFocus())
+        if (m_graphicsView->hasFocus() || m_graphicsView->canvasItem()->hasActiveFocus())
             m_emptyState->forceActiveFocus();
     }
 }

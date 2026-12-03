@@ -9,6 +9,7 @@
 
 class EditorPenController;
 class EditorTouchController;
+class QuickWidgetPresentation;
 
 class ParamEditorGraphicsView final : public QQuickWidget,
                                       public IAtomicAction,
@@ -34,6 +35,7 @@ public:
                             QWidget *parent = nullptr);
     ~ParamEditorGraphicsView() override;
     void setEditorInputBlocked(bool blocked);
+    void attachQuickPresentation(QQuickItem *slot);
 
     ParamEditorItem *canvasItem() const {
         return m_item;
@@ -164,7 +166,10 @@ signals:
 
 private:
     bool event(QEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    void bindNativeWindow();
+    void interruptPointer();
     void stopTouchViewportAnimation() override;
     void panTouchViewportBy(const QPointF &deltaPixels) override;
     void zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
@@ -276,6 +281,9 @@ private:
     }
 
     ParamEditorItem *m_item = nullptr;
+    QuickWidgetPresentation *m_presentation = nullptr;
+    QPointer<QQuickWindow> m_nativeWindow;
+    QMetaObject::Connection m_nativeActivation;
     EditorTouchController *m_touch = nullptr;
     bool m_editorInputBlocked = false;
     EditorPenController *m_pen = nullptr;

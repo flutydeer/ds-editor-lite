@@ -1,5 +1,6 @@
 #include "ParamEditorGraphicsView.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
 
 #include "UI/Views/Common/EditorPenController.h"
 #include "UI/Views/Common/EditorTouchController.h"
@@ -8,6 +9,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
+#include <QQuickWindow>
 #include <QResizeEvent>
 #include <QWheelEvent>
 #include <cmath>
@@ -24,9 +26,15 @@ ParamEditorGraphicsView::ParamEditorGraphicsView(const ParamProperties &foregrou
     m_item = new ParamEditorItem(foreground, background);
     m_item->setPopupParent(this);
     m_item->setCanvasFont(font());
-    setContent({}, nullptr, m_item);
-    m_item->setHostBackground(observeQuickWidgetBackground(
+    m_presentation = new QuickWidgetPresentation(*this, *m_item);
+    m_item->setHostBackground(observeEmbeddedQuickWidgetBackground(
         *this, *m_item, [item = m_item](QPointF origin) { item->setWindowOrigin(origin); }));
+    m_item->installEventFilter(this);
+    connect(m_item, &QQuickItem::windowChanged, this, &ParamEditorGraphicsView::bindNativeWindow);
+    connect(m_item, &QQuickItem::visibleChanged, this, [this] {
+        if (m_presentation->isExternal() && !m_item->isVisible())
+            interruptPointer();
+    });
     connect(m_item, &ParamEditorItem::wheelHorScale, this, &ParamEditorGraphicsView::wheelHorScale);
     connect(m_item, &ParamEditorItem::wheelHorScroll, this,
             &ParamEditorGraphicsView::wheelHorScroll);
@@ -37,14 +45,81 @@ ParamEditorGraphicsView::ParamEditorGraphicsView(const ParamProperties &foregrou
 }
 
 ParamEditorGraphicsView::~ParamEditorGraphicsView() {
-    m_touch->cancel();
-    m_pen->interrupt();
+    m_item->removeEventFilter(this);
+    disconnect(m_item, &QQuickItem::windowChanged, this, &ParamEditorGraphicsView::bindNativeWindow);
+    if (m_nativeWindow)
+        m_nativeWindow->removeEventFilter(this);
+    interruptPointer();
     delete std::exchange(m_touch, nullptr);
     delete std::exchange(m_pen, nullptr);
 }
 
+void ParamEditorGraphicsView::attachQuickPresentation(QQuickItem *slot) {
+    const bool changedMode = m_presentation->isExternal() != bool(slot);
+    if (changedMode)
+        interruptPointer();
+    m_presentation->attach(slot);
+    if (!changedMode)
+        return;
+    delete m_touch;
+    delete m_pen;
+    m_touch = slot ? new EditorTouchController(this, m_item) : new EditorTouchController(this, this);
+    m_pen = slot ? new EditorPenController(this, m_item) : new EditorPenController(this, this);
+    m_wheel.setInputSurface(slot ? EditorInputSurface(m_item) : EditorInputSurface(this));
+    m_item->setAcceptTouchEvents(slot != nullptr);
+    bindNativeWindow();
+}
+
+void ParamEditorGraphicsView::bindNativeWindow() {
+    disconnect(m_nativeActivation);
+    if (m_nativeWindow)
+        m_nativeWindow->removeEventFilter(this);
+    m_nativeWindow = m_presentation->isExternal() ? m_item->window() : nullptr;
+    if (m_nativeWindow) {
+        m_nativeWindow->installEventFilter(this);
+        auto *display = EditorInputSurface(m_item).renderWindow();
+        m_item->setPopupParent(display && display->handle() ? QWidget::find(display->winId())
+                                                           : nullptr);
+        if (display) {
+            m_nativeActivation = connect(display, &QWindow::activeChanged, this, [this, display] {
+                if (!display->isActive())
+                    interruptPointer();
+            });
+        }
+    } else {
+        m_item->setPopupParent(this);
+    }
+}
+
+void ParamEditorGraphicsView::interruptPointer() {
+    if (m_touch)
+        m_touch->cancel();
+    if (m_pen)
+        m_pen->interrupt();
+    m_wheel.cancelGesture();
+    m_item->interruptPointer();
+}
+
+bool ParamEditorGraphicsView::eventFilter(QObject *watched, QEvent *event) {
+    if (!m_editorInputBlocked && m_presentation && m_presentation->isExternal()) {
+        if (watched == m_item) {
+            if (m_pen->handleEvent(event) || m_touch->handleEvent(event) ||
+                m_wheel.handleTouchpadEvent(event))
+                return true;
+            if (event->type() == QEvent::NativeGesture &&
+                m_wheel.handleNativeGesture(static_cast<QNativeGestureEvent *>(event)))
+                return true;
+        } else if (watched == m_nativeWindow && m_pen->handleWindowTablet(*m_item, event)) {
+            return true;
+        }
+    }
+    return QQuickWidget::eventFilter(watched, event);
+}
+
 bool ParamEditorGraphicsView::event(QEvent *event) {
-    if (!m_pen || !m_touch || m_editorInputBlocked)
+    if (event->type() == QEvent::FontChange && m_item)
+        m_item->setCanvasFont(font());
+    if (!m_pen || !m_touch || m_editorInputBlocked || m_presentation->isExternal())
         return QQuickWidget::event(event);
     if (m_pen->handleEvent(event) || m_touch->handleEvent(event) ||
         m_wheel.handleTouchpadEvent(event))
@@ -92,9 +167,6 @@ bool ParamEditorGraphicsView::event(QEvent *event) {
             if (m_wheel.handleNativeGesture(static_cast<QNativeGestureEvent *>(event)))
                 return true;
             break;
-        case QEvent::FontChange:
-            m_item->setCanvasFont(font());
-            break;
         default:
             break;
     }
@@ -130,17 +202,19 @@ void ParamEditorGraphicsView::panTouchViewportBy(const QPointF &deltaPixels) {
 
 void ParamEditorGraphicsView::zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
                                                   const QPointF &anchor) {
-    if (width() > 0 && std::isfinite(horizontalFactor) && horizontalFactor > 0 &&
+    const auto width = m_item->width();
+    const auto height = m_item->height();
+    if (width > 0 && std::isfinite(horizontalFactor) && horizontalFactor > 0 &&
         horizontalFactor != 1) {
-        const double pivot = startTick() + (endTick() - startTick()) * anchor.x() / width();
+        const double pivot = startTick() + (endTick() - startTick()) * anchor.x() / width;
         const double center =
-            pivot + (0.5 - anchor.x() / width()) * (endTick() - startTick()) / horizontalFactor;
+            pivot + (0.5 - anchor.x() / width) * (endTick() - startTick()) / horizontalFactor;
         emit horizontalZoomRequested(center, scaleX() * horizontalFactor);
     }
-    if (height() > 0 && std::isfinite(verticalFactor) && verticalFactor > 0 &&
+    if (height > 0 && std::isfinite(verticalFactor) && verticalFactor > 0 &&
         verticalFactor != 1) {
         const auto [lo, hi] = normalizedValueViewport();
-        const double position = std::clamp(1.0 - anchor.y() / height(), 0.0, 1.0);
+        const double position = std::clamp(1.0 - anchor.y() / height, 0.0, 1.0);
         const double span = std::min(1.0, (hi - lo) / verticalFactor);
         const double center = std::clamp(lo + position * (hi - lo) + (0.5 - position) * span,
                                          span * 0.5, 1.0 - span * 0.5);

@@ -5,7 +5,9 @@
 #include "Model/Utils/ParamUtils.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
+#include "UI/Views/Common/EditorInputSurface.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/SystemUtils.h>
@@ -15,6 +17,7 @@
 #include <QPainter>
 #include <QFontMetrics>
 #include <QPointer>
+#include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -71,14 +74,27 @@ ParamEditorToolBarView::ParamEditorToolBarView(QWidget *parent)
     setResizeMode(QQuickWidget::SizeRootObjectToView);
     setFocusPolicy(Qt::StrongFocus);
     installEditorQuickIcons(*engine());
-    setInitialProperties({
+    QQmlComponent component(engine(), QUrl(QStringLiteral("qrc:/ui/ParameterToolbar.qml")));
+    m_strip = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {"colors",      parameterControlPalette()},
         {"controlFont", font()                   }
-    });
-    setSource(QUrl(QStringLiteral("qrc:/ui/ParameterToolbar.qml")));
-    if (auto *strip = rootObject()) {
-        observeQuickWidgetOrigin(
-            *this, *strip, [strip](QPointF origin) { strip->setProperty("windowOrigin", origin); });
+    }));
+    if (auto *strip = m_strip) {
+        m_presentation = new QuickWidgetPresentation(*this, *strip);
+        observeQuickWidgetOrigin(*this, *strip, [this, strip](QPointF origin) {
+            if (!m_presentation->isExternal())
+                strip->setProperty("renderOrigin", origin);
+        });
+        connect(strip, &QQuickItem::windowChanged, this, [this, strip] {
+            if (m_openSelector) {
+                if (auto *popup = m_openSelector->property("popup").value<QObject *>())
+                    QMetaObject::invokeMethod(popup, "close");
+            }
+            const bool external = m_presentation->isExternal();
+            strip->setProperty("renderOrigin", external ? quickRenderWindowOffset(*strip)
+                                                       : mapTo(window(), QPointF()));
+            strip->setProperty("externalScene", external);
+        });
         connect(strip, SIGNAL(foregroundRequested(int)), this, SLOT(chooseForeground(int)));
         connect(strip, SIGNAL(backgroundRequested(int)), this, SLOT(chooseBackground(int)));
         connect(strip, SIGNAL(editModeRequested(int)), this, SLOT(chooseEditMode(int)));
@@ -93,6 +109,8 @@ ParamEditorToolBarView::ParamEditorToolBarView(QWidget *parent)
                 SLOT(bindPopupWindow(QQuickItem *)));
         connect(strip, SIGNAL(popupOpening(QQuickItem *)), this,
                 SLOT(openSelectorPopup(QQuickItem *)));
+    } else {
+        qWarning() << component.errors();
     }
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &ParamEditorToolBarView::updateTheme);
@@ -101,8 +119,21 @@ ParamEditorToolBarView::ParamEditorToolBarView(QWidget *parent)
     refreshSelection();
 }
 
+void ParamEditorToolBarView::attachQuickPresentation(QQuickItem *slot) {
+    if (m_presentation) {
+        m_hint->setHovered(false);
+        m_presentation->attach(slot);
+    }
+}
+
+QWindow *ParamEditorToolBarView::popupOwner() const {
+    return m_strip && m_presentation->isExternal()
+               ? EditorInputSurface(m_strip).renderWindow()
+               : window()->windowHandle();
+}
+
 ParamEditorToolBarView::~ParamEditorToolBarView() {
-    if (auto *strip = rootObject())
+    if (auto *strip = m_strip)
         disconnect(strip, nullptr, this, nullptr);
     if (m_openPopup) {
         disconnect(m_openPopup, nullptr, this, nullptr);
@@ -113,7 +144,7 @@ ParamEditorToolBarView::~ParamEditorToolBarView() {
 void ParamEditorToolBarView::updateTheme() {
     const auto colors = parameterControlPalette();
     setClearColor(colors.value(QStringLiteral("surface.panel")).value<QColor>());
-    if (auto *strip = rootObject())
+    if (auto *strip = m_strip)
         strip->setProperty("colors", colors);
     if (m_openPopup) {
         applyPopupTheme(*m_openPopup);
@@ -123,7 +154,7 @@ void ParamEditorToolBarView::updateTheme() {
 }
 
 void ParamEditorToolBarView::updateMetrics() {
-    auto *strip = rootObject();
+    auto *strip = m_strip;
     if (!strip)
         return;
     auto names = paramUtils->names();
@@ -165,7 +196,7 @@ void ParamEditorToolBarView::updateMetrics() {
 void ParamEditorToolBarView::refreshSelection() {
     if (!supportsEditMode(m_mode))
         setEditMode(ParamEditorEditMode::Draw);
-    if (auto *strip = rootObject()) {
+    if (auto *strip = m_strip) {
         strip->setProperty("foregroundIndex", static_cast<int>(m_foreground) - 1);
         strip->setProperty("backgroundIndex",
                            m_background == ParamInfo::Unknown ? 0 : int(m_background));
@@ -183,7 +214,7 @@ void ParamEditorToolBarView::refreshSelection() {
 }
 
 void ParamEditorToolBarView::setSpeakers(const QStringList &names, const QList<QColor> &colors) {
-    if (auto *strip = rootObject()) {
+    if (auto *strip = m_strip) {
         QVariantList speakers;
         for (qsizetype i = 0; i < std::min(names.size(), colors.size()); ++i)
             speakers.append(QVariantMap{
@@ -196,7 +227,7 @@ void ParamEditorToolBarView::setSpeakers(const QStringList &names, const QList<Q
 }
 
 void ParamEditorToolBarView::setSpeakerMixDynamicState(SpeakerMixDynamicUiState state) {
-    if (auto *strip = rootObject()) {
+    if (auto *strip = m_strip) {
         strip->setProperty("hasDynamic", state == SpeakerMixDynamicUiState::Active ||
                                              state == SpeakerMixDynamicUiState::Bypassed);
         strip->setProperty("bypassed", state == SpeakerMixDynamicUiState::Bypassed);
@@ -212,7 +243,7 @@ bool ParamEditorToolBarView::setEditMode(ParamEditorEditMode mode) {
         return false;
     if (m_mode != mode) {
         m_mode = mode;
-        if (auto *strip = rootObject())
+        if (auto *strip = m_strip)
             strip->setProperty("modeIndex", static_cast<int>(mode));
         emit editModeChanged(mode);
     }
@@ -274,13 +305,14 @@ void ParamEditorToolBarView::showHint(const QString &text) {
     m_hint->setHovered(false);
     if (!text.isEmpty()) {
         m_hint->setTitle(text);
-        m_hint->setHovered(true);
+        m_hint->setHovered(true, m_presentation && m_presentation->isExternal() ? m_strip
+                                                                               : nullptr);
     }
 }
 
 void ParamEditorToolBarView::bindPopupWindow(QQuickItem *content) {
     auto *popup = content ? content->window() : nullptr;
-    if (!popup || popup == quickWindow())
+    if (!popup || !m_strip || popup == m_strip->window())
         return;
 #ifdef Q_OS_WIN
     const auto surface = ThemeManager::instance()->semanticColor(QStringLiteral("surface.popup"));
@@ -297,9 +329,9 @@ void ParamEditorToolBarView::bindPopupWindow(QQuickItem *content) {
 
 void ParamEditorToolBarView::openSelectorPopup(QQuickItem *selector) {
     // The field owns keyboard navigation while its separate list window handles the pointer.
-    if (auto *owner = window()->windowHandle(); owner && QGuiApplication::focusWindow() != owner)
+    if (auto *owner = popupOwner(); owner && QGuiApplication::focusWindow() != owner)
         owner->requestActivate();
-    if (!hasFocus())
+    if (!m_presentation->isExternal() && !hasFocus())
         setFocus(Qt::PopupFocusReason);
     if (!selector->hasActiveFocus())
         selector->forceActiveFocus(Qt::PopupFocusReason);
@@ -308,12 +340,19 @@ void ParamEditorToolBarView::openSelectorPopup(QQuickItem *selector) {
 
 void ParamEditorToolBarView::placeSelectorPopup(QQuickItem *selector) {
     auto *popup = selector->property("popup").value<QObject *>();
-    const auto field = mapToGlobal(selector->mapToScene(QPointF())).toPoint();
-    const auto center =
-        mapToGlobal(selector->mapToScene(selector->boundingRect().center())).toPoint();
+    const auto global = [this, selector](QPointF point) {
+        return m_presentation->isExternal() ? selector->mapToGlobal(point)
+                                            : mapToGlobal(selector->mapToScene(point));
+    };
+    const auto field = global({}).toPoint();
+    const auto center = global(selector->boundingRect().center()).toPoint();
     const auto *display = QGuiApplication::screenAt(center);
-    if (!display)
-        display = screen();
+    if (!display) {
+        if (auto *owner = popupOwner())
+            display = owner->screen();
+        else
+            display = screen();
+    }
     if (!popup || !display)
         return;
     m_openSelector = selector;
@@ -321,7 +360,7 @@ void ParamEditorToolBarView::placeSelectorPopup(QQuickItem *selector) {
     if (screen.isEmpty())
         return;
     const int width = std::min(qRound(selector->width()), screen.width());
-    const int row = rootObject()->property("optionHeight").toInt();
+    const int row = m_strip->property("optionHeight").toInt();
     const int frame = 2 * qRound(popup->property("padding").toReal());
     int height = std::min(selector->property("count").toInt() * row + frame, screen.height());
     const auto fieldHeight = qRound(selector->height());
@@ -382,9 +421,9 @@ void ParamEditorToolBarView::popupVisibilityChanged(bool visible) {
     }
     QTimer::singleShot(0, this, [this, popup] {
         // A list hosted by a render-control scene can leave keyboard focus in its hidden window.
-        if (popup && !popup->isVisible() && QGuiApplication::focusWindow() == popup &&
-            window()->isActiveWindow() && window()->windowHandle())
-            window()->windowHandle()->requestActivate();
+        if (auto *owner = popupOwner();
+            popup && !popup->isVisible() && QGuiApplication::focusWindow() == popup && owner)
+            owner->requestActivate();
     });
 }
 

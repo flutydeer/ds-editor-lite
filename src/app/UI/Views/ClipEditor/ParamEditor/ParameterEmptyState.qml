@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: notice
@@ -10,7 +11,10 @@ FocusScope {
     clip: true
     required property var colors
     required property font controlFont
-    property point windowOrigin
+    property point renderOrigin
+    property bool externalScene
+    readonly property point windowOrigin: externalScene
+        ? Geometry.screenOrigin(notice, null, renderOrigin) : renderOrigin
     property string title
     property string message
     property string actionLabel

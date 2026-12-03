@@ -6,6 +6,7 @@
 #include <QPointer>
 
 class ToolTipFilter;
+class QuickWidgetPresentation;
 
 enum class SpeakerMixDynamicUiState { Unavailable, NotEnabled, Active, Bypassed };
 
@@ -14,6 +15,7 @@ class ParamEditorToolBarView final : public QQuickWidget {
 public:
     explicit ParamEditorToolBarView(QWidget *parent = nullptr);
     ~ParamEditorToolBarView() override;
+    void attachQuickPresentation(QQuickItem *slot);
 
     void setSpeakers(const QStringList &names, const QList<QColor> &colors);
     void setSpeakerMixDynamicState(SpeakerMixDynamicUiState state);
@@ -63,6 +65,7 @@ private slots:
     void popupVisibilityChanged(bool visible);
 
 private:
+    [[nodiscard]] QWindow *popupOwner() const;
     void placeSelectorPopup(QQuickItem *selector);
     void refreshSelection();
     void updateMetrics();
@@ -71,6 +74,8 @@ private:
     ParamInfo::Name m_background;
     ParamEditorEditMode m_mode = ParamEditorEditMode::Draw;
     ToolTipFilter *m_hint;
+    QQuickItem *m_strip = nullptr;
+    QuickWidgetPresentation *m_presentation = nullptr;
     QPointer<QQuickItem> m_openSelector;
     QPointer<QWindow> m_openPopup;
 };

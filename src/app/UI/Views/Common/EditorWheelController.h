@@ -54,6 +54,7 @@ public:
     bool verticalScroll(QWheelEvent *event);
     void stop();
     void cancelGesture();
+    void setInputSurface(EditorInputSurface surface);
 
 private:
     void initializeGlide();

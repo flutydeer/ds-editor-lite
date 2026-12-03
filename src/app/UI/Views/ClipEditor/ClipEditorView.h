@@ -20,6 +20,7 @@ class Curve;
 class Clip;
 class SingingClip;
 class AudioClip;
+class QQuickItem;
 
 class ClipEditorView final : public TabPanelPage {
     Q_OBJECT
@@ -30,9 +31,11 @@ public:
     [[nodiscard]] AppGlobal::PanelType panelType() const override;
     [[nodiscard]] QWidget *toolBar() override;
     [[nodiscard]] QWidget *content() override;
+    void attachQuickContent(QQuickItem *slot) override;
     [[nodiscard]] bool isToolBarVisible() const override;
 
     explicit ClipEditorView(QWidget *parent = nullptr);
+    ~ClipEditorView() override;
 
     [[nodiscard]] PianoRollViewState viewState() const;
     [[nodiscard]] ParameterEditorViewState parameterViewState() const;
@@ -71,9 +74,11 @@ private:
     enum class EditorMode { None, Singing, Audio };
 
     void changeEvent(QEvent *event) override;
-    void moveToSingingClipState(SingingClip *clip) const;
-    void moveToAudioClipState(AudioClip *clip) const;
-    void moveToNullClipState() const;
+    void moveToSingingClipState(SingingClip *clip);
+    void moveToAudioClipState(AudioClip *clip);
+    void moveToNullClipState();
+    void refreshPresentation();
+    void updateQuickPlaceholder() const;
     void resetPianoRollViewportRange() const;
     void refreshTrackPresentation();
 
@@ -81,11 +86,14 @@ private:
     PianoRollEditorView *m_pianoRollEditorView;
     AudioView *m_audioView;
     QLabel *m_placeholderLabel;
-    mutable EditorMode m_editorMode = EditorMode::None;
-    mutable bool m_hasActiveClip = false;
+    EditorMode m_editorMode = EditorMode::None;
+    bool m_hasActiveClip = false;
     QMetaObject::Connection m_trackColorConnection;
     QMetaObject::Connection m_clipPropertyConnection;
     QPointer<Track> m_presentationTrack;
+    QQuickItem *m_quickContent = nullptr;
+    QPointer<QQuickItem> m_quickSlot;
+    QMetaObject::Connection m_slotDestroyed;
 
     void reset();
     void applyTrackColor(int colorIndex) const;

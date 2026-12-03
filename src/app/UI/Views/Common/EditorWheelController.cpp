@@ -112,6 +112,11 @@ EditorWheelController::EditorWheelController(EditorTouchTarget *touchTarget,
     initializeGlide();
 }
 
+void EditorWheelController::setInputSurface(EditorInputSurface surface) {
+    cancelGesture();
+    m_surface = std::move(surface);
+}
+
 void EditorWheelController::initializeGlide() {
     m_clock.start();
     m_glideTimer.setInterval(glideIntervalMs);

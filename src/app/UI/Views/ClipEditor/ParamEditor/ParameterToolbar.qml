@@ -7,7 +7,10 @@ Item {
     id: strip
     required property var colors
     required property font controlFont
-    property point windowOrigin
+    property point renderOrigin
+    property bool externalScene
+    readonly property point windowOrigin: externalScene
+        ? Geometry.screenOrigin(strip, null, renderOrigin) : renderOrigin
     property var foregroundNames: []
     property var backgroundNames: []
     property int foregroundWidth
@@ -127,7 +130,7 @@ Item {
             required property string modelData
             readonly property Item surfaceRoot: Window.window ? Window.window.contentItem : null
             readonly property point surfaceOrigin: Window.window === strip.Window.window
-                                                   ? strip.windowOrigin : Qt.point(0, 0)
+                                                   ? strip.renderOrigin : Qt.point(0, 0)
             readonly property bool pointerOver: pointer.hovered
             readonly property color fill: highlighted ? strip.colors["selection.fill"] : pointerOver
                                          ? strip.colors["control.fill.hover"] : "transparent"
@@ -182,7 +185,7 @@ Item {
                 fill: strip.colors["surface.popup"]
                 stroke: strip.systemPopupBorder ? "transparent" : strip.colors["control.border.default"]
                 originRoot: Window.window ? Window.window.contentItem : null
-                rootOrigin: Window.window === strip.Window.window ? strip.windowOrigin : Qt.point(0, 0)
+                rootOrigin: Window.window === strip.Window.window ? strip.renderOrigin : Qt.point(0, 0)
             }
         }
     }

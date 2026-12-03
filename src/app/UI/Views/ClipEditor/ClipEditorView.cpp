@@ -9,14 +9,19 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 #include "Model/AppStatus/AppStatus.h"
 #include "AudioView/AudioView.h"
+#include "ParamEditor/ParamEditorGraphicsView.h"
 #include "ParamEditor/ParamEditorView.h"
 #include "PianoRoll/PhonemeView.h"
 #include "PianoRoll/PianoRollView.h"
 #include "ToolBar/ClipEditorToolBarView.h"
+#include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 
-#include <QApplication>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <QLabel>
 #include <QEvent>
+#include <QQmlComponent>
+#include <QQuickItem>
 #include <QRectF>
 #include <QVBoxLayout>
 
@@ -86,6 +91,74 @@ ClipEditorView::ClipEditorView(QWidget *parent) : TabPanelPage(parent) {
     connect(appStatus, &AppStatus::activeClipIdChanged, this, &ClipEditorView::onActiveClipChanged);
 }
 
+ClipEditorView::~ClipEditorView() {
+    disconnect(m_slotDestroyed);
+    m_pianoRollEditorView->attachQuickPresentation(nullptr);
+    m_audioView->attachQuickPresentation(nullptr);
+}
+
+void ClipEditorView::attachQuickContent(QQuickItem *slot) {
+    if ((!m_quickContent && !slot) || (slot && m_quickSlot == slot))
+        return;
+    if (!m_quickContent) {
+        registerScreenControls();
+        auto *graphics = m_pianoRollEditorView->paramEditorView()->graphicsView();
+        QQmlComponent component(graphics->engine(), QUrl(QStringLiteral("qrc:/ui/ClipEditorPane.qml")));
+        m_quickContent = qobject_cast<QQuickItem *>(component.create());
+        if (!m_quickContent)
+            qFatal("%s", qPrintable(component.errorString()));
+        m_quickContent->setParent(this);
+        connect(m_quickContent, &QQuickItem::windowChanged, this, [this] {
+            m_quickContent->setProperty("renderOrigin", quickRenderWindowOffset(*m_quickContent));
+        });
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+                &ClipEditorView::updateQuickPlaceholder);
+        m_placeholderLabel->ensurePolished();
+        updateQuickPlaceholder();
+    }
+
+    disconnect(m_slotDestroyed);
+    m_quickSlot = slot;
+    if (slot) {
+        m_quickContent->setParentItem(slot);
+        m_slotDestroyed = connect(slot, &QObject::destroyed, this,
+                                  [this] { attachQuickContent(nullptr); });
+    }
+    refreshPresentation();
+    if (!slot)
+        m_quickContent->setParentItem(nullptr);
+}
+
+void ClipEditorView::refreshPresentation() {
+    const bool singing = m_hasActiveClip && m_editorMode == EditorMode::Singing;
+    const bool audio = m_hasActiveClip && m_editorMode == EditorMode::Audio;
+    auto *slot = m_quickSlot ? m_quickContent->property("editorSlot").value<QQuickItem *>() : nullptr;
+    if (m_quickContent)
+        m_quickContent->setProperty("hasClip", singing || audio);
+
+    if (singing) {
+        m_audioView->attachQuickPresentation(nullptr);
+        m_pianoRollEditorView->attachQuickPresentation(slot);
+    } else {
+        m_pianoRollEditorView->attachQuickPresentation(nullptr);
+        m_audioView->attachQuickPresentation(audio ? slot : nullptr);
+    }
+
+    m_pianoRollEditorView->setVisible(singing && !slot);
+    m_audioView->setVisible(audio && !slot);
+    m_placeholderLabel->setVisible(!singing && !audio && !slot);
+}
+
+void ClipEditorView::updateQuickPlaceholder() const {
+    if (!m_quickContent)
+        return;
+    const auto *theme = ThemeManager::instance();
+    m_quickContent->setProperty("placeholderText", m_placeholderLabel->text());
+    m_quickContent->setProperty("placeholderFont", m_placeholderLabel->font());
+    m_quickContent->setProperty(
+        "placeholderColor", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
+}
+
 PianoRollViewState ClipEditorView::viewState() const {
     if (m_editorMode == EditorMode::Audio)
         return m_audioView->viewState();
@@ -105,11 +178,7 @@ EditorViewGlobal::Region ClipEditorView::focusedRegion() const {
         return EditorViewGlobal::Region::None;
     if (m_pianoRollEditorView->pianoRollView()->hasEditorFocus())
         return EditorViewGlobal::Region::PianoRoll;
-    auto *focused = QApplication::focusWidget();
-    if (!focused)
-        return EditorViewGlobal::Region::None;
-    auto *parameters = m_pianoRollEditorView->paramEditorView();
-    if (focused == parameters || parameters->isAncestorOf(focused))
+    if (m_pianoRollEditorView->paramEditorView()->hasEditorFocus())
         return EditorViewGlobal::Region::Parameters;
     return EditorViewGlobal::Region::None;
 }
@@ -119,7 +188,7 @@ bool ClipEditorView::regionVisible(const EditorViewGlobal::Region region) const 
 }
 
 bool ClipEditorView::hasActiveSingingClip() const {
-    return m_hasActiveClip && !m_pianoRollEditorView->isHidden();
+    return m_hasActiveClip && m_editorMode == EditorMode::Singing;
 }
 
 bool ClipEditorView::supportsEditMode(const EditorViewGlobal::PianoRollEditMode mode) const {
@@ -259,52 +328,44 @@ void ClipEditorView::onActiveClipChanged(const int clipId) {
     } else if (clip->clipType() == Clip::Audio) {
         moveToAudioClipState(dynamic_cast<AudioClip *>(clip));
     }
+    refreshPresentation();
 
     if (hadActiveClip != m_hasActiveClip) {
         emit toolBarVisibilityChanged();
     }
 }
 
-void ClipEditorView::moveToSingingClipState(SingingClip *clip) const {
+void ClipEditorView::moveToSingingClipState(SingingClip *clip) {
     m_editorMode = EditorMode::Singing;
     m_hasActiveClip = true;
-    m_placeholderLabel->setVisible(false);
     editorViewController->setClipEditorReadOnly(false);
     m_audioView->setDataContext(nullptr);
-    m_audioView->setVisible(false);
     m_pianoRollEditorView->setDataContext(clip);
-    m_pianoRollEditorView->setVisible(true);
     m_pianoRollEditorView->pianoRollView()->onEditModeChanged(m_toolbarView->editMode());
 }
 
-void ClipEditorView::moveToAudioClipState(AudioClip *clip) const {
+void ClipEditorView::moveToAudioClipState(AudioClip *clip) {
     m_editorMode = EditorMode::Audio;
     m_hasActiveClip = clip != nullptr;
-    m_placeholderLabel->setVisible(clip == nullptr);
     m_pianoRollEditorView->setDataContext(nullptr);
-    m_pianoRollEditorView->setVisible(false);
     resetPianoRollViewportRange();
     // Nothing in the audio view can be edited, so the page has no edit target at
     // all, and re-activating it later must not bring the hidden piano roll back
     editorViewController->setClipEditorReadOnly(true);
     m_audioView->setDataContext(clip);
-    m_audioView->setVisible(clip != nullptr);
     // Position is only pushed on change, so a view that appears while playback is
     // stopped would otherwise draw the indicator wherever the last tick left it
     m_audioView->setPlaybackPosition(playbackController->position());
     m_audioView->setLastPlaybackPosition(playbackController->lastPosition());
 }
 
-void ClipEditorView::moveToNullClipState() const {
+void ClipEditorView::moveToNullClipState() {
     m_editorMode = EditorMode::None;
     m_hasActiveClip = false;
     // No clip is shown, so the page has nothing to edit either
     editorViewController->setClipEditorReadOnly(true);
-    m_pianoRollEditorView->setVisible(false);
     m_audioView->setDataContext(nullptr);
-    m_audioView->setVisible(false);
     resetPianoRollViewportRange();
-    m_placeholderLabel->setVisible(true);
     m_pianoRollEditorView->setDataContext(nullptr);
 }
 
@@ -335,4 +396,6 @@ void ClipEditorView::changeEvent(QEvent *event) {
     TabPanelPage::changeEvent(event);
     if (event->type() == QEvent::LanguageChange)
         m_placeholderLabel->setText(tr("Please select a clip to edit"));
+    if (event->type() == QEvent::LanguageChange || event->type() == QEvent::FontChange)
+        updateQuickPlaceholder();
 }

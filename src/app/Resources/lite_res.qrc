@@ -97,6 +97,9 @@
         <file alias="ui/ThemedChoice.qml">../UI/Quick/ThemedChoice.qml</file>
         <file alias="ui/ParameterTextButton.qml">../UI/Views/ClipEditor/ParamEditor/ParameterTextButton.qml</file>
         <file alias="ui/ParameterEmptyState.qml">../UI/Views/ClipEditor/ParamEditor/ParameterEmptyState.qml</file>
+        <file alias="ui/ParameterEditorPane.qml">../UI/Views/ClipEditor/ParamEditor/ParameterEditorPane.qml</file>
+        <file alias="ui/PianoRollEditorPane.qml">../UI/Views/ClipEditor/PianoRollEditorPane.qml</file>
+        <file alias="ui/ClipEditorPane.qml">../UI/Views/ClipEditor/ClipEditorPane.qml</file>
         <file>svg/app/diffsinger.svg</file>
         <file>images/dspx.png</file>
         <file>svg/checkbox/check-line.svg</file>

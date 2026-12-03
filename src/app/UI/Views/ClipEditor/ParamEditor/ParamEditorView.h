@@ -8,6 +8,7 @@
 #include "Interface/EditorViewState.h"
 #include "UnsupportedParameterPromptState.h"
 
+#include <QPointer>
 #include <QWidget>
 
 #include <optional>
@@ -39,6 +40,8 @@ public:
     // return to the defaults configured in AppOptions.
     void resetDocumentScopedToolState();
     bool focusEditor();
+    [[nodiscard]] bool hasEditorFocus() const;
+    void attachQuickPresentation(QQuickItem *slot);
 
 public slots:
     void onForegroundChanged(ParamInfo::Name name);
@@ -58,6 +61,7 @@ private slots:
     void onResumeDynamicMix() const;
     void onStopDynamicMix();
     void refreshSpeakerMixToolBar();
+    void syncQuickOrigins();
 
 private:
     enum class EmptyStateKind { None, SpeakerMix, UnsupportedParameter };
@@ -82,6 +86,9 @@ private:
     ParamEditorInfoArea *m_infoArea;
     ParamEditorToolBarView *m_toolBar;
     QQuickItem *m_emptyState = nullptr;
+    QQuickItem *m_quickContent = nullptr;
+    QPointer<QQuickItem> m_quickSlot;
+    QMetaObject::Connection m_slotDestroyed;
     EmptyStateKind m_emptyStateKind = EmptyStateKind::None;
     EmptyStateAction m_emptyStateAction = EmptyStateAction::None;
     ParamInfo::Name m_emptyStateParameter = ParamInfo::Unknown;
