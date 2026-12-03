@@ -1,683 +1,220 @@
 #include "SpeakerMixList.h"
 #include "SpeakerMixBar.h"
-#include <lite/GUI/Controls/SmoothScroller.h>
-#include <lite/GUI/Controls/ColorDot.h>
-#include <lite/GUI/Controls/ComboBox.h>
-#include <lite/GUI/Controls/DragHandle.h>
+
 #include "UI/Utils/SpeakerMixColorResolver.h"
+#include "UI/Utils/SpeakerMixUtils.h"
+#include "Utils/UiLanguageManager.h"
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <lite/GUI/Utils/WindowDialogs.h>
 
-#include <QAbstractItemView>
-#include <QApplication>
-#include <QCoreApplication>
-#include <QDrag>
-#include <QDragMoveEvent>
-#include <QDropEvent>
-#include <QEvent>
-#include <QHBoxLayout>
-#include <QLabel>
 #include <QLocale>
-#include <QMouseEvent>
-#include <QPainter>
-#include <QResizeEvent>
-#include <QSet>
-#include <QSignalBlocker>
-#include <QFontMetrics>
-#include <QStandardItemModel>
-#include <QStyle>
 
+#include <cmath>
+#include <numeric>
 #include <utility>
 
-namespace {
-    void setWidgetEnabledStyle(QWidget *widget, const bool enabled) {
-        widget->setEnabled(enabled);
-        widget->setProperty("mixEnabled", enabled);
-        widget->style()->unpolish(widget);
-        widget->style()->polish(widget);
-    }
-}
-
-SpeakerMixList::SpeakerMixList(const QString &packageName, const QStringList &speakerTypes,
-                               const QList<SpeakerInfo> &referenceSpeakers, SpeakerMixBar &bar,
-                               QWidget *parent)
-    : QListWidget(parent), m_packageName(packageName), m_speakerTypes(speakerTypes),
-      m_referenceSpeakers(referenceSpeakers), m_mixBar(&bar),
-      m_sourceEditingEnabled(true) {
-    m_speakerTypes = speakerTypes.empty() ? QStringList({"no singer"}) : speakerTypes;
-
-    // Drag is started manually from the handle in eventFilter(); the viewport
-    // must NOT start drags on its own, so items/labels only select, never reorder.
-    setDragEnabled(false);
-    setDragDropMode(QAbstractItemView::InternalMove);
-    viewport()->setAcceptDrops(true);
-    setDropIndicatorShown(false);
-    setDefaultDropAction(Qt::MoveAction);
-
-    m_dropIndicator = new QWidget(viewport());
-    m_dropIndicator->setObjectName("speakerMixDropIndicator");
-    m_dropIndicator->setAttribute(Qt::WA_TransparentForMouseEvents);
-    m_dropIndicator->setAttribute(Qt::WA_StyledBackground);
-    m_dropIndicator->setAutoFillBackground(true);
-    m_dropIndicator->hide();
-    setSelectionMode(QAbstractItemView::SingleSelection);
-    setFocusPolicy(Qt::NoFocus);
-    setFrameShape(QFrame::NoFrame);
-    setSpacing(0);
-    setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    {
-        // Animate mouse-wheel scrollbar movement with OutCubic; touchpad passes through
-        auto *smoothScroller = new SmoothScroller(this);
-        smoothScroller->attachTo(this);
-    }
-
-    connect(model(), &QAbstractItemModel::rowsMoved, this, &SpeakerMixList::onItemOrderChanged);
-    connect(m_mixBar, &SpeakerMixBar::valuesChanged, this, &SpeakerMixList::syncRowsFromBar);
-
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
-        for (auto &row : m_rows)
-            updateRowColor(row);
-        updateBarLabelsAndColors();
-    });
-}
-
-void SpeakerMixList::setSpeakerTypes(const QStringList &speakerTypes) {
-    m_speakerTypes = speakerTypes.empty() ? QStringList({"no singer"}) : speakerTypes;
-
-    for (auto &row : m_rows) {
-        if (!m_speakerTypes.contains(row.speakerName))
-            row.speakerName = m_speakerTypes.first();
-        updateRowColor(row);
-    }
-
-    refreshComboBoxItems();
-    updateBarLabelsAndColors();
-}
-
-void SpeakerMixList::setSpeakerDisplayNames(const QMap<QString, QString> &displayNames) {
-    m_speakerDisplayNames = displayNames;
-    refreshComboBoxItems();
-    updateBarLabelsAndColors();
-}
-
-void SpeakerMixList::setSourceEditingEnabled(const bool enabled) {
-    if (m_sourceEditingEnabled == enabled)
-        return;
-
-    m_sourceEditingEnabled = enabled;
-    setDragDropMode(enabled ? QAbstractItemView::InternalMove : QAbstractItemView::NoDragDrop);
-
-    for (auto &row : m_rows) {
-        row.dragHandle->setDragEnabled(enabled);
-        setWidgetEnabledStyle(row.speakerComboBox, enabled);
-    }
-}
-
-void SpeakerMixList::setDoubleValues(const QVector<double> &values) {
-    setRowsValues(values);
-}
-
-void SpeakerMixList::addSpeaker(const QString &speakerName) {
-    if (findRowIndexBySpeaker(speakerName) != -1)
-        return;
-
-    const QVector<double> previousValues = m_mixBar->getDoubleValues();
-    const int previousCount = m_rows.size();
-
-    createRow(speakerName);
-
-    if (previousCount == 0) {
-        setRowsValues({100.0});
-    } else {
-        const double newValue = 100.0 / m_rows.size();
-        const double remainingTotal = 100.0 - newValue;
-
-        double previousTotal = 0;
-        for (const double value : previousValues)
-            previousTotal += value;
-
-        QVector<double> values;
-        values.reserve(m_rows.size());
-        if (qFuzzyIsNull(previousTotal)) {
-            const double baseValue = remainingTotal / previousCount;
-            for (int i = 0; i < previousCount; ++i)
-                values.append(baseValue);
-        } else {
-            for (const double value : previousValues)
-                values.append(value * remainingTotal / previousTotal);
-        }
-        values.append(newValue);
-        setRowsValues(values);
-    }
-
-    refreshComboBoxItems();
-    updateBarLabelsAndColors();
-}
-
-void SpeakerMixList::removeSpeaker(const QString &speakerName) {
-    if (m_rows.size() <= 1)
-        return;
-
-    const int rowIndex = findRowIndexBySpeaker(speakerName);
-    if (rowIndex == -1)
-        return;
-
-    const QVector<double> previousValues = m_mixBar->getDoubleValues();
-    const double removedValue = previousValues.value(rowIndex);
-
-    for (int i = 0; i < count(); ++i) {
-        QListWidgetItem *listItem = item(i);
-        if (listItem && itemWidget(listItem) == m_rows[rowIndex].container) {
-            delete takeItem(i);
-            break;
-        }
-    }
-    m_rows.removeAt(rowIndex);
-
-    QVector<double> values;
-    const double remainingTotal = 100.0 - removedValue;
-    if (remainingTotal > 0) {
-        for (int i = 0; i < previousValues.size(); ++i) {
-            if (i == rowIndex)
-                continue;
-            values.append(previousValues[i] + previousValues[i] * removedValue / remainingTotal);
-        }
-    } else if (!m_rows.isEmpty()) {
-        values = QVector<double>(m_rows.size(), 0);
-        values[0] = 100;
-    }
-
-    setRowsValues(values);
-    refreshComboBoxItems();
-    updateBarLabelsAndColors();
-}
-
-void SpeakerMixList::setSpeakers(const QVector<QString> &speakerNames) {
-    clear();
-    m_rows.clear();
-
-    for (const auto &speakerName : speakerNames)
-        createRow(speakerName);
-
-    if (m_rows.isEmpty())
-        createRow(m_speakerTypes.value(0));
-
-    redistributeValues();
-    refreshComboBoxItems();
-    updateBarLabelsAndColors();
-}
-
-QWidget *SpeakerMixList::createRowWidget(const QString &speakerType) {
-    const auto widget = new QWidget(this);
-    widget->setFixedHeight(28);
-
-    const auto layout = new QHBoxLayout(widget);
-    layout->setSpacing(8);
-    layout->setContentsMargins(0, 0, 0, 0);
-
-    // The handle carries its own icon, cursor and touch claim.
-    const auto dragHandle = new DragHandle(widget);
-    dragHandle->setSquareSize(28);
-    dragHandle->installEventFilter(this);
-
-    const auto colorDot = new ColorDot(
-        SpeakerMixColorResolver::colorsForSpeaker(speakerType, m_referenceSpeakers, m_rows.size())
-            .accent,
-        widget);
-    colorDot->setFixedSize(10, 10);
-
-    const auto typeLabel = new QLabel(tr("Speaker: "), widget);
-    typeLabel->setFixedHeight(28);
-
-    const auto speakerComboBox = new ComboBox(widget);
-    speakerComboBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    for (const auto &speakerName : std::as_const(m_speakerTypes))
-        speakerComboBox->addItem(speakerDisplayName(speakerName), speakerName);
-    const int currentIndex = speakerComboBox->findData(speakerType, Qt::UserRole);
-    if (currentIndex >= 0)
-        speakerComboBox->setCurrentIndex(currentIndex);
-    speakerComboBox->setFixedWidth(120);
-    connect(speakerComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-            &SpeakerMixList::onSpeakerTypeChanged);
-
-    const auto positionPrefixLabel = new QLabel(tr("Position: "), widget);
-    positionPrefixLabel->setFixedHeight(28);
-
-    const auto positionLabel = new QLabel("0%", widget);
-    positionLabel->setObjectName("lbSpeakerPosition");
-    positionLabel->setFixedHeight(28);
-    positionLabel->setAlignment(Qt::AlignCenter);
-    positionLabel->setFixedWidth(84);
-
-    layout->addWidget(dragHandle);
-    layout->addWidget(colorDot);
-    layout->addWidget(typeLabel);
-    layout->addWidget(speakerComboBox);
-    layout->addWidget(positionPrefixLabel);
-    layout->addWidget(positionLabel);
-    layout->addStretch();
-
-    RowComponents row;
-    row.container = widget;
-    row.layout = layout;
-    row.dragHandle = dragHandle;
-    row.colorDot = colorDot;
-    row.speakerComboBox = speakerComboBox;
-    row.positionLabel = positionLabel;
-    row.color =
-        SpeakerMixColorResolver::colorsForSpeaker(speakerType, m_referenceSpeakers, m_rows.size())
-            .accent;
-    row.speakerName = speakerType;
-    updateRowColor(row);
-    m_rows.append(row);
-
-    return widget;
-}
-
-void SpeakerMixList::createRow(const QString &speakerType) {
-    const auto item = new QListWidgetItem(this);
-    QWidget *widget = createRowWidget(speakerType);
-    item->setSizeHint(QSize(0, 36));
-    setItemWidget(item, widget);
-}
-
-void SpeakerMixList::redistributeValues() {
-    const int n = m_rows.size();
-    if (n == 0)
-        return;
-    const int baseValue = 100 / n;
-    const int remainder = 100 % n;
-    QVector<double> values;
-    for (int i = 0; i < n; ++i) {
-        values.append(baseValue + (i < remainder ? 1 : 0));
-    }
-    setRowsValues(values);
-}
-
-void SpeakerMixList::onItemOrderChanged() {
-    const QVector<double> previousValues = m_mixBar->getDoubleValues();
-    QVector<QPair<QWidget *, double>> valueByRow;
-    valueByRow.reserve(m_rows.size());
-    for (int i = 0; i < m_rows.size(); ++i)
-        valueByRow.append({m_rows[i].container, previousValues.value(i)});
-
-    syncRowsWithListItems();
-
-    QVector<double> reorderedValues;
-    reorderedValues.reserve(m_rows.size());
-    for (const auto &row : std::as_const(m_rows)) {
-        double value = 0;
-        for (const auto &[container, rowValue] : valueByRow) {
-            if (container == row.container) {
-                value = rowValue;
-                break;
-            }
-        }
-        reorderedValues.append(value);
-    }
-
-    setRowsValues(reorderedValues);
-    refreshComboBoxItems();
-    updateBarLabelsAndColors();
-}
-
-void SpeakerMixList::onSpeakerTypeChanged(int index) {
-    const int rowIndex = findRowIndexBySender(sender());
-    if (rowIndex == -1)
-        return;
-
-    const QString newName =
-        m_rows[rowIndex].speakerComboBox->itemData(index, Qt::UserRole).toString();
-    const QString oldName = m_rows[rowIndex].speakerName;
-
-    if (newName.isEmpty() || newName == oldName)
-        return;
-    const int existingRowIndex = findRowIndexBySpeaker(newName);
-    if (existingRowIndex != -1 && existingRowIndex != rowIndex) {
-        refreshComboBoxItems();
-        return;
-    }
-
-    m_rows[rowIndex].speakerName = newName;
-    updateRowColor(m_rows[rowIndex]);
-    updateBarLabelsAndColors();
-    refreshComboBoxItems();
-
-    emit speakerChanged(oldName, newName);
-}
-
-void SpeakerMixList::syncRowsFromBar(const QVector<double> &values) {
-    double cumulative = 0;
-    for (int i = 0; i < m_rows.size() && i < values.size(); ++i) {
-        m_rows[i].positionLabel->setText(QLocale().toString(qRound(cumulative)) + "%");
-        cumulative += values[i];
-    }
-    updateBarLabelsAndColors();
-}
-
-void SpeakerMixList::setRowsValues(const QVector<double> &values) {
-    m_mixBar->setDoubleValues(values);
-
-    double cumulative = 0;
-    for (int i = 0; i < m_rows.size() && i < values.size(); ++i) {
-        m_rows[i].positionLabel->setText(QLocale().toString(qRound(cumulative)) + "%");
-        cumulative += values[i];
-    }
-}
-
-void SpeakerMixList::syncRowsWithListItems() {
-    QVector<RowComponents> syncedRows;
-
-    for (int i = 0; i < count(); ++i) {
-        QListWidgetItem *listItem = item(i);
-        if (!listItem)
+SpeakerMixList::SpeakerMixList(const QList<SpeakerInfo> &speakers, SpeakerMixBar &bar,
+                               QObject *parent)
+    : QAbstractListModel(parent), m_bar(&bar), m_referenceSpeakers(speakers) {
+    bar.setDoubleValues({});
+    const auto languages = UiLanguageManager::currentBcp47Candidates();
+    for (const auto &speaker : speakers) {
+        const auto &id = speaker.id();
+        if (id.isEmpty() || m_ids.contains(id))
             continue;
+        const auto name = speaker.name().isEmpty() ? id : speaker.displayName(languages);
+        m_ids.append(id);
+        m_names.append(name);
+        m_speakers.append(QVariantMap{
+            {"sourceId", id  },
+            {"name",     name}
+        });
+    }
+    connect(&bar, &SpeakerMixBar::valuesChanged, this, &SpeakerMixList::syncPositions);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            [this] { refreshSources(); });
+}
 
-        const QWidget *widget = itemWidget(listItem);
-        for (const auto &row : m_rows) {
-            if (row.container == widget) {
-                syncedRows.append(row);
-                break;
+int SpeakerMixList::rowCount(const QModelIndex &parent) const {
+    return parent.isValid() ? 0 : int(m_labels.size());
+}
+
+QHash<int, QByteArray> SpeakerMixList::roleNames() const {
+    return {
+        {SpeakerId,    "speakerId"      },
+        {Options,      "options"        },
+        {OptionIndex,  "optionIndex"    },
+        {SpeakerColor, "speakerColor"   },
+        {Position,     "positionPercent"}
+    };
+}
+
+QVariant SpeakerMixList::data(const QModelIndex &index, int role) const {
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid | CheckIndexOption::ParentIsInvalid))
+        return {};
+    const auto &id = m_labels.at(index.row());
+    switch (role) {
+        case SpeakerId:
+            return id;
+        case OptionIndex:
+            return m_ids.indexOf(id);
+        case SpeakerColor:
+            return speakerColor(id);
+        case Position:
+            return m_positions.value(index.row());
+        case Options: {
+            QVariantList options;
+            options.reserve(m_ids.size());
+            for (int i = 0; i < m_ids.size(); ++i) {
+                const bool used = m_ids[i] != id && m_labels.contains(m_ids[i]);
+                options.append(QVariantMap{
+                    {"name",      used ? m_names[i] + tr(" (used)") : m_names[i]},
+                    {"available", !used                                         }
+                });
             }
+            return options;
         }
-    }
-
-    m_rows = syncedRows;
-}
-
-int SpeakerMixList::findRowIndexBySender(const QObject *object) const {
-    if (!object)
-        return -1;
-
-    for (int i = 0; i < m_rows.size(); ++i) {
-        if (m_rows[i].speakerComboBox == object) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-int SpeakerMixList::findRowIndexBySpeaker(const QString &speakerName) const {
-    for (int i = 0; i < m_rows.size(); ++i) {
-        if (m_rows[i].speakerName == speakerName)
-            return i;
-    }
-    return -1;
-}
-
-void SpeakerMixList::refreshComboBoxItems() {
-    QSet<QString> usedNames;
-    for (const auto &row : std::as_const(m_rows))
-        usedNames.insert(row.speakerName);
-
-    for (auto &row : m_rows) {
-        const QSignalBlocker blocker(row.speakerComboBox);
-        row.speakerComboBox->clear();
-
-        int selectIndex = -1;
-        int popupWidth = row.speakerComboBox->width();
-        const QFontMetrics fontMetrics(row.speakerComboBox->view()->font());
-
-        for (int i = 0; i < m_speakerTypes.size(); ++i) {
-            const QString &name = m_speakerTypes[i];
-            const QString displayName = speakerDisplayName(name);
-            const bool isCurrentRow = (name == row.speakerName);
-            const bool isUsedByOther = (!isCurrentRow && usedNames.contains(name));
-
-            const QString displayText = isUsedByOther ? displayName + tr(" (used)") : displayName;
-
-            row.speakerComboBox->addItem(displayText);
-            row.speakerComboBox->setItemData(i, name, Qt::UserRole);
-            popupWidth = std::max(popupWidth, fontMetrics.horizontalAdvance(displayText) + 36);
-
-            if (isUsedByOther) {
-                // Disabled items keep the theme's disabled palette; the
-                // combobox popup QSS supplies normal/hover/selected colors.
-                if (auto *model =
-                        qobject_cast<QStandardItemModel *>(row.speakerComboBox->model())) {
-                    if (auto *item = model->item(i))
-                        item->setEnabled(false);
-                }
-            }
-
-            if (isCurrentRow)
-                selectIndex = i;
-        }
-
-        if (selectIndex >= 0)
-            row.speakerComboBox->setCurrentIndex(selectIndex);
-        row.speakerComboBox->view()->setMinimumWidth(popupWidth);
+        default:
+            return {};
     }
 }
 
-void SpeakerMixList::updateRowColor(RowComponents &row) {
-    const int fallbackIndex = m_speakerTypes.indexOf(row.speakerName);
-    row.color = SpeakerMixColorResolver::colorsForSpeaker(row.speakerName, m_referenceSpeakers,
-                                                          fallbackIndex >= 0 ? fallbackIndex : 0)
-                    .accent;
-    static_cast<ColorDot *>(row.colorDot)->setColor(row.color);
-}
-
-void SpeakerMixList::updateBarLabelsAndColors() {
-    QVector<QString> labels;
-    labels.reserve(m_rows.size());
-    for (const auto &row : std::as_const(m_rows))
-        labels.append(speakerDisplayName(row.speakerName));
-    m_mixBar->setLabels(labels);
-    m_mixBar->setSegmentColors(getColors());
-}
-
-QString SpeakerMixList::speakerDisplayName(const QString &speakerName) const {
-    if (speakerName == QStringLiteral("no singer"))
-        return tr("(No Singer)");
-
-    const auto displayName = m_speakerDisplayNames.value(speakerName);
-    return displayName.isEmpty() ? speakerName : displayName;
-}
-
-QVector<QColor> SpeakerMixList::getColors() const {
-    QVector<QColor> colors;
-    colors.reserve(m_rows.size());
-    for (const auto &row : m_rows) {
-        colors.append(row.color);
-    }
-    return colors;
+QStringList SpeakerMixList::getLabels() const {
+    return m_labels;
 }
 
 QVector<int> SpeakerMixList::getValues() const {
-    if (m_mixBar) {
-        return m_mixBar->getValues();
+    return m_bar->getValues();
+}
+
+QColor SpeakerMixList::speakerColor(const QString &id) const {
+    return SpeakerMixColorResolver::colorsForSpeaker(id, m_referenceSpeakers, m_ids.indexOf(id))
+        .accent;
+}
+
+void SpeakerMixList::refreshSources() {
+    QStringList names;
+    QVector<QColor> colors;
+    for (const auto &id : std::as_const(m_labels)) {
+        names.append(m_names.value(m_ids.indexOf(id), id));
+        colors.append(speakerColor(id));
     }
-    return {};
+    m_bar->setLabels(names);
+    m_bar->setSegmentColors(colors);
+    if (rowCount())
+        emit dataChanged(index(0), index(rowCount() - 1),
+                         {SpeakerId, Options, OptionIndex, SpeakerColor});
+    emit sourcesChanged();
 }
 
-QVector<QString> SpeakerMixList::getLabels() const {
-    QVector<QString> labels;
-    labels.reserve(m_rows.size());
-    for (const auto &row : m_rows) {
-        labels.append(row.speakerName);
+void SpeakerMixList::syncPositions(const QVector<double> &values) {
+    double cumulative = 0;
+    m_positions.resize(values.size());
+    for (int i = 0; i < values.size(); ++i) {
+        m_positions[i] = cumulative;
+        cumulative += values[i];
     }
-    return labels;
+    if (rowCount())
+        emit dataChanged(index(0), index(rowCount() - 1), {Position});
 }
 
-bool SpeakerMixList::eventFilter(QObject *watched, QEvent *event) {
-    if (!m_sourceEditingEnabled)
-        return QListWidget::eventFilter(watched, event);
-
-    // Only the handle starts a drag; other parts of the row never reorder
-    // because the viewport has drags disabled. Handles are recognised by type,
-    // not by sniffing for a cursor shape.
-    if (auto *handle = qobject_cast<DragHandle *>(watched)) {
-        switch (event->type()) {
-            case QEvent::MouseButtonPress: {
-                auto *me = static_cast<QMouseEvent *>(event);
-                if (me->button() != Qt::LeftButton)
-                    break;
-                m_dragStartPosition = viewport()->mapFromGlobal(me->globalPosition().toPoint());
-                m_dragRow = -1;
-                for (int i = 0; i < m_rows.size(); ++i) {
-                    if (m_rows[i].dragHandle == handle) {
-                        setCurrentRow(i);
-                        m_dragRow = i;
-                        break;
-                    }
-                }
-                return true;
-            }
-            case QEvent::MouseMove: {
-                auto *me = static_cast<QMouseEvent *>(event);
-                const auto pos = viewport()->mapFromGlobal(me->globalPosition().toPoint());
-                // startDrag() runs a synchronous modal loop; replayed touch moves
-                // re-enter this filter during it, so guard against nesting.
-                if (!m_dragActive && m_dragRow >= 0 && m_dragRow < count() &&
-                    (pos - m_dragStartPosition).manhattanLength() >=
-                        QApplication::startDragDistance()) {
-                    m_dragActive = true;
-                    startDrag(Qt::MoveAction);
-                    m_dragActive = false;
-                }
-                return true;
-            }
-            case QEvent::MouseButtonRelease:
-            case QEvent::MouseButtonDblClick:
-                return true;
-            default:
-                break;
-        }
-    }
-
-    return QListWidget::eventFilter(watched, event);
-}
-
-void SpeakerMixList::mouseMoveEvent(QMouseEvent *) {
-    // Intentionally swallows move events: the base class would auto-start its
-    // own drag from anywhere on the viewport. Only the handle initiates a drag,
-    // through eventFilter(), so forwarding moves here would break "handle-only" ordering.
-}
-
-void SpeakerMixList::dragMoveEvent(QDragMoveEvent *event) {
-    QListWidget::dragMoveEvent(event);
-
-    if (!setDropInsertionIndex(dropInsertionIndex(event->position().toPoint()))) {
-        event->ignore();
+void SpeakerMixList::setDoubleValues(const QVector<double> &values) {
+    if (values.size() != rowCount())
         return;
+    m_bar->setDoubleValues(values);
+    syncPositions(m_bar->getDoubleValues());
+}
+
+void SpeakerMixList::setSpeakers(const QStringList &ids) {
+    QStringList labels;
+    for (const auto &id : ids) {
+        if (m_ids.contains(id) && !labels.contains(id))
+            labels.append(id);
     }
-
-    event->setDropAction(Qt::MoveAction);
-    event->accept();
+    if (labels.isEmpty() && !m_ids.isEmpty())
+        labels.append(m_ids.first());
+    beginResetModel();
+    m_labels = std::move(labels);
+    m_positions.clear();
+    endResetModel();
+    const int n = rowCount();
+    QVector<double> values(n);
+    for (int i = 0; i < n; ++i)
+        values[i] = 100 / n + (i < 100 % n ? 1 : 0);
+    setDoubleValues(values);
+    refreshSources();
 }
 
-void SpeakerMixList::dragLeaveEvent(QDragLeaveEvent *event) {
-    QListWidget::dragLeaveEvent(event);
-    clearDropIndicator();
-}
-
-void SpeakerMixList::dropEvent(QDropEvent *event) {
-    const auto dropRow = dropInsertionIndex(event->position().toPoint());
-    clearDropIndicator();
-
-    if (!isValidDropInsertionIndex(dropRow)) {
-        event->ignore();
+void SpeakerMixList::addSpeaker(const QString &id) {
+    if (!m_ids.contains(id) || m_labels.contains(id))
         return;
-    }
-
-    const auto dragRow = m_dragRow;
-    // Moving downward removes the source row first, so the destination index
-    // shifts up by one; model()->moveRow() handles the removal internally, so
-    // the destination is the insertion index as-is.
-    model()->moveRow({}, dragRow, {}, dropRow);
-    event->setDropAction(Qt::MoveAction);
-    event->accept();
+    auto values = m_bar->getDoubleValues();
+    beginInsertRows({}, rowCount(), rowCount());
+    m_labels.append(id);
+    endInsertRows();
+    const double newWeight = 100.0 / rowCount();
+    const double total = std::accumulate(values.cbegin(), values.cend(), 0.0);
+    for (double &value : values)
+        value = total > 0 ? value * (100.0 - newWeight) / total : newWeight;
+    values.append(newWeight);
+    setDoubleValues(values);
+    refreshSources();
 }
 
-void SpeakerMixList::startDrag(Qt::DropActions supportedActions) {
-    const auto indexes = selectedIndexes();
-    if (indexes.isEmpty())
+void SpeakerMixList::removeSpeaker(const QString &id) {
+    const int row = m_labels.indexOf(id);
+    if (row < 0 || rowCount() < 2)
         return;
+    auto values = m_bar->getDoubleValues();
+    values.removeAt(row);
+    const double remaining = std::accumulate(values.cbegin(), values.cend(), 0.0);
+    if (remaining > 0) {
+        for (double &value : values)
+            value *= 100.0 / remaining;
+    } else {
+        values.first() = 100;
+    }
+    beginRemoveRows({}, row, row);
+    m_labels.removeAt(row);
+    endRemoveRows();
+    setDoubleValues(values);
+    refreshSources();
+}
 
-    auto *mimeData = model()->mimeData(indexes);
-    if (!mimeData)
+void SpeakerMixList::replaceSource(int row, int option) {
+    if (row < 0 || row >= rowCount() || option < 0 || option >= m_ids.size())
         return;
-
-    auto *drag = new QDrag(this);
-    drag->setMimeData(mimeData);
-    m_dragRow = indexes.first().row();
-    if (const auto *dragItem = item(m_dragRow)) {
-        const auto rowRect = visualItemRect(dragItem);
-        const auto rowPixmap = viewport()->grab(rowRect);
-        QPixmap dragPixmap(rowPixmap.size());
-        dragPixmap.setDevicePixelRatio(rowPixmap.devicePixelRatio());
-        dragPixmap.fill(Qt::transparent);
-        {
-            QPainter painter(&dragPixmap);
-            painter.setOpacity(0.65);
-            painter.drawPixmap(QPoint{}, rowPixmap);
-        }
-        drag->setPixmap(dragPixmap);
-        drag->setHotSpot(m_dragStartPosition - rowRect.topLeft());
-    }
-    const WindowDialogs::DialogExecution execution(this);
-    drag->exec(supportedActions & ~Qt::CopyAction, Qt::MoveAction);
-    m_dragRow = -1;
-    clearDropIndicator();
-}
-
-int SpeakerMixList::dropInsertionIndex(const QPoint &pos) const {
-    if (m_dragRow < 0 || count() == 0)
-        return -1;
-
-    const auto *targetItem = itemAt(pos);
-    if (!targetItem)
-        return -1;
-
-    const auto targetRow = row(targetItem);
-    if (targetRow < 0 || targetRow >= count())
-        return -1;
-
-    const auto targetRect = visualItemRect(targetItem);
-    return pos.y() < targetRect.center().y() ? targetRow : targetRow + 1;
-}
-
-bool SpeakerMixList::isValidDropInsertionIndex(const int insertionIndex) const {
-    return m_dragRow >= 0 && m_dragRow < count() && insertionIndex >= 0 &&
-           insertionIndex <= count() && insertionIndex != m_dragRow &&
-           insertionIndex != m_dragRow + 1;
-}
-
-bool SpeakerMixList::setDropInsertionIndex(const int insertionIndex) {
-    if (!isValidDropInsertionIndex(insertionIndex)) {
-        clearDropIndicator();
-        return false;
-    }
-
-    updateDropIndicator(insertionIndex);
-    return true;
-}
-
-void SpeakerMixList::updateDropIndicator(const int insertionIndex) {
-    if (!m_dropIndicator || insertionIndex < 0 || insertionIndex > count() || count() == 0) {
-        clearDropIndicator();
+    const auto id = m_ids.at(option);
+    if (m_labels.contains(id))
         return;
-    }
-
-    const auto boundary = insertionIndex == count() ? visualItemRect(item(count() - 1)).bottom() + 1
-                                                    : visualItemRect(item(insertionIndex)).top();
-    constexpr auto indicatorHeight = 2;
-    const auto top =
-        qBound(0, boundary - indicatorHeight / 2, viewport()->height() - indicatorHeight);
-    m_dropIndicator->setGeometry(0, top, viewport()->width(), indicatorHeight);
-    m_dropIndicator->raise();
-    m_dropIndicator->show();
+    const auto oldId = std::exchange(m_labels[row], id);
+    refreshSources();
+    emit speakerChanged(oldId, id);
 }
 
-void SpeakerMixList::clearDropIndicator() {
-    if (m_dropIndicator)
-        m_dropIndicator->hide();
+void SpeakerMixList::moveSource(int from, int insertion) {
+    if (from < 0 || from >= rowCount() || insertion < 0 || insertion > rowCount() ||
+        insertion == from || insertion == from + 1)
+        return;
+    const int to = insertion > from ? insertion - 1 : insertion;
+    auto values = m_bar->getDoubleValues();
+    beginMoveRows({}, from, from, {}, insertion);
+    m_labels.move(from, to);
+    values.move(from, to);
+    endMoveRows();
+    setDoubleValues(values);
+    refreshSources();
 }
 
-void SpeakerMixList::resizeEvent(QResizeEvent *event) {
-    QListWidget::resizeEvent(event);
-    doItemsLayout();
+void SpeakerMixList::setBoundary(int row, double percent) {
+    if (row <= 0 || row >= rowCount() || !std::isfinite(percent))
+        return;
+    setDoubleValues(
+        SpeakerMixUtils::adjacentDragWeights(m_bar->getDoubleValues(), row - 1, percent, 100.0));
+}
+
+void SpeakerMixList::submitBoundary(int row, const QString &text) {
+    bool valid = false;
+    const double value = QLocale().toDouble(text.trimmed(), &valid);
+    if (valid)
+        setBoundary(row, value);
 }

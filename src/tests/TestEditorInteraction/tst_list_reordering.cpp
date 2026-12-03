@@ -15,6 +15,7 @@
 #include "UI/Views/TrackEditor/TrackControlView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "../TestSupport/QuickTrackSidebar.h"
+#include "../TestSupport/SpeakerMixInput.h"
 #include "UI/Views/TrackEditor/TrackListView.h"
 #include "UI/Views/TrackEditor/TrackSidebarGrip.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
@@ -26,7 +27,6 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/IconLabel.h>
-#include <lite/GUI/Controls/TagButton.h>
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -106,14 +106,18 @@ namespace {
 void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources_data() {
     QTest::addColumn<int>("from");
     QTest::addColumn<bool>("cancel");
-    QTest::newRow("first-to-last") << 0 << false;
-    QTest::newRow("last-to-first") << 2 << false;
-    QTest::newRow("escape-preserves-mix") << 0 << true;
+    QTest::addColumn<bool>("touch");
+    QTest::newRow("first-to-last") << 0 << false << false;
+    QTest::newRow("last-to-first") << 2 << false << false;
+    QTest::newRow("escape-preserves-mix") << 0 << true << false;
+    QTest::newRow("touch-first-to-last") << 0 << false << true;
+    QTest::newRow("touch-cancel") << 2 << true << true;
 }
 
 void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
     QFETCH(int, from);
     QFETCH(bool, cancel);
+    QFETCH(bool, touch);
     GuiDocumentFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
     const SpeakerInfo bright(QStringLiteral("bright"), QStringLiteral("Bright"));
@@ -137,20 +141,43 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
     const QVector<int> values{20, 30, 50};
     QCOMPARE(list->getLabels(), labels);
     QCOMPARE(list->getValues(), values);
-    const auto *handle = list->itemWidget(list->item(from))->findChild<IconLabel *>();
-    QVERIFY(handle && handle->isVisible());
-    const auto source = handle->mapTo(list->viewport(), handle->rect().center());
+    auto *host = SpeakerMixInput::view(dialog);
+    auto *handle = SpeakerMixInput::item(dialog, QStringLiteral("mixHandle-") + labels.at(from));
     const int to = from == 0 ? 2 : 0;
-    const auto targetRect = list->visualItemRect(list->item(to));
+    auto *target = SpeakerMixInput::item(dialog, QStringLiteral("mixHandle-") + labels.at(to));
+    QVERIFY(host && handle && target);
+    const auto source = handle->mapToScene(handle->boundingRect().center()).toPoint();
     const auto destination =
-        QPoint(source.x(), from == 0 ? targetRect.bottom() - 1 : targetRect.top() + 1);
+        target->mapToScene(QPointF(target->width() / 2, from == 0 ? target->height() - 1 : 1))
+            .toPoint();
     const auto version = fixture.context->m_coreRuntime->documentVersion();
-    dragListItem(*list, source, destination, cancel, [&] {
-        QCOMPARE(list->getLabels(), labels);
-        QCOMPARE(list->getValues(), values);
-    });
-    if (QTest::currentTestFailed())
-        return;
+    auto *window = dialog.windowHandle();
+    const auto start = host->mapTo(&dialog, source);
+    const auto finish = host->mapTo(&dialog, destination);
+    auto *device = touch ? QTest::createTouchDevice() : nullptr;
+    if (touch) {
+        QTest::touchEvent(window, device).press(0, start);
+        QTest::touchEvent(window, device).move(0, finish);
+    } else {
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        QTest::mouseMove(window, finish);
+    }
+    auto *indicator = SpeakerMixInput::item(dialog, QStringLiteral("mixDropIndicator"));
+    QTRY_VERIFY(indicator && indicator->isVisible());
+    QCOMPARE(list->getLabels(), labels);
+    QCOMPARE(list->getValues(), values);
+    if (touch) {
+        if (cancel) {
+            QTouchEvent event(QEvent::TouchCancel, device);
+            QApplication::sendEvent(host, &event);
+        }
+        QTest::touchEvent(window, device).release(0, finish);
+    } else {
+        if (cancel)
+            QTest::keyClick(window, Qt::Key_Escape);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, finish);
+    }
+    QTRY_VERIFY(!indicator->isVisible());
     auto expectedLabels = labels;
     auto expectedValues = values;
     if (!cancel) {
@@ -195,44 +222,33 @@ void EditorInteractionTests::speakerMixSourceChoicePreservesWeightsAndUpdatesTag
     dialog.activateWindow();
     QTRY_VERIFY(dialog.isActiveWindow());
     auto *list = dialog.findChild<SpeakerMixList *>();
-    QVERIFY(list && list->count() == 2);
-    auto *choice = list->itemWidget(list->item(1))->findChild<QComboBox *>();
-    QVERIFY(choice && choice->isEnabled());
-    QCOMPARE(choice->currentData().toString(), warm.id());
-    const auto replacement = choice->findData(air.id());
-    QVERIFY(replacement >= 0);
+    QVERIFY(list && list->rowCount() == 2);
+    auto *host = SpeakerMixInput::view(dialog);
+    auto *choice = SpeakerMixInput::item(dialog, QStringLiteral("mixChoice-warm"));
+    QVERIFY(host && choice && choice->isEnabled());
+    QCOMPARE(choice->property("currentText").toString(), warm.name());
     QSignalSpy changed(list, &SpeakerMixList::speakerChanged);
-    choice->setFocus();
-    QTest::keyClick(choice, Qt::Key_Home);
-    for (int index = 0; index < replacement; ++index)
-        QTest::keyClick(choice, Qt::Key_Down);
-    QCOMPARE(choice->currentData().toString(), air.id());
+    host->setFocus();
+    choice->forceActiveFocus();
+    QTest::keyClick(host, Qt::Key_Home);
+    QTest::keyClick(host, Qt::Key_Down);
+    QCOMPARE(choice->property("currentText").toString(), air.name());
     QCOMPARE(changed.size(), 1);
     QCOMPARE(changed.first().at(0).toString(), warm.id());
     QCOMPARE(changed.first().at(1).toString(), air.id());
     QCOMPARE(list->getLabels(), (QVector<QString>{bright.id(), air.id()}));
     QCOMPARE(list->getValues(), (QVector<int>{20, 80}));
-    TagButton *warmTag = nullptr;
-    TagButton *airTag = nullptr;
-    for (auto *tag : dialog.findChildren<TagButton *>()) {
-        const auto speaker = tag->property("speakerName").toString();
-        if (speaker == warm.id())
-            warmTag = tag;
-        if (speaker == air.id())
-            airTag = tag;
-    }
+    auto *warmTag = SpeakerMixInput::item(dialog, QStringLiteral("mixTag-warm"));
+    auto *airTag = SpeakerMixInput::item(dialog, QStringLiteral("mixTag-air"));
     QVERIFY(warmTag && airTag);
-    QVERIFY(!warmTag->isChecked());
-    QVERIFY(airTag->isChecked());
-    auto *firstChoice = list->itemWidget(list->item(0))->findChild<QComboBox *>();
-    QVERIFY(firstChoice);
-    const auto available = firstChoice->findData(warm.id());
-    QVERIFY(available >= 0);
-    QVERIFY(firstChoice->model()->flags(firstChoice->model()->index(available, 0)) &
-            Qt::ItemIsEnabled);
-    const auto used = firstChoice->findData(air.id());
-    QVERIFY(used < 0 || !(firstChoice->model()->flags(firstChoice->model()->index(used, 0)) &
-                          Qt::ItemIsEnabled));
+    QVERIFY(!warmTag->property("selected").toBool());
+    QVERIFY(airTag->property("selected").toBool());
+    auto *first = SpeakerMixInput::item(dialog, QStringLiteral("mixChoice-bright"));
+    QVERIFY(first);
+    const auto options = first->property("model").toList();
+    QCOMPARE(options.size(), 3);
+    QVERIFY(options[1].toMap().value("available").toBool());
+    QVERIFY(!options[2].toMap().value("available").toBool());
     QTest::mouseClick(dialog.okButton(), Qt::LeftButton);
     QCOMPARE(dialog.result(), QDialog::Accepted);
     const auto result = dialog.speakerMixData();

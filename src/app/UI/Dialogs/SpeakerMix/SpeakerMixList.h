@@ -1,103 +1,64 @@
 #ifndef DS_EDITOR_LITE_SPEAKERMIXLIST_H
 #define DS_EDITOR_LITE_SPEAKERMIXLIST_H
 
-#include <QListWidget>
-#include <QMap>
-#include <QVector>
-#include <QString>
+#include <QAbstractListModel>
+#include <QColor>
+#include <QVariantList>
 
 #include <lite/ProjectModel/Voice/SpeakerInfo.h>
 
-class QHBoxLayout;
-class QLabel;
-class ComboBox;
-class DragHandle;
 class SpeakerMixBar;
 
-class SpeakerMixList : public QListWidget {
+class SpeakerMixList : public QAbstractListModel {
     Q_OBJECT
+    Q_PROPERTY(QStringList labels READ getLabels NOTIFY sourcesChanged)
+    Q_PROPERTY(QVariantList speakers READ speakers CONSTANT)
 
 public:
-    explicit SpeakerMixList(const QString &packageName, const QStringList &speakerTypes,
-                            const QList<SpeakerInfo> &referenceSpeakers, SpeakerMixBar &bar,
-                            QWidget *parent = nullptr);
-    void setSpeakerTypes(const QStringList &speakerTypes);
-    void setSpeakerDisplayNames(const QMap<QString, QString> &displayNames);
-    void setSourceEditingEnabled(bool enabled);
-    void setDoubleValues(const QVector<double> &values);
-    QVector<int> getValues() const;
-    QVector<QString> getLabels() const;
+    SpeakerMixList(const QList<SpeakerInfo> &speakers, SpeakerMixBar &bar, QObject *parent);
 
-    void addSpeaker(const QString &speakerName);
-    void removeSpeaker(const QString &speakerName);
-    void setSpeakers(const QVector<QString> &speakerNames);
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    QStringList getLabels() const;
+    QVector<int> getValues() const;
 
     SpeakerMixBar *getMixBar() const {
-        return m_mixBar;
+        return m_bar;
     }
 
+    QVariantList speakers() const {
+        return m_speakers;
+    }
+
+    void setDoubleValues(const QVector<double> &values);
+    void setSpeakers(const QStringList &ids);
+    void addSpeaker(const QString &id);
+    void removeSpeaker(const QString &id);
+    Q_INVOKABLE void replaceSource(int row, int option);
+    Q_INVOKABLE void moveSource(int from, int insertion);
+    Q_INVOKABLE void setBoundary(int row, double percent);
+    Q_INVOKABLE void submitBoundary(int row, const QString &text);
+
 signals:
+    void sourcesChanged();
     void speakerChanged(const QString &oldName, const QString &newName);
 
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-    void mouseMoveEvent(QMouseEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
-    void dragMoveEvent(QDragMoveEvent *event) override;
-    void dragLeaveEvent(QDragLeaveEvent *event) override;
-    void dropEvent(QDropEvent *event) override;
-    void startDrag(Qt::DropActions supportedActions) override;
-
-private slots:
-    void onItemOrderChanged();
-    void onSpeakerTypeChanged(int index);
-    void syncRowsFromBar(const QVector<double> &values);
-
 private:
-    struct RowComponents {
-        QWidget *container;
-        QHBoxLayout *layout;
-        DragHandle *dragHandle;
-        QWidget *colorDot;
-        ComboBox *speakerComboBox;
-        QLabel *positionLabel;
-        QColor color;
-        QString speakerName;
-    };
+    enum Role { SpeakerId = Qt::UserRole + 1, Options, OptionIndex, SpeakerColor, Position };
 
-    void createRow(const QString &speakerType = "default");
-    QWidget *createRowWidget(const QString &speakerType);
-    void setRowsValues(const QVector<double> &values);
-    void redistributeValues();
-    void syncRowsWithListItems();
-    int findRowIndexBySender(const QObject *object) const;
-    int findRowIndexBySpeaker(const QString &speakerName) const;
-    void refreshComboBoxItems();
-    void updateRowColor(RowComponents &row);
-    void updateBarLabelsAndColors();
-    QString speakerDisplayName(const QString &speakerName) const;
-    QVector<QColor> getColors() const;
-    int dropInsertionIndex(const QPoint &pos) const;
-    bool isValidDropInsertionIndex(int insertionIndex) const;
-    bool setDropInsertionIndex(int insertionIndex);
-    void updateDropIndicator(int insertionIndex);
-    void clearDropIndicator();
+    void refreshSources();
+    void syncPositions(const QVector<double> &values);
+    QColor speakerColor(const QString &id) const;
 
-private:
-    QString m_packageName;
-    QStringList m_speakerTypes;
+    SpeakerMixBar *m_bar;
     QList<SpeakerInfo> m_referenceSpeakers;
-    QMap<QString, QString> m_speakerDisplayNames;
-
-    QVector<RowComponents> m_rows;
-    SpeakerMixBar *m_mixBar;
-    bool m_sourceEditingEnabled;
-    QPoint m_dragStartPosition;
-    int m_dragRow = -1;
-    // True while the synchronous QDrag modal loop started from the handle is
-    // running; replayed touch moves must not nest another startDrag().
-    bool m_dragActive = false;
-    QWidget *m_dropIndicator = nullptr;
+    QVariantList m_speakers;
+    QStringList m_ids;
+    QStringList m_names;
+    QStringList m_labels;
+    QVector<double> m_positions;
 };
 
 #endif

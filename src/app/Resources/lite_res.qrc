@@ -4,6 +4,8 @@
         <file alias="ui/TransportBar.qml">../UI/Quick/TransportBar.qml</file>
         <file alias="ui/TransportReadout.qml">../UI/Quick/TransportReadout.qml</file>
         <file alias="ui/TransportTimecode.qml">../UI/Quick/TransportTimecode.qml</file>
+        <file alias="ui/SpeakerMixForm.qml">../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml</file>
+        <file alias="ui/SpeakerMixRow.qml">../UI/Dialogs/SpeakerMix/SpeakerMixRow.qml</file>
         <file alias="ui/TimelineMarkerForm.qml">../UI/Quick/TimelineMarkerForm.qml</file>
         <file alias="ui/ExpressionField.qml">../UI/Quick/ExpressionField.qml</file>
         <file alias="ui/options/SettingsSwitch.qml">../UI/Dialogs/Options/SettingsSwitch.qml</file>

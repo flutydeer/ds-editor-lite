@@ -1666,6 +1666,49 @@ void ApplicationGuiTests::captureUiGallery() try {
         QSKIP("Set LITE_UI_GALLERY to generate the UI review artifact");
     QVERIFY(QDir().mkpath(output));
     Gallery gallery(output);
+    if (qEnvironmentVariableIsSet("LITE_CAPTURE_SPEAKER_MIX")) {
+        const SpeakerInfo bright(QStringLiteral("bright"), QStringLiteral("Bright"));
+        const SpeakerInfo warm(QStringLiteral("warm"), QStringLiteral("Warm"));
+        const SpeakerInfo air(QStringLiteral("air"), QStringLiteral("Air"));
+        const SingerInfo singer(
+            {QStringLiteral("fixture"), QStringLiteral("gallery"), QVersionNumber(1)},
+            QStringLiteral("Gallery"), {bright, warm, air});
+        SpeakerMixModel::SpeakerMixData partial;
+        partial.mode = SpeakerMixModel::SingerSourceMode::FixedMix;
+        partial.sources = {{air}, {bright}};
+        partial.fixedWeights = {0.37};
+        const auto capture = [&](const QString &name, const SpeakerMixModel::SpeakerMixData &mix) {
+            SpeakerMixDialog dialog(singer, mix);
+            auto *theme = ThemeManager::instance();
+            theme->addStyleRoot(&dialog);
+            const auto removeStyle = qScopeGuard([&] { theme->removeStyleRoot(&dialog); });
+            dialog.resize(552, 436);
+            dialog.show();
+            dialog.activateWindow();
+            QVERIFY(QTest::qWaitForWindowActive(&dialog));
+            QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
+            gallery.take(*dialog.body(), Module::Mixing, name, Gallery::Capture::WidgetContent);
+#ifdef Q_OS_WIN
+            QString reason;
+            const auto image = capturePresentedClient(dialog, reason);
+            QVERIFY2(!image.isNull(), qPrintable(reason));
+            const auto origin = dialog.body()->mapTo(&dialog, QPointF());
+            const auto dpr = dialog.devicePixelRatioF();
+            const QPoint start = (origin * dpr).toPoint();
+            const QPoint end =
+                ((origin + QPointF(dialog.body()->width(), dialog.body()->height())) * dpr)
+                    .toPoint();
+            const QDir dir(output);
+            QVERIFY(dir.mkpath(QStringLiteral("native")));
+            QVERIFY(image.copy(QRect(start, QSize(end.x() - start.x(), end.y() - start.y())))
+                        .save(dir.filePath(QStringLiteral("native/%1.png").arg(name))));
+#endif
+        };
+        capture(QStringLiteral("All voices"), {});
+        capture(QStringLiteral("Custom mix"), partial);
+        gallery.writeSheet();
+        return;
+    }
     if (qEnvironmentVariableIsSet("LITE_CAPTURE_TRANSPORT_FIELDS")) {
         TestSupport::MainWindowFixture host(
             TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);

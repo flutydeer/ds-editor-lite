@@ -193,6 +193,7 @@ private slots:
     void speakerMixSelectionAndDrag_data();
     void speakerMixSelectionAndDrag();
     void speakerMixModifierDragPreservesGroupRatios();
+    void speakerMixBoundaryEditingPreservesPrecisionAndSupportsCancellation();
     void speakerMixPresetsFollowSaveSelectAndDeleteInputs();
     void voiceMenusApplyPresetsToTheChosenTarget_data();
     void voiceMenusApplyPresetsToTheChosenTarget();

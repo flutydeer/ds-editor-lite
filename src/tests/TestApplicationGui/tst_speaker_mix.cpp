@@ -14,12 +14,12 @@
 #include "Controller/TrackController.h"
 #include "Utils/UiLanguageManager.h"
 #include "../TestSupport/VoicebankFixture.h"
+#include "../TestSupport/SpeakerMixInput.h"
 #include "../TestSupport/PointerInput.h"
 #include "../TestSupport/WaveFixture.h"
 
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/TagButton.h>
 #include <lite/GUI/Controls/InlineEditLabel.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
@@ -64,21 +64,7 @@ namespace {
         return result;
     }
 
-    TagButton *speakerTag(SpeakerMixDialog &dialog, const QString &id) {
-        for (auto *tag : dialog.findChildren<TagButton *>()) {
-            if (tag->property("speakerName").toString() == id)
-                return tag;
-        }
-        return nullptr;
-    }
 
-    QPushButton *mixButton(QWidget &dialog, const QString &text) {
-        for (auto *button : dialog.findChildren<QPushButton *>()) {
-            if (button->text() == text)
-                return button;
-        }
-        return nullptr;
-    }
 }
 
 void ApplicationGuiTests::clipToolbarNameEditingKeepsTheOriginalTarget_data() {
@@ -770,23 +756,23 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
         theme->removeStyleRoot(&dialog);
     });
     auto *list = dialog.findChild<SpeakerMixList *>();
-    auto *air = speakerTag(dialog, QStringLiteral("air"));
+    auto *air = SpeakerMixInput::item(dialog, QStringLiteral("mixTag-air"));
     QVERIFY(list);
     QVERIFY(air);
     auto *bar = list->getMixBar();
     QVERIFY(bar);
-    auto *barView = dialog.findChild<QQuickWidget *>(QStringLiteral("speakerMixBar"));
-    QVERIFY(barView && barView->rootObject() == bar);
+    auto *barView = SpeakerMixInput::view(dialog);
+    QVERIFY(barView && bar->window() == barView->quickWindow());
     QSignalSpy finished(&dialog, &QDialog::finished);
     QSignalSpy valuesChanged(bar, &SpeakerMixBar::valuesChanged);
     dialog.show();
     dialog.activateWindow();
     QTRY_VERIFY(air->isVisible());
     QTRY_VERIFY(bar->isVisible());
-    QVERIFY(air->isChecked());
+    QVERIFY(air->property("selected").toBool());
 
-    QTest::mouseClick(air, Qt::LeftButton);
-    QVERIFY(!air->isChecked());
+    SpeakerMixInput::click(dialog, air->objectName());
+    QVERIFY(!air->property("selected").toBool());
     QCOMPARE(list->getLabels(),
              QVector<QString>({QStringLiteral("bright"), QStringLiteral("warm")}));
     // Removing a source preserves the remaining 34:33 ratio.
@@ -794,9 +780,10 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
     const QPoint divider(1 + qRound((bar->width() - 2) * bar->getDoubleValues().first() / 100.0),
                          bar->height() / 2);
     const QPoint destination(1 + qRound((bar->width() - 2) * 0.70), divider.y());
-    QTest::mousePress(barView, Qt::LeftButton, Qt::NoModifier, divider);
-    QTest::mouseMove(barView, destination);
-    QTest::mouseRelease(barView, Qt::LeftButton, Qt::NoModifier, destination);
+    QTest::mousePress(barView, Qt::LeftButton, Qt::NoModifier, bar->mapToScene(divider).toPoint());
+    QTest::mouseMove(barView, bar->mapToScene(destination).toPoint());
+    QTest::mouseRelease(barView, Qt::LeftButton, Qt::NoModifier,
+                        bar->mapToScene(destination).toPoint());
     QVERIFY(!valuesChanged.isEmpty());
     QCOMPARE(bar->getValues(), QVector<int>({70, 30}));
     QCOMPARE(list->getValues(), QVector<int>({70, 30}));
@@ -815,7 +802,10 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
                  theme->semanticColor(QStringLiteral("speakerMix.divider")).rgba());
         QCOMPARE(bar->property("dividerDraggingColor").value<QColor>().rgba(),
                  theme->semanticColor(QStringLiteral("speakerMix.dividerDragging")).rgba());
-        const auto frame = barView->grabFramebuffer();
+        const auto full = barView->grabFramebuffer();
+        const auto frame =
+            full.copy(QRect((bar->mapToScene(QPointF{}) * full.devicePixelRatio()).toPoint(),
+                            (bar->size() * full.devicePixelRatio()).toSize()));
         QVERIFY(!frame.isNull());
         if (!previousFrame.isNull())
             QVERIFY(frame != previousFrame);
@@ -855,11 +845,50 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
     QVERIFY(!historyManager->canUndo());
 }
 
+void ApplicationGuiTests::speakerMixBoundaryEditingPreservesPrecisionAndSupportsCancellation() {
+    const SpeakerInfo bright(QStringLiteral("bright"), QStringLiteral("Bright"));
+    const SpeakerInfo warm(QStringLiteral("warm"), QStringLiteral("Warm"));
+    const SingerInfo singer({QStringLiteral("voice"), QStringLiteral("mix"), QVersionNumber(1)},
+                            QStringLiteral("Singer"), {bright, warm});
+    SpeakerMixModel::SpeakerMixData initial;
+    initial.mode = SpeakerMixModel::SingerSourceMode::FixedMix;
+    initial.sources = {{bright}, {warm}};
+    initial.fixedWeights = {0.3123456789};
+    SpeakerMixDialog dialog(singer, initial);
+    dialog.resize(580, 440);
+    dialog.show();
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    auto *view = SpeakerMixInput::view(dialog);
+    auto *field = SpeakerMixInput::item(dialog, QStringLiteral("mixBoundaryInput-warm"));
+    auto *boundary = SpeakerMixInput::item(dialog, QStringLiteral("mixBoundary-warm"));
+    auto *list = dialog.findChild<SpeakerMixList *>();
+    QVERIFY(view && field && boundary && list);
+    const auto original = list->getMixBar()->getDoubleValues();
+    const auto input = [&](const QString &text, Qt::Key key) {
+        view->setFocus();
+        boundary->forceActiveFocus();
+        QTest::keyClick(view, Qt::Key_Return);
+        QTRY_VERIFY(field->hasActiveFocus());
+        if (!text.isEmpty())
+            QTest::keyClicks(view, text);
+        QTest::keyClick(view, key);
+        QTRY_VERIFY(!field->isVisible());
+    };
+    input({}, Qt::Key_Return);
+    QCOMPARE(list->getMixBar()->getDoubleValues(), original);
+    input(QStringLiteral("85"), Qt::Key_Escape);
+    QCOMPARE(list->getMixBar()->getDoubleValues(), original);
+    input(QStringLiteral("invalid"), Qt::Key_Return);
+    QCOMPARE(list->getMixBar()->getDoubleValues(), original);
+    input(QLocale().toString(43.125, 'f', 3), Qt::Key_Return);
+    QCOMPARE(list->getMixBar()->getDoubleValues(), (QVector<double>{43.125, 56.875}));
+    QTest::mouseClick(dialog.okButton(), Qt::LeftButton);
+    QCOMPARE(dialog.speakerMixData().fixedWeights, QVector<double>{0.43125});
+    QVERIFY(!historyManager->canUndo());
+}
+
 void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
-    const auto nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
-    const auto restoreDialogs = qScopeGuard(
-        [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
     const SingerInfo singer(
         {QStringLiteral("preset-test"), QStringLiteral("gui-tests"), QVersionNumber(1, 0)},
         QStringLiteral("Preset Test"),
@@ -874,99 +903,35 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
             SpeakerMixPresetStore::deletePreset(savedId);
     });
     SpeakerMixDialog dialog(singer, {});
-    auto *presets = dialog.findChild<QComboBox *>();
-    auto *save = mixButton(dialog, SpeakerMixDialog::tr("Save As"));
-    auto *more = mixButton(dialog, SpeakerMixDialog::tr("More..."));
-    auto *list = dialog.findChild<SpeakerMixList *>();
-    QVERIFY(presets);
-    QVERIFY(save);
-    QVERIFY(more);
-    QVERIFY(list);
-    dialog.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    dialog.activateWindow();
-    QVERIFY(QTest::qWaitForWindowActive(&dialog));
-
-    QString step;
-    QString phase;
-    QPointer<QDialog> activePrompt;
-    QPointer<QMenu> activeMenu;
-    QTimer watchdog;
-    // Bound synchronous confirmations and clean up only this test's windows.
-    watchdog.setSingleShot(true);
-    connect(&watchdog, &QTimer::timeout, &dialog, [&] {
-        const auto describe = [](QWidget *widget) {
-            if (!widget)
-                return QStringLiteral("none");
-            return QStringLiteral("%1 visible=%2 exposed=%3 active=%4")
-                .arg(QString::fromLatin1(widget->metaObject()->className()))
-                .arg(widget->isVisible())
-                .arg(widget->windowHandle() && widget->windowHandle()->isExposed())
-                .arg(widget->isActiveWindow());
-        };
-        const auto diagnostic =
-            QStringLiteral("Preset input did not finish: %1; phase=%2; menu=%3; prompt=%4; "
-                           "popup=%5; modal=%6")
-                .arg(step, phase, describe(activeMenu), describe(activePrompt),
-                     describe(QApplication::activePopupWidget()),
-                     describe(QApplication::activeModalWidget()));
-        if (activeMenu)
-            activeMenu->close();
-        if (activePrompt)
-            activePrompt->reject();
-        QFAIL(qPrintable(diagnostic));
-    });
-
-    const auto saveAs = [&](bool accept) {
-        bool visited = false;
-        step = accept ? QStringLiteral("save preset") : QStringLiteral("cancel saving preset");
-        phase = QStringLiteral("waiting for name prompt");
-        watchdog.start(5000);
-        QTimer input;
-        input.setInterval(10);
-        connect(&input, &QTimer::timeout, &dialog, [&] {
-            auto *prompt = dialog.findChild<QInputDialog *>();
-            if (!prompt || !prompt->isVisible())
-                return;
-            activePrompt = prompt;
-            if (!prompt->windowHandle() || !prompt->windowHandle()->isExposed())
-                return;
-            input.stop();
-            phase = QStringLiteral("entering preset name");
-            const auto close = qScopeGuard([&] {
-                if (prompt->isVisible())
-                    prompt->reject();
-            });
-            auto *editor = prompt->findChild<QLineEdit *>();
-            QVERIFY(editor);
-            QTest::mouseClick(editor, Qt::LeftButton);
-            QTest::keyClicks(editor, "Saved GUI mix");
-            QTest::keyClick(editor, accept ? Qt::Key_Return : Qt::Key_Escape);
-            visited = true;
-        });
-        input.start();
-        QTest::mouseClick(save, Qt::LeftButton);
-        watchdog.stop();
-        activePrompt.clear();
-        QVERIFY(visited);
+    const auto show = [](SpeakerMixDialog &window) {
+        window.resize(580, 460);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+    };
+    show(dialog);
+    auto *view = SpeakerMixInput::view(dialog);
+    QVERIFY(view && view->rootObject());
+    const auto saveAs = [&](bool accepted) {
+        SpeakerMixInput::click(dialog, QStringLiteral("mixSave"));
+        auto *input = SpeakerMixInput::item(dialog, QStringLiteral("mixPresetName"));
+        QVERIFY(input);
+        QTRY_VERIFY(input->hasActiveFocus());
+        QTest::keyClicks(view, "Saved GUI mix");
+        QTest::keyClick(view, accepted ? Qt::Key_Return : Qt::Key_Escape);
+        QTRY_VERIFY(!input->isVisible());
     };
     saveAs(false);
-    if (QTest::currentTestFailed())
-        return;
     QCOMPARE(savedPresets(), originalPresets);
     saveAs(true);
-    if (QTest::currentTestFailed())
-        return;
-    savedId = presets->currentData().toString();
-    QVERIFY(!savedId.isEmpty());
-    const auto saved = SpeakerMixPresetStore::findPreset(savedId);
+    const auto saved =
+        SpeakerMixPresetStore::findPresetByName(singer, QStringLiteral("Saved GUI mix"));
     QVERIFY(saved);
-    QCOMPARE(saved->name, QStringLiteral("Saved GUI mix"));
+    savedId = saved->id;
     QCOMPARE(saved->sources.size(), 3);
+    QCOMPARE(dialog.presetNames().value(dialog.presetIndex()), saved->name);
 
-    auto *air = speakerTag(dialog, QStringLiteral("air"));
-    QVERIFY(air);
-    QTest::mouseClick(air, Qt::LeftButton);
+    SpeakerMixInput::click(dialog, QStringLiteral("mixTag-air"));
     QTest::mouseClick(dialog.okButton(), Qt::LeftButton);
     const auto edited = dialog.speakerMixData();
     QCOMPARE(edited.sourcePresetId, savedId);
@@ -974,147 +939,69 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
     QCOMPARE(edited.sources.size(), 2);
 
     SpeakerMixDialog reopened(singer, edited);
-    presets = reopened.findChild<QComboBox *>();
-    list = reopened.findChild<SpeakerMixList *>();
-    more = mixButton(reopened, SpeakerMixDialog::tr("More..."));
-    QVERIFY(presets);
-    QVERIFY(list);
-    QVERIFY(more);
-    reopened.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&reopened));
-    reopened.activateWindow();
-    QVERIFY(QTest::qWaitForWindowActive(&reopened));
-    QCOMPARE(presets->currentData().toString(), savedId);
-    QTest::mouseClick(presets, Qt::LeftButton);
-    QTRY_VERIFY(presets->view()->isVisible());
-    QTest::keyClick(presets->view(), Qt::Key_Home);
-    QTest::keyClick(presets->view(), Qt::Key_Return);
-    QCOMPARE(presets->currentIndex(), 0);
-    QTest::mouseClick(presets, Qt::LeftButton);
-    QTRY_VERIFY(presets->view()->isVisible());
-    QTest::keyClick(presets->view(), Qt::Key_End);
-    QTest::keyClick(presets->view(), Qt::Key_Return);
-    QCOMPARE(presets->currentData().toString(), savedId);
+    show(reopened);
+    auto *list = reopened.findChild<SpeakerMixList *>();
+    auto *host = SpeakerMixInput::view(reopened);
+    auto *presets = SpeakerMixInput::item(reopened, QStringLiteral("mixPresets"));
+    QVERIFY(list && host && presets);
+    QCOMPARE(presets->property("displayText").toString(), saved->name);
+    const auto choose = [&](Qt::Key key) {
+        SpeakerMixInput::click(reopened, QStringLiteral("mixPresets"));
+        auto *popup = presets->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTest::keyClick(host, key);
+        QTest::keyClick(host, Qt::Key_Return);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+    };
+    choose(Qt::Key_Home);
+    QCOMPARE(reopened.presetIndex(), 0);
+    choose(Qt::Key_End);
+    QCOMPARE(presets->property("displayText").toString(), saved->name);
     QCOMPARE(list->getLabels().size(), 3);
     QCOMPARE(list->getValues(), QVector<int>({34, 33, 33}));
 
-    const auto choosePresetAction = [&](const QString &label,
-                                        QMessageBox::StandardButton response) {
-        bool visited = false;
-        step = QStringLiteral("%1 (%2)").arg(label).arg(response);
-        phase = QStringLiteral("opening preset menu");
-        auto *menu = more->findChild<QMenu *>();
-        QVERIFY(menu);
-        activeMenu = menu;
-        const auto closeMenu = qScopeGuard([&] {
-            menu->close();
-            activeMenu.clear();
-        });
-        TestSupport::hoverWidget(*more, more->rect().center());
-        QTest::mouseClick(more, Qt::LeftButton);
-        QTRY_VERIFY(menu->isVisible() && QApplication::activePopupWidget() == menu);
-        QVERIFY(QTest::qWaitForWindowExposed(menu));
-        QAction *selected = nullptr;
-        for (auto *action : menu->actions()) {
-            if (action->text() == label) {
-                selected = action;
-                break;
-            }
-        }
-        QVERIFY2(selected,
-                 qPrintable(QStringLiteral("Preset action was not found: %1").arg(label)));
-        QVERIFY(selected->isEnabled());
-        phase = QStringLiteral("hovering preset action");
-        const auto actionRect = menu->actionGeometry(selected);
-        TestSupport::hoverWidget(*menu, QPoint(actionRect.left() + 1, actionRect.center().y()));
-        TestSupport::hoverWidget(*menu, actionRect.center());
-        QTRY_COMPARE(menu->activeAction(), selected);
-        QSignalSpy triggered(selected, &QAction::triggered);
-        QTimer confirmation;
-        confirmation.setInterval(10);
-        connect(&confirmation, &QTimer::timeout, &reopened, [&] {
-            auto *prompt = reopened.findChild<QMessageBox *>();
-            if (!prompt || !prompt->isVisible())
-                return;
-            activePrompt = prompt;
-            phase = QStringLiteral("waiting for confirmation exposure");
-            if (!prompt->windowHandle() || !prompt->windowHandle()->isExposed())
-                return;
-            confirmation.stop();
-            phase = QStringLiteral("clicking confirmation");
-            const auto close = qScopeGuard([&] {
-                if (prompt->isVisible())
-                    prompt->reject();
-            });
-            auto *button = prompt->button(response);
-            QVERIFY(button);
-            QVERIFY(button->isVisible() && button->isEnabled());
-            QSignalSpy clicked(button, &QAbstractButton::clicked);
-            QTest::mouseClick(button, Qt::LeftButton);
-            QVERIFY(!clicked.isEmpty());
-            QVERIFY(!prompt->isVisible());
-            visited = true;
-        });
-        phase = QStringLiteral("clicking preset action");
-        confirmation.start();
-        watchdog.start(5000);
-        // Keep the click together after the native hover queue has settled.
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, actionRect.center());
-        QTRY_VERIFY(visited || QTest::currentTestFailed());
-        confirmation.stop();
-        watchdog.stop();
-        activePrompt.clear();
-        if (QTest::currentTestFailed())
-            return;
-        QVERIFY(visited);
-        QCOMPARE(triggered.size(), 1);
-        QVERIFY(!menu->isVisible());
+    const auto confirmAction = [&](const QString &action, bool accepted) {
+        SpeakerMixInput::click(reopened, QStringLiteral("mixMore"));
+        SpeakerMixInput::click(reopened, action);
+        auto *prompt = host->rootObject()->findChild<QObject *>(QStringLiteral("mixPrompt"));
+        QVERIFY(prompt);
+        QTRY_VERIFY(prompt->property("opened").toBool());
+        SpeakerMixInput::click(reopened, accepted ? QStringLiteral("mixPromptAccept")
+                                                  : QStringLiteral("mixPromptCancel"));
+        QTRY_VERIFY(!prompt->property("visible").toBool());
     };
-    auto *invert = mixButton(reopened, SpeakerMixDialog::tr("Invert"));
-    auto *all = mixButton(reopened, SpeakerMixDialog::tr("All"));
-    QVERIFY(invert && all);
-    QTest::mouseClick(invert, Qt::LeftButton);
+    SpeakerMixInput::click(reopened, QStringLiteral("mixInvert"));
     QCOMPARE(list->getLabels().size(), 1);
     const auto onlySource = list->getLabels().first();
-    auto *onlyTag = speakerTag(reopened, onlySource);
-    QVERIFY(onlyTag && onlyTag->isChecked());
-    QTest::mouseClick(onlyTag, Qt::LeftButton);
-    QVERIFY(onlyTag->isChecked());
+    const auto tagName = QStringLiteral("mixTag-") + onlySource;
+    auto *tag = SpeakerMixInput::item(reopened, tagName);
+    QVERIFY(tag && tag->property("selected").toBool());
+    SpeakerMixInput::click(reopened, tagName);
+    QVERIFY(tag->property("selected").toBool());
     QCOMPARE(list->getLabels(), QVector<QString>{onlySource});
-    QTest::mouseClick(all, Qt::LeftButton);
+    SpeakerMixInput::click(reopened, QStringLiteral("mixAll"));
     QCOMPARE(list->getLabels().size(), singer.speakers().size());
-    QTest::mouseClick(invert, Qt::LeftButton);
+    SpeakerMixInput::click(reopened, QStringLiteral("mixInvert"));
     QCOMPARE(list->getLabels().size(), 1);
     const auto beforeReset = list->getLabels();
-    choosePresetAction(SpeakerMixDialog::tr("Initialize"), QMessageBox::No);
-    if (QTest::currentTestFailed())
-        return;
+    confirmAction(QStringLiteral("mixInitialize"), false);
     QCOMPARE(list->getLabels(), beforeReset);
-    QCOMPARE(presets->currentData().toString(), savedId);
-    choosePresetAction(SpeakerMixDialog::tr("Initialize"), QMessageBox::Yes);
-    if (QTest::currentTestFailed())
-        return;
-    QCOMPARE(presets->currentIndex(), 0);
+    QCOMPARE(presets->property("displayText").toString(), saved->name);
+    confirmAction(QStringLiteral("mixInitialize"), true);
+    QCOMPARE(reopened.presetIndex(), 0);
     QCOMPARE(list->getLabels(), QVector<QString>({QStringLiteral("bright"), QStringLiteral("warm"),
                                                   QStringLiteral("air")}));
     QCOMPARE(list->getValues(), QVector<int>({34, 33, 33}));
     QVERIFY(SpeakerMixPresetStore::findPreset(savedId));
-    QTest::mouseClick(presets, Qt::LeftButton);
-    QTRY_VERIFY(presets->view()->isVisible());
-    QTest::keyClick(presets->view(), Qt::Key_End);
-    QTest::keyClick(presets->view(), Qt::Key_Return);
-    QCOMPARE(presets->currentData().toString(), savedId);
-
-    choosePresetAction(SpeakerMixDialog::tr("Delete"), QMessageBox::No);
-    if (QTest::currentTestFailed())
-        return;
+    choose(Qt::Key_End);
+    QCOMPARE(presets->property("displayText").toString(), saved->name);
+    confirmAction(QStringLiteral("mixDelete"), false);
     QVERIFY(SpeakerMixPresetStore::findPreset(savedId));
-    QCOMPARE(presets->currentData().toString(), savedId);
-    choosePresetAction(SpeakerMixDialog::tr("Delete"), QMessageBox::Yes);
-    if (QTest::currentTestFailed())
-        return;
+    QCOMPARE(presets->property("displayText").toString(), saved->name);
+    confirmAction(QStringLiteral("mixDelete"), true);
     QVERIFY(!SpeakerMixPresetStore::findPreset(savedId));
-    QCOMPARE(presets->currentIndex(), 0);
+    QCOMPARE(reopened.presetIndex(), 0);
     QCOMPARE(savedPresets(), originalPresets);
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);
     QVERIFY(!historyManager->canUndo());

@@ -5,51 +5,60 @@
 #include <lite/ProjectModel/Voice/SingerInfo.h>
 #include "UI/Dialogs/Base/OKCancelDialog.h"
 
-#include <QMap>
+#include <QVariantMap>
 
-class Button;
-class ComboBox;
-class TagButton;
+class QQuickWidget;
 class SpeakerMixList;
 using SpeakerMixModel::SpeakerMixData;
 
 class SpeakerMixDialog : public OKCancelDialog {
     Q_OBJECT
+    Q_PROPERTY(QVariantMap mixColors READ mixColors NOTIFY appearanceChanged)
+    Q_PROPERTY(QStringList presetNames READ presetNames NOTIFY presetsChanged)
+    Q_PROPERTY(int presetIndex READ presetIndex NOTIFY presetsChanged)
 
 public:
     explicit SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMixData &mixData,
                               QWidget *parent = nullptr);
-
+    ~SpeakerMixDialog() override;
     SpeakerMixData speakerMixData() const;
+    QVariantMap mixColors() const;
 
-private slots:
-    void onTagToggled(bool checked);
-    void onSpeakerChangedInList(const QString &oldName, const QString &newName);
-    void onPresetSelected(int index);
-    void onSaveAsPreset();
-    void onDeletePreset();
-    void onInitializePreset();
+    QStringList presetNames() const {
+        return m_presetNames;
+    }
+
+    int presetIndex() const {
+        return m_presetIds.indexOf(m_currentPresetId);
+    }
+
+    Q_INVOKABLE void selectPreset(int index);
+    Q_INVOKABLE void savePreset(const QString &name);
+    Q_INVOKABLE void deletePreset();
+    Q_INVOKABLE void initializePreset();
+    Q_INVOKABLE void toggleSource(const QString &id);
+    Q_INVOKABLE void selectAllSources();
+    Q_INVOKABLE void invertSources();
+
+signals:
+    void appearanceChanged();
+    void presetsChanged();
 
 private:
-    QWidget *buildPresetBar();
-    void setupInitialSources(const SpeakerMixData &mixData);
     void applySpeakerMixDataToUi(const SpeakerMixData &mixData);
-    void reloadPresetCombo(const QString &selectedId = {});
-    bool applyPresetToUi(const QString &presetId, bool showWarning);
+    void reloadPresets(const QString &selectedId = {});
+    bool applyPresetToUi(const QString &presetId);
     SpeakerMixData buildCurrentSpeakerMixData() const;
-    SpeakerMixData equalWeightMixData() const;
-    void updateTagStates();
     QVector<double> currentFullWeights() const;
     SpeakerInfo speakerById(const QString &id) const;
 
-    SpeakerMixList *m_mixList = nullptr;
-    QMap<QString, TagButton *> m_tagButtons;
     SingerInfo m_singerInfo;
     SpeakerMixData m_result;
-    ComboBox *m_cbPresets = nullptr;
-    Button *m_btnSaveAs = nullptr;
-    Button *m_btnMenu = nullptr;
-    QAction *m_deleteAction = nullptr;
+    SpeakerMixList *m_mixList = nullptr;
+    QQuickWidget *m_view = nullptr;
+    QStringList m_speakerIds;
+    QStringList m_presetNames;
+    QStringList m_presetIds;
     QString m_currentPresetId;
 };
 
