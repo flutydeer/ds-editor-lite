@@ -1699,14 +1699,28 @@ void ApplicationGuiTests::captureUiGallery() try {
             QVERIFY(QTest::qWaitForWindowActive(&dialog));
             if (captureLyricRulePages) {
                 auto *tabs = dialog.findChild<SegmentedTabBar *>(QStringLiteral("lyricTabs"));
-                QVERIFY(tabs);
+                auto *pages = dialog.findChild<QStackedWidget *>(QStringLiteral("lyricPages"));
+                QVERIFY(tabs && pages);
                 for (int index : {1, 2}) {
                     QTest::mouseClick(tabs, Qt::LeftButton, {}, tabs->tabRect(index).center());
                     QCOMPARE(tabs->currentIndex(), index);
                     dialog.resize(960, 640);
                     QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
-                    gallery.take(dialog, Module::Lyrics,
-                                 QStringLiteral("Fill lyrics - %1").arg(tabs->tabText(index)));
+                    const auto title = QStringLiteral("Fill lyrics - %1").arg(tabs->tabText(index));
+                    gallery.take(dialog, Module::Lyrics, title);
+                    auto *view = pages->currentWidget()->findChild<QQuickWidget *>();
+                    auto *list = LyricInput::item(view, QStringLiteral("lyricRuleList"));
+                    QVERIFY(view && list);
+                    view->setFocus();
+                    list->forceActiveFocus();
+                    QTest::keyClick(view, Qt::Key_Home);
+                    QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
+                    gallery.take(dialog, Module::Lyrics, title + QStringLiteral(" - Built-in"));
+                    LyricInput::click(view, LyricInput::item(view, QStringLiteral("addLyricRule")));
+                    if (tabs->tabText(index) == LyricDialog::tr("Tagger"))
+                        LyricInput::click(view, LyricInput::item(view, QStringLiteral("addTaggerEntry")));
+                    QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
+                    gallery.take(dialog, Module::Lyrics, title + QStringLiteral(" - Custom"));
                 }
                 continue;
             }

@@ -904,72 +904,11 @@ IOptionPage::viewport {
    class part only matches the exact class name, not its subclasses
    (GeneralPage, AudioPage, ...). */
 
-/* Split/Tag Config Tabs */
-FillLyric--SplitterConfigTab,
-FillLyric--TaggerConfigTab,
-FillLyric--RuleTestTab {
-    background: transparent;
-}
-
-/* Rule List */
-FillLyric--RuleListWidget {
-    background: ${surface.sunken};
-    border: 1px solid ${border.default};
-    border-radius: 4px;
-}
-
-FillLyric--RuleListWidget::item {
-    padding: 4px 2px;
-    border-bottom: 1px solid ${border.subtle};
-}
-
-FillLyric--RuleListWidget::item:selected {
-    background: ${selection.fill};
-}
-
-FillLyric--RuleListWidget::item:hover {
-    background: ${control.fill.hover};
-}
-
-/* Detail Panel */
-FillLyric--SplitterDetailPanel,
-FillLyric--TaggerDetailPanel {
-    background: transparent;
-}
-
 /* Drag Handle */
 #dragHandle {
     color: ${text.secondary};
     font-size: 14px;
     padding: 0 4px;
-}
-
-/* Rule Info Label */
-QLabel#ruleInfoLabel {
-    color: ${status.info};
-    font-size: 9pt;
-}
-
-/* Rule toolbar +/- buttons */
-QPushButton#ruleToolBtn {
-    padding: 0px;
-    font-size: 16px;
-    font-weight: bold;
-}
-
-/* Test/Preview area */
-QPlainTextEdit#testInputEdit,
-QPlainTextEdit#testOutputEdit {
-    background: ${surface.input};
-    border: 1px solid ${control.border.default};
-    border-radius: 4px;
-    color: ${text.primary};
-    font-size: 9pt;
-}
-
-QLabel#testErrorLabel {
-    color: ${status.error};
-    font-size: 9pt;
 }
 
 /* CheckBox */

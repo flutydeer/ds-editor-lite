@@ -1,266 +1,239 @@
 #include "TaggerConfigTab.h"
-#include <lite/GUI/Utils/WindowDialogs.h>
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
-#include <QLabel>
-#include <QListWidgetItem>
-#include <QMessageBox>
-#include <QPushButton>
-#include <QSplitter>
-#include <QVBoxLayout>
-
-#include <re2/re2.h>
-
-#include "Model/AppOptions/AppOptions.h"
 #include "Modules/FillLyric/Utils/LyricRuleAutomationUtils.h"
 #include "Modules/FillLyric/Utils/TaggerRuleOrder.h"
-#include "Modules/FillLyric/Utils/TextTagger.h"
 
-#include "RuleListItemWidget.h"
-#include "RuleListPanel.h"
-#include "RuleListWidget.h"
-#include "TaggerDetailPanel.h"
+#include <QCoreApplication>
 
 namespace FillLyric {
-    static bool validateTaggerRegex(const QString &pattern, QString &errorMsg) {
-        RE2::Options opts;
-        opts.set_encoding(RE2::Options::EncodingUTF8);
-        opts.set_log_errors(false);
-        RE2 re(pattern.toStdString(), opts);
-        if (!re.ok()) {
-            errorMsg = QString::fromStdString(re.error());
-            return false;
-        }
-        return true;
+    TaggerConfigTab::TaggerConfigTab(QWidget *parent)
+        : LyricRulePage(parent), m_knownLanguages(TextTagger::builtinLanguages()) {
+        m_entries.setItemRoleNames({
+            {TypeRole, "entryType"},
+            {TagRole, "entryTag"},
+            {ValuesRole, "entryValues"},
+            {DiscardRole, "entryDiscard"},
+        });
+        setObjectName(QStringLiteral("TaggerConfigTab"));
+        loadPage(QStringLiteral("qrc:/ui/TaggerRuleConfig.qml"));
     }
 
-    TaggerConfigTab::TaggerConfigTab(QWidget *parent) : QWidget(parent) {
-        setAttribute(Qt::WA_StyledBackground);
-        setObjectName("TaggerConfigTab");
-
-        auto *outerLayout = new QVBoxLayout(this);
-        outerLayout->setContentsMargins(8, 8, 8, 8);
-
-        auto *splitter = new QSplitter(Qt::Horizontal);
-        splitter->setChildrenCollapsible(false);
-
-        m_listPanel = new RuleListPanel;
-        splitter->addWidget(m_listPanel);
-
-        m_detailPanel = new TaggerDetailPanel;
-        splitter->addWidget(m_detailPanel);
-
-        splitter->setStretchFactor(0, 1);
-        splitter->setStretchFactor(1, 2);
-
-        outerLayout->addWidget(splitter, 1);
-
-        // Info + Apply row
-        auto *bottomLayout = new QHBoxLayout;
-        auto *infoLabel =
-            new QLabel(tr("Tagger rules affect all split modes. "
-                          "Rules only match tokens with language=\"unknown\"; first match wins."));
-        infoLabel->setObjectName("ruleInfoLabel");
-        infoLabel->setWordWrap(true);
-        bottomLayout->addWidget(infoLabel, 1);
-
-        m_applyBtn = new QPushButton(tr("Apply"));
-        bottomLayout->addWidget(m_applyBtn);
-
-        auto *testJumpBtn = new QPushButton(tr("Test >>"));
-        testJumpBtn->setToolTip(tr("Jump to Test tab to preview split/tag results"));
-        bottomLayout->addWidget(testJumpBtn);
-
-        outerLayout->addLayout(bottomLayout);
-
-        // Connections
-        connect(m_listPanel, &RuleListPanel::addRequested, this, &TaggerConfigTab::onAddRule);
-        connect(m_listPanel, &RuleListPanel::removeRequested, this, &TaggerConfigTab::onRemoveRule);
-        connect(m_listPanel->listWidget(), &RuleListWidget::orderChanged, this,
-                &TaggerConfigTab::onOrderChanged);
-        connect(m_listPanel->listWidget(), &QListWidget::currentRowChanged, this,
-                &TaggerConfigTab::onSelectionChanged);
-        connect(m_applyBtn, &QPushButton::clicked, this, &TaggerConfigTab::applyConfig);
-        connect(testJumpBtn, &QPushButton::clicked, this, &TaggerConfigTab::jumpToTestRequested);
-    }
-
-    void TaggerConfigTab::loadFromOption(FillLyricOption *opt) {
-        m_rules.clear();
-        m_currentIndex = -1;
-
-        const auto infos = TextTagger::ruleInfoList();
-        m_knownLanguages = TextTagger::builtinLanguages();
-
-        QList<RuleItem> availableRules;
+    void TaggerConfigTab::loadFromOption(const FillLyricOption *opt) {
+        selectRule(-1);
+        QList<RuleItem> available;
         QList<TaggerRuleIdentity> identities;
-        for (const auto &info : infos) {
+        for (const auto &info : TextTagger::ruleInfoList()) {
             if (!info.builtin)
                 continue;
-            RuleItem item;
-            item.name = info.language;
-            item.builtin = true;
-            item.enabled = opt->builtinTaggerEnabled.value(info.language, true);
-            item.builtinInfo = info;
-            availableRules.append(item);
+            available.append({.name = info.language,
+                              .builtin = true,
+                              .enabled = opt->builtinTaggerEnabled.value(info.language, true),
+                              .builtinInfo = info});
             identities.append({.language = info.language, .builtin = true});
         }
-        for (const auto &customRule : opt->customTaggerRules) {
-            RuleItem item;
-            item.name = customRule.language;
-            item.builtin = false;
-            item.enabled = customRule.enabled;
-            item.customRule = customRule;
-            availableRules.append(item);
-            identities.append({.language = customRule.language, .builtin = false});
+        for (const auto &rule : opt->customTaggerRules) {
+            available.append({.name = rule.language, .enabled = rule.enabled, .customRule = rule});
+            identities.append({.language = rule.language, .builtin = false});
         }
 
+        QList<RuleItem> ordered;
+        ordered.reserve(available.size());
         for (const int index : TaggerRuleOrder::resolve(opt->taggerOrder, identities))
-            m_rules.append(availableRules.at(index));
-
-        rebuildItemWidgets();
-        m_detailPanel->showPlaceholder();
+            ordered.append(std::move(available[index]));
+        m_rules.reset(std::move(ordered));
     }
 
-    void TaggerConfigTab::rebuildItemWidgets() {
-        auto *list = m_listPanel->listWidget();
-        list->blockSignals(true);
-        list->clear();
+    QAbstractItemModel *TaggerConfigTab::rules() {
+        return &m_rules;
+    }
 
-        for (int i = 0; i < m_rules.size(); i++) {
-            const auto &rule = m_rules[i];
-            auto *item = new QListWidgetItem;
-            item->setSizeHint(QSize(0, 32));
-            item->setData(Qt::UserRole, i);
-            list->addItem(item);
+    QAbstractItemModel *TaggerConfigTab::entries() {
+        return &m_entries;
+    }
 
-            auto *widget = new RuleListItemWidget(rule.name, rule.builtin, rule.enabled);
-            list->setItemWidget(item, widget);
+    QStringList TaggerConfigTab::knownLanguages() const {
+        return m_knownLanguages;
+    }
 
-            connect(widget, &RuleListItemWidget::enabledChanged, this, [this, i](bool enabled) {
-                if (i >= 0 && i < m_rules.size())
-                    m_rules[i].enabled = enabled;
-            });
+    int TaggerConfigTab::currentRow() const {
+        return m_currentRow;
+    }
+
+    bool TaggerConfigTab::canRemove() const {
+        return m_rules.contains(m_currentRow) && !m_rules[m_currentRow].builtin;
+    }
+
+    QString TaggerConfigTab::ruleLanguage() const {
+        return m_rules.contains(m_currentRow) ? m_rules[m_currentRow].name : QString{};
+    }
+
+    QString TaggerConfigTab::builtinEntries() const {
+        if (!m_rules.contains(m_currentRow) || canRemove())
+            return {};
+        QString text;
+        const auto &entries = m_rules[m_currentRow].builtinInfo.entries;
+        for (int i = 0; i < entries.size(); ++i) {
+            const auto &entry = entries.at(i);
+            text += QStringLiteral("#%L1  type=%2  tag=%3").arg(i + 1).arg(entry.type, entry.tag);
+            if (entry.discard)
+                text += QStringLiteral("  ") +
+                        QCoreApplication::translate("FillLyric::TaggerDetailPanel", "(discard)");
+            text += u'\n';
+            for (const auto &value : entry.values)
+                text += QStringLiteral("    %1\n").arg(value);
         }
-
-        list->blockSignals(false);
+        return text;
     }
 
-    void TaggerConfigTab::onSelectionChanged(int currentRow) {
-        saveCurrentDetail();
-
-        m_currentIndex = currentRow;
-
-        if (currentRow < 0 || currentRow >= m_rules.size()) {
-            m_detailPanel->showPlaceholder();
-            m_listPanel->setRemoveEnabled(false);
+    void TaggerConfigTab::selectRule(int row) {
+        const int next = m_rules.contains(row) ? row : -1;
+        if (next == m_currentRow)
             return;
-        }
-
-        const auto &rule = m_rules[currentRow];
-        if (rule.builtin) {
-            m_detailPanel->showBuiltinRule(rule.builtinInfo);
-            m_listPanel->setRemoveEnabled(false);
-        } else {
-            m_detailPanel->showCustomRule(rule.customRule, m_knownLanguages);
-            m_listPanel->setRemoveEnabled(true);
-        }
+        saveCurrentEntries();
+        m_currentRow = next;
+        loadCurrentEntries();
+        emit currentRuleChanged();
     }
 
-    void TaggerConfigTab::saveCurrentDetail() {
-        if (m_currentIndex < 0 || m_currentIndex >= m_rules.size())
+    void TaggerConfigTab::addRule() {
+        const auto language = QStringLiteral("cmn");
+        selectRule(m_rules.append({
+            .name = language,
+            .customRule = {.ruleId = createAutomationRuleId(), .name = language, .language = language},
+        }));
+    }
+
+    void TaggerConfigTab::removeRule() {
+        if (!canRemove())
             return;
-        auto &rule = m_rules[m_currentIndex];
-        if (!rule.builtin) {
-            const auto previous = rule.customRule;
-            auto collected = m_detailPanel->collectCustomRule();
-            collected.ruleId = previous.ruleId;
-            collected.name = previous.name.isEmpty() || previous.name == previous.language
-                                 ? collected.language
-                                 : previous.name;
-            collected.enabled = rule.enabled;
-            rule.customRule = collected;
-            rule.name = collected.language;
+        const int row = m_currentRow;
+        selectRule(-1);
+        m_rules.remove(row);
+    }
+
+    void TaggerConfigTab::moveRule(int from, int to) {
+        if (!m_rules.contains(from) || !m_rules.contains(to) || from == to)
+            return;
+        selectRule(from);
+        if (m_rules.move(from, to)) {
+            m_currentRow = to;
+            emit currentRuleChanged();
         }
     }
 
-    void TaggerConfigTab::onAddRule() {
-        saveCurrentDetail();
-
-        RuleItem item;
-        item.name = "cmn";
-        item.builtin = false;
-        item.enabled = true;
-        item.customRule.ruleId = createAutomationRuleId();
-        item.customRule.name = "cmn";
-        item.customRule.language = "cmn";
-        item.customRule.enabled = true;
-        m_rules.append(item);
-
-        rebuildItemWidgets();
-
-        auto *list = m_listPanel->listWidget();
-        list->setCurrentRow(m_rules.size() - 1);
+    void TaggerConfigTab::setRuleEnabled(int row, bool enabled) {
+        m_rules.setEnabled(row, enabled);
     }
 
-    void TaggerConfigTab::onRemoveRule() {
-        if (m_currentIndex < 0 || m_currentIndex >= m_rules.size())
+    void TaggerConfigTab::setRuleLanguage(const QString &language) {
+        if (!canRemove())
             return;
-        if (m_rules[m_currentIndex].builtin)
-            return;
-
-        m_rules.removeAt(m_currentIndex);
-        m_currentIndex = -1;
-        rebuildItemWidgets();
-        m_detailPanel->showPlaceholder();
-        m_listPanel->setRemoveEnabled(false);
+        auto &rule = m_rules[m_currentRow].customRule;
+        const auto trimmed = language.trimmed();
+        if (rule.name.isEmpty() || rule.name == rule.language)
+            rule.name = trimmed;
+        rule.language = trimmed;
+        m_rules.setName(m_currentRow, trimmed);
     }
 
-    void TaggerConfigTab::onOrderChanged() {
-        saveCurrentDetail();
+    QStandardItem *TaggerConfigTab::makeEntry(const CustomTaggerEntry &entry) const {
+        auto *item = new QStandardItem;
+        item->setData(entry.type, TypeRole);
+        item->setData(entry.tag, TagRole);
+        item->setData(entry.value.join(u'\n'), ValuesRole);
+        item->setData(entry.discard, DiscardRole);
+        return item;
+    }
 
-        auto *list = m_listPanel->listWidget();
-        QList<RuleItem> reordered;
-        reordered.reserve(m_rules.size());
-
-        for (int i = 0; i < list->count(); i++) {
-            const int origIdx = list->item(i)->data(Qt::UserRole).toInt();
-            if (origIdx >= 0 && origIdx < m_rules.size())
-                reordered.append(m_rules[origIdx]);
+    void TaggerConfigTab::loadCurrentEntries() {
+        m_entries.removeRows(0, m_entries.rowCount());
+        if (canRemove()) {
+            QList<QStandardItem *> rows;
+            const auto &entries = m_rules[m_currentRow].customRule.entries;
+            rows.reserve(entries.size());
+            for (const auto &entry : entries)
+                rows.append(makeEntry(entry));
+            m_entries.invisibleRootItem()->appendRows(rows);
         }
+    }
 
-        m_rules = reordered;
-        m_currentIndex = -1;
+    void TaggerConfigTab::saveCurrentEntries() {
+        if (!canRemove())
+            return;
+        auto &entries = m_rules[m_currentRow].customRule.entries;
+        entries.clear();
+        for (int row = 0; row < m_entries.rowCount(); ++row) {
+            const auto *item = m_entries.item(row);
+            auto tag = item->data(TagRole).toString().trimmed();
+            auto values = ruleLines(item->data(ValuesRole).toString());
+            if (!tag.isEmpty() && !values.isEmpty()) {
+                entries.append({
+                    .type = item->data(TypeRole).toString(),
+                    .value = std::move(values),
+                    .tag = std::move(tag),
+                    .discard = item->data(DiscardRole).toBool(),
+                });
+            }
+        }
+    }
 
-        rebuildItemWidgets();
-        m_detailPanel->showPlaceholder();
+    void TaggerConfigTab::addEntry() {
+        if (canRemove())
+            m_entries.appendRow(makeEntry({.type = QStringLiteral("regex")}));
+    }
+
+    void TaggerConfigTab::removeEntry(int row) {
+        m_entries.removeRow(row);
+    }
+
+    void TaggerConfigTab::setEntryType(int row, const QString &type) {
+        m_entries.setData(m_entries.index(row, 0), type, TypeRole);
+    }
+
+    void TaggerConfigTab::setEntryTag(int row, const QString &tag) {
+        m_entries.setData(m_entries.index(row, 0), tag, TagRole);
+    }
+
+    void TaggerConfigTab::setEntryValues(int row, const QString &values) {
+        m_entries.setData(m_entries.index(row, 0), values, ValuesRole);
+    }
+
+    void TaggerConfigTab::setEntryDiscard(int row, bool discard) {
+        m_entries.setData(m_entries.index(row, 0), discard, DiscardRole);
     }
 
     void TaggerConfigTab::applyConfig() {
-        saveCurrentDetail();
-
-        // Validate custom rules
-        for (int i = 0; i < m_rules.size(); i++) {
-            if (m_rules[i].builtin)
+        saveCurrentEntries();
+        for (int row = 0; row < m_rules.rowCount(); ++row) {
+            const auto &item = m_rules[row];
+            if (item.builtin)
                 continue;
-            const auto &cr = m_rules[i].customRule;
-            if (cr.language.trimmed().isEmpty()) {
-                WindowDialogs::warning(this, tr("Error"),
-                                       tr("Custom rule #%L1 has an empty language.").arg(i + 1));
-                m_listPanel->listWidget()->setCurrentRow(i);
+            const auto &rule = item.customRule;
+            if (rule.language.trimmed().isEmpty()) {
+                selectRule(row);
+                showWarning(tr("Error"),
+                            tr("Custom rule #%L1 has an empty language.").arg(row + 1));
                 return;
             }
-            for (const auto &entry : cr.entries) {
-                if (entry.type == "regex") {
-                    for (const auto &v : entry.value) {
-                        QString err;
-                        if (!validateTaggerRegex(v, err)) {
-                            WindowDialogs::warning(this, tr("Invalid Regex"),
-                                                   tr("Rule \"%1\": regex error in \"%2\": %3")
-                                                       .arg(cr.language, v, err));
-                            m_listPanel->listWidget()->setCurrentRow(i);
-                            return;
-                        }
+            if (rule.entries.isEmpty()) {
+                selectRule(row);
+                showWarning(tr("Error"),
+                            tr("Custom rule #%L1 has no complete entries.").arg(row + 1));
+                return;
+            }
+            for (const auto &entry : rule.entries) {
+                if (entry.type != QStringLiteral("regex"))
+                    continue;
+                for (const auto &value : entry.value) {
+                    const auto validation = validateAutomationRegex(value);
+                    if (!validation.valid) {
+                        selectRule(row);
+                        showWarning(tr("Invalid Regex"),
+                                    tr("Rule \"%1\": regex error in \"%2\": %3")
+                                        .arg(rule.language, value, validation.error));
+                        return;
                     }
                 }
             }
@@ -275,45 +248,38 @@ namespace FillLyric {
         auto settings = snapshot.get().fillLyric;
         settings.builtinTaggerEnabled.clear();
         settings.customTaggerRules.clear();
-        settings.taggerOrder.clear();
 
         QList<TaggerRuleIdentity> identities;
-        identities.reserve(m_rules.size());
-        for (const auto &rule : m_rules)
-            identities.append({.language = rule.name, .builtin = rule.builtin});
-        settings.taggerOrder = TaggerRuleOrder::canonicalize({}, identities);
-
-        for (const auto &rule : m_rules) {
-            if (rule.builtin) {
-                settings.builtinTaggerEnabled[rule.name] = rule.enabled;
-            } else {
-                Automation::TaggerRuleDto converted{
-                    .ruleId = rule.customRule.ruleId,
-                    .name = rule.customRule.name,
-                    .language = rule.customRule.language,
-                    .enabled = rule.enabled,
-                };
-                for (const auto &entry : rule.customRule.entries) {
-                    converted.entries.append({
-                        .type = entry.type,
-                        .value = entry.value,
-                        .tag = entry.tag,
-                        .discard = entry.discard,
-                    });
-                }
-                settings.customTaggerRules.append(std::move(converted));
+        identities.reserve(m_rules.rowCount());
+        for (const auto &item : m_rules.items()) {
+            identities.append({.language = item.name, .builtin = item.builtin});
+            if (item.builtin) {
+                settings.builtinTaggerEnabled[item.name] = item.enabled;
+                continue;
             }
+            const auto &rule = item.customRule;
+            Automation::TaggerRuleDto converted{
+                .ruleId = rule.ruleId,
+                .name = rule.name,
+                .language = rule.language,
+                .enabled = item.enabled,
+            };
+            for (const auto &entry : rule.entries) {
+                converted.entries.append({
+                    .type = entry.type,
+                    .value = entry.value,
+                    .tag = entry.tag,
+                    .discard = entry.discard,
+                });
+            }
+            settings.customTaggerRules.append(std::move(converted));
         }
+        settings.taggerOrder = TaggerRuleOrder::canonicalize({}, identities);
         const auto updated = runtime->settings().updateFillLyric({}, settings);
-        if (!updated)
+        if (!updated) {
+            showWarning(tr("Error"), updated.getError().message);
             return;
-
-        const auto *opt = appOptions->fillLyric();
-        TextTagger::setBuiltinEnabled(opt->builtinTaggerEnabled);
-        TextTagger::setCustomRules(opt->customTaggerRules);
-        TextTagger::setRuleOrder(opt->taggerOrder);
-
+        }
         emit configChanged();
     }
-
-} // namespace FillLyric
+}

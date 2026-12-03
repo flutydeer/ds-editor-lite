@@ -9,8 +9,6 @@
 #include "Modules/FillLyric/Utils/LyricRuleAutomationUtils.h"
 #include "Modules/FillLyric/Utils/TextSplitter.h"
 #include "Modules/FillLyric/Utils/TextTagger.h"
-#include "Modules/FillLyric/Widgets/RuleListItemWidget.h"
-#include "Modules/FillLyric/Widgets/RuleListWidget.h"
 #include "Modules/FillLyric/Widgets/SplitterConfigTab.h"
 #include "Modules/FillLyric/Widgets/TaggerConfigTab.h"
 #include "UI/Views/TrackEditor/TrackControlView.h"
@@ -29,15 +27,10 @@
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/IconLabel.h>
 
-#include <QAbstractItemView>
 #include <QApplication>
 #include <QCursor>
 #include <QComboBox>
 #include <QDrag>
-#include <QLabel>
-#include <QLineEdit>
-#include <QPlainTextEdit>
-#include <QPushButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QScrollBar>
@@ -95,13 +88,6 @@ namespace {
         QCoreApplication::processEvents();
     }
 
-    template <typename BeforeDrop>
-    void dragListItem(QAbstractItemView &list, const QPoint &source, const QPoint &destination,
-                      bool cancel, const BeforeDrop &beforeDrop) {
-        dragSurface(
-            *list.viewport(), list, source, destination, cancel,
-            [&] { QTRY_COMPARE(list.currentIndex(), list.indexAt(source)); }, beforeDrop);
-    }
 }
 
 void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources_data() {
@@ -562,14 +548,16 @@ void EditorInteractionTests::trackSidebarTouchScrollsOutsideTheReorderGrip() {
 void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority_data() {
     QTest::addColumn<bool>("tagger");
     QTest::addColumn<bool>("touch");
-    QTest::newRow("splitter") << false << false;
-    QTest::newRow("splitter-touch") << false << true;
-    QTest::newRow("tagger") << true << false;
+    QTest::addColumn<bool>("testCancel");
+    QTest::newRow("splitter") << false << false << true;
+    QTest::newRow("splitter-touch") << false << true << true;
+    QTest::newRow("tagger") << true << false << false;
 }
 
 void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
     QFETCH(bool, tagger);
     QFETCH(bool, touch);
+    QFETCH(bool, testCancel);
     using TestSupport::lyricRuleControl;
     using TestSupport::lyricRuleRow;
     GuiDocumentFixture fixture;
@@ -618,7 +606,7 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
         settings.splitterOrder = {QStringLiteral("First"), QStringLiteral("Second")};
     }
     QVERIFY(runtime.settings().updateFillLyric({}, settings));
-    const auto makePage = [&]() -> std::unique_ptr<QWidget> {
+    const auto makePage = [&]() -> std::unique_ptr<FillLyric::LyricRulePage> {
         if (tagger) {
             auto page = std::make_unique<FillLyric::TaggerConfigTab>();
             page->loadFromOption(appOptions->fillLyric());
@@ -633,17 +621,10 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
     page->show();
     page->activateWindow();
     QTRY_VERIFY(page->isActiveWindow());
-    const auto rowName = [](QWidget &surface, int row) {
-        if (auto *quick = qobject_cast<QQuickWidget *>(&surface)) {
-            auto *list = lyricRuleControl(quick, QStringLiteral("lyricRuleList"));
-            const auto *item = lyricRuleRow(list, row);
-            return item ? item->property("ruleName").toString() : QString{};
-        }
-        const auto *list = surface.findChild<FillLyric::RuleListWidget *>();
-        const auto *item =
-            list ? qobject_cast<FillLyric::RuleListItemWidget *>(list->itemWidget(list->item(row)))
-                 : nullptr;
-        return item ? item->name() : QString{};
+    const auto rowName = [](QQuickWidget &surface, int row) {
+        auto *list = lyricRuleControl(&surface, QStringLiteral("lyricRuleList"));
+        const auto *item = lyricRuleRow(list, row);
+        return item ? item->property("ruleName").toString() : QString{};
     };
     const auto firstName = tagger ? QStringLiteral("eng") : QStringLiteral("First");
     const auto secondName = tagger ? QStringLiteral("jpn") : QStringLiteral("Second");
@@ -653,73 +634,42 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
     const auto beforeUndo = historyManager->nextUndoEntry();
     QSignalSpy applied(page.get(), SIGNAL(configChanged()));
     QVERIFY(applied.isValid());
+    auto *list = lyricRuleControl(page.get(), QStringLiteral("lyricRuleList"));
+    auto *handle = lyricRuleControl(lyricRuleRow(list, 0), QStringLiteral("lyricRuleDragHandle"));
+    auto *target = lyricRuleRow(list, 1);
+    auto *window = page->windowHandle();
+    QVERIFY(list && handle && target && window);
+    const auto source = TestSupport::quickCenter(handle);
+    QTest::mouseMove(window, source);
+    QTest::mouseClick(window, Qt::LeftButton, {}, source);
+    QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
+    auto *field = lyricRuleControl(page.get(), tagger ? QStringLiteral("taggerEntryTag0")
+                                                    : QStringLiteral("splitterRulePatterns"));
+    QVERIFY(field);
+    QTest::mouseClick(window, Qt::LeftButton, {}, TestSupport::quickCenter(field));
+    QTRY_VERIFY(field->hasActiveFocus());
+    QTest::keySequence(page.get(), QKeySequence::SelectAll);
+    QTest::keyClicks(page.get(), tagger ? "edited" : "(ab|zz)");
     if (tagger) {
-        auto *list = page->findChild<FillLyric::RuleListWidget *>();
-        QVERIFY(list);
-        const auto *handle =
-            list->itemWidget(list->item(0))->findChild<QLabel *>(QStringLiteral("dragHandle"));
-        QVERIFY(handle);
-        const auto source = handle->mapTo(list->viewport(), handle->rect().center());
-        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, source);
-        QCOMPARE(list->currentRow(), 0);
-        QLineEdit *tag = nullptr;
-        for (auto *edit : page->findChildren<QLineEdit *>()) {
-            if (edit->isVisible() && edit->text() == QStringLiteral("first"))
-                tag = edit;
-        }
-        QVERIFY(tag);
-        QTest::mouseClick(tag, Qt::LeftButton);
-        QTest::keySequence(tag, QKeySequence::SelectAll);
-        QTest::keyClicks(tag, "edited");
         const auto tagged = FillLyric::TextTagger::tag({"abc"});
         QCOMPARE(tagged.size(), size_t{1});
         QCOMPARE(tagged.front().language, std::string("eng"));
         QCOMPARE(tagged.front().tag, std::string("first"));
-        const auto destination =
-            QPoint(source.x(), list->visualItemRect(list->item(1)).bottom() - 2);
-        dragListItem(*list, source, destination, false, [&] {
-            QCOMPARE(rowName(*page, 0), firstName);
-            QCOMPARE(applied.size(), 0);
-        });
-        if (QTest::currentTestFailed())
-            return;
-        QCOMPARE(rowName(*page, 0), secondName);
-        QCOMPARE(rowName(*page, 1), firstName);
-        QPushButton *apply = nullptr;
-        for (auto *button : page->findChildren<QPushButton *>()) {
-            if (button->text() == FillLyric::TaggerConfigTab::tr("Apply"))
-                apply = button;
-        }
-        QVERIFY(apply);
-        QCOMPARE(applied.size(), 0);
-        QTest::mouseClick(apply, Qt::LeftButton);
     } else {
-        auto *view = qobject_cast<QQuickWidget *>(page.get());
-        auto *list = lyricRuleControl(view, QStringLiteral("lyricRuleList"));
-        auto *handle = lyricRuleControl(lyricRuleRow(list, 0), QStringLiteral("lyricRuleDragHandle"));
-        auto *target = lyricRuleRow(list, 1);
-        QVERIFY(view && list && handle && target);
-        const auto source = TestSupport::quickCenter(handle);
-        QTest::mouseMove(view->windowHandle(), source);
-        QTest::mouseClick(view, Qt::LeftButton, {}, source);
-        QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
-        auto *pattern = lyricRuleControl(view, QStringLiteral("splitterRulePatterns"));
-        QVERIFY(pattern);
-        QTest::mouseClick(view, Qt::LeftButton, {}, TestSupport::quickCenter(pattern));
-        QTRY_VERIFY(pattern->hasActiveFocus());
-        QTest::keySequence(view, QKeySequence::SelectAll);
-        QTest::keyClicks(view, "(ab|zz)");
         QCOMPARE(FillLyric::TextSplitter::split(std::string("abc")),
                  (std::vector<std::string>{"ab", "c"}));
-        const auto destination =
-            target->mapToScene(QPointF(handle->width() / 2, target->height() - 3)).toPoint();
-        auto *window = page->windowHandle();
-        QVERIFY(window);
-        auto *device = touch ? QTest::createTouchDevice() : nullptr;
+    }
+
+    const auto destination =
+        target->mapToScene(QPointF(handle->width() / 2, target->height() - 3)).toPoint();
+    auto *device = touch ? QTest::createTouchDevice() : nullptr;
+    auto *indicator = lyricRuleControl(target, QStringLiteral("lyricRuleDropIndicator"));
+    const auto drag = [&](bool cancel) {
         if (touch) {
             QTest::touchEvent(window, device).press(0, source);
             QTest::touchEvent(window, device).move(0, destination);
         } else {
+            QTest::mouseMove(window, source);
             QTest::mousePress(window, Qt::LeftButton, {}, source);
             QTest::mouseMove(window, destination);
         }
@@ -729,20 +679,34 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
             else
                 QTest::mouseRelease(window, Qt::LeftButton, {}, destination);
         };
-        auto releaseOnFailure = qScopeGuard(releaseGesture);
-        auto *indicator = lyricRuleControl(target, QStringLiteral("lyricRuleDropIndicator"));
+        const auto release = qScopeGuard(releaseGesture);
         QTRY_VERIFY(indicator && indicator->isVisible());
         QCOMPARE(rowName(*page, 0), firstName);
         QCOMPARE(applied.size(), 0);
-        releaseOnFailure.dismiss();
-        releaseGesture();
-        QTRY_COMPARE(rowName(*page, 0), secondName);
-        QCOMPARE(rowName(*page, 1), firstName);
-        QCOMPARE(applied.size(), 0);
-        auto *apply = lyricRuleControl(view, QStringLiteral("applyLyricRules"));
-        QVERIFY(apply);
-        QTest::mouseClick(view, Qt::LeftButton, {}, TestSupport::quickCenter(apply));
+        if (cancel && touch) {
+            QTouchEvent event(QEvent::TouchCancel, device);
+            QApplication::sendEvent(page.get(), &event);
+        } else if (cancel) {
+            QTest::keyClick(window, Qt::Key_Escape);
+        }
+    };
+    if (testCancel) {
+        drag(true);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(!indicator->isVisible());
+        QCOMPARE(rowName(*page, 0), firstName);
+        QCOMPARE(rowName(*page, 1), secondName);
     }
+    drag(false);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(rowName(*page, 0), secondName);
+    QCOMPARE(rowName(*page, 1), firstName);
+    QCOMPARE(applied.size(), 0);
+    auto *apply = lyricRuleControl(page.get(), QStringLiteral("applyLyricRules"));
+    QVERIFY(apply);
+    QTest::mouseClick(window, Qt::LeftButton, {}, TestSupport::quickCenter(apply));
     QCOMPARE(applied.size(), 1);
     AppOptions reopened;
     if (tagger) {

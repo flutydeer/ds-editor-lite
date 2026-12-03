@@ -14,6 +14,7 @@ FocusScope {
     required property string testText
     required property string testTip
     required property Component details
+    property int minimumDetailsWidth: 270
     readonly property var colors: editor.colors
 
     component Info: Ui.ScreenLabel {
@@ -56,7 +57,7 @@ FocusScope {
             }
             Item {
                 Basic.SplitView.fillWidth: true
-                Basic.SplitView.minimumWidth: 270
+                Basic.SplitView.minimumWidth: config.minimumDetailsWidth
                 Info {
                     anchors.fill: parent
                     anchors.margins: 9

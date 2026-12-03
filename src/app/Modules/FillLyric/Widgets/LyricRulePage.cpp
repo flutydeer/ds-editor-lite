@@ -55,4 +55,14 @@ namespace FillLyric {
         view->setFocus();
         WindowDialogs::exec(dialog);
     }
+
+    QStringList LyricRulePage::ruleLines(const QString &text) {
+        QStringList lines;
+        for (const auto &line : text.split(u'\n', Qt::SkipEmptyParts)) {
+            const auto trimmed = line.trimmed();
+            if (!trimmed.isEmpty())
+                lines.append(trimmed);
+        }
+        return lines;
+    }
 }

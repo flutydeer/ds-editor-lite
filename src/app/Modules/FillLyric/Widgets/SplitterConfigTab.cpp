@@ -5,8 +5,6 @@
 #include "Modules/FillLyric/Utils/LyricRuleAutomationUtils.h"
 #include "Modules/FillLyric/Utils/TextSplitter.h"
 
-#include <re2/re2.h>
-
 #include <algorithm>
 
 namespace FillLyric {
@@ -114,21 +112,11 @@ namespace FillLyric {
     }
 
     void SplitterConfigTab::setRulePatterns(const QString &patterns) {
-        if (!canRemove())
-            return;
-        auto &regexes = m_rules[m_currentRow].customRule.regexes;
-        regexes.clear();
-        for (const auto &line : patterns.split(u'\n', Qt::SkipEmptyParts)) {
-            const auto trimmed = line.trimmed();
-            if (!trimmed.isEmpty())
-                regexes.append(trimmed);
-        }
+        if (canRemove())
+            m_rules[m_currentRow].customRule.regexes = ruleLines(patterns);
     }
 
     void SplitterConfigTab::applyConfig() {
-        RE2::Options options;
-        options.set_encoding(RE2::Options::EncodingUTF8);
-        options.set_log_errors(false);
         for (int row = 0; row < m_rules.rowCount(); ++row) {
             const auto &item = m_rules[row];
             if (item.builtin)
@@ -140,12 +128,12 @@ namespace FillLyric {
                 return;
             }
             for (const auto &regex : rule.regexes) {
-                const RE2 pattern(regex.toStdString(), options);
-                if (!pattern.ok()) {
+                const auto validation = validateAutomationRegex(regex);
+                if (!validation.valid) {
                     selectRule(row);
                     showWarning(tr("Invalid Regex"),
                                 tr("Rule \"%1\": regex error in \"%2\": %3")
-                                    .arg(rule.name, regex, QString::fromStdString(pattern.error())));
+                                    .arg(rule.name, regex, validation.error));
                     return;
                 }
             }
@@ -177,7 +165,11 @@ namespace FillLyric {
                 });
             }
         }
-        if (runtime->settings().updateFillLyric({}, settings))
-            emit configChanged();
+        const auto updated = runtime->settings().updateFillLyric({}, settings);
+        if (!updated) {
+            showWarning(tr("Error"), updated.getError().message);
+            return;
+        }
+        emit configChanged();
     }
 }

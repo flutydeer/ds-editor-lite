@@ -11,6 +11,7 @@
         <file alias="ui/LyricRuleList.qml">../Modules/FillLyric/Widgets/LyricRuleList.qml</file>
         <file alias="ui/LyricRuleWarning.qml">../Modules/FillLyric/Widgets/LyricRuleWarning.qml</file>
         <file alias="ui/SplitterRuleConfig.qml">../Modules/FillLyric/Widgets/SplitterRuleConfig.qml</file>
+        <file alias="ui/TaggerRuleConfig.qml">../Modules/FillLyric/Widgets/TaggerRuleConfig.qml</file>
         <file alias="ui/RuleSection.qml">../Modules/FillLyric/Widgets/RuleSection.qml</file>
         <file alias="ui/RuleTextArea.qml">../Modules/FillLyric/Widgets/RuleTextArea.qml</file>
         <file alias="ui/LyricPreview.qml">../Modules/FillLyric/Widgets/LyricPreview.qml</file>

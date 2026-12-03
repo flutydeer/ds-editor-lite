@@ -1,5 +1,6 @@
 #pragma once
 #include <QQuickWidget>
+#include <QStringList>
 #include <QVariantMap>
 
 namespace FillLyric {
@@ -15,5 +16,6 @@ namespace FillLyric {
     protected:
         void loadPage(const QString &source, QVariantMap properties = {});
         void showWarning(const QString &title, const QString &message);
+        static QStringList ruleLines(const QString &text);
     };
 }

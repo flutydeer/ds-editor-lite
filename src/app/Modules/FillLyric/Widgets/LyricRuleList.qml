@@ -248,7 +248,7 @@ ColumnLayout {
                     anchors.leftMargin: 10
                     anchors.right: lockIcon.visible ? lockIcon.left : parent.right
                     anchors.rightMargin: 4
-                    y: -1
+                    y: -1 / Math.fround(Screen.devicePixelRatio)
                     height: parent.height
                     originRoot: panel.form
                     rootOrigin: panel.form.rootOrigin

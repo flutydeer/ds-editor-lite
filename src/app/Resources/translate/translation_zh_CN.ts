@@ -2695,7 +2695,7 @@ errors: %1</source>
 <context>
     <name>FillLyric::RuleListItemWidget</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleListItemWidget.cpp" line="39"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricRuleList.qml" line="274"/>
         <source>Built-in rule (read-only)</source>
         <translation>内置规则（只读）</translation>
     </message>
@@ -2703,12 +2703,12 @@ errors: %1</source>
 <context>
     <name>FillLyric::RuleListPanel</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleListPanel.cpp" line="22"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricRuleList.qml" line="57"/>
         <source>Add rule</source>
         <translation>添加规则</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleListPanel.cpp" line="28"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricRuleList.qml" line="66"/>
         <source>Remove rule</source>
         <translation>移除规则</translation>
     </message>
@@ -2786,47 +2786,48 @@ errors: %1</source>
 <context>
     <name>FillLyric::SplitterConfigTab</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="62"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="8"/>
         <source>Splitter rules only affect Auto split mode. Regexes are applied in list order from top to bottom.</source>
         <translation>分割器规则仅影响自动分割模式。正则表达式按列表顺序从上到下应用。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="68"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="10"/>
         <source>Apply</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="71"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="11"/>
         <source>Test &gt;&gt;</source>
         <translation>测试 &gt;&gt;</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="72"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="12"/>
         <source>Jump to Test tab to preview split/tag results</source>
         <translation>跳转到测试选项卡以预览分割/标注结果</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="246"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="82"/>
         <source>new-rule</source>
         <translation>新规则</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="305"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="127"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="170"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="306"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="127"/>
         <source>Custom rule #%L1 has an empty name.</source>
         <translation>自定义规则 #%L1 的名称为空。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="314"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="134"/>
         <source>Invalid Regex</source>
         <translation>无效的正则表达式</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="315"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="135"/>
         <source>Rule &quot;%1&quot;: regex error in &quot;%2&quot;: %3</source>
         <translation>规则“%1”：正则表达式“%2”错误：%3</translation>
     </message>
@@ -2834,34 +2835,34 @@ errors: %1</source>
 <context>
     <name>FillLyric::SplitterDetailPanel</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterDetailPanel.cpp" line="23"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricRuleConfig.qml" line="67"/>
         <source>Select a rule from the list to view or edit details.</source>
         <translation>从列表中选择一个规则来查看或编辑详情。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterDetailPanel.cpp" line="39"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="56"/>
         <source>Regexes:</source>
         <translation>正则表达式：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterDetailPanel.cpp" line="45"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="79"/>
         <source>Built-in rules cannot be edited.
 Create a custom rule and reorder via drag-and-drop if needed.</source>
         <translation>内置规则无法编辑。
 如需调整，可创建自定义规则并通过拖放重新排序。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterDetailPanel.cpp" line="60"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="36"/>
         <source>Name:</source>
         <translation>名称：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterDetailPanel.cpp" line="65"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="55"/>
         <source>Regexes (one RE2 pattern per line):</source>
         <translation>正则表达式（每行一个 RE2 模式）：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterDetailPanel.cpp" line="70"/>
+        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="77"/>
         <source>Each regex must contain one capture group ().
 Matched and unmatched parts are kept as separate tokens.
 Uses RE2 syntax (no backreferences or lookahead).</source>
@@ -2873,42 +2874,49 @@ Uses RE2 syntax (no backreferences or lookahead).</source>
 <context>
     <name>FillLyric::TaggerConfigTab</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="62"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="9"/>
         <source>Tagger rules affect all split modes. Rules only match tokens with language=&quot;unknown&quot;; first match wins.</source>
         <translation>标注器规则影响所有分割模式。规则仅匹配 language=&quot;unknown&quot; 的标记，首个匹配优先。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="68"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="11"/>
         <source>Apply</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="71"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="12"/>
         <source>Test &gt;&gt;</source>
         <translation>测试 &gt;&gt;</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="72"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="13"/>
         <source>Jump to Test tab to preview split/tag results</source>
         <translation>跳转到测试选项卡以预览分割/标注结果</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="248"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="216"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="222"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="280"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="249"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="217"/>
         <source>Custom rule #%L1 has an empty language.</source>
         <translation>自定义规则 #%L1 的语言为空。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="258"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="223"/>
+        <source>Custom rule #%L1 has no complete entries.</source>
+        <translation>自定义规则 #%L1 没有完整的条目。</translation>
+    </message>
+    <message>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="233"/>
         <source>Invalid Regex</source>
         <translation>无效的正则表达式</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="259"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="234"/>
         <source>Rule &quot;%1&quot;: regex error in &quot;%2&quot;: %3</source>
         <translation>规则“%1”：正则表达式“%2”错误：%3</translation>
     </message>
@@ -2916,65 +2924,65 @@ Uses RE2 syntax (no backreferences or lookahead).</source>
 <context>
     <name>FillLyric::TaggerDetailPanel</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="27"/>
-        <source>Select a rule from the list to view or edit details.</source>
-        <translation>从列表中选择一个规则来查看或编辑详情。</translation>
-    </message>
-    <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="43"/>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="69"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="72"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="120"/>
         <source>Entries:</source>
         <translation>条目：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="48"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="83"/>
         <source>Built-in rules cannot be edited.</source>
         <translation>内置规则无法编辑。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="62"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="93"/>
         <source>Language:</source>
         <translation>语种：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="71"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="124"/>
         <source>+ Add Entry</source>
         <translation>+ 添加条目</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="79"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="219"/>
         <source>Language must be a G2p-registered code (e.g. cmn, eng, jpn, yue).
 Regex values are merged with | for FullMatch. Array values are exact match.</source>
         <translation>语种必须是 G2p 注册的代码（例如 cmn, eng, jpn, yue）。
 正则值使用 | 合并进行 FullMatch。数组值为精确匹配。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="104"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="66"/>
         <source>%1  (built-in)</source>
         <translation>%1  （内置）</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="111"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="82"/>
         <source>(discard)</source>
         <translation>（丢弃）</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="170"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="165"/>
         <source>Type:</source>
         <translation>类型：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="174"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="178"/>
         <source>Tag:</source>
         <translation>标签：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="177"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="210"/>
+        <source>Values</source>
+        <translation>匹配值</translation>
+    </message>
+    <message>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="190"/>
         <source>Discard</source>
         <translation>放弃</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerDetailPanel.cpp" line="181"/>
+        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="200"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
