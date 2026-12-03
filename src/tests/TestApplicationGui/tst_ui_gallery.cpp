@@ -827,6 +827,24 @@ namespace {
             window.hide();
         }
 
+        void show(QQuickWindow &window, Module module, const QString &title) {
+            QSignalSpy frames(&window, &QQuickWindow::frameSwapped);
+            window.show();
+            const auto hide = qScopeGuard([&] { window.hide(); });
+            window.requestActivate();
+            window.update();
+            requireCapture(QTest::qWaitForWindowExposed(&window) &&
+                               QTest::qWaitFor([&] { return !frames.isEmpty(); }),
+                           QStringLiteral("Window did not present a frame: %1").arg(title));
+            requireCapture(m_output.mkpath(QStringLiteral("modules/%1").arg(moduleId(module))),
+                           QStringLiteral("Screenshot directory creation failed"));
+            const auto path = imagePath(module, title);
+            QString method;
+            requireCapture(WindowFrameUtils::captureWindowChrome(window, path, &method),
+                           QStringLiteral("Screenshot operation failed: %1").arg(title));
+            addImage(module, title, path, method);
+        }
+
         void addQuickFrame(const QImage &frame, Module module, const QString &title) {
             requireCapture(m_output.mkpath(QStringLiteral("modules/%1").arg(moduleId(module))),
                            QStringLiteral("Screenshot directory creation failed"));

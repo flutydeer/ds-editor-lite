@@ -258,14 +258,15 @@ void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
         window.contentLayoutRect.size.height);
 }
 
-bool WindowFrameUtils::captureWindowChrome(QWidget *widget, const QString &filePath,
-                                           QString *captureMethod, CaptureBounds) {
+bool WindowFrameUtils::captureChrome(QWindow *target, const std::function<QImage()> &client,
+                                     const QString &filePath, QString *captureMethod,
+                                     CaptureBounds) {
     if (captureMethod)
         *captureMethod = QStringLiteral("failed");
-    if (!widget)
+    if (!target)
         return false;
     if (QGuiApplication::platformName() != QStringLiteral("cocoa")) {
-        const bool saved = widget->grab().save(filePath);
+        const bool saved = client().save(filePath);
         if (saved && captureMethod)
             *captureMethod = QStringLiteral("qt-client-fallback");
         qInfo("Window capture: %s (Qt client area only)", saved ? "qt-client-fallback" : "failed");
@@ -276,7 +277,7 @@ bool WindowFrameUtils::captureWindowChrome(QWidget *widget, const QString &fileP
         return false;
     }
 
-    auto view = reinterpret_cast<NSView *>(widget->winId());
+    auto view = reinterpret_cast<NSView *>(target->winId());
     NSWindow *window = [view window];
     if (!window) {
         qWarning("Chrome capture has no NSWindow");

@@ -3,9 +3,11 @@
 
 #include <QString>
 #include <QtGlobal>
+#include <functional>
 
 class QWidget;
 class QWindow;
+class QQuickWindow;
 class QImage;
 
 class WindowFrameUtils {
@@ -49,8 +51,15 @@ public:
     [[nodiscard]] static bool captureWindowChrome(QWidget *widget, const QString &filePath,
                                                   QString *captureMethod = nullptr,
                                                   CaptureBounds bounds = CaptureBounds::Default);
+    [[nodiscard]] static bool captureWindowChrome(QQuickWindow &window, const QString &filePath,
+                                                 QString *captureMethod = nullptr,
+                                                 CaptureBounds bounds = CaptureBounds::Default);
     // Screenshot harness only. Returns native client pixels at the window's device scale.
     [[nodiscard]] static QImage capturePresentedClient(QWidget *widget, QString &reason);
+
+private:
+    static bool captureChrome(QWindow *window, const std::function<QImage()> &client,
+                              const QString &filePath, QString *captureMethod, CaptureBounds bounds);
 };
 
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MAC)
