@@ -29,12 +29,13 @@ Item {
     Component.onCompleted: ensureSize()
 
     function openTrackMenu(track, point) {
-        if (trackMenu.opened) return
+        if (!track || trackMenu.opened) return
         popupTrack = track
         originalColor = track.paletteIndex
         trackMenu.popup(sidebar, point)
     }
     function openSingers(track, button) {
+        if (!track) return
         popupTrack = track
         singers.setEntries(track.singerMenu())
         singers.popup(button, 0, button.height)
@@ -80,8 +81,11 @@ Item {
         rootOrigin: sidebar.windowOrigin
         colors: sidebar.colors
         font: sidebar.controlFont
-        active: muteButton ? track.muted : track.solo
-        onClicked: if (muteButton) track.toggleMute(); else track.toggleSolo()
+        active: track ? (muteButton ? track.muted : track.solo) : false
+        onClicked: {
+            if (muteButton) track?.toggleMute()
+            else track?.toggleSolo()
+        }
     }
 
     ListView {
@@ -109,6 +113,10 @@ Item {
             objectName: "trackControlRow"
             required property int index
             required property TrackControl track
+            visible: !!track
+            enabled: !!track
+            readonly property string trackName: track?.name ?? ""
+            readonly property color indexColor: track?.indexColor ?? "transparent"
             width: rows.width
             height: Math.round((index + 1) * sidebar.tracks.rowHeight) - Math.round(index * sidebar.tracks.rowHeight)
             readonly property color overlay: index === sidebar.tracks.currentRow ? sidebar.color("selection.inactiveFill")
@@ -116,7 +124,7 @@ Item {
             readonly property color fill: Qt.tint(sidebar.color("surface.panel"), overlay)
             readonly property bool narrow: sidebar.tracks.rowHeight < sidebar.narrowHeight
             Accessible.role: Accessible.ListItem
-            Accessible.name: (index + 1).toLocaleString(Qt.locale(), "f", 0) + " " + track.name
+            Accessible.name: (index + 1).toLocaleString(Qt.locale(), "f", 0) + " " + trackName
             Accessible.selected: sidebar.tracks.currentRow === index
             Rectangle { anchors.fill: parent; color: row.overlay }
             HoverHandler { id: rowHover }
@@ -136,7 +144,7 @@ Item {
                 originRoot: sidebar
                 rootOrigin: sidebar.windowOrigin
                 radius: 4
-                fill: row.track.indexColor
+                fill: row.indexColor
             }
             ScreenControlShape {
                 x: indexBand.x + indexBand.width - 5
@@ -145,7 +153,7 @@ Item {
                 originRoot: sidebar
                 rootOrigin: sidebar.windowOrigin
                 radius: 0
-                fill: row.track.indexColor
+                fill: row.indexColor
             }
             ScreenLabel {
                 objectName: "trackIndex"
@@ -156,19 +164,19 @@ Item {
                 rootOrigin: sidebar.windowOrigin
                 text: (row.index + 1).toLocaleString(Qt.locale(), "f", 0)
                 font: sidebar.controlFont
-                color: row.track.indexTextColor
-                backgroundColor: row.track.indexColor
+                color: row.track?.indexTextColor ?? "transparent"
+                backgroundColor: row.indexColor
                 horizontalAlignment: Qt.AlignHCenter
             }
             Item {
                 id: label
-                readonly property string text: row.track.name
+                readonly property string text: row.trackName
                 objectName: "leTrackName"
                 x: 29
                 y: 8
                 width: Math.max(0, mute.x - 4 - x)
                 height: 24
-                Accessible.name: row.track.name
+                Accessible.name: row.trackName
                 Accessible.role: Accessible.EditableText
                 Accessible.onPressAction: sidebar.tracks.editName(row.index, sidebar, label)
                 ScreenLabel {
@@ -177,7 +185,7 @@ Item {
                     height: parent.height
                     originRoot: sidebar
                     rootOrigin: sidebar.windowOrigin
-                    text: row.track.name
+                    text: row.trackName
                     font: sidebar.controlFont
                     color: sidebar.color("text.primary")
                     elide: Qt.ElideRight
@@ -216,9 +224,9 @@ Item {
                 height: 25
                 padding: 0
                 visible: !row.narrow
-                enabled: row.track.singerAvailable
+                enabled: row.track?.singerAvailable ?? false
                 hoverEnabled: true
-                text: row.track.singerLabel
+                text: row.track?.singerLabel ?? ""
                 Accessible.role: Accessible.ButtonMenu
                 Accessible.name: text
                 readonly property point hintPosition: singerHover.point.position
@@ -262,7 +270,7 @@ Item {
                 anchors.right: parent.right
                 width: 12
                 height: Math.max(0, row.height - 1)
-                viewModel: row.track.levels
+                viewModel: row.track?.levels ?? null
                 padding: 0
                 spacing: 1
                 clipIndicatorLength: 6
@@ -275,7 +283,7 @@ Item {
                 criticalColor: sidebar.color("meter.critical")
                 currentValueColor: sidebar.color("meter.readout")
                 peakHoldColor: sidebar.color("meter.peakHold")
-                onClipResetRequested: row.track.resetClipIndicator()
+                onClipResetRequested: row.track?.resetClipIndicator()
             }
             ScreenControlShape {
                 width: parent.width
