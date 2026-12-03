@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file alias="ui/PackageListPane.qml">../UI/Dialogs/PackageManager/PackageListPane.qml</file>
         <file alias="ui/options/SettingsStroke.qml">../UI/Dialogs/Options/SettingsStroke.qml</file>
         <file alias="ui/TransportBar.qml">../UI/Quick/TransportBar.qml</file>
         <file alias="ui/TransportReadout.qml">../UI/Quick/TransportReadout.qml</file>

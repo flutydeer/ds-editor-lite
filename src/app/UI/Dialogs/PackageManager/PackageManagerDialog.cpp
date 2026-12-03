@@ -7,24 +7,26 @@
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/PackageManager/Tasks/GetInstalledPackagesTask.h>
 #include <lite/Tasking/TaskManager.h>
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ItemViewTouchFilter.h>
-#include <lite/GUI/Controls/LineEdit.h>
 #include <lite/GUI/Controls/OverlayScrollBar.h>
 #include <lite/GUI/Controls/OverlaySplitter.h>
 #include <lite/GUI/Controls/SmoothScroller.h>
 #include "UI/Dialogs/PackageManager/PackageDetailsContent.h"
 #include "UI/Dialogs/PackageManager/PackageDetailsHeader.h"
 #include "UI/Dialogs/PackageManager/PackageFilterProxyModel.h"
-#include "UI/Dialogs/PackageManager/PackageItemDelegate.h"
 #include "UI/Dialogs/PackageManager/PackageListModel.h"
+#include "UI/Utils/QuickIconProvider.h"
+#include "UI/Utils/QuickWidgetDirectTouch.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QCoreApplication>
 #include <QHBoxLayout>
+#include <QItemSelectionModel>
 #include <QLabel>
-#include <QListView>
 #include <QMessageBox>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWidget>
 #include <QScrollArea>
 #include <QStackedWidget>
 
@@ -48,6 +50,48 @@ PackageManagerDialog::PackageManagerDialog(QWidget *parent) : Dialog(parent) {
     initUi();
 }
 
+PackageManagerDialog::~PackageManagerDialog() {
+    if (listView)
+        listView->setSource({});
+}
+
+QAbstractItemModel *PackageManagerDialog::packages() const {
+    return proxyModel;
+}
+
+int PackageManagerDialog::currentPackageRow() const {
+    return selection->currentIndex().row();
+}
+
+QString PackageManagerDialog::packageCountText() const {
+    return packageCount < 0 ? QString{} : tr("Installed (%L1)").arg(packageCount);
+}
+
+bool PackageManagerDialog::installAvailable() const {
+    return canInstall;
+}
+
+QVariantMap PackageManagerDialog::packageColors() const {
+    auto colors = dialogColors();
+    const auto *theme = ThemeManager::instance();
+    for (const auto key : {"accent.subtle", "border.subtle", "selection.fill",
+                           "scrollbar.handlePressed", "text.emphasis"}) {
+        const auto token = QString::fromLatin1(key);
+        colors.insert(token, theme->semanticColor(token));
+    }
+    return colors;
+}
+
+void PackageManagerDialog::filterPackages(const QString &pattern) {
+    proxyModel->setFilterString(pattern);
+}
+
+void PackageManagerDialog::selectPackage(int row) {
+    const auto index = proxyModel->index(row, 0);
+    if (index.isValid())
+        selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+}
+
 void PackageManagerDialog::onModuleStatusChanged(AppStatus::ModuleType module,
                                                  AppStatus::ModuleStatus status) {
     if (module != AppStatus::ModuleType::Inference)
@@ -56,19 +100,8 @@ void PackageManagerDialog::onModuleStatusChanged(AppStatus::ModuleType module,
         onInferenceModuleReady();
 }
 
-void PackageManagerDialog::updatePackageCount(int count) {
-    lbPackageCount->setText(tr("Installed (%L1)").arg(count));
-}
-
-void PackageManagerDialog::updatePackageList(QList<PackageInfo> packages) {
-    listModel->setPackages(std::move(packages));
-
-    proxyModel->setSourceModel(listModel);
-    listView->setModel(proxyModel);
-}
-
-void PackageManagerDialog::onSelectionChanged(const QModelIndex &current,
-                                              const QModelIndex &previous) const {
+void PackageManagerDialog::onSelectionChanged(const QModelIndex &current) {
+    emit currentPackageChanged();
     if (!current.isValid()) {
         detailsHeader->onPackageChanged(nullptr);
         detailsContent->onPackageChanged(nullptr);
@@ -156,6 +189,11 @@ void PackageManagerDialog::onVerifyPackageRequested(const PackageInfo &package) 
 }
 
 void PackageManagerDialog::initUi() {
+    listModel = new PackageListModel(this);
+    proxyModel = new PackageFilterProxyModel(this);
+    proxyModel->setSourceModel(listModel);
+    selection = new QItemSelectionModel(proxyModel, this);
+
     auto mainLayout = new QHBoxLayout;
     auto splitter = new OverlaySplitter(Qt::Horizontal);
     splitter->setChildrenCollapsible(false);
@@ -170,23 +208,19 @@ void PackageManagerDialog::initUi() {
     body()->setContentsMargins({});
     body()->setLayout(mainLayout);
 
-    listModel = new PackageListModel(this);
-    proxyModel = new PackageFilterProxyModel(this);
-    proxyModel->setSourceModel(listModel);
-    listView->setModel(proxyModel);
-
-    connect(listView->selectionModel(), &QItemSelectionModel::currentChanged, this,
+    connect(selection, &QItemSelectionModel::currentChanged, this,
             &PackageManagerDialog::onSelectionChanged);
-
-    connect(leSearch, &QLineEdit::textChanged, proxyModel,
-            &PackageFilterProxyModel::setFilterString);
-
-    // Repaint existing items so the delegate picks up the new theme colors
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, listView,
-            [this] { listView->viewport()->update(); });
+    connect(proxyModel, &QAbstractItemModel::rowsInserted, this,
+            &PackageManagerDialog::currentPackageChanged);
+    connect(proxyModel, &QAbstractItemModel::rowsRemoved, this,
+            &PackageManagerDialog::currentPackageChanged);
+    connect(proxyModel, &QAbstractItemModel::layoutChanged, this,
+            &PackageManagerDialog::currentPackageChanged);
+    connect(proxyModel, &QAbstractItemModel::modelReset, this, [this] {
+        onSelectionChanged({});
+    });
 
     if (appStatus->inferEngineEnvStatus != AppStatus::ModuleStatus::Ready) {
-        btnInstall->setEnabled(false);
         connect(appStatus, &AppStatus::moduleStatusChanged, this,
                 &PackageManagerDialog::onModuleStatusChanged);
     } else
@@ -198,7 +232,8 @@ void PackageManagerDialog::initUi() {
 }
 
 void PackageManagerDialog::onInferenceModuleReady() {
-    btnInstall->setEnabled(true);
+    canInstall = true;
+    emit installAvailabilityChanged();
     loadPackageList();
 }
 
@@ -212,63 +247,26 @@ void PackageManagerDialog::loadPackageList() {
     QList<PackageInfo> packages;
     for (const auto &package : packageResult.get())
         packages.append(fromAutomationDto(package));
-    if (packages.isEmpty()) {
-        listView->setModel(nullptr);
-        lbPackageCount->setText(tr("Installed (%L1)").arg(0));
-    }
-    updatePackageCount(packages.size());
-    updatePackageList(std::move(packages));
+    packageCount = static_cast<int>(packages.size());
+    listModel->setPackages(std::move(packages));
+    emit packageCountChanged();
 }
 
 QWidget *PackageManagerDialog::buildPackagePanel() {
-    btnInstall = new Button(tr("&Install..."));
-    lbPackageCount = new QLabel();
-    lbPackageCount->setObjectName("lbPackageCount");
-
-    leSearch = new LineEdit;
-    leSearch->setPlaceholderText(tr("Search..."));
-    leSearch->setClearButtonEnabled(true);
-
-    auto actionBar = new QHBoxLayout;
-    actionBar->addWidget(btnInstall);
-    actionBar->addStretch();
-    actionBar->addWidget(lbPackageCount);
-
-    listView = new QListView;
-    listView->setObjectName("PackageManagerDialogPackageListView");
-    listView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    // Package names are elided by the delegate instead of scrolling horizontally
-    listView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    listView->setItemDelegate(new PackageItemDelegate(listView));
-    listView->setContentsMargins({});
-    OverlayScrollBar *listBar = nullptr;
-    {
-        // Overlay scrollbar: the native bar is disabled (no space reserved)
-        listBar = OverlayScrollBar::install(listView, Qt::Vertical);
-        // Animate mouse-wheel scrollbar movement with OutCubic; touchpad passes through
-        auto *smoothScroller = new SmoothScroller(this);
-        smoothScroller->attachTo(listView);
-        // Touch scrolling must not select the item under the finger; taps still select
-        ItemViewTouchFilter::install(listView);
+    listView = createBodyView();
+    listView->setObjectName(QStringLiteral("packageListPane"));
+    listView->setMinimumWidth(280);
+    QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
+    enableQuickWidgetDirectTouch(*listView);
+    installEditorQuickIcons(*listView->engine());
+    listView->setInitialProperties({{"controller", QVariant::fromValue(this)},
+                                    {"controlFont", font()}});
+    listView->setSource(QUrl(QStringLiteral("qrc:/ui/PackageListPane.qml")));
+    if (auto *root = listView->rootObject()) {
+        observeQuickWidgetOrigin(
+            *listView, *root, [root](QPointF origin) { root->setProperty("rootOrigin", origin); });
     }
-
-    auto layout = new QVBoxLayout;
-    layout->addLayout(actionBar);
-    layout->addWidget(leSearch);
-    layout->addWidget(listView);
-    layout->setContentsMargins({});
-
-    auto panel = new QWidget;
-    panel->setObjectName("PackageManagerDialogPackagePanel");
-    panel->setAttribute(Qt::WA_StyledBackground);
-    panel->setLayout(layout);
-    panel->setContentsMargins({12, 12, 12, 0});
-    panel->setMinimumWidth(280);
-    // Pin the bar to the panel's right wall so it rests in the gutter between the
-    // item edge and the divider instead of on top of the items
-    if (listBar)
-        listBar->setGeometryHost(panel);
-    return panel;
+    return listView;
 }
 
 QWidget *PackageManagerDialog::buildDetailsPanel() {

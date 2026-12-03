@@ -1673,6 +1673,29 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(QDir().mkpath(output));
     Gallery gallery(output);
 
+    const auto capturePackages = [&gallery](QWidget *owner) {
+        PackageManagerDialog packages(owner);
+        auto *theme = ThemeManager::instance();
+        theme->addStyleRoot(&packages);
+        const auto removeStyle = qScopeGuard([&] { theme->removeStyleRoot(&packages); });
+        packages.show();
+        packages.activateWindow();
+        QCursor::setPos(packages.mapToGlobal(QPoint(10, 10)));
+        gallery.take(packages, Module::Packages, QStringLiteral("Installed packages"));
+        QTRY_VERIFY(packages.packages()->rowCount() > 0);
+        packages.selectPackage(0);
+        QTRY_COMPARE(packages.currentPackageRow(), 0);
+        gallery.take(packages, Module::Packages, QStringLiteral("Package details"));
+    };
+    if (qEnvironmentVariableIsSet("LITE_CAPTURE_PACKAGE_MANAGER")) {
+        QTRY_COMPARE(appStatus->inferEngineEnvStatus.get(), AppStatus::ModuleStatus::Ready);
+        QTRY_COMPARE(appStatus->packageModuleStatus.get(), AppStatus::ModuleStatus::Ready);
+        capturePackages(nullptr);
+        if (!QTest::currentTestFailed())
+            gallery.writeSheet();
+        return;
+    }
+
     const bool captureLyricRulePages = qEnvironmentVariableIsSet("LITE_CAPTURE_LYRIC_RULE_PAGES");
     if (captureLyricRulePages || qEnvironmentVariableIsSet("LITE_CAPTURE_FILL_LYRIC")) {
         createLyricSelection(480, true);
@@ -2476,17 +2499,9 @@ void ApplicationGuiTests::captureUiGallery() try {
         gallery.show(dialog, module, title);
     };
     show(AboutDialog(&window), Module::Workspace, QStringLiteral("About"));
-    {
-        PackageManagerDialog packages(&window);
-        packages.show();
-        packages.activateWindow();
-        gallery.take(packages, Module::Packages, QStringLiteral("Installed packages"));
-        auto *list = packages.findChild<QListView *>("PackageManagerDialogPackageListView");
-        QVERIFY(list && list->model());
-        QTRY_VERIFY(list->model()->rowCount() > 0);
-        list->setCurrentIndex(list->model()->index(0, 0));
-        gallery.take(packages, Module::Packages, QStringLiteral("Package details"));
-    }
+    capturePackages(&window);
+    if (QTest::currentTestFailed())
+        return;
     show(Audio::Internal::AudioExportDialog(&window), Module::Audio,
          QStringLiteral("Export audio - simple"));
     show(Audio::Internal::AudioExportDialog(Audio::Internal::AudioExportDialog::Variant::Advanced,
