@@ -558,7 +558,7 @@ namespace {
     }
 
     void captureKeyboard(PianoKeyboardBase &keyboard, const QDir &output, const QString &name,
-                         QJsonObject &report) {
+                         QJsonObject &report, const QString &reference) {
         auto *item = qobject_cast<PianoKeyboardItem *>(keyboard.rootObject());
         if (!item)
             item = keyboard.findChild<PianoKeyboardItem *>();
@@ -569,10 +569,37 @@ namespace {
         QTRY_VERIFY(!rendered.isEmpty());
         const auto frame = surface == &keyboard ? keyboard.grab().toImage()
                                                 : captureQuickViewport(*surface, *item);
-        const auto reference = qEnvironmentVariable("LITE_KEYBOARD_REFERENCE");
-        if (!reference.isEmpty())
-            QCOMPARE(frame.size(), QImage(QDir(reference).filePath(name + ".png")).size());
-        saveCanvas(frame, output, name, {{"dpr", surface->devicePixelRatioF()}}, report, reference);
+        const auto dpr = surface->devicePixelRatioF();
+        if (!reference.isEmpty()) {
+            QCOMPARE(dpr, 1.0);
+            const QImage original(QDir(reference).filePath(name + ".png"));
+            QVERIFY(!original.isNull());
+            QCOMPARE(frame.size(), original.size());
+        }
+        saveCanvas(frame, output, name, {{"dpr", dpr}}, report, reference);
+    }
+
+    void captureEditorKeyboards(MainWindow &window, ClipEditorView &editor, const QDir &directory,
+                                QJsonObject &report, const QString &reference = {}) {
+        auto *keyboard = editor.findChild<PianoKeyboardView *>();
+        QVERIFY(keyboard);
+        keyboard->setHoveredKeyIndex(60);
+        captureKeyboard(*keyboard, directory, QStringLiteral("piano-keyboard"), report, reference);
+        if (QTest::currentTestFailed())
+            return;
+
+        HorizontalPianoKeyboardView preview(&window);
+        preview.show();
+        preview.setHeldKey(60, true);
+        preview.setHeldKey(61, true);
+        captureKeyboard(preview, directory, QStringLiteral("midi-keyboard"), report, reference);
+    }
+
+    void writeCanvasViewports(const QDir &directory, const QJsonObject &report) {
+        QFile manifest(directory.filePath(QStringLiteral("viewports.json")));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        const auto bytes = QJsonDocument(report).toJson();
+        QCOMPARE(manifest.write(bytes), bytes.size());
     }
 
     QImage presentedClientFrame(QWidget &window, QJsonObject &report) {
@@ -1936,7 +1963,8 @@ void ApplicationGuiTests::captureUiGallery() try {
         return;
     }
     const auto canvasMode = qEnvironmentVariable("LITE_CAPTURE_EDITOR_CANVASES");
-    QVERIFY(canvasMode.isEmpty() || canvasMode == QStringLiteral("quick"));
+    const bool keyboardReferenceMode = canvasMode == QStringLiteral("keyboard-reference");
+    QVERIFY(canvasMode.isEmpty() || canvasMode == QStringLiteral("quick") || keyboardReferenceMode);
     const auto nativeReference = QStringLiteral("modules/01-workspace/title-bar-native-frame.png");
     const auto framelessReference = QStringLiteral("modules/01-workspace/title-bar-frameless.png");
     if (canvasMode.isEmpty() && (qEnvironmentVariableIsSet("LITE_SCREENSHOT_DESKTOP_CAPTURE") ||
@@ -1957,7 +1985,14 @@ void ApplicationGuiTests::captureUiGallery() try {
     view->setDataContext(nullptr);
     view.reset();
     scene.reset();
-    host.show();
+    QSize clientSize;
+    if (keyboardReferenceMode) {
+        const auto extent = qEnvironmentVariable("LITE_KEYBOARD_REFERENCE_CLIENT_SIZE").split('x');
+        QCOMPARE(extent.size(), 2);
+        clientSize = {extent.front().toInt(), extent.back().toInt()};
+        QVERIFY(!clientSize.isEmpty());
+    }
+    host.show(clientSize);
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
@@ -2140,6 +2175,19 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(trackEditor->centerAt(1920, 1.0));
         QVERIFY(editor->setViewScale(2.0, 1.0));
         QVERIFY(editor->centerAt(1920, 61.0));
+        if (keyboardReferenceMode) {
+            QCOMPARE(window.size(), clientSize);
+            const auto reference = qEnvironmentVariable("LITE_KEYBOARD_REFERENCE");
+            QVERIFY(!reference.isEmpty());
+            QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
+            report.insert("client", QJsonObject{{"width", window.width()},
+                                                 {"height", window.height()},
+                                                 {"dpr", window.devicePixelRatioF()}});
+            captureEditorKeyboards(window, *editor, directory, report, reference);
+            if (!QTest::currentTestFailed())
+                writeCanvasViewports(directory, report);
+            return;
+        }
         playbackController->setPosition(960);
         captureCanvas<TracksRhiWidget>(*trackEditor, directory,
                                                            QStringLiteral("tracks"), report);
@@ -2157,17 +2205,9 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(editor->setEditMode(EditorViewGlobal::Select));
         capturePianoInlineText(*editor, **singingClip->notes().begin(), directory, report);
         QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
-        auto *keyboard = editor->findChild<PianoKeyboardView *>();
-        QVERIFY(keyboard);
-        keyboard->setHoveredKeyIndex(60);
-        captureKeyboard(*keyboard, directory, QStringLiteral("piano-keyboard"), report);
-        {
-            HorizontalPianoKeyboardView preview(&window);
-            preview.show();
-            preview.setHeldKey(60, true);
-            preview.setHeldKey(61, true);
-            captureKeyboard(preview, directory, QStringLiteral("midi-keyboard"), report);
-        }
+        captureEditorKeyboards(window, *editor, directory, report);
+        if (QTest::currentTestFailed())
+            return;
         editor->onActiveClipChanged(audioClip->id());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         QVERIFY(editor->setTimeViewport(960, 2.0));
@@ -2193,10 +2233,7 @@ void ApplicationGuiTests::captureUiGallery() try {
             capturePresentedEditor(window, QDir(directory.filePath(QStringLiteral("audio"))));
         }
         captureClipTitle(*trackEditor, *audioClip, directory, report);
-        QFile manifest(directory.filePath(QStringLiteral("viewports.json")));
-        QVERIFY(manifest.open(QIODevice::WriteOnly));
-        const auto bytes = QJsonDocument(report).toJson();
-        QCOMPARE(manifest.write(bytes), bytes.size());
+        writeCanvasViewports(directory, report);
         const auto profilePath = qEnvironmentVariable("LITE_EDITOR_FRAME_PROFILE");
         const auto pitchProfilePath = qEnvironmentVariable("LITE_EDITOR_PITCH_FRAME_PROFILE");
         if (!profilePath.isEmpty() || !pitchProfilePath.isEmpty()) {

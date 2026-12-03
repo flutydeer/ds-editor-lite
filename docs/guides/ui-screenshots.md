@@ -35,7 +35,9 @@ Tests 工作流沿用测试诊断产物的命名风格，上传 `<triplet>-ui-sc
 - modules/01-workspace/title-bar-*.json：主窗主题、边框和几何报告。
 - diagnostics/：运行、画册验证及 Linux 窗管日志。
 
-每个主题的 `editor-canvases/` 目录保存同一工程和视口在 Legacy 与 Qt Quick 下的原始画布。轨道、音符、选中音符、音高锚点和音频波形各自有一对图。两次捕获使用独立进程，`viewports.json` 记录实际时间范围、缩放对应的设备像素比和图像尺寸。Quick 侧另记实际图形 API、设备、像素差异数、最大 RGB 通道差及通道差超过 8 的像素数。差异图将每个像素的最大通道差放大四倍显示为灰度，尺寸不匹配处显示为白色。该统计用于定位需要逐项检查的区域。
+每个主题的 `editor-canvases/quick/` 目录保存实际桌面缩放和窗口尺寸下绘制的原始画布，包含轨道、音符、音高锚点、键盘和音频波形。`viewports.json` 记录视口的实际时间范围、设备像素比、图像尺寸和图形 API。
+
+键盘的逐像素比较使用独立进程，按平台基准的主窗客户区尺寸和 100% 缩放实际绘制。`editor-canvases/keyboard-reference/` 保存原始基准，`editor-canvases/keyboard-comparison/` 保存同尺寸的本次原图、差异图及统计。尺寸不符时采集失败。差异图将每个像素的最大 RGB 通道差放大四倍显示为灰度，统计同时记录通道差超过 8 的像素数。
 
 截图步骤失败也会上传已产生的文件和诊断。capture.json 的 complete=false 或缺少主题表示产物不完整。
 

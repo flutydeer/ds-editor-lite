@@ -15,6 +15,9 @@ import time
 import zipfile
 
 
+KEYBOARD_REFERENCE_CLIENT_SIZE = {"windows": "944x640", "macos": "944x597", "linux": "1200x900"}
+
+
 def run(command, log, env, cwd, timeout=300):
     print(f"Running {' '.join(map(str, command))}", flush=True)
     with log.open("w", encoding="utf-8") as stream:
@@ -115,6 +118,23 @@ def runtime_environment(build, qt):
     return env
 
 
+def capture_reference_keyboards(gallery, directory, env, cwd, reference, client_size):
+    canvases = directory / "editor-canvases"
+    keyboard_reference = canvases / "keyboard-reference"
+    shutil.copytree(reference, keyboard_reference, dirs_exist_ok=True)
+    viewports = json.loads((canvases / "quick/viewports.json").read_text(encoding="utf-8"))
+    capture_dpr = viewports["piano-keyboard"]["dpr"]
+    scale = float(env.get("QT_SCALE_FACTOR") or "1") / capture_dpr
+    keyboard_env = env | {
+        "LITE_UI_GALLERY": str(canvases / "keyboard-comparison"),
+        "LITE_CAPTURE_EDITOR_CANVASES": "keyboard-reference",
+        "LITE_KEYBOARD_REFERENCE": str(keyboard_reference),
+        "LITE_KEYBOARD_REFERENCE_CLIENT_SIZE": client_size,
+        "QT_SCALE_FACTOR": str(scale),
+    }
+    capture_canvas_images(gallery, directory / "diagnostics/keyboards.log", keyboard_env, cwd)
+
+
 def capture(build, output, qt):
     system = platform.system()
     platform_id = {"Windows": "windows", "Darwin": "macos", "Linux": "linux"}[system]
@@ -159,16 +179,16 @@ def capture(build, output, qt):
                            "LITE_TRANSPORT_REFERENCE": str(references / "transport" / theme)},
                     binaries, 360)
                 canvases = directory / "editor-canvases" / "quick"
-                keyboard_reference = canvases.parent / "keyboard-reference"
-                shutil.copytree(references / "keyboards" / platform_id / theme,
-                                keyboard_reference, dirs_exist_ok=True)
                 canvas_env = env | {"LITE_UI_GALLERY": str(canvases),
-                                    "LITE_CAPTURE_EDITOR_CANVASES": "quick",
-                                    "LITE_KEYBOARD_REFERENCE": str(keyboard_reference)}
+                                    "LITE_CAPTURE_EDITOR_CANVASES": "quick"}
                 if theme == "dark":
                     canvas_env["LITE_EDITOR_FRAME_PROFILE"] = str(directory / "editor-frame-profile.json")
                     canvas_env["LITE_EDITOR_PITCH_FRAME_PROFILE"] = str(directory / "pitch-frame-profile.json")
                 capture_canvas_images(gallery, diagnostics / "canvases-quick.log", canvas_env, binaries)
+
+                capture_reference_keyboards(gallery, directory, env, binaries,
+                                            references / "keyboards" / platform_id / theme,
+                                            KEYBOARD_REFERENCE_CLIENT_SIZE[platform_id])
             run([sys.executable, str(Path(__file__).with_name("verify-ui-gallery.py")),
                  str(directory), "--theme", theme, "--reference", str(original / theme)],
                 diagnostics / "verify.log", env, binaries)

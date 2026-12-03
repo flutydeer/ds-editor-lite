@@ -48,14 +48,16 @@ namespace TestSupport {
             appOptions->developer()->enablePanelDetach = detachEnabled;
         }
 
-        void show() const {
+        void show(const QSize &clientSize = {}) const {
+            const QSize preferred(1200, 900);
             if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
-                window->resize(1200, 900);
+                window->resize(clientSize.isEmpty() ? preferred : clientSize);
             } else {
                 // Oversized windows can start zoomed on Cocoa, leaving no normal size to restore.
                 const auto available =
                     window->screen()->availableGeometry().adjusted(40, 40, -40, -40);
-                window->resize(QSize(1200, 900).boundedTo(available.size()));
+                window->resize(clientSize.isEmpty() ? preferred.boundedTo(available.size())
+                                                    : clientSize);
                 window->move(available.topLeft());
             }
             window->show();
