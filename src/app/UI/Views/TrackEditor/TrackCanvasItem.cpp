@@ -2109,26 +2109,19 @@ void TrackCanvasItem::updateCursor(const QPointF &position) {
 void TrackCanvasItem::setAutoPageTurn(const bool enabled) {
     m_autoTurnPage = enabled;
     if (enabled)
-        handleAutoPageTurn();
+        handleAutoPageTurn(true);
 }
 
-void TrackCanvasItem::handleAutoPageTurn() {
+void TrackCanvasItem::handleAutoPageTurn(const bool justEnabled) {
     if (!m_autoTurnPage || !m_autoPageTurnAvailable || m_edgeAutoScroller.isRunning() ||
         appStatus->currentEditObject != AppStatus::EditObjectType::None) {
         return;
     }
 
-    const auto start = startTick();
-    const auto end = endTick();
-    const auto range = end - start;
-    if (range <= 0.0)
-        return;
-    if (m_playbackPosition > end) {
+    if (const auto page = AutoPageTurnUtils::nextPageStart(startTick(), endTick(),
+                                                           m_playbackPosition, justEnabled)) {
         m_wheelController->stop();
-        m_viewport.setStartTick(m_playbackPosition > end + range ? m_playbackPosition : end);
-    } else if (m_playbackPosition < start) {
-        m_wheelController->stop();
-        m_viewport.setStartTick(m_playbackPosition);
+        m_viewport.setStartTick(*page);
     }
 }
 

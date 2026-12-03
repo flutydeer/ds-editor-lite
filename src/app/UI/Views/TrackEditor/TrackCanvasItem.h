@@ -286,7 +286,7 @@ private:
     bool updateClipSelection(const ClipSnapshot &clip, Qt::KeyboardModifiers modifiers);
     void syncSelection(const QList<int> &ids, int preferredTrack = -1);
     void updateCursor(const QPointF &position);
-    void handleAutoPageTurn();
+    void handleAutoPageTurn(bool justEnabled = false);
     void updateAutoPageTurnAvailability();
     void applyTheme();
     void watchWindow(QQuickWindow *window);

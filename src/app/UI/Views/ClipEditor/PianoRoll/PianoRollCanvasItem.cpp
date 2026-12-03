@@ -473,10 +473,10 @@ public:
     void setAutoPageTurn(const bool enabled) {
         autoPageTurn = enabled;
         if (enabled)
-            handleAutoPageTurn();
+            handleAutoPageTurn(true);
     }
 
-    void handleAutoPageTurn() {
+    void handleAutoPageTurn(const bool justEnabled = false) {
         const auto &anchorState = anchorController.state();
         if (!autoPageTurn || !autoPageTurnAvailable || !clip || edgeAutoScroller.isRunning() ||
             appStatus->currentEditObject != AppStatus::EditObjectType::None ||
@@ -485,24 +485,10 @@ public:
             return;
         }
 
-        const auto viewportStart = startTick();
-        const auto viewportEnd = endTick();
-        const auto viewportLength = viewportEnd - viewportStart;
-        if (viewportLength <= 0.0)
-            return;
-
-        if (playbackPosition > viewportEnd) {
+        if (const auto page = AutoPageTurnUtils::nextPageStart(startTick(), endTick(),
+                                                               playbackPosition, justEnabled)) {
             wheel.stop();
-            const auto targetStart = playbackPosition - viewportLength;
-            if (targetStart > viewportEnd)
-                viewport.setStartTick(playbackPosition - clip->start());
-            else
-                viewport.scrollBy({static_cast<double>(q->width()), 0.0});
-        } else if (playbackPosition < viewportStart) {
-            wheel.stop();
-            viewport.setStartTick(playbackPosition - clip->start());
-        } else {
-            return;
+            viewport.setStartTick(*page - clip->start());
         }
     }
 
