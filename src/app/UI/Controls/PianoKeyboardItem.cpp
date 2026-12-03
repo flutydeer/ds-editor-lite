@@ -5,6 +5,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QQuickWindow>
+#include <QTouchEvent>
 #include <QWheelEvent>
 
 #include <cmath>
@@ -71,7 +72,8 @@ void PianoKeyboardItem::setHoveredKeyIndex(int key) {
 }
 
 void PianoKeyboardItem::hoverAt(const QPointF &position) {
-    setHoveredKeyIndex(contains(position) ? keyAtPosition(position) : -1);
+    if (m_touchId < 0)
+        setHoveredKeyIndex(contains(position) ? keyAtPosition(position) : -1);
 }
 
 void PianoKeyboardItem::setHeldKey(int key, bool held) {
@@ -136,7 +138,8 @@ void PianoKeyboardItem::hoverMoveEvent(QHoverEvent *event) {
 }
 
 void PianoKeyboardItem::hoverLeaveEvent(QHoverEvent *) {
-    cancelPointer();
+    if (m_touchId < 0)
+        cancelPointer();
 }
 
 void PianoKeyboardItem::setPressedKey(int key) {
@@ -163,7 +166,7 @@ void PianoKeyboardItem::updateKey(int key) {
 }
 
 void PianoKeyboardItem::mousePressEvent(QMouseEvent *event) {
-    if (event->button() != Qt::LeftButton) {
+    if (event->button() != Qt::LeftButton || m_touchId >= 0) {
         event->ignore();
         return;
     }
@@ -173,6 +176,8 @@ void PianoKeyboardItem::mousePressEvent(QMouseEvent *event) {
 }
 
 void PianoKeyboardItem::mouseMoveEvent(QMouseEvent *event) {
+    if (m_touchId >= 0)
+        return;
     const auto key = contains(event->position()) ? keyAtPosition(event->position()) : -1;
     setHoveredKeyIndex(key);
     if (event->buttons() & Qt::LeftButton)
@@ -180,15 +185,53 @@ void PianoKeyboardItem::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void PianoKeyboardItem::mouseReleaseEvent(QMouseEvent *event) {
-    if (event->button() == Qt::LeftButton)
+    if (event->button() == Qt::LeftButton && m_touchId < 0)
         setPressedKey(-1);
 }
 
 void PianoKeyboardItem::mouseUngrabEvent() {
-    setPressedKey(-1);
+    if (m_touchId < 0)
+        setPressedKey(-1);
+}
+
+void PianoKeyboardItem::touchEvent(QTouchEvent *event) {
+    if (event->deviceType() != QInputDevice::DeviceType::TouchScreen) {
+        event->ignore();
+        return;
+    }
+    if (event->type() == QEvent::TouchCancel) {
+        touchUngrabEvent();
+        return;
+    }
+
+    for (const auto &point : event->points()) {
+        if (m_touchId < 0 && point.state() == QEventPoint::Pressed) {
+            m_touchId = point.id();
+            setHoveredKeyIndex(-1);
+            emit pointerPressed();
+            setPressedKey(keyAtPosition(point.position()));
+            break;
+        }
+        if (point.id() != m_touchId)
+            continue;
+        if (point.state() == QEventPoint::Updated) {
+            const auto position = point.position();
+            setPressedKey(contains(position) ? keyAtPosition(position) : -1);
+        } else if (point.state() == QEventPoint::Released) {
+            touchUngrabEvent();
+        }
+        break;
+    }
+    event->accept();
+}
+
+void PianoKeyboardItem::touchUngrabEvent() {
+    if (m_touchId >= 0)
+        cancelPointer();
 }
 
 void PianoKeyboardItem::cancelPointer() {
+    m_touchId = -1;
     setPressedKey(-1);
     setHoveredKeyIndex(-1);
 }

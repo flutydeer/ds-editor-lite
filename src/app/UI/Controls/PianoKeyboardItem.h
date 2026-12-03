@@ -48,6 +48,8 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseUngrabEvent() override;
+    void touchEvent(QTouchEvent *event) override;
+    void touchUngrabEvent() override;
     void wheelEvent(QWheelEvent *event) override;
     void itemChange(ItemChange change, const ItemChangeData &data) override;
 
@@ -66,6 +68,7 @@ protected:
 private:
     void setPressedKey(int key);
     void updateKey(int key);
+    int m_touchId = -1;
     QColor m_highlightColor;
 };
 

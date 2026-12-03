@@ -51,6 +51,7 @@
 #include <QMessageBox>
 #include <QTimer>
 #include <QToolButton>
+#include <QTouchEvent>
 
 #include <cmath>
 #include <memory>
@@ -637,24 +638,47 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         QTRY_VERIFY(keyboardScroll->width() < keyboard->width());
         QVERIFY(QMetaObject::invokeMethod(panel.rootObject(), "revealControl",
                                           Q_ARG(QQuickItem *, keyboard)));
+        QTRY_VERIFY(!panel.grabFramebuffer().isNull());
         const auto contentX = keyboardScroll->property("contentX").toReal();
         const auto c4 = keyboard->mapToScene(QPointF(290, 48)).toPoint();
         const auto b3 = keyboard->mapToScene(QPointF(270, 48)).toPoint();
         const auto a3 = keyboard->mapToScene(QPointF(250, 48)).toPoint();
-        receipt.events.clear();
-        auto *touch = QTest::createTouchDevice();
-        auto gesture = QTest::touchEvent(panel.windowHandle(), touch, false);
-        gesture.press(0, c4).commit();
-        QTRY_COMPARE(receipt.events.size(), 1);
-        gesture.move(0, b3).commit();
-        QTRY_COMPARE(receipt.events.size(), 3);
-        gesture.move(0, a3).commit();
-        QTRY_COMPARE(receipt.events.size(), 5);
-        gesture.release(0, a3).commit();
-        QTRY_COMPARE(receipt.events, (QList<PreviewNoteEvent>{
-            {60, true}, {60, false}, {59, true}, {59, false}, {57, true}, {57, false}
-        }));
-        QCOMPARE(keyboardScroll->property("contentX").toReal(), contentX);
+        {
+            // Exercise Cocoa's native trackpad policy when running on other platforms too.
+            const bool acceptsTouch = panel.testAttribute(Qt::WA_AcceptTouchEvents);
+            const auto restoreTouch =
+                qScopeGuard([&] { panel.setAttribute(Qt::WA_AcceptTouchEvents, acceptsTouch); });
+            panel.setAttribute(Qt::WA_AcceptTouchEvents, false);
+            receipt.events.clear();
+            auto *touch = QTest::createTouchDevice();
+            auto *window = panel.windowHandle();
+            auto gesture = QTest::touchEvent(window, touch, false);
+            gesture.press(0, c4).commit();
+            auto releaseTouch = qScopeGuard([&] { gesture.release(0, c4).commit(); });
+            QTRY_COMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}}));
+            gesture.move(0, b3).commit();
+            QTRY_COMPARE(receipt.events.size(), 3);
+            gesture.move(0, a3).commit();
+            QTRY_COMPARE(receipt.events.size(), 5);
+            gesture.release(0, a3).commit();
+            releaseTouch.dismiss();
+            QTRY_COMPARE(receipt.events, (QList<PreviewNoteEvent>{
+                {60, true}, {60, false}, {59, true}, {59, false}, {57, true}, {57, false}
+            }));
+
+            receipt.events.clear();
+            gesture.press(1, c4).commit();
+            auto releaseCancelledTouch = qScopeGuard([&] { gesture.release(1, c4).commit(); });
+            QTRY_COMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}}));
+            QTouchEvent cancel(QEvent::TouchCancel, touch);
+            QApplication::sendEvent(window, &cancel);
+            QTRY_COMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}, {60, false}}));
+            gesture.release(1, c4).commit();
+            releaseCancelledTouch.dismiss();
+            QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}, {60, false}}));
+            QCOMPARE(keyboardScroll->property("contentX").toReal(), contentX);
+            QVERIFY(!panel.testAttribute(Qt::WA_AcceptTouchEvents));
+        }
         // The press syncs the unsaved control values into the live chain.
         const auto previewConfig = helper->m_previewMidiSynthesizer.noteSynthesizer()->config();
         const auto scoreConfig = helper->m_testSynthesizer.config();

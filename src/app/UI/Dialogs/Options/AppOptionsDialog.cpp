@@ -13,6 +13,7 @@
 #include "Model/AppOptions/AppOptions.h"
 
 #include "UI/Utils/QuickIconProvider.h"
+#include "UI/Utils/QuickWidgetDirectTouch.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/AutomationWire/PublicToolContract.h>
@@ -54,6 +55,7 @@ AppOptionsDialog::AppOptionsDialog(QWidget *parent, InferencePage::GpuDetector g
     setResizeMode(QQuickWidget::SizeRootObjectToView);
     setMinimumWidth(sidebarWidth + 600);
     setFocusPolicy(Qt::StrongFocus);
+    enableQuickWidgetDirectTouch(*this);
     m_pages.resize(pageNames().size());
     connect(appOptions, &AppOptions::optionsChanged, this, [this](AppOptionsGlobal::Option option) {
         if (option == AppOptionsGlobal::All || option == AppOptionsGlobal::Appearance)

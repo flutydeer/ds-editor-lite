@@ -1,6 +1,7 @@
 #include "MixConsoleView.h"
 #include "MixConsoleModel.h"
 #include "MixerWheelInput.h"
+#include "UI/Utils/QuickWidgetDirectTouch.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Controls/MixerSliderItem.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -9,57 +10,10 @@
 #include <QQuickWidget>
 #include <QQmlEngine>
 #include <QStyle>
-#include <QPointer>
-#include <QWindow>
-#include <QTouchEvent>
-#include <QTimer>
 #include <QVBoxLayout>
 #include <qqml.h>
 
 namespace {
-    // On Cocoa WA_AcceptTouchEvents at pointer entry subscribes the NSView to raw
-    // trackpad contacts. Arm just a direct screen press, leaving scroll gestures native.
-    class DirectMixerTouch final : public QObject {
-    public:
-        explicit DirectMixerTouch(QQuickWidget *scene) : QObject(scene), m_scene(scene) {
-            qApp->installEventFilter(this);
-        }
-
-    private:
-        bool eventFilter(QObject *watched, QEvent *event) override {
-            if (event->type() != QEvent::TouchBegin || !m_scene)
-                return false;
-            if (watched == m_scene) {
-                disarm();
-                return false;
-            }
-            if (m_scene->testAttribute(Qt::WA_AcceptTouchEvents) || !m_scene->isVisible() ||
-                watched != m_scene->window()->windowHandle())
-                return false;
-            const auto *touch = static_cast<QTouchEvent *>(event);
-            if (touch->deviceType() != QInputDevice::DeviceType::TouchScreen || !touch->pointCount())
-                return false;
-            const auto point = m_scene->window()->mapFromGlobal(touch->points().constFirst().globalPosition());
-            if (m_scene->window()->childAt(point) != m_scene)
-                return false;
-            m_armed = true;
-            m_scene->setAttribute(Qt::WA_AcceptTouchEvents);
-            // If a popup intercepts this press the scene will receive no TouchBegin.
-            QTimer::singleShot(0, this, [this] { disarm(); });
-            return false;
-        }
-
-        void disarm() {
-            if (m_armed && m_scene) {
-                m_scene->setAttribute(Qt::WA_AcceptTouchEvents, false);
-                m_armed = false;
-            }
-        }
-
-        QPointer<QQuickWidget> m_scene;
-        bool m_armed = false;
-    };
-
     void registerMixer() {
         qmlRegisterUncreatableType<MixConsoleModel>("DsEditor.Mixer", 1, 0, "MixConsoleModel",
                                                     "Provided by the project");
@@ -146,7 +100,7 @@ MixConsoleView::MixConsoleView(QWidget *parent)
     // Cocoa delivers indirect trackpad gestures as wheel and native gesture events.
     if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
         m_scene->setAttribute(Qt::WA_AcceptTouchEvents);
-    new DirectMixerTouch(m_scene);
+    enableQuickWidgetDirectTouch(*m_scene);
     m_scene->setClearColor(Qt::transparent);
     m_scene->setInitialProperties({
         {"channels",          QVariant::fromValue(m_model)                                  },

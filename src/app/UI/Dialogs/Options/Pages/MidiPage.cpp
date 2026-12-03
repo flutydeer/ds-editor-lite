@@ -173,6 +173,8 @@ bool MidiPage::finish() {
 void MidiPage::attachKeyboard(QQuickItem *slot) {
     auto *keys = new HorizontalPianoKeyboardItem(slot);
     keys->setObjectName(QStringLiteral("midiPreviewKeyboard"));
+    keys->setAcceptTouchEvents(true);
+    keys->setKeepTouchGrab(true);
     keys->setSize(QSizeF(keys->implicitWidth(), keys->implicitHeight()));
     slot->setImplicitWidth(keys->width());
     slot->setImplicitHeight(keys->height());
