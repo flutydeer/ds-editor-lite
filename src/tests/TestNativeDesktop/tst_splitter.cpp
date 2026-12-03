@@ -134,6 +134,16 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
 #endif
     const auto exerciseButtons = [&](QWindow &host, MainTitleBar &chrome) {
         using Role = SystemWindowButton::Role;
+        if (TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
+            auto *traffic = chrome.quickTrafficLightArea();
+            QVERIFY(traffic && traffic->isVisible() && !traffic->size().isEmpty());
+            QCOMPARE(traffic->window(), &host);
+            QVERIFY(!chrome.quickSystemButton(Role::Minimize));
+            QVERIFY(!chrome.quickSystemButton(Role::Maximize));
+            QVERIFY(!chrome.quickSystemButton(Role::Close));
+            QCOMPARE(chrome.quickTitleBarItem()->mapToScene(QPointF{}).y(), 0.0);
+            return;
+        }
         auto *minimize = chrome.quickSystemButton(Role::Minimize);
         auto *maximize = chrome.quickSystemButton(Role::Maximize);
         QVERIFY(minimize && maximize);
@@ -172,18 +182,9 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QTRY_VERIFY(window.isActive());
     auto *mainTitle = window.controls()->findChild<MainTitleBar *>();
     QVERIFY(mainTitle);
-    if (TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
-        // macOS keeps its native traffic lights in both editor windows.
-        QVERIFY(mainTitle->sections().trafficLightArea);
-        QVERIFY(!mainTitle->sections().systemButtons);
-        QVERIFY(mainTitle->trafficLightArea() && mainTitle->trafficLightArea()->isVisible());
-        QVERIFY(!mainTitle->minimizeButton() && !mainTitle->maximizeButton() &&
-                !mainTitle->closeButton());
-    } else {
-        exerciseButtons(window, *mainTitle);
-        if (QTest::currentTestFailed())
-            return;
-    }
+    exerciseButtons(window, *mainTitle);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
     auto *bottom = window.controls()->findChild<BottomPanelView *>();
     QVERIFY(bottom);
@@ -223,18 +224,9 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     detached->requestActivate();
     QTRY_VERIFY(detached->isActive());
     auto *chrome = detached->titleBar();
-    if (TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
-        QVERIFY(chrome->sections().trafficLightArea);
-        QVERIFY(!chrome->sections().systemButtons);
-        QVERIFY(chrome->trafficLightArea() && chrome->trafficLightArea()->isVisible());
-        QVERIFY(!chrome->minimizeButton() && !chrome->maximizeButton() && !chrome->closeButton());
-        QTRY_COMPARE(chrome->geometry().top(), 0);
-    } else {
-        QVERIFY(chrome->maximizeButton() && chrome->minimizeButton() && chrome->closeButton());
-        exerciseButtons(*detached, *chrome);
-        if (QTest::currentTestFailed())
-            return;
-    }
+    exerciseButtons(*detached, *chrome);
+    if (QTest::currentTestFailed())
+        return;
     const auto closeDetached = [&](DetachedPanelWindow &host) {
         if (TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
             // AppKit buttons are not QWidgets. Exercise the close-event path
