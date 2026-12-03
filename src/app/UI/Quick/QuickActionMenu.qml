@@ -31,7 +31,7 @@ Basic.Menu {
         let widest = 114
         for (const entry of entries) {
             const action = entry.command
-            if (!action.separator)
+            if (!entry.separator)
                 widest = Math.max(widest, Math.ceil(measure.advanceWidth(action.text)) + (entry.children !== undefined ? 58 : 44))
             if (entry.children !== undefined) {
                 const factory = Qt.createComponent("QuickActionMenu.qml")
@@ -41,7 +41,7 @@ Basic.Menu {
                     nested.setEntries(entry.children)
                     addMenu(nested)
                 }
-            } else if (action.separator) {
+            } else if (entry.separator) {
                 addItem(separatorComponent.createObject(menu.contentItem))
             } else {
                 addItem(choiceComponent.createObject(menu.contentItem, {command: action}))

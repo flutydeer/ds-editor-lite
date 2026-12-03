@@ -13,7 +13,8 @@ inline QVariantList quickMenuActions(const QMenu &menu) {
         if (!action->isVisible())
             continue;
         QVariantMap entry{
-            {QStringLiteral("command"), QVariant::fromValue(action)}
+            {QStringLiteral("command"), QVariant::fromValue(action)},
+            {QStringLiteral("separator"), action->isSeparator()}
         };
         if (const auto *children = action->menu())
             entry.insert(QStringLiteral("children"), quickMenuActions(*children));
