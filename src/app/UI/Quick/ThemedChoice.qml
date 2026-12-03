@@ -9,6 +9,7 @@ Basic.ComboBox {
     property point rootOrigin: Qt.point(0, 0)
     property color underlyingColor: colors["surface.panel"]
     property bool showIndicator: true
+    property int excludedIndex: -1
     property alias popupType: choicePopup.popupType
     property real maximumPopupHeight: Math.max(32, originRoot.height - height - 24)
     readonly property color fill: colors[!enabled ? "control.fill.disabled"
@@ -56,13 +57,15 @@ Basic.ComboBox {
         width: choice.popup.availableWidth
         height: Math.max(24, optionLabel.implicitHeight + 8)
         text: modelData
+        enabled: index !== choice.excludedIndex
         font: choice.font
         highlighted: choice.highlightedIndex === index
         contentItem: Text {
             id: optionLabel
             text: option.text
             font: option.font
-            color: choice.colors[choice.currentIndex === option.index ? "text.accent" : "text.primary"]
+            color: choice.colors[!option.enabled ? "control.foreground.disabled"
+                                 : choice.currentIndex === option.index ? "text.accent" : "text.primary"]
             verticalAlignment: Text.AlignVCenter
             renderType: Text.NativeRendering
         }

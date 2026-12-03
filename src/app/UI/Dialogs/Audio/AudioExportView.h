@@ -16,7 +16,13 @@ namespace Audio::Internal {
         void refreshAppearance();
         bool event(QEvent *event) override;
         void updateAnimation();
-        void afterSetAnimationEnabled(bool) override { updateAnimation(); }
-        void afterSetTimeScale(double) override { updateAnimation(); }
+
+        void afterSetAnimationEnabled(bool) override {
+            updateAnimation();
+        }
+
+        void afterSetTimeScale(double) override {
+            updateAnimation();
+        }
     };
 }

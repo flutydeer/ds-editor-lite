@@ -1908,8 +1908,8 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
         return;
     exportDialog = qobject_cast<AudioExportDialog *>(QApplication::activeModalWidget());
     QTRY_VERIFY(exportDialog && exportDialog->isVisible());
-    QVERIFY(exportDialog->findChild<QComboBox *>("audioExportPreset"));
-    QVERIFY(!exportDialog->findChild<QPushButton *>("audioExportAdvancedLink"));
+    QVERIFY(exportDialog->advanced());
+    QVERIFY(!exportDialog->values().value("presetNames").toStringList().isEmpty());
     cancelExport = exportDialog->findChild<QPushButton *>("audioExportCancel");
     QVERIFY(cancelExport);
     QTest::mouseClick(cancelExport, Qt::LeftButton);

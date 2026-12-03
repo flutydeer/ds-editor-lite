@@ -154,6 +154,7 @@ void ScreenProgressRaster::paint(QPainter *painter) {
     painter->translate(1, 1);
     painter->setRenderHint(QPainter::Antialiasing);
     const auto extent = (size() - QSizeF(2, 2)).toSize();
+    clipToDeviceEdges(*painter, QRectF(QPointF{}, extent));
     ProgressIndicator::drawDeterminateBar(*painter, extent,
                                          {m_track, m_total, m_secondary, m_currentTask}, m_progress);
 }
