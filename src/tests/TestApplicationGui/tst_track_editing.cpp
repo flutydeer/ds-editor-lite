@@ -807,9 +807,9 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(savedCursor); });
     const auto keyboardImage = [&] {
         const auto center = TestSupport::quickCenter(keys);
-        TestSupport::hoverWidget(*keyboardInput, center - QPoint(0, 4));
-        TestSupport::hoverWidget(*keyboardInput, center);
-        const auto pixels = (keys->size() * keyboardInput->devicePixelRatioF()).toSize();
+        TestSupport::hoverWindowAtGlobal(*keyboardInput, keyboardInput->mapToGlobal(center - QPoint(0, 4)));
+        TestSupport::hoverWindowAtGlobal(*keyboardInput, keyboardInput->mapToGlobal(center));
+        const auto pixels = (keys->size() * keyboardInput->effectiveDevicePixelRatio()).toSize();
         const auto grab = keys->grabToImage(pixels);
         if (!grab)
             return QImage();

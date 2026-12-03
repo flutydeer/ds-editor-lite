@@ -145,9 +145,9 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
         const auto center = TestSupport::quickCenter(label);
         QTest::mouseDClick(scene, Qt::LeftButton, Qt::NoModifier, center);
         QTest::mouseRelease(scene, Qt::LeftButton, Qt::NoModifier, center);
-        QTRY_VERIFY(scene->activeFocusItem() &&
-                    scene->activeFocusItem()->objectName() == QStringLiteral("inlineEditTextField"));
-        auto *input = scene->activeFocusItem();
+        QTRY_VERIFY(scene->quickWindow()->activeFocusItem() &&
+                    scene->quickWindow()->activeFocusItem()->objectName() == QStringLiteral("inlineEditTextField"));
+        auto *input = scene->quickWindow()->activeFocusItem();
         QTest::keySequence(scene, QKeySequence::SelectAll);
         QInputMethodEvent textInput;
         textInput.setCommitString(value);

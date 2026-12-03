@@ -57,7 +57,8 @@ namespace {
         QCoreApplication::processEvents();
     }
 
-    bool saveToolbarEvidence(QQuickWindow &widget, const QString &stage) {
+    template <class Surface>
+    bool saveToolbarEvidence(Surface &widget, const QString &stage) {
         const auto directory = qEnvironmentVariable("LITE_TOOLBAR_SCREENSHOT_DIR");
         if (directory.isEmpty())
             return true;
@@ -66,7 +67,10 @@ namespace {
             return false;
         const auto filename = QStringLiteral("clip-toolbar-%1-%2.png")
                                   .arg(QString::fromLatin1(QTest::currentDataTag()), stage);
-        return widget.grabWindow().save(output.filePath(filename), "PNG");
+        if constexpr (std::is_base_of_v<QQuickWindow, Surface>)
+            return widget.grabWindow().save(output.filePath(filename), "PNG");
+        else
+            return widget.grab().save(output.filePath(filename), "PNG");
     }
 
     auto toolbarDocument(const QString &audioPath = {}) {
