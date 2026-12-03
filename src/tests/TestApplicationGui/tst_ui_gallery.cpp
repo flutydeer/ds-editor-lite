@@ -2512,15 +2512,16 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(tabs && tabs->count() > 1);
         for (int i = 1; i < tabs->count(); ++i) {
             tabs->setCurrentIndex(i);
+            QTRY_COMPARE(pages->currentIndex(), i);
+            lyrics.resize(960, 640);
             if (auto *test = pages->currentWidget()->findChild<FillLyric::RuleTestTab *>()) {
                 auto *input = LyricInput::item(test, QStringLiteral("testInputEdit"));
                 auto *run = LyricInput::item(test, QStringLiteral("runLyricRuleTest"));
                 QVERIFY(input && run);
                 input->setProperty("text", QStringLiteral("la la la"));
                 LyricInput::click(test, run);
-                QVERIFY(!test->splitOutput().isEmpty());
+                QTRY_VERIFY(!test->splitOutput().isEmpty());
             }
-            lyrics.resize(960, 640);
             gallery.take(lyrics, Module::Lyrics,
                          QStringLiteral("Fill lyrics - %1").arg(tabs->tabText(i)));
         }

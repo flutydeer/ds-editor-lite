@@ -454,7 +454,7 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QVERIFY(!frame.isNull());
     const auto pixel = (backgroundPoint * frame.devicePixelRatio()).toPoint();
     QVERIFY(frame.rect().contains(pixel));
-    QCOMPARE(frame.pixelColor(pixel), dialog->dialogColors().value("surface.window").value<QColor>());
+    QCOMPARE(frame.pixel(pixel), dialog->dialogColors().value("surface.window").value<QColor>().rgba());
     QSignalSpy finished(dialog.data(), &QDialog::finished);
     enterPhoneText(*dialog, field(0, "phoneName"), {});
     if (QTest::currentTestFailed())

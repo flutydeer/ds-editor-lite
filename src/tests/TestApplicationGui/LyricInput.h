@@ -15,9 +15,12 @@ namespace LyricInput {
     inline void click(QQuickWidget *view, QQuickItem *control) {
         QVERIFY(view && control);
         QTRY_VERIFY(control->isVisible() && control->isEnabled());
-        const auto center = control->mapToScene(QPointF(control->width() / 2, control->height() / 2)).toPoint();
-        QVERIFY2(view->rect().contains(center), qPrintable(control->objectName()));
-        QTest::mouseClick(view, Qt::LeftButton, {}, center);
+        const auto center = [&] {
+            return control->mapToScene(control->boundingRect().center()).toPoint();
+        };
+        QTRY_VERIFY2(view->isVisible() && !control->size().isEmpty() && view->rect().contains(center()),
+                     qPrintable(control->objectName()));
+        QTest::mouseClick(view, Qt::LeftButton, {}, center());
     }
 
     inline void paste(QQuickWidget *view, QQuickItem *field, const QString &text) {
