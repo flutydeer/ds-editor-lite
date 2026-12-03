@@ -14,6 +14,10 @@ public:
     OptionPageModel(QWidget *host, AppOptionsGlobal::Option option);
     virtual QVariantMap values() const = 0;
 
+    virtual bool finish() {
+        return true;
+    }
+
     virtual QVariantMap choices() const {
         return {};
     }

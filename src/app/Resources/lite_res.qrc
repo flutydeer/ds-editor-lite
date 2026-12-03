@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file alias="ui/options/MidiSettings.qml">../UI/Dialogs/Options/MidiSettings.qml</file>
         <file alias="ui/options/AudioSettings.qml">../UI/Dialogs/Options/AudioSettings.qml</file>
         <file alias="ui/options/InferenceSettings.qml">../UI/Dialogs/Options/InferenceSettings.qml</file>
         <file alias="ui/options/SettingsRange.qml">../UI/Dialogs/Options/SettingsRange.qml</file>

@@ -1,6 +1,7 @@
 #include "AppOptionsDialog.h"
 
 #include <QEvent>
+#include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QQmlEngine>
@@ -27,6 +28,20 @@
 
 namespace {
     constexpr int sidebarWidth = 176;
+
+    class OptionsWindow final : public Dialog {
+    public:
+        explicit OptionsWindow(QWidget *parent)
+            : Dialog(parent), panel(new AppOptionsDialog(this)) {
+        }
+
+        AppOptionsDialog *const panel;
+
+        void done(int result) override {
+            if (panel->finish())
+                Dialog::done(result);
+        }
+    };
 }
 
 AppOptionsDialog::AppOptionsDialog(QWidget *parent, InferencePage::GpuDetector gpuDetector)
@@ -104,30 +119,51 @@ QStringList AppOptionsDialog::pageNames() const {
 QVariantMap AppOptionsDialog::colors() const {
     QVariantMap result;
     const auto *theme = ThemeManager::instance();
-    for (const auto key : {"slider.track.inactive",  "slider.track.active",
-                           "slider.thumb.fill",      "slider.thumb.border",
-                           "surface.window",         "surface.input",
-                           "surface.sidebar",        "surface.panel",
-                           "surface.popup",          "text.primary",
-                           "text.secondary",         "text.accent",
-                           "accent.subtle",          "accent.default",
-                           "selection.fill",         "control.fill.default",
-                           "control.fill.hover",     "control.fill.pressed",
-                           "control.fill.disabled",  "control.foreground.disabled",
-                           "control.border.default", "control.foreground.default",
-                           "switch.trackOn",         "switch.trackOff",
-                           "switch.thumbOn",         "switch.thumbOff",
-                           "border.subtle",          "status.error",
-                           "border.strong",          "selection.textFill",
-                           "selection.text",         "control.border.focus"})
+    for (const auto key : {"slider.track.inactive",
+                           "slider.track.active",
+                           "slider.thumb.fill",
+                           "slider.thumb.border",
+                           "surface.raised",
+                           "text.emphasis",
+                           "icon.secondary",
+                           "control.border.hover",
+                           "control.border.pressed",
+                           "surface.window",
+                           "surface.input",
+                           "surface.sidebar",
+                           "surface.panel",
+                           "surface.popup",
+                           "text.primary",
+                           "text.secondary",
+                           "text.accent",
+                           "accent.subtle",
+                           "accent.default",
+                           "selection.fill",
+                           "control.fill.default",
+                           "control.fill.hover",
+                           "control.fill.pressed",
+                           "control.fill.disabled",
+                           "control.foreground.disabled",
+                           "control.border.default",
+                           "control.foreground.default",
+                           "switch.trackOn",
+                           "switch.trackOff",
+                           "switch.thumbOn",
+                           "switch.thumbOff",
+                           "border.subtle",
+                           "status.error",
+                           "border.strong",
+                           "selection.textFill",
+                           "selection.text",
+                           "control.border.focus"})
         result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
     return result;
 }
 
 void AppOptionsDialog::showStandaloneDialog(const AppOptionsGlobal::Option option,
                                             QWidget *parent) {
-    auto *dialog = new Dialog(parent);
-    auto *panel = new AppOptionsDialog(dialog);
+    auto *dialog = new OptionsWindow(parent);
+    auto *panel = dialog->panel;
     panel->selectOption(option);
 
     dialog->setModal(true);
@@ -176,7 +212,7 @@ QObject *AppOptionsDialog::ensurePage(const int index) {
             page = new AudioPage(this);
             break;
         case AppOptionsGlobal::Midi:
-            page = new MidiPage;
+            page = new MidiPage(this);
             break;
         case AppOptionsGlobal::Inference:
             page = new InferencePage(this, std::move(m_gpuDetector));
@@ -249,6 +285,24 @@ void AppOptionsDialog::keyPressEvent(QKeyEvent *event) {
         }
     }
     QQuickWidget::keyPressEvent(event);
+}
+
+bool AppOptionsDialog::finish() {
+    for (qsizetype index = 0; index < m_pages.size(); ++index) {
+        if (auto *model = qobject_cast<OptionPageModel *>(m_pages.at(index));
+            model && !model->finish()) {
+            setCurrentPage(int(index));
+            return false;
+        }
+    }
+    return true;
+}
+
+void AppOptionsDialog::closeEvent(QCloseEvent *event) {
+    if (finish())
+        QQuickWidget::closeEvent(event);
+    else
+        event->ignore();
 }
 
 void AppOptionsDialog::showEvent(QShowEvent *event) {

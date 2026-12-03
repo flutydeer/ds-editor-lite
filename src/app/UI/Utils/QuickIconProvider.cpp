@@ -15,14 +15,18 @@ namespace {
             const auto parts = id.split(QLatin1Char('/'));
             if (parts.size() < 4 || parts.size() > 5)
                 return {};
-            const int side = parts.at(1).toInt();
+            const auto dimensions = parts.at(1).split(QLatin1Char('x'));
+            if (dimensions.size() > 2)
+                return {};
+            const int width = dimensions.front().toInt();
+            const int height = dimensions.back().toInt();
             const QColor color = QColor::fromString(QLatin1Char('#') + parts.at(2));
             // Use the scene graph's precision when choosing a cached icon density.
             const qreal dpr = float(parts.at(3).toDouble());
-            if (!color.isValid() || side <= 0 || dpr <= 0)
+            if (!color.isValid() || width <= 0 || height <= 0 || dpr <= 0)
                 return {};
             const auto path = QStringLiteral(":/svg/icons/%1.svg").arg(parts.front());
-            const QSize logical(side, side);
+            const QSize logical(width, height);
             const auto mode = parts.value(4);
             QPixmap image;
             if (mode == QLatin1String("svg")) {

@@ -31,6 +31,7 @@ public:
     }
 
     void setCurrentPage(int page);
+    bool finish();
     QVariantList nativePages() const;
     Q_INVOKABLE void focusChoice(QQuickItem *choice);
     Q_INVOKABLE void choiceClosed(QQuickItem *content);
@@ -44,6 +45,7 @@ signals:
 
 protected:
     void changeEvent(QEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void showEvent(QShowEvent *event) override;

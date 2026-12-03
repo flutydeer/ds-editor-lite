@@ -191,23 +191,21 @@ void SettingPageSynthHelper::initialize(
                     AudioHelpers::msecToSample(value, m_testSynthesizer.sampleRate()));
                 Q_EMIT previewConfigChanged();
             });
-    connect(AudioSystem::outputSystem()->context(),
-            &talcs::AbstractOutputContext::sampleRateChanged, this,
-            [attackSpinBox, decaySpinBox, releaseSpinBox, this](const double sampleRate) {
-                m_testSynthesizer.setAttackTime(
-                    AudioHelpers::msecToSample(attackSpinBox->value(), sampleRate));
-                m_testSynthesizer.setDecayTime(
-                    AudioHelpers::msecToSample(decaySpinBox->value(), sampleRate));
-                m_testSynthesizer.setReleaseTime(
-                    AudioHelpers::msecToSample(releaseSpinBox->value(), sampleRate));
-            });
-
     amplitudeSpinBox->setValue(m_cachedAmplitude);
     attackSpinBox->setValue(m_cachedAttackMsec);
     decaySpinBox->setValue(m_cachedDecayMsec);
     decayRatioSpinBox->setValue(qRound(m_cachedDecayRatio * 100));
     releaseSpinBox->setValue(m_cachedReleaseMsec);
 
+    initializePreview();
+
+    if (previewButton) {
+        connect(this, &SettingPageSynthHelper::testFinished, previewButton,
+                [=] { previewButton->setToolTip(easterEggHelper.selectTooltip()); });
+    }
+}
+
+void SettingPageSynthHelper::initializePreview() {
     m_testSynthesizer.setDetector(this);
     m_testMixer.addSource(&m_testSynthesizer);
     // The preview keyboard is MIDI-driven and gets a synthesizer of its own.
@@ -220,6 +218,13 @@ void SettingPageSynthHelper::initialize(
     // instead of on every key press.
     m_previewMidiSynthesizer.setFrequencyOfA(AudioSettings::MidiSynthesizerDefaults::FrequencyOfA);
     AudioSystem::outputSystem()->context()->preMixer()->addSource(&m_testMixer);
+    connect(AudioSystem::outputSystem()->context(),
+            &talcs::AbstractOutputContext::sampleRateChanged, this,
+            [this] { updatePreviewParameters(); });
+    updatePreviewParameters();
+}
+
+void SettingPageSynthHelper::updatePreviewParameters() {
     m_testSynthesizer.setGenerator(
         static_cast<talcs::NoteSynthesizer::Generator>(m_cachedGenerator));
     m_testMixer.setGain(talcs::Decibels::decibelsToGain(m_cachedAmplitude));
@@ -230,11 +235,7 @@ void SettingPageSynthHelper::initialize(
     m_testSynthesizer.setDecayRatio(m_cachedDecayRatio);
     m_testSynthesizer.setReleaseTime(
         AudioHelpers::msecToSample(m_cachedReleaseMsec, m_testSynthesizer.sampleRate()));
-
-    if (previewButton) {
-        connect(this, &SettingPageSynthHelper::testFinished, previewButton,
-                [=] { previewButton->setToolTip(easterEggHelper.selectTooltip()); });
-    }
+    emit previewConfigChanged();
 }
 
 void SettingPageSynthHelper::detectInterval(const qint64 intervalLength) {

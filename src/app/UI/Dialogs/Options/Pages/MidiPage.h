@@ -1,76 +1,32 @@
-#ifndef MIDIPAGE_H
-#define MIDIPAGE_H
+#pragma once
 
-#include "IOptionPage.h"
+#include "../OptionPageModel.h"
 
-#include <QList>
-
-class ComboBox;
-class EnvelopeCurveView;
-class HorizontalPianoKeyboardView;
-class MidiInputNoteMonitor;
-class OptionListCard;
-class OptionsCard;
-class OptionsCardItem;
-class QLabel;
-class QToolButton;
+class QQuickItem;
 class SettingPageSynthHelper;
-class ToolButton;
+class MidiInputNoteMonitor;
 
-namespace SVS {
-    class SeekBar;
-    class ExpressionDoubleSpinBox;
-    class ExpressionSpinBox;
-}
-
-class MidiPage : public IOptionPage {
+class MidiPage final : public OptionPageModel {
     Q_OBJECT
 public:
-    explicit MidiPage(QWidget *parent = nullptr);
+    explicit MidiPage(QWidget *host);
     ~MidiPage() override;
+    QVariantMap values() const override;
+    QVariantMap choices() const override;
+    bool commit(const QString &key, const QVariant &value) override;
+    bool finish() override;
+    Q_INVOKABLE void preview(const QString &key, double value);
+    Q_INVOKABLE void resetSynthesizer();
+    Q_INVOKABLE void attachKeyboard(QQuickItem *slot);
 
-protected:
-    void modifyOption() override;
-    QWidget *createContentWidget() override;
-    void changeEvent(QEvent *event) override;
+signals:
+    void noteStarted(int key);
+    void noteReleased(int key);
+    void allNotesReleased();
 
 private:
-    void retranslateUi();
-    void populateDevices();
-    void selectGenerator(int generator);
-    void resetSynthesizer();
-    void refreshThemeIcons();
-    /// Mirrors the unsaved control values on the input synthesizer, so a MIDI
-    /// keyboard attached to the app sounds like the values this page shows.
-    void applyPreviewConfigToInput();
-
-    SettingPageSynthHelper *m_synthHelper = nullptr;
-    MidiInputNoteMonitor *m_noteMonitor = nullptr;
-    ComboBox *m_deviceComboBox = nullptr;
-    SVS::SeekBar *m_amplitudeSlider = nullptr;
-    SVS::ExpressionDoubleSpinBox *m_amplitudeSpinBox = nullptr;
-    SVS::SeekBar *m_attackSlider = nullptr;
-    SVS::ExpressionSpinBox *m_attackSpinBox = nullptr;
-    SVS::SeekBar *m_decaySlider = nullptr;
-    SVS::ExpressionSpinBox *m_decaySpinBox = nullptr;
-    SVS::SeekBar *m_sustainSlider = nullptr;
-    SVS::ExpressionSpinBox *m_sustainSpinBox = nullptr;
-    SVS::SeekBar *m_releaseSlider = nullptr;
-    SVS::ExpressionSpinBox *m_releaseSpinBox = nullptr;
-    QLabel *m_amplitudeLabel = nullptr;
-    QLabel *m_attackLabel = nullptr;
-    QLabel *m_decayLabel = nullptr;
-    QLabel *m_sustainLabel = nullptr;
-    QLabel *m_releaseLabel = nullptr;
-    QList<QToolButton *> m_waveTiles;
-    EnvelopeCurveView *m_envelopeView = nullptr;
-    ToolButton *m_resetButton = nullptr;
-    OptionListCard *m_inputCard = nullptr;
-    OptionsCard *m_synthesizerCard = nullptr;
-    OptionsCard *m_keyboardCard = nullptr;
-    QScrollArea *m_keyboardScroll = nullptr;
-    HorizontalPianoKeyboardView *m_previewKeyboard = nullptr;
-    OptionsCardItem *m_deviceItem = nullptr;
+    void syncPreview();
+    SettingPageSynthHelper *m_preview;
+    MidiInputNoteMonitor *m_monitor;
+    bool m_dirty = false;
 };
-
-#endif // MIDIPAGE_H

@@ -14,7 +14,7 @@ Item {
     function sliderPosition(value) { return logarithmic ? form.controller.decibelsToSlider(value) : value }
     function sliderReading(value) { return logarithmic ? form.controller.sliderToDecibels(value) : value }
     implicitWidth: (setting.spinOnly ? 0 : (setting.sliderWidth || 256) + 6) + spin.implicitWidth
-    implicitHeight: 28
+    implicitHeight: setting.stacked ? 52 : 28
     function save(value) {
         form.errorText = ""
         form.controller.commit(setting.key, value)
@@ -23,9 +23,9 @@ Item {
         id: slider
         objectName: range.setting.name + "Slider"
         anchors.left: parent.left
-        anchors.right: spin.left
-        anchors.rightMargin: 6
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: range.setting.stacked ? parent.right : spin.left
+        anchors.rightMargin: range.setting.stacked ? 0 : 6
+        y: range.setting.stacked ? 32 : (parent.height - height) / 2
         height: 20
         visible: !range.setting.spinOnly
         hoverEnabled: true
@@ -128,9 +128,10 @@ Item {
         objectName: range.setting.name
         readonly property real numericValue: value / range.factor
         anchors.right: parent.right
+        anchors.rightMargin: range.setting.stacked ? 18 : 0
         width: implicitWidth
         implicitWidth: range.setting.spinWidth || 76
-        implicitHeight: parent.height
+        implicitHeight: 28
         editable: true
         wheelEnabled: false
         from: Math.round(range.setting.min * range.factor)

@@ -7,7 +7,7 @@
 #include <QPointF>
 #include <QPolygonF>
 #include <QTimer>
-#include <QWidget>
+#include <QQuickPaintedItem>
 
 #include <functional>
 
@@ -19,8 +19,12 @@ class QPainter;
 /// and the release time. The widget can also play the envelope back for
 /// sounding notes, which draws a dot that follows the same curve the
 /// synthesizer shapes.
-class EnvelopeCurveView : public QWidget {
+class EnvelopeCurveView : public QQuickPaintedItem {
     Q_OBJECT
+    Q_PROPERTY(int attack READ attack WRITE setAttack NOTIFY attackChanged)
+    Q_PROPERTY(int decay READ decay WRITE setDecay NOTIFY decayChanged)
+    Q_PROPERTY(double sustain READ sustain WRITE setSustain NOTIFY sustainChanged)
+    Q_PROPERTY(int release READ release WRITE setRelease NOTIFY releaseChanged)
     Q_PROPERTY(QColor panelColor READ panelColor WRITE setPanelColor)
     Q_PROPERTY(QColor curveColor READ curveColor WRITE setCurveColor)
     Q_PROPERTY(QColor gridColor READ gridColor WRITE setGridColor)
@@ -39,10 +43,7 @@ public:
     static constexpr int kMaxDecayMsec = 1000;
     static constexpr int kMaxReleaseMsec = 100;
 
-    explicit EnvelopeCurveView(QWidget *parent = nullptr);
-
-    [[nodiscard]] QSize sizeHint() const override;
-    [[nodiscard]] QSize minimumSizeHint() const override;
+    explicit EnvelopeCurveView(QQuickItem *parent = nullptr);
 
     [[nodiscard]] int attack() const;
     [[nodiscard]] int decay() const;
@@ -54,12 +55,12 @@ public:
 
     /// Plays the envelope of a note that starts now. Calling it again for the
     /// same key restarts the dot, matching a repeated key press.
-    void noteOn(int key);
+    Q_INVOKABLE void noteOn(int key);
     /// Plays the release segment of a note. A note released before its decay
     /// reached the sustain level keeps following the drawn decay curve and
     /// fades out instead of jumping to the sustain node.
-    void noteOff(int key);
-    void allNotesOff();
+    Q_INVOKABLE void noteOff(int key);
+    Q_INVOKABLE void allNotesOff();
     /// Centre of the playhead dot of \p key in widget coordinates, or a null
     /// point when the note is not sounding.
     [[nodiscard]] QPointF voicePosition(int key) const;
@@ -103,12 +104,15 @@ signals:
     void releaseChanged(int msec);
 
 protected:
-    void paintEvent(QPaintEvent *event) override;
+    void paint(QPainter *painter) override;
+    void hoverMoveEvent(QHoverEvent *event) override;
+    void hoverEnterEvent(QHoverEvent *event) override;
+    void mouseUngrabEvent() override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
-    void leaveEvent(QEvent *event) override;
+    void hoverLeaveEvent(QHoverEvent *event) override;
 
 private:
     struct Layout {

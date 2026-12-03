@@ -79,16 +79,29 @@ FocusScope {
                     required property var modelData
                     width: sectionsColumn.width
                     spacing: 6
-                    Controls.ScreenLabel {
-                        x: 10
-                        width: parent.width - 10
-                        height: implicitHeight
-                        text: section.modelData.title
-                        font: form.labelFont(15)
-                        color: form.colors["text.secondary"]
-                        backgroundColor: form.colors["surface.window"]
-                        originRoot: form
-                        rootOrigin: form.screenOrigin
+                    Item {
+                        visible: !!section.modelData.title
+                        width: parent.width
+                        implicitHeight: Math.max(heading.implicitHeight, sectionHeader.height)
+                        Controls.ScreenLabel {
+                            id: heading
+                            x: 10
+                            width: Math.max(0, sectionHeader.x - x)
+                            height: parent.height
+                            text: section.modelData.title || ""
+                            font: form.labelFont(15)
+                            color: form.colors["text.secondary"]
+                            backgroundColor: form.colors["surface.window"]
+                            originRoot: form
+                            rootOrigin: form.screenOrigin
+                        }
+                        Loader {
+                            id: sectionHeader
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            sourceComponent: section.modelData.header || null
+                        }
                     }
                     Item {
                         width: parent.width

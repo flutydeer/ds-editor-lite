@@ -32,6 +32,8 @@ public:
     /// Switches the preview waveform. The page owns the selector, so the change
     /// does not come from a combo box the helper could watch.
     void setGenerator(int generator);
+    void initializePreview();
+    void updatePreviewParameters();
 
     void detectInterval(qint64 intervalLength) override;
     talcs::NoteSynthesizerDetectorMessage nextMessage() override;
