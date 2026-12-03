@@ -610,9 +610,10 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     if (QTest::currentTestFailed())
         return;
     view->hide();
-    singingClip->setLength(14000);
-    singingClip->setClipLen(14000);
     auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.project().patchClipProperties(
+        commandContext(), {.id = Automation::ClipId(singingClip->id()), .length = 14000,
+                           .clipLen = 14000}));
     QList<Automation::NoteDraftDto> drafts;
     for (int index = 0; index < 3; ++index) {
         Automation::NoteDraftDto note;
@@ -679,8 +680,10 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
         QCOMPARE(results->property("count").toInt(), 2);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{expected.first()});
         const auto tickPerPixel = (pianoRoll->endTick() - pianoRoll->startTick()) / pianoRoll->width();
-        QTRY_VERIFY(qAbs(window.captureEditorViewState().pianoRoll.centerTick - 6000.0) <=
-                    tickPerPixel);
+        QTRY_VERIFY2(qAbs(window.captureEditorViewState().pianoRoll.centerTick - 6000.0) <=
+                         tickPerPixel,
+                     qPrintable(QStringLiteral("Expected center 6000, visible ticks [%1, %2], tolerance %3")
+                                    .arg(pianoRoll->startTick()).arg(pianoRoll->endTick()).arg(tickPerPixel)));
         const auto firstCenter = window.captureEditorViewState().pianoRoll.centerTick;
         click(next);
         QCOMPARE(results->property("currentIndex").toInt(), 1);
