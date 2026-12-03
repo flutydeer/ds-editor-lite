@@ -854,11 +854,15 @@ void NativeDesktopTests::detachedPlaybackAndProjectClipboard() {
     DocumentWindowManager windows(*fixture.context);
     auto &a = windows.createDocument();
     auto &b = windows.createDocument();
-    QTRY_VERIFY(b.window->isVisible());
+    QVERIFY(QTest::qWaitForWindowExposed(b.window.get()));
     const auto interaction = beginIsolatedDesktopInteraction();
     auto &first = *a.context->m_coreRuntime;
     auto &second = *b.context->m_coreRuntime;
     QVERIFY(QMetaObject::invokeMethod(a.window.get(), "detachBottomPanel"));
+    auto *detached = a.window->detachedPanelWindow();
+    QVERIFY(detached && QTest::qWaitForWindowExposed(detached));
+    detached->activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(detached));
     auto *sourceTrack = a.context->m_appModel->tracks().first();
     auto *targetTrack = b.context->m_appModel->tracks().first();
     auto *clip = sourceTrack->clips().toList().first();
