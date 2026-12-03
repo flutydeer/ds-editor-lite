@@ -845,7 +845,7 @@ DialogTitleBar {
     border-bottom: 1px solid ${border.subtle};
 }
 
-DialogTitleBar QLabel {
+DialogTitleBar #DialogTitleBarLabel {
     color: ${text.emphasis};
 }
 

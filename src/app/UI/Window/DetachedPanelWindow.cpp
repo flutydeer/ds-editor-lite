@@ -9,7 +9,7 @@
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/TitleBarSections.h"
-#include <lite/GUI/Controls/SystemWindowButton.h>
+#include "UI/Views/MainTitleBar/SystemWindowButton.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 

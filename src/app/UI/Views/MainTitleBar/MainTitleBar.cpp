@@ -5,29 +5,16 @@
 #include "MainMenuView.h"
 #include "PlaybackView.h"
 #include "TitleBarComboBox.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
-#include <lite/GUI/Controls/SystemWindowButton.h>
-#include <lite/GUI/Controls/ToolTipFilter.h>
-#include <lite/GUI/Theme/ThemeManager.h>
-#include <lite/GUI/Utils/IconUtils.h>
-#include <lite/Support/SystemUtils.h>
+#include "WindowCaptionHost.h"
+#include "UI/Views/MainTitleBar/SystemWindowButton.h"
 
 #include <QEvent>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
-#include <QQuickItem>
-#include <QQuickWidget>
 #include <QMouseEvent>
-#include <QPainter>
-#include <QStyle>
 #include <QVariantAnimation>
 
 #include <functional>
-
-#define ChromeMinimize QStringLiteral(u"\ue921")
-#define ChromeMaximize QStringLiteral(u"\ue922")
-#define ChromeRestore  QStringLiteral(u"\ue923")
-#define ChromeClose    QStringLiteral(u"\ue8bb")
 
 namespace {
     constexpr int kTitleBarHeight = 40;
@@ -71,32 +58,8 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
         m_playbackView = new PlaybackView(this);
     if (sections.projectSelector)
         m_titleComboBox = new TitleBarComboBox;
-    if (sections.windowCaption) {
-        m_windowCaption = new QQuickWidget(this);
-        m_windowCaption->setObjectName(QStringLiteral("detachedWindowCaption"));
-        m_windowCaption->setResizeMode(QQuickWidget::SizeRootObjectToView);
-        m_windowCaption->setAttribute(Qt::WA_TransparentForMouseEvents);
-        m_windowCaption->setFocusPolicy(Qt::NoFocus);
-        m_windowCaption->setMinimumWidth(88);
-        m_windowCaption->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-        m_windowCaption->setSource(QUrl(QStringLiteral("qrc:/ui/WindowCaption.qml")));
-        auto *caption = m_windowCaption->rootObject();
-        if (!caption)
-            qFatal("The window caption could not be loaded");
-        caption->setProperty("title", parent->windowTitle());
-        caption->setProperty("leadingInset", TitleBarSections::titleTextInset);
-        const auto updateCaption = [this, caption] {
-            caption->setProperty("titleFont", font());
-            caption->setProperty("ink", palette().color(QPalette::WindowText));
-            caption->setProperty("surface",
-                                 ThemeManager::instance()->semanticColor("surface.window"));
-        };
-        updateCaption();
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, caption, updateCaption);
-        addQuickWidgetBackground(*m_windowCaption, *caption, [caption](QPointF origin) {
-            caption->setProperty("windowOrigin", origin);
-        });
-    }
+    if (sections.windowCaption)
+        m_windowCaption = new WindowCaptionHost(WindowCaptionHost::Role::DetachedPanel, this);
     if (sections.documentActions) {
         m_actionButtonsView = new ActionButtonsView(this);
         if (menuView)
@@ -124,45 +87,19 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
     if (m_window)
         m_window->installEventFilter(this);
 
-    // Re-tint system button icons when the theme changes (non-Windows only)
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](const QString &) {
-        if (!SystemUtils::isWindows())
-            rebuildSystemButtonIcons();
-    });
 }
 
 void MainTitleBar::createSystemButtons() {
     constexpr int systemButtonWidth = 48;
 
-    m_btnMin = new SystemWindowButton;
-    m_btnMin->setObjectName("MinimizeButton");
+    m_btnMin = new SystemWindowButton(SystemWindowButton::Role::Minimize, this);
     m_btnMin->setFixedSize(systemButtonWidth, 40);
 
-    m_btnMax = new SystemWindowButton;
-    m_btnMax->setCheckable(true);
-    m_btnMax->setObjectName("MaximizeButton");
+    m_btnMax = new SystemWindowButton(SystemWindowButton::Role::Maximize, this);
     m_btnMax->setFixedSize(systemButtonWidth, 40);
 
-    m_btnClose = new SystemWindowButton;
-    m_btnClose->setCloseStyle(true);
-    m_btnClose->setObjectName("CloseButton");
+    m_btnClose = new SystemWindowButton(SystemWindowButton::Role::Close, this);
     m_btnClose->setFixedSize(systemButtonWidth, 40);
-
-    if (SystemUtils::isWindows()) {
-        auto fontFamily =
-            QSysInfo::productVersion() == "11" ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
-        auto font = QFont(fontFamily);
-        font.setPointSizeF(7.2);
-
-        m_btnMin->setText(ChromeMinimize);
-        m_btnMin->setFont(font);
-        m_btnMax->setText(ChromeMaximize);
-        m_btnMax->setFont(font);
-        m_btnClose->setText(ChromeClose);
-        m_btnClose->setFont(font);
-    } else {
-        rebuildSystemButtonIcons();
-    }
 
     connect(m_btnMin, &SystemWindowButton::clicked, this, &MainTitleBar::minimizeTriggered);
     connect(m_btnMax, &SystemWindowButton::clicked, this, &MainTitleBar::maximizeTriggered);
@@ -233,37 +170,6 @@ void MainTitleBar::buildSections() {
     m_layout->setContentsMargins(m_sections.leftMargin, 0, 0, 0);
 }
 
-void MainTitleBar::rebuildSystemButtonIcons() {
-    if (!m_btnMin || !m_btnMax || !m_btnClose)
-        return;
-
-    constexpr auto icoSize = QSize(14, 14);
-    const auto iconColor = ThemeManager::instance()->semanticColor(QStringLiteral("icon.primary"));
-    const auto disabledColor =
-        ThemeManager::instance()->semanticColor(QStringLiteral("icon.disabled"));
-
-    IconUtils::SvgIconColorPalette palette;
-    palette.normal = iconColor.isValid() ? iconColor : QColor(240, 240, 240);
-    palette.disabled = disabledColor.isValid() ? disabledColor : QColor(240, 240, 240, 102);
-    palette.active = palette.normal;
-    palette.selected = palette.normal;
-
-    m_btnMin->setIconSize(icoSize);
-    m_btnMin->setIcon(IconUtils::createTintedSvgIcon(":svg/title-bar/minimize_16_filled_white.svg",
-                                                     icoSize, palette));
-
-    const bool maximized = m_window && m_window->isMaximized();
-    const auto maximizePath = maximized
-                                  ? QStringLiteral(":svg/title-bar/restore_16_filled_white.svg")
-                                  : QStringLiteral(":svg/title-bar/maximize_16_filled_white.svg");
-    m_btnMax->setIconSize(icoSize);
-    m_btnMax->setIcon(IconUtils::createTintedSvgIcon(maximizePath, icoSize, palette));
-
-    m_btnClose->setIconSize(icoSize);
-    m_btnClose->setIcon(IconUtils::createTintedSvgIcon(":svg/title-bar/close_16_filled_white.svg",
-                                                       icoSize, palette));
-}
-
 MainMenuView *MainTitleBar::menuView() const {
     return m_menuView;
 }
@@ -298,7 +204,7 @@ TitleBarComboBox *MainTitleBar::titleComboBox() const {
 
 void MainTitleBar::setTitle(const QString &title) const {
     if (m_windowCaption)
-        m_windowCaption->rootObject()->setProperty("title", title);
+        m_windowCaption->setTitle(title);
     if (!m_titleComboBox)
         return;
     m_titleComboBox->setTitle(title);
@@ -365,13 +271,8 @@ bool MainTitleBar::eventFilter(QObject *watched, QEvent *event) {
         setTitle(m_window->windowTitle());
     } else if (event->type() == QEvent::WindowStateChange) {
         auto checked = m_window->isMaximized();
-        if (m_btnMax) {
+        if (m_btnMax)
             m_btnMax->setChecked(checked);
-            if (SystemUtils::isWindows())
-                m_btnMax->setText(checked ? ChromeRestore : ChromeMaximize);
-            else
-                rebuildSystemButtonIcons();
-        }
     } else if (event->type() == QEvent::WindowActivate)
         setActiveStyle(true);
     else if (event->type() == QEvent::WindowDeactivate)

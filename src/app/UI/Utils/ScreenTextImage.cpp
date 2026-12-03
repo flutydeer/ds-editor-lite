@@ -45,7 +45,8 @@ namespace {
 
 ScreenTextImage::ScreenTextImage(QImage pixels)
     : QImage(std::move(pixels)), m_engine(std::make_unique<ScreenTextEngine>(this)) {
-    Q_ASSERT(isNull() || format() == QImage::Format_RGB32);
+    Q_ASSERT(isNull() || format() == QImage::Format_RGB32 ||
+             format() == QImage::Format_ARGB32_Premultiplied);
 }
 
 ScreenTextImage::~ScreenTextImage() = default;
@@ -55,7 +56,7 @@ QPaintEngine *ScreenTextImage::paintEngine() const {
 }
 
 void ScreenTextImage::drawText(QPainter &painter, const QRectF &rect, Qt::Alignment alignment,
-                               const QString &text) {
+                               const QString &text, bool screenMaskOnAlpha) {
     const auto *device = painter.device();
     const auto transform = painter.deviceTransform();
     const bool image = device->devType() == QInternal::Image;
@@ -84,7 +85,9 @@ void ScreenTextImage::drawText(QPainter &painter, const QRectF &rect, Qt::Alignm
     }
     if (patch.hasAlphaChannel()) {
         patch.convertTo(QImage::Format_ARGB32_Premultiplied);
-        for (int y = 0; y < patch.height(); ++y) {
+        // Screen controls average the native RGB coverage on a transparent layer.
+        // The raster engine can do that directly when this format retains its alpha.
+        for (int y = 0; !screenMaskOnAlpha && y < patch.height(); ++y) {
             const auto *row = reinterpret_cast<const QRgb *>(patch.constScanLine(y));
             if (std::any_of(row, row + patch.width(),
                             [](QRgb pixel) { return qAlpha(pixel) != 255; })) {
@@ -93,7 +96,8 @@ void ScreenTextImage::drawText(QPainter &painter, const QRectF &rect, Qt::Alignm
             }
         }
     }
-    patch.convertTo(QImage::Format_RGB32);
+    if (!screenMaskOnAlpha || !patch.hasAlphaChannel())
+        patch.convertTo(QImage::Format_RGB32);
     ScreenTextImage label(std::move(patch));
     label.setDevicePixelRatio(1);
     QPainter brush(&label);
@@ -103,5 +107,10 @@ void ScreenTextImage::drawText(QPainter &painter, const QRectF &rect, Qt::Alignm
     brush.setTransform(transform * QTransform::fromTranslate(-pixels.x(), -pixels.y()));
     brush.drawText(rect, alignment, text);
     brush.end();
+    const auto composition = painter.compositionMode();
+    if (screenMaskOnAlpha)
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
     painter.drawImage(transform.inverted().mapRect(QRectF(pixels)), label);
+    if (screenMaskOnAlpha)
+        painter.setCompositionMode(composition);
 }

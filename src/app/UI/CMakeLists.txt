@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick Svg GuiPrivate)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick QuickWidgets Svg GuiPrivate)
 find_path(INTERVAL_TREE_INCLUDE_DIRS "interval-tree/interval_tree.hpp" REQUIRED)
 
 add_library(EditorGuiCore STATIC
@@ -8,6 +8,8 @@ add_library(EditorGuiCore STATIC
     Controls/TwoLevelComboBox.cpp
     Controls/SingerMenuActions.cpp
     Dialogs/Base/DialogTitleBar.cpp
+    Quick/ScreenControlRaster.cpp
+    Utils/QuickWidgetOrigin.cpp
     Utils/ScreenTextImage.cpp
     Utils/WaveformRenderUtils.cpp
     Views/ClipEditor/PianoRoll/PianoRollCoord.cpp
@@ -25,6 +27,8 @@ add_library(EditorGuiCore STATIC
     Views/Common/EditorScrollBars.cpp
     Views/Common/EditorViewportAnimation.cpp
     Views/Common/EditorViewportController.cpp
+    Views/MainTitleBar/SystemWindowButton.cpp
+    Views/MainTitleBar/WindowCaptionHost.cpp
     Views/TrackEditor/SingingClipPreviewLayout.cpp
     Views/TrackEditor/TrackClipPaintCache.cpp
     ../Resources/lite_res.qrc
@@ -40,7 +44,7 @@ target_include_directories(EditorGuiCore PUBLIC
 target_link_libraries(EditorGuiCore PUBLIC
     EditorAutomationCore EditorPreferencesCore
     lite::GUI lite::PackageManager
-    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Svg Qt6::GuiPrivate
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::QuickWidgets Qt6::Svg Qt6::GuiPrivate
 )
 
 qt_add_shaders(EditorGuiCore "editor_rhi_shaders"
@@ -64,6 +68,8 @@ qt6_wrap_cpp(EditorGuiCore
     Controls/TwoLevelComboBox.h
     Controls/SingerMenuActions.h
     Dialogs/Base/DialogTitleBar.h
+    Quick/ScreenControlRaster.h
+    Views/MainTitleBar/SystemWindowButton.h
     Views/Common/EdgeAutoScroller.h
     Views/Common/EditorScrollBars.h
     Views/Common/EditorViewportController.h

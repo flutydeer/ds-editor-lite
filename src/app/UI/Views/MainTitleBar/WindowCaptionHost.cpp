@@ -1,0 +1,65 @@
+#include "WindowCaptionHost.h"
+#include "TitleBarSections.h"
+#include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <QEvent>
+#include <QQuickItem>
+
+WindowCaptionHost::WindowCaptionHost(Role role, QWidget *parent)
+    : QQuickWidget(parent), m_role(role) {
+    const bool panel = role == Role::DetachedPanel;
+    setObjectName(panel ? QStringLiteral("detachedWindowCaption")
+                        : QStringLiteral("DialogTitleBarLabel"));
+    setResizeMode(SizeRootObjectToView);
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    setFocusPolicy(Qt::NoFocus);
+    setSizePolicy(panel ? QSizePolicy::Ignored : QSizePolicy::Preferred, QSizePolicy::Preferred);
+    if (panel)
+        setMinimumWidth(88);
+    registerScreenControls();
+    setSource(QUrl(QStringLiteral("qrc:/ui/WindowCaption.qml")));
+    auto *caption = rootObject();
+    if (!caption)
+        qFatal("The window caption could not be loaded");
+    caption->setProperty("leadingInset", panel ? TitleBarSections::titleTextInset : 0);
+    caption->setProperty("trailingInset", panel ? 6 : 0);
+    caption->setProperty("elide", panel ? Qt::ElideRight : Qt::ElideNone);
+    setTitle(parent->window()->windowTitle());
+    updateAppearance();
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &WindowCaptionHost::updateAppearance);
+    addQuickWidgetBackground(*this, *caption, [caption](QPointF origin) {
+        caption->setProperty("windowOrigin", origin);
+    });
+}
+
+void WindowCaptionHost::setTitle(const QString &text) {
+    rootObject()->setProperty("title", text);
+    updateGeometry();
+}
+
+QSize WindowCaptionHost::sizeHint() const {
+    auto *caption = rootObject();
+    return caption ? fontMetrics().size(Qt::TextSingleLine, caption->property("title").toString())
+                   : QSize{};
+}
+
+QSize WindowCaptionHost::minimumSizeHint() const {
+    return m_role == Role::Dialog ? sizeHint() : QQuickWidget::minimumSizeHint();
+}
+
+void WindowCaptionHost::changeEvent(QEvent *event) {
+    QQuickWidget::changeEvent(event);
+    if (rootObject() &&
+        (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange ||
+         event->type() == QEvent::StyleChange))
+        updateAppearance();
+}
+
+void WindowCaptionHost::updateAppearance() {
+    rootObject()->setProperty("titleFont", font());
+    rootObject()->setProperty("ink", palette().color(QPalette::WindowText));
+    rootObject()->setProperty(
+        "surface", ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
+}

@@ -1,19 +1,12 @@
 #include "DialogTitleBar.h"
 
-#include <lite/GUI/Controls/SystemWindowButton.h>
-#include <lite/GUI/Theme/ThemeManager.h>
-#include <lite/GUI/Utils/IconUtils.h>
-#include <lite/Support/SystemUtils.h>
+#include "UI/Views/MainTitleBar/SystemWindowButton.h"
+#include "UI/Views/MainTitleBar/WindowCaptionHost.h"
 
 #include <QEvent>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
-#include <QLabel>
-#include <QStyle>
-#include <QSysInfo>
 #include <QVariantAnimation>
-
-#define ChromeClose QStringLiteral(u"\ue8bb")
 
 namespace {
     // Same leading slot as the main title bar; QWindowKit centres the three
@@ -25,8 +18,7 @@ DialogTitleBar::DialogTitleBar(QWidget *parent, const bool trafficLightArea)
     : QWidget(parent), m_window(parent ? parent->window() : nullptr) {
     setAttribute(Qt::WA_StyledBackground);
 
-    m_lbTitle = new QLabel;
-    m_lbTitle->setObjectName("DialogTitleBarLabel");
+    m_lbTitle = new WindowCaptionHost(WindowCaptionHost::Role::Dialog, this);
 
     auto mainLayout = new QHBoxLayout;
     if (trafficLightArea) {
@@ -42,21 +34,8 @@ DialogTitleBar::DialogTitleBar(QWidget *parent, const bool trafficLightArea)
     if (!trafficLightArea) {
         int systemButtonWidth = 48;
 
-        m_btnClose = new SystemWindowButton;
-        m_btnClose->setCloseStyle(true);
-        m_btnClose->setObjectName("CloseButton");
+        m_btnClose = new SystemWindowButton(SystemWindowButton::Role::Close, this);
         m_btnClose->setFixedSize(systemButtonWidth, 32);
-
-        if (SystemUtils::isWindows()) {
-            auto fontFamily =
-                QSysInfo::productVersion() == "11" ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
-            auto font = QFont(fontFamily);
-            font.setPointSizeF(7.2);
-            m_btnClose->setText(ChromeClose);
-            m_btnClose->setFont(font);
-        } else {
-            rebuildCloseButtonIcon();
-        }
 
         connect(m_btnClose, &SystemWindowButton::clicked, this, &DialogTitleBar::closeTriggered);
         mainLayout->addWidget(m_btnClose);
@@ -76,34 +55,8 @@ DialogTitleBar::DialogTitleBar(QWidget *parent, const bool trafficLightArea)
             [this](const QVariant &value) { m_opacityEffect->setOpacity(value.toDouble()); });
     initializeAnimation();
 
-    // Re-tint the close icon when the theme changes (non-Windows only)
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](const QString &) {
-        if (!SystemUtils::isWindows())
-            rebuildCloseButtonIcon();
-    });
-
     if (m_window)
         m_window->installEventFilter(this);
-}
-
-void DialogTitleBar::rebuildCloseButtonIcon() {
-    if (!m_btnClose)
-        return;
-
-    constexpr auto icoSize = QSize(14, 14);
-    const auto iconColor = ThemeManager::instance()->semanticColor(QStringLiteral("icon.primary"));
-    const auto disabledColor =
-        ThemeManager::instance()->semanticColor(QStringLiteral("icon.disabled"));
-
-    IconUtils::SvgIconColorPalette palette;
-    palette.normal = iconColor.isValid() ? iconColor : QColor(240, 240, 240);
-    palette.disabled = disabledColor.isValid() ? disabledColor : QColor(240, 240, 240, 102);
-    palette.active = palette.normal;
-    palette.selected = palette.normal;
-
-    m_btnClose->setIconSize(icoSize);
-    m_btnClose->setIcon(IconUtils::createTintedSvgIcon(":svg/title-bar/close_16_filled_white.svg",
-                                                       icoSize, palette));
 }
 
 SystemWindowButton *DialogTitleBar::closeButton() const {
@@ -125,7 +78,7 @@ SystemWindowButton *DialogTitleBar::systemButtonAt(const QPointF &windowPos) con
 }
 
 void DialogTitleBar::setTitle(const QString &title) const {
-    m_lbTitle->setText(title);
+    m_lbTitle->setTitle(title);
 }
 
 bool DialogTitleBar::eventFilter(QObject *watched, QEvent *event) {

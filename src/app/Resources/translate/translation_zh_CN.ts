@@ -6915,4 +6915,23 @@ All current mix settings will be lost.</source>
         <translation>(无歌手)</translation>
     </message>
 </context>
+<context>
+    <name>SystemWindowButton</name>
+    <message>
+        <source>Minimize</source>
+        <translation>最小化</translation>
+    </message>
+    <message>
+        <source>Maximize</source>
+        <translation>最大化</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>还原</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+</context>
 </TS>

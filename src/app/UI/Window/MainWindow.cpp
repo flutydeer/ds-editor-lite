@@ -26,7 +26,7 @@
 #include <lite/Tasking/TaskManager.h>
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/SystemWindowButton.h>
+#include "UI/Views/MainTitleBar/SystemWindowButton.h"
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Theme/ThemeLoader.h>

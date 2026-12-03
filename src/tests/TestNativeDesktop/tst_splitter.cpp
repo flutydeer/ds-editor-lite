@@ -14,7 +14,7 @@
 
 #include <lite/GUI/Controls/OverlaySplitter.h>
 #include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/SystemWindowButton.h>
+#include "UI/Views/MainTitleBar/SystemWindowButton.h"
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 

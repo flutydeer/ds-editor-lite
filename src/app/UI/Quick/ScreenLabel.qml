@@ -16,6 +16,7 @@ Item {
     property alias mnemonicFlags: raster.mnemonicFlags
     property alias clipGlyphs: raster.clipGlyphs
     property alias translucentSurface: raster.translucentSurface
+    property alias screenMaskOnAlpha: raster.screenMaskOnAlpha
     required property Item originRoot
     required property point rootOrigin
     readonly property point screenOrigin: Geometry.screenOrigin(label, originRoot, rootOrigin)

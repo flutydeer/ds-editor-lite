@@ -7,7 +7,7 @@
 
 class QVariantAnimation;
 class QGraphicsOpacityEffect;
-class QLabel;
+class WindowCaptionHost;
 class SystemWindowButton;
 
 class DialogTitleBar : public QWidget, public IAnimatable {
@@ -40,11 +40,9 @@ private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void setActiveStyle(bool active);
     void updateAnimationSettings();
-    // Tint the close button icon from the current theme (non-Windows only)
-    void rebuildCloseButtonIcon();
 
     QWidget *m_window;
-    QLabel *m_lbTitle = nullptr;
+    WindowCaptionHost *m_lbTitle = nullptr;
     QWidget *m_trafficLightArea = nullptr;
     SystemWindowButton *m_btnClose = nullptr;
     QGraphicsOpacityEffect *m_opacityEffect;

@@ -20,7 +20,7 @@
 
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/PlatformDialogButtonBox.h>
-#include <lite/GUI/Controls/SystemWindowButton.h>
+#include "UI/Views/MainTitleBar/SystemWindowButton.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/GUI/Utils/WindowDialogs.h>

@@ -4,6 +4,8 @@
 #include <QImage>
 #include <QQuickPaintedItem>
 
+void registerScreenControls();
+
 // Screen-aligned text for controls whose layout uses the application's widget font metrics.
 class ScreenLabelRaster : public QQuickPaintedItem {
     Q_OBJECT
@@ -18,6 +20,7 @@ class ScreenLabelRaster : public QQuickPaintedItem {
     Q_PROPERTY(int mnemonicFlags MEMBER m_mnemonicFlags NOTIFY labelChanged)
     Q_PROPERTY(bool clipGlyphs MEMBER m_clipGlyphs NOTIFY appearanceChanged)
     Q_PROPERTY(bool translucentSurface MEMBER m_translucentSurface NOTIFY appearanceChanged)
+    Q_PROPERTY(bool screenMaskOnAlpha MEMBER m_screenMaskOnAlpha NOTIFY appearanceChanged)
     Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY appearanceChanged)
 
 public:
@@ -43,6 +46,7 @@ private:
     int m_mnemonicFlags = 0;
     bool m_clipGlyphs = false;
     bool m_translucentSurface = false;
+    bool m_screenMaskOnAlpha = false;
 };
 
 class ScreenShapeRaster : public QQuickPaintedItem {

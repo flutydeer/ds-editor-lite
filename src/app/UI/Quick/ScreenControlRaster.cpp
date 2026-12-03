@@ -10,9 +10,13 @@
 #include <qqml.h>
 #include <algorithm>
 
-static void registerScreenControls() {
-    qmlRegisterType<ScreenLabelRaster>("DsEditor.Controls", 1, 0, "ScreenLabelRaster");
-    qmlRegisterType<ScreenShapeRaster>("DsEditor.Controls", 1, 0, "ScreenShapeRaster");
+void registerScreenControls() {
+    static const int label =
+        qmlRegisterType<ScreenLabelRaster>("DsEditor.Controls", 1, 0, "ScreenLabelRaster");
+    static const int shape =
+        qmlRegisterType<ScreenShapeRaster>("DsEditor.Controls", 1, 0, "ScreenShapeRaster");
+    Q_UNUSED(label)
+    Q_UNUSED(shape)
 }
 Q_COREAPP_STARTUP_FUNCTION(registerScreenControls)
 
@@ -129,7 +133,7 @@ void ScreenLabelRaster::paint(QPainter *painter) {
     if (m_translucentSurface)
         drawOverTranslucentSurface(*painter, bounds, flags, visibleText, m_surface);
     else
-        ScreenTextImage::drawText(*painter, bounds, flags, visibleText);
+        ScreenTextImage::drawText(*painter, bounds, flags, visibleText, m_screenMaskOnAlpha);
 }
 
 ScreenShapeRaster::ScreenShapeRaster(QQuickItem *parent) : QQuickPaintedItem(parent) {

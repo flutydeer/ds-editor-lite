@@ -6,6 +6,7 @@
 #include "UI/Views/MainTitleBar/ActionButtonsView.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
+#include "UI/Views/MainTitleBar/SystemWindowButton.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Dialogs/Base/DialogTitleBar.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
@@ -13,6 +14,7 @@
 #include <lite/GUI/Controls/DividerLine.h>
 
 #include <QAction>
+#include <QAccessible>
 #include <QCoreApplication>
 #include <QHBoxLayout>
 #include <QLayoutItem>
@@ -116,6 +118,21 @@ void ApplicationGuiTests::dialogTitleBarFollowsFrameMode() {
 #endif
     // The runtime capture selection must never rewrite the user's preference.
     QCOMPARE(appearance->useNativeFrame, storedFrame);
+    if (titleBar) {
+        auto *caption = titleBar->findChild<QQuickWidget *>(QStringLiteral("DialogTitleBarLabel"));
+        QVERIFY(caption && caption->rootObject());
+        const auto *accessible = QAccessible::queryAccessibleInterface(caption->rootObject());
+        QVERIFY(accessible);
+        const auto renamed = QStringLiteral("Renamed dialog");
+        dialog.setWindowTitle(renamed);
+        QTRY_COMPARE(accessible->text(QAccessible::Name), renamed);
+        if (auto *close = titleBar->closeButton()) {
+            const QSignalSpy rejected(&dialog, &QDialog::rejected);
+            QTest::mouseClick(close, Qt::LeftButton);
+            QTRY_COMPARE(rejected.size(), 1);
+            QVERIFY(!dialog.isVisible());
+        }
+    }
 }
 
 void ApplicationGuiTests::titleBarLayoutPlanFollowsPlatformChrome() {

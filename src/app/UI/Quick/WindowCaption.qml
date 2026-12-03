@@ -4,6 +4,8 @@ Item {
     id: caption
     property string title
     property int leadingInset: 12
+    property int trailingInset: 6
+    property int elide: Qt.ElideRight
     property font titleFont
     property color ink: palette.windowText
     property color surface: palette.window
@@ -13,7 +15,7 @@ Item {
     ScreenLabel {
         anchors.fill: parent
         anchors.leftMargin: caption.leadingInset
-        anchors.rightMargin: 6
+        anchors.rightMargin: caption.trailingInset
         text: caption.title
         font: caption.titleFont
         color: caption.ink
@@ -21,6 +23,7 @@ Item {
         translucentSurface: true
         originRoot: caption
         rootOrigin: caption.windowOrigin
-        elide: Qt.ElideRight
+        elide: caption.elide
+        clipGlyphs: caption.elide === Qt.ElideNone
     }
 }

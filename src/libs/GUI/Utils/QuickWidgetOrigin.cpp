@@ -10,6 +10,7 @@
 #include <QStyle>
 #include <QStyleOption>
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <limits>
 #include <utility>
 
 namespace {
@@ -157,7 +158,8 @@ namespace {
         WidgetBackground(QQuickWidget &host, QQuickItem &content,
                          std::function<void(QPointF)> originChanged)
             : QQuickPaintedItem(&content) {
-            setZ(-1);
+            // Quick Controls put their own backgrounds below the content item.
+            setZ(std::numeric_limits<qreal>::lowest());
             setOpaquePainting(true);
             const auto resize = [this, &content] { setSize(content.size()); };
             connect(&content, &QQuickItem::widthChanged, this, resize);

@@ -1,11 +1,11 @@
 #include "MainMenuPopupPresenter.h"
 #include "MainMenuView.h"
+#include "UI/Utils/QuickIconSource.h"
 
 #include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/ObjectContext.h>
 #include <QAction>
-#include <QBuffer>
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QQuickItem>
@@ -13,20 +13,6 @@
 #include <QStyle>
 #include <QStyleOptionMenuItem>
 #include <algorithm>
-
-namespace {
-    QString iconSource(const QIcon &icon, bool enabled, qreal scale) {
-        if (icon.isNull())
-            return {};
-        const auto pixmap = icon.pixmap({16, 16}, scale, enabled ? QIcon::Normal : QIcon::Disabled);
-        QByteArray bytes;
-        QBuffer buffer(&bytes);
-        buffer.open(QIODevice::WriteOnly);
-        if (!pixmap.save(&buffer, "PNG"))
-            return {};
-        return QStringLiteral("data:image/png;base64,") + QString::fromLatin1(bytes.toBase64());
-    }
-}
 
 MainMenuPopupPresenter::MainMenuPopupPresenter(MainMenuView &bar) : QObject(&bar), m_bar(bar) {
 }
@@ -62,7 +48,8 @@ QVariantMap MainMenuPopupPresenter::prepare(QObject *source) {
             {"height", option.rect.height()},
             {"textInset", 12 + iconWidth},
             {"shortcutLeft", shortcutLeft},
-            {"icon", iconSource(option.icon, action->isEnabled(), menu->devicePixelRatioF())},
+            {"icon", quickIconSource(option.icon, {16, 16}, menu->devicePixelRatioF(),
+             action->isEnabled() ? QIcon::Normal : QIcon::Disabled)},
             {"font", option.font}
         });
         occupied |= option.rect;

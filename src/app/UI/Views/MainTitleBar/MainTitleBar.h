@@ -10,7 +10,7 @@
 class QVariantAnimation;
 class QGraphicsOpacityEffect;
 class QHBoxLayout;
-class QQuickWidget;
+class WindowCaptionHost;
 class DividerLine;
 class TitleBarComboBox;
 class ActionButtonsView;
@@ -68,8 +68,6 @@ private:
     void createSystemButtons();
     void setActiveStyle(bool active);
     void updateAnimationSettings();
-    // Tint the system button icons from the current theme (non-Windows only)
-    void rebuildSystemButtonIcons();
 
     QWidget *m_window;
     MainMenuView *m_menuView;
@@ -83,7 +81,7 @@ private:
     SystemWindowButton *m_btnMax = nullptr;
     SystemWindowButton *m_btnClose = nullptr;
     TitleBarComboBox *m_titleComboBox = nullptr;
-    QQuickWidget *m_windowCaption = nullptr;
+    WindowCaptionHost *m_windowCaption = nullptr;
     QGraphicsOpacityEffect *m_opacityEffect;
     QVariantAnimation *m_animation;
     bool m_targetActive = true;
