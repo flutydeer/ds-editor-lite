@@ -16,10 +16,15 @@ TrackListModel *TrackSidebarGrip::trackList() const {
 }
 
 void TrackSidebarGrip::setTrackList(TrackListModel *model) {
+    if (m_model == model)
+        return;
+    cancel();
     m_model = model;
 }
 
 void TrackSidebarGrip::press(QPointF position) {
+    if (m_nativeDrag)
+        return;
     cancel();
     if (!m_model)
         return;
@@ -32,13 +37,15 @@ void TrackSidebarGrip::press(QPointF position) {
 }
 
 void TrackSidebarGrip::move(QPointF position, bool touch) {
-    if (m_row < 0 || m_nativeDrag)
+    if (!m_model || m_row < 0 || m_nativeDrag)
         return;
     if (!m_moving) {
         if ((position - m_press).manhattanLength() < QApplication::startDragDistance())
             return;
         m_moving = true;
         m_model->beginReorder(m_row, m_press);
+        if (!m_model || !m_moving)
+            return;
         if (!touch && m_model->usesNativeDrag()) {
             const QPointer<TrackSidebarGrip> guard(this);
             m_nativeDrag = true;
@@ -54,14 +61,14 @@ void TrackSidebarGrip::move(QPointF position, bool touch) {
 }
 
 void TrackSidebarGrip::release(QPointF position) {
-    if (m_moving && !m_nativeDrag)
+    if (m_nativeDrag)
+        return;
+    if (m_moving && m_model)
         m_model->endReorder(position);
     cancel();
 }
 
 void TrackSidebarGrip::cancel() {
-    if (m_nativeDrag)
-        return;
     if (m_moving && m_model)
         m_model->cancelReorder();
     m_moving = false;
@@ -85,10 +92,15 @@ void TrackSidebarGrip::mouseReleaseEvent(QMouseEvent *event) {
 }
 
 void TrackSidebarGrip::mouseUngrabEvent() {
-    cancel();
+    if (!m_nativeDrag)
+        cancel();
 }
 
 void TrackSidebarGrip::touchEvent(QTouchEvent *event) {
+    if (m_nativeDrag) {
+        event->ignore();
+        return;
+    }
     const auto &points = event->points();
     if (event->type() == QEvent::TouchCancel || points.size() != 1) {
         cancel();
@@ -111,5 +123,6 @@ void TrackSidebarGrip::touchEvent(QTouchEvent *event) {
 }
 
 void TrackSidebarGrip::touchUngrabEvent() {
-    cancel();
+    if (!m_nativeDrag)
+        cancel();
 }

@@ -2,6 +2,7 @@
 
 #include "TrackListModel.h"
 #include <QQuickItem>
+#include <QPointer>
 
 class TrackSidebarGrip : public QQuickItem {
     Q_OBJECT
@@ -22,7 +23,7 @@ private:
     void mouseUngrabEvent() override;
     void touchEvent(QTouchEvent *event) override;
     void touchUngrabEvent() override;
-    TrackListModel *m_model = nullptr;
+    QPointer<TrackListModel> m_model;
     int m_row = -1;
     int m_touchId = -1;
     QPointF m_press;

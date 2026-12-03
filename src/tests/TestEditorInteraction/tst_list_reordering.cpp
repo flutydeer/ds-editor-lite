@@ -16,6 +16,7 @@
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "../TestSupport/QuickTrackSidebar.h"
 #include "UI/Views/TrackEditor/TrackListView.h"
+#include "UI/Views/TrackEditor/TrackSidebarGrip.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixList.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixBar.h"
@@ -45,6 +46,8 @@
 #include <QtTest/QTest>
 
 namespace {
+    enum class ReorderResult { Commit, Cancel, ReleaseModel };
+
     template <typename AfterPress, typename BeforeDrop>
     void dragSurface(QWidget &surface, QObject &owner, const QPoint &source,
                      const QPoint &destination, bool cancel, const AfterPress &afterPress,
@@ -239,24 +242,29 @@ void EditorInteractionTests::speakerMixSourceChoicePreservesWeightsAndUpdatesTag
 
 void EditorInteractionTests::trackListDragReordersOrCancels_data() {
     QTest::addColumn<int>("from");
-    QTest::addColumn<bool>("cancel");
+    QTest::addColumn<ReorderResult>("result");
     QTest::addColumn<bool>("touch");
     QTest::addColumn<bool>("scrollToEdge");
-    QTest::newRow("first-to-last") << 0 << false << false << false;
-    QTest::newRow("last-to-first") << 2 << false << false << false;
-    QTest::newRow("escape-preserves-order") << 0 << true << false << false;
-    QTest::newRow("touch-first-to-last") << 0 << false << true << false;
-    QTest::newRow("touch-last-to-first") << 2 << false << true << false;
-    QTest::newRow("system-cancel-preserves-order-and-allows-retry") << 0 << true << true << false;
-    QTest::newRow("touch-edge-scroll-to-last") << 0 << false << true << true;
-    QTest::newRow("mouse-leaves-and-reenters-after-edge-scroll") << 0 << false << false << true;
+    QTest::newRow("first-to-last") << 0 << ReorderResult::Commit << false << false;
+    QTest::newRow("last-to-first") << 2 << ReorderResult::Commit << false << false;
+    QTest::newRow("escape-preserves-order") << 0 << ReorderResult::Cancel << false << false;
+    QTest::newRow("touch-first-to-last") << 0 << ReorderResult::Commit << true << false;
+    QTest::newRow("touch-last-to-first") << 2 << ReorderResult::Commit << true << false;
+    QTest::newRow("system-cancel-preserves-order-and-allows-retry")
+        << 0 << ReorderResult::Cancel << true << false;
+    QTest::newRow("touch-edge-scroll-to-last") << 0 << ReorderResult::Commit << true << true;
+    QTest::newRow("mouse-leaves-and-reenters-after-edge-scroll")
+        << 0 << ReorderResult::Commit << false << true;
+    QTest::newRow("released-document-cancels-a-touch-reorder")
+        << 0 << ReorderResult::ReleaseModel << true << false;
 }
 
 void EditorInteractionTests::trackListDragReordersOrCancels() {
     QFETCH(int, from);
-    QFETCH(bool, cancel);
+    QFETCH(ReorderResult, result);
     QFETCH(bool, touch);
     QFETCH(bool, scrollToEdge);
+    const bool cancel = result != ReorderResult::Commit;
     GuiDocumentFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
     auto &context = fixture.context;
@@ -369,15 +377,24 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         verifyPreview();
         if (QTest::currentTestFailed())
             return;
+        auto *grip = list->rootObject()->findChild<TrackSidebarGrip *>();
         if (cancelGesture) {
-            QTouchEvent canceled(QEvent::TouchCancel, touchDevice);
-            QApplication::sendEvent(list, &canceled);
+            if (result == ReorderResult::ReleaseModel) {
+                QVERIFY(grip);
+                grip->setTrackList(nullptr);
+                sequence.move(touchId, finish - QPoint(0, 2)).commit(false);
+            } else {
+                QTouchEvent canceled(QEvent::TouchCancel, touchDevice);
+                QApplication::sendEvent(list, &canceled);
+            }
             QVERIFY(!list->rootObject()
                          ->findChild<QQuickItem *>(QStringLiteral("trackDropIndicator"))
                          ->isVisible());
         }
         sequence.release(touchId, finish).commit(false);
         pressed = false;
+        if (cancelGesture && result == ReorderResult::ReleaseModel)
+            grip->setTrackList(list->trackModel());
     };
     drag(cancel);
     if (QTest::currentTestFailed())
