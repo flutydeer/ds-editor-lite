@@ -6,6 +6,7 @@ add_library(EditorGuiCore STATIC
     ../Controller/UndoRedoController.cpp
     ../Model/AppStatus/AppStatus.cpp
     Controls/TwoLevelComboBox.cpp
+    Controls/SingerMenuActions.cpp
     Dialogs/Base/DialogTitleBar.cpp
     Utils/ScreenTextImage.cpp
     Utils/WaveformRenderUtils.cpp
@@ -61,6 +62,7 @@ qt6_wrap_cpp(EditorGuiCore
     ../Controller/UndoRedoController.h
     ../Model/AppStatus/AppStatus.h
     Controls/TwoLevelComboBox.h
+    Controls/SingerMenuActions.h
     Dialogs/Base/DialogTitleBar.h
     Views/Common/EdgeAutoScroller.h
     Views/Common/EditorScrollBars.h
