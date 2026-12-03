@@ -6,6 +6,7 @@
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/ObjectContext.h>
 #include <QAction>
+#include <QApplication>
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QQuickItem>
@@ -22,6 +23,11 @@ QVariantMap MainMenuPopupPresenter::prepare(QObject *source) {
     auto *menu = qobject_cast<Menu *>(source);
     if (!menu)
         return {};
+    if (m_open.isEmpty()) {
+        auto *focused = m_bar.window()->focusWidget();
+        if (focused && focused != &m_bar && !m_bar.isAncestorOf(focused))
+            m_previousFocus = focused;
+    }
     emit menu->aboutToShow();
     menu->ensurePolished();
     const auto extent = menu->sizeHint();
@@ -98,8 +104,33 @@ void MainMenuPopupPresenter::dismissed(QObject *source, QQuickItem *content) {
     if (auto *menu = qobject_cast<QMenu *>(source);
         menu && m_open.value(menu) == content && m_open.remove(menu))
         emit menu->aboutToHide();
-    if (m_open.isEmpty())
+    if (m_open.isEmpty()) {
         qGuiApp->removeEventFilter(this);
+        QMetaObject::invokeMethod(this, &MainMenuPopupPresenter::restoreEditorFocus,
+                                  Qt::QueuedConnection);
+    }
+}
+
+void MainMenuPopupPresenter::restoreEditorFocus() {
+    if (!m_open.isEmpty() || !m_previousFocus)
+        return;
+    const auto target = m_previousFocus;
+    auto *owner = m_bar.window();
+    auto *surface = owner->windowHandle();
+    auto *active = QGuiApplication::focusWindow();
+    if (!surface || target->window() != owner || !target->isVisible() || !target->isEnabled() ||
+        QApplication::activeModalWidget())
+        return;
+    if (active && active != surface && (active->type() != Qt::Popup || active->isVisible()))
+        return;
+    m_previousFocus.clear();
+    if (auto *focused = QApplication::focusWidget();
+        focused && focused != target && focused != &m_bar && !m_bar.isAncestorOf(focused))
+        return;
+    // Native focus changes from the closing popup may still be queued.
+    if (QGuiApplication::applicationState() == Qt::ApplicationActive)
+        surface->requestActivate();
+    target->setFocus(Qt::PopupFocusReason);
 }
 
 void MainMenuPopupPresenter::trigger(QObject *object) {
@@ -109,6 +140,7 @@ void MainMenuPopupPresenter::trigger(QObject *object) {
             this,
             [this, action] {
                 const SingletonRegistry::Scope scope(ObjectContext::of(this));
+                restoreEditorFocus();
                 if (action && action->isVisible() && action->isEnabled())
                     action->trigger();
             },

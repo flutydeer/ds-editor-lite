@@ -961,8 +961,9 @@ void ApplicationGuiTests::trackEditInputsFollowTheFocusedPanelAndUndo() {
     const auto original = TestSupport::projectSnapshot(*context->m_appModel);
     const auto before = runtime.documentVersion();
     const auto invoke = [&](QKeySequence::StandardKey command, const char *menuText) {
+        QTRY_VERIFY(QApplication::focusWidget() == tracks ||
+                    tracks->isAncestorOf(QApplication::focusWidget()));
         auto *input = QApplication::focusWidget();
-        QVERIFY(input && (input == tracks || tracks->isAncestorOf(input)));
         if (useMenu)
             clickMainMenuAction(window, menuText);
         else

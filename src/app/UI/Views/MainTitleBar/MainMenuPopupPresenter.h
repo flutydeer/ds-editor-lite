@@ -8,6 +8,7 @@
 
 class QMenu;
 class MainMenuView;
+class QWidget;
 
 class MainMenuPopupPresenter final : public QObject {
     Q_OBJECT
@@ -22,6 +23,8 @@ public:
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void restoreEditorFocus();
     MainMenuView &m_bar;
     QHash<const QMenu *, QPointer<QQuickItem>> m_open;
+    QPointer<QWidget> m_previousFocus;
 };
