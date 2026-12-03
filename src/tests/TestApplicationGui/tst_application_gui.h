@@ -223,6 +223,7 @@ private slots:
     void pitchSourceSelectionReturnsOnlyAcceptedAudio_data();
     void pitchSourceSelectionReturnsOnlyAcceptedAudio();
     void panelButtonsAndClipDoubleClickRestoreTheEditorView();
+    void panelTabsKeepTheApplicationThemeAcrossWindows();
     void nativeWorkspaceRestoresTheSplitWhenItsEditorReturns();
     void clipDoubleClickRestoresAndActivatesTheDetachedEditor();
     void closingTheMainWindowReleasesTheDefaultDialogParent();
