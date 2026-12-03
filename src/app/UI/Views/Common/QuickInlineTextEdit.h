@@ -26,6 +26,7 @@ public:
         qreal radius = 2;
         bool fullBorder = false;
         QString accessibleName;
+        QColor outline;
     };
     explicit QuickInlineTextEdit(QQuickItem *host);
     ~QuickInlineTextEdit() override;

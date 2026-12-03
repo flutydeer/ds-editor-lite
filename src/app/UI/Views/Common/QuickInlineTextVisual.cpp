@@ -58,7 +58,8 @@ namespace {
         for (int i = 0; i < 4; ++i) {
             borders[i] = (style.fullBorder || i == QCss::BottomEdge) ? 1 : 0;
             styles[i] = borders[i] ? QCss::BorderStyle_Solid : QCss::BorderStyle_None;
-            colors[i] = style.underline;
+            colors[i] =
+                i == QCss::BottomEdge || !style.outline.isValid() ? style.underline : style.outline;
             radii[i] = QSize(radius, radius);
         }
         qDrawBorder(&painter, box, styles, borders, colors, radii);
