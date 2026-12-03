@@ -29,6 +29,7 @@ public:
     [[nodiscard]] TabPanelTitleBar *titleBar() const;
     void attachQuickPresentation(QQuickItem *slot);
     [[nodiscard]] QQuickItem *quickContent() const { return m_quickContent; }
+    [[nodiscard]] bool panelVisible() const override;
 
 signals:
     void detachRequested();

@@ -1,4 +1,5 @@
 #include "TabPanelView.h"
+#include "EditorInputSurface.h"
 
 #include "UI/Views/Common/TabPanelPage.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
@@ -135,6 +136,10 @@ void TabPanelView::attachQuickPresentation(QQuickItem *slot) {
     setAttribute(Qt::WA_NoSystemBackground, m_shared);
     m_pageContent->setVisible(!m_shared);
     m_tabPanelTitleBar->parentWidget()->setVisible(!m_shared);
+}
+
+bool TabPanelView::panelVisible() const {
+    return m_shared ? EditorInputSurface(m_quickContent).isVisible() : PanelView::panelVisible();
 }
 
 void TabPanelView::afterSetActive() {

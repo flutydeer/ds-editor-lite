@@ -5,6 +5,7 @@
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/ObjectContext.h>
@@ -212,6 +213,8 @@ bool EditorWorkspaceHost::event(QEvent *event) {
         }
         case QEvent::Show:
         case QEvent::WindowActivate:
+            if (event->type() == QEvent::WindowActivate)
+                Toast::setPresentationWindow(this);
             WindowFrameUtils::applyFrameEffects(*this);
             if (!m_nativeFrame)
                 WindowFrameUtils::mergeTitleBarIntoContent(*this);

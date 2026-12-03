@@ -17,6 +17,7 @@ Basic.Menu {
     popupType: Basic.Popup.Window
     cascade: true
     modal: true
+    dim: false
     focus: true
     margins: 0
     leftPadding: spec.left ?? 0

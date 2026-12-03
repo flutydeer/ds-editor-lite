@@ -102,7 +102,7 @@ MainWindow::MainWindow() {
     });
 
     Dialog::setGlobalContext(controls());
-    Toast::setGlobalContext(controls());
+    Toast::setPresentationWindow(this);
     // The inference engine may reset an unusable execution provider during
     // startup; the notice can arrive before or after this window is built, so
     // report it once and consume it.
@@ -839,6 +839,7 @@ void MainWindow::attachBottomPanel() {
     m_bottomPanelView->titleBar()->setDetached(false);
     m_detachedWindow->moveContentTo(*this);
     m_detachedWindow->hide();
+    Toast::setPresentationWindow(this);
 
     setEditorPanelVisibility(!appStatus->trackPanelCollapsed, !appStatus->bottomPanelCollapsed);
 }

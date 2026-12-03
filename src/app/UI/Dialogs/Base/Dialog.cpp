@@ -43,7 +43,7 @@ class Dialog::BlockedPeer final : public QObject
 public:
     BlockedPeer(QWidget *peer, Dialog *dialog) : m_peer(peer), m_dialog(dialog) {
         peer->installEventFilter(this);
-        if (auto *handle = peer->windowHandle())
+        if (auto *handle = WindowDialogs::presentationWindow(peer))
             handle->installEventFilter(this);
 #ifdef Q_OS_WIN
         qApp->installNativeEventFilter(this);
@@ -57,7 +57,7 @@ public:
 #endif
         if (m_peer) {
             m_peer->removeEventFilter(this);
-            if (auto *handle = m_peer->windowHandle())
+            if (auto *handle = WindowDialogs::presentationWindow(m_peer))
                 handle->removeEventFilter(this);
             m_peer->setEnabled(true);
         }
@@ -87,8 +87,9 @@ private:
     bool eventFilter(QObject *watched, QEvent *event) override {
         switch (event->type()) {
             case QEvent::WinIdChange:
-                if (watched == m_peer && m_peer->windowHandle())
-                    m_peer->windowHandle()->installEventFilter(this);
+                if (watched == m_peer)
+                    if (auto *handle = WindowDialogs::presentationWindow(m_peer))
+                        handle->installEventFilter(this);
                 break;
             case QEvent::MouseButtonPress:
             case QEvent::NonClientAreaMouseButtonPress:
@@ -103,9 +104,9 @@ private:
                 return true;
             case QEvent::WindowActivate:
                 // The window manager may activate a frame without delivering a client click.
-                if (watched == m_peer) {
+                if (watched == m_peer || watched == WindowDialogs::presentationWindow(m_peer)) {
                     QTimer::singleShot(0, this, [this] {
-                        if (m_peer && QApplication::activeWindow() == m_peer)
+                        if (m_peer && QGuiApplication::focusWindow() == WindowDialogs::presentationWindow(m_peer))
                             presentDialog();
                     });
                 }
@@ -123,7 +124,8 @@ private:
         const auto *msg = static_cast<const MSG *>(message);
         // Eat the initiating press before DefWindowProc can drag, minimize or close the peer.
         if (msg->message != WM_MOUSEACTIVATE ||
-            static_cast<WId>(msg->wParam) != m_peer->internalWinId())
+            !WindowDialogs::presentationWindow(m_peer) ||
+            static_cast<WId>(msg->wParam) != WindowDialogs::presentationWindow(m_peer)->winId())
             return false;
         *result = MA_NOACTIVATEANDEAT;
         presentDialog();
