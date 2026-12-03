@@ -149,7 +149,9 @@ void TabPanelView::updateAppearance() {
     m_quickContent->setProperty("color", theme->semanticColor(QStringLiteral("surface.panel")));
     const auto divider = theme->semanticColor(QStringLiteral("border.subtle"));
     m_quickContent->setProperty("dividerColor", divider);
-    m_quickContent->setProperty("outlineColor", panelActive() ? theme->semanticColor(QStringLiteral("border.strong")) : divider);
+    m_quickContent->setProperty(
+        "outlineColor",
+        panelActive() ? theme->semanticColor(QStringLiteral("border.strong")) : divider);
 }
 
 void TabPanelView::updatePresentedPages() {

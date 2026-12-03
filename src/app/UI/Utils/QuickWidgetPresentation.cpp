@@ -10,7 +10,8 @@ namespace {
         QQmlComponent component(widget.engine(), source);
         auto *item = qobject_cast<QQuickItem *>(component.createWithInitialProperties(properties));
         if (!item)
-            qFatal("Cannot load %s: %s", qPrintable(source.toString()), qPrintable(component.errorString()));
+            qFatal("Cannot load %s: %s", qPrintable(source.toString()),
+                   qPrintable(component.errorString()));
         return item;
     }
 }

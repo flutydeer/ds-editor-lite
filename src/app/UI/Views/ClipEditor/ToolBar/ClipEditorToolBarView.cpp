@@ -109,17 +109,20 @@ ClipEditorToolBarView::ClipEditorToolBarView(QWidget *parent) : QQuickWidget(par
     setClearColor(Qt::transparent);
     installEditorQuickIcons(*engine());
     d = new ClipEditorToolBarViewPrivate(this);
-    m_presentation = new QuickWidgetPresentation(*this, QUrl(QStringLiteral("qrc:/ui/ClipEditorToolbar.qml")), {
-        {"commands",    QVariant::fromValue(static_cast<QObject *>(d))},
-        {"colors",      controlPalette()                              },
-        {"controlFont", font()                                        }
+    m_presentation = new QuickWidgetPresentation(
+        *this, QUrl(QStringLiteral("qrc:/ui/ClipEditorToolbar.qml")),
+        {
+            {"commands",    QVariant::fromValue(static_cast<QObject *>(d))},
+            {"colors",      controlPalette()                              },
+            {"controlFont", font()                                        }
     });
     auto *root = quickContent();
     addEmbeddedQuickWidgetBackground(
         *this, *root, [root](QPointF origin) { root->setProperty("sceneOffset", origin); });
     connect(root, &QQuickItem::windowChanged, this, [this, root] {
         root->setProperty("sceneOffset", quickRenderWindowOffset(*root));
-        auto *window = root->window() == quickWindow() ? nullptr : EditorInputSurface(root).renderWindow();
+        auto *window =
+            root->window() == quickWindow() ? nullptr : EditorInputSurface(root).renderWindow();
         d->bindShortcuts(window);
     });
     connect(root, &QQuickItem::visibleChanged, d, &ClipEditorToolBarViewPrivate::updateShortcuts);
@@ -364,10 +367,11 @@ void ClipEditorToolBarViewPrivate::arrange() {
     const int quantWidth = 54 + widest;
     const auto *root = q_ptr->quickContent();
     const auto display = root && root->window() ? root->window()->screen() : q_ptr->screen();
-    const auto plan = ClipToolBar::arrange(
-        root ? qRound(root->width()) : q_ptr->width(), display ? display->availableGeometry().width() - 18 : 800,
-        q_ptr->layoutDirection() == Qt::RightToLeft, m_clip, m_singingClip, singerWidth,
-        quantWidth);
+    const auto plan =
+        ClipToolBar::arrange(root ? qRound(root->width()) : q_ptr->width(),
+                             display ? display->availableGeometry().width() - 18 : 800,
+                             q_ptr->layoutDirection() == Qt::RightToLeft, m_clip, m_singingClip,
+                             singerWidth, quantWidth);
     if (plan == m_layout)
         return;
     const auto old = m_layout.value("cells").toList(), next = plan.value("cells").toList();

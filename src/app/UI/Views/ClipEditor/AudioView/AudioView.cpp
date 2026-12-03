@@ -126,8 +126,10 @@ void AudioView::updateQuickAppearance() const {
     if (!m_quickContent)
         return;
     const auto *theme = ThemeManager::instance();
-    m_quickContent->setProperty("panelColor", theme->semanticColor(QStringLiteral("surface.panel")));
-    m_quickContent->setProperty("hintColor", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
+    m_quickContent->setProperty("panelColor",
+                                theme->semanticColor(QStringLiteral("surface.panel")));
+    m_quickContent->setProperty(
+        "hintColor", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
     m_quickContent->setProperty("hintText", m_lbTip->text());
     m_quickContent->setProperty("hintFont", m_lbTip->font());
 }

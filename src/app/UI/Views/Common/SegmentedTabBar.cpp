@@ -17,7 +17,8 @@ SegmentedTabBar::SegmentedTabBar(QWidget *parent, Layout layout) : QQuickWidget(
     const QVariantMap properties{{"tabs", QVariant::fromValue(&m_tabs)}, {"controlFont", font()}};
     if (layout == Layout::PanelHeader) {
         installEditorQuickIcons(*engine());
-        m_presentation = new QuickWidgetPresentation(*this, QUrl(QStringLiteral("qrc:/ui/PanelHeader.qml")), properties);
+        m_presentation = new QuickWidgetPresentation(
+            *this, QUrl(QStringLiteral("qrc:/ui/PanelHeader.qml")), properties);
     } else {
         setInitialProperties(properties);
         setSource(QUrl(QStringLiteral("qrc:/ui/SegmentedTabs.qml")));
