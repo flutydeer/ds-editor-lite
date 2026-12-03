@@ -1,4 +1,5 @@
 #include "TimelineMarkerEditor.h"
+#include "TransportPopupWindow.h"
 #include "UI/Utils/NumericExpression.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QCoreApplication>
@@ -188,30 +189,5 @@ qreal TimelineMarkerEditor::animationScale() const {
 }
 
 QVariantMap TimelineMarkerEditor::colors() const {
-    QVariantMap result;
-    const auto *theme = ThemeManager::instance();
-    for (const auto token : {"surface.window",
-                             "surface.panel",
-                             "surface.popup",
-                             "surface.input",
-                             "text.primary",
-                             "text.secondary",
-                             "text.emphasis",
-                             "text.accent",
-                             "selection.fill",
-                             "selection.text",
-                             "selection.textFill",
-                             "border.strong",
-                             "accent.default",
-                             "control.fill.default",
-                             "control.fill.hover",
-                             "control.fill.pressed",
-                             "control.fill.disabled",
-                             "control.border.default",
-                             "control.border.focus",
-                             "control.foreground.default",
-                             "control.foreground.pressed",
-                             "control.foreground.disabled"})
-        result.insert(QString::fromLatin1(token), theme->semanticColor(QString::fromLatin1(token)));
-    return result;
+    return TransportPopupWindow::colors();
 }

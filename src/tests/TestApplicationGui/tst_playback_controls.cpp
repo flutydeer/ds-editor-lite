@@ -228,54 +228,74 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     auto *popup = combo->findChild<TimePopupWidget *>();
     QVERIFY(popup);
     const auto closePopup = qScopeGuard([&] { popup->close(); });
-    auto *barBeatEditor = popup->findChild<QLineEdit *>(QStringLiteral("edPosition"));
-    auto *minSecEditor = popup->findChild<QLineEdit *>(QStringLiteral("edPositionTime"));
-    auto *formatBar = popup->findChild<SegmentedTabBar *>();
-    QVERIFY(barBeatEditor && minSecEditor && formatBar);
-    QCOMPARE(formatBar->count(), 3);
-    QCOMPARE(formatBar->currentIndex(), 0);
 
     historyManager->reset();
     const auto document = runtime.documentVersion();
 
     // A single click opens the popup; both fields describe the same playhead.
     QTest::mouseClick(combo, Qt::LeftButton);
-    QTRY_VERIFY(popup->isVisible());
-    QCOMPARE(barBeatEditor->text(), QStringLiteral("001:01:000"));
-    QCOMPARE(minSecEditor->text(), QStringLiteral("00:00.000"));
+    QTRY_VERIFY(popup->isVisible() && popup->isExposed());
+    auto *form = popup->rootObject();
+    QVERIFY(form);
+    auto *barBeatEditor = form->findChild<QQuickItem *>(QStringLiteral("edPosition"));
+    auto *minSecEditor = form->findChild<QQuickItem *>(QStringLiteral("edPositionTime"));
+    auto *formatBar = form->findChild<QQuickItem *>(QStringLiteral("formatBar"));
+    QVERIFY(barBeatEditor && minSecEditor && formatBar);
+    auto *formats = formatBar->property("tabs").value<QAbstractItemModel *>();
+    QVERIFY(formats);
+    QCOMPARE(formats->rowCount(), 3);
+    QCOMPARE(formatBar->property("currentIndex").toInt(), 0);
+    const auto click = [popup](const QQuickItem *item) {
+        QTest::mouseClick(popup, Qt::LeftButton, {},
+                          item->mapToScene(item->boundingRect().center()).toPoint());
+    };
+    const auto type = [&](QQuickItem *field, const QString &value) {
+        click(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keySequence(popup, QKeySequence::SelectAll);
+        QApplication::clipboard()->setText(value);
+        QTest::keySequence(popup, QKeySequence::Paste);
+    };
+    QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("001:01:000"));
+    QCOMPARE(minSecEditor->property("text").toString(), QStringLiteral("00:00.000"));
 
     // The seconds field moves the playhead to that instant: 1 s at 120 BPM
     // is two quarter notes, i.e. tick 960.
-    QTest::mouseClick(minSecEditor, Qt::LeftButton);
-    QTest::keySequence(minSecEditor, QKeySequence::SelectAll);
-    QTest::keyClicks(minSecEditor, QStringLiteral("00:01.000"));
-    QTest::keyClick(minSecEditor, Qt::Key_Return);
+    type(minSecEditor, QStringLiteral("00:01.000"));
+    QTest::keyClick(popup, Qt::Key_Return);
     QTRY_VERIFY(qAbs(playbackController->position() - 960.0) < 1.0);
-    QCOMPARE(minSecEditor->text(), QStringLiteral("00:01.000"));
-    QCOMPARE(barBeatEditor->text(), QStringLiteral("001:03:000"));
+    QCOMPARE(minSecEditor->property("text").toString(), QStringLiteral("00:01.000"));
+    QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("001:03:000"));
     QCOMPARE(combo->text(), QStringLiteral("001:03:000"));
 
     // Unparseable input reverts to the current position instead of jumping.
-    QTest::mouseClick(barBeatEditor, Qt::LeftButton);
-    QTest::keySequence(barBeatEditor, QKeySequence::SelectAll);
-    QTest::keyClicks(barBeatEditor, QStringLiteral("nope"));
-    QTest::keyClick(barBeatEditor, Qt::Key_Return);
-    QCOMPARE(barBeatEditor->text(), QStringLiteral("001:03:000"));
+    type(barBeatEditor, QStringLiteral("nope"));
+    QTest::keyClick(popup, Qt::Key_Return);
+    QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("001:03:000"));
     QVERIFY(qAbs(playbackController->position() - 960.0) < 1.0);
 
-    // The popup keeps following the playhead while it is open.
-    playbackController->setPosition(1920);
-    QTRY_COMPARE(barBeatEditor->text(), QStringLiteral("002:01:000"));
-    QTRY_COMPARE(minSecEditor->text(), QStringLiteral("00:02.000"));
+    type(barBeatEditor, QStringLiteral("002:01:000"));
+    playbackController->setPosition(240);
+    QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("002:01:000"));
+    QTRY_COMPARE(minSecEditor->property("text").toString(), QStringLiteral("00:00.250"));
+    click(minSecEditor);
+    QTRY_VERIFY(qAbs(playbackController->position() - 1920) < 1.0);
+    QTRY_COMPARE(barBeatEditor->property("text").toString(), QStringLiteral("002:01:000"));
+    QTRY_COMPARE(minSecEditor->property("text").toString(), QStringLiteral("00:02.000"));
 
     // Switching the readout reformats the transport field and persists.
-    QTest::mouseClick(formatBar, Qt::LeftButton, {}, formatBar->tabRect(1).center());
+    QQuickItem *timeTab = nullptr;
+    QVERIFY(QMetaObject::invokeMethod(formatBar, "tabAt", qReturnArg(timeTab), 1));
+    QVERIFY(timeTab);
+    click(timeTab);
     QCOMPARE(combo->text(), QStringLiteral("00:02.000"));
     QCOMPARE(appearance->timecodeFormat, AppearanceOption::TimecodeFormat::Time);
     QCOMPARE(appearance->value().value(QStringLiteral("timecodeFormat")).toString(),
              QStringLiteral("time"));
-    formatBar->setFocus(Qt::TabFocusReason);
-    QTest::keyClick(formatBar, Qt::Key_Right);
+    click(minSecEditor);
+    QTest::keyClick(popup, Qt::Key_Tab);
+    QTRY_VERIFY(timeTab->hasActiveFocus());
+    QTest::keyClick(popup, Qt::Key_Right);
     QCOMPARE(combo->text(), QStringLiteral("002:01:000 · 00:02.000"));
     QCOMPARE(appearance->timecodeFormat, AppearanceOption::TimecodeFormat::Both);
 
@@ -285,8 +305,10 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
 
     // The inline editor accepts the seconds readout on its own, and the
     // combined readout's musical half stays authoritative.
-    QTest::mouseClick(combo, Qt::LeftButton);
+    type(minSecEditor, QStringLiteral("00:09.000"));
+    QTest::keyClick(popup, Qt::Key_Escape);
     QTRY_VERIFY(!popup->isVisible());
+    QVERIFY(qAbs(playbackController->position() - 1920) < 1.0);
     const auto typeInline = [&](const QString &text) {
         QTest::mouseDClick(combo, Qt::LeftButton);
         QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));

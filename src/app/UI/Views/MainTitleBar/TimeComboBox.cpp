@@ -7,7 +7,7 @@
 
 TimeComboBox::TimeComboBox(QWidget *parent) : PopupInlineEditLabel(parent) {
     m_popup = new TimePopupWidget(this);
-    setPopupWidget(m_popup);
+    setPopupWindow(m_popup);
 
     connect(m_popup, &TimePopupWidget::positionSubmitted, this, [this](const int tick) {
         setPosition(tick);

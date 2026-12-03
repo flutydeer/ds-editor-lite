@@ -1,7 +1,7 @@
 #pragma once
 
 #include "TimelineMarkerEditor.h"
-#include <QQuickView>
+#include "TransportPopupWindow.h"
 #include <QQuickWidget>
 
 class TimelineMarkerView : public QQuickWidget {
@@ -19,18 +19,12 @@ protected:
     TimelineMarkerEditor *const m_editor;
 };
 
-class TimelineMarkerPopup : public QQuickView {
+class TimelineMarkerPopup : public TransportPopupWindow {
     Q_OBJECT
 public:
     TimelineMarkerPopup(TimelineMarkerEditor::Kind kind, QWidget *owner);
     void showAt(const QPoint &globalPos);
 
 protected:
-    bool event(QEvent *event) override;
-    void keyPressEvent(QKeyEvent *event) override;
-    void mousePressEvent(QMouseEvent *event) override;
     TimelineMarkerEditor *const m_editor;
-
-private:
-    QWidget *const m_owner;
 };

@@ -1217,6 +1217,40 @@ namespace {
                      QStringLiteral("Time signature popup"));
     }
 
+    void captureTransportReadouts(Gallery &gallery, MainWindow &window) {
+        auto *view = window.findChild<PlaybackView *>();
+        auto *time = window.findChild<TimeComboBox *>(QStringLiteral("elTime"));
+        auto *tempo = window.findChild<TempoComboBox *>(QStringLiteral("elTempo"));
+        auto *meter = window.findChild<TimeSignatureComboBox *>(QStringLiteral("elTimeSignature"));
+        requireCapture(view && time && tempo && meter,
+                       QStringLiteral("Missing transport readouts"));
+        playbackController->setPosition(1200);
+        window.activateWindow();
+        requireCapture(QTest::qWaitFor(
+                           [&] { return QGuiApplication::focusWindow() == window.windowHandle(); }),
+                       QStringLiteral("Transport window was not active"));
+        gallery.take(*view, Module::Workspace, QStringLiteral("Transport fields"),
+                     Gallery::Capture::WidgetContent);
+        const auto captureEdit = [&](auto *field, const QString &title) {
+            QTest::mouseDClick(field, Qt::LeftButton);
+            requireCapture(QTest::qWaitFor([&] {
+                               return qobject_cast<QLineEdit *>(QApplication::focusWidget());
+                           }),
+                           QStringLiteral("Field was not editable: %1").arg(title));
+            gallery.take(*view, Module::Workspace, title, Gallery::Capture::WidgetContent);
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
+        };
+        captureEdit(time, QStringLiteral("Editing transport time"));
+        captureEdit(tempo, QStringLiteral("Editing transport tempo"));
+        captureEdit(meter, QStringLiteral("Editing transport meter"));
+        QTest::mouseClick(time, Qt::RightButton);
+        auto *popup = time->findChild<TimePopupWidget *>();
+        requireCapture(popup && QTest::qWaitForWindowExposed(popup),
+                       QStringLiteral("Timecode popup did not open"));
+        gallery.addQuickFrame(popup->grabWindow(), Module::Workspace,
+                              QStringLiteral("Timecode popup"));
+        popup->close();
+    }
     void captureProjectWindows(Gallery &gallery, AppContext &process) {
         using AppOptionsGlobal::ProjectWindowMode;
         const QScopedValueRollback choice(process.m_appOptions->general()->projectWindowMode,
@@ -1561,6 +1595,16 @@ void ApplicationGuiTests::captureUiGallery() try {
         QSKIP("Set LITE_UI_GALLERY to generate the UI review artifact");
     QVERIFY(QDir().mkpath(output));
     Gallery gallery(output);
+    if (qEnvironmentVariableIsSet("LITE_CAPTURE_TRANSPORT_FIELDS")) {
+        TestSupport::MainWindowFixture host(
+            TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
+        host.show();
+        if (QTest::currentTestFailed())
+            return;
+        captureTransportReadouts(gallery, *host.window);
+        gallery.writeSheet();
+        return;
+    }
     if (qEnvironmentVariableIsSet("LITE_CAPTURE_TIMELINE_MARKERS")) {
         TestSupport::MainWindowFixture host(
             TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
@@ -1996,8 +2040,9 @@ void ApplicationGuiTests::captureUiGallery() try {
         playbackController->setPosition(1200);
         QTest::mouseClick(timecode, Qt::LeftButton);
         QTRY_VERIFY(popup->isVisible());
-        gallery.take(*popup, Module::Workspace, QStringLiteral("Timecode popup"),
-                     Gallery::Capture::WidgetContent);
+        QVERIFY(QTest::qWaitForWindowExposed(popup));
+        gallery.addQuickFrame(popup->grabWindow(), Module::Workspace,
+                              QStringLiteral("Timecode popup"));
         QTest::mouseClick(timecode, Qt::LeftButton);
         QTRY_VERIFY(!popup->isVisible());
         playbackController->setPosition(position);

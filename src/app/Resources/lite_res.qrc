@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file alias="ui/options/SettingsStroke.qml">../UI/Dialogs/Options/SettingsStroke.qml</file>
+        <file alias="ui/TransportTimecode.qml">../UI/Quick/TransportTimecode.qml</file>
         <file alias="ui/TimelineMarkerForm.qml">../UI/Quick/TimelineMarkerForm.qml</file>
         <file alias="ui/ExpressionField.qml">../UI/Quick/ExpressionField.qml</file>
         <file alias="ui/options/SettingsSwitch.qml">../UI/Dialogs/Options/SettingsSwitch.qml</file>
