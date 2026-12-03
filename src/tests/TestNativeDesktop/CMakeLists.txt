@@ -23,6 +23,9 @@ if(APPLE)
     target_compile_definitions(${PROJECT_NAME} PRIVATE
         LITE_TEST_APPLICATION_PLUGIN_ROOT="$<TARGET_BUNDLE_DIR:DsEditorLite>/Contents/PlugIns")
 endif()
-# The suite shares one desktop and starts a fresh process for each isolated lifecycle case.
-# CTest's timeout covers all of those cases together.
-lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 300)
+# Native partitions take the same desktop lock, including their isolated child processes.
+if(WIN32)
+    lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 300 PARTITIONS 2)
+else()
+    lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 300)
+endif()
