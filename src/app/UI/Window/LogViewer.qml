@@ -251,18 +251,21 @@ Rectangle {
                 return first ? topRow * viewer.rowExtent + contentY - first.y : 0
             }
             function scrollToOffset(offset) {
-                if (rows) {
-                    const position = Math.max(0, Math.min(offset, scroll.travel))
-                    const row = Math.floor(position / viewer.rowExtent)
-                    positionViewAtRow(row, TableView.AlignTop, position - row * viewer.rowExtent)
-                }
+                if (!rows || !scroll.travel)
+                    return
+                const position = Math.max(0, Math.min(offset, scroll.travel))
+                const row = Math.floor(position / viewer.rowExtent)
+                positionViewAtRow(row, TableView.AlignTop, position - row * viewer.rowExtent)
             }
             function updateScrollPosition() {
                 if (!rows)
                     return
-                if (contentHeight <= height)
-                    positionViewAtRow(0, TableView.AlignTop)
-                else if (follow.checked)
+                if (contentHeight <= height) {
+                    // A short table has no scroll range. Its first delegate can still have
+                    // a nonzero origin after filtering a longer model.
+                    const first = itemAtCell(Qt.point(Math.max(0, leftColumn), 0))
+                    contentY = first ? first.y : originY
+                } else if (follow.checked)
                     positionViewAtRow(rows - 1, TableView.AlignBottom)
                 else if (rowOffset() > scroll.travel)
                     scrollToOffset(scroll.travel)
@@ -311,7 +314,8 @@ Rectangle {
                         viewer.selection.setCurrentIndex(index(next, 0), ItemSelectionModel.NoUpdate)
                     else
                         viewer.rowPicked(next, event.modifiers)
-                    positionViewAtRow(next, TableView.Contain)
+                    if (scroll.travel > 0)
+                        positionViewAtRow(next, TableView.Contain)
                     Qt.callLater(() => follow.checked = atYEnd)
                 }
                 event.accepted = true

@@ -145,6 +145,8 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
         return item && table->contains(table->mapFromScene(center(*item)));
     };
     QTRY_VERIFY(visible(0) && visible(1));
+    QTest::wheelEvent(&window, center(*table), {0, -120});
+    QVERIFY(visible(0) && visible(1));
     QTest::mouseClick(&window, Qt::LeftButton, {}, center(*cell(1)));
     QTest::mouseClick(&window, Qt::LeftButton, Qt::ControlModifier, center(*cell(0)));
     QCOMPARE(selection->selectedRows().size(), 2);
