@@ -6,7 +6,9 @@
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickPaintedItem>
+#include <QQuickRenderControl>
 #include <QQuickWidget>
+#include <QQuickWindow>
 #include <QStyle>
 #include <QStyleOption>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -198,4 +200,39 @@ std::function<QImage()> observeQuickWidgetBackground(QQuickWidget &host, QQuickI
 void addQuickWidgetBackground(QQuickWidget &host, QQuickItem &content,
                               std::function<void(QPointF)> originChanged) {
     new WidgetBackground(host, content, std::move(originChanged));
+}
+
+QQuickItem *addEmbeddedQuickWidgetBackground(QQuickWidget &host, QQuickItem &content,
+                                            std::function<void(QPointF)> widgetOriginChanged) {
+    const auto embedded = [&host, &content] {
+        return content.window() && content.window() == host.quickWindow();
+    };
+    auto *backdrop = new WidgetBackground(host, content, [embedded, widgetOriginChanged](QPointF origin) {
+        if (embedded() && widgetOriginChanged)
+            widgetOriginChanged(origin);
+    });
+    backdrop->setVisible(embedded());
+    QObject::connect(&content, &QQuickItem::windowChanged, backdrop,
+                     [backdrop, &host, embedded, widgetOriginChanged] {
+        const bool inWidget = embedded();
+        backdrop->setVisible(inWidget);
+        if (!inWidget)
+            return;
+        if (widgetOriginChanged)
+            widgetOriginChanged(host.mapTo(host.window(), QPointF()));
+        backdrop->polish();
+        backdrop->update();
+    });
+    return backdrop;
+}
+
+QPointF quickRenderWindowOffset(const QQuickItem &item) {
+    QPoint offset;
+    if (auto *scene = item.window())
+        QQuickRenderControl::renderWindowFor(scene, &offset);
+    return offset;
+}
+
+QPointF quickItemWindowOrigin(const QQuickItem &item) {
+    return item.mapToScene(QPointF()) + quickRenderWindowOffset(item);
 }

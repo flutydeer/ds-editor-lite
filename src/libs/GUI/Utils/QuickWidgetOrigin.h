@@ -19,3 +19,10 @@ std::function<QImage()> observeQuickWidgetBackground(QQuickWidget &host, QQuickI
 
 void addQuickWidgetBackground(QQuickWidget &host, QQuickItem &content,
                               std::function<void(QPointF)> originChanged = {});
+
+// Apply the widget backdrop only while content belongs to its original Quick scene.
+QQuickItem *addEmbeddedQuickWidgetBackground(QQuickWidget &host, QQuickItem &content,
+                                            std::function<void(QPointF)> widgetOriginChanged = {});
+
+QPointF quickRenderWindowOffset(const QQuickItem &item);
+QPointF quickItemWindowOrigin(const QQuickItem &item);
