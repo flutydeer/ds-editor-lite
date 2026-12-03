@@ -115,6 +115,7 @@ private slots:
     void speakerMixDragKeepsWeightsWithTheirSources_data();
     void speakerMixDragKeepsWeightsWithTheirSources();
     void speakerMixSourceChoicePreservesWeightsAndUpdatesTags();
+    void speakerMixDragScrollsPastWrappedSourceTags();
     void ghostNotesFollowDocumentChangesAndOptions();
     void ghostNoteGeometryFollowsTheVisibleReferenceRange();
     void lyricRuleDragPreservesEditsAndChangesPriority_data();

@@ -45,6 +45,7 @@
 #include "UI/Dialogs/ResourceCheck/ResourceCheckDialog.h"
 #include "UI/Dialogs/Search/SearchDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
+#include "../TestSupport/SpeakerMixInput.h"
 #include "UI/Dialogs/Timeline/EditTempoDialog.h"
 #include "UI/Views/MainTitleBar/TempoComboBox.h"
 #include "UI/Views/MainTitleBar/TimeSignatureComboBox.h"
@@ -1702,6 +1703,25 @@ void ApplicationGuiTests::captureUiGallery() try {
             QVERIFY(dir.mkpath(QStringLiteral("native")));
             QVERIFY(image.copy(QRect(start, QSize(end.x() - start.x(), end.y() - start.y())))
                         .save(dir.filePath(QStringLiteral("native/%1.png").arg(name))));
+            if (name == QStringLiteral("All voices") &&
+                qEnvironmentVariableIsSet("LITE_CAPTURE_SPEAKER_PROMPTS")) {
+                for (const auto &kind : {QStringLiteral("name"), QStringLiteral("confirm")}) {
+                    if (kind == QStringLiteral("name"))
+                        SpeakerMixInput::click(dialog, QStringLiteral("mixSave"));
+                    else {
+                        SpeakerMixInput::click(dialog, QStringLiteral("mixMore"));
+                        SpeakerMixInput::click(dialog, QStringLiteral("mixInitialize"));
+                    }
+                    QPointer<QQuickWindow> prompt = SpeakerMixInput::prompt(dialog);
+                    QVERIFY(prompt && QTest::qWaitForWindowActive(prompt));
+                    const auto frame = capturePresentedClient(*prompt, reason);
+                    QVERIFY2(!frame.isNull(), qPrintable(reason));
+                    QVERIFY(
+                        frame.save(dir.filePath(QStringLiteral("native/prompt-%1.png").arg(kind))));
+                    QTest::keyClick(prompt, Qt::Key_Escape);
+                    QTRY_VERIFY(!prompt || !prompt->isVisible());
+                }
+            }
 #endif
         };
         capture(QStringLiteral("All voices"), {});

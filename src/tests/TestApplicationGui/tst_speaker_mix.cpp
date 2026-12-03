@@ -45,6 +45,7 @@
 #include <QMessageBox>
 #include <QScopeGuard>
 #include <QQuickWidget>
+#include <QQmlEngine>
 #include <QQuickWindow>
 #include <QTimer>
 #include <QWindow>
@@ -917,11 +918,18 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
         auto *input = SpeakerMixInput::item(dialog, QStringLiteral("mixPresetName"));
         QVERIFY(input);
         QTRY_VERIFY(input->hasActiveFocus());
-        QTest::keyClicks(view, "Saved GUI mix");
-        QTest::keyClick(view, accepted ? Qt::Key_Return : Qt::Key_Escape);
-        QTRY_VERIFY(!input->isVisible());
+        QVERIFY(!dialog.okButton()->isEnabled() && !dialog.cancelButton()->isEnabled());
+        QPointer<QQuickWindow> window = input->window();
+        QVERIFY(window && QTest::qWaitForWindowActive(window));
+        for (const auto letter : QByteArrayLiteral("Saved GUI mix"))
+            QTest::keyClick(window, letter);
+        QTest::keyClick(window, accepted ? Qt::Key_Return : Qt::Key_Escape);
+        QTRY_VERIFY(!window || !window->isVisible());
+        QVERIFY(dialog.okButton()->isEnabled() && dialog.cancelButton()->isEnabled());
     };
     saveAs(false);
+    view->engine()->collectGarbage();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QCOMPARE(savedPresets(), originalPresets);
     saveAs(true);
     const auto saved =
@@ -950,6 +958,7 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
         auto *popup = presets->property("popup").value<QObject *>();
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("opened").toBool());
+        QTRY_VERIFY(reopened.isActiveWindow() && presets->hasActiveFocus());
         QTest::keyClick(host, key);
         QTest::keyClick(host, Qt::Key_Return);
         QTRY_VERIFY(!popup->property("visible").toBool());
@@ -964,12 +973,13 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
     const auto confirmAction = [&](const QString &action, bool accepted) {
         SpeakerMixInput::click(reopened, QStringLiteral("mixMore"));
         SpeakerMixInput::click(reopened, action);
-        auto *prompt = host->rootObject()->findChild<QObject *>(QStringLiteral("mixPrompt"));
+        QPointer<QQuickWindow> prompt = SpeakerMixInput::prompt(reopened);
         QVERIFY(prompt);
-        QTRY_VERIFY(prompt->property("opened").toBool());
+        QVERIFY(QTest::qWaitForWindowActive(prompt));
         SpeakerMixInput::click(reopened, accepted ? QStringLiteral("mixPromptAccept")
                                                   : QStringLiteral("mixPromptCancel"));
-        QTRY_VERIFY(!prompt->property("visible").toBool());
+        QTRY_VERIFY(!prompt || !prompt->isVisible());
+        QTRY_VERIFY(reopened.isActiveWindow());
     };
     SpeakerMixInput::click(reopened, QStringLiteral("mixInvert"));
     QCOMPARE(list->getLabels().size(), 1);

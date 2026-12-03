@@ -59,9 +59,9 @@ Item {
         Item {
             width: 10; height: 28
             Ui.ScreenControlShape {
-                anchors.centerIn: parent
-                width: 10; height: 10
-                radius: 5; circle: true
+                x: 0.5; y: 9.5
+                width: 9; height: 9
+                circle: true
                 fill: row.speakerColor
                 originRoot: row.editorForm; rootOrigin: row.editorForm.rootOrigin
             }

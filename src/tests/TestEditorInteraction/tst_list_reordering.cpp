@@ -204,6 +204,44 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
     QVERIFY(!historyManager->canUndo());
 }
 
+void EditorInteractionTests::speakerMixDragScrollsPastWrappedSourceTags() {
+    GuiDocumentFixture fixture;
+    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    QList<SpeakerInfo> speakers;
+    for (int i = 0; i < 24; ++i)
+        speakers.append(SpeakerInfo(QString::number(i), QStringLiteral("Voice number %1").arg(i)));
+    SingerInfo singer({QStringLiteral("voice"), QStringLiteral("mix-fixture"), QVersionNumber(1)},
+                      QStringLiteral("Singer"), speakers);
+    SpeakerMixDialog dialog(singer, {});
+    dialog.resize(500, 400);
+    dialog.show();
+    dialog.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&dialog));
+    auto *host = SpeakerMixInput::view(dialog);
+    auto *handle = SpeakerMixInput::item(dialog, QStringLiteral("mixHandle-0"));
+    auto *rows = SpeakerMixInput::item(dialog, QStringLiteral("mixRows"));
+    auto *mix = dialog.findChild<SpeakerMixList *>();
+    QVERIFY(host && handle && rows && mix);
+    QVERIFY(rows->height() > handle->height());
+    const auto from = handle->mapToScene(handle->boundingRect().center()).toPoint();
+    const auto to = rows->mapToScene(QPointF(14, rows->height() - 2)).toPoint();
+    const auto start = host->mapTo(&dialog, from);
+    const auto finish = host->mapTo(&dialog, to);
+    auto *window = dialog.windowHandle();
+    auto *device = QTest::createTouchDevice();
+    auto expected = mix->getLabels();
+    auto weights = mix->getValues();
+    QTest::touchEvent(window, device).press(0, start);
+    QTest::touchEvent(window, device).move(0, finish);
+    QTRY_VERIFY(rows->property("atYEnd").toBool());
+    QCOMPARE(mix->getLabels(), expected);
+    QTest::touchEvent(window, device).release(0, finish);
+    expected.move(0, expected.size() - 1);
+    weights.move(0, weights.size() - 1);
+    QTRY_COMPARE(mix->getLabels(), expected);
+    QCOMPARE(mix->getValues(), weights);
+}
+
 void EditorInteractionTests::speakerMixSourceChoicePreservesWeightsAndUpdatesTags() {
     GuiDocumentFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));

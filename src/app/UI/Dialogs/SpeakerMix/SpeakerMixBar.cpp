@@ -1,6 +1,7 @@
 #include "SpeakerMixBar.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/SpeakerMixUtils.h"
+#include "UI/Utils/ScreenTextImage.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QCursor>
 #include <QGuiApplication>
@@ -134,7 +135,7 @@ void SpeakerMixBar::paint(QPainter *target) {
             QFont nameFont = painter.font();
             nameFont.setPointSizeF(9.0);
             painter.setFont(nameFont);
-            painter.drawText(nameRect, Qt::AlignCenter, m_labels[i]);
+            ScreenTextImage::drawText(painter, nameRect, Qt::AlignCenter, m_labels[i]);
         }
 
         if (segmentRect.width() > 25) {
@@ -145,8 +146,8 @@ void SpeakerMixBar::paint(QPainter *target) {
             QFont valueFont = painter.font();
             valueFont.setPointSizeF(8.5);
             painter.setFont(valueFont);
-            painter.drawText(valueRect, Qt::AlignCenter,
-                             QLocale().toString(displayValues.value(i)) + "%");
+            ScreenTextImage::drawText(painter, valueRect, Qt::AlignCenter,
+                                      QLocale().toString(displayValues.value(i)) + "%");
         }
 
         currentPosition = segmentEnd;

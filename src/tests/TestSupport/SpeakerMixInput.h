@@ -21,15 +21,36 @@ namespace SpeakerMixInput {
         return nullptr;
     }
 
+    inline QQuickWindow *prompt(SpeakerMixDialog &dialog) {
+        auto *host = view(dialog);
+        return host && host->rootObject()
+                   ? qobject_cast<QQuickWindow *>(
+                         host->rootObject()->property("activePrompt").value<QObject *>())
+                   : nullptr;
+    }
+
     inline QQuickItem *item(SpeakerMixDialog &dialog, const QString &name) {
         auto *host = view(dialog);
-        return host ? find(host->quickWindow()->contentItem(), name) : nullptr;
+        if (!host)
+            return nullptr;
+        if (auto *control = find(host->quickWindow()->contentItem(), name))
+            return control;
+        auto *window = prompt(dialog);
+        return window && window->isVisible() ? find(window->contentItem(), name) : nullptr;
     }
 
     inline void click(SpeakerMixDialog &dialog, const QString &name) {
         QQuickItem *target = nullptr;
         QTRY_VERIFY((target = item(dialog, name)) && target->isVisible() && target->isEnabled());
-        QTest::mouseClick(view(dialog), Qt::LeftButton, {},
-                          target->mapToScene(target->boundingRect().center()).toPoint());
+        QPoint position;
+        QTRY_VERIFY(([&] {
+            position = target->mapToScene(target->boundingRect().center()).toPoint();
+            return QRect(QPoint{}, target->window()->size()).contains(position);
+        })());
+        auto *host = view(dialog);
+        if (target->window() == host->quickWindow())
+            QTest::mouseClick(host, Qt::LeftButton, {}, position);
+        else
+            QTest::mouseClick(target->window(), Qt::LeftButton, {}, position);
     }
 }

@@ -10,14 +10,22 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QQuickWidget>
+#include <QQmlEngine>
+#include <QBuffer>
+#include <QDialogButtonBox>
+#include <QStyle>
+#include <QStyleOption>
 #include <QSet>
+#include <QTimer>
 #include <QVBoxLayout>
+#include <utility>
 
 using namespace SpeakerMixModel;
 
 SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMixData &mixData,
                                    QWidget *parent)
     : OKCancelDialog(parent), m_singerInfo(singerInfo) {
+    QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
     setWindowTitle(tr("Speaker Mix"));
     setTitle(tr("Speaker Mix"));
     setMinimumSize(480, 312);
@@ -51,6 +59,7 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
     });
     m_view->setSource(QUrl(QStringLiteral("qrc:/ui/SpeakerMixForm.qml")));
     if (auto *root = m_view->rootObject()) {
+        connect(root, SIGNAL(promptVisibleChanged(bool)), this, SLOT(onPromptVisibleChanged(bool)));
         observeQuickWidgetOrigin(
             *m_view, *root, [root](QPointF origin) { root->setProperty("rootOrigin", origin); });
         if (auto *slot = root->findChild<QQuickItem *>(QStringLiteral("speakerMixBarSlot"))) {
@@ -72,7 +81,31 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
 }
 
 SpeakerMixDialog::~SpeakerMixDialog() {
-    delete m_view;
+    delete std::exchange(m_view, nullptr);
+}
+
+void SpeakerMixDialog::onPromptVisibleChanged(bool visible) {
+    okButton()->setDisabled(visible);
+    cancelButton()->setDisabled(visible);
+    if (visible)
+        return;
+    QTimer::singleShot(0, this, [this] {
+        if (!m_view || !isVisible() || !okButton()->isEnabled())
+            return;
+        activateWindow();
+        m_view->setFocus(Qt::PopupFocusReason);
+        if (auto *form = m_view->rootObject())
+            QMetaObject::invokeMethod(form, "restorePromptFocus");
+    });
+}
+
+void SpeakerMixDialog::reject() {
+    bool dismissed = false;
+    if (m_view && m_view->rootObject())
+        QMetaObject::invokeMethod(m_view->rootObject(), "dismissPrompt",
+                                  Q_RETURN_ARG(bool, dismissed));
+    if (!dismissed)
+        OKCancelDialog::reject();
 }
 
 QVariantMap SpeakerMixDialog::mixColors() const {
@@ -207,6 +240,39 @@ SpeakerMixData SpeakerMixDialog::buildCurrentSpeakerMixData() const {
         }
     }
     return data;
+}
+
+QWindow *SpeakerMixDialog::promptOwner() const {
+    auto *owner = windowHandle();
+    if (owner)
+        QQmlEngine::setObjectOwnership(owner, QQmlEngine::CppOwnership);
+    return owner;
+}
+
+QVariantMap SpeakerMixDialog::promptLayout() const {
+    QStyleOption option;
+    option.initFrom(this);
+    const auto metric = [&](QStyle::PixelMetric key) {
+        return style()->pixelMetric(key, &option, this);
+    };
+    const auto order = style()->styleHint(QStyle::SH_DialogButtonLayout, &option, this);
+    return {
+        {"margin", metric(QStyle::PM_LayoutLeftMargin)},
+        {"spacing", qMax(0, metric(QStyle::PM_LayoutVerticalSpacing))},
+        {"iconSide", metric(QStyle::PM_MessageBoxIconSize)},
+        {"reverseButtons",
+         order == QDialogButtonBox::MacLayout || order == QDialogButtonBox::GnomeLayout}
+    };
+}
+
+QUrl SpeakerMixDialog::questionIcon(qreal deviceRatio) const {
+    const int side = style()->pixelMetric(QStyle::PM_MessageBoxIconSize, nullptr, this);
+    const auto icon = style()->standardIcon(QStyle::SP_MessageBoxQuestion, nullptr, this);
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    icon.pixmap(QSize(side, side), deviceRatio).save(&buffer, "PNG");
+    return QUrl::fromEncoded("data:image/png;base64," + bytes.toBase64());
 }
 
 void SpeakerMixDialog::selectPreset(int index) {

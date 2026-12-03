@@ -6,6 +6,7 @@
 #include "UI/Dialogs/Base/OKCancelDialog.h"
 
 #include <QVariantMap>
+#include <QWindow>
 
 class QQuickWidget;
 class SpeakerMixList;
@@ -21,6 +22,7 @@ public:
     explicit SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMixData &mixData,
                               QWidget *parent = nullptr);
     ~SpeakerMixDialog() override;
+    void reject() override;
     SpeakerMixData speakerMixData() const;
     QVariantMap mixColors() const;
 
@@ -32,6 +34,9 @@ public:
         return m_presetIds.indexOf(m_currentPresetId);
     }
 
+    Q_INVOKABLE QWindow *promptOwner() const;
+    Q_INVOKABLE QVariantMap promptLayout() const;
+    Q_INVOKABLE QUrl questionIcon(qreal deviceRatio) const;
     Q_INVOKABLE void selectPreset(int index);
     Q_INVOKABLE void savePreset(const QString &name);
     Q_INVOKABLE void deletePreset();
@@ -39,6 +44,9 @@ public:
     Q_INVOKABLE void toggleSource(const QString &id);
     Q_INVOKABLE void selectAllSources();
     Q_INVOKABLE void invertSources();
+
+private slots:
+    void onPromptVisibleChanged(bool visible);
 
 signals:
     void appearanceChanged();

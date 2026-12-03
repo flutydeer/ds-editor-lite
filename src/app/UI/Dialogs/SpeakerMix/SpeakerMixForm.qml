@@ -14,12 +14,36 @@ FocusScope {
     implicitWidth: 424
     implicitHeight: toolbar.height + tags.height + 36 + 192 + barSlot.height
 
+    property Window activePrompt: null
+    property Item lastPromptButton: null
+    signal promptVisibleChanged(bool visible)
+    function askPrompt(kind) {
+        if (activePrompt) return
+        lastPromptButton = kind === "save" ? save : more
+        activePrompt = promptComponent.createObject(form, {operation: kind, transientParent: editor.promptOwner()})
+        activePrompt.openForOwner()
+    }
+    function restorePromptFocus() {
+        if (!activePrompt && lastPromptButton) lastPromptButton.forceActiveFocus(Qt.PopupFocusReason)
+    }
+    function dismissPrompt(): bool {
+        if (!activePrompt) return false
+        activePrompt.close()
+        return true
+    }
+
     component Button: Ui.ThemedTextButton {
+        id: action
+        implicitWidth: contentItem.implicitWidth + 24
         colors: form.colors
         originRoot: form
         rootOrigin: form.rootOrigin
-        underlyingColor: form.surface
+        underlyingColor: Qt.tint(form.surface, fill)
         font: form.controlFont
+        background: Ui.ScreenControlShape {
+            originRoot: form; rootOrigin: form.rootOrigin
+            fill: action.fill; underlay: action.fill
+        }
     }
 
     Rectangle { anchors.fill: parent; color: form.surface }
@@ -46,7 +70,7 @@ FocusScope {
             id: save
             objectName: "mixSave"
             text: qsTranslate("SpeakerMixDialog", "Save As")
-            onClicked: prompt.ask("save")
+            onClicked: form.askPrompt("save")
         }
         Button {
             id: more
@@ -64,67 +88,85 @@ FocusScope {
                 Basic.MenuItem {
                     objectName: "mixInitialize"
                     text: qsTranslate("SpeakerMixDialog", "Initialize")
-                    onTriggered: prompt.ask("initialize")
+                    onTriggered: form.askPrompt("initialize")
                 }
                 Basic.MenuItem {
                     objectName: "mixDelete"
                     text: qsTranslate("SpeakerMixDialog", "Delete")
                     enabled: form.editor.presetIndex > 0
-                    onTriggered: prompt.ask("delete")
+                    onTriggered: form.askPrompt("delete")
                 }
             }
         }
     }
 
-    Flow {
-        id: tags
+    Flickable {
+        id: tagViewport
         y: toolbar.height + 12
         width: parent.width
-        spacing: 6
-        Button {
-            objectName: "mixAll"
-            text: qsTranslate("SpeakerMixDialog", "All")
-            onClicked: form.editor.selectAllSources()
-        }
-        Button {
-            objectName: "mixInvert"
-            text: qsTranslate("SpeakerMixDialog", "Invert")
-            onClicked: form.editor.invertSources()
-        }
-        Repeater {
-            model: form.sources.speakers
-            Basic.Button {
-                id: tag
-                required property var modelData
-                objectName: "mixTag-" + modelData.sourceId
-                text: modelData.name
-                readonly property bool selected: form.sources.labels.includes(modelData.sourceId)
-                Accessible.checkable: true
-                Accessible.checked: selected
-                hoverEnabled: true
-                font: form.controlFont
-                padding: 0
-                implicitHeight: 30
-                implicitWidth: tagLabel.implicitWidth + 26
-                readonly property color fill: hovered ?
-                    form.colors[selected ? "accent.subtle" : "control.fill.hover"] : "transparent"
-                contentItem: Ui.ScreenLabel {
-                    id: tagLabel
-                    text: tag.text
-                    font: tag.font
-                    horizontalAlignment: Qt.AlignHCenter
-                    originRoot: form; rootOrigin: form.rootOrigin
-                    color: form.colors[tag.selected ? (tag.hovered ? "accent.hover" : "accent.default")
-                                                   : "control.foreground.default"]
-                    backgroundColor: Qt.tint(form.surface, tag.fill)
+        height: Math.min(tags.implicitHeight,
+                         Math.max(30, form.height - toolbar.height - barSlot.height - 36 - Math.min(108, form.height / 2)))
+        contentWidth: width
+        contentHeight: tags.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+        Basic.ScrollBar.vertical: Basic.ScrollBar {}
+        Flow {
+            id: tags
+            width: tagViewport.width
+            spacing: 6
+            Button {
+                objectName: "mixAll"
+                text: qsTranslate("SpeakerMixDialog", "All")
+                onClicked: form.editor.selectAllSources()
+            }
+            Button {
+                objectName: "mixInvert"
+                text: qsTranslate("SpeakerMixDialog", "Invert")
+                onClicked: form.editor.invertSources()
+            }
+            Repeater {
+                model: form.sources.speakers
+                Basic.Button {
+                    id: tag
+                    required property var modelData
+                    objectName: "mixTag-" + modelData.sourceId
+                    text: modelData.name
+                    readonly property bool selected: form.sources.labels.includes(modelData.sourceId)
+                    Accessible.checkable: true
+                    Accessible.checked: selected
+                    hoverEnabled: true
+                    font: form.controlFont
+                    padding: 0
+                    implicitHeight: 30
+                    implicitWidth: tagLabel.implicitWidth + 26
+                    readonly property color fill: hovered ?
+                        form.colors[selected ? "accent.subtle" : "control.fill.hover"] : "transparent"
+                    contentItem: Ui.ScreenLabel {
+                        id: tagLabel
+                        text: tag.text
+                        font: tag.font
+                        horizontalAlignment: Qt.AlignHCenter
+                        originRoot: form; rootOrigin: form.rootOrigin
+                        color: form.colors[tag.selected ? (tag.hovered ? "accent.hover" : "accent.default")
+                                                       : "control.foreground.default"]
+                        backgroundColor: Qt.tint(Qt.tint(form.surface, tag.fill), tag.fill)
+                    }
+                    background: Item {
+                        Repeater {
+                            model: 2
+                            Ui.ScreenControlShape {
+                                anchors.fill: parent
+                                originRoot: form; rootOrigin: form.rootOrigin
+                                fill: tag.fill
+                                stroke: form.colors[tag.selected ? (tag.hovered ? "accent.hover" : "control.border.checked")
+                                                               : "control.border.default"]
+                            }
+                        }
+                    }
+                    onClicked: form.editor.toggleSource(modelData.sourceId)
                 }
-                background: Ui.ScreenControlShape {
-                    originRoot: form; rootOrigin: form.rootOrigin
-                    fill: tag.fill
-                    stroke: form.colors[tag.selected ? (tag.hovered ? "accent.hover" : "control.border.checked")
-                                                     : "control.border.default"]
-                }
-                onClicked: form.editor.toggleSource(modelData.sourceId)
             }
         }
     }
@@ -132,7 +174,7 @@ FocusScope {
     ListView {
         id: rows
         objectName: "mixRows"
-        anchors.top: tags.bottom
+        anchors.top: tagViewport.bottom
         anchors.topMargin: 12
         anchors.bottom: barSlot.top
         anchors.bottomMargin: 12
@@ -258,75 +300,17 @@ FocusScope {
         height: 42
     }
 
-    Basic.Popup {
-        id: prompt
-        objectName: "mixPrompt"
-        property string operation
-        readonly property bool naming: operation === "save"
-        function ask(operation) {
-            prompt.operation = operation
-            input.text = form.editor.presetIndex > 0 ? form.editor.presetNames[form.editor.presetIndex] : ""
-            open()
-        }
-        function confirm() {
-            if (naming) form.editor.savePreset(input.text)
-            else if (operation === "delete") form.editor.deletePreset()
-            else form.editor.initializePreset()
-            close()
-        }
-        anchors.centerIn: parent
-        width: Math.min(350, form.width - 16)
-        padding: 16
-        focus: true
-        modal: true
-        closePolicy: Basic.Popup.CloseOnEscape
-        onOpened: {
-            if (naming) { input.forceActiveFocus(); input.selectAll() }
-            else cancel.forceActiveFocus()
-        }
-        background: Rectangle {
-            color: form.colors["surface.popup"]
-            radius: 6
-            border.color: form.colors["control.border.default"]
-        }
-        contentItem: Column {
-            spacing: 12
-            Ui.ScreenLabel {
-                width: parent.width
-                height: implicitHeight
-                originRoot: form; rootOrigin: form.rootOrigin
-                font: form.controlFont
-                wrap: true
-                text: prompt.naming ? qsTranslate("SpeakerMixDialog", "Preset name") :
-                    prompt.operation === "delete" ? qsTranslate("SpeakerMixDialog", "Delete this preset?") :
-                    qsTranslate("SpeakerMixDialog", "Reset to init preset?\nAll current mix settings will be lost.")
-                color: form.colors["text.primary"]
-                backgroundColor: form.colors["surface.popup"]
-            }
-            Ui.ThemedTextField {
-                id: input
-                objectName: "mixPresetName"
-                visible: prompt.naming
-                width: parent.width
-                font: form.controlFont
-                colors: form.colors
-                originRoot: form; rootOrigin: form.rootOrigin
-                Accessible.name: qsTranslate("SpeakerMixDialog", "Preset name")
-                onAccepted: prompt.confirm()
-            }
-            Row {
-                anchors.right: parent.right
-                spacing: 6
-                Button {
-                    objectName: "mixPromptAccept"
-                    text: prompt.naming ? qsTranslate("QPlatformTheme", "OK") : qsTranslate("QPlatformTheme", "Yes")
-                    onClicked: prompt.confirm()
-                }
-                Button {
-                    id: cancel
-                    objectName: "mixPromptCancel"
-                    text: prompt.naming ? qsTranslate("QPlatformTheme", "Cancel") : qsTranslate("QPlatformTheme", "No")
-                    onClicked: prompt.close()
+    Component {
+        id: promptComponent
+        SpeakerPresetPrompt {
+            id: prompt
+            editor: form.editor
+            controlFont: form.controlFont
+            onVisibleChanged: {
+                form.promptVisibleChanged(visible)
+                if (!visible && form.activePrompt === prompt) {
+                    form.activePrompt = null
+                    destroy()
                 }
             }
         }
