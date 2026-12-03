@@ -22,7 +22,11 @@ if(WIN32)
     target_link_libraries(${PROJECT_NAME} PRIVATE shell32 user32)
 endif()
 add_dependencies(${PROJECT_NAME} DsEditorLite DsConnectorLite)
-lite_register_test(${PROJECT_NAME} CATEGORY process GUI TIMEOUT 300
+if(WIN32)
+    # Each case starts real editor and connector processes from the build tree.
+    set(_process_partitions PARTITIONS 2)
+endif()
+lite_register_test(${PROJECT_NAME} CATEGORY process GUI TIMEOUT 300 ${_process_partitions}
     ARGS
         --editor "$<TARGET_FILE:DsEditorLite>"
         --connector "$<TARGET_FILE:DsConnectorLite>"

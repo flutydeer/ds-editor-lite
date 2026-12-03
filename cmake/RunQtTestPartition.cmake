@@ -1,6 +1,6 @@
 # QtTest reports the runnable functions in declaration order. Passing a function
 # name runs all its data rows and the normal per-test initialization and cleanup.
-execute_process(COMMAND "${TEST_PROGRAM}" -functions
+execute_process(COMMAND "${TEST_PROGRAM}" ${TEST_ARGUMENTS} -functions
     OUTPUT_VARIABLE functions COMMAND_ERROR_IS_FATAL ANY)
 string(REPLACE "\r\n" "\n" functions "${functions}")
 string(REPLACE "\n" ";" functions "${functions}")
