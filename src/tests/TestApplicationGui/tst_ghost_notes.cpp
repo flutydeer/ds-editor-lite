@@ -83,18 +83,12 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
         TestSupport::openOptionsPage(panel, AppOptionsGlobal::Appearance);
         if (QTest::currentTestFailed())
             return;
-        auto *page = panel.findChild<AppearancePage *>();
-        QVERIFY(page);
-        SwitchButton *control = nullptr;
-        for (auto *label : page->findChildren<QLabel *>()) {
-            if (label->text() == AppearancePage::tr("Show notes from other tracks"))
-                control = qobject_cast<SwitchButton *>(label->buddy());
-        }
+        auto *control =
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("appearanceGhostNotes"));
         QVERIFY(control);
-        QCOMPARE(control->value(), !enabled);
-        page->ensureWidgetVisible(control);
-        QTest::mouseClick(control, Qt::LeftButton);
-        QTRY_COMPARE(control->value(), enabled);
+        QCOMPARE(control->property("checked").toBool(), !enabled);
+        TestSupport::clickSetting(panel, control);
+        QTRY_COMPARE(control->property("checked").toBool(), enabled);
         const auto updated = runtime.settings().getSettings();
         QVERIFY(updated);
         QCOMPARE(updated.get().appearance.showGhostNotes, enabled);

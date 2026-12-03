@@ -2,12 +2,17 @@
 
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickWindow>
+#include <QPointer>
+#include <QTimer>
 #include <QShortcut>
 #include <QStackedWidget>
 
 #include "UI/Utils/QuickIconProvider.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/AutomationWire/PublicToolContract.h>
 
@@ -38,13 +43,18 @@ AppOptionsDialog::AppOptionsDialog(QWidget *parent)
     m_pageContent->hide();
     installEditorQuickIcons(*engine());
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
-    setInitialProperties({{"panel", QVariant::fromValue(this)}, {"sidebarWidth", sidebarWidth}});
+    setInitialProperties({
+        {"panel",        QVariant::fromValue(this)},
+        {"sidebarWidth", sidebarWidth             }
+    });
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
         setClearColor(ThemeManager::instance()->semanticColor(QStringLiteral("surface.input")));
         emit appearanceChanged();
     });
     setClearColor(ThemeManager::instance()->semanticColor(QStringLiteral("surface.input")));
     setSource(QUrl(QStringLiteral("qrc:/ui/options/OptionsPanel.qml")));
+    if (auto *root = rootObject())
+        observeQuickWidgetOrigin(*this, *root, [root](QPointF at) { root->setProperty("windowOrigin", at); });
     auto *find = new QShortcut(QKeySequence::Find, this);
     find->setContext(Qt::WidgetWithChildrenShortcut);
     connect(find, &QShortcut::activated, this, [this] {
@@ -59,23 +69,62 @@ AppOptionsDialog::~AppOptionsDialog() {
     setSource({});
 }
 
+void AppOptionsDialog::focusChoice(QQuickItem *choice) {
+    if (auto *owner = window()->windowHandle(); owner && owner != QGuiApplication::focusWindow())
+        owner->requestActivate();
+    setFocus(Qt::PopupFocusReason);
+    if (choice)
+        choice->forceActiveFocus(Qt::PopupFocusReason);
+}
+
+void AppOptionsDialog::choiceClosed(QQuickItem *content) {
+    const QPointer<QQuickWindow> popup = content ? content->window() : nullptr;
+    QTimer::singleShot(0, this, [this, popup] {
+        if (popup && !popup->isVisible() && QGuiApplication::focusWindow() == popup &&
+            window()->isActiveWindow() && window()->windowHandle())
+            window()->windowHandle()->requestActivate();
+    });
+}
+
+QObject *AppOptionsDialog::appearancePage() const {
+    return m_appearance;
+}
+
 QStringList AppOptionsDialog::pageNames() const {
-    return {tr("General"), tr("Audio"), tr("MIDI"), tr("Appearance"), tr("Inference"),
-            tr("Automation"), tr("Developer Options")};
+    return {tr("General"),          tr("Audio"),     tr("MIDI"),
+            tr("Appearance"),       tr("Inference"), tr("Automation"),
+            tr("Developer Options")};
 }
 
 QVariantMap AppOptionsDialog::colors() const {
     QVariantMap result;
     const auto *theme = ThemeManager::instance();
-    for (const auto key : {"surface.input", "surface.sidebar", "surface.panel", "surface.popup",
-                           "text.primary", "text.secondary", "text.accent", "accent.subtle",
-                           "accent.default", "selection.fill", "control.fill.default",
-                           "control.fill.hover", "control.border.default", "border.subtle"})
+    for (const auto key : {"surface.input",
+                           "surface.sidebar",
+                           "surface.panel",
+                           "surface.popup",
+                           "text.primary",
+                           "text.secondary",
+                           "text.accent",
+                           "accent.subtle",
+                           "accent.default",
+                           "selection.fill",
+                           "control.fill.default",
+                           "control.fill.hover",
+                           "control.border.default",
+                           "control.foreground.default",
+                           "switch.trackOn",
+                           "switch.trackOff",
+                           "switch.thumbOn",
+                           "switch.thumbOff",
+                           "border.subtle",
+                           "status.error", "border.strong", "selection.textFill", "selection.text", "control.border.focus"})
         result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
     return result;
 }
 
-void AppOptionsDialog::showStandaloneDialog(const AppOptionsGlobal::Option option, QWidget *parent) {
+void AppOptionsDialog::showStandaloneDialog(const AppOptionsGlobal::Option option,
+                                            QWidget *parent) {
     auto *dialog = new Dialog(parent);
     auto *panel = new AppOptionsDialog(dialog);
     panel->selectOption(option);
@@ -99,7 +148,11 @@ void AppOptionsDialog::setCurrentPage(int index) {
     if (index < 0 || index >= m_pages.size() || m_currentPage == index)
         return;
     m_currentPage = index;
-    if (auto *page = ensurePage(index)) {
+    if (index == int(AppOptionsGlobal::Appearance) - 1) {
+        if (!m_appearance)
+            m_appearance = new AppearancePage(this);
+        m_pageContent->hide();
+    } else if (auto *page = ensurePage(index)) {
         m_pageContent->setCurrentWidget(page);
         m_pageContent->show();
     }
@@ -122,9 +175,6 @@ IOptionPage *AppOptionsDialog::ensurePage(const int index) {
             break;
         case AppOptionsGlobal::Midi:
             page = new MidiPage;
-            break;
-        case AppOptionsGlobal::Appearance:
-            page = new AppearancePage;
             break;
         case AppOptionsGlobal::Inference:
             page = new InferencePage;
@@ -166,6 +216,8 @@ void AppOptionsDialog::changeEvent(QEvent *event) {
     if (event->type() == QEvent::LanguageChange) {
         window()->setWindowTitle(tr("Options"));
         emit pageNamesChanged();
+        if (m_appearance)
+            emit m_appearance->labelsChanged();
         engine()->retranslate();
     } else if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange) {
         emit appearanceChanged();
@@ -175,6 +227,23 @@ void AppOptionsDialog::changeEvent(QEvent *event) {
 void AppOptionsDialog::resizeEvent(QResizeEvent *event) {
     QQuickWidget::resizeEvent(event);
     m_pageContent->setGeometry(sidebarWidth, 0, width() - sidebarWidth, height());
+}
+
+void AppOptionsDialog::keyPressEvent(QKeyEvent *event) {
+    if (event->key() == Qt::Key_Escape && rootObject()) {
+        bool dismissed = false;
+        QMetaObject::invokeMethod(rootObject(), "dismissTransient", Q_RETURN_ARG(bool, dismissed));
+        if (dismissed) {
+            event->accept();
+            return;
+        }
+        if (auto *dialog = qobject_cast<QDialog *>(window())) {
+            dialog->reject();
+            event->accept();
+            return;
+        }
+    }
+    QQuickWidget::keyPressEvent(event);
 }
 
 void AppOptionsDialog::showEvent(QShowEvent *event) {

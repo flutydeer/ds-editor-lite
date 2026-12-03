@@ -48,6 +48,14 @@
 <context>
     <name>AppOptionsDialog</name>
     <message>
+        <source>Find settings</source>
+        <translation>查找设置</translation>
+    </message>
+    <message>
+        <source>Settings are unavailable.</source>
+        <translation>设置当前不可用。</translation>
+    </message>
+    <message>
         <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="220"/>
         <source>General</source>
         <translation>常规</translation>
@@ -90,6 +98,10 @@
 </context>
 <context>
     <name>AppearancePage</name>
+    <message>
+        <source>Enter a valid duration scale.</source>
+        <translation>请输入有效的时长倍率。</translation>
+    </message>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="115"/>
         <source>Theme</source>

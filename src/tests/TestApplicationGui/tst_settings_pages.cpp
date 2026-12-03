@@ -503,15 +503,37 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     const bool enabled = !original.animationEnabled;
     const double scale = original.animationTimeScale == 1.75 ? 0.75 : 1.75;
     QString fontFamily;
-    const auto controls = [](AppearancePage *page) {
-        QPair<ComboBox *, ComboBox *> result;
-        for (auto *combo : page->findChildren<ComboBox *>()) {
-            if (combo->findData(ThemeIds::lightThemePreferenceId()) >= 0)
-                result.first = combo;
-            else
-                result.second = combo;
-        }
-        return result;
+    const auto controls = [](AppOptionsDialog &panel) {
+        return qMakePair(
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("appearanceTheme")),
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("appearanceFont")));
+    };
+    const auto valueAt = [](QQuickItem *choice, int index) {
+        QVariant value;
+        QMetaObject::invokeMethod(choice, "settingValueAt", Q_RETURN_ARG(QVariant, value),
+                                  Q_ARG(int, index));
+        return value.toString();
+    };
+    const auto findValue = [&](QQuickItem *choice, const QString &value) {
+        for (int row = 0; row < choice->property("count").toInt(); ++row)
+            if (valueAt(choice, row) == value)
+                return row;
+        return -1;
+    };
+    const auto choose = [](AppOptionsDialog &panel, QQuickItem *control, int row) {
+        QVERIFY(row >= 0);
+        TestSupport::clickSetting(panel, control);
+        auto *popup = control->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        auto *content = popup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content && content->window());
+        QTRY_VERIFY(panel.window()->isActiveWindow() && control->hasActiveFocus());
+        QTest::keyClick(&panel, Qt::Key_Home);
+        for (int i = 0; i < row; ++i)
+            QTest::keyClick(&panel, Qt::Key_Down);
+        QTest::keyClick(&panel, Qt::Key_Return);
+        QTRY_VERIFY(!popup->property("visible").toBool());
     };
 
     {
@@ -519,9 +541,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         openOptionsPage(panel, AppOptionsGlobal::Appearance);
         if (QTest::currentTestFailed())
             return;
-        auto *page = panel.findChild<AppearancePage *>();
-        QVERIFY(page);
-        const auto [theme, font] = controls(page);
+        const auto [theme, font] = controls(panel);
         QVERIFY(theme);
         QVERIFY(font);
         const auto configPath = appOptions->configPath();
@@ -533,41 +553,33 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
             retainedTheme == ThemeIds::themeIdForPreference(ThemeIds::lightThemePreferenceId())
                 ? ThemeIds::darkThemePreferenceId()
                 : ThemeIds::lightThemePreferenceId();
-        page->ensureWidgetVisible(theme);
-        QTest::mouseClick(theme, Qt::LeftButton);
-        QTRY_VERIFY(theme->view()->isVisible());
-        const auto rejectedIndex = theme->findData(rejectedTheme);
-        QVERIFY(rejectedIndex >= 0);
-        QTest::keyClick(theme->view(), Qt::Key_Home);
-        for (int row = 0; row < rejectedIndex; ++row)
-            QTest::keyClick(theme->view(), Qt::Key_Down);
-        bool errorShown = false;
-        QTimer::singleShot(0, page, [&] {
-            if (auto *error = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
-                const auto dismiss = qScopeGuard([&] { error->accept(); });
-                errorShown = true;
-                QVERIFY(!error->text().isEmpty());
-            }
-        });
-        QTest::keyClick(theme->view(), Qt::Key_Return);
-        QCoreApplication::processEvents();
+        choose(panel, theme, findValue(theme, rejectedTheme));
+        if (QTest::currentTestFailed())
+            return;
+        auto *errorPrompt =
+            panel.rootObject()->findChild<QObject *>(QStringLiteral("settingsErrorDialog"));
+        QVERIFY(errorPrompt);
+        QTRY_VERIFY(errorPrompt->property("visible").toBool());
+        QVERIFY(!errorPrompt->property("title").toString().isEmpty());
+        auto *errorLabel = errorPrompt->property("contentItem").value<QQuickItem *>();
+        QVERIFY(errorLabel && !errorLabel->property("text").toString().isEmpty());
+        QTest::keyClick(&panel, Qt::Key_Escape);
+        QTRY_VERIFY(!errorPrompt->property("visible").toBool());
         const auto afterFailure = runtime.settings().getSettings();
         QVERIFY(afterFailure);
         QCOMPARE(afterFailure.get().appearance, original);
-        QCOMPARE(theme->currentData().toString(), original.themeId);
+        QCOMPARE(theme->property("selectedValue").toString(), original.themeId);
         QCOMPARE(ThemeManager::instance()->currentThemeId(), retainedTheme);
         QCOMPARE(window.styleSheet(), retainedStyle);
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QCOMPARE(appStatus->selectedNotes.get(), selectedNotes);
         QCOMPARE(appStatus->activeClipId.get(), activeClip);
-        QVERIFY(errorShown);
         QVERIFY(writeFailure.restore());
         QString darkStyle;
         for (const auto &preference :
              {ThemeIds::darkThemePreferenceId(), ThemeIds::lightThemePreferenceId()}) {
-            page->ensureWidgetVisible(theme);
-            selectComboIndex(theme, theme->findData(preference));
+            choose(panel, theme, findValue(theme, preference));
             if (QTest::currentTestFailed())
                 return;
             QCOMPARE(ThemeManager::instance()->currentThemeId(),
@@ -580,78 +592,75 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
                 QVERIFY(window.styleSheet() != darkStyle);
         }
         int fontIndex = -1;
-        for (int index = 1; index < font->count(); ++index) {
-            if (font->itemData(index).toString() != QApplication::font().family()) {
+        for (int index = 1; index < font->property("count").toInt(); ++index) {
+            if (!valueAt(font, index).isEmpty() &&
+                valueAt(font, index) != QApplication::font().family()) {
                 fontIndex = index;
                 break;
             }
         }
         QVERIFY(fontIndex > 0);
-        fontFamily = font->itemData(fontIndex).toString();
-        page->ensureWidgetVisible(font);
+        fontFamily = valueAt(font, fontIndex);
         const auto retainedFontSettings = runtime.settings().getSettings();
         QVERIFY(retainedFontSettings);
         const auto retainedFont = QApplication::font();
         QVERIFY(writeFailure.block());
-        QTest::mouseClick(font, Qt::LeftButton);
-        QTRY_VERIFY(font->view()->isVisible());
-        QTest::keyClick(font->view(), Qt::Key_Home);
-        for (int row = 0; row < fontIndex; ++row)
-            QTest::keyClick(font->view(), Qt::Key_Down);
-        QTest::keyClick(font->view(), Qt::Key_Return);
+        choose(panel, font, fontIndex);
         const auto afterFontFailure = runtime.settings().getSettings();
         QVERIFY(afterFontFailure);
         QCOMPARE(afterFontFailure.get().appearance, retainedFontSettings.get().appearance);
-        QCOMPARE(font->currentData().toString(),
+        QCOMPARE(font->property("selectedValue").toString(),
                  retainedFontSettings.get().appearance.uiFontFamily);
         QCOMPARE(QApplication::font(), retainedFont);
         QVERIFY(writeFailure.restore());
-        selectComboIndex(font, fontIndex);
+        choose(panel, font, fontIndex);
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(QApplication::font().family(), fontFamily);
-        auto *animation = panel.findChild<SwitchButton *>("appearanceAnimationEnabled");
-        auto *duration = panel.findChild<QLineEdit *>("appearanceAnimationTimeScale");
+        auto *animation = TestSupport::settingsItem(panel.rootObject(),
+                                                    QStringLiteral("appearanceAnimationEnabled"));
+        auto *duration = TestSupport::settingsItem(panel.rootObject(),
+                                                   QStringLiteral("appearanceAnimationTimeScale"));
         QVERIFY(animation);
         QVERIFY(duration);
-        page->ensureWidgetVisible(animation);
         QTRY_VERIFY(animation->isVisible());
         QTRY_VERIFY(duration->isVisible());
-        QCOMPARE(animation->value(), original.animationEnabled);
+        QCOMPARE(animation->property("checked").toBool(), original.animationEnabled);
 
         const auto retainedAppearance = runtime.settings().getSettings();
         QVERIFY(retainedAppearance);
         const auto retainedStyleForOptions = window.styleSheet();
         QVERIFY(writeFailure.block());
-        auto *nativeFrame = panel.findChild<SwitchButton *>("appearanceNativeFrame");
+        auto *nativeFrame =
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("appearanceNativeFrame"));
         QVERIFY(nativeFrame);
-        page->ensureWidgetVisible(nativeFrame);
-        QTest::mouseClick(nativeFrame, Qt::LeftButton);
-        QCOMPARE(nativeFrame->value(), retainedAppearance.get().appearance.useNativeFrame);
+        TestSupport::clickSetting(panel, nativeFrame);
+        QCOMPARE(nativeFrame->property("checked").toBool(),
+                 retainedAppearance.get().appearance.useNativeFrame);
         QVERIFY(panel.findChildren<RestartDialog *>().isEmpty());
-        page->ensureWidgetVisible(animation);
-        QTest::mouseClick(animation, Qt::LeftButton);
+        TestSupport::clickSetting(panel, animation);
         const auto afterOptionsFailure = runtime.settings().getSettings();
         QVERIFY(afterOptionsFailure);
         QCOMPARE(afterOptionsFailure.get().appearance, retainedAppearance.get().appearance);
-        QCOMPARE(animation->value(), retainedAppearance.get().appearance.animationEnabled);
+        QCOMPARE(animation->property("checked").toBool(),
+                 retainedAppearance.get().appearance.animationEnabled);
         QCOMPARE(window.styleSheet(), retainedStyleForOptions);
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QCOMPARE(appStatus->selectedNotes.get(), selectedNotes);
         QCOMPARE(appStatus->activeClipId.get(), activeClip);
         QVERIFY(writeFailure.restore());
-        QTest::mouseClick(animation, Qt::LeftButton);
-        QCOMPARE(animation->value(), enabled);
-        QTest::mouseClick(duration, Qt::LeftButton);
-        QTRY_VERIFY(duration->hasFocus());
+        TestSupport::clickSetting(panel, animation);
+        QCOMPARE(animation->property("checked").toBool(), enabled);
+        TestSupport::clickSetting(panel, duration);
+        QTRY_VERIFY(duration->hasActiveFocus());
         QApplication::clipboard()->setText(QLocale().toString(scale));
-        QTest::keySequence(duration, QKeySequence::SelectAll);
-        QTest::keySequence(duration, QKeySequence::Paste);
-        QCOMPARE(QLocale().toDouble(duration->text()), scale);
-        QVERIFY(duration->hasAcceptableInput());
-        QSignalSpy committed(duration, &QLineEdit::editingFinished);
-        QTest::keyClick(duration, Qt::Key_Tab);
+        QTest::keySequence(&panel, QKeySequence::SelectAll);
+        QTest::keySequence(&panel, QKeySequence::Paste);
+        QCOMPARE(QLocale().toDouble(duration->property("text").toString()), scale);
+        QVERIFY(duration->property("acceptableInput").toBool());
+        QSignalSpy committed(duration, SIGNAL(editingFinished()));
+        QTest::keyClick(&panel, Qt::Key_Tab);
         QCOMPARE(committed.size(), 1);
 
         const auto changed = runtime.settings().getSettings();
@@ -674,14 +683,14 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
 
         // The seconds-axis lane switch owns the same option the track-editor lane
         // menu writes, so toggling it here must persist immediately.
-        auto *timeLane = panel.findChild<SwitchButton *>("appearanceShowTimeLane");
+        auto *timeLane =
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("appearanceShowTimeLane"));
         QVERIFY(timeLane);
-        page->ensureWidgetVisible(timeLane);
         const auto timeLaneBefore = runtime.settings().getSettings().get().appearance.showTimeLane;
-        QCOMPARE(timeLane->value(), timeLaneBefore);
-        QTest::mouseClick(timeLane, Qt::LeftButton);
+        QCOMPARE(timeLane->property("checked").toBool(), timeLaneBefore);
+        TestSupport::clickSetting(panel, timeLane);
         QCOMPARE(runtime.settings().getSettings().get().appearance.showTimeLane, !timeLaneBefore);
-        QTest::mouseClick(timeLane, Qt::LeftButton);
+        TestSupport::clickSetting(panel, timeLane);
         QCOMPARE(runtime.settings().getSettings().get().appearance.showTimeLane, timeLaneBefore);
         panel.close();
     }
@@ -690,19 +699,19 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     openOptionsPage(reopened, AppOptionsGlobal::Appearance);
     if (QTest::currentTestFailed())
         return;
-    auto *page = reopened.findChild<AppearancePage *>();
-    QVERIFY(page);
-    const auto [theme, font] = controls(page);
+    const auto [theme, font] = controls(reopened);
     QVERIFY(theme);
     QVERIFY(font);
-    QCOMPARE(theme->currentData().toString(), ThemeIds::lightThemePreferenceId());
-    QCOMPARE(font->currentData().toString(), fontFamily);
-    auto *animation = reopened.findChild<SwitchButton *>("appearanceAnimationEnabled");
-    auto *duration = reopened.findChild<QLineEdit *>("appearanceAnimationTimeScale");
+    QCOMPARE(theme->property("selectedValue").toString(), ThemeIds::lightThemePreferenceId());
+    QCOMPARE(font->property("selectedValue").toString(), fontFamily);
+    auto *animation = TestSupport::settingsItem(reopened.rootObject(),
+                                                QStringLiteral("appearanceAnimationEnabled"));
+    auto *duration = TestSupport::settingsItem(reopened.rootObject(),
+                                               QStringLiteral("appearanceAnimationTimeScale"));
     QVERIFY(animation);
     QVERIFY(duration);
-    QCOMPARE(animation->value(), enabled);
-    QCOMPARE(QLocale().toDouble(duration->text()), scale);
+    QCOMPARE(animation->property("checked").toBool(), enabled);
+    QCOMPARE(QLocale().toDouble(duration->property("text").toString()), scale);
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QCOMPARE(appStatus->selectedNotes.get(), selectedNotes);

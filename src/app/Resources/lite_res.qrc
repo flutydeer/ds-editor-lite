@@ -1,5 +1,8 @@
 <RCC>
     <qresource prefix="/">
+        <file alias="ui/options/AppearanceSettings.qml">../UI/Dialogs/Options/AppearanceSettings.qml</file>
+        <file alias="ui/options/OptionsForm.qml">../UI/Dialogs/Options/OptionsForm.qml</file>
+        <file alias="ui/options/SettingsChoice.qml">../UI/Dialogs/Options/SettingsChoice.qml</file>
         <file alias="ui/options/OptionsPanel.qml">../UI/Dialogs/Options/OptionsPanel.qml</file>
         <file alias="ui/DocumentActions.qml">../UI/Quick/DocumentActions.qml</file>
         <file alias="ui/EditorScrollBar.qml">../UI/Quick/EditorScrollBar.qml</file>

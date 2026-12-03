@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/OptionsPanelFixture.h"
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/MainWindowFixture.h"
 
@@ -2780,13 +2781,16 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     QVERIFY(historyEntry);
     const auto exercisePanel = [&](AppOptionsDialog *panel, bool change) {
         QVERIFY(panel);
-        auto *animation = panel->findChild<SwitchButton *>("appearanceAnimationEnabled");
+        auto *animation = TestSupport::settingsItem(panel->rootObject(),
+                                                    QStringLiteral("appearanceAnimationEnabled"));
         QVERIFY(animation);
         QTRY_VERIFY(animation->isVisible());
         if (change)
-            QTest::mouseClick(animation, Qt::LeftButton);
-        QCOMPARE(animation->value(), !options.get().appearance.animationEnabled);
-        QCOMPARE(appOptions->appearance()->animationEnabled, animation->value());
+            TestSupport::clickSetting(*panel, animation);
+        QCOMPARE(animation->property("checked").toBool(),
+                 !options.get().appearance.animationEnabled);
+        QCOMPARE(appOptions->appearance()->animationEnabled,
+                 animation->property("checked").toBool());
         QTest::keySequence(panel, undo->shortcut());
         QVERIFY(undoRequested.isEmpty());
         QVERIFY(singingClip->findNoteById(noteId));

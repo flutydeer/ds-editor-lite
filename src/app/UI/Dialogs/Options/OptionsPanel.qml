@@ -26,6 +26,13 @@ Rectangle {
         searching = false
         navigation.forceActiveFocus(Qt.OtherFocusReason)
     }
+    function dismissTransient(): bool {
+        if (searching) {
+            closeSearch()
+            return true
+        }
+        return appearance.visible && appearance.item ? appearance.item.dismissTransient() : false
+    }
     function matches(index) {
         return !searching || panel.pageNames[index].toLocaleLowerCase().includes(search.text.trim().toLocaleLowerCase())
     }
@@ -37,6 +44,24 @@ Rectangle {
             }
         }
         return false
+    }
+
+    Loader {
+        id: appearance
+        x: root.sidebarWidth
+        width: root.width - x
+        height: root.height
+        active: root.panel.appearancePage !== null
+        visible: root.panel.currentPage === 3
+        sourceComponent: AppearanceSettings {
+            panel: root.panel
+            controller: root.panel.appearancePage
+            screenOrigin: Qt.point(root.windowOrigin.x + appearance.x, root.windowOrigin.y)
+        }
+    }
+    function revealControl(item: Item) {
+        if (appearance.visible && appearance.item)
+            appearance.item.revealControl(item)
     }
 
     Rectangle {
@@ -142,7 +167,7 @@ Rectangle {
                             }
                             contentItem: Item {
                                 Image {
-                                    x: 6
+                                    x: 7
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 20
                                     height: 20

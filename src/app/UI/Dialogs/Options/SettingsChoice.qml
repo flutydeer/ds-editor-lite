@@ -1,0 +1,122 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Controls
+
+Basic.ComboBox {
+    id: choice
+    required property Item form
+    required property var setting
+    objectName: setting.name
+    textRole: "text"
+    valueRole: "value"
+    readonly property var entries: form.controller.choices[setting.key] || []
+    readonly property var selectedValue: currentIndex >= 0 && currentIndex < entries.length ? entries[currentIndex].value : null
+    function settingValueAt(index: int): var {
+        return index >= 0 && index < entries.length ? entries[index].value : null
+    }
+    function storedIndex(): int {
+        const saved = form.controller.values[setting.key]
+        return entries.length ? Math.max(0, entries.findIndex(row => row.value === saved)) : -1
+    }
+    model: entries
+    currentIndex: storedIndex()
+    implicitWidth: {
+        const currentFont = form.panel.controlFont
+        return form.controller.choiceWidth(setting.key)
+    }
+    implicitHeight: 28
+    leftPadding: 9
+    rightPadding: 29
+    font: form.panel.controlFont
+    hoverEnabled: true
+    Accessible.name: setting.label
+    Accessible.description: setting.help || ""
+    onActivated: function(index) {
+        form.errorText = ""
+        form.controller.commit(setting.key, settingValueAt(index))
+        currentIndex = Qt.binding(() => storedIndex())
+    }
+    onActiveFocusChanged: if (activeFocus) form.revealControl(choice)
+    readonly property color surface: form.colors[hovered ? "control.fill.hover" : "control.fill.default"]
+    contentItem: Controls.ScreenLabel {
+        text: choice.displayText
+        font: choice.font
+        color: choice.form.colors["control.foreground.default"]
+        backgroundColor: Qt.tint(choice.form.colors["surface.panel"], choice.surface)
+        originRoot: choice.form
+        rootOrigin: choice.form.screenOrigin
+    }
+    indicator: Image {
+        anchors.right: parent.right
+        anchors.rightMargin: 7
+        anchors.verticalCenter: parent.verticalCenter
+        width: 16
+        height: 16
+        source: "image://editor-icons/chevron_down_16_regular/16/" +
+                choice.form.colors["text.secondary"].toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg"
+    }
+    background: Controls.ScreenControlShape {
+        originRoot: choice.form
+        rootOrigin: choice.form.screenOrigin
+        radius: 4
+        fill: choice.surface
+        stroke: choice.form.colors[choice.visualFocus ? "accent.default" : "control.border.default"]
+    }
+    delegate: Basic.ItemDelegate {
+        id: entry
+        required property int index
+        required property var modelData
+        width: ListView.view ? ListView.view.width : choice.width
+        implicitHeight: rowLabel.implicitHeight + 8
+        leftPadding: 7
+        rightPadding: 7
+        topPadding: 0
+        bottomPadding: 0
+        highlighted: choice.highlightedIndex === index
+        text: modelData.text
+        Accessible.name: text
+        contentItem: Controls.ScreenLabel {
+            id: rowLabel
+            text: entry.text
+            font: choice.font
+            color: choice.form.colors[choice.currentIndex === entry.index ? "accent.default" : "text.primary"]
+            backgroundColor: entry.highlighted ? Qt.tint(choice.form.colors["surface.popup"], choice.form.colors["control.fill.hover"])
+                                               : choice.form.colors["surface.popup"]
+            originRoot: entry.Window.contentItem || entry
+            rootOrigin: Qt.point(0,0)
+        }
+        background: Rectangle {
+            radius: 4
+            color: entry.highlighted ? choice.form.colors["control.fill.hover"] : "transparent"
+        }
+    }
+    popup: Basic.Popup {
+        objectName: choice.objectName + "Popup"
+        y: choice.height
+        width: choice.width
+        padding: 4
+        height: Math.min(360, items.contentHeight + padding * 2)
+        popupType: Basic.Popup.Window
+        onAboutToShow: choice.form.panel.focusChoice(choice)
+        onOpened: choice.form.activeChoice = choice
+        onClosed: {
+            if (choice.form.activeChoice === choice)
+                choice.form.activeChoice = null
+            choice.form.panel.choiceClosed(contentItem)
+        }
+        contentItem: ListView {
+            id: items
+            clip: true
+            model: choice.popup.visible ? choice.delegateModel : null
+            currentIndex: choice.highlightedIndex
+            highlightMoveDuration: 0
+            Basic.ScrollBar.vertical: Basic.ScrollBar {}
+        }
+        background: Rectangle {
+            radius: 6
+            color: choice.form.colors["surface.popup"]
+            border.color: choice.form.colors["control.border.default"]
+        }
+    }
+}

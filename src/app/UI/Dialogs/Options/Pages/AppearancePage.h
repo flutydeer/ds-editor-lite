@@ -1,39 +1,27 @@
-#ifndef APPEARANCEPAGE_H
-#define APPEARANCEPAGE_H
+#pragma once
 
-#include "IOptionPage.h"
+#include <QObject>
+#include <QVariantMap>
 
+class QWidget;
 
-class SwitchButton;
-class ComboBox;
-class LineEdit;
-
-class AppearancePage : public IOptionPage {
+class AppearancePage final : public QObject {
     Q_OBJECT
-
+    Q_PROPERTY(QVariantMap values READ values NOTIFY valuesChanged)
+    Q_PROPERTY(QVariantMap choices READ choices NOTIFY labelsChanged)
 public:
-    explicit AppearancePage(QWidget *parent = nullptr);
+    explicit AppearancePage(QWidget *host);
+    QVariantMap values() const;
+    QVariantMap choices() const;
+    Q_INVOKABLE int choiceWidth(const QString &key) const;
+    Q_INVOKABLE bool commit(const QString &key, const QVariant &value);
 
-protected:
-    void modifyOption() override;
-    QWidget *createContentWidget() override;
+signals:
+    void valuesChanged();
+    void labelsChanged();
+    void writeFailed(const QString &title, const QString &message, bool modal);
 
 private:
-    bool applyOptions();
-    void changeTheme(int index);
-    void changeInterfaceFont(int index);
-
-    SwitchButton *m_swUseNativeFrame;
-    ComboBox *m_cbxTheme;
-    ComboBox *m_cbxInterfaceFont;
-    SwitchButton *m_swAnimationEnabled;
-    LineEdit *m_leAnimationTimeScale;
-    SwitchButton *m_swShowGhostNotes;
-    SwitchButton *m_swShowTempoLane;
-    SwitchButton *m_swShowTimeSignatureLane;
-    SwitchButton *m_swShowTimeLane;
+    QWidget *m_host;
     QStringList m_fontFamilies;
 };
-
-
-#endif // APPEARANCEPAGE_H
