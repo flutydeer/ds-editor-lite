@@ -17,7 +17,6 @@
 #include <QScopeGuard>
 #include <QSizePolicy>
 #include <QStyle>
-#include <QToolButton>
 
 namespace {
 
@@ -47,6 +46,19 @@ namespace {
         }
     }
 
+    QList<QQuickItem *> presentedMenuButtons(MainMenuView &menuBar) {
+        auto *widget = menuBar.quickStripWidget();
+        auto *strip = widget ? widget->rootObject() : nullptr;
+        if (!strip || !strip->isVisible() || !strip->window())
+            return {};
+        QList<QQuickItem *> buttons;
+        for (auto *item : strip->childItems()) {
+            if (item->isVisible() && item->property("modelData").isValid())
+                buttons.append(item);
+        }
+        return buttons;
+    }
+
     struct MenuBarProbe {
         TestSupport::MainWindowFixture fixture;
         MainMenuView *menuBar = nullptr;
@@ -59,7 +71,7 @@ namespace {
         }
 
         void setWidth(int width) {
-            menuBar->setFixedWidth(width);
+            TestSupport::resizeInlineMenu(*menuBar, width);
             settleMenuBar();
         }
     };
@@ -134,15 +146,8 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     QVERIFY(!QKeySequence::mnemonic(probe.overflowAction->text()).isEmpty());
 #endif
 
-    // Qt's private extension widget must never take over. If our measurement
-    // drifts, this is the assertion that catches it.
-    auto *nativeExtension =
-        probe.menuBar->findChild<QToolButton *>(QStringLiteral("qt_menubar_ext_button"));
-
     const int fullWidth = probe.menuBar->sizeHint().width();
-    // The title bar never shrinks the menu bar below its minimumSizeHint, so
-    // widths below that are unreachable and would only force Qt's private
-    // extension widget to appear because even the button no longer fits.
+    // The title bar reserves enough space for the More Menus button.
     const int minWidth = probe.menuBar->minimumSizeHint().width();
     QVERIFY(fullWidth > minWidth);
     QVERIFY(minWidth > 40);
@@ -150,6 +155,7 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     QVERIFY(!probe.menuBar->isOverflowing());
     QVERIFY(probe.menuBar->overflowedMenuActions().isEmpty());
     QCOMPARE(probe.menuBar->actions(), menus);
+    QCOMPARE(presentedMenuButtons(*probe.menuBar).size(), menus.size());
     saveMenuBarEvidence(*probe.menuBar, QStringLiteral("full"));
 
     QStringList firstOverflow;
@@ -172,46 +178,25 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
         if (!current.isEmpty()) {
             QVERIFY(probe.menuBar->isOverflowing());
             QVERIFY(probe.menuBar->actions().contains(probe.overflowAction));
-            QString diagnostic;
-            if (nativeExtension && !nativeExtension->isHidden()) {
-                diagnostic = QStringLiteral("bar=%1x%2 ")
-                                 .arg(probe.menuBar->width())
-                                 .arg(probe.menuBar->height());
-                for (auto *action : probe.menuBar->actions()) {
-                    const auto r = probe.menuBar->actionGeometry(action);
-                    diagnostic += QStringLiteral("[%1 %2,%3 %4x%5] ")
-                                      .arg(action->text())
-                                      .arg(r.left())
-                                      .arg(r.top())
-                                      .arg(r.width())
-                                      .arg(r.height());
-                }
-            }
-            QVERIFY2(!nativeExtension || nativeExtension->isHidden(), qPrintable(diagnostic));
+            const auto buttons = presentedMenuButtons(*probe.menuBar);
+            QCOMPARE(buttons.size(), menus.size() - current.size() + 1);
+            const auto *more = buttons.last();
+            QVERIFY(more->property("modelData").toMap().value("overflow").toBool());
+            QVERIFY(more->x() + more->width() <= width);
 
             // The button is laid out as an ordinary action, so the gap before
             // it equals the gap between any two normal menu items. Leftover
             // space from collapsing a menu stays on the right instead.
-            const auto buttonRect = probe.menuBar->actionGeometry(probe.overflowAction);
-            QList<int> lefts;
-            QList<int> rights;
-            for (auto *action : menus) {
-                if (overflowed.contains(action))
-                    continue;
-                const auto rect = probe.menuBar->actionGeometry(action);
-                if (!rect.isNull()) {
-                    lefts.append(rect.left());
-                    rights.append(rect.right());
-                }
-            }
-            if (!rights.isEmpty()) {
-                const int gap = buttonRect.left() - rights.last();
+            if (buttons.size() > 1) {
+                const auto *previous = buttons.at(buttons.size() - 2);
+                const auto gap = more->x() - (previous->x() + previous->width());
                 QVERIFY(gap >= 0);
-                if (lefts.size() > 1)
-                    QCOMPARE(gap, lefts.at(1) - rights.at(0));
-                else
+                if (buttons.size() > 2) {
+                    const auto *first = buttons.first();
+                    QCOMPARE(gap, buttons.at(1)->x() - (first->x() + first->width()));
+                } else {
                     QVERIFY(gap <= 8);
-                QVERIFY(probe.menuBar->width() - buttonRect.right() > 0);
+                }
             }
         }
 
@@ -243,8 +228,8 @@ void ApplicationGuiTests::mainMenuOverflowRestoresWithoutHysteresis() {
     const int fullWidth = probe.menuBar->sizeHint().width();
     const int minWidth = probe.menuBar->minimumSizeHint().width();
     probe.setWidth(fullWidth);
-    const auto wideHint = probe.menuBar->sizeHint();
-    const auto wideMinimum = probe.menuBar->minimumSizeHint();
+    const auto wideHint = probe.menuBar->sizeHint().width();
+    const auto wideMinimum = probe.menuBar->minimumSizeHint().width();
 
     int threshold = -1;
     for (int width = fullWidth - 4; width >= minWidth; width -= 4) {
@@ -258,8 +243,8 @@ void ApplicationGuiTests::mainMenuOverflowRestoresWithoutHysteresis() {
     const auto narrowTitles = titles(probe.menuBar->overflowedMenuActions());
     // Both hints come from the full menu set, never from the current split.
     // A hint that shrinks with the split would make the title bar oscillate.
-    QCOMPARE(probe.menuBar->sizeHint(), wideHint);
-    QCOMPARE(probe.menuBar->minimumSizeHint(), wideMinimum);
+    QCOMPARE(probe.menuBar->sizeHint().width(), wideHint);
+    QCOMPARE(probe.menuBar->minimumSizeHint().width(), wideMinimum);
 
     probe.setWidth(fullWidth);
     settleMenuBar();
@@ -276,26 +261,32 @@ void ApplicationGuiTests::mainMenuOverflowRecalculatesAfterTitleChange() {
     MenuBarProbe probe;
     QVERIFY(probe.menuBar);
     QVERIFY(probe.overflowAction);
-    const auto restore = qScopeGuard([&probe] {
-        QEvent languageChange(QEvent::LanguageChange);
-        QCoreApplication::sendEvent(probe.menuBar, &languageChange);
-        probe.menuBar->setMinimumWidth(0);
-        probe.menuBar->setMaximumWidth(QWIDGETSIZE_MAX);
-        settleMenuBar();
-    });
 
-    const int fullWidth = probe.menuBar->sizeHint().width();
-    probe.setWidth(fullWidth);
+    auto &window = *probe.fixture.window;
+    const auto wide = window.size();
     QVERIFY(!probe.menuBar->isOverflowing());
 
-    auto *first = probe.menuBar->topLevelMenuActions().first();
-    const auto originalTitle = first->text();
-    first->setText(originalTitle + QStringLiteral(" AAAAAAAAAAAAAAAA"));
-    settleMenuBar();
+    auto *last = probe.menuBar->topLevelMenuActions().last();
+    const auto originalTitle = last->text();
+    const auto restore = qScopeGuard([last, originalTitle] { last->setText(originalTitle); });
+    const int originalMenuWidth = probe.menuBar->sizeHint().width();
+    last->setText(originalTitle + QStringLiteral(" AAAAAAAAAAAAAAAA").repeated(3));
+    QVERIFY(probe.menuBar->sizeHint().width() > originalMenuWidth);
+    window.resize(window.minimumWidth(), wide.height());
 
-    QVERIFY(probe.menuBar->isOverflowing());
+    QTRY_VERIFY(probe.menuBar->isOverflowing());
     QVERIFY(!probe.menuBar->overflowedMenuActions().isEmpty());
     QVERIFY(!probe.overflowAction->text().isEmpty());
+    auto *strip = probe.menuBar->quickStripWidget()->rootObject();
+    const auto buttons = presentedMenuButtons(*probe.menuBar);
+    QVERIFY(!buttons.isEmpty());
+    const auto *more = buttons.last();
+    QVERIFY(more->property("modelData").toMap().value("overflow").toBool());
+    QVERIFY(more->isVisible() && more->isEnabled());
+    QVERIFY(more->x() + more->width() <= strip->width());
+    last->setText(originalTitle);
+    window.resize(wide);
+    QTRY_VERIFY(!probe.menuBar->isOverflowing());
 }
 
 void ApplicationGuiTests::mainMenuFitsAtSizeHintWithNativeMetrics() {
@@ -347,9 +338,9 @@ void ApplicationGuiTests::mainMenuFitsAtSizeHintWithNativeMetrics() {
                             .arg(titles(probe.menuBar->overflowedMenuActions()).join(','))));
     QCOMPARE(probe.menuBar->actions(), menus);
 
-    auto *nativeExtension =
-        probe.menuBar->findChild<QToolButton *>(QStringLiteral("qt_menubar_ext_button"));
-    QVERIFY(!nativeExtension || nativeExtension->isHidden());
+    const auto expanded = presentedMenuButtons(*probe.menuBar);
+    QCOMPARE(expanded.size(), menus.size());
+    QVERIFY(expanded.last()->x() + expanded.last()->width() <= fullWidth);
 
     bool sawOverflow = false;
     for (int width = fullWidth - 4; width >= minWidth; width -= 4) {
@@ -359,7 +350,9 @@ void ApplicationGuiTests::mainMenuFitsAtSizeHintWithNativeMetrics() {
             continue;
         sawOverflow = true;
         QCOMPARE(titles(overflowed), allTitles.mid(allTitles.size() - overflowed.size()));
-        QVERIFY(!nativeExtension || nativeExtension->isHidden());
+        const auto buttons = presentedMenuButtons(*probe.menuBar);
+        QCOMPARE(buttons.size(), menus.size() - overflowed.size() + 1);
+        QVERIFY(buttons.last()->x() + buttons.last()->width() <= width);
     }
     QVERIFY(sawOverflow);
 }

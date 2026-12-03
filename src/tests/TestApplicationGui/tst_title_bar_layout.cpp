@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/MainMenuControls.h"
 #include "../TestSupport/QuickItems.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -484,7 +485,7 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
     settleLayout();
 
     QVERIFY(!titleBar->sections().mainMenu);
-    QVERIFY(!strip->isVisible());
+    QVERIFY(strip->window() != bar->window());
     QCOMPARE(titleBar->dividerRects().size(), 1);
     QCOMPARE(firstSection(*titleBar), combo->rootObject());
     const auto selectorX = combo->rootObject()->mapToItem(bar, QPointF()).x();
@@ -688,7 +689,7 @@ void ApplicationGuiTests::hiddenMenuBarKeepsEveryTopLevelMenuInline() {
     QCOMPARE(menu->actions(), menus);
 
     // An in-window menu bar collapses from the right once it loses width.
-    menu->setFixedWidth(0);
+    TestSupport::resizeInlineMenu(*menu, 0);
     settleLayout();
     QVERIFY(menu->isOverflowing());
     QVERIFY(!menu->overflowedMenuActions().isEmpty());

@@ -9,10 +9,21 @@
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QQuickWindow>
+#include <QResizeEvent>
 #include <QSignalSpy>
 #include <QTest>
 
 namespace TestSupport {
+    inline void resizeInlineMenu(MainMenuView &menu, int width) {
+        const auto previous = menu.size();
+        menu.setFixedWidth(width);
+        if (!menu.isVisible() && menu.size() != previous) {
+            // The controller stays hidden while the inline menu renders in the Quick scene.
+            QResizeEvent resized(menu.size(), previous);
+            QCoreApplication::sendEvent(&menu, &resized);
+        }
+    }
+
     inline QQuickItem *menuRow(QQuickItem &parent, const QAction *action) {
         for (auto *item : parent.childItems()) {
             if (item->property("modelAction").value<QObject *>() == action)
@@ -34,11 +45,11 @@ namespace TestSupport {
     }
 
     inline void clickMenuRow(MainMenuView &bar, QMenu &menu, QAction &action) {
-        auto *surface = bar.menuSurface(&menu);
+        const QPointer<QQuickItem> surface(bar.menuSurface(&menu));
         QVERIFY(surface);
-        QTRY_VERIFY(menuRow(*surface, &action));
-        auto *item = menuRow(*surface, &action);
-        QVERIFY(item->window() && item->isEnabled());
+        QQuickItem *item = nullptr;
+        QTRY_VERIFY(surface && (item = menuRow(*surface, &action)) && item->window() &&
+                    item->isVisible() && item->isEnabled());
         const QPointer<QAction> guard(&action);
         const QSignalSpy invoked(&action, &QAction::triggered);
         auto *submenu = action.menu();
