@@ -2167,11 +2167,13 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(keyboard);
         keyboard->setHoveredKeyIndex(60);
         captureKeyboard(*keyboard, directory, QStringLiteral("piano-keyboard"), report);
-        HorizontalPianoKeyboardView preview(&window);
-        preview.show();
-        preview.setHeldKey(60, true);
-        preview.setHeldKey(61, true);
-        captureKeyboard(preview, directory, QStringLiteral("midi-keyboard"), report);
+        {
+            HorizontalPianoKeyboardView preview(&window);
+            preview.show();
+            preview.setHeldKey(60, true);
+            preview.setHeldKey(61, true);
+            captureKeyboard(preview, directory, QStringLiteral("midi-keyboard"), report);
+        }
         editor->onActiveClipChanged(audioClip->id());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         QVERIFY(editor->setTimeViewport(960, 2.0));
