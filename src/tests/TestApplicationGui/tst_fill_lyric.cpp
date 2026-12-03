@@ -1044,6 +1044,10 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
         dialog.activateWindow();
         QTRY_VERIFY(dialog.isVisible());
         QTRY_VERIFY(dialog.isActiveWindow());
+        selectLyricTab(dialog, LyricDialog::tr("Test"));
+        if (QTest::currentTestFailed())
+            return;
+        dialog.resize(dialog.minimumSize());
         runRulePreview(dialog, baseline);
         if (QTest::currentTestFailed())
             return;
