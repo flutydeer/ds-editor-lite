@@ -1,5 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/WaveFixture.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 
 #include "AppContext.h"
 #include "Utils/LanguageDisplayUtils.h"
@@ -16,7 +18,6 @@
 #include "UI/Dialogs/Note/PhonemeNameListWidget.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Search/SearchDialog.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PhonemeView.h"
@@ -125,16 +126,14 @@ void ApplicationGuiTests::noteLanguageMenuChangesOnlyTheSelectedWords() {
     QVERIFY(piano.setViewScale(1.0, 1.0));
     QVERIFY(piano.centerAt(1920, 60));
     piano.onEditModeChanged(ClipEditorGlobal::Select);
-    auto *canvas = piano.findChild<PianoRollGraphicsView *>();
+    auto *canvas = piano.findChild<PianoRollRhiWidget *>();
     QVERIFY(canvas);
     QTRY_VERIFY(canvas->isVisible());
     const auto pointAt = [&](int tick) {
-        return canvas->mapFromScene(QPointF(
-            canvas->tickToSceneX(tick), PianoRollCoord::keyIndexToCenterY(
-                                            60, ClipEditorGlobal::noteHeight * canvas->scaleY())));
+        return TestSupport::pianoPoint(*canvas, singingClip->start() + tick, 60);
     };
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, pointAt(240));
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier, pointAt(720));
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, pointAt(240));
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::ControlModifier, pointAt(720));
     QCOMPARE(appStatus->selectedNotes.get().size(), 2);
     QVERIFY(appStatus->selectedNotes.get().contains(notes.first()->id()));
     QVERIFY(appStatus->selectedNotes.get().contains(notes.at(1)->id()));
@@ -178,9 +177,9 @@ void ApplicationGuiTests::noteLanguageMenuChangesOnlyTheSelectedWords() {
     });
     const auto point = pointAt(240);
     QContextMenuEvent event(QContextMenuEvent::Mouse, point,
-                            canvas->viewport()->mapToGlobal(point));
+                            canvas->mapToGlobal(point));
     choose.start(0);
-    QApplication::sendEvent(canvas->viewport(), &event);
+    QApplication::sendEvent(canvas, &event);
     choose.stop();
     if (QTest::currentTestFailed())
         return;
@@ -263,18 +262,16 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
     QVERIFY(piano.setViewScale(1.0, 1.0));
     QVERIFY(piano.centerAt(1920, 62));
     piano.onEditModeChanged(ClipEditorGlobal::Select);
-    auto *canvas = piano.findChild<PianoRollGraphicsView *>();
+    auto *canvas = piano.findChild<PianoRollRhiWidget *>();
     QVERIFY(canvas);
     QTRY_VERIFY(canvas->isVisible());
     const auto pointAt = [&](int tick, int key) {
-        return canvas->mapFromScene(QPointF(
-            canvas->tickToSceneX(tick), PianoRollCoord::keyIndexToCenterY(
-                                            key, ClipEditorGlobal::noteHeight * canvas->scaleY())));
+        return TestSupport::pianoPoint(*canvas, singingClip->start() + tick, key);
     };
     const auto position = pointAt(300, 60);
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, position);
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, position);
     if (selectBoth)
-        QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier,
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::ControlModifier,
                           pointAt(780, 64));
     QCOMPARE(appStatus->selectedNotes.get().size(), selectBoth ? 2 : 1);
     QVERIFY(appStatus->selectedNotes.get().contains(notes.first()->id()));
@@ -325,10 +322,10 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
         QFAIL("The note menu did not expose phoneme timing reset");
     });
     QContextMenuEvent event(QContextMenuEvent::Mouse, position,
-                            canvas->viewport()->mapToGlobal(position));
+                            canvas->mapToGlobal(position));
     answer.start();
     choose.start(0);
-    QApplication::sendEvent(canvas->viewport(), &event);
+    QApplication::sendEvent(canvas, &event);
     choose.stop();
     answer.stop();
     if (QTest::currentTestFailed())
@@ -382,7 +379,7 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     pianoRoll.activateWindow();
     QVERIFY(pianoRoll.setViewScale(1.0, 1.0));
     QVERIFY(pianoRoll.centerAt(1920, 60));
-    auto *canvas = pianoRoll.findChild<PianoRollGraphicsView *>();
+    auto *canvas = pianoRoll.findChild<PianoRollRhiWidget *>();
     QVERIFY(canvas);
     QTRY_VERIFY(canvas->isVisible());
     historyManager->reset();
@@ -411,13 +408,11 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
                               menu->actionGeometry(edit).center());
             selected = true;
         });
-        const auto point = canvas->mapFromScene(QPointF(
-            canvas->tickToSceneX(720), PianoRollCoord::keyIndexToCenterY(
-                                           62, ClipEditorGlobal::noteHeight * canvas->scaleY())));
+        const auto point = TestSupport::pianoPoint(*canvas, singingClip->start() + 720, 62);
         QContextMenuEvent event(QContextMenuEvent::Mouse, point,
-                                canvas->viewport()->mapToGlobal(point));
+                                canvas->mapToGlobal(point));
         chooseAction.start(0);
-        QApplication::sendEvent(canvas->viewport(), &event);
+        QApplication::sendEvent(canvas, &event);
         chooseAction.stop();
         QVERIFY(selected);
         dialog = qobject_cast<PhonemeEditorDialog *>(QApplication::activeModalWidget());
@@ -642,7 +637,7 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     editor->onActiveClipChanged(singingClip->id());
     QTRY_VERIFY(editor->hasActiveSingingClip());
     QVERIFY(window.setPianoRollScale(2.0, 1.0));
-    auto *pianoRoll = window.findChild<PianoRollGraphicsView *>();
+    auto *pianoRoll = window.findChild<PianoRollRhiWidget *>();
     QVERIFY(pianoRoll);
     QTRY_VERIFY(pianoRoll->isVisible());
     historyManager->reset();
@@ -670,7 +665,7 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
             return;
         QCOMPARE(results->count(), 2);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{expected.first()});
-        const auto tickPerPixel = qAbs(pianoRoll->sceneXToTick(1) - pianoRoll->sceneXToTick(0));
+        const auto tickPerPixel = (pianoRoll->endTick() - pianoRoll->startTick()) / pianoRoll->width();
         QTRY_VERIFY(qAbs(window.captureEditorViewState().pianoRoll.centerTick - 6000.0) <=
                     tickPerPixel);
         const auto firstCenter = window.captureEditorViewState().pianoRoll.centerTick;
@@ -1154,7 +1149,7 @@ void ApplicationGuiTests::movingLyricsBackwardUsesTheSelectedWordRange() {
     pianoRoll.activateWindow();
     QVERIFY(pianoRoll.setViewScale(1.0, 1.0));
     QVERIFY(pianoRoll.centerAt(1920, 60));
-    auto *canvas = pianoRoll.findChild<PianoRollGraphicsView *>();
+    auto *canvas = pianoRoll.findChild<PianoRollRhiWidget *>();
     QVERIFY(canvas);
     QTRY_VERIFY(pianoRoll.isActiveWindow());
     appStatus->selectedNotes = QList<int>{notes.at(contiguous ? 2 : 3)->id(), notes.at(1)->id()};
@@ -1180,13 +1175,11 @@ void ApplicationGuiTests::movingLyricsBackwardUsesTheSelectedWordRange() {
             QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
                               menu->actionGeometry(shift).center());
     });
-    const auto point = canvas->mapFromScene(QPointF(
-        canvas->tickToSceneX(720),
-        PianoRollCoord::keyIndexToCenterY(60, ClipEditorGlobal::noteHeight * canvas->scaleY())));
+    const auto point = TestSupport::pianoPoint(*canvas, singingClip->start() + 720, 60);
     QContextMenuEvent event(QContextMenuEvent::Mouse, point,
-                            canvas->viewport()->mapToGlobal(point));
+                            canvas->mapToGlobal(point));
     chooseAction.start(0);
-    QApplication::sendEvent(canvas->viewport(), &event);
+    QApplication::sendEvent(canvas, &event);
     chooseAction.stop();
     QVERIFY(inspectedMenu);
     if (!contiguous) {

@@ -10,6 +10,7 @@
 #include "EditorFrameProfile.h"
 
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/WaveFixture.h"
 #include "AppContext.h"
@@ -50,18 +51,13 @@
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
-#include "UI/Views/TrackEditor/TracksGraphicsView.h"
-#include "UI/Views/TrackEditor/GraphicsItem/AbstractClipView.h"
 #include "UI/Views/TrackEditor/InfoLane/TimeAxisLaneView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h"
 #include "UI/Controls/HorizontalPianoKeyboardView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
-#include "UI/Views/ClipEditor/PianoRoll/GhostNoteOverlay.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
-#include "UI/Views/ClipEditor/AudioView/AudioViewGraphicsView.h"
 #include "UI/Views/ClipEditor/AudioView/AudioViewRhiWidget.h"
 #include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "UI/Views/MainTitleBar/FilePopupWidget.h"
@@ -76,7 +72,6 @@
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/GUI/Controls/ToolTip.h>
-#include <lite/GUI/Controls/OverlayScrollBar.h>
 #include "UI/Views/Common/EditorScrollBars.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -280,7 +275,26 @@ namespace {
         report.insert(name, details);
     }
 
-    void captureClipTitle(TrackEditorView &owner, const Clip &clip, bool useQuick,
+    using TestSupport::pianoPoint;
+
+    void openClipTitle(TracksRhiWidget &canvas, const Clip &clip) {
+        int track = -1;
+        QVERIFY(appModel->findClipById(clip.id(), track));
+        const auto left = std::max<double>(clip.start() + clip.clipStart(), canvas.startTick());
+        const auto right = std::min<double>(clip.start() + clip.clipStart() + clip.clipLen(),
+                                            canvas.endTick());
+        QVERIFY(right > left);
+        const QPoint point(qRound(((left + right) / 2 - canvas.startTick()) * canvas.width() /
+                                  (canvas.endTick() - canvas.startTick())),
+                           qRound(track * TracksEditorGlobal::trackHeight * canvas.scaleY() -
+                                  canvas.logicalVisibleRect().top() +
+                                  EditorItemGeometry::clipTitleHeight / 2.0));
+        QVERIFY(canvas.rect().contains(point));
+        QTest::mouseDClick(&canvas, Qt::LeftButton, {}, point);
+        QTest::mouseRelease(&canvas, Qt::LeftButton, {}, point);
+    }
+
+    void captureClipTitle(TrackEditorView &owner, const Clip &clip,
                           const QDir &directory, QJsonObject &report) {
         auto *hints = QGuiApplication::styleHints();
         const int blink = hints->cursorFlashTime();
@@ -347,20 +361,12 @@ namespace {
             captureState(true, presented);
 #endif
         };
-        if (useQuick) {
-            auto *canvas = owner.findChild<TracksRhiWidget *>();
-            QVERIFY(canvas && canvas->isVisible());
-            int track = -1;
-            QVERIFY(appModel->findClipById(clip.id(), track));
-            const auto tick = clip.start() + clip.clipStart() + clip.clipLen() * 0.5;
-            const QPoint point(qRound((tick - canvas->startTick()) * canvas->width() /
-                                      (canvas->endTick() - canvas->startTick())),
-                               qRound(track * TracksEditorGlobal::trackHeight * canvas->scaleY() -
-                                      canvas->logicalVisibleRect().top() +
-                                      EditorItemGeometry::clipTitleHeight * 0.5));
-            QVERIFY(canvas->rect().contains(point));
-            QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, point);
-            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, point);
+        auto *canvas = owner.findChild<TracksRhiWidget *>();
+        QVERIFY(canvas && canvas->isVisible());
+        {
+            openClipTitle(*canvas, clip);
+            if (QTest::currentTestFailed())
+                return;
             auto *input = canvas->rootObject()->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
             QVERIFY(input && input->isVisible() && input->property("text").toString() == clip.name());
             const auto close = qScopeGuard([&] { canvas->cancelClipTitleEditing(); });
@@ -375,26 +381,6 @@ namespace {
             dpr = canvas->devicePixelRatioF();
             details.insert("cursorWidth", QApplication::style()->pixelMetric(QStyle::PM_TextCursorWidth));
             recordField(*canvas);
-        } else {
-            auto *canvas = owner.findChild<TracksGraphicsView *>();
-            auto *item = owner.findClipItemById(clip.id());
-            QVERIFY(canvas && item && !item->titleBandRect().isEmpty());
-            const auto point = canvas->mapFromScene(item->mapToScene(item->titleBandRect().center()));
-            QVERIFY(canvas->viewport()->rect().contains(point));
-            QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, point);
-            QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, point);
-            QTRY_VERIFY(item->isTitleEditing());
-            auto *input = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-            QVERIFY(input && input->text() == clip.name());
-            field = QRect(input->mapTo(canvas->viewport(), QPoint()), input->size());
-            QStyleOptionFrame option;
-            option.initFrom(input);
-            details.insert("cursorWidth", input->style()->pixelMetric(QStyle::PM_TextCursorWidth, &option, input));
-            dpr = canvas->devicePixelRatioF();
-            frame = canvas->viewport()->grab().toImage();
-            recordField(*canvas->viewport());
-            QTest::keyClick(input, Qt::Key_Escape);
-            QTRY_VERIFY(!item->isTitleEditing());
         }
         const QRect pixels(QPoint(qRound(field.x() * dpr), qRound(field.y() * dpr)),
                            QSize(qRound(field.width() * dpr), qRound(field.height() * dpr)));
@@ -406,28 +392,13 @@ namespace {
         const auto topLeft = canvasViewport->mapTo(main, QPointF());
         const QRect clientArea((topLeft * dpr).toPoint(), canvasViewport->size() * dpr);
         QTest::mouseMove(main, QPoint(1, 1));
-        const auto bars = owner.findChildren<OverlayScrollBar *>();
-        auto *quickHost = qobject_cast<EditorRhiWidget *>(canvasViewport);
-        const auto quickBars = quickHost ? quickHost->rootObject()->findChildren<EditorScrollBar *>()
-                                         : QList<EditorScrollBar *>{};
-        const auto handlesHaveFaded = [&] {
-            for (auto *bar : quickBars)
-                if (bar->isVisible() && !bar->handleHasFaded())
-                    return false;
-            for (auto *bar : bars) {
-                if (bar->isVisible() && bar->maximum() > bar->minimum() &&
-                    !bar->handleHasFaded() && QRectF(topLeft, canvasViewport->size()).intersects(
-                        QRectF(bar->mapTo(main, QPointF()), bar->size())))
-                    return false;
-            }
-            return true;
-        };
-        QTRY_VERIFY_WITH_TIMEOUT(handlesHaveFaded(), 6000);
-        if (quickHost) {
-            QSignalSpy submitted(quickHost, &EditorRhiWidget::frameSubmitted);
-            quickHost->requestFrame();
-            QTRY_VERIFY(!submitted.isEmpty());
-        }
+        const auto bars = canvas->rootObject()->findChildren<EditorScrollBar *>();
+        QTRY_VERIFY_WITH_TIMEOUT(std::all_of(bars.cbegin(), bars.cend(), [](const auto *bar) {
+            return !bar->isVisible() || bar->handleHasFaded();
+        }), 6000);
+        QSignalSpy submitted(canvas, &EditorRhiWidget::frameSubmitted);
+        canvas->requestFrame();
+        QTRY_VERIFY(!submitted.isEmpty());
         const auto client = main->grab().toImage();
         QVERIFY(client.rect().contains(clientArea));
         saveCanvas(client.copy(clientArea), directory, QStringLiteral("tracks-client"),
@@ -447,27 +418,13 @@ namespace {
 
     QImage presentedClientFrame(QWidget &window, QJsonObject &report);
 
-    void capturePianoInlineText(ClipEditorView &editor, const Note &note, bool useQuick,
+    void capturePianoInlineText(ClipEditorView &editor, const Note &note,
                                 const QDir &directory, QJsonObject &report) {
-        auto *quick = useQuick ? editor.findChild<PianoRollRhiWidget *>() : nullptr;
-        auto *graphics = useQuick ? nullptr : editor.findChild<PianoRollGraphicsView *>();
-        QWidget *viewport = quick ? static_cast<QWidget *>(quick)
-                                  : graphics ? graphics->viewport() : nullptr;
+        auto *viewport = editor.findChild<PianoRollRhiWidget *>();
         QVERIFY(viewport && viewport->isVisible());
         const auto tick = note.localStart() + note.length() / 2.0;
-        const auto scale = quick ? quick->scaleY() : graphics->scaleY();
-        const auto noteHeight = ClipEditorGlobal::noteHeight * scale;
-        const auto noteCenter = [&] {
-            if (quick) {
-                return QPoint(qRound((tick - quick->startTick()) * quick->width() /
-                                     (quick->endTick() - quick->startTick())),
-                              qRound(quick->height() / 2.0 +
-                                     (quick->centerKeyIndex() - note.keyIndex()) * noteHeight));
-            }
-            return graphics->mapFromScene(
-                {graphics->tickToSceneX(tick),
-                 PianoRollCoord::keyIndexToCenterY(note.keyIndex(), noteHeight)});
-        };
+        const auto noteHeight = ClipEditorGlobal::noteHeight * viewport->scaleY();
+        const auto noteCenter = [&] { return pianoPoint(*viewport, tick, note.keyIndex()); };
         const QPoint pronunciationOffset(0, qRound(noteHeight / 2) + 7);
         const auto previous = editor.viewState();
         const bool needsCenter = !viewport->rect().contains(noteCenter()) ||
@@ -490,32 +447,25 @@ namespace {
             QVERIFY(viewport->rect().contains(point));
             QTest::mouseDClick(viewport, Qt::LeftButton, {}, point);
             QTest::mouseRelease(viewport, Qt::LeftButton, {}, point);
-            auto *field = quick ? quick->rootObject()->findChild<QQuickItem *>(
-                                      QStringLiteral("inlineEditTextField"))
-                                : nullptr;
-            auto *line = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-            QVERIFY((field && field->isVisible()) || (line && line->isVisible()));
+            auto *field = viewport->rootObject()->findChild<QQuickItem *>(
+                QStringLiteral("inlineEditTextField"));
+            QVERIFY(field && field->isVisible());
             const auto expected = pronunciation ? note.pronunciation().result() : note.lyric();
             QVERIFY(!expected.isEmpty());
-            QCOMPARE(field ? field->property("text").toString() : line->text(), expected);
+            QCOMPARE(field->property("text").toString(), expected);
             auto *window = viewport->window();
-            const QRectF logical = field ? QRectF(viewport->mapTo(window, field->mapToScene({})),
-                                                   field->size())
-                                         : QRectF(line->mapTo(window, QPoint()), line->size());
+            const QRectF logical(viewport->mapTo(window, field->mapToScene({})), field->size());
             const QRect pixels((logical.topLeft() * dpr).toPoint(), (logical.size() * dpr).toSize());
-            auto *keyTarget = field ? viewport : static_cast<QWidget *>(line);
-            const auto close = qScopeGuard([&] { QTest::keyClick(keyTarget, Qt::Key_Escape); });
+            const auto close = qScopeGuard([&] { QTest::keyClick(viewport, Qt::Key_Escape); });
             const QString name = pronunciation ? QStringLiteral("pronunciation-edit")
                                                : QStringLiteral("lyric-edit");
             for (const bool selected : {true, false}) {
                 if (!selected)
-                    QTest::keyClick(keyTarget, Qt::Key_End);
+                    QTest::keyClick(viewport, Qt::Key_End);
                 QCoreApplication::processEvents();
-                if (field) {
-                    QSignalSpy drawn(quick, &EditorRhiWidget::frameSubmitted);
-                    quick->requestFrame();
-                    QTRY_VERIFY(!drawn.isEmpty());
-                }
+                QSignalSpy drawn(viewport, &EditorRhiWidget::frameSubmitted);
+                viewport->requestFrame();
+                QTRY_VERIFY(!drawn.isEmpty());
                 // Use the client's raster origin for both captures at fractional display scales.
                 const auto frame = window->grab().toImage();
                 QVERIFY(frame.rect().contains(pixels));
@@ -552,45 +502,26 @@ namespace {
         }
     }
 
-    template <class Graphics, class Quick>
-    void captureCanvas(QWidget &owner, bool useQuick, const QDir &output, const QString &name,
+    template <class Canvas>
+    void captureCanvas(QWidget &owner, const QDir &output, const QString &name,
                        QJsonObject &report, bool includeClient = false) {
-        QImage frame;
-        QWidget *viewport = nullptr;
-        QJsonObject details;
-        const auto recordViewport = [&details](const auto &canvas) {
-            details.insert("startTick", canvas.startTick());
-            details.insert("endTick", canvas.endTick());
-            details.insert("dpr", canvas.devicePixelRatioF());
-            if constexpr (requires { canvas.topKeyIndex(); canvas.bottomKeyIndex(); }) {
-                details.insert("topKey", canvas.topKeyIndex());
-                details.insert("bottomKey", canvas.bottomKeyIndex());
-            }
-        };
-        if (useQuick) {
-            auto *canvas = owner.findChild<Quick *>();
-            QVERIFY(canvas && canvas->isVisible());
-            viewport = canvas;
-            QSignalSpy submitted(canvas, &EditorRhiWidget::frameSubmitted);
-            canvas->requestFrame();
-            QTRY_VERIFY(!submitted.isEmpty());
-            frame = canvas->grabFramebuffer();
-            const auto *device = canvas->quickWindow()->rhi();
-            if (device) {
-                details.insert("api", QString::fromLatin1(device->backendName()));
-                details.insert("adapter", QString::fromUtf8(device->driverInfo().deviceName));
-            } else {
-                QCOMPARE(canvas->quickWindow()->rendererInterface()->graphicsApi(),
-                         QSGRendererInterface::Software);
-                details.insert("api", QStringLiteral("Qt Quick software"));
-            }
-            recordViewport(*canvas);
-        } else {
-            auto *canvas = owner.findChild<Graphics *>();
-            QVERIFY(canvas && canvas->viewport()->isVisible());
-            viewport = canvas->viewport();
-            frame = viewport->grab().toImage();
-            recordViewport(*canvas);
+        auto *viewport = owner.findChild<Canvas *>();
+        QVERIFY(viewport && viewport->isVisible());
+        QSignalSpy submitted(viewport, &EditorRhiWidget::frameSubmitted);
+        viewport->requestFrame();
+        QTRY_VERIFY(!submitted.isEmpty());
+        const auto *device = viewport->quickWindow()->rhi();
+        if (!device)
+            QCOMPARE(viewport->quickWindow()->rendererInterface()->graphicsApi(),
+                     QSGRendererInterface::Software);
+        const auto frame = device ? viewport->grabFramebuffer() : viewport->grab().toImage();
+        QJsonObject details{{"startTick", viewport->startTick()}, {"endTick", viewport->endTick()},
+                            {"dpr", viewport->devicePixelRatioF()},
+                            {"api", device ? QString::fromLatin1(device->backendName())
+                                           : QStringLiteral("Qt Quick software")}};
+        if constexpr (requires { viewport->topKeyIndex(); viewport->bottomKeyIndex(); }) {
+            details.insert("topKey", viewport->topKeyIndex());
+            details.insert("bottomKey", viewport->bottomKeyIndex());
         }
         const auto reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
         saveCanvas(frame, output, name, details, report, reference);
@@ -1592,13 +1523,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(QDir().mkpath(output));
     Gallery gallery(output);
     const auto canvasMode = qEnvironmentVariable("LITE_CAPTURE_EDITOR_CANVASES");
-    const auto useQuick = canvasMode == QStringLiteral("quick");
-    QVERIFY(canvasMode.isEmpty() || useQuick || canvasMode == QStringLiteral("legacy"));
-    auto &backend = appOptions->developer()->editorRenderBackend;
-    const QScopedValueRollback guard(backend);
-    if (!canvasMode.isEmpty())
-        backend = useQuick ? DeveloperOption::EditorRenderBackend::RhiExperimental
-                           : DeveloperOption::EditorRenderBackend::Legacy;
+    QVERIFY(canvasMode.isEmpty() || canvasMode == QStringLiteral("quick"));
     const auto nativeReference = QStringLiteral("modules/01-workspace/title-bar-native-frame.png");
     const auto framelessReference = QStringLiteral("modules/01-workspace/title-bar-frameless.png");
     if (canvasMode.isEmpty() && (qEnvironmentVariableIsSet("LITE_SCREENSHOT_DESKTOP_CAPTURE") ||
@@ -1803,38 +1728,36 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(editor->setViewScale(2.0, 1.0));
         QVERIFY(editor->centerAt(1920, 61.0));
         playbackController->setPosition(960);
-        captureCanvas<TracksGraphicsView, TracksRhiWidget>(*trackEditor, useQuick, directory,
+        captureCanvas<TracksRhiWidget>(*trackEditor, directory,
                                                            QStringLiteral("tracks"), report);
         QVERIFY(editor->setEditMode(EditorViewGlobal::Select));
         appStatus->selectedNotes = QList<int>{};
-        captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
-            *editor, useQuick, directory, QStringLiteral("notes"), report);
+        captureCanvas<PianoRollRhiWidget>(
+            *editor, directory, QStringLiteral("notes"), report);
         capturePresentedEditor(window, directory);
         appStatus->selectedNotes = QList<int>{(*singingClip->notes().begin())->id()};
-        captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
-            *editor, useQuick, directory, QStringLiteral("selected-note"), report);
+        captureCanvas<PianoRollRhiWidget>(
+            *editor, directory, QStringLiteral("selected-note"), report);
         QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
-        captureCanvas<PianoRollGraphicsView, PianoRollRhiWidget>(
-            *editor, useQuick, directory, QStringLiteral("pitch-anchors"), report);
+        captureCanvas<PianoRollRhiWidget>(
+            *editor, directory, QStringLiteral("pitch-anchors"), report);
         QVERIFY(editor->setEditMode(EditorViewGlobal::Select));
-        capturePianoInlineText(*editor, **singingClip->notes().begin(), useQuick, directory, report);
+        capturePianoInlineText(*editor, **singingClip->notes().begin(), directory, report);
         QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
-        if (useQuick) {
-            auto *keyboard = editor->findChild<PianoKeyboardView *>();
-            QVERIFY(keyboard && keyboard->isVisible());
-            keyboard->setHoveredKeyIndex(60);
-            captureKeyboard(*keyboard, directory, QStringLiteral("piano-keyboard"), report);
-            HorizontalPianoKeyboardView preview(&window);
-            preview.show();
-            preview.setHeldKey(60, true);
-            preview.setHeldKey(61, true);
-            captureKeyboard(preview, directory, QStringLiteral("midi-keyboard"), report);
-        }
+        auto *keyboard = editor->findChild<PianoKeyboardView *>();
+        QVERIFY(keyboard && keyboard->isVisible());
+        keyboard->setHoveredKeyIndex(60);
+        captureKeyboard(*keyboard, directory, QStringLiteral("piano-keyboard"), report);
+        HorizontalPianoKeyboardView preview(&window);
+        preview.show();
+        preview.setHeldKey(60, true);
+        preview.setHeldKey(61, true);
+        captureKeyboard(preview, directory, QStringLiteral("midi-keyboard"), report);
         editor->onActiveClipChanged(audioClip->id());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         QVERIFY(editor->setTimeViewport(960, 2.0));
-        captureCanvas<AudioViewGraphicsView, AudioViewRhiWidget>(
-            *editor, useQuick, directory, QStringLiteral("waveform"), report, true);
+        captureCanvas<AudioViewRhiWidget>(
+            *editor, directory, QStringLiteral("waveform"), report, true);
         {
             auto *toggle = window.findChild<QAction *>(QStringLiteral("actionTimeLane"));
             auto *timeLane = trackEditor->findChild<TimeAxisLaneView *>();
@@ -1853,14 +1776,14 @@ void ApplicationGuiTests::captureUiGallery() try {
             QTRY_VERIFY(!drawn.isEmpty());
             capturePresentedEditor(window, QDir(directory.filePath(QStringLiteral("audio"))));
         }
-        captureClipTitle(*trackEditor, *audioClip, useQuick, directory, report);
+        captureClipTitle(*trackEditor, *audioClip, directory, report);
         QFile manifest(directory.filePath(QStringLiteral("viewports.json")));
         QVERIFY(manifest.open(QIODevice::WriteOnly));
         const auto bytes = QJsonDocument(report).toJson();
         QCOMPARE(manifest.write(bytes), bytes.size());
         const auto profilePath = qEnvironmentVariable("LITE_EDITOR_FRAME_PROFILE");
         const auto pitchProfilePath = qEnvironmentVariable("LITE_EDITOR_PITCH_FRAME_PROFILE");
-        if (useQuick && (!profilePath.isEmpty() || !pitchProfilePath.isEmpty())) {
+        if (!profilePath.isEmpty() || !pitchProfilePath.isEmpty()) {
             constexpr int noteCount = 1536, spacing = 30;
             constexpr int clipLength = noteCount * spacing;
             Automation::ClipDraftDto dense;
@@ -1958,20 +1881,18 @@ void ApplicationGuiTests::captureUiGallery() try {
     gallery.take(*trackEditor, Module::Tracks, QStringLiteral("Track arrangement"),
                  Gallery::Capture::WidgetContent);
     {
-        auto *canvas = trackEditor->findChild<TracksGraphicsView *>();
-        auto *clip = trackEditor->findClipItemById(audioClip->id());
-        QVERIFY(canvas && clip && !clip->titleBandRect().isEmpty());
-        const auto point = canvas->mapFromScene(clip->mapToScene(clip->titleBandRect().center()));
-        QVERIFY(canvas->viewport()->rect().contains(point));
-        QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, point);
-        QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, point);
-        QTRY_VERIFY(clip->isTitleEditing());
-        auto *input = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-        QVERIFY(input && input->text() == audioClip->name());
+        auto *canvas = trackEditor->findChild<TracksRhiWidget *>();
+        QVERIFY(canvas);
+        openClipTitle(*canvas, *audioClip);
+        if (QTest::currentTestFailed())
+            return;
+        auto *field = canvas->rootObject()->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+        QTRY_VERIFY(field && field->isVisible());
+        QCOMPARE(field->property("text").toString(), audioClip->name());
         gallery.take(*trackEditor, Module::Tracks, QStringLiteral("Rename a clip in place"),
                      Gallery::Capture::WidgetContent);
-        QTest::keyClick(input, Qt::Key_Escape);
-        QTRY_VERIFY(!clip->isTitleEditing());
+        QTest::keyClick(canvas, Qt::Key_Escape);
+        QTRY_VERIFY(!field->isVisible());
     }
     auto *projectTitle = window.findChild<TitleBarComboBox *>();
     QVERIFY(projectTitle && projectTitle->popupWidget());
@@ -1996,17 +1917,11 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(editor->setRegionVisibility(true, true));
     QVERIFY(editor->setParameterForeground(ParamInfo::Breathiness));
     QVERIFY(editor->setParameterBackground(ParamInfo::Tension));
-    auto *piano = editor->findChild<PianoRollGraphicsView *>();
+    auto *piano = editor->findChild<PianoRollRhiWidget *>();
     QVERIFY(piano);
     auto *pianoTimeLane = editor->findChild<TimeAxisLaneView *>();
     QTRY_VERIFY(pianoTimeLane && pianoTimeLane->isVisible());
-    GhostNoteOverlay *ghostNotes = nullptr;
-    for (auto *item : piano->scene()->items()) {
-        if (auto *ghost = dynamic_cast<GhostNoteOverlay *>(item))
-            ghostNotes = ghost;
-    }
-    QVERIFY(ghostNotes);
-    QTRY_VERIFY(ghostNotes->isVisible());
+    QTRY_VERIFY(piano->isVisible());
     const auto framePitchCurves = [&] {
         // Settle panel resizing before centering. Otherwise a small desktop can
         // leave the upper pitch anchors outside the resized piano viewport.
@@ -2087,49 +2002,33 @@ void ApplicationGuiTests::captureUiGallery() try {
     // alongside pitch modulation instead of duplicating every armed tool.
     QVERIFY(editor->setEditMode(EditorViewGlobal::ModulatePitch));
     QVERIFY(editor->setParameterEditMode(EditorViewGlobal::ParameterEditMode::Scale));
-    const auto selectTransformRange = [&](auto &graphics, const ParamCurveLayer &foreground,
-                                          double value) {
-        const auto point = [&](int tick) {
-            const auto visible = graphics.visibleRect();
-            const auto ratio =
-                (tick - graphics.startTick()) / (graphics.endTick() - graphics.startTick());
-            return graphics.mapFromScene(QPointF(visible.left() + ratio * visible.width(),
-                                                 foreground.sceneYForValue(value)));
-        };
-        const auto start = point(480);
-        const auto end = point(1080);
-        QVERIFY(graphics.viewport()->rect().contains(start));
-        QVERIFY(graphics.viewport()->rect().contains(end));
-        const auto frame = [&] {
-            if (auto *quick = qobject_cast<QQuickWidget *>(graphics.viewport()))
-                return quick->grabFramebuffer();
-            return graphics.viewport()->grab().toImage();
-        };
-        const auto before = frame();
-        QTest::mousePress(graphics.viewport(), Qt::LeftButton, Qt::NoModifier, start);
-        QMouseEvent move(QEvent::MouseMove, QPointF(end),
-                         QPointF(graphics.viewport()->mapToGlobal(end)), Qt::NoButton,
-                         Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(graphics.viewport(), &move);
-        QTest::mouseRelease(graphics.viewport(), Qt::LeftButton, Qt::NoModifier, end);
-        QCoreApplication::processEvents();
-        QVERIFY(before != frame());
+    const auto selectTransformRange = [](QWidget &viewport, QPoint start, QPoint end) {
+        QVERIFY(viewport.rect().contains(start));
+        QVERIFY(viewport.rect().contains(end));
+        auto *quick = qobject_cast<QQuickWidget *>(&viewport);
+        QVERIFY(quick);
+        const auto before = quick->grabFramebuffer();
+        QTest::mousePress(&viewport, Qt::LeftButton, {}, start);
+        QMouseEvent move(QEvent::MouseMove, QPointF(end), QPointF(viewport.mapToGlobal(end)),
+                         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&viewport, &move);
+        QTest::mouseRelease(&viewport, Qt::LeftButton, {}, end);
+        QTRY_VERIFY(before != quick->grabFramebuffer());
     };
-    CommonParamEditorView *pitchLayer = nullptr;
-    for (auto *item : piano->scene()->items()) {
-        auto *layer = dynamic_cast<CommonParamEditorView *>(item);
-        if (layer && !layer->transparentMouseEvents()) {
-            pitchLayer = layer;
-            break;
-        }
-    }
-    QVERIFY(pitchLayer);
-    selectTransformRange(*piano, *pitchLayer, 6000);
+    selectTransformRange(*piano, pianoPoint(*piano, 480, 60), pianoPoint(*piano, 1080, 60));
     if (QTest::currentTestFailed())
         return;
-    auto *parameterCanvas = parameters->graphicsView();
-    QVERIFY(parameterCanvas->foregroundLayer());
-    selectTransformRange(*parameterCanvas, *parameterCanvas->foregroundLayer(), -40000);
+    auto *parametersView = parameters->graphicsView();
+    const auto *layer = parametersView->foregroundLayer();
+    QVERIFY(layer);
+    const auto parameterPoint = [&](int tick) {
+        const auto visible = parametersView->visibleRect();
+        const auto ratio = (tick - parametersView->startTick()) /
+                           (parametersView->endTick() - parametersView->startTick());
+        return parametersView->mapFromScene({visible.left() + ratio * visible.width(),
+                                             layer->sceneYForValue(-40000)});
+    };
+    selectTransformRange(*parametersView->viewport(), parameterPoint(480), parameterPoint(1080));
     if (QTest::currentTestFailed())
         return;
     gallery.take(*bottom, Module::Notes, QStringLiteral("Pitch and parameter transform ranges"),
@@ -2137,11 +2036,9 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(editor->setEditMode(EditorViewGlobal::Select));
     {
         const auto *note = *singingClip->notes().begin();
-        const auto point = piano->mapFromScene(
-            QPointF(piano->tickToSceneX(note->localStart() + note->length() / 2.0),
-                    PianoRollCoord::keyIndexToCenterY(
-                        note->keyIndex(), ClipEditorGlobal::noteHeight * piano->scaleY())));
-        QVERIFY(piano->viewport()->rect().contains(point));
+        const auto point = pianoPoint(*piano, note->localStart() + note->length() / 2.0,
+                                      note->keyIndex());
+        QVERIFY(piano->rect().contains(point));
         std::exception_ptr captureFailure;
         bool captured = false;
         QTimer captureLanguageMenu;
@@ -2167,9 +2064,9 @@ void ApplicationGuiTests::captureUiGallery() try {
             }
         });
         QContextMenuEvent event(QContextMenuEvent::Mouse, point,
-                                piano->viewport()->mapToGlobal(point));
+                                piano->mapToGlobal(point));
         captureLanguageMenu.start(0);
-        QApplication::sendEvent(piano->viewport(), &event);
+        QApplication::sendEvent(piano, &event);
         if (captureFailure)
             std::rethrow_exception(captureFailure);
         QVERIFY(captured);
