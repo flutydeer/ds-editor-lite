@@ -943,6 +943,9 @@ void NativeDesktopTests::exitRemembersTheLastEditorGeometry() {
     // A high-DPI desktop can be smaller than an editor's minimum size.
     second.window->setMinimumHeight(second.window->screen()->availableGeometry().height() + 1);
     second.window->showMaximized();
+    QVERIFY(QTest::qWaitForWindowExposed(second.window.get()));
+    second.window->raise();
+    second.window->activateWindow();
     QVERIFY(QTest::qWaitForWindowActive(second.window.get()));
     windows.activate(first);
     QVERIFY(QTest::qWaitForWindowActive(first.window.get()));
