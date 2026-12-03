@@ -11,7 +11,7 @@
 
 #include <QQuickWidget>
 #include <QQmlEngine>
-#include <QBuffer>
+#include <QQuickImageProvider>
 #include <QDialogButtonBox>
 #include <QStyle>
 #include <QStyleOption>
@@ -21,6 +21,31 @@
 #include <utility>
 
 using namespace SpeakerMixModel;
+
+namespace {
+    class SpeakerPromptIcons final : public QQuickImageProvider {
+    public:
+        explicit SpeakerPromptIcons(QWidget *owner)
+            : QQuickImageProvider(QQuickImageProvider::Pixmap), m_owner(owner) {
+        }
+
+        QPixmap requestPixmap(const QString &id, QSize *size, const QSize &) override {
+            const int side =
+                m_owner->style()->pixelMetric(QStyle::PM_MessageBoxIconSize, nullptr, m_owner);
+            const auto icon =
+                m_owner->style()->standardIcon(QStyle::SP_MessageBoxQuestion, nullptr, m_owner);
+            const qreal ratio = id.section('/', -1).toDouble();
+            auto pixels = icon.pixmap(QSize(side, side), ratio > 0 ? ratio : 1);
+            if (size)
+                *size = pixels.size();
+            pixels.setDevicePixelRatio(1);
+            return pixels;
+        }
+
+    private:
+        QWidget *m_owner;
+    };
+}
 
 SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMixData &mixData,
                                    QWidget *parent)
@@ -44,6 +69,8 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
     m_view->setFocusPolicy(Qt::StrongFocus);
     m_view->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     installEditorQuickIcons(*m_view->engine());
+    m_view->engine()->addImageProvider(QStringLiteral("speaker-prompt"),
+                                       new SpeakerPromptIcons(this));
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &SpeakerMixDialog::appearanceChanged);
     const auto refreshSurface = [this] {
@@ -263,16 +290,6 @@ QVariantMap SpeakerMixDialog::promptLayout() const {
         {"reverseButtons",
          order == QDialogButtonBox::MacLayout || order == QDialogButtonBox::GnomeLayout}
     };
-}
-
-QUrl SpeakerMixDialog::questionIcon(qreal deviceRatio) const {
-    const int side = style()->pixelMetric(QStyle::PM_MessageBoxIconSize, nullptr, this);
-    const auto icon = style()->standardIcon(QStyle::SP_MessageBoxQuestion, nullptr, this);
-    QByteArray bytes;
-    QBuffer buffer(&bytes);
-    buffer.open(QIODevice::WriteOnly);
-    icon.pixmap(QSize(side, side), deviceRatio).save(&buffer, "PNG");
-    return QUrl::fromEncoded("data:image/png;base64," + bytes.toBase64());
 }
 
 void SpeakerMixDialog::selectPreset(int index) {

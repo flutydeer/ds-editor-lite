@@ -36,7 +36,6 @@ public:
 
     Q_INVOKABLE QWindow *promptOwner() const;
     Q_INVOKABLE QVariantMap promptLayout() const;
-    Q_INVOKABLE QUrl questionIcon(qreal deviceRatio) const;
     Q_INVOKABLE void selectPreset(int index);
     Q_INVOKABLE void savePreset(const QString &name);
     Q_INVOKABLE void deletePreset();

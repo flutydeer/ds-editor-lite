@@ -43,12 +43,16 @@ Window {
         input.text = editor.presetIndex > 0 ? editor.presetNames[editor.presetIndex] : ""
         width = naturalWidth
         height = minimumHeight
-        messageLines.forceLayout()
         buttons.forceLayout()
         show()
         requestActivate()
         if (naming) { input.forceActiveFocus(); input.selectAll() }
-        else cancel.forceActiveFocus()
+        else affirmative.forceActiveFocus(Qt.OtherFocusReason)
+    }
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: prompt.active && !prompt.naming
+        onActivated: { if (cancel.activeFocus) prompt.close(); else prompt.confirm() }
     }
     function confirm() {
         if (naming) editor.savePreset(input.text)
@@ -66,27 +70,21 @@ Window {
             visible: !prompt.naming
             x: prompt.margin; y: prompt.topMargin
             width: prompt.metrics.iconSide; height: width
-            source: visible && prompt.visible ? prompt.editor.questionIcon(Screen.devicePixelRatio) : ""
+            source: prompt.naming ? "" : "image://speaker-prompt/question/" + Screen.devicePixelRatio
             smooth: false
             Accessible.ignored: true
         }
-        Column {
+        Ui.ScreenLabel {
             id: messageLines
             x: prompt.labelLeft; y: prompt.topMargin
             width: parent.width - x - prompt.margin
-            Repeater {
-                model: prompt.message.split("\n")
-                Ui.ScreenLabel {
-                    required property string modelData
-                    width: messageLines.width
-                    height: Math.round(fm.height)
-                    text: modelData
-                    font: prompt.controlFont
-                    color: prompt.colors["text.primary"]
-                    backgroundColor: prompt.color
-                    originRoot: contents; rootOrigin: Qt.point(0,0)
-                }
-            }
+            height: Math.round(fm.height) * prompt.message.split("\n").length
+            text: prompt.message
+            wrap: true
+            font: prompt.controlFont
+            color: prompt.colors["text.primary"]
+            backgroundColor: prompt.color
+            originRoot: contents; rootOrigin: Qt.point(0,0)
         }
         Ui.ThemedTextField {
             id: input
@@ -99,6 +97,26 @@ Window {
             underlyingColor: prompt.color
             font: prompt.controlFont
             Accessible.name: qsTranslate("SpeakerMixDialog", "Preset name")
+            cursorDelegate: Item {
+                id: caret
+                property bool lit: true
+                Connections {
+                    target: input
+                    function onCursorPositionChanged() { caret.lit = true; blink.restart() }
+                }
+                Timer {
+                    id: blink
+                    interval: Math.max(1, Qt.styleHints.cursorFlashTime / 2)
+                    running: input.activeFocus && Qt.styleHints.cursorFlashTime > 0
+                    repeat: true
+                    onTriggered: caret.lit = !caret.lit
+                }
+                Rectangle {
+                    y: 1; width: 1; height: parent.height
+                    visible: input.cursorVisible && input.selectionStart === input.selectionEnd && caret.lit
+                    color: Qt.rgba(1-input.surface.r, 1-input.surface.g, 1-input.surface.b, 1)
+                }
+            }
             onAccepted: prompt.confirm()
             Keys.onEscapePressed: event => { prompt.close(); event.accepted = true }
         }
@@ -116,15 +134,20 @@ Window {
                 font: prompt.controlFont
             }
             Action {
+                id: affirmative
                 objectName: "mixPromptAccept"
-                text: prompt.naming ? qsTranslate("QPlatformTheme", "OK") : qsTranslate("QPlatformTheme", "Yes")
+                text: prompt.naming ? qsTranslate("QPlatformTheme", "OK") : qsTranslate("QPlatformTheme", "&Yes")
                 onClicked: prompt.confirm()
+                Keys.onReturnPressed: prompt.confirm()
+                Keys.onEnterPressed: prompt.confirm()
             }
             Action {
                 id: cancel
                 objectName: "mixPromptCancel"
-                text: prompt.naming ? qsTranslate("QPlatformTheme", "Cancel") : qsTranslate("QPlatformTheme", "No")
+                text: prompt.naming ? qsTranslate("QPlatformTheme", "Cancel") : qsTranslate("QPlatformTheme", "&No")
                 onClicked: prompt.close()
+                Keys.onReturnPressed: prompt.close()
+                Keys.onEnterPressed: prompt.close()
             }
         }
     }

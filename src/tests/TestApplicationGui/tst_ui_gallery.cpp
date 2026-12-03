@@ -1712,8 +1712,9 @@ void ApplicationGuiTests::captureUiGallery() try {
                         SpeakerMixInput::click(dialog, QStringLiteral("mixMore"));
                         SpeakerMixInput::click(dialog, QStringLiteral("mixInitialize"));
                     }
-                    QPointer<QQuickWindow> prompt = SpeakerMixInput::prompt(dialog);
-                    QVERIFY(prompt && QTest::qWaitForWindowActive(prompt));
+                    QPointer<QQuickWindow> prompt;
+                    QTRY_VERIFY((prompt = SpeakerMixInput::prompt(dialog)) &&
+                                QGuiApplication::focusWindow() == prompt);
                     const auto frame = capturePresentedClient(*prompt, reason);
                     QVERIFY2(!frame.isNull(), qPrintable(reason));
                     QVERIFY(

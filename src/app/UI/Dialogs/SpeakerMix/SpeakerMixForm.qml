@@ -88,13 +88,13 @@ FocusScope {
                 Basic.MenuItem {
                     objectName: "mixInitialize"
                     text: qsTranslate("SpeakerMixDialog", "Initialize")
-                    onTriggered: form.askPrompt("initialize")
+                    onTriggered: Qt.callLater(() => form.askPrompt("initialize"))
                 }
                 Basic.MenuItem {
                     objectName: "mixDelete"
                     text: qsTranslate("SpeakerMixDialog", "Delete")
                     enabled: form.editor.presetIndex > 0
-                    onTriggered: form.askPrompt("delete")
+                    onTriggered: Qt.callLater(() => form.askPrompt("delete"))
                 }
             }
         }
@@ -151,16 +151,17 @@ FocusScope {
                         originRoot: form; rootOrigin: form.rootOrigin
                         color: form.colors[tag.selected ? (tag.hovered ? "accent.hover" : "accent.default")
                                                        : "control.foreground.default"]
-                        backgroundColor: Qt.tint(Qt.tint(form.surface, tag.fill), tag.fill)
+                        backgroundColor: Qt.tint(Qt.tint(form.surface, tag.hovered ? form.colors["control.fill.hover"] : "transparent"), tag.fill)
                     }
                     background: Item {
                         Repeater {
                             model: 2
                             Ui.ScreenControlShape {
+                                required property int index
                                 anchors.fill: parent
                                 originRoot: form; rootOrigin: form.rootOrigin
-                                fill: tag.fill
-                                stroke: form.colors[tag.selected ? (tag.hovered ? "accent.hover" : "control.border.checked")
+                                fill: index === 0 ? (tag.hovered ? form.colors["control.fill.hover"] : "transparent") : tag.fill
+                                stroke: form.colors[index === 1 && tag.selected ? (tag.hovered ? "accent.hover" : "control.border.checked")
                                                                : "control.border.default"]
                             }
                         }

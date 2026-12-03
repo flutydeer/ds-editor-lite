@@ -973,11 +973,16 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
     const auto confirmAction = [&](const QString &action, bool accepted) {
         SpeakerMixInput::click(reopened, QStringLiteral("mixMore"));
         SpeakerMixInput::click(reopened, action);
-        QPointer<QQuickWindow> prompt = SpeakerMixInput::prompt(reopened);
-        QVERIFY(prompt);
-        QVERIFY(QTest::qWaitForWindowActive(prompt));
-        SpeakerMixInput::click(reopened, accepted ? QStringLiteral("mixPromptAccept")
-                                                  : QStringLiteral("mixPromptCancel"));
+        QPointer<QQuickWindow> prompt;
+        QTRY_VERIFY((prompt = SpeakerMixInput::prompt(reopened)) &&
+                    QGuiApplication::focusWindow() == prompt);
+        QTRY_VERIFY(prompt->activeFocusItem() &&
+                    prompt->activeFocusItem()->objectName() == QStringLiteral("mixPromptAccept"));
+        if (accepted && action == QStringLiteral("mixInitialize"))
+            QTest::keyClick(prompt, Qt::Key_Return);
+        else
+            SpeakerMixInput::click(reopened, accepted ? QStringLiteral("mixPromptAccept")
+                                                      : QStringLiteral("mixPromptCancel"));
         QTRY_VERIFY(!prompt || !prompt->isVisible());
         QTRY_VERIFY(reopened.isActiveWindow());
     };
