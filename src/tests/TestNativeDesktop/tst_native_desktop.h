@@ -31,6 +31,7 @@ private slots:
     void customWindowButtonsKeepTheDetachedPanelAndDocument_data();
     void customWindowButtonsKeepTheDetachedPanelAndDocument();
     void mainWindowSplitterDragRestoresPanelSizes();
+    void documentMenusReturnInputToTheVisibleEditor();
     void closingMainWindowWaitsForBackgroundTasks_data();
     void closingMainWindowWaitsForBackgroundTasks();
     void closingLastProjectWindowFollowsPlatformBehavior_data();
