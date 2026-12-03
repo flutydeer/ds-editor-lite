@@ -2124,10 +2124,6 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
     const auto additional = directory.filePath(QStringLiteral("additional.dspx"));
     QVERIFY(QFile::copy(path, additional));
     const QScopedValueRollback preference(appOptions->general()->projectWindowMode);
-    using Backend = DeveloperOption::EditorRenderBackend;
-    const QScopedValueRollback backend(appOptions->developer()->editorRenderBackend,
-                                       QGuiApplication::platformName() == QStringLiteral("offscreen")
-                                           ? Backend::Legacy : Backend::RhiExperimental);
     DocumentWindowManager windows(*context);
     auto &host = windows.createDocument();
     auto &other = windows.createDocument();
@@ -2153,13 +2149,9 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
     for (bool discard : {false, true}) {
         QWidget *receiver = detached;
         if (discard) {
-            if (auto *rhi = host.window->findChild<TracksRhiWidget *>(); rhi && rhi->isVisible()) {
-                receiver = rhi;
-            } else {
-                auto *tracks = host.window->findChild<TracksGraphicsView *>();
-                QVERIFY(tracks);
-                receiver = tracks->viewport();
-            }
+            auto *tracks = host.window->findChild<TracksRhiWidget *>();
+            QVERIFY(tracks && tracks->isVisible());
+            receiver = tracks;
         }
         const auto mode = discard ? ProjectWindowMode::NewWindow : ProjectWindowMode::Ask;
         appOptions->general()->projectWindowMode = mode;

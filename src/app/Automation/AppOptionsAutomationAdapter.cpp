@@ -153,10 +153,6 @@ namespace Automation {
                 .logTouchEvents = value->logTouchEvents,
                 .enablePanelDetach = value->enablePanelDetach,
                 .hideMainMenuInWindow = value->hideMainMenuInWindow,
-                .editorRenderBackend = value->editorRenderBackend ==
-                                               DeveloperOption::EditorRenderBackend::RhiExperimental
-                                           ? EditorRenderBackend::RhiExperimental
-                                           : EditorRenderBackend::Legacy,
             };
         }
 
@@ -169,10 +165,6 @@ namespace Automation {
             target->logTouchEvents = value.logTouchEvents;
             target->enablePanelDetach = value.enablePanelDetach;
             target->hideMainMenuInWindow = value.hideMainMenuInWindow;
-            target->editorRenderBackend =
-                value.editorRenderBackend == EditorRenderBackend::RhiExperimental
-                    ? DeveloperOption::EditorRenderBackend::RhiExperimental
-                    : DeveloperOption::EditorRenderBackend::Legacy;
         }
 
         G2pLanguageSettingsDto captureG2pLanguage(AppOptions *options) {

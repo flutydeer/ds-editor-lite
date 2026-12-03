@@ -78,7 +78,6 @@ private slots:
     void rhiTouchpadPinchLocksTheAxisWithoutEditing();
     void rhiTrackNavigationKeepsTheCanvasAndTrackListAligned();
     void coincidentClipsSelectTheVisibleClip();
-    void trackRubberBandScrollsPastPartiallyVisibleClips_data();
     void trackRubberBandScrollsPastPartiallyVisibleClips();
     void rhiTrackWaveformAndTitleStayAlignedAtHighZoom();
     void quickWaveformColumnsMatchCosmeticPenPixels();

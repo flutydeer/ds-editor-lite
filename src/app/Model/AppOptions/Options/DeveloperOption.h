@@ -6,8 +6,6 @@
 
 class DeveloperOption final : public IOption {
 public:
-    enum class EditorRenderBackend { Legacy, RhiExperimental };
-
     explicit DeveloperOption() : IOption("developer") {};
 
     void load(const QJsonObject &object) override;
@@ -23,11 +21,6 @@ public:
     // that owns the menu bar (macOS) can be inspected everywhere.
     LITE_OPTION_ITEM(bool, hideMainMenuInWindow, false)
 
-public:
-    EditorRenderBackend editorRenderBackend = EditorRenderBackend::Legacy;
-
-    [[nodiscard]] static QString editorRenderBackendToString(EditorRenderBackend backend);
-    [[nodiscard]] static EditorRenderBackend editorRenderBackendFromString(const QString &value);
 };
 
 

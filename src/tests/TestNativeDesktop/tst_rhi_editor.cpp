@@ -466,17 +466,13 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
     auto *themes = ThemeManager::instance();
     const auto previousTheme = themes->currentThemeId();
-    const auto backend = appOptions->developer()->editorRenderBackend;
     const auto nativeFrame = appOptions->appearance()->useNativeFrame;
     const auto detachEnabled = appOptions->developer()->enablePanelDetach;
     const auto restore = qScopeGuard([&] {
-        appOptions->developer()->editorRenderBackend = backend;
         appOptions->appearance()->useNativeFrame = nativeFrame;
         appOptions->developer()->enablePanelDetach = detachEnabled;
         themes->applyTheme(previousTheme);
     });
-    appOptions->developer()->editorRenderBackend =
-        DeveloperOption::EditorRenderBackend::RhiExperimental;
     appOptions->appearance()->useNativeFrame = true;
     appOptions->developer()->enablePanelDetach = true;
     QVERIFY2(themes->applyTheme(ThemeIds::defaultThemeId()), qPrintable(ThemeLoader::lastError()));
@@ -1114,19 +1110,15 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
         QSKIP("RHI widgets require a native window backend");
     GuiDocumentFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
-    const auto backend = appOptions->developer()->editorRenderBackend;
     const auto tempoLaneVisible = appOptions->appearance()->showTempoLane;
     const auto signatureLaneVisible = appOptions->appearance()->showTimeSignatureLane;
     const auto timeLaneVisible = appOptions->appearance()->showTimeLane;
     const auto restore = qScopeGuard([&] {
-        appOptions->developer()->editorRenderBackend = backend;
         appOptions->appearance()->showTempoLane = tempoLaneVisible;
         appOptions->appearance()->showTimeSignatureLane = signatureLaneVisible;
         appOptions->appearance()->showTimeLane = timeLaneVisible;
         clipController->setClip(nullptr);
     });
-    appOptions->developer()->editorRenderBackend =
-        DeveloperOption::EditorRenderBackend::RhiExperimental;
     appOptions->appearance()->showTempoLane = true;
     appOptions->appearance()->showTimeSignatureLane = true;
     appOptions->appearance()->showTimeLane = true;
@@ -3288,8 +3280,6 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     const auto sourceId = (*clip->notes().begin())->id();
     clipController->setClip(clip);
     appStatus->activeClipId = clip->id();
-    appOptions->developer()->editorRenderBackend =
-        DeveloperOption::EditorRenderBackend::RhiExperimental;
     PianoRollView editor;
     auto *canvas = editor.findChild<PianoRollRhiWidget *>();
     QVERIFY(canvas);
@@ -3471,48 +3461,39 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     QVERIFY(!historyManager->canUndo());
 
     editor.onEditModeChanged(ClipEditorGlobal::DrawNote);
-    const auto beforeFallback = runtime.documentVersion();
+    const auto beforeError = runtime.documentVersion();
     const auto sourceNote = clip->findNoteById(sourceId)->serialize();
     const auto viewport = editor.viewState();
     const auto onePixelTicks = (canvas->endTick() - canvas->startTick()) / canvas->width();
-    QPointer<PianoRollRhiWidget> previousCanvas(canvas);
     QSignalSpy failures(canvas, &EditorRhiWidget::backendFailed);
     const auto reason = QStringLiteral("graphics context unavailable");
     QTest::ignoreMessage(QtCriticalMsg, "[PianoRollRhi] graphics context unavailable");
     canvas->sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
     canvas->sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
     QCOMPARE(failures.size(), 0);
-    QTRY_VERIFY(previousCanvas.isNull());
-    QCOMPARE(failures.size(), 1);
+    QTRY_COMPARE(failures.size(), 1);
     QCOMPARE(failures.first().first().toString(), reason);
-    auto *legacy = editor.findChild<PianoRollGraphicsView *>();
-    QVERIFY(legacy);
-    QTRY_VERIFY(legacy->isVisible());
+    QCOMPARE(editor.findChild<PianoRollRhiWidget *>(), canvas);
     QTRY_COMPARE(editor.viewState().horizontalScale, viewport.horizontalScale);
     QCOMPARE(editor.viewState().verticalScale, viewport.verticalScale);
     QCOMPARE(editor.viewState().editMode, viewport.editMode);
     QTRY_VERIFY(std::abs(editor.viewState().centerTick - viewport.centerTick) <= onePixelTicks);
     QVERIFY(std::abs(editor.viewState().centerKeyIndex - viewport.centerKeyIndex) <=
             1.0 / (ClipEditorGlobal::noteHeight * viewport.verticalScale));
-    QCOMPARE(runtime.documentVersion(), beforeFallback);
+    QCOMPARE(runtime.documentVersion(), beforeError);
     editor.activateWindow();
     QTRY_VERIFY(editor.isActiveWindow());
     QTRY_VERIFY(editor.focusEditor());
-    const auto legacyPoint = [&](int tick, int key) {
-        return legacy->mapFromScene(QPointF(
-            legacy->tickToSceneX(tick), PianoRollCoord::keyIndexToCenterY(
-                                            key, ClipEditorGlobal::noteHeight * legacy->scaleY())));
-    };
-    const auto press = legacyPoint(1440, 64);
-    const auto release = legacyPoint(1680, 64);
-    QVERIFY(legacy->viewport()->rect().contains(press));
-    QVERIFY(legacy->viewport()->rect().contains(release));
-    QTest::mousePress(legacy->viewport(), Qt::LeftButton, Qt::NoModifier, press);
+    const auto press = point(1440, 64);
+    const auto release = point(1680, 64);
+    QVERIFY(canvas->rect().contains(press));
+    QVERIFY(canvas->rect().contains(release));
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
     QMouseEvent drag(QEvent::MouseMove, QPointF(release),
-                     QPointF(legacy->viewport()->mapToGlobal(release)), Qt::NoButton,
+                     QPointF(canvas->mapToGlobal(release)), Qt::NoButton,
                      Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(legacy->viewport(), &drag);
-    QTest::mouseRelease(legacy->viewport(), Qt::LeftButton, Qt::NoModifier, release);
+    QApplication::sendEvent(canvas, &drag);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
     QCOMPARE(clip->notes().count(), 2);
     for (const auto *created : clip->notes()) {
         if (created->id() == sourceId)

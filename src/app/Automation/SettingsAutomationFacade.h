@@ -75,7 +75,8 @@ namespace Automation {
 
     enum class EditorRenderBackend {
         Legacy,
-        RhiExperimental,
+        QtQuick,
+        RhiExperimental = QtQuick,
     };
 
     struct DeveloperSettingsDto {
@@ -86,7 +87,8 @@ namespace Automation {
         bool logTouchEvents = false;
         bool enablePanelDetach = false;
         bool hideMainMenuInWindow = false;
-        EditorRenderBackend editorRenderBackend = EditorRenderBackend::Legacy;
+        // Older clients can still send their stored renderer preference.
+        EditorRenderBackend editorRenderBackend = EditorRenderBackend::QtQuick;
 
         friend bool operator==(const DeveloperSettingsDto &,
                                const DeveloperSettingsDto &) = default;
