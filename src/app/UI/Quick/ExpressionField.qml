@@ -17,6 +17,22 @@ ThemedTextField {
     verticalAlignment: popup ? TextInput.AlignTop : TextInput.AlignVCenter
     topPadding: popup ? Math.floor((height - Math.round(metrics.height) + 1) / 2) : 0
     FontMetrics { id: metrics; font: field.font }
+    color: readout.visible ? "transparent" : colors["control.foreground.default"]
+    ScreenLabel {
+        id: readout
+        x: field.leftPadding
+        y: field.baselineOffset - metrics.ascent
+        width: Math.max(0, field.width - field.leftPadding - field.rightPadding)
+        height: Math.max(Math.round(metrics.height), Math.ceil(metrics.boundingRect(text).height))
+        visible: !field.activeFocus && !field.selectedText.length && !field.preeditText.length
+                 && field.contentWidth <= width
+        text: field.displayText
+        font: field.font
+        color: field.colors["control.foreground.default"]
+        backgroundColor: Qt.tint(field.underlyingColor, field.surface)
+        originRoot: field.originRoot
+        rootOrigin: field.rootOrigin
+    }
     function finish(): bool {
         if (!dirty) return true
         const ok = commitValue(text)

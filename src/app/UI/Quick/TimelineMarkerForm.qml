@@ -60,6 +60,7 @@ Item {
             font: form.editor.controlFont
             colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin
             formattedValue: form.editor.numberText
+            underlyingColor: form.surface
             popup: form.popup
             stepModifier: form.editor.stepModifier
             commitValue: text => form.editor.submitNumber(text)
@@ -152,19 +153,33 @@ Item {
             onPressed: form.editor.recordTap()
             readonly property color baseFill: form.popup ? form.colors["control.fill.default"] : fill
             readonly property color surfaceFill: Qt.tint(Qt.tint(form.surface, baseFill), baseFill)
-            property real progress: form.editor.tapProgress
+            property real progress: 0
+            readonly property real requestedProgress: form.editor.tapProgress
+            readonly property real animationScale: form.editor.animationScale
             readonly property bool stable: form.editor.stable
-            property bool animateProgress: true
-            Behavior on progress {
-                enabled: tap.animateProgress && form.editor.animationScale > 0
-                NumberAnimation { duration: Math.round(150 * form.editor.animationScale); easing.type: Easing.OutCubic }
+            function updateProgress() {
+                tapMotion.stop()
+                if (!animationScale || progress === requestedProgress) {
+                    progress = requestedProgress
+                    return
+                }
+                tapMotion.from = progress
+                tapMotion.to = requestedProgress
+                tapMotion.duration = Math.round(150 * animationScale)
+                tapMotion.start()
+            }
+            onRequestedProgressChanged: updateProgress()
+            onAnimationScaleChanged: if (tapMotion && tapMotion.running) updateProgress()
+            NumberAnimation {
+                id: tapMotion
+                target: tap; property: "progress"
+                easing.type: Easing.OutCubic
             }
             Connections {
                 target: form.editor
                 function onTapReset() {
-                    tap.animateProgress = false
-                    tap.progress = Qt.binding(() => form.editor.tapProgress)
-                    Qt.callLater(() => tap.animateProgress = true)
+                    tapMotion.stop()
+                    tap.progress = 0
                 }
             }
             background: Item {

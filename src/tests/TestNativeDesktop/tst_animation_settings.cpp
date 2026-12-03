@@ -3,10 +3,10 @@
 #include <QtTest/QTest>
 #include "../TestSupport/TestAssertions.h"
 #include "UI/Dialogs/Base/DialogTitleBar.h"
+#include "UI/Views/Common/TempoEditWidget.h"
 
 #include <lite/GUI/Animation/IAnimatable.h>
 #include <lite/GUI/Controls/ProgressIndicator.h>
-#include <lite/GUI/Controls/TapTempoButton.h>
 #include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 
@@ -14,6 +14,7 @@
 #include <QApplication>
 #include <QGraphicsOpacityEffect>
 #include <QLineEdit>
+#include <QQuickItem>
 #include <QScreen>
 #include <QVariantAnimation>
 
@@ -112,14 +113,23 @@ void NativeDesktopTests::progressAndTapTempoLevels() {
            "progress should snap to its target when animation is disabled");
 
     theme->setAnimationSettings(true, 2.0);
-    TapTempoButton tapTempo;
-    tapTempo.setProgress(0.75);
-    expect(!qFuzzyCompare(tapTempo.progress(), 0.75),
-           "tap-tempo should animate instead of snapping when animation is enabled");
-
+    qint64 now = 0;
+    TempoEditWidget tempo(nullptr, [&] { return now; });
+    tempo.resize(220, tempo.sizeHint().height());
+    tempo.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&tempo));
+    QVERIFY(tempo.rootObject());
+    auto *tap = tempo.rootObject()->findChild<QQuickItem *>(QStringLiteral("btnTapTempo"));
+    QVERIFY(tap);
+    const auto point = tap->mapToScene(tap->boundingRect().center()).toPoint();
+    for (int i = 0; i < 13; ++i) {
+        QTest::mouseClick(&tempo, Qt::LeftButton, {}, point);
+        now += 500;
+    }
+    QCOMPARE(tap->property("text").toString(), QStringLiteral("%L1 BPM").arg(120));
+    QVERIFY(tap->property("progress").toReal() < 0.75);
     theme->setAnimationSettings(false, 2.0);
-    expect(qFuzzyCompare(tapTempo.progress(), 0.75),
-           "tap-tempo should snap to its target when animation is disabled");
+    QCOMPARE(tap->property("progress").toReal(), 0.75);
 }
 
 void NativeDesktopTests::toolTipImmediateCompletion() {
