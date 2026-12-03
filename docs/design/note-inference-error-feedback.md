@@ -42,10 +42,9 @@
 
 音符上方悬挂 Fluent `dismiss_circle_16_regular`（新图标经 `tools/sync_fluent_icons.py` 同步，qrc 挂载），左缘与歌词内边距对齐，镜像发音视图的下挂方式，逻辑尺寸 14px，与音符保持 2px 间距。颜色读独立 token `piano.roll.noteErrorMark`（lite-dark 初始 #FF9B9D，lite-light 初始 #B3262E，可自行调值）。
 
-- Legacy 后端：徽标是挂在 NoteView 下的子图形项 `NoteErrorBadgeItem`（发音视图同款思路），不接受鼠标事件，视图在 `noteInferenceErrorsChanged` 时通过 `syncNoteInferenceErrors` 推送可见性
-- RHI 后端：`EditorGlyphAtlas` 新增 `appendImage`（与字形块同一分配与染色约定），`appendNoteErrorBadges` 在 `appendClipMask` 之后绘制，主题切换走已有的 themeChanged 重绘连线
+`PianoRollCanvasItem` 在剪辑遮罩之后绘制徽标，`EditorGlyphAtlas` 提供相应主题色的图像。片段错误信息或主题变化时会更新显示。
 
-徽标在音符矩形之外，两个后端的悬停与点按命中都不经 `noteAt`/`noteViewAt`，而是遍历有错误的音符直接测试徽标矩形（`errorBadgeAt`）。
+徽标位于音符矩形之外。`errorBadgeAt()` 以徽标自己的矩形进行悬停与点按命中测试。
 
 ### 原因 tooltip
 
@@ -59,7 +58,7 @@
 
 ### 时间轴红条
 
-`TimelineView::drawPieces` 对 `skippedPhraseRanges` 画红条，样式与 piece 状态条一致（底部 2px 圆头），复用 `pieceFailedColor`。被跳过乐句没有 piece，这条红条补齐时间轴语义。
+`TimelineItem::drawPieces` 对 `skippedPhraseRanges` 画红条，样式与 piece 状态条一致（底部 2px 圆头），复用 `pieceFailedColor`。被跳过乐句没有 piece，这条红条补齐时间轴语义。
 
 ## 行为边界
 

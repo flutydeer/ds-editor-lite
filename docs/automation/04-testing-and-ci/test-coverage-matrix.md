@@ -94,17 +94,17 @@
 | 文本编辑、发音和音素边界 | gui | 文字归属、触控接管、删除目标和边界不足 | 歌词/发音确认取消及 Tab，文字命中选所属音符，候选菜单、首尾/邻接音素、目标删除后丢弃草稿，撤销继续编辑 | ApplicationGui，NativeDesktop::rhiInlineTextEditingNavigatesCancelsAndUndoes | 音素实际结果用内置包 |
 | 触控、笔和输入恢复 | gui/domain | 纯状态机不能证明实际配送，失活与空触点取消遗漏 | 共享意图测试，真实控件处理长按到期、双指接管、惯性、新接触停止、侧键/橡皮、窗口失活和工具恢复 | EditorInteraction 的 tst_touch_gestures.cpp、tst_pen_stroke.cpp，ApplicationGui 的 tst_pointer_delivery.cpp，NativeDesktop | 合成 Qt 输入，不代表物理驱动 |
 | 触控滚动、下拉框及重排手柄 | gui | 仅安装过滤器或独立手写 main | 真实 QScroller、弹窗及列表区分选择/滚动，重复按下、关闭/取消后恢复，行重建后拖动接线和提示框位置 | GuiComponents 的 tst_touch_claims.cpp、tst_reorder_handles.cpp、tst_pointer_tooltips.cpp | offscreen，物理尺寸条件单列 |
-| 视口、零长度、历史和跟随 | gui/domain | Legacy 与 RHI 保护不统一，逻辑视口换算及两轴下限错误 | 共用缩放约束，零长度到正常工程恢复，滚轮/捏合/动画中断、窗口尺寸、历史主体定位和播放翻页 | EditorInteraction，ApplicationGui，NativeDesktop | 对应后端，真实窗口/输入 |
+| 视口、零长度、历史和跟随 | gui/domain | 空内容恢复、逻辑视口换算及两轴缩放下限错误 | 共用缩放约束，零长度到正常工程恢复，滚轮/捏合/动画中断、窗口尺寸、历史主体定位和播放翻页 | EditorInteraction，ApplicationGui，NativeDesktop | 实际窗口及输入 |
 | 填词网格与规则编辑 | gui | 对象归属、稳定行序、换行选择和草稿保存遗漏 | 跨行移动/删除/拆行、窄视口选区、主题切换保留草稿，规则创建/排序/Apply 保留 ID 与未应用详情 | ApplicationGui 的填词/规则场景，EditorInteraction 的拖放场景 | 应用 GUI，QDrag 用 minimal |
 | 声线、动态关键帧和预设 | gui | 领域权重未验证对话框，已有关键帧身份丢失 | 真实来源选择、普通/Alt 权重拖动、主题、确认取消、预设增删，动态选择/旁路/停止/首帧保护及工程时间导航 | ApplicationGui 的声线/动态编辑场景 | 元数据，默认无需模型 |
 | 推理诊断、时间轴及轨道颜色 | gui/workflow | 实际重叠诊断未贯通，切换唱段/跨轨撤销反馈过期 | 真实推理产生部分或整段失败，检查角标、原因、区间、Undo/Redo，切换订阅和过渡结束，颜色跟随模型归属 | ApplicationGui::inferenceErrorBadgesExplainOverlapsAndFollowUndo、timelineContextSwitchKeepsCurrentInferenceFeedback、activeClipMoveRebindsThePianoTrackColor，NativeDesktop | 诊断用内置包，CPU |
 | 文件选择、导入配置和导出进度 | gui/workflow | 文件测试不能证明选择器、预演和进度窗口 | 真实菜单/文件选择，格式/采样率/轨道/模板、取消重开、Export、削波、错误及窗口关闭，文件和任务清理 | ApplicationGui 的导入、资源及导出场景 | 小 WAV/DSPX，无设备 |
 | 设置、Provider 与服务重配置 | gui/protocol | 写入失败页面未回滚，异步枚举和服务启停不足 | 实际输入及重开，写入失败保留正式值且可重试，GPU 旧回复拒绝，自动化端口/权限实际生效，稍后重启不破坏工程 | ApplicationGui 的设置场景 | 设备发现可控，真实设备另列 |
-| 语言、主题、菜单及绘制组件 | gui/unit | token 镜像与有效行为混杂，翻译依赖 SDK，图标透明度错误 | 删除清单镜像，检查定义/引用失败恢复、系统主题与显式选择、实际菜单重译、内嵌 Qt 翻译、图集覆盖和主题复用 | GuiComponents，EditorRendering，ApplicationGui | offscreen/应用 GUI，无像素基线 |
+| 语言、主题、菜单及绘制组件 | gui/unit | token 镜像与有效行为混杂，翻译依赖 SDK，图标透明度错误 | 删除清单镜像，检查定义/引用失败恢复、系统主题与显式选择、实际菜单重译、内嵌 Qt 翻译、图集覆盖和主题复用 | GuiComponents，EditorRendering，ApplicationGui | offscreen/应用 GUI，外观另有平台图库 |
 | 数值控件、电平和播放栏 | gui | 释放/双击、键盘复位、快捷键及实时反馈遗漏 | SeekBar/Fader/Pan 输入与提交，时钟控制 Tap Tempo，事件坐标电平，循环按钮正式提交和速度显示刷新 | GuiComponents，ApplicationGui，NativeDesktop | 普通反馈无设备，真实播放按条件 |
 | 主窗口、设置、日志与生命周期 | gui/workflow | 独立组件不能发现全局父窗口悬空及销毁后通知 | 面板隐藏/最大化/分离/重嵌入、独立设置焦点、LogBus 过滤复制、窗口关闭及后续对话框，正常析构 | ApplicationGui，NativeDesktop | 应用 GUI/原生，日志跨线程 |
-| RHI 实际画面和后端失败 | gui | 几何/Null 提交不证明 shader 或回退装配 | 平台后端同次小区域读回，移动/遮罩/撤销、缩窗/DPI 和命中，渲染失败通知合并并恢复 Legacy 后继续编辑 | NativeDesktop，EditorRendering | Null 通用，实际后端按可用性 |
-| 外轨参考音符 | domain/gui | 主分支已有能力，需证明数据与两画布接线 | 排除宿主/同轨、绝对时间、更新与清理，显示开关和输入穿透，RHI 帧及 DPI 行，避免重复跨层矩阵 | EditorInteraction，ApplicationGui，NativeDesktop | Legacy/Null，像素行需平台后端 |
+| Qt Quick 实际画面和绘制失败 | gui | 帧提交状态不能证明实际像素正确 | 平台图形 API 和软件场景图绘制、移动与撤销、缩窗/DPI 及命中，错误通知与工程状态保留 | NativeDesktop，EditorRendering | Null 可测提交，像素检查使用实际绘制 |
+| 外轨参考音符 | domain/gui | 数据变化和打开工程后的画布订阅需保持一致 | 排除宿主/同轨、绝对时间、更新与清理，显示开关和输入穿透，实际画布中的显示位置和 DPI 变化 | EditorInteraction，ApplicationGui，NativeDesktop | 像素行需实际绘制 |
 | 真实设备配置及播放 | gui/workflow | 受控回调不能证明设备打开和热插拔恢复 | 实际驱动/默认别名/缓冲/采样率及持久化，主窗口和公开播放控制，三种停止策略，MIDI 回环与真实 PCM | NativeDesktop::availableAudioDeviceRunsPublicPlayback、configuredMidiLoopbackFeedsLiveSynthesizer | 音频自动探测或指定，MIDI 显式配置 |
 
 ## 3. 目标收敛与历史入口去向

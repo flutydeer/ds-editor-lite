@@ -2,7 +2,7 @@
 
 ## 背景
 
-剪辑与音符的拖动只有「移动」一种语义，想要副本必须先复制再粘贴。办公软件的习惯做法是按住 Ctrl 拖动：原件留在原位，指针下方画一个半透明的副本，松开就落在那里。本文描述轨道窗剪辑与钢琴卷帘音符的这套复制拖动，覆盖 `Legacy`（默认，QGraphics）与 `RhiExperimental` 两个渲染后端。
+按住 Ctrl 拖动轨道窗的剪辑或钢琴卷帘的音符，指针下方会出现半透明的副本，原件留在起点。松开鼠标后，副本落到预览的位置。
 
 ## 行为定义
 
@@ -23,7 +23,7 @@
 
 ### 钢琴卷帘
 
-- 复制拖动作用于 `selectedNotes`，delta 与移动拖动完全一致（同一个吸附步长、同一套键位钳制、同一个左沿钳制），只是不写回 NoteView。
+- 复制拖动作用于 `selectedNotes`，delta 与移动拖动完全一致（同一个吸附步长、同一套键位钳制、同一个左沿钳制），预览只更新副本的显示位置。
 - 音符副本跟随歌词与音素，和粘贴预览一样带发音提示。
 - Ctrl 期间不出现缩放把手帧：那副把手承诺的是「改变原件边界」。
 
@@ -49,8 +49,8 @@ Qt 只把键盘事件交给焦点控件，而拖动期间画布未必持焦点�
 ## 验证
 
 - 命令层：`TestProjectEditing` 覆盖多目标复制（跨轨、实时锚点毫秒真值、id 不共享、一次撤销）与 `deltaKey` 转调、越界拒绝。
-- 轨道窗：`trackCtrlDragDuplicatesTheSelection`（Legacy）与 `rhiCtrlDragCopiesTheClipAndSelectsTheCopy`（RHI，用真实 Ctrl 键事件覆盖修饰键监听）验证原件不动、副本落点、选择集换成副本、一次撤销。
-- 钢琴卷帘：`ctrlDraggingANoteCopiesTheSelectionAndLeavesTheSources`（Legacy）与 `rhiCtrlDraggingANoteCopiesTheSelection`（RHI）验证同一组契约与缩略图预览条目。
+- 轨道窗的 `trackCtrlDragDuplicatesTheSelection` 与原生窗口用例 `rhiCtrlDragCopiesTheClipAndSelectsTheCopy` 验证副本落点、选择集、原件位置和一步撤销。原生窗口还会在拖动中发送 Ctrl 键事件。
+- 钢琴卷帘的 `ctrlDraggingANoteCopiesTheSelectionAndLeavesTheSources` 与原生窗口用例 `rhiCtrlDraggingANoteCopiesTheSelection` 验证相同的编辑结果和轨道缩略图预览。
 
 ## 非目标
 
