@@ -95,6 +95,11 @@ Basic.Menu {
         }
     }
     contentItem: ListView {
+        id: options
+        Window.onWindowChanged: {
+            if (menu.strip && menu.strip.nativePopupFrame)
+                menu.presenter.prepareOpaqueSurface(options, menu.strip.popupSurface)
+        }
         model: menu.contentModel
         currentIndex: menu.currentIndex
         clip: true

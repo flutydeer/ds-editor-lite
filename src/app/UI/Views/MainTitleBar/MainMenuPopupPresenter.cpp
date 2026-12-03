@@ -68,6 +68,17 @@ QVariantMap MainMenuPopupPresenter::prepare(QObject *source) {
     };
 }
 
+void MainMenuPopupPresenter::prepareOpaqueSurface(QQuickItem *content, const QColor &color) {
+    auto *window = content ? content->window() : nullptr;
+    if (!window || window->type() != Qt::Popup || window->handle() || color.alpha() != 255)
+        return;
+    // Let the compositor apply its rounded outline once to a solid menu surface.
+    window->setColor(color);
+    auto format = window->format();
+    format.setAlphaBufferSize(0);
+    window->setFormat(format);
+}
+
 void MainMenuPopupPresenter::presented(QObject *source, QQuickItem *content) {
     const SingletonRegistry::Scope scope(ObjectContext::of(this));
     if (auto *menu = qobject_cast<QMenu *>(source); menu && content) {
