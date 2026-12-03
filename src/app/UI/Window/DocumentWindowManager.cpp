@@ -230,7 +230,7 @@ void DocumentWindowManager::activate(Document &document) const {
         dialog->requestActivate();
         return;
     }
-    window->show();
+    window->setVisible(true);
     window->raise();
     window->requestActivate();
 }

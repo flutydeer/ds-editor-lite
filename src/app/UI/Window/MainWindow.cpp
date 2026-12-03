@@ -813,7 +813,7 @@ void MainWindow::detachBottomPanel() {
     m_detachedWindow->moveContentFrom(*this);
     m_bottomPanelView->titleBar()->setDetached(true);
     m_detachedWindow->setTitleSuffix(m_bottomPanelView->currentPageName());
-    m_detachedWindow->show();
+    m_detachedWindow->setVisible(true);
 
     // From here on the active panel belongs to whichever editor window is
     // active. The controller owns that mapping and listens for WindowActivate.

@@ -308,7 +308,7 @@ int main(int argc, char *argv[]) {
                 [&requestQueue](const SingleInstanceRequest &request) {
                     return requestQueue.take(request);
                 });
-            w.show();
+            w.setVisible(true);
             coordinator.setPrimaryStage(PrimaryStartupStage::WindowShown);
             coordinator.noteMainThreadHeartbeat();
             logStage(QStringLiteral("window_shown"));
