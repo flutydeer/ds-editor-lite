@@ -14,12 +14,14 @@ Basic.CheckBox {
     leftPadding: indicator.width + spacing
     implicitWidth: leftPadding + contentItem.implicitWidth
     implicitHeight: Math.max(indicator.height, contentItem.implicitHeight)
-    indicator: Rectangle {
+    indicator: ScreenControlShape {
         width: 16
         height: width
-        y: Math.round((box.height - height) / 2)
+        y: Math.floor((box.height - height) / 2)
         radius: 4
-        color: {
+        originRoot: box.originRoot
+        rootOrigin: box.rootOrigin
+        fill: {
             if (box.checked)
                 return box.colors[!box.enabled ? "control.fill.checkedDisabled"
                                   : box.down ? "control.fill.checkedPressed"
@@ -27,8 +29,7 @@ Basic.CheckBox {
             return box.colors[box.down ? "checkBox.fill.uncheckedPressed"
                               : box.hovered ? "checkBox.fill.uncheckedHover" : "checkBox.fill.unchecked"]
         }
-        border.width: !box.enabled && !box.checked ? 1 : 0
-        border.color: box.colors["control.border.disabled"]
+        stroke: !box.enabled && !box.checked ? box.colors["control.border.disabled"] : "transparent"
         Image {
             anchors.fill: parent
             visible: box.checked
