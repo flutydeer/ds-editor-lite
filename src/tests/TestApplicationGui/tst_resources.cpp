@@ -7,7 +7,6 @@
 #include "Automation/Public/PublicAutomationHostAdapter.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Dialogs/PackageManager/PackageManagerDialog.h"
-#include "UI/Dialogs/PackageManager/PackageDetailsHeader.h"
 #include "UI/Dialogs/ResourceCheck/AudioResourcePage.h"
 #include "UI/Dialogs/ResourceCheck/ResourceCheckDialog.h"
 #include "UI/Dialogs/Extractor/ExtractPitchParamDialog.h"
@@ -200,25 +199,40 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     auto *dialog = fixture.window->findChild<PackageManagerDialog *>();
     QTRY_VERIFY(dialog && dialog->isActiveWindow());
     QCOMPARE(dialog->windowModality(), Qt::ApplicationModal);
-    auto *view = dialog->findChild<QQuickWidget *>(QStringLiteral("packageListPane"));
+    auto *view = dialog->findChild<QQuickWidget *>(QStringLiteral("packageManagerView"));
     QVERIFY(view);
     auto *search = packageControl(*view, QStringLiteral("packageSearch"));
     auto *list = packageControl(*view, QStringLiteral("packageList"));
-    auto *placeholder = dialog->findChild<QLabel *>(QStringLiteral("lbPackageDetailsPlaceholder"));
-    auto *details =
-        dialog->findChild<QWidget *>(QStringLiteral("PackageManagerDialogDetailsWidget"));
-    auto *packageId = dialog->findChild<QLabel *>(QStringLiteral("lbPackageId"));
-    auto *vendor = dialog->findChild<QLabel *>(QStringLiteral("lbVendor"));
-    auto *version = dialog->findChild<QLabel *>(QStringLiteral("lbVersion"));
-    auto *verify = resourceButton(dialog, PackageDetailsHeader::tr("Verify"));
+    auto *placeholder = packageControl(*view, QStringLiteral("packageDetailsPlaceholder"));
+    auto *details = packageControl(*view, QStringLiteral("packageDetails"));
+    auto *packageId = packageControl(*view, QStringLiteral("packageId"));
+    auto *vendor = packageControl(*view, QStringLiteral("packageVendor"));
+    auto *version = packageControl(*view, QStringLiteral("packageVersion"));
+    auto *description = packageControl(*view, QStringLiteral("packageDescription"));
+    auto *readme = packageControl(*view, QStringLiteral("packageReadme"));
+    auto *scroll = packageControl(*view, QStringLiteral("packageDetailsScroll"));
+    auto *website = packageControl(*view, QStringLiteral("openPackageWebsite"));
+    auto *verify = packageControl(*view, QStringLiteral("verifyPackage"));
     QVERIFY(search && list);
     QVERIFY(placeholder);
     QVERIFY(details);
     QVERIFY(packageId);
     QVERIFY(vendor);
     QVERIFY(version);
+    QVERIFY(description && readme && scroll && website);
     QVERIFY(verify);
     QTRY_VERIFY(placeholder->isVisible());
+
+    auto *window = dialog->windowHandle();
+    auto *grip = packageControl(*view, QStringLiteral("packagePaneGrip"));
+    QVERIFY(window && grip);
+    const auto initialListWidth = list->width();
+    const auto dragStart = packageItemPosition(*view, grip);
+    QTest::mousePress(window, Qt::LeftButton, {}, dragStart);
+    QTest::mouseMove(window, dragStart + QPoint(25, 0));
+    QTest::mouseMove(window, dragStart + QPoint(65, 0));
+    QTest::mouseRelease(window, Qt::LeftButton, {}, dragStart + QPoint(65, 0));
+    QTRY_VERIFY(list->width() > initialListWidth);
 
     filterPackageList(*view, search, selectedPackage.id().toUpper());
     if (QTest::currentTestFailed())
@@ -229,10 +243,26 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     clickPackageControl(*view, row);
     QTRY_VERIFY(details->isVisible());
     QVERIFY(!placeholder->isVisible());
-    QCOMPARE(packageId->text(), selectedPackage.id());
-    QCOMPARE(vendor->text(),
+    QCOMPARE(packageId->property("text").toString(), selectedPackage.id());
+    QCOMPARE(vendor->property("text").toString(),
              selectedPackage.displayVendor(UiLanguageManager::currentBcp47Candidates()));
-    QCOMPARE(version->text(), QStringLiteral("v") + selectedPackage.version().toString());
+    QCOMPARE(version->property("text").toString(),
+             QStringLiteral("v") + selectedPackage.version().toString());
+    const auto expectedDescription =
+        selectedPackage.displayDescription(UiLanguageManager::currentBcp47Candidates());
+    QCOMPARE(description->property("text").toString(),
+             expectedDescription.isEmpty()
+                 ? QCoreApplication::translate("DescriptionCard", "No description.")
+                 : expectedDescription);
+    if (selectedPackage.readme().isEmpty())
+        QCOMPARE(readme->property("text").toString(),
+                 QCoreApplication::translate("ReadMeCard", "No readme file."));
+    QCOMPARE(website->isVisible(), !selectedPackage.url().isEmpty());
+    QVERIFY(description->isVisible() && readme->isVisible());
+    if (description->height() > scroll->height()) {
+        QTest::wheelEvent(window, packageItemPosition(*view, scroll), {0, -480});
+        QTRY_VERIFY(scroll->property("contentY").toReal() > 0);
+    }
     QVERIFY(verify->isEnabled());
     QVERIFY(verify->isVisible());
 
@@ -244,9 +274,12 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     const auto restoreDialogs = qScopeGuard(
         [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogs); });
     bool verified = false;
-    QTimer::singleShot(0, dialog, [&] {
+    QTimer modalProbe;
+    connect(&modalProbe, &QTimer::timeout, dialog, [&] {
         auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-        QVERIFY(message);
+        if (!message)
+            return;
+        modalProbe.stop();
         const auto close = qScopeGuard([&] { message->close(); });
         QCOMPARE(message->windowTitle(), PackageManagerDialog::tr("Verify Package"));
         QCOMPARE(message->parentWidget(), dialog);
@@ -263,7 +296,9 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
         QTest::mouseClick(message->button(QMessageBox::Ok), Qt::LeftButton);
         verified = true;
     });
-    QTest::mouseClick(verify, Qt::LeftButton);
+    modalProbe.start(1);
+    clickPackageControl(*view, verify);
+    modalProbe.stop();
     QVERIFY(verified);
     QVERIFY(!context->m_coreRuntime->documentBusy(before.documentId));
     dialog->activateWindow();
@@ -285,22 +320,22 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     QVERIFY(!publisher.isEmpty());
     filterPackageList(*view, search, publisher.toUpper());
     QTRY_COMPARE(list->property("count").toInt(), 1);
-    list->forceActiveFocus();
+    QTest::keyClick(view, Qt::Key_Tab);
+    QTRY_VERIFY(list->hasActiveFocus());
     QTest::keyClick(view, Qt::Key_Home);
     QTRY_VERIFY(details->isVisible());
-    QCOMPARE(packageId->text(), selectedPackage.id());
+    QCOMPARE(packageId->property("text").toString(), selectedPackage.id());
 
     filterPackageList(*view, search, QStringLiteral("no-such-package-for-resource-search"));
     QTRY_VERIFY(placeholder->isVisible());
     filterPackageList(*view, search, selectedPackage.id());
     QTRY_COMPARE(list->property("count").toInt(), 1);
     QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", qReturnArg(row), 0) && row);
-    auto *window = dialog->windowHandle();
     auto *device = QTest::createTouchDevice();
     const auto tap = packageItemPosition(*view, row);
     QTest::touchEvent(window, device).press(0, tap);
     QTest::touchEvent(window, device).release(0, tap);
-    QTRY_COMPARE(packageId->text(), selectedPackage.id());
+    QTRY_COMPARE(packageId->property("text").toString(), selectedPackage.id());
     QTRY_VERIFY(details->isVisible());
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);
     QVERIFY(!historyManager->canUndo());

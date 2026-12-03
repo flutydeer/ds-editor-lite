@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
 import "qrc:/ui/ScreenGeometry.js" as Geometry
 
@@ -38,6 +37,8 @@ FocusScope {
             originRoot: pane
             rootOrigin: pane.rootOrigin
             underlyingColor: pane.surface
+            underlay: fill
+            implicitWidth: contentItem.implicitWidth + 24
             outlined: false
             text: qsTranslate("PackageManagerDialog", "&Install...")
             enabled: pane.controller.installAvailable
@@ -68,7 +69,6 @@ FocusScope {
         originRoot: pane
         rootOrigin: pane.rootOrigin
         underlyingColor: pane.surface
-        leftPadding: 9
         rightPadding: clearButton.visible ? clearButton.width + 4 : 9
         placeholderText: qsTranslate("PackageManagerDialog", "Search...")
         Accessible.name: placeholderText

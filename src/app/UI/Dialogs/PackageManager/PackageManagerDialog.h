@@ -8,17 +8,14 @@
 #include <QAbstractItemModel>
 
 class QItemSelectionModel;
-class QScrollArea;
-class QStackedWidget;
-class PackageDetailsContent;
 class PackageFilterProxyModel;
 class PackageListModel;
-class PackageDetailsHeader;
 
 class PackageManagerDialog : public Dialog {
     Q_OBJECT
     Q_PROPERTY(QAbstractItemModel *packages READ packages CONSTANT)
     Q_PROPERTY(int currentPackageRow READ currentPackageRow NOTIFY currentPackageChanged)
+    Q_PROPERTY(QVariantMap packageDetails READ packageDetails NOTIFY packageDetailsChanged)
     Q_PROPERTY(QString packageCountText READ packageCountText NOTIFY packageCountChanged)
     Q_PROPERTY(bool installAvailable READ installAvailable NOTIFY installAvailabilityChanged)
     Q_PROPERTY(QVariantMap packageColors READ packageColors NOTIFY dialogColorsChanged)
@@ -29,43 +26,36 @@ public:
 
     QAbstractItemModel *packages() const;
     int currentPackageRow() const;
+    QVariantMap packageDetails() const;
     QString packageCountText() const;
     bool installAvailable() const;
     QVariantMap packageColors() const;
     Q_INVOKABLE void filterPackages(const QString &pattern);
     Q_INVOKABLE void selectPackage(int row);
+    Q_INVOKABLE void openPackageWebsite() const;
+    Q_INVOKABLE void verifyPackage();
 
 Q_SIGNALS:
     void currentPackageChanged();
+    void packageDetailsChanged();
     void packageCountChanged();
     void installAvailabilityChanged();
 
 private slots:
     void onModuleStatusChanged(AppStatus::ModuleType module, AppStatus::ModuleStatus status);
-    void onSelectionChanged(const QModelIndex &current);
-    void onVerifyPackageRequested(const PackageInfo &package);
+    void onSelectionChanged();
 
 private:
-    enum DetailsPanelState { PackageUnselected, PackageSelected };
-
     void initUi();
     void onInferenceModuleReady();
     void loadPackageList();
-    QWidget *buildPackagePanel();
-    QWidget *buildDetailsPanel();
-    QWidget *buildDetailsPanelPlaceholder();
+    const PackageInfo *selectedPackage() const;
 
-    QQuickWidget *listView = nullptr;
+    QQuickWidget *view = nullptr;
     QItemSelectionModel *selection = nullptr;
-
-    QStackedWidget *detailsPanel = nullptr;
-    QWidget *detailsPanelPlaceholder = nullptr;
-    QScrollArea *detailsPanelContent = nullptr;
-
-    PackageDetailsHeader *detailsHeader = nullptr;
-    PackageDetailsContent *detailsContent = nullptr;
     PackageListModel *listModel = nullptr;
     PackageFilterProxyModel *proxyModel = nullptr;
+    QVariantMap details;
     int packageCount = -1;
     bool canInstall = false;
 };
