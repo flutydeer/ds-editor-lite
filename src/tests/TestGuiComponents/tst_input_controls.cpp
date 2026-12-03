@@ -1,7 +1,7 @@
 #include "tst_gui_components.h"
 
-#include <lite/GUI/Controls/Fader.h>
-#include <lite/GUI/Controls/PanSlider.h>
+#include <lite/GUI/Controls/MixerSliderItem.h>
+#include <QQuickWindow>
 #include <lite/GUI/Controls/SvsSeekbar.h>
 #include <lite/GUI/Controls/OverlayScrollBar.h>
 #include <lite/GUI/Controls/SvsExpressionSpinBox.h>
@@ -319,114 +319,115 @@ void GuiComponentTests::mixerSliderDragsCommitAndDoubleClickResets() {
     QFETCH(bool, touch);
     const auto originalCursor = QCursor::pos();
     const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(originalCursor); });
-    const auto exerciseDrag = [touch, vertical](auto &slider, const QPoint &press,
-                                                const QPoint &release, const double externalValue) {
-        using Slider = std::remove_reference_t<decltype(slider)>;
-        slider.show();
-        slider.activateWindow();
-        QTRY_VERIFY(slider.isVisible());
-        QCursor::setPos(slider.mapToGlobal(press));
-        QCoreApplication::processEvents();
-        QSignalSpy moved(&slider, &Slider::sliderMoved);
-        QSignalSpy changed(&slider, &Slider::valueChanged);
-        auto *touchDevice = QTest::createTouchDevice();
-        auto gesture = QTest::touchEvent(&slider, touchDevice, false);
-        const auto initialValue = slider.value();
-        slider.setValue(externalValue);
-        QCoreApplication::processEvents();
-        const auto changesBeforeReset = changed.count();
-        if (!touch && vertical) {
-            const QPoint outsideThumb(slider.width() / 2, slider.height() / 10);
-            QTest::mouseDClick(&slider, Qt::LeftButton, Qt::NoModifier, outsideThumb);
-            QTest::mouseRelease(&slider, Qt::LeftButton, Qt::NoModifier, outsideThumb);
-            QCOMPARE(slider.value(), externalValue);
-            QCOMPARE(changed.count(), changesBeforeReset);
-        }
-        const auto resetPoint = touch ? slider.rect().center() : release;
-        if (touch) {
-            gesture.press(0, resetPoint).commit();
-            gesture.release(0, resetPoint).commit();
-        } else {
-            QTest::mouseClick(&slider, Qt::LeftButton, Qt::NoModifier, resetPoint);
-        }
+    QQuickWindow window;
+    window.resize(vertical ? QSize(64, 220) : QSize(220, 24));
+    MixerSliderItem slider(window.contentItem());
+    slider.setKind(vertical ? MixerSliderItem::Gain : MixerSliderItem::Pan);
+    slider.setSize(window.size());
+    const QPoint press = vertical ? QPoint(32, 199) : QPoint(110, 12);
+    const QPoint release = vertical ? QPoint(32, 120) : QPoint(160, 12);
+    const double initialValue = vertical ? -54. : 0.;
+    const double externalValue = vertical ? -12. : -0.3;
+    slider.setValue(initialValue);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QSignalSpy moved(&slider, &MixerSliderItem::previewed);
+    QSignalSpy changed(&slider, &MixerSliderItem::valueChanged);
+    auto *touchDevice = QTest::createTouchDevice();
+    auto gesture = QTest::touchEvent(&window, touchDevice, false);
+    slider.setValue(externalValue);
+    const auto changesBeforeReset = changed.count();
+    if (!touch && vertical) {
+        const QPoint outsideThumb(window.width() / 2, window.height() / 10);
+        QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier, outsideThumb);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, outsideThumb);
         QCOMPARE(slider.value(), externalValue);
         QCOMPARE(changed.count(), changesBeforeReset);
-        if (touch) {
-            gesture.press(0, resetPoint).commit();
-            gesture.release(0, resetPoint).commit();
-        } else {
-            QTest::mouseDClick(&slider, Qt::LeftButton, Qt::NoModifier, resetPoint);
-            QTest::mouseRelease(&slider, Qt::LeftButton, Qt::NoModifier, resetPoint);
-        }
-        QCOMPARE(slider.value(), 0.0);
-        QCOMPARE(slider.sliderPosition(), 0.0);
-        QCOMPARE(changed.count(), changesBeforeReset + 1);
-        QCOMPARE(changed.last().first().toDouble(), 0.0);
-        QVERIFY(moved.isEmpty());
-        slider.setValue(initialValue);
-        QCoreApplication::processEvents();
-        for (int step = 0; step < 2; ++step) {
-            const auto from = step == 0 ? press : release;
-            const auto to = step == 0 ? release : release + (release - press) / 2;
-            const auto releaseInput = [&] {
-                if (touch)
-                    gesture.release(0, to).commit();
-                else
-                    QTest::mouseRelease(&slider, Qt::LeftButton, Qt::NoModifier, to);
-            };
-            bool released = false;
-            const auto releaseOnFailure = qScopeGuard([&] {
-                if (!released)
-                    releaseInput();
-            });
-            const auto initial = slider.value();
-            const auto previousMoves = moved.count();
-            const auto previousChanges = changed.count();
-            if (touch) {
-                gesture.press(0, from).commit();
-                QCOMPARE(slider.value(), initial);
-                gesture.move(0, to).commit();
-            } else {
-                QTest::mousePress(&slider, Qt::LeftButton, Qt::NoModifier, from);
-                QCoreApplication::processEvents();
-                QCOMPARE(slider.value(), initial);
-                // The controls warp the cursor to the thumb and ignore that synthetic move.
-                moveWithLeftButton(slider, slider.mapFromGlobal(QCursor::pos()));
-                moveWithLeftButton(slider, to);
-            }
-            QVERIFY2(moved.count() > previousMoves,
-                     qPrintable(QStringLiteral("No preview during drag %1 from value %2")
-                                    .arg(step + 1)
-                                    .arg(initial)));
-            QCOMPARE(changed.count(), previousChanges);
-            const auto preview = slider.sliderPosition();
-            QVERIFY(preview > initial);
-            QCOMPARE(moved.last().first().toDouble(), preview);
-            releaseInput();
-            released = true;
-            QCOMPARE(slider.value(), preview);
-            QCOMPARE(changed.count(), previousChanges + 1);
-            QCOMPARE(changed.last().first().toDouble(), preview);
-            QCoreApplication::processEvents();
-        }
-        const auto completedMoves = moved.count();
-        const auto changesBeforeExternal = changed.count();
-        slider.setValue(externalValue);
-        QCOMPARE(slider.value(), externalValue);
-        QCOMPARE(changed.count(), changesBeforeExternal + 1);
-        QCOMPARE(changed.last().first().toDouble(), externalValue);
-        QCOMPARE(moved.count(), completedMoves);
-    };
-    if (vertical) {
-        Fader slider;
-        slider.resize(64, 220);
-        slider.setValue(-54);
-        exerciseDrag(slider, QPoint(32, 199), QPoint(32, 120), -12);
-    } else {
-        PanSlider slider;
-        slider.resize(220, 24);
-        exerciseDrag(slider, QPoint(110, 12), QPoint(160, 12), -0.3);
     }
+    const auto resetPoint = touch ? QPoint(window.width() / 2, window.height() / 2) : release;
+    if (touch) {
+        gesture.press(0, resetPoint).commit();
+        gesture.release(0, resetPoint).commit();
+    } else {
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, resetPoint);
+    }
+    QCOMPARE(slider.value(), externalValue);
+    QCOMPARE(changed.count(), changesBeforeReset);
+    if (touch) {
+        gesture.press(0, resetPoint).commit();
+        gesture.release(0, resetPoint).commit();
+    } else {
+        QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier, resetPoint);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, resetPoint);
+    }
+    QCOMPARE(slider.value(), 0.0);
+    QCOMPARE(slider.sliderPosition(), 0.0);
+    QCOMPARE(changed.count(), changesBeforeReset + 1);
+    QVERIFY(moved.isEmpty());
+    slider.setValue(initialValue);
+    for (int step = 0; step < 2; ++step) {
+        const auto from = step == 0 ? press : release;
+        const auto to = step == 0 ? release : release + (release - press) / 2;
+        const auto releaseInput = [&] {
+            if (touch) gesture.release(0, to).commit();
+            else QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, to);
+        };
+        const auto cleanup = qScopeGuard([&] {
+            if (slider.isPressed()) releaseInput();
+        });
+        const auto oldValue = slider.value();
+        const auto previousMoves = moved.count();
+        const auto previousChanges = changed.count();
+        if (touch) {
+            gesture.press(0, from).commit();
+            QCOMPARE(slider.value(), oldValue);
+            gesture.move(0, to).commit();
+        } else {
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, from);
+            QCOMPARE(slider.value(), oldValue);
+            QTest::mouseMove(&window, to);
+        }
+        QTRY_VERIFY2(moved.count() > previousMoves, "Dragging the slider must preview the change");
+        QCOMPARE(changed.count(), previousChanges);
+        const auto preview = slider.sliderPosition();
+        QVERIFY(preview > oldValue);
+        QCOMPARE(moved.last().first().toDouble(), preview);
+        releaseInput();
+        QCOMPARE(slider.value(), preview);
+        QCOMPARE(changed.count(), previousChanges + 1);
+        QCOMPARE(changed.last().first().toDouble(), preview);
+    }
+    const auto completedMoves = moved.count();
+    const auto changesBeforeExternal = changed.count();
+    slider.setValue(externalValue);
+    QCOMPARE(slider.value(), externalValue);
+    QCOMPARE(changed.count(), changesBeforeExternal + 1);
+    QCOMPARE(changed.last().first().toDouble(), externalValue);
+    QCOMPARE(moved.count(), completedMoves);
+
+    slider.setValue(initialValue);
+    const auto changesBeforeCancel = changed.count();
+    QSignalSpy cancelled(&slider, &MixerSliderItem::previewCancelled);
+    if (touch) {
+        gesture.press(0, press).commit();
+        gesture.move(0, release).commit();
+    } else {
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mouseMove(&window, release);
+    }
+    QTRY_VERIFY(slider.sliderPosition() > initialValue);
+    if (touch) {
+        QTouchEvent interrupted(QEvent::TouchCancel, touchDevice);
+        QApplication::sendEvent(&window, &interrupted);
+        gesture.release(0, release).commit();
+    } else {
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, release);
+    }
+    QCOMPARE(cancelled.count(), 1);
+    QCOMPARE(slider.sliderPosition(), initialValue);
+    QCOMPARE(slider.value(), initialValue);
+    QCOMPARE(changed.count(), changesBeforeCancel);
 }
 
 void GuiComponentTests::overlayScrollMenuNavigatesTheAttachedArea_data() {
