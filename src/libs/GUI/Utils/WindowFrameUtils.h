@@ -38,6 +38,7 @@ public:
     // so a custom title bar can reclaim that row and the traffic lights can be
     // moved inside it. Idempotent, safe to call on every show.
     static void mergeTitleBarIntoContent(QWidget *widget);
+    static void mergeTitleBarIntoContent(QWindow &window);
     // Screenshot harness only, called on the GUI thread. macOS 14.4+ first uses
     // own-process ScreenCaptureKit window capture (native corners and shadows).
     // AppKit frame caching is a fallback, not a system-compositor screenshot.
@@ -74,6 +75,7 @@ inline void WindowFrameUtils::applyFrameEffects(QWindow &) {}
 inline void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
     Q_UNUSED(widget);
 }
+inline void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &) {}
 #endif
 
 #if !defined(Q_OS_WIN)

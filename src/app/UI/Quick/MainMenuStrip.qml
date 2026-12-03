@@ -7,16 +7,16 @@ Item {
     property var entries: []
     property font menuFont
     property point windowOrigin: Qt.point(0, 0)
-    property color ink: palette.windowText
-    property color disabledInk: palette.mid
-    property color activeFill: palette.button
-    property color surface: palette.window
-    property color iconColor: ink
+    property color ink
+    property color disabledInk
+    property color activeFill
+    property color surface
+    property color iconColor
     property QtObject presenter
-    property color popupSurface: surface
-    property color menuHover: palette.button
-    property color popupBorder: palette.mid
-    property color separatorColor: palette.mid
+    property color popupSurface
+    property color menuHover
+    property color popupBorder
+    property color separatorColor
     property bool nativePopupFrame: false
     property var liveMenu: null
     property int activeIndex: -1

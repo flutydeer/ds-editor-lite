@@ -18,7 +18,10 @@ namespace WindowDialogs {
         SingletonRegistry::Context m_context;
     };
 
+    void setPresentationWindow(QWidget &controls, QWindow &window);
+    QWindow *presentationWindow(const QWidget *widget);
     QWindow *blockingWindow(const QWidget *window);
+    QWindow *blockingWindow(const QWindow &window);
     bool blocks(const QWidget *window);
     bool blocks(const QWindow &window);
     int exec(QDialog &dialog);

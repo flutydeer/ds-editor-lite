@@ -1,4 +1,5 @@
 #include "LogWindow.h"
+#include <lite/GUI/Utils/WindowDialogs.h>
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -283,8 +284,8 @@ LogWindow::LogWindow(QWidget *owner)
 }
 
 void LogWindow::updateOwner() {
-    if (m_owner && m_owner->windowHandle() && transientParent() != m_owner->windowHandle())
-        setTransientParent(m_owner->windowHandle());
+    if (auto *owner = WindowDialogs::presentationWindow(m_owner); owner && owner != transientParent())
+        setTransientParent(owner);
 }
 
 bool LogWindow::eventFilter(QObject *watched, QEvent *event) {

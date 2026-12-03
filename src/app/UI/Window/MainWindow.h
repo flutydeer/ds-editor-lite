@@ -2,7 +2,7 @@
 #define MAINWINDOW_H
 
 #include <QAction>
-#include <QMainWindow>
+#include "EditorWorkspaceHost.h"
 #include <QTimer>
 
 #include <memory>
@@ -15,7 +15,6 @@
 #include "UI/Views/BottomPanelView.h"
 
 
-class EditorWorkspaceHost;
 class MainTitleBar;
 class MainMenuView;
 class DetachedPanelWindow;
@@ -27,7 +26,7 @@ class ClipEditorView;
 class QAction;
 enum class TerminationMode;
 
-class MainWindow final : public QMainWindow,
+class MainWindow final : public EditorWorkspaceHost,
                          public IMainWindow,
                          public IEditorView,
                          public IDocumentWorkflowUi {
@@ -93,7 +92,6 @@ public slots:
 
 protected:
     bool event(QEvent *event) override;
-    void changeEvent(QEvent *event) override;
     void dropEvent(QDropEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
 
@@ -110,11 +108,9 @@ private:
     void closeEvent(QCloseEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
-    static void emulateLeaveEvent(QWidget *widget);
     static void restartApp();
     void updateShutdownBlockReason();
     [[nodiscard]] bool mainMenuInWindow() const;
-    void setupTitleBar();
 
     bool m_restartRequested = false;
     bool m_isCloseRequested = false;
@@ -127,7 +123,6 @@ private:
     MainMenuView *m_mainMenu = nullptr;
     TrackEditorView *m_trackEditorView;
     BottomPanelView *m_bottomPanelView;
-    EditorWorkspaceHost *m_workspace;
 
     QTimer m_waitDoneDialogDelayTimer;
     TaskDialog *m_waitDoneDialog = nullptr;

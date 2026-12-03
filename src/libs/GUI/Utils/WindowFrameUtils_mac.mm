@@ -245,10 +245,15 @@ void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
 }
 
 void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
-    if (!widget || QGuiApplication::platformName() != QStringLiteral("cocoa"))
+    if (widget && widget->windowHandle())
+        mergeTitleBarIntoContent(*widget->windowHandle());
+}
+
+void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &surface) {
+    if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
         return;
 
-    auto view = reinterpret_cast<NSView *>(widget->winId());
+    auto view = reinterpret_cast<NSView *>(surface.winId());
     auto window = [view window];
     if (!window) {
         qInfo("Title bar merge deferred: the NSView has no NSWindow yet");

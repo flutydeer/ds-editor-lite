@@ -217,14 +217,14 @@ void DocumentWindowManager::activateApplication() {
 }
 
 void DocumentWindowManager::activate(Document &document) const {
-    QWidget *window = document.window.get();
+    auto *window = document.window.get();
     if (!window)
         return;
-    if (window->isMinimized())
-        window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
-    auto *dialog = WindowDialogs::blockingWindow(window);
-    if (!dialog && !window->isEnabled() && document.window->detachedPanelWindow())
-        dialog = WindowDialogs::blockingWindow(document.window->detachedPanelWindow());
+    if (window->windowStates().testFlag(Qt::WindowMinimized))
+        window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
+    auto *dialog = WindowDialogs::blockingWindow(*window);
+    if (!dialog && !window->controls()->isEnabled() && window->detachedPanelWindow())
+        dialog = WindowDialogs::blockingWindow(*window->detachedPanelWindow());
     if (dialog) {
         dialog->raise();
         dialog->requestActivate();
@@ -232,7 +232,7 @@ void DocumentWindowManager::activate(Document &document) const {
     }
     window->show();
     window->raise();
-    window->activateWindow();
+    window->requestActivate();
 }
 
 bool DocumentWindowManager::eventFilter(QObject *watched, QEvent *event) {

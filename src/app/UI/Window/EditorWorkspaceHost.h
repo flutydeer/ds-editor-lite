@@ -1,32 +1,37 @@
 #pragma once
 
 #include <QPointer>
-#include <QQuickWidget>
+#include <QQuickView>
 #include <array>
+#include <memory>
 
-class QQuickItem;
-class QWindow;
+class QWidget;
+class MainTitleBar;
 class TrackEditorView;
+class BottomPanelView;
+class QDragEnterEvent;
+class QDropEvent;
 
-// Each document window presents its title and editor panels in one Quick scene.
-// The controller widgets retain the document actions and native window bindings.
-class EditorWorkspaceHost final : public QQuickWidget {
+class EditorWorkspaceHost : public QQuickView {
     Q_OBJECT
 public:
-    explicit EditorWorkspaceHost(QWidget *parent);
+    EditorWorkspaceHost();
     ~EditorWorkspaceHost() override;
-    void setTitle(QWidget *widget);
-    void setTracks(QWidget *widget);
-    void setEditor(QWidget *widget);
+
+    // Existing document commands and widget dialogs use this non-presented owner.
+    QWidget *controls() const { return m_controls.get(); }
+    void setTitleBar(MainTitleBar *bar, bool nativeFrame);
+    void setTracks(TrackEditorView *tracks);
+    void setEditor(BottomPanelView *editor);
     void moveEditorTo(EditorWorkspaceHost &destination);
     QWidget *editor() const;
-    [[nodiscard]] QQuickItem *titlePane() const { return m_slots[Title]; }
-    [[nodiscard]] QQuickItem *editorPane() const { return m_slots[Editor]; }
-    [[nodiscard]] bool tracksHaveFocus() const;
+    QQuickItem *titlePane() const { return m_slots[Title]; }
+    QQuickItem *editorPane() const { return m_slots[Editor]; }
+    bool tracksHaveFocus() const;
     void setPanelsVisible(bool tracks, bool editor);
     QList<int> panelSizes() const;
-    QSize sizeHint() const override;
-    QSize minimumSizeHint() const override;
+    QSize sizeHint() const;
+    QSize minimumSizeHint() const;
 
 signals:
     void panelsDragged(bool tracksVisible, bool editorVisible);
@@ -34,20 +39,20 @@ signals:
 protected:
     bool event(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
+    virtual void dragEnterEvent(QDragEnterEvent *event) = 0;
+    virtual void dropEvent(QDropEvent *event) = 0;
 
 private:
     enum Slot { Title, Tracks, Editor };
     void setWidget(Slot slot, QWidget *widget);
     void updateHints();
-    void updateBackdrop();
     void updatePane(Slot slot);
-    [[nodiscard]] TrackEditorView *trackEditor() const;
-    bool routeTrackDrop(QEvent *event);
-    void scheduleWindowHandoffFrame();
+    void updateBackdrop();
     QSize combinedHint(bool minimum) const;
 
+    std::unique_ptr<QWidget> m_controls;
     QQuickItem *m_root = nullptr;
     std::array<QQuickItem *, 3> m_slots{};
     std::array<QPointer<QWidget>, 3> m_widgets;
-    QPointer<QWindow> m_pendingDisplayWindow;
+    bool m_nativeFrame = true;
 };

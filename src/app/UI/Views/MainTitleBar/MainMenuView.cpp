@@ -78,7 +78,7 @@ namespace {
 } // namespace
 
 MainMenuView::MainMenuView(MainWindow *mainWindow)
-    : QMenuBar(mainWindow), d_ptr(new MainMenuViewPrivate(mainWindow)) {
+    : QMenuBar(mainWindow ? mainWindow->controls() : nullptr), d_ptr(new MainMenuViewPrivate(mainWindow)) {
     Q_D(MainMenuView);
     d->q_ptr = this;
     ObjectContext::bind(d);
@@ -129,7 +129,7 @@ MainMenuView::MainMenuView(MainWindow *mainWindow)
             for (const auto &entry : manager->documents()) {
                 if (entry->closing)
                     continue;
-                auto *action = d->menuWindow->addAction(entry->window->windowTitle());
+                auto *action = d->menuWindow->addAction(entry->window->title());
                 action->setCheckable(true);
                 action->setChecked(entry->window.get() == d->m_mainWindow);
                 connect(action, &QAction::triggered, entry->window.get(),

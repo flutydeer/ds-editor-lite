@@ -1,11 +1,57 @@
 #include "WindowDialogs.h"
 
 #include <QApplication>
+#include <QEvent>
+#include <QPointer>
 #include <QWindow>
 #include <lite/Support/ObjectContext.h>
 
 namespace WindowDialogs {
     static thread_local QList<SingletonRegistry::Context> executingDialogs;
+
+    namespace {
+        constexpr auto presentationProperty = "dsPresentationWindow";
+
+        void bindOwner(QWidget *dialog) {
+            auto *parent = dialog->parentWidget();
+            if (!parent || !dialog->isWindow())
+                return;
+            auto *owner = parent->window()->property(presentationProperty).value<QWindow *>();
+            if (owner) {
+                dialog->winId();
+                if (auto *handle = dialog->windowHandle(); handle && handle->transientParent() != owner)
+                    handle->setTransientParent(owner);
+            }
+        }
+
+        class DialogOwnerFilter final : public QObject {
+        public:
+            using QObject::QObject;
+            bool eventFilter(QObject *watched, QEvent *event) override {
+                if (event->type() == QEvent::Show && watched->isWidgetType())
+                    bindOwner(static_cast<QWidget *>(watched));
+                return false;
+            }
+        };
+    }
+
+    void setPresentationWindow(QWidget &controls, QWindow &window) {
+        controls.setProperty(presentationProperty, QVariant::fromValue(&window));
+        static QPointer<DialogOwnerFilter> filter;
+        if (!filter) {
+            filter = new DialogOwnerFilter(qApp);
+            qApp->installEventFilter(filter);
+        }
+    }
+
+    QWindow *presentationWindow(const QWidget *widget) {
+        if (!widget)
+            return nullptr;
+        auto *root = widget->window();
+        if (auto *window = root->property(presentationProperty).value<QWindow *>())
+            return window;
+        return root->windowHandle();
+    }
 
     DialogExecution::DialogExecution(const QWidget *dialog) {
         const auto owner = ObjectContext::of(dialog);
@@ -51,8 +97,10 @@ namespace WindowDialogs {
     }
 
     QWindow *blockingWindow(const QWidget *window) {
-        return blockingWindowFor(window ? window->window()->windowHandle() : nullptr);
+        return blockingWindowFor(presentationWindow(window));
     }
+
+    QWindow *blockingWindow(const QWindow &window) { return blockingWindowFor(&window); }
 
     bool blocks(const QWidget *window) {
         return !window || !window->isEnabled() || blockingWindow(window);
@@ -63,6 +111,7 @@ namespace WindowDialogs {
     }
 
     int exec(QDialog &dialog) {
+        bindOwner(&dialog);
         const DialogExecution execution(&dialog);
         return dialog.exec();
     }

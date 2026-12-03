@@ -1,18 +1,19 @@
 #include "EditorWorkspaceHost.h"
 
-#include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/BottomPanelView.h"
-#include "UI/Utils/QuickWidgetDirectTouch.h"
+#include "UI/Views/Common/EditorShortcutUtils.h"
+#include "UI/Views/MainTitleBar/MainTitleBar.h"
+#include "UI/Views/TrackEditor/TrackEditorView.h"
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <QCoreApplication>
+#include <lite/GUI/Utils/WindowDialogs.h>
+#include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/Support/ObjectContext.h>
+#include <QApplication>
 #include <QDragEnterEvent>
-#include <QDynamicPropertyChangeEvent>
-#include <QGuiApplication>
-#include <QMimeData>
+#include <QDropEvent>
+#include <QLayout>
 #include <QQuickItem>
-#include <QQuickWindow>
-#include <QScopeGuard>
-#include <QWindow>
+#include <QWKQuick/quickwindowagent.h>
 
 namespace {
     QSize paneHint(QWidget *widget, bool minimum) {
@@ -23,17 +24,19 @@ namespace {
     }
 }
 
-EditorWorkspaceHost::EditorWorkspaceHost(QWidget *parent)
-    : QQuickWidget(parent) {
-    // The panel's native parent must participate in RHI composition so Qt
-    // releases its render targets and swapchain when it changes windows.
+EditorWorkspaceHost::EditorWorkspaceHost() : m_controls(std::make_unique<QWidget>()) {
+    ObjectContext::bind(this);
+    ObjectContext::bind(controls());
     setObjectName(QStringLiteral("editorWorkspaceScene"));
-    // The document window owns the drag sequence and offers media to the canvas first.
-    setAcceptDrops(false);
-    setFocusPolicy(Qt::NoFocus);
-    setMouseTracking(true);
-    enableQuickWidgetDirectTouch(*this);
-    setResizeMode(QQuickWidget::SizeRootObjectToView);
+    controls()->setAttribute(Qt::WA_DontShowOnScreen);
+    controls()->setAttribute(Qt::WA_QuitOnClose, false);
+    controls()->setProperty(EditorShortcutUtils::kEditorWindowProperty, true);
+    setProperty(EditorShortcutUtils::kEditorWindowProperty, true);
+    WindowDialogs::setPresentationWindow(*controls(), *this);
+    connect(this, &QWindow::windowTitleChanged, controls(), &QWidget::setWindowTitle);
+    connect(this, &QWindow::screenChanged, controls(), &QWidget::setScreen);
+    ThemeManager::instance()->addStyleRoot(controls());
+    setResizeMode(QQuickView::SizeRootObjectToView);
     setSource(QUrl(QStringLiteral("qrc:/ui/EditorWorkspace.qml")));
     m_root = rootObject();
     if (!m_root)
@@ -50,115 +53,100 @@ EditorWorkspaceHost::EditorWorkspaceHost(QWidget *parent)
         connect(item, &QQuickItem::heightChanged, this, apply);
     }
     connect(m_root, SIGNAL(panelsDragged(bool,bool)), this, SIGNAL(panelsDragged(bool,bool)));
-    if (auto *theme = ThemeManager::instance())
-        connect(theme, &ThemeManager::themeChanged, this, &EditorWorkspaceHost::updateBackdrop);
-    window()->installEventFilter(this);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &EditorWorkspaceHost::updateBackdrop);
+    controls()->installEventFilter(this);
     updateBackdrop();
 }
 
 EditorWorkspaceHost::~EditorWorkspaceHost() {
     for (auto *slot : m_slots)
         disconnect(slot, nullptr, this, nullptr);
-    window()->removeEventFilter(this);
-    if (m_pendingDisplayWindow)
-        m_pendingDisplayWindow->removeEventFilter(this);
-    // Destroy the editor while its QML slots and render control still exist.
+    controls()->removeEventFilter(this);
+    if (auto *bar = qobject_cast<MainTitleBar *>(m_widgets[Title].data()))
+        bar->attachQuickPresentation(nullptr);
+    // Release the controls while the scene and its rendering resources still exist.
     delete qobject_cast<BottomPanelView *>(editor());
-    if (auto *tracks = trackEditor())
+    if (auto *tracks = qobject_cast<TrackEditorView *>(m_widgets[Tracks].data()))
         tracks->attachQuickPresentation(nullptr);
+    ThemeManager::instance()->removeStyleRoot(controls());
 }
 
-void EditorWorkspaceHost::setTitle(QWidget *widget) { setWidget(Title, widget); }
-void EditorWorkspaceHost::setTracks(QWidget *widget) { setWidget(Tracks, widget); }
-void EditorWorkspaceHost::setEditor(QWidget *widget) { setWidget(Editor, widget); }
+void EditorWorkspaceHost::setTitleBar(MainTitleBar *bar, bool nativeFrame) {
+    m_nativeFrame = nativeFrame;
+#ifdef Q_OS_MAC
+    if (!nativeFrame)
+        setFlags(flags() | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
+#endif
+    setWidget(Title, bar);
+    bar->attachQuickPresentation(titlePane());
+    if (nativeFrame)
+        return;
+    auto *agent = new QWK::QuickWindowAgent(this);
+    agent->setup(this);
+    agent->setTitleBar(bar->quickTitleBarItem());
+    using Role = SystemWindowButton::Role;
+    if (bar->quickSystemButton(Role::Close)) {
+        agent->setSystemButton(QWK::WindowAgentBase::Minimize, bar->quickSystemButton(Role::Minimize));
+        agent->setSystemButton(QWK::WindowAgentBase::Maximize, bar->quickSystemButton(Role::Maximize));
+        agent->setSystemButton(QWK::WindowAgentBase::Close, bar->quickSystemButton(Role::Close));
+    }
+#ifdef Q_OS_MAC
+    agent->setSystemButtonArea(bar->quickTrafficLightArea());
+    WindowFrameUtils::mergeTitleBarIntoContent(*this);
+#endif
+    for (auto *item : bar->quickInteractiveItems())
+        agent->setHitTestVisible(item);
+}
+
+void EditorWorkspaceHost::setTracks(TrackEditorView *tracks) { setWidget(Tracks, tracks); }
+void EditorWorkspaceHost::setEditor(BottomPanelView *panel) { setWidget(Editor, panel); }
 QWidget *EditorWorkspaceHost::editor() const { return m_widgets[Editor]; }
 
-TrackEditorView *EditorWorkspaceHost::trackEditor() const {
-    return qobject_cast<TrackEditorView *>(m_widgets[Tracks].data());
-}
-
 bool EditorWorkspaceHost::tracksHaveFocus() const {
-    const auto *track = trackEditor();
-    if (!track || !hasFocus() || !track->panelVisible())
+    const auto *track = qobject_cast<TrackEditorView *>(m_widgets[Tracks].data());
+    if (!track || !track->panelVisible() || !isActive())
         return false;
     const auto *item = track->quickContent();
-    const auto *focused = quickWindow()->activeFocusItem();
-    return focused == item || item->isAncestorOf(focused);
+    const auto *focused = activeFocusItem();
+    return focused && (focused == item || item->isAncestorOf(focused));
 }
 
 void EditorWorkspaceHost::setWidget(Slot slot, QWidget *widget) {
     if (m_widgets[slot] == widget)
         return;
-    if (auto *old = m_widgets[slot].data()) {
-        old->hide();
-        if (slot == Tracks) {
-            if (auto *tracks = trackEditor())
-                tracks->attachQuickPresentation(nullptr);
-        } else if (auto *panel = qobject_cast<BottomPanelView *>(old)) {
-            panel->attachQuickPresentation(nullptr);
-        }
-        old->setParent(nullptr);
-    }
+    Q_ASSERT(!m_widgets[slot]);
     m_widgets[slot] = widget;
-    if (widget)
-        widget->setParent(this);
+    widget->setParent(controls());
+    widget->ensurePolished();
+    widget->show();
     if (slot == Tracks) {
-        auto *tracks = trackEditor();
-        if (tracks)
-            tracks->attachQuickPresentation(m_slots[Tracks]);
-        m_root->setProperty("hasTracks", widget != nullptr);
+        qobject_cast<TrackEditorView *>(widget)->attachQuickPresentation(m_slots[Tracks]);
+        m_root->setProperty("hasTracks", true);
     } else if (slot == Editor) {
-        m_root->setProperty("hasEditor", widget != nullptr);
-        if (auto *panel = qobject_cast<BottomPanelView *>(widget))
-            panel->attachQuickPresentation(editorPane());
-    }
-    const bool interactive = trackEditor() || qobject_cast<BottomPanelView *>(editor());
-    setFocusPolicy(interactive ? Qt::StrongFocus : Qt::NoFocus);
-    if (QGuiApplication::platformName() != QStringLiteral("cocoa")) {
-        setAttribute(Qt::WA_AcceptTouchEvents, interactive);
-        setAttribute(Qt::WA_TouchPadAcceptSingleTouchEvents, interactive);
+        qobject_cast<BottomPanelView *>(widget)->attachQuickPresentation(editorPane());
+        m_root->setProperty("hasEditor", true);
     }
     updateHints();
-    if (widget) {
-        updatePane(slot);
-        widget->show();
-    }
-    updateGeometry();
+    updatePane(slot);
 }
 
 void EditorWorkspaceHost::moveEditorTo(EditorWorkspaceHost &destination) {
-    auto *panel = editor();
+    auto *panel = qobject_cast<BottomPanelView *>(editor());
     if (!panel || &destination == this)
         return;
     Q_ASSERT(!destination.editor());
-    auto *sourceWindow = window();
-    auto *targetWindow = destination.window();
-    QPointer<QQuickItem> focus = quickWindow()->activeFocusItem();
+    QPointer<QQuickItem> focus = activeFocusItem();
     if (!focus || !editorPane()->isAncestorOf(focus))
         focus.clear();
-    scheduleWindowHandoffFrame();
-    destination.scheduleWindowHandoffFrame();
-    const bool sourceUpdates = sourceWindow->updatesEnabled();
-    const bool targetUpdates = targetWindow->updatesEnabled();
-    sourceWindow->setUpdatesEnabled(false);
-    targetWindow->setUpdatesEnabled(false);
-    const auto resume = qScopeGuard([&] {
-        sourceWindow->setUpdatesEnabled(sourceUpdates);
-        targetWindow->setUpdatesEnabled(targetUpdates);
-    });
-
-    // Qt invalidates render-controlled items as it changes between the two
-    // real backing stores. A temporary top-level parent has no such store.
-    panel->hide();
     m_widgets[Editor] = nullptr;
     destination.setEditor(panel);
     m_root->setProperty("hasEditor", false);
     updateHints();
-    updateGeometry();
-    if (focus && focus->window() == destination.quickWindow() && focus->isVisible()) {
-        destination.setFocus(Qt::OtherFocusReason);
+    if (focus && focus->window() == &destination && focus->isVisible())
         focus->forceActiveFocus(Qt::OtherFocusReason);
-    }
+    update();
+    destination.update();
 }
 
 void EditorWorkspaceHost::setPanelsVisible(bool tracks, bool editor) {
@@ -181,8 +169,6 @@ void EditorWorkspaceHost::updateHints() {
 }
 
 QSize EditorWorkspaceHost::combinedHint(bool minimum) const {
-    if (!m_root)
-        return {};
     const auto title = paneHint(m_widgets[Title], minimum);
     const auto top = paneHint(m_widgets[Tracks], minimum);
     const auto bottom = paneHint(m_widgets[Editor], minimum);
@@ -198,164 +184,50 @@ QSize EditorWorkspaceHost::minimumSizeHint() const { return combinedHint(true); 
 void EditorWorkspaceHost::updatePane(Slot slot) {
     if (auto *widget = m_widgets[slot].data()) {
         auto *item = m_slots[slot];
-        // A collapsed widget may enforce its own minimum size. Moving it out
-        // of the workspace also keeps its children out of hit testing.
-        if (slot == Editor && qobject_cast<BottomPanelView *>(widget) && item->height() > 0) {
-            const auto size = item->size().toSize();
-            widget->setGeometry(-qMax(size.width(), widget->minimumWidth()) - 1, 0,
-                                size.width(), size.height());
-        } else if ((slot == Tracks && trackEditor()) || item->height() <= 0)
-            widget->move(-widget->width() - 1, -widget->height() - 1);
-        else
-            widget->setGeometry(QRect(item->position().toPoint(), item->size().toSize()));
+        widget->setGeometry(QRect(item->position().toPoint(), item->size().toSize()));
+        if (auto *layout = widget->layout())
+            layout->activate();
     }
 }
 
 void EditorWorkspaceHost::updateBackdrop() {
-    const auto *owner = window();
-    auto color = owner->palette().color(QPalette::Window);
-    if (const auto *theme = ThemeManager::instance()) {
-        const auto themed = theme->semanticColor(QStringLiteral("surface.window"));
-        if (themed.isValid())
-            color = themed;
-    }
-    setClearColor(owner->property("transparentWindow").toBool() ? QColor(Qt::transparent) : color);
-}
-
-void EditorWorkspaceHost::scheduleWindowHandoffFrame() {
-    auto *surface = window()->windowHandle();
-    if (!surface || surface->surfaceType() != QSurface::MetalSurface ||
-        QGuiApplication::platformName() != QStringLiteral("cocoa"))
-        return;
-    m_pendingDisplayWindow = surface;
-    surface->installEventFilter(this);
-    if (surface->isExposed())
-        surface->requestUpdate();
+    setColor(ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
+    if (handle())
+        WindowFrameUtils::applyFrameEffects(*this);
 }
 
 bool EditorWorkspaceHost::event(QEvent *event) {
-    if (event->type() == QEvent::LayoutRequest && m_root) {
-        updateHints();
-        updateGeometry();
-    }
-    if ((trackEditor() && m_slots[Tracks]->isVisible()) ||
-        (qobject_cast<BottomPanelView *>(editor()) && editorPane()->isVisible())) {
-        switch (event->type()) {
-            case QEvent::ContextMenu:
-            case QEvent::NativeGesture:
-            case QEvent::TabletPress:
-            case QEvent::TabletMove:
-            case QEvent::TabletRelease:
-                event->ignore();
-                QCoreApplication::sendEvent(quickWindow(), event);
-                if (event->isAccepted())
-                    return true;
-                break;
-            default:
-                break;
-        }
-    }
-    return QQuickWidget::event(event);
-}
-
-bool EditorWorkspaceHost::routeTrackDrop(QEvent *event) {
-    if (!trackEditor())
-        return false;
-    const auto leave = [this] {
-        QDragLeaveEvent leave;
-        QCoreApplication::sendEvent(quickWindow(), &leave);
-    };
-    if (event->type() == QEvent::DragLeave) {
-        leave();
-        return false;
-    }
-    auto *source = static_cast<QDropEvent *>(event);
-    const auto *mime = source->mimeData();
-    if (!mime->hasUrls())
-        return false;
-
-    const auto position = mapFrom(window(), source->position());
-    auto *pane = m_slots[Tracks];
-    if (!pane->isVisible() || !pane->contains(pane->mapFromScene(position))) {
-        if (event->type() != QEvent::DragEnter)
-            leave();
-        return false;
-    }
-    const auto route = [this, source](QDropEvent &mapped) {
-        mapped.setDropAction(source->dropAction());
-        mapped.ignore();
-        QCoreApplication::sendEvent(quickWindow(), &mapped);
-        if (!mapped.isAccepted())
-            return false;
-        source->setDropAction(mapped.dropAction());
-        source->accept();
-        return true;
-    };
     switch (event->type()) {
-        case QEvent::DragEnter: {
-            QDragEnterEvent enter(position.toPoint(), source->possibleActions(), mime,
-                                  source->buttons(), source->modifiers());
-            return route(enter);
-        }
-        case QEvent::DragMove: {
-            QDragMoveEvent move(position.toPoint(), source->possibleActions(), mime,
-                               source->buttons(), source->modifiers());
-            return route(move);
-        }
+        case QEvent::DragEnter:
         case QEvent::Drop: {
-            QDropEvent drop(position, source->possibleActions(), mime, source->buttons(),
-                            source->modifiers());
-            return route(drop);
+            event->ignore();
+            QQuickView::event(event);
+            if (!event->isAccepted()) {
+                if (event->type() == QEvent::Drop)
+                    dropEvent(static_cast<QDropEvent *>(event));
+                else
+                    dragEnterEvent(static_cast<QDragEnterEvent *>(event));
+            }
+            return event->isAccepted();
         }
+        case QEvent::Show:
+        case QEvent::WindowActivate:
+            WindowFrameUtils::applyFrameEffects(*this);
+            if (!m_nativeFrame)
+                WindowFrameUtils::mergeTitleBarIntoContent(*this);
+            break;
+        case QEvent::Resize:
+            if (m_controls)
+                controls()->resize(size());
+            break;
         default:
-            return false;
+            break;
     }
+    return QQuickView::event(event);
 }
 
 bool EditorWorkspaceHost::eventFilter(QObject *watched, QEvent *event) {
-    if (auto *surface = m_pendingDisplayWindow.data()) {
-        // Cocoa delivers a native update when its Metal layer is available after
-        // a window handoff. Keep widget damage pending until that display cycle.
-        if (watched == window() && event->type() == QEvent::UpdateRequest) {
-            if (surface->isExposed())
-                surface->requestUpdate();
-            return true;
-        }
-        if (watched == surface && surface->isExposed()) {
-            if (event->type() == QEvent::Expose)
-                surface->requestUpdate();
-            if (event->type() == QEvent::UpdateRequest) {
-                surface->removeEventFilter(this);
-                m_pendingDisplayWindow = nullptr;
-                QEvent flush(QEvent::UpdateRequest);
-                QCoreApplication::sendEvent(window(), &flush);
-                return true;
-            }
-        }
-    }
-    if (watched == window()) {
-        switch (event->type()) {
-            case QEvent::DragEnter:
-            case QEvent::DragMove:
-            case QEvent::DragLeave:
-            case QEvent::Drop:
-                if (routeTrackDrop(event))
-                    return true;
-                break;
-            case QEvent::WindowDeactivate:
-                if (trackEditor()) {
-                    QEvent deactivate(QEvent::WindowDeactivate);
-                    QCoreApplication::sendEvent(quickWindow(), &deactivate);
-                }
-                break;
-            default:
-                break;
-        }
-    }
-    if (watched == window() &&
-        (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange ||
-         (event->type() == QEvent::DynamicPropertyChange &&
-          static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == "transparentWindow")))
-        updateBackdrop();
-    return QQuickWidget::eventFilter(watched, event);
+    if (watched == controls() && event->type() == QEvent::LayoutRequest && m_root)
+        updateHints();
+    return QQuickView::eventFilter(watched, event);
 }
