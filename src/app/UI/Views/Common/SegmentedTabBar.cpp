@@ -135,7 +135,7 @@ void SegmentedTabBar::updateAppearance() {
         const auto resolved = theme ? theme->semanticColor(token) : QColor{};
         return resolved.isValid() ? resolved : palette().color(fallback);
     };
-    bar->setProperty("controlFont", font());
+    quickContent()->setProperty("controlFont", font());
     bar->setProperty("restFill", color(QStringLiteral("accent.subtle"), QPalette::Button));
     bar->setProperty("hoverFill", color(QStringLiteral("control.fill.hover"), QPalette::Midlight));
     bar->setProperty("checkedFill", color(QStringLiteral("selection.fill"), QPalette::Highlight));

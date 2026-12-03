@@ -9,12 +9,12 @@ FocusScope {
     required property var tabs
     required property font controlFont
     property point windowOrigin: Qt.point(0, 0)
-    property color restFill: palette.button
-    property color hoverFill: palette.midlight
-    property color checkedFill: palette.highlight
-    property color ink: palette.buttonText
-    property color checkedInk: palette.highlightedText
-    property color underlyingColor: palette.window
+    property color restFill
+    property color hoverFill
+    property color checkedFill
+    property color ink
+    property color checkedInk
+    property color underlyingColor
     property bool balanceWidths: false
     readonly property real balancedWidth: {
         const revision = delegateRevision

@@ -15,14 +15,14 @@ Item {
     property string detachLabel
     property string maximizeLabel
     property string hideLabel
-    property color iconColor: palette.buttonText
-    property color disabledIconColor: palette.mid
-    property color checkedIconColor: palette.highlight
-    property color disabledCheckedIconColor: palette.mid
-    property color hoverFill: palette.midlight
-    property color pressedFill: palette.mid
-    property color checkedFill: palette.highlight
-    property color checkedHoverFill: palette.highlight
+    property color iconColor
+    property color disabledIconColor
+    property color checkedIconColor
+    property color disabledCheckedIconColor
+    property color hoverFill
+    property color pressedFill
+    property color checkedFill
+    property color checkedHoverFill
     property size toolbarHint: Qt.size(0, 0)
     property size toolbarMinimum: Qt.size(0, 0)
     readonly property alias tabStrip: segments
