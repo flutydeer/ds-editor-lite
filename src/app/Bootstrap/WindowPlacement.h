@@ -29,6 +29,7 @@ protected:
 private:
     void connectScreen(QScreen *screen);
     void syncScreens();
+    bool restoreGeometry(const QByteArray &geometry);
     void scheduleCorrection();
     void ensureVisible();
     void placeDefault(const QSize &preferredSize);

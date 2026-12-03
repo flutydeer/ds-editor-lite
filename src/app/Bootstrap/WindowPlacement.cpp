@@ -4,7 +4,8 @@
 #include <QCursor>
 #include <QEvent>
 #include <QScreen>
-#include <QWidget>
+#include <QDataStream>
+#include <QIODevice>
 #include <QWindow>
 
 #include <algorithm>
@@ -13,6 +14,9 @@
 namespace {
     constexpr QSize largeDefaultSize{1536, 816};
     constexpr QSize compactDefaultSize{1366, 768};
+    // QWidget's saved geometry stream is part of the existing preferences format.
+    constexpr quint32 geometryMagic = 0x01D9D0CB;
+    constexpr quint16 geometryVersion = 3;
 
     QRect availableGeometry(const QScreen *screen) {
         if (!screen)
@@ -53,15 +57,7 @@ WindowPlacement::~WindowPlacement() {
 }
 
 void WindowPlacement::restoreOrPlace(const QByteArray &geometry, const QSize &preferredSize) {
-    // Existing preferences use Qt's QWidget geometry format, including screen and state.
-    QWidget saved;
-    if (!geometry.isEmpty() && saved.restoreGeometry(geometry)) {
-        const auto normal = saved.normalGeometry();
-        m_normalGeometry = normal.isValid() ? normal : saved.geometry();
-        m_window.setScreen(saved.screen());
-        m_window.setGeometry(m_normalGeometry);
-        m_window.setWindowStates(saved.windowState() & ~Qt::WindowMinimized);
-    } else {
+    if (!restoreGeometry(geometry)) {
         placeDefault(preferredSize);
         m_normalGeometry = m_window.geometry();
     }
@@ -69,12 +65,54 @@ void WindowPlacement::restoreOrPlace(const QByteArray &geometry, const QSize &pr
     scheduleCorrection();
 }
 
+bool WindowPlacement::restoreGeometry(const QByteArray &geometry) {
+    QDataStream stream(geometry);
+    stream.setVersion(QDataStream::Qt_4_0);
+    quint32 magic = 0;
+    quint16 major = 0, minor = 0;
+    stream >> magic >> major >> minor;
+    if (magic != geometryMagic || major < 1 || major > geometryVersion)
+        return false;
+
+    QRect frame, normal, client;
+    qint32 screenIndex = -1, screenWidth = 0;
+    quint8 maximized = 0, fullScreen = 0;
+    stream >> frame >> normal >> screenIndex >> maximized >> fullScreen;
+    if (major >= 2)
+        stream >> screenWidth;
+    if (major >= 3)
+        stream >> client;
+    const QRect target = !maximized && !fullScreen && client.isValid() ? client : normal;
+    if (stream.status() != QDataStream::Ok || !target.isValid())
+        return false;
+
+    auto *screen = QGuiApplication::screens().value(screenIndex, nullptr);
+    if (!screen)
+        screen = screenForGeometry(target);
+    if (!screen)
+        return false;
+    const qreal width = screen->geometry().width();
+    if (screenWidth > 0 && (screenWidth < width * 0.8 || screenWidth > width * 1.25))
+        return false;
+    m_normalGeometry = target;
+    m_window.setScreen(screen);
+    m_window.setGeometry(target);
+    m_window.setWindowState(fullScreen ? Qt::WindowFullScreen
+                                      : maximized ? Qt::WindowMaximized : Qt::WindowNoState);
+    return true;
+}
+
 QByteArray WindowPlacement::saveGeometry() const {
-    QWidget saved;
-    saved.setScreen(m_window.screen());
-    saved.setGeometry(placementGeometry());
-    saved.setWindowState(m_window.windowStates());
-    return saved.saveGeometry();
+    QByteArray data;
+    QDataStream stream(&data, QIODevice::WriteOnly);
+    stream.setVersion(QDataStream::Qt_4_0);
+    const auto states = m_window.windowStates();
+    auto *screen = m_window.screen();
+    stream << geometryMagic << geometryVersion << quint16(0) << m_window.frameGeometry()
+           << placementGeometry() << qint32(QGuiApplication::screens().indexOf(screen))
+           << quint8(states & Qt::WindowMaximized) << quint8(states & Qt::WindowFullScreen)
+           << qint32(screen ? screen->geometry().width() : 0) << m_window.geometry();
+    return data;
 }
 
 bool WindowPlacement::eventFilter(QObject *watched, QEvent *event) {

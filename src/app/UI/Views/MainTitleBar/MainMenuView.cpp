@@ -1008,10 +1008,12 @@ void MainMenuViewPrivate::initFileActions() {
             [this, q, context = AppContext::instance<AppContext>()] {
                 m_mainWindow->setWorkflowWindow(q);
                 if (auto *manager = DocumentWindowManager::instance()) {
-                    if (manager->keepsRunningWithoutWindows())
-                        q->window()->close();
-                    else if (auto *document = manager->find(context))
+                    if (manager->keepsRunningWithoutWindows()) {
+                        if (auto *owner = WindowDialogs::presentationWindow(q))
+                            owner->close();
+                    } else if (auto *document = manager->find(context)) {
                         manager->close(*document, TerminationSavePolicy::Prompt);
+                    }
                 } else {
                     documentWorkflowController->requestNew();
                 }
