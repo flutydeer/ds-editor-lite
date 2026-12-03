@@ -86,7 +86,7 @@ FocusScope {
                         text: section.modelData.title
                         font: form.labelFont(15)
                         color: form.colors["text.secondary"]
-                        backgroundColor: form.colors["surface.input"]
+                        backgroundColor: form.colors["surface.window"]
                         originRoot: form
                         rootOrigin: form.screenOrigin
                     }
@@ -111,6 +111,8 @@ FocusScope {
                                     id: row
                                     required property var modelData
                                     required property int index
+                                    readonly property string help: typeof modelData.help === "function" ? modelData.help() : (modelData.help || "")
+                                    visible: !modelData.showWhen || modelData.showWhen()
                                     width: rows.width
                                     Item {
                                         width: parent.width
@@ -148,10 +150,10 @@ FocusScope {
                                                 rootOrigin: form.screenOrigin
                                             }
                                             Controls.ScreenLabel {
-                                                visible: !!row.modelData.help
+                                                visible: !!row.help
                                                 width: parent.width
                                                 height: implicitHeight
-                                                text: row.modelData.help || ""
+                                                text: row.help
                                                 wrap: true
                                                 font: form.labelFont(12)
                                                 color: form.colors["text.secondary"]
@@ -164,14 +166,20 @@ FocusScope {
                                             id: control
                                             width: setting.fullWidth ? parent.width : Math.min(implicitWidth, parent.width)
                                             property var setting: row.modelData
+                                            enabled: !setting.enableWhen || setting.enableWhen()
                                             anchors.right: parent.right
                                             y: Math.floor((parent.height - height) / 2)
                                             sourceComponent: setting.component ? setting.component
+                                                           : setting.kind === "range" ? range
                                                            : setting.kind === "action" ? action
                                                            : setting.kind === "choice" ? choice
                                                            : setting.kind === "toggle" ? toggle
                                                            : setting.kind === "file" ? file
                                                            : setting.kind === "paths" ? paths : field
+                                            Component {
+                                                id: range
+                                                SettingsRange { form: control.formOwner; setting: control.setting }
+                                            }
                                             Component {
                                                 id: action
                                                 SettingsButton {

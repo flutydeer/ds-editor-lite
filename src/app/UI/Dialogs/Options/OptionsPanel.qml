@@ -11,7 +11,7 @@ Rectangle {
     readonly property var icons: ["settings_20_regular", "speaker_2_20_regular", "midi_20_regular",
                                  "color_20_regular", "sparkle_20_regular", "flow_20_regular",
                                  "code_20_regular"]
-    color: colors["surface.input"]
+    color: colors["surface.window"]
     property bool searching: false
     property string prefix: ""
     property point windowOrigin: Qt.point(0, 0)
@@ -61,7 +61,11 @@ Rectangle {
             height: root.height
             active: presenter !== null
             visible: root.panel.currentPage === index
-            sourceComponent: index === 0 ? general : index === 6 ? developer : appearance
+            sourceComponent: index === 0 ? general : index === 4 ? inference : index === 6 ? developer : appearance
+            Component {
+                id: inference
+                InferenceSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+            }
             Component {
                 id: developer
                 DeveloperSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }

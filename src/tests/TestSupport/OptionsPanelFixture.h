@@ -3,7 +3,7 @@
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QApplication>
-#include <QClipboard>
+#include <QInputMethodEvent>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -66,9 +66,10 @@ namespace TestSupport {
     inline void enterSettingText(AppOptionsDialog &panel, QQuickItem *editor, const QString &text) {
         clickSetting(panel, editor);
         QTRY_VERIFY(editor->hasActiveFocus());
-        QApplication::clipboard()->setText(text);
         QTest::keySequence(&panel, QKeySequence::SelectAll);
-        QTest::keySequence(&panel, QKeySequence::Paste);
+        QInputMethodEvent edit;
+        edit.setCommitString(text);
+        QCoreApplication::sendEvent(&panel, &edit);
         QCOMPARE(editor->property("text").toString(), text);
         QTest::keyClick(&panel, Qt::Key_Return);
     }

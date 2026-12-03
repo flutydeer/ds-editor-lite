@@ -97,14 +97,13 @@ Item {
     Rectangle {
         width: Math.max(0, control.width - buttons.width - 10)
         height: parent.height
-        radius: 4
-        color: control.form.colors["surface.input"]
-        border.color: control.form.colors["control.border.default"]
+        radius: 6
+        color: control.form.colors["control.fill.default"]
         ListView {
             id: list
             objectName: control.setting.name + "List"
             anchors.fill: parent
-            anchors.margins: 2
+            anchors.margins: 4
             clip: true
             activeFocusOnTab: true
             boundsBehavior: Flickable.StopAtBounds
@@ -141,14 +140,22 @@ Item {
                 width: list.width
                 height: Math.max(26, text.implicitHeight + 8)
                 readonly property bool selected: control.selected.includes(index)
-                color: selected ? control.form.colors["selection.fill"] : "transparent"
+                color: "transparent"
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.topMargin: 1
+                    anchors.bottomMargin: 1
+                    radius: 6
+                    color: row.selected ? control.form.colors["selection.fill"] : rowHover.hovered ? control.form.colors["control.fill.hover"] : "transparent"
+                }
+                HoverHandler { id: rowHover }
                 Accessible.role: Accessible.ListItem
                 Accessible.name: control.paths[index] || ""
                 Accessible.selected: selected
                 Text {
                     id: text
                     visible: control.editing !== row.index
-                    x: 23
+                    x: 36
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - 6
                     text: control.paths[row.index] || ""
@@ -174,14 +181,14 @@ Item {
                     onDoubleClicked: control.edit(row.index)
                 }
                 Item {
-                    width: 20
+                    width: 28
                     height: parent.height
                     Image {
                         anchors.centerIn: parent
                         width: 16
                         height: 16
                         source: "image://editor-icons/re_order_dots_vertical_16_regular/16/" +
-                                control.form.colors["text.secondary"].toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg"
+                                control.form.colors[row.selected ? "text.accent" : "text.primary"].toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg"
                         Accessible.ignored: true
                     }
                     DragHandler {

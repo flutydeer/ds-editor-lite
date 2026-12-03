@@ -3,8 +3,12 @@
 #include "Model/AppOptions/AppOptions.h"
 #include <QCoreApplication>
 #include <QFontMetrics>
+#include <QLocale>
 #include <QWidget>
 #include <algorithm>
+#include <limits>
+#include <QtMath>
+#include <tinyexpr.h>
 
 OptionPageModel::OptionPageModel(QWidget *host, AppOptionsGlobal::Option option)
     : QObject(host), m_host(host) {
@@ -29,6 +33,21 @@ int OptionPageModel::choiceWidth(const QString &key) const {
         widest =
             std::max(widest, metrics.boundingRect(entry.toMap().value("text").toString()).width());
     return widest + 48;
+}
+
+double OptionPageModel::evaluateExpression(QString text) const {
+    bool ok = false;
+    const auto localized = QLocale().toDouble(text, &ok);
+    if (ok)
+        return localized;
+    for (auto &ch : text) {
+        if (ch.unicode() >= 0xff01 && ch.unicode() <= 0xff5e)
+            ch = QChar(ch.unicode() - 0xfee0);
+    }
+    text.replace(QLocale().decimalPoint(), QStringLiteral("."));
+    int error = 0;
+    const auto result = te_interp(text.toUtf8(), &error);
+    return error || !qIsFinite(result) ? std::numeric_limits<double>::quiet_NaN() : result;
 }
 
 bool OptionPageModel::fail(const QString &message) {

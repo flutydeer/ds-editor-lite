@@ -1249,11 +1249,10 @@ void ApplicationGuiTests::inferenceProviderSelectionDetectsDevicesAndDefersResta
     openOptionsPage(panel, AppOptionsGlobal::Inference);
     if (QTest::currentTestFailed())
         return;
-    auto *page = panel.findChild<InferencePage *>();
-    auto *provider = panel.findChild<ComboBox *>("inferenceExecutionProvider");
-    auto *devices = panel.findChild<ComboBox *>("inferenceDevice");
-    QVERIFY(page && provider && devices);
-    QCOMPARE(provider->currentText(), QStringLiteral("CPU"));
+    auto *provider = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("inferenceExecutionProvider"));
+    auto *devices = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("inferenceDevice"));
+    QVERIFY(provider && devices);
+    QCOMPARE(provider->property("displayText").toString(), QStringLiteral("CPU"));
     const auto publicSettings =
         runtime.settings().queryPublicSettings({QStringLiteral("compute_device")});
     QVERIFY(publicSettings && publicSettings.get().computeDevice);
@@ -1266,7 +1265,7 @@ void ApplicationGuiTests::inferenceProviderSelectionDetectsDevicesAndDefersResta
                                             [&](const auto &value) { return value.id == name; });
         QVERIFY(candidate != candidates.cend());
         QCOMPARE(candidate->available, available);
-        QCOMPARE(provider->findText(name) >= 0, available);
+        QCOMPARE(TestSupport::settingIndex(provider, name) >= 0, available);
         if (available) {
             if (gpuProvider.isEmpty())
                 gpuProvider = name;
@@ -1283,33 +1282,24 @@ void ApplicationGuiTests::inferenceProviderSelectionDetectsDevicesAndDefersResta
         }
     }
     const auto chooseProvider = [&](const QString &name) {
-        page->ensureWidgetVisible(provider);
-        const auto index = provider->findText(name);
-        QVERIFY(index >= 0);
-        QTest::mouseClick(provider, Qt::LeftButton);
-        QTRY_VERIFY(provider->view()->isVisible());
-        QTest::keyClick(provider->view(), Qt::Key_Home);
-        for (int row = 0; row < index; ++row)
-            QTest::keyClick(provider->view(), Qt::Key_Down);
-        QTest::keyClick(provider->view(), Qt::Key_Return);
-        deferRestart(page);
+        TestSupport::chooseSetting(panel, provider, TestSupport::settingIndex(provider, name));
+        deferRestart(&panel);
     };
     if (!gpuProvider.isEmpty()) {
         chooseProvider(gpuProvider);
         if (QTest::currentTestFailed())
             return;
         QTRY_VERIFY_WITH_TIMEOUT(
-            devices->isEnabled() || provider->currentText() == QStringLiteral("CPU"), 10000);
+            devices->isEnabled() || provider->property("displayText").toString() == QStringLiteral("CPU"), 10000);
         if (devices->isEnabled()) {
-            page->ensureWidgetVisible(devices);
-            selectComboIndex(devices, 1);
+            TestSupport::chooseSetting(panel, devices, 1);
             if (QTest::currentTestFailed())
                 return;
             QVERIFY(!appOptions->inference()->selectedGpuId.isEmpty());
             QVERIFY(appOptions->inference()->selectedGpuIndex >= 0);
             AppOptions persisted;
             QCOMPARE(persisted.inference()->selectedGpuId, appOptions->inference()->selectedGpuId);
-            selectComboIndex(devices, 0);
+            TestSupport::chooseSetting(panel, devices, 0);
             if (QTest::currentTestFailed())
                 return;
             QCOMPARE(appOptions->inference()->selectedGpuIndex, -1);
@@ -1385,7 +1375,7 @@ void ApplicationGuiTests::gpuDetectionFiltersDevicesAndDiscardsStaleReplies() {
     QSemaphore entered;
     QSemaphore release;
     QString requestedProvider;
-    std::unique_ptr<InferencePage> page;
+    std::unique_ptr<AppOptionsDialog> page;
     const auto cleanup = qScopeGuard([&] {
         release.release();
         QThreadPool::globalInstance()->waitForDone();
@@ -1399,16 +1389,17 @@ void ApplicationGuiTests::gpuDetectionFiltersDevicesAndDiscardsStaleReplies() {
     configured.selectedGpuId = selected.deviceId;
     configured.selectedGpuIndex = 99;
     QVERIFY(runtime.settings().updateInference({}, configured));
-    page = std::make_unique<InferencePage>(nullptr, [&](const QString &provider) {
+    page = std::make_unique<AppOptionsDialog>(nullptr, [&](const QString &provider) {
         requestedProvider = provider;
         entered.release();
         release.acquire();
         return listed;
     });
-    page->resize(850, 650);
-    page->show();
-    auto *provider = page->findChild<ComboBox *>("inferenceExecutionProvider");
-    auto *devices = page->findChild<ComboBox *>("inferenceDevice");
+    openOptionsPage(*page, AppOptionsGlobal::Inference);
+    if (QTest::currentTestFailed())
+        return;
+    auto *provider = TestSupport::settingsItem(page->rootObject(), QStringLiteral("inferenceExecutionProvider"));
+    auto *devices = TestSupport::settingsItem(page->rootObject(), QStringLiteral("inferenceDevice"));
     QVERIFY(provider && devices);
     QFutureWatcher<QList<GpuInfo>> *watcher = nullptr;
     for (auto *candidate : page->findChildren<QFutureWatcherBase *>()) {
@@ -1417,20 +1408,20 @@ void ApplicationGuiTests::gpuDetectionFiltersDevicesAndDiscardsStaleReplies() {
     }
     QVERIFY(watcher);
     QSignalSpy delivered(watcher, &QFutureWatcherBase::finished);
-    QCOMPARE(provider->currentText(), QStringLiteral("CPU"));
-    page->ensureWidgetVisible(provider);
-    selectComboIndex(provider, provider->findText(gpuProvider));
+    QCOMPARE(provider->property("displayText").toString(), QStringLiteral("CPU"));
+
+    TestSupport::chooseSetting(*page, provider, TestSupport::settingIndex(provider, gpuProvider));
     deferRestart(page.get());
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE_WITH_TIMEOUT(entered.available(), 1, 10000);
     entered.acquire();
     QCOMPARE(requestedProvider, gpuProvider);
-    QCOMPARE(provider->currentText(), gpuProvider);
+    QCOMPARE(provider->property("displayText").toString(), gpuProvider);
     QVERIFY(!devices->isEnabled());
     if (switchToCpu) {
-        page->ensureWidgetVisible(provider);
-        selectComboIndex(provider, provider->findText(QStringLiteral("CPU")));
+
+        TestSupport::chooseSetting(*page, provider, TestSupport::settingIndex(provider, QStringLiteral("CPU")));
         deferRestart(page.get());
         if (QTest::currentTestFailed())
             return;
@@ -1438,46 +1429,41 @@ void ApplicationGuiTests::gpuDetectionFiltersDevicesAndDiscardsStaleReplies() {
     release.release();
     QTRY_COMPARE_WITH_TIMEOUT(delivered.size(), 1, 10000);
     if (switchToCpu || noUsableDevices) {
-        QCOMPARE(provider->currentText(), QStringLiteral("CPU"));
+        QCOMPARE(provider->property("displayText").toString(), QStringLiteral("CPU"));
         QCOMPARE(appOptions->inference()->executionProvider, QStringLiteral("CPU"));
         QVERIFY(!devices->isEnabled());
         if (switchToCpu)
             QVERIFY(!devices->isVisible());
     } else {
         QVERIFY(devices->isEnabled());
-        QCOMPARE(devices->currentData(Qt::UserRole).value<GpuInfo>().deviceId, selected.deviceId);
-        QVERIFY(devices->currentText().contains(selected.description));
+        QCOMPARE(devices->property("selectedValue").toString(), selected.deviceId);
+        QVERIFY(devices->property("displayText").toString().contains(selected.description));
         int alternateIndex = -1;
-        for (int index = 0; index < devices->count(); ++index) {
-            const auto info = devices->itemData(index, Qt::UserRole).value<GpuInfo>();
-            QVERIFY(info.deviceId != low.deviceId);
-            if (info.deviceId == alternate.deviceId)
+        for (int index = 0; index < devices->property("count").toInt(); ++index) {
+            const auto id = TestSupport::settingValueAt(devices, index).toString();
+            QVERIFY(id != low.deviceId);
+            if (id == alternate.deviceId)
                 alternateIndex = index;
         }
         QVERIFY(alternateIndex >= 0);
-        page->ensureWidgetVisible(devices);
+
         const auto retainedDevice = runtime.settings().getSettings();
         QVERIFY(retainedDevice);
         TestSupport::FileWriteBlocker writeFailure(appOptions->configPath());
         QVERIFY(writeFailure.block());
-        QTest::mouseClick(devices, Qt::LeftButton);
-        QTRY_VERIFY(devices->view()->isVisible());
-        QTest::keyClick(devices->view(), Qt::Key_Home);
-        for (int row = 0; row < alternateIndex; ++row)
-            QTest::keyClick(devices->view(), Qt::Key_Down);
-        QTest::keyClick(devices->view(), Qt::Key_Return);
+        TestSupport::chooseSetting(*page, devices, alternateIndex);
         const auto afterDeviceFailure = runtime.settings().getSettings();
         QVERIFY(afterDeviceFailure);
         QCOMPARE(afterDeviceFailure.get().inference.selectedGpuId,
                  retainedDevice.get().inference.selectedGpuId);
         QCOMPARE(afterDeviceFailure.get().inference.selectedGpuIndex,
                  retainedDevice.get().inference.selectedGpuIndex);
-        QCOMPARE(devices->currentData(Qt::UserRole).value<GpuInfo>().deviceId, selected.deviceId);
+        QCOMPARE(devices->property("selectedValue").toString(), selected.deviceId);
         QCOMPARE(runtime.documentVersion(), version);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), document);
         QCOMPARE(historyManager->nextUndoEntry(), undo);
         QVERIFY(writeFailure.restore());
-        selectComboIndex(devices, alternateIndex);
+        TestSupport::chooseSetting(*page, devices, alternateIndex);
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(appOptions->inference()->selectedGpuId, alternate.deviceId);
@@ -1488,14 +1474,14 @@ void ApplicationGuiTests::gpuDetectionFiltersDevicesAndDiscardsStaleReplies() {
         AppOptions persisted;
         QCOMPARE(persisted.inference()->selectedGpuId, alternate.deviceId);
         QCOMPARE(persisted.inference()->selectedGpuIndex, alternate.index);
-        selectComboIndex(devices, 0);
+        TestSupport::chooseSetting(*page, devices, 0);
         if (QTest::currentTestFailed())
             return;
         QVERIFY(appOptions->inference()->selectedGpuId.isEmpty());
         QCOMPARE(appOptions->inference()->selectedGpuIndex, -1);
     }
     AppOptions persisted;
-    QCOMPARE(persisted.inference()->executionProvider, provider->currentText());
+    QCOMPARE(persisted.inference()->executionProvider, provider->property("displayText").toString());
     QCOMPARE(ExecutionProviderUtils::effective(), effective);
     QCOMPARE(runtime.documentVersion(), version);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), document);
@@ -1536,52 +1522,50 @@ void ApplicationGuiTests::inferenceInputsPersistAcrossReopening() {
         openOptionsPage(panel, AppOptionsGlobal::Inference);
         if (QTest::currentTestFailed())
             return;
-        auto *page = panel.findChild<InferencePage *>();
-        auto *sampling = panel.findChild<ComboBox *>("inferenceSamplingSteps");
-        auto *automatic = panel.findChild<SwitchButton *>("inferenceAutoStart");
-        auto *vocoder = panel.findChild<SwitchButton *>("inferenceRunVocoderOnCpu");
-        QVERIFY(page);
+        auto *sampling = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("inferenceSamplingStepsEdit"));
+        auto *automatic = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("inferenceAutoStart"));
+        auto *vocoder = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("inferenceRunVocoderOnCpu"));
         QVERIFY(sampling);
         QVERIFY(automatic);
         QVERIFY(vocoder);
         QCOMPARE(appOptions->inference()->executionProvider, QStringLiteral("CPU"));
         TestSupport::FileWriteBlocker writeFailure(appOptions->configPath());
         QVERIFY(writeFailure.block());
-        page->ensureWidgetVisible(automatic);
-        QTest::mouseClick(automatic, Qt::LeftButton);
+
+        TestSupport::clickSetting(panel, automatic);
         const auto afterFailure = runtime.settings().getSettings();
         QVERIFY(afterFailure);
         QCOMPARE(afterFailure.get().inference.autoStartInference, original.autoStartInference);
-        QCOMPARE(automatic->value(), original.autoStartInference);
-        page->ensureWidgetVisible(vocoder);
-        QTest::mouseClick(vocoder, Qt::LeftButton);
-        QCOMPARE(vocoder->value(), original.runVocoderOnCpu);
-        QVERIFY(page->findChildren<RestartDialog *>().isEmpty());
+        QCOMPARE(automatic->property("checked").toBool(), original.autoStartInference);
+
+        TestSupport::clickSetting(panel, vocoder);
+        QCOMPARE(vocoder->property("checked").toBool(), original.runVocoderOnCpu);
+        QVERIFY(panel.findChildren<RestartDialog *>().isEmpty());
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QVERIFY(!historyManager->canUndo());
         QVERIFY(writeFailure.restore());
-        page->ensureWidgetVisible(sampling);
-        QTest::mouseClick(sampling->lineEdit(), Qt::LeftButton);
-        QTRY_VERIFY(sampling->lineEdit()->hasFocus());
-        QTest::keySequence(sampling->lineEdit(), QKeySequence::SelectAll);
-        QTest::keyClick(sampling->lineEdit(), Qt::Key_Backspace);
-        QCOMPARE(sampling->currentText(), QString{});
+
+        TestSupport::clickSetting(panel, sampling);
+        QTRY_VERIFY(sampling->hasActiveFocus());
+        QTest::keySequence(&panel, QKeySequence::SelectAll);
+        QTest::keyClick(&panel, Qt::Key_Backspace);
+        QCOMPARE(sampling->property("text").toString(), QString{});
         const auto whileTyping = runtime.settings().getSettings();
         QVERIFY(whileTyping);
         QCOMPARE(whileTyping.get().inference.samplingSteps, original.samplingSteps);
-        QTest::keyClicks(sampling->lineEdit(), QLocale().toString(steps));
-        QCOMPARE(sampling->currentText(), QLocale().toString(steps));
-        QTest::keyClick(sampling->lineEdit(), Qt::Key_Tab);
-        page->ensureWidgetVisible(automatic);
-        QTest::mouseClick(automatic, Qt::LeftButton);
-        QCOMPARE(automatic->value(), autoStart);
-        page->ensureWidgetVisible(vocoder);
-        QTest::mouseClick(vocoder, Qt::LeftButton);
-        deferRestart(page);
+        QTest::keyClicks(&panel, QLocale().toString(steps));
+        QCOMPARE(sampling->property("text").toString(), QLocale().toString(steps));
+        QTest::keyClick(&panel, Qt::Key_Tab);
+
+        TestSupport::clickSetting(panel, automatic);
+        QCOMPARE(automatic->property("checked").toBool(), autoStart);
+
+        TestSupport::clickSetting(panel, vocoder);
+        deferRestart(&panel);
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(vocoder->value(), cpuVocoder);
+        QCOMPARE(vocoder->property("checked").toBool(), cpuVocoder);
 
         const auto changed = runtime.settings().getSettings();
         QVERIFY(changed);
@@ -1606,15 +1590,15 @@ void ApplicationGuiTests::inferenceInputsPersistAcrossReopening() {
     openOptionsPage(reopened, AppOptionsGlobal::Inference);
     if (QTest::currentTestFailed())
         return;
-    const auto *sampling = reopened.findChild<ComboBox *>("inferenceSamplingSteps");
-    const auto *automatic = reopened.findChild<SwitchButton *>("inferenceAutoStart");
-    const auto *vocoder = reopened.findChild<SwitchButton *>("inferenceRunVocoderOnCpu");
+    const auto *sampling = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("inferenceSamplingStepsEdit"));
+    const auto *automatic = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("inferenceAutoStart"));
+    const auto *vocoder = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("inferenceRunVocoderOnCpu"));
     QVERIFY(sampling);
     QVERIFY(automatic);
     QVERIFY(vocoder);
-    QCOMPARE(QLocale().toInt(sampling->currentText()), steps);
-    QCOMPARE(automatic->value(), autoStart);
-    QCOMPARE(vocoder->value(), cpuVocoder);
+    QCOMPARE(QLocale().toInt(sampling->property("text").toString()), steps);
+    QCOMPARE(automatic->property("checked").toBool(), autoStart);
+    QCOMPARE(vocoder->property("checked").toBool(), cpuVocoder);
     verifyDeferredRender();
     if (QTest::currentTestFailed())
         return;
@@ -1644,19 +1628,18 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
     openOptionsPage(panel, AppOptionsGlobal::Inference);
     if (QTest::currentTestFailed())
         return;
-    auto *page = panel.findChild<InferencePage *>();
-    auto *clean = panel.findChild<Button *>("inferenceCleanCache");
-    auto *refresh = panel.findChild<Button *>("inferenceScanCache");
-    auto *stats = panel.findChild<QLabel *>("inferenceCacheStats");
-    QVERIFY(page);
+    auto *clean = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("inferenceCleanCache"));
+    auto *refresh = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("inferenceScanCache"));
+    auto *stats = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("inferenceCacheStats"));
     QVERIFY(clean);
     QVERIFY(refresh);
     QVERIFY(stats);
     QTRY_VERIFY(refresh->isEnabled());
     QTRY_VERIFY(clean->isEnabled());
-    const auto scannedText = stats->text();
+    const auto scannedText = stats->property("text").toString();
     QVERIFY(!scannedText.isEmpty());
-    page->ensureWidgetVisible(clean);
+    QVERIFY(QMetaObject::invokeMethod(panel.rootObject(), "revealControl", Q_ARG(QQuickItem *, clean)));
+    QTRY_VERIFY(!panel.grabFramebuffer().isNull());
 
     const auto respondToConfirmation = [&](const bool accept) {
         bool responded = false;
@@ -1683,7 +1666,7 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
             QVERIFY(responded);
         });
         respond.start(0);
-        QTest::mouseClick(clean, Qt::LeftButton);
+        QTest::mouseClick(&panel, Qt::LeftButton, {}, clean->mapToScene(clean->boundingRect().center()).toPoint());
         respond.stop();
         QVERIFY(responded);
     };
@@ -1693,7 +1676,7 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
         return;
     QVERIFY(QFileInfo::exists(cachePath));
     QVERIFY(QFileInfo::exists(otherPath));
-    QCOMPARE(stats->text(), scannedText);
+    QCOMPARE(stats->property("text").toString(), scannedText);
     QVERIFY(clean->isEnabled());
 
     respondToConfirmation(true);
@@ -1701,7 +1684,7 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
         return;
     QTRY_VERIFY(!QFileInfo::exists(cachePath));
     QTRY_VERIFY(refresh->isEnabled());
-    QTRY_COMPARE(stats->text(), InferencePage::tr("No cache files"));
+    QTRY_COMPARE(stats->property("text").toString(), InferencePage::tr("No cache files"));
     QVERIFY(!clean->isEnabled());
     QVERIFY(QFileInfo::exists(otherPath));
     QVERIFY(!historyManager->canUndo());

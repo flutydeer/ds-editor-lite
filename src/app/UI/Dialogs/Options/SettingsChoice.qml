@@ -23,7 +23,8 @@ Basic.ComboBox {
     currentIndex: storedIndex()
     implicitWidth: {
         const currentFont = form.panel.controlFont
-        return form.controller.choiceWidth(setting.key)
+        const entries = choice.entries
+        return setting.width || form.controller.choiceWidth(setting.key)
     }
     implicitHeight: 28
     leftPadding: 9
@@ -31,7 +32,7 @@ Basic.ComboBox {
     font: form.panel.controlFont
     hoverEnabled: true
     Accessible.name: setting.label
-    Accessible.description: setting.help || ""
+    Accessible.description: typeof setting.help === "function" ? setting.help() : (setting.help || "")
     onActivated: function(index) {
         form.errorText = ""
         form.controller.commit(setting.key, settingValueAt(index))
@@ -39,13 +40,49 @@ Basic.ComboBox {
     }
     onActiveFocusChanged: if (activeFocus) form.revealControl(choice)
     readonly property color surface: form.colors[hovered ? "control.fill.hover" : "control.fill.default"]
-    contentItem: Controls.ScreenLabel {
-        text: choice.displayText
-        font: choice.font
-        color: choice.form.colors["control.foreground.default"]
-        backgroundColor: Qt.tint(choice.form.colors["surface.panel"], choice.surface)
-        originRoot: choice.form
-        rootOrigin: choice.form.screenOrigin
+    contentItem: Item {
+        Controls.ScreenLabel {
+            anchors.fill: parent
+            visible: !choice.setting.editable
+            text: choice.displayText
+            font: choice.font
+            color: choice.form.colors["control.foreground.default"]
+            backgroundColor: Qt.tint(choice.form.colors["surface.panel"], choice.surface)
+            originRoot: choice.form
+            rootOrigin: choice.form.screenOrigin
+        }
+        Basic.TextField {
+            id: input
+            objectName: choice.objectName + "Edit"
+            anchors.fill: parent
+            visible: !!choice.setting.editable
+            padding: 0
+            selectByMouse: true
+            renderType: Text.NativeRendering
+            font: choice.font
+            color: choice.form.colors["control.foreground.default"]
+            selectionColor: choice.form.colors["selection.textFill"]
+            selectedTextColor: choice.form.colors["selection.text"]
+            Accessible.name: choice.setting.label
+            background: Item {}
+            property bool editing: false
+            Binding on text {
+                when: !input.editing
+                value: Number(choice.form.controller.values[choice.setting.key]).toLocaleString(Qt.locale(), "f", 0)
+                restoreMode: Binding.RestoreNone
+            }
+            onActiveFocusChanged: if (activeFocus) choice.form.revealControl(choice)
+            onTextEdited: {
+                editing = true
+                if (!input.text.length)
+                    return
+                const parsed = Number.fromLocaleString(Qt.locale(), input.text)
+                if (Number.isInteger(parsed) && parsed >= choice.setting.min && parsed <= choice.setting.max)
+                    choice.form.controller.commit(choice.setting.key, input.text)
+            }
+            onEditingFinished: editing = false
+            Keys.onDownPressed: choice.popup.open()
+        }
     }
     indicator: Image {
         anchors.right: parent.right

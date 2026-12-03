@@ -5,8 +5,10 @@
 #include <QQuickWidget>
 #include <QStringList>
 #include <QVariantMap>
+#include <functional>
 
 class QStackedWidget;
+class GpuInfo;
 
 // Settings panel shared by standalone and embedded hosts.
 class AppOptionsDialog : public QQuickWidget {
@@ -17,7 +19,8 @@ class AppOptionsDialog : public QQuickWidget {
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
     Q_PROPERTY(QFont controlFont READ font NOTIFY appearanceChanged)
 public:
-    explicit AppOptionsDialog(QWidget *parent = nullptr);
+    explicit AppOptionsDialog(QWidget *parent = nullptr,
+                              std::function<QList<GpuInfo>(const QString &)> gpuDetector = {});
     ~AppOptionsDialog() override;
     void selectOption(AppOptionsGlobal::Option option);
     void setAutomationCustomPermissionOperationIds(QStringList operationIds);
@@ -47,6 +50,7 @@ protected:
 
 private:
     QObject *ensurePage(int index);
+    std::function<QList<GpuInfo>(const QString &)> m_gpuDetector;
     int m_currentPage = -1;
     QStackedWidget *m_pageContent;
     QList<QObject *> m_pages;

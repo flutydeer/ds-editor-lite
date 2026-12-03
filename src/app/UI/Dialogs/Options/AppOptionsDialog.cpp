@@ -29,8 +29,9 @@ namespace {
     constexpr int sidebarWidth = 176;
 }
 
-AppOptionsDialog::AppOptionsDialog(QWidget *parent)
-    : QQuickWidget(parent), m_pageContent(new QStackedWidget(this)) {
+AppOptionsDialog::AppOptionsDialog(QWidget *parent, InferencePage::GpuDetector gpuDetector)
+    : QQuickWidget(parent), m_gpuDetector(std::move(gpuDetector)),
+      m_pageContent(new QStackedWidget(this)) {
     for (const auto &contract : AutomationWire::publicToolContracts()) {
         if (contract.minimumControlLevel != AutomationWire::ControlLevel::L0)
             m_automationCustomPermissionOperationIds.append(contract.operationId);
@@ -48,10 +49,10 @@ AppOptionsDialog::AppOptionsDialog(QWidget *parent)
         {"sidebarWidth", sidebarWidth             }
     });
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
-        setClearColor(ThemeManager::instance()->semanticColor(QStringLiteral("surface.input")));
+        setClearColor(ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
         emit appearanceChanged();
     });
-    setClearColor(ThemeManager::instance()->semanticColor(QStringLiteral("surface.input")));
+    setClearColor(ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
     setSource(QUrl(QStringLiteral("qrc:/ui/options/OptionsPanel.qml")));
     if (auto *root = rootObject())
         observeQuickWidgetOrigin(*this, *root,
@@ -103,33 +104,20 @@ QStringList AppOptionsDialog::pageNames() const {
 QVariantMap AppOptionsDialog::colors() const {
     QVariantMap result;
     const auto *theme = ThemeManager::instance();
-    for (const auto key : {"surface.input",
-                           "surface.sidebar",
-                           "surface.panel",
-                           "surface.popup",
-                           "text.primary",
-                           "text.secondary",
-                           "text.accent",
-                           "accent.subtle",
-                           "accent.default",
-                           "selection.fill",
-                           "control.fill.default",
-                           "control.fill.hover",
-                           "control.fill.pressed",
-                           "control.fill.disabled",
-                           "control.foreground.disabled",
-                           "control.border.default",
-                           "control.foreground.default",
-                           "switch.trackOn",
-                           "switch.trackOff",
-                           "switch.thumbOn",
-                           "switch.thumbOff",
-                           "border.subtle",
-                           "status.error",
-                           "border.strong",
-                           "selection.textFill",
-                           "selection.text",
-                           "control.border.focus"})
+    for (const auto key : {"surface.window",         "surface.input",
+                           "surface.sidebar",        "surface.panel",
+                           "surface.popup",          "text.primary",
+                           "text.secondary",         "text.accent",
+                           "accent.subtle",          "accent.default",
+                           "selection.fill",         "control.fill.default",
+                           "control.fill.hover",     "control.fill.pressed",
+                           "control.fill.disabled",  "control.foreground.disabled",
+                           "control.border.default", "control.foreground.default",
+                           "switch.trackOn",         "switch.trackOff",
+                           "switch.thumbOn",         "switch.thumbOff",
+                           "border.subtle",          "status.error",
+                           "border.strong",          "selection.textFill",
+                           "selection.text",         "control.border.focus"})
         result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
     return result;
 }
@@ -189,7 +177,7 @@ QObject *AppOptionsDialog::ensurePage(const int index) {
             page = new MidiPage;
             break;
         case AppOptionsGlobal::Inference:
-            page = new InferencePage;
+            page = new InferencePage(this, std::move(m_gpuDetector));
             break;
         case AppOptionsGlobal::Automation: {
             auto *automationPage = new AutomationPage;
