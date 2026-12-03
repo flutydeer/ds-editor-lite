@@ -1,6 +1,7 @@
 #include "SpeakerMixDialog.h"
 #include "SpeakerMixBar.h"
 #include "SpeakerMixList.h"
+#include "UI/Dialogs/Base/PresetPrompt.h"
 #include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
@@ -11,41 +12,12 @@
 
 #include <QQuickWidget>
 #include <QQmlEngine>
-#include <QQuickImageProvider>
-#include <QDialogButtonBox>
-#include <QStyle>
-#include <QStyleOption>
 #include <QSet>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <utility>
 
 using namespace SpeakerMixModel;
-
-namespace {
-    class SpeakerPromptIcons final : public QQuickImageProvider {
-    public:
-        explicit SpeakerPromptIcons(QWidget *owner)
-            : QQuickImageProvider(QQuickImageProvider::Pixmap), m_owner(owner) {
-        }
-
-        QPixmap requestPixmap(const QString &id, QSize *size, const QSize &) override {
-            const int side =
-                m_owner->style()->pixelMetric(QStyle::PM_MessageBoxIconSize, nullptr, m_owner);
-            const auto icon =
-                m_owner->style()->standardIcon(QStyle::SP_MessageBoxQuestion, nullptr, m_owner);
-            const qreal ratio = id.section('/', -1).toDouble();
-            auto pixels = icon.pixmap(QSize(side, side), ratio > 0 ? ratio : 1);
-            if (size)
-                *size = pixels.size();
-            pixels.setDevicePixelRatio(1);
-            return pixels;
-        }
-
-    private:
-        QWidget *m_owner;
-    };
-}
 
 SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMixData &mixData,
                                    QWidget *parent)
@@ -68,8 +40,7 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
     m_view->setFocusPolicy(Qt::StrongFocus);
     m_view->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     installEditorQuickIcons(*m_view->engine());
-    m_view->engine()->addImageProvider(QStringLiteral("speaker-prompt"),
-                                       new SpeakerPromptIcons(this));
+    PresetPrompt::installIcons(*m_view->engine(), *this);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &SpeakerMixDialog::appearanceChanged);
     const auto refreshSurface = [this] {
@@ -276,19 +247,7 @@ QWindow *SpeakerMixDialog::promptOwner() const {
 }
 
 QVariantMap SpeakerMixDialog::promptLayout() const {
-    QStyleOption option;
-    option.initFrom(this);
-    const auto metric = [&](QStyle::PixelMetric key) {
-        return style()->pixelMetric(key, &option, this);
-    };
-    const auto order = style()->styleHint(QStyle::SH_DialogButtonLayout, &option, this);
-    return {
-        {"margin", metric(QStyle::PM_LayoutLeftMargin)},
-        {"spacing", qMax(0, metric(QStyle::PM_LayoutVerticalSpacing))},
-        {"iconSide", metric(QStyle::PM_MessageBoxIconSize)},
-        {"reverseButtons",
-         order == QDialogButtonBox::MacLayout || order == QDialogButtonBox::GnomeLayout}
-    };
+    return PresetPrompt::layout(*this);
 }
 
 void SpeakerMixDialog::selectPreset(int index) {

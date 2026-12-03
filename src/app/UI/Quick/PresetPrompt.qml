@@ -5,15 +5,19 @@ import "qrc:/ui" as Ui
 
 Window {
     id: prompt
-    objectName: "mixPrompt"
-    required property QtObject editor
+    property string controlPrefix: "dialog"
+    objectName: controlPrefix + "Prompt"
     required property font controlFont
-    required property string operation
-    readonly property bool naming: operation === "save"
+    required property bool naming
+    required property string message
+    required property var colors
+    required property var metrics
+    property string initialText
+    property alias inputText: input.text
+    property bool accepted: false
+    signal confirmed(string value)
     readonly property bool macQuestion: !naming && Qt.platform.os === "osx"
     readonly property real dpr: Math.fround(Screen.devicePixelRatio)
-    readonly property var colors: editor.mixColors
-    readonly property var metrics: editor.promptLayout()
     readonly property int margin: macQuestion ? 24 : metrics.margin
     readonly property int topMargin: macQuestion ? 15 : metrics.margin
     readonly property int bottomMargin: macQuestion ? 20 : metrics.margin
@@ -26,9 +30,6 @@ Window {
         for (const line of message.split("\n")) widest = Math.max(widest, fm.advanceWidth(line))
         return widest
     }
-    readonly property string message: naming ? qsTranslate("SpeakerMixDialog", "Preset name") :
-        operation === "delete" ? qsTranslate("SpeakerMixDialog", "Delete this preset?") :
-        qsTranslate("SpeakerMixDialog", "Reset to init preset?\nAll current mix settings will be lost.")
     FontMetrics { id: fm; font: prompt.controlFont }
     flags: (macQuestion ? Qt.Sheet : Qt.Dialog) | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
     modality: Qt.WindowModal
@@ -41,10 +42,13 @@ Window {
     height: minimumHeight
 
     function openForOwner() {
-        input.text = editor.presetIndex > 0 ? editor.presetNames[editor.presetIndex] : ""
+        input.text = initialText
+        accepted = false
         width = naturalWidth
         height = minimumHeight
         buttons.forceLayout()
+        if (naming) input.forceActiveFocus(Qt.PopupFocusReason)
+        else affirmative.forceActiveFocus(Qt.PopupFocusReason)
         show()
         requestActivate()
         if (naming) { input.forceActiveFocus(); input.selectAll() }
@@ -56,9 +60,8 @@ Window {
         onActivated: { if (cancel.activeFocus) prompt.close(); else prompt.confirm() }
     }
     function confirm() {
-        if (naming) editor.savePreset(input.text)
-        else if (operation === "delete") editor.deletePreset()
-        else editor.initializePreset()
+        accepted = true
+        confirmed(input.text)
         close()
     }
     Item {
@@ -72,7 +75,7 @@ Window {
             x: Math.round(prompt.margin * prompt.dpr) / prompt.dpr
             y: Math.round(prompt.topMargin * prompt.dpr) / prompt.dpr
             width: prompt.metrics.iconSide; height: width
-            source: prompt.naming ? "" : "image://speaker-prompt/question/" + Screen.devicePixelRatio
+            source: prompt.naming ? "" : "image://preset-prompt/question/" + Screen.devicePixelRatio
             smooth: false
             Accessible.ignored: true
         }
@@ -90,15 +93,16 @@ Window {
         }
         Ui.ThemedTextField {
             id: input
-            objectName: "mixPresetName"
+            objectName: prompt.controlPrefix + "PresetName"
             x: prompt.margin; y: messageLines.y + messageLines.height + prompt.spacing
             width: parent.width - 2 * x
             visible: prompt.naming
+            focus: prompt.naming
             colors: prompt.colors
             originRoot: contents; rootOrigin: Qt.point(0,0)
             underlyingColor: prompt.color
             font: prompt.controlFont
-            Accessible.name: qsTranslate("SpeakerMixDialog", "Preset name")
+            Accessible.name: prompt.message
             cursorDelegate: Item {
                 id: caret
                 property bool lit: true
@@ -137,7 +141,8 @@ Window {
             }
             Action {
                 id: affirmative
-                objectName: "mixPromptAccept"
+                focus: !prompt.naming
+                objectName: prompt.controlPrefix + "PromptAccept"
                 text: prompt.naming ? qsTranslate("QPlatformTheme", "OK") : qsTranslate("QPlatformTheme", "&Yes")
                 onClicked: prompt.confirm()
                 Keys.onReturnPressed: prompt.confirm()
@@ -145,7 +150,7 @@ Window {
             }
             Action {
                 id: cancel
-                objectName: "mixPromptCancel"
+                objectName: prompt.controlPrefix + "PromptCancel"
                 text: prompt.naming ? qsTranslate("QPlatformTheme", "Cancel") : qsTranslate("QPlatformTheme", "&No")
                 onClicked: prompt.close()
                 Keys.onReturnPressed: prompt.close()

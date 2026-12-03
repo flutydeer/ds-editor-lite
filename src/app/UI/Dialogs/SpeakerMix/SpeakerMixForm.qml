@@ -303,10 +303,23 @@ FocusScope {
 
     Component {
         id: promptComponent
-        SpeakerPresetPrompt {
+        Ui.PresetPrompt {
             id: prompt
-            editor: form.editor
+            required property string operation
+            controlPrefix: "mix"
+            naming: operation === "save"
+            message: naming ? qsTranslate("SpeakerMixDialog", "Preset name") :
+                operation === "delete" ? qsTranslate("SpeakerMixDialog", "Delete this preset?") :
+                qsTranslate("SpeakerMixDialog", "Reset to init preset?\nAll current mix settings will be lost.")
+            initialText: form.editor.presetIndex > 0 ? form.editor.presetNames[form.editor.presetIndex] : ""
+            colors: form.colors
+            metrics: form.editor.promptLayout()
             controlFont: form.controlFont
+            onConfirmed: value => {
+                if (naming) form.editor.savePreset(value)
+                else if (operation === "delete") form.editor.deletePreset()
+                else form.editor.initializePreset()
+            }
             onVisibleChanged: {
                 form.promptVisibleChanged(visible)
                 if (!visible && form.activePrompt === prompt) {
