@@ -22,6 +22,8 @@ EditorWorkspaceHost::EditorWorkspaceHost(QWidget *parent)
     // The panel's native parent must participate in RHI composition so Qt
     // releases its render targets and swapchain when it changes windows.
     setObjectName(QStringLiteral("editorWorkspaceScene"));
+    // The canvas handles media drops and the document window opens projects.
+    setAcceptDrops(false);
     setFocusPolicy(Qt::NoFocus);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
     setSource(QUrl(QStringLiteral("qrc:/ui/EditorWorkspace.qml")));
