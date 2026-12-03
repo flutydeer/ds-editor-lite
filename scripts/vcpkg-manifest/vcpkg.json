@@ -5,6 +5,7 @@
     {
       "name": "qwindowkit",
       "features": [
+        "quick",
         "widgets"
       ]
     },
