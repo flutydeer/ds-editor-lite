@@ -54,7 +54,7 @@ Item {
             id: number
             objectName: form.editor.isTempo ? "spinTempo" : "spinNumerator"
             Accessible.name: form.editor.isTempo ? qsTranslate("TempoPopupWidget", "Tempo") : qsTranslate("TimeSignaturePopupWidget", "Time Signature")
-            width: form.editor.isTempo ? body.width : Math.max(0, Math.floor((body.width - slash.implicitWidth - 12) / 2))
+            width: form.editor.isTempo ? body.width : Math.max(0, Math.round((body.width - slash.implicitWidth - 12) / 2))
             height: 28
             font: form.editor.controlFont
             colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin
@@ -165,12 +165,13 @@ Item {
                 }
             }
             background: Item {
-                ScreenControlShape {
+                component TapFill: ScreenControlShape {
                     anchors.fill: parent
-                    fill: tap.surfaceFill
-                    stroke: form.colors[tap.visualFocus ? "accent.default" : "control.border.default"]
+                    fill: tap.baseFill
                     radius: 4; originRoot: form; rootOrigin: form.rootOrigin
                 }
+                TapFill {}
+                TapFill { stroke: tap.visualFocus ? form.colors["accent.default"] : "transparent" }
                 Item {
                     width: tap.progress * parent.width; height: parent.height
                     clip: true
