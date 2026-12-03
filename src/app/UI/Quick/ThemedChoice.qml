@@ -27,6 +27,7 @@ Basic.ComboBox {
         color: choice.colors[choice.enabled ? "control.foreground.default" : "control.foreground.disabled"]
         originRoot: choice.originRoot
         rootOrigin: choice.rootOrigin
+        clipGlyphs: true
         backgroundColor: Qt.tint(choice.underlyingColor, choice.fill)
     }
     indicator: Image {
@@ -37,7 +38,7 @@ Basic.ComboBox {
         height: 16
         source: "image://editor-icons/chevron_down_16_regular/16/"
                 + choice.colors["control.foreground.default"].toString().slice(1)
-                + "/" + Screen.devicePixelRatio
+                + "/" + Screen.devicePixelRatio + "/svg"
         smooth: false
     }
     background: ScreenControlShape {

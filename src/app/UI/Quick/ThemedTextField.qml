@@ -7,6 +7,8 @@ Basic.TextField {
     required property var colors
     required property Item originRoot
     property point rootOrigin: Qt.point(0, 0)
+    property color underlyingColor: colors["surface.panel"]
+    readonly property color surface: colors[activeFocus ? "surface.input" : "control.fill.default"]
     implicitHeight: 28
     leftPadding: 11
     rightPadding: 9
@@ -15,14 +17,29 @@ Basic.TextField {
     selectByMouse: true
     renderType: Text.NativeRendering
     color: colors["control.foreground.default"]
-    placeholderTextColor: Qt.rgba(color.r, color.g, color.b, color.a / 2)
+    placeholderTextColor: "transparent"
     selectionColor: colors["selection.textFill"]
     selectedTextColor: colors["selection.text"]
+    FontMetrics { id: metrics; font: field.font }
+    ScreenLabel {
+        x: field.leftPadding
+        y: Math.floor((field.height - height + 1) / 2)
+        width: Math.max(0, field.width - field.leftPadding - field.rightPadding)
+        height: Math.max(Math.round(metrics.height), Math.ceil(metrics.boundingRect(text).height))
+        visible: !field.length && !field.preeditText.length
+        text: field.placeholderText
+        font: field.font
+        color: Qt.rgba(field.color.r, field.color.g, field.color.b, field.color.a / 2)
+        elide: Qt.ElideRight
+        backgroundColor: Qt.tint(field.underlyingColor, field.surface)
+        originRoot: field.originRoot
+        rootOrigin: field.rootOrigin
+    }
     background: ScreenControlShape {
         radius: 4
         originRoot: field.originRoot
         rootOrigin: field.rootOrigin
-        fill: field.colors[field.activeFocus ? "surface.input" : "control.fill.default"]
+        fill: field.surface
         stroke: field.colors["control.border.default"]
         bottomStroke: field.colors[field.activeFocus ? "control.border.focus" : "border.strong"]
     }

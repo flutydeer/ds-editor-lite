@@ -83,6 +83,7 @@ Rectangle {
             objectName: "logSearch"
             colors: viewer.colors
             originRoot: viewer
+            underlyingColor: viewer.color
             font: viewer.controlFont
             Layout.fillWidth: true
             Layout.minimumWidth: 30
@@ -143,7 +144,7 @@ Rectangle {
                 ScreenLabel {
                     id: followText
                     x: 16 + follow.spacing
-                    y: -1
+                    y: -1 / Screen.devicePixelRatio
                     width: parent.width - x
                     height: parent.height
                     text: follow.text
@@ -304,6 +305,7 @@ Rectangle {
                 color: selected ? viewer.colors["selection.inactiveFill"] : tableFrame.color
                 implicitWidth: 100
                 implicitHeight: viewer.rowExtent
+                clip: true
                 Accessible.role: Accessible.Cell
                 Accessible.name: display
                 Accessible.selected: selected
@@ -318,7 +320,6 @@ Rectangle {
                     color: cell.levelColor
                     verticalAlignment: Qt.AlignTop
                     elide: Qt.ElideRight
-                    clipGlyphs: true
                     originRoot: viewer
                     rootOrigin: Qt.point(0, 0)
                     backgroundColor: Qt.tint(tableFrame.color, cell.color)
@@ -355,8 +356,11 @@ Rectangle {
             }
             contentItem: Item {
                 ScreenControlShape {
-                    anchors.fill: parent
-                    anchors.margins: scroll.hovered || scroll.pressed ? 5 : 6
+                    readonly property real margin: scroll.hovered || scroll.pressed ? 5 : 6
+                    x: margin
+                    y: Math.round(parent.y) - parent.y + margin
+                    width: Math.max(0, parent.width - 2 * margin)
+                    height: Math.max(0, Math.floor(parent.height) - 2 * margin)
                     radius: scroll.hovered || scroll.pressed ? 3 : 2
                     fill: viewer.colors[scroll.pressed ? "scrollbar.handlePressed" :
                                         scroll.hovered ? "scrollbar.handleHover" : "scrollbar.handle"]
