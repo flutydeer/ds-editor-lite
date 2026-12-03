@@ -49,13 +49,15 @@ namespace TestSupport {
         QTest::QTouchEventSequence m_sequence;
     };
 
-    inline void hoverWidget(QWidget &surface, const QPoint &position) {
-        const auto global = surface.mapToGlobal(position);
+    inline void hoverWindowAtGlobal(QWindow &window, const QPoint &global) {
         // Cursor warping alone does not always produce a platform mouse move.
         QCursor::setPos(global);
         QCoreApplication::processEvents();
-        auto *window = surface.window();
-        QTest::mouseMove(window->windowHandle(), window->mapFromGlobal(global));
+        QTest::mouseMove(&window, window.mapFromGlobal(global));
+    }
+
+    inline void hoverWidget(QWidget &surface, const QPoint &position) {
+        hoverWindowAtGlobal(*surface.window()->windowHandle(), surface.mapToGlobal(position));
     }
 
     inline void clickWidget(QWidget &surface, const QPoint &position) {

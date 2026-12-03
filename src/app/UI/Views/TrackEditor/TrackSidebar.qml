@@ -30,12 +30,15 @@ Item {
 
     function openTrackMenu(track, point) {
         if (!track || trackMenu.opened) return
+        hintedSinger = null
         popupTrack = track
         originalColor = track.paletteIndex
         trackMenu.popup(sidebar, point)
     }
     function openSingers(track, button) {
-        if (!track) return
+        if (!track || singers.visible) return
+        // Withdraw the higher native tooltip before exposing the menu window.
+        hintedSinger = null
         popupTrack = track
         singers.setEntries(track.singerMenu())
         singers.popup(button, 0, button.height)
@@ -331,7 +334,8 @@ Item {
         pointerPosition: sidebar.hintedSinger ? sidebar.hintedSinger.hintPosition : Qt.point(0, 0)
         text: sidebar.hintedSinger ? sidebar.hintedSinger.text : ""
         colors: sidebar.colors
-        visible: sidebar.visible && sidebar.hintedSinger !== null && text.length > 0
+        visible: sidebar.visible && !singers.visible && !trackMenu.visible
+                 && sidebar.hintedSinger !== null && text.length > 0
     }
     QuickActionMenu {
         id: singers

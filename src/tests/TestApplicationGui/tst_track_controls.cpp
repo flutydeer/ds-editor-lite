@@ -13,6 +13,7 @@
 #include "UI/Views/TrackEditor/TrackListView.h"
 #include "../TestSupport/QuickTrackSidebar.h"
 #include "../TestSupport/QuickTrackCanvas.h"
+#include "../TestSupport/GuiAppFixture.h"
 #include "UI/Views/TrackEditor/InfoLane/TempoLaneView.h"
 #include "UI/Views/TrackEditor/InfoLane/TimeAxisLaneView.h"
 #include "UI/Views/TrackEditor/InfoLane/TimeSignatureLaneView.h"
@@ -48,10 +49,13 @@
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QScreen>
 #include <QTimer>
+#include <QTransform>
 #include <QWindow>
 #include <QWheelEvent>
 #include <QScrollBar>
+#include <optional>
 #include <QtTest/QTest>
 
 void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped_data() {
@@ -73,7 +77,7 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
     ThemeManager::instance()->addStyleRoot(&console);
     const auto restoreStyle =
         qScopeGuard([&] { ThemeManager::instance()->removeStyleRoot(&console); });
-    console.resize(720, 520);
+    TestSupport::placeWindowOnScreen(console, {720, 520});
     console.show();
     console.activateWindow();
     QTRY_VERIFY(console.isActiveWindow());
@@ -225,42 +229,73 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
     QCOMPARE(peakLabel->property("text").toString(), QStringLiteral("+") + QLocale().toString(6.0, 'f', 1));
     QTRY_VERIFY(levels->displayedPeakL() > 0.01 && levels->displayedPeakR() > 0.01);
     QVERIFY(meter->property("showValueWhenHover").toBool());
+    class MeterPointer final : public QObject {
+    public:
+        std::optional<QPointF> position;
+        bool eventFilter(QObject *, QEvent *event) override {
+            if (event->type() == QEvent::HoverEnter || event->type() == QEvent::HoverMove)
+                position = static_cast<QHoverEvent *>(event)->position();
+            else if (event->type() == QEvent::HoverLeave)
+                position.reset();
+            return false;
+        }
+    } pointer;
+    meter->installEventFilter(&pointer);
     const auto previousCursor = QCursor::pos();
     const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(previousCursor); });
-    const auto hover = [&](QPoint position) {
-        const auto global = scene->mapToGlobal(meter->mapToScene(position).toPoint());
-        QCursor::setPos(global);
-        QTest::mouseMove(console.windowHandle(), console.windowHandle()->mapFromGlobal(global));
+    const auto hoverMeter = [&](QPoint position) {
+        const auto scenePoint = meter->mapToScene(position).toPoint();
+        QVERIFY(scene->rect().contains(scenePoint));
+        const auto global = scene->mapToGlobal(scenePoint);
+        QVERIFY(console.screen()->availableGeometry().contains(global));
+        TestSupport::hoverWidget(*scene, scenePoint);
+        QTRY_VERIFY2(pointer.position && QLineF(*pointer.position, position).length() <= 2,
+                     "The pointer must reach the visible meter in its native window");
     };
-    hover({-1, -1});
+    const QPoint outsideMeter(1, 1);
+    TestSupport::hoverWidget(*scene, outsideMeter);
+    QTRY_VERIFY(!pointer.position);
     // The readout reaches the left margin, outside the independently animated peak holds.
     const auto readoutMargin = [&] {
         const auto frame = scene->grabFramebuffer();
-        const auto dpr = scene->devicePixelRatioF();
-        const int margin = qRound(meter->padding() * dpr);
-        const auto origin = (meter->mapToScene(QPointF()) * dpr).toPoint();
-        return frame.copy(origin.x() + 1, origin.y(), qMax(1, margin - 3), qRound(meter->height()*dpr));
+        if (frame.isNull() || scene->size().isEmpty())
+            return QImage{};
+        const QRectF margin = meter->mapRectToScene(
+            QRectF(1, 0, meter->padding() - 3, meter->height()));
+        const QTransform scale = QTransform::fromScale(
+            qreal(frame.width()) / scene->width(), qreal(frame.height()) / scene->height());
+        const QRect pixels = scale.mapRect(margin).toAlignedRect();
+        return frame.rect().contains(pixels) ? frame.copy(pixels) : QImage{};
     };
     const auto withoutReadout = readoutMargin();
     QVERIFY(!withoutReadout.isNull());
+    const int halfHeight = withoutReadout.height() / 2;
+    const QRect upperHalf(0, 0, withoutReadout.width(), halfHeight);
+    const QRect lowerHalf(0, halfHeight, withoutReadout.width(), withoutReadout.height() - halfHeight);
+    const auto showsReadoutIn = [&](const QRect &active, const QRect &inactive) {
+        const auto frame = readoutMargin();
+        return frame.size() == withoutReadout.size() &&
+               frame.copy(active) != withoutReadout.copy(active) &&
+               frame.copy(inactive) == withoutReadout.copy(inactive);
+    };
     const QPoint upper(meter->width() / 2, meter->height() / 3);
     const QPoint lower(meter->width() / 2, meter->height() * 2 / 3);
-    hover(upper);
-    QTRY_VERIFY(readoutMargin() != withoutReadout);
-    const auto upperReadout = readoutMargin();
-    hover(lower);
-    QTRY_VERIFY(readoutMargin() != upperReadout);
-    const auto indicatorY = meter->property("padding").toDouble() +
-                            meter->property("clipIndicatorLength").toDouble() / 2;
-    hover({qRound(meter->width() / 2), qRound(indicatorY)});
+    hoverMeter(upper);
+    QTRY_VERIFY2(showsReadoutIn(upperHalf, lowerHalf),
+                 "The presented meter must display the upper dB readout");
+    hoverMeter(lower);
+    QTRY_VERIFY2(showsReadoutIn(lowerHalf, upperHalf),
+                 "The lower dB readout must replace the upper dB readout");
+    const QPoint indicator(upper.x(), qRound(meter->padding() + meter->clipIndicatorLength() / 2));
+    hoverMeter(indicator);
     QTRY_COMPARE(readoutMargin(), withoutReadout);
-    hover(upper);
-    QTRY_VERIFY(readoutMargin() != withoutReadout);
-    hover({-1, -1});
+    hoverMeter(upper);
+    QTRY_VERIFY(showsReadoutIn(upperHalf, lowerHalf));
+    TestSupport::hoverWidget(*scene, outsideMeter);
+    QTRY_VERIFY(!pointer.position);
     QTRY_COMPARE(readoutMargin(), withoutReadout);
     QVERIFY(levels->clippedL() && levels->clippedR());
-    QTest::mouseClick(scene, Qt::LeftButton, Qt::NoModifier,
-                      meter->mapToScene(QPointF(meter->width() / 2, 10)).toPoint());
+    TestSupport::clickWidget(*scene, meter->mapToScene(indicator).toPoint());
     QVERIFY(!levels->clippedL() && !levels->clippedR());
     QVERIFY(otherLevels->clippedL() && otherLevels->clippedR());
     QCOMPARE(runtime.documentVersion(), beforeMeterInput);

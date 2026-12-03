@@ -46,6 +46,8 @@ Basic.Menu {
     delegate: QuickMenuChoice {
         colors: menu.colors
         menuFont: menu.controlFont
+        // Cascading entries use hover input to open their child windows.
+        hoverEnabled: true
     }
     Component {
         id: separatorComponent

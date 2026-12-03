@@ -18,6 +18,7 @@
 #include "../TestSupport/SpeakerMixInput.h"
 #include "../TestSupport/PointerInput.h"
 #include "../TestSupport/WaveFixture.h"
+#include "../TestSupport/GuiAppFixture.h"
 
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Button.h>
@@ -40,6 +41,7 @@
 #include <QAbstractItemView>
 #include <QAbstractButton>
 #include <QComboBox>
+#include <QCursor>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMenu>
@@ -192,6 +194,8 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget_data() {
 }
 
 void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
+    const auto cursor = QCursor::pos();
+    const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(cursor); });
     QFETCH(bool, clipTarget);
     SingerInfo singer;
     for (const auto &package : packageManager->installedPackages().successfulPackages) {
@@ -242,7 +246,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         toolbar->resize(1100, 48);
         host = std::move(toolbar);
     } else {
-        host->resize(1100, 400);
+        TestSupport::placeWindowOnScreen(*host, {1100, 400});
     }
     auto *toolbar = qobject_cast<ClipEditorToolBarView *>(host.get());
     auto *combo = toolbar ? TestSupport::ClipBar::control(*toolbar, "cbClipSinger") : nullptr;
@@ -255,39 +259,72 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     QTRY_VERIFY(clipTarget ? combo->isVisible() && combo->isEnabled()
                            : TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger")) != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+    const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
+    historyManager->reset();
     if (!clipTarget) {
         auto *field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"));
         auto *hint = sidebar->rootObject()->findChild<QObject *>(QStringLiteral("trackSingerHint"));
-        QVERIFY(field && hint);
-        auto *window = host->windowHandle();
-        const auto windowPoint = [&](QPoint local) {
-            return window->mapFromGlobal(sidebar->mapToGlobal(local));
-        };
-        QTest::mouseMove(window, windowPoint({1, 1}));
-        QTest::mouseMove(window, windowPoint(TestSupport::quickCenter(field)));
+        auto *menu = sidebar->rootObject()->findChild<QObject *>(QStringLiteral("trackSingerMenu"));
+        QVERIFY(field && hint && menu);
+        const auto before = runtime.documentVersion();
+        const auto fieldPoint = TestSupport::quickCenter(field);
+        QVERIFY(sidebar->rect().contains(fieldPoint));
+        QVERIFY(QGuiApplication::screenAt(sidebar->mapToGlobal(fieldPoint)));
+        TestSupport::hoverWidget(*sidebar, {1, 1});
+        TestSupport::hoverWidget(*sidebar, fieldPoint);
         QTRY_VERIFY(hint->property("opened").toBool());
         QCOMPARE(hint->property("text").toString(), commands->currentText());
         QVERIFY(host->isActiveWindow());
-        QTest::mouseMove(window, windowPoint({1, 1}));
+        TestSupport::clickWidget(*sidebar, fieldPoint);
+        QQuickWindow *menuWindow = nullptr;
+        QTRY_VERIFY((menuWindow = TestSupport::openedPopupWindow(menu)));
+        QVERIFY(!hint->property("visible").toBool());
+
+        QQuickItem *branch = nullptr;
+        QTRY_VERIFY((branch = TestSupport::popupControl({}, title, true)));
+        QCOMPARE(branch->window(), menuWindow);
+        const auto branchPoint = TestSupport::quickCenter(branch);
+        const auto globalBranchPoint = menuWindow->mapToGlobal(branchPoint);
+        QVERIFY(QRect(QPoint(), menuWindow->size()).contains(branchPoint));
+        QVERIFY(QGuiApplication::screenAt(globalBranchPoint));
+        const QPointer<QObject> submenu = branch->property("subMenu").value<QObject *>();
+        TestSupport::hoverWindowAtGlobal(*menuWindow, globalBranchPoint);
+        QTRY_VERIFY(branch->property("hovered").toBool());
+        QQuickWindow *submenuWindow = nullptr;
+        QTRY_VERIFY((submenuWindow = TestSupport::openedPopupWindow(submenu)));
+        QTest::keyClick(submenuWindow, Qt::Key_Escape);
+        QTRY_VERIFY(submenu && !submenu->property("visible").toBool());
+        QTRY_COMPARE(TestSupport::openedPopupWindow(menu), menuWindow);
+        QTest::keyClick(menuWindow, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_VERIFY(host->isActiveWindow() && sidebar->hasFocus());
+        TestSupport::hoverWidget(*sidebar, {1, 1});
         QTRY_VERIFY(!hint->property("visible").toBool());
+
+        field->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keyClick(sidebar, Qt::Key_Space);
+        QTRY_VERIFY((menuWindow = TestSupport::openedPopupWindow(menu)));
+        QTest::keyClick(menuWindow, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_VERIFY(host->isActiveWindow() && field->hasActiveFocus());
+        QCOMPARE(runtime.documentVersion(), before);
+        QVERIFY(!historyManager->canUndo());
     }
-    historyManager->reset();
     const auto choose = [&](const QString &text, bool followTrack = false) {
         if (clipTarget)
             TestSupport::ClipBar::click(*toolbar, combo);
         else {
             auto *field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"));
             QVERIFY(field && field->isEnabled());
-            TestSupport::clickSidebarItem(sidebar, field);
+            TestSupport::clickWidget(*sidebar, TestSupport::quickCenter(field));
         }
         if (!followTrack) {
-            const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
-            QTRY_VERIFY(TestSupport::popupControl({}, title));
-            auto *branch = TestSupport::popupControl({}, title);
-            QTest::mouseMove(branch->window(), TestSupport::quickCenter(branch));
-            TestSupport::clickPopupControl(branch);
+            TestSupport::choosePopupSubmenuAction(title, text);
+            return;
         }
-        QTRY_VERIFY(TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
+        QTRY_VERIFY2(TestSupport::popupControl(QStringLiteral("quickMenuAction"), text),
+                     qPrintable(text));
         TestSupport::clickPopupControl(
             TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
     };
@@ -396,6 +433,8 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair_data() {
 }
 
 void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
+    const auto cursor = QCursor::pos();
+    const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(cursor); });
     QFETCH(QString, entry);
     QFETCH(QString, answer);
     QFETCH(QString, bump);
@@ -609,13 +648,7 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
     const auto choose = [&](const QString &text) {
         TestSupport::ClipBar::click(toolbar, combo);
         const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
-        QTRY_VERIFY(TestSupport::popupControl({}, title));
-        auto *branch = TestSupport::popupControl({}, title);
-        QTest::mouseMove(branch->window(), TestSupport::quickCenter(branch));
-        TestSupport::clickPopupControl(branch);
-        QTRY_VERIFY(TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
-        TestSupport::clickPopupControl(
-            TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
+        TestSupport::choosePopupSubmenuAction(title, text);
     };
     choose(entry == QStringLiteral("preset") ? saved->name : translated("Manage mix presets..."));
     watchdog.stop();
