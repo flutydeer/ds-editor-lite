@@ -249,6 +249,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels_data() {
     QTest::newRow("touch-last-to-first") << 2 << false << true << false;
     QTest::newRow("system-cancel-preserves-order-and-allows-retry") << 0 << true << true << false;
     QTest::newRow("touch-edge-scroll-to-last") << 0 << false << true << true;
+    QTest::newRow("mouse-leaves-and-reenters-after-edge-scroll") << 0 << false << false << true;
 }
 
 void EditorInteractionTests::trackListDragReordersOrCancels() {
@@ -329,6 +330,20 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
                 [&] { QTRY_COMPARE(list->currentRow(), from); },
                 [&] {
                     QVERIFY(runtime.documentBusy(before.documentId));
+                    if (scrollToEdge) {
+                        QTRY_COMPARE(list->scrollOffset(), list->maximumScrollOffset());
+                        verifyPreview();
+                        auto *window = editor.windowHandle();
+                        const auto pointInWindow = [&](QPoint p) {
+                            return window->mapFromGlobal(list->mapToGlobal(p));
+                        };
+                        QTest::mouseMove(window, pointInWindow({list->width() + 16, destination.y()}));
+                        auto *indicator = list->rootObject()->findChild<QQuickItem *>(
+                            QStringLiteral("trackDropIndicator"));
+                        QVERIFY(indicator);
+                        QTRY_VERIFY(!indicator->isVisible());
+                        QTest::mouseMove(window, pointInWindow(destination));
+                    }
                     verifyPreview();
                 });
             return;
