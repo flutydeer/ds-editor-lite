@@ -10,7 +10,7 @@ FocusScope {
     property point rootOrigin: Qt.point(0, 0)
     readonly property var colors: editor.colors
     readonly property color surface: colors["surface.window"]
-    implicitWidth: 285
+    implicitWidth: actions.width + 6 + previewButton.implicitWidth
     implicitHeight: 350
     component FormButton: Ui.ThemedTextButton {
         font: form.controlFont
@@ -25,7 +25,9 @@ FocusScope {
         originRoot: form; rootOrigin: form.rootOrigin
         height: implicitHeight; width: implicitWidth
     }
+    FontMetrics { id: metrics; font: form.controlFont }
     component Choice: Ui.ThemedChoice {
+        implicitWidth: Math.round(Math.max(...model.map(label => metrics.advanceWidth(label)))) + 48
         font: form.controlFont
         colors: form.colors
         originRoot: form; rootOrigin: form.rootOrigin
@@ -47,6 +49,7 @@ FocusScope {
         }
     }
     FormButton {
+        id: previewButton
         objectName: "lyricTogglePreview"
         anchors.right: parent.right
         text: form.editor.previewText
@@ -77,6 +80,7 @@ FocusScope {
                 selectionColor: form.colors["selection.textFill"]; selectedTextColor: form.colors["selection.text"]
                 background: null
                 padding: 4
+                leftPadding: padding
                 wrapMode: TextEdit.Wrap
                 textFormat: TextEdit.PlainText
                 renderType: Text.NativeRendering

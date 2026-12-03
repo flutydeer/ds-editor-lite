@@ -47,6 +47,7 @@ LyricDialog::LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier
 
     m_tabs = new SegmentedTabBar(body());
     m_tabs->setObjectName(QStringLiteral("lyricTabs"));
+    m_tabs->setFixedHeight(28);
     m_pages = new QStackedWidget(body());
     m_pages->setObjectName(QStringLiteral("lyricPages"));
 

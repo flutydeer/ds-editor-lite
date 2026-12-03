@@ -7,7 +7,6 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/FillLyric/Controls/CellList.h"
-#include "Modules/FillLyric/Controls/EditDialog.h"
 #include "Modules/FillLyric/Controls/LyricCell.h"
 #include "LyricInput.h"
 #include "Modules/FillLyric/LangCommon.h"
@@ -46,6 +45,7 @@
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QLineEdit>
+#include <QPushButton>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QScopeGuard>
@@ -156,42 +156,17 @@ namespace {
             return;
         }
 
-        bool edited = false;
         auto *second = cells.at(1);
-        const auto position = preview->mapFromScene(second->lyricRect().center());
-        QVERIFY(preview->viewport()->rect().contains(position));
-        QTimer editPreview;
-        editPreview.setSingleShot(true);
-        QObject::connect(&editPreview, &QTimer::timeout, &dialog, [&] {
-            auto *modal = qobject_cast<QDialog *>(QApplication::activePopupWidget());
-            if (!modal)
-                modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            auto *popup = dynamic_cast<FillLyric::EditDialog *>(modal);
-            if (!popup && modal)
-                modal->reject();
-            QVERIFY(popup);
-            const auto rejectOnFailure = qScopeGuard([&] {
-                if (!edited)
-                    popup->reject();
-            });
-            auto *editor = popup->findChild<QLineEdit *>();
-            typeText(editor, QStringLiteral("-"));
-            if (QTest::currentTestFailed())
-                return;
-            QTest::keyClick(editor, Qt::Key_Return);
-            edited = true;
-        });
-        QTest::mouseClick(preview->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        editPreview.start(0);
-        QTest::mouseDClick(preview->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        QTest::mouseRelease(preview->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        editPreview.stop();
-        QVERIFY(edited);
-        // The cell editor is a Qt::Popup. The offscreen platform has no window manager
-        // that reactivates the dialog after the popup closes, so a later click inside it
-        // cannot take focus.
-        dialog.activateWindow();
-        QTRY_VERIFY(dialog.isActiveWindow());
+        const auto position = preview->mapContentToView(second->lyricRect().center()).toPoint();
+        QVERIFY(preview->viewportRect().contains(position));
+        QTest::mouseClick(preview, Qt::LeftButton, Qt::NoModifier, position);
+        QTest::mouseDClick(preview, Qt::LeftButton, Qt::NoModifier, position);
+        QTest::mouseRelease(preview, Qt::LeftButton, Qt::NoModifier, position);
+        auto *editor = LyricInput::item(preview, QStringLiteral("lyricCellText"));
+        QVERIFY(editor);
+        QTRY_VERIFY(editor->hasActiveFocus());
+        LyricInput::paste(preview, editor, QStringLiteral("-"));
+        QTest::keyClick(preview, Qt::Key_Return);
         QCOMPARE(second->lyric(), QStringLiteral("-"));
         const auto output = dialog.exportLangNotes();
         QCOMPARE(output.langNotes.size(), 2);
@@ -458,15 +433,29 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
                 QCOMPARE(preview->cellLists(), lines);
                 for (qsizetype index = 0; index < lines.size(); ++index)
                     QCOMPARE(lines.at(index)->m_cells, cells.at(index));
-                const auto cellRect = preview->mapFromScene(cells.first().first()->lyricRect())
-                                          .boundingRect()
-                                          .intersected(preview->viewport()->rect());
+                const auto bounds = cells.first().first()->lyricRect();
+                const auto cellRect =
+                    QRectF(preview->mapContentToView(bounds.topLeft()), bounds.size())
+                        .intersected(preview->viewportRect())
+                        .toAlignedRect();
                 QVERIFY(!cellRect.isEmpty());
-                const auto frame = preview->viewport()->grab(cellRect).toImage();
-                QVERIFY(!frame.isNull());
+                const auto background = theme->semanticColor(QStringLiteral("surface.input"));
+                const auto getCell = [&] {
+                    const auto image = preview->grabFramebuffer();
+                    if (image.isNull() || !preview->width())
+                        return QImage{};
+                    const qreal scale = qreal(image.width()) / preview->width();
+                    const auto blank = (preview->viewportRect().bottomRight() - QPointF(12, 10)) * scale;
+                    if (image.pixelColor(blank.toPoint()).rgb() != background.rgb())
+                        return QImage{};
+                    return image.copy(QRectF(cellRect.x() * scale, cellRect.y() * scale,
+                                             cellRect.width() * scale, cellRect.height() * scale).toAlignedRect());
+                };
+                QImage current;
+                QTRY_VERIFY(!(current = getCell()).isNull());
                 if (!previousFrame.isNull())
-                    QVERIFY(frame != previousFrame);
-                previousFrame = frame;
+                    QVERIFY(current != previousFrame);
+                previousFrame = current;
                 QCOMPARE(runtime.documentVersion(), before);
                 QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDialog);
                 QVERIFY(!historyManager->canUndo());
@@ -934,9 +923,7 @@ void ApplicationGuiTests::changingTheLyricLanguageKeepsTheEditedPreview() {
     auto *cell = cellList->m_cells.first();
     // Replacing the syllable is what the preview edit dialog does, and it marks
     // the note as revised.
-    QMetaObject::invokeMethod(cellList, "changeSyllable", Qt::DirectConnection,
-                              Q_ARG(FillLyric::LyricCell *, cell),
-                              Q_ARG(QString, QStringLiteral("laa")));
+    cellList->changeSyllable(cell, QStringLiteral("laa"));
     QVERIFY(cell->note()->revised);
     QCOMPARE(cell->note()->syllableRevised, QStringLiteral("laa"));
 

@@ -353,6 +353,7 @@ private slots:
     void lyricGridMovesSelectedLinesTogether();
     void lyricGridSplitKeepsTheNewLineEditable();
     void lyricGridMenusInsertAndClearWords();
+    void lyricGridCommitsPronunciationAndDiscardsCanceledWordEdits();
     void lyricGridZoomAndScrollKeepWordsSelectable();
     void trackMenusCreateCutAndDeleteWithUndo();
     void trackAudioMenuPreparesClipOrCancels_data();

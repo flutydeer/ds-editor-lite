@@ -1,131 +1,119 @@
-#ifndef LYRIC_TAB_CONTROLS_LYRIC_WRAP_VIEW_H
-#define LYRIC_TAB_CONTROLS_LYRIC_WRAP_VIEW_H
+#pragma once
 
-#include <QFont>
-#include <QGraphicsView>
+#include "CellList.h"
+#include <QPointer>
+#include <lite/GUI/Controls/WheelInputController.h>
+#include <QQuickWidget>
+#include <QVariantList>
 
-#include <string>
-
-#include "Modules/FillLyric/LangCommon.h"
-#include "Modules/FillLyric/Utils/G2pService.h"
-#include "Modules/FillLyric/Utils/LyricLanguageContext.h"
+class QQuickPaintedItem;
 
 namespace FillLyric {
-    class CellList;
-    class LyricCell;
-
-    class LyricWrapView final : public QGraphicsView {
+    class LyricWrapView : public QQuickWidget {
         Q_OBJECT
+        Q_PROPERTY(QStringList cellBackgroundBrush MEMBER m_cellBackgroundBrush)
+        Q_PROPERTY(QStringList cellBorderPen MEMBER m_cellBorderPen)
+        Q_PROPERTY(QStringList cellLyricPen MEMBER m_cellLyricPen)
+        Q_PROPERTY(QStringList cellSyllablePen MEMBER m_cellSyllablePen)
+        Q_PROPERTY(QStringList cellListSelectedFillBrush MEMBER m_cellListSelectedFillBrush)
+        Q_PROPERTY(QStringList handleBackgroundBrush MEMBER m_handleBackgroundBrush)
+        Q_PROPERTY(QStringList splitterPen MEMBER m_splitterPen)
+        Q_PROPERTY(QVariantMap colors READ colors NOTIFY colorsChanged)
+        Q_PROPERTY(qreal contentHeight READ contentHeight NOTIFY metricsChanged)
         Q_PROPERTY(
-            QStringList cellBackgroundBrush READ cellBackgroundBrush WRITE setCellBackgroundBrush)
-        Q_PROPERTY(QStringList cellBorderPen READ cellBorderPen WRITE setCellBorderPen)
-        Q_PROPERTY(QStringList cellLyricPen READ cellLyricPen WRITE setCellLyricPen)
-        Q_PROPERTY(QStringList cellSyllablePen READ cellSyllablePen WRITE setCellSyllablePen)
-        Q_PROPERTY(QStringList cellListSelectedFillBrush READ cellListSelectedFillBrush WRITE
-                       setCellListSelectedFillBrush)
-        Q_PROPERTY(QStringList handleBackgroundBrush READ handleBackgroundBrush WRITE
-                       setHandleBackgroundBrush)
-        Q_PROPERTY(QStringList splitterPen READ splitterPen WRITE setSplitterPen)
-
+            qreal scrollOffset READ scrollOffset WRITE setScrollOffset NOTIFY scrollOffsetChanged)
     public:
-        explicit LyricWrapView(QString qssContent, LyricLanguageContextPtr languageContext,
+        explicit LyricWrapView(const QString &qss, LyricLanguageContextPtr languageContext,
                                G2pService *g2pService, QWidget *parent = nullptr);
         ~LyricWrapView() override;
-
-        void clear();
-        void setStyleSheetContent(const QString &qss);
         void init(const QList<QList<LangNote>> &noteLists);
 
-        CellList *createNewList();
+        const QList<CellList *> &cellLists() const {
+            return m_rows;
+        }
 
-        void insertList(const int &index, CellList *cellList);
-        void removeList(const int &index);
-        void removeList(CellList *cellList);
-        void appendList(const QList<LangNote *> &noteList);
+        G2pService *g2pService() const {
+            return m_g2pService;
+        }
 
-        void moveUpLists(const QList<CellList *> &cellLists);
-        void moveDownLists(const QList<CellList *> &cellLists);
+        const LyricLanguageContextPtr &languageContext() const {
+            return m_languageContext;
+        }
 
-        CellList *mapToList(const QPointF &pos);
-        QPointF mapToCellRect(const QPointF &pos);
-        void selectCells(const QPointF &startPos, const QPointF &scenePos);
+        void setStyleSheetContent(const QString &qss);
+        QVariantMap colors() const;
+        void measureRow(CellList *row);
+        QFont syllableFont() const;
 
-        void updateCellRect();
-        void repaintCellLists();
+        qreal contentHeight() const {
+            return m_contentHeight;
+        }
 
-        QList<CellList *> cellLists() const;
-        
-    Q_SIGNALS:
+        qreal scrollOffset() const {
+            return m_scrollOffset;
+        }
+
+        void setScrollOffset(qreal value);
+        void ensureVisible(const LyricCell *cell);
+        QPointF mapContentToView(QPointF pos) const;
+        QRectF viewportRect() const;
+        QList<LyricCell *> selectedCells() const;
+        QList<CellList *> selectedRows() const;
+        void paintViewport(QPainter &painter) const;
+
+        Q_INVOKABLE void press(QPointF pos, int button, int modifiers);
+        Q_INVOKABLE void movePointer(QPointF pos, int buttons, int modifiers);
+        Q_INVOKABLE void release(QPointF pos, int button, int modifiers);
+        Q_INVOKABLE void clearHover();
+        void wheel(QWheelEvent *event);
+        Q_INVOKABLE bool keyPressed(int key, int modifiers);
+        Q_INVOKABLE QPointF menuPosition() const;
+        Q_INVOKABLE QVariantList menuAt(QPointF pos);
+        Q_INVOKABLE void editAt(QPointF pos);
+        Q_INVOKABLE void commitEdit(const QString &text);
+        Q_INVOKABLE void cancelEdit();
+    signals:
         void fontSizeChanged();
-        void noteCountChanged(const int &count);
+        void noteCountChanged(int count);
+        void metricsChanged();
+        void scrollOffsetChanged();
+        void colorsChanged();
+        void editRequested(QRectF rect, const QString &text);
+        void syllableRequested(const QString &title, const QString &label);
+        void foldLeftRequested();
+        void insertTextRequested();
 
     protected:
-        void keyPressEvent(QKeyEvent *event) override;
-        void resizeEvent(QResizeEvent *event) override;
-        void wheelEvent(QWheelEvent *event) override;
-        void mousePressEvent(QMouseEvent *event) override;
-        void mouseMoveEvent(QMouseEvent *event) override;
-        void mouseReleaseEvent(QMouseEvent *event) override;
-        void contextMenuEvent(QContextMenuEvent *event) override;
-
-
-        QStringList m_cellBackgroundBrush;
-        QStringList cellBackgroundBrush() const;
-        void setCellBackgroundBrush(const QStringList &cellBackgroundBrush);
-
-        QStringList m_cellBorderPen;
-        QStringList cellBorderPen() const;
-        void setCellBorderPen(const QStringList &cellBorderPen);
-
-        QStringList m_cellLyricPen;
-        QStringList cellLyricPen() const;
-        void setCellLyricPen(const QStringList &cellLyricPen);
-
-        QStringList m_cellSyllablePen;
-        QStringList cellSyllablePen() const;
-        void setCellSyllablePen(const QStringList &cellSyllablePen);
-
-        QStringList m_cellListSelectedFillBrush;
-        QStringList cellListSelectedFillBrush() const;
-        void setCellListSelectedFillBrush(const QStringList &cellListSelectedFillBrush);
-
-        QStringList m_handleBackgroundBrush;
-        QStringList handleBackgroundBrush() const;
-        void setHandleBackgroundBrush(const QStringList &handleBackgroundBrush);
-
-        QStringList m_splitterPen;
-        QStringList splitterPen() const;
-        void setSplitterPen(const QStringList &splitterPen);
+        void changeEvent(QEvent *event) override;
 
     private:
-        qreal maxListWidth() const;
-        qreal height();
-        void connectCellList(CellList *cellList);
-        qreal cellBaseY(const int &index) const;
+        void layoutRows();
+        void updateAppearance();
+        void clearSelection(bool keepCells = false);
+        void selectRange(QPointF start, QPointF end);
+        void removeCells(const QList<LyricCell *> &cells);
+        void moveRows(const QList<CellList *> &rows, bool up);
+        void removeRows(const QList<CellList *> &rows);
+        void addRow(qsizetype index);
+        void splitRow(LyricCell *cell);
+        CellList *rowAt(QPointF pos) const;
+        static QString cellText(const char *text);
 
-        bool cellEqualLine(QList<LyricCell *> cells);
-
-        void tryRubberBandSelect(const QPoint &scenePos);
-        QList<CellList *> sortedByIndex(const QList<CellList *> &lists) const;
-        void insertNewLineAt(qlonglong index);
-        void lineBreak(CellList *cellList, const int &index);
-        void deleteCells(const QList<LyricCell *> &selectedCells);
-
-        QFont m_font;
-        QGraphicsScene *m_scene;
-
-        QList<CellList *> m_cellLists;
-        QList<LyricCell *> m_selectedCells{};
-
-        QPoint m_rubberBandOrigin;
-        QPoint m_lastClickPos;
-
-        QString m_qssContent;
+        QStringList m_cellBackgroundBrush, m_cellBorderPen, m_cellLyricPen, m_cellSyllablePen;
+        QStringList m_cellListSelectedFillBrush, m_handleBackgroundBrush, m_splitterPen;
+        CellQss m_style;
+        QQuickItem *m_viewport = nullptr;
+        QQuickPaintedItem *m_canvas = nullptr;
+        QList<CellList *> m_rows;
+        QPointer<LyricCell> m_hoverCell, m_editCell;
+        QPointer<CellList> m_hoverRow;
+        QObject *m_actions = nullptr;
+        bool m_editingSyllable = false;
+        QPointF m_press, m_anchor, m_cursor;
+        qreal m_scrollOffset = 0, m_contentHeight = 0;
+        int m_noteCount = -1;
+        WheelInputController m_scrollInput;
         LyricLanguageContextPtr m_languageContext;
-        G2pService *m_g2pService = nullptr;
-
-    private Q_SLOTS:
-        void updateRect();
+        G2pService *m_g2pService;
     };
-} // namespace FillLyric
-#endif // LYRIC_TAB_CONTROLS_LYRIC_WRAP_VIEW_H
+}

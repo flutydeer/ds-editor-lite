@@ -61,8 +61,6 @@ namespace FillLyric {
         bool m_previewInitialized = false;
         bool m_originalNotesG2pReady = false;
 
-        QVBoxLayout *m_mainLayout;
-        QHBoxLayout *m_lyricLayout;
     };
 
 } // namespace FillLyric

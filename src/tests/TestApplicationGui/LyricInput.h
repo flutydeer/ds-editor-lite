@@ -7,12 +7,12 @@
 #include <QtTest/QTest>
 
 namespace LyricInput {
-    inline QQuickItem *item(FillLyric::LyricBaseWidget *view, const QString &name) {
+    inline QQuickItem *item(QQuickWidget *view, const QString &name) {
         return view && view->rootObject() ? view->rootObject()->findChild<QQuickItem *>(name)
                                           : nullptr;
     }
 
-    inline void click(FillLyric::LyricBaseWidget *view, QQuickItem *control) {
+    inline void click(QQuickWidget *view, QQuickItem *control) {
         QVERIFY(view && control);
         QTRY_VERIFY(control->isVisible() && control->isEnabled());
         const auto center = control->mapToScene(QPointF(control->width() / 2, control->height() / 2)).toPoint();
@@ -20,7 +20,7 @@ namespace LyricInput {
         QTest::mouseClick(view, Qt::LeftButton, {}, center);
     }
 
-    inline void paste(FillLyric::LyricBaseWidget *view, QQuickItem *field, const QString &text) {
+    inline void paste(QQuickWidget *view, QQuickItem *field, const QString &text) {
         click(view, field);
         QTRY_VERIFY2(field->hasActiveFocus(), qPrintable(field->objectName()));
         QApplication::clipboard()->setText(text);
@@ -29,7 +29,7 @@ namespace LyricInput {
         QTRY_COMPARE(field->property("text").toString(), text);
     }
 
-    inline void choose(FillLyric::LyricBaseWidget *view, QQuickItem *choice, int index) {
+    inline void choose(QQuickWidget *view, QQuickItem *choice, int index) {
         QVERIFY(view && choice && index >= 0);
         view->setFocus();
         choice->forceActiveFocus();

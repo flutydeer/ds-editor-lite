@@ -1,4 +1,5 @@
 #include "LyricBaseWidget.h"
+#include "LyricStyle.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include "Modules/FillLyric/Utils/LrcTools/LrcDecoder.h"
@@ -45,9 +46,13 @@ namespace FillLyric {
             {"controlFont", font()                   }
         });
         setSource(QUrl(QStringLiteral("qrc:/ui/LyricInputForm.qml")));
-        if (auto *form = rootObject())
+        if (auto *form = rootObject()) {
             observeQuickWidgetOrigin(*this, *form,
                                      [form](QPointF pos) { form->setProperty("rootOrigin", pos); });
+            const auto fitTools = [this, form] { setMinimumWidth(qCeil(form->implicitWidth())); };
+            connect(form, &QQuickItem::implicitWidthChanged, this, fitTools);
+            fitTools();
+        }
     }
 
     LyricBaseWidget::~LyricBaseWidget() {
@@ -55,41 +60,7 @@ namespace FillLyric {
     }
 
     QVariantMap LyricBaseWidget::colors() const {
-        QVariantMap colors;
-        const auto *theme = ThemeManager::instance();
-        for (const auto token : {"surface.window",
-                                 "surface.panel",
-                                 "surface.input",
-                                 "surface.popup",
-                                 "text.primary",
-                                 "text.secondary",
-                                 "text.accent",
-                                 "accent.default",
-                                 "accent.subtle",
-                                 "control.fill.default",
-                                 "control.fill.disabled",
-                                 "control.fill.hover",
-                                 "control.fill.pressed",
-                                 "control.border.default",
-                                 "control.border.focus",
-                                 "control.foreground.default",
-                                 "control.foreground.disabled",
-                                 "control.foreground.pressed",
-                                 "selection.fill",
-                                 "selection.text",
-                                 "selection.textFill",
-                                 "border.strong",
-                                 "checkBox.fill.unchecked",
-                                 "checkBox.fill.uncheckedHover",
-                                 "checkBox.fill.uncheckedPressed",
-                                 "control.fill.checked",
-                                 "control.fill.checkedHover",
-                                 "control.fill.checkedPressed",
-                                 "text.onAccent",
-                                 "icon.primary"})
-            colors.insert(QString::fromLatin1(token),
-                          theme->semanticColor(QString::fromLatin1(token)));
-        return colors;
+        return lyricControlColors();
     }
 
     std::vector<std::string> LyricBaseWidget::priorityLanguages() const {

@@ -1,4 +1,5 @@
 #include "Modules/FillLyric/LyricTab.h"
+#include <QHBoxLayout>
 #include <lite/GUI/Utils/WindowDialogs.h>
 
 #include "Modules/FillLyric/Controls/CellList.h"
@@ -40,14 +41,10 @@ namespace FillLyric {
         m_lyricExtWidget =
             new LyricExtWidget(&m_notesCount, config, m_languageContext, &m_g2pService);
 
-        m_lyricLayout = new QHBoxLayout();
-        m_lyricLayout->setContentsMargins(0, 0, 0, 0);
-        m_lyricLayout->addWidget(m_lyricBaseWidget, 1);
-        m_lyricLayout->addWidget(m_lyricExtWidget, 2);
-
-        m_mainLayout = new QVBoxLayout(this);
-        m_mainLayout->setContentsMargins(0, 10, 0, 10);
-        m_mainLayout->addLayout(m_lyricLayout);
+        auto *layout = new QHBoxLayout(this);
+        layout->setContentsMargins(0, 10, 0, 10);
+        layout->addWidget(m_lyricBaseWidget, 1);
+        layout->addWidget(m_lyricExtWidget, 2);
 
         connect(m_lyricBaseWidget, &LyricBaseWidget::modifyOption, this, &LyricTab::modifyOption);
         connect(m_lyricExtWidget, &LyricExtWidget::modifyOption, this, &LyricTab::modifyOption);
