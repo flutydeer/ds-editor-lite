@@ -4,6 +4,7 @@
 
 class MixConsoleModel;
 class QQuickWidget;
+class QuickWidgetPresentation;
 
 class MixConsoleView final : public TabPanelPage {
     Q_OBJECT
@@ -14,6 +15,7 @@ public:
     AppGlobal::PanelType panelType() const override;
     QWidget *toolBar() override;
     QWidget *content() override;
+    void attachQuickContent(QQuickItem *slot) override;
     bool isToolBarVisible() const override;
 
     MixConsoleModel *mixModel() const {
@@ -28,6 +30,7 @@ protected:
 private:
     void refreshStyle();
     QQuickWidget *m_scene;
+    QuickWidgetPresentation *m_presentation = nullptr;
     MixConsoleModel *m_model;
     QWidget *m_placeHolder;
 };

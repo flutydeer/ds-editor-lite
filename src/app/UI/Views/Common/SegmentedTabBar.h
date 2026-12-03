@@ -3,6 +3,8 @@
 #include <QQuickWidget>
 #include <QStringListModel>
 
+class QuickWidgetPresentation;
+
 class SegmentedTabBar final : public QQuickWidget {
     Q_OBJECT
 public:
@@ -18,6 +20,8 @@ public:
     QRect tabRect(int index) const;
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
+    void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickContent() const;
 
 signals:
     void currentChanged(int index);
@@ -34,5 +38,6 @@ private:
     void updateAppearance();
     QQuickItem *tabAt(int index) const;
     QQuickItem *m_strip = nullptr;
+    QuickWidgetPresentation *m_presentation = nullptr;
     QStringListModel m_tabs;
 };

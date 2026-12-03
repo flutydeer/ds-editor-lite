@@ -17,7 +17,7 @@ TabPanelTitleBar::TabPanelTitleBar(QWidget *parent)
       m_toolBar(new QStackedWidget(this)), m_hint(new ToolTipFilter(m_tabBar, 500, false, true)),
       m_animation(new QVariantAnimation(this)) {
     setAttribute(Qt::WA_StyledBackground);
-    m_header = m_tabBar->rootObject();
+    m_header = m_tabBar->quickContent();
     m_toolbarPane = m_header->property("toolbarPane").value<QQuickItem *>();
     m_toolBar->installEventFilter(this);
     for (auto signal : {&QQuickItem::xChanged, &QQuickItem::yChanged, &QQuickItem::widthChanged,
@@ -85,6 +85,15 @@ void TabPanelTitleBar::setDetachButtonVisible(bool visible) {
     m_header->setProperty("allowDetach", visible);
 }
 
+void TabPanelTitleBar::attachQuickPresentation(QQuickItem *slot) {
+    m_shared = slot != nullptr;
+    m_tabBar->attachQuickPresentation(slot);
+    if (m_shared && m_opacityEffect) {
+        m_toolBar->setGraphicsEffect(nullptr);
+        m_opacityEffect = nullptr;
+    }
+}
+
 void TabPanelTitleBar::toggleMaximized() {
     editorViewController->setPanelVisibility(appStatus->trackPanelCollapsed, true);
 }
@@ -110,9 +119,11 @@ void TabPanelTitleBar::setDetached(bool detached) {
     m_animation->stop();
     m_header->setOpacity(1);
     if (detached) {
-        m_opacityEffect = new QGraphicsOpacityEffect(m_toolBar);
-        m_opacityEffect->setOpacity(1);
-        m_toolBar->setGraphicsEffect(m_opacityEffect);
+        if (!m_shared) {
+            m_opacityEffect = new QGraphicsOpacityEffect(m_toolBar);
+            m_opacityEffect->setOpacity(1);
+            m_toolBar->setGraphicsEffect(m_opacityEffect);
+        }
         QMetaObject::invokeMethod(this, [this] {
             if (m_detached && window())
                 window()->installEventFilter(this);

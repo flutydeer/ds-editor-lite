@@ -1,12 +1,14 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "ScreenGeometry.js" as Geometry
 
 Item {
     id: header
     required property var tabs
     required property font controlFont
-    property point windowOrigin: Qt.point(0, 0)
+    property point sceneOffset
+    readonly property point windowOrigin: Geometry.screenOrigin(header, null, sceneOffset)
     property bool detached: false
     property bool allowDetach: true
     property bool maximized: false

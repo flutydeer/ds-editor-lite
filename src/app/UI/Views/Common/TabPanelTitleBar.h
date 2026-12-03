@@ -30,6 +30,8 @@ public:
 
     void setDetached(bool detached);
     void setDetachButtonVisible(bool visible);
+    void attachQuickPresentation(QQuickItem *slot);
+    QQuickItem *toolbarPane() const { return m_toolbarPane; }
 
 signals:
     void detachRequested();
@@ -76,6 +78,7 @@ private:
     ToolTipFilter *m_hint;
 
     bool m_detached = false;
+    bool m_shared = false;
     QGraphicsOpacityEffect *m_opacityEffect = nullptr;
     QVariantAnimation *m_animation = nullptr;
     bool m_targetActive = true;

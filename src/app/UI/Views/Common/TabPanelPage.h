@@ -23,6 +23,7 @@ public:
     virtual QWidget *toolBar() = 0;
     virtual QWidget *content() = 0;
     virtual void attachQuickContent(QQuickItem *) {}
+    virtual void attachQuickToolBar(QQuickItem *) {}
     virtual bool isToolBarVisible() const = 0;
 
 signals:

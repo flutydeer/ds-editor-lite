@@ -19,7 +19,7 @@ public:
         return isVisible();
     }
 
-private:
+protected:
     void afterSetActive() override {
         setProperty("activePanel", panelActive());
         style()->unpolish(this);

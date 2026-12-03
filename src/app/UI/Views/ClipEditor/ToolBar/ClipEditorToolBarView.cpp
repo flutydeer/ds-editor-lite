@@ -15,6 +15,8 @@
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickMenuActions.h"
 #include "UI/Utils/QuickWidgetPointerInput.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
+#include "UI/Views/Common/EditorInputSurface.h"
 #include "UI/Utils/QuantizeOptions.h"
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Views/Common/EditorShortcutUtils.h"
@@ -107,15 +109,21 @@ ClipEditorToolBarView::ClipEditorToolBarView(QWidget *parent) : QQuickWidget(par
     setClearColor(Qt::transparent);
     installEditorQuickIcons(*engine());
     d = new ClipEditorToolBarViewPrivate(this);
-    setInitialProperties({
+    m_presentation = new QuickWidgetPresentation(*this, QUrl(QStringLiteral("qrc:/ui/ClipEditorToolbar.qml")), {
         {"commands",    QVariant::fromValue(static_cast<QObject *>(d))},
         {"colors",      controlPalette()                              },
         {"controlFont", font()                                        }
     });
-    setSource(QUrl(QStringLiteral("qrc:/ui/ClipEditorToolbar.qml")));
-    if (auto *root = rootObject())
-        addQuickWidgetBackground(
-            *this, *root, [root](QPointF origin) { root->setProperty("windowOrigin", origin); });
+    auto *root = quickContent();
+    addEmbeddedQuickWidgetBackground(
+        *this, *root, [root](QPointF origin) { root->setProperty("sceneOffset", origin); });
+    connect(root, &QQuickItem::windowChanged, this, [this, root] {
+        root->setProperty("sceneOffset", quickRenderWindowOffset(*root));
+        auto *window = root->window() == quickWindow() ? nullptr : EditorInputSurface(root).renderWindow();
+        d->bindShortcuts(window);
+    });
+    connect(root, &QQuickItem::visibleChanged, d, &ClipEditorToolBarViewPrivate::updateShortcuts);
+    connect(root, &QQuickItem::widthChanged, d, &ClipEditorToolBarViewPrivate::arrange);
     connect(d, &ClipEditorToolBarViewPrivate::modeChanged, this,
             [this] { emit editModeChanged(editMode()); });
     d->updateTheme();
@@ -123,8 +131,22 @@ ClipEditorToolBarView::ClipEditorToolBarView(QWidget *parent) : QQuickWidget(par
 }
 
 ClipEditorToolBarView::~ClipEditorToolBarView() {
+    if (auto *root = quickContent()) {
+        disconnect(root, nullptr, this, nullptr);
+        disconnect(root, nullptr, d, nullptr);
+    }
     if (d)
         d->closePopups();
+}
+
+QQuickItem *ClipEditorToolBarView::quickContent() const {
+    return m_presentation ? m_presentation->content() : nullptr;
+}
+
+void ClipEditorToolBarView::attachQuickPresentation(QQuickItem *slot) {
+    m_presentation->attach(slot);
+    d->arrange();
+    d->updateShortcuts();
 }
 
 QSize ClipEditorToolBarView::sizeHint() const {
@@ -165,7 +187,7 @@ bool ClipEditorToolBarView::event(QEvent *event) {
         event->accept();
         return true;
     }
-    if (d && event->type() == QEvent::Hide) {
+    if (d && event->type() == QEvent::Hide && (!m_presentation || !m_presentation->isExternal())) {
         d->finishEditing();
         d->closePopups();
     }
@@ -205,15 +227,7 @@ ClipEditorToolBarViewPrivate::ClipEditorToolBarViewPrivate(ClipEditorToolBarView
       m_cbSinger(new SingerMenuActions(owner, this)), m_hint(new ToolTipFilter(owner, 500)) {
     ObjectContext::bind(this);
     m_cbSinger->setShowInheritItem(true);
-    for (const auto &entry : ClipToolBar::entries()) {
-        if (entry.key == Qt::Key_unknown)
-            continue;
-        m_shortcuts.append(EditorShortcutUtils::addWindow(owner, QKeySequence(entry.key), this,
-                                                          [this, mode = entry.mode] {
-                                                              if (m_singingClip)
-                                                                  setMode(mode);
-                                                          }));
-    }
+    bindShortcuts(nullptr);
     ObjectContext::connect(m_cbSinger, &SingerMenuActions::currentDataChanged, this,
                            [this] { onSingerEdited(); });
     ObjectContext::connect(m_cbSinger, &SingerMenuActions::itemsPopulated, this,
@@ -246,7 +260,7 @@ ClipEditorToolBarViewPrivate::ClipEditorToolBarViewPrivate(ClipEditorToolBarView
 
 void ClipEditorToolBarViewPrivate::updateTheme() {
     const SingletonRegistry::Scope scope(m_context);
-    if (auto *root = q_ptr->rootObject()) {
+    if (auto *root = q_ptr->quickContent()) {
         root->setProperty("controlFont", q_ptr->font());
         root->setProperty("colors", controlPalette());
         root->setProperty("plainWindow", q_ptr->isWindow());
@@ -348,9 +362,10 @@ void ClipEditorToolBarViewPrivate::arrange() {
     // The text reserve is 36, the side padding is 24 and the platform tool-button adds 3.
     const int singerWidth = 63 + metrics.size(Qt::TextSingleLine, singerLabel()).width();
     const int quantWidth = 54 + widest;
-    const auto display = q_ptr->screen();
+    const auto *root = q_ptr->quickContent();
+    const auto display = root && root->window() ? root->window()->screen() : q_ptr->screen();
     const auto plan = ClipToolBar::arrange(
-        q_ptr->width(), display ? display->availableGeometry().width() - 18 : 800,
+        root ? qRound(root->width()) : q_ptr->width(), display ? display->availableGeometry().width() - 18 : 800,
         q_ptr->layoutDirection() == Qt::RightToLeft, m_clip, m_singingClip, singerWidth,
         quantWidth);
     if (plan == m_layout)
@@ -400,10 +415,37 @@ void ClipEditorToolBarViewPrivate::setClip(Clip *clip) {
     updateShortcuts();
 }
 
+ClipEditorToolBarViewPrivate::~ClipEditorToolBarViewPrivate() {
+    for (const auto &shortcut : std::as_const(m_shortcuts))
+        delete shortcut.data();
+}
+
+void ClipEditorToolBarViewPrivate::bindShortcuts(QWindow *window) {
+    for (const auto &shortcut : std::as_const(m_shortcuts))
+        delete shortcut.data();
+    m_shortcuts.clear();
+    for (const auto &entry : ClipToolBar::entries()) {
+        if (entry.key == Qt::Key_unknown)
+            continue;
+        const auto activate = [this, mode = entry.mode] {
+            if (m_singingClip)
+                setMode(mode);
+        };
+        const QKeySequence key(entry.key);
+        m_shortcuts.append(window ? EditorShortcutUtils::addWindow(window, key, this, activate)
+                                  : EditorShortcutUtils::addWindow(q_ptr, key, this, activate));
+    }
+    updateShortcuts();
+}
+
 void ClipEditorToolBarViewPrivate::updateShortcuts() {
-    const bool available = q_ptr->isVisible() && q_ptr->isEnabled() && m_singingClip;
-    for (auto *shortcut : m_shortcuts)
-        shortcut->setEnabled(available);
+    auto *root = q_ptr->quickContent();
+    const bool visible = root && root->window() != q_ptr->quickWindow()
+                             ? root->isVisible() : q_ptr->isVisible();
+    const bool available = visible && q_ptr->isEnabled() && m_singingClip;
+    for (const auto &shortcut : std::as_const(m_shortcuts))
+        if (shortcut)
+            shortcut->setEnabled(available);
 }
 
 void ClipEditorToolBarViewPrivate::setMode(PianoRollEditMode mode) {
@@ -446,7 +488,7 @@ void ClipEditorToolBarViewPrivate::showHint(QQuickItem *source, const QString &t
 
 void ClipEditorToolBarViewPrivate::ownPopup(QQuickItem *content) {
     auto *popup = content ? content->window() : nullptr;
-    if (!popup || popup == q_ptr->quickWindow())
+    if (!popup || (q_ptr->quickContent() && popup == q_ptr->quickContent()->window()))
         return;
     const SingletonRegistry::Scope scope(m_context);
     ObjectContext::bind(popup);

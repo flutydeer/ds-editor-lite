@@ -16,6 +16,7 @@ class ToolTipFilter;
 class QuickInlineTextEdit;
 class QQuickItem;
 class QShortcut;
+class QWindow;
 
 class ClipEditorToolBarViewPrivate final : public QObject {
     Q_OBJECT
@@ -31,10 +32,12 @@ class ClipEditorToolBarViewPrivate final : public QObject {
     Q_PROPERTY(QVariantMap layout READ layout NOTIFY layoutChanged)
 public:
     explicit ClipEditorToolBarViewPrivate(ClipEditorToolBarView *owner);
+    ~ClipEditorToolBarViewPrivate() override;
     void setClip(Clip *clip);
     void arrange();
     void updateTheme();
     void updateShortcuts();
+    void bindShortcuts(QWindow *window);
     void retranslate();
     void setMode(ClipEditorGlobal::PianoRollEditMode mode);
 
@@ -99,6 +102,6 @@ private:
     SingerMenuActions *m_cbSinger;
     ToolTipFilter *m_hint;
     QPointer<QQuickItem> m_hintSource;
-    QList<QShortcut *> m_shortcuts;
+    QList<QPointer<QShortcut>> m_shortcuts;
     QVariantMap m_layout;
 };

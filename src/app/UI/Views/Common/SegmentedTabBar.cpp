@@ -1,6 +1,7 @@
 #include "SegmentedTabBar.h"
 
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 
@@ -13,24 +14,45 @@ SegmentedTabBar::SegmentedTabBar(QWidget *parent, Layout layout) : QQuickWidget(
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     setFocusPolicy(Qt::TabFocus);
     setResizeMode(SizeRootObjectToView);
-    setInitialProperties({{"tabs", QVariant::fromValue(&m_tabs)}, {"controlFont", font()}});
-    if (layout == Layout::PanelHeader)
+    const QVariantMap properties{{"tabs", QVariant::fromValue(&m_tabs)}, {"controlFont", font()}};
+    if (layout == Layout::PanelHeader) {
         installEditorQuickIcons(*engine());
-    setSource(layout == Layout::PanelHeader ? QUrl(QStringLiteral("qrc:/ui/PanelHeader.qml"))
-                                             : QUrl(QStringLiteral("qrc:/ui/SegmentedTabs.qml")));
-    auto *bar = rootObject();
+        m_presentation = new QuickWidgetPresentation(*this, QUrl(QStringLiteral("qrc:/ui/PanelHeader.qml")), properties);
+    } else {
+        setInitialProperties(properties);
+        setSource(QUrl(QStringLiteral("qrc:/ui/SegmentedTabs.qml")));
+    }
+    auto *bar = quickContent();
     if (!bar)
         qFatal("The segmented tab bar could not be loaded");
     m_strip = layout == Layout::PanelHeader ? bar->property("tabStrip").value<QQuickItem *>() : bar;
-    addQuickWidgetBackground(*this, *bar, [bar](QPointF origin) {
-        bar->setProperty("windowOrigin", origin);
-    });
+    if (m_presentation) {
+        addEmbeddedQuickWidgetBackground(*this, *bar, [bar](QPointF offset) {
+            bar->setProperty("sceneOffset", offset);
+        });
+        connect(bar, &QQuickItem::windowChanged, bar, [bar] {
+            bar->setProperty("sceneOffset", quickRenderWindowOffset(*bar));
+        });
+    } else {
+        addQuickWidgetBackground(*this, *bar, [bar](QPointF origin) {
+            bar->setProperty("windowOrigin", origin);
+        });
+    }
     connect(m_strip, SIGNAL(currentIndexChanged()), this, SLOT(selectionChanged()));
     connect(bar, &QQuickItem::implicitWidthChanged, this, &QWidget::updateGeometry);
     connect(bar, &QQuickItem::implicitHeightChanged, this, &QWidget::updateGeometry);
     if (auto *theme = ThemeManager::instance())
         connect(theme, &ThemeManager::themeChanged, this, &SegmentedTabBar::updateAppearance);
     updateAppearance();
+}
+
+QQuickItem *SegmentedTabBar::quickContent() const {
+    return m_presentation ? m_presentation->content() : rootObject();
+}
+
+void SegmentedTabBar::attachQuickPresentation(QQuickItem *slot) {
+    if (m_presentation)
+        m_presentation->attach(slot);
 }
 
 int SegmentedTabBar::addTab(const QString &text) {
@@ -69,11 +91,11 @@ QQuickItem *SegmentedTabBar::tabAt(int index) const {
 
 QRect SegmentedTabBar::tabRect(int index) const {
     auto *segment = tabAt(index);
-    return segment ? segment->mapRectToItem(rootObject(), segment->boundingRect()).toRect() : QRect{};
+    return segment ? segment->mapRectToItem(quickContent(), segment->boundingRect()).toRect() : QRect{};
 }
 
 QSize SegmentedTabBar::sizeHint() const {
-    auto *bar = rootObject();
+    auto *bar = quickContent();
     return bar ? QSize(qCeil(bar->implicitWidth()), qCeil(bar->implicitHeight())) : QSize();
 }
 

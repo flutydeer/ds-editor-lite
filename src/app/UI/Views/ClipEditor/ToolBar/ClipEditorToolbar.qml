@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import DsEditor.ClipTools
+import "ScreenGeometry.js" as Geometry
 
 Item {
     id: strip
@@ -10,7 +11,8 @@ Item {
     required property font controlFont
     property bool plainWindow: false
     property color windowFill: "transparent"
-    property point windowOrigin
+    property point sceneOffset
+    readonly property point windowOrigin: Geometry.screenOrigin(strip, null, sceneOffset)
     property bool mirrored: false
     property bool systemPopupBorder: false
     readonly property var geometry: commands.layout

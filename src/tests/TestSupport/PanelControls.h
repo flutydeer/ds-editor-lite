@@ -9,7 +9,7 @@
 
 namespace TestSupport {
     inline QQuickItem *panelButton(BottomPanelView &panel, const char *name) {
-        return panel.titleBar()->tabBar()->rootObject()->findChild<QQuickItem *>(QLatin1String(name));
+        return panel.titleBar()->tabBar()->quickContent()->findChild<QQuickItem *>(QLatin1String(name));
     }
 
     inline void clickPanelButton(BottomPanelView &panel, const char *name) {

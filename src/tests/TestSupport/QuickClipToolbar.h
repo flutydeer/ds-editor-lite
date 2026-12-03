@@ -8,8 +8,8 @@
 namespace TestSupport::ClipBar {
     inline QQuickItem *byIndex(ClipEditorToolBarView &host, const char *method, int index) {
         QVariant result;
-        if (!host.rootObject() ||
-            !QMetaObject::invokeMethod(host.rootObject(), method, Q_RETURN_ARG(QVariant, result),
+        if (!host.quickContent() ||
+            !QMetaObject::invokeMethod(host.quickContent(), method, Q_RETURN_ARG(QVariant, result),
                                        Q_ARG(QVariant, QVariant(index))))
             return nullptr;
         return qobject_cast<QQuickItem *>(result.value<QObject *>());
@@ -17,7 +17,7 @@ namespace TestSupport::ClipBar {
 
     inline QQuickItem *control(ClipEditorToolBarView &host, const QString &name) {
         const auto controls =
-            host.rootObject() ? host.rootObject()->property("specs").toList() : QVariantList{};
+            host.quickContent() ? host.quickContent()->property("specs").toList() : QVariantList{};
         for (qsizetype i = 0; i < controls.size(); ++i)
             if (controls[i].toMap().value("name").toString() == name)
                 return byIndex(host, "itemAt", int(i));

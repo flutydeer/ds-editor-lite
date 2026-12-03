@@ -6,12 +6,15 @@
 class Clip;
 class ClipEditorToolBarViewPrivate;
 class SingerMenuActions;
+class QuickWidgetPresentation;
 
 class ClipEditorToolBarView final : public QQuickWidget {
     Q_OBJECT
 public:
     explicit ClipEditorToolBarView(QWidget *parent = nullptr);
     ~ClipEditorToolBarView() override;
+    void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickContent() const;
     void setDataContext(Clip *clip);
     [[nodiscard]] ClipEditorGlobal::PianoRollEditMode editMode() const;
     [[nodiscard]] bool supportsEditMode(ClipEditorGlobal::PianoRollEditMode mode) const;
@@ -29,4 +32,5 @@ protected:
 
 private:
     ClipEditorToolBarViewPrivate *d = nullptr;
+    QuickWidgetPresentation *m_presentation = nullptr;
 };

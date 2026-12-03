@@ -3,6 +3,7 @@
 #include "MixerWheelInput.h"
 #include "UI/Utils/QuickWidgetDirectTouch.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
 #include <lite/GUI/Controls/MixerSliderItem.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QApplication>
@@ -102,16 +103,24 @@ MixConsoleView::MixConsoleView(QWidget *parent)
         m_scene->setAttribute(Qt::WA_AcceptTouchEvents);
     enableQuickWidgetDirectTouch(*m_scene);
     m_scene->setClearColor(Qt::transparent);
-    m_scene->setInitialProperties({
+    m_presentation = new QuickWidgetPresentation(*m_scene, QUrl(QStringLiteral("qrc:/ui/MixConsole.qml")), {
         {"channels",          QVariant::fromValue(m_model)                                  },
         {"controlFont",       font()                                                        },
         {"masterBottomSpace", QApplication::style()->pixelMetric(QStyle::PM_ScrollBarExtent)},
         {"colors",            mixerColors()                                                 }
     });
-    m_scene->setSource(QUrl(QStringLiteral("qrc:/ui/MixConsole.qml")));
-    if (auto *root = m_scene->rootObject())
-        observeQuickWidgetOrigin(
-            *m_scene, *root, [root](QPointF origin) { root->setProperty("windowOrigin", origin); });
+    auto *root = m_presentation->content();
+    observeQuickWidgetOrigin(*m_scene, *root, [scene = m_scene, root](QPointF offset) {
+        if (root->window() == scene->quickWindow())
+            root->setProperty("sceneOffset", offset);
+    });
+    connect(root, &QQuickItem::windowChanged, root, [root] {
+        root->setProperty("sceneOffset", quickRenderWindowOffset(*root));
+    });
+    connect(root, &QQuickItem::visibleChanged, m_model, [root, model = m_model] {
+        if (!root->isVisible())
+            model->finishEditing();
+    });
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(1, 1, 1, 1);
     layout->addWidget(m_scene);
@@ -123,10 +132,15 @@ MixConsoleView::MixConsoleView(QWidget *parent)
 }
 
 void MixConsoleView::refreshStyle() {
-    if (auto *root = m_scene->rootObject()) {
+    if (auto *root = m_presentation ? m_presentation->content() : nullptr) {
         root->setProperty("colors", mixerColors());
         root->setProperty("controlFont", font());
     }
+}
+
+void MixConsoleView::attachQuickContent(QQuickItem *slot) {
+    m_presentation->attach(slot, slot ? QMarginsF(1, 1, 1, 1) : QMarginsF());
+    m_presentation->content()->setVisible(slot || isVisible());
 }
 
 void MixConsoleView::changeEvent(QEvent *event) {
@@ -140,14 +154,13 @@ void MixConsoleView::changeEvent(QEvent *event) {
 }
 
 void MixConsoleView::hideEvent(QHideEvent *event) {
-    m_model->finishEditing();
-    if (auto *root = m_scene->rootObject())
-        root->setVisible(false);
+    if (!m_presentation->isExternal())
+        m_presentation->content()->setVisible(false);
     TabPanelPage::hideEvent(event);
 }
 
 void MixConsoleView::showEvent(QShowEvent *event) {
     TabPanelPage::showEvent(event);
-    if (auto *root = m_scene->rootObject())
-        root->setVisible(true);
+    if (!m_presentation->isExternal())
+        m_presentation->content()->setVisible(true);
 }

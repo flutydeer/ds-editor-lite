@@ -9,7 +9,8 @@ Item {
     required property MixConsoleModel channels
     required property font controlFont
     required property var colors
-    property point windowOrigin
+    property point sceneOffset
+    readonly property point windowOrigin: Geometry.screenOrigin(root, null, sceneOffset)
     property int masterBottomSpace: 16
     readonly property int channelWidth: 97
     implicitWidth: 388
