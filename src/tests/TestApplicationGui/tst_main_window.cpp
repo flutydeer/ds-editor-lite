@@ -90,6 +90,10 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#ifdef Q_OS_WIN
+#  include <QOperatingSystemVersion>
+#  include <dwmapi.h>
+#endif
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScopedValueRollback>
@@ -662,14 +666,46 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
     });
     const auto beforeTools = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
-    TestSupport::ClipBar::click(*toolbar, quantize);
-    TestSupport::ClipBar::key(*toolbar, quantize, Qt::Key_End);
-    TestSupport::ClipBar::key(*toolbar, quantize, Qt::Key_Return);
-    QTRY_VERIFY(appStatus->pianoRollQuantizeEnabled);
-    TestSupport::ClipBar::click(*toolbar, quantize);
-    TestSupport::ClipBar::key(*toolbar, quantize, Qt::Key_Home);
-    TestSupport::ClipBar::key(*toolbar, quantize, Qt::Key_Return);
-    QTRY_VERIFY(!appStatus->pianoRollQuantizeEnabled);
+    auto *choice = TestSupport::findQuickItem(quantize, [](const QQuickItem *item) {
+        return item->property("popup").value<QObject *>() != nullptr;
+    });
+    QVERIFY(choice);
+    auto *popup = choice->property("popup").value<QObject *>();
+    auto *choices = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(choices);
+    const bool nativePopup = QGuiApplication::platformName() != QStringLiteral("offscreen");
+    for (const int index : {1, 0}) {
+        window.requestActivate();
+        QTRY_VERIFY(window.isActive());
+        if (quantize->property("overflow").toBool() && !quantize->isVisible()) {
+            const int group = quantize->property("spec").toMap().value("group").toInt();
+            auto *more = TestSupport::ClipBar::more(*toolbar, group);
+            QVERIFY(more && more->isVisible());
+            TestSupport::ClipBar::click(*toolbar, more);
+        }
+        QTRY_VERIFY(choice->isVisible() && choice->isEnabled() && choice->window());
+        auto *choiceWindow = choice->window();
+        if (nativePopup) {
+            const auto point = choice->mapToScene(choice->boundingRect().center()).toPoint();
+            QVERIFY(QRect(QPoint(), choiceWindow->size()).contains(point));
+            QTest::mouseMove(choiceWindow, point);
+            QTest::mouseClick(choiceWindow, Qt::LeftButton, Qt::NoModifier, point);
+            QTRY_VERIFY(popup->property("visible").toBool() && choices->window());
+            QQuickItem *option = nullptr;
+            QTRY_VERIFY(QMetaObject::invokeMethod(choices, "itemAtIndex",
+                                                qReturnArg(option), index) &&
+                        option && option->window() && option->isVisible() && option->isEnabled());
+            QTest::mouseClick(option->window(), Qt::LeftButton, Qt::NoModifier,
+                              option->mapToScene(option->boundingRect().center()).toPoint());
+            QTRY_VERIFY(!popup->property("visible").toBool());
+        } else {
+            // Offscreen gives the native popup focus and Qt closes the combo on focus loss.
+            choice->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_COMPARE(choiceWindow->activeFocusItem(), choice);
+            QTest::keyClick(choiceWindow, index == 0 ? Qt::Key_Home : Qt::Key_End);
+        }
+        QTRY_COMPARE(bool(appStatus->pianoRollQuantizeEnabled), index != 0);
+    }
     QVERIFY(window.centerPianoRollAt(singingClip->start() + 720, 60));
     const auto clickTool = [&](const char *name, const ClipEditorGlobal::PianoRollEditMode mode) {
         auto *button = TestSupport::ClipBar::control(*toolbar, name);
@@ -2826,18 +2862,54 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
     if (QTest::currentTestFailed())
         return;
 
-    MainWindowFixture second;
-    second.show();
-    if (QTest::currentTestFailed())
-        return;
-    auto *bottom = second.window->controls()->findChild<BottomPanelView *>();
-    QVERIFY(bottom);
-    clickPanelButton(*bottom, "btnPanelDetach");
-    if (QTest::currentTestFailed())
-        return;
-    auto *detached = second.window->detachedPanelWindow();
-    QVERIFY(detached && detached->isVisible());
-    QTRY_COMPARE(detached->size(), expectedSize);
+    {
+        MainWindowFixture second;
+        second.show();
+        if (QTest::currentTestFailed())
+            return;
+        auto *bottom = second.window->controls()->findChild<BottomPanelView *>();
+        QVERIFY(bottom);
+        clickPanelButton(*bottom, "btnPanelDetach");
+        if (QTest::currentTestFailed())
+            return;
+        auto *detached = second.window->detachedPanelWindow();
+        QVERIFY(detached && detached->isVisible());
+        QTRY_COMPARE(detached->size(), expectedSize);
+    }
+
+    QWidget legacy;
+    const auto available = QGuiApplication::primaryScreen()->availableGeometry();
+    const auto legacySize = QSize(620, 400).boundedTo(available.size() - QSize(64, 64));
+    QRect legacyRect(QPoint(), legacySize);
+    legacyRect.moveCenter(available.center());
+    legacy.setGeometry(legacyRect);
+    legacy.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&legacy));
+    const auto normal = legacy.saveGeometry();
+    legacy.showMaximized();
+    QTRY_VERIFY(legacy.isMaximized());
+    const auto maximized = legacy.saveGeometry();
+    legacy.close();
+
+    for (const bool restoreMaximized : {false, true}) {
+        appOptions->window()->setDetachedPanelGeometry(restoreMaximized ? maximized : normal);
+        MainWindowFixture fixture;
+        fixture.show();
+        if (QTest::currentTestFailed())
+            return;
+        auto *bottom = fixture.window->controls()->findChild<BottomPanelView *>();
+        QVERIFY(bottom);
+        clickPanelButton(*bottom, "btnPanelDetach");
+        if (QTest::currentTestFailed())
+            return;
+        auto *detached = fixture.window->detachedPanelWindow();
+        QVERIFY(detached && detached->isVisible());
+        QTRY_COMPARE(detached->windowState(),
+                     restoreMaximized ? Qt::WindowMaximized : Qt::WindowNoState);
+        if (restoreMaximized)
+            detached->showNormal();
+        QTRY_COMPARE(detached->size(), legacySize);
+    }
 }
 
 void ApplicationGuiTests::detachedPanelWindowIsRegisteredForFrameEffects() {
@@ -2856,13 +2928,23 @@ void ApplicationGuiTests::detachedPanelWindowIsRegisteredForFrameEffects() {
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isVisible());
 
-    // ThemeManager marks every frame-registered window on Show, right after
-    // applying WindowFrameUtils::applyFrameEffects(). A detached window that
-    // only registered as a style root never receives this property, and its
-    // native border stays in the light scheme.
-    QTRY_VERIFY(detached->property("transparentWindow").isValid());
-    QCOMPARE(detached->property("transparentWindow").toBool(), false);
-    QCOMPARE(detached->controls()->styleSheet(), ThemeManager::instance()->styleSheet());
+    auto *theme = ThemeManager::instance();
+    const auto previous = theme->currentThemeId();
+    const auto restore = qScopeGuard([&] { theme->applyTheme(previous); });
+    for (const auto &id : {ThemeIds::lightThemeId(), ThemeIds::defaultThemeId()}) {
+        QVERIFY(theme->applyTheme(id));
+        QTRY_COMPARE(detached->color(), theme->semanticColor(QStringLiteral("surface.window")));
+#ifdef Q_OS_WIN
+        if (QGuiApplication::platformName() == QStringLiteral("windows") &&
+            QOperatingSystemVersion::current() >= QOperatingSystemVersion::Windows11) {
+            BOOL dark = FALSE;
+            QVERIFY(SUCCEEDED(DwmGetWindowAttribute(reinterpret_cast<HWND>(detached->winId()),
+                                                    DWMWA_USE_IMMERSIVE_DARK_MODE, &dark,
+                                                    sizeof(dark))));
+            QCOMPARE(bool(dark), id == ThemeIds::defaultThemeId());
+        }
+#endif
+    }
 }
 
 void ApplicationGuiTests::detachButtonUsesRegularFluentIcon() {
@@ -2937,7 +3019,11 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
     const QScopedValueRollback detachEnabled(appOptions->developer()->enablePanelDetach, true);
     DocumentWindowManager projects(*context);
     auto &other = *projects.createDocument().window;
-    auto &window = *projects.createDocument().window;
+    auto &document = projects.createDocument();
+    const SingletonRegistry::Scope scope(document.context->services());
+    auto &window = *document.window;
+    window.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
     QVERIFY(window.setEditorPanelVisibility(true, true));
     auto *bottom = window.controls()->findChild<BottomPanelView *>();
     QVERIFY(bottom);
@@ -2952,7 +3038,7 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
     if (forceOverflow) {
         if (menu->isNativeMenuBar())
             QSKIP("Native menu bars do not use the window's overflow layout");
-        menu->setFixedWidth(0);
+        TestSupport::resizeInlineMenu(*menu, 0);
         QTRY_COMPARE(menu->overflowedMenuActions().size(), menu->topLevelMenuActions().size());
     }
 
