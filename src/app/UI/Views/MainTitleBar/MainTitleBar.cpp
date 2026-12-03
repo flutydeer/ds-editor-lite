@@ -1,53 +1,30 @@
 #include "MainTitleBar.h"
 
 #include "ActionButtonsView.h"
-#include <lite/GUI/Controls/DividerLine.h>
 #include "MainMenuView.h"
 #include "PlaybackView.h"
 #include "TitleBarComboBox.h"
 #include "WindowCaptionHost.h"
+#include "WindowTitleLayout.h"
 #include "UI/Views/MainTitleBar/SystemWindowButton.h"
 
 #include <QEvent>
 #include <QGraphicsOpacityEffect>
-#include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QVariantAnimation>
 
-#include <functional>
+#include <utility>
 
 namespace {
     constexpr int kTitleBarHeight = 40;
     constexpr int kTrafficLightAreaWidth = 74;
 
-    // QApplication delivers a resize to the layout before the widget, so the
-    // width budget of the selector has to be refreshed here, right before the
-    // space is distributed. Doing it from resizeEvent() would leave the first
-    // layout pass with the previous budget: the menu bar would be squeezed for
-    // one frame and a menu would flicker in and out of the overflow list while
-    // the window is dragged. See docs/design/main-title-bar-sections.md.
-    class TitleBarLayout final : public QHBoxLayout {
-    public:
-        using QHBoxLayout::QHBoxLayout;
-
-        void setGeometry(const QRect &rect) override {
-            if (m_beforeSetGeometry)
-                m_beforeSetGeometry();
-            QHBoxLayout::setGeometry(rect);
-        }
-
-        std::function<void()> m_beforeSetGeometry;
-    };
 }
 
 MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
                            const TitleBarSections &sections)
-    : QWidget(parent), m_window(parent), m_menuView(menuView), m_sections(sections),
-      m_layout(new TitleBarLayout(this)) {
+    : QWidget(parent), m_window(parent), m_menuView(menuView), m_sections(sections) {
     setAttribute(Qt::WA_StyledBackground);
-    static_cast<TitleBarLayout *>(m_layout)->m_beforeSetGeometry = [this] {
-        updateSectionWidths();
-    };
 
     if (sections.trafficLightArea) {
         // QWindowKit centres the native buttons within this placeholder.
@@ -57,7 +34,7 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
     if (sections.playback)
         m_playbackView = new PlaybackView(this);
     if (sections.projectSelector)
-        m_titleComboBox = new TitleBarComboBox;
+        m_titleComboBox = new TitleBarComboBox(this);
     if (sections.windowCaption)
         m_windowCaption = new WindowCaptionHost(WindowCaptionHost::Role::DetachedPanel, this);
     if (sections.documentActions) {
@@ -71,8 +48,11 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
 
     if (m_menuView)
         m_menuView->setInWindowMenu(m_sections.mainMenu);
-    buildSections();
     setFixedHeight(kTitleBarHeight);
+    m_layout = new WindowTitleLayout(*this, m_sections,
+                                     {m_trafficLightArea, m_menuView, m_titleComboBox,
+                                      m_windowCaption, m_actionButtonsView, m_playbackView,
+                                      m_btnMin, m_btnMax, m_btnClose});
 
     m_opacityEffect = new QGraphicsOpacityEffect(this);
     setGraphicsEffect(m_opacityEffect);
@@ -86,7 +66,10 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
     // the filter up. This is what makes the same chrome reusable as-is.
     if (m_window)
         m_window->installEventFilter(this);
+}
 
+MainTitleBar::~MainTitleBar() {
+    delete std::exchange(m_layout, nullptr);
 }
 
 void MainTitleBar::createSystemButtons() {
@@ -112,11 +95,7 @@ void MainTitleBar::setInWindowMenu(const bool inWindow) {
     m_sections.mainMenu = inWindow;
     m_menuView->setInWindowMenu(inWindow);
 
-    while (auto *item = m_layout->takeAt(0))
-        delete item;
-    qDeleteAll(m_dividers);
-    m_dividers.clear();
-    buildSections();
+    m_layout->setMenuShown(inWindow);
     updateGeometry();
 }
 
@@ -124,50 +103,16 @@ const TitleBarSections &MainTitleBar::sections() const {
     return m_sections;
 }
 
-QList<DividerLine *> MainTitleBar::dividers() const {
-    return m_dividers;
+QList<QRect> MainTitleBar::dividerRects() const {
+    return m_layout->dividerRects();
 }
 
-void MainTitleBar::buildSections() {
-    if (m_trafficLightArea) {
-        m_layout->addWidget(m_trafficLightArea);
-    } else if (m_sections.appIconInset) {
-        // TODO: app icon
-        m_layout->addSpacerItem(new QSpacerItem(32, 20, QSizePolicy::Fixed));
-    }
-    bool hasLeadingSection = false;
-    const auto addLeadingSection = [&](QWidget *section, int stretch = 0) {
-        if (hasLeadingSection) {
-            auto *divider = new DividerLine(Qt::Vertical);
-            m_dividers.append(divider);
-            m_layout->addWidget(divider);
-        }
-        m_layout->addWidget(section, stretch);
-        hasLeadingSection = true;
-    };
-    if (m_sections.mainMenu && m_menuView) {
-        m_layout->addWidget(m_menuView);
-        hasLeadingSection = m_menuView->isInWindowMenu();
-    }
-    if (m_titleComboBox)
-        addLeadingSection(m_titleComboBox);
-    if (m_windowCaption)
-        addLeadingSection(m_windowCaption, 1);
-    if (m_actionButtonsView)
-        addLeadingSection(m_actionButtonsView);
+QSize MainTitleBar::sizeHint() const {
+    return m_layout ? m_layout->preferredSize() : QSize();
+}
 
-    if (!m_windowCaption)
-        m_layout->addStretch();
-    if (m_playbackView)
-        m_layout->addWidget(m_playbackView);
-    m_layout->addSpacing(6);
-    if (m_btnMin) {
-        m_layout->addWidget(m_btnMin);
-        m_layout->addWidget(m_btnMax);
-        m_layout->addWidget(m_btnClose);
-    }
-    m_layout->setSpacing(0);
-    m_layout->setContentsMargins(m_sections.leftMargin, 0, 0, 0);
+QSize MainTitleBar::minimumSizeHint() const {
+    return m_layout ? m_layout->minimumLayoutSize() : QSize();
 }
 
 MainMenuView *MainTitleBar::menuView() const {
@@ -208,44 +153,7 @@ void MainTitleBar::setTitle(const QString &title) const {
     if (!m_titleComboBox)
         return;
     m_titleComboBox->setTitle(title);
-    updateSectionWidths();
-}
-
-void MainTitleBar::updateSectionWidths() const {
-    if (!m_titleComboBox || !m_layout)
-        return;
-
-    // What the rest of the bar asks for at its preferred size. The item hint is
-    // what the layout itself consumes: it folds in the widget's minimum size,
-    // which matters for fixed-size sections such as the system buttons. The
-    // menu bar reports its whole inline set here, never its current overflow
-    // split, so this stays stable while the bar resizes.
-    int demand = m_layout->contentsMargins().left() + m_layout->contentsMargins().right();
-    for (int i = 0; i < m_layout->count(); ++i) {
-        const auto *item = m_layout->itemAt(i);
-        if (!item)
-            continue;
-        const auto *widget = item->widget();
-        if (widget == m_titleComboBox)
-            continue;
-        if (widget && widget->isHidden())
-            continue;
-        demand += item->sizeHint().width();
-    }
-
-    // The selector is the section that yields first. Qt hands out the shortfall
-    // of a cramped layout equally to every shrinkable item, so without a budget
-    // the selector and the menu bar would give way together. Capping the
-    // selector at what the rest of the bar leaves over keeps the menu bar whole
-    // until the selector is down to its minimum width, and only then does the
-    // layout start collapsing trailing menus. Capping a maximum, never a
-    // minimum, keeps the bar's own minimum width, and therefore the window's,
-    // unchanged.
-    const int room = width() - demand;
-    const int limit =
-        qBound(m_titleComboBox->minimumWidth(), room, m_titleComboBox->sizeHint().width());
-    if (m_titleComboBox->maximumWidth() != limit)
-        m_titleComboBox->setMaximumWidth(limit);
+    m_layout->sync();
 }
 
 SystemWindowButton *MainTitleBar::systemButtonAt(const QPointF &windowPos) const {
@@ -257,7 +165,8 @@ SystemWindowButton *MainTitleBar::systemButtonAt(const QPointF &windowPos) const
             continue;
         const QRect geo(btn->mapTo(m_window, QPoint(0, 0)), btn->size());
         if (windowPos.y() >= geo.top() && windowPos.y() < geo.bottom() &&
-            windowPos.x() >= geo.left())
+            windowPos.x() >= geo.left() &&
+            (windowPos.x() < geo.right() + 1 || geo.right() >= m_window->width() - 1))
             return btn;
     }
     return nullptr;

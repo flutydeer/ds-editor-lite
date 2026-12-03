@@ -9,9 +9,8 @@
 
 class QVariantAnimation;
 class QGraphicsOpacityEffect;
-class QHBoxLayout;
+class WindowTitleLayout;
 class WindowCaptionHost;
-class DividerLine;
 class TitleBarComboBox;
 class ActionButtonsView;
 class PlaybackView;
@@ -26,10 +25,13 @@ public:
     // panel window. Sections select the visible controls.
     explicit MainTitleBar(MainMenuView *menuView, QWidget *parent,
                           const TitleBarSections &sections);
+    ~MainTitleBar() override;
 
     void setInWindowMenu(bool inWindow);
     [[nodiscard]] const TitleBarSections &sections() const;
-    [[nodiscard]] QList<DividerLine *> dividers() const;
+    [[nodiscard]] QList<QRect> dividerRects() const;
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
     [[nodiscard]] MainMenuView *menuView() const;
     [[nodiscard]] QWidget *trafficLightArea() const;
@@ -61,10 +63,6 @@ protected:
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
-    void buildSections();
-    // Caps the project selector at what the rest of the bar leaves over, so it
-    // gives way before the menu bar has to collapse any menu.
-    void updateSectionWidths() const;
     void createSystemButtons();
     void setActiveStyle(bool active);
     void updateAnimationSettings();
@@ -72,8 +70,7 @@ private:
     QWidget *m_window;
     MainMenuView *m_menuView;
     TitleBarSections m_sections;
-    QHBoxLayout *m_layout;
-    QList<DividerLine *> m_dividers;
+    WindowTitleLayout *m_layout = nullptr;
     QWidget *m_trafficLightArea = nullptr;
     ActionButtonsView *m_actionButtonsView = nullptr;
     PlaybackView *m_playbackView = nullptr;

@@ -233,6 +233,7 @@ private slots:
     void dialogTitleBarFollowsFrameMode_data();
     void dialogTitleBarFollowsFrameMode();
     void titleBarLayoutFollowsThePlatformMenuBar();
+    void quickTitleBarResizesAndDeliversInputToNativeSections();
     void titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWindow();
     void titleBarComboBoxCapsAndSqueezesTheProjectTitle();
     void titleBarSelectorYieldsBeforeTheMenuBar_data();

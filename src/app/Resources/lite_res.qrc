@@ -33,6 +33,7 @@
         <file alias="ui/ApplicationMenuRow.qml">../UI/Quick/ApplicationMenuRow.qml</file>
         <file alias="ui/WindowCaption.qml">../UI/Quick/WindowCaption.qml</file>
         <file alias="ui/SystemWindowButton.qml">../UI/Quick/SystemWindowButton.qml</file>
+        <file alias="ui/WindowTitleLayout.qml">../UI/Quick/WindowTitleLayout.qml</file>
         <file alias="ui/InlineTextEdit.qml">../UI/Quick/InlineTextEdit.qml</file>
         <file alias="ui/TransportButtons.qml">../UI/Quick/TransportButtons.qml</file>
         <file alias="ui/EditorWorkspace.qml">../UI/Window/EditorWorkspace.qml</file>

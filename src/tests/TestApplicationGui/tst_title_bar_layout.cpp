@@ -11,7 +11,6 @@
 #include "UI/Dialogs/Base/DialogTitleBar.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 
-#include <lite/GUI/Controls/DividerLine.h>
 
 #include <QAction>
 #include <QAccessible>
@@ -21,6 +20,9 @@
 #include <QScopeGuard>
 #include <QWindow>
 #include <QQuickItem>
+#include <QQuickWindow>
+#include <QQmlComponent>
+#include <QQmlEngine>
 #include <QSignalSpy>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -35,9 +37,10 @@ namespace {
     }
 
     QWidget *firstSection(const MainTitleBar &titleBar) {
-        const auto *layout = titleBar.layout();
-        const auto *item = layout ? layout->itemAt(0) : nullptr;
-        return item ? item->widget() : nullptr;
+        auto *item = titleBar.childAt(titleBar.sections().leftMargin + 1, titleBar.height() / 2);
+        while (item && item->parentWidget() != &titleBar)
+            item = item->parentWidget();
+        return item;
     }
 } // namespace
 
@@ -184,6 +187,59 @@ void ApplicationGuiTests::titleBarLayoutPlanFollowsPlatformChrome() {
     }
 }
 
+void ApplicationGuiTests::quickTitleBarResizesAndDeliversInputToNativeSections() {
+    QQuickWindow window;
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls.Basic as Basic
+        import QtQuick.Layouts
+        import "qrc:/ui" as Editor
+        Editor.WindowTitleLayout {
+            id: bar
+            anchors.fill: parent
+            Item { parent: bar.menuSlot; anchors.fill: parent; implicitWidth: 150; Layout.minimumWidth: 46 }
+            Basic.Button {
+                objectName: "project"
+                parent: bar.selectorSlot
+                anchors.fill: parent
+                implicitWidth: 140
+                implicitHeight: 28
+                Layout.minimumWidth: 80
+                checkable: true
+            }
+            Item { parent: bar.playbackSlot; anchors.fill: parent; implicitWidth: 90 }
+        }
+    )",
+                      QUrl(QStringLiteral("qrc:/titleLayoutTrial.qml")));
+    std::unique_ptr<QObject> instance(component.create());
+    QVERIFY2(instance, qPrintable(component.errorString()));
+    auto *bar = qobject_cast<QQuickItem *>(instance.get());
+    auto *selector = instance->findChild<QQuickItem *>(QStringLiteral("project"));
+    QVERIFY(bar && selector);
+    bar->setParentItem(window.contentItem());
+    auto *menu = bar->property("menuSlot").value<QQuickItem *>();
+    QVERIFY(menu);
+    window.resize(420, 40);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTRY_COMPARE(selector->width(), 140);
+    QCOMPARE(menu->width(), 150);
+    window.resize(360, 40);
+    QTRY_COMPARE(selector->width(), 100);
+    QCOMPARE(menu->width(), 150);
+    window.resize(300, 40);
+    QTRY_COMPARE(selector->width(), 80);
+    QCOMPARE(menu->width(), 110);
+    const auto oldLeft = selector->mapToScene(QPointF()).x();
+    bar->setProperty("mirrored", true);
+    QTRY_COMPARE(selector->mapToScene(QPointF()).x(), bar->width() - selector->width() - oldLeft);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                      selector->mapToScene(selector->boundingRect().center()).toPoint());
+    QTRY_VERIFY(selector->property("checked").toBool());
+}
+
 void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {
     TestSupport::MainWindowFixture fixture(
         TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault);
@@ -199,7 +255,7 @@ void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {
 #endif
     const bool inWindow = !menu->isNativeMenuBar();
     QCOMPARE(titleBar->sections().mainMenu, inWindow);
-    QCOMPARE(titleBar->dividers().size(), inWindow ? 2 : 1);
+    QCOMPARE(titleBar->dividerRects().size(), inWindow ? 2 : 1);
     QCOMPARE(firstSection(*titleBar),
              inWindow ? static_cast<QWidget *>(menu) : titleBar->titleComboBox());
     QVERIFY(!menu->topLevelMenuActions().isEmpty());
@@ -230,12 +286,12 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
     // menu | combo | actions, separated by two dividers.
     QVERIFY(titleBar->sections().mainMenu);
     QVERIFY(!titleBar->trafficLightArea());
-    QCOMPARE(titleBar->dividers().size(), 2);
-    for (const auto *divider : titleBar->dividers())
-        QVERIFY(!divider->isHidden());
+    QCOMPARE(titleBar->dividerRects().size(), 2);
+    for (const auto &divider : titleBar->dividerRects())
+        QVERIFY(!divider.isEmpty());
     QVERIFY(menu->isVisible());
     QVERIFY(firstSection(*titleBar) == menu);
-    QVERIFY(titleBar->dividers().first()->x() >= menu->geometry().right());
+    QVERIFY(titleBar->dividerRects().first().x() >= menu->geometry().right());
 
     // A platform that owns the menu bar removes the section. The divider that
     // used to separate the menu from the project selector has to go with it,
@@ -245,9 +301,9 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
 
     QVERIFY(!titleBar->sections().mainMenu);
     QVERIFY(!menu->isVisible());
-    QCOMPARE(titleBar->dividers().size(), 1);
+    QCOMPARE(titleBar->dividerRects().size(), 1);
     QVERIFY(firstSection(*titleBar) == combo);
-    QVERIFY(titleBar->dividers().first()->x() > combo->x());
+    QVERIFY(titleBar->dividerRects().first().x() > combo->x());
     QVERIFY(combo->x() >= titleBar->sections().leftMargin);
 
     // Restoring the section rebuilds the same chrome as before, so the toggle
@@ -257,7 +313,7 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
 
     QVERIFY(titleBar->sections().mainMenu);
     QVERIFY(menu->isVisible());
-    QCOMPARE(titleBar->dividers().size(), 2);
+    QCOMPARE(titleBar->dividerRects().size(), 2);
     QVERIFY(firstSection(*titleBar) == menu);
 }
 
