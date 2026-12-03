@@ -75,12 +75,6 @@ void EditorWorkspaceHost::setWidget(Slot slot, QWidget *widget) {
     updateGeometry();
 }
 
-QWidget *EditorWorkspaceHost::takeEditor() {
-    auto *widget = editor();
-    setEditor(nullptr);
-    return widget;
-}
-
 void EditorWorkspaceHost::moveEditorTo(EditorWorkspaceHost &destination) {
     auto *panel = editor();
     if (!panel || &destination == this)

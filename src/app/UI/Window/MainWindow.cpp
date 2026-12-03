@@ -255,19 +255,18 @@ void MainWindow::setupTitleBar() {
 }
 
 MainWindow::~MainWindow() {
-    // The detached window has no QWidget parent, so nothing destroys it
-    // implicitly. Dock the panel back first, then tear the window down before
-    // its placement (which filters the window) and before the panel itself is
-    // reclaimed by the QObject tree.
-    if (m_bottomPanelDetached)
-        attachBottomPanel();
+    if (m_bottomPanelDetached) {
+        m_bottomPanelView->removeEventFilter(this);
+        editorViewController->clearPanelWindows();
+    }
+    editorViewController->setView(nullptr);
+    documentWorkflowController->setUi(nullptr);
+    // The editor is destroyed with its current rendering surface.
     m_detachedPlacement.reset();
     m_detachedWindow.reset();
 #ifdef Q_OS_WIN
     ShutdownBlockReasonDestroy(reinterpret_cast<HWND>(this->winId()));
 #endif
-    editorViewController->setView(nullptr);
-    documentWorkflowController->setUi(nullptr);
     ThemeManager::instance()->removeWindow(this);
 }
 

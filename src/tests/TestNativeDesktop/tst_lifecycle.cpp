@@ -549,16 +549,25 @@ void NativeDesktopTests::detachedPanelDiesWithItsMainWindow() {
     TestSupport::placeWindowOnScreen(*window, {1100, 800});
     window->show();
     QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-    auto *bottom = window->findChild<BottomPanelView *>();
+    QPointer<BottomPanelView> bottom = window->findChild<BottomPanelView *>();
     QVERIFY(bottom);
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     QPointer<DetachedPanelWindow> detached = window->detachedPanelWindow();
     QVERIFY(detached && detached->isVisible());
 
-    // The window has no QWidget parent, so the main window must destroy it
-    // explicitly instead of relying on the QObject tree.
+    struct PanelVisibility final : QObject {
+        bool shown = false;
+        bool eventFilter(QObject *, QEvent *event) override {
+            if (event->type() == QEvent::Show)
+                shown = true;
+            return false;
+        }
+    } visibility;
+    bottom->installEventFilter(&visibility);
     window.reset();
     QVERIFY(detached.isNull());
+    QVERIFY(bottom.isNull());
+    QVERIFY2(!visibility.shown, "Closing the project must not show its editor in the main window again");
 }
 
 void NativeDesktopTests::cancelingExitKeepsTheRemainingProject_data() {

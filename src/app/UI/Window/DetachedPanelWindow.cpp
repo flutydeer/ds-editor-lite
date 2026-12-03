@@ -61,8 +61,6 @@ DetachedPanelWindow::DetachedPanelWindow(MainWindow *mainWindow, const bool useN
 
 DetachedPanelWindow::~DetachedPanelWindow() {
     ThemeManager::instance()->removeStyleRoot(this);
-    // The content belongs to the caller. Never let the child window delete it.
-    m_workspace->takeEditor();
     delete m_agent;
 }
 
