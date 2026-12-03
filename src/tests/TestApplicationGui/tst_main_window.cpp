@@ -91,6 +91,7 @@
 #include <QSignalSpy>
 #include <QQuickItem>
 #include <QQuickWidget>
+#include "../TestSupport/MainMenuControls.h"
 #include <QQuickView>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -210,6 +211,9 @@ namespace {
 
     using TestSupport::clickPanelButton;
 
+    using TestSupport::clickMenuRow;
+    using TestSupport::openMainMenu;
+
     void clickMainMenuAction(MainWindow &window, const char *text, const char *submenu = nullptr) {
         auto *bar = window.findChild<MainMenuView *>();
         QVERIFY(bar);
@@ -243,17 +247,13 @@ namespace {
         QVERIFY(owner);
         QVERIFY(choice);
         QVERIFY(choice->isEnabled());
-        QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier,
-                          bar->actionGeometry(parentMenu->menuAction()).center());
-        QTRY_VERIFY(parentMenu->isVisible());
-        const auto closeMenu = qScopeGuard([&] { parentMenu->close(); });
+        openMainMenu(*bar, *parentMenu);
+        if (QTest::currentTestFailed())
+            return;
         if (parentMenu != owner)
-            QTest::mouseClick(parentMenu, Qt::LeftButton, Qt::NoModifier,
-                              parentMenu->actionGeometry(owner->menuAction()).center());
-        QTRY_VERIFY(owner->isVisible());
-        QTest::mouseClick(owner, Qt::LeftButton, Qt::NoModifier,
-                          owner->actionGeometry(choice).center());
-        QTRY_VERIFY(!owner->isVisible());
+            clickMenuRow(*bar, *parentMenu, *owner->menuAction());
+        if (!QTest::currentTestFailed())
+            clickMenuRow(*bar, *owner, *choice);
     }
 
     void openAppearanceFromMenu(MainWindow &window) {
@@ -1437,17 +1437,10 @@ void ApplicationGuiTests::recentProjectsMenuRemovesMissingFilesAndClearsTheList(
         }
     }
     QVERIFY(file && recent);
-    const auto close = qScopeGuard([&] {
-        recent->close();
-        file->close();
-    });
     const auto openRecent = [&] {
-        QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier,
-                          bar->actionGeometry(file->menuAction()).center());
-        QTRY_VERIFY(file->isVisible());
-        QTest::mouseClick(file, Qt::LeftButton, Qt::NoModifier,
-                          file->actionGeometry(recent->menuAction()).center());
-        QTRY_VERIFY(recent->isVisible());
+        openMainMenu(*bar, *file);
+        if (!QTest::currentTestFailed())
+            clickMenuRow(*bar, *file, *recent->menuAction());
     };
     const auto clickRecent = [&](const QString &path) {
         openRecent();
@@ -1459,9 +1452,7 @@ void ApplicationGuiTests::recentProjectsMenuRemovesMissingFilesAndClearsTheList(
                 choice = action;
         }
         QVERIFY(choice && choice->isEnabled());
-        QTest::mouseClick(recent, Qt::LeftButton, Qt::NoModifier,
-                          recent->actionGeometry(choice).center());
-        QTRY_VERIFY(!recent->isVisible());
+        clickMenuRow(*bar, *recent, *choice);
     };
     const auto before = runtime.documentVersion();
     const auto model = TestSupport::projectSnapshot(*context->m_appModel);
@@ -1497,9 +1488,7 @@ void ApplicationGuiTests::recentProjectsMenuRemovesMissingFilesAndClearsTheList(
             clear = action;
     }
     QVERIFY(clear && clear->isEnabled());
-    QTest::mouseClick(recent, Qt::LeftButton, Qt::NoModifier,
-                      recent->actionGeometry(clear).center());
-    QTRY_VERIFY(!recent->isVisible());
+    clickMenuRow(*bar, *recent, *clear);
     QVERIFY(documentWorkflowController->recentProjectFiles().isEmpty());
     QCOMPARE(changed.size(), 1);
     QCOMPARE(runtime.documentVersion(), opened);
@@ -2450,20 +2439,19 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
     QVERIFY(!chrome->titleComboBox());
     QVERIFY(!chrome->actionButtonsView());
     window.setWindowTitle(QStringLiteral("Glass Piano"));
-    const auto labels = chrome->findChildren<QLabel *>(Qt::FindDirectChildrenOnly);
-    const auto captionIt = std::find_if(labels.cbegin(), labels.cend(), [&](const QLabel *label) {
-        return label->isVisible() && label->text() == detached->windowTitle();
-    });
-    QCOMPARE(captionIt != labels.cend(), !useNativeFrame);
+    auto *caption =
+        chrome->findChild<QQuickWidget *>("detachedWindowCaption", Qt::FindDirectChildrenOnly);
+    QCOMPARE(caption && caption->isVisible(), !useNativeFrame);
     if (!useNativeFrame) {
-        auto *caption = *captionIt;
+        QCOMPARE(caption->rootObject()->property("title").toString(), detached->windowTitle());
         QVERIFY(caption->width() >= caption->fontMetrics().horizontalAdvance(window.windowTitle()));
 
         const QRect leftEdge(0, 0, caption->width() / 3, caption->height());
         detached->setWindowTitle(QStringLiteral("I"));
-        const auto firstTitle = caption->grab(leftEdge).toImage();
+        const auto pixels = QRect(QPoint(), leftEdge.size() * caption->devicePixelRatioF());
+        const auto firstTitle = caption->grabFramebuffer().copy(pixels);
         detached->setWindowTitle(QStringLiteral("W"));
-        QVERIFY2(caption->grab(leftEdge).toImage() != firstTitle,
+        QVERIFY2(caption->grabFramebuffer().copy(pixels) != firstTitle,
                  "Short window titles must be painted at the left edge of the caption");
     }
     const auto expected = TitleBarSections::forDetachedPanel(useNativeFrame);

@@ -15,6 +15,7 @@ class ScreenLabelRaster : public QQuickPaintedItem {
     Q_PROPERTY(Qt::Alignment verticalAlignment MEMBER m_verticalAlignment NOTIFY appearanceChanged)
     Q_PROPERTY(Qt::TextElideMode elide MEMBER m_elide NOTIFY appearanceChanged)
     Q_PROPERTY(bool wrap MEMBER m_wrap NOTIFY labelChanged)
+    Q_PROPERTY(int mnemonicFlags MEMBER m_mnemonicFlags NOTIFY labelChanged)
     Q_PROPERTY(bool clipGlyphs MEMBER m_clipGlyphs NOTIFY appearanceChanged)
     Q_PROPERTY(bool translucentSurface MEMBER m_translucentSurface NOTIFY appearanceChanged)
     Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY appearanceChanged)
@@ -39,6 +40,7 @@ private:
     Qt::Alignment m_verticalAlignment = Qt::AlignVCenter;
     Qt::TextElideMode m_elide = Qt::ElideRight;
     bool m_wrap = false;
+    int m_mnemonicFlags = 0;
     bool m_clipGlyphs = false;
     bool m_translucentSurface = false;
 };

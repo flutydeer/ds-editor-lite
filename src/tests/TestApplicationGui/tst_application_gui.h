@@ -225,6 +225,7 @@ private slots:
     void mainMenuQuantizationUsesTheChosenScopeAndOptions();
     void mainMenuPitchSourceCancellationKeepsDocument();
     void mainMenuOverflowsFromRightToLeft();
+    void mainMenuMnemonicsAndArrowsNavigateApplicationCommands();
     void mainMenuOverflowRestoresWithoutHysteresis();
     void mainMenuOverflowRecalculatesAfterTitleChange();
     void mainMenuFitsAtSizeHintWithNativeMetrics();

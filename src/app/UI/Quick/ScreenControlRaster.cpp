@@ -93,7 +93,7 @@ void ScreenLabelRaster::geometryChange(const QRectF &geometry, const QRectF &old
 
 void ScreenLabelRaster::updateMetrics() {
     const QFontMetrics metrics(m_font);
-    const auto natural = metrics.size(Qt::TextSingleLine, m_text);
+    const auto natural = metrics.size(int(Qt::TextSingleLine) | m_mnemonicFlags, m_text);
     const int fittedHeight =
         m_wrap && width() > 4
             ? metrics.boundingRect(QRect(0, 0, qRound(width()) - 4, 0), Qt::TextWordWrap, m_text)
@@ -111,12 +111,14 @@ void ScreenLabelRaster::paint(QPainter *painter) {
     painter->setPen(m_color);
     const auto alignment =
         (m_verticalAlignment & Qt::AlignVertical_Mask) | (m_alignment & Qt::AlignHorizontal_Mask);
-    const auto flags =
-        Qt::Alignment::fromInt(int(alignment) | (m_wrap ? Qt::TextWordWrap : Qt::TextSingleLine));
+    const auto flags = Qt::Alignment::fromInt(
+        int(alignment) | (m_wrap ? Qt::TextWordWrap : Qt::TextSingleLine) | m_mnemonicFlags);
     // An LCD glyph can cover a pixel just outside its logical advance.
     const auto bounds = boundingRect().adjusted(2, 2, -2, -2);
     const QString visibleText =
-        m_wrap ? m_text : QFontMetrics(m_font).elidedText(m_text, m_elide, qRound(bounds.width()));
+        m_wrap ? m_text
+               : QFontMetrics(m_font).elidedText(m_text, m_elide, qRound(bounds.width()),
+                                                 m_mnemonicFlags);
     if (!m_translucentSurface && m_surface.isValid() && m_surface.alpha() == 255) {
         // LCD text needs the solid color directly behind the glyphs.
         painter->fillRect(painter->boundingRect(bounds, flags, visibleText).adjusted(-2, -2, 2, 2),

@@ -5,6 +5,7 @@
 #include "MainMenuView.h"
 #include "PlaybackView.h"
 #include "TitleBarComboBox.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Controls/SystemWindowButton.h>
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -14,7 +15,8 @@
 #include <QEvent>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
-#include <QLabel>
+#include <QQuickItem>
+#include <QQuickWidget>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStyle>
@@ -30,20 +32,6 @@
 namespace {
     constexpr int kTitleBarHeight = 40;
     constexpr int kTrafficLightAreaWidth = 74;
-
-    class WindowCaption final : public QLabel {
-    public:
-        using QLabel::QLabel;
-
-    protected:
-        void paintEvent(QPaintEvent *) override {
-            QPainter painter(this);
-            const auto area = contentsRect();
-            const auto title = fontMetrics().elidedText(text(), Qt::ElideRight, area.width());
-            style()->drawItemText(&painter, area, TitleBarSections::titleAlignment, palette(),
-                                  isEnabled(), title, QPalette::WindowText);
-        }
-    };
 
     // QApplication delivers a resize to the layout before the widget, so the
     // width budget of the selector has to be refreshed here, right before the
@@ -84,12 +72,30 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
     if (sections.projectSelector)
         m_titleComboBox = new TitleBarComboBox;
     if (sections.windowCaption) {
-        m_windowCaption = new WindowCaption(parent->windowTitle(), this);
-        m_windowCaption->setTextFormat(Qt::PlainText);
+        m_windowCaption = new QQuickWidget(this);
+        m_windowCaption->setObjectName(QStringLiteral("detachedWindowCaption"));
+        m_windowCaption->setResizeMode(QQuickWidget::SizeRootObjectToView);
         m_windowCaption->setAttribute(Qt::WA_TransparentForMouseEvents);
-        m_windowCaption->setContentsMargins(TitleBarSections::titleTextInset, 0, 6, 0);
+        m_windowCaption->setFocusPolicy(Qt::NoFocus);
         m_windowCaption->setMinimumWidth(88);
         m_windowCaption->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        m_windowCaption->setSource(QUrl(QStringLiteral("qrc:/ui/WindowCaption.qml")));
+        auto *caption = m_windowCaption->rootObject();
+        if (!caption)
+            qFatal("The window caption could not be loaded");
+        caption->setProperty("title", parent->windowTitle());
+        caption->setProperty("leadingInset", TitleBarSections::titleTextInset);
+        const auto updateCaption = [this, caption] {
+            caption->setProperty("titleFont", font());
+            caption->setProperty("ink", palette().color(QPalette::WindowText));
+            caption->setProperty("surface",
+                                 ThemeManager::instance()->semanticColor("surface.window"));
+        };
+        updateCaption();
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, caption, updateCaption);
+        addQuickWidgetBackground(*m_windowCaption, *caption, [caption](QPointF origin) {
+            caption->setProperty("windowOrigin", origin);
+        });
     }
     if (sections.documentActions) {
         m_actionButtonsView = new ActionButtonsView(this);
@@ -292,7 +298,7 @@ TitleBarComboBox *MainTitleBar::titleComboBox() const {
 
 void MainTitleBar::setTitle(const QString &title) const {
     if (m_windowCaption)
-        m_windowCaption->setText(title);
+        m_windowCaption->rootObject()->setProperty("title", title);
     if (!m_titleComboBox)
         return;
     m_titleComboBox->setTitle(title);

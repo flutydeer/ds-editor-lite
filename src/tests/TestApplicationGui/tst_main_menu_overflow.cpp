@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/MainMenuControls.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 
 #include <lite/GUI/Controls/Menu.h>
@@ -62,6 +63,44 @@ namespace {
     };
 
 } // namespace
+
+void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands() {
+    MenuBarProbe probe;
+    auto &bar = *probe.menuBar;
+    const auto commands = bar.topLevelMenuActions();
+    QVERIFY(commands.size() >= 2);
+    probe.setWidth(bar.sizeHint().width());
+    auto *file = commands.front()->menu();
+    auto *edit = commands.at(1)->menu();
+    QVERIFY(file && edit);
+    auto *owner = probe.fixture.window->windowHandle();
+    const auto mnemonic = QKeySequence::mnemonic(file->title());
+    if (mnemonic.isEmpty()) {
+        bar.setFocus(Qt::MenuBarFocusReason);
+        QTest::keyClick(&bar, Qt::Key_Down);
+    } else {
+        QTest::keySequence(owner, mnemonic);
+    }
+    QTRY_VERIFY(bar.menuSurface(file));
+    auto *surface = bar.menuSurface(file);
+    QCOMPARE(surface->property("currentIndex").toInt(), 0);
+    QTest::keyClick(surface->window(), Qt::Key_Right);
+    QTRY_VERIFY(bar.menuSurface(edit));
+    QVERIFY(!bar.menuSurface(file));
+    QTest::keyClick(bar.menuSurface(edit)->window(), Qt::Key_Left);
+    QTRY_VERIFY(bar.menuSurface(file));
+    QTest::keyClick(bar.menuSurface(file)->window(), Qt::Key_Escape);
+    QTRY_VERIFY(!bar.menuSurface(file));
+    TestSupport::openMainMenu(bar, *file);
+    if (QTest::currentTestFailed())
+        return;
+    auto *grabber = bar.menuSurface(file)->window();
+    QTest::mouseMove(grabber, grabber->mapFromGlobal(bar.mapToGlobal(
+                                  bar.actionGeometry(edit->menuAction()).center())));
+    QTRY_VERIFY(bar.menuSurface(edit));
+    QTest::keyClick(bar.menuSurface(edit)->window(), Qt::Key_Escape);
+    QTRY_VERIFY(!bar.menuSurface(edit));
+}
 
 void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     MenuBarProbe probe;

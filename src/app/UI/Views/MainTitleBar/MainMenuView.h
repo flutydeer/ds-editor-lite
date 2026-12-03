@@ -5,12 +5,16 @@
 
 #include <QMenuBar>
 #include <QList>
+#include <QVariant>
 
 class QAction;
 class MainMenuViewPrivate;
+class MainMenuPopupPresenter;
 class MainWindow;
 class QString;
 class Menu;
+class QQuickWidget;
+class QQuickItem;
 
 class MainMenuView : public QMenuBar {
     Q_OBJECT
@@ -44,6 +48,7 @@ public:
     // to an in-window menu bar: collapsing detaches the menu actions, and the
     // platform menu bar drops them on ActionRemoved.
     [[nodiscard]] bool isInWindowMenu() const;
+    [[nodiscard]] QQuickItem *menuSurface(const QMenu *menu) const;
     void setInWindowMenu(bool inWindow);
 
     // Both hints are derived from the full menu set, never from the current
@@ -54,12 +59,27 @@ public:
 protected:
     bool event(QEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+
+private slots:
+    void openQuickMenu(int index, bool whileOpen);
+    void openKeyboardMenu(int index);
 
 private:
+    friend class MainMenuPopupPresenter;
     Q_DECLARE_PRIVATE(MainMenuView)
     QScopedPointer<MainMenuViewPrivate> d_ptr;
 
     [[nodiscard]] int menuItemWidth(const QAction *action) const;
+    void updateQuickStrip();
+    void updateQuickSelection();
+    void showQuickMenu(int index, bool keyboard);
+    bool hoverQuickMenu(QPointF globalPosition);
+    QQuickWidget *m_quickStrip = nullptr;
+    MainMenuPopupPresenter *m_popupPresenter = nullptr;
+    QList<QAction *> m_quickActions;
+    QVariantList m_quickEntries;
+    bool m_updatingQuickStrip = false;
 
     // Theme color accessors (QSS-overridable via qproperty-*); setters
     // re-tint the already-generated menu icons

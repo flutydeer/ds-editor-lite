@@ -16,6 +16,8 @@
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
+#include "UI/Views/MainTitleBar/MainTitleBar.h"
+#include "../TestSupport/MainMenuControls.h"
 #include "UI/Window/MainWindow.h"
 
 #include <lite/GUI/Controls/Button.h>
@@ -250,12 +252,21 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
     auto *menuBar = window.findChild<MainMenuView *>();
     QVERIFY(menuBar);
     menuBar->setNativeMenuBar(false);
+    auto *titleBar = window.findChild<MainTitleBar *>();
+    QVERIFY(titleBar);
+    titleBar->setInWindowMenu(true);
+    QMenu *fileMenu = nullptr;
     QMenu *importMenu = nullptr;
-    for (auto *menu : menuBar->findChildren<QMenu *>()) {
-        if (menu->title() == QCoreApplication::translate("MainMenuViewPrivate", "Import"))
-            importMenu = menu;
+    for (auto *entry : menuBar->topLevelMenuActions()) {
+        for (auto *action : entry->menu()->actions()) {
+            if (action->menu() &&
+                action->text() == QCoreApplication::translate("MainMenuViewPrivate", "Import")) {
+                fileMenu = entry->menu();
+                importMenu = action->menu();
+            }
+        }
     }
-    QVERIFY(importMenu);
+    QVERIFY(fileMenu && importMenu);
     QAction *importAction = nullptr;
     const auto label = QCoreApplication::translate(
         "MainMenuViewPrivate", midi                 ? "MIDI file..."
@@ -334,11 +345,14 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
                 documentWorkflowController->cancelCurrentOperation();
         });
         configureDialog.start();
-        importMenu->popup(window.mapToGlobal(QPoint(40, 80)));
-        QTRY_VERIFY(importMenu->isVisible());
+        TestSupport::openMainMenu(*menuBar, *fileMenu);
+        if (QTest::currentTestFailed())
+            return;
+        TestSupport::clickMenuRow(*menuBar, *fileMenu, *importMenu->menuAction());
+        if (QTest::currentTestFailed())
+            return;
         QVERIFY(importAction->isEnabled());
-        QTest::mouseClick(importMenu, Qt::LeftButton, Qt::NoModifier,
-                          importMenu->actionGeometry(importAction).center());
+        TestSupport::clickMenuRow(*menuBar, *importMenu, *importAction);
         QTRY_VERIFY(!documentWorkflowController->busy());
         QVERIFY(fileChosen);
         QVERIFY(configured);

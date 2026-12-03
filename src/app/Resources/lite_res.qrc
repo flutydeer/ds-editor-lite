@@ -27,6 +27,11 @@
         <file alias="ui/EditorScrollBar.qml">../UI/Quick/EditorScrollBar.qml</file>
         <file alias="ui/PianoRollAccessibility.qml">../UI/Quick/PianoRollAccessibility.qml</file>
         <file alias="ui/ProjectTitle.qml">../UI/Quick/ProjectTitle.qml</file>
+        <file alias="ui/MainMenuStrip.qml">../UI/Quick/MainMenuStrip.qml</file>
+        <file alias="ui/ApplicationMenuPopup.qml">../UI/Quick/ApplicationMenuPopup.qml</file>
+        <file alias="ui/MenuContents.js">../UI/Quick/MenuContents.js</file>
+        <file alias="ui/ApplicationMenuRow.qml">../UI/Quick/ApplicationMenuRow.qml</file>
+        <file alias="ui/WindowCaption.qml">../UI/Quick/WindowCaption.qml</file>
         <file alias="ui/InlineTextEdit.qml">../UI/Quick/InlineTextEdit.qml</file>
         <file alias="ui/TransportButtons.qml">../UI/Quick/TransportButtons.qml</file>
         <file alias="ui/EditorWorkspace.qml">../UI/Window/EditorWorkspace.qml</file>
