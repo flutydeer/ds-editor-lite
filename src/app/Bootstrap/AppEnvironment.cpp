@@ -48,6 +48,9 @@ namespace AppEnvironment {
         QCoreApplication::setApplicationVersion(QString::fromLatin1(LiteProductMetadata::Version));
         if (hostMode != AppHostMode::Gui)
             return;
+#ifdef Q_OS_WIN
+        installWindowsGraphicsCleanup();
+#endif
 
         QApplication::setEffectEnabled(Qt::UI_AnimateTooltip, false);
         QApplication::setApplicationDisplayName(

@@ -13,6 +13,10 @@ namespace AppEnvironment {
     // Configure native windows before constructing a GUI application.
     void configureGuiPlatform();
 
+#ifdef Q_OS_WIN
+    void installWindowsGraphicsCleanup();
+#endif
+
 #ifdef Q_OS_MACOS
     // Cocoa forwards reopen requests to the delegate installed before QApplication starts.
     void installMacReopenDelegate();
