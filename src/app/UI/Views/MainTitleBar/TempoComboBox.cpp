@@ -8,7 +8,7 @@
 
 TempoComboBox::TempoComboBox(QWidget *parent) : PopupInlineEditLabel(parent) {
     m_popup = new TempoPopupWidget(this);
-    setPopupWidget(m_popup);
+    setPopupWindow(m_popup);
 
     connect(m_popup, &TempoPopupWidget::tempoSelected, this, [this](double tempo) {
         if (m_tempo == tempo)

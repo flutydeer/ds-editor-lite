@@ -1,0 +1,214 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic as Basic
+
+Item {
+    id: form
+    required property QtObject editor
+    required property bool popup
+    required property bool nativeBorder
+    property point rootOrigin: Qt.point(0, 0)
+    readonly property var colors: editor.colors
+    readonly property color surface: colors[popup ? "surface.popup" : "surface.window"]
+    readonly property int margin: popup ? (nativeBorder ? 12 : 13) : 0
+    readonly property int editorHeight: editor.isTempo ? 82 : 64
+    implicitWidth: editor.isTempo ? (popup ? 160 : 136) : presetWidth + 2 * margin
+    readonly property real presetWidth: Math.ceil(preset0.implicitWidth + preset1.implicitWidth + preset2.implicitWidth + preset3.implicitWidth + 18)
+    implicitHeight: editorHeight + 2 * margin + (popup ? heading.implicitHeight + 8 : 0)
+    width: implicitWidth; height: implicitHeight
+    signal numberAccepted()
+    function finishEditing(): bool { return number.finish() }
+    function advanceFromNumber(): bool {
+        if (!number.activeFocus) return false
+        number.finish()
+        number.nextFocusItem.forceActiveFocus(Qt.TabFocusReason)
+        return true
+    }
+    function discardEditing() { number.discard() }
+    function dismissMenu(): bool {
+        if (number.dismissMenu()) return true
+        if (denominatorMenu.visible) { denominatorMenu.close(); return true }
+        return false
+    }
+    Rectangle {
+        anchors.fill: parent
+        color: form.surface
+        border.width: form.popup && !form.nativeBorder ? 1 : 0
+        border.color: form.colors["control.border.default"]
+    }
+    ScreenLabel {
+        id: heading
+        x: form.margin; y: form.margin
+        width: form.width - 2 * form.margin; height: implicitHeight
+        visible: form.popup
+        text: form.editor.isTempo ? qsTranslate("TempoPopupWidget", "Tempo") : qsTranslate("TimeSignaturePopupWidget", "Time Signature")
+        font: Qt.font({family: form.editor.controlFont.family, pixelSize: 12})
+        color: form.colors["text.secondary"]; backgroundColor: form.surface
+        originRoot: form; rootOrigin: form.rootOrigin
+    }
+    Item {
+        id: body
+        x: form.margin; y: form.margin + (form.popup ? heading.implicitHeight + 8 : 0)
+        width: form.width - 2 * form.margin; height: form.editorHeight
+        ExpressionField {
+            id: number
+            objectName: form.editor.isTempo ? "spinTempo" : "spinNumerator"
+            Accessible.name: form.editor.isTempo ? qsTranslate("TempoPopupWidget", "Tempo") : qsTranslate("TimeSignaturePopupWidget", "Time Signature")
+            width: form.editor.isTempo ? body.width : Math.max(0, Math.floor((body.width - slash.implicitWidth - 12) / 2))
+            height: 28
+            font: form.editor.controlFont
+            colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin
+            formattedValue: form.editor.numberText
+            stepModifier: form.editor.stepModifier
+            commitValue: text => form.editor.submitNumber(text)
+            nextFocusItem: form.editor.isTempo ? tap : denominator
+            onStepped: steps => form.editor.stepNumber(steps)
+            onConfirmed: form.numberAccepted()
+        }
+        ScreenLabel {
+            id: slash
+            visible: !form.editor.isTempo
+            x: number.width + 6
+            width: implicitWidth; height: 28
+            text: "/"; horizontalAlignment: Qt.AlignHCenter
+            font: form.popup ? Qt.font({family: form.editor.controlFont.family, pixelSize: 14, bold: true}) : form.editor.controlFont
+            color: form.colors[form.popup ? "text.emphasis" : "text.primary"]; backgroundColor: form.surface
+            originRoot: form; rootOrigin: form.rootOrigin
+        }
+        ThemedChoice {
+            id: denominator
+            objectName: "cbDenominator"
+            visible: !form.editor.isTempo
+            x: slash.x + slash.width + 6; width: Math.max(0, body.width - x)
+            height: 28
+            model: form.editor.denominators
+            currentIndex: form.editor.denominatorIndex
+            onActivated: index => form.editor.selectDenominator(index)
+            colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
+            popup: null
+            function showOptions() {
+                if (denominatorMenu.visible) denominatorMenu.close()
+                else {
+                    denominator.forceActiveFocus(Qt.PopupFocusReason)
+                    denominatorMenu.popup(denominator, 0, denominator.height)
+                    denominatorMenu.currentIndex = denominator.currentIndex
+                }
+            }
+            Accessible.onPressAction: showOptions()
+            Keys.onPressed: function(event) {
+                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter ||
+                    event.key === Qt.Key_F4 || (event.key === Qt.Key_Down && (event.modifiers & Qt.AltModifier))) {
+                    showOptions()
+                    event.accepted = true
+                }
+            }
+            TapHandler { onTapped: denominator.showOptions() }
+            Basic.Menu {
+                id: denominatorMenu
+                objectName: "denominatorMenu"
+                popupType: Basic.Popup.Window
+                width: denominator.width
+                padding: 4
+                font: denominator.font
+                palette.window: form.colors["surface.popup"]
+                palette.windowText: form.colors["text.primary"]
+                palette.highlight: form.colors["control.fill.hover"]
+                palette.highlightedText: form.colors["text.primary"]
+                background: Rectangle {
+                    radius: 6
+                    color: form.colors["surface.popup"]
+                    border.color: form.colors["control.border.default"]
+                }
+                Instantiator {
+                    model: denominator.model
+                    delegate: Basic.MenuItem {
+                        required property int index
+                        required property var modelData
+                        text: modelData
+                        checkable: true
+                        checked: index === denominator.currentIndex
+                        onTriggered: form.editor.selectDenominator(index)
+                    }
+                    onObjectAdded: (index, item) => denominatorMenu.insertItem(index, item)
+                    onObjectRemoved: (index, item) => denominatorMenu.removeItem(item)
+                }
+            }
+            wheelEnabled: false
+            font: form.editor.controlFont
+            Accessible.name: qsTranslate("TimeSignaturePopupWidget", "Time Signature")
+        }
+        ThemedTextButton {
+            id: tap
+            objectName: "btnTapTempo"
+            visible: form.editor.isTempo
+            y: 34; width: body.width; height: 48
+            colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
+            text: form.editor.tapText
+            font: form.popup && form.editor.stable ? Qt.font({family: form.editor.controlFont.family, bold: true, pixelSize: 18}) : form.editor.controlFont
+            Accessible.name: text
+            onPressed: form.editor.recordTap()
+            readonly property color baseFill: form.popup ? form.colors["control.fill.default"] : fill
+            readonly property color surfaceFill: Qt.tint(Qt.tint(form.surface, baseFill), baseFill)
+            property real progress: form.editor.tapProgress
+            readonly property bool stable: form.editor.stable
+            property bool animateProgress: true
+            Behavior on progress {
+                enabled: tap.animateProgress && form.editor.animationScale > 0
+                NumberAnimation { duration: Math.round(150 * form.editor.animationScale); easing.type: Easing.OutCubic }
+            }
+            Connections {
+                target: form.editor
+                function onTapReset() {
+                    tap.animateProgress = false
+                    tap.progress = Qt.binding(() => form.editor.tapProgress)
+                    Qt.callLater(() => tap.animateProgress = true)
+                }
+            }
+            background: Item {
+                ScreenControlShape {
+                    anchors.fill: parent
+                    fill: tap.surfaceFill
+                    stroke: form.colors[tap.visualFocus ? "accent.default" : "control.border.default"]
+                    radius: 4; originRoot: form; rootOrigin: form.rootOrigin
+                }
+                Item {
+                    width: tap.progress * parent.width; height: parent.height
+                    clip: true
+                    ScreenControlShape {
+                        width: tap.width; height: tap.height
+                        fill: form.popup ? form.colors["selection.fill"] : Qt.rgba(155/255,186/255,1,80/255)
+                        radius: 4; originRoot: form; rootOrigin: form.rootOrigin
+                    }
+                }
+            }
+            contentItem: ScreenLabel {
+                text: tap.text; font: tap.font; horizontalAlignment: Qt.AlignHCenter
+                color: form.colors[form.popup && tap.stable ? "text.accent" : "control.foreground.default"]
+                backgroundColor: tap.surfaceFill
+                translucentSurface: tap.progress > 0
+                originRoot: form; rootOrigin: form.rootOrigin
+            }
+        }
+        Row {
+            id: presets
+            visible: !form.editor.isTempo
+            y: 36; width: parent.width; height: 28; spacing: 6
+            component Preset: ThemedTextButton {
+                required property int cell
+                required property int beats
+                required property int unit
+                objectName: "preset" + beats + "_" + unit
+                text: beats.toLocaleString(Qt.locale(), "f", 0) + "/" + unit.toLocaleString(Qt.locale(), "f", 0)
+                readonly property real cellWidth: (presets.width - 3 * presets.spacing) / 4
+                width: Math.round((cell + 1) * cellWidth) - Math.round(cell * cellWidth); height: 28
+                font: form.editor.controlFont
+                colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
+                onClicked: form.editor.selectPreset(beats, unit)
+            }
+            Preset { id: preset0; cell: 0; beats: 4; unit: 4 }
+            Preset { id: preset1; cell: 1; beats: 2; unit: 4 }
+            Preset { id: preset2; cell: 2; beats: 3; unit: 4 }
+            Preset { id: preset3; cell: 3; beats: 6; unit: 8 }
+        }
+    }
+}

@@ -1,31 +1,15 @@
-#ifndef TIMESIGNATUREPOPUPWIDGET_H
-#define TIMESIGNATUREPOPUPWIDGET_H
+#pragma once
+#include "TimelineMarkerView.h"
 
-#include <QFrame>
-
-class QLabel;
-class TimeSignatureEditWidget;
-
-class TimeSignaturePopupWidget : public QFrame {
+class TimeSignaturePopupWidget final : public TimelineMarkerPopup {
     Q_OBJECT
-
 public:
     explicit TimeSignaturePopupWidget(QWidget *parent = nullptr);
 
-    void setTimeSignature(int numerator, int denominator);
-    void showAt(const QPoint &globalPos);
+    void setTimeSignature(int numerator, int denominator) {
+        m_editor->setSignature(numerator, denominator);
+    }
 
 signals:
     void timeSignatureSelected(int numerator, int denominator);
-
-protected:
-    void changeEvent(QEvent *event) override;
-
-private:
-    void applyWindowEffects();
-
-    TimeSignatureEditWidget *m_editWidget = nullptr;
-    QLabel *m_titleLabel = nullptr;
 };
-
-#endif // TIMESIGNATUREPOPUPWIDGET_H

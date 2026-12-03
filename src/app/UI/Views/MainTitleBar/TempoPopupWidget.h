@@ -1,32 +1,15 @@
-#ifndef TEMPOPOPUPWIDGET_H
-#define TEMPOPOPUPWIDGET_H
+#pragma once
+#include "UI/Views/Common/TimelineMarkerView.h"
 
-#include <QFrame>
-
-class QEvent;
-class QLabel;
-class TempoEditWidget;
-
-class TempoPopupWidget : public QFrame {
+class TempoPopupWidget final : public TimelineMarkerPopup {
     Q_OBJECT
-
 public:
     explicit TempoPopupWidget(QWidget *parent = nullptr);
 
-    void setTempo(double tempo);
-    void showAt(const QPoint &globalPos);
+    void setTempo(double value) {
+        m_editor->setTempo(value);
+    }
 
 signals:
     void tempoSelected(double tempo);
-
-protected:
-    void changeEvent(QEvent *event) override;
-
-private:
-    void applyWindowEffects();
-
-    TempoEditWidget *m_editWidget = nullptr;
-    QLabel *m_titleLabel = nullptr;
 };
-
-#endif // TEMPOPOPUPWIDGET_H

@@ -22,7 +22,11 @@ EditTempoDialog::EditTempoDialog(const int tick, const double tempo, QWidget *pa
     bodyLayout->setContentsMargins(0, 0, 0, 0);
     bodyLayout->addWidget(m_editWidget);
 
-    connect(okButton(), &AccentButton::clicked, this, &QDialog::accept);
+    connect(m_editWidget, &TimelineMarkerView::returnPressed, this, &QDialog::accept);
+    connect(okButton(), &AccentButton::clicked, this, [this] {
+        if (m_editWidget->finishEditing())
+            accept();
+    });
     connect(cancelButton(), &Button::clicked, this, &QDialog::reject);
 }
 

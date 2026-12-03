@@ -15,8 +15,6 @@
 #include "UI/Views/MainTitleBar/TimeSignatureComboBox.h"
 #include "UI/Views/Common/TimeSignaturePopupWidget.h"
 
-#include <lite/GUI/Controls/SvsExpressionDoubleSpinBox.h>
-#include <lite/GUI/Controls/TapTempoButton.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/MusicBase/MusicTimeConverter.h>
 #include <lite/MusicBase/Tempo.h>
@@ -129,15 +127,19 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
 
     QTest::mouseClick(tempo, Qt::LeftButton);
     QTRY_VERIFY(tempoPopup->isVisible());
-    auto *spin = tempoPopup->findChild<SVS::ExpressionDoubleSpinBox *>("spinTempo");
+    QTRY_VERIFY(tempoPopup->isExposed());
+    auto *spin = tempoPopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("spinTempo"));
     QVERIFY(spin);
-    QCOMPARE(spin->value(), 120.0);
+    QCOMPARE(QLocale().toDouble(spin->property("text").toString()), 120.0);
     playbackController->setPosition(1920);
     QCOMPARE(tempo->text(), Tempo::formatValue(90));
-    QTest::mouseClick(spin, Qt::LeftButton);
-    QTest::keySequence(spin, QKeySequence::SelectAll);
-    QTest::keyClicks(spin, "150");
-    QTest::keyClick(spin, Qt::Key_Return);
+    QTest::mouseClick(tempoPopup, Qt::LeftButton, {},
+                      spin->mapToScene(QPointF(12, spin->height() / 2)).toPoint());
+    QTRY_VERIFY(spin->hasActiveFocus());
+    QTest::keySequence(tempoPopup, QKeySequence::SelectAll);
+    for (const char key : QByteArray("100+50"))
+        QTest::keyClick(tempoPopup, key);
+    QTest::keyClick(tempoPopup, Qt::Key_Return);
     QCOMPARE(context->m_appModel->timeline().tempoAt(0), 150.0);
     QCOMPARE(context->m_appModel->timeline().tempoAt(1920), 90.0);
     QCOMPARE(tempo->text(), Tempo::formatValue(90));
@@ -151,16 +153,40 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     playbackController->setPosition(0);
     QTest::mouseClick(signature, Qt::RightButton);
     QTRY_VERIFY(signaturePopup->isVisible());
-    QPushButton *preset = nullptr;
-    for (auto *button : signaturePopup->findChildren<QPushButton *>()) {
-        if (button->text() == QStringLiteral("%L1/%L2").arg(6).arg(8))
-            preset = button;
-    }
+    QTRY_VERIFY(signaturePopup->isExposed());
+    auto *denominator =
+        signaturePopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("cbDenominator"));
+    QVERIFY(denominator);
+    auto *choices = denominator->findChild<QObject *>(QStringLiteral("denominatorMenu"));
+    QVERIFY(choices);
+    const auto position = denominator->mapToScene(denominator->boundingRect().center()).toPoint();
+    QTest::mouseClick(signaturePopup, Qt::LeftButton, {}, position);
+    QTRY_VERIFY(choices->property("opened").toBool());
+    QTest::keyClick(signaturePopup, Qt::Key_Escape);
+    QTRY_VERIFY(!choices->property("visible").toBool());
+    QVERIFY(signaturePopup->isVisible());
+    QTest::mouseClick(signaturePopup, Qt::LeftButton, {}, position);
+    QTRY_VERIFY(choices->property("opened").toBool());
+    QQuickItem *sixteenth = nullptr;
+    QVERIFY(QMetaObject::invokeMethod(choices, "itemAt", Q_RETURN_ARG(QQuickItem *, sixteenth),
+                                      Q_ARG(int, 4)));
+    QVERIFY(sixteenth && sixteenth->window());
+    QTest::mouseClick(sixteenth->window(), Qt::LeftButton, {},
+                      sixteenth->mapToScene(sixteenth->boundingRect().center()).toPoint());
+    QTRY_COMPARE(context->m_appModel->timeline().timeSignatureAt(0).denominator, 16);
+    QTRY_VERIFY(!choices->property("visible").toBool());
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(context->m_appModel->timeline().timeSignatureAt(0).denominator, 4);
+    QVERIFY(signaturePopup->isVisible());
+    auto *preset =
+        signaturePopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("preset6_8"));
     QVERIFY(preset);
+    QCOMPARE(preset->property("text").toString(), QStringLiteral("%L1/%L2").arg(6).arg(8));
     playbackController->setPosition(3840);
     const auto currentSignature = QStringLiteral("%L1/%L2").arg(3).arg(4);
     QCOMPARE(signature->text(), currentSignature);
-    QTest::mouseClick(preset, Qt::LeftButton);
+    QTest::mouseClick(signaturePopup, Qt::LeftButton, {},
+                      preset->mapToScene(preset->boundingRect().center()).toPoint());
     const auto edited = context->m_appModel->timeline().timeSignatureAt(0);
     QCOMPARE(edited.numerator, 6);
     QCOMPARE(edited.denominator, 8);
@@ -419,43 +445,49 @@ void ApplicationGuiTests::tapTempoMeasuresASequenceAndResetsAfterInactivity() {
     editor.show();
     editor.activateWindow();
     QTRY_VERIFY(editor.isActiveWindow());
-    auto *tap = editor.findChild<TapTempoButton *>("btnTapTempo");
+    QTRY_VERIFY(!editor.grabFramebuffer().isNull());
+    QVERIFY(editor.rootObject());
+    auto *tap = editor.rootObject()->findChild<QQuickItem *>(QStringLiteral("btnTapTempo"));
     QVERIFY(tap);
+    const auto press = [&] {
+        QTest::mouseClick(&editor, Qt::LeftButton, {},
+                          tap->mapToScene(tap->boundingRect().center()).toPoint());
+    };
     QSignalSpy changed(&editor, &TempoEditWidget::tempoChanged);
-    QTest::mouseClick(tap, Qt::LeftButton);
-    QCOMPARE(tap->text(), TempoEditWidget::tr("Keep Tapping"));
-    QVERIFY(!tap->isStable());
+    press();
+    QCOMPARE(tap->property("text").toString(), TempoEditWidget::tr("Keep Tapping"));
+    QVERIFY(!tap->property("stable").toBool());
     for (int i = 0; i < 16; ++i) {
         nowMs += 500;
-        QTest::mouseClick(tap, Qt::LeftButton);
+        press();
     }
-    QVERIFY(tap->isStable());
-    QCOMPARE(tap->progress(), 1.0);
-    QVERIFY(tap->text().endsWith(QStringLiteral(" BPM")));
-    QCOMPARE(tap->text(), QStringLiteral("%L1 BPM").arg(120));
-    QTest::mouseClick(tap, Qt::LeftButton);
-    QCOMPARE(tap->text(), QStringLiteral("%L1 BPM").arg(120));
+    QVERIFY(tap->property("stable").toBool());
+    QCOMPARE(tap->property("progress").toDouble(), 1.0);
+    QVERIFY(tap->property("text").toString().endsWith(QStringLiteral(" BPM")));
+    QCOMPARE(tap->property("text").toString(), QStringLiteral("%L1 BPM").arg(120));
+    press();
+    QCOMPARE(tap->property("text").toString(), QStringLiteral("%L1 BPM").arg(120));
     for (int i = 0; i < 32; ++i) {
         nowMs += 250;
-        QTest::mouseClick(tap, Qt::LeftButton);
+        press();
     }
-    QCOMPARE(tap->text(), QStringLiteral("%L1 BPM").arg(240));
-    QVERIFY(tap->isStable());
+    QCOMPARE(tap->property("text").toString(), QStringLiteral("%L1 BPM").arg(240));
+    QVERIFY(tap->property("stable").toBool());
     QCOMPARE(editor.tempo(), 120.0);
     QVERIFY(changed.isEmpty());
 
     nowMs += 3100;
-    QTest::mouseClick(tap, Qt::LeftButton);
-    QCOMPARE(tap->text(), TempoEditWidget::tr("Keep Tapping"));
-    QVERIFY(!tap->isStable());
-    QCOMPARE(tap->progress(), 0.0);
+    press();
+    QCOMPARE(tap->property("text").toString(), TempoEditWidget::tr("Keep Tapping"));
+    QVERIFY(!tap->property("stable").toBool());
+    QCOMPARE(tap->property("progress").toDouble(), 0.0);
     nowMs += 500;
-    QTest::mouseClick(tap, Qt::LeftButton);
-    QVERIFY(tap->progress() > 0);
-    QVERIFY(!tap->isStable());
+    press();
+    QVERIFY(tap->property("progress").toDouble() > 0);
+    QVERIFY(!tap->property("stable").toBool());
     editor.resetTapTempo();
-    QCOMPARE(tap->text(), TempoEditWidget::tr("Tap Tempo"));
-    QCOMPARE(tap->progress(), 0.0);
+    QCOMPARE(tap->property("text").toString(), TempoEditWidget::tr("Tap Tempo"));
+    QCOMPARE(tap->property("progress").toDouble(), 0.0);
     QCOMPARE(editor.tempo(), 120.0);
     QVERIFY(changed.isEmpty());
 }

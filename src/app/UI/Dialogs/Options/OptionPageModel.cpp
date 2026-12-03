@@ -2,6 +2,7 @@
 
 #include "Model/AppOptions/AppOptions.h"
 #include "Utils/Decibellinearizer.h"
+#include "UI/Utils/NumericExpression.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <QDir>
 #include <QFileInfo>
@@ -10,9 +11,6 @@
 #include <QLocale>
 #include <QWidget>
 #include <algorithm>
-#include <limits>
-#include <QtMath>
-#include <tinyexpr.h>
 
 OptionPageModel::OptionPageModel(QWidget *host, AppOptionsGlobal::Option option)
     : QObject(host), m_host(host) {
@@ -48,18 +46,7 @@ double OptionPageModel::sliderToDecibels(double value) const {
 }
 
 double OptionPageModel::evaluateExpression(QString text) const {
-    bool ok = false;
-    const auto localized = QLocale().toDouble(text, &ok);
-    if (ok)
-        return localized;
-    for (auto &ch : text) {
-        if (ch.unicode() >= 0xff01 && ch.unicode() <= 0xff5e)
-            ch = QChar(ch.unicode() - 0xfee0);
-    }
-    text.replace(QLocale().decimalPoint(), QStringLiteral("."));
-    int error = 0;
-    const auto result = te_interp(text.toUtf8(), &error);
-    return error || !qIsFinite(result) ? std::numeric_limits<double>::quiet_NaN() : result;
+    return NumericExpression::evaluate(std::move(text));
 }
 
 void OptionPageModel::browse(const QString &key) {

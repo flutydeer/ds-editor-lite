@@ -7,6 +7,7 @@
 #include <QMouseEvent>
 #include <QStyle>
 #include <QTimer>
+#include <QWindow>
 
 PopupInlineEditLabel::PopupInlineEditLabel(QWidget *parent) : InlineEditLabel(parent) {
     m_clickTimer = new QTimer(this);
@@ -23,8 +24,10 @@ void PopupInlineEditLabel::setPopupWidget(QFrame *popup) {
     m_popup->installEventFilter(this);
 }
 
-QFrame *PopupInlineEditLabel::popupWidget() const {
-    return m_popup;
+void PopupInlineEditLabel::setPopupWindow(QWindow *popup) {
+    m_popupWindow = popup;
+    if (popup)
+        popup->installEventFilter(this);
 }
 
 void PopupInlineEditLabel::preparePopup() {
@@ -70,7 +73,7 @@ void PopupInlineEditLabel::mouseDoubleClickEvent(QMouseEvent *event) {
 }
 
 bool PopupInlineEditLabel::eventFilter(QObject *watched, QEvent *event) {
-    if (m_popup && watched == m_popup &&
+    if ((watched == m_popup || watched == m_popupWindow) &&
         (event->type() == QEvent::Hide || event->type() == QEvent::Close)) {
         if (!m_hidingPopupFromCombo && (QGuiApplication::mouseButtons() & Qt::LeftButton) &&
             rect().contains(mapFromGlobal(QCursor::pos())))
@@ -86,7 +89,7 @@ void PopupInlineEditLabel::showPopup() {
         setPopupVisible(false);
         return;
     }
-    if (!m_popup || m_popup->isVisible())
+    if ((!m_popup && !m_popupWindow) || isPopupVisible())
         return;
 
     emit popupAboutToShow();
@@ -98,11 +101,13 @@ void PopupInlineEditLabel::showPopup() {
 void PopupInlineEditLabel::hidePopup() {
     if (m_popup && m_popup->isVisible())
         m_popup->close();
+    else if (m_popupWindow && m_popupWindow->isVisible())
+        m_popupWindow->close();
     setPopupVisible(false);
 }
 
 bool PopupInlineEditLabel::isPopupVisible() const {
-    return m_popup && m_popup->isVisible();
+    return (m_popup && m_popup->isVisible()) || (m_popupWindow && m_popupWindow->isVisible());
 }
 
 void PopupInlineEditLabel::setPopupVisible(const bool visible) {

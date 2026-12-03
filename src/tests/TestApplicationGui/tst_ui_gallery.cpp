@@ -44,6 +44,9 @@
 #include "UI/Dialogs/Search/SearchDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Dialogs/Timeline/EditTempoDialog.h"
+#include "UI/Views/MainTitleBar/TempoComboBox.h"
+#include "UI/Views/MainTitleBar/TimeSignatureComboBox.h"
+#include "UI/Views/Common/TimelineMarkerView.h"
 #include "UI/Dialogs/Timeline/EditTimeSignatureDialog.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/ClipEditor/CommonParamEditorView.h"
@@ -1189,6 +1192,31 @@ namespace {
         requireCapture(captured, QStringLiteral("No dialog was shown for %1").arg(caption));
     }
 
+    void captureMarkerEditors(Gallery &gallery, MainWindow &window) {
+        EditTempoDialog tempoDialog(480, 120.0, &window);
+        gallery.show(tempoDialog, Module::Tracks, QStringLiteral("Edit tempo"));
+        EditTimeSignatureDialog signatureDialog(1, 4, 4, &window);
+        gallery.show(signatureDialog, Module::Tracks, QStringLiteral("Edit time signature"));
+        const auto capturePopup = [&](auto *anchor, const QString &title) {
+            requireCapture(anchor, QStringLiteral("Missing transport control: %1").arg(title));
+            window.raise();
+            window.activateWindow();
+            requireCapture(QTest::qWaitFor([&] {
+                               return QGuiApplication::focusWindow() == window.windowHandle();
+                           }),
+                           QStringLiteral("Transport window was not active for %1").arg(title));
+            QTest::mouseClick(anchor, Qt::RightButton);
+            auto *popup = anchor->template findChild<TimelineMarkerPopup *>();
+            requireCapture(popup && QTest::qWaitForWindowExposed(popup),
+                           QStringLiteral("Transport popup did not open: %1").arg(title));
+            gallery.addQuickFrame(popup->grabWindow(), Module::Tracks, title);
+            popup->close();
+        };
+        capturePopup(window.findChild<TempoComboBox *>(), QStringLiteral("Tempo popup"));
+        capturePopup(window.findChild<TimeSignatureComboBox *>(),
+                     QStringLiteral("Time signature popup"));
+    }
+
     void captureProjectWindows(Gallery &gallery, AppContext &process) {
         using AppOptionsGlobal::ProjectWindowMode;
         const QScopedValueRollback choice(process.m_appOptions->general()->projectWindowMode,
@@ -1533,6 +1561,16 @@ void ApplicationGuiTests::captureUiGallery() try {
         QSKIP("Set LITE_UI_GALLERY to generate the UI review artifact");
     QVERIFY(QDir().mkpath(output));
     Gallery gallery(output);
+    if (qEnvironmentVariableIsSet("LITE_CAPTURE_TIMELINE_MARKERS")) {
+        TestSupport::MainWindowFixture host(
+            TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
+        host.show();
+        if (QTest::currentTestFailed())
+            return;
+        captureMarkerEditors(gallery, *host.window);
+        gallery.writeSheet();
+        return;
+    }
     const auto canvasMode = qEnvironmentVariable("LITE_CAPTURE_EDITOR_CANVASES");
     QVERIFY(canvasMode.isEmpty() || canvasMode == QStringLiteral("quick"));
     const auto nativeReference = QStringLiteral("modules/01-workspace/title-bar-native-frame.png");
@@ -2190,9 +2228,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     resources.resize(1100, 600);
     gallery.show(resources, Module::Packages, QStringLiteral("Audio resource check"));
 
-    show(EditTempoDialog(480, 120.0, &window), Module::Tracks, QStringLiteral("Edit tempo"));
-    show(EditTimeSignatureDialog(1, 4, 4, &window), Module::Tracks,
-         QStringLiteral("Edit time signature"));
+    captureMarkerEditors(gallery, window);
     show(QuantizeDialog(&window), Module::Notes, QStringLiteral("Quantize notes"));
     {
         SearchDialog search(singingClip, &window);

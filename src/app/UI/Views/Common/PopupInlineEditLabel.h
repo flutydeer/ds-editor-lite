@@ -4,6 +4,7 @@
 #include <lite/GUI/Controls/InlineEditLabel.h>
 
 class QFrame;
+class QWindow;
 class QMouseEvent;
 class QTimer;
 
@@ -27,7 +28,7 @@ signals:
 protected:
     // Subclasses hand their popup over once, in their constructor.
     void setPopupWidget(QFrame *popup);
-    [[nodiscard]] QFrame *popupWidget() const;
+    void setPopupWindow(QWindow *popup);
     // Refreshes the popup content from the owner's current state.
     virtual void preparePopup();
     // Positions and shows the popup; subclasses forward to their popup's
@@ -45,6 +46,7 @@ protected:
 
 private:
     QFrame *m_popup = nullptr;
+    QWindow *m_popupWindow = nullptr;
     QTimer *m_clickTimer = nullptr;
     bool m_ignoreNextShow = false;
     bool m_hidingPopupFromCombo = false;

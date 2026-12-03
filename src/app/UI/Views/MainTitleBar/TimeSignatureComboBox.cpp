@@ -6,7 +6,7 @@
 
 TimeSignatureComboBox::TimeSignatureComboBox(QWidget *parent) : PopupInlineEditLabel(parent) {
     m_popup = new TimeSignaturePopupWidget(this);
-    setPopupWidget(m_popup);
+    setPopupWindow(m_popup);
 
     connect(m_popup, &TimeSignaturePopupWidget::timeSignatureSelected, this,
             [this](int numerator, int denominator) {
