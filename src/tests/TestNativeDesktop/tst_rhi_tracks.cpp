@@ -998,7 +998,7 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
         const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *popup = nullptr;
         QTRY_VERIFY((popup = TestSupport::editorContextMenu()));
-        QCOMPARE(popup->window()->transientParent(), fixture.host->windowHandle());
+        QCOMPARE(TestSupport::editorContextOwner(*popup), fixture.host->windowHandle());
         auto *action = TestSupport::editorContextAction(*popup, text);
         QVERIFY(action && action->isEnabled());
         if (preview) {

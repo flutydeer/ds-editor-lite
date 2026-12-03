@@ -142,7 +142,7 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
         const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *menu = nullptr;
         QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
-        QCOMPARE(menu->window()->transientParent(), editor.windowHandle());
+        QCOMPARE(TestSupport::editorContextOwner(*menu), editor.windowHandle());
         interact(*menu);
         QTRY_VERIFY(!TestSupport::editorContextMenu());
     };

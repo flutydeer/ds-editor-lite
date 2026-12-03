@@ -110,15 +110,6 @@ QVariantMap EditorContextMenuPresenter::prepare(QObject *source) {
     return applicationMenuSpec(*menu);
 }
 
-void EditorContextMenuPresenter::preparePopupWindow(QObject *source, QQuickItem *content) {
-    auto *window = content ? content->window() : nullptr;
-    if (source == m_menu && window && window->type() == Qt::Popup && m_owner &&
-        window->transientParent() != m_owner) {
-        // QQuickWidget's scene window cannot own an on-screen popup.
-        window->setTransientParent(m_owner);
-    }
-}
-
 void EditorContextMenuPresenter::prepareOpaqueSurface(QQuickItem *content, const QColor &color) {
     auto *window = content ? content->window() : nullptr;
     if (!window || window->type() != Qt::Popup || window->handle() || color.alpha() != 255)
@@ -133,7 +124,6 @@ void EditorContextMenuPresenter::presented(QObject *source, QQuickItem *content)
     const SingletonRegistry::Scope scope(m_context);
     if (!content)
         return;
-    preparePopupWindow(source, content);
     content->setObjectName(QStringLiteral("editorContextMenuContent"));
     if (auto *window = content->window(); window && window->type() == Qt::Popup) {
         ObjectContext::bind(window);

@@ -3462,7 +3462,7 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
         const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *menu = nullptr;
         QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
-        QCOMPARE(menu->window()->transientParent(), editor.windowHandle());
+        QCOMPARE(TestSupport::editorContextOwner(*menu), editor.windowHandle());
         auto *action = TestSupport::editorContextAction(*menu, text);
         QVERIFY(action && action->isEnabled());
         if (mixedInterpolation) {

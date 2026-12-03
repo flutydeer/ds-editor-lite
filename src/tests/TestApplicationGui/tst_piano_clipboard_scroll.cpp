@@ -42,7 +42,7 @@ namespace {
         const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *menu = nullptr;
         QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
-        QCOMPARE(menu->window()->transientParent(), owner.windowHandle());
+        QCOMPARE(TestSupport::editorContextOwner(*menu), owner.windowHandle());
         interact(*menu);
         QTRY_VERIFY(!TestSupport::editorContextMenu());
     }

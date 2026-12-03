@@ -121,8 +121,6 @@ Basic.Menu {
     contentItem: ListView {
         id: options
         Window.onWindowChanged: {
-            if (menu.presenter && typeof menu.presenter.preparePopupWindow === "function")
-                menu.presenter.preparePopupWindow(menu.sourceMenu, options)
             if (menu.strip && menu.strip.nativePopupFrame)
                 menu.presenter.prepareOpaqueSurface(options, menu.strip.popupSurface)
         }
