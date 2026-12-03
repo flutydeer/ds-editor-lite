@@ -1,6 +1,7 @@
 #include "OptionPageModel.h"
 
 #include "Model/AppOptions/AppOptions.h"
+#include "Utils/Decibellinearizer.h"
 #include <QCoreApplication>
 #include <QFontMetrics>
 #include <QLocale>
@@ -33,6 +34,14 @@ int OptionPageModel::choiceWidth(const QString &key) const {
         widest =
             std::max(widest, metrics.boundingRect(entry.toMap().value("text").toString()).width());
     return widest + 48;
+}
+
+double OptionPageModel::decibelsToSlider(double value) const {
+    return DecibelLinearizer::decibelToLinearValue(value);
+}
+
+double OptionPageModel::sliderToDecibels(double value) const {
+    return DecibelLinearizer::linearValueToDecibel(value);
 }
 
 double OptionPageModel::evaluateExpression(QString text) const {

@@ -104,7 +104,9 @@ QStringList AppOptionsDialog::pageNames() const {
 QVariantMap AppOptionsDialog::colors() const {
     QVariantMap result;
     const auto *theme = ThemeManager::instance();
-    for (const auto key : {"surface.window",         "surface.input",
+    for (const auto key : {"slider.track.inactive",  "slider.track.active",
+                           "slider.thumb.fill",      "slider.thumb.border",
+                           "surface.window",         "surface.input",
                            "surface.sidebar",        "surface.panel",
                            "surface.popup",          "text.primary",
                            "text.secondary",         "text.accent",
@@ -171,7 +173,7 @@ QObject *AppOptionsDialog::ensurePage(const int index) {
             page = new AppearancePage(this);
             break;
         case AppOptionsGlobal::Audio:
-            page = new AudioPage;
+            page = new AudioPage(this);
             break;
         case AppOptionsGlobal::Midi:
             page = new MidiPage;

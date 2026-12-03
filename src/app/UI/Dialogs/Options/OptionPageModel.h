@@ -19,6 +19,8 @@ public:
     }
 
     Q_INVOKABLE virtual int choiceWidth(const QString &key) const;
+    Q_INVOKABLE double decibelsToSlider(double value) const;
+    Q_INVOKABLE double sliderToDecibels(double value) const;
     Q_INVOKABLE double evaluateExpression(QString text) const;
     Q_INVOKABLE virtual bool commit(const QString &key, const QVariant &value) = 0;
 

@@ -61,7 +61,11 @@ Rectangle {
             height: root.height
             active: presenter !== null
             visible: root.panel.currentPage === index
-            sourceComponent: index === 0 ? general : index === 4 ? inference : index === 6 ? developer : appearance
+            sourceComponent: index === 0 ? general : index === 1 ? audio : index === 4 ? inference : index === 6 ? developer : appearance
+            Component {
+                id: audio
+                AudioSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+            }
             Component {
                 id: inference
                 InferenceSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
