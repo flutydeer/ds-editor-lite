@@ -1,5 +1,6 @@
 #include "AudioExportDialog.h"
 #include "AudioExportView.h"
+#include "UI/Dialogs/Base/PresetPrompt.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Modules/Audio/AudioExporter_p.h"
@@ -16,7 +17,6 @@
 #include <QListWidget>
 #include <QPainter>
 #include <QStyleOptionViewItem>
-#include <QMessageBox>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QScreen>
@@ -433,13 +433,14 @@ namespace Audio::Internal {
         const auto presets = values().value("presetNames").toStringList();
         QString name = presets.value(m_presetSelectionIndex);
         do {
-            name = WindowDialogs::getText(this, {}, tr("Preset name"), {}, name);
+            const auto answer = PresetPrompt::ask(*this, *m_view, PresetPrompt::Kind::Name,
+                                                  tr("Preset name"), name);
+            name = answer.value_or(QString{});
             if (name.isEmpty())
                 return;
         } while (AudioExporter::presets().contains(name) &&
-                 WindowDialogs::question(
-                     this, {}, tr("Preset \"%1\" already exists. Overwrite it?").arg(name)) !=
-                     QMessageBox::Yes);
+                 !PresetPrompt::ask(*this, *m_view, PresetPrompt::Kind::Confirmation,
+                                    tr("Preset \"%1\" already exists. Overwrite it?").arg(name)));
         AudioExporter::addPreset(name, configuration());
         selectPreset(int(AudioExporter::predefinedPresets().size() +
                          AudioExporter::presets().indexOf(name)));

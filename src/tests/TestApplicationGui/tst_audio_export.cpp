@@ -27,14 +27,12 @@
 #include <QFileDialog>
 #include <QDialogButtonBox>
 #include <QKeySequence>
-#include <QLineEdit>
 #include <QPushButton>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QQuickWindow>
-#include <QInputDialog>
 #include <QMessageBox>
 #include <QtTest/QTest>
 
@@ -132,13 +130,6 @@ namespace {
     // reset it to make the defaults predictable.
     void resetExportPreferences() {
         AudioSettings::setAudioExporterLastConfig({});
-    }
-
-    void pasteText(QLineEdit *edit, const QString &text) {
-        edit->setFocus();
-        QApplication::clipboard()->setText(text);
-        QTest::keySequence(edit, QKeySequence::SelectAll);
-        QTest::keySequence(edit, QKeySequence::Paste);
     }
 
     void pasteText(QQuickItem *edit, const QString &text) {
@@ -549,32 +540,46 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
     const auto saveAs = [&](bool acceptName, QMessageBox::StandardButton overwrite) {
         int namePrompts = 0;
         QTimer answer;
+        QTimer deadline;
+        deadline.setSingleShot(true);
+        connect(&deadline, &QTimer::timeout, &dialog, [&] {
+            if (auto *window = QGuiApplication::modalWindow())
+                window->close();
+            QFAIL("The preset prompt did not receive keyboard focus");
+        });
         answer.setInterval(10);
         connect(&answer, &QTimer::timeout, &dialog, [&] {
-            auto *active = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (!active || active == &dialog)
+            auto *active = qobject_cast<QQuickWindow *>(QGuiApplication::modalWindow());
+            if (!active || !active->isActive() || active->objectName() != QStringLiteral("dialogPrompt"))
                 return;
+            auto *text = active->findChild<QQuickItem *>("dialogPresetName");
+            if (active->property("naming").toBool() && (!active->isExposed() || !text || !text->hasActiveFocus()))
+                return;
+            QCOMPARE(active->transientParent(), dialog.windowHandle());
+            QVERIFY(runtime.documentBusy(before.documentId));
             const auto close = qScopeGuard([&] {
                 if (active->isVisible())
-                    active->reject();
+                    active->close();
             });
-            if (auto *input = qobject_cast<QInputDialog *>(active)) {
+            if (active->property("naming").toBool()) {
                 ++namePrompts;
-                auto *text = input->findChild<QLineEdit *>();
-                QVERIFY(text);
                 if (!acceptName || namePrompts > 1) {
-                    QTest::keyClick(text, Qt::Key_Escape);
+                    QTest::keyClick(active, Qt::Key_Escape);
                 } else {
-                    pasteText(text, name);
-                    QTest::keyClick(text, Qt::Key_Return);
+                    QApplication::clipboard()->setText(name);
+                    QTest::keySequence(active, QKeySequence::SelectAll);
+                    QTest::keySequence(active, QKeySequence::Paste);
+                    QTest::keyClick(active, Qt::Key_Return);
                 }
-            } else if (auto *question = qobject_cast<QMessageBox *>(active)) {
-                auto *choice = question->button(overwrite);
+            } else {
+                auto *choice = active->findChild<QQuickItem *>(
+                    overwrite == QMessageBox::Yes ? "dialogPromptAccept" : "dialogPromptCancel");
                 QVERIFY(choice);
-                QTest::mouseClick(choice, Qt::LeftButton);
+                QTest::mouseClick(active, Qt::LeftButton, Qt::NoModifier, TestSupport::quickCenter(choice));
             }
         });
         answer.start();
+        deadline.start(5000);
         clickControl(save);
         QVERIFY(namePrompts > 0);
     };
