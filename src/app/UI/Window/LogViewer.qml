@@ -242,6 +242,10 @@ Rectangle {
             onWidthChanged: Qt.callLater(forceLayout)
             onContentHeightChanged: viewer.updateScrollPosition()
             onHeightChanged: viewer.updateScrollPosition()
+            onLayoutChanged: {
+                if (scroll.travel === 0)
+                    Qt.callLater(alignShortTable)
+            }
             onMovementEnded: follow.checked = atYEnd
             function rowOffset() {
                 if (topRow < 0 || leftColumn < 0)
@@ -260,15 +264,25 @@ Rectangle {
             function updateScrollPosition() {
                 if (!rows)
                     return
-                if (contentHeight <= height) {
-                    // A short table has no scroll range. Its first delegate can still have
-                    // a nonzero origin after filtering a longer model.
-                    const first = itemAtCell(Qt.point(Math.max(0, leftColumn), 0))
-                    contentY = first ? first.y : originY
-                } else if (follow.checked)
+                if (!scroll.travel)
+                    alignShortTable()
+                else if (follow.checked)
                     positionViewAtRow(rows - 1, TableView.AlignBottom)
                 else if (rowOffset() > scroll.travel)
                     scrollToOffset(scroll.travel)
+            }
+            function alignShortTable() {
+                if (!rows || scroll.travel)
+                    return
+                // Filtering and showing a hidden window can rebuild delegates after the
+                // row count changes. Align using the new first delegate's actual position.
+                const first = itemAtCell(Qt.point(Math.max(0, leftColumn), 0))
+                if (first)
+                    contentY = first.y
+                else if (topRow >= 0)
+                    positionViewAtRow(0, TableView.AlignTop)
+                else
+                    contentY = originY
             }
             WheelHandler {
                 target: null

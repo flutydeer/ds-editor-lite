@@ -144,7 +144,18 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
         const auto *item = cell(row);
         return item && table->contains(table->mapFromScene(center(*item)));
     };
-    QTRY_VERIFY(visible(0) && visible(1));
+    const auto viewPosition = [&] {
+        return QStringLiteral("Rows %1-%2, columns %3-%4, viewport %5 × %6 at (%7, %8)")
+            .arg(table->property("topRow").toInt())
+            .arg(table->property("bottomRow").toInt())
+            .arg(table->property("leftColumn").toInt())
+            .arg(table->property("rightColumn").toInt())
+            .arg(table->width())
+            .arg(table->height())
+            .arg(table->property("contentX").toReal())
+            .arg(table->property("contentY").toReal());
+    };
+    QTRY_VERIFY2(visible(0) && visible(1), qPrintable(viewPosition()));
     QTest::wheelEvent(&window, center(*table), {0, -120});
     QVERIFY(visible(0) && visible(1));
     QTest::mouseClick(&window, Qt::LeftButton, {}, center(*cell(1)));
