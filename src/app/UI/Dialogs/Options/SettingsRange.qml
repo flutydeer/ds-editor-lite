@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import DsEditor.Options
 import "qrc:/ui" as Controls
 
 Item {
@@ -97,32 +98,24 @@ Item {
                 }
             }
         }
-        background: Rectangle {
-            x: slider.leftPadding
-            y: (slider.height - height) / 2
-            width: slider.availableWidth
-            height: Math.floor(slider.height / 3)
-            radius: height / 2
-            color: slider.trackInactiveColor
-            Rectangle {
-                readonly property real start: (range.sliderPosition(range.setting.activeStart ?? 0) - slider.from) / (slider.to - slider.from)
-                x: Math.min(slider.visualPosition, start) * parent.width
-                width: Math.abs(slider.visualPosition - start) * parent.width
-                height: parent.height
-                radius: height / 2
-                color: range.form.colors["slider.track.active"]
+        background: SettingsStroke {
+            x: 0; y: 0
+            width: slider.width; height: slider.height
+            form: range.form
+            kind: SettingsControlStroke.Slider
+            inactive: slider.trackInactiveColor
+            active: form.colors["slider.track.active"]
+            thumb: form.colors["slider.thumb.fill"]
+            border: form.colors[slider.visualFocus ? "control.border.focus" : "slider.thumb.border"]
+            position: slider.visualPosition
+            startPosition: (range.sliderPosition(range.setting.activeStart ?? 0) - slider.from) / (slider.to - slider.from)
+            thumbScale: (slider.pointerDown ? 114 : slider.hovered ? 77 : 102) / 255
+            Behavior on thumbScale {
+                enabled: range.form.panel.animationScale > 0
+                NumberAnimation { duration: Math.round(150 * range.form.panel.animationScale); easing.type: Easing.OutCubic }
             }
         }
-        handle: Rectangle {
-            x: slider.leftPadding + slider.visualPosition * slider.availableWidth - width / 2
-            y: (slider.height - height) / 2
-            width: 16
-            height: width
-            radius: width / 2
-            color: range.form.colors["slider.thumb.fill"]
-            border.width: slider.pressed ? 4 : slider.hovered ? 3 : 4
-            border.color: range.form.colors[slider.visualFocus ? "control.border.focus" : "slider.thumb.border"]
-        }
+        handle: Item { width: 16; height: 16 }
     }
     Basic.SpinBox {
         id: spin

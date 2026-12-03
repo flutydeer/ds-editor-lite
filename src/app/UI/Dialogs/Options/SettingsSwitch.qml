@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import DsEditor.Options
 
 Basic.Switch {
     id: button
@@ -21,25 +22,30 @@ Basic.Switch {
         checked = Qt.binding(() => Boolean(form.settingValues[setting.key]))
     }
     onActiveFocusChanged: if (activeFocus) form.revealControl(button)
-    indicator: Item {
-        width: 40
-        height: 28
-        Rectangle {
-            y: 4
-            width: 40
-            height: 20
-            radius: 10
-            color: form.colors[(button.checked ? "switch.trackOn" : "switch.trackOff") + (button.enabled ? "" : ".disabled")]
-            border.width: button.visualFocus ? 1 : 0
-            border.color: form.colors["accent.default"]
+    indicator: SettingsStroke {
+        width: 40; height: 28
+        form: button.form
+        kind: SettingsControlStroke.Switch
+        property string stateSuffix: button.enabled ? "" : ".disabled"
+        inactive: form.colors["switch.trackOff" + stateSuffix]
+        active: form.colors["switch.trackOn" + stateSuffix]
+        thumb: form.colors["switch.thumbOff" + stateSuffix]
+        thumbOn: form.colors["switch.thumbOn" + stateSuffix]
+        position: button.visualPosition
+        thumbScale: button.pressed ? 0.85 : button.hovered && button.enabled ? 1.25 : 1
+        Behavior on position {
+            enabled: button.form.panel.animationScale > 0
+            NumberAnimation { duration: Math.round(400 * button.form.panel.animationScale); easing.type: Easing.OutBack }
+        }
+        Behavior on thumbScale {
+            enabled: button.form.panel.animationScale > 0
+            NumberAnimation { duration: Math.round(200 * button.form.panel.animationScale); easing.type: Easing.OutCubic }
         }
         Rectangle {
-            y: Math.floor((parent.height - height) / 2)
-            x: 10 + 20 * button.visualPosition - width / 2
-            width: button.hovered ? 12 : 10
-            height: width
-            radius: width / 2
-            color: form.colors[(button.checked ? "switch.thumbOn" : "switch.thumbOff") + (button.enabled ? "" : ".disabled")]
+            anchors.fill: parent; anchors.margins: 2
+            color: "transparent"; border.width: 1; radius: 6
+            border.color: button.form.colors["control.border.focus"]
+            visible: button.visualFocus
         }
     }
     contentItem: Item {}

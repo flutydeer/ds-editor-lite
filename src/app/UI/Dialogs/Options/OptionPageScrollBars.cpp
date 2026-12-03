@@ -11,6 +11,7 @@ Q_COREAPP_STARTUP_FUNCTION(registerOptionPageScrollBars)
 
 OptionPageScrollBars::OptionPageScrollBars(QQuickItem *parent) : QQuickItem(parent) {
     auto *bars = new EditorScrollBars(*this);
+    bars->verticalBar()->setRevealOnRangeChange(false);
     const auto refresh = [this, bars] {
         bars->setMetrics({width(), m_contentHeight}, {0, m_contentY});
     };

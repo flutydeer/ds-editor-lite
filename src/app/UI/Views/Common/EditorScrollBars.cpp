@@ -83,7 +83,7 @@ void EditorScrollBar::setMetrics(int maximum, int page, int singleStep, int valu
         m_maximum = maximum;
         m_page = page;
         m_step = singleStep;
-        if (rangeChanged && maximum > 0)
+        if (rangeChanged && maximum > 0 && m_revealOnRangeChange)
             showActivity();
         emit metricsChanged();
         update();

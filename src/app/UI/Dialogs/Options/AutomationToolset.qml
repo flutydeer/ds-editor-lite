@@ -126,7 +126,7 @@ Rectangle {
                                 id: operation
                                 required property var modelData
                                 width: groupItems.width; height: 42
-                                Rectangle { width: parent.width; y: 4; height: 1; color: tools.colors["border.subtle"] }
+                                SettingsStroke { width: parent.width; height: 8; form: tools; kind: SettingsControlStroke.Divider; inactive: tools.colors["border.subtle"] }
                                 Controls.ScreenLabel {
                                     y: 8; width: Math.max(0, permission.x - 6); height: parent.height - y
                                     text: operation.modelData.id

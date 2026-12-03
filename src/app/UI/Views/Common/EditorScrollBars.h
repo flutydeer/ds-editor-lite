@@ -48,6 +48,11 @@ public:
 
     void setMetrics(int maximum, int page, int singleStep, int value);
     void setValue(int value);
+
+    void setRevealOnRangeChange(bool reveal) {
+        m_revealOnRangeChange = reveal;
+    }
+
     void setPixelOffset(QPointF offset);
     Q_INVOKABLE void scrollToPointer();
     Q_INVOKABLE void moveByPage(int direction);
@@ -87,6 +92,7 @@ private:
     Qt::Orientation m_orientation = Qt::Horizontal;
     int m_value = 0;
     int m_maximum = 0;
+    bool m_revealOnRangeChange = true;
     int m_page = 1;
     int m_step = 1;
     QPointF m_pixelOffset;

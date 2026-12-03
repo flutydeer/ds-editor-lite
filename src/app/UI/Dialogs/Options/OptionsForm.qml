@@ -133,29 +133,28 @@ FocusScope {
                                         width: parent.width
                                         visible: row.index > 0
                                         height: visible ? 8 : 0
-                                        Controls.ScreenControlShape {
-                                            x: 0
-                                            y: (parent.height - height) / 2
-                                            width: parent.width
-                                            height: 1
-                                            radius: 0.5
-                                            fill: form.colors["border.subtle"]
-                                            originRoot: form
-                                            rootOrigin: form.screenOrigin
+                                        SettingsStroke {
+                                            anchors.fill: parent
+                                            form: control.formOwner
+                                            kind: SettingsControlStroke.Divider
+                                            inactive: form.colors["border.subtle"]
                                         }
                                     }
                                     Item {
                                         width: parent.width
-                                        implicitHeight: Math.max(descriptions.implicitHeight, control.height) + 6
+                                        id: entry
+                                        implicitHeight: Math.max(descriptions.naturalHeight, control.height) + 6
                                         Column {
                                             id: descriptions
                                             visible: !row.modelData.fullWidth
                                             width: visible ? Math.max(0, control.x - 6) : 0
-                                            y: row.modelData.topAligned ? 3 : Math.round((parent.height - height) / 2)
+                                            readonly property real naturalHeight: title.implicitHeight + (description.visible ? spacing + description.implicitHeight : 0)
+                                            y: !description.visible || row.modelData.topAligned ? 3 : Math.round((parent.height - naturalHeight) / 2)
                                             spacing: 2
                                             Controls.ScreenLabel {
+                                                id: title
                                                 width: parent.width
-                                                height: implicitHeight
+                                                height: description.visible ? implicitHeight : entry.height - 6
                                                 objectName: row.modelData.name + "Label"
                                                 text: row.modelData.label
                                                 font: form.labelFont(13)
@@ -165,6 +164,7 @@ FocusScope {
                                                 rootOrigin: form.screenOrigin
                                             }
                                             Controls.ScreenLabel {
+                                                id: description
                                                 visible: !!row.help
                                                 width: parent.width
                                                 height: implicitHeight
