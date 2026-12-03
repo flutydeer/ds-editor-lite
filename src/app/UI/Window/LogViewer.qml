@@ -33,10 +33,7 @@ Rectangle {
     signal rowPicked(int row, int modifiers)
     signal allRowsRequested()
 
-    function followLatest() {
-        if (follow.checked)
-            Qt.callLater(table.showLastRow)
-    }
+    function updateScrollPosition() { Qt.callLater(table.updateScrollPosition) }
     FontMetrics { id: normalMetrics; font: viewer.controlFont }
 
     RowLayout {
@@ -118,7 +115,7 @@ Rectangle {
             implicitWidth: 16 + spacing + followText.implicitWidth
             implicitHeight: 28
             hoverEnabled: true
-            onToggled: viewer.followLatest()
+            onToggled: viewer.updateScrollPosition()
             indicator: Item {
                 width: 16
                 height: 16
@@ -230,6 +227,8 @@ Rectangle {
             activeFocusOnTab: true
             boundsBehavior: Flickable.StopAtBounds
             animate: false
+            // Rows have a fixed height even while the filtered window is hidden.
+            contentHeight: rows * viewer.rowExtent
             columnWidthProvider: function(column) {
                 const explicit = explicitColumnWidth(column)
                 if (explicit >= 0)
@@ -241,11 +240,32 @@ Rectangle {
             }
             rowHeightProvider: (row) => viewer.rowExtent
             onWidthChanged: Qt.callLater(forceLayout)
-            onRowsChanged: viewer.followLatest()
+            onContentHeightChanged: viewer.updateScrollPosition()
+            onHeightChanged: viewer.updateScrollPosition()
             onMovementEnded: follow.checked = atYEnd
-            function showLastRow() {
-                if (rows && follow.checked)
+            function rowOffset() {
+                if (topRow < 0 || leftColumn < 0)
+                    return 0
+                // Filtering can move the loaded rows within the Flickable's content item.
+                const first = itemAtCell(Qt.point(leftColumn, topRow))
+                return first ? topRow * viewer.rowExtent + contentY - first.y : 0
+            }
+            function scrollToOffset(offset) {
+                if (rows) {
+                    const position = Math.max(0, Math.min(offset, scroll.travel))
+                    const row = Math.floor(position / viewer.rowExtent)
+                    positionViewAtRow(row, TableView.AlignTop, position - row * viewer.rowExtent)
+                }
+            }
+            function updateScrollPosition() {
+                if (!rows)
+                    return
+                if (contentHeight <= height)
+                    positionViewAtRow(0, TableView.AlignTop)
+                else if (follow.checked)
                     positionViewAtRow(rows - 1, TableView.AlignBottom)
+                else if (rowOffset() > scroll.travel)
+                    scrollToOffset(scroll.travel)
             }
             WheelHandler {
                 target: null
@@ -261,9 +281,9 @@ Rectangle {
                         table.contentX = Math.max(table.originX, Math.min(maximum, table.contentX - dx))
                     }
                     if (delta.y && !shifted) {
-                        const maximum = table.originY + scroll.travel
-                        table.contentY = Math.max(table.originY, Math.min(maximum, table.contentY - delta.y))
-                        follow.checked = table.contentY >= maximum
+                        const offset = table.rowOffset() - delta.y
+                        follow.checked = offset >= scroll.travel
+                        table.scrollToOffset(offset)
                     }
                     event.accepted = true
                 }
@@ -347,10 +367,10 @@ Rectangle {
             visible: table.contentHeight > table.height
             readonly property real travel: Math.max(0, table.contentHeight - table.height)
             size: Math.min(1, Math.max(1, Math.floor(table.height / viewer.rowExtent)) / Math.max(1, table.rows))
-            position: travel > 0 ? Math.max(0, Math.min(1, (table.contentY - table.originY) / travel)) * (1 - size) : 0
+            position: travel > 0 ? Math.max(0, Math.min(1, table.rowOffset() / travel)) * (1 - size) : 0
             onPositionChanged: {
                 if (pressed && size < 1) {
-                    table.contentY = table.originY + travel * position / (1 - size)
+                    table.scrollToOffset(travel * position / (1 - size))
                     follow.checked = position + size >= 0.9999
                 }
             }

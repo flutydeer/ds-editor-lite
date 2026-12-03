@@ -305,7 +305,7 @@ bool LogWindow::event(QEvent *event) {
 void LogWindow::showEvent(QShowEvent *event) {
     QQuickView::showEvent(event);
     WindowFrameUtils::applyFrameEffects(*this);
-    QMetaObject::invokeMethod(rootObject(), "followLatest");
+    QMetaObject::invokeMethod(rootObject(), "updateScrollPosition");
 }
 
 void LogWindow::closeEvent(QCloseEvent *event) {

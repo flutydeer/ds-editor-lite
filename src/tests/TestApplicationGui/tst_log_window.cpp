@@ -62,6 +62,8 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     const Log::LogMessage warning("10:00:01", Log::Warning, firstTag, "Missing source");
     const Log::LogMessage error("10:00:02", Log::Error, secondTag, "Output failed");
     const Log::LogMessage recovered("10:00:03", Log::Warning, secondTag, "Output recovered");
+    for (int i = 0; i < 80; ++i)
+        LogBus::instance()->append({"09:00:00", Log::Info, "LogHistory", QString::number(i)});
     LogBus::instance()->append(debug);
     LogBus::instance()->append(warning);
     LogBus::instance()->append(error);
@@ -85,6 +87,7 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     auto *model = view->property("messages").value<QAbstractItemModel *>();
     auto *selection = view->property("selection").value<QItemSelectionModel *>();
     QVERIFY(search && table && clear && level && tag && model && selection);
+    QTRY_VERIFY(table->property("topRow").toInt() > 0);
     const auto tagIndex = [&](const QString &name) {
         return view->property("tagNames").toStringList().indexOf(name);
     };
@@ -137,7 +140,11 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
                                   model->index(row, LogWindowModel::TextColumn));
         return item;
     };
-    QTRY_VERIFY(cell(1) && cell(0));
+    const auto visible = [&](int row) {
+        const auto *item = cell(row);
+        return item && table->contains(table->mapFromScene(center(*item)));
+    };
+    QTRY_VERIFY(visible(0) && visible(1));
     QTest::mouseClick(&window, Qt::LeftButton, {}, center(*cell(1)));
     QTest::mouseClick(&window, Qt::LeftButton, Qt::ControlModifier, center(*cell(0)));
     QCOMPARE(selection->selectedRows().size(), 2);
