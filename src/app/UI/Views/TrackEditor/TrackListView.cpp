@@ -48,9 +48,11 @@ TrackListView::TrackListView(QWidget *parent)
         {"colors",      colors()                    }
     });
     setSource(QUrl(QStringLiteral("qrc:/ui/TrackSidebar.qml")));
-    if (auto *root = rootObject())
-        observeQuickWidgetOrigin(*this, *root,
+    if (auto *root = rootObject()) {
+        root->setProperty("hasHostBackdrop", true);
+        addQuickWidgetBackground(*this, *root,
                                  [root](QPointF p) { root->setProperty("windowOrigin", p); });
+    }
     m_model->setNativeDragEnabled(true);
     connect(m_model, &TrackListModel::currentRowChanged, this, &TrackListView::currentRowChanged);
     connect(m_model, &TrackListModel::scrollOffsetChanged, this,

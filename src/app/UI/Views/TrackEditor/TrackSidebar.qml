@@ -12,6 +12,7 @@ Item {
     property var colors: ({})
     property var trackColors: []
     property point windowOrigin
+    property bool hasHostBackdrop: false
     property int originalColor: -1
     property TrackControl popupTrack
     property bool highContrast: Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast
@@ -63,6 +64,12 @@ Item {
                 event.accepted = true
             }
         }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: sidebar.color("surface.panel")
+        visible: !sidebar.hasHostBackdrop
     }
 
     component TrackToggle: Basic.Button {
@@ -131,14 +138,14 @@ Item {
             required property TrackControl track
             width: rows.width
             height: Math.round((index + 1) * sidebar.tracks.rowHeight) - Math.round(index * sidebar.tracks.rowHeight)
-            readonly property color fill: Qt.tint(sidebar.color("surface.panel"),
-                index === sidebar.tracks.currentRow ? sidebar.color("selection.inactiveFill")
-                : rowHover.hovered ? sidebar.color("editor.trackHover") : "transparent")
+            readonly property color overlay: index === sidebar.tracks.currentRow ? sidebar.color("selection.inactiveFill")
+                : rowHover.hovered ? sidebar.color("editor.trackHover") : "transparent"
+            readonly property color fill: Qt.tint(sidebar.color("surface.panel"), overlay)
             readonly property bool narrow: sidebar.tracks.rowHeight < sidebar.narrowHeight
             Accessible.role: Accessible.ListItem
             Accessible.name: (index + 1).toLocaleString(Qt.locale(), "f", 0) + " " + track.name
             Accessible.selected: sidebar.tracks.currentRow === index
-            Rectangle { anchors.fill: parent; color: row.fill }
+            Rectangle { anchors.fill: parent; color: row.overlay }
             HoverHandler { id: rowHover }
             TapHandler {
                 gesturePolicy: TapHandler.DragThreshold
@@ -231,9 +238,9 @@ Item {
                 id: singer
                 objectName: "cbSinger"
                 x: 27
-                y: 36
+                y: 37
                 width: Math.max(0, row.width - x - 12 - 2)
-                height: 26
+                height: 25
                 padding: 0
                 visible: !row.narrow
                 enabled: row.track.singerAvailable
@@ -255,16 +262,14 @@ Item {
                         backgroundColor: Qt.tint(row.fill, singer.hovered ? sidebar.color("control.fill.hover") : "transparent")
                         clipGlyphs: true
                     }
-                    Image {
+                    ScreenPixmapIcon {
                         anchors.right: parent.right
-                        anchors.rightMargin: 6
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 16
-                        height: 16
-                        source: "image://editor-icons/chevron_down_16_regular/16/"
-                                + sidebar.color(singer.enabled ? "text.primary" : "control.foreground.disabled").toString().slice(1)
-                                + "/" + Screen.devicePixelRatio
-                        smooth: false
+                        width: 28
+                        height: parent.height
+                        originRoot: sidebar
+                        rootOrigin: sidebar.windowOrigin
+                        glyph: "chevron_down_16_regular"
+                        tint: sidebar.color(singer.enabled ? "text.primary" : "control.foreground.disabled")
                     }
                 }
                 background: Rectangle {
