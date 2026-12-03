@@ -2394,9 +2394,18 @@ void ApplicationGuiTests::captureUiGallery() try {
                     return tip;
             return nullptr;
         };
+        const auto hoverPiano = [&] {
+            const QRect canvas(piano->mapToGlobal(QPoint()), piano->size());
+            const auto visible = canvas.intersected(hostWindow->screen()->availableGeometry());
+            QVERIFY(!visible.isEmpty());
+            const auto away = visible.center();
+            QCOMPARE(hostWindow->childAt(hostWindow->mapFromGlobal(away)), piano);
+            TestSupport::hoverWidget(*piano, piano->mapFromGlobal(away));
+            QTRY_COMPARE(QCursor::pos(), away);
+        };
         // Enter the button from a different surface, even when a previous
         // capture has left the pointer on the pencil.
-        TestSupport::hoverWidget(*piano, {1, 1});
+        hoverPiano();
         QTRY_VERIFY(!currentTip());
         QCOMPARE(hostWindow->childAt(pointInWindow), toolbar);
         TestSupport::hoverWidget(*toolbar, center);
@@ -2413,7 +2422,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         QTRY_VERIFY(!frames.isEmpty());
         toolTipImage = tip->grabWindow();
         QVERIFY(!toolTipImage.isNull());
-        TestSupport::hoverWidget(*piano, {1, 1});
+        hoverPiano();
         QTRY_VERIFY(!currentTip());
     }
     // Shape and Scale share the range/shoulder/percentage overlay. Show one

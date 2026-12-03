@@ -5,6 +5,8 @@
 #include <QPointer>
 
 class ToolTip;
+class QQuickItem;
+class QWindow;
 
 class ToolTipFilter : public QObject {
 
@@ -21,7 +23,7 @@ public:
     void setAnimation(bool on);
     [[nodiscard]] QString title() const;
     void setTitle(const QString &text) const;
-    void setHovered(bool hovered);
+    void setHovered(bool hovered, QQuickItem *source = nullptr);
     [[nodiscard]] QString shortcutKey() const;
     void setShortcutKey(const QString &text);
     [[nodiscard]] QList<QString> message() const;
@@ -44,6 +46,10 @@ protected:
     void hideToolTip();
 
     bool eventFilter(QObject *object, QEvent *event) override;
+
+private:
+    QPointer<QQuickItem> m_hoverItem;
+    QPointer<QWindow> m_hoverWindow;
 };
 
 

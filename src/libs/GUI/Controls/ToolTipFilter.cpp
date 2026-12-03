@@ -1,6 +1,10 @@
 #include <QApplication>
 #include <QAbstractButton>
 #include <QEvent>
+#include <QMouseEvent>
+#include <QQuickItem>
+#include <QQuickRenderControl>
+#include <QQuickWindow>
 
 #include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Controls/ToolTipFilter.h>
@@ -31,6 +35,19 @@ ToolTipFilter::ToolTipFilter(QWidget *parent, const int showDelay, const bool fo
 
 bool ToolTipFilter::eventFilter(QObject *object, QEvent *event) {
     const auto type = event->type();
+    if (object == m_hoverWindow && m_hoverWindow) {
+        // A native tooltip can change which surface receives the item's hover leave.
+        if (type == QEvent::MouseMove || type == QEvent::Enter || type == QEvent::Leave) {
+            const QPointF global = type == QEvent::Leave
+                                       ? QCursor::pos()
+                                       : static_cast<QSinglePointEvent *>(event)->globalPosition();
+            if (!m_hoverItem || !m_hoverItem->contains(m_hoverItem->mapFromGlobal(global)))
+                setHovered(false);
+        } else if (type == QEvent::Hide || type == QEvent::WindowDeactivate) {
+            setHovered(false);
+        }
+        return false;
+    }
     if (type == QEvent::ToolTip)
         return true;
     if (type == QEvent::Hide || type == QEvent::Leave) {
@@ -47,7 +64,21 @@ bool ToolTipFilter::eventFilter(QObject *object, QEvent *event) {
     return QObject::eventFilter(object, event);
 }
 
-void ToolTipFilter::setHovered(bool hovered) {
+void ToolTipFilter::setHovered(bool hovered, QQuickItem *source) {
+    QWindow *window = nullptr;
+    if (hovered && source && source->window()) {
+        window = QQuickRenderControl::renderWindowFor(source->window());
+        if (!window)
+            window = source->window();
+    }
+    if (m_hoverWindow != window) {
+        if (m_hoverWindow)
+            m_hoverWindow->removeEventFilter(this);
+        m_hoverWindow = window;
+        if (window)
+            window->installEventFilter(this);
+    }
+    m_hoverItem = source;
     mouseInParent = hovered;
     if (hovered) {
         m_timer.start();
@@ -62,6 +93,8 @@ ToolTipFilter::~ToolTipFilter() {
 }
 
 void ToolTipFilter::showToolTip() {
+    if (m_hoverWindow && (!m_hoverItem || !m_hoverItem->isVisible()))
+        return;
     if (!m_tooltip) {
         auto *tip = new ToolTip(m_parent->toolTip(), m_parent);
         m_tooltip = tip;

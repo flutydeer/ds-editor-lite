@@ -441,7 +441,7 @@ void ClipEditorToolBarViewPrivate::showHint(QQuickItem *source, const QString &t
     m_hint->setTitle(title);
     m_hint->setShortcutKey(key);
     m_hint->setMessage(description.isEmpty() ? QStringList{} : QStringList{description});
-    m_hint->setHovered(true);
+    m_hint->setHovered(true, source);
 }
 
 void ClipEditorToolBarViewPrivate::ownPopup(QQuickItem *content) {
