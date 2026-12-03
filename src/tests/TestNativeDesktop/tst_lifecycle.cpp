@@ -19,6 +19,7 @@
 #include "UI/Dialogs/Base/TaskDialog.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
+#include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/SystemWindowButton.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Window/DetachedPanelWindow.h"
@@ -55,6 +56,8 @@
 #include <TalcsDspx/DspxTrackContext.h>
 
 #include <QPointer>
+#include <QQuickItem>
+#include <QWindow>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
@@ -214,6 +217,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+    const auto interaction = beginIsolatedDesktopInteraction();
     auto &runtime = *fixture.context->m_coreRuntime;
     QVERIFY(runtime.project().renameTrack(
         {.expected = runtime.documentVersion(), .source = Automation::InvocationSource::Test},
@@ -324,7 +328,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     if (!qEnvironmentVariableIsSet("DSEL_TEST_GUI_LIFECYCLE")) {
         // Windowless cases open more documents after closing the last window.
         // The child enforces a separate deadline for application shutdown.
-        runIsolatedDesktopCase({}, std::chrono::seconds(keepRunning ? 45 : 20));
+        runIsolatedDesktopCase(std::chrono::seconds(keepRunning ? 45 : 20));
         return;
     }
     GuiAppFixture fixture;
@@ -368,17 +372,24 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     QTRY_VERIFY(importingWindow.isNull());
     QCOMPARE(last.context->m_coreRuntime->documentVersion(), kept);
     QVERIFY(last.window->isVisible());
+    QVERIFY(QTest::qWaitForWindowExposed(last.window.get()));
     QVERIFY(!windows.terminating());
+    const auto interaction = beginIsolatedDesktopInteraction();
 
-    auto *button = last.window->findChild<SystemWindowButton *>("CloseButton");
+    auto *title = last.window->findChild<MainTitleBar *>();
+    QVERIFY(title);
+    auto *button = title->quickSystemButton(SystemWindowButton::Role::Close);
 #ifdef Q_OS_WIN
-    QVERIFY(button);
+    QVERIFY(button && button->isVisible());
 #endif
     const auto closeLastWindow = [&] {
-        if (button)
-            QTest::mouseClick(button, Qt::LeftButton);
-        else
+        if (!button) {
             last.window->close();
+            return;
+        }
+        auto *window = last.window->windowHandle();
+        const auto global = button->mapToGlobal(button->boundingRect().center());
+        QTest::mouseClick(window, Qt::LeftButton, {}, window->mapFromGlobal(global).toPoint());
     };
     QFETCH(bool, dirty);
     auto &runtime = *last.context->m_coreRuntime;
@@ -525,11 +536,13 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     } else {
         QTimer::singleShot(0, last.window.get(), close);
     }
+    QSignalSpy quitting(qApp, &QCoreApplication::aboutToQuit);
     QTimer deadline;
     deadline.setSingleShot(true);
     connect(&deadline, &QTimer::timeout, this, [] { QCoreApplication::exit(1); });
     deadline.start(8000);
     QCOMPARE(QCoreApplication::exec(), 0);
+    QCOMPARE(quitting.count(), 1);
     QCOMPARE(discarded, dirty);
     QVERIFY(windows.terminating());
     QVERIFY(!closedWindow || !closedWindow->isVisible());
@@ -842,6 +855,7 @@ void NativeDesktopTests::detachedPlaybackAndProjectClipboard() {
     auto &a = windows.createDocument();
     auto &b = windows.createDocument();
     QTRY_VERIFY(b.window->isVisible());
+    const auto interaction = beginIsolatedDesktopInteraction();
     auto &first = *a.context->m_coreRuntime;
     auto &second = *b.context->m_coreRuntime;
     QVERIFY(QMetaObject::invokeMethod(a.window.get(), "detachBottomPanel"));
@@ -924,6 +938,7 @@ void NativeDesktopTests::exitRemembersTheLastEditorGeometry() {
     DocumentWindowManager windows(*fixture.context);
     auto &first = windows.createDocument();
     auto &second = windows.createDocument();
+    const auto interaction = beginIsolatedDesktopInteraction();
     TestSupport::placeWindowOnScreen(*first.window, {1090, 650});
     // A high-DPI desktop can be smaller than an editor's minimum size.
     second.window->setMinimumHeight(second.window->screen()->availableGeometry().height() + 1);

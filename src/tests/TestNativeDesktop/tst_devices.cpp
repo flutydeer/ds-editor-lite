@@ -78,6 +78,7 @@ void NativeDesktopTests::failedAudioDriverSelectionClearsTheReleasedDevice() {
     talcs::OutputContext output;
     QVERIFY(output.initialize(qEnvironmentVariable("DSEL_TEST_AUDIO_DRIVER"),
                               qEnvironmentVariable("DSEL_TEST_AUDIO_DEVICE")));
+    const auto interaction = beginIsolatedDesktopInteraction();
     const auto driverName = output.driver()->name();
     QPointer<talcs::AudioDevice> previous = output.device();
     QVERIFY(previous && previous->isOpen());
@@ -99,6 +100,7 @@ void NativeDesktopTests::audioSettingsRollbackWithoutAnInitializedBackend() {
     qputenv("DSEL_TEST_DATA_ROOT", directory.path().toUtf8());
     AppOptions options;
     AudioSystem audio;
+    const auto interaction = beginIsolatedDesktopInteraction();
     auto *output = AudioSystem::outputSystem()->outputContext();
     QVERIFY(!output->driver() && !output->device());
     auto *mixer = output->controlMixer();

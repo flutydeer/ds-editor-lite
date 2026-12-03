@@ -15,10 +15,21 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QElapsedTimer>
-#include <QSignalSpy>
+#include <QEventLoop>
 #include <QTimer>
 
 #include <QtTest/QTest>
+#include <cstdio>
+
+namespace {
+    constexpr auto interactionStarted = "DSEL_TEST_GUI_LIFECYCLE: interaction";
+    constexpr auto cleanupStarted = "DSEL_TEST_GUI_LIFECYCLE: cleanup";
+
+    void announcePhase(const char *message) {
+        std::puts(message);
+        std::fflush(stdout);
+    }
+}
 
 NativeDesktopTests::NativeDesktopTests() = default;
 NativeDesktopTests::~NativeDesktopTests() = default;
@@ -28,13 +39,17 @@ void NativeDesktopTests::initMain() {
     AppEnvironment::configureGuiPlatform();
 }
 
-void NativeDesktopTests::runIsolatedDesktopCase(const QString &audioDriver,
-                                               std::chrono::seconds timeout) {
+QScopeGuard<void (*)()> NativeDesktopTests::beginIsolatedDesktopInteraction() {
+    announcePhase(interactionStarted);
+    return qScopeGuard(+[] { announcePhase(cleanupStarted); });
+}
+
+void NativeDesktopTests::runIsolatedDesktopCase(std::chrono::seconds interactionTimeout) {
+    using namespace std::chrono_literals;
+    constexpr auto fixtureTimeout = 30s;
     QProcess child;
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("DSEL_TEST_GUI_LIFECYCLE"), QStringLiteral("1"));
-    if (!audioDriver.isEmpty())
-        environment.insert(QStringLiteral("DSEL_TEST_AUDIO_DRIVER"), audioDriver);
     child.setProcessEnvironment(environment);
     child.setProcessChannelMode(QProcess::MergedChannels);
     auto testCase = QString::fromLatin1(QTest::currentTestFunction());
@@ -43,21 +58,50 @@ void NativeDesktopTests::runIsolatedDesktopCase(const QString &audioDriver,
     QElapsedTimer elapsed;
     elapsed.start();
     qInfo() << "Starting isolated desktop case:" << testCase;
-    QSignalSpy finished(&child, &QProcess::finished);
+    QEventLoop wait;
+    QTimer deadline;
+    deadline.setSingleShot(true);
+    deadline.setTimerType(Qt::PreciseTimer);
+    connect(&deadline, &QTimer::timeout, &wait, &QEventLoop::quit);
+    connect(&child, &QProcess::finished, &wait, &QEventLoop::quit);
+    QByteArray output;
+    auto phase = QStringLiteral("setup");
+    const auto startPhase = [&](const QString &next, std::chrono::seconds budget) {
+        qInfo() << "Isolated desktop case entered" << next << testCase
+                << "elapsed ms:" << elapsed.elapsed();
+        phase = next;
+        deadline.start(budget);
+    };
+    connect(&child, &QProcess::readyRead, &wait, [&] {
+        while (child.canReadLine()) {
+            const auto line = child.readLine();
+            output += line;
+            const auto message = QByteArrayView(line).trimmed();
+            if (phase == QStringLiteral("setup") && message == interactionStarted)
+                startPhase(QStringLiteral("interaction"), interactionTimeout);
+            else if (phase == QStringLiteral("interaction") && message == cleanupStarted)
+                startPhase(QStringLiteral("cleanup"), fixtureTimeout);
+        }
+    });
+    deadline.start(fixtureTimeout);
     child.start(QCoreApplication::applicationFilePath(), {testCase, QStringLiteral("-v1")});
     QVERIFY2(child.waitForStarted(), qPrintable(child.errorString()));
     // An X11 clipboard owner must process events while its child requests clipboard data.
-    const auto completed = !finished.isEmpty() || finished.wait(timeout);
+    if (child.state() != QProcess::NotRunning)
+        wait.exec();
+    const bool completed = child.state() == QProcess::NotRunning;
+    const auto finalPhase = phase;
     if (!completed) {
         child.kill();
         child.waitForFinished(5000);
     }
-    const auto output = child.readAll();
+    output += child.readAll();
     qInfo() << "Isolated desktop case finished:" << testCase << "elapsed ms:" << elapsed.elapsed()
             << "completed:" << completed << "exit code:" << child.exitCode();
     const auto failure = output.indexOf("FAIL!");
     const auto diagnostic = failure < 0 ? output.right(3500) : output.mid(failure, 3500);
-    QVERIFY2(completed, diagnostic.constData());
+    QVERIFY2(completed, qPrintable(QStringLiteral("Timed out during %1:\n%2")
+                                       .arg(finalPhase, QString::fromUtf8(diagnostic))));
     QVERIFY2(child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0,
              qPrintable(QStringLiteral("Child exit code %1:\n%2")
                             .arg(child.exitCode())
