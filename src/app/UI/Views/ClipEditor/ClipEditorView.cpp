@@ -97,6 +97,10 @@ ClipEditorView::~ClipEditorView() {
     m_audioView->attachQuickPresentation(nullptr);
 }
 
+void ClipEditorView::attachQuickToolBar(QQuickItem *slot) {
+    m_toolbarView->attachQuickPresentation(slot);
+}
+
 void ClipEditorView::attachQuickContent(QQuickItem *slot) {
     if ((!m_quickContent && !slot) || (slot && m_quickSlot == slot))
         return;

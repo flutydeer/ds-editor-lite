@@ -32,6 +32,7 @@ public:
     [[nodiscard]] QWidget *toolBar() override;
     [[nodiscard]] QWidget *content() override;
     void attachQuickContent(QQuickItem *slot) override;
+    void attachQuickToolBar(QQuickItem *slot) override;
     [[nodiscard]] bool isToolBarVisible() const override;
 
     explicit ClipEditorView(QWidget *parent = nullptr);

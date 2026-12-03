@@ -16,6 +16,7 @@ public:
     QWidget *toolBar() override;
     QWidget *content() override;
     void attachQuickContent(QQuickItem *slot) override;
+    QQuickItem *quickContent() const;
     bool isToolBarVisible() const override;
 
     MixConsoleModel *mixModel() const {

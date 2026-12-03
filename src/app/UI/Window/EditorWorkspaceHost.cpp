@@ -1,6 +1,8 @@
 #include "EditorWorkspaceHost.h"
 
 #include "UI/Views/TrackEditor/TrackEditorView.h"
+#include "UI/Views/BottomPanelView.h"
+#include "UI/Utils/QuickWidgetDirectTouch.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QCoreApplication>
 #include <QDragEnterEvent>
@@ -29,6 +31,8 @@ EditorWorkspaceHost::EditorWorkspaceHost(QWidget *parent)
     // The document window owns the drag sequence and offers media to the canvas first.
     setAcceptDrops(false);
     setFocusPolicy(Qt::NoFocus);
+    setMouseTracking(true);
+    enableQuickWidgetDirectTouch(*this);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
     setSource(QUrl(QStringLiteral("qrc:/ui/EditorWorkspace.qml")));
     m_root = rootObject();
@@ -53,6 +57,13 @@ EditorWorkspaceHost::EditorWorkspaceHost(QWidget *parent)
 }
 
 EditorWorkspaceHost::~EditorWorkspaceHost() {
+    for (auto *slot : m_slots)
+        disconnect(slot, nullptr, this, nullptr);
+    window()->removeEventFilter(this);
+    if (m_pendingDisplayWindow)
+        m_pendingDisplayWindow->removeEventFilter(this);
+    // Destroy the editor while its QML slots and render control still exist.
+    delete qobject_cast<BottomPanelView *>(editor());
     if (auto *tracks = trackEditor())
         tracks->attachQuickPresentation(nullptr);
 }
@@ -83,6 +94,8 @@ void EditorWorkspaceHost::setWidget(Slot slot, QWidget *widget) {
         if (slot == Tracks) {
             if (auto *tracks = trackEditor())
                 tracks->attachQuickPresentation(nullptr);
+        } else if (auto *panel = qobject_cast<BottomPanelView *>(old)) {
+            panel->attachQuickPresentation(nullptr);
         }
         old->setParent(nullptr);
     }
@@ -93,12 +106,17 @@ void EditorWorkspaceHost::setWidget(Slot slot, QWidget *widget) {
         auto *tracks = trackEditor();
         if (tracks)
             tracks->attachQuickPresentation(m_slots[Tracks]);
-        setFocusPolicy(tracks ? Qt::StrongFocus : Qt::NoFocus);
-        setAttribute(Qt::WA_AcceptTouchEvents, tracks);
-        setAttribute(Qt::WA_TouchPadAcceptSingleTouchEvents, tracks);
         m_root->setProperty("hasTracks", widget != nullptr);
     } else if (slot == Editor) {
         m_root->setProperty("hasEditor", widget != nullptr);
+        if (auto *panel = qobject_cast<BottomPanelView *>(widget))
+            panel->attachQuickPresentation(editorPane());
+    }
+    const bool interactive = trackEditor() || qobject_cast<BottomPanelView *>(editor());
+    setFocusPolicy(interactive ? Qt::StrongFocus : Qt::NoFocus);
+    if (QGuiApplication::platformName() != QStringLiteral("cocoa")) {
+        setAttribute(Qt::WA_AcceptTouchEvents, interactive);
+        setAttribute(Qt::WA_TouchPadAcceptSingleTouchEvents, interactive);
     }
     updateHints();
     if (widget) {
@@ -175,7 +193,11 @@ void EditorWorkspaceHost::updatePane(Slot slot) {
         auto *item = m_slots[slot];
         // A collapsed widget may enforce its own minimum size. Moving it out
         // of the workspace also keeps its children out of hit testing.
-        if ((slot == Tracks && trackEditor()) || item->height() <= 0)
+        if (slot == Editor && qobject_cast<BottomPanelView *>(widget) && item->height() > 0) {
+            const auto size = item->size().toSize();
+            widget->setGeometry(-qMax(size.width(), widget->minimumWidth()) - 1, 0,
+                                size.width(), size.height());
+        } else if ((slot == Tracks && trackEditor()) || item->height() <= 0)
             widget->move(-widget->width() - 1, -widget->height() - 1);
         else
             widget->setGeometry(QRect(item->position().toPoint(), item->size().toSize()));
@@ -209,7 +231,8 @@ bool EditorWorkspaceHost::event(QEvent *event) {
         updateHints();
         updateGeometry();
     }
-    if (trackEditor() && m_slots[Tracks]->isVisible()) {
+    if ((trackEditor() && m_slots[Tracks]->isVisible()) ||
+        (qobject_cast<BottomPanelView *>(editor()) && editorPane()->isVisible())) {
         switch (event->type()) {
             case QEvent::ContextMenu:
             case QEvent::NativeGesture:

@@ -22,7 +22,7 @@ public:
     virtual AppGlobal::PanelType panelType() const = 0;
     virtual QWidget *toolBar() = 0;
     virtual QWidget *content() = 0;
-    virtual void attachQuickContent(QQuickItem *) {}
+    virtual void attachQuickContent(QQuickItem *slot) = 0;
     virtual void attachQuickToolBar(QQuickItem *) {}
     virtual bool isToolBarVisible() const = 0;
 

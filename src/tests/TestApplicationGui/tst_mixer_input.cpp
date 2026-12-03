@@ -49,7 +49,7 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     auto *mix = host.window->findChild<MixConsoleView *>();
     QVERIFY(mix);
     auto *scene = mix->findChild<QQuickWidget *>(QStringLiteral("mixConsoleScene"));
-    QVERIFY(scene && scene->rootObject());
+    QVERIFY(scene && mix->quickContent());
     if (nativeTrackpad)
         scene->setAttribute(Qt::WA_AcceptTouchEvents, false);
     auto *model = mix->mixModel();
@@ -61,7 +61,7 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
         master ? audio->masterControlMixer() : audio->getContextFromTrack(track)->controlMixer();
     QVERIFY(mixer);
     const auto stripFor = [&](ChannelView *target) {
-        return TestSupport::findQuickItem(scene->rootObject(), [target](QQuickItem *i) {
+        return TestSupport::findQuickItem(mix->quickContent(), [target](QQuickItem *i) {
             return i->property("channel").value<ChannelView *>() == target &&
                    (i->objectName() == QStringLiteral("masterChannel") ||
                     i->objectName() == QStringLiteral("mixChannel"));
@@ -75,7 +75,7 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     QVERIFY(pan && pan->isVisible());
     auto *window = host.window->windowHandle();
     const auto windowPoint = [&](QQuickItem *item, QPointF pos) {
-        return window->mapFromGlobal(scene->mapToGlobal(item->mapToScene(pos).toPoint()));
+        return window->mapFromGlobal(item->mapToGlobal(pos)).toPoint();
     };
     const auto start = windowPoint(pan, pan->boundingRect().center());
     const auto end = start + QPoint(16, 0);
@@ -181,7 +181,7 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
         QCOMPARE(runtime.documentVersion(), atHide);
     }
 
-    auto *list = TestSupport::findQuickItem(scene->rootObject(), [](QQuickItem *i) {
+    auto *list = TestSupport::findQuickItem(mix->quickContent(), [](QQuickItem *i) {
         return i->objectName() == QStringLiteral("channelListView");
     });
     auto *masterStrip = stripFor(model->master());
@@ -193,7 +193,7 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     QApplication::sendEvent(scene, &wheel);
     QTRY_VERIFY_WITH_TIMEOUT(
         qAbs(list->property("contentX").toReal() - list->width() * 0.15) <= 1.0, 2000);
-    auto *bar = TestSupport::findQuickItem(scene->rootObject(), [](QQuickItem *item) {
+    auto *bar = TestSupport::findQuickItem(mix->quickContent(), [](QQuickItem *item) {
         return item->objectName() == QStringLiteral("mixerScrollBar");
     });
     QVERIFY(bar && bar->isEnabled());
@@ -228,11 +228,12 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
         const auto at = windowPoint(label, label->boundingRect().center());
         QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, at);
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at);
-        QTRY_VERIFY(scene->quickWindow()->activeFocusItem() &&
-                    scene->quickWindow()->activeFocusItem()->objectName() ==
+        QTRY_VERIFY(label->window()->activeFocusItem() &&
+                    label->window()->activeFocusItem()->objectName() ==
                         QStringLiteral("inlineEditTextField"));
-        QTest::keySequence(scene, QKeySequence::SelectAll);
-        QTest::keyClicks(scene, "R90");
+        QTest::keySequence(window, QKeySequence::SelectAll);
+        for (const auto key : {Qt::Key_R, Qt::Key_9, Qt::Key_0})
+            QTest::keyClick(window, key);
         const auto originalId = track->id();
         const auto originalPan = track->control().pan();
         const auto *neighbor = context->m_appModel->tracks().at(1);

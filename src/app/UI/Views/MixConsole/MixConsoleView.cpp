@@ -143,6 +143,10 @@ void MixConsoleView::attachQuickContent(QQuickItem *slot) {
     m_presentation->content()->setVisible(slot || isVisible());
 }
 
+QQuickItem *MixConsoleView::quickContent() const {
+    return m_presentation->content();
+}
+
 void MixConsoleView::changeEvent(QEvent *event) {
     TabPanelPage::changeEvent(event);
     if (event->type() == QEvent::LanguageChange) {
