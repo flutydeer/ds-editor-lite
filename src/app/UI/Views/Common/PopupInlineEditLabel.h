@@ -8,7 +8,7 @@
 
 class QuickInlineTextEdit;
 class QWidget;
-class QWindow;
+class TransportPopupWindow;
 
 class PopupInlineEditLabel : public QObject {
     Q_OBJECT
@@ -34,7 +34,7 @@ signals:
     void textChanged();
 
 protected:
-    void setPopupWindow(QWindow *popup);
+    void setPopupWindow(TransportPopupWindow *popup);
 
     virtual void preparePopup() {
     }
@@ -48,7 +48,7 @@ private:
     void endEditing(const QString &draft, bool submit);
     QWidget *const m_owner;
     const SingletonRegistry::Context m_context;
-    QPointer<QWindow> m_popup;
+    QPointer<TransportPopupWindow> m_popup;
     QPointer<QQuickItem> m_anchor;
     QPointer<QuickInlineTextEdit> m_editor;
     QTimer m_clickTimer;

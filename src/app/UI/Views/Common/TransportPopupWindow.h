@@ -14,6 +14,7 @@ class TransportPopupWindow : public QQuickView {
 public:
     explicit TransportPopupWindow(QWidget *owner);
     void setPresentationAnchor(QQuickItem *anchor);
+    void restoreOwnerFocus();
     QFont controlFont() const;
     static QVariantMap colors();
 signals:

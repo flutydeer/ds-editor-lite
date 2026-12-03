@@ -2583,9 +2583,6 @@ void ApplicationGuiTests::captureUiGallery() try {
                               QStringLiteral("Timecode popup"));
         TransportInput::click(timecode, Qt::LeftButton);
         QTRY_VERIFY(!popup->isVisible() && !popup->isExposed());
-        // The offscreen platform has no window manager to restore the transient parent's focus.
-        if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-            window.requestActivate();
         QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
         playbackController->setPosition(position);
     }

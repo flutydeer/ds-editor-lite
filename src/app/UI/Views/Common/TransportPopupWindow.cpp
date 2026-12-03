@@ -43,6 +43,16 @@ void TransportPopupWindow::setPresentationAnchor(QQuickItem *anchor) {
     m_presentationAnchor = anchor;
 }
 
+void TransportPopupWindow::restoreOwnerFocus() {
+    const QPointer<QWindow> owner = transientParent();
+    QTimer::singleShot(0, this, [this, owner] {
+        const auto *focus = QGuiApplication::focusWindow();
+        if (!isVisible() && owner && owner == transientParent() && owner->isVisible() &&
+            !QGuiApplication::modalWindow() && (!focus || focus == owner || !focus->isVisible()))
+            owner->requestActivate();
+    });
+}
+
 bool TransportPopupWindow::eventFilter(QObject *object, QEvent *event) {
     if (object == m_owner) {
         if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange)
@@ -119,6 +129,7 @@ void TransportPopupWindow::keyPressEvent(QKeyEvent *event) {
         if (!dismissed) {
             QMetaObject::invokeMethod(rootObject(), "discardEditing");
             close();
+            restoreOwnerFocus();
         }
         event->accept();
         return;
