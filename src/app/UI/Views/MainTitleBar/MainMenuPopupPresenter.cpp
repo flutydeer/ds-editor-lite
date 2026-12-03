@@ -24,9 +24,15 @@ QVariantMap MainMenuPopupPresenter::prepare(QObject *source) {
     if (!menu)
         return {};
     if (m_open.isEmpty()) {
-        auto *focused = m_bar.window()->focusWidget();
-        if (focused && focused != &m_bar && !m_bar.isAncestorOf(focused))
-            m_previousFocus = focused;
+        m_previousFocus.clear();
+        m_previousQuickFocus.clear();
+        if (auto *surface = qobject_cast<QQuickWindow *>(m_bar.m_presentationWindow.data())) {
+            m_previousQuickFocus = surface->activeFocusItem();
+        } else {
+            auto *focused = m_bar.window()->focusWidget();
+            if (focused && focused != &m_bar && !m_bar.isAncestorOf(focused))
+                m_previousFocus = focused;
+        }
     }
     emit menu->aboutToShow();
     menu->ensurePolished();
@@ -113,12 +119,28 @@ void MainMenuPopupPresenter::dismissed(QObject *source, QQuickItem *content, boo
 }
 
 void MainMenuPopupPresenter::restoreEditorFocus() {
-    if (!m_open.isEmpty() || !m_previousFocus)
+    if (!m_open.isEmpty())
+        return;
+    auto *active = QGuiApplication::focusWindow();
+    if (m_previousQuickFocus) {
+        const auto target = m_previousQuickFocus;
+        m_previousQuickFocus.clear();
+        auto *surface = target->window();
+        if (!surface || surface != m_bar.m_presentationWindow || !target->isVisible() ||
+            !target->isEnabled() || QApplication::activeModalWidget())
+            return;
+        if (active && active != surface && (active->type() != Qt::Popup || active->isVisible()))
+            return;
+        if (QGuiApplication::applicationState() == Qt::ApplicationActive)
+            surface->requestActivate();
+        target->forceActiveFocus(Qt::PopupFocusReason);
+        return;
+    }
+    if (!m_previousFocus)
         return;
     const auto target = m_previousFocus;
     auto *owner = m_bar.window();
     auto *surface = owner->windowHandle();
-    auto *active = QGuiApplication::focusWindow();
     if (!surface || target->window() != owner || !target->isVisible() || !target->isEnabled() ||
         QApplication::activeModalWidget())
         return;

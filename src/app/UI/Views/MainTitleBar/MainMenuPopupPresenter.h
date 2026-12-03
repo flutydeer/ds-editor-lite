@@ -27,4 +27,5 @@ private:
     MainMenuView &m_bar;
     QHash<const QMenu *, QPointer<QQuickItem>> m_open;
     QPointer<QWidget> m_previousFocus;
+    QPointer<QQuickItem> m_previousQuickFocus;
 };

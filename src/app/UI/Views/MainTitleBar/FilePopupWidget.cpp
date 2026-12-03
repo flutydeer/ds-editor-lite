@@ -30,6 +30,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QWindow>
 
 #include <algorithm>
 #include <functional>
@@ -332,7 +333,7 @@ FilePopupWidget::FilePopupWidget(QWidget *parent) : QFrame(parent) {
             this, &FilePopupWidget::refreshRecentFiles);
 }
 
-void FilePopupWidget::showAt(const QPoint &globalPos) {
+void FilePopupWidget::showAt(const QPoint &globalPos, QWindow *owner) {
     refreshRecentFiles();
     clearRecentItemHoverState();
     syncPopupGeometry();
@@ -352,6 +353,11 @@ void FilePopupWidget::showAt(const QPoint &globalPos) {
     }
 
     setGeometry(QRect(topLeft, size()));
+    if (owner || windowHandle()) {
+        winId();
+        auto *widgetOwner = parentWidget() ? parentWidget()->window()->windowHandle() : nullptr;
+        windowHandle()->setTransientParent(owner ? owner : widgetOwner);
+    }
     show();
     raise();
     applyWindowEffects();

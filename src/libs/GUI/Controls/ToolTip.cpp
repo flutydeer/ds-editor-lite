@@ -6,6 +6,7 @@
 #include <QHideEvent>
 #include <QPropertyAnimation>
 #include <QQuickRenderControl>
+#include <QQuickWidget>
 #include <QScreen>
 #include <QStyle>
 #include <QTextDocument>
@@ -105,6 +106,14 @@ namespace {
 
     QWindow *ownerWindow(QObject *owner) {
         for (auto *object = owner; object; object = object->parent()) {
+            if (auto *quick = qobject_cast<QQuickWidget *>(object)) {
+                auto *scene = quick->rootObject() ? quick->rootObject()->window() : nullptr;
+                if (scene && scene != quick->quickWindow()) {
+                    if (auto *surface = QQuickRenderControl::renderWindowFor(scene))
+                        return surface;
+                    return scene;
+                }
+            }
             if (auto *widget = qobject_cast<QWidget *>(object))
                 return widget->window()->windowHandle();
             if (auto *item = qobject_cast<QQuickItem *>(object)) {

@@ -45,6 +45,13 @@ QFont TransportPopupWindow::controlFont() const {
     return m_owner ? m_owner->font() : QGuiApplication::font();
 }
 
+void TransportPopupWindow::setPresentationOwner(QWindow *owner) {
+    if (m_presentationOwner != owner) {
+        close();
+        m_presentationOwner = owner;
+    }
+}
+
 bool TransportPopupWindow::eventFilter(QObject *object, QEvent *event) {
     if (object == m_owner) {
         if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange)
@@ -64,10 +71,10 @@ void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &sourc
     auto *root = rootObject();
     if (!root)
         return;
-    if (m_owner) {
-        if (auto *host = m_owner->window()->windowHandle())
-            setTransientParent(host);
-    }
+    auto *host = m_presentationOwner.data();
+    if (!host && m_owner)
+        host = m_owner->window()->windowHandle();
+    setTransientParent(host);
     const QSize popupSize(qCeil(root->implicitWidth()), qCeil(root->implicitHeight()));
     auto position = globalPos;
     if (auto *screen = QGuiApplication::screenAt(globalPos)) {

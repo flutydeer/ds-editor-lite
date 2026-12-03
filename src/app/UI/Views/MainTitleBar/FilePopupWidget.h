@@ -8,6 +8,7 @@
 class QVBoxLayout;
 class QLabel;
 class QHideEvent;
+class QWindow;
 class Button;
 
 class FilePopupWidget : public QFrame {
@@ -17,7 +18,7 @@ class FilePopupWidget : public QFrame {
 public:
     explicit FilePopupWidget(QWidget *parent = nullptr);
 
-    void showAt(const QPoint &globalPos);
+    void showAt(const QPoint &globalPos, QWindow *owner = nullptr);
 
 signals:
     void newProjectClicked();

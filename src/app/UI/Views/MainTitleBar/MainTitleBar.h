@@ -2,11 +2,15 @@
 #define MAINTITLEBAR_H
 
 #include "TitleBarSections.h"
+#include "SystemWindowButton.h"
 #include <lite/GUI/Animation/IAnimatable.h>
 
 #include <QList>
+#include <QPointer>
 #include <QWidget>
 
+class QQuickItem;
+class QQuickWindow;
 class QVariantAnimation;
 class QGraphicsOpacityEffect;
 class WindowTitleLayout;
@@ -14,7 +18,6 @@ class WindowCaptionHost;
 class TitleBarComboBox;
 class ActionButtonsView;
 class PlaybackView;
-class SystemWindowButton;
 class MainMenuView;
 
 class MainTitleBar : public QWidget, public IAnimatable {
@@ -32,6 +35,13 @@ public:
     [[nodiscard]] QList<QRect> dividerRects() const;
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
+
+    // The controls keep their QObject owners when their visual tree moves to a workspace.
+    void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickTitleBarItem() const;
+    [[nodiscard]] QQuickItem *quickTrafficLightArea() const;
+    [[nodiscard]] QQuickItem *quickSystemButton(SystemWindowButton::Role role) const;
+    [[nodiscard]] QList<QQuickItem *> quickInteractiveItems() const;
 
     [[nodiscard]] MainMenuView *menuView() const;
     [[nodiscard]] QWidget *trafficLightArea() const;
@@ -65,6 +75,8 @@ private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void createSystemButtons();
     void setActiveStyle(bool active);
+    void setPresentationOpacity(qreal opacity);
+    void updatePresentationWindow();
     void updateAnimationSettings();
 
     QWidget *m_window;
@@ -79,6 +91,9 @@ private:
     SystemWindowButton *m_btnClose = nullptr;
     TitleBarComboBox *m_titleComboBox = nullptr;
     WindowCaptionHost *m_windowCaption = nullptr;
+    QPointer<QQuickItem> m_quickSlot;
+    QPointer<QQuickWindow> m_presentationWindow;
+    QList<QMetaObject::Connection> m_presentationConnections;
     QGraphicsOpacityEffect *m_opacityEffect;
     QVariantAnimation *m_animation;
     bool m_targetActive = true;

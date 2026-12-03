@@ -2,6 +2,7 @@
 #define PLAYBACKVIEW_H
 
 #include <QVariantMap>
+#include <QPointer>
 #include <QWidget>
 
 #include "Global/PlaybackGlobal.h"
@@ -10,6 +11,8 @@
 
 class QQuickWidget;
 class QQuickItem;
+class QShortcut;
+class QWindow;
 class AppModel;
 class ToolTipFilter;
 class TempoComboBox;
@@ -22,6 +25,9 @@ class PlaybackView final : public QWidget {
     Q_OBJECT
 public:
     explicit PlaybackView(QWidget *parent = nullptr);
+    ~PlaybackView() override;
+    [[nodiscard]] QQuickWidget *quickTransportWidget() const { return m_transport; }
+    void setPresentationWindow(QWindow *surface);
 
 signals:
     void setTempoTriggered(int tick, double tempo);
@@ -47,6 +53,7 @@ private slots:
     void showTransportHint(const QString &text);
 
 private:
+    QList<QShortcut *> installShortcuts(QWindow *surface = nullptr);
     [[nodiscard]] QVariantMap transportLabels() const;
     AppModel *const m_model;
     QQuickWidget *m_transport = nullptr;
@@ -55,6 +62,8 @@ private:
     TempoComboBox *m_elTempo = nullptr;
     TimeSignatureComboBox *m_elTimeSignature = nullptr;
     TimeComboBox *m_elTime = nullptr;
+    QList<QPointer<QShortcut>> m_presentationShortcuts;
+    QMetaObject::Connection m_windowChanged;
 
     double m_tempo = 120;
     int m_numerator = 4;

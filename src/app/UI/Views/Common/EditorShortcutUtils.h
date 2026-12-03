@@ -78,8 +78,11 @@ namespace EditorShortcutUtils {
                 if (!m_shortcut->keys().contains(QKeySequence(keyEvent->keyCombination())))
                     return false;
 
-                const bool windowAllowed = m_isWindowAllowed(QApplication::activeWindow()) &&
-                                           !qobject_cast<QDialog *>(QApplication::activeWindow());
+                const auto *owner = qobject_cast<QWindow *>(m_shortcut->parent());
+                const auto *active = QApplication::activeWindow();
+                const bool windowAllowed = owner
+                    ? owner == QGuiApplication::focusWindow()
+                    : m_isWindowAllowed(active) && !qobject_cast<const QDialog *>(active);
                 // Change the editor shortcut scope before Qt searches for matching shortcuts.
                 // Foreign windows must retain their own shortcuts, not just raw key events.
                 m_shortcut->setContext(windowAllowed ? m_context : Qt::WidgetShortcut);
@@ -99,9 +102,10 @@ namespace EditorShortcutUtils {
                     return true;
                 }
                 const auto *focusWindow = QGuiApplication::focusWindow();
+                const bool modalBlocked = owner ? WindowDialogs::blocks(*owner)
+                                                : WindowDialogs::blocks(active);
                 if (isTextInput(QApplication::focusWidget()) || QApplication::activePopupWidget() ||
-                    (focusWindow && focusWindow->type() == Qt::Popup) ||
-                    WindowDialogs::blocks(QApplication::activeWindow())) {
+                    (focusWindow && focusWindow->type() == Qt::Popup) || modalBlocked) {
                     event->accept();
                     return true;
                 }
@@ -145,6 +149,15 @@ namespace EditorShortcutUtils {
         new Detail::ApplicationShortcutOverrideFilter(
             shortcut, [owner](const QWidget *window) { return window == owner->window(); },
             Qt::WindowShortcut);
+        QObject::connect(shortcut, &QShortcut::activated, receiver, std::forward<Slot>(slot));
+        return shortcut;
+    }
+
+    template <typename Receiver, typename Slot>
+    QShortcut *addWindow(QWindow *owner, const QKeySequence &key, Receiver *receiver, Slot &&slot) {
+        auto *shortcut = new QShortcut(key, owner);
+        shortcut->setContext(Qt::WindowShortcut);
+        new Detail::ApplicationShortcutOverrideFilter(shortcut, {}, Qt::WindowShortcut);
         QObject::connect(shortcut, &QShortcut::activated, receiver, std::forward<Slot>(slot));
         return shortcut;
     }

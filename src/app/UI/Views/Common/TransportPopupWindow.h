@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QFont>
+#include <QPointer>
 #include <QQuickView>
 #include <QVariantMap>
 
@@ -12,6 +13,7 @@ class TransportPopupWindow : public QQuickView {
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
 public:
     explicit TransportPopupWindow(QWidget *owner);
+    void setPresentationOwner(QWindow *owner);
     QFont controlFont() const;
     static QVariantMap colors();
 signals:
@@ -28,4 +30,5 @@ protected:
 
 private:
     QWidget *const m_owner;
+    QPointer<QWindow> m_presentationOwner;
 };

@@ -1,8 +1,8 @@
 #include "ActionButtonsView.h"
+#include "TitleBarQuickView.h"
 
 #include <lite/History/HistoryManager.h>
 #include "Controller/UndoRedoController.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -27,8 +27,7 @@ ActionButtonsView::ActionButtonsView(QWidget *parent)
     setInitialProperties(properties);
     setSource(QUrl(QStringLiteral("qrc:/ui/DocumentActions.qml")));
     if (auto *strip = rootObject()) {
-        addQuickWidgetBackground(*this, *strip,
-                                 [strip](QPointF p) { strip->setProperty("windowOrigin", p); });
+        TitleBarQuickView::addWidgetBackground(*this, *strip);
         const auto sizeToButtons = [this, strip] {
             setFixedWidth(qRound(strip->implicitWidth()));
             setMinimumHeight(qRound(strip->implicitHeight()));

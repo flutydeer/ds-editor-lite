@@ -1,7 +1,7 @@
 #include "SystemWindowButton.h"
+#include "TitleBarQuickView.h"
 #include "UI/Quick/ScreenControlRaster.h"
 #include "UI/Utils/QuickIconSource.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
 
 #include <lite/GUI/Utils/IconUtils.h>
 #include <lite/Support/SystemUtils.h>
@@ -25,8 +25,10 @@ SystemWindowButton::SystemWindowButton(Role role, QWidget *parent)
         qFatal("The window button could not be loaded");
     control->setProperty("checkable", role == Role::Maximize);
     control->setProperty("closeControl", role == Role::Close);
-    addQuickWidgetBackground(*this, *control, [control](QPointF origin) {
-        control->setProperty("windowOrigin", origin);
+    TitleBarQuickView::addWidgetBackground(*this, *control);
+    connect(control, &QQuickItem::windowChanged, this, [control](QQuickWindow *window) {
+        if (window)
+            control->setProperty("systemHovered", false);
     });
     // Native window state changes can tear down the surface currently delivering the release.
     connect(control, SIGNAL(activated(bool)), this, SIGNAL(clicked(bool)), Qt::QueuedConnection);
@@ -48,7 +50,7 @@ bool SystemWindowButton::event(QEvent *event) {
     switch (event->type()) {
         case QEvent::Enter:
         case QEvent::Leave:
-            if (rootObject())
+            if (rootObject() && rootObject()->window() == quickWindow())
                 rootObject()->setProperty("systemHovered", event->type() == QEvent::Enter);
             break;
         case QEvent::EnabledChange:

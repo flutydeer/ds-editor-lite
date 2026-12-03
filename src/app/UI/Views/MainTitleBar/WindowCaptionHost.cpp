@@ -1,7 +1,7 @@
 #include "WindowCaptionHost.h"
+#include "TitleBarQuickView.h"
 #include "TitleBarSections.h"
 #include "UI/Quick/ScreenControlRaster.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QEvent>
 #include <QQuickItem>
@@ -29,9 +29,7 @@ WindowCaptionHost::WindowCaptionHost(Role role, QWidget *parent)
     updateAppearance();
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &WindowCaptionHost::updateAppearance);
-    addQuickWidgetBackground(*this, *caption, [caption](QPointF origin) {
-        caption->setProperty("windowOrigin", origin);
-    });
+    TitleBarQuickView::addWidgetBackground(*this, *caption);
 }
 
 void WindowCaptionHost::setTitle(const QString &text) {

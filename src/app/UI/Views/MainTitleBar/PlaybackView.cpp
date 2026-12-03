@@ -1,8 +1,8 @@
 #include "PlaybackView.h"
+#include "TitleBarQuickView.h"
 #include <lite/Support/ObjectContext.h>
 
 #include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
 #include "UI/Views/Common/TransportPopupWindow.h"
 #include "Controller/AppController.h"
 #include "Controller/EditorViewController.h"
@@ -24,6 +24,7 @@
 #include <QHBoxLayout>
 #include <QQuickItem>
 #include <QQuickWidget>
+#include <utility>
 
 
 namespace {
@@ -47,6 +48,7 @@ namespace {
 
 PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent), m_model(appModel) {
     setAttribute(Qt::WA_StyledBackground);
+    ObjectContext::bind(this);
 
     m_transport = new QQuickWidget(this);
     const QFont musicFont = FontManager::instance().musicUIFont(13);
@@ -90,8 +92,14 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent), m_model(appModel)
         connect(bar, &QQuickItem::implicitWidthChanged, this, resizeBar);
         connect(bar, &QQuickItem::implicitHeightChanged, this, resizeBar);
         resizeBar();
-        addQuickWidgetBackground(*m_transport, *bar, [bar](QPointF origin) {
-            bar->setProperty("windowOrigin", origin);
+        TitleBarQuickView::addWidgetBackground(*m_transport, *bar);
+        m_windowChanged = connect(bar, &QQuickItem::windowChanged, this, [this, bar] {
+            m_hint->setHovered(false);
+            auto *surface = bar->window() == m_transport->quickWindow()
+                                ? nullptr
+                                : TitleBarQuickView::visualWindow(*bar);
+            for (auto *popup : findChildren<TransportPopupWindow *>())
+                popup->setPresentationOwner(surface);
         });
         m_buttons = bar->property("buttons").value<QQuickItem *>();
         connect(m_buttons, SIGNAL(stopRequested()), this, SIGNAL(stopTriggered()));
@@ -105,14 +113,7 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent), m_model(appModel)
             bar->setProperty("fieldColors", TransportPopupWindow::colors());
         });
     }
-    EditorShortcutUtils::addWindow(this, QKeySequence(Qt::Key_Space), this, [this] {
-        if (m_status == Playing)
-            emit pauseTriggered();
-        else
-            emit playTriggered();
-    });
-    EditorShortcutUtils::addWindow(this, QKeySequence(Qt::ALT | Qt::Key_L), this,
-                                   &PlaybackView::toggleLoop);
+    installShortcuts();
 
     connect(m_elTempo, &TempoComboBox::popupAboutToShow, this,
             [this] { m_tempoEditTick = playheadTempoTick(); });
@@ -152,11 +153,14 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent), m_model(appModel)
     connect(this, &PlaybackView::setTempoTriggered, appController, &AppController::onSetTempoAt);
     connect(this, &PlaybackView::setTimeSignatureTriggered, appController,
             &AppController::onSetTimeSignatureAt);
-    connect(this, &PlaybackView::playTriggered, playbackController, &PlaybackController::play);
-    connect(this, &PlaybackView::pauseTriggered, playbackController, &PlaybackController::pause);
-    connect(this, &PlaybackView::stopTriggered, playbackController, &PlaybackController::stop);
+    ObjectContext::connect(this, &PlaybackView::playTriggered, playbackController,
+                           &PlaybackController::play);
+    ObjectContext::connect(this, &PlaybackView::pauseTriggered, playbackController,
+                           &PlaybackController::pause);
+    ObjectContext::connect(this, &PlaybackView::stopTriggered, playbackController,
+                           &PlaybackController::stop);
     auto *playback = playbackController;
-    connect(this, &PlaybackView::setPositionTriggered, playback, [playback](int tick) {
+    ObjectContext::connect(this, &PlaybackView::setPositionTriggered, playback, [playback](int tick) {
         playback->setLastPosition(tick);
         playback->setPosition(tick);
     });
@@ -281,7 +285,39 @@ void PlaybackView::updatePlaybackControlView() {
     }
 }
 
+PlaybackView::~PlaybackView() {
+    disconnect(m_windowChanged);
+    setPresentationWindow(nullptr);
+}
+
+QList<QShortcut *> PlaybackView::installShortcuts(QWindow *surface) {
+    const auto install = [this](auto *owner) -> QList<QShortcut *> {
+        return {
+            EditorShortcutUtils::addWindow(owner, QKeySequence(Qt::Key_Space), this, [this] {
+                if (m_status == Playing)
+                    emit pauseTriggered();
+                else
+                    emit playTriggered();
+            }),
+            EditorShortcutUtils::addWindow(owner, QKeySequence(Qt::ALT | Qt::Key_L), this,
+                                           &PlaybackView::toggleLoop)
+        };
+    };
+    return surface ? install(surface) : install(this);
+}
+
+void PlaybackView::setPresentationWindow(QWindow *surface) {
+    for (const auto &shortcut : std::as_const(m_presentationShortcuts))
+        delete shortcut.data();
+    m_presentationShortcuts.clear();
+    if (surface) {
+        for (auto *shortcut : installShortcuts(surface))
+            m_presentationShortcuts.append(shortcut);
+    }
+}
+
 void PlaybackView::toggleLoop() {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
     auto settings = appStatus->loopSettings.get();
     settings.enabled = !settings.enabled;
     if (settings.enabled && settings.length == 0) {
@@ -294,6 +330,7 @@ void PlaybackView::toggleLoop() {
 }
 
 void PlaybackView::toggleAutoPageTurn() {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
     editorViewController->setTrackAutoPageTurn(!appStatus->trackAutoPageTurnEnabled);
 }
 

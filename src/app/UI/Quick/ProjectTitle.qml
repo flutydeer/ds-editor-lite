@@ -12,6 +12,7 @@ Item {
     property bool expanded: false
     property point windowOrigin
     signal menuRequested()
+    signal titleHovered(bool hovered)
 
     Basic.Button {
         id: button
@@ -28,6 +29,7 @@ Item {
                                       : down ? root.colors.pressed
                                       : hovered && enabled ? root.colors.hover : "transparent"
         onPressed: root.menuRequested()
+        onHoveredChanged: root.titleHovered(hovered)
 
         background: ScreenControlShape {
             originRoot: root

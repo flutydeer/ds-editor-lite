@@ -3,10 +3,10 @@
 #include "ActionButtonsView.h"
 #include "MainMenuView.h"
 #include "PlaybackView.h"
+#include "TitleBarQuickView.h"
 #include "TitleBarComboBox.h"
 #include "WindowCaptionHost.h"
 #include "WindowTitleLayout.h"
-#include "UI/Views/MainTitleBar/SystemWindowButton.h"
 
 #include <QEvent>
 #include <QGraphicsOpacityEffect>
@@ -53,13 +53,15 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
                                      {m_trafficLightArea, m_menuView, m_titleComboBox,
                                       m_windowCaption, m_actionButtonsView, m_playbackView,
                                       m_btnMin, m_btnMax, m_btnClose});
+    connect(m_layout->rootObject(), &QQuickItem::windowChanged, this,
+            &MainTitleBar::updatePresentationWindow, Qt::QueuedConnection);
 
     m_opacityEffect = new QGraphicsOpacityEffect(this);
     setGraphicsEffect(m_opacityEffect);
     m_animation = new QVariantAnimation(this);
     m_animation->setEasingCurve(QEasingCurve::OutCubic);
     connect(m_animation, &QVariantAnimation::valueChanged, this,
-            [this](const QVariant &value) { m_opacityEffect->setOpacity(value.toDouble()); });
+            [this](const QVariant &value) { setPresentationOpacity(value.toDouble()); });
     initializeAnimation();
 
     // The bar follows its own window instead of relying on the caller to wire
@@ -96,6 +98,8 @@ void MainTitleBar::setInWindowMenu(const bool inWindow) {
     m_menuView->setInWindowMenu(inWindow);
 
     m_layout->setMenuShown(inWindow);
+    if (m_quickSlot)
+        attachQuickPresentation(m_quickSlot);
     updateGeometry();
 }
 
@@ -113,6 +117,89 @@ QSize MainTitleBar::sizeHint() const {
 
 QSize MainTitleBar::minimumSizeHint() const {
     return m_layout ? m_layout->minimumLayoutSize() : QSize();
+}
+
+void MainTitleBar::attachQuickPresentation(QQuickItem *slot) {
+    m_quickSlot = slot;
+    m_layout->attachQuickPresentation(
+        slot, {nullptr, slot && m_menuView ? m_menuView->quickStripWidget() : nullptr,
+               m_titleComboBox, m_windowCaption, m_actionButtonsView,
+               m_playbackView ? m_playbackView->quickTransportWidget() : nullptr,
+               m_btnMin, m_btnMax, m_btnClose});
+    updatePresentationWindow();
+    if (slot)
+        setPresentationOpacity(m_opacityEffect->opacity());
+}
+
+QQuickItem *MainTitleBar::quickTitleBarItem() const {
+    return m_layout->rootObject();
+}
+
+QQuickItem *MainTitleBar::quickTrafficLightArea() const {
+    return m_trafficLightArea ? m_layout->slot(WindowTitleLayout::Traffic) : nullptr;
+}
+
+QQuickItem *MainTitleBar::quickSystemButton(SystemWindowButton::Role role) const {
+    switch (role) {
+        case SystemWindowButton::Role::Minimize:
+            return m_layout->quickControl(WindowTitleLayout::Minimize);
+        case SystemWindowButton::Role::Maximize:
+            return m_layout->quickControl(WindowTitleLayout::Maximize);
+        case SystemWindowButton::Role::Close:
+            return m_layout->quickControl(WindowTitleLayout::Close);
+    }
+    return nullptr;
+}
+
+QList<QQuickItem *> MainTitleBar::quickInteractiveItems() const {
+    QList<QQuickItem *> result;
+    for (const auto section : {WindowTitleLayout::Menu, WindowTitleLayout::Selector,
+                               WindowTitleLayout::Actions, WindowTitleLayout::Playback}) {
+        if (auto *item = m_layout->quickControl(section))
+            result.append(item);
+    }
+    return result;
+}
+
+void MainTitleBar::updatePresentationWindow() {
+    if (!m_layout)
+        return;
+    auto *bar = quickTitleBarItem();
+    auto *scene = m_layout->isQuickPresentationAttached() ? bar->window() : nullptr;
+    auto *surface = scene && TitleBarQuickView::visualWindow(*bar) == scene ? scene : nullptr;
+    if (m_presentationWindow == surface && (surface || m_presentationConnections.isEmpty()))
+        return;
+    for (const auto &connection : std::as_const(m_presentationConnections))
+        disconnect(connection);
+    m_presentationConnections.clear();
+    m_presentationWindow = surface;
+    if (m_menuView)
+        m_menuView->setPresentationWindow(surface);
+    if (m_playbackView)
+        m_playbackView->setPresentationWindow(surface);
+    if (!surface) {
+        if (m_window) {
+            setTitle(m_window->windowTitle());
+            if (m_btnMax)
+                m_btnMax->setChecked(m_window->isMaximized());
+            setActiveStyle(m_window->isActiveWindow());
+        }
+        return;
+    }
+    m_presentationConnections.append(connect(surface, &QWindow::activeChanged, this, [this, surface] {
+        setActiveStyle(surface->isActive());
+    }));
+    m_presentationConnections.append(connect(surface, &QWindow::windowTitleChanged, this,
+                                             &MainTitleBar::setTitle));
+    if (m_btnMax) {
+        m_presentationConnections.append(connect(surface, &QWindow::windowStateChanged, this,
+                                                  [this, surface] {
+            m_btnMax->setChecked(surface->windowStates().testFlag(Qt::WindowMaximized));
+        }));
+        m_btnMax->setChecked(surface->windowStates().testFlag(Qt::WindowMaximized));
+    }
+    setTitle(surface->title());
+    setActiveStyle(surface->isActive());
 }
 
 MainMenuView *MainTitleBar::menuView() const {
@@ -163,17 +250,23 @@ SystemWindowButton *MainTitleBar::systemButtonAt(const QPointF &windowPos) const
     for (const auto btn : {m_btnClose, m_btnMax, m_btnMin}) {
         if (!btn || btn->isHidden())
             continue;
-        const QRect geo(btn->mapTo(m_window, QPoint(0, 0)), btn->size());
+        const bool attached = m_layout->isQuickPresentationAttached();
+        const auto *item = btn->rootObject();
+        const QRectF geo(attached ? quickItemWindowOrigin(*item)
+                                  : btn->mapTo(m_window, QPointF()),
+                         attached ? item->size() : QSizeF(btn->size()));
+        const auto windowWidth = m_presentationWindow ? m_presentationWindow->width()
+                                                       : m_window->width();
         if (windowPos.y() >= geo.top() && windowPos.y() < geo.bottom() &&
             windowPos.x() >= geo.left() &&
-            (windowPos.x() < geo.right() + 1 || geo.right() >= m_window->width() - 1))
+            (windowPos.x() < geo.right() || geo.right() >= windowWidth))
             return btn;
     }
     return nullptr;
 }
 
 bool MainTitleBar::eventFilter(QObject *watched, QEvent *event) {
-    if (watched != m_window)
+    if (watched != m_window || m_presentationWindow)
         return QWidget::eventFilter(watched, event);
 
     if (event->type() == QEvent::WindowTitleChange) {
@@ -218,10 +311,16 @@ void MainTitleBar::setActiveStyle(bool active) {
     m_animation->setEndValue(targetOpacity);
     m_animation->setDuration(duration);
     if (duration == 0) {
-        m_opacityEffect->setOpacity(targetOpacity);
+        setPresentationOpacity(targetOpacity);
         return;
     }
     m_animation->start();
+}
+
+void MainTitleBar::setPresentationOpacity(qreal opacity) {
+    m_opacityEffect->setOpacity(opacity);
+    if (m_layout && m_layout->isQuickPresentationAttached())
+        quickTitleBarItem()->setOpacity(opacity);
 }
 
 void MainTitleBar::updateAnimationSettings() {

@@ -63,6 +63,10 @@ Item {
             activeIndex = -1
         }
     }
+    function dismissMenu() {
+        if (liveMenu)
+            liveMenu.close()
+    }
     Component { id: tree; ApplicationMenuPopup {} }
     Repeater {
         id: buttons

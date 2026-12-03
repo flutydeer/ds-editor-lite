@@ -20,6 +20,7 @@ namespace WindowDialogs {
 
     QWindow *blockingWindow(const QWidget *window);
     bool blocks(const QWidget *window);
+    bool blocks(const QWindow &window);
     int exec(QDialog &dialog);
     QString getOpenFileName(QWidget *parent, const QString &caption, const QString &dir,
                             const QString &filter);

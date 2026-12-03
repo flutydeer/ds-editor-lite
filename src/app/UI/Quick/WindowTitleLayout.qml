@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import "ScreenGeometry.js" as Geometry
 
 Item {
     id: bar
@@ -8,7 +9,12 @@ Item {
     property int leadingMargin: 6
     property int iconInset: 0
     property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
+    property bool attached: false
     property point windowOrigin: Qt.point(0, 0)
+    property point renderOffset: Qt.point(0, 0)
+    readonly property point sceneOrigin: attached
+        ? Geometry.screenOrigin(bar, bar.Window.contentItem || bar, renderOffset)
+        : windowOrigin
     property color dividerColor: palette.mid
     property real lineWidth: 1
     property real lineMargin: 12
@@ -35,6 +41,16 @@ Item {
     readonly property real preferredForWidth: fixedWidth + menu.preferred + selector.width + caption.minimum
     implicitWidth: fixedWidth + menu.preferred + selector.preferred + caption.minimum
     implicitHeight: 40
+
+    function followSceneOrigin(control: Item) {
+        control.windowOrigin = Qt.binding(function() {
+            return Geometry.screenOrigin(control, bar, bar.sceneOrigin)
+        })
+    }
+
+    function releaseSceneOrigin(control: Item) {
+        control.windowOrigin = Qt.point(0, 0)
+    }
 
     component Slot: Item {
         required property string key
@@ -65,7 +81,7 @@ Item {
             height: Math.max(0, parent.height - 2 * bar.lineMargin + bar.lineWidth)
             radius: bar.lineWidth / 2
             originRoot: bar
-            rootOrigin: bar.windowOrigin
+            rootOrigin: bar.sceneOrigin
             fill: bar.dividerColor
         }
     }

@@ -1,9 +1,9 @@
 #include "MainMenuView.h"
 #include "MainMenuPopupPresenter.h"
+#include "TitleBarQuickView.h"
 #include "AppContext.h"
 #include "UI/Window/DocumentWindowManager.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/SystemUtils.h>
@@ -30,6 +30,7 @@
 #include <QShortcut>
 #include <QShortcutEvent>
 #include <QKeyEvent>
+#include <qpa/qplatformmenu.h>
 #include "Modules/Extractors/MidiExtractController.h"
 #include "Modules/Extractors/PitchExtractController.h"
 #include <lite/History/HistoryManager.h>
@@ -141,10 +142,11 @@ MainMenuView::MainMenuView(MainWindow *mainWindow)
     d->initOverflowUi();
     connect(this, &QMenuBar::hovered, this, &MainMenuView::updateQuickSelection);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            &MainMenuView::updateQuickStrip);
+            [this] { updateQuickStrip(); });
 }
 
 MainMenuView::~MainMenuView() {
+    setPresentationWindow(nullptr);
     m_updatingQuickStrip = true;
     delete std::exchange(m_quickStrip, nullptr);
     // These QActions are owned by the private helper and by the QMenu children.
@@ -244,11 +246,9 @@ bool MainMenuView::event(QEvent *event) {
     if (m_quickStrip && isInWindowMenu()) {
         if (event->type() == QEvent::Shortcut) {
             const auto key = static_cast<QShortcutEvent *>(event)->key();
-            for (int i = 0; i < m_quickActions.size(); ++i) {
-                if (QKeySequence::mnemonic(m_quickActions.at(i)->text()) == key) {
-                    showQuickMenu(i, true);
-                    return true;
-                }
+            if (const int index = mnemonicIndex(key); index >= 0) {
+                showQuickMenu(index, true);
+                return true;
             }
         } else if (event->type() == QEvent::KeyPress) {
             const auto key = static_cast<QKeyEvent *>(event)->key();
@@ -287,15 +287,37 @@ bool MainMenuView::event(QEvent *event) {
     return handled;
 }
 
+bool MainMenuView::eventFilter(QObject *watched, QEvent *event) {
+    if (m_presentationWindow && watched == m_presentationWindow && isInWindowMenu() &&
+        (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
+        !QApplication::activePopupWidget() && !WindowDialogs::blocks(*m_presentationWindow)) {
+        const auto *keyEvent = static_cast<QKeyEvent *>(event);
+        const int index = mnemonicIndex(QKeySequence(keyEvent->keyCombination()));
+        if (index >= 0) {
+            if (event->type() == QEvent::KeyPress) {
+                const SingletonRegistry::Scope scope(ObjectContext::of(d_ptr.data()));
+                showQuickMenu(index, true);
+            }
+            event->accept();
+            return true;
+        }
+    }
+    return QMenuBar::eventFilter(watched, event);
+}
+
 void MainMenuView::paintEvent(QPaintEvent *event) {
     if (!m_quickStrip || !isInWindowMenu())
         QMenuBar::paintEvent(event);
 }
 
 bool MainMenuView::hoverQuickMenu(QPointF globalPosition) {
-    if (!m_quickStrip || !isVisible())
+    const auto *strip = m_quickStrip ? m_quickStrip->rootObject() : nullptr;
+    if (!strip || !strip->isVisible())
         return false;
-    const auto position = mapFromGlobal(globalPosition).toPoint();
+    const auto local = strip->mapFromGlobal(globalPosition);
+    if (!strip->contains(local))
+        return false;
+    const auto position = local.toPoint();
     const int index = m_quickActions.indexOf(actionAt(position));
     if (index < 0 || index == m_quickStrip->rootObject()->property("activeIndex").toInt())
         return false;
@@ -311,6 +333,58 @@ void MainMenuView::openQuickMenu(int index, bool whileOpen) {
 
 QQuickItem *MainMenuView::menuSurface(const QMenu *menu) const {
     return m_popupPresenter ? m_popupPresenter->contentFor(menu) : nullptr;
+}
+
+QQuickWidget *MainMenuView::quickStripWidget() {
+    if (!isInWindowMenu())
+        return nullptr;
+    updateQuickStrip(true);
+    return m_quickStrip;
+}
+
+void MainMenuView::setPresentationWindow(QWindow *surface) {
+    if (m_presentationWindow == surface && (surface || m_presentationShortcuts.isEmpty()))
+        return;
+    for (const auto &shortcut : std::as_const(m_presentationShortcuts))
+        delete shortcut.data();
+    m_presentationShortcuts.clear();
+    if (m_presentationWindow)
+        m_presentationWindow->removeEventFilter(this);
+    m_presentationWindow = surface;
+    if (auto *platform = platformMenuBar())
+        platform->handleReparent(surface ? surface : window()->windowHandle());
+    if (surface) {
+        surface->installEventFilter(this);
+        Q_D(MainMenuView);
+        const SingletonRegistry::Scope scope(ObjectContext::of(d));
+        for (auto *action : d->findChildren<QAction *>()) {
+            if (action->shortcutContext() != Qt::WindowShortcut || action->shortcuts().isEmpty())
+                continue;
+            auto *shortcut = new QShortcut(surface);
+            const auto update = [shortcut, action] {
+                shortcut->setKeys(action->shortcuts());
+                shortcut->setEnabled(action->isEnabled() && action->isVisible());
+                shortcut->setAutoRepeat(action->autoRepeat());
+            };
+            connect(action, &QAction::changed, shortcut, update);
+            ObjectContext::connect(shortcut, &QShortcut::activated, action, &QAction::trigger);
+            update();
+            m_presentationShortcuts.append(shortcut);
+        }
+        for (auto *shortcut : d->initEditShortcuts(surface))
+            m_presentationShortcuts.append(shortcut);
+    }
+}
+
+int MainMenuView::mnemonicIndex(const QKeySequence &shortcut) const {
+    if (shortcut.isEmpty())
+        return -1;
+    for (int i = 0; i < m_quickActions.size(); ++i) {
+        const auto *action = m_quickActions[i];
+        if (action->isEnabled() && QKeySequence::mnemonic(action->text()) == shortcut)
+            return i;
+    }
+    return -1;
 }
 
 void MainMenuView::openKeyboardMenu(int index) {
@@ -336,15 +410,17 @@ void MainMenuView::updateQuickSelection() {
                        style()->styleHint(QStyle::SH_UnderlineShortcut, nullptr, this));
 }
 
-void MainMenuView::updateQuickStrip() {
+void MainMenuView::updateQuickStrip(bool createHidden) {
     if (m_updatingQuickStrip || !d_ptr || d_ptr->m_updatingOverflow)
         return;
     if (!d_ptr->m_mainWindow || !isInWindowMenu()) {
-        if (m_quickStrip)
+        if (m_quickStrip) {
+            QMetaObject::invokeMethod(m_quickStrip->rootObject(), "dismissMenu");
             m_quickStrip->hide();
+        }
         return;
     }
-    if (!isVisible() && !m_quickStrip)
+    if (!isVisible() && !m_quickStrip && !createHidden)
         return;
     const QScopedValueRollback guard(m_updatingQuickStrip, true);
     if (!m_quickStrip) {
@@ -359,8 +435,10 @@ void MainMenuView::updateQuickStrip() {
             qFatal("The main menu strip could not be loaded");
         m_popupPresenter = new MainMenuPopupPresenter(*this);
         strip->setProperty("presenter", QVariant::fromValue(m_popupPresenter));
-        addQuickWidgetBackground(*m_quickStrip, *strip, [strip](QPointF origin) {
-            strip->setProperty("windowOrigin", origin);
+        TitleBarQuickView::addWidgetBackground(*m_quickStrip, *strip);
+        connect(strip, &QQuickItem::windowChanged, this, [this, strip](QQuickWindow *window) {
+            if (window && !m_updatingQuickStrip)
+                QMetaObject::invokeMethod(strip, "dismissMenu");
         });
         connect(strip, SIGNAL(menuRequested(int, bool)), this, SLOT(openQuickMenu(int, bool)));
         connect(strip, SIGNAL(keyboardMenuRequested(int)), this, SLOT(openKeyboardMenu(int)));
@@ -1060,22 +1138,28 @@ void MainMenuViewPrivate::initEditActions() {
     connect(actionQuantize, &QAction::triggered, this, [this] { onQuantize(); });
 }
 
-void MainMenuViewPrivate::initEditShortcuts() {
+QList<QShortcut *> MainMenuViewPrivate::initEditShortcuts(QWindow *surface) {
     Q_Q(MainMenuView);
-    const auto addShortcut = [q](const QKeySequence &key,
+    QList<QShortcut *> shortcuts;
+    auto *editor = editorViewController;
+    const auto context = ObjectContext::of(this);
+    const auto addShortcut = [&](const QKeySequence &key,
                                  const EditorInteraction::Command command) {
-        auto *shortcut = EditorShortcutUtils::addWindow(q, key, editorViewController, [command] {
-            editorViewController->requestEditCommand(command);
-        });
-        const auto updateEnabled = [shortcut, command] {
-            shortcut->setEnabled(editorViewController->supportsEditCommand(command));
+        const auto perform = [editor, command, context] {
+            const SingletonRegistry::Scope scope(context);
+            editor->requestEditCommand(command);
         };
-        QObject::connect(editorViewController, &EditorViewController::activeEditTargetChanged,
+        auto *shortcut = surface ? EditorShortcutUtils::addWindow(surface, key, editor, perform)
+                                 : EditorShortcutUtils::addWindow(q, key, editor, perform);
+        const auto updateEnabled = [shortcut, editor, command] {
+            shortcut->setEnabled(editor->supportsEditCommand(command));
+        };
+        QObject::connect(editor, &EditorViewController::activeEditTargetChanged,
                          shortcut, [updateEnabled](EditorInteraction::Target) { updateEnabled(); });
-        QObject::connect(editorViewController,
-                         &EditorViewController::editCommandCapabilitiesChanged, shortcut,
+        QObject::connect(editor, &EditorViewController::editCommandCapabilitiesChanged, shortcut,
                          updateEnabled);
         updateEnabled();
+        shortcuts.append(shortcut);
     };
 
     addShortcut(QKeySequence::Cut, EditorInteraction::Command::Cut);
@@ -1084,6 +1168,7 @@ void MainMenuViewPrivate::initEditShortcuts() {
     addShortcut(QKeySequence::SelectAll, EditorInteraction::Command::SelectAll);
     addShortcut(QKeySequence::Delete, EditorInteraction::Command::DeleteSelection);
     addShortcut(QKeySequence(Qt::Key_Backspace), EditorInteraction::Command::DeleteSelection);
+    return shortcuts;
 }
 
 Menu *MainMenuViewPrivate::buildApplicationFileMenu() {

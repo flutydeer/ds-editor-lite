@@ -32,8 +32,7 @@ namespace WindowDialogs {
         return false;
     }
 
-    QWindow *blockingWindow(const QWidget *window) {
-        auto *owner = window ? window->window()->windowHandle() : nullptr;
+    static QWindow *blockingWindowFor(const QWindow *owner) {
         auto *active = QGuiApplication::modalWindow();
         if (!active || owns(active, owner))
             return nullptr;
@@ -51,8 +50,16 @@ namespace WindowDialogs {
         return blocker;
     }
 
+    QWindow *blockingWindow(const QWidget *window) {
+        return blockingWindowFor(window ? window->window()->windowHandle() : nullptr);
+    }
+
     bool blocks(const QWidget *window) {
         return !window || !window->isEnabled() || blockingWindow(window);
+    }
+
+    bool blocks(const QWindow &window) {
+        return blockingWindowFor(&window);
     }
 
     int exec(QDialog &dialog) {

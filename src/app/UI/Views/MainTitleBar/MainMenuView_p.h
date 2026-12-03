@@ -18,6 +18,8 @@ class QAction;
 class Menu;
 class MainMenuView;
 class MainWindow;
+class QShortcut;
+class QWindow;
 
 class MainMenuViewPrivate : QObject {
     Q_OBJECT
@@ -163,7 +165,7 @@ public:
     void initApplicationFileActions();
     void initFileActions();
     void initEditActions();
-    void initEditShortcuts();
+    QList<QShortcut *> initEditShortcuts(QWindow *surface = nullptr);
     void setActionShortcut(QAction *action, const QKeySequence &key,
                            Qt::ShortcutContext context);
 

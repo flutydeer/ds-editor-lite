@@ -4,6 +4,7 @@
 #include <QQuickWidget>
 
 class FilePopupWidget;
+class ToolTipFilter;
 
 class TitleBarComboBox : public QQuickWidget {
     Q_OBJECT
@@ -29,11 +30,13 @@ protected:
 
 private slots:
     void togglePopup();
+    void showTitleHint(bool hovered);
 
 private:
     void setPopupVisible(bool visible);
 
     FilePopupWidget *m_popup = nullptr;
+    ToolTipFilter *m_hint = nullptr;
     QString m_title;
     bool m_ignoreNextShow = false;
     bool m_hidingPopupFromCombo = false;
