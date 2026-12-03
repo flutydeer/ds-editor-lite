@@ -166,6 +166,7 @@ void ApplicationGuiTests::transportEditsStayWithTheirProjectAndMarker() {
                       elapsed->mapToScene(elapsed->boundingRect().center()).toPoint());
     QTRY_VERIFY(elapsed->hasActiveFocus());
     QTest::keySequence(popup, QKeySequence::SelectAll);
+    QCOMPARE(elapsed->property("selectedText").toString(), QStringLiteral("00:00.000"));
     QApplication::clipboard()->setText(QStringLiteral("00:01.000"));
     QTest::keySequence(popup, QKeySequence::Paste);
     QCOMPARE(elapsed->property("text").toString(), QStringLiteral("00:01.000"));

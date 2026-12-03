@@ -70,7 +70,6 @@ namespace EditorShortcutUtils {
 
         protected:
             bool eventFilter(QObject *watched, QEvent *event) override {
-                Q_UNUSED(watched)
                 if (event->type() != QEvent::ShortcutOverride || !m_shortcut->isEnabled()) {
                     return false;
                 }
@@ -87,6 +86,18 @@ namespace EditorShortcutUtils {
                 if (!windowAllowed)
                     return false;
 
+                // A native popup can receive keys while its transient parent remains the key
+                // window.
+                const auto *destination = qobject_cast<QQuickWindow *>(watched);
+                const auto *destinationInput =
+                    destination ? destination->activeFocusItem() : nullptr;
+                if (destination &&
+                    (destination->type() == Qt::Popup ||
+                     (destinationInput &&
+                      destinationInput->flags().testFlag(QQuickItem::ItemAcceptsInputMethod)))) {
+                    event->accept();
+                    return true;
+                }
                 const auto *focusWindow = QGuiApplication::focusWindow();
                 if (isTextInput(QApplication::focusWidget()) || QApplication::activePopupWidget() ||
                     (focusWindow && focusWindow->type() == Qt::Popup) ||
