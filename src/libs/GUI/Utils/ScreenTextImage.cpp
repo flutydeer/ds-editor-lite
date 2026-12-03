@@ -56,7 +56,7 @@ QPaintEngine *ScreenTextImage::paintEngine() const {
 }
 
 void ScreenTextImage::drawText(QPainter &painter, const QRectF &rect, Qt::Alignment alignment,
-                               const QString &text, bool screenMaskOnAlpha) {
+                               const QString &text, bool screenMaskOnAlpha, QColor backdrop) {
     const auto *device = painter.device();
     const auto transform = painter.deviceTransform();
     const bool image = device->devType() == QInternal::Image;
@@ -83,6 +83,8 @@ void ScreenTextImage::drawText(QPainter &painter, const QRectF &rect, Qt::Alignm
         painter.drawText(rect, alignment, text);
         return;
     }
+    QImage opaqueBackground;
+    patch.setDevicePixelRatio(1);
     if (patch.hasAlphaChannel()) {
         patch.convertTo(QImage::Format_ARGB32_Premultiplied);
         // Screen controls average the native RGB coverage on a transparent layer.
@@ -91,8 +93,17 @@ void ScreenTextImage::drawText(QPainter &painter, const QRectF &rect, Qt::Alignm
             const auto *row = reinterpret_cast<const QRgb *>(patch.constScanLine(y));
             if (std::any_of(row, row + patch.width(),
                             [](QRgb pixel) { return qAlpha(pixel) != 255; })) {
-                painter.drawText(rect, alignment, text);
-                return;
+                if (!backdrop.isValid() || backdrop.alpha() != 255) {
+                    painter.drawText(rect, alignment, text);
+                    return;
+                }
+                opaqueBackground = QImage(pixels.size(), QImage::Format_RGB32);
+                opaqueBackground.fill(backdrop);
+                QPainter compose(&opaqueBackground);
+                compose.drawImage(QPoint(), patch);
+                compose.end();
+                patch = opaqueBackground;
+                break;
             }
         }
     }
@@ -107,10 +118,24 @@ void ScreenTextImage::drawText(QPainter &painter, const QRectF &rect, Qt::Alignm
     brush.setTransform(transform * QTransform::fromTranslate(-pixels.x(), -pixels.y()));
     brush.drawText(rect, alignment, text);
     brush.end();
-    const auto composition = painter.compositionMode();
-    if (screenMaskOnAlpha)
-        painter.setCompositionMode(QPainter::CompositionMode_Source);
-    painter.drawImage(transform.inverted().mapRect(QRectF(pixels)), label);
-    if (screenMaskOnAlpha)
-        painter.setCompositionMode(composition);
+    const auto destination = transform.inverted().mapRect(QRectF(pixels));
+    if (opaqueBackground.isNull()) {
+        const auto composition = painter.compositionMode();
+        if (screenMaskOnAlpha)
+            painter.setCompositionMode(QPainter::CompositionMode_Source);
+        painter.drawImage(destination, label);
+        if (screenMaskOnAlpha)
+            painter.setCompositionMode(composition);
+        return;
+    }
+    // The pixels between glyphs still belong to the layers behind this item.
+    QImage ink(label.size(), QImage::Format_ARGB32_Premultiplied);
+    for (int y = 0; y < ink.height(); ++y) {
+        const auto *base = reinterpret_cast<const QRgb *>(opaqueBackground.constScanLine(y));
+        const auto *textRow = reinterpret_cast<const QRgb *>(label.constScanLine(y));
+        auto *row = reinterpret_cast<QRgb *>(ink.scanLine(y));
+        for (int x = 0; x < ink.width(); ++x)
+            row[x] = textRow[x] == base[x] ? 0 : textRow[x];
+    }
+    painter.drawImage(destination, ink);
 }

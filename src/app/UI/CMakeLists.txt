@@ -9,7 +9,6 @@ add_library(EditorGuiCore STATIC
     Controls/SingerMenuActions.cpp
     Dialogs/Base/DialogTitleBar.cpp
     Quick/ScreenControlRaster.cpp
-    Utils/ScreenTextImage.cpp
     Utils/WaveformRenderUtils.cpp
     Views/ClipEditor/PianoRoll/PianoRollCoord.cpp
     Views/Common/AudioLoadHint.cpp
