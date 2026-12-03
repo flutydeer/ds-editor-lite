@@ -6,7 +6,11 @@
 class MixerSliderItem : public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(Kind kind READ kind WRITE setKind NOTIFY kindChanged)
-    Q_PROPERTY(double value READ value WRITE setValue NOTIFY valueChanged)
+    Q_PROPERTY(double value READ value WRITE commit NOTIFY valueChanged)
+    Q_PROPERTY(double modelValue READ value WRITE setValue NOTIFY valueChanged)
+    Q_PROPERTY(double minimumValue READ minimumValue NOTIFY kindChanged)
+    Q_PROPERTY(double maximumValue READ maximumValue NOTIFY kindChanged)
+    Q_PROPERTY(double stepSize READ stepSize NOTIFY kindChanged)
     Q_PROPERTY(double sliderPosition READ sliderPosition NOTIFY positionChanged)
     Q_PROPERTY(bool pressed READ isPressed NOTIFY pressedChanged)
     Q_PROPERTY(QColor trackInactiveColor MEMBER m_inactive NOTIFY colorsChanged)
@@ -33,6 +37,9 @@ public:
         return m_position;
     }
 
+    double minimumValue() const;
+    double maximumValue() const;
+    double stepSize() const;
     bool isPressed() const {
         return m_pressed;
     }

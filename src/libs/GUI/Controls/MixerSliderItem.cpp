@@ -41,8 +41,20 @@ void MixerSliderItem::setKind(Kind kind) {
     update();
 }
 
+double MixerSliderItem::minimumValue() const {
+    return m_kind == Gain ? minGain : -1;
+}
+
+double MixerSliderItem::maximumValue() const {
+    return m_kind == Gain ? maxGain : 1;
+}
+
+double MixerSliderItem::stepSize() const {
+    return m_kind == Gain ? 1.0 : 0.1;
+}
+
 double MixerSliderItem::bounded(double value) const {
-    return m_kind == Gain ? std::clamp(value, minGain, maxGain) : std::clamp(value, -1., 1.);
+    return std::clamp(value, minimumValue(), maximumValue());
 }
 
 void MixerSliderItem::setPositionValue(double value) {
@@ -68,6 +80,8 @@ void MixerSliderItem::setValue(double value) {
 }
 
 void MixerSliderItem::commit(double value) {
+    if (!std::isfinite(value))
+        return;
     value = bounded(value);
     if (qFuzzyCompare(value, m_value))
         return;
@@ -82,7 +96,7 @@ void MixerSliderItem::resetValue() {
 
 void MixerSliderItem::step(int direction) {
     if (direction != 0)
-        commit(m_value + (direction > 0 ? 1 : -1) * (m_kind == Gain ? 1.0 : 0.1));
+        commit(m_value + (direction > 0 ? 1 : -1) * stepSize());
 }
 
 QPointF MixerSliderItem::thumbCenter(double value) const {
