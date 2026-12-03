@@ -262,8 +262,8 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     // Showing the child under the stationary pointer delivers a QWidget enter without a move.
     toolbar.show();
     QVERIFY(entry.entered);
-    QCOMPARE(entry.local, QPointF(local));
-    QCOMPARE(entry.scene, QPointF(windowPosition));
+    QCOMPARE(entry.local.toPoint(), local);
+    QCOMPARE(entry.scene.toPoint(), windowPosition);
     const auto visibleTip = [&]() -> ToolTip * {
         for (auto *candidate : toolbar.findChildren<ToolTip *>())
             if (candidate->isExposed())
