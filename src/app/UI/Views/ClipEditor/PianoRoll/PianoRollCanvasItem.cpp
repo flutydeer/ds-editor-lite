@@ -4102,7 +4102,15 @@ void PianoRollCanvasItem::keyPressEvent(QKeyEvent *event) {
     EditorCanvasItem::keyPressEvent(event);
 }
 
+void PianoRollCanvasItem::hoverEnterEvent(QHoverEvent *event) {
+    hoverMoveEvent(event);
+}
+
 void PianoRollCanvasItem::hoverMoveEvent(QHoverEvent *event) {
+    if (d->primaryPointerDown || d->touchController->isGestureActive()) {
+        event->accept();
+        return;
+    }
     const auto point = event->position();
     QMouseEvent move(QEvent::MouseMove, point, mapToScene(point), mapToGlobal(point), Qt::NoButton,
                      Qt::NoButton, event->modifiers(), event->pointingDevice());

@@ -3621,7 +3621,8 @@ void NativeDesktopTests::rhiInferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), overlappingProject);
     fixture.hoverAt(fixture.pointFor(1800, 66));
     fixture.hoverAt(badgeCenter(first));
-    QTRY_VERIFY(errorToolTip());
+    QTRY_VERIFY2(errorToolTip(),
+                 qPrintable(windowInputState(canvas, canvas) + '\n' + recentInput.join('\n')));
 }
 
 void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {

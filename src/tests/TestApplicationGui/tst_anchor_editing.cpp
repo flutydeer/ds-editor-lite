@@ -18,6 +18,7 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QCursor>
+#include <QEnterEvent>
 #include <QImage>
 #include <QMenu>
 #include <QMouseEvent>
@@ -68,6 +69,9 @@ namespace {
         }
 
         void enterAt(const QPoint &position) {
+            QEnterEvent entered(position, canvas->mapTo(canvas->window(), position),
+                                canvas->mapToGlobal(position));
+            QApplication::sendEvent(canvas, &entered);
             moveTo(position);
         }
 
@@ -307,6 +311,10 @@ void ApplicationGuiTests::pitchAnchorMergePreviewCommitsAndUndoes() {
         const auto hovered = fixture.image();
         return hovered.size() == selected.size() && hovered.copy(pixels) != beforeHover;
     }());
+    fixture.canvas->requestFrame();
+    const auto stationaryPreview = fixture.image();
+    QCOMPARE(stationaryPreview.size(), selected.size());
+    QVERIFY(stationaryPreview.copy(pixels) != beforeHover);
     QVERIFY(anchorCurve(*singingClip, 1));
     QCOMPARE(runtime.documentVersion(), before);
     QTest::mouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, to);

@@ -2,6 +2,7 @@
 
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include <QCoreApplication>
+#include <QEnterEvent>
 #include <QMouseEvent>
 #include <QQuickWindow>
 
@@ -40,6 +41,17 @@ PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
 
 bool PianoRollRhiWidget::event(QEvent *event) {
     switch (event->type()) {
+        case QEvent::Enter: {
+            // A child widget's window position includes its parent layout. This Quick scene
+            // starts at the widget's own top-left.
+            const auto *enter = static_cast<QEnterEvent *>(event);
+            QEnterEvent local(enter->position(), enter->position(), enter->globalPosition(),
+                              enter->pointingDevice());
+            local.setTimestamp(enter->timestamp());
+            const bool handled = QCoreApplication::sendEvent(quickWindow(), &local);
+            event->setAccepted(local.isAccepted());
+            return handled;
+        }
         case QEvent::ShortcutOverride:
         case QEvent::KeyPress: {
             const auto *focus = quickWindow()->activeFocusItem();
@@ -57,12 +69,26 @@ bool PianoRollRhiWidget::event(QEvent *event) {
         case QEvent::MouseButtonDblClick:
         case QEvent::MouseMove: {
             auto *mouse = static_cast<QMouseEvent *>(event);
+            // The scene graph replays its last hover when items move under a stationary pointer.
+            if (event->type() == QEvent::MouseMove && !mouse->buttons()) {
+                const auto handled = EditorRhiWidget::event(event);
+                if (cursor() != quickWindow()->cursor())
+                    setCursor(quickWindow()->cursor());
+                return handled;
+            }
             const auto *grabber = quickWindow()->mouseGrabberItem();
             if ((!grabber || grabber == m_canvas) &&
                 !m_canvas->inlineEditorContains(mouse->position())) {
                 // The widget owns the desktop mouse sequence, including a drag beginning on a
                 // double click.
                 QCoreApplication::sendEvent(m_canvas, event);
+                if (event->type() == QEvent::MouseButtonRelease && !mouse->buttons()) {
+                    QHoverEvent hover(QEvent::HoverMove, mouse->position(),
+                                      mouse->globalPosition(), mouse->position(),
+                                      mouse->modifiers(), mouse->pointingDevice());
+                    hover.setTimestamp(mouse->timestamp());
+                    QCoreApplication::sendEvent(quickWindow(), &hover);
+                }
                 if (cursor() != m_canvas->cursor())
                     setCursor(m_canvas->cursor());
                 return true;
