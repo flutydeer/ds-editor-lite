@@ -225,15 +225,18 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
     QCOMPARE(peakLabel->property("text").toString(), QStringLiteral("+") + QLocale().toString(6.0, 'f', 1));
     QTRY_VERIFY(levels->displayedPeakL() > 0.01 && levels->displayedPeakR() > 0.01);
     QVERIFY(meter->property("showValueWhenHover").toBool());
+    const auto previousCursor = QCursor::pos();
+    const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(previousCursor); });
     const auto hover = [&](QPoint position) {
-        const auto local = meter->mapToScene(position).toPoint();
-        QTest::mouseMove(console.windowHandle(), console.windowHandle()->mapFromGlobal(scene->mapToGlobal(local)));
+        const auto global = scene->mapToGlobal(meter->mapToScene(position).toPoint());
+        QCursor::setPos(global);
+        QTest::mouseMove(console.windowHandle(), console.windowHandle()->mapFromGlobal(global));
     };
     hover({-1, -1});
     // The readout reaches the left margin, outside the independently animated peak holds.
     const auto readoutMargin = [&] {
         const auto frame = scene->grabFramebuffer();
-        const auto dpr = frame.devicePixelRatio();
+        const auto dpr = scene->devicePixelRatioF();
         const int margin = qRound(meter->padding() * dpr);
         const auto origin = (meter->mapToScene(QPointF()) * dpr).toPoint();
         return frame.copy(origin.x() + 1, origin.y(), qMax(1, margin - 3), qRound(meter->height()*dpr));
