@@ -1,6 +1,7 @@
 #include "tst_native_desktop.h"
 #include "Bootstrap/AppEnvironment.h"
 #include "Bootstrap/EditorApplication.h"
+#include "Utils/ApplicationLocale.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/VoicebankFixture.h"
@@ -22,11 +23,12 @@
 NativeDesktopTests::NativeDesktopTests() = default;
 NativeDesktopTests::~NativeDesktopTests() = default;
 
-#ifdef Q_OS_MACOS
 void NativeDesktopTests::initMain() {
+    ApplicationLocale::initialize();
+#ifdef Q_OS_MACOS
     AppEnvironment::installMacReopenDelegate();
-}
 #endif
+}
 
 void NativeDesktopTests::runIsolatedDesktopCase(const QString &audioDriver,
                                                std::chrono::seconds timeout) {

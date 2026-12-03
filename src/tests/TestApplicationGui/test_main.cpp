@@ -3,6 +3,7 @@
 #include "Automation/CoreRuntime.h"
 #include "Bootstrap/AppDataPaths.h"
 #include "Bootstrap/AppEnvironment.h"
+#include "Utils/ApplicationLocale.h"
 #include "Controller/ClipController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
@@ -169,6 +170,7 @@ Automation::CommandContext ApplicationGuiTests::commandContext() const {
 #include "Bootstrap/EditorApplication.h"
 
 int main(int argc, char **argv) {
+    ApplicationLocale::initialize();
     EditorApplication application(argc, argv);
     ApplicationGuiTests tests;
     return QTest::qExec(&tests, argc, argv);
