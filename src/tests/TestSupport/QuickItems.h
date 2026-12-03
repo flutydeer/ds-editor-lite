@@ -2,6 +2,7 @@
 
 #include <QQuickItem>
 #include <QQuickWidget>
+#include <QQuickWindow>
 
 namespace TestSupport {
     template <typename Predicate>
@@ -41,5 +42,19 @@ namespace TestSupport {
 
     inline QQuickWidget *quickInputWidget(QQuickWidget *owner) {
         return quickInputWidget(owner, owner ? owner->rootObject() : nullptr);
+    }
+
+    inline QImage grabQuickItem(QQuickWidget &surface, const QQuickItem &item) {
+        const auto api = surface.quickWindow()->rendererInterface()->graphicsApi();
+        const auto image = api == QSGRendererInterface::Software ? surface.grab().toImage()
+                                                                : surface.grabFramebuffer();
+        const auto dpr = surface.devicePixelRatioF();
+        const auto bounds = item.mapRectToScene(item.boundingRect());
+        const QRect pixels((bounds.topLeft() * dpr).toPoint(), (bounds.size() * dpr).toSize());
+        if (!image.rect().contains(pixels))
+            return {};
+        auto frame = image.copy(pixels);
+        frame.setDevicePixelRatio(dpr);
+        return frame;
     }
 }

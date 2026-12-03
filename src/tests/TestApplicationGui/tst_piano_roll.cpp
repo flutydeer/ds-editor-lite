@@ -1,5 +1,6 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/QuickClipToolbar.h"
+#include "../TestSupport/QuickItems.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -15,6 +16,7 @@
 #include "UI/Views/ClipEditor/PianoRoll/NoteLyricPresentation.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
@@ -43,12 +45,16 @@
 #include <QSignalSpy>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QMenu>
 #include <QScopeGuard>
+#include <QTimer>
 #include <QAbstractButton>
 #include <QTextDocument>
 #include <QMap>
 #include <QQuickWindow>
 #include <QAccessible>
+
+#include <algorithm>
 
 namespace {
     void replaceInlineText(QLineEdit *editor, const QString &text) {
@@ -184,10 +190,30 @@ void ApplicationGuiTests::nativePianoRollCommitsNotesAndInlineLyrics() {
     QVERIFY(QTest::qWaitForWindowExposed(&detached));
     detached.requestActivate();
     QTRY_COMPARE(QGuiApplication::focusWindow(), &detached);
-    QTest::mouseClick(&detached, Qt::LeftButton, {}, pointAt(640, 60));
+    const auto notePoint = pointAt(640, 60);
+    QTest::mouseClick(&detached, Qt::LeftButton, {}, notePoint);
     QVERIFY(canvasAccessible->text(QAccessible::Description).contains(note->lyric()));
     QVERIFY(canvasAccessible->text(QAccessible::Description).contains(QStringLiteral("C4")));
-    QTest::mouseDClick(&detached, Qt::LeftButton, {}, pointAt(640, 60));
+    bool noteMenuOpened = false;
+    QTimer closeContextMenu;
+    closeContextMenu.setSingleShot(true);
+    connect(&closeContextMenu, &QTimer::timeout, &detached, [&] {
+        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+        if (!menu)
+            return;
+        const auto title = PianoRollContextMenuController::tr("Language");
+        const auto actions = menu->actions();
+        noteMenuOpened = std::any_of(actions.cbegin(), actions.cend(), [&](const QAction *action) {
+            return action->text() == title && action->menu();
+        });
+        menu->close();
+    });
+    QContextMenuEvent menuEvent(QContextMenuEvent::Mouse, notePoint,
+                                detached.mapToGlobal(notePoint));
+    closeContextMenu.start(0);
+    QApplication::sendEvent(&detached, &menuEvent);
+    QVERIFY(noteMenuOpened);
+    QTest::mouseDClick(&detached, Qt::LeftButton, {}, notePoint);
     auto *field = canvas.findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
     QVERIFY(field);
     QTRY_VERIFY(field->hasActiveFocus());
@@ -309,10 +335,14 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     QVERIFY(window.setPianoRollScale(compact ? 0.2 : 1.0, 1.0));
     QVERIFY(window.centerPianoRollAt(1920, rectangle ? 61 : 66));
-    auto *canvas = window.findChild<PianoRollRhiWidget *>();
+    auto *controller = window.findChild<PianoRollRhiWidget *>();
     auto *toolbar = window.findChild<ClipEditorToolBarView *>();
-    QVERIFY(canvas);
+    QVERIFY(controller);
     QVERIFY(toolbar);
+    auto *canvas = controller->quickCanvas();
+    QTRY_VERIFY(canvas && canvas->isVisible());
+    auto *input = TestSupport::quickInputWidget(controller, canvas);
+    QVERIFY(input && input->isVisible());
     if (compact)
         QVERIFY(NoteLyricPresentation::usesCompactRendering(canvas->scaleX()));
     auto *tool = TestSupport::ClipBar::control(*toolbar, rectangle ? QStringLiteral("btnArrow")
@@ -328,37 +358,48 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     };
     const auto first = pointAt(360, rectangle ? 62 : 66);
     const auto last = pointAt(1320, rectangle ? 59 : 66);
-    QVERIFY(canvas->rect().contains(first));
-    QVERIFY(canvas->rect().contains(last));
-    const auto press = backward ? last : first;
-    const auto release = backward ? first : last;
+    QVERIFY(canvas->contains(first));
+    QVERIFY(canvas->contains(last));
+    const auto press = canvas->mapToScene(backward ? last : first).toPoint();
+    const auto release = canvas->mapToScene(backward ? first : last).toPoint();
     historyManager->reset();
     const auto before = runtime.documentVersion();
-    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
+    QSignalSpy previewFrame(controller, &EditorRhiWidget::frameSubmitted);
+    QTest::mousePress(input, Qt::LeftButton, Qt::NoModifier, press);
     QMouseEvent move(QEvent::MouseMove, QPointF(release),
-                     QPointF(canvas->mapToGlobal(release)), Qt::NoButton,
+                     QPointF(input->mapToGlobal(release)), Qt::NoButton,
                      Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas, &move);
-    const auto selectingImage = canvas->grabFramebuffer();
+    QApplication::sendEvent(input, &move);
+    controller->requestFrame();
+    QTRY_VERIFY(!previewFrame.isEmpty());
+    const auto selectingImage = TestSupport::grabQuickItem(*input, *canvas);
     QVERIFY(!selectingImage.isNull());
-    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
-    QVERIFY(canvas->grabFramebuffer() != selectingImage);
+    QSignalSpy releasedFrame(controller, &EditorRhiWidget::frameSubmitted);
+    QTest::mouseRelease(input, Qt::LeftButton, Qt::NoModifier, release);
     const auto selected = appStatus->selectedNotes.get();
     const auto expectedSelection =
         rectangle ? QSet<int>{notes.at(0)->id()} : QSet<int>{notes.at(0)->id(), notes.at(1)->id()};
     QCOMPARE(QSet<int>(selected.cbegin(), selected.cend()), expectedSelection);
+    controller->requestFrame();
+    QTRY_VERIFY(!releasedFrame.isEmpty());
+    const auto releasedImage = TestSupport::grabQuickItem(*input, *canvas);
+    QVERIFY(!releasedImage.isNull() && releasedImage != selectingImage);
     if (compact) {
         const auto position = pointAt(600, 60);
-        QVERIFY(canvas->rect().contains(position));
-        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, pointAt(1800, 60));
+        const auto blank = pointAt(1800, 60);
+        QVERIFY(canvas->contains(position) && canvas->contains(blank));
+        QTest::mouseClick(input, Qt::LeftButton, Qt::NoModifier,
+                          canvas->mapToScene(blank).toPoint());
         QVERIFY(appStatus->selectedNotes.get().isEmpty());
-        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, position);
+        QTest::mouseClick(input, Qt::LeftButton, Qt::NoModifier,
+                          canvas->mapToScene(position).toPoint());
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{notes.first()->id()});
     }
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
     QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
-    QTest::keySequence(canvas, QKeySequence::Delete);
+    QTRY_VERIFY(canvas->hasActiveFocus());
+    QTest::keySequence(input, QKeySequence::Delete);
     QTRY_COMPARE(singingClip->notes().count(), rectangle ? 2 : 1);
     QCOMPARE(singingClip->notes().toList().last()->serialize(), preserved);
     if (rectangle) {

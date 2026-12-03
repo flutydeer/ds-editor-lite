@@ -653,9 +653,10 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     editor->onActiveClipChanged(singingClip->id());
     QTRY_VERIFY(editor->hasActiveSingingClip());
     QVERIFY(window.setPianoRollScale(2.0, 1.0));
-    auto *pianoRoll = window.findChild<PianoRollRhiWidget *>();
-    QVERIFY(pianoRoll);
-    QTRY_VERIFY(pianoRoll->isVisible());
+    auto *pianoView = window.findChild<PianoRollRhiWidget *>();
+    QVERIFY(pianoView);
+    auto *pianoRoll = pianoView->quickCanvas();
+    QTRY_VERIFY(pianoRoll && pianoRoll->isVisible() && pianoRoll->width() > 0);
     historyManager->reset();
     const auto before = runtime.documentVersion();
     bool interacted = false;

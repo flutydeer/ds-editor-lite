@@ -5,6 +5,11 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
 
 namespace TestSupport {
+    inline PianoRollCanvasItem *pianoCanvas(QWidget &owner) {
+        auto *controller = owner.findChild<PianoRollRhiWidget *>();
+        return controller ? controller->quickCanvas() : nullptr;
+    }
+
     inline QPoint pianoPoint(const PianoRollCanvasItem &canvas, double projectTick, double key) {
         return {qRound((projectTick - canvas.startTick()) * canvas.width() /
                        (canvas.endTick() - canvas.startTick())),

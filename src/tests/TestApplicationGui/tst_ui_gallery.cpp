@@ -281,17 +281,7 @@ namespace {
     }
 
     QImage captureQuickViewport(QQuickWidget &surface, const QQuickItem &viewport) {
-        const auto api = surface.quickWindow()->rendererInterface()->graphicsApi();
-        const auto image = api == QSGRendererInterface::Software ? surface.grab().toImage()
-                                                                : surface.grabFramebuffer();
-        const auto dpr = surface.devicePixelRatioF();
-        const auto bounds = viewport.mapRectToScene(viewport.boundingRect());
-        const QRect pixels((bounds.topLeft() * dpr).toPoint(), (bounds.size() * dpr).toSize());
-        if (!image.rect().contains(pixels))
-            return {};
-        auto result = image.copy(pixels);
-        result.setDevicePixelRatio(dpr);
-        return result;
+        return TestSupport::grabQuickItem(surface, viewport);
     }
 
     void openClipTitle(TracksRhiWidget &canvas, const Clip &clip) {
