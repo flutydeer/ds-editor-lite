@@ -65,6 +65,21 @@ class GalleryVerificationTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 verifier.verify(root)
 
+    def test_complete_gallery_needs_a_comparison_for_each_reference_scene(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.make_gallery(root, [("workspace", ["Editing"])])
+            reference = root / "reference"
+            reference.mkdir()
+            original = {"file": "editing.png", "captureMethod": "test-capture"}
+            catalog = {"theme": "light", "revision": "test-revision",
+                       "modules": {"workspace": {"Editing": original}}}
+            (reference / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+            result = {"referenceRevision": "test-revision", "compared": [], "missing": {}, "added": []}
+            (root / "comparison.json").write_text(json.dumps(result), encoding="utf-8")
+            with self.assertRaisesRegex(AssertionError, "Editing"):
+                verifier.verify(root, "light", reference)
+
 
 if __name__ == "__main__":
     unittest.main()

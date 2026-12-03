@@ -170,7 +170,8 @@ def capture(build, output, qt):
                     canvas_env["LITE_EDITOR_PITCH_FRAME_PROFILE"] = str(directory / "pitch-frame-profile.json")
                 capture_canvas_images(gallery, diagnostics / "canvases-quick.log", canvas_env, binaries)
             run([sys.executable, str(Path(__file__).with_name("verify-ui-gallery.py")),
-                 str(directory), "--theme", theme], diagnostics / "verify.log", env, binaries)
+                 str(directory), "--theme", theme, "--reference", str(original / theme)],
+                diagnostics / "verify.log", env, binaries)
             print((diagnostics / "verify.log").read_text(encoding="utf-8"), flush=True)
             report["themes"].append(theme)
         report["complete"] = True

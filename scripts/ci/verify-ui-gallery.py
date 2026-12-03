@@ -26,7 +26,38 @@ def intersects(a, b):
             and a[1] < b[1] + b[3] and b[1] < a[1] + a[3])
 
 
-def verify(directory, theme=None):
+def verify_reference(directory, reference, report):
+    catalog = json.loads((reference / "catalog.json").read_text(encoding="utf-8"))
+    result = json.loads((directory / "comparison.json").read_text(encoding="utf-8"))
+    assert catalog["theme"] == report["theme"] and result["referenceRevision"] == catalog["revision"]
+    originals = {(module, caption): image for module, entries in catalog["modules"].items()
+                 for caption, image in entries.items()}
+    captures = {(section["id"], item["caption"]): item for section in report["sections"]
+                for item in section["images"]}
+    compared = set()
+    for row in result["compared"]:
+        key = (row["module"], row["caption"])
+        assert key not in compared, f"Duplicate comparison: {key}"
+        compared.add(key)
+        original = reference / originals[key]["file"]
+        assert (directory / row["reference"]).resolve() == original.resolve(), key
+        assert row["referenceMethod"] == originals[key]["captureMethod"], key
+        assert row["file"] == captures[key]["file"], key
+        assert row["captureMethod"] == captures[key]["captureMethod"], key
+        before = png_size(original)
+        after = captures[key]["sourceSize"]
+        assert before == [row["referenceWidth"], row["referenceHeight"]], key
+        assert after == [row["width"], row["height"]], key
+        bounds = [max(a, b) for a, b in zip(before, after)]
+        assert png_size(directory / row["difference"]) == bounds, key
+    missing = originals.keys() - compared
+    assert not missing, f"Original scenes missing from comparison: {sorted(missing)}"
+    assert not result["missing"], result["missing"]
+    assert {(row["module"], row["caption"]) for row in result["added"]} == captures.keys() - compared
+    print(f"Verified pixel comparisons for {len(compared)} original scenes")
+
+
+def verify(directory, theme=None, reference=None):
     report = json.loads((directory / "ui-review.json").read_text(encoding="utf-8"))
     assert report["complete"], "Gallery capture did not finish successfully"
     assert report["layout"] == "flow", "Wrong gallery layout"
@@ -83,6 +114,8 @@ def verify(directory, theme=None):
     fallback_count = methods["appkit-frame-fallback"] + methods["qt-client-fallback"]
     if fallback_count:
         print(f"::warning::{fallback_count} windows used a fallback without system shadow/corner guarantees")
+    if reference is not None:
+        verify_reference(directory, reference, report)
     return report
 
 
@@ -90,5 +123,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--theme", choices=("light", "dark"))
+    parser.add_argument("--reference", type=Path)
     args = parser.parse_args()
-    verify(args.directory, args.theme)
+    verify(args.directory, args.theme, args.reference)
