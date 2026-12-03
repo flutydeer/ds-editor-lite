@@ -71,9 +71,15 @@ bool PianoRollRhiWidget::event(QEvent *event) {
             auto *mouse = static_cast<QMouseEvent *>(event);
             // The scene graph replays its last hover when items move under a stationary pointer.
             if (event->type() == QEvent::MouseMove && !mouse->buttons()) {
-                const auto handled = EditorRhiWidget::event(event);
-                if (cursor() != quickWindow()->cursor())
-                    setCursor(quickWindow()->cursor());
+                QMouseEvent local(mouse->type(), mouse->position(), mouse->position(),
+                                  mouse->globalPosition(), mouse->button(), mouse->buttons(),
+                                  mouse->modifiers(), mouse->source(), mouse->pointingDevice());
+                local.setTimestamp(mouse->timestamp());
+                const bool handled = QCoreApplication::sendEvent(quickWindow(), &local);
+                event->setAccepted(local.isAccepted());
+                // Quick applies the hovered item's cursor to the native render window.
+                if (const auto *host = window()->windowHandle(); host && cursor() != host->cursor())
+                    setCursor(host->cursor());
                 return handled;
             }
             const auto *grabber = quickWindow()->mouseGrabberItem();
