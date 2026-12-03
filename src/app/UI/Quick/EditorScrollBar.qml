@@ -15,6 +15,8 @@ EditorScrollBarItem {
             styleMenuWindow(activeMenu.contentItem)
     }
     onMenuRequested: (position) => {
+        if (activeMenu && activeMenu.visible)
+            return
         if (!activeMenu)
             activeMenu = menuComponent.createObject(bar)
         if (activeMenu)

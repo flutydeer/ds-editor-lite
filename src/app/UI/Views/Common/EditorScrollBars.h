@@ -13,6 +13,11 @@ class EditorScrollBar : public QQuickPaintedItem, public OverlayScrollBarVisual 
     Q_PROPERTY(int minimumValue READ minimum CONSTANT)
     Q_PROPERTY(int maximumValue READ maximum NOTIFY metricsChanged)
     Q_PROPERTY(int stepSize READ singleStep NOTIFY metricsChanged)
+    Q_PROPERTY(bool persistent READ persistent WRITE setPersistent NOTIFY metricsChanged)
+    Q_PROPERTY(QColor handleFill MEMBER m_handleFill NOTIFY metricsChanged)
+    Q_PROPERTY(QColor handleHover MEMBER m_handleHover NOTIFY metricsChanged)
+    Q_PROPERTY(QColor handlePressed MEMBER m_handlePressed NOTIFY metricsChanged)
+    Q_PROPERTY(QPointF pixelOffset READ pixelOffset WRITE setPixelOffset)
     Q_PROPERTY(bool nativeMenuFrame READ nativeMenuFrame CONSTANT)
 public:
     explicit EditorScrollBar(QQuickItem *parent = nullptr);
@@ -46,7 +51,17 @@ public:
         return m_interaction != Interaction::None || m_contextPressed;
     }
 
-    void setMetrics(int maximum, int page, int singleStep, int value);
+    Q_INVOKABLE void setMetrics(int maximum, int page, int singleStep, int value);
+
+    bool persistent() const {
+        return m_persistent;
+    }
+
+    void setPersistent(bool value);
+
+    QPointF pixelOffset() const {
+        return m_pixelOffset;
+    }
     void setValue(int value);
 
     void setRevealOnRangeChange(bool reveal) {
@@ -65,6 +80,7 @@ signals:
     void valueChanged();
     void metricsChanged();
     void menuRequested(QPointF position);
+    void interactionStarted();
 
 private:
     friend class EditorScrollBars;
@@ -78,6 +94,7 @@ private:
     void repeatPage();
     void paint(QPainter *painter) override;
     void hoverEnterEvent(QHoverEvent *event) override;
+    void hoverMoveEvent(QHoverEvent *event) override;
     void hoverLeaveEvent(QHoverEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
@@ -88,6 +105,7 @@ private:
     void touchUngrabEvent() override;
     void wheelEvent(QWheelEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
+    bool event(QEvent *event) override;
     bool openMenu(QContextMenuEvent *event);
     Qt::Orientation m_orientation = Qt::Horizontal;
     int m_value = 0;
@@ -98,6 +116,8 @@ private:
     QPointF m_pixelOffset;
     Interaction m_interaction = Interaction::None;
     bool m_contextPressed = false;
+    bool m_persistent = false, m_pointerInside = false;
+    QColor m_handleFill, m_handleHover, m_handlePressed;
     int m_touchId = -1;
     qreal m_gripOffset = 0;
     qreal m_pointer = 0;

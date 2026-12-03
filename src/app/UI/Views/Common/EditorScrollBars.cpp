@@ -34,10 +34,11 @@ namespace {
 
 EditorScrollBar::EditorScrollBar(QQuickItem *parent)
     : QQuickPaintedItem(parent), OverlayScrollBarVisual(this, [this] {
-          setOpacity(handleVisibility() > 0 ? 1 : 0);
+          setOpacity(m_persistent || handleVisibility() > 0 ? 1 : 0);
           update();
       }) {
     setOpacity(0);
+    connect(this, &EditorScrollBar::metricsChanged, this, &QQuickItem::update);
     setSmooth(false);
     setClip(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton | Qt::RightButton);
@@ -61,6 +62,14 @@ EditorScrollBar::~EditorScrollBar() {
     disconnect(this, nullptr, this, nullptr);
 }
 
+void EditorScrollBar::setPersistent(bool value) {
+    if (value == m_persistent)
+        return;
+    m_persistent = value;
+    setOpacity(m_persistent || handleVisibility() > 0 ? 1 : 0);
+    emit metricsChanged();
+}
+
 void EditorScrollBar::setPixelOffset(QPointF offset) {
     if (m_pixelOffset != offset) {
         m_pixelOffset = offset;
@@ -74,7 +83,22 @@ void EditorScrollBar::paint(QPainter *painter) {
     if (transform.m11() > 0 && transform.m22() > 0)
         painter->scale(dpr / transform.m11(), dpr / transform.m22());
     painter->translate(m_pixelOffset);
-    paintHandle(*painter, m_orientation, size().toSize(), 0, m_maximum, m_page, m_value);
+    if (!m_persistent) {
+        paintHandle(*painter, m_orientation, size().toSize(), 0, m_maximum, m_page, m_value);
+        return;
+    }
+    if (m_maximum == 0)
+        return;
+    const auto rect = thumb();
+    const bool pressed = m_interaction == Interaction::Drag;
+    const bool hovered = m_pointerInside && m_pointer >= axisPosition(rect.topLeft()) &&
+                         m_pointer <= axisPosition(rect.bottomRight());
+    const auto inset = pressed || hovered ? 5 : 6;
+    const auto radius = pressed || hovered ? 3 : 2;
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(pressed ? m_handlePressed : hovered ? m_handleHover : m_handleFill);
+    painter->drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), radius, radius);
 }
 
 void EditorScrollBar::setMetrics(int maximum, int page, int singleStep, int value) {
@@ -114,14 +138,26 @@ qreal EditorScrollBar::axisPosition(QPointF point) const {
 }
 
 QRectF EditorScrollBar::thumb() const {
+    if (m_persistent) {
+        const int length = qRound(m_orientation == Qt::Horizontal ? width() : height());
+        const auto minHandle =
+            widgetStyle() ? widgetStyle()->pixelMetric(QStyle::PM_ScrollBarSliderMin) : 20;
+        const auto total = std::max<qint64>(1, qint64(m_maximum) + m_page);
+        const int handle =
+            qBound(std::min(length, minHandle), int(qint64(length) * m_page / total), length);
+        const int start = QStyle::sliderPositionFromValue(0, m_maximum, m_value, length - handle);
+        return m_orientation == Qt::Horizontal ? QRectF(start, 0, handle, height())
+                                               : QRectF(0, start, width(), handle);
+    }
     return handleRect(m_orientation, size().toSize(), 0, m_maximum, m_page, m_value, 0);
 }
 
 int EditorScrollBar::valueAt(qreal leading) const {
     const auto handle = thumb();
+    const int padding = m_persistent ? 0 : margin;
     const int travel =
-        qRound(axisPosition({width() - handle.width(), height() - handle.height()})) - 2 * margin;
-    return QStyle::sliderValueFromPosition(0, m_maximum, qRound(leading) - margin,
+        qRound(axisPosition({width() - handle.width(), height() - handle.height()})) - 2 * padding;
+    return QStyle::sliderValueFromPosition(0, m_maximum, qRound(leading) - padding,
                                            std::max(0, travel));
 }
 
@@ -146,6 +182,7 @@ void EditorScrollBar::beginAt(QPointF point, Qt::MouseButton button,
     const bool jump = style ? style->styleHint(hint, &option) : button == Qt::MiddleButton;
     if (button != Qt::LeftButton && !(button == Qt::MiddleButton && jump))
         return;
+    emit interactionStarted();
     if (hit || jump) {
         m_interaction = Interaction::Drag;
         m_gripOffset = hit ? m_pointer - start : (end - start) / 2;
@@ -158,6 +195,8 @@ void EditorScrollBar::beginAt(QPointF point, Qt::MouseButton button,
         repeatPage();
         m_repeat.start(500);
     }
+    if (m_persistent)
+        update();
 }
 
 void EditorScrollBar::repeatPage() {
@@ -179,17 +218,32 @@ void EditorScrollBar::endInteraction() {
     m_contextPressed = false;
     m_touchId = -1;
     setHandlePressed(false);
+    if (m_persistent)
+        update();
     setKeepMouseGrab(false);
     setKeepTouchGrab(false);
 }
 
 void EditorScrollBar::hoverEnterEvent(QHoverEvent *event) {
+    m_pointerInside = true;
+    m_pointer = axisPosition(event->position());
+    update();
     showActivity();
     setHovered(true);
     event->accept();
 }
 
+void EditorScrollBar::hoverMoveEvent(QHoverEvent *event) {
+    if (m_persistent) {
+        m_pointer = axisPosition(event->position());
+        update();
+    }
+    QQuickPaintedItem::hoverMoveEvent(event);
+}
+
 void EditorScrollBar::hoverLeaveEvent(QHoverEvent *event) {
+    m_pointerInside = false;
+    update();
     setHovered(false);
     event->accept();
 }
@@ -214,6 +268,11 @@ void EditorScrollBar::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void EditorScrollBar::mouseReleaseEvent(QMouseEvent *event) {
+    if (m_persistent && m_contextPressed && event->button() == Qt::RightButton) {
+        QContextMenuEvent context(QContextMenuEvent::Mouse, event->position().toPoint(),
+                                  event->globalPosition().toPoint(), event->modifiers());
+        openMenu(&context);
+    }
     setHovered(contains(event->position()));
     endInteraction();
     event->accept();
@@ -302,7 +361,14 @@ void EditorScrollBar::keyPressEvent(QKeyEvent *event) {
             QQuickPaintedItem::keyPressEvent(event);
             return;
     }
+    emit interactionStarted();
     event->accept();
+}
+
+bool EditorScrollBar::event(QEvent *event) {
+    if (event->type() == QEvent::ContextMenu && openMenu(static_cast<QContextMenuEvent *>(event)))
+        return true;
+    return QQuickPaintedItem::event(event);
 }
 
 bool EditorScrollBar::openMenu(QContextMenuEvent *event) {
