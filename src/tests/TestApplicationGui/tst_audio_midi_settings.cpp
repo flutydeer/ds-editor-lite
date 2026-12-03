@@ -645,8 +645,11 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         auto *touch = QTest::createTouchDevice();
         auto gesture = QTest::touchEvent(panel.windowHandle(), touch, false);
         gesture.press(0, c4).commit();
+        QTRY_COMPARE(receipt.events.size(), 1);
         gesture.move(0, b3).commit();
+        QTRY_COMPARE(receipt.events.size(), 3);
         gesture.move(0, a3).commit();
+        QTRY_COMPARE(receipt.events.size(), 5);
         gesture.release(0, a3).commit();
         QTRY_COMPARE(receipt.events, (QList<PreviewNoteEvent>{
             {60, true}, {60, false}, {59, true}, {59, false}, {57, true}, {57, false}
