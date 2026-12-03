@@ -575,7 +575,9 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     QVERIFY(fixture.initialize());
     DocumentWindowManager windows(*fixture.context);
     auto &a = windows.createDocument();
+    QVERIFY(QTest::qWaitForWindowExposed(a.window.get()));
     auto &b = windows.createDocument();
+    QVERIFY(QTest::qWaitForWindowExposed(b.window.get()));
     const auto documentA = a.context->m_coreRuntime->documentVersion().documentId;
     const auto documentB = b.context->m_coreRuntime->documentVersion().documentId;
     const auto path = fixture.directory.filePath("first.dspx");
@@ -591,9 +593,11 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     QVERIFY(rename(a, "Edited A"));
     QVERIFY(rename(b, "Edited B"));
     windows.activate(b);
-    QVERIFY(QTest::qWaitForWindowActive(b.window.get()));
+    QVERIFY2(QTest::qWaitForWindowActive(b.window.get()),
+             qPrintable(QDebug::toString(QGuiApplication::focusWindow())));
     windows.activate(a);
-    QVERIFY(QTest::qWaitForWindowActive(a.window.get()));
+    QVERIFY2(QTest::qWaitForWindowActive(a.window.get()),
+             qPrintable(QDebug::toString(QGuiApplication::focusWindow())));
     QVERIFY(QMetaObject::invokeMethod(a.window.get(), "detachBottomPanel"));
     auto *detached = a.window->detachedPanelWindow();
     QVERIFY(detached && QTest::qWaitForWindowExposed(detached));
