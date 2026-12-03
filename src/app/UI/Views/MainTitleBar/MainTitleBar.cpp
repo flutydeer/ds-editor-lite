@@ -157,6 +157,9 @@ QList<QQuickItem *> MainTitleBar::quickInteractiveItems() const {
                                WindowTitleLayout::Actions, WindowTitleLayout::Playback}) {
         if (auto *item = m_layout->quickControl(section))
             result.append(item);
+        else if (section == WindowTitleLayout::Menu)
+            // The menu can be enabled after the window agent has registered its hit regions.
+            result.append(m_layout->slot(section));
     }
     return result;
 }

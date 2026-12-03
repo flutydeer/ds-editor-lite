@@ -3,7 +3,7 @@
 #include <lite/GUI/Animation/IAnimatable.h>
 #include <QQuickWidget>
 
-// QWindowKit uses this widget's geometry for native caption hit testing.
+// The document window registers the Quick button with its native window agent.
 class SystemWindowButton final : public QQuickWidget, public IAnimatable {
     Q_OBJECT
 public:

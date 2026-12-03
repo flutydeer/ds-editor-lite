@@ -49,7 +49,7 @@ Windows 三键则是判断写成了“是否无边框”：`systemButtons` 只�
 现在的规则：
 
 - 计划里 `trafficLightArea` 与 `systemButtons` 互斥。macOS 无边框只置 `trafficLightArea`，`leftMargin` 随之取 0，让红绿灯贴住窗口左边。
-- 标题栏左端放一个 74 像素宽、不绘制、不参与 hit-test 的空 widget。它只提供几何，交给 `WidgetWindowAgent::setSystemButtonArea()`，QWK 会把三个标准按钮居中到该矩形内，并在窗口缩放、退出全屏动画后自行重算。不参与 hit-test 意味着这块区域仍然可以拖动窗口。
+- 主窗和分离窗的标题栏左端预留 74 个逻辑像素宽的 Quick 项。`QuickWindowAgent::setSystemButtonArea()` 将三个系统按钮居中到这个区域，窗口缩放或退出全屏时会重新定位。按钮之间的空白仍可拖动窗口。
 - `setSystemButtonArea()` 必须在 `setTitleBar()` 之后调用，后者在 macOS 上会把区域清空。
 - 窗口 `Show` 时再调一次 `WindowFrameUtils::mergeTitleBarIntoContent()`，幂等地把 full-size content 补上。QWK 那一次能生效时这等于空操作。
 
