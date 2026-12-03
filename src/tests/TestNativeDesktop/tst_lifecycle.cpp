@@ -19,6 +19,7 @@
 #include "UI/Dialogs/Base/TaskDialog.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
+#include "UI/Views/MainTitleBar/SystemWindowButton.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/MainWindow.h"
@@ -369,13 +370,13 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     QVERIFY(last.window->isVisible());
     QVERIFY(!windows.terminating());
 
-    auto *button = last.window->findChild<QAbstractButton *>("CloseButton");
+    auto *button = last.window->findChild<SystemWindowButton *>("CloseButton");
 #ifdef Q_OS_WIN
     QVERIFY(button);
 #endif
     const auto closeLastWindow = [&] {
         if (button)
-            button->click();
+            QTest::mouseClick(button, Qt::LeftButton);
         else
             last.window->close();
     };
@@ -415,14 +416,20 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
             QVERIFY(QMetaObject::invokeMethod(last.window.get(), "detachBottomPanel"));
         }
         bool canceled = false;
-        QTimer::singleShot(0, last.window.get(), [&] {
+        QTimer answer;
+        answer.setInterval(10);
+        connect(&answer, &QTimer::timeout, last.window.get(), [&] {
             auto *prompt = QApplication::activeModalWidget();
+            if (!prompt)
+                return;
+            answer.stop();
             const auto modality = keepRunning ? Qt::WindowModal : Qt::ApplicationModal;
-            const bool correctScope = prompt && prompt->windowModality() == modality;
+            const bool correctScope = prompt->windowModality() == modality;
             canceled = clickDialogButton(MainWindow::tr("Cancel")) && correctScope;
         });
+        answer.start();
         closeLastWindow();
-        QVERIFY(canceled);
+        QTRY_VERIFY(canceled);
         QVERIFY(!windows.terminating());
         QCOMPARE(runtime.documentVersion(), version);
         QVERIFY(detached->isVisible());
@@ -430,10 +437,17 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     }
 
     bool discarded = false;
+    QTimer discardPrompt;
+    discardPrompt.setInterval(10);
+    connect(&discardPrompt, &QTimer::timeout, this, [&] {
+        if (QApplication::activeModalWidget()) {
+            discardPrompt.stop();
+            discarded = clickDialogButton(MainWindow::tr("Don't save"));
+        }
+    });
     const auto close = [&] {
         if (dirty)
-            QTimer::singleShot(0, last.window.get(),
-                               [&] { discarded = clickDialogButton(MainWindow::tr("Don't save")); });
+            discardPrompt.start();
         if (keepRunning && !dirty)
             closeProject->trigger();
         else
@@ -447,7 +461,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
         close();
         Automation::PublicAutomationHostServices services;
         windows.configureAutomation(services);
-        QVERIFY(services.documentStatus().isEmpty());
+        QTRY_VERIFY(services.documentStatus().isEmpty());
         QVERIFY(services.windowStatus().isEmpty());
         QVERIFY(!windows.find(closedId));
         QVERIFY(!windows.terminating());
@@ -576,6 +590,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     };
     QVERIFY(rename(a, "Edited A"));
     QVERIFY(rename(b, "Edited B"));
+    windows.activate(b);
     QVERIFY(QTest::qWaitForWindowActive(b.window.get()));
     windows.activate(a);
     QVERIFY(QTest::qWaitForWindowActive(a.window.get()));
