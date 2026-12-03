@@ -22,6 +22,7 @@
 #include "UI/Dialogs/Audio/AudioExportDialog.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "Controller/EditorViewController.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
@@ -271,7 +272,10 @@ namespace {
         QVERIFY(index >= 0);
         const auto rect = tabs->tabRect(index);
         QVERIFY(rect.isValid());
-        QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, rect.center());
+        auto *root = tabs->quickContent();
+        auto *window = panel.window()->windowHandle();
+        const auto point = window->mapFromGlobal(root->mapToGlobal(rect.center())).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
     }
 }
 
@@ -2397,12 +2401,21 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QCoreApplication::processEvents();
     const auto before = context->m_coreRuntime->documentVersion();
     const auto sizes = workspace->panelSizes();
+    auto *pianoEditor = bottom->findChild<PianoRollRhiWidget *>();
+    QVERIFY(pianoEditor);
+    QPointer<PianoRollCanvasItem> canvas = pianoEditor->quickCanvas();
+    QVERIFY(canvas && canvas->isVisible());
+    QCOMPARE(canvas->window(), workspace->quickWindow());
     clickPanelButton(*bottom, "btnPanelDetach");
     if (QTest::currentTestFailed())
         return;
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isWindow() && detached->isVisible());
     QCOMPARE(detached->contentWidget(), bottom);
+    auto *floatingWorkspace = detached->findChild<EditorWorkspaceHost *>();
+    QVERIFY(floatingWorkspace);
+    QCOMPARE(canvas->window(), floatingWorkspace->quickWindow());
+    QVERIFY(floatingWorkspace->editorPane()->isAncestorOf(canvas));
     QVERIFY(!workspace->editor());
     QVERIFY(bottom->clipEditorView()->hasActiveSingingClip());
     QCOMPARE(bottom->clipEditorView()->viewState().editMode, EditorViewGlobal::DrawPitch);
@@ -2420,6 +2433,8 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QCOMPARE(detached->contentWidget(), nullptr);
     QCOMPARE(bottom->window(), &window);
     QCOMPARE(workspace->editor(), bottom);
+    QCOMPARE(canvas->window(), workspace->quickWindow());
+    QVERIFY(workspace->editorPane()->isAncestorOf(canvas));
     QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
     clickPanelTab(*bottom, bottom->clipEditorView()->tabName());

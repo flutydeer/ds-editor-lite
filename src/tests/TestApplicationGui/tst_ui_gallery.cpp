@@ -76,6 +76,7 @@
 #include "UI/Views/MainTitleBar/TimePopupWidget.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Window/DetachedPanelWindow.h"
+#include "UI/Window/EditorWorkspaceHost.h"
 #include "UI/Window/DocumentWindowManager.h"
 #include "UI/Window/LogWindow.h"
 #include "UI/Window/TaskWindow.h"
@@ -2402,19 +2403,18 @@ void ApplicationGuiTests::captureUiGallery() try {
     {
         auto *toolbar = qobject_cast<ClipEditorToolBarView *>(editor->toolBar());
         QVERIFY(toolbar);
-        auto *hostWindow = toolbar->window();
+        auto *hostWindow = &window;
         hostWindow->raise();
         hostWindow->activateWindow();
         QTRY_COMPARE(QGuiApplication::focusWindow(), hostWindow->windowHandle());
         auto *tool = TestSupport::ClipBar::control(*toolbar, QStringLiteral("btnNotePencil"));
         QVERIFY(tool && tool->isVisible() && tool->isEnabled());
-        QCOMPARE(tool->window(), toolbar->quickWindow());
-        const auto center = tool->mapToScene(tool->boundingRect().center()).toPoint();
-        QVERIFY(toolbar->rect().contains(center));
-        const auto pointInWindow = toolbar->mapTo(hostWindow, center);
-        const auto global = hostWindow->mapToGlobal(pointInWindow);
-        QCOMPARE(global, toolbar->mapToGlobal(center));
-        QVERIFY(toolbar->screen()->availableGeometry().contains(global));
+        auto *workspace = hostWindow->findChild<EditorWorkspaceHost *>();
+        QVERIFY(workspace);
+        QCOMPARE(tool->window(), workspace->quickWindow());
+        const auto global = tool->mapToGlobal(tool->boundingRect().center()).toPoint();
+        const auto pointInWindow = hostWindow->mapFromGlobal(global);
+        QVERIFY(hostWindow->screen()->availableGeometry().contains(global));
         const auto saved = QCursor::pos();
         const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(saved); });
         const auto currentTip = [&]() -> ToolTip * {
@@ -2424,27 +2424,29 @@ void ApplicationGuiTests::captureUiGallery() try {
             return nullptr;
         };
         const auto hoverPiano = [&] {
-            const QRect canvas(piano->mapToGlobal(QPoint()), piano->size());
+            const auto *item = piano->quickCanvas();
+            QCOMPARE(item->window(), tool->window());
+            const QRect canvas(item->mapToGlobal(QPointF()).toPoint(), item->size().toSize());
             const auto visible = canvas.intersected(hostWindow->screen()->availableGeometry());
             QVERIFY(!visible.isEmpty());
             const auto away = visible.center();
-            QCOMPARE(hostWindow->childAt(hostWindow->mapFromGlobal(away)), piano);
-            TestSupport::hoverWidget(*piano, piano->mapFromGlobal(away));
+            QCOMPARE(hostWindow->childAt(hostWindow->mapFromGlobal(away)), workspace);
+            TestSupport::hoverWindowAtGlobal(*hostWindow->windowHandle(), away);
             QTRY_COMPARE(QCursor::pos(), away);
         };
         // Enter the button from a different surface, even when a previous
         // capture has left the pointer on the pencil.
         hoverPiano();
         QTRY_VERIFY(!currentTip());
-        QCOMPARE(hostWindow->childAt(pointInWindow), toolbar);
-        TestSupport::hoverWidget(*toolbar, center);
+        QCOMPARE(hostWindow->childAt(pointInWindow), workspace);
+        TestSupport::hoverWindowAtGlobal(*hostWindow->windowHandle(), global);
         QTRY_COMPARE(QCursor::pos(), global);
         QPointer<ToolTip> tip;
         QTRY_VERIFY((tip = currentTip()) && tip->isExposed());
         QCOMPARE(tip->title(), tool->property("spec").toMap().value("title").toString());
         QVERIFY(!tip->message().isEmpty());
         QCOMPARE(tip->transientParent(), hostWindow->windowHandle());
-        QCOMPARE(tip->screen(), toolbar->screen());
+        QCOMPARE(tip->screen(), hostWindow->screen());
         QTRY_COMPARE(tip->windowOpacity(), 1.0);
         QSignalSpy frames(tip, &QQuickWindow::frameSwapped);
         tip->update();

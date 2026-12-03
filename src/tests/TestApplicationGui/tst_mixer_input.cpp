@@ -6,6 +6,7 @@
 #include "Modules/Audio/AudioContext.h"
 #include "UI/Views/MixConsole/MixConsoleModel.h"
 #include "UI/Views/MixConsole/MixConsoleView.h"
+#include "UI/Window/EditorWorkspaceHost.h"
 
 #include <lite/GUI/Controls/MixerSliderItem.h>
 #include <lite/History/HistoryManager.h>
@@ -48,7 +49,7 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     QVERIFY(host.window->showBottomPanelPage(QStringLiteral("MixConsole")));
     auto *mix = host.window->findChild<MixConsoleView *>();
     QVERIFY(mix);
-    auto *scene = mix->findChild<QQuickWidget *>(QStringLiteral("mixConsoleScene"));
+    auto *scene = host.window->findChild<EditorWorkspaceHost *>();
     QVERIFY(scene && mix->quickContent());
     if (nativeTrackpad)
         scene->setAttribute(Qt::WA_AcceptTouchEvents, false);
@@ -187,10 +188,10 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     auto *masterStrip = stripFor(model->master());
     QVERIFY(list && masterStrip);
     const auto masterAt = masterStrip->mapToScene(QPointF());
-    const auto overList = list->mapToScene({100, 5});
-    QWheelEvent wheel(overList, scene->mapToGlobal(overList), {}, {0, -120}, Qt::NoButton,
+    const auto global = list->mapToGlobal({100, 5});
+    QWheelEvent wheel(window->mapFromGlobal(global), global, {}, {0, -120}, Qt::NoButton,
                       Qt::NoModifier, Qt::NoScrollPhase, false);
-    QApplication::sendEvent(scene, &wheel);
+    QApplication::sendEvent(window, &wheel);
     QTRY_VERIFY_WITH_TIMEOUT(
         qAbs(list->property("contentX").toReal() - list->width() * 0.15) <= 1.0, 2000);
     auto *bar = TestSupport::findQuickItem(mix->quickContent(), [](QQuickItem *item) {
