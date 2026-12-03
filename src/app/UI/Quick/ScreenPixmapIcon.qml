@@ -9,10 +9,11 @@ Item {
     required property string glyph
     required property color tint
     property int side: 16
+    property bool nativeSvg: false
     implicitWidth: side
     implicitHeight: side
 
-    // Keep the texture on the host grid and rasterize the remaining fraction inside its padding.
+    // Scaled pixmaps preserve the remaining fraction inside the texture's padding.
     Image {
         readonly property real dpr: Math.fround(Screen.devicePixelRatio)
         readonly property point origin: Geometry.screenOrigin(cell, cell.originRoot, cell.rootOrigin)
@@ -20,14 +21,16 @@ Item {
         readonly property real pixelY: (origin.y + (cell.height - cell.side) / 2) * dpr
         readonly property int deviceLeft: Math.round(pixelX)
         readonly property int deviceTop: Math.round(pixelY)
-        x: (deviceLeft - 1 - Math.round(cell.rootOrigin.x * dpr)) / dpr - (origin.x - cell.rootOrigin.x)
-        y: (deviceTop - 1 - Math.round(cell.rootOrigin.y * dpr)) / dpr - (origin.y - cell.rootOrigin.y)
-        width: (Math.ceil(cell.side * dpr) + 2) / dpr
+        readonly property int padding: cell.nativeSvg ? 0 : 1
+        x: (deviceLeft - padding - Math.round(cell.rootOrigin.x * dpr)) / dpr - (origin.x - cell.rootOrigin.x)
+        y: (deviceTop - padding - Math.round(cell.rootOrigin.y * dpr)) / dpr - (origin.y - cell.rootOrigin.y)
+        width: (cell.nativeSvg ? Math.round(cell.side * dpr) : Math.ceil(cell.side * dpr) + 2) / dpr
         height: width
+        readonly property string sampling: cell.nativeSvg ? "svg" : "point/" +
+                            (Math.round((pixelX - deviceLeft) * 64) / 64) + "/" +
+                            (Math.round((pixelY - deviceTop) * 64) / 64)
         source: cell.glyph ? "image://editor-icons/" + cell.glyph + "/" + cell.side + "/"
-                             + cell.tint.toString().slice(1) + "/" + dpr + "/point/"
-                             + (Math.round((pixelX - deviceLeft) * 64) / 64) + "/"
-                             + (Math.round((pixelY - deviceTop) * 64) / 64) : ""
+                             + cell.tint.toString().slice(1) + "/" + dpr + "/" + sampling : ""
         smooth: false
     }
 }

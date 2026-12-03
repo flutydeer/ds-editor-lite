@@ -86,7 +86,6 @@ Item {
             height: 28
             model: form.editor.denominators
             currentIndex: form.editor.denominatorIndex
-            contentItem.clip: true
             onActivated: index => form.editor.selectDenominator(index)
             colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
             popup: null

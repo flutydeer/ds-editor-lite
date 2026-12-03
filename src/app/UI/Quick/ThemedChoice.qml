@@ -30,16 +30,17 @@ Basic.ComboBox {
         clipGlyphs: true
         backgroundColor: Qt.tint(choice.underlyingColor, choice.fill)
     }
-    indicator: Image {
+    indicator: ScreenPixmapIcon {
         visible: choice.showIndicator
         x: choice.width - width - 7
         y: Math.round((choice.height - height) / 2)
         width: 16
         height: 16
-        source: "image://editor-icons/chevron_down_16_regular/16/"
-                + choice.colors["control.foreground.default"].toString().slice(1)
-                + "/" + Screen.devicePixelRatio + "/svg"
-        smooth: false
+        originRoot: choice.originRoot
+        rootOrigin: choice.rootOrigin
+        glyph: "chevron_down_16_regular"
+        tint: choice.colors["control.foreground.default"]
+        nativeSvg: true
     }
     background: ScreenControlShape {
         radius: 4

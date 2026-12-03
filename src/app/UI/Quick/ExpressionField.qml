@@ -68,13 +68,12 @@ ThemedTextField {
         focusPolicy: Qt.NoFocus
         Accessible.name: up ? qsTranslate("SVS::ExpressionSpinBox", "Step Up") : qsTranslate("SVS::ExpressionSpinBox", "Step Down")
         onClicked: field.step(up ? 1 : -1)
-        contentItem: Item {
-            Image {
-                anchors.centerIn: parent
-                width: 16; height: 16
-                source: "image://editor-icons/chevron_" + (arrow.up ? "up" : "down") + "_16_regular/16/" +
-                        field.colors["control.foreground.default"].toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg"
-            }
+        contentItem: ScreenPixmapIcon {
+            originRoot: field.originRoot
+            rootOrigin: field.rootOrigin
+            glyph: arrow.up ? "chevron_up_16_regular" : "chevron_down_16_regular"
+            tint: field.colors["control.foreground.default"]
+            nativeSvg: true
         }
         background: ScreenControlShape {
             fill: arrow.pressed ? field.colors["control.fill.pressed"] :
