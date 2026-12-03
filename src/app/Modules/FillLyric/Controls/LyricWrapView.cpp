@@ -58,14 +58,20 @@ namespace FillLyric {
         }
         if (!m_viewport)
             return;
-        m_canvas = new LyricCanvas(*this, m_viewport);
-        const auto resizeCanvas = [this] {
-            m_canvas->setSize(m_viewport->size());
-            layoutRows();
-        };
-        connect(m_viewport, &QQuickItem::widthChanged, this, resizeCanvas);
-        connect(m_viewport, &QQuickItem::heightChanged, this, resizeCanvas);
+        auto *pixels = m_viewport->findChild<QQuickItem *>(QStringLiteral("lyricGridRaster"));
+        if (!pixels)
+            return;
+        m_canvas = new LyricCanvas(*this, pixels);
+        m_canvas->setSmooth(false);
+        m_rasterOffset = pixels->property("paintOffset").toPointF();
+        // The raster can move between device pixels without changing the cell layout.
+        const auto resizeCanvas = [this, pixels] { m_canvas->setSize(pixels->size()); };
+        connect(pixels, &QQuickItem::widthChanged, this, resizeCanvas);
+        connect(pixels, &QQuickItem::heightChanged, this, resizeCanvas);
+        connect(m_viewport, &QQuickItem::widthChanged, this, &LyricWrapView::layoutRows);
+        connect(m_viewport, &QQuickItem::heightChanged, this, &LyricWrapView::layoutRows);
         resizeCanvas();
+        layoutRows();
         m_scrollInput.setScrollTarget(
             Qt::Vertical,
             {[this] { return m_scrollOffset; }, [this](double pos) { setScrollOffset(pos); },
@@ -77,11 +83,13 @@ namespace FillLyric {
     }
 
     LyricWrapView::~LyricWrapView() {
+        if (m_canvas && m_canvas->parentItem())
+            disconnect(m_canvas->parentItem(), nullptr, this, nullptr);
         if (m_viewport)
             disconnect(m_viewport, nullptr, this, nullptr);
-        setSource({});
         m_canvas = nullptr;
         m_viewport = nullptr;
+        setSource({});
     }
 
     QVariantMap LyricWrapView::colors() const {
@@ -201,12 +209,20 @@ namespace FillLyric {
         m_canvas->update();
     }
 
+    void LyricWrapView::setRasterOffset(QPointF offset) {
+        if (m_rasterOffset == offset)
+            return;
+        m_rasterOffset = offset;
+        if (m_canvas)
+            m_canvas->update();
+    }
+
     void LyricWrapView::paintViewport(QPainter &painter) const {
         if (!m_canvas)
             return;
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.translate(0, -m_scrollOffset);
-        const QRectF visible = m_canvas->boundingRect().translated(0, m_scrollOffset);
+        painter.translate(m_rasterOffset - QPointF(0, m_scrollOffset));
+        const QRectF visible = m_viewport->boundingRect().translated(0, m_scrollOffset);
         const auto syllables = syllableFont();
         const auto first = std::lower_bound(
             m_rows.cbegin(), m_rows.cend(), visible.top(),

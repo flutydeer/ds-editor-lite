@@ -7,7 +7,7 @@
 #include "Utils/LanguageDisplayUtils.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
-#include <QCoreApplication>
+#include <QApplication>
 #include <QQmlEngine>
 #include <QQuickItem>
 
@@ -42,8 +42,9 @@ namespace FillLyric {
         refresh();
         installEditorQuickIcons(*engine());
         setInitialProperties({
-            {"editor",      QVariant::fromValue(this)},
-            {"controlFont", font()                   }
+            {"editor", QVariant::fromValue(this)},
+            {"controlFont", font()},
+            {"optionIconColor", QApplication::palette().color(QPalette::ButtonText)}
         });
         setSource(QUrl(QStringLiteral("qrc:/ui/LyricInputForm.qml")));
         if (auto *form = rootObject()) {

@@ -60,6 +60,7 @@ namespace FillLyric {
         QList<LyricCell *> selectedCells() const;
         QList<CellList *> selectedRows() const;
         void paintViewport(QPainter &painter) const;
+        Q_INVOKABLE void setRasterOffset(QPointF offset);
 
         Q_INVOKABLE void press(QPointF pos, int button, int modifiers);
         Q_INVOKABLE void movePointer(QPointF pos, int buttons, int modifiers);
@@ -110,6 +111,7 @@ namespace FillLyric {
         QObject *m_actions = nullptr;
         bool m_editingSyllable = false;
         QPointF m_press, m_anchor, m_cursor;
+        QPointF m_rasterOffset;
         qreal m_scrollOffset = 0, m_contentHeight = 0;
         int m_noteCount = -1;
         WheelInputController m_scrollInput;

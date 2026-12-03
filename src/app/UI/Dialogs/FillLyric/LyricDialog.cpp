@@ -96,7 +96,10 @@ LyricDialog::LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier
     auto *layout = new QVBoxLayout(body());
     layout->setContentsMargins({});
     layout->setSpacing(0);
-    layout->addWidget(m_tabs, 0, Qt::AlignHCenter);
+    auto *tabRow = new QHBoxLayout;
+    tabRow->setContentsMargins(0, 0, 2, 0);
+    tabRow->addWidget(m_tabs, 0, Qt::AlignHCenter);
+    layout->addLayout(tabRow);
     layout->addWidget(m_pages, 1);
 
     connect(m_btnOk, &QPushButton::clicked, this, &QDialog::accept);

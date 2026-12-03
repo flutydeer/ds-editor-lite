@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
+import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: root
@@ -53,6 +54,19 @@ FocusScope {
             activeFocusOnTab: true
             Accessible.role: Accessible.Table
             Accessible.name: qsTranslate("LyricBaseWidget", "Lyric Prev")
+            Item {
+                id: pixels
+                objectName: "lyricGridRaster"
+                readonly property real dpr: Math.fround(Screen.devicePixelRatio)
+                readonly property point nominal: Geometry.screenOrigin(viewport, root, root.rootOrigin)
+                readonly property point snap: Geometry.snapOffset(nominal, root.rootOrigin, dpr)
+                readonly property point paintOffset: Geometry.paintOffset(root.rootOrigin, snap, dpr)
+                x: snap.x; y: snap.y
+                z: 1
+                width: Math.ceil((viewport.width - x) * dpr) / dpr
+                height: Math.ceil((viewport.height - y) * dpr) / dpr
+                onPaintOffsetChanged: root.editor.setRasterOffset(paintOffset)
+            }
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true

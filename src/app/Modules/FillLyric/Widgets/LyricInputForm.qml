@@ -7,6 +7,7 @@ FocusScope {
     id: form
     required property QtObject editor
     required property font controlFont
+    required property color optionIconColor
     property point rootOrigin: Qt.point(0, 0)
     readonly property var colors: editor.colors
     readonly property color surface: colors["surface.window"]
@@ -27,7 +28,7 @@ FocusScope {
     }
     FontMetrics { id: metrics; font: form.controlFont }
     component Choice: Ui.ThemedChoice {
-        implicitWidth: Math.round(Math.max(...model.map(label => metrics.advanceWidth(label)))) + 48
+        implicitWidth: Math.round(Math.max(...model.map(label => metrics.boundingRect(label).width))) + 48
         font: form.controlFont
         colors: form.colors
         originRoot: form; rootOrigin: form.rootOrigin
@@ -99,7 +100,7 @@ FocusScope {
         width: parent.width
         anchors.bottom: optionsHeader.top; anchors.bottomMargin: 6
         height: Math.max(count.implicitHeight, form.editor.toTableVisible ? 20 : 0)
-        Label { id: count; anchors.verticalCenter: parent.verticalCenter; text: form.editor.noteCount }
+        Label { id: count; anchors.top: parent.top; anchors.bottom: parent.bottom; text: form.editor.noteCount }
         FormButton {
             objectName: "lyricToPreview"
             anchors.right: parent.right
@@ -115,7 +116,7 @@ FocusScope {
         anchors.bottom: optionsPanel.visible ? optionsPanel.top : parent.bottom
         anchors.bottomMargin: optionsPanel.visible ? 6 : 0
         width: parent.width; height: 20
-        Label { anchors.verticalCenter: parent.verticalCenter; text: qsTranslate("LyricBaseWidget", "Fill-in Options:") }
+        Label { anchors.top: parent.top; anchors.bottom: parent.bottom; text: qsTranslate("LyricBaseWidget", "Fill-in Options:") }
         FormButton {
             id: toggleOptions
             objectName: "lyricOptions"
@@ -126,7 +127,7 @@ FocusScope {
                 glyph: "chevron_down_16_regular"
                 nativeSvg: true
                 originRoot: form; rootOrigin: form.rootOrigin
-                tint: form.colors["icon.primary"]
+                tint: form.optionIconColor
             }
             onClicked: optionsPanel.visible = !optionsPanel.visible
         }
@@ -142,7 +143,7 @@ FocusScope {
             Item {
                 width: parent.width
                 height: mode.height
-                Label { id: modeLabel; anchors.verticalCenter: parent.verticalCenter; text: qsTranslate("LyricBaseWidget", "Split Mode :") }
+                Label { id: modeLabel; anchors.top: parent.top; anchors.bottom: parent.bottom; text: qsTranslate("LyricBaseWidget", "Split Mode :") }
                 Choice {
                     id: mode
                     anchors.left: modeLabel.right
@@ -167,7 +168,7 @@ FocusScope {
             }
             Row {
                 spacing: 6
-                Label { anchors.verticalCenter: parent.verticalCenter; text: qsTranslate("LyricBaseWidget", "Lyric Language :") }
+                Label { anchors.top: parent.top; anchors.bottom: parent.bottom; text: qsTranslate("LyricBaseWidget", "Lyric Language :") }
                 Choice {
                     id: language
                     readonly property string selectedLanguage: form.editor.languageIds[currentIndex] ?? ""
