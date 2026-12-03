@@ -22,6 +22,15 @@ Item {
         originRoot: form
         underlyingColor: form.colors["surface.input"]
         font: form.controlFont
+        outlined: false
+    }
+    component RowButton: FormButton {
+        width: 60
+        height: 24
+        leftPadding: 13
+        rightPadding: 13
+        outlined: true
+        clipLabel: true
     }
     ColumnLayout {
         anchors.fill: parent
@@ -131,15 +140,13 @@ Item {
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
-                    FormButton {
+                    RowButton {
                         objectName: "insertPhone"
-                        width: 60; height: 24
                         text: qsTranslate("PhonemeNameItemView", "Insert")
                         onClicked: form.controller.phones.insertBlank(phone.index, phone.model.language)
                     }
-                    FormButton {
+                    RowButton {
                         objectName: "deletePhone"
-                        width: 60; height: 24
                         text: qsTranslate("PhonemeNameItemView", "Delete")
                         onClicked: form.controller.phones.removeItem(phone.index)
                     }
