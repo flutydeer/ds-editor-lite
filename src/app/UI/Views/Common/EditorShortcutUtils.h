@@ -10,6 +10,9 @@
 #include <QLineEdit>
 #include <QObject>
 #include <QPlainTextEdit>
+#include <QQuickItem>
+#include <QQuickWidget>
+#include <QQuickWindow>
 #include <QShortcut>
 #include <QTextEdit>
 #include <QVariant>
@@ -31,17 +34,26 @@ namespace EditorShortcutUtils {
     }
 
     inline bool isTextInput(const QWidget *widget) {
-        return qobject_cast<const QLineEdit *>(widget) || qobject_cast<const QTextEdit *>(widget) ||
+        auto *input = qobject_cast<QQuickItem *>(QGuiApplication::focusObject());
+        if (!input) {
+            if (auto *window = qobject_cast<QQuickWindow *>(QGuiApplication::focusWindow()))
+                input = window->activeFocusItem();
+            else if (const auto *quick = qobject_cast<const QQuickWidget *>(widget))
+                input = quick->quickWindow()->activeFocusItem();
+        }
+        return (input && input->flags().testFlag(QQuickItem::ItemAcceptsInputMethod)) ||
+               qobject_cast<const QLineEdit *>(widget) || qobject_cast<const QTextEdit *>(widget) ||
                qobject_cast<const QPlainTextEdit *>(widget) ||
                qobject_cast<const QAbstractSpinBox *>(widget);
     }
 
     inline void guardTextInput(QShortcut *shortcut) {
-        shortcut->setEnabled(!isTextInput(QApplication::focusWidget()));
-        QObject::connect(qApp, &QApplication::focusChanged, shortcut,
-                         [shortcut](QWidget *, QWidget *current) {
-                             shortcut->setEnabled(!isTextInput(current));
-                         });
+        const auto refresh = [shortcut] {
+            shortcut->setEnabled(!isTextInput(QApplication::focusWidget()));
+        };
+        QObject::connect(qApp, &QGuiApplication::focusObjectChanged, shortcut, refresh);
+        QObject::connect(qApp, &QApplication::focusChanged, shortcut, refresh);
+        refresh();
     }
 
     namespace Detail {
@@ -75,7 +87,9 @@ namespace EditorShortcutUtils {
                 if (!windowAllowed)
                     return false;
 
+                const auto *focusWindow = QGuiApplication::focusWindow();
                 if (isTextInput(QApplication::focusWidget()) || QApplication::activePopupWidget() ||
+                    (focusWindow && focusWindow->type() == Qt::Popup) ||
                     WindowDialogs::blocks(QApplication::activeWindow())) {
                     event->accept();
                     return true;

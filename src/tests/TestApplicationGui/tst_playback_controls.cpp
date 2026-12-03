@@ -1,4 +1,7 @@
 #include "tst_application_gui.h"
+#include "TransportInput.h"
+#include "UI/Window/DocumentWindowManager.h"
+#include "UI/Window/MainWindow.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -45,20 +48,22 @@ void ApplicationGuiTests::playbackTextInputsValidateCommitAndCancel() {
     QTRY_VERIFY(controls.isActiveWindow());
     auto *tempo = controls.findChild<TempoComboBox *>();
     auto *signature = controls.findChild<TimeSignatureComboBox *>();
-    auto *position = controls.findChild<InlineEditLabel *>("elTime");
+    auto *position = controls.findChild<TimeComboBox *>("elTime");
     QVERIFY(tempo && signature && position);
     historyManager->reset();
     const auto original = TestSupport::projectSnapshot(*context->m_appModel);
     const auto before = runtime.documentVersion();
-    const auto enter = [&](InlineEditLabel *label, const QString &value,
+    const auto enter = [&](PopupInlineEditLabel *label, const QString &value,
                            Qt::Key finish = Qt::Key_Return) {
-        QTest::mouseDClick(label, Qt::LeftButton);
-        QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-        auto *input = qobject_cast<QLineEdit *>(QApplication::focusWidget());
+        TransportInput::click(label, Qt::LeftButton, true);
+        auto *input = TransportInput::editor(label);
+        QVERIFY(input);
+        QTRY_VERIFY(input->hasActiveFocus());
+        auto *host = TransportInput::host(label);
         QApplication::clipboard()->setText(value);
-        QTest::keySequence(input, QKeySequence::SelectAll);
-        QTest::keySequence(input, QKeySequence::Paste);
-        QTest::keyClick(input, finish);
+        QTest::keySequence(host, QKeySequence::SelectAll);
+        QTest::keySequence(host, QKeySequence::Paste);
+        QTest::keyClick(host, finish);
     };
     enter(tempo, QLocale().toString(132.5));
     if (QTest::currentTestFailed())
@@ -102,6 +107,70 @@ void ApplicationGuiTests::playbackTextInputsValidateCommitAndCancel() {
     QVERIFY(!historyManager->canUndo());
 }
 
+void ApplicationGuiTests::transportEditsStayWithTheirProjectAndMarker() {
+    DocumentWindowManager projects(*context);
+    auto &first = projects.createDocument();
+    auto &second = projects.createDocument();
+    auto &runtime = *first.context->m_coreRuntime;
+    {
+        const SingletonRegistry::Scope scope(first.context->services());
+        QVERIFY(runtime.timeline().setTempo({.expected = runtime.documentVersion()}, 0, 120));
+        QVERIFY(runtime.timeline().setTempo({.expected = runtime.documentVersion()}, 1920, 90));
+        first.context->m_playbackController->setPosition(0);
+    }
+    auto &otherRuntime = *second.context->m_coreRuntime;
+    {
+        const SingletonRegistry::Scope scope(second.context->services());
+        QVERIFY(
+            otherRuntime.timeline().setTempo({.expected = otherRuntime.documentVersion()}, 0, 72));
+        second.context->m_playbackController->setPosition(0);
+    }
+    const auto otherVersion = otherRuntime.documentVersion();
+    first.window->activateWindow();
+    QTRY_VERIFY(QGuiApplication::focusWindow() == first.window->windowHandle());
+    auto *tempo = first.window->findChild<TempoComboBox *>();
+    auto *other = second.window->findChild<TimeComboBox *>();
+    QVERIFY(tempo && other);
+    TransportInput::click(tempo, Qt::LeftButton, true);
+    auto *input = TransportInput::editor(tempo);
+    QVERIFY(input);
+    QTRY_VERIFY(input->hasActiveFocus());
+    QTest::keySequence(TransportInput::host(tempo), QKeySequence::SelectAll);
+    QTest::keyClicks(TransportInput::host(tempo), QStringLiteral("90"));
+    {
+        const SingletonRegistry::Scope scope(first.context->services());
+        first.context->m_playbackController->setPosition(1920);
+    }
+    QCOMPARE(input->property("text").toString(), QStringLiteral("90"));
+    second.window->move(first.window->pos() + QPoint(120, 80));
+    second.window->activateWindow();
+    QTRY_VERIFY(QGuiApplication::focusWindow() == second.window->windowHandle());
+    TransportInput::click(other, Qt::RightButton);
+    QTRY_COMPARE(first.context->m_appModel->timeline().tempoAt(0), 90.0);
+    QCOMPARE(first.context->m_appModel->timeline().tempoAt(1920), 90.0);
+    QCOMPARE(second.context->m_appModel->timeline().tempoAt(0), 72.0);
+
+    auto *popup = other->findChild<TimePopupWidget *>();
+    QTRY_VERIFY(popup && popup->isExposed());
+    auto *elapsed = popup->rootObject()->findChild<QQuickItem *>(QStringLiteral("edPositionTime"));
+    QVERIFY(elapsed);
+    QTest::mouseClick(popup, Qt::LeftButton, {},
+                      elapsed->mapToScene(elapsed->boundingRect().center()).toPoint());
+    QTRY_VERIFY(elapsed->hasActiveFocus());
+    QTest::keySequence(popup, QKeySequence::SelectAll);
+    QApplication::clipboard()->setText(QStringLiteral("00:01.000"));
+    QTest::keySequence(popup, QKeySequence::Paste);
+    QCOMPARE(elapsed->property("text").toString(), QStringLiteral("00:01.000"));
+    QSignalSpy submitted(other, &TimeComboBox::positionSubmitted);
+    QTest::keyClick(popup, Qt::Key_Return);
+    QCOMPARE(submitted.size(), 1);
+    QCOMPARE(submitted.first().first().toInt(), 576);
+    QTRY_COMPARE(qRound(second.context->m_playbackController->position()), 576);
+    QVERIFY(qAbs(first.context->m_playbackController->position() - 1920) < 1.0);
+    QCOMPARE(otherRuntime.documentVersion(), otherVersion);
+    popup->close();
+}
+
 void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.timeline().setTempo(commandContext(), 0, 120));
@@ -125,7 +194,7 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
 
-    QTest::mouseClick(tempo, Qt::LeftButton);
+    TransportInput::click(tempo, Qt::LeftButton);
     QTRY_VERIFY(tempoPopup->isVisible());
     QTRY_VERIFY(tempoPopup->isExposed());
     auto *spin = tempoPopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("spinTempo"));
@@ -151,7 +220,7 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QCOMPARE(tempo->text(), Tempo::formatValue(90));
 
     playbackController->setPosition(0);
-    QTest::mouseClick(signature, Qt::RightButton);
+    TransportInput::click(signature, Qt::RightButton);
     QTRY_VERIFY(signaturePopup->isVisible());
     QTRY_VERIFY(signaturePopup->isExposed());
     auto *denominator =
@@ -233,7 +302,7 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     const auto document = runtime.documentVersion();
 
     // A single click opens the popup; both fields describe the same playhead.
-    QTest::mouseClick(combo, Qt::LeftButton);
+    TransportInput::click(combo, Qt::LeftButton);
     QTRY_VERIFY(popup->isVisible() && popup->isExposed());
     auto *form = popup->rootObject();
     QVERIFY(form);
@@ -310,13 +379,15 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     QTRY_VERIFY(!popup->isVisible());
     QVERIFY(qAbs(playbackController->position() - 1920) < 1.0);
     const auto typeInline = [&](const QString &text) {
-        QTest::mouseDClick(combo, Qt::LeftButton);
-        QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-        auto *input = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-        QTest::keySequence(input, QKeySequence::SelectAll);
+        TransportInput::click(combo, Qt::LeftButton, true);
+        auto *input = TransportInput::editor(combo);
+        QVERIFY(input);
+        QTRY_VERIFY(input->hasActiveFocus());
+        auto *host = TransportInput::host(combo);
+        QTest::keySequence(host, QKeySequence::SelectAll);
         QApplication::clipboard()->setText(text);
-        QTest::keySequence(input, QKeySequence::Paste);
-        QTest::keyClick(input, Qt::Key_Return);
+        QTest::keySequence(host, QKeySequence::Paste);
+        QTest::keyClick(host, Qt::Key_Return);
     };
     typeInline(QStringLiteral("00:03.000"));
     if (QTest::currentTestFailed())

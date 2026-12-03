@@ -5,33 +5,26 @@
 #include <QLocale>
 
 TimeSignatureComboBox::TimeSignatureComboBox(QWidget *parent) : PopupInlineEditLabel(parent) {
-    m_popup = new TimeSignaturePopupWidget(this);
+    m_popup = new TimeSignaturePopupWidget(parent);
     setPopupWindow(m_popup);
 
     connect(m_popup, &TimeSignaturePopupWidget::timeSignatureSelected, this,
             [this](int numerator, int denominator) {
-                if (m_numerator == numerator && m_denominator == denominator)
-                    return;
-                setTimeSignature(numerator, denominator);
                 emit timeSignatureChanged(numerator, denominator);
             });
-    connect(this, &InlineEditLabel::editCompleted, this, [this](const QString &text) {
-        const auto parts = text.split(QLatin1Char('/'));
-        if (parts.size() != 2)
-            return;
+}
 
-        bool numeratorOk = false;
-        bool denominatorOk = false;
-        const int numerator = QLocale().toInt(parts.at(0).trimmed(), &numeratorOk);
-        const int denominator = QLocale().toInt(parts.at(1).trimmed(), &denominatorOk);
-        if (!numeratorOk || !denominatorOk ||
-            (m_numerator == numerator && m_denominator == denominator))
-            return;
-
-        m_numerator = numerator;
-        m_denominator = denominator;
+void TimeSignatureComboBox::submitText(const QString &text) {
+    const auto parts = text.split(QLatin1Char('/'));
+    if (parts.size() != 2)
+        return;
+    bool numeratorOk = false;
+    bool denominatorOk = false;
+    const int numerator = QLocale().toInt(parts.at(0).trimmed(), &numeratorOk);
+    const int denominator = QLocale().toInt(parts.at(1).trimmed(), &denominatorOk);
+    if (numeratorOk && denominatorOk && numerator > 0 && denominator > 0 &&
+        (denominator & (denominator - 1)) == 0)
         emit timeSignatureChanged(numerator, denominator);
-    });
 }
 
 void TimeSignatureComboBox::setTimeSignature(const int numerator, const int denominator) {

@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "TransportInput.h"
 #include "UI/Views/TrackEditor/TrackCanvasItem.h"
 #include "../TestSupport/OptionsPanelFixture.h"
 #include <QStyleHints>
@@ -140,8 +141,10 @@ namespace {
             QTRY_COMPARE(fade->opacity(), 1.0);
         auto *time = playback->findChild<TimeComboBox *>(QStringLiteral("elTime"));
         QVERIFY(time);
-        const QPoint timePos = time->mapTo(playback, QPoint());
-        const QRect controls(0, timePos.y(), timePos.x() - 1, time->height());
+        auto *readout = TransportInput::readout(time);
+        QVERIFY(readout);
+        const QPoint timePos = readout->mapToScene(QPointF()).toPoint();
+        const QRect controls(0, timePos.y(), timePos.x() - 1, qRound(readout->height()));
         QVERIFY(!controls.isEmpty());
         QVERIFY(output.mkpath(QStringLiteral("transport")));
         auto *quick = playback->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
@@ -154,7 +157,11 @@ namespace {
             QCoreApplication::processEvents();
             const auto path = output.filePath("transport/" + state + ".png");
             if (quick) {
-                QVERIFY(quick->grabFramebuffer().save(path));
+                const auto dpr = quick->devicePixelRatioF();
+                QVERIFY(
+                    quick->grabFramebuffer()
+                        .copy(0, 0, qRound(controls.width() * dpr), qRound(controls.height() * dpr))
+                        .save(path));
                 return;
             }
             const auto frame = window.grab();
@@ -1241,7 +1248,7 @@ namespace {
                                return QGuiApplication::focusWindow() == window.windowHandle();
                            }),
                            QStringLiteral("Transport window was not active for %1").arg(title));
-            QTest::mouseClick(anchor, Qt::RightButton);
+            TransportInput::click(anchor, Qt::RightButton);
             auto *popup = anchor->template findChild<TimelineMarkerPopup *>();
             requireCapture(popup && QTest::qWaitForWindowExposed(popup),
                            QStringLiteral("Transport popup did not open: %1").arg(title));
@@ -1260,6 +1267,24 @@ namespace {
         auto *meter = window.findChild<TimeSignatureComboBox *>(QStringLiteral("elTimeSignature"));
         requireCapture(view && time && tempo && meter,
                        QStringLiteral("Missing transport readouts"));
+#ifdef Q_OS_WIN
+        const auto nativeCapture = [&](auto &host, const QString &name, const QRect &region = {}) {
+            QString reason;
+            const auto frame = capturePresentedClient(host, reason);
+            requireCapture(!frame.isNull(), reason);
+            const QDir output(qEnvironmentVariable("LITE_UI_GALLERY"));
+            requireCapture(output.mkpath(QStringLiteral("native")),
+                           QStringLiteral("Cannot create native capture directory"));
+            const auto shot = region.isEmpty() ? frame : frame.copy(region);
+            requireCapture(shot.save(output.filePath("native/" + name + ".png")),
+                           QStringLiteral("Cannot save native transport capture"));
+        };
+        const auto origin = view->mapTo(&window, QPointF());
+        const auto dpr = window.devicePixelRatioF();
+        const auto start = (origin * dpr).toPoint();
+        const auto end = ((origin + QPointF(view->width(), view->height())) * dpr).toPoint();
+        const QRect bounds(start, QSize(end.x() - start.x(), end.y() - start.y()));
+#endif
         playbackController->setPosition(1200);
         window.activateWindow();
         requireCapture(QTest::qWaitFor(
@@ -1267,24 +1292,34 @@ namespace {
                        QStringLiteral("Transport window was not active"));
         gallery.take(*view, Module::Workspace, QStringLiteral("Transport fields"),
                      Gallery::Capture::WidgetContent);
+#ifdef Q_OS_WIN
+        nativeCapture(window, QStringLiteral("fields"), bounds);
+#endif
         const auto captureEdit = [&](auto *field, const QString &title) {
-            QTest::mouseDClick(field, Qt::LeftButton);
+            TransportInput::click(field, Qt::LeftButton, true);
             requireCapture(QTest::qWaitFor([&] {
-                               return qobject_cast<QLineEdit *>(QApplication::focusWidget());
+                               auto *input = TransportInput::editor(field);
+                               return input && input->hasActiveFocus();
                            }),
                            QStringLiteral("Field was not editable: %1").arg(title));
             gallery.take(*view, Module::Workspace, title, Gallery::Capture::WidgetContent);
-            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
+#ifdef Q_OS_WIN
+            nativeCapture(window, field->objectName(), bounds);
+#endif
+            QTest::keyClick(TransportInput::host(field), Qt::Key_Escape);
         };
         captureEdit(time, QStringLiteral("Editing transport time"));
         captureEdit(tempo, QStringLiteral("Editing transport tempo"));
         captureEdit(meter, QStringLiteral("Editing transport meter"));
-        QTest::mouseClick(time, Qt::RightButton);
+        TransportInput::click(time, Qt::RightButton);
         auto *popup = time->findChild<TimePopupWidget *>();
         requireCapture(popup && QTest::qWaitForWindowExposed(popup),
                        QStringLiteral("Timecode popup did not open"));
         gallery.addQuickFrame(popup->grabWindow(), Module::Workspace,
                               QStringLiteral("Timecode popup"));
+#ifdef Q_OS_WIN
+        nativeCapture(*popup, QStringLiteral("timecode-popup"));
+#endif
         popup->close();
     }
     void captureProjectWindows(Gallery &gallery, AppContext &process) {
@@ -2070,17 +2105,18 @@ void ApplicationGuiTests::captureUiGallery() try {
     captureApplicationMenus(gallery, window);
     {
         auto *timecode = window.findChild<TimeComboBox *>(QStringLiteral("elTime"));
-        QVERIFY(timecode && timecode->isVisible());
+        QVERIFY(timecode && TransportInput::readout(timecode));
+        QVERIFY(TransportInput::readout(timecode)->isVisible());
         auto *popup = timecode->findChild<TimePopupWidget *>();
         QVERIFY(popup);
         const auto position = playbackController->position();
         playbackController->setPosition(1200);
-        QTest::mouseClick(timecode, Qt::LeftButton);
+        TransportInput::click(timecode, Qt::LeftButton);
         QTRY_VERIFY(popup->isVisible());
         QVERIFY(QTest::qWaitForWindowExposed(popup));
         gallery.addQuickFrame(popup->grabWindow(), Module::Workspace,
                               QStringLiteral("Timecode popup"));
-        QTest::mouseClick(timecode, Qt::LeftButton);
+        TransportInput::click(timecode, Qt::LeftButton);
         QTRY_VERIFY(!popup->isVisible());
         playbackController->setPosition(position);
     }

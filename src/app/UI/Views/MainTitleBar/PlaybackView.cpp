@@ -3,17 +3,15 @@
 
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
-#include <lite/GUI/Controls/ControlGroup.h>
+#include "UI/Views/Common/TransportPopupWindow.h"
 #include "Controller/AppController.h"
 #include "Controller/EditorViewController.h"
 #include "Controller/PlaybackController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include "Model/AppStatus/AppStatus.h"
-#include <lite/GUI/Controls/InlineEditLabel.h>
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
-#include "UI/Utils/TimecodeFormatUtils.h"
 #include "Utils/FontManager.h"
 #include "TempoComboBox.h"
 #include "TimeComboBox.h"
@@ -49,47 +47,26 @@ namespace {
     }
 }
 
-PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent) {
+PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent), m_model(appModel) {
     setAttribute(Qt::WA_StyledBackground);
 
-    // Apply music font to time-related UI elements
-    const QFont musicFont = FontManager::instance().musicUIFont(13);
-
-    m_elTempo = new TempoComboBox;
-    m_elTempo->setObjectName("elTempo");
-    m_elTempo->setEditRole(InlineEditLabel::Tempo);
-    m_elTempo->setTempo(m_tempo);
-    m_elTempo->setAlignment(Qt::AlignCenter);
-    m_elTempo->setDisplayFont(musicFont);
-    m_elTempo->setTextMargins({12, 0, 12, 0});
-    m_elTempo->setFixedHeight(m_contentHeight);
-    m_elTempo->setCommitValidator([](const QString &text) {
-        bool ok = false;
-        const auto value = QLocale().toDouble(text.trimmed(), &ok);
-        return ok && std::isfinite(value) && value > 0.0;
-    });
-
-    m_elTimeSignature = new TimeSignatureComboBox;
-    m_elTimeSignature->setObjectName("elTimeSignature");
-    m_elTimeSignature->setEditRole(InlineEditLabel::TimeSignature);
-    m_elTimeSignature->setAlignment(Qt::AlignCenter);
-    m_elTimeSignature->setTimeSignature(m_numerator, m_denominator);
-    m_elTimeSignature->setDisplayFont(musicFont);
-    m_elTimeSignature->setTextMargins({12, 0, 12, 0});
-    m_elTimeSignature->setFixedHeight(m_contentHeight);
-    m_elTimeSignature->setCommitValidator([](const QString &text) {
-        const auto parts = text.trimmed().split('/');
-        if (parts.size() != 2)
-            return false;
-        bool numeratorOk = false;
-        bool denominatorOk = false;
-        const auto numerator = QLocale().toInt(parts.at(0).trimmed(), &numeratorOk);
-        const auto denominator = QLocale().toInt(parts.at(1).trimmed(), &denominatorOk);
-        return numeratorOk && denominatorOk && numerator > 0 && denominator > 0 &&
-               (denominator & (denominator - 1)) == 0;
-    });
-
     m_transport = new QQuickWidget(this);
+    const QFont musicFont = FontManager::instance().musicUIFont(13);
+    QFont readoutFont(musicFont);
+    readoutFont.setPixelSize(14);
+    readoutFont.setBold(true);
+
+    m_elTempo = new TempoComboBox(this);
+    m_elTempo->setObjectName(QStringLiteral("elTempo"));
+    m_elTempo->setTempo(m_tempo);
+    m_elTimeSignature = new TimeSignatureComboBox(this);
+    m_elTimeSignature->setObjectName(QStringLiteral("elTimeSignature"));
+    m_elTimeSignature->setTimeSignature(m_numerator, m_denominator);
+    m_elTime = new TimeComboBox(this);
+    m_elTime->setObjectName(QStringLiteral("elTime"));
+    m_elTime->setFormat(timecodeFormat());
+    m_elTime->setPosition(m_tick);
+
     m_transport->setObjectName(QStringLiteral("playbackButtons"));
     m_transport->setResizeMode(QQuickWidget::SizeRootObjectToView);
     m_transport->setFocusPolicy(Qt::StrongFocus);
@@ -97,25 +74,38 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent) {
     installEditorQuickIcons(*m_transport->engine());
     m_hint = new ToolTipFilter(m_transport);
     m_transport->setInitialProperties({
-        {"colors",   transportColors()},
-        {"labels",   transportLabels()},
-        {"embedded", true             }
+        {"colors",      transportColors()                     },
+        {"labels",      transportLabels()                     },
+        {"fieldColors", TransportPopupWindow::colors()        },
+        {"time",        QVariant::fromValue(m_elTime)         },
+        {"tempo",       QVariant::fromValue(m_elTempo)        },
+        {"meter",       QVariant::fromValue(m_elTimeSignature)},
+        {"musicFont",   musicFont                             },
+        {"readoutFont", readoutFont                           }
     });
-    m_transport->setSource(QUrl(QStringLiteral("qrc:/ui/TransportButtons.qml")));
-    if (auto *buttons = m_transport->rootObject()) {
-        m_transport->setFixedSize(qRound(buttons->implicitWidth()),
-                                  qRound(buttons->implicitHeight()));
-        addQuickWidgetBackground(*m_transport, *buttons, [buttons](QPointF point) {
-            buttons->setProperty("windowOrigin", point);
+    m_transport->setSource(QUrl(QStringLiteral("qrc:/ui/TransportBar.qml")));
+    if (auto *bar = m_transport->rootObject()) {
+        const auto resizeBar = [this, bar] {
+            m_transport->setFixedSize(qCeil(bar->implicitWidth()), qCeil(bar->implicitHeight()));
+            updateGeometry();
+        };
+        connect(bar, &QQuickItem::implicitWidthChanged, this, resizeBar);
+        connect(bar, &QQuickItem::implicitHeightChanged, this, resizeBar);
+        resizeBar();
+        addQuickWidgetBackground(*m_transport, *bar, [bar](QPointF origin) {
+            bar->setProperty("windowOrigin", origin);
         });
-        connect(buttons, SIGNAL(stopRequested()), this, SIGNAL(stopTriggered()));
-        connect(buttons, SIGNAL(playRequested()), this, SIGNAL(playTriggered()));
-        connect(buttons, SIGNAL(pauseRequested()), this, SIGNAL(pauseTriggered()));
-        connect(buttons, SIGNAL(loopRequested()), this, SLOT(toggleLoop()));
-        connect(buttons, SIGNAL(autoPageTurnRequested()), this, SLOT(toggleAutoPageTurn()));
-        connect(buttons, SIGNAL(hintRequested(QString)), this, SLOT(showTransportHint(QString)));
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, buttons,
-                [buttons] { buttons->setProperty("colors", transportColors()); });
+        m_buttons = bar->property("buttons").value<QQuickItem *>();
+        connect(m_buttons, SIGNAL(stopRequested()), this, SIGNAL(stopTriggered()));
+        connect(m_buttons, SIGNAL(playRequested()), this, SIGNAL(playTriggered()));
+        connect(m_buttons, SIGNAL(pauseRequested()), this, SIGNAL(pauseTriggered()));
+        connect(m_buttons, SIGNAL(loopRequested()), this, SLOT(toggleLoop()));
+        connect(m_buttons, SIGNAL(autoPageTurnRequested()), this, SLOT(toggleAutoPageTurn()));
+        connect(m_buttons, SIGNAL(hintRequested(QString)), this, SLOT(showTransportHint(QString)));
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, bar, [bar] {
+            bar->setProperty("colors", transportColors());
+            bar->setProperty("fieldColors", TransportPopupWindow::colors());
+        });
     }
     EditorShortcutUtils::addWindow(this, QKeySequence(Qt::Key_Space), this, [this] {
         if (m_status == Playing)
@@ -126,27 +116,12 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent) {
     EditorShortcutUtils::addWindow(this, QKeySequence(Qt::ALT | Qt::Key_L), this,
                                    &PlaybackView::toggleLoop);
 
-    m_elTime = new TimeComboBox;
-    m_elTime->setObjectName("elTime");
-    m_elTime->setEditRole(InlineEditLabel::PlaybackPosition);
-    m_elTime->setAlignment(Qt::AlignCenter);
-    m_elTime->setFormat(timecodeFormat());
-    m_elTime->setPosition(m_tick);
-    m_elTime->setDisplayFont(musicFont);
-    m_elTime->setTextMargins({12, 0, 12, 0});
-    m_elTime->setFixedHeight(m_contentHeight);
-    m_elTime->setCommitValidator([](const QString &text) {
-        int tick = 0;
-        return TimecodeFormatUtils::parsePosition(appModel->timeline(), text,
-                                                  appOptions->appearance()->timecodeFormat, &tick);
-    });
-
     connect(m_elTempo, &TempoComboBox::popupAboutToShow, this,
             [this] { m_tempoEditTick = playheadTempoTick(); });
-    connect(m_elTempo, &InlineEditLabel::editingStarted, this,
+    connect(m_elTempo, &PopupInlineEditLabel::editingStarted, this,
             [this] { m_tempoEditTick = playheadTempoTick(); });
-    connect(m_elTempo, &TempoComboBox::tempoChanged, this, [this](double tempo) {
-        if (appModel->timeline().tempoAt(m_tempoEditTick) != tempo)
+    ObjectContext::connect(m_elTempo, &TempoComboBox::tempoChanged, this, [this](double tempo) {
+        if (m_model->timeline().tempoAt(m_tempoEditTick) != tempo)
             emit setTempoTriggered(m_tempoEditTick, tempo);
         refreshTempoDisplay();
         // The popup may have edited a marker behind the current playhead.
@@ -155,44 +130,24 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent) {
 
     connect(m_elTimeSignature, &TimeSignatureComboBox::popupAboutToShow, this,
             [this] { m_signatureEditBar = playheadSignatureBar(); });
-    connect(m_elTimeSignature, &InlineEditLabel::editingStarted, this,
+    connect(m_elTimeSignature, &PopupInlineEditLabel::editingStarted, this,
             [this] { m_signatureEditBar = playheadSignatureBar(); });
-    connect(m_elTimeSignature, &TimeSignatureComboBox::timeSignatureChanged, this,
-            [this](int numerator, int denominator) {
-                if (m_numerator != numerator || m_denominator != denominator) {
-                    m_numerator = numerator;
-                    m_denominator = denominator;
-                    emit setTimeSignatureTriggered(m_signatureEditBar, numerator, denominator);
-                }
-                updateTimeSignatureView();
-            });
-    connect(m_elTime, &TimeComboBox::positionSubmitted, this,
-            [this](const int tick) { emit setPositionTriggered(tick); });
-    connect(m_elTime, &TimeComboBox::formatChanged, this, &PlaybackView::applyTimecodeFormat);
-    auto transportLayout = new QHBoxLayout;
-    transportLayout->addWidget(m_transport);
-    transportLayout->addWidget(m_elTime);
-    transportLayout->setSpacing(1);
-    transportLayout->setContentsMargins({});
-
-    auto transportWidget = new ControlGroup;
-    transportWidget->setLayout(transportLayout);
-
-    auto scoreGlobalLayout = new QHBoxLayout;
-    scoreGlobalLayout->addWidget(m_elTempo);
-    scoreGlobalLayout->addWidget(m_elTimeSignature);
-    scoreGlobalLayout->setSpacing(1);
-    scoreGlobalLayout->setContentsMargins({});
-
-    auto scoreGlobalWidget = new ControlGroup;
-    scoreGlobalWidget->setLayout(scoreGlobalLayout);
-
-    auto mainLayout = new QHBoxLayout;
-    mainLayout->addWidget(transportWidget);
-    mainLayout->addWidget(scoreGlobalWidget);
-    mainLayout->setContentsMargins({});
-    mainLayout->setSpacing(6);
-    setLayout(mainLayout);
+    ObjectContext::connect(
+        m_elTimeSignature, &TimeSignatureComboBox::timeSignatureChanged, this,
+        [this](int numerator, int denominator) {
+            const auto previous = m_model->timeline().timeSignatureAt(m_signatureEditBar);
+            if (previous.numerator != numerator || previous.denominator != denominator)
+                emit setTimeSignatureTriggered(m_signatureEditBar, numerator, denominator);
+            refreshTimeSignatureDisplay();
+            updateTimeSignatureView();
+        });
+    ObjectContext::connect(m_elTime, &TimeComboBox::positionSubmitted, this,
+                           [this](const int tick) { emit setPositionTriggered(tick); });
+    ObjectContext::connect(m_elTime, &TimeComboBox::formatChanged, this,
+                           &PlaybackView::applyTimecodeFormat);
+    auto *layout = new QHBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(m_transport);
 
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
@@ -202,9 +157,10 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent) {
     connect(this, &PlaybackView::playTriggered, playbackController, &PlaybackController::play);
     connect(this, &PlaybackView::pauseTriggered, playbackController, &PlaybackController::pause);
     connect(this, &PlaybackView::stopTriggered, playbackController, &PlaybackController::stop);
-    connect(this, &PlaybackView::setPositionTriggered, playbackController, [](int tick) {
-        playbackController->setLastPosition(tick);
-        playbackController->setPosition(tick);
+    auto *playback = playbackController;
+    connect(this, &PlaybackView::setPositionTriggered, playback, [playback](int tick) {
+        playback->setLastPosition(tick);
+        playback->setPosition(tick);
     });
     connect(playbackController, &PlaybackController::playbackStatusChanged, this,
             &PlaybackView::onPlaybackStatusChanged);
@@ -280,11 +236,11 @@ void PlaybackView::applyTimecodeFormat(const AppearanceOption::TimecodeFormat fo
 }
 
 int PlaybackView::playheadTempoTick() const {
-    return appModel->timeline().nearestTickWithTempoTo(qMax(0, m_tick));
+    return m_model->timeline().nearestTickWithTempoTo(qMax(0, m_tick));
 }
 
 void PlaybackView::refreshTempoDisplay() {
-    const double tempo = appModel->timeline().tempoAt(qMax(0, m_tick));
+    const double tempo = m_model->timeline().tempoAt(qMax(0, m_tick));
     if (m_tempo == tempo)
         return;
     m_tempo = tempo;
@@ -292,13 +248,13 @@ void PlaybackView::refreshTempoDisplay() {
 }
 
 int PlaybackView::playheadSignatureBar() const {
-    const auto &timeline = appModel->timeline();
+    const auto &timeline = m_model->timeline();
     const int bar = timeline.tickToTime(qMax(0, m_tick)).measure;
     return timeline.nearestBarWithTimeSignatureTo(qMax(0, bar));
 }
 
 void PlaybackView::refreshTimeSignatureDisplay() {
-    const auto &timeline = appModel->timeline();
+    const auto &timeline = m_model->timeline();
     const int bar = timeline.tickToTime(qMax(0, m_tick)).measure;
     const auto signature = timeline.timeSignatureAt(qMax(0, bar));
     if (m_numerator == signature.numerator && m_denominator == signature.denominator)
@@ -318,13 +274,12 @@ void PlaybackView::updateTimeSignatureView() {
 
 void PlaybackView::updateTimeView() {
     m_elTime->setPosition(m_tick);
-    m_elTime->setFormat(timecodeFormat());
 }
 
 void PlaybackView::updatePlaybackControlView() {
-    if (auto *buttons = m_transport->rootObject()) {
-        buttons->setProperty("playing", m_status == Playing);
-        buttons->setProperty("paused", m_status == Paused);
+    if (m_buttons) {
+        m_buttons->setProperty("playing", m_status == Playing);
+        m_buttons->setProperty("paused", m_status == Paused);
     }
 }
 
@@ -345,14 +300,15 @@ void PlaybackView::toggleAutoPageTurn() {
 }
 
 void PlaybackView::updateLoopButtonView() {
-    if (auto *buttons = m_transport->rootObject())
-        buttons->setProperty("looping", appStatus->loopSettings.get().enabled);
+    if (m_buttons)
+        m_buttons->setProperty("looping", appStatus->loopSettings.get().enabled);
 }
 
 void PlaybackView::updateAutoPageTurnButtonView() {
-    if (auto *buttons = m_transport->rootObject()) {
-        buttons->setProperty("autoPageTurn", bool(appStatus->trackAutoPageTurnEnabled));
-        buttons->setProperty("autoPageTurnAvailable", bool(appStatus->trackAutoPageTurnAvailable));
+    if (m_buttons) {
+        m_buttons->setProperty("autoPageTurn", bool(appStatus->trackAutoPageTurnEnabled));
+        m_buttons->setProperty("autoPageTurnAvailable",
+                               bool(appStatus->trackAutoPageTurnAvailable));
     }
 }
 

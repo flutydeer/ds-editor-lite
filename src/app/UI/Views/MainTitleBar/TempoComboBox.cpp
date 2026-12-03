@@ -5,25 +5,21 @@
 #include <lite/MusicBase/Tempo.h>
 
 #include <QLocale>
+#include <cmath>
 
 TempoComboBox::TempoComboBox(QWidget *parent) : PopupInlineEditLabel(parent) {
-    m_popup = new TempoPopupWidget(this);
+    m_popup = new TempoPopupWidget(parent);
     setPopupWindow(m_popup);
 
-    connect(m_popup, &TempoPopupWidget::tempoSelected, this, [this](double tempo) {
-        if (m_tempo == tempo)
-            return;
-        setTempo(tempo);
+    connect(m_popup, &TempoPopupWidget::tempoSelected, this,
+            [this](double tempo) { emit tempoChanged(tempo); });
+}
+
+void TempoComboBox::submitText(const QString &text) {
+    bool ok = false;
+    const double tempo = QLocale().toDouble(text.trimmed(), &ok);
+    if (ok && std::isfinite(tempo) && tempo > 0.0)
         emit tempoChanged(tempo);
-    });
-    connect(this, &InlineEditLabel::editCompleted, this, [this](const QString &text) {
-        bool ok = false;
-        const double tempo = QLocale().toDouble(text.trimmed(), &ok);
-        if (!ok || m_tempo == tempo)
-            return;
-        m_tempo = tempo;
-        emit tempoChanged(tempo);
-    });
 }
 
 void TempoComboBox::setTempo(const double tempo) {

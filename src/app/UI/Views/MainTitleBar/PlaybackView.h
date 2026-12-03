@@ -9,6 +9,8 @@
 #include "TitleBarSections.h"
 
 class QQuickWidget;
+class QQuickItem;
+class AppModel;
 class ToolTipFilter;
 class TempoComboBox;
 class TimeSignatureComboBox;
@@ -46,7 +48,9 @@ private slots:
 
 private:
     [[nodiscard]] QVariantMap transportLabels() const;
+    AppModel *const m_model;
     QQuickWidget *m_transport = nullptr;
+    QQuickItem *m_buttons = nullptr;
     ToolTipFilter *m_hint = nullptr;
     TempoComboBox *m_elTempo = nullptr;
     TimeSignatureComboBox *m_elTimeSignature = nullptr;
@@ -64,7 +68,6 @@ private:
     PlaybackStatus m_status = Stopped;
     bool m_engineBuffering = false;
 
-    int m_contentHeight = 28;
 
     // Format the transport readout currently uses (persisted appearance option).
     [[nodiscard]] AppearanceOption::TimecodeFormat timecodeFormat() const;

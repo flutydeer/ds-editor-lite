@@ -19,6 +19,7 @@ signals:
 
 protected:
     void preparePopup() override;
+    void submitText(const QString &text) override;
     void presentPopup(const QPoint &globalPos) override;
 
 private:

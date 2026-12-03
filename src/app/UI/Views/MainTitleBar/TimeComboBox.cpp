@@ -5,8 +5,8 @@
 
 #include <lite/ProjectModel/AppModel/AppModel.h>
 
-TimeComboBox::TimeComboBox(QWidget *parent) : PopupInlineEditLabel(parent) {
-    m_popup = new TimePopupWidget(this);
+TimeComboBox::TimeComboBox(QWidget *parent) : PopupInlineEditLabel(parent), m_model(appModel) {
+    m_popup = new TimePopupWidget(parent);
     setPopupWindow(m_popup);
 
     connect(m_popup, &TimePopupWidget::positionSubmitted, this, [this](const int tick) {
@@ -21,20 +21,20 @@ TimeComboBox::TimeComboBox(QWidget *parent) : PopupInlineEditLabel(parent) {
                 updateText();
                 emit formatChanged(format);
             });
-    connect(this, &InlineEditLabel::editCompleted, this, [this](const QString &text) {
-        int tick = m_tick;
-        if (!TimecodeFormatUtils::parsePosition(appModel->timeline(), text, m_format, &tick))
-            return;
-        // The label already holds the typed text; rewrite it from the parsed
-        // tick so what remains on screen is the canonical spelling.
-        m_tick = tick;
-        updateText();
-        if (tick != m_reportedTick) {
-            m_reportedTick = tick;
-            emit positionSubmitted(tick);
-        }
-    });
+    connect(this, &PopupInlineEditLabel::editingStarted, this, [this] { m_editFormat = m_format; });
     m_reportedTick = m_tick;
+}
+
+void TimeComboBox::submitText(const QString &text) {
+    int tick = m_tick;
+    if (!TimecodeFormatUtils::parsePosition(m_model->timeline(), text, m_editFormat, &tick))
+        return;
+    m_tick = tick;
+    updateText();
+    if (tick != m_reportedTick) {
+        m_reportedTick = tick;
+        emit positionSubmitted(tick);
+    }
 }
 
 void TimeComboBox::setPosition(const int tick) {
@@ -48,6 +48,8 @@ void TimeComboBox::setPosition(const int tick) {
 }
 
 void TimeComboBox::setFormat(const AppearanceOption::TimecodeFormat format) {
+    if (m_format == format)
+        return;
     m_format = format;
     m_popup->setFormat(format);
     updateText();
@@ -67,5 +69,5 @@ void TimeComboBox::presentPopup(const QPoint &globalPos) {
 }
 
 void TimeComboBox::updateText() {
-    setText(TimecodeFormatUtils::formatPosition(appModel->timeline(), m_tick, m_format));
+    setText(TimecodeFormatUtils::formatPosition(m_model->timeline(), m_tick, m_format));
 }

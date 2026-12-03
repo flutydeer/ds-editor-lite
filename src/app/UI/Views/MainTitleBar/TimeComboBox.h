@@ -5,6 +5,7 @@
 #include "UI/Views/Common/PopupInlineEditLabel.h"
 
 class TimePopupWidget;
+class AppModel;
 
 // Transport timecode field. The text is the current position in the configured
 // readout; a single click opens the time popup, a double click edits the field
@@ -26,12 +27,15 @@ signals:
 
 protected:
     void preparePopup() override;
+    void submitText(const QString &text) override;
     void presentPopup(const QPoint &globalPos) override;
 
 private:
     void updateText();
 
     TimePopupWidget *m_popup = nullptr;
+    AppModel *const m_model;
+    AppearanceOption::TimecodeFormat m_editFormat = AppearanceOption::TimecodeFormat::BarBeatTick;
     int m_tick = 0;
     // Last tick announced through positionSubmitted, so re-committing the same
     // text does not move the playhead again.

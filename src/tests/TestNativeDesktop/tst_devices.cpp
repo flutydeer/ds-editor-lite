@@ -371,7 +371,7 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
         QTest::mouseClick(strip, Qt::LeftButton, {},
                           button->mapToScene(button->boundingRect().center()).toPoint());
     };
-    auto *position = controls->findChild<InlineEditLabel *>("elTime");
+    auto *position = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("elTime"));
     QVERIFY(play && pause && stop && position);
     const auto path = fixture.directory.filePath(QStringLiteral("silence.wav"));
     QVERIFY(TestSupport::writeWave(path, QVector<float>(48000 * 8, 0.0f)));
@@ -408,8 +408,9 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
         QTRY_VERIFY(
             std::any_of(visualPositions.cbegin(), visualPositions.cend(),
                         [](const auto &arguments) { return arguments.first().toDouble() > 480; }));
-        QTRY_COMPARE(position->text(), fixture.context->m_appModel->timeline().getBarBeatTickTime(
-                                           static_cast<int>(playbackController->position())));
+        QTRY_COMPARE(position->property("text").toString(),
+                     fixture.context->m_appModel->timeline().getBarBeatTickTime(
+                         static_cast<int>(playbackController->position())));
         click(pause);
         QTRY_COMPARE(AudioContext::instance()->transport()->playbackStatus(),
                      talcs::TransportAudioSource::Paused);
