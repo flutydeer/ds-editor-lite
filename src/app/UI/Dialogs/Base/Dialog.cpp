@@ -7,6 +7,8 @@
 #include <lite/Support/ObjectContext.h>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QQuickWidget>
+#include <QQuickWindow>
 #include <QTimer>
 #include <QWKWidgets/widgetwindowagent.h>
 #include <QWindow>
@@ -17,6 +19,9 @@
 
 #include "DialogTitleBar.h"
 #include "DialogHeader.h"
+#include "DialogFooterItem.h"
+#include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 #include "Model/AppOptions/AppOptions.h"
 
 #include <lite/GUI/Controls/Button.h>
@@ -134,24 +139,71 @@ DialogButtonBar::DialogButtonBar(QWidget *parent) : QWidget(parent) {
     m_mainLayout->setSpacing(12);
     m_mainLayout->setContentsMargins({12, 12, 12, 12});
     m_buttonBox = new PlatformDialogButtonBox(this);
+    m_buttonBox->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_buttonBox->setAttribute(Qt::WA_NoSystemBackground);
     m_mainLayout->addWidget(m_buttonBox);
 
     setLayout(m_mainLayout);
     setContentsMargins({});
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    registerScreenControls();
+    m_surface = new QQuickWidget(this);
+    m_surface->setFocusPolicy(Qt::NoFocus);
+    m_surface->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    m_surface->setSource(QUrl(QStringLiteral("qrc:/ui/DialogFooter.qml")));
+    if (!m_surface->rootObject())
+        qFatal("The dialog footer could not be loaded");
+    auto *root = m_surface->rootObject();
+    const auto updateInput = [view = m_surface, root] {
+        root->setProperty("widgetHandlesKeys", root->window() == view->quickWindow());
+    };
+    connect(root, &QQuickItem::windowChanged, m_surface, updateInput);
+    updateInput();
+    m_footer = new DialogFooterItem(*m_buttonBox, *m_surface->rootObject());
+    m_footer->setBackdrop(observeQuickWidgetBackground(
+        *m_surface, *m_footer, [this](QPointF origin) { m_footer->setWindowOrigin(origin); }));
+    const auto updateToolTip = [this] {
+        QVariantMap colors;
+        for (const auto *token : {"tooltip.text", "tooltip.background", "tooltip.border"}) {
+            const auto name = QString::fromLatin1(token);
+            colors.insert(name, ThemeManager::instance()->semanticColor(name));
+        }
+        m_surface->rootObject()->setProperty("tipColors", colors);
+    };
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, updateToolTip);
+    updateToolTip();
 }
 
 DialogButtonBar::~DialogButtonBar() {
+    delete m_surface;
     delete m_mainLayout;
 }
 
-void DialogButtonBar::addButton(Button *button, QDialogButtonBox::ButtonRole role) const {
+void DialogButtonBar::addButton(Button *button, QDialogButtonBox::ButtonRole role) {
+    if (!button)
+        return;
     m_buttonBox->addButton(button, role);
+    m_footer->addButton(*button);
+}
+
+QQuickItem *DialogButtonBar::contentItem() const {
+    return m_surface->rootObject();
+}
+
+QQuickItem *DialogButtonBar::control(const Button &button) const {
+    return m_footer->control(button);
+}
+
+void DialogButtonBar::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    m_surface->setGeometry(rect());
 }
 
 void DialogButtonBar::reset() {
     // clear() deletes the buttons. They are retained by Dialog and reinserted.
     for (auto *button : m_buttonBox->buttons()) {
+        if (auto *command = qobject_cast<Button *>(button))
+            m_footer->removeButton(*command);
         m_buttonBox->removeButton(button);
         button->setParent(this);
         button->hide();

@@ -12,6 +12,8 @@
 
 #include <QApplication>
 #include <QPointer>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStyle>
@@ -80,7 +82,7 @@ void ApplicationGuiTests::dialogButtonResetPreservesOwnershipAndCallbacks() {
     if (QTest::currentTestFailed())
         return;
     Dialog dialog(host.window.get());
-    auto *ok = new AccentButton(QStringLiteral("Save"));
+    auto *ok = new AccentButton(QStringLiteral("&Save"));
     auto *discard = new Button(QStringLiteral("Don't save"));
     auto *cancel = new Button(QStringLiteral("Cancel"));
     QPointer<Button> guardedOk = ok;
@@ -106,6 +108,17 @@ void ApplicationGuiTests::dialogButtonResetPreservesOwnershipAndCallbacks() {
     QVERIFY(ok->isDefault());
     QTest::keyClick(ok, Qt::Key_Return);
     QCOMPARE(saves, 1);
+    auto *surface = dialog.buttonBar()->control(*ok);
+    QVERIFY(surface);
+    QSignalSpy clicks(surface, SIGNAL(clicked()));
+    const QPoint location = ok->mapTo(&dialog, ok->rect().center());
+    QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, location);
+    QTRY_COMPARE(saves, 2);
+    QCOMPARE(clicks.count(), 1);
+    if (!QKeySequence::mnemonic(ok->text()).isEmpty()) {
+        QTest::keyClick(dialog.windowHandle(), Qt::Key_S, Qt::AltModifier);
+        QTRY_COMPARE(saves, 3);
+    }
     QVERIFY(dialog.isVisible()); // No implicit accepted -> accept connection.
     dialog.setNegativeButton(nullptr);
     QCOMPARE(box->buttons().size(), 2);
@@ -119,6 +132,46 @@ void ApplicationGuiTests::dialogButtonResetPreservesOwnershipAndCallbacks() {
 
 void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault_data() {
     dialogButtonRolesFollowPlatformLayout_data();
+}
+
+void ApplicationGuiTests::nativeQuickWindowCanActivateTheSameDialogCommands() {
+    Dialog dialog;
+    auto *save = new AccentButton(QStringLiteral("&Save"));
+    auto *cancel = new Button(QStringLiteral("Cancel"));
+    dialog.setPositiveButton(save);
+    dialog.setNegativeButton(cancel);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    auto *bar = dialog.buttonBar();
+    auto *content = bar->contentItem();
+    QVERIFY(content);
+    auto *button = bar->control(*save);
+    QVERIFY(button);
+    QSignalSpy activated(save, &Button::clicked);
+    QSignalSpy rejected(&dialog, &QDialog::rejected);
+    QQuickWindow native;
+    native.resize(bar->size());
+    auto *previousParent = content->parentItem();
+    content->setParentItem(native.contentItem());
+    const auto restore = qScopeGuard([&] { content->setParentItem(previousParent); });
+    native.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&native));
+    native.requestActivate();
+    QTRY_VERIFY(native.isActive());
+    QTRY_VERIFY(button->width() > 0 && button->isVisible());
+    const auto center = button->mapToScene(button->boundingRect().center()).toPoint();
+    QTest::mouseClick(&native, Qt::LeftButton, Qt::NoModifier, center);
+    QCOMPARE(activated.count(), 1);
+    button->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&native, Qt::Key_Space);
+    QCOMPARE(activated.count(), 2);
+    QTest::keyClick(&native, Qt::Key_Return);
+    QCOMPARE(activated.count(), 3);
+    save->setEnabled(false);
+    QTest::mouseClick(&native, Qt::LeftButton, Qt::NoModifier, center);
+    QCOMPARE(activated.count(), 3);
+    QTest::keyClick(&native, Qt::Key_Escape);
+    QTRY_COMPARE(rejected.count(), 1);
 }
 
 void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault() {

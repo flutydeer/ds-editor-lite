@@ -18,6 +18,9 @@ class QHBoxLayout;
 class Button;
 class DialogTitleBar;
 class PlatformDialogButtonBox;
+class QQuickItem;
+class QQuickWidget;
+class DialogFooterItem;
 
 class DialogHeader;
 
@@ -27,13 +30,20 @@ class DialogButtonBar : public QWidget {
 public:
     explicit DialogButtonBar(QWidget *parent = nullptr);
     ~DialogButtonBar() override;
-    void addButton(Button *button, QDialogButtonBox::ButtonRole role) const;
+    void addButton(Button *button, QDialogButtonBox::ButtonRole role);
     void reset();
     [[nodiscard]] QDialogButtonBox *buttonBox() const;
+    [[nodiscard]] QQuickItem *contentItem() const;
+    [[nodiscard]] QQuickItem *control(const Button &button) const;
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     QHBoxLayout *m_mainLayout;
     PlatformDialogButtonBox *m_buttonBox;
+    QQuickWidget *m_surface;
+    DialogFooterItem *m_footer;
 };
 
 class Dialog : public QDialog {
