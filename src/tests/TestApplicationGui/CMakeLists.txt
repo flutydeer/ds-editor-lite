@@ -65,6 +65,8 @@ endif()
 if(APPLE)
     # Exercise menu and touch focus restoration through the macOS window system.
     lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 600)
+elseif(WIN32)
+    lite_register_test(${PROJECT_NAME} CATEGORY gui GUI TIMEOUT 600 PARTITIONS 3)
 else()
     lite_register_test(${PROJECT_NAME} CATEGORY gui GUI TIMEOUT 600)
 endif()
