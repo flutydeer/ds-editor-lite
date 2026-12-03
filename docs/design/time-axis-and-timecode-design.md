@@ -98,7 +98,7 @@
 - 秒轨在 `track-editor.qss` 里以 `TimeAxisLaneView` 规则覆盖 `InfoLaneView` 的底色与线条色：背景归零，标签映射到 `${editor.playhead}` 与 `${timeline.ruler.beatScale}`，刻度映射到 `${timeline.ruler.barTick}`、`${timeline.ruler.beatTick}`、`${timeline.ruler.subdivisionTo}`。规则必须排在 `InfoLaneView` 之后，二者特异性相同，靠顺序取胜。行顶分隔线不由本类声明，而由 `InfoLaneView, InfoLaneHeaderView` 的共享规则统一提供，因此轨道体与左侧标题不会各画一条。
 - `TimePopupWidget` 复用现有的 `surface.popup`、`control.border.default`、`control.border.focus`、`surface.input`、`text.secondary`、`text.primary`，**不新增颜色 token**，`docs/theme/theme-token-map.md` 无需改动。
 - 弹层两个输入框就是普通的 `LineEdit` 控件，不加任何弹层专属 QSS：用的是 `controls.qss` 里全局 `QLineEdit` 的样式（浅底色 + 1px 边框 + 4px 圆角 + 更重的底边，聚焦时换成 `control.border.focus` 底边），与设置页等处的文本输入一致。
-- 三段选择器直接用全局 `QPushButton[panelSegment="true"]` 规则（`:checked` 即 `selection.fill` 底 + `text.accent` 字），弹层只额外把整条的高度固定为标准控件高度，与底部的「编辑 / 混音」切换按钮一致。
+- 三段选择器与底部的「编辑 / 混音」页签共用控件。选中项使用 `selection.fill` 底色和 `text.accent` 文字颜色，弹层将整行固定为标准控件高度。
 - 弹层保持不透明（`WA_StyledBackground`，不带 `WA_TranslucentBackground`），Windows 11 用 DWM 圆角——与曲速、拍号弹层同一约定，避免合成器卡死。
 
 ## 测试

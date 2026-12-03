@@ -1,92 +1,107 @@
 #include "SegmentedTabBar.h"
 
-#include <QButtonGroup>
-#include <QHBoxLayout>
-#include <QPushButton>
-#include <QStyle>
+#include "UI/Utils/QuickWidgetOrigin.h"
+#include <lite/GUI/Theme/ThemeManager.h>
 
-SegmentedTabBar::SegmentedTabBar(QWidget *parent) : QWidget(parent) {
+#include <QEvent>
+#include <QFocusEvent>
+#include <QQuickItem>
+
+SegmentedTabBar::SegmentedTabBar(QWidget *parent) : QQuickWidget(parent) {
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-
-    m_layout = new QHBoxLayout(this);
-    m_layout->setContentsMargins({});
-    m_layout->setSpacing(1);
-
-    m_buttonGroup = new QButtonGroup(this);
-    m_buttonGroup->setExclusive(true);
-    connect(m_buttonGroup, &QButtonGroup::idClicked, this, &SegmentedTabBar::setCurrentIndex);
+    setFocusPolicy(Qt::TabFocus);
+    setResizeMode(SizeRootObjectToView);
+    setInitialProperties({{"tabs", QVariant::fromValue(&m_tabs)}, {"controlFont", font()}});
+    setSource(QUrl(QStringLiteral("qrc:/ui/SegmentedTabs.qml")));
+    auto *bar = rootObject();
+    if (!bar)
+        qFatal("The segmented tab bar could not be loaded");
+    addQuickWidgetBackground(*this, *bar, [bar](QPointF origin) {
+        bar->setProperty("windowOrigin", origin);
+    });
+    connect(bar, SIGNAL(currentIndexChanged()), this, SLOT(selectionChanged()));
+    connect(bar, &QQuickItem::implicitWidthChanged, this, &QWidget::updateGeometry);
+    connect(bar, &QQuickItem::implicitHeightChanged, this, &QWidget::updateGeometry);
+    if (auto *theme = ThemeManager::instance())
+        connect(theme, &ThemeManager::themeChanged, this, &SegmentedTabBar::updateAppearance);
+    updateAppearance();
 }
 
 int SegmentedTabBar::addTab(const QString &text) {
-    auto *button = new QPushButton(text, this);
-    button->setCheckable(true);
-    button->setFocusPolicy(Qt::TabFocus);
-    button->setProperty("panelSegment", true);
-
-    m_buttons.append(button);
-    m_layout->addWidget(button);
-    m_buttonGroup->addButton(button, m_buttons.size() - 1);
-    updateSegmentRoles();
-
-    if (m_currentIndex < 0)
-        setCurrentIndex(m_buttons.size() - 1);
-
-    return m_buttons.size() - 1;
+    const auto index = count();
+    m_tabs.insertRow(index);
+    setTabText(index, text);
+    if (currentIndex() < 0)
+        setCurrentIndex(index);
+    return index;
 }
 
-int SegmentedTabBar::count() const {
-    return m_buttons.size();
-}
+int SegmentedTabBar::count() const { return m_tabs.rowCount(); }
 
 QString SegmentedTabBar::tabText(int index) const {
-    if (index < 0 || index >= m_buttons.size())
-        return {};
-    return m_buttons.at(index)->text();
+    return m_tabs.data(m_tabs.index(index), Qt::DisplayRole).toString();
 }
 
 void SegmentedTabBar::setTabText(int index, const QString &text) {
-    if (index < 0 || index >= m_buttons.size())
-        return;
-    m_buttons.at(index)->setText(text);
+    m_tabs.setData(m_tabs.index(index), text);
 }
 
-int SegmentedTabBar::currentIndex() const {
-    return m_currentIndex;
-}
+int SegmentedTabBar::currentIndex() const { return rootObject()->property("currentIndex").toInt(); }
 
 void SegmentedTabBar::setCurrentIndex(int index) {
-    if (index < 0 || index >= m_buttons.size() || index == m_currentIndex)
-        return;
+    if (index >= 0 && index < count())
+        rootObject()->setProperty("currentIndex", index);
+}
 
-    m_currentIndex = index;
-    m_buttons.at(index)->setChecked(true);
-    emit currentChanged(index);
+void SegmentedTabBar::selectionChanged() { emit currentChanged(currentIndex()); }
+
+QQuickItem *SegmentedTabBar::tabAt(int index) const {
+    QQuickItem *segment = nullptr;
+    QMetaObject::invokeMethod(rootObject(), "tabAt", qReturnArg(segment), index);
+    return segment;
 }
 
 QRect SegmentedTabBar::tabRect(int index) const {
-    if (index < 0 || index >= m_buttons.size())
-        return {};
-    return m_buttons.at(index)->geometry();
+    auto *segment = tabAt(index);
+    return segment ? segment->mapRectToItem(rootObject(), segment->boundingRect()).toRect() : QRect{};
 }
 
-void SegmentedTabBar::updateSegmentRoles() {
-    const auto size = m_buttons.size();
-    for (int i = 0; i < size; ++i) {
-        auto *button = m_buttons.at(i);
-        QString role;
-        if (size == 1)
-            role = QStringLiteral("only");
-        else if (i == 0)
-            role = QStringLiteral("first");
-        else if (i == size - 1)
-            role = QStringLiteral("last");
-        else
-            role = QStringLiteral("middle");
+QSize SegmentedTabBar::sizeHint() const {
+    auto *bar = rootObject();
+    return bar ? QSize(qCeil(bar->implicitWidth()), qCeil(bar->implicitHeight())) : QSize();
+}
 
-        if (button->property("segmentRole") != role) {
-            button->setProperty("segmentRole", role);
-            button->style()->unpolish(button);
-            button->style()->polish(button);
-        }
-    }
+QSize SegmentedTabBar::minimumSizeHint() const { return sizeHint(); }
+
+void SegmentedTabBar::focusInEvent(QFocusEvent *event) {
+    QQuickWidget::focusInEvent(event);
+    if (auto *selected = tabAt(currentIndex()))
+        selected->forceActiveFocus(event->reason());
+}
+
+void SegmentedTabBar::changeEvent(QEvent *event) {
+    QQuickWidget::changeEvent(event);
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange ||
+        event->type() == QEvent::StyleChange || event->type() == QEvent::ParentChange)
+        updateAppearance();
+}
+
+void SegmentedTabBar::updateAppearance() {
+    auto *bar = rootObject();
+    if (!bar)
+        return;
+    const auto color = [&](const QString &token, QPalette::ColorRole fallback) {
+        const auto *theme = ThemeManager::instance();
+        const auto resolved = theme ? theme->semanticColor(token) : QColor{};
+        return resolved.isValid() ? resolved : palette().color(fallback);
+    };
+    bar->setProperty("controlFont", font());
+    bar->setProperty("restFill", color(QStringLiteral("accent.subtle"), QPalette::Button));
+    bar->setProperty("hoverFill", color(QStringLiteral("control.fill.hover"), QPalette::Midlight));
+    bar->setProperty("checkedFill", color(QStringLiteral("selection.fill"), QPalette::Highlight));
+    bar->setProperty("ink", color(QStringLiteral("text.primary"), QPalette::ButtonText));
+    bar->setProperty("checkedInk", color(QStringLiteral("text.accent"), QPalette::HighlightedText));
+    const auto surface = window()->windowType() == Qt::Popup ? QStringLiteral("surface.popup")
+                                                             : QStringLiteral("surface.panel");
+    bar->setProperty("underlyingColor", color(surface, QPalette::Window));
 }

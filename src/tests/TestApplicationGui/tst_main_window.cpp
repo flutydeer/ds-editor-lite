@@ -274,11 +274,9 @@ namespace {
                 index = i;
         }
         QVERIFY(index >= 0);
-        // The segments are child buttons; send the click to the button under
-        // the tab rect instead of the bar widget itself.
-        auto *button = tabs->childAt(tabs->tabRect(index).center());
-        QVERIFY(button);
-        QTest::mouseClick(button, Qt::LeftButton, Qt::NoModifier, button->rect().center());
+        const auto rect = tabs->tabRect(index);
+        QVERIFY(rect.isValid());
+        QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, rect.center());
     }
 }
 

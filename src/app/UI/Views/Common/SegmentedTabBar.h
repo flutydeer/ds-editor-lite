@@ -1,39 +1,35 @@
-#ifndef SEGMENTEDTABBAR_H
-#define SEGMENTEDTABBAR_H
+#pragma once
 
-#include <QWidget>
+#include <QQuickWidget>
+#include <QStringListModel>
 
-class QButtonGroup;
-class QHBoxLayout;
-class QPushButton;
-
-// Fixed-width bar of mutually exclusive checkable push buttons that replaces
-// QTabBar in TabPanelTitleBar. The Fixed size policy keeps the panel layout
-// from squeezing the segment labels when the window narrows.
-class SegmentedTabBar : public QWidget {
+class SegmentedTabBar final : public QQuickWidget {
     Q_OBJECT
-
 public:
     explicit SegmentedTabBar(QWidget *parent = nullptr);
 
     int addTab(const QString &text);
-    [[nodiscard]] int count() const;
-    [[nodiscard]] QString tabText(int index) const;
+    int count() const;
+    QString tabText(int index) const;
     void setTabText(int index, const QString &text);
-    [[nodiscard]] int currentIndex() const;
+    int currentIndex() const;
     void setCurrentIndex(int index);
-    [[nodiscard]] QRect tabRect(int index) const;
+    QRect tabRect(int index) const;
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 signals:
     void currentChanged(int index);
 
+protected:
+    void changeEvent(QEvent *event) override;
+    void focusInEvent(QFocusEvent *event) override;
+
+private slots:
+    void selectionChanged();
+
 private:
-    void updateSegmentRoles();
-
-    QHBoxLayout *m_layout;
-    QButtonGroup *m_buttonGroup;
-    QList<QPushButton *> m_buttons;
-    int m_currentIndex = -1;
+    void updateAppearance();
+    QQuickItem *tabAt(int index) const;
+    QStringListModel m_tabs;
 };
-
-#endif // SEGMENTEDTABBAR_H

@@ -13,6 +13,7 @@ Item {
     property alias stroke: raster.stroke
     property color focusColor: "transparent"
     property real radius: 4
+    property real rightRadius: radius
     property real inset: 0
     property bool circle: false
 
@@ -30,6 +31,7 @@ Item {
         underlay: shape.underlay
         circle: shape.circle
         radius: shape.radius
+        rightRadius: shape.rightRadius
         inset: shape.inset
         pixelOffset: Geometry.paintOffset(shape.rootOrigin, snap, Screen.devicePixelRatio)
     }

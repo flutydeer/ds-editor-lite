@@ -155,7 +155,27 @@ void ScreenShapeRaster::paint(QPainter *painter) {
     const bool outlined = m_stroke.isValid() && m_stroke.alpha() > 0;
     const auto inset = outlined ? 0.5 : 0.0;
     const auto radius = std::max<qreal>(0, m_radius - inset);
-    shape.addRoundedRect(shapeBounds.adjusted(inset, inset, -inset, -inset), radius, radius);
+    const auto inner = shapeBounds.adjusted(inset, inset, -inset, -inset);
+    const auto right = m_rightRadius < 0 ? m_radius : m_rightRadius;
+    if (right == m_radius) {
+        shape.addRoundedRect(inner, radius, radius);
+    } else {
+        const auto limit = qMax(0.0, qMin(inner.width(), inner.height()) / 2);
+        const auto leftRadius = qMin(radius, limit);
+        const auto rightRadius = qBound(0.0, right - inset, limit);
+        const auto arc = [&](qreal x, qreal y, qreal r, qreal start) {
+            if (r > 0)
+                shape.arcTo(QRectF(x, y, 2 * r, 2 * r), start, -90);
+            else
+                shape.lineTo(x, y);
+        };
+        shape.moveTo(inner.left() + leftRadius, inner.top());
+        arc(inner.right() - 2 * rightRadius, inner.top(), rightRadius, 90);
+        arc(inner.right() - 2 * rightRadius, inner.bottom() - 2 * rightRadius, rightRadius, 0);
+        arc(inner.left(), inner.bottom() - 2 * leftRadius, leftRadius, 270);
+        arc(inner.left(), inner.top(), leftRadius, 180);
+        shape.closeSubpath();
+    }
     if (m_underlay.isValid() && m_underlay.alpha())
         painter->fillPath(shape, m_underlay);
     if (m_fill.isValid() && m_fill.alpha())
@@ -167,7 +187,8 @@ void ScreenShapeRaster::paint(QPainter *painter) {
         const QBrush brush(m_stroke);
         const QBrush brushes[] = {brush, brush, brush, brush};
         const QSize corner(qRound(m_radius), qRound(m_radius));
-        const QSize radii[] = {corner, corner, corner, corner};
+        const QSize rightCorner(qRound(right), qRound(right));
+        const QSize radii[] = {corner, rightCorner, corner, rightCorner};
         qDrawBorder(painter, shapeBounds.toRect(), styles, widths, brushes, radii);
     }
 }

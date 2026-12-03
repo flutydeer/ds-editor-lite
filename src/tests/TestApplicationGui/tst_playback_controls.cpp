@@ -243,12 +243,13 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     QTRY_COMPARE(minSecEditor->text(), QStringLiteral("00:02.000"));
 
     // Switching the readout reformats the transport field and persists.
-    formatBar->setCurrentIndex(1);
+    QTest::mouseClick(formatBar, Qt::LeftButton, {}, formatBar->tabRect(1).center());
     QCOMPARE(combo->text(), QStringLiteral("00:02.000"));
     QCOMPARE(appearance->timecodeFormat, AppearanceOption::TimecodeFormat::Time);
     QCOMPARE(appearance->value().value(QStringLiteral("timecodeFormat")).toString(),
              QStringLiteral("time"));
-    formatBar->setCurrentIndex(2);
+    formatBar->setFocus(Qt::TabFocusReason);
+    QTest::keyClick(formatBar, Qt::Key_Right);
     QCOMPARE(combo->text(), QStringLiteral("002:01:000 · 00:02.000"));
     QCOMPARE(appearance->timecodeFormat, AppearanceOption::TimecodeFormat::Both);
 
