@@ -1,4 +1,5 @@
 #include "PianoRollCanvasItem.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Views/Common/EditorScrollBars.h"
 
 #include "GhostNoteLayer.h"
@@ -3562,13 +3563,8 @@ void PianoRollCanvasItem::accessibilityActiveChanged(bool active) {
     if (m_accessibility)
         return;
     auto *engine = qmlEngine(this);
-    if (!engine) {
-        // Items constructed directly in a QQuickWindow have no QML engine.
-        static QPointer<QQmlEngine> nativeEngine;
-        if (!nativeEngine)
-            nativeEngine = new QQmlEngine(QCoreApplication::instance());
-        engine = nativeEngine;
-    }
+    if (!engine)
+        engine = &sharedEditorQmlEngine();
     QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/ui/PianoRollAccessibility.qml")));
     m_accessibility = component.createWithInitialProperties(
         {{"canvas", QVariant::fromValue<QQuickItem *>(this)}});

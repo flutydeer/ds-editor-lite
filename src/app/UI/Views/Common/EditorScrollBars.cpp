@@ -1,4 +1,5 @@
 #include "EditorScrollBars.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "EditorScrollUtils.h"
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/SystemUtils.h>
@@ -410,12 +411,8 @@ void EditorScrollBar::styleMenuWindow(QQuickItem *content) const {
 EditorScrollBars::EditorScrollBars(QQuickItem &viewport)
     : QObject(&viewport), m_viewport(viewport) {
     auto *engine = qmlEngine(&viewport);
-    if (!engine) {
-        static QPointer<QQmlEngine> nativeEngine;
-        if (!nativeEngine)
-            nativeEngine = new QQmlEngine(QCoreApplication::instance());
-        engine = nativeEngine;
-    }
+    if (!engine)
+        engine = &sharedEditorQmlEngine();
     QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/ui/EditorScrollBar.qml")));
     const auto create = [&](Qt::Orientation orientation) {
         const auto properties = QVariantMap{

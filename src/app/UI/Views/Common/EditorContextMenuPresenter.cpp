@@ -1,4 +1,5 @@
 #include "EditorContextMenuPresenter.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "EditorInputSurface.h"
 #include "UI/Utils/ApplicationMenuSpec.h"
 #include "UI/Utils/QuickIconProvider.h"
@@ -28,10 +29,7 @@ namespace {
                 return *host->engine();
             }
         }
-        static QPointer<QQmlEngine> engine;
-        if (!engine)
-            engine = new QQmlEngine(QCoreApplication::instance());
-        return *engine;
+        return sharedEditorQmlEngine();
     }
 }
 

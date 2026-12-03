@@ -1,4 +1,5 @@
 #include "TransportPopupWindow.h"
+#include "UI/Utils/EditorQmlEngine.h"
 
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -15,19 +16,9 @@
 #include <QWidget>
 #include <algorithm>
 
-namespace {
-    QQmlEngine *popupEngine() {
-        static QPointer<QQmlEngine> engine;
-        if (!engine) {
-            engine = new QQmlEngine(qApp);
-            installEditorQuickIcons(*engine);
-        }
-        return engine;
-    }
-}
-
 TransportPopupWindow::TransportPopupWindow(QWidget *owner)
-    : QQuickView(popupEngine(), nullptr), m_owner(owner) {
+    : QQuickView(&sharedEditorQmlEngine(), nullptr), m_owner(owner) {
+    installEditorQuickIcons(*engine());
     QObject::setParent(owner);
     ObjectContext::bind(this);
     if (owner)
