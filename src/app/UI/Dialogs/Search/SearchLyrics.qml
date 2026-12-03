@@ -23,6 +23,8 @@ FocusScope {
     component Caption: ScreenLabel {
         font: root.controlFont
         color: root.ink
+        elide: Qt.ElideNone
+        backgroundColor: root.colors["surface.input"]
         originRoot: root
         rootOrigin: root.itemOrigin
     }
@@ -38,22 +40,14 @@ FocusScope {
         Basic.ToolTip.delay: Qt.styleHints.mousePressAndHoldInterval
         Basic.ToolTip.text: hint
         Accessible.description: hint
-        indicator: Rectangle {
+        indicator: Image {
             width: root.radioSize
             height: width
             y: Math.round((choice.height - height) / 2)
-            radius: width / 2
-            color: choice.checked ? choice.palette.highlight : choice.palette.base
-            border.width: 1
-            border.color: choice.checked ? choice.palette.highlight : choice.palette.mid
-            Rectangle {
-                anchors.centerIn: parent
-                width: Math.max(4, Math.round(parent.width / 3))
-                height: width
-                radius: width / 2
-                color: choice.palette.highlightedText
-                visible: choice.checked
-            }
+            smooth: false
+            source: "image://lyric-search-radio/" + width + "/" + Screen.devicePixelRatio + "/"
+                    + choice.checked + "/" + choice.hovered + "/" + choice.down + "/"
+                    + root.ink.toString().slice(1)
         }
         contentItem: Item {
             implicitWidth: label.implicitWidth
@@ -99,6 +93,7 @@ FocusScope {
             text: stepper.text
             horizontalAlignment: Qt.AlignHCenter
             color: root.colors[stepper.enabled ? "control.foreground.default" : "control.foreground.disabled"]
+            backgroundColor: stepper.background.color
         }
         background: Rectangle {
             radius: 4
@@ -211,7 +206,12 @@ FocusScope {
                 Accessible.name: modelData
                 Accessible.role: Accessible.ListItem
                 Accessible.selected: ListView.isCurrentItem
-                contentItem: Caption { text: result.modelData }
+                contentItem: Caption {
+                    text: result.modelData
+                    elide: Qt.ElideRight
+                    backgroundColor: result.ListView.isCurrentItem || result.hovered
+                                     ? result.background.color : root.colors["surface.input"]
+                }
                 background: Rectangle {
                     radius: 6
                     color: result.ListView.isCurrentItem ? root.colors["selection.inactiveFill"]

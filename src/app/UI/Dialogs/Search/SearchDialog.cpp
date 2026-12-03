@@ -8,10 +8,49 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Note.h>
 #include <QApplication>
+#include <QPainter>
+#include <QQmlEngine>
+#include <QQuickImageProvider>
 #include <QQuickWidget>
 #include <QScreen>
 #include <QStyle>
+#include <QStyleOptionButton>
 #include <QVBoxLayout>
+
+namespace {
+    class RadioIndicators final : public QQuickImageProvider {
+    public:
+        RadioIndicators() : QQuickImageProvider(Pixmap) {}
+
+        QPixmap requestPixmap(const QString &id, QSize *size, const QSize &) override {
+            const auto parts = id.split('/');
+            if (parts.size() != 6)
+                return {};
+            const auto side = parts[0].toInt();
+            const qreal dpr = float(parts[1].toDouble());
+            if (side <= 0 || dpr <= 0)
+                return {};
+            QStyleOptionButton option;
+            option.rect = {0, 0, side, side};
+            option.palette = QApplication::palette("QRadioButton");
+            option.state = QStyle::State_Enabled | QStyle::State_Active;
+            option.state |= parts[2] == "true" ? QStyle::State_On : QStyle::State_Off;
+            option.state.setFlag(QStyle::State_MouseOver, parts[3] == "true");
+            option.state.setFlag(QStyle::State_Sunken, parts[4] == "true");
+            QPixmap image(option.rect.size() * dpr);
+            image.setDevicePixelRatio(dpr);
+            image.fill(Qt::transparent);
+            {
+                QPainter painter(&image);
+                QApplication::style()->drawPrimitive(QStyle::PE_IndicatorRadioButton, &option, &painter);
+            }
+            if (size)
+                *size = image.size();
+            image.setDevicePixelRatio(1);
+            return image;
+        }
+    };
+}
 
 SearchDialog::SearchDialog(SingingClip *clip, QWidget *parent) : Dialog(parent), m_clip(clip) {
     setProjectModal();
@@ -20,6 +59,7 @@ SearchDialog::SearchDialog(SingingClip *clip, QWidget *parent) : Dialog(parent),
     setWindowTitle(tr("Search Lyrics"));
     resize(150, 300);
     auto *view = new QQuickWidget(body());
+    view->engine()->addImageProvider(QStringLiteral("lyric-search-radio"), new RadioIndicators);
     view->setObjectName(QStringLiteral("lyricSearch"));
     view->setResizeMode(QQuickWidget::SizeRootObjectToView);
     view->setClearColor(Qt::transparent);
