@@ -3,7 +3,7 @@ project(GUI LANGUAGES CXX)
 # Generic, app-agnostic GUI toolkit: reusable controls, the theme system, the
 # animation framework, base interfaces and rendering utilities. Organized into
 # Controls/Theme/Animation/Base/Utils subfolders; consumed as <lite/GUI/.../Xxx.h>.
-qm_find_qt(Gui Svg Quick)
+qm_find_qt(Gui Svg Quick QuickWidgets)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 
 # SvsExpression{,Double}SpinBox evaluate math expressions via tinyexpr.
@@ -27,6 +27,7 @@ target_link_libraries(GUI PUBLIC
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Svg
     Qt${QT_VERSION_MAJOR}::Quick
+    Qt${QT_VERSION_MAJOR}::QuickWidgets
     qtmediate::Widgets
     unofficial::tinyexpr::tinyexpr
     lite::Core

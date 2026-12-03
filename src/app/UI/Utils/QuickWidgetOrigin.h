@@ -1,21 +1,3 @@
 #pragma once
 
-#include <QPointF>
-#include <QImage>
-#include <functional>
-
-class QQuickWidget;
-class QQuickItem;
-
-// A widget-backed Quick scene starts at zero even when its top-left corner
-// lies between physical pixels in the top-level window.
-void observeQuickWidgetOrigin(QQuickWidget &host, QQuickItem &item,
-                              std::function<void(QPointF)> changed);
-
-// Quick surfaces are composed before ordinary widgets. Call the returned provider
-// from GUI-thread polish to capture the styled backdrop at the host's physical size.
-std::function<QImage()> observeQuickWidgetBackground(QQuickWidget &host, QQuickItem &item,
-                                                     std::function<void(QPointF)> originChanged = {});
-
-void addQuickWidgetBackground(QQuickWidget &host, QQuickItem &content,
-                              std::function<void(QPointF)> originChanged = {});
+#include <lite/GUI/Utils/QuickWidgetOrigin.h>
