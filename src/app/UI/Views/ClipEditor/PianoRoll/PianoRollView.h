@@ -12,8 +12,6 @@
 class PhonemeView;
 class QLabel;
 class SingingClip;
-class PianoRollGraphicsScene;
-class PianoRollGraphicsView;
 class PianoRollRhiWidget;
 class PianoRollContextMenuController;
 class PianoKeyboardView;
@@ -22,7 +20,6 @@ class TimeSignatureLaneView;
 class TimeAxisLaneView;
 class InfoLaneHeaderView;
 class DividerLine;
-class QVBoxLayout;
 class QWheelEvent;
 class QHideEvent;
 class QShowEvent;
@@ -65,10 +62,7 @@ protected:
     void showEvent(QShowEvent *event) override;
 
 private:
-    void createLegacyBackend();
-    void connectLegacyBackend();
-    void connectRhiBackend();
-    void fallbackToLegacy();
+    void connectCanvas();
     void executeEditCommand(EditorInteraction::Command command) const;
     void updateAutoPageTurnButtonView(bool available);
     void updateInfoLanesVisibility() const;
@@ -78,11 +72,8 @@ private:
     [[nodiscard]] double topKeyIndex() const;
     [[nodiscard]] double bottomKeyIndex() const;
 
-    PianoRollGraphicsScene *m_scene = nullptr;
-    PianoRollGraphicsView *m_graphicsView = nullptr;
-    PianoRollRhiWidget *m_rhiView = nullptr;
+    PianoRollRhiWidget *m_canvas;
     PianoRollContextMenuController *m_contextMenuController = nullptr;
-    QWidget *m_editorWidget = nullptr;
     PianoKeyboardView *m_keyboardView = nullptr;
     TimelineView *m_timelineView = nullptr;
     PhonemeView *m_phonemeView = nullptr;
@@ -95,9 +86,7 @@ private:
     DividerLine *m_laneBottomDivider = nullptr;
     DividerLine *m_laneBottomDividerLeft = nullptr;
     QLabel *m_lbTip = nullptr;
-    QVBoxLayout *m_rightLayout = nullptr;
     mutable SingingClip *m_clip = nullptr;
-    mutable int m_trackColorIndex = 0;
     mutable ClipEditorGlobal::PianoRollEditMode m_editMode = ClipEditorGlobal::Select;
 };
 

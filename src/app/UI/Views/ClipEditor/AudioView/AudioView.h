@@ -8,11 +8,8 @@
 
 class AudioChannelAxisView;
 class AudioClip;
-class AudioViewGraphicsScene;
-class AudioViewGraphicsView;
 class AudioViewRhiWidget;
 class QLabel;
-class QVBoxLayout;
 class QWheelEvent;
 class QEvent;
 class TimelineView;
@@ -51,23 +48,16 @@ protected:
     void changeEvent(QEvent *event) override;
 
 private:
-    void createLegacyBackend();
-    void connectLegacyBackend();
-    void connectRhiBackend();
-    void fallbackToLegacy();
+    void connectCanvas();
     void applyContent();
     void refreshContent();
     void updateContentVisibility() const;
     [[nodiscard]] AudioViewContent buildContent() const;
 
-    AudioViewGraphicsScene *m_scene = nullptr;
-    AudioViewGraphicsView *m_graphicsView = nullptr;
-    AudioViewRhiWidget *m_rhiView = nullptr;
-    QWidget *m_editorWidget = nullptr;
+    AudioViewRhiWidget *m_canvas;
     TimelineView *m_timelineView = nullptr;
     AudioChannelAxisView *m_axisView = nullptr;
     QLabel *m_lbTip = nullptr;
-    QVBoxLayout *m_rightLayout = nullptr;
     QWidget *m_axisColumn = nullptr;
     AudioClip *m_clip = nullptr;
     int m_trackColorIndex = 0;

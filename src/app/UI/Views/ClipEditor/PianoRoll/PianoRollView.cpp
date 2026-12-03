@@ -2,8 +2,6 @@
 #include <lite/Support/ObjectContext.h>
 
 #include "PianoKeyboardView.h"
-#include "PianoRollGraphicsScene.h"
-#include "PianoRollGraphicsView.h"
 #include "PianoRollContextMenuController.h"
 #include "PianoRollRhiWidget.h"
 #include "PhonemeView.h"
@@ -11,7 +9,6 @@
 #include "Controller/EditorViewController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
-#include "UI/Views/Common/TimeGraphicsView.h"
 #include "UI/Views/Common/TimelineView.h"
 #include "UI/Views/TrackEditor/InfoLane/InfoLaneHeaderView.h"
 #include "UI/Views/TrackEditor/InfoLane/TempoLaneView.h"
@@ -27,12 +24,12 @@
 #include <QHideEvent>
 #include <QRectF>
 #include <QShowEvent>
-#include <QScrollBar>
-#include <QTimer>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
 #include <cmath>
+
+using namespace ClipEditorGlobal;
 
 PianoRollView::PianoRollView(QWidget *parent) : QWidget(parent) {
     setAttribute(Qt::WA_StyledBackground);
@@ -41,15 +38,7 @@ PianoRollView::PianoRollView(QWidget *parent) : QWidget(parent) {
                                                   EditorInteraction::Target::PianoRoll);
     m_contextMenuController = new PianoRollContextMenuController(this);
 
-    const auto useRhi = appOptions->developer()->editorRenderBackend ==
-                        DeveloperOption::EditorRenderBackend::RhiExperimental;
-    if (useRhi) {
-        m_rhiView = new PianoRollRhiWidget(this);
-        m_editorWidget = m_rhiView;
-    } else {
-        createLegacyBackend();
-        m_editorWidget = m_graphicsView;
-    }
+    m_canvas = new PianoRollRhiWidget(this);
 
     m_timelineView = new TimelineView;
     m_timelineView->setObjectName("pianoRollTimelineView");
@@ -150,22 +139,22 @@ PianoRollView::PianoRollView(QWidget *parent) : QWidget(parent) {
     pianoKeyboardLayout->addWidget(m_keyboardView);
     pianoKeyboardLayout->addWidget(bottomLeftSpacing);
 
-    m_rightLayout = new QVBoxLayout;
-    m_rightLayout->setContentsMargins(0, 0, 0, 0);
-    m_rightLayout->setSpacing(0);
-    m_rightLayout->addWidget(m_timelineView);
-    m_rightLayout->addWidget(m_timeLane);
-    m_rightLayout->addWidget(m_tempoLane);
-    m_rightLayout->addWidget(m_timeSignatureLane);
-    m_rightLayout->addWidget(m_laneBottomDivider);
-    m_rightLayout->addWidget(m_editorWidget);
-    m_rightLayout->addWidget(m_phonemeView);
+    auto *rightLayout = new QVBoxLayout;
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(0);
+    rightLayout->addWidget(m_timelineView);
+    rightLayout->addWidget(m_timeLane);
+    rightLayout->addWidget(m_tempoLane);
+    rightLayout->addWidget(m_timeSignatureLane);
+    rightLayout->addWidget(m_laneBottomDivider);
+    rightLayout->addWidget(m_canvas);
+    rightLayout->addWidget(m_phonemeView);
 
     const auto layout = new QHBoxLayout;
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addLayout(pianoKeyboardLayout);
-    layout->addLayout(m_rightLayout, 1);
+    layout->addLayout(rightLayout, 1);
     layout->addWidget(m_lbTip, 1);
     setLayout(layout);
 
@@ -173,39 +162,17 @@ PianoRollView::PianoRollView(QWidget *parent) : QWidget(parent) {
     const auto connectInfoLaneWheel = [this](InfoLaneView *lane) {
         connect(lane, &InfoLaneView::wheelHorScale, this, &PianoRollView::onWheelHorScale);
         connect(lane, &InfoLaneView::wheelHorScroll, this, &PianoRollView::onWheelHorScroll);
-        connect(lane, &InfoLaneView::wheelVerScale, this, [this](QWheelEvent *event) {
-            if (m_rhiView)
-                m_rhiView->onWheelVerScale(event);
-            else
-                m_graphicsView->onWheelVerScale(event);
-        });
-        connect(lane, &InfoLaneView::wheelVerScroll, this, [this](QWheelEvent *event) {
-            if (m_rhiView)
-                m_rhiView->onWheelVerScroll(event);
-            else
-                m_graphicsView->onWheelVerScroll(event);
-        });
+        connect(lane, &InfoLaneView::wheelVerScale, m_canvas, &PianoRollRhiWidget::onWheelVerScale);
+        connect(lane, &InfoLaneView::wheelVerScroll, m_canvas, &PianoRollRhiWidget::onWheelVerScroll);
     };
     connectInfoLaneWheel(m_tempoLane);
     connectInfoLaneWheel(m_timeSignatureLane);
     connectInfoLaneWheel(m_timeLane);
-    connect(m_keyboardView, &PianoKeyboardView::wheelScroll, this, [this](QWheelEvent *event) {
-        if (m_rhiView)
-            m_rhiView->onWheelVerScale(event);
-        else
-            m_graphicsView->onWheelVerScale(event);
-    });
-    if (m_rhiView)
-        connectRhiBackend();
-    else
-        connectLegacyBackend();
-    connect(appStatus, &AppStatus::pianoRollAutoPageTurnEnabledChanged, this,
-            [this](const bool enabled) {
-                if (m_rhiView)
-                    m_rhiView->setAutoPageTurn(enabled);
-                else if (m_graphicsView)
-                    m_graphicsView->setAutoTurnPage(enabled);
-            });
+    connect(m_keyboardView, &PianoKeyboardView::wheelScroll, m_canvas,
+            &PianoRollRhiWidget::onWheelVerScale);
+    connectCanvas();
+    connect(appStatus, &AppStatus::pianoRollAutoPageTurnEnabledChanged, m_canvas,
+            &PianoRollRhiWidget::setAutoPageTurn);
     connect(
         editorViewController, &EditorViewController::editCommandRequested, this,
         [this](const EditorInteraction::Target target, const EditorInteraction::Command command) {
@@ -250,10 +217,7 @@ void PianoRollView::executeEditCommand(const EditorInteraction::Command command)
             break;
         case EditorInteraction::Command::DeleteSelection:
             if (m_editMode == EditPitchAnchor) {
-                if (m_rhiView)
-                    m_rhiView->deleteSelectedAnchors();
-                else if (m_graphicsView)
-                    m_graphicsView->deleteSelectedAnchors();
+                m_canvas->deleteSelectedAnchors();
             } else {
                 m_contextMenuController->deleteSelection();
             }
@@ -261,116 +225,48 @@ void PianoRollView::executeEditCommand(const EditorInteraction::Command command)
     }
 }
 
-void PianoRollView::createLegacyBackend() {
-    m_scene = new PianoRollGraphicsScene;
-    m_graphicsView = new PianoRollGraphicsView(m_scene, this);
-}
-
-void PianoRollView::connectLegacyBackend() {
-    connect(m_graphicsView, &TimeGraphicsView::timeRangeChanged, m_timelineView,
+void PianoRollView::connectCanvas() {
+    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, m_timelineView,
             &TimelineView::setTimeRange);
-    connect(m_graphicsView, &TimeGraphicsView::timeRangeChanged, m_phonemeView,
+    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, m_phonemeView,
             &PhonemeView::setTimeRange);
-    connect(m_graphicsView, &TimeGraphicsView::timeRangeChanged, m_tempoLane,
+    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, m_tempoLane,
             &InfoLaneView::setTimeRange);
-    connect(m_graphicsView, &TimeGraphicsView::timeRangeChanged, m_timeSignatureLane,
+    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, m_timeSignatureLane,
             &InfoLaneView::setTimeRange);
-    connect(m_graphicsView, &TimeGraphicsView::timeRangeChanged, m_timeLane,
+    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, m_timeLane,
             &InfoLaneView::setTimeRange);
-    connect(m_graphicsView, &PianoRollGraphicsView::keyRangeChanged, m_keyboardView,
+    connect(m_canvas, &PianoRollRhiWidget::keyRangeChanged, m_keyboardView,
             &PianoKeyboardView::setKeyRange);
-    connect(m_graphicsView, &PianoRollGraphicsView::keyHovered, m_keyboardView,
+    connect(m_canvas, &PianoRollRhiWidget::keyHovered, m_keyboardView,
             &PianoKeyboardView::setHoveredKeyIndex);
-    connect(m_graphicsView, &PianoRollGraphicsView::keyHoverCleared, m_keyboardView,
+    connect(m_canvas, &PianoRollRhiWidget::keyHoverCleared, m_keyboardView,
             [this] { m_keyboardView->setHoveredKeyIndex(-1); });
-    connect(m_graphicsView, &TimeGraphicsView::scaleChanged, this,
-            [this](const double horizontal, const double vertical) {
-                emit scaleChanged(horizontal, vertical);
-            });
-    connect(m_graphicsView->horizontalScrollBar(), &QScrollBar::valueChanged, this,
+    connect(m_canvas, &PianoRollRhiWidget::scaleChanged, this, &PianoRollView::scaleChanged);
+    connect(m_canvas, &PianoRollRhiWidget::horizontalBarValueChanged, this,
             &PianoRollView::horizontalBarValueChanged);
-    connect(m_graphicsView, &PianoRollGraphicsView::contextMenuRequested, this,
+    connect(m_canvas, &PianoRollRhiWidget::contextMenuRequested, this,
             [this](const PianoRollMenuContext &context) {
-                m_contextMenuController->showMenu(context, m_clip, m_graphicsView, m_graphicsView);
+                m_contextMenuController->showMenu(context, m_clip, m_canvas, m_canvas);
             });
-    connect(m_graphicsView, &TimeGraphicsView::autoPageTurnAvailabilityChanged, this,
+    connect(m_canvas, &PianoRollRhiWidget::autoPageTurnAvailabilityChanged, this,
             &PianoRollView::updateAutoPageTurnButtonView);
-    connect(m_graphicsView, &TimeGraphicsView::timeRangeChanged, this,
+    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, this,
             [this](double, double) { updatePianoRollVisibleRect(); });
-    connect(m_graphicsView, &PianoRollGraphicsView::keyRangeChanged, this,
+    connect(m_canvas, &PianoRollRhiWidget::keyRangeChanged, this,
             [this](double, double) { updatePianoRollVisibleRect(); });
-    m_graphicsView->setAutoTurnPage(appStatus->pianoRollAutoPageTurnEnabled);
-}
-
-void PianoRollView::connectRhiBackend() {
-    connect(m_rhiView, &PianoRollRhiWidget::timeRangeChanged, m_timelineView,
-            &TimelineView::setTimeRange);
-    connect(m_rhiView, &PianoRollRhiWidget::timeRangeChanged, m_phonemeView,
-            &PhonemeView::setTimeRange);
-    connect(m_rhiView, &PianoRollRhiWidget::timeRangeChanged, m_tempoLane,
-            &InfoLaneView::setTimeRange);
-    connect(m_rhiView, &PianoRollRhiWidget::timeRangeChanged, m_timeSignatureLane,
-            &InfoLaneView::setTimeRange);
-    connect(m_rhiView, &PianoRollRhiWidget::timeRangeChanged, m_timeLane,
-            &InfoLaneView::setTimeRange);
-    connect(m_rhiView, &PianoRollRhiWidget::keyRangeChanged, m_keyboardView,
-            &PianoKeyboardView::setKeyRange);
-    connect(m_rhiView, &PianoRollRhiWidget::keyHovered, m_keyboardView,
-            &PianoKeyboardView::setHoveredKeyIndex);
-    connect(m_rhiView, &PianoRollRhiWidget::keyHoverCleared, m_keyboardView,
-            [this] { m_keyboardView->setHoveredKeyIndex(-1); });
-    connect(m_rhiView, &PianoRollRhiWidget::scaleChanged, this, &PianoRollView::scaleChanged);
-    connect(m_rhiView, &PianoRollRhiWidget::horizontalBarValueChanged, this,
-            &PianoRollView::horizontalBarValueChanged);
-    connect(m_rhiView, &PianoRollRhiWidget::backendUnavailable, this,
-            &PianoRollView::fallbackToLegacy);
-    connect(m_rhiView, &PianoRollRhiWidget::contextMenuRequested, this,
-            [this](const PianoRollMenuContext &context) {
-                m_contextMenuController->showMenu(context, m_clip, m_rhiView, m_rhiView);
-            });
-    connect(m_rhiView, &PianoRollRhiWidget::autoPageTurnAvailabilityChanged, this,
-            &PianoRollView::updateAutoPageTurnButtonView);
-    connect(m_rhiView, &PianoRollRhiWidget::timeRangeChanged, this,
-            [this](double, double) { updatePianoRollVisibleRect(); });
-    connect(m_rhiView, &PianoRollRhiWidget::keyRangeChanged, this,
-            [this](double, double) { updatePianoRollVisibleRect(); });
-    m_rhiView->setAutoPageTurn(appStatus->pianoRollAutoPageTurnEnabled);
-}
-
-void PianoRollView::fallbackToLegacy() {
-    if (!m_rhiView || m_graphicsView)
-        return;
-    const auto state = m_rhiView->viewState();
-    auto *failedView = m_rhiView;
-    m_rhiView = nullptr;
-    createLegacyBackend();
-    m_editorWidget = m_graphicsView;
-    m_rightLayout->replaceWidget(failedView, m_graphicsView);
-    failedView->hide();
-    failedView->deleteLater();
-    connectLegacyBackend();
-    m_graphicsView->setDataContext(m_clip);
-    onEditModeChanged(m_editMode);
-    QTimer::singleShot(0, this, [this, state] {
-        setViewScale(state.horizontalScale, state.verticalScale);
-        centerAt(state.centerTick, state.centerKeyIndex);
-        updatePianoRollVisibleRect();
-    });
-    qWarning() << "[PianoRollRhi] backend failed; restored Legacy view";
+    m_canvas->setAutoPageTurn(appStatus->pianoRollAutoPageTurnEnabled);
 }
 
 void PianoRollView::setDataContext(SingingClip *clip) const {
     m_clip = clip;
-    if (m_rhiView)
-        m_rhiView->setDataContext(clip);
-    else
-        m_graphicsView->setDataContext(clip);
+    m_canvas->setDataContext(clip);
     m_phonemeView->setDataContext(clip);
     m_timelineView->setDataContext(clip);
 
     const bool notNull = clip != nullptr;
     m_timelineView->setVisible(notNull);
-    m_editorWidget->setVisible(notNull);
+    m_canvas->setVisible(notNull);
     m_phonemeView->setVisible(notNull);
     m_keyboardView->setVisible(notNull);
     m_lbTip->setVisible(!notNull);
@@ -383,42 +279,27 @@ void PianoRollView::setDataContext(SingingClip *clip) const {
 void PianoRollView::onEditModeChanged(const PianoRollEditMode mode) const {
     m_editMode = mode;
     editorViewController->syncPianoRollEditMode(mode);
-    if (m_rhiView)
-        m_rhiView->setEditMode(mode);
-    else
-        m_graphicsView->setEditMode(mode);
+    m_canvas->setEditMode(mode);
     if (EditorViewGlobal::isPitchEditMode(mode))
         clipController->selectNotes({}, true);
 }
 
 void PianoRollView::setTrackColorIndex(int index) const {
-    m_trackColorIndex = index;
     m_keyboardView->setTrackColorIndex(index);
     m_phonemeView->setTrackColorIndex(index);
-    if (m_rhiView)
-        m_rhiView->setTrackColorIndex(index);
+    m_canvas->setTrackColorIndex(index);
 }
 
 PianoRollViewState PianoRollView::viewState() const {
-    if (m_rhiView)
-        return m_rhiView->viewState();
-    return {(m_graphicsView->startTick() + m_graphicsView->endTick()) * 0.5,
-            m_graphicsView->centerKeyIndex(), m_graphicsView->scaleX(), m_graphicsView->scaleY(),
-            m_editMode};
+    return m_canvas->viewState();
 }
 
 bool PianoRollView::centerAt(const double tick, const double keyIndex) const {
-    if (m_rhiView)
-        return m_rhiView->centerAt(tick, keyIndex);
-    m_graphicsView->stopViewportAnimations();
-    m_graphicsView->setViewportCenterAt(tick, keyIndex, false);
-    return true;
+    return m_canvas->centerAt(tick, keyIndex);
 }
 
 bool PianoRollView::setViewScale(const double horizontalScale, const double verticalScale) const {
-    if (m_rhiView)
-        return m_rhiView->setViewScale(horizontalScale, verticalScale);
-    return m_graphicsView->setViewportScale(horizontalScale, verticalScale);
+    return m_canvas->setViewScale(horizontalScale, verticalScale);
 }
 
 bool PianoRollView::setTimeViewport(const double centerTick, const double horizontalScale) const {
@@ -453,79 +334,63 @@ bool PianoRollView::setPitchViewport(const double centerKeyIndex,
 }
 
 bool PianoRollView::focusEditor() {
-    if (!m_clip || !m_editorWidget->isVisibleTo(window()))
+    if (!m_clip || !m_canvas->isVisibleTo(window()))
         return false;
-    m_editorWidget->setFocus(Qt::OtherFocusReason);
+    m_canvas->setFocus(Qt::OtherFocusReason);
     auto *focused = QApplication::focusWidget();
-    return focused == m_editorWidget || m_editorWidget->isAncestorOf(focused);
+    return focused == m_canvas || m_canvas->isAncestorOf(focused);
 }
 
 HistoryFocusVisibility PianoRollView::focusVisibility(const HistoryFocus &focus) const {
-    return m_rhiView ? m_rhiView->focusVisibility(focus) : m_graphicsView->focusVisibility(focus);
+    return m_canvas->focusVisibility(focus);
 }
 
 bool PianoRollView::revealFocus(const HistoryFocus &focus, const bool animated) const {
-    return m_rhiView ? m_rhiView->revealFocus(focus, animated)
-                     : m_graphicsView->revealFocus(focus, animated);
+    return m_canvas->revealFocus(focus, animated);
 }
 
 double PianoRollView::scaleX() const {
-    return m_rhiView ? m_rhiView->scaleX() : m_graphicsView->scaleX();
+    return m_canvas->scaleX();
 }
 
 int PianoRollView::horizontalBarValue() const {
-    return m_rhiView ? m_rhiView->horizontalBarValue() : m_graphicsView->horizontalBarValue();
+    return m_canvas->horizontalBarValue();
 }
 
 void PianoRollView::onWheelHorScale(QWheelEvent *event) const {
-    if (m_rhiView)
-        m_rhiView->onWheelHorScale(event);
-    else
-        m_graphicsView->onWheelHorScale(event);
+    m_canvas->onWheelHorScale(event);
 }
 
 void PianoRollView::onWheelHorScroll(QWheelEvent *event) const {
-    if (m_rhiView)
-        m_rhiView->onWheelHorScroll(event);
-    else
-        m_graphicsView->onWheelHorScroll(event);
+    m_canvas->onWheelHorScroll(event);
 }
 
 void PianoRollView::setHorizontalBarValue(const int value) const {
-    if (m_rhiView)
-        m_rhiView->setHorizontalBarValue(value);
-    else
-        m_graphicsView->setHorizontalBarValue(value);
+    m_canvas->setHorizontalBarValue(value);
 }
 
 void PianoRollView::setPlaybackPosition(const double tick) const {
-    if (m_rhiView)
-        m_rhiView->setPlaybackPosition(tick);
-    else
-        m_graphicsView->setPlaybackPosition(tick);
+    m_canvas->setPlaybackPosition(tick);
 }
 
 void PianoRollView::setLastPlaybackPosition(const double tick) const {
-    if (m_rhiView)
-        m_rhiView->setLastPlaybackPosition(tick);
-    else
-        m_graphicsView->setLastPlaybackPosition(tick);
+    m_canvas->setLastPlaybackPosition(tick);
 }
 
 double PianoRollView::startTick() const {
-    return m_rhiView ? m_rhiView->startTick() : m_graphicsView->startTick();
+    return m_canvas->startTick();
 }
 
 double PianoRollView::endTick() const {
-    return m_rhiView ? m_rhiView->endTick() : m_graphicsView->endTick();
+    return m_canvas->endTick();
 }
 
 double PianoRollView::topKeyIndex() const {
-    return m_rhiView ? m_rhiView->topKeyIndex() : m_graphicsView->topKeyIndex();
+    return m_canvas->topKeyIndex();
 }
 
 double PianoRollView::bottomKeyIndex() const {
-    return m_rhiView ? m_rhiView->bottomKeyIndex() : m_graphicsView->bottomKeyIndex();
+    return m_canvas->bottomKeyIndex();
 }
 
 void PianoRollView::updatePianoRollVisibleRect() const {

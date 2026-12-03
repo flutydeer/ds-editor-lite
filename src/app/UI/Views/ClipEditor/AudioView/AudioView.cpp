@@ -1,15 +1,11 @@
 #include "AudioView.h"
 
 #include "AudioChannelAxisView.h"
-#include "AudioViewGraphicsScene.h"
-#include "AudioViewGraphicsView.h"
 #include "AudioViewRhiWidget.h"
 #include "Controller/AudioDecodingController.h"
 #include "Global/AppGlobal.h"
-#include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
-#include "UI/Views/Common/TimeGraphicsView.h"
 #include "UI/Views/Common/TimelineView.h"
 
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -18,8 +14,6 @@
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QScrollBar>
-#include <QTimer>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -28,15 +22,7 @@ using namespace ClipEditorGlobal;
 AudioView::AudioView(QWidget *parent) : QWidget(parent) {
     setAttribute(Qt::WA_StyledBackground);
 
-    const auto useRhi = appOptions->developer()->editorRenderBackend ==
-                        DeveloperOption::EditorRenderBackend::RhiExperimental;
-    if (useRhi) {
-        m_rhiView = new AudioViewRhiWidget(this);
-        m_editorWidget = m_rhiView;
-    } else {
-        createLegacyBackend();
-        m_editorWidget = m_graphicsView;
-    }
+    m_canvas = new AudioViewRhiWidget(this);
 
     m_timelineView = new TimelineView;
     m_timelineView->setObjectName("audioViewTimelineView");
@@ -67,17 +53,17 @@ AudioView::AudioView(QWidget *parent) : QWidget(parent) {
     m_lbTip->setObjectName("lbNullClipTip");
     m_lbTip->setAlignment(Qt::AlignCenter);
 
-    m_rightLayout = new QVBoxLayout;
-    m_rightLayout->setContentsMargins(0, 0, 0, 0);
-    m_rightLayout->setSpacing(0);
-    m_rightLayout->addWidget(m_timelineView);
-    m_rightLayout->addWidget(m_editorWidget);
+    auto *rightLayout = new QVBoxLayout;
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(0);
+    rightLayout->addWidget(m_timelineView);
+    rightLayout->addWidget(m_canvas);
 
     const auto layout = new QHBoxLayout;
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addWidget(m_axisColumn);
-    layout->addLayout(m_rightLayout, 1);
+    layout->addLayout(rightLayout, 1);
     layout->addWidget(m_lbTip, 1);
     setLayout(layout);
 
@@ -89,58 +75,19 @@ AudioView::AudioView(QWidget *parent) : QWidget(parent) {
                 if (m_clip && m_clip->id() == clipId)
                     refreshContent();
             });
-    if (m_rhiView)
-        connectRhiBackend();
-    else
-        connectLegacyBackend();
+    connectCanvas();
     updateContentVisibility();
 }
 
 AudioView::~AudioView() = default;
 
-void AudioView::createLegacyBackend() {
-    m_scene = new AudioViewGraphicsScene;
-    m_graphicsView = new AudioViewGraphicsView(m_scene, this);
-}
-
-void AudioView::connectLegacyBackend() {
-    connect(m_graphicsView, &TimeGraphicsView::timeRangeChanged, m_timelineView,
+void AudioView::connectCanvas() {
+    connect(m_canvas, &AudioViewRhiWidget::timeRangeChanged, m_timelineView,
             &TimelineView::setTimeRange);
-    connect(m_graphicsView, &TimeGraphicsView::scaleChanged, this,
-            [this](const double horizontal, double) { emit scaleChanged(horizontal); });
-    connect(m_graphicsView->horizontalScrollBar(), &QScrollBar::valueChanged, this,
+    connect(m_canvas, &AudioViewRhiWidget::scaleChanged, this, &AudioView::scaleChanged);
+    connect(m_canvas, &AudioViewRhiWidget::horizontalBarValueChanged, this,
             &AudioView::horizontalBarValueChanged);
-    m_timelineView->setTimeRange(m_graphicsView->startTick(), m_graphicsView->endTick());
-}
-
-void AudioView::connectRhiBackend() {
-    connect(m_rhiView, &AudioViewRhiWidget::timeRangeChanged, m_timelineView,
-            &TimelineView::setTimeRange);
-    connect(m_rhiView, &AudioViewRhiWidget::scaleChanged, this, &AudioView::scaleChanged);
-    connect(m_rhiView, &AudioViewRhiWidget::horizontalBarValueChanged, this,
-            &AudioView::horizontalBarValueChanged);
-    connect(m_rhiView, &AudioViewRhiWidget::backendUnavailable, this, &AudioView::fallbackToLegacy);
-    m_timelineView->setTimeRange(m_rhiView->startTick(), m_rhiView->endTick());
-}
-
-void AudioView::fallbackToLegacy() {
-    if (!m_rhiView || m_graphicsView)
-        return;
-    const auto state = viewState();
-    auto *failedView = m_rhiView;
-    m_rhiView = nullptr;
-    createLegacyBackend();
-    m_editorWidget = m_graphicsView;
-    m_rightLayout->replaceWidget(failedView, m_graphicsView);
-    failedView->hide();
-    failedView->deleteLater();
-    connectLegacyBackend();
-    applyContent();
-    updateContentVisibility();
-    QTimer::singleShot(0, this, [this, state] {
-        setTimeViewport(state.centerTick, state.horizontalScale);
-    });
-    qWarning() << "[AudioViewRhi] backend failed; restored Legacy view";
+    m_timelineView->setTimeRange(m_canvas->startTick(), m_canvas->endTick());
 }
 
 void AudioView::setDataContext(AudioClip *clip) {
@@ -189,81 +136,58 @@ void AudioView::setTrackColorIndex(const int index) {
 void AudioView::applyContent() {
     const auto content = buildContent();
     m_axisView->setChannelCount(content.isValid() ? content.channels() : 1);
-    if (m_rhiView)
-        m_rhiView->setContent(content);
-    else
-        m_graphicsView->setContent(content);
+    m_canvas->setContent(content);
 }
 
 void AudioView::updateContentVisibility() const {
     const auto hasClip = m_clip != nullptr;
     m_timelineView->setVisible(hasClip);
-    m_editorWidget->setVisible(hasClip);
+    m_canvas->setVisible(hasClip);
     m_axisColumn->setVisible(hasClip);
     m_lbTip->setVisible(!hasClip);
 }
 
 PianoRollViewState AudioView::viewState() const {
-    const auto center = m_rhiView ? m_rhiView->viewCenterTick()
-                                  : (m_graphicsView->startTick() + m_graphicsView->endTick()) * 0.5;
+    const auto center = m_canvas->viewCenterTick();
     // The audio view has no pitch axis and no vertical zoom, so the vertical half
     // of the state is a constant and the edit mode is never anything but Select
     return {center, 60.0, scaleX(), 1.0, Select};
 }
 
 bool AudioView::centerAt(const double tick) const {
-    if (m_rhiView)
-        return m_rhiView->centerAt(tick);
-    return m_graphicsView->centerAt(tick);
+    return m_canvas->centerAt(tick);
 }
 
 bool AudioView::setTimeViewport(const double centerTick, const double horizontalScale) const {
-    if (m_rhiView)
-        return m_rhiView->setTimeViewport(centerTick, horizontalScale);
-    return m_graphicsView->setTimeViewport(centerTick, horizontalScale);
+    return m_canvas->setTimeViewport(centerTick, horizontalScale);
 }
 
 double AudioView::scaleX() const {
-    return m_rhiView ? m_rhiView->scaleX() : m_graphicsView->scaleX();
+    return m_canvas->scaleX();
 }
 
 int AudioView::horizontalBarValue() const {
-    return m_rhiView ? m_rhiView->horizontalBarValue() : m_graphicsView->horizontalBarValue();
+    return m_canvas->horizontalBarValue();
 }
 
 void AudioView::onWheelHorScale(QWheelEvent *event) const {
-    if (m_rhiView)
-        m_rhiView->onWheelHorScale(event);
-    else
-        m_graphicsView->onWheelHorScale(event);
+    m_canvas->onWheelHorScale(event);
 }
 
 void AudioView::onWheelHorScroll(QWheelEvent *event) const {
-    if (m_rhiView)
-        m_rhiView->onWheelHorScroll(event);
-    else
-        m_graphicsView->onWheelHorScroll(event);
+    m_canvas->onWheelHorScroll(event);
 }
 
 void AudioView::setHorizontalBarValue(const int value) const {
-    if (m_rhiView)
-        m_rhiView->setHorizontalBarValue(value);
-    else
-        m_graphicsView->setHorizontalBarValue(value);
+    m_canvas->setHorizontalBarValue(value);
 }
 
 void AudioView::setPlaybackPosition(const double tick) const {
-    if (m_rhiView)
-        m_rhiView->setPlaybackPosition(tick);
-    else
-        m_graphicsView->setPlaybackPosition(tick);
+    m_canvas->setPlaybackPosition(tick);
 }
 
 void AudioView::setLastPlaybackPosition(const double tick) const {
-    if (m_rhiView)
-        m_rhiView->setLastPlaybackPosition(tick);
-    else
-        m_graphicsView->setLastPlaybackPosition(tick);
+    m_canvas->setLastPlaybackPosition(tick);
 }
 
 void AudioView::changeEvent(QEvent *event) {
