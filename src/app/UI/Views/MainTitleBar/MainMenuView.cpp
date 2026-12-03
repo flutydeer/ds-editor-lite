@@ -24,6 +24,7 @@
 
 #include <QClipboard>
 #include <QApplication>
+#include <QCoreApplication>
 #include <QDialog>
 #include <QGuiApplication>
 #include <QMimeData>
@@ -140,6 +141,18 @@ MainMenuView::MainMenuView(MainWindow *mainWindow)
     addMenu(d->menuWindow);
     addMenu(d->buildHelpMenu());
     d->initOverflowUi();
+    // Observe actions through the controller so QMenuBar can disconnect its own inline handlers.
+    for (auto *action : topLevelMenuActions()) {
+        connect(action, &QAction::changed, d, [this] {
+            updateGeometry();
+            d_ptr->updateOverflow();
+            updateQuickStrip();
+            if (auto *host = parentWidget(); m_quickStrip && host && !host->isVisible()) {
+                // The hidden controller still supplies the visible Quick title's layout hints.
+                QCoreApplication::postEvent(host, new QEvent(QEvent::LayoutRequest));
+            }
+        });
+    }
     connect(this, &QMenuBar::hovered, this, &MainMenuView::updateQuickSelection);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             [this] { updateQuickStrip(); });
