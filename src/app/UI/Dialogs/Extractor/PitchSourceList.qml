@@ -112,6 +112,7 @@ Item {
             Rectangle { anchors.fill: parent; radius: 6; color: row.backgroundColor }
             ScreenLabel {
                 x: 11
+                y: 1
                 width: parent.width - 22
                 height: parent.height
                 text: row.modelData
