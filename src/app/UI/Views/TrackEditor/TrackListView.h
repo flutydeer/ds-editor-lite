@@ -22,6 +22,7 @@ public:
     void setScrollOffset(qreal offset);
     void setRowHeight(qreal height);
     bool moveTrackRow(int from, int to);
+    void setQuickPresentationAttached(bool attached);
 signals:
     void currentRowChanged(int row);
     void scrollOffsetChanged(qreal value);
@@ -30,6 +31,7 @@ signals:
 
 protected:
     bool event(QEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void hideEvent(QHideEvent *event) override;
@@ -42,9 +44,14 @@ protected:
 
 private:
     void startDrag(int row, const QPointF &pressPosition);
+    bool routeWheel(QWheelEvent *event);
+    bool openContextMenu(bool keyboard, const QPointF &position);
+    void watchQuickPresentation(QQuickWindow *window);
     void updateStyle();
     QVariantMap colors() const;
     TrackListModel *m_model;
     QPointer<QDrag> m_nativeDrag;
+    QPointer<QQuickWindow> m_presentationWindow;
+    bool m_quickAttached = false;
     SingletonRegistry::Context m_context;
 };

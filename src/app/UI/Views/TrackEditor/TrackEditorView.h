@@ -8,6 +8,7 @@
 #include <lite/History/HistoryFocus.h>
 #include "TrackDropSlot.h"
 #include "UI/Views/Common/PanelView.h"
+#include <QPointer>
 
 
 class TrackControlView;
@@ -20,6 +21,9 @@ class TimeAxisLaneView;
 class InfoLaneHeaderView;
 class TrackListHeaderView;
 class TrackEditorContextMenuController;
+class TrackEditorPresentation;
+class QQuickItem;
+class QQuickWidget;
 class QSplitter;
 class ChannelView;
 
@@ -29,6 +33,10 @@ class TrackEditorView final : public PanelView {
 public:
     explicit TrackEditorView(QWidget *parent = nullptr);
     ~TrackEditorView() override;
+
+    [[nodiscard]] QQuickItem *quickContent() const;
+    void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] bool panelVisible() const override;
 
     [[nodiscard]] TrackPanelViewState viewState() const;
     bool centerAt(double tick, double trackIndex) const;
@@ -58,11 +66,14 @@ private slots:
 
 private:
     void changeEvent(QEvent *event) override;
+    void layoutQuickPresentation();
+    QList<QQuickWidget *> quickViews() const;
     void connectCanvas();
     void executeEditCommand(EditorInteraction::Command command) const;
     void handleExternalDrop(const TrackDropSlot &slot, const QList<QUrl> &urls);
 
     TrackListView *m_trackListView = nullptr;
+    TrackListHeaderView *m_trackListHeader;
     TracksRhiWidget *m_canvas;
     TimelineView *m_timeline;
     TempoLaneView *m_tempoLane;
@@ -73,6 +84,11 @@ private:
     InfoLaneHeaderView *m_timeLaneHeader;
     TrackEditorContextMenuController *m_contextMenuController = nullptr;
     QSplitter *m_splitter = nullptr;
+    TrackEditorPresentation *m_quickContent;
+    QPointer<QQuickItem> m_quickSlot;
+    QList<QMetaObject::Connection> m_quickSlotConnections;
+    qreal m_quickSidebarWidth = 0;
+    bool m_quickAttached = false;
     bool m_syncingVerticalScroll = false;
 
     void onTrackInserted(Track *dsTrack, qsizetype trackIndex);

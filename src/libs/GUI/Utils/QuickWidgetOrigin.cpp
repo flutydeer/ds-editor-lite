@@ -233,6 +233,21 @@ QPointF quickRenderWindowOffset(const QQuickItem &item) {
     return offset;
 }
 
+std::function<QImage()> observeEmbeddedQuickWidgetBackground(
+    QQuickWidget &host, QQuickItem &item, std::function<void(QPointF)> originChanged) {
+    const auto embedded = [&host, &item] { return item.window() == host.quickWindow(); };
+    const auto backdrop = observeQuickWidgetBackground(host, item, [embedded, originChanged](QPointF origin) {
+        if (embedded())
+            originChanged(origin);
+    });
+    QObject::connect(&item, &QQuickItem::windowChanged, &item, [&host, &item, embedded, originChanged] {
+        originChanged(embedded() ? host.mapTo(host.window(), QPointF()) : quickRenderWindowOffset(item));
+        item.polish();
+        item.update();
+    });
+    return [embedded, backdrop] { return embedded() ? backdrop() : QImage(); };
+}
+
 QPointF quickItemWindowOrigin(const QQuickItem &item) {
     return item.mapToScene(QPointF()) + quickRenderWindowOffset(item);
 }

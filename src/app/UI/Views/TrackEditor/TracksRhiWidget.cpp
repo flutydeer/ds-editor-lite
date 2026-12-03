@@ -22,8 +22,9 @@ TracksRhiWidget::TracksRhiWidget(QWidget *parent)
     setAttribute(Qt::WA_TouchPadAcceptSingleTouchEvents);
     m_canvas->setCanvasFont(font());
     m_canvas->setPresentationEnabled(isVisible());
-    addQuickWidgetBackground(*this, *m_canvas,
-                             [this](QPointF origin) { m_canvas->setRasterOrigin(origin); });
+    addEmbeddedQuickWidgetBackground(*this, *m_canvas, [this](QPointF origin) {
+        m_canvas->setRasterOrigin(origin);
+    });
     connect(m_canvas, &TrackCanvasItem::scaleChanged, this,
             &TracksRhiWidget::scaleChanged);
     connect(m_canvas, &TrackCanvasItem::visibleRectChanged, this,
@@ -42,6 +43,11 @@ TracksRhiWidget::TracksRhiWidget(QWidget *parent)
             &TracksRhiWidget::autoPageTurnAvailabilityChanged);
     connect(m_canvas, &TrackCanvasItem::externalDropRequested, this,
             &TracksRhiWidget::externalDropRequested);
+}
+
+void TracksRhiWidget::setQuickPresentationAttached(bool attached) {
+    m_quickAttached = attached;
+    m_canvas->setPresentationEnabled(attached || isVisible());
 }
 
 bool TracksRhiWidget::event(QEvent *event) {
@@ -75,7 +81,7 @@ bool TracksRhiWidget::event(QEvent *event) {
             break;
         case QEvent::Show:
         case QEvent::Hide:
-            m_canvas->setPresentationEnabled(event->type() == QEvent::Show);
+            m_canvas->setPresentationEnabled(m_quickAttached || event->type() == QEvent::Show);
             break;
         case QEvent::WindowDeactivate:
             m_canvas->interruptNavigation();

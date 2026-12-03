@@ -16,11 +16,8 @@ InfoLaneView::InfoLaneView(InfoLaneItem::Kind kind, QWidget *parent, bool detach
         m_presentation = new QuickWidgetPresentation(*this, *m_item);
     else
         setContent({}, nullptr, m_item);
-    m_widgetBackground = observeQuickWidgetBackground(*this, *m_item, [this](QPointF origin) {
-        if (!m_presentation || !m_presentation->isExternal())
-            m_item->setRasterOrigin(origin);
-    });
-    m_item->setBackgroundProvider(m_widgetBackground);
+    m_item->setBackgroundProvider(observeEmbeddedQuickWidgetBackground(
+        *this, *m_item, [item = m_item](QPointF origin) { item->setRasterOrigin(origin); }));
     m_item->setAcceptHoverEvents(false);
     m_item->setLaneFont(font());
     connect(m_item, &InfoLaneItem::wheelHorScale, this, &InfoLaneView::wheelHorScale);
@@ -35,8 +32,6 @@ void InfoLaneView::attachQuickPresentation(QQuickItem *slot) {
     m_item->clearHover();
     m_presentation->attach(slot);
     m_item->setAcceptHoverEvents(slot != nullptr);
-    m_item->setRasterOrigin(slot ? QPointF() : mapTo(window(), QPointF()));
-    m_item->setBackgroundProvider(slot ? std::function<QImage()>() : m_widgetBackground);
 }
 
 bool InfoLaneView::event(QEvent *event) {

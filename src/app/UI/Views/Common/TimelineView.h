@@ -52,7 +52,6 @@ signals:
 private:
     TimelineItem *const m_item;
     QuickWidgetPresentation *m_presentation = nullptr;
-    std::function<QImage()> m_widgetBackground;
 };
 
 #endif // TIMELINEVIEW_H

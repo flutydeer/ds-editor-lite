@@ -15,11 +15,8 @@ TimelineView::TimelineView(QWidget *parent, bool detachable)
         m_presentation = new QuickWidgetPresentation(*this, *m_item);
     else
         setContent({}, nullptr, m_item);
-    m_widgetBackground = observeQuickWidgetBackground(*this, *m_item, [this](QPointF origin) {
-        if (!m_presentation || !m_presentation->isExternal())
-            m_item->setRasterOrigin(origin);
-    });
-    m_item->setBackgroundProvider(m_widgetBackground);
+    m_item->setBackgroundProvider(observeEmbeddedQuickWidgetBackground(
+        *this, *m_item, [item = m_item](QPointF origin) { item->setRasterOrigin(origin); }));
     connect(m_item, &TimelineItem::setLastPositionTriggered, this,
             &TimelineView::setLastPositionTriggered);
     connect(m_item, &TimelineItem::wheelHorScale, this, &TimelineView::wheelHorScale);
@@ -29,8 +26,6 @@ void TimelineView::attachQuickPresentation(QQuickItem *slot) {
     if (!m_presentation)
         return;
     m_presentation->attach(slot);
-    m_item->setRasterOrigin(slot ? QPointF() : mapTo(window(), QPointF()));
-    m_item->setBackgroundProvider(slot ? std::function<QImage()>() : m_widgetBackground);
 }
 
 void TimelineView::setCanEditLoop(bool canEdit) {

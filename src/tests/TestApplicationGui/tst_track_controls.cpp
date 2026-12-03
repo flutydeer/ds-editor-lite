@@ -34,6 +34,7 @@
 
 #include <QApplication>
 #include <QInputMethodEvent>
+#include <QHBoxLayout>
 #include <QLocale>
 #include <QContextMenuEvent>
 #include <QCursor>
@@ -396,6 +397,98 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
     QCOMPARE(runtime.documentVersion(), document);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::mountedTrackPresentationKeepsInputAndViewport() {
+    auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.documents().commitNewDocument(
+        commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
+    QWidget owner;
+    QHBoxLayout layout(&owner);
+    QQuickWidget scene(&owner);
+    scene.setFocusPolicy(Qt::StrongFocus);
+    scene.setResizeMode(QQuickWidget::SizeRootObjectToView);
+    auto *sceneItem = new QQuickItem;
+    scene.setContent({}, nullptr, sceneItem);
+    layout.addWidget(&scene);
+    TrackEditorView editor(&owner);
+    editor.hide();
+    const auto clearDialogParent = qScopeGuard([] { trackController->setParentWidget(nullptr); });
+    for (int index = 0; index < 10; ++index) {
+        Automation::TrackDraftDto draft;
+        draft.name = QStringLiteral("Track %1").arg(index + 1);
+        QVERIFY(runtime.project().insertTrack(commandContext(), index, draft));
+    }
+
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        owner.resize(1000, 530);
+    else
+        TestSupport::placeWindowOnScreen(owner, {1000, 530});
+    owner.show();
+    owner.activateWindow();
+    QTRY_VERIFY(owner.isActiveWindow());
+    auto *firstSlot = new QQuickItem(sceneItem);
+    firstSlot->setPosition({30, 22});
+    firstSlot->setSize({scene.width() - 60.0, scene.height() - 44.0});
+    auto *const presentation = editor.quickContent();
+    auto *const canvasHost = editor.findChild<TracksRhiWidget *>();
+    auto *const sidebarHost = editor.findChild<TrackListView *>();
+    QVERIFY(presentation && canvasHost && sidebarHost);
+    auto *const canvas = TestSupport::trackItem(canvasHost);
+    QVERIFY(canvas);
+    auto *const sidebar = sidebarHost->rootObject();
+    QVERIFY(sidebar);
+    auto *const track = context->m_appModel->tracks().first();
+    historyManager->reset();
+    editor.attachQuickPresentation(firstSlot);
+    QTRY_COMPARE(canvas->window(), scene.quickWindow());
+    QCOMPARE(sidebar->window(), scene.quickWindow());
+    QVERIFY(editor.panelVisible() && editor.focusEditor());
+    QTRY_VERIFY(canvas->hasActiveFocus());
+
+    QQuickItem *mute = nullptr;
+    QTRY_VERIFY((mute = TestSupport::sidebarControl(sidebarHost, 0, QStringLiteral("btnMute"))));
+    TestSupport::clickWidget(scene, TestSupport::quickCenter(mute));
+    QTRY_VERIFY(track->control().mute());
+    QVERIFY(runtime.history().undo(commandContext()));
+    QTRY_VERIFY(!track->control().mute());
+
+    auto *grip = TestSupport::findQuickItem(sidebar, [](QQuickItem *item) {
+        return item->objectName() == QStringLiteral("trackGrip");
+    });
+    QVERIFY(grip);
+    const auto start = grip->mapToScene({10, sidebarHost->rowRect(0).center().y()}).toPoint();
+    const auto stop = grip->mapToScene({10, sidebarHost->rowRect(2).bottom() - 4}).toPoint();
+    auto *native = owner.windowHandle();
+    QCOMPARE(context->m_appModel->tracks().first(), track);
+    QTest::mousePress(native, Qt::LeftButton, Qt::NoModifier, scene.mapTo(&owner, start));
+    QTest::mouseMove(native, scene.mapTo(&owner, stop));
+    QTest::mouseRelease(native, Qt::LeftButton, Qt::NoModifier, scene.mapTo(&owner, stop));
+    QTRY_COMPARE(context->m_appModel->tracks().at(2), track);
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(context->m_appModel->tracks().first(), track);
+
+    const auto beforeScroll = editor.viewState().centerTrackIndex;
+    const auto at = TestSupport::quickCenter(sidebar);
+    QWheelEvent wheel(at, scene.mapToGlobal(at), {}, {0, -120}, Qt::NoButton, Qt::NoModifier,
+                      Qt::NoScrollPhase, false);
+    QApplication::sendEvent(&scene, &wheel);
+    QTRY_VERIFY(editor.viewState().centerTrackIndex > beforeScroll);
+    QTRY_COMPARE(qRound(sidebarHost->scrollOffset()), qRound(canvas->scrollOffset().y()));
+
+    const auto beforeResize = canvas->width();
+    firstSlot->setWidth(firstSlot->width() - 100);
+    QTRY_COMPARE(canvas->width(), beforeResize - 100);
+    auto *secondSlot = new QQuickItem(sceneItem);
+    secondSlot->setSize(firstSlot->size() + QSizeF(50, 0));
+    editor.attachQuickPresentation(secondSlot);
+    QCOMPARE(editor.quickContent(), presentation);
+    QCOMPARE(presentation->parentItem(), secondSlot);
+    QTRY_COMPARE(canvas->width(), beforeResize - 50);
+    delete secondSlot;
+    QCOMPARE(editor.quickContent(), presentation);
+    QCOMPARE(canvas->window(), canvasHost->quickWindow());
+    QCOMPARE(sidebar->window(), sidebarHost->quickWindow());
 }
 
 void ApplicationGuiTests::trackHeaderLaneMenuTogglesBothLanes() {

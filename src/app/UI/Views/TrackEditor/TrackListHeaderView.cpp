@@ -44,7 +44,9 @@ TrackListHeaderView::TrackListHeaderView(QWidget *parent)
     });
     setSource(QUrl(QStringLiteral("qrc:/ui/TrackListHeader.qml")));
     if (auto *strip = rootObject()) {
-        addQuickWidgetBackground(*this, *strip, [strip](QPointF p) { strip->setProperty("windowOrigin", p); });
+        addEmbeddedQuickWidgetBackground(*this, *strip, [strip](QPointF p) {
+            strip->setProperty("windowOrigin", p);
+        });
         connect(strip, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
     }
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {

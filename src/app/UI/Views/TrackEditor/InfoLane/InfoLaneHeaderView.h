@@ -24,7 +24,6 @@ protected:
 private:
     InfoLaneItem *const m_item;
     QuickWidgetPresentation *m_presentation = nullptr;
-    std::function<QImage()> m_widgetBackground;
 };
 
 #endif // INFOLANEHEADERVIEW_H

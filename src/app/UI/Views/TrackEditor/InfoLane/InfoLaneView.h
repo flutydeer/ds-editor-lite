@@ -42,7 +42,6 @@ protected:
 
 private:
     QuickWidgetPresentation *m_presentation = nullptr;
-    std::function<QImage()> m_widgetBackground;
 };
 
 #endif // INFOLANEVIEW_H

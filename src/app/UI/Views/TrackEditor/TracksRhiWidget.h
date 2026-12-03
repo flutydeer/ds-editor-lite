@@ -24,6 +24,7 @@ class TracksRhiWidget final : public EditorRhiWidget, public ITrackEditorPreview
 
 public:
     explicit TracksRhiWidget(QWidget *parent = nullptr);
+    void setQuickPresentationAttached(bool attached);
     [[nodiscard]] TrackPanelViewState viewState() const;
     bool centerAt(double tick, double trackIndex);
     bool setViewScale(double horizontalScale, double verticalScale);
@@ -84,6 +85,7 @@ protected:
 
 private:
     TrackCanvasItem *const m_canvas;
+    bool m_quickAttached = false;
 };
 
 #endif // TRACKSRHIWIDGET_H

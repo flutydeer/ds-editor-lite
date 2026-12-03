@@ -16,6 +16,7 @@
 #include <QPainter>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QWheelEvent>
 
 namespace {
@@ -48,8 +49,9 @@ TrackListView::TrackListView(QWidget *parent)
     setSource(QUrl(QStringLiteral("qrc:/ui/TrackSidebar.qml")));
     if (auto *root = rootObject()) {
         root->setProperty("hasHostBackdrop", true);
-        addQuickWidgetBackground(*this, *root,
-                                 [root](QPointF p) { root->setProperty("windowOrigin", p); });
+        addEmbeddedQuickWidgetBackground(*this, *root,
+                                         [root](QPointF p) { root->setProperty("windowOrigin", p); });
+        connect(root, &QQuickItem::windowChanged, this, &TrackListView::watchQuickPresentation);
     }
     m_model->setNativeDragEnabled(true);
     connect(m_model, &TrackListModel::currentRowChanged, this, &TrackListView::currentRowChanged);
@@ -136,15 +138,19 @@ void TrackListView::hideEvent(QHideEvent *event) {
 }
 
 void TrackListView::wheelEvent(QWheelEvent *event) {
+    if (!routeWheel(event))
+        QQuickWidget::wheelEvent(event);
+}
+
+bool TrackListView::routeWheel(QWheelEvent *event) {
     if (event->modifiers() == Qt::AltModifier)
         emit wheelVerScale(event);
     else if (event->modifiers() == Qt::NoModifier)
         emit wheelVerScroll(event);
-    else {
-        QQuickWidget::wheelEvent(event);
-        return;
-    }
+    else
+        return false;
     event->accept();
+    return true;
 }
 
 bool TrackListView::event(QEvent *event) {
@@ -154,19 +160,86 @@ bool TrackListView::event(QEvent *event) {
 }
 
 void TrackListView::contextMenuEvent(QContextMenuEvent *event) {
+    event->setAccepted(openContextMenu(event->reason() == QContextMenuEvent::Keyboard, event->pos()));
+}
+
+bool TrackListView::openContextMenu(bool keyboard, const QPointF &position) {
     auto *root = rootObject();
-    const auto index =
-        event->reason() == QContextMenuEvent::Keyboard ? currentRow() : rowAt(event->pos());
+    const auto index = keyboard ? currentRow() : rowAt(position);
     auto *track = trackAt(index);
-    if (!root || !track) {
-        event->ignore();
-        return;
-    }
-    const auto point = event->reason() == QContextMenuEvent::Keyboard ? rowRect(index).center()
-                                                                      : QPointF(event->pos());
+    if (!root || !track)
+        return false;
+    const auto point = keyboard ? rowRect(index).center() : position;
     QMetaObject::invokeMethod(root, "openTrackMenu", Q_ARG(QVariant, QVariant::fromValue(track)),
                               Q_ARG(QVariant, QVariant::fromValue(point)));
-    event->accept();
+    return true;
+}
+
+void TrackListView::setQuickPresentationAttached(bool attached) {
+    m_quickAttached = attached;
+    m_model->cancelReorder();
+    m_model->setNativeDragEnabled(!attached);
+    watchQuickPresentation(rootObject() ? rootObject()->window() : nullptr);
+}
+
+void TrackListView::watchQuickPresentation(QQuickWindow *window) {
+    if (m_presentationWindow)
+        m_presentationWindow->removeEventFilter(this);
+    m_presentationWindow = m_quickAttached && window != quickWindow() ? window : nullptr;
+    if (m_presentationWindow)
+        m_presentationWindow->installEventFilter(this);
+}
+
+bool TrackListView::eventFilter(QObject *watched, QEvent *event) {
+    if (watched != m_presentationWindow || !rootObject() || !rootObject()->isVisible())
+        return QQuickWidget::eventFilter(watched, event);
+
+    auto *root = rootObject();
+    switch (event->type()) {
+        case QEvent::Wheel: {
+            auto *wheel = static_cast<QWheelEvent *>(event);
+            const auto local = root->mapFromScene(wheel->position());
+            if (!root->contains(local))
+                break;
+            QWheelEvent routed(local, wheel->globalPosition(), wheel->pixelDelta(),
+                               wheel->angleDelta(), wheel->buttons(), wheel->modifiers(),
+                               wheel->phase(), wheel->inverted(), wheel->source(),
+                               wheel->pointingDevice());
+            routed.setTimestamp(wheel->timestamp());
+            if (routeWheel(&routed)) {
+                event->accept();
+                return true;
+            }
+            break;
+        }
+        case QEvent::ContextMenu: {
+            const auto *menu = static_cast<QContextMenuEvent *>(event);
+            const bool keyboard = menu->reason() == QContextMenuEvent::Keyboard;
+            const auto point = root->mapFromScene(menu->pos());
+            auto *focused = m_presentationWindow->activeFocusItem();
+            const bool targetsList = keyboard ? (focused == root || root->isAncestorOf(focused))
+                                              : root->contains(point);
+            if (targetsList && openContextMenu(keyboard, point)) {
+                event->accept();
+                return true;
+            }
+            break;
+        }
+        case QEvent::KeyPress:
+            if (static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape && m_model->dragRow() >= 0) {
+                m_model->cancelReorder();
+                event->accept();
+                return true;
+            }
+            break;
+        case QEvent::TouchCancel:
+        case QEvent::WindowDeactivate:
+            m_model->cancelReorder();
+            break;
+        default:
+            break;
+    }
+    return QQuickWidget::eventFilter(watched, event);
 }
 
 void TrackListView::keyPressEvent(QKeyEvent *event) {
