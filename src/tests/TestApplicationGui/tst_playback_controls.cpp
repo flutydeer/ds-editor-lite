@@ -478,7 +478,7 @@ void ApplicationGuiTests::nativeTransportSupportsAccessibleKeyboardAndPointerAct
     QVERIFY(embedded && embedded->rootObject());
     QQmlEngine engine;
     installEditorQuickIcons(engine);
-    QQmlComponent component(&engine, embedded->source());
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/TransportButtons.qml")));
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     QQuickWindow window;
     std::unique_ptr<QObject> owner(component.createWithInitialProperties({

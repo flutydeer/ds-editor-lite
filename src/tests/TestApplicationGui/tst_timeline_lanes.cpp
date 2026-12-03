@@ -12,15 +12,11 @@
 
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/SvsExpressionDoubleSpinBox.h>
-#include <lite/GUI/Controls/SvsExpressionSpinBox.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 
 #include <QApplication>
-#include <QComboBox>
 #include <QContextMenuEvent>
-#include <QLabel>
 #include <QMenu>
 #include <QPointer>
 #include <QQuickWindow>

@@ -40,7 +40,6 @@
 #include <QAbstractButton>
 #include <QComboBox>
 #include <QInputDialog>
-#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
@@ -267,7 +266,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     host->activateWindow();
     QTRY_VERIFY(host->isActiveWindow());
     QTRY_VERIFY(clipTarget ? combo->isVisible() && combo->isEnabled()
-                           : TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger")));
+                           : TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger")) != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     if (!clipTarget) {
         auto *field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"));
@@ -615,12 +614,7 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
         }
         QVERIFY2(cancel && keep && repair,
                  "the language confirmation must offer cancel, keep and repair");
-        QStringList visibleMessages;
-        for (const auto *label : confirm->findChildren<QLabel *>()) {
-            if (label->isVisible())
-                visibleMessages.append(label->text());
-        }
-        const auto message = visibleMessages.join(u'\n');
+        const auto message = confirm->message();
         QVERIFY2(
             message.contains(
                 translated("Repairing clears the edited pronunciation of %L1 note(s).").arg(2)),

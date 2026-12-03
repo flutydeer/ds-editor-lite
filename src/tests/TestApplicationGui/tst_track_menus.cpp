@@ -42,7 +42,6 @@
 #include <QScopeGuard>
 #include <QTimer>
 #include <QWindow>
-#include <QLabel>
 #include <QtTest/QTest>
 
 #include <functional>
@@ -343,10 +342,7 @@ void ApplicationGuiTests::trackAudioMenuPreparesClipOrCancels() {
             if (failure)
                 failure->reject();
         });
-        bool showsPath = false;
-        for (const auto *label : failure->findChildren<QLabel *>())
-            showsPath |= label->text() == path;
-        QVERIFY(showsPath);
+        QCOMPARE(failure->message(), path);
         QTRY_VERIFY(!failedTask && taskManager->tasks().isEmpty());
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);

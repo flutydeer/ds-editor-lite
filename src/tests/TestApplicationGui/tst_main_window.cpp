@@ -92,6 +92,7 @@
 #include <QQuickItem>
 #include <QQuickWidget>
 #include "../TestSupport/MainMenuControls.h"
+#include "QuickParameterInputs.h"
 #include <QQuickView>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -1696,11 +1697,10 @@ void ApplicationGuiTests::failedProjectOpenPreservesTheDocumentAndRecovers() {
             ++errors;
             QCOMPARE(runtime.documentVersion(), before);
             QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
-            const auto labels = dialog->findChildren<QLabel *>();
-            QVERIFY(std::any_of(labels.cbegin(), labels.cend(), [](const auto *label) {
-                return label->text() ==
-                    QCoreApplication::translate("DspxLoadSession", "Failed to open project");
-            }));
+            auto *heading = ParameterInputs::find(*dialog, QStringLiteral("DialogTitleLabel"));
+            QVERIFY(heading && heading->isVisible());
+            QCOMPARE(heading->property("text").toString(),
+                     QCoreApplication::translate("DspxLoadSession", "Failed to open project"));
             for (auto *button : dialog->findChildren<Button *>()) {
                 if (button->text() == MainWindow::tr("OK"))
                     choice = button;
