@@ -1,5 +1,5 @@
 #include "AdaptiveToolBar.h"
-#include "AdaptiveToolBarLayout_p.h"
+#include "AdaptiveToolBarLayout.h"
 
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/ControlGroup.h>
@@ -22,94 +22,6 @@
 #include <functional>
 #include <optional>
 #include <utility>
-
-namespace AdaptiveToolBarLayoutDetails {
-
-    Plan calculate(const QList<Entry> &entries, int width, const QMap<int, QSize> &moreSizes,
-                   int itemSpacing, int groupSpacing) {
-        QList<int> display;
-        for (int i = 0; i < entries.size(); ++i) {
-            if (entries[i].applicable)
-                display.append(i);
-        }
-        std::stable_sort(display.begin(), display.end(), [&](int a, int b) {
-            if (entries[a].group != entries[b].group)
-                return entries[a].group < entries[b].group;
-            return entries[a].order < entries[b].order;
-        });
-        QMap<int, QList<int>> groups;
-        for (const int index : display)
-            groups[entries[index].group].append(index);
-        const auto place = [&](const QList<int> &kept) {
-            Plan result;
-            result.inlineItems = kept;
-            result.itemRects.resize(entries.size());
-            int x = 0;
-            int height = 0;
-            for (auto it = groups.cbegin(); it != groups.cend(); ++it) {
-                if (it != groups.cbegin())
-                    x += groupSpacing;
-                const int start = x;
-                int groupHeight = 0;
-                bool hasInline = false;
-                bool hasOverflow = false;
-                for (const int index : it.value()) {
-                    if (!kept.contains(index)) {
-                        result.overflowItems.append(index);
-                        hasOverflow = true;
-                        continue;
-                    }
-                    if (hasInline)
-                        x += itemSpacing;
-                    result.itemRects[index] = QRect(QPoint(x, 0), entries[index].size);
-                    x += entries[index].size.width();
-                    groupHeight = qMax(groupHeight, entries[index].size.height());
-                    hasInline = true;
-                }
-                if (hasOverflow) {
-                    if (hasInline)
-                        x += itemSpacing;
-                    const auto size = moreSizes.value(it.key());
-                    result.moreRects.insert(it.key(), QRect(QPoint(x, 0), size));
-                    x += size.width();
-                    groupHeight = qMax(groupHeight, size.height());
-                }
-                result.groupRects.insert(it.key(), QRect(start, 0, x - start, groupHeight));
-                height = qMax(height, groupHeight);
-            }
-            result.fullSize = QSize(x, height);
-            return result;
-        };
-        auto result = place(display);
-        const auto fullSize = result.fullSize;
-        if (fullSize.width() > width) {
-            auto removal = display;
-            std::stable_sort(removal.begin(), removal.end(), [&](int a, int b) {
-                if (entries[a].priority != entries[b].priority)
-                    return entries[a].priority < entries[b].priority;
-                return display.indexOf(a) > display.indexOf(b);
-            });
-            auto kept = display;
-            for (const int index : removal) {
-                kept.removeOne(index);
-                result = place(kept);
-                if (result.fullSize.width() <= width)
-                    break;
-            }
-        }
-        result.fullSize = fullSize;
-        return result;
-    }
-
-    Plan calculate(const QList<Entry> &entries, int width, const QSize &moreSize, int itemSpacing,
-                   int groupSpacing) {
-        QMap<int, QSize> moreSizes;
-        for (const auto &entry : entries)
-            moreSizes.insert(entry.group, moreSize);
-        return calculate(entries, width, moreSizes, itemSpacing, groupSpacing);
-    }
-
-}
 
 namespace {
 
@@ -319,7 +231,7 @@ public:
     // pending, and both change the resulting geometry.
     struct Arrangement {
         QRect rect;
-        QList<AdaptiveToolBarLayoutDetails::Entry> entries;
+        QList<AdaptiveToolBarLayout::Entry> entries;
         QMap<int, QSize> moreSizes;
         int itemSpacing = 0;
         int groupSpacing = 0;
@@ -335,8 +247,8 @@ public:
     bool pending = false;
     bool destroying = false;
 
-    QList<AdaptiveToolBarLayoutDetails::Entry> entries() const {
-        QList<AdaptiveToolBarLayoutDetails::Entry> result;
+    QList<AdaptiveToolBarLayout::Entry> entries() const {
+        QList<AdaptiveToolBarLayout::Entry> result;
         for (const auto &item : items) {
             result.append({naturalSize(item.widget), item.options.group, item.options.order,
                            item.options.overflowPriority, item.applicable && item.widget});
@@ -351,8 +263,8 @@ public:
         return sizes;
     }
 
-    AdaptiveToolBarLayoutDetails::Plan plan(int width) const {
-        return AdaptiveToolBarLayoutDetails::calculate(entries(), width, moreSizes(), itemSpacing,
+    AdaptiveToolBarLayout::Plan plan(int width) const {
+        return AdaptiveToolBarLayout::calculate(entries(), width, moreSizes(), itemSpacing,
                                                        groupSpacing);
     }
 
@@ -453,7 +365,7 @@ public:
         for (const auto &entry : metrics)
             measuredSizes.append(entry.size);
         measuredMoreSizes = moreSizes;
-        const auto result = AdaptiveToolBarLayoutDetails::calculate(
+        const auto result = AdaptiveToolBarLayout::calculate(
             metrics, rect.width(), measuredMoreSizes, itemSpacing, groupSpacing);
         QList<int> relocatingGroups;
         for (int i = 0; i < items.size(); ++i) {

@@ -1,7 +1,7 @@
 #include "tst_gui_components.h"
 
 #include <lite/GUI/Controls/AdaptiveToolBar.h>
-#include "../../libs/GUI/Controls/AdaptiveToolBarLayout_p.h"
+#include "../../libs/GUI/Controls/AdaptiveToolBarLayout.h"
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/ComboBox.h>
 #include <lite/GUI/Controls/ControlGroup.h>
@@ -95,7 +95,7 @@ void GuiComponentTests::adaptiveToolbarSolverExactFit_data() {
 void GuiComponentTests::adaptiveToolbarSolverExactFit() {
     QFETCH(int, width);
     QFETCH(QList<int>, inlineItems);
-    using namespace AdaptiveToolBarLayoutDetails;
+    using namespace AdaptiveToolBarLayout;
     const QList<Entry> entries{
         {QSize(80, 28), 0, 0, 0, true},
         {QSize(60, 28), 0, 1, 1, true},

@@ -1,12 +1,12 @@
-#ifndef LITE_ADAPTIVETOOLBARLAYOUT_P_H
-#define LITE_ADAPTIVETOOLBARLAYOUT_P_H
+#ifndef LITE_ADAPTIVETOOLBARLAYOUT_H
+#define LITE_ADAPTIVETOOLBARLAYOUT_H
 
 #include <QList>
 #include <QMap>
 #include <QRect>
 #include <QSize>
 
-namespace AdaptiveToolBarLayoutDetails {
+namespace AdaptiveToolBarLayout {
 
     struct Entry {
         QSize size;
