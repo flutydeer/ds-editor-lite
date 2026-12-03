@@ -12,6 +12,7 @@
 #include "Modules/FillLyric/Widgets/TaggerDetailPanel.h"
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
+#include "UI/Views/Common/SegmentedTabBar.h"
 
 #include <lite/GUI/Controls/ComboBox.h>
 #include <lite/History/HistoryManager.h>
@@ -40,8 +41,6 @@ namespace {
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
-#include <QTabBar>
-#include <QTabWidget>
 #include <QTimer>
 #include <QtTest/QTest>
 
@@ -86,7 +85,7 @@ namespace {
         dialog.show();
         dialog.activateWindow();
         QTRY_VERIFY(dialog.isActiveWindow());
-        auto *tabs = dialog.findChild<QTabWidget *>();
+        auto *tabs = dialog.findChild<SegmentedTabBar *>(QStringLiteral("lyricTabs"));
         QVERIFY(tabs);
         int index = -1;
         for (int row = 0; row < tabs->count(); ++row) {
@@ -94,8 +93,7 @@ namespace {
                 index = row;
         }
         QVERIFY(index >= 0);
-        QTest::mouseClick(tabs->tabBar(), Qt::LeftButton, Qt::NoModifier,
-                          tabs->tabBar()->tabRect(index).center());
+        QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, tabs->tabRect(index).center());
         QCOMPARE(tabs->currentIndex(), index);
         auto *page = dialog.findChild<FillLyric::TaggerConfigTab *>();
         QVERIFY(page);
