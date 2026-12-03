@@ -9,10 +9,7 @@
 
 #include <QString>
 
-// Everything both audio view backends need to draw, in one plain value. The
-// container resolves it from the model, the backends only read it, which keeps
-// the QGraphicsView and the RHI widget from drifting apart while staying free of
-// model wiring inside the renderers.
+// The audio canvas reads a snapshot so rendering stays independent of model signals.
 struct AudioViewContent {
     int clipId = -1;
     // Timeline position of the first sample of the material

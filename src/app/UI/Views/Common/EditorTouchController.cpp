@@ -187,9 +187,8 @@ bool EditorTouchController::handleEvent(QEvent *event) {
         case QEvent::HoverEnter:
         case QEvent::HoverMove:
         case QEvent::HoverLeave:
-            // Hover only ever comes from a device that can hover, so it is one
-            // more place where a precise pointer takes the editor back. Never
-            // consumed: QGraphicsView item hover and the pen layer both need it.
+            // A hovering pointer takes over from touch. Forward the event so
+            // the canvas and the pen layer can update their hover state.
             dropTouchAffordanceFor(static_cast<QHoverEvent *>(event));
             return false;
         case QEvent::ContextMenu:
