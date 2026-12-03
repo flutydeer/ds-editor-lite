@@ -136,9 +136,11 @@ namespace {
         QTRY_VERIFY(option = lyricRuleRow(list, index));
         auto *window = page.window()->windowHandle();
         QVERIFY(window);
-        const auto pointer = window->mapFromGlobal(page.mapToGlobal(TestSupport::quickCenter(option)));
-        QTest::mouseMove(window, pointer);
-        QTest::mouseClick(window, Qt::LeftButton, {}, pointer);
+        const auto pointer = [&] {
+            return window->mapFromGlobal(page.mapToGlobal(TestSupport::quickCenter(option)));
+        };
+        QTest::mouseMove(window, pointer());
+        QTest::mouseClick(window, Qt::LeftButton, {}, pointer());
         QTRY_VERIFY(!popup->property("visible").toBool());
         QCOMPARE(choice->property("currentIndex").toInt(), index);
     }
@@ -221,13 +223,29 @@ void ApplicationGuiTests::taggerRuleInputsApplyPersistAndReopen() {
                              QStringLiteral("word"));
         LyricInput::typeKeys(page, lyricRuleControl(page, QStringLiteral("taggerEntryValues0")),
                              QStringLiteral("^hello$"));
+        const auto *entryScroll = lyricRuleControl(page, QStringLiteral("taggerEntries"));
+        QVERIFY(entryScroll);
+        auto *viewport = entryScroll->property("contentItem").value<QQuickItem *>();
+        QVERIFY(viewport);
+        const auto isInViewport = [viewport](QQuickItem *field) {
+            return field && viewport->contains(
+                                viewport->mapFromItem(field, field->boundingRect().center()));
+        };
         LyricInput::click(page, addEntry);
+        auto *secondValues = lyricRuleControl(page, QStringLiteral("taggerEntryValues1"));
+        QTRY_VERIFY(viewport->property("atYEnd").toBool() && isInViewport(secondValues));
         chooseTaggerOption(*page, QStringLiteral("taggerEntryType1"), 1);
         LyricInput::typeKeys(page, lyricRuleControl(page, QStringLiteral("taggerEntryTag1")),
                              QStringLiteral("filler"));
-        LyricInput::typeKeys(page, lyricRuleControl(page, QStringLiteral("taggerEntryValues1")),
-                             QStringLiteral("skip"));
+        LyricInput::typeKeys(page, secondValues, QStringLiteral("skip"));
         LyricInput::click(page, lyricRuleControl(page, QStringLiteral("taggerEntryDiscard1")));
+        if (QTest::currentTestFailed())
+            return;
+        LyricInput::click(page, addEntry);
+        LyricInput::click(page, addEntry);
+        auto *lastValues = lyricRuleControl(page, QStringLiteral("taggerEntryValues3"));
+        QTRY_VERIFY(viewport->property("atYEnd").toBool() && isInViewport(lastValues));
+        LyricInput::typeKeys(page, lastValues, QStringLiteral("ignored without a tag"));
         if (QTest::currentTestFailed())
             return;
         verifyTag("la42", "cmn", "syllable");

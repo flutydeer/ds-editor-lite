@@ -123,12 +123,8 @@ Ui.LyricRuleConfig {
                     objectName: "addTaggerEntry"
                     text: qsTranslate("FillLyric::TaggerDetailPanel", "+ Add Entry")
                     onClicked: {
+                        entryScroll.revealNewEntry = true
                         page.editor.addEntry()
-                        Qt.callLater(() => {
-                            const view = entryScroll.contentItem
-                            view.contentY = Math.max(view.originY,
-                                                     view.originY + view.contentHeight - view.height)
-                        })
                     }
                 }
             }
@@ -137,11 +133,29 @@ Ui.LyricRuleConfig {
                 objectName: "taggerEntries"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                property bool revealNewEntry: false
                 contentWidth: availableWidth
+                contentHeight: entryRows.implicitHeight
                 rightPadding: effectiveScrollBarWidth
                 clip: true
+
+                function revealBottom() {
+                    revealNewEntry = false
+                    const view = contentItem
+                    view.cancelFlick()
+                    view.contentY = view.originY + Math.max(0, contentHeight - view.height)
+                }
+
+                // Appending to the model can precede the new row's layout polish.
+                onContentHeightChanged: {
+                    if (revealNewEntry)
+                        Qt.callLater(revealBottom)
+                }
+
                 ColumnLayout {
+                    id: entryRows
                     width: entryScroll.availableWidth
+                    height: implicitHeight
                     spacing: 6
                     Repeater {
                         model: page.editor.entries
