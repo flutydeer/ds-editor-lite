@@ -1702,6 +1702,41 @@ QRectF TrackCanvasItem::titleBandViewportRect(const ClipSnapshot &clip) const {
     return band.translated(-m_viewport.offset());
 }
 
+TrackCanvasItem::ClipPresentation TrackCanvasItem::presentationOf(const ClipSnapshot &clip) const {
+    const auto sceneRect = EditorItemGeometry::scaledRect(clip.modelPhysicalRect, 1.0 / deviceScale());
+    return {clip.id, clip.trackIndex, clip.contentStartTick, clip.visibleStartTick,
+            clip.visibleEndTick, sceneRect.translated(-m_viewport.offset()), titleBandViewportRect(clip),
+            clip.selected, clip.active, clip.titleEditing,
+            clip.waveform.geometry != AudioWaveformSampler::Geometry::None};
+}
+
+std::optional<TrackCanvasItem::ClipPresentation> TrackCanvasItem::clipPresentation(int id) const {
+    const SingletonRegistry::Scope scope(m_context);
+    const_cast<TrackCanvasItem *>(this)->ensureSnapshot();
+    for (const auto &clip : m_clipSnapshots)
+        if (clip.id == id)
+            return presentationOf(clip);
+    return std::nullopt;
+}
+
+QList<TrackCanvasItem::ClipPresentation> TrackCanvasItem::pastePreviewPresentations() const {
+    const SingletonRegistry::Scope scope(m_context);
+    const_cast<TrackCanvasItem *>(this)->ensureSnapshot();
+    QList<ClipPresentation> result;
+    for (const auto &clip : m_pastePreviewSnapshots) {
+        const auto presentation = presentationOf(clip);
+        if (boundingRect().intersects(presentation.viewportRect))
+            result.append(presentation);
+    }
+    return result;
+}
+
+int TrackCanvasItem::clipIdAt(const QPointF &position) const {
+    const SingletonRegistry::Scope scope(m_context);
+    const auto clip = hitTest(position);
+    return clip ? clip->id : -1;
+}
+
 void TrackCanvasItem::beginClipTitleEdit(const ClipSnapshot &clip) {
     if (!m_titleEditor || clip.id < 0 || clip.pastePreview)
         return;

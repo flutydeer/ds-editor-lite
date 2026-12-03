@@ -101,6 +101,23 @@ public:
     // Drop an open rename without writing the model.
     void cancelClipTitleEditing();
 
+    struct ClipPresentation {
+        int id;
+        int trackIndex;
+        int contentStartTick;
+        int visibleStartTick;
+        int visibleEndTick;
+        QRectF viewportRect;
+        QRectF titleViewportRect;
+        bool selected;
+        bool active;
+        bool titleEditing;
+        bool hasWaveform;
+    };
+    [[nodiscard]] std::optional<ClipPresentation> clipPresentation(int id) const;
+    [[nodiscard]] QList<ClipPresentation> pastePreviewPresentations() const;
+    [[nodiscard]] int clipIdAt(const QPointF &position) const;
+
     void setPresentationEnabled(bool enabled);
     void interruptNavigation();
     bool routePointerInput(QEvent *event);
@@ -241,6 +258,7 @@ private:
     // The band that carries the clip title, in viewport coordinates. Empty when
     // the clip is too short to draw its title as its own strip.
     [[nodiscard]] QRectF titleBandViewportRect(const ClipSnapshot &clip) const;
+    [[nodiscard]] ClipPresentation presentationOf(const ClipSnapshot &clip) const;
     void beginClipTitleEdit(const ClipSnapshot &clip);
     [[nodiscard]] int trackIndexAt(const QPointF &viewportPosition) const;
     // Geometric row under the pointer for a clip gesture: real track rows
