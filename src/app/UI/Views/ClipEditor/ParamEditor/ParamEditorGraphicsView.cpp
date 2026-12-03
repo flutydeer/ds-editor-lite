@@ -109,8 +109,26 @@ bool ParamEditorGraphicsView::eventFilter(QObject *watched, QEvent *event) {
             if (event->type() == QEvent::NativeGesture &&
                 m_wheel.handleNativeGesture(static_cast<QNativeGestureEvent *>(event)))
                 return true;
-        } else if (watched == m_nativeWindow && m_pen->handleWindowTablet(*m_item, event)) {
-            return true;
+        } else if (watched == m_nativeWindow) {
+            if (event->type() == QEvent::Wheel && m_item->isVisible()) {
+                // Preserve modifier changes across continuous updates before Quick takes the grab.
+                auto *wheel = static_cast<QWheelEvent *>(event);
+                const auto position = m_item->mapFromScene(wheel->position());
+                if (m_item->contains(position)) {
+                    QWheelEvent local(position, wheel->globalPosition(), wheel->pixelDelta(),
+                                      wheel->angleDelta(), wheel->buttons(), wheel->modifiers(),
+                                      wheel->phase(), wheel->inverted(), wheel->source(),
+                                      wheel->pointingDevice());
+                    local.setTimestamp(wheel->timestamp());
+                    m_item->routeWheel(&local);
+                    if (local.isAccepted()) {
+                        event->accept();
+                        return true;
+                    }
+                }
+            }
+            if (m_pen->handleWindowTablet(*m_item, event))
+                return true;
         }
     }
     return QQuickWidget::eventFilter(watched, event);

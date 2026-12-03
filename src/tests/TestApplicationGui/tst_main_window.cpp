@@ -827,22 +827,27 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
     QCOMPARE(state.get().view->parameters, window.captureEditorViewState().parameters);
     QCOMPARE(state.get().selection.activeClipId,
              std::optional(Automation::ClipId(singingClip->id())));
-    auto *canvas = window.findChild<PianoRollRhiWidget *>();
-    QVERIFY(canvas && canvas->isVisible());
+    auto *canvas = TestSupport::pianoCanvas(window);
+    QTRY_VERIFY(canvas && canvas->isVisible());
     auto *parameterPanel = window.findChild<ParamEditorView *>();
-    QVERIFY(parameterPanel && parameterPanel->isVisible());
-    auto *parameterCanvas = parameterPanel->graphicsView();
-    QVERIFY(parameterCanvas && parameterCanvas->isVisible());
+    QVERIFY(parameterPanel);
+    auto *parameterView = parameterPanel->graphicsView();
+    auto *parameterCanvas = parameterView->canvasItem();
+    QTRY_VERIFY(parameterCanvas && parameterCanvas->isVisible());
+    auto *parameterInput = TestSupport::quickInputWidget(parameterView, parameterCanvas);
+    QVERIFY(parameterInput && parameterInput->isVisible());
     const auto valueViewport = window.captureEditorViewState().parameters;
+    ulong wheelTimestamp = 1;
     for (const auto modifier : {Qt::ControlModifier, Qt::ShiftModifier}) {
         const auto scale = canvas->scaleX();
         const auto startTick = canvas->startTick();
-        auto *input = parameterCanvas->viewport();
-        const auto position = input->rect().center();
-        QWheelEvent wheel(position, input->mapToGlobal(position),
+        const auto position = parameterCanvas->boundingRect().center();
+        QWheelEvent wheel(parameterCanvas->mapToScene(position),
+                          parameterCanvas->mapToGlobal(position),
                           QPoint(0, modifier == Qt::ControlModifier ? 40 : -80), {},
                           Qt::NoButton, modifier, Qt::ScrollUpdate, false);
-        QApplication::sendEvent(input, &wheel);
+        wheel.setTimestamp(wheelTimestamp++);
+        QApplication::sendEvent(parameterInput, &wheel);
         if (modifier == Qt::ControlModifier) {
             QTRY_VERIFY(canvas->scaleX() > scale);
         } else {
@@ -862,10 +867,11 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
     QVERIFY(editor.setParameterEditMode(document, EditorViewGlobal::ParameterEditMode::Draw));
     auto *foreground = parameterCanvas->foregroundLayer();
     QVERIFY(foreground);
-    auto *parameterInput = parameterCanvas->viewport();
-    const auto press = parameterInput->rect().center() - QPoint(40, 0);
-    const auto release = press + QPoint(80, -20);
-    QVERIFY(parameterInput->rect().contains(press) && parameterInput->rect().contains(release));
+    const auto initial = parameterCanvas->boundingRect().center() - QPointF(40, 0);
+    const auto final = initial + QPointF(80, -20);
+    QVERIFY(parameterCanvas->contains(initial) && parameterCanvas->contains(final));
+    const auto press = parameterCanvas->mapToScene(initial).toPoint();
+    const auto release = parameterCanvas->mapToScene(final).toPoint();
     QSignalSpy started(foreground, &ParamCurveModel::editStarted);
     QSignalSpy committed(foreground, &ParamCurveModel::editCommitted);
     bool pressed = true;
