@@ -215,6 +215,7 @@ private slots:
     void quickAudioViewportAnchorsWheelAndPinchInSceneCoordinates();
     void quickInlineTextSupportsCompositionClipboardAndNavigation();
     void audioViewKeepsItsLocalScrollWhenTheClipMoves();
+    void audioEditorKeepsItsStereoViewportWhenDetached();
     void packageSearchShowsTheSelectedPackageDetails();
     void missingAudioResourceRelinkCanBeCanceledAndCommitted();
     void audioResourceConfirmationKeepsTheDecodedSource();

@@ -26,6 +26,7 @@ class AudioViewRhiWidget final : public EditorRhiWidget {
 
 public:
     explicit AudioViewRhiWidget(QWidget *parent = nullptr);
+    void attachQuickPresentation(QQuickItem *slot);
     void setContent(const AudioViewContent &content);
     [[nodiscard]] const AudioViewContent &content() const;
 

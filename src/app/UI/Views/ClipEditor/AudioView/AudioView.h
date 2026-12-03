@@ -5,11 +5,13 @@
 #include "Interface/EditorViewState.h"
 
 #include <QWidget>
+#include <QPointer>
 
 class AudioChannelAxisView;
 class AudioClip;
 class AudioViewRhiWidget;
 class QLabel;
+class QQuickItem;
 class QWheelEvent;
 class QEvent;
 class TimelineView;
@@ -26,6 +28,7 @@ public:
     ~AudioView() override;
 
     void setDataContext(AudioClip *clip);
+    void attachQuickPresentation(QQuickItem *slot);
     void setTrackColorIndex(int index);
     [[nodiscard]] PianoRollViewState viewState() const;
     bool centerAt(double tick) const;
@@ -52,6 +55,7 @@ private:
     void applyContent();
     void refreshContent();
     void updateContentVisibility() const;
+    void updateQuickAppearance() const;
     [[nodiscard]] AudioViewContent buildContent() const;
 
     AudioViewRhiWidget *m_canvas;
@@ -61,6 +65,9 @@ private:
     QWidget *m_axisColumn = nullptr;
     AudioClip *m_clip = nullptr;
     int m_trackColorIndex = 0;
+    QQuickItem *m_quickContent = nullptr;
+    QPointer<QQuickItem> m_quickSlot;
+    QMetaObject::Connection m_slotDestroyed;
 };
 
 #endif // AUDIOVIEW_H

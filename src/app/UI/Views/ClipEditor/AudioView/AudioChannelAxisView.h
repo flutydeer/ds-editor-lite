@@ -4,6 +4,8 @@
 #include <QQuickWidget>
 #include "AudioChannelAxisItem.h"
 
+class QuickWidgetPresentation;
+
 class AudioChannelAxisView final : public QQuickWidget {
     Q_OBJECT
     Q_PROPERTY(QColor tickColor READ tickColor WRITE setTickColor)
@@ -15,6 +17,7 @@ class AudioChannelAxisView final : public QQuickWidget {
 
 public:
     explicit AudioChannelAxisView(QWidget *parent = nullptr);
+    void attachQuickPresentation(QQuickItem *slot);
 
     void setChannelCount(int count);
     [[nodiscard]] int channelCount() const;
@@ -37,6 +40,7 @@ protected:
 
 private:
     AudioChannelAxisItem *const m_item;
+    QuickWidgetPresentation *m_presentation;
 };
 
 #endif // AUDIOCHANNELAXISVIEW_H

@@ -7,13 +7,19 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "UI/Views/Common/TimelineView.h"
+#include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
 
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -24,7 +30,7 @@ AudioView::AudioView(QWidget *parent) : QWidget(parent) {
 
     m_canvas = new AudioViewRhiWidget(this);
 
-    m_timelineView = new TimelineView;
+    m_timelineView = new TimelineView(nullptr, true);
     m_timelineView->setObjectName("audioViewTimelineView");
     m_timelineView->setPixelsPerQuarterNote(pixelsPerQuarterNote);
     m_timelineView->setQuantize(appStatus->pianoRollQuantize);
@@ -79,7 +85,52 @@ AudioView::AudioView(QWidget *parent) : QWidget(parent) {
     updateContentVisibility();
 }
 
-AudioView::~AudioView() = default;
+AudioView::~AudioView() {
+    disconnect(m_slotDestroyed);
+}
+
+void AudioView::attachQuickPresentation(QQuickItem *slot) {
+    if (!m_quickContent && !slot)
+        return;
+    if (!m_quickContent) {
+        registerScreenControls();
+        QQmlComponent component(m_canvas->engine(), QUrl(QStringLiteral("qrc:/ui/AudioEditorPane.qml")));
+        m_quickContent = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
+            {{"axisWidth", audioChannelAxisWidth}, {"rulerHeight", timelineViewHeight}}));
+        if (!m_quickContent)
+            qFatal("%s", qPrintable(component.errorString()));
+        m_quickContent->setParent(this);
+        connect(m_quickContent, &QQuickItem::windowChanged, this, [this] {
+            m_quickContent->setProperty("sceneOrigin", quickRenderWindowOffset(*m_quickContent));
+        });
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+                &AudioView::updateQuickAppearance);
+        updateQuickAppearance();
+    }
+    disconnect(m_slotDestroyed);
+    m_quickSlot = slot;
+    m_quickContent->setParentItem(slot);
+    const auto pane = [this, slot](const char *name) {
+        return slot ? m_quickContent->property(name).value<QQuickItem *>() : nullptr;
+    };
+    m_timelineView->attachQuickPresentation(pane("timelineSlot"));
+    m_axisView->attachQuickPresentation(pane("axisSlot"));
+    m_canvas->attachQuickPresentation(pane("canvasSlot"));
+    if (slot)
+        m_slotDestroyed = connect(slot, &QObject::destroyed, this,
+                                  [this] { attachQuickPresentation(nullptr); });
+    updateContentVisibility();
+}
+
+void AudioView::updateQuickAppearance() const {
+    if (!m_quickContent)
+        return;
+    const auto *theme = ThemeManager::instance();
+    m_quickContent->setProperty("panelColor", theme->semanticColor(QStringLiteral("surface.panel")));
+    m_quickContent->setProperty("hintColor", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
+    m_quickContent->setProperty("hintText", m_lbTip->text());
+    m_quickContent->setProperty("hintFont", m_lbTip->font());
+}
 
 void AudioView::connectCanvas() {
     connect(m_canvas, &AudioViewRhiWidget::timeRangeChanged, m_timelineView,
@@ -141,10 +192,12 @@ void AudioView::applyContent() {
 
 void AudioView::updateContentVisibility() const {
     const auto hasClip = m_clip != nullptr;
-    m_timelineView->setVisible(hasClip);
-    m_canvas->setVisible(hasClip);
-    m_axisColumn->setVisible(hasClip);
-    m_lbTip->setVisible(!hasClip);
+    if (m_quickContent)
+        m_quickContent->setProperty("hasClip", hasClip);
+    m_timelineView->setVisible(hasClip && !m_quickSlot);
+    m_canvas->setVisible(hasClip && !m_quickSlot);
+    m_axisColumn->setVisible(hasClip && !m_quickSlot);
+    m_lbTip->setVisible(!hasClip && !m_quickSlot);
 }
 
 PianoRollViewState AudioView::viewState() const {
@@ -194,4 +247,6 @@ void AudioView::changeEvent(QEvent *event) {
     QWidget::changeEvent(event);
     if (event->type() == QEvent::LanguageChange)
         m_lbTip->setText(tr("Select a clip to edit"));
+    if (event->type() == QEvent::LanguageChange || event->type() == QEvent::FontChange)
+        updateQuickAppearance();
 }

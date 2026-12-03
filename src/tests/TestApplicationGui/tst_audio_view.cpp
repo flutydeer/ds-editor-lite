@@ -311,6 +311,44 @@ void ApplicationGuiTests::audioLoadHintMapsTheLoadStates() {
 // audible tick rather than at the timeline origin, so the tick readouts and the
 // scroll range both describe the clip and a clip that starts later does not open
 // on a blank stretch of canvas
+void ApplicationGuiTests::audioEditorKeepsItsStereoViewportWhenDetached() {
+    AudioClip clip;
+    clip.setLength(48000);
+    clip.setClipLen(48000);
+    clip.setAudioInfo(buildStereoInfo());
+    AudioView editor;
+    editor.setDataContext(&clip);
+    QQuickWindow main, detached;
+    main.resize(680, 250);
+    detached.resize(main.size());
+    auto *canvas = editor.findChild<AudioCanvasItem *>();
+    auto *axis = editor.findChild<AudioChannelAxisItem *>();
+    QVERIFY(canvas && axis);
+    editor.attachQuickPresentation(main.contentItem());
+    main.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&main));
+    QTRY_VERIFY(canvas->width() > 500);
+    QCOMPARE(axis->channelCount(), 2);
+    editor.setHorizontalBarValue(160);
+    const auto tick = canvas->startTick();
+    QVERIFY(editor.horizontalBarValue() > 0);
+
+    editor.attachQuickPresentation(detached.contentItem());
+    detached.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&detached));
+    QCOMPARE(canvas->window(), &detached);
+    QCOMPARE(axis->window(), &detached);
+    QCOMPARE(canvas->startTick(), tick);
+    editor.setHorizontalBarValue(300);
+    const auto moved = canvas->startTick();
+    QVERIFY(moved > tick);
+    editor.attachQuickPresentation(main.contentItem());
+    QCOMPARE(canvas->window(), &main);
+    QCOMPARE(canvas->startTick(), moved);
+    editor.attachQuickPresentation(nullptr);
+    QVERIFY(canvas->window() && canvas->window() != &main);
+}
+
 void ApplicationGuiTests::audioViewStartsAtTheLeftEnd() {
     AudioViewGraphicsScene scene;
     AudioViewGraphicsView view(&scene);

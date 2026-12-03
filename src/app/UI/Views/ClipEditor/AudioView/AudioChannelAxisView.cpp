@@ -1,6 +1,7 @@
 #include "AudioChannelAxisView.h"
 
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include <QEvent>
 
@@ -14,10 +15,13 @@ AudioChannelAxisView::AudioChannelAxisView(QWidget *parent)
     setClearColor(Qt::transparent);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
     m_item->setAxisFont(font());
-    m_item->setHostBackground(observeQuickWidgetBackground(*this, *m_item, [this](QPointF offset) {
-        m_item->setHostOrigin(offset);
-    }));
-    setContent({}, nullptr, m_item);
+    m_presentation = new QuickWidgetPresentation(*this, *m_item);
+    m_item->setHostBackground(observeEmbeddedQuickWidgetBackground(
+        *this, *m_item, [item = m_item](QPointF offset) { item->setHostOrigin(offset); }));
+}
+
+void AudioChannelAxisView::attachQuickPresentation(QQuickItem *slot) {
+    m_presentation->attach(slot);
 }
 
 void AudioChannelAxisView::changeEvent(QEvent *event) {

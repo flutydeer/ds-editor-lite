@@ -1,23 +1,33 @@
 #include "AudioViewRhiWidget.h"
 
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
 #include <QNativeGestureEvent>
 
 AudioViewRhiWidget::AudioViewRhiWidget(QWidget *parent)
     : EditorRhiWidget(QStringLiteral("AudioViewRhi"),
                       new AudioCanvasItem(nullptr, AudioCanvasItem::ThemeSource::HostProperties),
-                      parent),
+                      parent, true),
       m_item(static_cast<AudioCanvasItem *>(canvasItem())) {
     setObjectName(QStringLiteral("AudioViewRhiWidget"));
     setAttribute(Qt::WA_AcceptTouchEvents);
     m_item->setCanvasFont(font());
     m_item->setPresentationEnabled(isVisible());
-    addQuickWidgetBackground(*this, *m_item,
-                             [this](QPointF origin) { m_item->setRasterOrigin(origin); });
+    addEmbeddedQuickWidgetBackground(*this, *m_item,
+                                     [this](QPointF origin) { m_item->setRasterOrigin(origin); });
+    connect(m_item, &QQuickItem::windowChanged, this, [this] {
+        if (m_item->window() != quickWindow())
+            m_item->setRasterOrigin(quickRenderWindowOffset(*m_item));
+    });
     connect(m_item, &AudioCanvasItem::timeRangeChanged, this, &AudioViewRhiWidget::timeRangeChanged);
     connect(m_item, &AudioCanvasItem::scaleChanged, this, &AudioViewRhiWidget::scaleChanged);
     connect(m_item, &AudioCanvasItem::horizontalBarValueChanged, this,
             &AudioViewRhiWidget::horizontalBarValueChanged);
+}
+
+void AudioViewRhiWidget::attachQuickPresentation(QQuickItem *slot) {
+    presentation()->attach(slot);
+    m_item->setPresentationEnabled(slot || isVisible());
 }
 
 bool AudioViewRhiWidget::event(QEvent *event) {
@@ -39,7 +49,8 @@ bool AudioViewRhiWidget::event(QEvent *event) {
             break;
         case QEvent::Show:
         case QEvent::Hide:
-            m_item->setPresentationEnabled(event->type() == QEvent::Show);
+            if (!presentation()->isExternal())
+                m_item->setPresentationEnabled(event->type() == QEvent::Show);
             break;
         default:
             break;
