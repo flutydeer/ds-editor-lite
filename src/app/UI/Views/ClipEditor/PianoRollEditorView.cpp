@@ -78,8 +78,7 @@ void PianoRollEditorView::attachQuickPresentation(QQuickItem *slot) {
     if (m_quickAttached == attached && m_quickSlot == slot)
         return;
 
-    const bool firstAttachment = !m_quickContent;
-    if (firstAttachment) {
+    if (!m_quickContent) {
         QQmlComponent component(m_paramEditorView->graphicsView()->engine(),
                                 QUrl(QStringLiteral("qrc:/ui/PianoRollEditorPane.qml")));
         m_quickContent = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
@@ -98,7 +97,7 @@ void PianoRollEditorView::attachQuickPresentation(QQuickItem *slot) {
         connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, updateAppearance);
         updateAppearance();
     }
-    if (attached && !m_quickAttached && (firstAttachment || isVisible())) {
+    if (attached && !m_quickAttached && isVisible()) {
         const auto current = sizes();
         if (current.size() == 2 && current.at(0) + current.at(1) > 0) {
             m_quickContent->setProperty("showPiano", current.at(0) > 0);
@@ -131,7 +130,7 @@ void PianoRollEditorView::attachQuickPresentation(QQuickItem *slot) {
         const int requested = m_quickContent->property("parameterExtent").toInt();
         int lower = params ? total : 0;
         if (piano && params)
-            lower = requested > 0 ? std::min(total - 1, requested) : total / 3;
+            lower = std::min(total - 1, requested);
         setSizes({total - lower, lower});
         m_quickContent->setParentItem(nullptr);
     }

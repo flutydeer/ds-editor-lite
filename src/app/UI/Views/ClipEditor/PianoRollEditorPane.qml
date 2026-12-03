@@ -10,13 +10,11 @@ Item {
     property color dividerColor
     property bool showPiano: true
     property bool showParameters: true
-    property real parameterExtent: -1
+    property real parameterExtent: parameterMinimumHeight
     readonly property real parameterMinimum: Math.min(parameterMinimumHeight, height / 2)
     readonly property real parameterMaximum: height - Math.min(pianoMinimumHeight, height / 2)
     readonly property real parameterHeight: !showParameters ? 0 : !showPiano ? height
-        : Math.round(Math.max(parameterMinimum,
-                              Math.min(parameterMaximum, parameterExtent < 0
-                                       ? height / 3 : parameterExtent)))
+        : Math.round(Math.max(parameterMinimum, Math.min(parameterMaximum, parameterExtent)))
     readonly property alias pianoSlot: piano
     readonly property alias parameterSlot: parameters
 

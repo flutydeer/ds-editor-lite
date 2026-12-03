@@ -193,6 +193,13 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     const auto before = TestSupport::projectSnapshot(*context->m_appModel);
     const auto panelHeight = canvas->height();
     const auto divider = point(*grip);
+    const auto dockedSize = dockedSlot.size();
+    dockedSlot.setHeight(dockedSize.height() + 40);
+    QTRY_COMPARE(point(*grip).y(), divider.y() + 40);
+    QCOMPARE(canvas->height(), panelHeight);
+    dockedSlot.setSize(dockedSize);
+    QTRY_COMPARE(point(*grip), divider);
+
     const auto raisedDivider = divider - QPoint(0, 42);
     QTest::mousePress(&docked, Qt::LeftButton, Qt::NoModifier, divider);
     QTest::mouseMove(&docked, raisedDivider);

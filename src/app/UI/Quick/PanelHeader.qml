@@ -31,7 +31,7 @@ Item {
     readonly property int controlsWidth: 5 + segments.implicitWidth + 24 + actionsWidth + 8
     readonly property int minimumHeaderWidth: controlsWidth + toolbarMinimum.width
     implicitWidth: controlsWidth + toolbarHint.width
-    implicitHeight: 12 + Math.max(segments.implicitHeight, toolbarHint.height, 28)
+    implicitHeight: 13 + Math.max(segments.implicitHeight, toolbarHint.height)
     signal detachRequested()
     signal maximizeRequested()
     signal hideRequested()
@@ -44,7 +44,8 @@ Item {
         x: 5
         y: 6
         width: implicitWidth
-        height: Math.max(0, header.height - 12)
+        implicitHeight: 28
+        height: Math.max(0, header.height - 13)
         windowOrigin: Qt.point(header.windowOrigin.x + x, header.windowOrigin.y + y)
     }
     Item {
