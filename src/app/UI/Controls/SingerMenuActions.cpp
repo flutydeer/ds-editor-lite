@@ -2,6 +2,7 @@
 #include "Utils/UiLanguageManager.h"
 
 #include <QCoreApplication>
+#include <utility>
 
 SingerMenuActions::SingerMenuActions(QWidget *menuOwner, QObject *parent)
     : QObject(parent), m_mainMenu(new Menu(menuOwner)) {
@@ -61,6 +62,11 @@ void SingerMenuActions::addItemInternal(const QString &itemText, const SingerInf
 }
 
 void SingerMenuActions::clear() {
+    for (const auto &item : std::as_const(m_itemDataList))
+        if (item.action)
+            item.action->deleteLater();
+    for (auto *group : m_mainMenu->findChildren<Menu *>(QString{}, Qt::FindDirectChildrenOnly))
+        group->deleteLater();
     m_mainMenu->clear();
     m_itemDataList.clear();
     m_currentItem = ComboBoxItemData();

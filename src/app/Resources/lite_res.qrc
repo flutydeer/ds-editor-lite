@@ -21,6 +21,8 @@
         <file alias="ui/options/OptionsPanel.qml">../UI/Dialogs/Options/OptionsPanel.qml</file>
         <file alias="ui/DocumentActions.qml">../UI/Quick/DocumentActions.qml</file>
         <file alias="ui/TrackListHeader.qml">../UI/Views/TrackEditor/TrackListHeader.qml</file>
+        <file alias="ui/QuickActionMenu.qml">../UI/Quick/QuickActionMenu.qml</file>
+        <file alias="ui/QuickMenuChoice.qml">../UI/Quick/QuickMenuChoice.qml</file>
         <file alias="ui/EditorScrollBar.qml">../UI/Quick/EditorScrollBar.qml</file>
         <file alias="ui/PianoRollAccessibility.qml">../UI/Quick/PianoRollAccessibility.qml</file>
         <file alias="ui/ProjectTitle.qml">../UI/Quick/ProjectTitle.qml</file>

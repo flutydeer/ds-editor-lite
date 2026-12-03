@@ -76,45 +76,22 @@ Item {
         onClicked: laneMenu.popup(optionsButton, 0, optionsButton.height)
     }
 
-    component LaneChoice: Basic.MenuItem {
-        id: choice
+    component LaneChoice: QuickMenuChoice {
         required property var command
         objectName: "menu_" + command.objectName
         text: command.text
+        colors: root.colors
+        menuFont: root.controlFont
+        marked: command.checked
         Accessible.checkable: true
-        Accessible.checked: command.checked
-        font: root.controlFont
-        implicitWidth: Math.max(114, contentItem.implicitWidth + 44)
-        implicitHeight: Math.max(24, contentItem.implicitHeight + 10)
-        leftPadding: 30
-        rightPadding: 6
-        topPadding: 5
-        bottomPadding: 5
+        Accessible.checked: marked
         onTriggered: command.trigger()
-        contentItem: Text {
-            text: choice.text
-            font: choice.font
-            color: root.colors["text.primary"]
-            verticalAlignment: Text.AlignVCenter
-            renderType: Text.NativeRendering
-        }
-        indicator: Image {
-            x: 6
-            anchors.verticalCenter: parent.verticalCenter
-            width: 16
-            height: 16
-            visible: choice.command.checked
-            source: "image://editor-icons/checkmark_16_filled/16/"
-                    + root.colors.icon.toString().slice(1) + "/" + Screen.devicePixelRatio
-            smooth: false
-        }
-        background: Rectangle {
-            radius: 4
-            color: choice.highlighted ? root.colors["control.fill.hover"] : "transparent"
-        }
     }
     Basic.Menu {
         id: laneMenu
+        FontMetrics { id: measure; font: root.controlFont }
+        width: 12 + Math.max(114, 44 + Math.max(measure.advanceWidth(root.timeLane.text),
+                         measure.advanceWidth(root.tempoLane.text), measure.advanceWidth(root.signatureLane.text)))
         objectName: "laneVisibilityMenu"
         popupType: Basic.Popup.Window
         padding: 6
