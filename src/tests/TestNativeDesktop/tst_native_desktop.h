@@ -51,6 +51,7 @@ private slots:
     void rhiGhostReferencesUpdateFramesWithoutOwningEdits_data();
     void rhiGhostReferencesUpdateFramesWithoutOwningEdits();
     void rhiThemeAndDockingPreserveBothEditorsAndTheirDocument();
+    void parameterSelectorUsesPointerAndKeyboardAfterWindowHandoff();
     void quickKeyboardReleasesItsNoteWhenHidden();
     void quickRoundedNotesPreservePenCoverageAndDrawOrder();
     void rhiNoteDrawingCommitsAndUndoUpdatesInteraction_data();

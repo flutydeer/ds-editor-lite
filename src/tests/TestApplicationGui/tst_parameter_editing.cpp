@@ -8,6 +8,7 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "Model/Utils/ParamUtils.h"
 #include "Modules/Inference/EditSessionManager.h"
+#include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
 #include "../TestSupport/PointerInput.h"
@@ -148,6 +149,117 @@ void ApplicationGuiTests::parameterQuickWindowDrawsAndUndoesAStroke() {
     QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, end);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
+}
+
+void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
+    auto *clip = defaultSingingClip(*context->m_appModel);
+    QVERIFY(clip);
+    appStatus->activeClipId = -1;
+    QQuickWindow docked;
+    QQuickItem dockedSlot(docked.contentItem());
+    docked.resize(880, 580);
+    dockedSlot.setPosition({17, 19});
+    dockedSlot.setSize({840, 540});
+
+    QQuickWindow detached;
+    QQuickItem detachedSlot(detached.contentItem());
+    detached.resize(900, 600);
+    detachedSlot.setPosition({29, 27});
+    detachedSlot.setSize({840, 540});
+
+    ClipEditorView editor;
+    editor.attachQuickContent(&dockedSlot);
+    docked.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&docked));
+    docked.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &docked);
+    const auto *empty = ParameterInputs::find(&dockedSlot, QStringLiteral("clipEditorPlaceholder"));
+    QVERIFY(empty && empty->isVisible() && !empty->property("text").toString().isEmpty());
+
+    appStatus->activeClipId = clip->id();
+    QVERIFY(editor.hasActiveSingingClip());
+    QVERIFY(!empty->isVisible());
+    QVERIFY(editor.setRegionVisibility(true, true));
+    auto *graphics = editor.findChild<ParamEditorGraphicsView *>();
+    QVERIFY(graphics);
+    auto *canvas = graphics->canvasItem();
+    QTRY_VERIFY(canvas->window() == &docked && canvas->height() > 80);
+
+    auto *grip = ParameterInputs::find(&dockedSlot, QStringLiteral("pianoParameterDivider"));
+    QVERIFY(grip);
+    const auto point = [](const QQuickItem &item) {
+        return item.mapToScene(item.boundingRect().center()).toPoint();
+    };
+    const auto before = TestSupport::projectSnapshot(*context->m_appModel);
+    const auto panelHeight = canvas->height();
+    const auto divider = point(*grip);
+    const auto raisedDivider = divider - QPoint(0, 42);
+    QTest::mousePress(&docked, Qt::LeftButton, Qt::NoModifier, divider);
+    QTest::mouseMove(&docked, raisedDivider);
+    QTRY_VERIFY(canvas->height() > panelHeight);
+    QTest::mouseRelease(&docked, Qt::LeftButton, Qt::NoModifier, raisedDivider);
+    const auto resizedHeight = canvas->height();
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
+    QVERIFY(!editSessionManager->hasActiveTransaction());
+
+    QVERIFY(editor.setParameterForeground(ParamInfo::Tension));
+    QVERIFY(editor.setParameterBackground(ParamInfo::MouthOpening));
+    auto *swap = ParameterInputs::find(&dockedSlot, QStringLiteral("btnSwap"));
+    QVERIFY(swap);
+    QTRY_VERIFY(swap->isVisible() && !swap->size().isEmpty());
+    QTest::mouseClick(&docked, Qt::LeftButton, Qt::NoModifier, point(*swap));
+    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
+    QCOMPARE(editor.parameterViewState().background, ParamInfo::Tension);
+    QVERIFY(editor.setParameterEditMode(EditorViewGlobal::ParameterEditMode::Draw));
+    QVERIFY(editor.setTimeViewport(1440, 2.0));
+
+    const auto curvePoint = [&](double tick, double value) {
+        const double x = (clip->start() + tick - canvas->startTick()) * canvas->width() /
+                         (canvas->endTick() - canvas->startTick());
+        return canvas->mapToScene({x, canvas->foregroundLayer()->sceneYForValue(value)}).toPoint();
+    };
+    const auto first = curvePoint(960, 300);
+    const auto last = curvePoint(1440, 720);
+    QVERIFY(canvas->contains(canvas->mapFromScene(first)) &&
+            canvas->contains(canvas->mapFromScene(last)));
+    QTest::mousePress(&docked, Qt::LeftButton, Qt::NoModifier, first);
+    QTest::mouseMove(&docked, last);
+    QVERIFY(editSessionManager->hasActiveTransaction());
+
+    editor.attachQuickContent(&detachedSlot);
+    QTest::mouseRelease(&docked, Qt::LeftButton, Qt::NoModifier, last);
+    QTRY_VERIFY(!editSessionManager->hasActiveTransaction());
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
+    detached.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&detached));
+    detached.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &detached);
+    QCOMPARE(canvas->window(), &detached);
+    QCOMPARE(canvas->height(), resizedHeight);
+    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
+    QVERIFY(editor.focusRegion(EditorViewGlobal::Region::Parameters));
+    QCOMPARE(editor.focusedRegion(), EditorViewGlobal::Region::Parameters);
+
+    const auto start = curvePoint(960, 300), end = curvePoint(1440, 720);
+    QTest::mousePress(&detached, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(&detached, end);
+    QTest::mouseRelease(&detached, Qt::LeftButton, Qt::NoModifier, end);
+    auto *parameter = clip->params.getParamByName(ParamInfo::MouthOpening);
+    QVERIFY(parameter);
+    QCOMPARE(parameter->curves(Param::Edited).size(), 1);
+    QVERIFY(context->m_coreRuntime->history().undo(commandContext()));
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
+
+    appStatus->activeClipId = -1;
+    QVERIFY(!editor.hasActiveSingingClip());
+    auto *detachedEmpty = ParameterInputs::find(&detachedSlot, QStringLiteral("clipEditorPlaceholder"));
+    QVERIFY(detachedEmpty && detachedEmpty->isVisible());
+    appStatus->activeClipId = clip->id();
+    QVERIFY(editor.hasActiveSingingClip());
+    QTRY_COMPARE(canvas->window(), &detached);
+    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
+    editor.attachQuickContent(nullptr);
+    QCOMPARE(canvas->window(), graphics->quickWindow());
 }
 
 void ApplicationGuiTests::parameterSelectorClosesWithItsEditor() {

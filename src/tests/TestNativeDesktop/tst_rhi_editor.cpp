@@ -460,6 +460,78 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
     }
 }
 
+void NativeDesktopTests::parameterSelectorUsesPointerAndKeyboardAfterWindowHandoff() {
+    GuiDocumentFixture fixture;
+    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    const auto *track = fixture.context->m_appModel->tracks().first();
+    QVERIFY(track->clips().count() > 0);
+    auto *clip = dynamic_cast<SingingClip *>(*track->clips().begin());
+    QVERIFY(clip);
+    appStatus->activeClipId = -1;
+    const auto document = TestSupport::projectSnapshot(*fixture.context->m_appModel);
+
+    QQuickWindow window;
+    QQuickItem slot(window.contentItem());
+    window.resize(760, 540);
+    slot.setPosition({11, 13});
+    slot.setSize({720, 490});
+    QQuickWindow detached;
+    QQuickItem detachedSlot(detached.contentItem());
+    detached.resize(760, 540);
+    detachedSlot.setPosition({19, 17});
+    detachedSlot.setSize(slot.size());
+
+    ClipEditorView editor;
+    editor.attachQuickContent(&slot);
+    appStatus->activeClipId = clip->id();
+    QVERIFY(editor.setRegionVisibility(true, true));
+    QVERIFY(editor.setParameterForeground(ParamInfo::Breathiness));
+    auto *selector = editor.findChild<QQuickItem *>(QStringLiteral("cbForegroundParam"));
+    QVERIFY(selector);
+    auto *popup = selector->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    const auto openSelector = [&](QQuickWindow &owner) {
+        owner.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&owner));
+        owner.requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &owner);
+        QTRY_VERIFY(selector->window() == &owner && selector->isVisible());
+        const auto point = selector->mapToScene(selector->boundingRect().center()).toPoint();
+        QTest::mouseMove(&owner, point);
+        QTest::mouseClick(&owner, Qt::LeftButton, Qt::NoModifier, point);
+        QTRY_VERIFY(popup->property("visible").toBool());
+        QTRY_VERIFY(selector->hasActiveFocus());
+    };
+    openSelector(window);
+    if (QTest::currentTestFailed())
+        return;
+    auto *list = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(list && list->window() && list->window() != &window);
+    QVERIFY(QMetaObject::invokeMethod(list, "forceLayout"));
+    QQuickItem *option = nullptr;
+    QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, option),
+                                         Q_ARG(int, int(ParamInfo::Gender) - 1)) && option);
+    auto *popupWindow = list->window();
+    const auto optionPoint = option->mapToScene(option->boundingRect().center()).toPoint();
+    QVERIFY(QRect(QPoint(), popupWindow->size()).contains(optionPoint));
+    QTest::mouseMove(popupWindow, optionPoint);
+    QTest::mouseClick(popupWindow, Qt::LeftButton, Qt::NoModifier, optionPoint);
+    QTRY_COMPARE(editor.parameterViewState().foreground, ParamInfo::Gender);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+
+    editor.attachQuickContent(&detachedSlot);
+    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::Gender);
+    openSelector(detached);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(list->window() && list->window() != &detached);
+    QTest::keyClick(&detached, Qt::Key_End);
+    QTest::keyClick(&detached, Qt::Key_Return);
+    QTRY_COMPARE(editor.parameterViewState().foreground, ParamInfo::SpeakerMix);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), document);
+}
+
 void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("RHI widgets require a native window backend");
