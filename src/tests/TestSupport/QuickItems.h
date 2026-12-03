@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QQuickItem>
+#include <QQuickWidget>
 
 namespace TestSupport {
     template <typename Predicate>
@@ -17,5 +18,17 @@ namespace TestSupport {
 
     inline QPoint quickCenter(QQuickItem *item) {
         return item->mapToScene(item->boundingRect().center()).toPoint();
+    }
+
+    inline QQuickWidget *quickInputWidget(QQuickWidget *owner) {
+        const auto *item = owner ? owner->rootObject() : nullptr;
+        if (!item)
+            return nullptr;
+        for (QWidget *widget = owner; widget; widget = widget->parentWidget()) {
+            auto *quick = qobject_cast<QQuickWidget *>(widget);
+            if (quick && quick->quickWindow() == item->window())
+                return quick;
+        }
+        return nullptr;
     }
 }

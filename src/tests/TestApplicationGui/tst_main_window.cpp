@@ -199,10 +199,9 @@ namespace {
         QVERIFY2(converter.save(path, &source, error), qPrintable(error));
     }
 
-    void dropFiles(QWidget &receiver, const QList<QUrl> &urls) {
+    void dropFiles(QWidget &receiver, const QList<QUrl> &urls, QPoint position = {20, 20}) {
         QMimeData mime;
         mime.setUrls(urls);
-        const QPoint position(20, 20);
         QDragEnterEvent enter(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(&receiver, &enter);
         QVERIFY(enter.isAccepted());
@@ -957,8 +956,8 @@ void ApplicationGuiTests::trackEditInputsFollowTheFocusedPanelAndUndo() {
     auto &window = *host.window;
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
-    auto *tracks = window.findChild<TrackEditorView *>();
-    QVERIFY(tracks);
+    auto *trackWorkspace = window.findChild<EditorWorkspaceHost *>();
+    QVERIFY(trackWorkspace);
     QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::TrackPanel));
     auto *track = context->m_appModel->findTrackById(trackId.value());
     QVERIFY(track);
@@ -967,8 +966,7 @@ void ApplicationGuiTests::trackEditInputsFollowTheFocusedPanelAndUndo() {
     const auto original = TestSupport::projectSnapshot(*context->m_appModel);
     const auto before = runtime.documentVersion();
     const auto invoke = [&](QKeySequence::StandardKey command, const char *menuText) {
-        QTRY_VERIFY(QApplication::focusWidget() == tracks ||
-                    tracks->isAncestorOf(QApplication::focusWidget()));
+        QTRY_VERIFY(trackWorkspace->tracksHaveFocus());
         auto *input = QApplication::focusWidget();
         if (useMenu)
             clickMainMenuAction(window, menuText);
@@ -1269,7 +1267,9 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
         QVERIFY(canvas->logicalVisibleRect().contains(item->sceneBounds()));
     }
     input = QApplication::focusWidget();
-    QVERIFY(input && (input == tracks || tracks->isAncestorOf(input)));
+    QVERIFY(input);
+    auto *workspace = window.findChild<EditorWorkspaceHost *>();
+    QVERIFY(workspace && workspace->tracksHaveFocus());
     QTest::keySequence(input, QKeySequence(QStringLiteral("Ctrl+Z")));
     QTRY_VERIFY(context->m_appModel->findClipById(clipId.value()) == singingClip);
     QCOMPARE(singingClip->start(), removedClip ? 24000 : 0);
@@ -2039,12 +2039,17 @@ void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
         return;
     QTRY_COMPARE(workspace->panelSizes().at(1), 0);
     QVERIFY(appStatus->bottomPanelCollapsed);
-    const auto clipItem = TestSupport::trackItem(tracks)->clipPresentation(singingClip->id());
+    auto *trackItem = TestSupport::trackItem(tracks);
+    auto *trackInput = TestSupport::quickInputWidget(tracks);
+    QVERIFY(trackInput && trackItem);
+    QCOMPARE(trackInput, workspace);
+    const auto clipItem = trackItem->clipPresentation(singingClip->id());
     QVERIFY(clipItem);
-    const auto visible = clipItem->viewportRect.toAlignedRect().intersected(tracks->rect());
+    const auto visible = clipItem->viewportRect.intersected(trackItem->boundingRect());
     QVERIFY(!visible.isEmpty());
-    QTest::mouseDClick(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
-    QTest::mouseRelease(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
+    const auto point = trackItem->mapToScene(visible.center()).toPoint();
+    QTest::mouseDClick(trackInput, Qt::LeftButton, Qt::NoModifier, point);
+    QTest::mouseRelease(trackInput, Qt::LeftButton, Qt::NoModifier, point);
     QTRY_VERIFY(!appStatus->bottomPanelCollapsed);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("ClipEditor"));
     QVERIFY(bottom->clipEditorView()->hasActiveSingingClip());
@@ -2096,10 +2101,14 @@ void ApplicationGuiTests::clipDoubleClickRestoresAndActivatesTheDetachedEditor()
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isVisible());
 
-    const auto clipItem = TestSupport::trackItem(tracks)->clipPresentation(singingClip->id());
+    auto *trackItem = TestSupport::trackItem(tracks);
+    auto *trackInput = TestSupport::quickInputWidget(tracks);
+    QVERIFY(trackInput && trackItem);
+    const auto clipItem = trackItem->clipPresentation(singingClip->id());
     QVERIFY(clipItem);
-    const auto visible = clipItem->viewportRect.toAlignedRect().intersected(tracks->rect());
+    const auto visible = clipItem->viewportRect.intersected(trackItem->boundingRect());
     QVERIFY(!visible.isEmpty());
+    const auto point = trackItem->mapToScene(visible.center()).toPoint();
 
     // A minimized editor window must come back and take focus from the
     // arrangement that received the double click.
@@ -2108,8 +2117,8 @@ void ApplicationGuiTests::clipDoubleClickRestoresAndActivatesTheDetachedEditor()
     window.raise();
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
-    QTest::mouseDClick(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
-    QTest::mouseRelease(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
+    QTest::mouseDClick(trackInput, Qt::LeftButton, Qt::NoModifier, point);
+    QTest::mouseRelease(trackInput, Qt::LeftButton, Qt::NoModifier, point);
     QTRY_VERIFY(!detached->isMinimized());
     QTRY_VERIFY(detached->isVisible());
     QTRY_VERIFY(detached->isActiveWindow());
@@ -2117,8 +2126,8 @@ void ApplicationGuiTests::clipDoubleClickRestoresAndActivatesTheDetachedEditor()
     // A visible editor window behind the arrangement must be activated too.
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
-    QTest::mouseDClick(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
-    QTest::mouseRelease(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
+    QTest::mouseDClick(trackInput, Qt::LeftButton, Qt::NoModifier, point);
+    QTest::mouseRelease(trackInput, Qt::LeftButton, Qt::NoModifier, point);
     QTRY_VERIFY(detached->isActiveWindow());
 }
 
@@ -2157,10 +2166,14 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
     const auto *undo = historyManager->nextUndoEntry();
     for (bool discard : {false, true}) {
         QWidget *receiver = detached;
+        QPoint dropPosition(20, 20);
         if (discard) {
             auto *tracks = host.window->findChild<TracksRhiWidget *>();
-            QVERIFY(tracks && tracks->isVisible());
-            receiver = tracks;
+            QVERIFY(tracks);
+            auto *item = TestSupport::trackItem(tracks);
+            receiver = TestSupport::quickInputWidget(tracks);
+            QVERIFY(receiver && item && item->isVisible());
+            dropPosition = TestSupport::quickCenter(item);
         }
         const auto mode = discard ? ProjectWindowMode::NewWindow : ProjectWindowMode::Ask;
         appOptions->general()->projectWindowMode = mode;
@@ -2195,7 +2208,7 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
             urls.append(QUrl::fromLocalFile(additional));
             urls.append(QUrl::fromLocalFile(path));
         }
-        dropFiles(*receiver, urls);
+        dropFiles(*receiver, urls, dropPosition);
         if (QTest::currentTestFailed())
             return;
         QTRY_VERIFY(answered && !documentWorkflowController->busy());
@@ -2319,6 +2332,42 @@ void ApplicationGuiTests::mixedFileDropRejectsAtomicallyAndAllowsTheNextImport()
     QCOMPARE(context->m_appModel->tracks(), tracksBefore);
     QTRY_COMPARE(list->trackCount(), tracksBefore.size());
     QVERIFY(!historyManager->canUndo());
+
+    auto *canvas = host.window->findChild<TracksRhiWidget *>();
+    QVERIFY(canvas);
+    auto *item = TestSupport::trackItem(canvas);
+    auto *input = TestSupport::quickInputWidget(canvas);
+    QVERIFY(item && input && item->isVisible());
+    constexpr auto targetTick = 1920;
+    QVERIFY(host.window->centerTrackPanelAt(targetTick, 0));
+    const auto x = TestSupport::trackSceneX(canvas, targetTick) - item->scrollOffset().x();
+    const QPointF target(x, 18);
+    QVERIFY(item->boundingRect().contains(target));
+    QVERIFY(!tracksBefore.isEmpty());
+    auto *targetTrack = tracksBefore.first();
+    const auto clipsOnTarget = [targetTrack] {
+        const auto clips = targetTrack->clips();
+        return QList<Clip *>(clips.cbegin(), clips.cend());
+    };
+    const auto beforeDropClips = clipsOnTarget();
+    dropFiles(*input, {QUrl::fromLocalFile(audioPath)}, item->mapToScene(target).toPoint());
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(targetTrack->clips().count(), beforeDropClips.size() + 1);
+    QTRY_VERIFY(taskManager->tasks().isEmpty());
+    QCOMPARE(context->m_appModel->tracks(), tracksBefore);
+    const auto afterDropClips = clipsOnTarget();
+    const auto newlyDropped = std::find_if(afterDropClips.cbegin(), afterDropClips.cend(),
+                                         [&beforeDropClips](Clip *clip) {
+                                             return !beforeDropClips.contains(clip);
+                                         });
+    QVERIFY(newlyDropped != afterDropClips.cend());
+    const auto *dropped = dynamic_cast<const AudioClip *>(*newlyDropped);
+    QVERIFY(dropped);
+    QCOMPARE(dropped->start() + dropped->clipStart(), targetTick);
+    historyManager->undo();
+    QCOMPARE(clipsOnTarget(), beforeDropClips);
+    QCOMPARE(context->m_appModel->tracks(), tracksBefore);
 }
 
 void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext_data() {

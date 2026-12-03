@@ -235,6 +235,9 @@ TrackEditorView::TrackEditorView(QWidget *parent)
 
     m_splitter = new OverlaySplitter(Qt::Horizontal);
     m_splitter->setObjectName("trackSplitter");
+    auto splitterPolicy = m_splitter->sizePolicy();
+    splitterPolicy.setRetainSizeWhenHidden(true);
+    m_splitter->setSizePolicy(splitterPolicy);
     m_splitter->setChildrenCollapsible(false);
     m_splitter->addWidget(trackListPanel);
     m_splitter->addWidget(trackTimelineAndView);

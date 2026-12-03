@@ -1,10 +1,14 @@
 #include "EditorWorkspaceHost.h"
 
+#include "UI/Views/TrackEditor/TrackEditorView.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QCoreApplication>
+#include <QDragEnterEvent>
 #include <QDynamicPropertyChangeEvent>
 #include <QGuiApplication>
+#include <QMimeData>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QWindow>
 
@@ -22,7 +26,7 @@ EditorWorkspaceHost::EditorWorkspaceHost(QWidget *parent)
     // The panel's native parent must participate in RHI composition so Qt
     // releases its render targets and swapchain when it changes windows.
     setObjectName(QStringLiteral("editorWorkspaceScene"));
-    // The canvas handles media drops and the document window opens projects.
+    // The document window owns the drag sequence and offers media to the canvas first.
     setAcceptDrops(false);
     setFocusPolicy(Qt::NoFocus);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
@@ -48,25 +52,54 @@ EditorWorkspaceHost::EditorWorkspaceHost(QWidget *parent)
     updateBackdrop();
 }
 
+EditorWorkspaceHost::~EditorWorkspaceHost() {
+    if (auto *tracks = trackEditor())
+        tracks->attachQuickPresentation(nullptr);
+}
+
 void EditorWorkspaceHost::setTitle(QWidget *widget) { setWidget(Title, widget); }
 void EditorWorkspaceHost::setTracks(QWidget *widget) { setWidget(Tracks, widget); }
 void EditorWorkspaceHost::setEditor(QWidget *widget) { setWidget(Editor, widget); }
 QWidget *EditorWorkspaceHost::editor() const { return m_widgets[Editor]; }
+
+TrackEditorView *EditorWorkspaceHost::trackEditor() const {
+    return qobject_cast<TrackEditorView *>(m_widgets[Tracks].data());
+}
+
+bool EditorWorkspaceHost::tracksHaveFocus() const {
+    const auto *track = trackEditor();
+    if (!track || !hasFocus() || !track->panelVisible())
+        return false;
+    const auto *item = track->quickContent();
+    const auto *focused = quickWindow()->activeFocusItem();
+    return focused == item || item->isAncestorOf(focused);
+}
 
 void EditorWorkspaceHost::setWidget(Slot slot, QWidget *widget) {
     if (m_widgets[slot] == widget)
         return;
     if (auto *old = m_widgets[slot].data()) {
         old->hide();
+        if (slot == Tracks) {
+            if (auto *tracks = trackEditor())
+                tracks->attachQuickPresentation(nullptr);
+        }
         old->setParent(nullptr);
     }
     m_widgets[slot] = widget;
     if (widget)
         widget->setParent(this);
-    if (slot == Tracks)
+    if (slot == Tracks) {
+        auto *tracks = trackEditor();
+        if (tracks)
+            tracks->attachQuickPresentation(m_slots[Tracks]);
+        setFocusPolicy(tracks ? Qt::StrongFocus : Qt::NoFocus);
+        setAttribute(Qt::WA_AcceptTouchEvents, tracks);
+        setAttribute(Qt::WA_TouchPadAcceptSingleTouchEvents, tracks);
         m_root->setProperty("hasTracks", widget != nullptr);
-    else if (slot == Editor)
+    } else if (slot == Editor) {
         m_root->setProperty("hasEditor", widget != nullptr);
+    }
     updateHints();
     if (widget) {
         updatePane(slot);
@@ -142,7 +175,7 @@ void EditorWorkspaceHost::updatePane(Slot slot) {
         auto *item = m_slots[slot];
         // A collapsed widget may enforce its own minimum size. Moving it out
         // of the workspace also keeps its children out of hit testing.
-        if (item->height() <= 0)
+        if ((slot == Tracks && trackEditor()) || item->height() <= 0)
             widget->move(-widget->width() - 1, -widget->height() - 1);
         else
             widget->setGeometry(QRect(item->position().toPoint(), item->size().toSize()));
@@ -176,7 +209,77 @@ bool EditorWorkspaceHost::event(QEvent *event) {
         updateHints();
         updateGeometry();
     }
+    if (trackEditor() && m_slots[Tracks]->isVisible()) {
+        switch (event->type()) {
+            case QEvent::ContextMenu:
+            case QEvent::NativeGesture:
+            case QEvent::TabletPress:
+            case QEvent::TabletMove:
+            case QEvent::TabletRelease:
+                event->ignore();
+                QCoreApplication::sendEvent(quickWindow(), event);
+                if (event->isAccepted())
+                    return true;
+                break;
+            default:
+                break;
+        }
+    }
     return QQuickWidget::event(event);
+}
+
+bool EditorWorkspaceHost::routeTrackDrop(QEvent *event) {
+    if (!trackEditor())
+        return false;
+    const auto leave = [this] {
+        QDragLeaveEvent leave;
+        QCoreApplication::sendEvent(quickWindow(), &leave);
+    };
+    if (event->type() == QEvent::DragLeave) {
+        leave();
+        return false;
+    }
+    auto *source = static_cast<QDropEvent *>(event);
+    const auto *mime = source->mimeData();
+    if (!mime->hasUrls())
+        return false;
+
+    const auto position = mapFrom(window(), source->position());
+    auto *pane = m_slots[Tracks];
+    if (!pane->isVisible() || !pane->contains(pane->mapFromScene(position))) {
+        if (event->type() != QEvent::DragEnter)
+            leave();
+        return false;
+    }
+    const auto route = [this, source](QDropEvent &mapped) {
+        mapped.setDropAction(source->dropAction());
+        mapped.ignore();
+        QCoreApplication::sendEvent(quickWindow(), &mapped);
+        if (!mapped.isAccepted())
+            return false;
+        source->setDropAction(mapped.dropAction());
+        source->accept();
+        return true;
+    };
+    switch (event->type()) {
+        case QEvent::DragEnter: {
+            QDragEnterEvent enter(position.toPoint(), source->possibleActions(), mime,
+                                  source->buttons(), source->modifiers());
+            return route(enter);
+        }
+        case QEvent::DragMove: {
+            QDragMoveEvent move(position.toPoint(), source->possibleActions(), mime,
+                               source->buttons(), source->modifiers());
+            return route(move);
+        }
+        case QEvent::Drop: {
+            QDropEvent drop(position, source->possibleActions(), mime, source->buttons(),
+                            source->modifiers());
+            return route(drop);
+        }
+        default:
+            return false;
+    }
 }
 
 bool EditorWorkspaceHost::eventFilter(QObject *watched, QEvent *event) {
@@ -198,6 +301,25 @@ bool EditorWorkspaceHost::eventFilter(QObject *watched, QEvent *event) {
                 QCoreApplication::sendEvent(window(), &flush);
                 return true;
             }
+        }
+    }
+    if (watched == window()) {
+        switch (event->type()) {
+            case QEvent::DragEnter:
+            case QEvent::DragMove:
+            case QEvent::DragLeave:
+            case QEvent::Drop:
+                if (routeTrackDrop(event))
+                    return true;
+                break;
+            case QEvent::WindowDeactivate:
+                if (trackEditor()) {
+                    QEvent deactivate(QEvent::WindowDeactivate);
+                    QCoreApplication::sendEvent(quickWindow(), &deactivate);
+                }
+                break;
+            default:
+                break;
         }
     }
     if (watched == window() &&

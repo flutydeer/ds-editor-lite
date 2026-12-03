@@ -1,4 +1,5 @@
 #include "tst_native_desktop.h"
+#include "../TestSupport/QuickTrackCanvas.h"
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/PanelControls.h"
 #include "../TestSupport/VoicebankFixture.h"
@@ -685,18 +686,22 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QCOMPARE(appStatus->activeClipId.get(), -1);
     QVERIFY(window.setEditorPanelVisibility(true, false));
     QCoreApplication::processEvents();
-    const QPoint openPosition(qRound((2880 - tracks->startTick()) * tracks->width() /
+    auto *trackItem = TestSupport::trackItem(tracks);
+    auto *trackInput = TestSupport::quickInputWidget(tracks);
+    QVERIFY(trackItem && trackInput && trackItem->isVisible());
+    const QPoint openPosition(qRound((2880 - tracks->startTick()) * trackItem->width() /
                                      (tracks->endTick() - tracks->startTick())),
                               qRound(0.6 * TracksEditorGlobal::trackHeight * tracks->scaleY() -
                                      tracks->logicalVisibleRect().top()));
-    QVERIFY(tracks->rect().contains(openPosition));
+    QVERIFY(trackItem->boundingRect().contains(openPosition));
     const auto clickedTick = tracks->startTick() + openPosition.x() *
                                                        (tracks->endTick() - tracks->startTick()) /
-                                                       tracks->width();
+                                                       trackItem->width();
     const auto beforeOpenFrame = pianoFrames.size();
-    QTest::mouseClick(tracks, Qt::LeftButton, Qt::NoModifier, openPosition);
-    QTest::mouseDClick(tracks, Qt::LeftButton, Qt::NoModifier, openPosition);
-    QTest::mouseRelease(tracks, Qt::LeftButton, Qt::NoModifier, openPosition);
+    const auto at = trackItem->mapToScene(openPosition).toPoint();
+    QTest::mouseClick(trackInput, Qt::LeftButton, Qt::NoModifier, at);
+    QTest::mouseDClick(trackInput, Qt::LeftButton, Qt::NoModifier, at);
+    QTest::mouseRelease(trackInput, Qt::LeftButton, Qt::NoModifier, at);
     QTRY_VERIFY(editor->isVisible() && piano->isVisible());
     QTRY_VERIFY(pianoFrames.size() > beforeOpenFrame);
     QCOMPARE(appStatus->activeClipId.get(), clip->id());

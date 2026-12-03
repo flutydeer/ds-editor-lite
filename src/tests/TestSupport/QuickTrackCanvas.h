@@ -3,6 +3,7 @@
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "Model/AppStatus/AppStatus.h"
+#include "QuickItems.h"
 #include <QCoreApplication>
 #include <QKeyEvent>
 #include <QtTest/QTest>
@@ -18,7 +19,8 @@ namespace TestSupport {
 
     inline qreal trackSceneX(TracksRhiWidget *host, double tick) {
         return trackItem(host)->scrollOffset().x() +
-               (tick - host->startTick()) * host->width() / (host->endTick() - host->startTick());
+               (tick - host->startTick()) * trackItem(host)->width() /
+                   (host->endTick() - host->startTick());
     }
 
     inline void setTrackStart(TracksRhiWidget *host, double tick) {
@@ -33,7 +35,8 @@ namespace TestSupport {
 
     inline void cancelTrackGesture(TracksRhiWidget *host) {
         QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
-        QCoreApplication::sendEvent(host, &escape);
+        if (auto *input = quickInputWidget(host))
+            QCoreApplication::sendEvent(input, &escape);
     }
 
     // Re-read visible geometry after every edit; the clip can move between

@@ -763,6 +763,9 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     auto *canvas = host.window->findChild<TracksRhiWidget *>();
     auto *keyboard = host.window->findChild<PianoKeyboardView *>();
     QVERIFY(editor && canvas && keyboard);
+    auto *trackItem = TestSupport::trackItem(canvas);
+    auto *trackInput = TestSupport::quickInputWidget(canvas);
+    QVERIFY(trackItem && trackInput && trackItem->isVisible());
 
     // Use compact track rows when the native desktop constrains the window.
     QVERIFY(canvas->setViewScale(2.0, 0.575));
@@ -776,20 +779,23 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     const auto pressArea =
         item->sceneBounds().intersected(canvas->logicalVisibleRect().adjusted(0, 0, 0, -rowHeight));
     QVERIFY(!pressArea.isEmpty());
-    const auto press = TestSupport::trackScenePoint(canvas, pressArea.center());
-    const auto release = TestSupport::trackScenePoint(canvas, pressArea.center() + QPointF(0, rowHeight));
+    const auto localPress = TestSupport::trackScenePoint(canvas, pressArea.center());
+    const auto localRelease =
+        TestSupport::trackScenePoint(canvas, pressArea.center() + QPointF(0, rowHeight));
+    const auto press = trackItem->mapToScene(localPress).toPoint();
+    const auto release = trackItem->mapToScene(localRelease).toPoint();
     const auto geometryDiagnostic =
         QStringLiteral("Viewport %1x%2, press (%3, %4), release (%5, %6), scaleY %7")
-            .arg(canvas->width())
-            .arg(canvas->height())
-            .arg(press.x())
-            .arg(press.y())
-            .arg(release.x())
-            .arg(release.y())
+            .arg(trackItem->width())
+            .arg(trackItem->height())
+            .arg(localPress.x())
+            .arg(localPress.y())
+            .arg(localRelease.x())
+            .arg(localRelease.y())
             .arg(canvas->scaleY());
-    QVERIFY2(canvas->rect().contains(press), qPrintable(geometryDiagnostic));
-    QVERIFY2(canvas->rect().contains(release), qPrintable(geometryDiagnostic));
-    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, press);
+    QVERIFY2(trackItem->boundingRect().contains(localPress), qPrintable(geometryDiagnostic));
+    QVERIFY2(trackItem->boundingRect().contains(localRelease), qPrintable(geometryDiagnostic));
+    QTest::mouseClick(trackInput, Qt::LeftButton, Qt::NoModifier, press);
     QCOMPARE(appStatus->activeClipId.get(), clip->id());
     QTRY_VERIFY(keyboard->isVisible());
     const auto keyboardImage = [&] {
@@ -803,20 +809,20 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     historyManager->reset();
     const auto before = TestSupport::projectSnapshot(*context->m_appModel);
     const auto version = runtime.documentVersion();
-    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
+    QTest::mousePress(trackInput, Qt::LeftButton, Qt::NoModifier, press);
     const auto cancelOnFailure = qScopeGuard([&] {
         if (editSessionManager->hasActiveTransaction()) {
             TestSupport::cancelTrackGesture(canvas);
-            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
+            QTest::mouseRelease(trackInput, Qt::LeftButton, Qt::NoModifier, release);
         }
     });
     QMouseEvent move(QEvent::MouseMove, QPointF(release),
-                     QPointF(canvas->mapToGlobal(release)), Qt::NoButton,
+                     QPointF(trackInput->mapToGlobal(release)), Qt::NoButton,
                      Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas, &move);
+    QApplication::sendEvent(trackInput, &move);
     QVERIFY(editSessionManager->hasActiveTransaction());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
-    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
+    QTest::mouseRelease(trackInput, Qt::LeftButton, Qt::NoModifier, release);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(source->clips().count(), 0);
     QCOMPARE(target->clips().count(), 1);

@@ -2,6 +2,7 @@
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/PointerInput.h"
+#include "../TestSupport/QuickItems.h"
 
 #include "Automation/CoreRuntime.h"
 #include "Controller/ClipController.h"
@@ -10,6 +11,8 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/Inference/EditSessionManager.h"
+#include "UI/Dialogs/Base/Dialog.h"
+#include <lite/GUI/Controls/Toast.h>
 #include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TrackListView.h"
@@ -18,6 +21,8 @@
 #include "UI/Views/Common/EditorPointerUtils.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
 #include "UI/Views/Common/ClipTitleInlineEdit.h"
+#include "UI/Window/EditorWorkspaceHost.h"
+#include "UI/Window/MainWindow.h"
 
 #include <lite/History/ActionSequence.h>
 #include <lite/History/HistoryManager.h>
@@ -291,33 +296,52 @@ void NativeDesktopTests::coincidentClipsSelectTheVisibleClip() {
 void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("RHI widgets require a native window backend");
-    TrackFixture fixture;
-    QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
-    QList<Automation::TrackDraftDto> additionalTracks(6);
-    for (int index = 0; index < additionalTracks.size(); ++index)
-        additionalTracks[index].name = QStringLiteral("Extra track %1").arg(index + 1);
-    QVERIFY(fixture.runtime().project().insertTracks(fixture.command(), 2, additionalTracks));
+    GuiDocumentFixture application;
+    QVERIFY2(application.initialize(), qPrintable(application.error));
+    auto &runtime = *application.context->m_coreRuntime;
+    MainWindow window;
+    const auto reset = qScopeGuard([] {
+        clipController->setClip(nullptr);
+        trackController->setParentWidget(nullptr);
+        Dialog::setGlobalContext(nullptr);
+        Toast::setGlobalContext(nullptr);
+    });
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    for (int index = 0; index < 8; ++index) {
+        Automation::TrackDraftDto track;
+        track.name = QStringLiteral("Track %1").arg(index + 1);
+        document.tracks.append(track);
+    }
+    QVERIFY(runtime.documents().commitNewDocument({.expected = runtime.documentVersion()}, document));
     historyManager->reset();
-    auto *canvas = fixture.canvas.data();
-    auto *timeline = fixture.host->findChild<TimelineView *>();
-    auto *tracks = fixture.host->findChild<TrackListView *>();
-    QVERIFY(timeline && tracks);
-    TestSupport::placeWindowOnScreen(*fixture.host, {1200, 500});
-    QTRY_VERIFY(fixture.host->isActiveWindow());
+    auto *canvas = window.findChild<TracksRhiWidget *>();
+    auto *timeline = window.findChild<TimelineView *>("tracksTimelineView");
+    auto *tracks = window.findChild<TrackListView *>();
+    auto *workspace = window.findChild<EditorWorkspaceHost *>();
+    QVERIFY(canvas && timeline && tracks && workspace);
+    auto *item = canvas->rootObject();
+    QVERIFY(item);
+    TestSupport::placeWindowOnScreen(window, {1200, 500});
+    window.show();
+    window.activateWindow();
+    QVERIFY(window.setEditorPanelVisibility(true, false));
+    QTRY_VERIFY(window.isActiveWindow());
+    QCOMPARE(TestSupport::quickInputWidget(canvas), workspace);
     QVERIFY(canvas->setViewScale(2.0, 2.0));
     QVERIFY(canvas->centerAt(1920, 3));
     QSignalSpy frames(canvas, &EditorRhiWidget::frameSubmitted);
     QSignalSpy failed(canvas, &EditorRhiWidget::backendFailed);
     canvas->requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
-    const auto before = fixture.runtime().documentVersion();
-    const auto model = TestSupport::projectSnapshot(*fixture.application.context->m_appModel);
-    const auto wheel = [](QWidget &target, int delta, Qt::KeyboardModifiers modifiers = {}) {
-        const auto point = target.rect().center();
-        QWheelEvent event(point, target.mapToGlobal(point), {}, {0, delta}, Qt::NoButton, modifiers,
-                          Qt::NoScrollPhase, false);
+    const auto before = runtime.documentVersion();
+    const auto model = TestSupport::projectSnapshot(*application.context->m_appModel);
+    const auto wheel = [workspace](QQuickWidget &target, int delta,
+                                  Qt::KeyboardModifiers modifiers = {}) {
+        const auto point = TestSupport::quickCenter(target.rootObject());
+        QWheelEvent event(point, workspace->mapToGlobal(point), {}, {0, delta}, Qt::NoButton,
+                          modifiers, Qt::NoScrollPhase, false);
         event.setAccepted(false);
-        QApplication::sendEvent(&target, &event);
+        QApplication::sendEvent(workspace, &event);
         return event.isAccepted();
     };
 
@@ -342,14 +366,16 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     QTRY_VERIFY(canvas->logicalVisibleRect().top() < scrolled);
     QTRY_COMPARE(qRound(tracks->scrollOffset()), qRound(canvas->logicalVisibleRect().top()));
 
-    const auto center = canvas->rect().center();
+    const auto localCenter = item->boundingRect().center();
+    const auto center = item->mapToScene(localCenter).toPoint();
+    const auto gestureCenter = item->mapFromScene(center);
     auto *device = QTest::createTouchDevice();
-    TestSupport::WidgetTouchSequence touch(*canvas, device);
+    TestSupport::WidgetTouchSequence touch(*workspace, device);
     bool fingersDown = false;
     const auto releaseFingers = qScopeGuard([&] {
         if (fingersDown) {
             QTouchEvent cancel(QEvent::TouchCancel, device);
-            QApplication::sendEvent(canvas, &cancel);
+            QApplication::sendEvent(workspace, &cancel);
             touch.release(0, center - QPoint(75, 45)).release(1, center + QPoint(75, 45)).commit();
         }
     });
@@ -358,20 +384,20 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     // Touch takes ownership from the preceding wheel animation before anchoring the pinch.
     const auto oldScaleX = canvas->scaleX();
     const auto oldScaleY = canvas->scaleY();
-    const auto tickAtCenter = canvas->startTick() + center.x() *
+    const auto tickAtCenter = canvas->startTick() + gestureCenter.x() *
                                                         (canvas->endTick() - canvas->startTick()) /
-                                                        canvas->width();
-    const auto sceneYAtCenter = (canvas->logicalVisibleRect().top() + center.y()) / oldScaleY;
+                                                        item->width();
+    const auto sceneYAtCenter = (canvas->logicalVisibleRect().top() + gestureCenter.y()) / oldScaleY;
     touch.move(0, center - QPoint(75, 45)).move(1, center + QPoint(75, 45)).commit();
     QTRY_VERIFY(canvas->scaleX() > oldScaleX && canvas->scaleY() > oldScaleY);
-    const auto zoomedTick = canvas->startTick() + center.x() *
+    const auto zoomedTick = canvas->startTick() + gestureCenter.x() *
                                                       (canvas->endTick() - canvas->startTick()) /
-                                                      canvas->width();
-    const auto zoomedY = (canvas->logicalVisibleRect().top() + center.y()) / canvas->scaleY();
-    const auto horizontalPixelError = qAbs(zoomedTick - tickAtCenter) * canvas->width() /
+                                                      item->width();
+    const auto zoomedY = (canvas->logicalVisibleRect().top() + gestureCenter.y()) / canvas->scaleY();
+    const auto horizontalPixelError = qAbs(zoomedTick - tickAtCenter) * item->width() /
                                       (canvas->endTick() - canvas->startTick());
     const auto verticalPixelError = qAbs(zoomedY - sceneYAtCenter) * canvas->scaleY();
-    const auto pixelTolerance = 1.0 / canvas->devicePixelRatioF();
+    const auto pixelTolerance = 1.0 / workspace->devicePixelRatioF();
     // Compare the visible anchor at physical-pixel precision, independent of timeline zoom.
     QVERIFY2(horizontalPixelError <= pixelTolerance,
              qPrintable(QStringLiteral("Tick anchor %1 -> %2; horizontal scale %3 -> %4")
@@ -389,18 +415,19 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     touch.release(0, center - QPoint(75, 45)).release(1, center + QPoint(75, 45)).commit();
     fingersDown = false;
 
-    tracks->setFocus();
-    QTest::keyClick(tracks, Qt::Key_Home);
+    workspace->setFocus();
+    tracks->rootObject()->forceActiveFocus();
+    QTest::keyClick(workspace, Qt::Key_Home);
     QTRY_COMPARE(tracks->currentRow(), 0);
     for (int index = 1; index < tracks->trackCount(); ++index)
-        QTest::keyClick(tracks, Qt::Key_Down);
+        QTest::keyClick(workspace, Qt::Key_Down);
     QTRY_COMPARE(tracks->currentRow(), tracks->trackCount() - 1);
     QTRY_COMPARE(qRound(canvas->logicalVisibleRect().top()), qRound(tracks->scrollOffset()));
     const auto previousFrame = frames.size();
     canvas->requestFrame();
     QTRY_VERIFY(frames.size() > previousFrame);
-    QCOMPARE(fixture.runtime().documentVersion(), before);
-    QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), model);
+    QCOMPARE(runtime.documentVersion(), before);
+    QCOMPARE(TestSupport::projectSnapshot(*application.context->m_appModel), model);
     QVERIFY(!historyManager->canUndo());
     QVERIFY(failed.isEmpty());
 }

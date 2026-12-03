@@ -6,6 +6,7 @@
 
 class QQuickItem;
 class QWindow;
+class TrackEditorView;
 
 // QWidget panels share the geometry of the corresponding native Quick slots
 // until their content can be parented directly into the window's Quick scene.
@@ -13,11 +14,15 @@ class EditorWorkspaceHost final : public QQuickWidget {
     Q_OBJECT
 public:
     explicit EditorWorkspaceHost(QWidget *parent);
+    ~EditorWorkspaceHost() override;
     void setTitle(QWidget *widget);
     void setTracks(QWidget *widget);
     void setEditor(QWidget *widget);
     void moveEditorTo(EditorWorkspaceHost &destination);
     QWidget *editor() const;
+    [[nodiscard]] QQuickItem *titlePane() const { return m_slots[Title]; }
+    [[nodiscard]] QQuickItem *editorPane() const { return m_slots[Editor]; }
+    [[nodiscard]] bool tracksHaveFocus() const;
     void setPanelsVisible(bool tracks, bool editor);
     QList<int> panelSizes() const;
     QSize sizeHint() const override;
@@ -36,6 +41,8 @@ private:
     void updateHints();
     void updateBackdrop();
     void updatePane(Slot slot);
+    [[nodiscard]] TrackEditorView *trackEditor() const;
+    bool routeTrackDrop(QEvent *event);
     void scheduleWindowHandoffFrame();
     QSize combinedHint(bool minimum) const;
 

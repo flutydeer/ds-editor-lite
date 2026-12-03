@@ -814,7 +814,8 @@ EditorViewGlobal::Region MainWindow::focusedEditorRegion() const {
     auto *focused = QApplication::focusWidget();
     if (!focused)
         return EditorViewGlobal::Region::None;
-    if (focused == m_trackEditorView || m_trackEditorView->isAncestorOf(focused))
+    if (m_workspace->tracksHaveFocus() || focused == m_trackEditorView ||
+        m_trackEditorView->isAncestorOf(focused))
         return EditorViewGlobal::Region::TrackPanel;
     return m_bottomPanelView->clipEditorView()->focusedRegion();
 }
