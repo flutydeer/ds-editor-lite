@@ -610,16 +610,18 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         QVERIFY(window.setPianoRollScale(2, 1));
         QVERIFY(window.centerPianoRollAt(1920, 60));
         auto *panel = window.findChild<ParamEditorView *>();
-        QVERIFY(panel && panel->isVisible());
+        QVERIFY(panel);
         auto *parameters = panel->graphicsView();
-        QVERIFY(parameters && parameters->isVisible());
-        auto *viewport = parameters->viewport();
+        QVERIFY(parameters);
+        auto *parameterCanvas = parameters->canvasItem();
+        auto *viewport = TestSupport::quickInputWidget(parameters, parameterCanvas);
+        QVERIFY(viewport && viewport->isVisible() && parameterCanvas->isVisible());
         const QPointF originalScale(piano->scaleX(), piano->scaleY());
         const auto originalValues = panel->viewState();
         const auto verifyTimeline = [&] {
             QCOMPARE(QPointF(piano->scaleX(), piano->scaleY()), originalScale);
             QTRY_COMPARE(parameters->scaleX(), piano->scaleX());
-            const auto ticksPerPixel = (piano->endTick() - piano->startTick()) / piano->width();
+            const auto ticksPerPixel = (piano->endTick() - piano->startTick()) / piano->quickCanvas()->width();
             QTRY_VERIFY(std::abs(parameters->startTick() - piano->startTick()) <= ticksPerPixel);
             QCOMPARE(panel->viewState().centerRatio, originalValues.centerRatio);
             QCOMPARE(panel->viewState().verticalScale, originalValues.verticalScale);
@@ -628,7 +630,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
             QVERIFY(!historyManager->canUndo());
             QVERIFY(!editSessionManager->hasActiveTransaction());
         };
-        const auto position = viewport->rect().center();
+        const auto position = parameterCanvas->mapToScene(parameterCanvas->boundingRect().center()).toPoint();
         const auto beforeWheel = piano->startTick();
         QWheelEvent wheel(position, viewport->mapToGlobal(position), QPoint(0, -80), {},
                           Qt::NoButton, Qt::ShiftModifier, Qt::ScrollUpdate, false);
@@ -774,7 +776,8 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QTest::mouseClick(trackInput, Qt::LeftButton, Qt::NoModifier, at);
     QTest::mouseDClick(trackInput, Qt::LeftButton, Qt::NoModifier, at);
     QTest::mouseRelease(trackInput, Qt::LeftButton, Qt::NoModifier, at);
-    QTRY_VERIFY(editor->isVisible() && piano->isVisible());
+    QTRY_VERIFY(editor->hasActiveSingingClip() && piano->quickCanvas()->isVisible() &&
+                piano->quickCanvas()->window() == trackItem->window());
     QTRY_VERIFY(pianoFrames.size() > beforeOpenFrame);
     QCOMPARE(appStatus->activeClipId.get(), clip->id());
     const auto opened = window.captureEditorViewState();
@@ -795,8 +798,13 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
                  qPrintable(windowInputState(window, *piano)));
     const auto drawAndUndo = [&] {
         QVERIFY(window.centerPianoRollAt(1440, 60));
-        QTRY_VERIFY(piano->height() > 0 && piano->width() > 0);
-        QTest::mouseClick(piano, Qt::LeftButton, Qt::NoModifier, piano->rect().center());
+        auto *canvas = piano->quickCanvas();
+        auto *viewport = TestSupport::quickInputWidget(piano, canvas);
+        QVERIFY(viewport && viewport->isVisible() && canvas->isVisible());
+        QTRY_VERIFY(canvas->height() > 0 && canvas->width() > 0);
+        auto *owner = viewport->window()->windowHandle();
+        const auto position = owner->mapFromGlobal(canvas->mapToGlobal(canvas->boundingRect().center()));
+        QTest::mouseClick(owner, Qt::LeftButton, Qt::NoModifier, position.toPoint());
         QCOMPARE(clip->notes().count(), 2);
         QVERIFY(runtime.history().undo(command()));
         QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);

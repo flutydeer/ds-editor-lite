@@ -2456,15 +2456,17 @@ void ApplicationGuiTests::captureUiGallery() try {
             const auto away = visible.center();
             QCOMPARE(hostWindow->childAt(hostWindow->mapFromGlobal(away)), workspace);
             TestSupport::hoverWindowAtGlobal(*hostWindow->windowHandle(), away);
-            QTRY_COMPARE(QCursor::pos(), away);
+            QTRY_VERIFY(item->contains(item->mapFromGlobal(QCursor::pos())));
         };
         // Enter the button from a different surface, even when a previous
         // capture has left the pointer on the pencil.
         hoverPiano();
+        if (QTest::currentTestFailed())
+            return;
         QTRY_VERIFY(!currentTip());
         QCOMPARE(hostWindow->childAt(pointInWindow), workspace);
         TestSupport::hoverWindowAtGlobal(*hostWindow->windowHandle(), global);
-        QTRY_COMPARE(QCursor::pos(), global);
+        QTRY_VERIFY(tool->contains(tool->mapFromGlobal(QCursor::pos())));
         QPointer<ToolTip> tip;
         QTRY_VERIFY((tip = currentTip()) && tip->isExposed());
         QCOMPARE(tip->title(), tool->property("spec").toMap().value("title").toString());
