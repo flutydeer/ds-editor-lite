@@ -5,6 +5,7 @@ import "qrc:/ui" as Controls
 
 Basic.ComboBox {
     id: choice
+    readonly property bool settingsTabStop: true
     required property Item form
     required property var setting
     objectName: setting.name

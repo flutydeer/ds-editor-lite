@@ -61,6 +61,7 @@
 #include <QTreeView>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QStyleHints>
 #include <QSemaphore>
 #include <QThreadPool>
 #include <QTimer>
@@ -616,9 +617,16 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QTest::keySequence(&panel, QKeySequence::Paste);
         QCOMPARE(QLocale().toDouble(duration->property("text").toString()), scale);
         QVERIFY(duration->property("acceptableInput").toBool());
+        auto *hints = QGuiApplication::styleHints();
+        const auto tabBehavior = hints->tabFocusBehavior();
+        const auto restoreTabBehavior = qScopeGuard([&] { hints->setTabFocusBehavior(tabBehavior); });
+        hints->setTabFocusBehavior(Qt::TabFocusTextControls);
         QSignalSpy committed(duration, SIGNAL(editingFinished()));
         QTest::keyClick(&panel, Qt::Key_Tab);
         QCOMPARE(committed.size(), 1);
+        QVERIFY(!duration->hasActiveFocus());
+        QTest::keyClick(&panel, Qt::Key_Backtab);
+        QTRY_VERIFY(duration->hasActiveFocus());
 
         const auto changed = runtime.settings().getSettings();
         QVERIFY(changed);

@@ -108,6 +108,7 @@ Rectangle {
             width: parent.width - 16
             Basic.TextField {
                 id: search
+                readonly property bool settingsTabStop: true
                 objectName: "optionsSearch"
                 visible: root.searching
                 width: parent.width
@@ -134,6 +135,7 @@ Rectangle {
             }
             FocusScope {
                 id: navigation
+                readonly property bool settingsTabStop: true
                 objectName: "optionsNavigation"
                 width: parent.width
                 height: rows.implicitHeight

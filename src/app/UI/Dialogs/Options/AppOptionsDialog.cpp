@@ -269,6 +269,50 @@ void AppOptionsDialog::changeEvent(QEvent *event) {
     }
 }
 
+bool AppOptionsDialog::moveFormFocus(bool forward) {
+    auto *current = quickWindow() ? quickWindow()->activeFocusItem() : nullptr;
+    while (current && !current->property("settingsTabStop").toBool())
+        current = current->parentItem();
+    if (!current)
+        return false;
+    auto *popup = current->property("popup").value<QObject *>();
+    if (popup && popup->property("visible").toBool())
+        return false;
+
+    QList<QQuickItem *> stops;
+    const auto visit = [&](const auto &visit, QQuickItem *item) -> void {
+        if (!item || !item->isVisible() || !item->isEnabled())
+            return;
+        if (item->property("settingsTabStop").toBool()) {
+            stops.append(item);
+            return;
+        }
+        for (auto *child : item->childItems())
+            visit(visit, child);
+    };
+    visit(visit, rootObject());
+    const auto index = stops.indexOf(current);
+    if (index < 0 || stops.size() < 2)
+        return false;
+    const auto next = (index + stops.size() + (forward ? 1 : -1)) % stops.size();
+    stops.at(next)->forceActiveFocus(forward ? Qt::TabFocusReason : Qt::BacktabFocusReason);
+    return true;
+}
+
+bool AppOptionsDialog::event(QEvent *event) {
+    if (event->type() == QEvent::KeyPress) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if ((key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) &&
+            !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) &&
+            moveFormFocus(key->key() == Qt::Key_Tab &&
+                          !key->modifiers().testFlag(Qt::ShiftModifier))) {
+            event->accept();
+            return true;
+        }
+    }
+    return QQuickWidget::event(event);
+}
+
 void AppOptionsDialog::keyPressEvent(QKeyEvent *event) {
     if (event->key() == Qt::Key_Escape && rootObject()) {
         bool dismissed = false;

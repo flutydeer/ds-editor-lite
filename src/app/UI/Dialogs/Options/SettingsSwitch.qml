@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic as Basic
 
 Basic.Switch {
     id: button
+    readonly property bool settingsTabStop: true
     required property Item form
     required property var setting
     objectName: setting.name

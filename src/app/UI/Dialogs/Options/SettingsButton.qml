@@ -5,6 +5,7 @@ import "qrc:/ui" as Controls
 
 Basic.Button {
     id: button
+    readonly property bool settingsTabStop: true
     required property Item form
     implicitHeight: 28
     implicitWidth: Math.max(56, label.implicitWidth + 24)

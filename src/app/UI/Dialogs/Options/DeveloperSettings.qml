@@ -69,6 +69,7 @@ OptionsForm {
             }
             TreeView {
                 id: tree
+                readonly property bool settingsTabStop: true
                 objectName: "developerEngineState"
                 anchors.top: header.bottom
                 anchors.bottom: parent.bottom

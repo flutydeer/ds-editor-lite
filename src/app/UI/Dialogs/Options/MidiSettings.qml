@@ -92,6 +92,7 @@ OptionsForm {
                     ]
                     delegate: Basic.Button {
                         id: wave
+                        readonly property bool settingsTabStop: true
                         required property var modelData
                         required property int index
                         width: (waves.width - 3 * waves.spacing) / 4

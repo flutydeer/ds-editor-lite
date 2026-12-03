@@ -47,6 +47,7 @@ signals:
     void animationScaleChanged();
 
 protected:
+    bool event(QEvent *event) override;
     void changeEvent(QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
@@ -54,6 +55,7 @@ protected:
 
 private:
     OptionPageModel *ensurePage(int index);
+    bool moveFormFocus(bool forward);
     std::function<QList<GpuInfo>(const QString &)> m_gpuDetector;
     int m_currentPage = -1;
     QList<OptionPageModel *> m_pages;

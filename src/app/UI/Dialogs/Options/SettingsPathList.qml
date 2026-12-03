@@ -102,6 +102,7 @@ Item {
         color: control.form.colors["control.fill.default"]
         ListView {
             id: list
+            readonly property bool settingsTabStop: true
             objectName: control.setting.name + "List"
             anchors.fill: parent
             anchors.margins: 4

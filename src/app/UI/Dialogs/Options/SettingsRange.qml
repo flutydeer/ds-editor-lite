@@ -21,6 +21,7 @@ Item {
     }
     Basic.Slider {
         id: slider
+        readonly property bool settingsTabStop: true
         objectName: range.setting.name + "Slider"
         anchors.left: parent.left
         anchors.right: range.setting.stacked ? parent.right : spin.left
@@ -125,6 +126,7 @@ Item {
     }
     Basic.SpinBox {
         id: spin
+        readonly property bool settingsTabStop: true
         objectName: range.setting.name
         readonly property real numericValue: value / range.factor
         anchors.right: parent.right
