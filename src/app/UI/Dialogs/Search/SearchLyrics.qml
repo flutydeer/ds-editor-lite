@@ -191,8 +191,12 @@ FocusScope {
             Basic.ScrollBar.vertical: Basic.ScrollBar {}
             Keys.onUpPressed: root.controller.selectRow(currentIndex - 1)
             Keys.onDownPressed: root.controller.selectRow(currentIndex + 1)
-            Keys.onHomePressed: root.controller.selectRow(0)
-            Keys.onEndPressed: root.controller.selectRow(count - 1)
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                    root.controller.selectRow(event.key === Qt.Key_Home ? 0 : count - 1)
+                    event.accepted = true
+                }
+            }
             onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
             delegate: Basic.ItemDelegate {
                 id: result

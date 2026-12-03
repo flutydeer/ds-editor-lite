@@ -1,8 +1,6 @@
 #include "tst_application_gui.h"
-#include "Global/TracksEditorGlobal.h"
-#include "UI/Views/Common/EditorItemGeometry.h"
+#include "UI/Views/TrackEditor/TrackCanvasItem.h"
 #include <QStyleHints>
-#include <QStyleOptionFrame>
 #ifdef Q_OS_WIN
 #  include "PresentedClientCapture.h"
 #endif
@@ -278,18 +276,12 @@ namespace {
     using TestSupport::pianoPoint;
 
     void openClipTitle(TracksRhiWidget &canvas, const Clip &clip) {
-        int track = -1;
-        QVERIFY(appModel->findClipById(clip.id(), track));
-        const auto left = std::max<double>(clip.start() + clip.clipStart(), canvas.startTick());
-        const auto right = std::min<double>(clip.start() + clip.clipStart() + clip.clipLen(),
-                                            canvas.endTick());
-        QVERIFY(right > left);
-        const QPoint point(qRound(((left + right) / 2 - canvas.startTick()) * canvas.width() /
-                                  (canvas.endTick() - canvas.startTick())),
-                           qRound(track * TracksEditorGlobal::trackHeight * canvas.scaleY() -
-                                  canvas.logicalVisibleRect().top() +
-                                  EditorItemGeometry::clipTitleHeight / 2.0));
-        QVERIFY(canvas.rect().contains(point));
+        auto *item = qobject_cast<TrackCanvasItem *>(canvas.rootObject());
+        QVERIFY(item);
+        QTRY_VERIFY(item->clipPresentation(clip.id()).has_value());
+        const auto title = item->clipPresentation(clip.id())->titleViewportRect.intersected(canvas.rect());
+        QVERIFY(!title.isEmpty());
+        const auto point = title.center().toPoint();
         QTest::mouseDClick(&canvas, Qt::LeftButton, {}, point);
         QTest::mouseRelease(&canvas, Qt::LeftButton, {}, point);
     }
