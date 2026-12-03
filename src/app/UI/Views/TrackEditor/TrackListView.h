@@ -9,6 +9,7 @@ class TrackListView final : public QQuickWidget {
     Q_OBJECT
 public:
     explicit TrackListView(QWidget *parent = nullptr);
+    ~TrackListView() override;
     QSize sizeHint() const override;
     TrackListModel *trackModel() const;
     int trackCount() const;

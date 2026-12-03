@@ -63,6 +63,13 @@ TrackListView::TrackListView(QWidget *parent)
     updateStyle();
 }
 
+TrackListView::~TrackListView() {
+    if (auto *root = rootObject())
+        disconnect(root, &QQuickItem::windowChanged, this, &TrackListView::watchQuickPresentation);
+    if (m_presentationWindow)
+        m_presentationWindow->removeEventFilter(this);
+}
+
 QVariantMap TrackListView::colors() const {
     const SingletonRegistry::Scope scope(m_context);
     const auto *theme = ThemeManager::instance();
