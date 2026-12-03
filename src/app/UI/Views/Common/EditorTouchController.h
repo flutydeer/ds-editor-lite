@@ -147,7 +147,6 @@ private:
     bool m_panStreamActive = false;
     QPointF m_lastStreamPosition;
     QPointF m_panVelocity;
-    qint64 m_panTimestamp = 0;
 
     // A touch stream an active inline text editor took over: every event of
     // the point is forwarded to the editor and the gesture machine never sees

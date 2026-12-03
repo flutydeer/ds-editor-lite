@@ -1112,6 +1112,52 @@ void NativeDesktopTests::rhiPianoViewportChangesReachTheNextFrame() {
     QCOMPARE(firstResize.copy(exposed), settledZoom.copy(exposed));
 }
 
+void NativeDesktopTests::rhiPianoFlickUsesTouchSampleTiming_data() {
+    QTest::addColumn<ulong>("travelMs");
+    QTest::addColumn<bool>("glides");
+    QTest::newRow("quick-swipe") << 30UL << true;
+    QTest::newRow("slow-pan") << 400UL << false;
+}
+
+void NativeDesktopTests::rhiPianoFlickUsesTouchSampleTiming() {
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("RHI widgets require a native window backend");
+    QFETCH(ulong, travelMs);
+    QFETCH(bool, glides);
+    ExistingRhiNoteFixture fixture;
+    fixture.initialize(38400);
+    if (QTest::currentTestFailed())
+        return;
+    auto &canvas = *fixture.canvas;
+    canvas.setEditMode(ClipEditorGlobal::Select);
+    auto *window = canvas.windowHandle();
+    auto *device = QTest::createTouchDevice();
+    const auto sample = [&](ulong timestamp, QEventPoint::State state, const QPoint &position) {
+        QWindowSystemInterface::TouchPoint point;
+        point.state = state;
+        point.area.setSize({4, 4});
+        point.area.moveCenter(QHighDpi::toNativePixels(canvas.mapToGlobal(position), window));
+        point.pressure = state == QEventPoint::State::Released ? 0 : 1;
+        QWindowSystemInterface::handleTouchEvent<QWindowSystemInterface::SynchronousDelivery>(
+            window, timestamp, device, {point});
+    };
+    const auto press = canvas.rect().center();
+    const auto end = press - QPoint(32, 0);
+    const auto startTick = canvas.startTick();
+    const auto version = fixture.runtime().documentVersion();
+    sample(1000, QEventPoint::State::Pressed, press);
+    sample(1000 + travelMs, QEventPoint::State::Updated, end);
+    sample(1001 + travelMs, QEventPoint::State::Released, end);
+    const auto releasedTick = canvas.startTick();
+    QVERIFY(releasedTick > startTick);
+    const auto moved = [&] { return canvas.startTick() > releasedTick; };
+    if (glides)
+        QTRY_VERIFY(moved());
+    else
+        QVERIFY(!QTest::qWaitFor(moved, 100));
+    QCOMPARE(fixture.runtime().documentVersion(), version);
+}
+
 void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("RHI widgets require a native window backend");

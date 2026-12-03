@@ -27,8 +27,6 @@ namespace {
     constexpr int inertiaIntervalMs = 16;
     constexpr double inertiaDecayPerSecond = 3.6;
     constexpr double inertiaStopSpeed = 20.0;
-    // Weight kept on the previous estimate when tracking a single-finger pan.
-    constexpr double panVelocitySmoothing = 0.55;
     // How long after the last touch event a context menu still counts as
     // coming from that gesture, and is therefore swallowed unless it is one we
     // raised ourselves. Nothing is expected to arrive in that window any more
@@ -371,6 +369,9 @@ bool EditorTouchController::handleTouchEvent(QTouchEvent *event) {
                 break;
             case QEventPoint::State::Updated:
                 dispatch(m_gesture.moved(point.id(), position, timestamp));
+                // The motion that crosses the drag threshold can be the only sample before lift.
+                if (m_panStreamActive && !m_pressDeferred)
+                    m_panVelocity = point.velocity().toPointF();
                 break;
             case QEventPoint::State::Released:
                 // Resolve an expired hold before release discards the pending phase.
@@ -488,7 +489,6 @@ void EditorTouchController::onSingleBegin(const EditorTouchGesture::Event &event
     m_target->stopTouchViewportAnimation();
     m_lastStreamPosition = event.position;
     m_panVelocity = {};
-    m_panTimestamp = now();
 
     // Which side this stream is on is the target's call, and the whole decision
     // is a pure table (EditorTouchTarget::fingerStreamFor) so it stays testable.
@@ -564,14 +564,6 @@ void EditorTouchController::onSingleMove(const EditorTouchGesture::Event &event)
     }
     const auto delta = event.position - m_lastStreamPosition;
     if (m_panStreamActive) {
-        const auto timestamp = now();
-        const auto dt = static_cast<double>(timestamp - m_panTimestamp) / 1000.0;
-        if (dt > 0.0) {
-            const QPointF instant(delta.x() / dt, delta.y() / dt);
-            m_panVelocity = m_panVelocity * panVelocitySmoothing +
-                            instant * (1.0 - panVelocitySmoothing);
-            m_panTimestamp = timestamp;
-        }
         m_lastStreamPosition = event.position;
         m_target->panTouchViewportBy(delta);
         return;

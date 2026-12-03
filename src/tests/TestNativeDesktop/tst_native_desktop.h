@@ -73,6 +73,8 @@ private slots:
     void rhiContextMenuTargetsRespectPronunciationAndSelection();
     void rhiPianoMenuPasteAndVisibilityUseTheFullEditor();
     void rhiPianoNavigationInputsReachTheActiveViewport();
+    void rhiPianoFlickUsesTouchSampleTiming_data();
+    void rhiPianoFlickUsesTouchSampleTiming();
     void rhiPianoViewportChangesReachTheNextFrame();
     void rhiTouchpadPinchLocksTheAxisWithoutEditing_data();
     void rhiTouchpadPinchLocksTheAxisWithoutEditing();

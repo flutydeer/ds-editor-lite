@@ -461,17 +461,16 @@ void ApplicationGuiTests::pianoTouchSelectionAndNavigationStayIndependent() {
     const auto panTo = unselected + QPoint(-50, -40);
     const auto left = view->horizontalBarValue();
     const auto top = view->verticalBarValue();
-    sequence.press(0, unselected).commit();
-    sequence.move(0, unselected + QPoint(-25, -20)).commit();
-    QTest::qWait(20);
-    sequence.move(0, panTo).commit();
+    // A fast swipe can cross the drag threshold in its only motion sample.
+    sequence.press(0, unselected).commit(false);
+    sequence.move(0, panTo).commit(false);
     QVERIFY(view->horizontalBarValue() > left);
     QVERIFY(view->verticalBarValue() > top);
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
     QVERIFY(view->selectedNotesId().isEmpty());
     QVERIFY(!editSessionManager->hasActiveTransaction());
-    sequence.release(0, panTo).commit();
+    sequence.release(0, panTo).commit(false);
     const auto releasedLeft = view->horizontalBarValue();
     QTRY_VERIFY(view->horizontalBarValue() > releasedLeft);
     QCOMPARE(runtime.documentVersion(), before);
