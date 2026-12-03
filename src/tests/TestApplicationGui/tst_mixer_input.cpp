@@ -47,12 +47,11 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     }
     QVERIFY(runtime.documents().commitNewDocument(commandContext(), document));
     QVERIFY(host.window->showBottomPanelPage(QStringLiteral("MixConsole")));
-    auto *mix = host.window->findChild<MixConsoleView *>();
+    auto *mix = host.window->controls()->findChild<MixConsoleView *>();
     QVERIFY(mix);
-    auto *scene = host.window->findChild<EditorWorkspaceHost *>();
+    auto *scene = host.window.get();
     QVERIFY(scene && mix->quickContent());
-    if (nativeTrackpad)
-        scene->setAttribute(Qt::WA_AcceptTouchEvents, false);
+
     auto *model = mix->mixModel();
     auto *channel = master ? model->master() : model->channelAt(0);
     auto *track = context->m_appModel->tracks().first();
@@ -74,7 +73,7 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
             return i->objectName() == QStringLiteral("panSlider");
         }));
     QVERIFY(pan && pan->isVisible());
-    auto *window = host.window->windowHandle();
+    auto *window = host.window.get();
     const auto windowPoint = [&](QQuickItem *item, QPointF pos) {
         return window->mapFromGlobal(item->mapToGlobal(pos)).toPoint();
     };
@@ -87,7 +86,8 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     const auto before = runtime.documentVersion();
     const auto initial = truePan();
     const auto other = master ? track->control().pan() : context->m_appModel->masterControl().pan();
-    auto *device = QTest::createTouchDevice();
+    auto *device = QTest::createTouchDevice(nativeTrackpad ? QInputDevice::DeviceType::TouchPad
+                                                         : QInputDevice::DeviceType::TouchScreen);
     auto gesture = QTest::touchEvent(window, device, false);
     const auto press = [&] {
         if (touch)
@@ -211,8 +211,7 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     gesture.release(1, at - QPoint(110, 0)).commit();
     QTRY_VERIFY(list->property("contentX").toReal() > 20);
     QCOMPARE(masterStrip->mapToScene(QPointF()), masterAt);
-    if (nativeTrackpad)
-        QVERIFY(!scene->testAttribute(Qt::WA_AcceptTouchEvents));
+
     QCOMPARE(track->control().gain(), trackBeforeScroll.gain());
     QCOMPARE(track->control().pan(), trackBeforeScroll.pan());
     QCOMPARE(runtime.documentVersion(), beforeScroll);

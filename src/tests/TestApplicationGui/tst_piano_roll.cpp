@@ -298,7 +298,7 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     MainWindow window;
     window.resize(1200, 800);
     window.show();
-    QTRY_VERIFY(window.isActiveWindow());
+    QTRY_VERIFY(window.isActive());
     createPianoRoll();
     if (QTest::currentTestFailed())
         return;
@@ -330,18 +330,18 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     const auto preserved = notes.last()->serialize();
     const auto outsideKeyRange = notes.at(1)->serialize();
     view->hide();
-    window.activateWindow();
-    QTRY_VERIFY(window.isActiveWindow());
+    window.requestActivate();
+    QTRY_VERIFY(window.isActive());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     QVERIFY(window.setPianoRollScale(compact ? 0.2 : 1.0, 1.0));
     QVERIFY(window.centerPianoRollAt(1920, rectangle ? 61 : 66));
-    auto *controller = window.findChild<PianoRollRhiWidget *>();
-    auto *toolbar = window.findChild<ClipEditorToolBarView *>();
+    auto *controller = window.controls()->findChild<PianoRollRhiWidget *>();
+    auto *toolbar = window.controls()->findChild<ClipEditorToolBarView *>();
     QVERIFY(controller);
     QVERIFY(toolbar);
     auto *canvas = controller->quickCanvas();
     QTRY_VERIFY(canvas && canvas->isVisible());
-    auto *input = TestSupport::quickInputWidget(controller, canvas);
+    auto *input = TestSupport::quickInputWindow(controller, canvas);
     QVERIFY(input && input->isVisible());
     if (compact)
         QVERIFY(NoteLyricPresentation::usesCompactRendering(canvas->scaleX()));

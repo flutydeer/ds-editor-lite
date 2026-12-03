@@ -126,26 +126,27 @@ void ApplicationGuiTests::transportEditsStayWithTheirProjectAndMarker() {
         second.context->m_playbackController->setPosition(0);
     }
     const auto otherVersion = otherRuntime.documentVersion();
-    first.window->activateWindow();
-    QTRY_VERIFY(QGuiApplication::focusWindow() == first.window->windowHandle());
-    auto *tempo = first.window->findChild<TempoComboBox *>();
-    auto *other = second.window->findChild<TimeComboBox *>();
+    first.window->requestActivate();
+    QTRY_VERIFY(QGuiApplication::focusWindow() == first.window.get());
+    auto *tempo = first.window->controls()->findChild<TempoComboBox *>();
+    auto *other = second.window->controls()->findChild<TimeComboBox *>();
     QVERIFY(tempo && other);
     TransportInput::click(tempo, Qt::LeftButton, true);
     auto *input = TransportInput::editor(tempo);
     QVERIFY(input);
     QTRY_VERIFY(input->hasActiveFocus());
     QTest::keySequence(TransportInput::host(tempo), QKeySequence::SelectAll);
-    QTest::keyClicks(TransportInput::host(tempo), QStringLiteral("90"));
+    QTest::keyClick(TransportInput::host(tempo), Qt::Key_9);
+    QTest::keyClick(TransportInput::host(tempo), Qt::Key_0);
     {
         const SingletonRegistry::Scope scope(first.context->services());
         first.context->m_playbackController->setPosition(1920);
     }
     QCOMPARE(input->property("text").toString(), QStringLiteral("90"));
     second.window->setGeometry(first.window->geometry());
-    second.window->activateWindow();
-    QTRY_VERIFY(QGuiApplication::focusWindow() == second.window->windowHandle());
-    auto *otherTempo = second.window->findChild<TempoComboBox *>();
+    second.window->requestActivate();
+    QTRY_VERIFY(QGuiApplication::focusWindow() == second.window.get());
+    auto *otherTempo = second.window->controls()->findChild<TempoComboBox *>();
     QVERIFY(otherTempo);
     TransportInput::click(otherTempo, Qt::RightButton);
     auto *tempoPopup = otherTempo->findChild<TempoPopupWidget *>();
@@ -155,8 +156,8 @@ void ApplicationGuiTests::transportEditsStayWithTheirProjectAndMarker() {
     QCOMPARE(second.context->m_appModel->timeline().tempoAt(0), 72.0);
 
     tempoPopup->close();
-    second.window->activateWindow();
-    QTRY_VERIFY(QGuiApplication::focusWindow() == second.window->windowHandle());
+    second.window->requestActivate();
+    QTRY_VERIFY(QGuiApplication::focusWindow() == second.window.get());
     TransportInput::click(other, Qt::RightButton);
     auto *popup = other->findChild<TimePopupWidget *>();
     QTRY_VERIFY(popup && popup->isExposed());

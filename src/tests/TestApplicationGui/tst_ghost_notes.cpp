@@ -40,8 +40,8 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
     QVERIFY(window.setPianoRollEditMode(EditorViewGlobal::DrawNote));
     QVERIFY(window.centerPianoRollAt(2040, 60));
     auto *canvas = TestSupport::pianoCanvas(window);
-    auto *surface = window.findChild<EditorWorkspaceHost *>();
-    QVERIFY(surface && canvas && canvas->window() == surface->quickWindow());
+    auto *surface = &window;
+    QVERIFY(surface && canvas && canvas->window() == surface);
     QTRY_VERIFY(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0);
     const auto sample = [&] {
         const auto point = TestSupport::pianoPoint(*canvas, 2040, 60);
@@ -98,8 +98,8 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
         QVERIFY(updated);
         QCOMPARE(updated.get().appearance.showGhostNotes, enabled);
         panel.close();
-        window.activateWindow();
-        QTRY_VERIFY(window.isActiveWindow());
+        window.requestActivate();
+        QTRY_VERIFY(window.isActive());
     };
     toggle(false);
     if (QTest::currentTestFailed())
@@ -117,7 +117,7 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
     QTRY_VERIFY(canvas->hasActiveFocus());
     const auto point = TestSupport::pianoPoint(*canvas, 2040, 60);
     QVERIFY(canvas->contains(point));
-    auto *input = window.windowHandle();
+    auto *input = (&window);
     QTest::mouseClick(input, Qt::LeftButton, Qt::NoModifier,
                       input->mapFromGlobal(canvas->mapToGlobal(point)).toPoint());
     QCOMPARE(singingClip->notes().count(), 1);

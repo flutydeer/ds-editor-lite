@@ -761,12 +761,12 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    auto *editor = host.window->findChild<TrackEditorView *>();
-    auto *canvas = host.window->findChild<TracksRhiWidget *>();
-    auto *keyboard = host.window->findChild<PianoKeyboardView *>();
+    auto *editor = host.window->controls()->findChild<TrackEditorView *>();
+    auto *canvas = host.window->controls()->findChild<TracksRhiWidget *>();
+    auto *keyboard = host.window->controls()->findChild<PianoKeyboardView *>();
     QVERIFY(editor && canvas && keyboard);
     auto *trackItem = TestSupport::trackItem(canvas);
-    auto *trackInput = TestSupport::quickInputWidget(canvas);
+    auto *trackInput = TestSupport::quickInputWindow(canvas);
     QVERIFY(trackItem && trackInput && trackItem->isVisible());
 
     // Use compact track rows when the native desktop constrains the window.
@@ -801,7 +801,7 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     QCOMPARE(appStatus->activeClipId.get(), clip->id());
     auto *keys = keyboard->findChild<PianoKeyboardItem *>();
     QTRY_VERIFY(keys && keys->isVisible() && !keys->size().isEmpty());
-    auto *keyboardInput = TestSupport::quickInputWidget(keyboard, keys);
+    auto *keyboardInput = TestSupport::quickInputWindow(keyboard, keys);
     QVERIFY(keyboardInput && keyboardInput->isVisible());
     const auto savedCursor = QCursor::pos();
     const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(savedCursor); });

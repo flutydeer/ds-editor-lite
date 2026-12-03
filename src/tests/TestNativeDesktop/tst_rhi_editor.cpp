@@ -556,9 +556,9 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         Dialog::setGlobalContext(nullptr);
         Toast::setGlobalContext(nullptr);
     });
-    auto *tracks = window.findChild<TracksRhiWidget *>();
-    auto *piano = window.findChild<PianoRollRhiWidget *>();
-    auto *editor = window.findChild<ClipEditorView *>();
+    auto *tracks = window.controls()->findChild<TracksRhiWidget *>();
+    auto *piano = window.controls()->findChild<PianoRollRhiWidget *>();
+    auto *editor = window.controls()->findChild<ClipEditorView *>();
     auto *pianoTimeline = window.findChild<TimelineView *>("pianoRollTimelineView");
     auto *tracksTimeline = window.findChild<TimelineView *>("tracksTimelineView");
     QVERIFY(tracks && piano && editor && pianoTimeline && tracksTimeline);
@@ -592,10 +592,10 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     TestSupport::placeWindowOnScreen(window, {1200, 900});
     window.show();
     window.raise();
-    window.activateWindow();
+    window.requestActivate();
     QVERIFY(window.setEditorPanelVisibility(true, true));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    QTRY_VERIFY(window.isActiveWindow());
+    QTRY_VERIFY(window.isActive());
     QTRY_VERIFY((!trackFrames.isEmpty() && !pianoFrames.isEmpty()) || !trackErrors.isEmpty() ||
                 !pianoErrors.isEmpty());
     QVERIFY(trackErrors.isEmpty() && pianoErrors.isEmpty());
@@ -609,12 +609,12 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         QVERIFY(window.setParameterForeground(ParamInfo::MouthOpening));
         QVERIFY(window.setPianoRollScale(2, 1));
         QVERIFY(window.centerPianoRollAt(1920, 60));
-        auto *panel = window.findChild<ParamEditorView *>();
+        auto *panel = window.controls()->findChild<ParamEditorView *>();
         QVERIFY(panel);
         auto *parameters = panel->graphicsView();
         QVERIFY(parameters);
         auto *parameterCanvas = parameters->canvasItem();
-        auto *viewport = TestSupport::quickInputWidget(parameters, parameterCanvas);
+        auto *viewport = TestSupport::quickInputWindow(parameters, parameterCanvas);
         QVERIFY(viewport && viewport->isVisible() && parameterCanvas->isVisible());
         const QPointF originalScale(piano->scaleX(), piano->scaleY());
         const auto originalValues = panel->viewState();
@@ -649,7 +649,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         appOptions->general()->drawParamWithFinger = false;
         const auto beforePan = piano->startTick();
         const auto beforeFrame = pianoFrames.size();
-        TestSupport::WidgetTouchSequence touch(*viewport, touchDevice);
+        auto touch = QTest::touchEvent(viewport, touchDevice, false);
         touch.press(0, position).commit();
         touch.move(0, position - QPoint(24, 0)).commit();
         touch.move(0, position - QPoint(48, 0)).commit();
@@ -707,7 +707,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         const auto restoreThemeRoot = qScopeGuard(restoreRoot);
         QVERIFY(ThemeLoader::load(themeId));
         QVERIFY(ThemeLoader::lastError().isEmpty());
-        const auto originalStyle = window.styleSheet();
+        const auto originalStyle = window.controls()->styleSheet();
         const auto originalWhiteKey = piano->property("whiteKeyColor").value<QColor>();
         const auto originalBackground = tracks->property("backgroundColor").value<QColor>();
         QSignalSpy changed(themes, &ThemeManager::themeChanged);
@@ -716,7 +716,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         QTRY_VERIFY(ThemeLoader::lastError().contains(themeDirectory));
         QCOMPARE(changed.size(), 0);
         QCOMPARE(themes->currentThemeId(), themeId);
-        QCOMPARE(window.styleSheet(), originalStyle);
+        QCOMPARE(window.controls()->styleSheet(), originalStyle);
         QCOMPARE(piano->property("whiteKeyColor").value<QColor>(), originalWhiteKey);
         QCOMPARE(tracks->property("backgroundColor").value<QColor>(), originalBackground);
         verifyTimelines();
@@ -734,7 +734,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         QTRY_VERIFY(pianoFrames.size() > pianoBeforeReload &&
                     trackFrames.size() > tracksBeforeReload);
         QCOMPARE(themes->currentThemeId(), themeId);
-        QCOMPARE(window.styleSheet(), originalStyle);
+        QCOMPARE(window.controls()->styleSheet(), originalStyle);
         QCOMPARE(piano->property("whiteKeyColor").value<QColor>(), originalWhiteKey);
         QCOMPARE(tracks->property("backgroundColor").value<QColor>(), originalBackground);
         verifyTimelines();
@@ -761,7 +761,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QVERIFY(window.setEditorPanelVisibility(true, false));
     QCoreApplication::processEvents();
     auto *trackItem = TestSupport::trackItem(tracks);
-    auto *trackInput = TestSupport::quickInputWidget(tracks);
+    auto *trackInput = TestSupport::quickInputWindow(tracks);
     QVERIFY(trackItem && trackInput && trackItem->isVisible());
     const QPoint openPosition(qRound((2880 - tracks->startTick()) * trackItem->width() /
                                      (tracks->endTick() - tracks->startTick())),
@@ -798,17 +798,17 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QVERIFY(editor->setEditMode(EditorViewGlobal::DrawNote));
     QVERIFY(editor->setRegionVisibility(true, false));
     window.raise();
-    window.activateWindow();
-    QTRY_VERIFY2(window.isActiveWindow(), qPrintable(windowInputState(window, *piano)));
+    window.requestActivate();
+    QTRY_VERIFY2(window.isActive(), qPrintable(QDebug::toString(QGuiApplication::focusWindow())));
     QTRY_VERIFY2(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll),
-                 qPrintable(windowInputState(window, *piano)));
+                 qPrintable(QDebug::toString(QGuiApplication::focusWindow())));
     const auto drawAndUndo = [&] {
         QVERIFY(window.centerPianoRollAt(1440, 60));
         auto *canvas = piano->quickCanvas();
-        auto *viewport = TestSupport::quickInputWidget(piano, canvas);
+        auto *viewport = TestSupport::quickInputWindow(piano, canvas);
         QVERIFY(viewport && viewport->isVisible() && canvas->isVisible());
         QTRY_VERIFY(canvas->height() > 0 && canvas->width() > 0);
-        auto *owner = viewport->window()->windowHandle();
+        auto *owner = viewport;
         const auto position = owner->mapFromGlobal(canvas->mapToGlobal(canvas->boundingRect().center()));
         QTest::mouseClick(owner, Qt::LeftButton, Qt::NoModifier, position.toPoint());
         QCOMPARE(clip->notes().count(), 2);
@@ -820,7 +820,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     if (QTest::currentTestFailed())
         return;
 
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.controls()->findChild<BottomPanelView *>();
     QVERIFY(bottom);
     const auto reattach = qScopeGuard([&] {
         if (auto *detached = window.detachedPanelWindow();
@@ -831,11 +831,11 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     const auto beforeDetachFrame = pianoFrames.size();
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
-    QVERIFY(detached && detached->isWindow() && detached->isVisible());
+    QVERIFY(detached && detached->isTopLevel() && detached->isVisible());
     TestSupport::placeWindowOnScreen(*detached, {1000, 650});
     detached->raise();
-    detached->activateWindow();
-    QTRY_VERIFY(detached->isActiveWindow());
+    detached->requestActivate();
+    QTRY_VERIFY(detached->isActive());
     QTRY_VERIFY(pianoFrames.size() > beforeDetachFrame);
     QCOMPARE(piano->window(), detached);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("ClipEditor"));
@@ -852,8 +852,8 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QVERIFY(!detached->isVisible());
     QVERIFY(bottom->isVisible());
     window.raise();
-    window.activateWindow();
-    QTRY_VERIFY(window.isActiveWindow());
+    window.requestActivate();
+    QTRY_VERIFY(window.isActive());
     QTRY_VERIFY(pianoFrames.size() > beforeDockFrame);
     QCOMPARE(piano->window(), &window);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("ClipEditor"));

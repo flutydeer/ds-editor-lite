@@ -57,7 +57,7 @@ namespace {
         QCoreApplication::processEvents();
     }
 
-    bool saveToolbarEvidence(QWidget &widget, const QString &stage) {
+    bool saveToolbarEvidence(QQuickWindow &widget, const QString &stage) {
         const auto directory = qEnvironmentVariable("LITE_TOOLBAR_SCREENSHOT_DIR");
         if (directory.isEmpty())
             return true;
@@ -66,7 +66,7 @@ namespace {
             return false;
         const auto filename = QStringLiteral("clip-toolbar-%1-%2.png")
                                   .arg(QString::fromLatin1(QTest::currentDataTag()), stage);
-        return widget.grab().save(output.filePath(filename), "PNG");
+        return widget.grabWindow().save(output.filePath(filename), "PNG");
     }
 
     auto toolbarDocument(const QString &audioPath = {}) {
@@ -299,13 +299,13 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
         return;
     view->hide();
     auto &window = *host.window;
-    window.activateWindow();
-    const QPointer<BottomPanelView> bottom = window.findChild<BottomPanelView *>();
+    window.requestActivate();
+    const QPointer<BottomPanelView> bottom = window.controls()->findChild<BottomPanelView *>();
     QVERIFY(bottom);
     auto *attachedParent = bottom->parentWidget();
     QVERIFY(attachedParent);
     bottom->clipEditorView()->onActiveClipChanged(singingClip->id());
-    QTRY_VERIFY(window.isActiveWindow());
+    QTRY_VERIFY(window.isActive());
     settleToolbar();
     const QPointer<ClipEditorToolBarView> toolbar = bottom->findChild<ClipEditorToolBarView *>();
     QVERIFY(toolbar);
@@ -356,10 +356,10 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
 
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
-    QVERIFY(detached && detached->isWindow() && detached->isVisible());
+    QVERIFY(detached && detached->isTopLevel() && detached->isVisible());
     QCOMPARE(detached->contentWidget(), bottom.data());
-    detached->activateWindow();
-    QTRY_VERIFY(detached->isActiveWindow());
+    detached->requestActivate();
+    QTRY_VERIFY(detached->isActive());
     const int floatingMinimum =
         qMax(detached->minimumWidth(), detached->minimumSizeHint().width());
     for (const int width : {900, 600, floatingMinimum}) {

@@ -46,26 +46,7 @@ namespace {
         }
     };
 
-    class WindowPaintObserver final : public QObject {
-    public:
-        explicit WindowPaintObserver(QWidget &window) : m_window(window) {
-            QCoreApplication::instance()->installEventFilter(this);
-        }
 
-        bool painted = false;
-
-    private:
-        bool eventFilter(QObject *watched, QEvent *event) override {
-            if (event->type() == QEvent::Paint) {
-                auto *widget = qobject_cast<QWidget *>(watched);
-                if (widget && widget->window() == &m_window)
-                    painted = true;
-            }
-            return false;
-        }
-
-        QWidget &m_window;
-    };
 }
 
 void NativeDesktopTests::visibilityAndCollapsedPane() {
@@ -135,44 +116,44 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QTest::failOnWarning(QRegularExpression(QStringLiteral("Failed to create .*swapchain.*")));
     QTest::failOnWarning(QRegularExpression(QStringLiteral("Texture .* belongs to QRhi .*")));
 #endif
-    const auto buttonPosition = [](QWidget &host, const QQuickItem &button) {
+    const auto buttonPosition = [](QWindow &host, const QQuickItem &button) {
         const auto global = button.mapToGlobal(button.boundingRect().center());
-        return host.windowHandle()->mapFromGlobal(global).toPoint();
+        return host.mapFromGlobal(global).toPoint();
     };
-    const auto clickButton = [buttonPosition](QWidget &host, const QQuickItem &button) {
-        QTest::mouseClick(host.windowHandle(), Qt::LeftButton, {}, buttonPosition(host, button));
+    const auto clickButton = [buttonPosition](QWindow &host, const QQuickItem &button) {
+        QTest::mouseClick(&host, Qt::LeftButton, {}, buttonPosition(host, button));
     };
 #ifdef Q_OS_WIN
-    const auto nativeHit = [buttonPosition](QWidget &host, const QQuickItem &button) {
-        const auto client = buttonPosition(host, button) * host.devicePixelRatioF();
+    const auto nativeHit = [buttonPosition](QWindow &host, const QQuickItem &button) {
+        const auto client = buttonPosition(host, button) * host.devicePixelRatio();
         POINT position{client.x(), client.y()};
         const auto handle = reinterpret_cast<HWND>(host.winId());
         ClientToScreen(handle, &position);
         return SendMessageW(handle, WM_NCHITTEST, 0, MAKELPARAM(position.x, position.y));
     };
 #endif
-    const auto exerciseButtons = [&](QWidget &host, MainTitleBar &chrome) {
+    const auto exerciseButtons = [&](QWindow &host, MainTitleBar &chrome) {
         using Role = SystemWindowButton::Role;
         auto *minimize = chrome.quickSystemButton(Role::Minimize);
         auto *maximize = chrome.quickSystemButton(Role::Maximize);
         QVERIFY(minimize && maximize);
         host.showNormal();
-        host.activateWindow();
-        QTRY_VERIFY(!host.isMaximized() && host.isActiveWindow());
+        host.requestActivate();
+        QTRY_VERIFY(!host.windowStates().testFlag(Qt::WindowMaximized) && host.isActive());
         QVERIFY(minimize->isVisible() && maximize->isVisible());
 #ifdef Q_OS_WIN
         QCOMPARE(nativeHit(host, *minimize), LRESULT(HTMINBUTTON));
         QCOMPARE(nativeHit(host, *maximize), LRESULT(HTMAXBUTTON));
 #endif
         clickButton(host, *maximize);
-        QTRY_VERIFY2(host.isMaximized(), host.metaObject()->className());
+        QTRY_VERIFY2(host.windowStates().testFlag(Qt::WindowMaximized), host.metaObject()->className());
         clickButton(host, *maximize);
-        QTRY_VERIFY(!host.isMaximized());
+        QTRY_VERIFY(!host.windowStates().testFlag(Qt::WindowMaximized));
         clickButton(host, *minimize);
-        QTRY_VERIFY(host.isMinimized());
+        QTRY_VERIFY(host.windowStates().testFlag(Qt::WindowMinimized));
         host.showNormal();
-        host.activateWindow();
-        QTRY_VERIFY(!host.isMinimized() && host.isActiveWindow());
+        host.requestActivate();
+        QTRY_VERIFY(!host.windowStates().testFlag(Qt::WindowMinimized) && host.isActive());
     };
     GuiDocumentFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
@@ -187,9 +168,9 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     MainWindow window;
     TestSupport::placeWindowOnScreen(window, {1200, 800});
     window.show();
-    window.activateWindow();
-    QTRY_VERIFY(window.isActiveWindow());
-    auto *mainTitle = window.findChild<MainTitleBar *>();
+    window.requestActivate();
+    QTRY_VERIFY(window.isActive());
+    auto *mainTitle = window.controls()->findChild<MainTitleBar *>();
     QVERIFY(mainTitle);
     if (TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
         // macOS keeps its native traffic lights in both editor windows.
@@ -204,14 +185,14 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
             return;
     }
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.controls()->findChild<BottomPanelView *>();
     QVERIFY(bottom);
 #ifdef Q_OS_WIN
     // A native integration can request a child HWND after the workspace is visible.
     if (nativeChildSurfaces)
         QVERIFY(bottom->winId());
 #endif
-    auto *workspace = window.findChild<EditorWorkspaceHost *>();
+    auto *workspace = &window;
     QVERIFY(workspace);
     QCoreApplication::processEvents();
     const auto reattach = qScopeGuard([&] {
@@ -221,17 +202,17 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     });
     const auto before = fixture.context->m_coreRuntime->documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*fixture.context->m_appModel);
-    auto *trackPanel = window.findChild<TrackEditorView *>();
-    QVERIFY(trackPanel && trackPanel->isVisible());
+    auto *trackPanel = window.controls()->findChild<TrackEditorView *>();
+    QVERIFY(trackPanel && trackPanel->panelVisible());
     const auto sizes = workspace->panelSizes();
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
-    QVERIFY(detached && detached->isWindow() && detached->isVisible());
+    QVERIFY(detached && detached->isTopLevel() && detached->isVisible());
     // The panel must be nobody's owned window, otherwise Windows drops the
     // taskbar entry and keeps it unconditionally above the main window.
-    QCOMPARE(detached->parentWidget(), nullptr);
-    QVERIFY(detached->windowHandle());
-    QCOMPARE(detached->windowHandle()->transientParent(), nullptr);
+    QCOMPARE(detached->parent(), nullptr);
+    QVERIFY(detached);
+    QCOMPARE(detached->transientParent(), nullptr);
 #ifdef Q_OS_WIN
     const auto detachedHandle = reinterpret_cast<HWND>(detached->winId());
     QVERIFY(detachedHandle);
@@ -239,8 +220,8 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QVERIFY((GetWindowLongPtrW(detachedHandle, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) == 0);
 #endif
     TestSupport::placeWindowOnScreen(*detached, {960, 400});
-    detached->activateWindow();
-    QTRY_VERIFY(detached->isActiveWindow());
+    detached->requestActivate();
+    QTRY_VERIFY(detached->isActive());
     auto *chrome = detached->titleBar();
     if (TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
         QVERIFY(chrome->sections().trafficLightArea);
@@ -269,42 +250,39 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
         }
     };
     QVERIFY(window.setEditorPanelVisibility(true, false));
-    QTRY_VERIFY(!bottom->isVisible());
+    QTRY_VERIFY(!bottom->panelVisible());
     QVERIFY(appStatus->bottomPanelCollapsed);
     QVERIFY(!appStatus->trackPanelCollapsed);
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
-    QTRY_VERIFY(bottom->isVisible());
+    QTRY_VERIFY(bottom->panelVisible());
     QVERIFY(!appStatus->bottomPanelCollapsed);
     QVERIFY(window.setEditorPanelVisibility(false, true));
     QVERIFY(appStatus->trackPanelCollapsed);
-    QTRY_VERIFY(!trackPanel->isVisible());
-    QVERIFY(bottom->isVisible());
+    QTRY_VERIFY(!trackPanel->panelVisible());
+    QVERIFY(bottom->panelVisible());
     QVERIFY(window.setEditorPanelVisibility(true, true));
-    QTRY_VERIFY(trackPanel->isVisible());
+    QTRY_VERIFY(trackPanel->panelVisible());
     QVERIFY(!appStatus->trackPanelCollapsed && !appStatus->bottomPanelCollapsed);
     QCOMPARE(fixture.context->m_coreRuntime->documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
     const auto detachedGeometry = detached->geometry();
     closeDetached(*detached);
-    QTRY_VERIFY(!detached->isVisible() && bottom->isVisible());
+    QTRY_VERIFY(!detached->isVisible() && bottom->panelVisible());
     QCOMPARE(detached->contentWidget(), nullptr);
     QCOMPARE(workspace->editor(), bottom);
     QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
-    // A control can request a synchronous repaint as soon as its panel is docked.
-    {
-        WindowPaintObserver observer(window);
-        window.repaint();
-        QTRY_VERIFY(observer.painted);
-    }
+    QSignalSpy presented(&window, &QQuickWindow::frameSwapped);
+    window.update();
+    QTRY_VERIFY(!presented.isEmpty());
     // Docking restores the panel's own dock controls.
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     detached = window.detachedPanelWindow();
-    QVERIFY(detached && detached->isWindow() && detached->isVisible());
+    QVERIFY(detached && detached->isTopLevel() && detached->isVisible());
     QTRY_COMPARE(detached->geometry(), detachedGeometry);
     closeDetached(*detached);
-    QTRY_VERIFY(!detached->isVisible() && bottom->isVisible());
+    QTRY_VERIFY(!detached->isVisible() && bottom->panelVisible());
     QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(fixture.context->m_coreRuntime->documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), beforeModel);
@@ -319,13 +297,13 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     MainWindow window;
     TestSupport::placeWindowOnScreen(window, {1200, 800});
     window.show();
-    window.activateWindow();
-    QTRY_VERIFY(window.isActiveWindow());
+    window.requestActivate();
+    QTRY_VERIFY(window.isActive());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.controls()->findChild<BottomPanelView *>();
     QVERIFY(bottom);
-    auto *workspace = window.findChild<EditorWorkspaceHost *>();
-    auto *tracks = window.findChild<TrackEditorView *>();
+    auto *workspace = &window;
+    auto *tracks = window.controls()->findChild<TrackEditorView *>();
     QVERIFY(workspace && tracks);
     // Leave a small amount of movable space above the panes' minimum heights.
     window.resize(window.width(), window.minimumSizeHint().height() + 32);
@@ -336,14 +314,14 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     QSignalSpy moved(workspace, &EditorWorkspaceHost::panelsDragged);
     const auto dragTo = [&](int y) {
         const auto offset = handle->boundingRect().center();
-        const auto press = workspace->mapTo(&window, handle->mapToScene(offset).toPoint());
+        const auto press = handle->mapToScene(offset).toPoint();
         const auto titleHeight = workspace->rootObject()->property("titleHeight").toInt();
         const QPoint sceneTarget(qRound(offset.x()) + qRound(handle->x()),
                                  titleHeight + y + qRound(offset.y()));
-        const auto target = workspace->mapTo(&window, sceneTarget);
-        QTest::mousePress(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, press);
-        QTest::mouseMove(window.windowHandle(), target);
-        QTest::mouseRelease(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, target);
+        const auto target = sceneTarget;
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mouseMove(&window, target);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, target);
     };
     const auto document = fixture.context->m_coreRuntime->documentVersion();
     const auto initial = workspace->panelSizes();

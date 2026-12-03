@@ -346,11 +346,11 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     languageManager.setPreference(general.uiLanguage);
     MainWindow window;
     window.resize(1200, 800);
-    auto *menuBar = window.findChild<MainMenuView *>();
+    auto *menuBar = window.controls()->findChild<MainMenuView *>();
     QVERIFY(menuBar);
     menuBar->setNativeMenuBar(false);
     window.show();
-    QTRY_VERIFY(window.isActiveWindow());
+    QTRY_VERIFY(window.isActive());
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
@@ -461,7 +461,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     MainWindow window;
     window.resize(1200, 800);
     window.show();
-    QTRY_VERIFY(window.isActiveWindow());
+    QTRY_VERIFY(window.isActive());
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
@@ -504,7 +504,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         TestSupport::FileWriteBlocker writeFailure(configPath);
         QVERIFY(writeFailure.block());
         const auto retainedTheme = ThemeManager::instance()->currentThemeId();
-        const auto retainedStyle = window.styleSheet();
+        const auto retainedStyle = window.controls()->styleSheet();
         const auto rejectedTheme =
             retainedTheme == ThemeIds::themeIdForPreference(ThemeIds::lightThemePreferenceId())
                 ? ThemeIds::darkThemePreferenceId()
@@ -527,7 +527,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QCOMPARE(afterFailure.get().appearance, original);
         QCOMPARE(theme->property("selectedValue").toString(), original.themeId);
         QCOMPARE(ThemeManager::instance()->currentThemeId(), retainedTheme);
-        QCOMPARE(window.styleSheet(), retainedStyle);
+        QCOMPARE(window.controls()->styleSheet(), retainedStyle);
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QCOMPARE(appStatus->selectedNotes.get(), selectedNotes);
@@ -541,12 +541,12 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
                 return;
             QCOMPARE(ThemeManager::instance()->currentThemeId(),
                      ThemeIds::themeIdForPreference(preference));
-            QCOMPARE(window.styleSheet(), ThemeManager::instance()->styleSheet());
-            QVERIFY(!window.styleSheet().isEmpty());
+            QCOMPARE(window.controls()->styleSheet(), ThemeManager::instance()->styleSheet());
+            QVERIFY(!window.controls()->styleSheet().isEmpty());
             if (preference == ThemeIds::darkThemePreferenceId())
-                darkStyle = window.styleSheet();
+                darkStyle = window.controls()->styleSheet();
             else
-                QVERIFY(window.styleSheet() != darkStyle);
+                QVERIFY(window.controls()->styleSheet() != darkStyle);
         }
         int fontIndex = -1;
         for (int index = 1; index < font->property("count").toInt(); ++index) {
@@ -587,7 +587,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
 
         const auto retainedAppearance = runtime.settings().getSettings();
         QVERIFY(retainedAppearance);
-        const auto retainedStyleForOptions = window.styleSheet();
+        const auto retainedStyleForOptions = window.controls()->styleSheet();
         QVERIFY(writeFailure.block());
         auto *nativeFrame =
             TestSupport::settingsItem(panel.rootObject(), QStringLiteral("appearanceNativeFrame"));
@@ -602,7 +602,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QCOMPARE(afterOptionsFailure.get().appearance, retainedAppearance.get().appearance);
         QCOMPARE(animation->property("checked").toBool(),
                  retainedAppearance.get().appearance.animationEnabled);
-        QCOMPARE(window.styleSheet(), retainedStyleForOptions);
+        QCOMPARE(window.controls()->styleSheet(), retainedStyleForOptions);
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QCOMPARE(appStatus->selectedNotes.get(), selectedNotes);

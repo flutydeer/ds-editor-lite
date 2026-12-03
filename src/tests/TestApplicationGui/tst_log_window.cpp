@@ -77,7 +77,7 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     window.resize(760, 360);
     window.requestActivate();
     QTRY_VERIFY(window.isExposed() && window.isActive());
-    QCOMPARE(window.transientParent(), mainWindow.window->windowHandle());
+    QCOMPARE(window.transientParent(), mainWindow.window.get());
     auto *view = window.rootObject();
     auto *search = view->findChild<QQuickItem *>("logSearch");
     auto *table = view->findChild<QQuickItem *>("logTableView");
@@ -120,8 +120,8 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     developer.showLogWindow = false;
     QVERIFY(runtime.settings().updateDeveloper({}, developer));
     QTRY_VERIFY(!window.isVisible());
-    mainWindow.window->activateWindow();
-    QTRY_VERIFY(mainWindow.window->isActiveWindow());
+    mainWindow.window->requestActivate();
+    QTRY_VERIFY(mainWindow.window->isActive());
     developer.showLogWindow = true;
     QVERIFY(runtime.settings().updateDeveloper({}, developer));
     QTRY_VERIFY(window.isExposed());

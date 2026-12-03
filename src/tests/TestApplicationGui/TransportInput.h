@@ -10,8 +10,8 @@ namespace TransportInput {
         return control->parent()->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
     }
 
-    inline QQuickWidget *host(const PopupInlineEditLabel *control) {
-        return TestSupport::quickInputWidget(view(control));
+    inline QQuickWindow *host(const PopupInlineEditLabel *control) {
+        return TestSupport::quickInputWindow(view(control));
     }
 
     inline QQuickItem *readout(const PopupInlineEditLabel *control) {

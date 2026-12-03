@@ -281,8 +281,8 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
         QCOMPARE(reopened.audio()->obj.value(QStringLiteral("adoptedSampleRate")).toDouble(),
                  selectedRate);
         page.close();
-        mainWindow.window->activateWindow();
-        QTRY_VERIFY(mainWindow.window->isActiveWindow());
+        mainWindow.window->requestActivate();
+        QTRY_VERIFY(mainWindow.window->isActive());
         QTRY_VERIFY(!QApplication::activePopupWidget());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
@@ -363,7 +363,7 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), modelBeforeSettings);
     QCOMPARE(historyManager->nextUndoEntry(), settingsUndo);
 
-    auto *controls = mainWindow.window->findChild<PlaybackView *>();
+    auto *controls = mainWindow.window->controls()->findChild<PlaybackView *>();
     QVERIFY(controls);
     auto *strip = controls->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
     auto *input = TestSupport::quickInputWidget(strip);

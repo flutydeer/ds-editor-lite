@@ -242,17 +242,17 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
     MainWindow window;
     window.resize(1200, 800);
     window.show();
-    window.activateWindow();
-    QTRY_VERIFY(window.isActiveWindow());
+    window.requestActivate();
+    QTRY_VERIFY(window.isActive());
     const auto clearWindow = qScopeGuard([] {
         documentWorkflowController->setUi(nullptr);
         trackController->setParentWidget(nullptr);
         Dialog::setGlobalContext(nullptr);
     });
-    auto *menuBar = window.findChild<MainMenuView *>();
+    auto *menuBar = window.controls()->findChild<MainMenuView *>();
     QVERIFY(menuBar);
     menuBar->setNativeMenuBar(false);
-    auto *titleBar = window.findChild<MainTitleBar *>();
+    auto *titleBar = window.controls()->findChild<MainTitleBar *>();
     QVERIFY(titleBar);
     titleBar->setInWindowMenu(true);
     QMenu *fileMenu = nullptr;

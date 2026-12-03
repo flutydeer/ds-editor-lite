@@ -314,19 +314,19 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     }
     QVERIFY(runtime.documents().commitNewDocument({.expected = runtime.documentVersion()}, document));
     historyManager->reset();
-    auto *canvas = window.findChild<TracksRhiWidget *>();
+    auto *canvas = window.controls()->findChild<TracksRhiWidget *>();
     auto *timeline = window.findChild<TimelineView *>("tracksTimelineView");
-    auto *tracks = window.findChild<TrackListView *>();
-    auto *workspace = window.findChild<EditorWorkspaceHost *>();
+    auto *tracks = window.controls()->findChild<TrackListView *>();
+    auto *workspace = &window;
     QVERIFY(canvas && timeline && tracks && workspace);
     auto *item = canvas->rootObject();
     QVERIFY(item);
     TestSupport::placeWindowOnScreen(window, {1200, 500});
     window.show();
-    window.activateWindow();
+    window.requestActivate();
     QVERIFY(window.setEditorPanelVisibility(true, false));
-    QTRY_VERIFY(window.isActiveWindow());
-    QCOMPARE(TestSupport::quickInputWidget(canvas), workspace);
+    QTRY_VERIFY(window.isActive());
+    QCOMPARE(TestSupport::quickInputWindow(canvas), workspace);
     QVERIFY(canvas->setViewScale(2.0, 2.0));
     QVERIFY(canvas->centerAt(1920, 3));
     QSignalSpy frames(canvas, &EditorRhiWidget::frameSubmitted);
@@ -370,7 +370,7 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     const auto center = item->mapToScene(localCenter).toPoint();
     const auto gestureCenter = item->mapFromScene(center);
     auto *device = QTest::createTouchDevice();
-    TestSupport::WidgetTouchSequence touch(*workspace, device);
+    auto touch = QTest::touchEvent(workspace, device, false);
     bool fingersDown = false;
     const auto releaseFingers = qScopeGuard([&] {
         if (fingersDown) {
@@ -397,7 +397,7 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     const auto horizontalPixelError = qAbs(zoomedTick - tickAtCenter) * item->width() /
                                       (canvas->endTick() - canvas->startTick());
     const auto verticalPixelError = qAbs(zoomedY - sceneYAtCenter) * canvas->scaleY();
-    const auto pixelTolerance = 1.0 / workspace->devicePixelRatioF();
+    const auto pixelTolerance = 1.0 / workspace->devicePixelRatio();
     // Compare the visible anchor at physical-pixel precision, independent of timeline zoom.
     QVERIFY2(horizontalPixelError <= pixelTolerance,
              qPrintable(QStringLiteral("Tick anchor %1 -> %2; horizontal scale %3 -> %4")
@@ -415,7 +415,7 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     touch.release(0, center - QPoint(75, 45)).release(1, center + QPoint(75, 45)).commit();
     fingersDown = false;
 
-    workspace->setFocus();
+    workspace->requestActivate();
     tracks->rootObject()->forceActiveFocus();
     QTest::keyClick(workspace, Qt::Key_Home);
     QTRY_COMPARE(tracks->currentRow(), 0);

@@ -258,12 +258,12 @@ void ApplicationGuiTests::audioViewDrawsThePlaybackPosition() {
     trackController->setSelectedClips({clip->id()});
     TrackController::setActiveClip(clip->id());
 
-    auto *audioView = host.window->findChild<AudioView *>();
+    auto *audioView = host.window->controls()->findChild<AudioView *>();
     QVERIFY(audioView);
-    auto *surface = host.window->findChild<EditorWorkspaceHost *>();
+    auto *surface = host.window.get();
     auto *canvas = audioView->findChild<AudioCanvasItem *>();
     QVERIFY(surface && canvas);
-    QTRY_VERIFY(canvas->window() == surface->quickWindow() && canvas->isVisible() && canvas->height() > 100);
+    QTRY_VERIFY(canvas->window() == surface && canvas->isVisible() && canvas->height() > 100);
     const auto capture = [&] {
         return TestSupport::grabQuickRect(*surface, canvas->mapRectToScene(canvas->boundingRect()));
     };

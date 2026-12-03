@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
+#include "UI/Window/EditorWorkspaceHost.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
 
@@ -8,6 +9,10 @@ namespace TestSupport {
     inline PianoRollCanvasItem *pianoCanvas(QWidget &owner) {
         auto *controller = owner.findChild<PianoRollRhiWidget *>();
         return controller ? controller->quickCanvas() : nullptr;
+    }
+
+    inline PianoRollCanvasItem *pianoCanvas(EditorWorkspaceHost &owner) {
+        return pianoCanvas(*owner.controls());
     }
 
     inline QPoint pianoPoint(const PianoRollCanvasItem &canvas, double projectTick, double key) {

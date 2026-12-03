@@ -620,7 +620,7 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     });
     window.resize(1100, 800);
     window.show();
-    window.activateWindow();
+    window.requestActivate();
     createPianoRoll();
     if (QTest::currentTestFailed())
         return;
@@ -648,12 +648,12 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     }
     QCOMPARE(expected.size(), 2);
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *editor = window.findChild<ClipEditorView *>();
+    auto *editor = window.controls()->findChild<ClipEditorView *>();
     QVERIFY(editor);
     editor->onActiveClipChanged(singingClip->id());
     QTRY_VERIFY(editor->hasActiveSingingClip());
     QVERIFY(window.setPianoRollScale(2.0, 1.0));
-    auto *pianoView = window.findChild<PianoRollRhiWidget *>();
+    auto *pianoView = window.controls()->findChild<PianoRollRhiWidget *>();
     QVERIFY(pianoView);
     auto *pianoRoll = pianoView->quickCanvas();
     QTRY_VERIFY(pianoRoll && pianoRoll->isVisible() && pianoRoll->width() > 0);
@@ -663,7 +663,7 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     QTimer search;
     search.setInterval(10);
     connect(&search, &QTimer::timeout, &window, [&] {
-        auto *dialog = window.findChild<SearchDialog *>();
+        auto *dialog = window.controls()->findChild<SearchDialog *>();
         if (!dialog)
             return;
         search.stop();
@@ -746,7 +746,7 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
         interacted = true;
     });
     search.start();
-    clipController->onSearchLyric(&window);
+    clipController->onSearchLyric(window.controls());
     QTRY_VERIFY(interacted);
     search.stop();
     QCOMPARE(runtime.documentVersion(), before);

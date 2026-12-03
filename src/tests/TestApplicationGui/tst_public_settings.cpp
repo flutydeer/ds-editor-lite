@@ -52,11 +52,11 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     const auto *undo = historyManager->nextUndoEntry();
     const auto before = runtime.settings().getSettings();
     QVERIFY(before);
-    const auto initialStyle = host.window->styleSheet();
-    auto *timeline = host.window->findChild<QWidget *>("pianoRollTimelineView");
+    const auto initialStyle = host.window->controls()->styleSheet();
+    auto *timeline = host.window->controls()->findChild<QWidget *>("pianoRollTimelineView");
     QVERIFY(timeline);
     const auto initialTimelineColor = timeline->palette().color(QPalette::Window);
-    auto *menuBar = host.window->findChild<MainMenuView *>();
+    auto *menuBar = host.window->controls()->findChild<MainMenuView *>();
     QVERIFY(menuBar);
     QAction *undoAction = nullptr;
     for (auto *entry : menuBar->actions()) {
@@ -99,7 +99,7 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     QTRY_COMPARE(themes->currentThemeId(),
                  ThemeIds::themeIdForPreference(ThemeIds::darkThemePreferenceId()));
     QTRY_COMPARE(languageManager.effectiveLanguageId(), UiLanguageManager::English);
-    QCOMPARE(host.window->styleSheet(), initialStyle);
+    QCOMPARE(host.window->controls()->styleSheet(), initialStyle);
     QCOMPARE(timeline->palette().color(QPalette::Window), initialTimelineColor);
     QCOMPARE(undoAction->text(), initialUndoText);
     QCOMPARE(runtime.documentVersion(), version);
@@ -113,10 +113,10 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     if (theme) {
         QCOMPARE(stored.appearance()->themeId, target);
         QTRY_COMPARE(themes->currentThemeId(), ThemeIds::themeIdForPreference(target));
-        QTRY_COMPARE(host.window->styleSheet(), themes->styleSheet());
+        QTRY_COMPARE(host.window->controls()->styleSheet(), themes->styleSheet());
         QTRY_COMPARE(timeline->palette().color(QPalette::Window).rgba(),
                      themes->semanticColor(QStringLiteral("timeline.background")).rgba());
-        QVERIFY(host.window->styleSheet() != initialStyle);
+        QVERIFY(host.window->controls()->styleSheet() != initialStyle);
     } else {
         QCOMPARE(stored.general()->uiLanguage, target);
         QTRY_COMPARE(languageManager.effectiveLanguageId(), target);
