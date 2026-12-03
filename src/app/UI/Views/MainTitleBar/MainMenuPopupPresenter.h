@@ -17,7 +17,7 @@ public:
     Q_INVOKABLE QVariantMap prepare(QObject *source);
     Q_INVOKABLE void prepareOpaqueSurface(QQuickItem *content, const QColor &color);
     Q_INVOKABLE void presented(QObject *source, QQuickItem *content);
-    Q_INVOKABLE void dismissed(QObject *source, QQuickItem *content);
+    Q_INVOKABLE void dismissed(QObject *source, QQuickItem *content, bool closing = true);
     Q_INVOKABLE void trigger(QObject *action);
     QQuickItem *contentFor(const QMenu *source) const;
 

@@ -99,15 +99,16 @@ void MainMenuPopupPresenter::presented(QObject *source, QQuickItem *content) {
     }
 }
 
-void MainMenuPopupPresenter::dismissed(QObject *source, QQuickItem *content) {
+void MainMenuPopupPresenter::dismissed(QObject *source, QQuickItem *content, bool closing) {
     const SingletonRegistry::Scope scope(ObjectContext::of(this));
     if (auto *menu = qobject_cast<QMenu *>(source);
         menu && m_open.value(menu) == content && m_open.remove(menu))
         emit menu->aboutToHide();
     if (m_open.isEmpty()) {
         qGuiApp->removeEventFilter(this);
-        QMetaObject::invokeMethod(this, &MainMenuPopupPresenter::restoreEditorFocus,
-                                  Qt::QueuedConnection);
+        if (closing)
+            QMetaObject::invokeMethod(this, &MainMenuPopupPresenter::restoreEditorFocus,
+                                      Qt::QueuedConnection);
     }
 }
 

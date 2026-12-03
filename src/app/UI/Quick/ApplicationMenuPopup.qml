@@ -33,6 +33,23 @@ Basic.Menu {
                              (item, row) => { item.entry = row })
         prepared = true
     }
+    function switchTo(source: QtObject, anchor: Item, keyboard: bool) {
+        for (let i = 0; i < count; ++i) {
+            const nested = itemAt(i).subMenu
+            if (nested && nested.visible)
+                nested.close()
+        }
+        presenter.dismissed(sourceMenu, contentItem, false)
+        sourceMenu = source
+        title = anchor.text
+        selectFirst = keyboard
+        rebuild()
+        currentIndex = -1
+        popup(anchor, Qt.point(0, anchor.height))
+        presenter.presented(sourceMenu, contentItem)
+        if (keyboard)
+            firstEnabled()
+    }
     function createRow(row) {
         return row.separator
             ? separatorComponent.createObject(menu.contentItem, { rowHeight: row.height })

@@ -30,6 +30,11 @@ Item {
         const anchor = buttons.itemAt(index)
         if (!anchor || !source || !presenter)
             return
+        if (liveMenu && liveMenu.opened && liveMenu.sourceMenu !== source) {
+            activeIndex = index
+            liveMenu.switchTo(source, anchor, keyboard)
+            return
+        }
         if (liveMenu)
             liveMenu.close()
         const popup = tree.createObject(strip, {
