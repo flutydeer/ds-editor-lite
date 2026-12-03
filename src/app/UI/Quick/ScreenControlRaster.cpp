@@ -159,27 +159,40 @@ void ScreenShapeRaster::paint(QPainter *painter) {
     QPainterPath shape;
     const auto shapeBounds = bounds.adjusted(m_inset, m_inset, -m_inset, -m_inset);
     const bool outlined = m_stroke.isValid() && m_stroke.alpha() > 0;
-    const auto inset = outlined ? 0.5 : 0.0;
+    constexpr auto allEdges = Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge;
+    const auto inset = outlined && m_strokeEdges == allEdges ? 0.5 : 0.0;
     const auto radius = std::max<qreal>(0, m_radius - inset);
     const auto inner = shapeBounds.adjusted(inset, inset, -inset, -inset);
     const auto right = m_rightRadius < 0 ? m_radius : m_rightRadius;
-    if (right == m_radius) {
+    const auto cornerRadius = [&](Qt::Edges adjacent) -> qreal {
+        if (m_squareEdges & adjacent)
+            return 0;
+        return adjacent.testFlag(Qt::RightEdge) ? right : m_radius;
+    };
+    constexpr auto topLeft = Qt::TopEdge | Qt::LeftEdge;
+    constexpr auto topRight = Qt::TopEdge | Qt::RightEdge;
+    constexpr auto bottomLeft = Qt::BottomEdge | Qt::LeftEdge;
+    constexpr auto bottomRight = Qt::BottomEdge | Qt::RightEdge;
+    if (right == m_radius && !m_squareEdges) {
         shape.addRoundedRect(inner, radius, radius);
     } else {
         const auto limit = qMax(0.0, qMin(inner.width(), inner.height()) / 2);
-        const auto leftRadius = qMin(radius, limit);
-        const auto rightRadius = qBound(0.0, right - inset, limit);
+        const auto fillRadius = [&](Qt::Edges adjacent) {
+            return qBound(0.0, cornerRadius(adjacent) - inset, limit);
+        };
+        const auto tl = fillRadius(topLeft), tr = fillRadius(topRight);
+        const auto bl = fillRadius(bottomLeft), br = fillRadius(bottomRight);
         const auto arc = [&](qreal x, qreal y, qreal r, qreal start) {
             if (r > 0)
                 shape.arcTo(QRectF(x, y, 2 * r, 2 * r), start, -90);
             else
                 shape.lineTo(x, y);
         };
-        shape.moveTo(inner.left() + leftRadius, inner.top());
-        arc(inner.right() - 2 * rightRadius, inner.top(), rightRadius, 90);
-        arc(inner.right() - 2 * rightRadius, inner.bottom() - 2 * rightRadius, rightRadius, 0);
-        arc(inner.left(), inner.bottom() - 2 * leftRadius, leftRadius, 270);
-        arc(inner.left(), inner.top(), leftRadius, 180);
+        shape.moveTo(inner.left() + tl, inner.top());
+        arc(inner.right() - 2 * tr, inner.top(), tr, 90);
+        arc(inner.right() - 2 * br, inner.bottom() - 2 * br, br, 0);
+        arc(inner.left(), inner.bottom() - 2 * bl, bl, 270);
+        arc(inner.left(), inner.top(), tl, 180);
         shape.closeSubpath();
     }
     if (m_underlay.isValid() && m_underlay.alpha())
@@ -189,14 +202,19 @@ void ScreenShapeRaster::paint(QPainter *painter) {
     if (outlined) {
         constexpr auto solid = QCss::BorderStyle_Solid;
         constexpr QCss::BorderStyle styles[] = {solid, solid, solid, solid};
-        constexpr int widths[] = {1, 1, 1, 1};
+        const int widths[] = {
+            int(m_strokeEdges.testFlag(Qt::TopEdge)), int(m_strokeEdges.testFlag(Qt::RightEdge)),
+            int(m_strokeEdges.testFlag(Qt::BottomEdge)), int(m_strokeEdges.testFlag(Qt::LeftEdge))};
         const QBrush brush(m_stroke);
         QBrush brushes[] = {brush, brush, brush, brush};
         if (m_bottomStroke.isValid())
             brushes[QCss::BottomEdge] = m_bottomStroke;
-        const QSize corner(qRound(m_radius), qRound(m_radius));
-        const QSize rightCorner(qRound(right), qRound(right));
-        const QSize radii[] = {corner, rightCorner, corner, rightCorner};
+        const auto cornerSize = [&](Qt::Edges adjacent) {
+            const int r = qRound(cornerRadius(adjacent));
+            return QSize(r, r);
+        };
+        const QSize radii[] = {cornerSize(topLeft), cornerSize(topRight), cornerSize(bottomLeft),
+                               cornerSize(bottomRight)};
         qDrawBorder(painter, shapeBounds.toRect(), styles, widths, brushes, radii);
     }
 }

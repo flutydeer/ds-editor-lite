@@ -59,6 +59,8 @@ class ScreenShapeRaster : public QQuickPaintedItem {
     Q_PROPERTY(bool hasBackdrop READ hasBackdrop NOTIFY appearanceChanged)
     Q_PROPERTY(qreal radius MEMBER m_radius NOTIFY appearanceChanged)
     Q_PROPERTY(qreal rightRadius MEMBER m_rightRadius NOTIFY appearanceChanged)
+    Q_PROPERTY(Qt::Edges squareEdges MEMBER m_squareEdges NOTIFY appearanceChanged)
+    Q_PROPERTY(Qt::Edges strokeEdges MEMBER m_strokeEdges NOTIFY appearanceChanged)
     Q_PROPERTY(qreal inset MEMBER m_inset NOTIFY appearanceChanged)
     Q_PROPERTY(bool circle MEMBER m_circle NOTIFY appearanceChanged)
     Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY appearanceChanged)
@@ -81,6 +83,8 @@ private:
     QImage m_backdrop;
     qreal m_radius = 0;
     qreal m_rightRadius = -1;
+    Qt::Edges m_squareEdges;
+    Qt::Edges m_strokeEdges = Qt::LeftEdge | Qt::RightEdge | Qt::TopEdge | Qt::BottomEdge;
     qreal m_inset = 0;
     bool m_circle = false;
     QPointF m_pixelOffset;
