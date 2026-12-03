@@ -16,6 +16,7 @@
 #include "../TestSupport/QuickItems.h"
 #include <QCursor>
 #include <QPointer>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTimer>
@@ -97,6 +98,10 @@ namespace {
         auto *popup = grid.rootObject()->findChild<QObject *>(QStringLiteral("lyricGridMenu"));
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("opened").toBool());
+        // A newly opened menu can still have an unpolished list on its first frame.
+        QSignalSpy rendered(grid.quickWindow(), &QQuickWindow::afterRendering);
+        grid.rootObject()->update();
+        QTRY_VERIFY(!rendered.isEmpty());
         auto *content = popup->property("contentItem").value<QQuickItem *>();
         auto *command = TestSupport::findQuickItem(content, [&text](QQuickItem *item) {
             return item->objectName() == QStringLiteral("quickMenuAction") &&
