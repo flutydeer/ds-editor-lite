@@ -269,6 +269,22 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     QTRY_VERIFY(clipTarget ? combo->isVisible() && combo->isEnabled()
                            : TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger")));
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+    if (!clipTarget) {
+        auto *field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"));
+        auto *hint = sidebar->rootObject()->findChild<QObject *>(QStringLiteral("trackSingerHint"));
+        QVERIFY(field && hint);
+        auto *window = host->windowHandle();
+        const auto windowPoint = [&](QPoint local) {
+            return window->mapFromGlobal(sidebar->mapToGlobal(local));
+        };
+        QTest::mouseMove(window, windowPoint({1, 1}));
+        QTest::mouseMove(window, windowPoint(TestSupport::quickCenter(field)));
+        QTRY_VERIFY(hint->property("opened").toBool());
+        QCOMPARE(hint->property("text").toString(), commands->currentText());
+        QVERIFY(host->isActiveWindow());
+        QTest::mouseMove(window, windowPoint({1, 1}));
+        QTRY_VERIFY(!hint->property("visible").toBool());
+    }
     historyManager->reset();
     const auto choose = [&](const QString &text, bool followTrack = false) {
         if (!clipTarget) {

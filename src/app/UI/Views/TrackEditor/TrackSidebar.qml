@@ -15,6 +15,7 @@ Item {
     property bool hasHostBackdrop: false
     property int originalColor: -1
     property TrackControl popupTrack
+    property Item hintedSinger
     property bool highContrast: Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast
     property int narrowHeight: 72
     clip: true
@@ -248,6 +249,13 @@ Item {
                 text: row.track.singerLabel
                 Accessible.role: Accessible.ButtonMenu
                 Accessible.name: text
+                readonly property point hintPosition: singerHover.point.position
+                readonly property bool hintActive: hovered && !down && !singers.visible && !trackMenu.visible
+                onHintActiveChanged: {
+                    if (hintActive) sidebar.hintedSinger = singer
+                    else if (sidebar.hintedSinger === singer) sidebar.hintedSinger = null
+                }
+                HoverHandler { id: singerHover }
                 onClicked: sidebar.openSingers(row.track, singer)
                 contentItem: Item {
                     ScreenLabel {
@@ -337,6 +345,14 @@ Item {
         }
     }
 
+    ScreenToolTip {
+        objectName: "trackSingerHint"
+        parent: sidebar.hintedSinger ?? sidebar
+        pointerPosition: sidebar.hintedSinger ? sidebar.hintedSinger.hintPosition : Qt.point(0, 0)
+        text: sidebar.hintedSinger ? sidebar.hintedSinger.text : ""
+        colors: sidebar.colors
+        visible: sidebar.visible && sidebar.hintedSinger !== null && text.length > 0
+    }
     QuickActionMenu {
         id: singers
         objectName: "trackSingerMenu"
