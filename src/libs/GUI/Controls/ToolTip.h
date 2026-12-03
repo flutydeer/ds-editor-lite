@@ -24,7 +24,7 @@ public:
 
     void setAnimationEnabled(bool enabled);
     bool animationEnabled() const;
-    void showAt(const QPoint &screenPos);
+    void showAt(const QPoint &screenPos, QWindow *presentation = nullptr);
     void showAbove(const QRect &screenRect);
     void showAbovePointer(const QPoint &screenPos, const QScreen *screen = nullptr);
     void moveAbovePointer(const QPoint &screenPos, const QScreen *screen = nullptr);
@@ -50,7 +50,7 @@ private:
     static const QScreen *resolveScreen(const QPoint &position, const QScreen *screen);
     QPoint positionAbove(const QPoint &anchor, const QScreen *screen, int gap) const;
     QPoint clampToScreen(const QPoint &position, const QScreen *screen) const;
-    void prepareWindow(const QScreen *screen);
+    void prepareWindow(const QScreen *screen, QWindow *presentation = nullptr);
     void fitContent(QSize size, const QScreen *screen);
     void present(const QPoint &position, const QScreen *screen);
     void updateAnimationSettings();

@@ -109,7 +109,7 @@ void ToolTipFilter::showToolTip() {
         });
     }
     m_tooltip->setTitle(m_parent->toolTip());
-    m_tooltip->showAt(QCursor::pos());
+    m_tooltip->showAt(QCursor::pos(), m_hoverWindow);
 }
 
 void ToolTipFilter::hideToolTip() {

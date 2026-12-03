@@ -296,7 +296,7 @@ QPoint ToolTip::clampToScreen(const QPoint &position, const QScreen *screen) con
                        std::max(available.top(), available.bottom() - height() + 1))};
 }
 
-void ToolTip::prepareWindow(const QScreen *screen) {
+void ToolTip::prepareWindow(const QScreen *screen, QWindow *presentation) {
     const auto *owner = qobject_cast<QWidget *>(QObject::parent());
     m_card->setTextFont(owner ? owner->font() : QGuiApplication::font());
     m_card->setLayoutDirection(owner ? owner->layoutDirection()
@@ -307,7 +307,8 @@ void ToolTip::prepareWindow(const QScreen *screen) {
             std::max(0, style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing, nullptr, owner)),
             std::max(0, style->pixelMetric(QStyle::PM_LayoutVerticalSpacing, nullptr, owner)));
     }
-    if (auto *transient = ownerWindow(QObject::parent()); transient != transientParent())
+    if (auto *transient = presentation ? presentation : ownerWindow(QObject::parent());
+        transient != transientParent())
         setTransientParent(transient);
     if (screen && screen != this->screen())
         setScreen(const_cast<QScreen *>(screen));
@@ -343,9 +344,9 @@ void ToolTip::present(const QPoint &position, const QScreen *screen) {
     }
 }
 
-void ToolTip::showAt(const QPoint &position) {
+void ToolTip::showAt(const QPoint &position, QWindow *presentation) {
     const auto *screen = resolveScreen(position, nullptr);
-    prepareWindow(screen);
+    prepareWindow(screen, presentation);
     present(position, screen);
 }
 

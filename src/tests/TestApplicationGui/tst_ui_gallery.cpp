@@ -219,6 +219,77 @@ namespace {
         save(QStringLiteral("keyboard-focus"));
     }
 
+    void exerciseNoteToolTip(ClipEditorToolBarView &toolbar, const QQuickItem &piano,
+                             QQuickWindow &window, QImage *capture = nullptr) {
+        window.raise();
+        window.requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
+        auto *tool = TestSupport::ClipBar::control(toolbar, QStringLiteral("btnNotePencil"));
+        QVERIFY(tool && tool->isVisible() && tool->isEnabled());
+        auto *button = TestSupport::findQuickItem(tool, [](const QQuickItem *item) {
+            return item->metaObject()->indexOfProperty("hovered") >= 0;
+        });
+        QVERIFY(button && button->isVisible() && button->isEnabled());
+        QCOMPARE(button->window(), &window);
+        QCOMPARE(piano.window(), &window);
+        QVERIFY(piano.isVisible());
+
+        const auto global = button->mapToGlobal(button->boundingRect().center()).toPoint();
+        const auto available = window.screen()->availableGeometry();
+        QVERIFY(available.contains(global) &&
+                window.contentItem()->contains(window.mapFromGlobal(global)));
+        const QRect canvas(piano.mapToGlobal(QPointF()).toPoint(), piano.size().toSize());
+        const auto visible = canvas.intersected(window.geometry()).intersected(available);
+        QVERIFY(!visible.isEmpty());
+
+        const auto saved = QCursor::pos();
+        const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(saved); });
+        const auto hoverAt = [&](const QPoint &point) {
+            if (QGuiApplication::platformName() != QStringLiteral("offscreen")) {
+                TestSupport::hoverWindowAtGlobal(window, point);
+                return;
+            }
+            // The offscreen cursor picks the first exposed window under the point without stacking.
+            QCursor::setPos(point);
+            QCoreApplication::processEvents();
+            const auto local = window.mapFromGlobal(point);
+            QMouseEvent move(QEvent::MouseMove, local, local, point, Qt::NoButton, Qt::NoButton,
+                             Qt::NoModifier);
+            QCoreApplication::sendEvent(&window, &move);
+        };
+        const auto currentTip = [&]() -> ToolTip * {
+            for (auto *tip : toolbar.findChildren<ToolTip *>())
+                if (tip->isVisible())
+                    return tip;
+            return nullptr;
+        };
+
+        // Move through the canvas so the second move enters the tool even after a previous capture.
+        hoverAt(visible.center());
+        QTRY_VERIFY(piano.contains(piano.mapFromGlobal(QCursor::pos())));
+        QTRY_VERIFY(!currentTip());
+        hoverAt(global);
+        QTRY_VERIFY(button->contains(button->mapFromGlobal(QCursor::pos())));
+        QTRY_VERIFY(button->property("hovered").toBool());
+        QPointer<ToolTip> tip;
+        QTRY_VERIFY((tip = currentTip()));
+        QCOMPARE(tip->title(), tool->property("spec").toMap().value("title").toString());
+        QVERIFY(!tip->message().isEmpty());
+        QCOMPARE(tip->transientParent(), &window);
+        QCOMPARE(tip->screen(), window.screen());
+        QTRY_VERIFY(tip->isExposed());
+        QTRY_COMPARE(tip->windowOpacity(), 1.0);
+        if (capture) {
+            QSignalSpy frames(tip, &QQuickWindow::frameSwapped);
+            tip->update();
+            QTRY_VERIFY(!frames.isEmpty());
+            *capture = tip->grabWindow();
+            QVERIFY(!capture->isNull());
+        }
+        hoverAt(visible.center());
+        QTRY_VERIFY(!currentTip());
+    }
+
     void comparePixels(const QImage &before, const QImage &after, QJsonObject &details,
                        QImage *difference = nullptr) {
         const auto size = before.size().expandedTo(after.size());
@@ -1396,7 +1467,9 @@ namespace {
 #ifdef Q_OS_WIN
         nativeCapture(*popup, QStringLiteral("timecode-popup"));
 #endif
-        popup->close();
+        QTest::keyClick(popup, Qt::Key_Escape);
+        requireCapture(QTest::qWaitFor([&] { return !popup->isVisible() && !popup->isExposed(); }),
+                       QStringLiteral("Escape did not dismiss the timecode popup"));
     }
     void captureProjectWindows(Gallery &gallery, AppContext &process) {
         using AppOptionsGlobal::ProjectWindowMode;
@@ -2486,12 +2559,21 @@ void ApplicationGuiTests::captureUiGallery() try {
     gallery.take(window, Module::Workspace, QStringLiteral("Editing workspace"),
                  Gallery::Capture::WindowsVisibleFrame);
     captureApplicationMenus(gallery, window);
+    auto *timecode = window.controls()->findChild<TimeComboBox *>(QStringLiteral("elTime"));
+    QVERIFY(timecode);
+    QSignalSpy timecodeOpened(timecode, &TimeComboBox::popupAboutToShow);
     {
-        auto *timecode = window.controls()->findChild<TimeComboBox *>(QStringLiteral("elTime"));
-        QVERIFY(timecode && TransportInput::readout(timecode));
-        QVERIFY(TransportInput::readout(timecode)->isVisible());
+        auto *readout = TransportInput::readout(timecode);
+        QVERIFY(readout && readout->isVisible());
+        QCOMPARE(readout->window(), &window);
         auto *popup = timecode->findChild<TimePopupWidget *>();
         QVERIFY(popup);
+        const auto readoutGlobal = readout->mapToGlobal(readout->boundingRect().center()).toPoint();
+        const auto savedCursor = QCursor::pos();
+        const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(savedCursor); });
+        // The popup's native hide handler checks the current cursor against the readout.
+        TestSupport::hoverWindowAtGlobal(window, readoutGlobal);
+        QTRY_VERIFY(readout->contains(readout->mapFromGlobal(QCursor::pos())));
         const auto position = playbackController->position();
         playbackController->setPosition(1200);
         TransportInput::click(timecode, Qt::LeftButton);
@@ -2500,7 +2582,11 @@ void ApplicationGuiTests::captureUiGallery() try {
         gallery.addQuickFrame(popup->grabWindow(), Module::Workspace,
                               QStringLiteral("Timecode popup"));
         TransportInput::click(timecode, Qt::LeftButton);
-        QTRY_VERIFY(!popup->isVisible());
+        QTRY_VERIFY(!popup->isVisible() && !popup->isExposed());
+        // The offscreen platform has no window manager to restore the transient parent's focus.
+        if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+            window.requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
         playbackController->setPosition(position);
     }
     QVERIFY(window.setEditorPanelVisibility(false, true));
@@ -2533,63 +2619,13 @@ void ApplicationGuiTests::captureUiGallery() try {
             return;
         takeEditor(Module::Notes, QString::fromLatin1(caption));
     }
+    auto *toolbar = qobject_cast<ClipEditorToolBarView *>(editor->toolBar());
+    QVERIFY(toolbar);
     QImage toolTipImage;
-    {
-        auto *toolbar = qobject_cast<ClipEditorToolBarView *>(editor->toolBar());
-        QVERIFY(toolbar);
-        auto *hostWindow = &window;
-        hostWindow->raise();
-        hostWindow->requestActivate();
-        QTRY_COMPARE(QGuiApplication::focusWindow(), hostWindow);
-        auto *tool = TestSupport::ClipBar::control(*toolbar, QStringLiteral("btnNotePencil"));
-        QVERIFY(tool && tool->isVisible() && tool->isEnabled());
-        QCOMPARE(tool->window(), hostWindow);
-        const auto global = tool->mapToGlobal(tool->boundingRect().center()).toPoint();
-        const auto pointInWindow = hostWindow->mapFromGlobal(global);
-        QVERIFY(hostWindow->screen()->availableGeometry().contains(global));
-        const auto saved = QCursor::pos();
-        const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(saved); });
-        const auto currentTip = [&]() -> ToolTip * {
-            for (auto *tip : toolbar->findChildren<ToolTip *>())
-                if (tip->isVisible())
-                    return tip;
-            return nullptr;
-        };
-        const auto hoverPiano = [&] {
-            const auto *item = piano->quickCanvas();
-            QCOMPARE(item->window(), tool->window());
-            const QRect canvas(item->mapToGlobal(QPointF()).toPoint(), item->size().toSize());
-            const auto visible = canvas.intersected(hostWindow->screen()->availableGeometry());
-            QVERIFY(!visible.isEmpty());
-            const auto away = visible.center();
-            QVERIFY(hostWindow->contentItem()->contains(hostWindow->mapFromGlobal(away)));
-            TestSupport::hoverWindowAtGlobal(*hostWindow, away);
-            QTRY_VERIFY(item->contains(item->mapFromGlobal(QCursor::pos())));
-        };
-        // Enter the button from a different surface, even when a previous
-        // capture has left the pointer on the pencil.
-        hoverPiano();
-        if (QTest::currentTestFailed())
-            return;
-        QTRY_VERIFY(!currentTip());
-        QVERIFY(hostWindow->contentItem()->contains(pointInWindow));
-        TestSupport::hoverWindowAtGlobal(*hostWindow, global);
-        QTRY_VERIFY(tool->contains(tool->mapFromGlobal(QCursor::pos())));
-        QPointer<ToolTip> tip;
-        QTRY_VERIFY((tip = currentTip()) && tip->isExposed());
-        QCOMPARE(tip->title(), tool->property("spec").toMap().value("title").toString());
-        QVERIFY(!tip->message().isEmpty());
-        QCOMPARE(tip->transientParent(), hostWindow);
-        QCOMPARE(tip->screen(), hostWindow->screen());
-        QTRY_COMPARE(tip->windowOpacity(), 1.0);
-        QSignalSpy frames(tip, &QQuickWindow::frameSwapped);
-        tip->update();
-        QTRY_VERIFY(!frames.isEmpty());
-        toolTipImage = tip->grabWindow();
-        QVERIFY(!toolTipImage.isNull());
-        hoverPiano();
-        QTRY_VERIFY(!currentTip());
-    }
+    exerciseNoteToolTip(*toolbar, *pianoCanvas, window, &toolTipImage);
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(timecodeOpened.size(), 1);
     // Shape and Scale share the range/shoulder/percentage overlay. Show one
     // alongside pitch modulation instead of duplicating every armed tool.
     QVERIFY(editor->setEditMode(EditorViewGlobal::ModulatePitch));
@@ -2681,9 +2717,15 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     QVERIFY(framePitchCurves());
     gallery.take(*detached, Module::Notes, QStringLiteral("Detached piano roll and parameters"));
+    exerciseNoteToolTip(*toolbar, *pianoCanvas, *detached);
+    if (QTest::currentTestFailed())
+        return;
     detached->close();
     QVERIFY(!detached->isVisible());
     QVERIFY(window.setEditorPanelVisibility(true, true));
+    exerciseNoteToolTip(*toolbar, *pianoCanvas, window);
+    if (QTest::currentTestFailed())
+        return;
 
     auto *controls = window.controls();
     LogWindow log(controls);
