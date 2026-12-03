@@ -195,8 +195,11 @@ void QuickInlineTextVisual::updatePolish() {
     if (used <= available) {
         if (m_style.horizontalAlignment.testFlag(Qt::AlignHCenter))
             m_scroll = (used - available) / 2;
+        else if (m_style.horizontalAlignment.testFlag(Qt::AlignRight) ||
+                 (!m_style.horizontalAlignment && value.isRightToLeft()))
+            m_scroll = used - available + 1;
         else
-            m_scroll = value.isRightToLeft() ? used - available + 1 : 0;
+            m_scroll = 0;
     } else {
         const int lower = qMax(0, cursorX - available + 1);
         const int upper = qMax(lower, qMin(cursorX, used - available + 1));

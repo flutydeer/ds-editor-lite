@@ -11,6 +11,7 @@
 #include <QQuickItem>
 #include <QWindow>
 #include <QStyleHints>
+#include <QQmlProperty>
 #include <QPalette>
 #include <QTimer>
 
@@ -72,7 +73,7 @@ bool QuickInlineTextEdit::showAt(const QRectF &rect, const QString &text, const 
     if (style.horizontalAlignment)
         m_field->setProperty("horizontalAlignment", int(style.horizontalAlignment));
     else
-        m_field->setProperty("horizontalAlignment", {});
+        QQmlProperty(m_field, QStringLiteral("horizontalAlignment")).reset();
     m_field->setProperty("fieldName", style.accessibleName);
     const auto palette = QGuiApplication::palette();
     auto colors = style;
