@@ -6,6 +6,7 @@
 
 #include <QEvent>
 #include <QFocusEvent>
+#include <QKeyEvent>
 #include <QQuickItem>
 
 SegmentedTabBar::SegmentedTabBar(QWidget *parent, Layout layout) : QQuickWidget(parent) {
@@ -82,6 +83,17 @@ void SegmentedTabBar::focusInEvent(QFocusEvent *event) {
     QQuickWidget::focusInEvent(event);
     if (auto *selected = tabAt(currentIndex()))
         selected->forceActiveFocus(event->reason());
+}
+
+void SegmentedTabBar::keyPressEvent(QKeyEvent *event) {
+    // A native popup can retain the keyboard grab while its embedded Quick window is inactive.
+    if (window()->windowType() == Qt::Popup && event->modifiers() == Qt::NoModifier &&
+        (event->key() == Qt::Key_Left || event->key() == Qt::Key_Right)) {
+        QMetaObject::invokeMethod(m_strip, "step", event->key() == Qt::Key_Right ? 1 : -1);
+        event->accept();
+        return;
+    }
+    QQuickWidget::keyPressEvent(event);
 }
 
 void SegmentedTabBar::changeEvent(QEvent *event) {

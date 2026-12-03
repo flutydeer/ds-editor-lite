@@ -32,8 +32,10 @@ FocusScope {
     function tabAt(index: int): Item {
         return buttons.itemAt(index)
     }
-    function step(index: int, direction: int) {
-        const target = (index + direction + buttons.count) % buttons.count
+    function step(direction: int) {
+        if (buttons.count === 0)
+            return
+        const target = (currentIndex + direction + buttons.count) % buttons.count
         currentIndex = target
         tabAt(target).forceActiveFocus(Qt.TabFocusReason)
     }
@@ -68,8 +70,8 @@ FocusScope {
                 Accessible.name: text
                 Accessible.selected: checked
                 onClicked: bar.currentIndex = index
-                Keys.onLeftPressed: bar.step(index, -1)
-                Keys.onRightPressed: bar.step(index, 1)
+                Keys.onLeftPressed: bar.step(-1)
+                Keys.onRightPressed: bar.step(1)
                 contentItem: ScreenLabel {
                     id: label
                     text: segment.text
