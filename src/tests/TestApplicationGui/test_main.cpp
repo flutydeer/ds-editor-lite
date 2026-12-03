@@ -171,6 +171,7 @@ Automation::CommandContext ApplicationGuiTests::commandContext() const {
 
 int main(int argc, char **argv) {
     ApplicationLocale::initialize();
+    AppEnvironment::configureGuiPlatform();
     EditorApplication application(argc, argv);
     ApplicationGuiTests tests;
     return QTest::qExec(&tests, argc, argv);

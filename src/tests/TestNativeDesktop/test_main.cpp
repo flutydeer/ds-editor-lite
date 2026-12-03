@@ -25,9 +25,7 @@ NativeDesktopTests::~NativeDesktopTests() = default;
 
 void NativeDesktopTests::initMain() {
     ApplicationLocale::initialize();
-#ifdef Q_OS_MACOS
-    AppEnvironment::installMacReopenDelegate();
-#endif
+    AppEnvironment::configureGuiPlatform();
 }
 
 void NativeDesktopTests::runIsolatedDesktopCase(const QString &audioDriver,

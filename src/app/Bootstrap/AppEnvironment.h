@@ -10,6 +10,9 @@ namespace AppEnvironment {
     // attributes are skipped for the QCore host.
     void preInit(AppHostMode hostMode);
 
+    // Configure native windows before constructing a GUI application.
+    void configureGuiPlatform();
+
 #ifdef Q_OS_MACOS
     // Cocoa forwards reopen requests to the delegate installed before QApplication starts.
     void installMacReopenDelegate();
