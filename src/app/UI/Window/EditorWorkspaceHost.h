@@ -8,8 +8,8 @@ class QQuickItem;
 class QWindow;
 class TrackEditorView;
 
-// QWidget panels share the geometry of the corresponding native Quick slots
-// until their content can be parented directly into the window's Quick scene.
+// Each document window presents its title and editor panels in one Quick scene.
+// The controller widgets retain the document actions and native window bindings.
 class EditorWorkspaceHost final : public QQuickWidget {
     Q_OBJECT
 public:

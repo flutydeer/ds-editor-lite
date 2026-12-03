@@ -289,6 +289,9 @@ public:
             QObject::disconnect(clip, nullptr, q, nullptr);
 
         clip = newClip;
+        viewportPositionPending = clip != nullptr;
+        pendingCenter.reset();
+        pendingScale.reset();
         sceneLengthExtension = 0;
         viewport.setContentTickRange(0.0, effectiveSceneLength());
         if (clip) {
@@ -347,9 +350,7 @@ public:
         loadAnchorCurvesFromModel();
         anchorController.setEditActive(editMode == EditPitchAnchor);
         reloadPitchTransformSource();
-        viewportPositionPending = clip && !q->presented();
-        if (clip && !viewportPositionPending)
-            initializeCamera();
+        show();
         updateScrollBars();
         updateAutoPageTurnAvailability();
         emit q->accessibleContentChanged();
@@ -357,13 +358,12 @@ public:
     }
 
     void initializeCamera() {
-        if (!clip || q->width() <= 0 || q->height() <= 0)
-            return;
-
         const auto initialViewport = !cameraInitialized;
         const auto previousOffset = viewport.offset();
-        viewport.setScale(initialViewport ? 1.0 : horizontalScale(),
-                          initialViewport ? 1.0 : verticalScale(), {});
+        const auto scale = pendingScale.value_or(
+            initialViewport ? QPointF(1, 1) : QPointF(horizontalScale(), verticalScale()));
+        pendingScale.reset();
+        viewport.setScale(scale.x(), scale.y(), {});
         auto targetOffset = viewport.offset();
         targetOffset.setX(0.0);
         if (initialViewport)
@@ -391,16 +391,19 @@ public:
     void resize() {
         hideHoverToolTips();
         viewport.setViewportSize(q->size());
-        if (!cameraInitialized) {
-            if (q->presented())
-                initializeCamera();
-        }
+        show();
     }
 
     void show() {
-        if (viewportPositionPending) {
+        if (viewportPositionPending && clip && q->presented() && !q->size().isEmpty()) {
             viewportPositionPending = false;
             initializeCamera();
+            if (pendingCenter) {
+                const auto center = *pendingCenter;
+                pendingCenter.reset();
+                viewport.centerAt(center.x() - clip->start(),
+                                  PianoRollCoord::keyIndexToCenterY(center.y(), 1.0));
+            }
             updateScrollBars();
             scheduleSnapshot();
         }
@@ -435,6 +438,11 @@ public:
         if (!clip || !std::isfinite(tick) || !std::isfinite(keyIndex))
             return false;
         wheel.stop();
+        show();
+        if (viewportPositionPending) {
+            pendingCenter = QPointF(tick, keyIndex);
+            return true;
+        }
         return viewport.centerAt(tick - clip->start(),
                                  PianoRollCoord::keyIndexToCenterY(keyIndex, 1.0));
     }
@@ -444,6 +452,11 @@ public:
             vertical <= 0.0)
             return false;
         wheel.stop();
+        show();
+        if (viewportPositionPending) {
+            pendingScale = QPointF(horizontal, vertical);
+            return true;
+        }
         return viewport.setScale(horizontal, vertical,
                                  QPointF(q->width() * 0.5, q->height() * 0.5));
     }
@@ -3346,6 +3359,8 @@ public:
     QPointer<SingingClip> clip;
     bool cameraInitialized = false;
     bool viewportPositionPending = false;
+    std::optional<QPointF> pendingCenter;
+    std::optional<QPointF> pendingScale;
     int trackColorIndex = 0;
     PianoRollEditMode editMode = Select;
     EditorSelectionUtils::OrderedSelectionModel noteSelection;
@@ -3635,7 +3650,10 @@ int PianoRollCanvasItem::horizontalBarValue() const {
 }
 
 PianoRollViewState PianoRollCanvasItem::viewState() const {
-    return {(startTick() + endTick()) * 0.5, centerKeyIndex(), scaleX(), scaleY(), d->editMode};
+    const auto center =
+        d->pendingCenter.value_or(QPointF((startTick() + endTick()) * 0.5, centerKeyIndex()));
+    const auto scale = d->pendingScale.value_or(QPointF(scaleX(), scaleY()));
+    return {center.x(), center.y(), scale.x(), scale.y(), d->editMode};
 }
 
 bool PianoRollCanvasItem::centerAt(const double tick, const double keyIndex) {

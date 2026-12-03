@@ -783,7 +783,13 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     const auto opened = window.captureEditorViewState();
     QVERIFY(opened.layout.bottomPanelVisible);
     QCOMPARE(opened.layout.bottomPanelPageId, QStringLiteral("ClipEditor"));
-    QTRY_VERIFY(qAbs(window.captureEditorViewState().pianoRoll.centerTick - clickedTick) < 1.0);
+    const auto centeredOnClick = [&] {
+        return qAbs(window.captureEditorViewState().pianoRoll.centerTick - clickedTick) < 1.0;
+    };
+    QTRY_VERIFY2(centeredOnClick(),
+                 qPrintable(QStringLiteral("Clicked tick %1, piano range %2..%3, scale %4")
+                                .arg(clickedTick).arg(piano->startTick()).arg(piano->endTick())
+                                .arg(piano->scaleX())));
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
     QVERIFY(!historyManager->canUndo());
