@@ -530,6 +530,7 @@ void ApplicationGuiTests::mainMenuPitchSourceCancellationKeepsDocument() {
         });
         auto *view = dialog->findChild<QQuickWidget *>(QStringLiteral("pitchSources"));
         QVERIFY(view && view->rootObject());
+        QVERIFY(QTest::qWaitForWindowFocused(dialog));
         QQuickItem *row = nullptr;
         QTRY_VERIFY(row = TestSupport::findQuickItem(view->rootObject(), [&](QQuickItem *item) {
             return item->property("modelData").toString().contains(sourceClip->path());

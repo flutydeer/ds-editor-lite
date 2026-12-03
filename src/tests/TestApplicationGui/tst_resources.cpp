@@ -106,7 +106,7 @@ void ApplicationGuiTests::pitchSourceSelectionReturnsOnlyAcceptedAudio() {
                       target->mapToScene(QPointF(16, target->height() / 2)).toPoint());
     QTRY_COMPARE(dialog.selectedClipId, second.id());
     QVERIFY(dialog.okButton()->isEnabled());
-    QTest::keyClick(view, Qt::Key_Up);
+    QTest::keyClicks(view, "Fir");
     QTRY_COMPARE(dialog.selectedClipId, first.id());
     QTest::keyClick(view, Qt::Key_End);
     QTRY_COMPARE(dialog.selectedClipId, second.id());
