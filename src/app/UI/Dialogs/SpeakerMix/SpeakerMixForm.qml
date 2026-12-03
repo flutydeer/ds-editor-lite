@@ -47,6 +47,10 @@ FocusScope {
     }
 
     Rectangle { anchors.fill: parent; color: form.surface }
+    Connections {
+        target: form.editor
+        function onSourceDragCanceled() { rows.cancelDrag() }
+    }
 
     Row {
         id: toolbar

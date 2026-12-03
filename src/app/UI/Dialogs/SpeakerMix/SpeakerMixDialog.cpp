@@ -11,6 +11,7 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QQuickWidget>
+#include <QQuickWindow>
 #include <QQmlEngine>
 #include <QSet>
 #include <QTimer>
@@ -36,6 +37,8 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
     m_view = new QQuickWidget(body());
     bar->setParent(m_view);
     m_view->setObjectName(QStringLiteral("speakerMixForm"));
+    m_view->installEventFilter(this);
+    m_view->quickWindow()->installEventFilter(this);
     m_view->setResizeMode(QQuickWidget::SizeRootObjectToView);
     m_view->setFocusPolicy(Qt::StrongFocus);
     m_view->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
@@ -79,6 +82,13 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
 
 SpeakerMixDialog::~SpeakerMixDialog() {
     delete std::exchange(m_view, nullptr);
+}
+
+bool SpeakerMixDialog::eventFilter(QObject *watched, QEvent *event) {
+    if (event->type() == QEvent::TouchCancel && m_view &&
+        (watched == m_view || watched == m_view->quickWindow()))
+        emit sourceDragCanceled();
+    return OKCancelDialog::eventFilter(watched, event);
 }
 
 void SpeakerMixDialog::onPromptVisibleChanged(bool visible) {

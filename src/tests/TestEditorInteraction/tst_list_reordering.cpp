@@ -170,6 +170,8 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
         if (cancel) {
             QTouchEvent event(QEvent::TouchCancel, device);
             QApplication::sendEvent(host, &event);
+            QVERIFY(!indicator->isVisible());
+            QCOMPARE(list->getLabels(), labels);
         }
         QTest::touchEvent(window, device).release(0, finish);
     } else {

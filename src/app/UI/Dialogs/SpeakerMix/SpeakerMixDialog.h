@@ -50,6 +50,10 @@ private slots:
 signals:
     void appearanceChanged();
     void presetsChanged();
+    void sourceDragCanceled();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void applySpeakerMixDataToUi(const SpeakerMixData &mixData);
