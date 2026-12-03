@@ -23,13 +23,16 @@
 void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels_data() {
     QTest::addColumn<bool>("touch");
     QTest::addColumn<bool>("master");
-    QTest::newRow("track-mouse") << false << false;
-    QTest::newRow("master-touch") << true << true;
+    QTest::addColumn<bool>("nativeTrackpad");
+    QTest::newRow("track-mouse") << false << false << false;
+    QTest::newRow("master-touch") << true << true << false;
+    QTest::newRow("direct-screen-with-native-trackpad") << true << true << true;
 }
 
 void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     QFETCH(bool, master);
     QFETCH(bool, touch);
+    QFETCH(bool, nativeTrackpad);
     TestSupport::MainWindowFixture host;
     host.show();
     if (QTest::currentTestFailed())
@@ -47,6 +50,8 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     QVERIFY(mix);
     auto *scene = mix->findChild<QQuickWidget *>(QStringLiteral("mixConsoleScene"));
     QVERIFY(scene && scene->rootObject());
+    if (nativeTrackpad)
+        scene->setAttribute(Qt::WA_AcceptTouchEvents, false);
     auto *model = mix->mixModel();
     auto *channel = master ? model->master() : model->channelAt(0);
     auto *track = context->m_appModel->tracks().first();
@@ -205,6 +210,8 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     gesture.release(1, at - QPoint(110, 0)).commit();
     QTRY_VERIFY(list->property("contentX").toReal() > 20);
     QCOMPARE(masterStrip->mapToScene(QPointF()), masterAt);
+    if (nativeTrackpad)
+        QVERIFY(!scene->testAttribute(Qt::WA_AcceptTouchEvents));
     QCOMPARE(track->control().gain(), trackBeforeScroll.gain());
     QCOMPARE(track->control().pan(), trackBeforeScroll.pan());
     QCOMPARE(runtime.documentVersion(), beforeScroll);
