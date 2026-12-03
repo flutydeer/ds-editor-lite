@@ -5,6 +5,7 @@
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/PanelControls.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/MainWindow.h"
 #include "UI/Views/BottomPanelView.h"
@@ -289,9 +290,7 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
             window, QStringLiteral("host-%1-actual-%2").arg(width).arg(window.width())));
     }
 
-    auto *detach = bottom->findChild<QAbstractButton *>(QStringLiteral("btnPanelDetach"));
-    QVERIFY(detach && detach->isVisible() && detach->isEnabled());
-    QTest::mouseClick(detach, Qt::LeftButton);
+    TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isWindow() && detached->isVisible());
     QCOMPARE(detached->contentWidget(), bottom.data());

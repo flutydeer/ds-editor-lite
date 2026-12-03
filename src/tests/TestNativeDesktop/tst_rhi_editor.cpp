@@ -1,5 +1,6 @@
 #include "tst_native_desktop.h"
 #include "../TestSupport/GuiAppFixture.h"
+#include "../TestSupport/PanelControls.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/PointerEvents.h"
 #include "../TestSupport/PointerInput.h"
@@ -736,11 +737,9 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
             detached && detached->isVisible())
             detached->close();
     });
-    auto *detachButton = bottom->titleBar()->findChild<Button *>("btnPanelDetach");
-    QVERIFY(detachButton && detachButton->isVisible());
     const auto beforeDetach = runtime.documentVersion();
     const auto beforeDetachFrame = pianoFrames.size();
-    QTest::mouseClick(detachButton, Qt::LeftButton);
+    TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isWindow() && detached->isVisible());
     TestSupport::placeWindowOnScreen(*detached, {1000, 650});

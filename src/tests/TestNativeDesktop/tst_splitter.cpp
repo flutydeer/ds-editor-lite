@@ -1,5 +1,6 @@
 #include "tst_native_desktop.h"
 #include "../TestSupport/GuiAppFixture.h"
+#include "../TestSupport/PanelControls.h"
 #include "Automation/CoreRuntime.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Window/DetachedPanelWindow.h"
@@ -156,9 +157,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     auto *trackPanel = window.findChild<TrackEditorView *>();
     QVERIFY(trackPanel && trackPanel->isVisible());
     const auto sizes = workspace->panelSizes();
-    auto *detach = bottom->titleBar()->findChild<Button *>("btnPanelDetach");
-    QVERIFY(detach && detach->isVisible());
-    QTest::mouseClick(detach, Qt::LeftButton);
+    TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isWindow() && detached->isVisible());
     // The panel must be nobody's owned window, otherwise Windows drops the
@@ -223,9 +222,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
     // Docking restores the panel's own dock controls.
-    detach = bottom->titleBar()->findChild<Button *>("btnPanelDetach");
-    QVERIFY(detach && detach->isVisible());
-    QTest::mouseClick(detach, Qt::LeftButton);
+    TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isWindow() && detached->isVisible());
     QTRY_COMPARE(detached->geometry(), detachedGeometry);

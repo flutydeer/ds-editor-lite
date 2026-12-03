@@ -5,10 +5,10 @@
 
 #include <QWidget>
 
-class Button;
 class SegmentedTabBar;
 class QStackedWidget;
-class QHBoxLayout;
+class QQuickItem;
+class ToolTipFilter;
 class QGraphicsOpacityEffect;
 class QVariantAnimation;
 
@@ -21,9 +21,12 @@ class TabPanelTitleBar : public QWidget, public IAnimatable {
 
 public:
     explicit TabPanelTitleBar(QWidget *parent = nullptr);
+    ~TabPanelTitleBar() override;
 
-    [[nodiscard]] SegmentedTabBar *const &tabBar() const;
-    [[nodiscard]] QStackedWidget *const &toolBar() const;
+    [[nodiscard]] SegmentedTabBar *tabBar() const;
+    [[nodiscard]] QStackedWidget *toolBar() const;
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
     void setDetached(bool detached);
     void setDetachButtonVisible(bool visible);
@@ -33,21 +36,25 @@ signals:
 
 protected:
     void changeEvent(QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void afterSetAnimationEnabled(bool enabled) override;
     void afterSetTimeScale(double scale) override;
 
 private:
     void retranslateUi();
-    void buildDockedButtons();
-    void updateButtonVisibility();
     void setActiveStyle(bool active);
     void updateAnimationSettings();
-    // Re-tint docked button icons from the current theme colors
-    void rebuildIcons();
+    void updateTheme();
+    void updateToolbarHints();
+    void placeToolbar();
 
-    // Theme color accessors (QSS-overridable via qproperty-*); setters
-    // re-tint the already-generated icons
+private slots:
+    void toggleMaximized();
+    void hidePanel();
+    void showHint(const QString &text);
+
+private:
     [[nodiscard]] QColor iconColor() const;
     void setIconColor(const QColor &color);
     [[nodiscard]] QColor iconDisabledColor() const;
@@ -62,16 +69,13 @@ private:
     QColor m_iconOnColor = {155, 186, 255};
     QColor m_iconOnDisabledColor = {155, 186, 255, 102};
 
+    QQuickItem *m_header = nullptr;
+    QQuickItem *m_toolbarPane = nullptr;
     SegmentedTabBar *m_tabBar;
     QStackedWidget *m_toolBar;
-    QHBoxLayout *m_btnLayout;
-
-    Button *m_btnDetach = nullptr;
-    Button *m_btnMaximize = nullptr;
-    Button *m_btnHide = nullptr;
+    ToolTipFilter *m_hint;
 
     bool m_detached = false;
-    bool m_detachEnabled = true;
     QGraphicsOpacityEffect *m_opacityEffect = nullptr;
     QVariantAnimation *m_animation = nullptr;
     bool m_targetActive = true;

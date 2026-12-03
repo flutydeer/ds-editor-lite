@@ -6,7 +6,8 @@
 class SegmentedTabBar final : public QQuickWidget {
     Q_OBJECT
 public:
-    explicit SegmentedTabBar(QWidget *parent = nullptr);
+    enum class Layout { Tabs, PanelHeader };
+    explicit SegmentedTabBar(QWidget *parent = nullptr, Layout layout = Layout::Tabs);
 
     int addTab(const QString &text);
     int count() const;
@@ -31,5 +32,6 @@ private slots:
 private:
     void updateAppearance();
     QQuickItem *tabAt(int index) const;
+    QQuickItem *m_strip = nullptr;
     QStringListModel m_tabs;
 };

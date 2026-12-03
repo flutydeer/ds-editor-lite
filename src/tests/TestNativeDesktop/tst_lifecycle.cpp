@@ -1,4 +1,5 @@
 #include "tst_native_desktop.h"
+#include "../TestSupport/PanelControls.h"
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/FixtureAudioDriver.h"
 #include "../TestSupport/WaveFixture.h"
@@ -223,9 +224,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
-    auto *detach = bottom->titleBar()->findChild<Button *>("btnPanelDetach");
-    QVERIFY(detach && detach->isVisible());
-    QTest::mouseClick(detach, Qt::LeftButton);
+    TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isVisible());
 
@@ -536,9 +535,7 @@ void NativeDesktopTests::detachedPanelDiesWithItsMainWindow() {
     QVERIFY(QTest::qWaitForWindowExposed(window.get()));
     auto *bottom = window->findChild<BottomPanelView *>();
     QVERIFY(bottom);
-    auto *detach = bottom->titleBar()->findChild<Button *>("btnPanelDetach");
-    QVERIFY(detach && detach->isVisible());
-    QTest::mouseClick(detach, Qt::LeftButton);
+    TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     QPointer<DetachedPanelWindow> detached = window->detachedPanelWindow();
     QVERIFY(detached && detached->isVisible());
 

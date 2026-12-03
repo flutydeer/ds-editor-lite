@@ -1353,35 +1353,6 @@ TabPanelTitleBar {
     max-height: 40px;
 }
 
-TabPanelTitleBar>QPushButton#btnPanelDetach,
-TabPanelTitleBar>QPushButton#btnPanelMaximize,
-TabPanelTitleBar>QPushButton#btnPanelHide {
-    padding: 0px;
-    border: none;
-    background: none;
-    border-radius: 6px;
-}
-
-TabPanelTitleBar>QPushButton#btnPanelMaximize:checked {
-    background-color: ${selection.fill};
-}
-
-TabPanelTitleBar>QPushButton#btnPanelMaximize:checked:hover {
-    background-color: ${selection.hoverFill};
-}
-
-TabPanelTitleBar>QPushButton#btnPanelDetach:hover,
-TabPanelTitleBar>QPushButton#btnPanelMaximize:hover,
-TabPanelTitleBar>QPushButton#btnPanelHide:hover {
-    background: ${control.fill.hover};
-}
-
-TabPanelTitleBar>QPushButton#btnPanelDetach:pressed,
-TabPanelTitleBar>QPushButton#btnPanelMaximize:pressed,
-TabPanelTitleBar>QPushButton#btnPanelHide:pressed {
-    background: ${control.fill.pressed};
-}
-
 DividerLine {
     qproperty-lineMargin: 12px;
     qproperty-lineColor: ${border.subtle};

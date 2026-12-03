@@ -1,5 +1,6 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/OptionsPanelFixture.h"
+#include "../TestSupport/PanelControls.h"
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/MainWindowFixture.h"
 
@@ -208,13 +209,7 @@ namespace {
         QVERIFY(drop.isAccepted());
     }
 
-    void clickPanelButton(BottomPanelView &panel, const char *name) {
-        auto *button = panel.titleBar()->findChild<Button *>(QLatin1String(name));
-        QVERIFY(button);
-        QTRY_VERIFY(button->isVisible());
-        QVERIFY(button->isEnabled());
-        QTest::mouseClick(button, Qt::LeftButton);
-    }
+    using TestSupport::clickPanelButton;
 
     void clickMainMenuAction(MainWindow &window, const char *text, const char *submenu = nullptr) {
         auto *bar = window.findChild<MainMenuView *>();
@@ -2629,9 +2624,13 @@ void ApplicationGuiTests::detachButtonUsesRegularFluentIcon() {
     TestSupport::MainWindowFixture host;
     auto *bottom = host.window->findChild<BottomPanelView *>();
     QVERIFY(bottom);
-    auto *detach = bottom->titleBar()->findChild<Button *>("btnPanelDetach");
+    auto *detach = TestSupport::panelButton(*bottom, "btnPanelDetach");
     QVERIFY(detach);
-    QVERIFY(!detach->icon().isNull());
+    const auto images = detach->findChildren<QQuickItem *>();
+    QVERIFY(std::any_of(images.cbegin(), images.cend(), [](const QQuickItem *item) {
+        return item->property("source").toUrl().path().contains("panel_separate_window_20_regular")
+               && item->property("status").toInt() == 1;
+    }));
 }
 
 void ApplicationGuiTests::detachedMenuSaveActionsReachDocumentWorkflow() {

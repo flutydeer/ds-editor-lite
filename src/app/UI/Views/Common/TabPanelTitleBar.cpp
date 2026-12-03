@@ -3,224 +3,167 @@
 #include "Controller/EditorViewController.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "SegmentedTabBar.h"
-#include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/ToolTipFilter.h>
-#include <lite/GUI/Utils/IconUtils.h>
+#include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QEvent>
-#include <QHBoxLayout>
 #include <QGraphicsOpacityEffect>
+#include <QQuickItem>
 #include <QStackedWidget>
 #include <QVariantAnimation>
 
-TabPanelTitleBar::TabPanelTitleBar(QWidget *parent) : QWidget(parent) {
+TabPanelTitleBar::TabPanelTitleBar(QWidget *parent)
+    : QWidget(parent), m_tabBar(new SegmentedTabBar(this, SegmentedTabBar::Layout::PanelHeader)),
+      m_toolBar(new QStackedWidget(this)), m_hint(new ToolTipFilter(m_tabBar, 500, false, true)),
+      m_animation(new QVariantAnimation(this)) {
     setAttribute(Qt::WA_StyledBackground);
-
-    m_tabBar = new SegmentedTabBar;
-
-    m_toolBar = new QStackedWidget;
-
-    m_btnLayout = new QHBoxLayout;
-    m_btnLayout->setContentsMargins({});
-    m_btnLayout->setSpacing(6);
-
-    auto *layout = new QHBoxLayout;
-    layout->addWidget(m_tabBar);
-    layout->addSpacing(24);
-    layout->addWidget(m_toolBar);
-    layout->addStretch();
-    layout->addLayout(m_btnLayout);
-    layout->setSpacing(0);
-    layout->setContentsMargins(5, 6, 8, 6);
-    setLayout(layout);
-
-    buildDockedButtons();
-    updateButtonVisibility();
-
-    m_animation = new QVariantAnimation(this);
+    m_header = m_tabBar->rootObject();
+    m_toolbarPane = m_header->property("toolbarPane").value<QQuickItem *>();
+    m_toolBar->installEventFilter(this);
+    for (auto signal : {&QQuickItem::xChanged, &QQuickItem::yChanged, &QQuickItem::widthChanged,
+                        &QQuickItem::heightChanged})
+        connect(m_toolbarPane, signal, this, &TabPanelTitleBar::placeToolbar);
+    connect(m_header, &QQuickItem::implicitWidthChanged, this, &QWidget::updateGeometry);
+    connect(m_header, &QQuickItem::implicitHeightChanged, this, &QWidget::updateGeometry);
+    // Reparenting the surface replaces its window. Finish delivering the pointer release first.
+    connect(m_header, SIGNAL(detachRequested()), this, SIGNAL(detachRequested()), Qt::QueuedConnection);
+    connect(m_header, SIGNAL(maximizeRequested()), this, SLOT(toggleMaximized()));
+    connect(m_header, SIGNAL(hideRequested()), this, SLOT(hidePanel()));
+    connect(m_header, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
+    connect(appStatus, &AppStatus::trackPanelCollapseStateChanged, this, [this](bool value) {
+        m_header->setProperty("maximized", value);
+    });
+    m_header->setProperty("maximized", static_cast<bool>(appStatus->trackPanelCollapsed));
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &TabPanelTitleBar::updateTheme);
+    connect(m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        const auto opacity = value.toReal();
+        m_header->setOpacity(opacity);
+        if (m_opacityEffect)
+            m_opacityEffect->setOpacity(opacity);
+    });
     m_animation->setEasingCurve(QEasingCurve::OutCubic);
-    connect(m_animation, &QVariantAnimation::valueChanged, this,
-            [this](const QVariant &value) {
-                if (m_opacityEffect)
-                    m_opacityEffect->setOpacity(value.toDouble());
-            });
-
-    setContentsMargins({});
+    retranslateUi();
+    updateTheme();
+    updateToolbarHints();
     initializeAnimation();
 }
 
-SegmentedTabBar *const &TabPanelTitleBar::tabBar() const {
-    return m_tabBar;
+TabPanelTitleBar::~TabPanelTitleBar() {
+    m_animation->stop();
+    m_toolBar->removeEventFilter(this);
+    disconnect(m_toolbarPane, nullptr, this, nullptr);
+    disconnect(m_header, nullptr, this, nullptr);
 }
 
-QStackedWidget *const &TabPanelTitleBar::toolBar() const {
-    return m_toolBar;
+SegmentedTabBar *TabPanelTitleBar::tabBar() const { return m_tabBar; }
+QStackedWidget *TabPanelTitleBar::toolBar() const { return m_toolBar; }
+
+QSize TabPanelTitleBar::sizeHint() const { return m_tabBar->sizeHint(); }
+
+QSize TabPanelTitleBar::minimumSizeHint() const {
+    return {m_header->property("minimumHeaderWidth").toInt(), sizeHint().height()};
 }
 
-void TabPanelTitleBar::setDetachButtonVisible(const bool visible) {
-    m_detachEnabled = visible;
-    updateButtonVisibility();
+void TabPanelTitleBar::updateToolbarHints() {
+    m_header->setProperty("toolbarHint", m_toolBar->sizeHint().expandedTo({0, 0}));
+    m_header->setProperty("toolbarMinimum", m_toolBar->minimumSizeHint().expandedTo({0, 0}));
+    updateGeometry();
 }
 
-void TabPanelTitleBar::updateButtonVisibility() {
-    // A detached panel has no dock controls: the window chrome owns window
-    // management and the detach action would be a no-op.
-    if (m_btnDetach)
-        m_btnDetach->setVisible(!m_detached && m_detachEnabled);
-    if (m_btnMaximize)
-        m_btnMaximize->setVisible(!m_detached);
-    if (m_btnHide)
-        m_btnHide->setVisible(!m_detached);
+void TabPanelTitleBar::placeToolbar() {
+    m_toolBar->setGeometry(QRect(m_toolbarPane->position().toPoint(),
+                                 m_toolbarPane->size().toSize()));
 }
 
-void TabPanelTitleBar::setDetached(const bool detached) {
+void TabPanelTitleBar::resizeEvent(QResizeEvent *event) {
+    QWidget::resizeEvent(event);
+    m_tabBar->setGeometry(rect());
+}
+
+void TabPanelTitleBar::setDetachButtonVisible(bool visible) {
+    m_header->setProperty("allowDetach", visible);
+}
+
+void TabPanelTitleBar::toggleMaximized() {
+    editorViewController->setPanelVisibility(appStatus->trackPanelCollapsed, true);
+}
+
+void TabPanelTitleBar::hidePanel() { editorViewController->setPanelVisibility(true, false); }
+
+void TabPanelTitleBar::showHint(const QString &text) {
+    m_hint->setHovered(false);
+    if (!text.isEmpty()) {
+        m_hint->setTitle(text);
+        m_hint->setHovered(true);
+    }
+}
+
+void TabPanelTitleBar::setDetached(bool detached) {
     if (m_detached == detached)
         return;
     if (m_detached && window())
         window()->removeEventFilter(this);
-
     m_detached = detached;
-    updateButtonVisibility();
-
+    m_header->setProperty("detached", detached);
+    showHint({});
+    m_animation->stop();
+    m_header->setOpacity(1);
     if (detached) {
-        // QWidget::setGraphicsEffect() takes ownership and deletes the old
-        // effect, so each detached session gets a fresh one.
-        m_opacityEffect = new QGraphicsOpacityEffect(this);
-        m_opacityEffect->setOpacity(1.0);
-        setGraphicsEffect(m_opacityEffect);
+        m_opacityEffect = new QGraphicsOpacityEffect(m_toolBar);
+        m_opacityEffect->setOpacity(1);
+        m_toolBar->setGraphicsEffect(m_opacityEffect);
+        QMetaObject::invokeMethod(this, [this] {
+            if (m_detached && window())
+                window()->installEventFilter(this);
+        }, Qt::QueuedConnection);
     } else {
-        m_animation->stop();
-        setGraphicsEffect(nullptr);
+        m_toolBar->setGraphicsEffect(nullptr);
         m_opacityEffect = nullptr;
     }
-
-    if (m_detached) {
-        QMetaObject::invokeMethod(
-            this,
-            [this] {
-                if (window())
-                    window()->installEventFilter(this);
-            },
-            Qt::QueuedConnection);
-    }
 }
 
-void TabPanelTitleBar::buildDockedButtons() {
-    const int btnSize = 28;
-    const QSize iconSize(16, 16);
-
-    m_btnDetach = new Button;
-    m_btnDetach->setObjectName("btnPanelDetach");
-    m_btnDetach->setFixedSize(btnSize, btnSize);
-    m_btnDetach->setIconSize(iconSize);
-    m_btnDetach->setToolTip(tr("Detach to window"));
-    m_btnDetach->installEventFilter(new ToolTipFilter(m_btnDetach, 500, false, true));
-    connect(m_btnDetach, &Button::clicked, this, &TabPanelTitleBar::detachRequested);
-
-    m_btnMaximize = new Button;
-    m_btnMaximize->setObjectName("btnPanelMaximize");
-    m_btnMaximize->setFixedSize(btnSize, btnSize);
-    m_btnMaximize->setCheckable(true);
-    m_btnMaximize->setIconSize(iconSize);
-    m_btnMaximize->setToolTip(tr("Maximize or restore"));
-    m_btnMaximize->installEventFilter(new ToolTipFilter(m_btnMaximize, 500, false, true));
-    connect(m_btnMaximize, &Button::clicked, this, [=] {
-        if (appStatus->trackPanelCollapsed)
-            editorViewController->setPanelVisibility(true, true);
-        else
-            editorViewController->setPanelVisibility(false, true);
-    });
-    connect(appStatus, &AppStatus::trackPanelCollapseStateChanged, m_btnMaximize,
-            &Button::setChecked);
-
-    m_btnHide = new Button;
-    m_btnHide->setObjectName("btnPanelHide");
-    m_btnHide->setFixedSize(btnSize, btnSize);
-    m_btnHide->setIconSize(iconSize);
-    m_btnHide->setToolTip(tr("Hide"));
-    m_btnHide->installEventFilter(new ToolTipFilter(m_btnHide, 500, false, true));
-    connect(m_btnHide, &Button::clicked, this,
-            [=] { editorViewController->setPanelVisibility(true, false); });
-
-    rebuildIcons();
-
-    m_btnLayout->addWidget(m_btnDetach);
-    m_btnLayout->addWidget(m_btnMaximize);
-    m_btnLayout->addWidget(m_btnHide);
+void TabPanelTitleBar::updateTheme() {
+    const auto *theme = ThemeManager::instance();
+    m_header->setProperty("hoverFill", theme->semanticColor(QStringLiteral("control.fill.hover")));
+    m_header->setProperty("pressedFill", theme->semanticColor(QStringLiteral("control.fill.pressed")));
+    m_header->setProperty("checkedFill", theme->semanticColor(QStringLiteral("selection.fill")));
+    m_header->setProperty("checkedHoverFill",
+                          theme->semanticColor(QStringLiteral("selection.hoverFill")));
+    m_header->setProperty("iconColor", m_iconColor);
+    m_header->setProperty("disabledIconColor", m_iconDisabledColor);
+    m_header->setProperty("checkedIconColor", m_iconOnColor);
+    m_header->setProperty("disabledCheckedIconColor", m_iconOnDisabledColor);
 }
 
-void TabPanelTitleBar::rebuildIcons() {
-    const QSize iconSize(16, 16);
-
-    IconUtils::SvgIconColorPalette actionPalette;
-    actionPalette.normal = m_iconColor;
-    actionPalette.disabled = m_iconDisabledColor;
-
-    IconUtils::SvgIconToggleColorPalette togglePalette;
-    togglePalette.off = actionPalette;
-    togglePalette.on.normal = m_iconOnColor;
-    togglePalette.on.disabled = m_iconOnDisabledColor;
-
-    if (m_btnDetach)
-        m_btnDetach->setIcon(IconUtils::createTintedSvgIcon(
-            ":svg/icons/panel_separate_window_20_regular.svg", iconSize, actionPalette));
-    if (m_btnMaximize)
-        m_btnMaximize->setIcon(IconUtils::createTintedSvgIcon(
-            ":svg/icons/panel_maximize_24_filled.svg", iconSize, togglePalette));
-    if (m_btnHide)
-        m_btnHide->setIcon(IconUtils::createTintedSvgIcon(":svg/icons/panel_hide_24_filled.svg",
-                                                          iconSize, actionPalette));
-}
-
-QColor TabPanelTitleBar::iconColor() const {
-    return m_iconColor;
-}
-
+QColor TabPanelTitleBar::iconColor() const { return m_iconColor; }
 void TabPanelTitleBar::setIconColor(const QColor &color) {
-    if (m_iconColor == color)
-        return;
     m_iconColor = color;
-    rebuildIcons();
-    update();
+    if (m_header)
+        m_header->setProperty("iconColor", color);
 }
-
-QColor TabPanelTitleBar::iconDisabledColor() const {
-    return m_iconDisabledColor;
-}
-
+QColor TabPanelTitleBar::iconDisabledColor() const { return m_iconDisabledColor; }
 void TabPanelTitleBar::setIconDisabledColor(const QColor &color) {
-    if (m_iconDisabledColor == color)
-        return;
     m_iconDisabledColor = color;
-    rebuildIcons();
-    update();
+    if (m_header)
+        m_header->setProperty("disabledIconColor", color);
 }
-
-QColor TabPanelTitleBar::iconOnColor() const {
-    return m_iconOnColor;
-}
-
+QColor TabPanelTitleBar::iconOnColor() const { return m_iconOnColor; }
 void TabPanelTitleBar::setIconOnColor(const QColor &color) {
-    if (m_iconOnColor == color)
-        return;
     m_iconOnColor = color;
-    rebuildIcons();
-    update();
+    if (m_header)
+        m_header->setProperty("checkedIconColor", color);
 }
-
-QColor TabPanelTitleBar::iconOnDisabledColor() const {
-    return m_iconOnDisabledColor;
-}
-
+QColor TabPanelTitleBar::iconOnDisabledColor() const { return m_iconOnDisabledColor; }
 void TabPanelTitleBar::setIconOnDisabledColor(const QColor &color) {
-    if (m_iconOnDisabledColor == color)
-        return;
     m_iconOnDisabledColor = color;
-    rebuildIcons();
-    update();
+    if (m_header)
+        m_header->setProperty("disabledCheckedIconColor", color);
 }
 
 bool TabPanelTitleBar::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == m_toolBar && event->type() == QEvent::LayoutRequest)
+        updateToolbarHints();
     if (m_detached && watched == window()) {
         if (event->type() == QEvent::WindowActivate)
             setActiveStyle(true);
@@ -237,39 +180,22 @@ void TabPanelTitleBar::changeEvent(QEvent *event) {
 }
 
 void TabPanelTitleBar::retranslateUi() {
-    if (m_btnDetach)
-        m_btnDetach->setToolTip(tr("Detach to window"));
-    if (m_btnMaximize)
-        m_btnMaximize->setToolTip(tr("Maximize or restore"));
-    if (m_btnHide)
-        m_btnHide->setToolTip(tr("Hide"));
+    m_header->setProperty("detachLabel", tr("Detach to window"));
+    m_header->setProperty("maximizeLabel", tr("Maximize or restore"));
+    m_header->setProperty("hideLabel", tr("Hide"));
 }
 
-void TabPanelTitleBar::afterSetAnimationEnabled(bool enabled) {
-    Q_UNUSED(enabled)
-    updateAnimationSettings();
-}
-
-void TabPanelTitleBar::afterSetTimeScale(double scale) {
-    Q_UNUSED(scale)
-    updateAnimationSettings();
-}
+void TabPanelTitleBar::afterSetAnimationEnabled(bool) { updateAnimationSettings(); }
+void TabPanelTitleBar::afterSetTimeScale(double) { updateAnimationSettings(); }
 
 void TabPanelTitleBar::setActiveStyle(bool active) {
-    if (!m_detached || !m_opacityEffect)
+    if (!m_detached)
         return;
-
     m_targetActive = active;
     m_animation->stop();
-    m_animation->setStartValue(m_opacityEffect->opacity());
-    const auto targetOpacity = active ? 1.0 : 0.5;
-    const auto duration = getEffectiveAnimationTime(active ? 100 : 300);
-    m_animation->setEndValue(targetOpacity);
-    m_animation->setDuration(duration);
-    if (duration == 0) {
-        m_opacityEffect->setOpacity(targetOpacity);
-        return;
-    }
+    m_animation->setStartValue(m_header->opacity());
+    m_animation->setEndValue(active ? 1.0 : 0.5);
+    m_animation->setDuration(getEffectiveAnimationTime(active ? 100 : 300));
     m_animation->start();
 }
 

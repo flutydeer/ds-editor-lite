@@ -1,25 +1,30 @@
 #include "SegmentedTabBar.h"
 
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QEvent>
 #include <QFocusEvent>
 #include <QQuickItem>
 
-SegmentedTabBar::SegmentedTabBar(QWidget *parent) : QQuickWidget(parent) {
+SegmentedTabBar::SegmentedTabBar(QWidget *parent, Layout layout) : QQuickWidget(parent) {
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     setFocusPolicy(Qt::TabFocus);
     setResizeMode(SizeRootObjectToView);
     setInitialProperties({{"tabs", QVariant::fromValue(&m_tabs)}, {"controlFont", font()}});
-    setSource(QUrl(QStringLiteral("qrc:/ui/SegmentedTabs.qml")));
+    if (layout == Layout::PanelHeader)
+        installEditorQuickIcons(*engine());
+    setSource(layout == Layout::PanelHeader ? QUrl(QStringLiteral("qrc:/ui/PanelHeader.qml"))
+                                             : QUrl(QStringLiteral("qrc:/ui/SegmentedTabs.qml")));
     auto *bar = rootObject();
     if (!bar)
         qFatal("The segmented tab bar could not be loaded");
+    m_strip = layout == Layout::PanelHeader ? bar->property("tabStrip").value<QQuickItem *>() : bar;
     addQuickWidgetBackground(*this, *bar, [bar](QPointF origin) {
         bar->setProperty("windowOrigin", origin);
     });
-    connect(bar, SIGNAL(currentIndexChanged()), this, SLOT(selectionChanged()));
+    connect(m_strip, SIGNAL(currentIndexChanged()), this, SLOT(selectionChanged()));
     connect(bar, &QQuickItem::implicitWidthChanged, this, &QWidget::updateGeometry);
     connect(bar, &QQuickItem::implicitHeightChanged, this, &QWidget::updateGeometry);
     if (auto *theme = ThemeManager::instance())
@@ -46,18 +51,18 @@ void SegmentedTabBar::setTabText(int index, const QString &text) {
     m_tabs.setData(m_tabs.index(index), text);
 }
 
-int SegmentedTabBar::currentIndex() const { return rootObject()->property("currentIndex").toInt(); }
+int SegmentedTabBar::currentIndex() const { return m_strip->property("currentIndex").toInt(); }
 
 void SegmentedTabBar::setCurrentIndex(int index) {
     if (index >= 0 && index < count())
-        rootObject()->setProperty("currentIndex", index);
+        m_strip->setProperty("currentIndex", index);
 }
 
 void SegmentedTabBar::selectionChanged() { emit currentChanged(currentIndex()); }
 
 QQuickItem *SegmentedTabBar::tabAt(int index) const {
     QQuickItem *segment = nullptr;
-    QMetaObject::invokeMethod(rootObject(), "tabAt", qReturnArg(segment), index);
+    QMetaObject::invokeMethod(m_strip, "tabAt", qReturnArg(segment), index);
     return segment;
 }
 
@@ -87,7 +92,7 @@ void SegmentedTabBar::changeEvent(QEvent *event) {
 }
 
 void SegmentedTabBar::updateAppearance() {
-    auto *bar = rootObject();
+    auto *bar = m_strip;
     if (!bar)
         return;
     const auto color = [&](const QString &token, QPalette::ColorRole fallback) {
