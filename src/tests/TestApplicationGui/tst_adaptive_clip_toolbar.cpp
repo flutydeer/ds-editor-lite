@@ -382,7 +382,14 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
     QApplication::sendEvent(bottom.data(), &close);
     QVERIFY(!close.isAccepted());
     QVERIFY(!detached->isVisible());
-    QVERIFY(bottom->isVisible());
+    const auto docked = [&] {
+        return bottom->quickContent()->window() == &window && window.isVisible() &&
+               bottom->quickContent()->isVisible();
+    };
+    QTRY_VERIFY2(docked(), qPrintable(QStringLiteral("window=%1 panel=%2 host=%3 size=%4x%5")
+                  .arg(window.isVisible()).arg(bottom->quickContent()->isVisible())
+                  .arg(bottom->quickContent()->window() == &window)
+                  .arg(window.width()).arg(window.height())));
     QCOMPARE(bottom->parentWidget(), attachedParent);
     settleToolbar();
     verifyGeometry();

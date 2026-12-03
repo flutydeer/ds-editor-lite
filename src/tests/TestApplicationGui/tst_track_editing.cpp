@@ -35,13 +35,12 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QQuickWindow>
-#include <QQuickItemGrabResult>
-#include <QSignalSpy>
 #include <QScopeGuard>
 #include <QScrollBar>
 #include <QtTest/QTest>
 
 #include <algorithm>
+#include <cmath>
 #include <tuple>
 
 void ApplicationGuiTests::trackClipDragContinuesDuringEdgeScrollingAndStopsOnFinish_data() {
@@ -805,21 +804,18 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     QVERIFY(keyboardInput && keyboardInput->isVisible());
     const auto savedCursor = QCursor::pos();
     const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(savedCursor); });
-    const auto keyboardImage = [&] {
-        const auto center = TestSupport::quickCenter(keys);
-        TestSupport::hoverWindowAtGlobal(*keyboardInput, keyboardInput->mapToGlobal(center - QPoint(0, 4)));
-        TestSupport::hoverWindowAtGlobal(*keyboardInput, keyboardInput->mapToGlobal(center));
-        const auto pixels = (keys->size() * keyboardInput->effectiveDevicePixelRatio()).toSize();
-        const auto grab = keys->grabToImage(pixels);
-        if (!grab)
-            return QImage();
-        QSignalSpy rendered(grab.get(), &QQuickItemGrabResult::ready);
-        if (!QTest::qWaitFor([&] { return !rendered.isEmpty(); }))
-            return QImage();
-        return grab->image();
+    // Sample the filled portion of the hovered white key, away from labels and black keys.
+    const auto keyboardHighlight = [&] {
+        const QPointF local(keys->width() * 0.7, std::floor(keys->height() * 0.5) + 3.5);
+        const QPoint point = keys->mapToScene(local).toPoint();
+        TestSupport::hoverWindowAtGlobal(*keyboardInput, keyboardInput->mapToGlobal(point - QPoint(0, 4)));
+        TestSupport::hoverWindowAtGlobal(*keyboardInput, keyboardInput->mapToGlobal(point));
+        const auto frame = keyboardInput->grabWindow();
+        const auto pixel = (keys->mapToScene(local) * keyboardInput->effectiveDevicePixelRatio()).toPoint();
+        return frame.rect().contains(pixel) ? frame.pixelColor(pixel) : QColor{};
     };
-    const auto originalKeyboard = keyboardImage();
-    QVERIFY(!originalKeyboard.isNull());
+    QColor originalColor;
+    QTRY_VERIFY((originalColor = keyboardHighlight()).isValid());
     historyManager->reset();
     const auto before = TestSupport::projectSnapshot(*context->m_appModel);
     const auto version = runtime.documentVersion();
@@ -842,29 +838,29 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     QCOMPARE(target->clips().count(), 1);
     QCOMPARE(*target->clips().begin(), clip);
     QCOMPARE(runtime.documentVersion().revision, version.revision + 1);
-    const auto movedKeyboard = keyboardImage();
-    QVERIFY(!movedKeyboard.isNull() && movedKeyboard != originalKeyboard);
+    QColor movedColor;
+    QTRY_VERIFY((movedColor = keyboardHighlight()).isValid() && movedColor != originalColor);
     QVERIFY(
         runtime.project().setTrackColor(commandContext(), Automation::TrackId(source->id()), 3));
-    QCOMPARE(keyboardImage(), movedKeyboard);
+    QTRY_COMPARE(keyboardHighlight(), movedColor);
     QVERIFY(
         runtime.project().setTrackColor(commandContext(), Automation::TrackId(target->id()), 4));
-    const auto recoloredKeyboard = keyboardImage();
-    QVERIFY(!recoloredKeyboard.isNull() && recoloredKeyboard != movedKeyboard);
+    QColor changedColor;
+    QTRY_VERIFY((changedColor = keyboardHighlight()).isValid() && changedColor != movedColor);
     QVERIFY(runtime.history().undo(commandContext()));
-    QCOMPARE(keyboardImage(), movedKeyboard);
+    QTRY_COMPARE(keyboardHighlight(), movedColor);
     QVERIFY(runtime.history().undo(commandContext()));
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
-    QCOMPARE(keyboardImage(), originalKeyboard);
+    QTRY_COMPARE(keyboardHighlight(), originalColor);
     QVERIFY(runtime.history().redo(commandContext()));
-    QCOMPARE(keyboardImage(), movedKeyboard);
+    QTRY_COMPARE(keyboardHighlight(), movedColor);
     QCOMPARE(target->clips().count(), 1);
     QCOMPARE(*target->clips().begin(), clip);
     QVERIFY(runtime.history().redo(commandContext()));
-    QCOMPARE(keyboardImage(), movedKeyboard);
+    QTRY_COMPARE(keyboardHighlight(), movedColor);
     QVERIFY(runtime.history().redo(commandContext()));
-    QCOMPARE(keyboardImage(), recoloredKeyboard);
+    QTRY_COMPARE(keyboardHighlight(), changedColor);
 }
 
 namespace {

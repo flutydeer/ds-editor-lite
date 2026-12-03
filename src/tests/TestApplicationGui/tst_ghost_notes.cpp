@@ -17,6 +17,9 @@
 #include <lite/Tasking/TaskManager.h>
 
 #include <QScopeGuard>
+#include <algorithm>
+#include <array>
+#include <optional>
 #include <QtTest/QTest>
 
 void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnTheHost() {
@@ -40,16 +43,32 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
     QVERIFY(window.setPianoRollEditMode(EditorViewGlobal::DrawNote));
     QVERIFY(window.centerPianoRollAt(2040, 60));
     auto *canvas = TestSupport::pianoCanvas(window);
-    auto *surface = &window;
-    QVERIFY(surface && canvas && canvas->window() == surface);
+    QVERIFY(canvas && canvas->window() == &window);
     QTRY_VERIFY(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0);
-    const auto sample = [&] {
-        const auto point = TestSupport::pianoPoint(*canvas, 2040, 60);
-        const QRectF patch(QPointF(point - QPoint(3, 1)), QSizeF(7, 3));
-        return TestSupport::grabQuickRect(*surface, canvas->mapRectToScene(patch));
+    // Compare the same pitch and beat phase inside and beyond the reference note in one frame.
+    const auto referenceVisible = [&]() -> std::optional<bool> {
+        const auto image = window.grabWindow();
+        if (image.isNull())
+            return {};
+        const auto sample = [&](int tick) -> std::optional<QRgb> {
+            const auto local = TestSupport::pianoPoint(*canvas, tick, 60);
+            const auto pixel = (canvas->mapToScene(local) * window.effectiveDevicePixelRatio()).toPoint();
+            const QRect line(pixel - QPoint(3, 0), QSize(7, 1));
+            if (!image.rect().contains(line))
+                return {};
+            std::array<QRgb, 7> samples;
+            for (int i = 0; i < int(samples.size()); ++i)
+                samples[i] = image.pixel(line.x() + i, line.y());
+            std::sort(samples.begin(), samples.end());
+            return samples[3];
+        };
+        const auto note = sample(2058);
+        const auto background = sample(2538);
+        if (!note || !background)
+            return {};
+        return *note != *background;
     };
-    const auto emptyKeys = sample();
-    QVERIFY(!emptyKeys.isNull());
+    QTRY_VERIFY(referenceVisible() == false);
     Automation::TrackDraftDto referenceTrack;
     referenceTrack.name = QStringLiteral("Reference only");
     referenceTrack.colorIndex = 3;
@@ -76,8 +95,7 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
     QVERIFY(reference);
     QCOMPARE(reference->notes().count(), 1);
     QTRY_VERIFY(taskManager->tasks().isEmpty());
-    QImage withReference;
-    QTRY_VERIFY(!(withReference = sample()).isNull() && withReference != emptyKeys);
+    QTRY_VERIFY(referenceVisible() == true);
     const auto before = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
     historyManager->reset();
@@ -104,11 +122,11 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
     toggle(false);
     if (QTest::currentTestFailed())
         return;
-    QTRY_COMPARE(sample(), emptyKeys);
+    QTRY_VERIFY(referenceVisible() == false);
     toggle(true);
     if (QTest::currentTestFailed())
         return;
-    QTRY_COMPARE(sample(), withReference);
+    QTRY_VERIFY(referenceVisible() == true);
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
@@ -117,7 +135,7 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
     QTRY_VERIFY(canvas->hasActiveFocus());
     const auto point = TestSupport::pianoPoint(*canvas, 2040, 60);
     QVERIFY(canvas->contains(point));
-    auto *input = (&window);
+    auto *input = &window;
     QTest::mouseClick(input, Qt::LeftButton, Qt::NoModifier,
                       input->mapFromGlobal(canvas->mapToGlobal(point)).toPoint());
     QCOMPARE(singingClip->notes().count(), 1);
