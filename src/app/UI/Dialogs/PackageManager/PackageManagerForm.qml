@@ -46,13 +46,21 @@ Item {
             cursorShape: Qt.SplitHCursor
             yAxis.enabled: false
             dragThreshold: 0
-            onActiveChanged: if (active) startWidth = form.listWidth
-            onActiveTranslationChanged: {
+            function resizeBy(offset) {
+                const next = Math.round(startWidth + offset)
+                form.requestedListWidth = Math.max(form.minimumListWidth,
+                                                  Math.min(form.maximumListWidth, next))
+            }
+            onActiveChanged: {
                 if (active) {
-                    const next = Math.round(startWidth + activeTranslation.x)
-                    form.requestedListWidth = Math.max(form.minimumListWidth,
-                                                      Math.min(form.maximumListWidth, next))
+                    startWidth = form.listWidth
+                    // DragHandler publishes its translation on subsequent moves.
+                    resizeBy(centroid.scenePosition.x - centroid.scenePressPosition.x)
                 }
+            }
+            onActiveTranslationChanged: {
+                if (active)
+                    resizeBy(activeTranslation.x)
             }
         }
         Rectangle {

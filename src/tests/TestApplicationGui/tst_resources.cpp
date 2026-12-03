@@ -38,6 +38,7 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QTimer>
 #include <QWindow>
 #include <QtTest/QTest>
@@ -246,12 +247,29 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     auto *window = dialog->windowHandle();
     auto *grip = packageControl(*view, QStringLiteral("packagePaneGrip"));
     QVERIFY(window && grip);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    const auto visibleGrip = [&] {
+        const QRect localGrip =
+            grip->mapRectToScene(grip->boundingRect()).toAlignedRect().intersected(view->rect());
+        return QRect(view->mapToGlobal(localGrip.topLeft()), localGrip.size())
+            .intersected(window->screen()->availableGeometry());
+    };
+    QTRY_VERIFY(grip->isVisible() && !visibleGrip().isEmpty());
+    const auto globalStart = visibleGrip().center();
+    const auto dragStart = window->mapFromGlobal(globalStart);
+    const auto dragEnd = dragStart + QPoint(65, 0);
+    QCOMPARE(dialog->childAt(dialog->mapFromGlobal(globalStart)), view);
+    QVERIFY(window->screen()->availableGeometry().contains(window->mapToGlobal(dragEnd)));
     const auto initialListWidth = list->width();
-    const auto dragStart = packageItemPosition(*view, grip);
-    QTest::mousePress(window, Qt::LeftButton, {}, dragStart);
-    QTest::mouseMove(window, dragStart + QPoint(25, 0));
-    QTest::mouseMove(window, dragStart + QPoint(65, 0));
-    QTest::mouseRelease(window, Qt::LeftButton, {}, dragStart + QPoint(65, 0));
+    {
+        QTest::mouseMove(window, dragStart);
+        QTest::mousePress(window, Qt::LeftButton, {}, dragStart);
+        const auto release = qScopeGuard([&] {
+            QTest::mouseRelease(window, Qt::LeftButton, {}, dragEnd);
+        });
+        QTest::mouseMove(window, dragEnd);
+        QTRY_VERIFY(list->width() > initialListWidth);
+    }
     QTRY_VERIFY(list->width() > initialListWidth);
 
     filterPackageList(*view, search, selectedPackage.id().toUpper());
