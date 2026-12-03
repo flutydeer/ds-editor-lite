@@ -15,6 +15,7 @@
 
 #include <QApplication>
 #include <QScreen>
+#include <QWindow>
 #include <QTemporaryDir>
 #include <QStringList>
 #include <QtTest/QTest>
@@ -27,6 +28,12 @@ namespace TestSupport {
         const auto available = window.screen()->availableGeometry().adjusted(40, 40, -40, -40);
         window.resize(preferredSize.boundedTo(available.size()));
         window.move(available.topLeft());
+    }
+
+    inline void placeWindowOnScreen(QWindow &window, const QSize &preferredSize) {
+        const auto available = window.screen()->availableGeometry().adjusted(40, 40, -40, -40);
+        window.resize(preferredSize.boundedTo(available.size()));
+        window.setFramePosition(available.topLeft());
     }
 }
 

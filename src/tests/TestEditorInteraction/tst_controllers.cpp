@@ -662,10 +662,8 @@ void EditorInteractionTests::activePanelFollowsActiveWindow() {
     controller->registerPanel(&bottomPanel);
     controller->setActivePanel(AppGlobal::TracksEditor);
 
-    QWidget mainWindow;
-    mainWindow.setWindowFlags(Qt::Window);
-    QWidget detachedWindow;
-    detachedWindow.setWindowFlags(Qt::Window);
+    QWindow mainWindow;
+    QWindow detachedWindow;
     const auto cleanup = qScopeGuard([&] {
         controller->clearPanelWindows();
         controller->unregisterPanel(&bottomPanel);

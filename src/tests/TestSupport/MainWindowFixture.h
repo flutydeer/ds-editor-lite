@@ -27,10 +27,10 @@ namespace TestSupport {
             appOptions->developer()->enablePanelDetach = true;
             window = std::make_unique<MainWindow>();
             if (menuPlacement == MenuPlacement::InWindow) {
-                window->findChild<MainMenuView *>()->setNativeMenuBar(false);
+                window->controls()->findChild<MainMenuView *>()->setNativeMenuBar(false);
                 // MainWindow chose its plan before the fixture disabled the platform menu.
                 // Keep the title-bar section and its overflow policy in sync with Qt.
-                auto *titleBar = window->findChild<MainTitleBar *>();
+                auto *titleBar = window->controls()->findChild<MainTitleBar *>();
                 titleBar->setInWindowMenu(true);
             }
         }
@@ -58,11 +58,11 @@ namespace TestSupport {
                     window->screen()->availableGeometry().adjusted(40, 40, -40, -40);
                 window->resize(clientSize.isEmpty() ? preferred.boundedTo(available.size())
                                                     : clientSize);
-                window->move(available.topLeft());
+                window->setFramePosition(available.topLeft());
             }
             window->show();
-            window->activateWindow();
-            QTRY_VERIFY(window->isActiveWindow());
+            window->requestActivate();
+            QTRY_VERIFY(window->isActive());
             QVERIFY(window->setEditorPanelVisibility(true, true));
             QCoreApplication::processEvents();
         }

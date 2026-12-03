@@ -3,6 +3,7 @@
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QQuickWindow>
+#include <QQuickRenderControl>
 
 namespace TestSupport {
     template <typename Predicate>
@@ -19,6 +20,25 @@ namespace TestSupport {
 
     inline QPoint quickCenter(QQuickItem *item) {
         return item->mapToScene(item->boundingRect().center()).toPoint();
+    }
+
+    inline QQuickWindow *quickInputWindow(QWidget *, const QQuickItem *item) {
+        return item ? item->window() : nullptr;
+    }
+
+    inline QQuickWindow *quickInputWindow(QQuickWidget *owner) {
+        return owner && owner->rootObject() ? owner->rootObject()->window() : nullptr;
+    }
+
+    inline QImage grabQuickRect(QQuickWindow &surface, const QRectF &sceneRect) {
+        const auto dpr = surface.effectiveDevicePixelRatio();
+        const auto origin = (sceneRect.topLeft() * dpr).toPoint();
+        const auto end = (sceneRect.bottomRight() * dpr).toPoint();
+        return surface.grabWindow().copy(QRect(origin, QSize(end.x() - origin.x(), end.y() - origin.y())));
+    }
+
+    inline QImage grabQuickItem(QQuickWindow &surface, const QQuickItem &item) {
+        return grabQuickRect(surface, item.mapRectToScene(item.boundingRect()));
     }
 
     inline QQuickWidget *quickInputWidget(QWidget *owner, const QQuickItem *item) {

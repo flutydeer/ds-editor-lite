@@ -25,7 +25,7 @@ namespace TestSupport {
 
     inline void openMainMenu(MainMenuView &bar, QMenu &menu) {
         auto *strip = bar.findChild<QQuickWidget *>(QStringLiteral("mainMenuStrip"));
-        auto *input = quickInputWidget(strip);
+        auto *input = quickInputWindow(strip);
         QVERIFY(input && strip->rootObject()->isVisible());
         const auto position = bar.actionGeometry(menu.menuAction()).center();
         QTest::mouseClick(input, Qt::LeftButton, Qt::NoModifier,
