@@ -365,17 +365,18 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
 
     auto *controls = mainWindow.window->controls()->findChild<PlaybackView *>();
     QVERIFY(controls);
-    auto *strip = controls->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
-    auto *input = TestSupport::quickInputWidget(strip);
-    QVERIFY(input && strip->rootObject());
-    auto *play = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnPlay"));
-    auto *pause = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnPause"));
-    auto *stop = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnStop"));
-    const auto click = [input](const QQuickItem *button) {
-        QTest::mouseClick(input, Qt::LeftButton, {},
-                          button->mapToScene(button->boundingRect().center()).toPoint());
+    auto *transportWidget = controls->quickTransportWidget();
+    QVERIFY(transportWidget && transportWidget->rootObject());
+    auto *strip = transportWidget->rootObject();
+    auto *input = strip->window();
+    QCOMPARE(input, mainWindow.window.get());
+    auto *play = strip->findChild<QQuickItem *>(QStringLiteral("btnPlay"));
+    auto *pause = strip->findChild<QQuickItem *>(QStringLiteral("btnPause"));
+    auto *stop = strip->findChild<QQuickItem *>(QStringLiteral("btnStop"));
+    const auto click = [input](QQuickItem *button) {
+        QTest::mouseClick(input, Qt::LeftButton, {}, TestSupport::quickCenter(button));
     };
-    auto *position = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("elTime"));
+    auto *position = strip->findChild<QQuickItem *>(QStringLiteral("elTime"));
     QVERIFY(play && pause && stop && position);
     const auto path = fixture.directory.filePath(QStringLiteral("silence.wav"));
     QVERIFY(TestSupport::writeWave(path, QVector<float>(48000 * 8, 0.0f)));
@@ -398,6 +399,12 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
     const auto before = runtime.documentVersion();
     const auto model = TestSupport::projectSnapshot(*fixture.context->m_appModel);
     const auto snapshot = [&] { return runtime.playback().getPlayback(before.documentId); };
+    auto *audio = AudioContext::instance();
+    auto *transport = audio->transport();
+    const auto &timeline = fixture.context->m_appModel->timeline();
+    const auto transportTick = [&] {
+        return timeline.msToTick(transport->position() * 1000.0 / audio->preMixer()->sampleRate());
+    };
     for (const auto behavior : {0, 1, 2}) {
         qInfo() << "Playback policy:" << behavior;
         AudioSettings::setPlayheadBehavior(behavior);
@@ -412,20 +419,27 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
         QTRY_VERIFY(
             std::any_of(visualPositions.cbegin(), visualPositions.cend(),
                         [](const auto &arguments) { return arguments.first().toDouble() > 480; }));
-        QTRY_COMPARE(position->property("text").toString(),
-                     fixture.context->m_appModel->timeline().getBarBeatTickTime(
+        QTRY_COMPARE(position->property("text").toString(), timeline.getBarBeatTickTime(
                          static_cast<int>(playbackController->position())));
         click(pause);
-        QTRY_COMPARE(AudioContext::instance()->transport()->playbackStatus(),
-                     talcs::TransportAudioSource::Paused);
+        QTRY_COMPARE(transport->playbackStatus(), talcs::TransportAudioSource::Paused);
         QTRY_VERIFY(snapshot() && snapshot().get().state == Automation::PlaybackState::Paused);
         QVERIFY(!play->property("checked").toBool() && pause->property("checked").toBool());
+        // The last audio position report can reach the UI after the pause acknowledgement.
+        QTRY_VERIFY2(qAbs(playbackController->position() - transportTick()) < 1.0,
+                     qPrintable(QStringLiteral("Pause at policy %1 left UI tick %2 at engine tick %3")
+                                    .arg(behavior).arg(playbackController->position())
+                                    .arg(transportTick())));
         const auto pausedAt = playbackController->position();
         QVERIFY(pausedAt > 480);
         click(stop);
         QTRY_VERIFY(snapshot() && snapshot().get().state == Automation::PlaybackState::Stopped);
         QVERIFY(!play->property("checked").toBool() && !pause->property("checked").toBool());
-        QTRY_VERIFY(qAbs(playbackController->position() - (behavior == 0 ? 480 : pausedAt)) < 1.0);
+        const auto stoppedAt = behavior == 0 ? 480.0 : pausedAt;
+        QTRY_VERIFY2(qAbs(playbackController->position() - stoppedAt) < 1.0,
+                     qPrintable(QStringLiteral("Stop at policy %1 left UI tick %2 instead of %3")
+                                    .arg(behavior).arg(playbackController->position())
+                                    .arg(stoppedAt)));
         QCOMPARE(playbackController->lastPosition(), 480.0);
 
         QTest::keyClick(mainWindow.window.get(), Qt::Key_Space);

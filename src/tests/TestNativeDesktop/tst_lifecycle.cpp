@@ -502,7 +502,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
             const SingletonRegistry::Scope scope(reopened->context->services());
             QVERIFY(model.documents().saveDocument({.expected = model.documentVersion()}, path));
         }
-        auto *reopenedMenu = reopened->window->findChild<MainMenuView *>();
+        auto *reopenedMenu = reopened->window->controls()->findChild<MainMenuView *>();
         QVERIFY(reopenedMenu);
         triggerFileCommand(*reopenedMenu, "Close", 'w');
         QTRY_VERIFY(services.windowStatus().isEmpty());
