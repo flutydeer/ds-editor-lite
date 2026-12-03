@@ -5,6 +5,7 @@
 #include "Model/AppStatus/AppStatus.h"
 #include <QCoreApplication>
 #include <QKeyEvent>
+#include <QtTest/QTest>
 
 namespace TestSupport {
     inline TrackCanvasItem *trackItem(TracksRhiWidget *host) {
@@ -41,7 +42,10 @@ namespace TestSupport {
         TracksRhiWidget *host;
         int id;
         TrackCanvasItem::ClipPresentation presentation() const {
-            return trackItem(host)->clipPresentation(id).value_or(TrackCanvasItem::ClipPresentation{});
+            if (const auto shown = trackItem(host)->clipPresentation(id))
+                return *shown;
+            QTest::qFail("The clip is outside the presented track viewport", __FILE__, __LINE__);
+            return {};
         }
         QRectF bounds() const { return presentation().viewportRect; }
         QRectF sceneBounds() const { return bounds().translated(trackItem(host)->scrollOffset()); }

@@ -84,6 +84,7 @@ void ApplicationGuiTests::createPianoRollProject() {
     appStatus->activeClipId = singingClip->id();
     appStatus->pianoRollQuantize = 16;
     appStatus->pianoRollQuantizeEnabled = true;
+    historyManager->reset();
 }
 
 void ApplicationGuiTests::createPianoRoll() {
@@ -105,7 +106,6 @@ void ApplicationGuiTests::createPianoRoll() {
     view->setViewportScale(1.0, 1.0);
     view->setViewportCenterAt(1920, 60, false);
     QCoreApplication::processEvents();
-    historyManager->reset();
 }
 
 void ApplicationGuiTests::nativePianoRollCommitsNotesAndInlineLyrics() {

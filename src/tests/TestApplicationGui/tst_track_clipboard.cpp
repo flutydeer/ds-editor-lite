@@ -201,9 +201,7 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
             const auto preview = previewItems().first();
             QCOMPARE(preview.trackIndex, 1);
             QCOMPARE(preview.contentLength, source->length());
-            if (audio) {
-                QVERIFY(preview.hasWaveform);
-            }
+            QCOMPARE(preview.type, audio ? IClip::Audio : IClip::Singing);
             QVERIFY(!preview.viewportRect.isEmpty());
             previewStart = preview.contentStartTick;
             previewRect = preview.viewportRect;
@@ -253,6 +251,8 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     const auto pastedItem = TestSupport::trackClip(editor, pastedId);
     QVERIFY(pastedItem);
     QCOMPARE(pastedItem->bounds(), previewRect);
+    if (audio)
+        QTRY_VERIFY(pastedItem->presentation().hasWaveform);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(destination->clips().count(), 0);

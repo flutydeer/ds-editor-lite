@@ -103,6 +103,7 @@ public:
 
     struct ClipPresentation {
         int id;
+        IClip::ClipType type;
         int trackIndex;
         int contentStartTick;
         int contentLength;

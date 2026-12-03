@@ -363,6 +363,8 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
     QCOMPARE(trackIds(), expected);
     const auto verifyPresentation = [&] {
         QCOMPARE(list->trackCount(), context->m_appModel->tracks().size());
+        const auto initialViewport = editor.viewState();
+        const auto restoreViewport = qScopeGuard([&] { editor.setViewport(initialViewport); });
         for (int index = 0; index < list->trackCount(); ++index) {
             const auto *track = context->m_appModel->tracks().at(index);
             auto *control = qobject_cast<TrackControlView *>(list->itemWidget(list->item(index)));
@@ -370,6 +372,8 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
             QCOMPARE(control->id(), track->id());
             QCOMPARE(control->name(), track->name());
             QCOMPARE(control->trackIndex(), index + 1);
+            if (scrollToEdge)
+                QVERIFY(editor.centerAt(960, index));
             const auto clip = TestSupport::trackClip(editor, clipIds.value(track->id()));
             QVERIFY(clip);
             QCOMPARE(clip->trackIndex(), index);

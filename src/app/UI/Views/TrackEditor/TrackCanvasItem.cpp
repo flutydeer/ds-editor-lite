@@ -1706,7 +1706,7 @@ QRectF TrackCanvasItem::titleBandViewportRect(const ClipSnapshot &clip) const {
 
 TrackCanvasItem::ClipPresentation TrackCanvasItem::presentationOf(const ClipSnapshot &clip) const {
     const auto sceneRect = EditorItemGeometry::scaledRect(clip.modelPhysicalRect, 1.0 / deviceScale());
-    return {clip.id, clip.trackIndex, clip.contentStartTick, clip.contentLength, clip.visibleStartTick,
+    return {clip.id, clip.type, clip.trackIndex, clip.contentStartTick, clip.contentLength, clip.visibleStartTick,
             clip.visibleEndTick, sceneRect.translated(-m_viewport.offset()), titleBandViewportRect(clip),
             clip.selected, clip.active, clip.titleEditing,
             clip.waveform.geometry != AudioWaveformSampler::Geometry::None};

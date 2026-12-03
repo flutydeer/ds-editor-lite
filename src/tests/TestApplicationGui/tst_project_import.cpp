@@ -558,23 +558,24 @@ void ApplicationGuiTests::droppingAudioFilesCommitsOneBatchToTheSelectedTracks()
     const auto initialPosition = TestSupport::trackScenePoint(canvas, 
         QPointF(TestSupport::trackSceneX(canvas, 480), TracksEditorGlobal::trackHeight / 2));
     QVERIFY(canvas->rect().contains(initialPosition));
-    const auto cleanPreview = canvas->grab().toImage();
+    const auto cleanPreview = canvas->grabFramebuffer();
+    QVERIFY(!cleanPreview.isNull());
     QDragEnterEvent preview(initialPosition, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(canvas, &preview);
     QVERIFY(preview.isAccepted());
-    const auto firstPreview = canvas->grab().toImage();
+    const auto firstPreview = canvas->grabFramebuffer();
     QVERIFY(firstPreview != cleanPreview);
     QDragMoveEvent move(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(canvas, &move);
     QVERIFY(move.isAccepted());
-    QVERIFY(canvas->grab().toImage() != firstPreview);
+    QVERIFY(canvas->grabFramebuffer() != firstPreview);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), original);
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(existingTrack->clips().count(), 0);
     QDragLeaveEvent leave;
     QApplication::sendEvent(canvas, &leave);
     QVERIFY(leave.isAccepted());
-    QCOMPARE(canvas->grab().toImage(), cleanPreview);
+    QCOMPARE(canvas->grabFramebuffer(), cleanPreview);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), original);
     QVERIFY(!historyManager->canUndo());
 
