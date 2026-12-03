@@ -16,8 +16,8 @@
 #include "../TestSupport/QuickItems.h"
 #include <QCursor>
 #include <QPointer>
-#include <QQuickWindow>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QWindow>
@@ -53,7 +53,9 @@ namespace {
                 line.append(LangNote(word, QStringLiteral("eng"), kUnknownG2pId));
             notes.append(line);
         }
-        grid.resize(800, 400);
+        const auto screen = grid.screen()->availableGeometry().adjusted(8, 32, -8, -8);
+        grid.resize(QSize(800, 400).boundedTo(screen.size()));
+        grid.move(screen.center() - grid.rect().center());
         grid.init(notes);
         grid.show();
         grid.activateWindow();
@@ -98,21 +100,31 @@ namespace {
         auto *popup = grid.rootObject()->findChild<QObject *>(QStringLiteral("lyricGridMenu"));
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("opened").toBool());
-        // A newly opened menu can still have an unpolished list on its first frame.
-        QSignalSpy rendered(grid.quickWindow(), &QQuickWindow::afterRendering);
-        grid.rootObject()->update();
-        QTRY_VERIFY(!rendered.isEmpty());
         auto *content = popup->property("contentItem").value<QQuickItem *>();
-        auto *command = TestSupport::findQuickItem(content, [&text](QQuickItem *item) {
+        QVERIFY(content);
+        // The visible menu uses a ListView. Place its entries even if the host already rendered.
+        QVERIFY(QMetaObject::invokeMethod(content, "forceLayout"));
+        const auto matchesCommand = [&text](QQuickItem *item) {
             return item->objectName() == QStringLiteral("quickMenuAction") &&
                    item->property("text").toString() == text;
-        });
-        QVERIFY2(command && command->isEnabled(), qPrintable(text));
-        QTRY_VERIFY2(command->isVisible() && !command->size().isEmpty() &&
-                         content->contains(command->mapToItem(content, command->boundingRect().center())),
+        };
+        QQuickItem *command = nullptr;
+        QTRY_VERIFY2((command = TestSupport::findQuickItem(content, matchesCommand)) &&
+                         command->isEnabled() && command->isVisible(),
                      qPrintable(text));
-        const auto center = windowPoint(TestSupport::quickCenter(command));
-        QTest::mouseMove(window, center);
+        const auto eligibleArea = [&] {
+            const auto available = window->screen()->availableGeometry();
+            const QRectF display(grid.mapFromGlobal(available.topLeft()), available.size());
+            return command->mapRectToScene(command->boundingRect())
+                .intersected(content->mapRectToScene(content->boundingRect()))
+                .intersected(QRectF(grid.rect()))
+                .intersected(display);
+        };
+        QTRY_VERIFY2(!eligibleArea().isEmpty(), qPrintable(text));
+        QTest::mouseMove(window, windowPoint(eligibleArea().center().toPoint()));
+        QTRY_VERIFY2(popup->property("opened").toBool() && !eligibleArea().isEmpty(),
+                     qPrintable(text));
+        const auto center = windowPoint(eligibleArea().center().toPoint());
         {
             QTest::mousePress(window, Qt::LeftButton, {}, center);
             const auto release = qScopeGuard([&] {
