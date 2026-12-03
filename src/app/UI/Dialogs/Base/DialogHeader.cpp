@@ -73,7 +73,9 @@ void DialogHeader::styleLabel(std::optional<Label> &label, const char *name, con
 void DialogHeader::refresh() {
     if (!rootObject())
         return;
-    rootObject()->setProperty("surface", ThemeManager::instance()->semanticColor("surface.input"));
+    auto *owner = window();
+    owner->ensurePolished();
+    rootObject()->setProperty("surface", owner->palette().color(owner->backgroundRole()));
     styleLabel(m_title, "DialogTitleLabel", "heading");
     styleLabel(m_message, "DialogMessageLabel", "description");
     updateGeometry();
