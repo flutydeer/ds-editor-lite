@@ -26,6 +26,10 @@
 #include <QtTest/QTest>
 
 namespace {
+    QColor sampledPixel(const QImage &frame, const QPoint &logicalPosition) {
+        return frame.pixelColor((QPointF(logicalPosition) * frame.devicePixelRatio()).toPoint());
+    }
+
     struct NoteEvent {
         int key;
         bool on;
@@ -86,13 +90,13 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     const auto idleKeys = keyboard.grabFramebuffer();
     QVERIFY(!idleKeys.isNull());
     QTest::mouseMove(keyboard.windowHandle(), whiteC);
-    const auto whiteHover = keyboard.grabFramebuffer().pixelColor(whiteC);
-    QVERIFY(whiteHover != idleKeys.pixelColor(whiteC));
+    const auto whiteHover = sampledPixel(keyboard.grabFramebuffer(), whiteC);
+    QVERIFY(whiteHover != sampledPixel(idleKeys, whiteC));
     QVERIFY(receipt.events.isEmpty());
     QTest::mouseMove(keyboard.windowHandle(), blackCSharp);
-    const auto blackHover = keyboard.grabFramebuffer().pixelColor(blackCSharp);
-    QVERIFY(blackHover != idleKeys.pixelColor(blackCSharp));
-    QCOMPARE(keyboard.grabFramebuffer().pixelColor(whiteC), idleKeys.pixelColor(whiteC));
+    const auto blackHover = sampledPixel(keyboard.grabFramebuffer(), blackCSharp);
+    QVERIFY(blackHover != sampledPixel(idleKeys, blackCSharp));
+    QCOMPARE(sampledPixel(keyboard.grabFramebuffer(), whiteC), sampledPixel(idleKeys, whiteC));
     QVERIFY(receipt.events.isEmpty());
     QApplication::sendEvent(&keyboard, &baselineLeave);
     QCOMPARE(keyboard.grabFramebuffer(), idleKeys);
@@ -108,8 +112,8 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     QCOMPARE(receipt.events, (QList<NoteEvent>{
                                  {60, true}
     }));
-    const auto whitePressed = keyboard.grabFramebuffer().pixelColor(whiteC);
-    QVERIFY(whitePressed != idleKeys.pixelColor(whiteC));
+    const auto whitePressed = sampledPixel(keyboard.grabFramebuffer(), whiteC);
+    QVERIFY(whitePressed != sampledPixel(idleKeys, whiteC));
     QVERIFY(whitePressed != whiteHover);
     moveTo(blackCSharp);
     const QList<NoteEvent> crossedBlackKey{
@@ -118,8 +122,8 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
         {61, true }
     };
     QCOMPARE(receipt.events, crossedBlackKey);
-    const auto blackPressed = keyboard.grabFramebuffer().pixelColor(blackCSharp);
-    QVERIFY(blackPressed != idleKeys.pixelColor(blackCSharp));
+    const auto blackPressed = sampledPixel(keyboard.grabFramebuffer(), blackCSharp);
+    QVERIFY(blackPressed != sampledPixel(idleKeys, blackCSharp));
     QVERIFY(blackPressed != blackHover);
     moveTo(blackCSharp + QPoint(1, 0));
     QCOMPARE(receipt.events, crossedBlackKey);
@@ -272,21 +276,22 @@ void ApplicationGuiTests::horizontalPreviewKeyboardMapsKeysAndReleasesOnHide() {
                       Qt::NoButton, Qt::NoButton, Qt::NoModifier);
     QApplication::sendEvent(&keyboard, &hover);
     const auto hovered = grab();
-    QCOMPARE(hovered.pixelColor(overlap), idle.pixelColor(overlap));
-    QVERIFY(hovered.pixelColor(underBlackKey) != idle.pixelColor(underBlackKey));
+    QCOMPARE(sampledPixel(hovered, overlap), sampledPixel(idle, overlap));
+    QVERIFY(sampledPixel(hovered, underBlackKey) != sampledPixel(idle, underBlackKey));
     const auto distance = [](const QColor &lhs, const QColor &rhs) {
         return qAbs(lhs.red() - rhs.red()) + qAbs(lhs.green() - rhs.green()) +
                qAbs(lhs.blue() - rhs.blue());
     };
     // Just below the frame line and inside the old corner arc, so the probe only
     // reads as a key pixel when the top rounding is clipped away.
-    const auto topCorner = idle.pixelColor(QPoint(15 * keyWidth - 6, 1));
+    const auto topCorner = sampledPixel(idle, QPoint(15 * keyWidth - 6, 1));
     QVERIFY2(distance(topCorner, keyboard.blackKeyColor()) <
                  distance(topCorner, keyboard.whiteKeyColor()),
              qPrintable(QStringLiteral("black key top corner is %1").arg(topCorner.name())));
     // The bed's outer frame keeps it readable against the card surface.
-    QCOMPARE(idle.pixelColor(QPoint(0, 30)), keyboard.dividerColor());
-    QCOMPARE(idle.pixelColor(QPoint(keyboard.width() - 1, 30)), keyboard.dividerColor());
+    const auto frameRow = qRound(30 * idle.devicePixelRatio());
+    QCOMPARE(idle.pixelColor(0, frameRow), keyboard.dividerColor());
+    QCOMPARE(idle.pixelColor(idle.width() - 1, frameRow), keyboard.dividerColor());
 
     // Keys held by an external note source paint like a press, in the same
     // z-order: the white key first, the black keys over it, and a white hold
@@ -295,11 +300,11 @@ void ApplicationGuiTests::horizontalPreviewKeyboardMapsKeysAndReleasesOnHide() {
     keyboard.setHeldKey(60, true);
     QVERIFY(keyboard.isKeyHeld(60));
     const auto heldWhite = grab();
-    QVERIFY(heldWhite.pixelColor(underBlackKey) != idleKeys.pixelColor(underBlackKey));
-    QCOMPARE(heldWhite.pixelColor(overlap), idleKeys.pixelColor(overlap));
+    QVERIFY(sampledPixel(heldWhite, underBlackKey) != sampledPixel(idleKeys, underBlackKey));
+    QCOMPARE(sampledPixel(heldWhite, overlap), sampledPixel(idleKeys, overlap));
     keyboard.setHeldKey(61, true);
     const auto heldBoth = grab();
-    QVERIFY(heldBoth.pixelColor(overlap) != idleKeys.pixelColor(overlap));
+    QVERIFY(sampledPixel(heldBoth, overlap) != sampledPixel(idleKeys, overlap));
     keyboard.clearHeldKeys();
     QVERIFY(!keyboard.isKeyHeld(60));
     QCOMPARE(grab(), idleKeys);
