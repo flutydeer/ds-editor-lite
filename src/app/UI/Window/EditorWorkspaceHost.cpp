@@ -133,6 +133,9 @@ void EditorWorkspaceHost::moveEditorTo(EditorWorkspaceHost &destination) {
     Q_ASSERT(!destination.editor());
     auto *sourceWindow = window();
     auto *targetWindow = destination.window();
+    QPointer<QQuickItem> focus = quickWindow()->activeFocusItem();
+    if (!focus || !editorPane()->isAncestorOf(focus))
+        focus.clear();
     scheduleWindowHandoffFrame();
     destination.scheduleWindowHandoffFrame();
     const bool sourceUpdates = sourceWindow->updatesEnabled();
@@ -148,10 +151,14 @@ void EditorWorkspaceHost::moveEditorTo(EditorWorkspaceHost &destination) {
     // real backing stores. A temporary top-level parent has no such store.
     panel->hide();
     m_widgets[Editor] = nullptr;
+    destination.setEditor(panel);
     m_root->setProperty("hasEditor", false);
     updateHints();
     updateGeometry();
-    destination.setEditor(panel);
+    if (focus && focus->window() == destination.quickWindow() && focus->isVisible()) {
+        destination.setFocus(Qt::OtherFocusReason);
+        focus->forceActiveFocus(Qt::OtherFocusReason);
+    }
 }
 
 void EditorWorkspaceHost::setPanelsVisible(bool tracks, bool editor) {

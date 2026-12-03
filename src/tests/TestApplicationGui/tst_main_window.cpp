@@ -2452,10 +2452,16 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
         return;
     QCOMPARE(window.detachedPanelWindow(), detached);
     QVERIFY(detached->isVisible());
+    detached->activateWindow();
+    QTRY_VERIFY(detached->isActiveWindow());
+    QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
+    QTRY_COMPARE(floatingWorkspace->quickWindow()->activeFocusItem(), canvas.data());
     QSignalSpy reattach(detached, &DetachedPanelWindow::reattachRequested);
     detached->close();
     QCOMPARE(reattach.count(), 1);
     QVERIFY(!detached->isVisible());
+    window.activateWindow();
+    QTRY_COMPARE(workspace->quickWindow()->activeFocusItem(), canvas.data());
     QCOMPARE(detached->contentWidget(), nullptr);
     QCOMPARE(bottom->window(), &window);
     QTRY_COMPARE(workspace->panelSizes(), sizes);

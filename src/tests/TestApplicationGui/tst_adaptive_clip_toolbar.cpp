@@ -170,8 +170,8 @@ namespace {
                 } else {
                     QVERIFY(item->isVisible());
                     lastInlineRight = qMax(lastInlineRight, item->x() + item->width());
-                    QVERIFY(toolbar.rootObject()->boundingRect().contains(
-                        item->mapRectToItem(toolbar.rootObject(), item->boundingRect())));
+                    QVERIFY(toolbar.quickContent()->boundingRect().contains(
+                        item->mapRectToItem(toolbar.quickContent(), item->boundingRect())));
                 }
             }
             QCOMPARE(more->isVisible(), hasOverflow);
@@ -324,18 +324,19 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
         QVERIFY(bottom && toolbar);
         QCOMPARE(bottom->findChild<ClipEditorToolBarView *>(), toolbar.data());
         QVERIFY(bottom->clipEditorView()->hasActiveSingingClip());
-        QVERIFY(toolbar->isVisible());
-        for (auto *child = static_cast<QWidget *>(toolbar.data()); child != toolbar->window();
-             child = child->parentWidget()) {
-            QVERIFY(child->parentWidget());
-            QVERIFY(child->parentWidget()->rect().contains(child->geometry()));
-        }
+        auto *strip = toolbar->quickContent();
+        QVERIFY(strip->isVisible() && strip->window());
+        auto *header = bottom->titleBar()->tabBar()->quickContent();
+        QVERIFY(header->isAncestorOf(strip));
+        QVERIFY(header->boundingRect().contains(strip->mapRectToItem(header, strip->boundingRect())));
+        auto *panel = bottom->quickContent();
+        QVERIFY(panel->boundingRect().contains(header->mapRectToItem(panel, header->boundingRect())));
         for (int i = 0; i < items.size(); ++i) {
             QCOMPARE(Bar::control(*toolbar, priorityOrder[i]), items[i]);
             QVERIFY(items[i]->isEnabled());
         }
         verifyGroupAnchors(*toolbar, items);
-        QCOMPARE(Bar::more(*toolbar)->isVisible(), toolbar->width() < toolbar->sizeHint().width());
+        QCOMPARE(Bar::more(*toolbar)->isVisible(), strip->width() < toolbar->sizeHint().width());
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QVERIFY(!historyManager->canUndo());
