@@ -7,7 +7,7 @@
 #include <QVariantMap>
 #include <functional>
 
-class QStackedWidget;
+class OptionPageModel;
 class GpuInfo;
 
 // Settings panel shared by standalone and embedded hosts.
@@ -17,6 +17,7 @@ class AppOptionsDialog : public QQuickWidget {
     Q_PROPERTY(QVariantList nativePages READ nativePages NOTIFY currentPageChanged)
     Q_PROPERTY(QStringList pageNames READ pageNames NOTIFY pageNamesChanged)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
+    Q_PROPERTY(qreal animationScale READ animationScale NOTIFY animationScaleChanged)
     Q_PROPERTY(QFont controlFont READ font NOTIFY appearanceChanged)
 public:
     explicit AppOptionsDialog(QWidget *parent = nullptr,
@@ -37,25 +38,25 @@ public:
     Q_INVOKABLE void choiceClosed(QQuickItem *content);
     QStringList pageNames() const;
     QVariantMap colors() const;
+    qreal animationScale() const;
 
 signals:
     void currentPageChanged();
     void pageNamesChanged();
     void appearanceChanged();
+    void animationScaleChanged();
 
 protected:
     void changeEvent(QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
 private:
-    QObject *ensurePage(int index);
+    OptionPageModel *ensurePage(int index);
     std::function<QList<GpuInfo>(const QString &)> m_gpuDetector;
     int m_currentPage = -1;
-    QStackedWidget *m_pageContent;
-    QList<QObject *> m_pages;
+    QList<OptionPageModel *> m_pages;
     QStringList m_automationCustomPermissionOperationIds;
 };
 

@@ -11,6 +11,6 @@ public:
     QVariantMap choices() const override;
     int choiceWidth(const QString &key) const override;
     bool commit(const QString &key, const QVariant &value) override;
-    Q_INVOKABLE void browse(const QString &key);
-    Q_INVOKABLE QStringList droppedPaths(const QString &key, const QList<QUrl> &urls) const;
+    void browse(const QString &key) override;
+    QStringList droppedPaths(const QString &key, const QList<QUrl> &urls) const override;
 };

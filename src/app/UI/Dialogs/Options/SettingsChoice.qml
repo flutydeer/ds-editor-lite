@@ -16,7 +16,7 @@ Basic.ComboBox {
         return index >= 0 && index < entries.length ? entries[index].value : null
     }
     function storedIndex(): int {
-        const saved = form.controller.values[setting.key]
+        const saved = form.settingValues[setting.key]
         return entries.length ? Math.max(0, entries.findIndex(row => row.value === saved)) : -1
     }
     model: entries
@@ -68,7 +68,7 @@ Basic.ComboBox {
             property bool editing: false
             Binding on text {
                 when: !input.editing
-                value: Number(choice.form.controller.values[choice.setting.key]).toLocaleString(Qt.locale(), "f", 0)
+                value: Number(choice.form.settingValues[choice.setting.key]).toLocaleString(Qt.locale(), "f", 0)
                 restoreMode: Binding.RestoreNone
             }
             onActiveFocusChanged: if (activeFocus) choice.form.revealControl(choice)

@@ -21,7 +21,8 @@ namespace TestSupport {
     }
 
     inline void clickSetting(AppOptionsDialog &panel, QQuickItem *control) {
-        QVERIFY(control && control->isVisible() && control->isEnabled());
+        QVERIFY(control);
+        QTRY_VERIFY(control->isVisible() && control->isEnabled());
         QMetaObject::invokeMethod(panel.rootObject(), "revealControl",
                                   Q_ARG(QQuickItem *, control));
         auto *owner = panel.window();

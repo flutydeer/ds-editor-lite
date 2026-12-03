@@ -11,6 +11,7 @@ FocusScope {
     required property var sections
     property point screenOrigin: Qt.point(0, 0)
     readonly property var colors: panel.colors
+    readonly property var settingValues: controller.values
     property string errorText: ""
     property string errorTitle: ""
     property var activeChoice: null
@@ -25,6 +26,7 @@ FocusScope {
         }
         return false
     }
+    function scrollToTop() { scroller.contentY = 0 }
     function revealControl(control) {
         if (!control)
             return
@@ -149,7 +151,7 @@ FocusScope {
                                             id: descriptions
                                             visible: !row.modelData.fullWidth
                                             width: visible ? Math.max(0, control.x - 6) : 0
-                                            y: Math.round((parent.height - height) / 2)
+                                            y: row.modelData.topAligned ? 3 : Math.round((parent.height - height) / 2)
                                             spacing: 2
                                             Controls.ScreenLabel {
                                                 width: parent.width
@@ -166,6 +168,7 @@ FocusScope {
                                                 visible: !!row.help
                                                 width: parent.width
                                                 height: implicitHeight
+                                                objectName: row.modelData.name + "Description"
                                                 text: row.help
                                                 wrap: true
                                                 font: form.labelFont(12)
@@ -217,46 +220,7 @@ FocusScope {
                                             readonly property Item formOwner: form
                                             Component {
                                                 id: toggle
-                                                Basic.Switch {
-                                                    id: button
-                                                    objectName: control.setting.name
-                                                    implicitWidth: 40
-                                                    implicitHeight: 28
-                                                    padding: 0
-                                                    hoverEnabled: true
-                                                    checked: Boolean(form.controller.values[control.setting.key])
-                                                    Accessible.name: control.setting.label
-                                                    Accessible.description: control.setting.help || ""
-                                                    onClicked: {
-                                                        form.errorText = ""
-                                                        form.controller.commit(control.setting.key, checked)
-                                                        checked = Qt.binding(() => Boolean(form.controller.values[control.setting.key]))
-                                                    }
-                                                    onActiveFocusChanged: if (activeFocus) form.revealControl(button)
-                                                    indicator: Item {
-                                                        width: 40
-                                                        height: 28
-                                                        Rectangle {
-                                                            y: 4
-                                                            width: 40
-                                                            height: 20
-                                                            radius: 10
-                                                            color: form.colors[button.checked ? "switch.trackOn" : "switch.trackOff"]
-                                                            border.width: button.visualFocus ? 1 : 0
-                                                            border.color: form.colors["accent.default"]
-                                                        }
-                                                        Rectangle {
-                                                            y: Math.floor((parent.height - height) / 2)
-                                                            x: 10 + 20 * button.visualPosition - width / 2
-                                                            width: button.hovered ? 12 : 10
-                                                            height: width
-                                                            radius: width / 2
-                                                            color: form.colors[button.checked ? "switch.thumbOn" : "switch.thumbOff"]
-                                                        }
-                                                    }
-                                                    contentItem: Item {}
-                                                    background: Item {}
-                                                }
+                                                SettingsSwitch { form: control.formOwner; setting: control.setting }
                                             }
                                             Component {
                                                 id: field

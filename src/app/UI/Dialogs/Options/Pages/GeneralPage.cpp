@@ -117,13 +117,7 @@ bool GeneralPage::commit(const QString &key, const QVariant &value) {
 
 void GeneralPage::browse(const QString &key) {
     if (key == QStringLiteral("packagePaths")) {
-        const auto path = WindowDialogs::getExistingDirectory(
-            m_host, QCoreApplication::translate("PathEditor", "Browse directory"));
-        if (!path.isEmpty()) {
-            auto paths = appOptions->general()->packageSearchPaths;
-            paths.append(QDir::toNativeSeparators(path));
-            commit(key, paths);
-        }
+        OptionPageModel::browse(key);
         return;
     }
     QString path;
@@ -144,21 +138,19 @@ void GeneralPage::browse(const QString &key) {
 }
 
 QStringList GeneralPage::droppedPaths(const QString &key, const QList<QUrl> &urls) const {
-    QStringList paths;
+    if (key == QStringLiteral("packagePaths"))
+        return OptionPageModel::droppedPaths(key, urls);
     for (const auto &url : urls) {
         if (!url.isLocalFile())
             continue;
         const auto path = url.toLocalFile();
         const QFileInfo info(path);
-        if (key == QStringLiteral("packagePaths")) {
-            if (info.isDir())
-                paths.append(QDir::toNativeSeparators(path));
-        } else if ((key == QStringLiteral("gameDirectory") && info.isDir()) ||
-                   (key == QStringLiteral("pitchModelPath") && info.isFile() &&
-                    info.suffix().compare(QStringLiteral("onnx"), Qt::CaseInsensitive) == 0) ||
-                   key == QStringLiteral("libreSvipPath")) {
+        if ((key == QStringLiteral("gameDirectory") && info.isDir()) ||
+            (key == QStringLiteral("pitchModelPath") && info.isFile() &&
+             info.suffix().compare(QStringLiteral("onnx"), Qt::CaseInsensitive) == 0) ||
+            key == QStringLiteral("libreSvipPath")) {
             return {path};
         }
     }
-    return paths;
+    return {};
 }

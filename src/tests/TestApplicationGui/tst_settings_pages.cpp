@@ -49,6 +49,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJSValue>
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QLineEdit>
@@ -107,45 +108,21 @@ namespace {
         QVERIFY(!prompt || !prompt->isVisible());
     }
 
-    void replaceText(QLineEdit *editor, const QString &text) {
-        QTest::mouseClick(editor, Qt::LeftButton);
-        QTRY_VERIFY(editor->hasFocus());
-        QApplication::clipboard()->setText(text);
-        QTest::keySequence(editor, QKeySequence::SelectAll);
-        QTest::keySequence(editor, QKeySequence::Paste);
-        QCOMPARE(editor->text(), text);
+    QStringList optionPaths(QQuickItem *control) {
+        const auto paths = control->property("paths");
+        return paths.metaType() == QMetaType::fromType<QJSValue>() ? paths.value<QJSValue>().toVariant().toStringList() : paths.toStringList();
     }
 
-    void editAccessRoot(PathEditor *paths, const QString &path) {
-        auto *list = paths->listWidget();
-        QVERIFY(list->count() > 0);
-        list->scrollToItem(list->item(0));
-        QCoreApplication::processEvents();
-        list->window()->activateWindow();
-        QTRY_VERIFY(list->window()->isActiveWindow());
-        const auto visibleRow =
-            list->visualItemRect(list->item(0)).intersected(list->viewport()->rect());
-        QVERIFY2(!visibleRow.isEmpty(), qPrintable(path));
-        const auto position = visibleRow.center();
-        QSignalSpy doubleClicked(list, &QAbstractItemView::doubleClicked);
-        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        QTest::mouseDClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        QTest::mouseRelease(list->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        QVERIFY2(!doubleClicked.isEmpty(), qPrintable(path));
-        QLineEdit *editor = nullptr;
-        QTRY_VERIFY2(
-            (editor = qobject_cast<QLineEdit *>(QApplication::focusWidget())) &&
-                list->isAncestorOf(editor),
-            qPrintable(QStringLiteral("Editing %1; focus widget: %2")
-                           .arg(path, QApplication::focusWidget()
-                                          ? QApplication::focusWidget()->metaObject()->className()
-                                          : "none")));
-        replaceText(editor, path);
-        if (QTest::currentTestFailed())
-            return;
-        QSignalSpy changed(paths, &PathEditor::pathsChanged);
-        QTest::keyClick(editor, Qt::Key_Return);
-        QTRY_VERIFY(!changed.isEmpty());
+    void editAccessRoot(AppOptionsDialog &panel, const QString &path) {
+        auto *row = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("automationAccessRootsRow0"));
+        QVERIFY(row);
+        TestSupport::clickSetting(panel, row);
+        const auto position = row->mapToScene(row->boundingRect().center()).toPoint();
+        QTest::mouseDClick(&panel, Qt::LeftButton, {}, position);
+        QTest::mouseRelease(&panel, Qt::LeftButton, {}, position);
+        QQuickItem *editor = nullptr;
+        QTRY_VERIFY((editor = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("automationAccessRootsEdit"))));
+        TestSupport::enterSettingText(panel, editor, path);
     }
 
     void readSavedOptions(QJsonObject &options) {
@@ -158,28 +135,6 @@ namespace {
         options = saved.object();
     }
 
-    void clickOption(AutomationPage *page, QWidget *control) {
-        QVERIFY(control);
-        page->ensureWidgetVisible(control);
-        QTRY_VERIFY(control->isVisible());
-        QVERIFY(control->isEnabled());
-        QTest::mouseClick(control, Qt::LeftButton);
-    }
-
-    void selectComboIndex(ComboBox *combo, int index) {
-        QVERIFY(combo);
-        QVERIFY(index >= 0 && index < combo->count());
-        QTest::mouseClick(combo, Qt::LeftButton);
-        QTRY_VERIFY(combo->view()->isVisible());
-        QTest::keyClick(combo->view(), Qt::Key_Home);
-        for (int row = 0; row < index; ++row)
-            QTest::keyClick(combo->view(), Qt::Key_Down);
-        QTest::keyClick(combo->view(), Qt::Key_Return);
-        QCOMPARE(combo->currentIndex(), index);
-        QTRY_VERIFY(!combo->view()->isVisible());
-        combo->window()->activateWindow();
-        QTRY_VERIFY(combo->window()->isActiveWindow());
-    }
 }
 
 void ApplicationGuiTests::developerSettingsRollBackFailedWritesAndPersistSuccessfulChanges() {
@@ -744,41 +699,29 @@ void ApplicationGuiTests::automationAccessInputsPersistAndRejectMissingFolders()
         openOptionsPage(panel, AppOptionsGlobal::Automation);
         if (QTest::currentTestFailed())
             return;
-        auto *page = panel.findChild<AutomationPage *>();
-        auto *level = panel.findChild<ComboBox *>("automationControlLevel");
-        auto *paths = panel.findChild<PathEditor *>("automationAccessRoots");
-        QVERIFY(page);
+        auto *level = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("automationControlLevel"));
+        auto *paths = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("automationAccessRoots"));
         QVERIFY(level);
         QVERIFY(paths);
-        page->ensureWidgetVisible(level);
-        QTest::mouseClick(level, Qt::LeftButton);
-        QTRY_VERIFY(level->view()->isVisible());
-        QTest::keyClick(level->view(), Qt::Key_Home);
-        QTest::keyClick(level->view(), Qt::Key_Down);
-        QTest::keyClick(level->view(), Qt::Key_Down);
-        QTest::keyClick(level->view(), Qt::Key_Return);
-        QTRY_VERIFY(!level->view()->isVisible());
+        TestSupport::chooseSetting(panel, level, TestSupport::settingIndex(level, int(AutomationOption::ControlLevel::L3)));
         QCOMPARE(appOptions->automation()->controlLevel, AutomationOption::ControlLevel::L3);
-        QCOMPARE(level->currentData().toInt(),
+        QCOMPARE(level->property("selectedValue").toInt(),
                  static_cast<int>(AutomationOption::ControlLevel::L3));
 
-        page->ensureWidgetVisible(paths);
-        editAccessRoot(paths, missingRoot);
+        editAccessRoot(panel, missingRoot);
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(appOptions->automation()->accessRoots, QStringList{canonicalInitialRoot});
-        QCOMPARE(paths->paths(), QStringList{missingRoot});
-        bool warningVisible = false;
-        for (const auto *label : page->findChildren<QLabel *>())
-            warningVisible |= label->isVisible() && label->text().contains(missingRoot);
-        QVERIFY(warningVisible);
+        QCOMPARE(optionPaths(paths), QStringList{missingRoot});
+        auto *warning = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("automationAccessRootsDescription"));
+        QVERIFY(warning && warning->isVisible() && warning->property("text").toString().contains(missingRoot));
 
-        editAccessRoot(paths, selectedRoot);
+        editAccessRoot(panel, selectedRoot);
         if (QTest::currentTestFailed())
             return;
         const auto canonicalRoot = QFileInfo(selectedRoot).canonicalFilePath();
         QCOMPARE(appOptions->automation()->accessRoots, QStringList{canonicalRoot});
-        QCOMPARE(paths->paths(), QStringList{canonicalRoot});
+        QCOMPARE(optionPaths(paths), QStringList{canonicalRoot});
         QJsonObject saved;
         readSavedOptions(saved);
         if (QTest::currentTestFailed())
@@ -794,12 +737,12 @@ void ApplicationGuiTests::automationAccessInputsPersistAndRejectMissingFolders()
     openOptionsPage(reopened, AppOptionsGlobal::Automation);
     if (QTest::currentTestFailed())
         return;
-    const auto *level = reopened.findChild<ComboBox *>("automationControlLevel");
-    const auto *paths = reopened.findChild<PathEditor *>("automationAccessRoots");
+    const auto *level = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("automationControlLevel"));
+    auto *paths = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("automationAccessRoots"));
     QVERIFY(level);
     QVERIFY(paths);
-    QCOMPARE(level->currentData().toInt(), static_cast<int>(AutomationOption::ControlLevel::L3));
-    QCOMPARE(paths->paths(), QStringList{QFileInfo(selectedRoot).canonicalFilePath()});
+    QCOMPARE(level->property("selectedValue").toInt(), static_cast<int>(AutomationOption::ControlLevel::L3));
+    QCOMPARE(optionPaths(paths), QStringList{QFileInfo(selectedRoot).canonicalFilePath()});
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 }
@@ -820,79 +763,74 @@ void ApplicationGuiTests::automationCustomToolsetInputsPersistAndExportPermissio
         openOptionsPage(panel, AppOptionsGlobal::Automation);
         if (QTest::currentTestFailed())
             return;
-        auto *page = panel.findChild<AutomationPage *>();
-        QVERIFY(page);
-        auto *open = page->findChild<ToolButton *>("automationOpenToolsetButton");
-        clickOption(page, open);
+        const auto control = [&](const QString &name) { return TestSupport::settingsItem(panel.rootObject(), name); };
+        auto *open = control("automationOpenToolsetButton");
+        TestSupport::clickSetting(panel, open);
         if (QTest::currentTestFailed())
             return;
         // The intrinsic L0 layer is listed for reference only: always on, not
         // switchable, and never written to the custom permission set.
+        TestSupport::clickSetting(panel, control(QStringLiteral("automationCustomToolGroupExpand_application")));
         for (const auto &intrinsicId :
              {QStringLiteral("application.get_info"), QStringLiteral("application.get_status"),
               QStringLiteral("application.request_exit"),
               QStringLiteral("application.request_restart")}) {
-            auto *intrinsic = page->findChild<SwitchButton *>(
-                QStringLiteral("automationCustomTool_%1").arg(intrinsicId));
+            auto *intrinsic = control(QStringLiteral("automationCustomTool_%1").arg(intrinsicId));
             QVERIFY(intrinsic);
-            QVERIFY(intrinsic->value());
+            QVERIFY(intrinsic->property("checked").toBool());
             QVERIFY(!intrinsic->isEnabled());
             QVERIFY(!option->customPermissionEnabled(intrinsicId));
         }
-        auto *expand = page->findChild<ToolButton *>("automationCustomToolGroupExpand_tracks");
-        auto *group = page->findChild<SwitchButton *>("automationCustomToolGroupSwitch_tracks");
-        auto *rename = page->findChild<SwitchButton *>("automationCustomTool_tracks.rename");
-        auto *list = page->findChild<SwitchButton *>("automationCustomTool_tracks.list");
-        auto *back = page->findChild<ToolButton *>("automationCloseToolsetButton");
-        QVERIFY(group && rename && list && back);
-        QVERIFY(!group->value());
-        QVERIFY(!rename->isVisible());
-        clickOption(page, expand);
-        clickOption(page, group);
+        auto *expand = control("automationCustomToolGroupExpand_tracks");
+        auto *group = control("automationCustomToolGroupSwitch_tracks");
+        auto *back = control("automationCloseToolsetButton");
+        QVERIFY(group && expand && back);
+        QVERIFY(!group->property("checked").toBool());
+        QVERIFY(!control("automationCustomTool_tracks.rename"));
+        TestSupport::clickSetting(panel, expand);
+        auto *rename = control("automationCustomTool_tracks.rename");
+        auto *list = control("automationCustomTool_tracks.list");
+        QVERIFY(rename && list);
+        TestSupport::clickSetting(panel, group);
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(rename->value() && list->value());
+        QVERIFY(rename->property("checked").toBool() && list->property("checked").toBool());
         QVERIFY(option->customPermissionEnabled(QStringLiteral("tracks.rename")));
-        clickOption(page, rename);
+        TestSupport::clickSetting(panel, rename);
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(group->value());
+        QVERIFY(group->property("checked").toBool());
         QVERIFY(!option->customPermissionEnabled(QStringLiteral("tracks.rename")));
         QVERIFY(option->customPermissionEnabled(QStringLiteral("tracks.list")));
 
-        clickOption(page, back);
-        auto *importLevel = page->findChild<Button *>("automationImportControlLevelButton");
-        clickOption(page, importLevel);
+        TestSupport::clickSetting(panel, back);
+        auto *importLevel = control("automationImportControlLevelButton");
+        TestSupport::clickSetting(panel, importLevel);
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(rename->value());
+        QVERIFY(rename->property("checked").toBool());
         QVERIFY(option->customPermissionEnabled(QStringLiteral("tracks.rename")));
-        clickOption(page, open);
-        clickOption(page, group);
+        TestSupport::clickSetting(panel, open);
+        TestSupport::clickSetting(panel, group);
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(!rename->value() && !list->value());
-        clickOption(page, rename);
+        QVERIFY(!rename->property("checked").toBool() && !list->property("checked").toBool());
+        TestSupport::clickSetting(panel, rename);
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(group->value());
-        QVERIFY(!list->value());
-        clickOption(page, expand);
+        QVERIFY(group->property("checked").toBool());
+        QVERIFY(!list->property("checked").toBool());
+        TestSupport::clickSetting(panel, expand);
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(!rename->isVisible());
-        clickOption(page, back);
-        auto *level = page->findChild<ComboBox *>("automationControlLevel");
-        clickOption(page, level);
-        if (QTest::currentTestFailed())
-            return;
-        QTest::keyClick(level->view(), Qt::Key_End);
-        QTest::keyClick(level->view(), Qt::Key_Return);
-        QTRY_VERIFY(!level->view()->isVisible());
+        QVERIFY(!control("automationCustomTool_tracks.rename"));
+        TestSupport::clickSetting(panel, back);
+        auto *level = control("automationControlLevel");
+        TestSupport::chooseSetting(panel, level, TestSupport::settingIndex(level, int(AutomationOption::ControlLevel::Custom)));
         QCOMPARE(option->controlLevel, AutomationOption::ControlLevel::Custom);
         QVERIFY(!importLevel->isEnabled());
 
-        clickOption(page, page->findChild<Button *>("automationStdioConfigurationCopyButton"));
+        TestSupport::clickSetting(panel, control("automationStdioConfigurationCopyButton"));
         if (QTest::currentTestFailed())
             return;
         QJsonParseError error;
@@ -920,17 +858,17 @@ void ApplicationGuiTests::automationCustomToolsetInputsPersistAndExportPermissio
     openOptionsPage(reopened, AppOptionsGlobal::Automation);
     if (QTest::currentTestFailed())
         return;
-    auto *page = reopened.findChild<AutomationPage *>();
-    QVERIFY(page);
-    clickOption(page, page->findChild<ToolButton *>("automationOpenToolsetButton"));
+    const auto control = [&](const QString &name) { return TestSupport::settingsItem(reopened.rootObject(), name); };
+    TestSupport::clickSetting(reopened, control(QStringLiteral("automationOpenToolsetButton")));
     if (QTest::currentTestFailed())
         return;
-    auto *rename = page->findChild<SwitchButton *>("automationCustomTool_tracks.rename");
-    auto *list = page->findChild<SwitchButton *>("automationCustomTool_tracks.list");
-    auto *group = page->findChild<SwitchButton *>("automationCustomToolGroupSwitch_tracks");
+    TestSupport::clickSetting(reopened, control(QStringLiteral("automationCustomToolGroupExpand_tracks")));
+    auto *rename = control(QStringLiteral("automationCustomTool_tracks.rename"));
+    auto *list = control(QStringLiteral("automationCustomTool_tracks.list"));
+    auto *group = control(QStringLiteral("automationCustomToolGroupSwitch_tracks"));
     QVERIFY(rename && list && group);
-    QVERIFY(rename->value() && group->value());
-    QVERIFY(!list->value());
+    QVERIFY(rename->property("checked").toBool() && group->property("checked").toBool());
+    QVERIFY(!list->property("checked").toBool());
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 }
@@ -969,16 +907,15 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
     openOptionsPage(panel, AppOptionsGlobal::Automation);
     if (QTest::currentTestFailed())
         return;
-    auto *page = panel.findChild<AutomationPage *>();
-    QVERIFY(page);
-    auto *endpointCopy = page->findChild<Button *>("automationStreamableHttpEndpointCopyButton");
-    auto *configCopy = page->findChild<Button *>("automationStreamableHttpConfigurationCopyButton");
-    auto *jsonRpcCopy = page->findChild<Button *>("automationJsonRpcEndpointCopyButton");
-    auto *descriptionCopy = page->findChild<Button *>("automationOpenRpcUrlCopyButton");
+    const auto control = [&](const QString &name) { return TestSupport::settingsItem(panel.rootObject(), name); };
+    auto *endpointCopy = control(QStringLiteral("automationStreamableHttpEndpointCopyButton"));
+    auto *configCopy = control(QStringLiteral("automationStreamableHttpConfigurationCopyButton"));
+    auto *jsonRpcCopy = control(QStringLiteral("automationJsonRpcEndpointCopyButton"));
+    auto *descriptionCopy = control(QStringLiteral("automationOpenRpcUrlCopyButton"));
     QVERIFY(jsonRpcCopy && descriptionCopy);
-    auto *enabled = page->findChild<SwitchButton *>("automationMcpEnabled");
-    auto *rpcEnabled = page->findChild<SwitchButton *>("automationRpcEnabled");
-    auto *portEditor = page->findChild<QSpinBox *>();
+    auto *enabled = control(QStringLiteral("automationMcpEnabled"));
+    auto *rpcEnabled = control(QStringLiteral("automationRpcEnabled"));
+    auto *portEditor = control(QStringLiteral("automationControlPortEdit"));
     QVERIFY(enabled && rpcEnabled && portEditor);
     const auto configuredEndpoint = [&] {
         return QStringLiteral("http://127.0.0.1:%1/mcp").arg(options->controlPort);
@@ -987,38 +924,38 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
         return QStringLiteral("http://127.0.0.1:%1/automation/v1").arg(options->controlPort);
     };
     const auto checkNativeCopies = [&] {
-        clickOption(page, jsonRpcCopy);
+        TestSupport::clickSetting(panel, jsonRpcCopy);
         QCOMPARE(QApplication::clipboard()->text(), configuredNativeEndpoint());
-        clickOption(page, descriptionCopy);
+        TestSupport::clickSetting(panel, descriptionCopy);
         QCOMPARE(QApplication::clipboard()->text(), configuredNativeEndpoint() + "/openrpc.json");
     };
     checkNativeCopies();
-    clickOption(page, endpointCopy);
+    TestSupport::clickSetting(panel, endpointCopy);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(QApplication::clipboard()->text(), configuredEndpoint());
     QCOMPARE(coordinator.automationState().state, SingleInstanceAutomationState::ServerDisabled);
 
-    clickOption(page, enabled);
+    TestSupport::clickSetting(panel, enabled);
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE(coordinator.automationState().state, SingleInstanceAutomationState::Error);
     const auto error = controller.errorString();
     QVERIFY(!error.isEmpty());
-    const auto visibleText = [page](const QString &text) {
-        for (const auto *label : page->findChildren<QLabel *>()) {
-            if (label->isVisible() && label->text() == text)
-                return true;
+    const auto visibleText = [&](const QString &text) {
+        for (const auto &id : {QStringLiteral("automationRuntimeErrorValue"), QStringLiteral("automationRuntimeStateValue")}) {
+            const auto *label = control(id);
+            if (label && label->isVisible() && label->property("text").toString() == text) return true;
         }
         return false;
     };
     QTRY_VERIFY(visibleText(AutomationPage::tr("Error")));
     QTRY_VERIFY(visibleText(error));
     occupiedPort.close();
-    clickOption(page, enabled);
+    TestSupport::clickSetting(panel, enabled);
     QTRY_COMPARE(coordinator.automationState().state,
                  SingleInstanceAutomationState::ServerDisabled);
-    clickOption(page, enabled);
+    TestSupport::clickSetting(panel, enabled);
     QTRY_COMPARE(coordinator.automationState().state, SingleInstanceAutomationState::ServerReady);
     QTRY_VERIFY(visibleText(AutomationPage::tr("Server ready")));
     QVERIFY(!visibleText(error));
@@ -1058,10 +995,10 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
                  rpc ? 200 : 404);
     };
     checkRoutes(true, false);
-    clickOption(page, rpcEnabled);
+    TestSupport::clickSetting(panel, rpcEnabled);
     QTRY_COMPARE(controller.nativeEndpoint(), configuredNativeEndpoint());
     checkRoutes(true, true);
-    clickOption(page, enabled);
+    TestSupport::clickSetting(panel, enabled);
     QTRY_COMPARE(coordinator.automationState().state,
                  SingleInstanceAutomationState::ServerDisabled);
     QVERIFY(qApp->property(EndpointProperty).toString().isEmpty());
@@ -1069,7 +1006,7 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
     QVERIFY(options->rpcEnabled && !options->mcpEnabled);
     checkNativeCopies();
     checkRoutes(false, true);
-    clickOption(page, enabled);
+    TestSupport::clickSetting(panel, enabled);
     QTRY_COMPARE(coordinator.automationState().state, SingleInstanceAutomationState::ServerReady);
     checkRoutes(true, true);
     if (QTest::currentTestFailed())
@@ -1142,36 +1079,27 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
     if (QTest::currentTestFailed())
         return;
 
-    auto *level = page->findChild<ComboBox *>("automationControlLevel");
+    auto *level = control(QStringLiteral("automationControlLevel"));
     QVERIFY(level);
-    page->ensureWidgetVisible(level);
-    selectComboIndex(level,
-                     level->findData(static_cast<int>(AutomationOption::ControlLevel::Custom)));
+    TestSupport::chooseSetting(panel, level, TestSupport::settingIndex(level, int(AutomationOption::ControlLevel::Custom)));
     checkTrackAccess(false);
     if (QTest::currentTestFailed())
         return;
-    clickOption(page, page->findChild<ToolButton *>("automationOpenToolsetButton"));
-    clickOption(page, page->findChild<ToolButton *>("automationCustomToolGroupExpand_tracks"));
-    clickOption(page, page->findChild<SwitchButton *>("automationCustomTool_tracks.list"));
+    TestSupport::clickSetting(panel, control(QStringLiteral("automationOpenToolsetButton")));
+    TestSupport::clickSetting(panel, control(QStringLiteral("automationCustomToolGroupExpand_tracks")));
+    TestSupport::clickSetting(panel, control(QStringLiteral("automationCustomTool_tracks.list")));
     if (QTest::currentTestFailed())
         return;
     checkTrackAccess(true);
     if (QTest::currentTestFailed())
         return;
-    clickOption(page, page->findChild<ToolButton *>("automationCloseToolsetButton"));
+    TestSupport::clickSetting(panel, control(QStringLiteral("automationCloseToolsetButton")));
 
     QTcpServer nextPort;
     QVERIFY(nextPort.listen(QHostAddress::LocalHost, 0));
     const auto newPort = nextPort.serverPort();
     nextPort.close();
-    clickOption(page, portEditor);
-    if (QTest::currentTestFailed())
-        return;
-    QTRY_VERIFY(portEditor->hasFocus());
-    QApplication::clipboard()->setText(QString::number(newPort));
-    QTest::keySequence(portEditor, QKeySequence::SelectAll);
-    QTest::keySequence(portEditor, QKeySequence::Paste);
-    QTest::keyClick(portEditor, Qt::Key_Return);
+    TestSupport::enterSettingText(panel, portEditor, QString::number(newPort));
     QTRY_COMPARE(coordinator.automationState().state, SingleInstanceAutomationState::ServerReady);
     QTRY_COMPARE(qApp->property(EndpointProperty).toString(), configuredEndpoint());
     QCOMPARE(options->controlPort, newPort);
@@ -1183,7 +1111,7 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
     QTcpServer releasedPort;
     QVERIFY(releasedPort.listen(QHostAddress::LocalHost, port));
 
-    clickOption(page, configCopy);
+    TestSupport::clickSetting(panel, configCopy);
     if (QTest::currentTestFailed())
         return;
     QJsonParseError parseError;
@@ -1191,15 +1119,15 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
         QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8(), &parseError).object();
     QCOMPARE(parseError.error, QJsonParseError::NoError);
     QCOMPARE(config.value(QStringLiteral("url")).toString(), configuredEndpoint());
-    clickOption(page, endpointCopy);
+    TestSupport::clickSetting(panel, endpointCopy);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(QApplication::clipboard()->text(), configuredEndpoint());
-    clickOption(page, rpcEnabled);
+    TestSupport::clickSetting(panel, rpcEnabled);
     QTRY_VERIFY(controller.nativeEndpoint().isEmpty());
     QCOMPARE(coordinator.automationState().state, SingleInstanceAutomationState::ServerReady);
     checkRoutes(true, false);
-    clickOption(page, enabled);
+    TestSupport::clickSetting(panel, enabled);
     QTRY_COMPARE(coordinator.automationState().state,
                  SingleInstanceAutomationState::ServerDisabled);
     QVERIFY(qApp->property(EndpointProperty).toString().isEmpty());
@@ -1208,27 +1136,22 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
     QTcpServer stoppedPort;
     QVERIFY(stoppedPort.listen(QHostAddress::LocalHost, newPort));
     stoppedPort.close();
-    clickOption(page, rpcEnabled);
+    TestSupport::clickSetting(panel, rpcEnabled);
     QTRY_COMPARE(controller.nativeEndpoint(), configuredNativeEndpoint());
     QTRY_VERIFY(visibleText(AutomationPage::tr("Server ready")));
     QCOMPARE(coordinator.automationState().state, SingleInstanceAutomationState::ServerDisabled);
     checkRoutes(false, true);
-    clickOption(page, rpcEnabled);
+    TestSupport::clickSetting(panel, rpcEnabled);
     QTRY_VERIFY(controller.nativeEndpoint().isEmpty());
     QTRY_VERIFY(visibleText(AutomationPage::tr("Server disabled")));
     QVERIFY(stoppedPort.listen(QHostAddress::LocalHost, newPort));
 
-    Button *randomize = nullptr;
-    for (auto *button : page->findChildren<Button *>()) {
-        if (button->text() == AutomationPage::tr("Randomize"))
-            randomize = button;
-    }
-    clickOption(page, randomize);
+    TestSupport::clickSetting(panel, control(QStringLiteral("automationRandomizePort")));
     if (QTest::currentTestFailed())
         return;
     QVERIFY(options->controlPort != newPort);
     checkNativeCopies();
-    clickOption(page, endpointCopy);
+    TestSupport::clickSetting(panel, endpointCopy);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(QApplication::clipboard()->text(), configuredEndpoint());

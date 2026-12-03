@@ -8,7 +8,7 @@ Item {
     required property Item form
     required property var setting
     readonly property real factor: Math.pow(10, setting.decimals || 0)
-    readonly property real saved: Number(form.controller.values[setting.key])
+    readonly property real saved: Number(form.settingValues[setting.key])
     readonly property real current: slider.pointerDown ? slider.displayValue : saved
     readonly property bool logarithmic: !!setting.decibels
     function sliderPosition(value) { return logarithmic ? form.controller.decibelsToSlider(value) : value }

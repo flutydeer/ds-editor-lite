@@ -7,8 +7,9 @@ Item {
     required property Item form
     required property var setting
     objectName: setting.name
+    implicitWidth: setting.width || 366
     implicitHeight: 192
-    readonly property var paths: form.controller.values[setting.key] || []
+    readonly property var paths: form.settingValues[setting.key] || []
     property var selected: []
     property int anchor: -1
     property int editing: -1

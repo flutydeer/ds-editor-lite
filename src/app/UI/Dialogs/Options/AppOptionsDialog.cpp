@@ -10,7 +10,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QShortcut>
-#include <QStackedWidget>
+#include "Model/AppOptions/AppOptions.h"
 
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
@@ -45,8 +45,7 @@ namespace {
 }
 
 AppOptionsDialog::AppOptionsDialog(QWidget *parent, InferencePage::GpuDetector gpuDetector)
-    : QQuickWidget(parent), m_gpuDetector(std::move(gpuDetector)),
-      m_pageContent(new QStackedWidget(this)) {
+    : QQuickWidget(parent), m_gpuDetector(std::move(gpuDetector)) {
     for (const auto &contract : AutomationWire::publicToolContracts()) {
         if (contract.minimumControlLevel != AutomationWire::ControlLevel::L0)
             m_automationCustomPermissionOperationIds.append(contract.operationId);
@@ -56,7 +55,10 @@ AppOptionsDialog::AppOptionsDialog(QWidget *parent, InferencePage::GpuDetector g
     setMinimumWidth(sidebarWidth + 600);
     setFocusPolicy(Qt::StrongFocus);
     m_pages.resize(pageNames().size());
-    m_pageContent->hide();
+    connect(appOptions, &AppOptions::optionsChanged, this, [this](AppOptionsGlobal::Option option) {
+        if (option == AppOptionsGlobal::All || option == AppOptionsGlobal::Appearance)
+            emit animationScaleChanged();
+    });
     installEditorQuickIcons(*engine());
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
     setInitialProperties({
@@ -106,7 +108,7 @@ void AppOptionsDialog::choiceClosed(QQuickItem *content) {
 QVariantList AppOptionsDialog::nativePages() const {
     QVariantList pages;
     for (auto *page : m_pages)
-        pages.append(QVariant::fromValue<QObject *>(qobject_cast<OptionPageModel *>(page)));
+        pages.append(QVariant::fromValue<QObject *>(page));
     return pages;
 }
 
@@ -114,6 +116,11 @@ QStringList AppOptionsDialog::pageNames() const {
     return {tr("General"),          tr("Audio"),     tr("MIDI"),
             tr("Appearance"),       tr("Inference"), tr("Automation"),
             tr("Developer Options")};
+}
+
+qreal AppOptionsDialog::animationScale() const {
+    const auto *settings = appOptions->appearance();
+    return settings->animationEnabled ? settings->animationTimeScale : 0;
 }
 
 QVariantMap AppOptionsDialog::colors() const {
@@ -146,6 +153,10 @@ QVariantMap AppOptionsDialog::colors() const {
                            "control.foreground.disabled",
                            "control.border.default",
                            "control.foreground.default",
+                           "switch.trackOn.disabled",
+                           "switch.trackOff.disabled",
+                           "switch.thumbOn.disabled",
+                           "switch.thumbOff.disabled",
                            "switch.trackOn",
                            "switch.trackOff",
                            "switch.thumbOn",
@@ -184,23 +195,18 @@ void AppOptionsDialog::showStandaloneDialog(const AppOptionsGlobal::Option optio
 void AppOptionsDialog::setCurrentPage(int index) {
     if (index < 0 || index >= m_pages.size() || m_currentPage == index)
         return;
+    ensurePage(index);
     m_currentPage = index;
-    if (auto *page = qobject_cast<IOptionPage *>(ensurePage(index))) {
-        m_pageContent->setCurrentWidget(page);
-        m_pageContent->show();
-    } else {
-        m_pageContent->hide();
-    }
     emit currentPageChanged();
 }
 
-QObject *AppOptionsDialog::ensurePage(const int index) {
+OptionPageModel *AppOptionsDialog::ensurePage(const int index) {
     if (index < 0 || index >= m_pages.size())
         return nullptr;
     if (m_pages.at(index))
         return m_pages.at(index);
 
-    QObject *page = nullptr;
+    OptionPageModel *page = nullptr;
     switch (static_cast<AppOptionsGlobal::Option>(index + 1)) {
         case AppOptionsGlobal::General:
             page = new GeneralPage(this);
@@ -218,7 +224,7 @@ QObject *AppOptionsDialog::ensurePage(const int index) {
             page = new InferencePage(this, std::move(m_gpuDetector));
             break;
         case AppOptionsGlobal::Automation: {
-            auto *automationPage = new AutomationPage;
+            auto *automationPage = new AutomationPage(this);
             automationPage->setCustomPermissionOperationIds(
                 m_automationCustomPermissionOperationIds);
             page = automationPage;
@@ -232,8 +238,6 @@ QObject *AppOptionsDialog::ensurePage(const int index) {
     }
 
     m_pages[index] = page;
-    if (auto *legacyPage = qobject_cast<IOptionPage *>(page))
-        m_pageContent->addWidget(legacyPage);
     return page;
 }
 
@@ -256,18 +260,13 @@ void AppOptionsDialog::changeEvent(QEvent *event) {
         window()->setWindowTitle(tr("Options"));
         emit pageNamesChanged();
         for (auto *page : m_pages) {
-            if (auto *model = qobject_cast<OptionPageModel *>(page))
-                emit model->labelsChanged();
+            if (page)
+                emit page->labelsChanged();
         }
         engine()->retranslate();
     } else if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange) {
         emit appearanceChanged();
     }
-}
-
-void AppOptionsDialog::resizeEvent(QResizeEvent *event) {
-    QQuickWidget::resizeEvent(event);
-    m_pageContent->setGeometry(sidebarWidth, 0, width() - sidebarWidth, height());
 }
 
 void AppOptionsDialog::keyPressEvent(QKeyEvent *event) {
@@ -289,8 +288,7 @@ void AppOptionsDialog::keyPressEvent(QKeyEvent *event) {
 
 bool AppOptionsDialog::finish() {
     for (qsizetype index = 0; index < m_pages.size(); ++index) {
-        if (auto *model = qobject_cast<OptionPageModel *>(m_pages.at(index));
-            model && !model->finish()) {
+        if (auto *model = m_pages.at(index); model && !model->finish()) {
             setCurrentPage(int(index));
             return false;
         }

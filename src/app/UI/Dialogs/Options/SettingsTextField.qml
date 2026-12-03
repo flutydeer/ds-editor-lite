@@ -24,7 +24,7 @@ Basic.TextField {
     property bool dirty: false
     Binding on text {
         when: !editor.dirty
-        value: String(form.controller.values[setting.key] ?? "")
+        value: String(form.settingValues[setting.key] ?? "")
         restoreMode: Binding.RestoreNone
     }
     onTextEdited: dirty = true

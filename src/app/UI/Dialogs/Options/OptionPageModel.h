@@ -3,6 +3,7 @@
 #include "Global/AppOptionsGlobal.h"
 #include <QObject>
 #include <QVariantMap>
+#include <QUrl>
 
 class QWidget;
 
@@ -26,6 +27,8 @@ public:
     Q_INVOKABLE double decibelsToSlider(double value) const;
     Q_INVOKABLE double sliderToDecibels(double value) const;
     Q_INVOKABLE double evaluateExpression(QString text) const;
+    Q_INVOKABLE virtual void browse(const QString &key);
+    Q_INVOKABLE virtual QStringList droppedPaths(const QString &key, const QList<QUrl> &urls) const;
     Q_INVOKABLE virtual bool commit(const QString &key, const QVariant &value) = 0;
 
 signals:

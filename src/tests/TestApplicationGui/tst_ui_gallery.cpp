@@ -2130,9 +2130,11 @@ void ApplicationGuiTests::captureUiGallery() try {
             }
         }
         panel->selectOption(AppOptionsGlobal::Automation);
-        auto *toolset = dialog->findChild<QAbstractButton *>("automationOpenToolsetButton");
+        auto *toolset = TestSupport::settingsItem(panel->rootObject(), QStringLiteral("automationOpenToolsetButton"));
         QVERIFY(toolset && toolset->isEnabled());
-        toolset->click();
+        TestSupport::clickSetting(*panel, toolset);
+        auto *back = TestSupport::settingsItem(panel->rootObject(), QStringLiteral("automationCloseToolsetButton"));
+        QTRY_VERIFY(back && back->isVisible() && back->isEnabled());
         gallery.take(*dialog, Module::Settings, QStringLiteral("Automation custom toolset"));
     }
 

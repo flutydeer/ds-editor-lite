@@ -56,6 +56,10 @@
         <translation>设置当前不可用。</translation>
     </message>
     <message>
+        <source>Could not save settings.</source>
+        <translation>无法保存设置。</translation>
+    </message>
+    <message>
         <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="220"/>
         <source>General</source>
         <translation>常规</translation>
