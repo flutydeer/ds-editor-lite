@@ -624,6 +624,15 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     QVERIFY(QMetaObject::invokeMethod(a.window.get(), "detachBottomPanel"));
     auto *detached = a.window->detachedPanelWindow();
     QVERIFY(detached && QTest::qWaitForWindowExposed(detached));
+    const QRect available = a.window->screen()->availableGeometry().adjusted(16, 40, -16, -16);
+    const QSize size = QSize(1000, 480).boundedTo(available.size());
+    QRect ownerRect(QPoint(), size);
+    ownerRect.moveTopRight(available.topRight());
+    a.window->setGeometry(ownerRect);
+    ownerRect.moveBottomLeft(available.bottomLeft());
+    b.window->setGeometry(ownerRect);
+    ownerRect.moveBottomRight(available.bottomRight());
+    detached->setGeometry(ownerRect);
     EditorWorkspaceHost *editors[] = {a.window.get(), detached};
     for (auto *origin : editors) {
         auto *peer = origin == editors[0] ? editors[1] : editors[0];
@@ -633,6 +642,9 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
             auto *prompt = QApplication::activeModalWidget();
             QVERIFY(prompt && QTest::qWaitForWindowFocused(prompt));
             QCOMPARE(prompt->windowHandle()->transientParent(), origin);
+            QVERIFY2(origin->geometry().contains(prompt->frameGeometry().center()),
+                     qPrintable(QDebug::toString(std::make_pair(prompt->frameGeometry(),
+                                                                 origin->geometry()))));
             QVERIFY(WindowDialogs::blocks(a.window->controls()));
             QVERIFY(WindowDialogs::blocks(detached->controls()));
             QVERIFY(!WindowDialogs::blocks(b.window->controls()));
@@ -664,6 +676,9 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
         QVERIFY(!WindowDialogs::blocks(peer->controls()));
     }
     QVERIFY(detached->isVisible());
+    if (!restart)
+        a.window->dockPanel();
+    const QWindow *firstPromptOwner = restart ? static_cast<QWindow *>(detached) : a.window.get();
     const auto previousGeometry = appOptions->window()->mainWindowGeometry();
     int decisions = 0;
     bool applicationScope = true;
@@ -674,8 +689,15 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
             return;
         applicationScope &= prompt->windowModality() == Qt::ApplicationModal;
         ++decisions;
-        clickDialogButton(decisions == 1 ? MainWindow::tr(save ? "Save" : "Don't save")
-                                        : MainWindow::tr("Cancel"));
+        const auto respond = qScopeGuard([&] {
+            clickDialogButton(decisions == 1 ? MainWindow::tr(save ? "Save" : "Don't save")
+                                              : MainWindow::tr("Cancel"));
+        });
+        const auto *owner = decisions == 1 ? firstPromptOwner : b.window.get();
+        QCOMPARE(prompt->windowHandle()->transientParent(), owner);
+        const auto bounds = prompt->frameGeometry();
+        QVERIFY2(bounds.contains(owner->geometry().center()),
+                 qPrintable(QDebug::toString(std::make_pair(bounds, owner->geometry()))));
     });
     answer.start(10);
     if (restart) {

@@ -286,7 +286,10 @@ void MainWindow::openAppOptions(const AppOptionsGlobal::Option option,
 }
 
 QWidget *MainWindow::documentWorkflowParentWidget() {
-    return m_workflowWindow ? m_workflowWindow.data() : controls();
+    if (auto *owner = WindowDialogs::presentationWindow(m_workflowWindow);
+        owner && owner->isVisible())
+        return m_workflowWindow;
+    return controls();
 }
 
 void MainWindow::setWorkflowWindow(QWidget *origin) {

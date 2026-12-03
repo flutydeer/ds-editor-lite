@@ -16,9 +16,16 @@ namespace WindowDialogs {
             auto *parent = dialog->parentWidget();
             if (!parent || !dialog->isWindow())
                 return;
-            auto *owner = parent->window()->property(presentationProperty).value<QWindow *>();
+            auto *controls = parent->window();
+            auto *owner = controls->property(presentationProperty).value<QWindow *>();
             if (owner) {
+                // QDialog maps its widget parent's client rectangle to the screen. Hidden
+                // widgets cache geometry changes without moving their native window.
+                controls->setScreen(owner->screen());
+                controls->setGeometry(owner->geometry());
                 dialog->winId();
+                if (auto *handle = controls->windowHandle())
+                    handle->setGeometry(owner->geometry());
                 if (auto *handle = dialog->windowHandle(); handle && handle->transientParent() != owner)
                     handle->setTransientParent(owner);
             }
