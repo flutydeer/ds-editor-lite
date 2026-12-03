@@ -163,7 +163,7 @@ TrackControlView>TwoLevelComboBox:disabled {
 }
 
 TrackControlView>LevelMeter {
-    background: ${meter.trackBack};
+    qproperty-backgroundColor: ${meter.trackBack};
     min-width: 12;
     qproperty-padding: 0;
     qproperty-spacing: 1;

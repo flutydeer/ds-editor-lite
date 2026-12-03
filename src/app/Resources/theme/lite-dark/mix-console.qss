@@ -38,8 +38,8 @@ QLineEdit#inlineEditLineEdit[editRole="Gain"] {
 }
 
 ChannelView>LevelMeter {
-    background: ${surface.sunken};
-    border-radius: 4px;
+    qproperty-backgroundColor: ${surface.sunken};
+    qproperty-cornerRadius: 4;
     min-width: 32px
 }
 

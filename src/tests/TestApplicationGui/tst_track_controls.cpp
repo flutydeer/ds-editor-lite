@@ -212,28 +212,35 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
     QCOMPARE(peakLabel->text(), QStringLiteral("+") + QLocale().toString(6.0, 'f', 1));
     QTRY_VERIFY(levels->displayedPeakL() > 0.01 && levels->displayedPeakR() > 0.01);
     QVERIFY(meter->property("showValueWhenHover").toBool());
-    const auto hover = [&](QEvent::Type type, QPoint position) {
-        QHoverEvent event(type, position, meter->mapToGlobal(position), QPointF{});
-        QApplication::sendEvent(meter, &event);
+    const auto hover = [&](QPoint position) {
+        const auto type = meter->rect().contains(position) ? QEvent::HoverMove : QEvent::HoverLeave;
+        QHoverEvent moved(type, position, meter->mapToGlobal(position), QPointF{});
+        QApplication::sendEvent(meter, &moved);
     };
-    hover(QEvent::HoverLeave, {-1, -1});
-    const auto withoutReadout = meter->grab().toImage();
+    hover({-1, -1});
+    // The readout reaches the left margin, outside the independently animated peak holds.
+    const auto readoutMargin = [&] {
+        const auto frame = meter->grabFramebuffer();
+        const int margin = qRound(meter->property("padding").toDouble() * frame.devicePixelRatio());
+        return frame.copy(1, 0, qMax(1, margin - 3), frame.height());
+    };
+    const auto withoutReadout = readoutMargin();
     QVERIFY(!withoutReadout.isNull());
     const QPoint upper(meter->width() / 2, meter->height() / 3);
     const QPoint lower(meter->width() / 2, meter->height() * 2 / 3);
-    hover(QEvent::HoverEnter, upper);
-    const auto upperReadout = meter->grab().toImage();
-    QVERIFY(upperReadout != withoutReadout);
-    hover(QEvent::HoverMove, lower);
-    QVERIFY(meter->grab().toImage() != upperReadout);
+    hover(upper);
+    QTRY_VERIFY(readoutMargin() != withoutReadout);
+    const auto upperReadout = readoutMargin();
+    hover(lower);
+    QTRY_VERIFY(readoutMargin() != upperReadout);
     const auto indicatorY = meter->property("padding").toDouble() +
                             meter->property("clipIndicatorLength").toDouble() / 2;
-    hover(QEvent::HoverMove, {meter->width() / 2, qRound(indicatorY)});
-    QCOMPARE(meter->grab().toImage(), withoutReadout);
-    hover(QEvent::HoverMove, upper);
-    QVERIFY(meter->grab().toImage() != withoutReadout);
-    hover(QEvent::HoverLeave, {-1, -1});
-    QCOMPARE(meter->grab().toImage(), withoutReadout);
+    hover({meter->width() / 2, qRound(indicatorY)});
+    QTRY_COMPARE(readoutMargin(), withoutReadout);
+    hover(upper);
+    QTRY_VERIFY(readoutMargin() != withoutReadout);
+    hover({-1, -1});
+    QTRY_COMPARE(readoutMargin(), withoutReadout);
     QVERIFY(levels->clippedL() && levels->clippedR());
     QTest::mouseClick(meter, Qt::LeftButton, Qt::NoModifier, QPoint(meter->width() / 2, 10));
     QVERIFY(!levels->clippedL() && !levels->clippedR());
