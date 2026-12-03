@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/QuickItems.h"
 #include "../TestSupport/OptionsPanelFixture.h"
 #include "../TestSupport/PanelControls.h"
 #include "../TestSupport/WaveFixture.h"
@@ -77,7 +78,6 @@
 #include <QDialogButtonBox>
 #include <QClipboard>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QLabel>
 #include <QCursor>
 #include <QToolButton>
@@ -528,13 +528,16 @@ void ApplicationGuiTests::mainMenuPitchSourceCancellationKeepsDocument() {
             if (dialog->isVisible())
                 dialog->reject();
         });
-        auto *list = dialog->findChild<QListWidget *>();
-        QVERIFY(list);
-        const auto row = list->visualItemRect(list->item(0));
-        QVERIFY(row.isValid());
-        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, row.center());
+        auto *view = dialog->findChild<QQuickWidget *>(QStringLiteral("pitchSources"));
+        QVERIFY(view && view->rootObject());
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY(row = TestSupport::findQuickItem(view->rootObject(), [&](QQuickItem *item) {
+            return item->property("modelData").toString().contains(sourceClip->path());
+        }));
+        QTest::mouseClick(view, Qt::LeftButton, {},
+                          row->mapToScene(QPointF(16, row->height() / 2)).toPoint());
         QTRY_COMPARE(dialog->selectedClipId, sourceId);
-        QTest::keyClick(list, Qt::Key_Escape);
+        QTest::keyClick(view, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->isVisible());
         QCOMPARE(dialog->result(), QDialog::Rejected);
         QCOMPARE(dialog->selectedClipId, -1);

@@ -50,7 +50,6 @@ namespace {
 SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMixData &mixData,
                                    QWidget *parent)
     : OKCancelDialog(parent), m_singerInfo(singerInfo) {
-    QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
     setWindowTitle(tr("Speaker Mix"));
     setTitle(tr("Speaker Mix"));
     setMinimumSize(480, 312);

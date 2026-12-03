@@ -7,6 +7,7 @@
 #include <lite/Support/ObjectContext.h>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QQmlEngine>
 #include <QQuickWidget>
 #include <QQuickWindow>
 #include <QTimer>
@@ -216,6 +217,7 @@ QDialogButtonBox *DialogButtonBar::buttonBox() const {
 
 Dialog::Dialog(QWidget *parent, const Qt::WindowFlags f)
     : QDialog(parent ? parent : globalParent(), f) {
+    QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
     m_body = new QWidget;
     m_body->setContentsMargins(12, 12, 12, 0);
 
@@ -395,7 +397,8 @@ QVariantMap Dialog::dialogColors() const {
                            "checkBox.fill.unchecked", "checkBox.fill.uncheckedHover",
                            "checkBox.fill.uncheckedPressed", "border.strong", "selection.inactiveFill",
                            "selection.textFill", "selection.text", "surface.input", "surface.popup",
-                           "surface.panel", "text.primary", "text.secondary", "text.accent", "accent.default"})
+                           "surface.panel", "text.primary", "text.secondary", "text.accent",
+                           "scrollbar.handle", "scrollbar.handleHover", "accent.default"})
         result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
     return result;
 }

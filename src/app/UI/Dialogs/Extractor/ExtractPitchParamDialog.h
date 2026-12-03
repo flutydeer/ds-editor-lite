@@ -3,7 +3,6 @@
 
 #include "UI/Dialogs/Base/OKCancelDialog.h"
 
-class QListWidget;
 class AudioClip;
 
 class ExtractPitchParamDialog : public OKCancelDialog {
@@ -12,14 +11,10 @@ class ExtractPitchParamDialog : public OKCancelDialog {
 public:
     explicit ExtractPitchParamDialog(const QList<AudioClip *> &clips, QWidget *parent = nullptr);
     int selectedClipId = -1;
-
-private slots:
-    void onSelectionChanged(int row);
+    Q_INVOKABLE void selectSource(int row);
 
 private:
-    QListWidget *clipList;
+    QList<int> m_clipIds;
 };
-
-
 
 #endif // EXTRACTPITCHPARAMDIALOG_H

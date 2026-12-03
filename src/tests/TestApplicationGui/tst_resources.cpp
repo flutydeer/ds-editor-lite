@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/QuickItems.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -33,7 +34,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
-#include <QListWidget>
+#include <QQuickWidget>
 #include <QMessageBox>
 #include <QPointer>
 #include <QScopeGuard>
@@ -92,22 +93,29 @@ void ApplicationGuiTests::pitchSourceSelectionReturnsOnlyAcceptedAudio() {
     ExtractPitchParamDialog dialog({&first, &second});
     dialog.show();
     dialog.activateWindow();
-    auto *list = dialog.findChild<QListWidget *>();
-    QVERIFY(list);
-    QTRY_VERIFY(list->isVisible());
+    auto *view = dialog.findChild<QQuickWidget *>(QStringLiteral("pitchSources"));
+    QVERIFY(view && view->rootObject());
+    QTRY_VERIFY(view->isVisible());
     QVERIFY(!dialog.okButton()->isEnabled());
     QCOMPARE(dialog.selectedClipId, -1);
-    const auto target = list->visualItemRect(list->item(1));
-    QVERIFY(target.isValid());
-    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, target.center());
+    QQuickItem *target = nullptr;
+    QTRY_VERIFY(target = TestSupport::findQuickItem(view->rootObject(), [&](QQuickItem *item) {
+        return item->property("modelData").toString().contains(second.path());
+    }));
+    QTest::mouseClick(view, Qt::LeftButton, {},
+                      target->mapToScene(QPointF(16, target->height() / 2)).toPoint());
     QTRY_COMPARE(dialog.selectedClipId, second.id());
     QVERIFY(dialog.okButton()->isEnabled());
+    QTest::keyClick(view, Qt::Key_Up);
+    QTRY_COMPARE(dialog.selectedClipId, first.id());
+    QTest::keyClick(view, Qt::Key_End);
+    QTRY_COMPARE(dialog.selectedClipId, second.id());
     if (completion == QStringLiteral("accept"))
         QTest::mouseClick(dialog.okButton(), Qt::LeftButton);
     else if (completion == QStringLiteral("cancel"))
         QTest::mouseClick(dialog.cancelButton(), Qt::LeftButton);
     else if (completion == QStringLiteral("escape"))
-        QTest::keyClick(list, Qt::Key_Escape);
+        QTest::keyClick(view, Qt::Key_Escape);
     else
         QVERIFY(dialog.close());
     QTRY_VERIFY(!dialog.isVisible());
