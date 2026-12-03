@@ -1,6 +1,7 @@
 #include <lite/GUI/Controls/LevelMeterItem.h>
 
 #include <lite/GUI/Utils/VolumeUtils.h>
+#include <lite/GUI/Utils/ScreenTextImage.h>
 #include <QGuiApplication>
 #include <QHoverEvent>
 #include <QLocale>
@@ -13,6 +14,7 @@ LevelMeterItem::LevelMeterItem(QQuickItem *parent)
     setAcceptedMouseButtons(Qt::LeftButton);
     setAcceptHoverEvents(true);
     setAntialiasing(true);
+    connect(this, &LevelMeterItem::surfaceUnderlayChanged, this, &QQuickItem::update);
 }
 
 void LevelMeterItem::bindTo(LevelMeterViewModel *model) {
@@ -124,10 +126,10 @@ void LevelMeterItem::paint(QPainter *target) {
         currentValuePen.setWidthF(1.2);
         painter.setPen(currentValuePen);
         painter.setBrush(Qt::NoBrush);
-        const QTextOption textOption(Qt::AlignCenter);
-        painter.drawText(textRect, m_currentValueText, textOption);
+        ScreenTextImage::drawText(painter, textRect, Qt::AlignCenter, m_currentValueText, false,
+                                  m_underlay);
 
-        const auto line = QLineF(bounds.left(), mouseY, bounds.right(), mouseY);
+        const auto line = QLineF(bounds.left(), mouseY, bounds.right() - 1, mouseY);
         painter.drawLine(line);
     }
 }
@@ -138,13 +140,15 @@ void LevelMeterItem::pressAt(QPointF position, Qt::MouseButton button) {
 }
 
 void LevelMeterItem::mousePressEvent(QMouseEvent *event) {
-    pressAt(event->position(), event->button());
+    pressAt(event->position() + m_inputOffset, event->button());
     event->ignore();
 }
 
 void LevelMeterItem::hoverEnterEvent(QHoverEvent *event) { hoverMoveEvent(event); }
 
-void LevelMeterItem::hoverMoveEvent(QHoverEvent *event) { hoverAt(event->position()); }
+void LevelMeterItem::hoverMoveEvent(QHoverEvent *event) {
+    hoverAt(event->position() + m_inputOffset);
+}
 
 void LevelMeterItem::hoverAt(QPointF position) {
     mouseY = position.y();

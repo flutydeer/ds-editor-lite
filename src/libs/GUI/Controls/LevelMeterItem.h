@@ -24,7 +24,9 @@ class LevelMeterItem : public QQuickPaintedItem {
     Q_PROPERTY(LevelMeterViewModel *viewModel READ viewModel WRITE bindTo NOTIFY viewModelChanged)
     Q_PROPERTY(QColor backgroundColor READ backgroundColor WRITE setBackgroundColor)
     Q_PROPERTY(qreal cornerRadius READ cornerRadius WRITE setCornerRadius)
+    Q_PROPERTY(QColor surfaceUnderlay MEMBER m_underlay NOTIFY surfaceUnderlayChanged)
     Q_PROPERTY(QFont meterFont READ meterFont WRITE setMeterFont)
+    Q_PROPERTY(QPointF inputOffset MEMBER m_inputOffset)
     Q_PROPERTY(QPointF pixelOffset READ pixelOffset WRITE setPixelOffset)
 
 public:
@@ -75,6 +77,7 @@ public:
     void setPixelOffset(QPointF offset);
 
 signals:
+    void surfaceUnderlayChanged();
     void viewModelChanged();
     void clipResetRequested();
     void peakValueChanged(double dB);
@@ -101,9 +104,11 @@ private:
     Channel m_left;
     Channel m_right;
     QColor m_background = Qt::transparent;
+    QColor m_underlay;
     qreal m_radius = 0;
     QFont m_font;
     QPointF m_pixelOffset;
+    QPointF m_inputOffset;
     double m_padding = 8;
     double m_spacing = 1;
     double m_clipIndicatorLength = 6;

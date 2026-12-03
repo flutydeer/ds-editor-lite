@@ -7,6 +7,14 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <utility>
 
+namespace {
+    QRectF valueEditorRect(const QQuickItem &viewport) {
+        // The input can exceed the compact label at its right and lower edges.
+        const QSizeF margin(1, 1);
+        return {QPointF(1, 1), (viewport.size() - margin).expandedTo(QSizeF(40, 20))};
+    }
+}
+
 MixConsoleModel::MixConsoleModel(QObject *parent)
     : QAbstractListModel(parent), m_context(SingletonRegistry::current()),
       m_master(new ChannelView(nullptr, this)) {
@@ -126,7 +134,7 @@ void MixConsoleModel::editValue(ChannelView *channel, bool pan, QQuickItem *root
                                : QCoreApplication::translate("ChannelView", "Gain");
     m_edited = channel;
     m_editingPan = pan;
-    const QRectF rect(QPointF(), label->size().expandedTo(QSizeF(40, 20)));
+    const auto rect = valueEditorRect(*label);
     const auto text = pan ? channel->panText(channel->pan()) : channel->gainText(channel->gain());
     if (!m_editor->showAt(rect, text, root->property("controlFont").value<QFont>(), style))
         cancelEditing();
@@ -134,7 +142,7 @@ void MixConsoleModel::editValue(ChannelView *channel, bool pan, QQuickItem *root
 
 void MixConsoleModel::repositionEditor() {
     if (m_editor && m_editor->isEditing() && m_editorRoot)
-        m_editor->setGeometry(QRectF(QPointF(), m_editorRoot->size().expandedTo(QSizeF(40, 20))));
+        m_editor->setGeometry(valueEditorRect(*m_editorRoot));
 }
 
 void MixConsoleModel::finishEditing() {

@@ -40,13 +40,18 @@ Item {
         Accessible.role: Accessible.EditableText
         Accessible.name: (strip.channel ? strip.channel.name + " " : "") + (panValue ? qsTranslate("ChannelView", "Pan") : qsTranslate("ChannelView", "Gain"))
         Accessible.description: text
-        function edit() { strip.sceneRoot.channels.editValue(strip.channel, panValue, strip.sceneRoot, field) }
+        function edit() { strip.sceneRoot.channels.editValue(strip.channel, panValue, strip.sceneRoot, editViewport) }
         Accessible.onPressAction: edit()
         activeFocusOnTab: true
-        clip: true
         Keys.onReturnPressed: edit()
         Keys.onEnterPressed: edit()
         MouseArea { anchors.fill: parent; onDoubleClicked: field.edit() }
+        Item {
+            id: editViewport
+            x: -1; y: -1
+            width: field.width + 1; height: field.height + 1
+            clip: true
+        }
     }
 
     component ControlSurface: ScreenControlShape {
@@ -143,9 +148,10 @@ Item {
             width: parent.width; height: parent.height
             pixelOffset: Geometry.paintOffset(strip.rootOrigin, snap, Screen.devicePixelRatio)
             smooth: false
+            inputOffset: snap
             viewModel: strip.channel ? strip.channel.levels : null
             meterFont: strip.sceneRoot.controlFont
-            backgroundColor: "transparent"
+            surfaceUnderlay: strip.colors["surface.sunken"]
             dimmedColor: strip.colors["meter.dimmed"]
             clippedColor: strip.colors["meter.clipped"]
             safeColor: strip.colors["meter.safe"]
