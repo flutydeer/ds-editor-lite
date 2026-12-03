@@ -41,6 +41,7 @@ Item {
         x: form.margin; y: form.margin
         width: form.width - 2 * form.margin; height: implicitHeight
         visible: form.popup
+        clipGlyphs: true
         text: form.editor.isTempo ? qsTranslate("TempoPopupWidget", "Tempo") : qsTranslate("TimeSignaturePopupWidget", "Time Signature")
         font: Qt.font({family: form.editor.controlFont.family, pixelSize: 12})
         color: form.colors["text.secondary"]; backgroundColor: form.surface
@@ -59,6 +60,7 @@ Item {
             font: form.editor.controlFont
             colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin
             formattedValue: form.editor.numberText
+            popup: form.popup
             stepModifier: form.editor.stepModifier
             commitValue: text => form.editor.submitNumber(text)
             nextFocusItem: form.editor.isTempo ? tap : denominator
@@ -71,6 +73,7 @@ Item {
             x: number.width + 6
             width: implicitWidth; height: 28
             text: "/"; horizontalAlignment: Qt.AlignHCenter
+            clipGlyphs: true
             font: form.popup ? Qt.font({family: form.editor.controlFont.family, pixelSize: 14, bold: true}) : form.editor.controlFont
             color: form.colors[form.popup ? "text.emphasis" : "text.primary"]; backgroundColor: form.surface
             originRoot: form; rootOrigin: form.rootOrigin
@@ -83,6 +86,7 @@ Item {
             height: 28
             model: form.editor.denominators
             currentIndex: form.editor.denominatorIndex
+            contentItem.clip: true
             onActivated: index => form.editor.selectDenominator(index)
             colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
             popup: null

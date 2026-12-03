@@ -7,12 +7,16 @@ ThemedTextField {
     required property string formattedValue
     required property var commitValue
     required property int stepModifier
+    property bool popup: false
     property Item nextFocusItem: null
     property bool dirty: false
     signal stepped(int steps)
     signal confirmed()
     leftPadding: 11
     rightPadding: 54
+    verticalAlignment: popup ? TextInput.AlignTop : TextInput.AlignVCenter
+    topPadding: popup ? Math.floor((height - Math.round(metrics.height) + 1) / 2) : 0
+    FontMetrics { id: metrics; font: field.font }
     function finish(): bool {
         if (!dirty) return true
         const ok = commitValue(text)
