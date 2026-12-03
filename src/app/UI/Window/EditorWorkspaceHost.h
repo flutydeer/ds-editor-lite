@@ -6,6 +6,7 @@
 
 class QQuickItem;
 class QQuickWidget;
+class QWindow;
 
 // QWidget panels share the geometry of the corresponding native Quick slots
 // until their content can be parented directly into the window's Quick scene.
@@ -38,10 +39,12 @@ private:
     void updateHints();
     void updateBackdrop();
     void updatePane(Slot slot);
+    void scheduleWindowHandoffFrame();
     QSize combinedHint(bool minimum) const;
 
     QQuickWidget *m_view;
     QQuickItem *m_root = nullptr;
     std::array<QQuickItem *, 3> m_slots{};
     std::array<QPointer<QWidget>, 3> m_widgets;
+    QPointer<QWindow> m_pendingDisplayWindow;
 };

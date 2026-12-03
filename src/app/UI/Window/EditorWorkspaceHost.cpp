@@ -1,11 +1,14 @@
 #include "EditorWorkspaceHost.h"
 
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <QCoreApplication>
 #include <QDynamicPropertyChangeEvent>
+#include <QGuiApplication>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QResizeEvent>
 #include <QScopeGuard>
+#include <QWindow>
 
 namespace {
     QSize paneHint(QWidget *widget, bool minimum) {
@@ -83,6 +86,8 @@ void EditorWorkspaceHost::moveEditorTo(EditorWorkspaceHost &destination) {
     Q_ASSERT(!destination.editor());
     auto *sourceWindow = window();
     auto *targetWindow = destination.window();
+    scheduleWindowHandoffFrame();
+    destination.scheduleWindowHandoffFrame();
     const bool sourceUpdates = sourceWindow->updatesEnabled();
     const bool targetUpdates = targetWindow->updatesEnabled();
     sourceWindow->setUpdatesEnabled(false);
@@ -158,6 +163,17 @@ void EditorWorkspaceHost::updateBackdrop() {
                                                                       : color);
 }
 
+void EditorWorkspaceHost::scheduleWindowHandoffFrame() {
+    auto *surface = window()->windowHandle();
+    if (!surface || surface->surfaceType() != QSurface::MetalSurface ||
+        QGuiApplication::platformName() != QStringLiteral("cocoa"))
+        return;
+    m_pendingDisplayWindow = surface;
+    surface->installEventFilter(this);
+    if (surface->isExposed())
+        surface->requestUpdate();
+}
+
 bool EditorWorkspaceHost::event(QEvent *event) {
     if (event->type() == QEvent::LayoutRequest && m_root) {
         updateHints();
@@ -167,6 +183,26 @@ bool EditorWorkspaceHost::event(QEvent *event) {
 }
 
 bool EditorWorkspaceHost::eventFilter(QObject *watched, QEvent *event) {
+    if (auto *surface = m_pendingDisplayWindow.data()) {
+        // Cocoa delivers a native update when its Metal layer is available after
+        // a window handoff. Keep widget damage pending until that display cycle.
+        if (watched == window() && event->type() == QEvent::UpdateRequest) {
+            if (surface->isExposed())
+                surface->requestUpdate();
+            return true;
+        }
+        if (watched == surface && surface->isExposed()) {
+            if (event->type() == QEvent::Expose)
+                surface->requestUpdate();
+            if (event->type() == QEvent::UpdateRequest) {
+                surface->removeEventFilter(this);
+                m_pendingDisplayWindow = nullptr;
+                QEvent flush(QEvent::UpdateRequest);
+                QCoreApplication::sendEvent(window(), &flush);
+                return true;
+            }
+        }
+    }
     if (watched == window() &&
         (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange ||
          (event->type() == QEvent::DynamicPropertyChange &&

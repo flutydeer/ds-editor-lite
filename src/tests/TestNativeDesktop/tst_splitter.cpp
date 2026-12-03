@@ -45,6 +45,27 @@ namespace {
                 ++zeroHeightResizeCount;
         }
     };
+
+    class WindowPaintObserver final : public QObject {
+    public:
+        explicit WindowPaintObserver(QWidget &window) : m_window(window) {
+            QCoreApplication::instance()->installEventFilter(this);
+        }
+
+        bool painted = false;
+
+    private:
+        bool eventFilter(QObject *watched, QEvent *event) override {
+            if (event->type() == QEvent::Paint) {
+                auto *widget = qobject_cast<QWidget *>(watched);
+                if (widget && widget->window() == &m_window)
+                    painted = true;
+            }
+            return false;
+        }
+
+        QWidget &m_window;
+    };
 }
 
 void NativeDesktopTests::visibilityAndCollapsedPane() {
@@ -221,9 +242,12 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QCOMPARE(workspace->editor(), bottom);
     QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
-    // Any control in the restored main window may request a synchronous repaint.
-    // Its backing store must already contain only textures for this window.
-    window.repaint();
+    // A control can request a synchronous repaint as soon as its panel is docked.
+    {
+        WindowPaintObserver observer(window);
+        window.repaint();
+        QTRY_VERIFY(observer.painted);
+    }
     // Docking restores the panel's own dock controls.
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     detached = window.detachedPanelWindow();

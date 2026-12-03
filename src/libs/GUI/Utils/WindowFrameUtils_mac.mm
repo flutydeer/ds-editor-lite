@@ -260,9 +260,12 @@ void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
     // replacement for the QWidget safe-area policy.
     const auto before = window.styleMask;
     const auto contentBefore = window.contentLayoutRect;
-    window.styleMask |= NSWindowStyleMaskFullSizeContentView;
-    window.titlebarAppearsTransparent = YES;
-    window.titleVisibility = NSWindowTitleHidden;
+    if (!(before & NSWindowStyleMaskFullSizeContentView))
+        window.styleMask = before | NSWindowStyleMaskFullSizeContentView;
+    if (!window.titlebarAppearsTransparent)
+        window.titlebarAppearsTransparent = YES;
+    if (window.titleVisibility != NSWindowTitleHidden)
+        window.titleVisibility = NSWindowTitleHidden;
     qInfo(
         "Title bar merge applied: styleMask 0x%lx -> 0x%lx, content layout %.0fx%.0f -> %.0fx%.0f",
         static_cast<unsigned long>(before), static_cast<unsigned long>(window.styleMask),
