@@ -72,9 +72,15 @@ void WindowTitleLayout::Attachment::moveTo(QQuickWidget &source, QQuickItem &par
     widgetParent = item->parentItem();
     widgetPosition = item->position();
     resizeMode = source.resizeMode();
+    widgetSizePolicy = source.sizePolicy();
+    widgetWasHidden = source.isHidden();
+    auto parkedPolicy = widgetSizePolicy;
+    parkedPolicy.setRetainSizeWhenHidden(true);
+    source.setSizePolicy(parkedPolicy);
     source.setResizeMode(SizeViewToRootObject);
     item->setParentItem(&parent);
     item->setPosition({});
+    source.hide();
 }
 
 void WindowTitleLayout::Attachment::restore() {
@@ -82,6 +88,8 @@ void WindowTitleLayout::Attachment::restore() {
         view->rootObject()->setParentItem(widgetParent);
         view->rootObject()->setPosition(widgetPosition);
         view->setResizeMode(resizeMode);
+        view->setSizePolicy(widgetSizePolicy);
+        view->setVisible(!widgetWasHidden);
     }
     view.clear();
     widgetParent.clear();
@@ -137,6 +145,20 @@ QQuickItem *WindowTitleLayout::quickControl(Section section) const {
     return view ? view->rootObject() : nullptr;
 }
 
+QWidget *WindowTitleLayout::widgetHitRegion(Section section) {
+    if (auto *region = m_hitRegions[section].data())
+        return region;
+    auto *original = m_widgets[section].data();
+    if (!original || !m_attached || m_controls[section].view.data() != original)
+        return original;
+    auto *region = new QWidget(parentWidget());
+    region->setAttribute(Qt::WA_TransparentForMouseEvents);
+    region->setFocusPolicy(Qt::NoFocus);
+    m_hitRegions[section] = region;
+    sync();
+    return region;
+}
+
 void WindowTitleLayout::resizeQuickPresentation() {
     if (!m_quickParent)
         return;
@@ -183,9 +205,12 @@ void WindowTitleLayout::sync() {
         if (!widget)
             continue;
         QWidgetItem item(widget);
+        const auto &control = m_controls[i];
+        const bool shown = control.view.data() == widget ? !control.widgetWasHidden
+                                                        : !widget->isHidden();
         hints.insert(QString::fromLatin1(names[i]),
                      QVariantMap{
-                         {"shown",         (i != Menu || m_menuShown) && !widget->isHidden()},
+                         {"shown",         (i != Menu || m_menuShown) && shown},
                          {"minimum",       item.minimumSize().width()                       },
                          {"preferred",     item.sizeHint().width()                          },
                          {"maximumHeight", item.maximumSize().height()                      }
@@ -198,7 +223,10 @@ void WindowTitleLayout::sync() {
     }
     for (size_t i = 0; i < m_widgets.size(); ++i) {
         const auto *slot = m_slots[i];
-        if (!m_widgets[i] || !slot->property("present").toBool())
+        const bool present = m_widgets[i] && slot->property("present").toBool();
+        if (m_hitRegions[i])
+            m_hitRegions[i]->setVisible(present);
+        if (!present)
             continue;
         auto *widget = m_widgets[i].data();
         const auto oldSize = widget->size();
@@ -212,6 +240,8 @@ void WindowTitleLayout::sync() {
         }
         if (auto *control = quickControl(Section(i)))
             control->setSize(slot->size());
+        if (m_hitRegions[i])
+            m_hitRegions[i]->setGeometry(widget->geometry());
     }
     if (changed)
         parentWidget()->updateGeometry();

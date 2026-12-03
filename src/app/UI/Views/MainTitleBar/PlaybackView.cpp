@@ -93,13 +93,12 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent), m_model(appModel)
         connect(bar, &QQuickItem::implicitHeightChanged, this, resizeBar);
         resizeBar();
         TitleBarQuickView::addWidgetBackground(*m_transport, *bar);
-        m_windowChanged = connect(bar, &QQuickItem::windowChanged, this, [this, bar] {
+        m_windowChanged = connect(bar, &QQuickItem::windowChanged, this,
+                                  [this, bar](QQuickWindow *window) {
             m_hint->setHovered(false);
-            auto *surface = bar->window() == m_transport->quickWindow()
-                                ? nullptr
-                                : TitleBarQuickView::visualWindow(*bar);
+            auto *anchor = window && window != m_transport->quickWindow() ? bar : nullptr;
             for (auto *popup : findChildren<TransportPopupWindow *>())
-                popup->setPresentationOwner(surface);
+                popup->setPresentationAnchor(anchor);
         });
         m_buttons = bar->property("buttons").value<QQuickItem *>();
         connect(m_buttons, SIGNAL(stopRequested()), this, SIGNAL(stopTriggered()));

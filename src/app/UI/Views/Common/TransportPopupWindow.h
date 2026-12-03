@@ -13,7 +13,7 @@ class TransportPopupWindow : public QQuickView {
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
 public:
     explicit TransportPopupWindow(QWidget *owner);
-    void setPresentationOwner(QWindow *owner);
+    void setPresentationAnchor(QQuickItem *anchor);
     QFont controlFont() const;
     static QVariantMap colors();
 signals:
@@ -30,5 +30,5 @@ protected:
 
 private:
     QWidget *const m_owner;
-    QPointer<QWindow> m_presentationOwner;
+    QPointer<QQuickItem> m_presentationAnchor;
 };

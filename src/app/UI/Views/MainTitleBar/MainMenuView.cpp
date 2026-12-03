@@ -146,6 +146,7 @@ MainMenuView::MainMenuView(MainWindow *mainWindow)
 }
 
 MainMenuView::~MainMenuView() {
+    setMnemonicWindow(nullptr);
     setPresentationWindow(nullptr);
     m_updatingQuickStrip = true;
     delete std::exchange(m_quickStrip, nullptr);
@@ -288,9 +289,9 @@ bool MainMenuView::event(QEvent *event) {
 }
 
 bool MainMenuView::eventFilter(QObject *watched, QEvent *event) {
-    if (m_presentationWindow && watched == m_presentationWindow && isInWindowMenu() &&
+    if (m_mnemonicWindow && watched == m_mnemonicWindow && isInWindowMenu() &&
         (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
-        !QApplication::activePopupWidget() && !WindowDialogs::blocks(*m_presentationWindow)) {
+        !QApplication::activePopupWidget() && !WindowDialogs::blocks(*m_mnemonicWindow)) {
         const auto *keyEvent = static_cast<QKeyEvent *>(event);
         const int index = mnemonicIndex(QKeySequence(keyEvent->keyCombination()));
         if (index >= 0) {
@@ -348,13 +349,10 @@ void MainMenuView::setPresentationWindow(QWindow *surface) {
     for (const auto &shortcut : std::as_const(m_presentationShortcuts))
         delete shortcut.data();
     m_presentationShortcuts.clear();
-    if (m_presentationWindow)
-        m_presentationWindow->removeEventFilter(this);
     m_presentationWindow = surface;
     if (auto *platform = platformMenuBar())
         platform->handleReparent(surface ? surface : window()->windowHandle());
     if (surface) {
-        surface->installEventFilter(this);
         Q_D(MainMenuView);
         const SingletonRegistry::Scope scope(ObjectContext::of(d));
         for (auto *action : d->findChildren<QAction *>()) {
@@ -374,6 +372,16 @@ void MainMenuView::setPresentationWindow(QWindow *surface) {
         for (auto *shortcut : d->initEditShortcuts(surface))
             m_presentationShortcuts.append(shortcut);
     }
+}
+
+void MainMenuView::setMnemonicWindow(QWindow *surface) {
+    if (m_mnemonicWindow == surface)
+        return;
+    if (m_mnemonicWindow)
+        m_mnemonicWindow->removeEventFilter(this);
+    m_mnemonicWindow = surface;
+    if (surface)
+        surface->installEventFilter(this);
 }
 
 int MainMenuView::mnemonicIndex(const QKeySequence &shortcut) const {
@@ -485,7 +493,7 @@ void MainMenuView::updateQuickStrip(bool createHidden) {
 #endif
     strip->setProperty("iconColor", iconColor());
     m_quickStrip->setGeometry(rect());
-    if (m_quickStrip->isHidden())
+    if (m_quickStrip->isHidden() && strip->window() == m_quickStrip->quickWindow())
         m_quickStrip->show();
     updateQuickSelection();
 }

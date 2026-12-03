@@ -2517,17 +2517,21 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
     window.setWindowTitle(QStringLiteral("Glass Piano"));
     auto *caption =
         chrome->findChild<QQuickWidget *>("detachedWindowCaption", Qt::FindDirectChildrenOnly);
-    QCOMPARE(caption && caption->isVisible(), !useNativeFrame);
+    const auto *captionItem = caption ? caption->rootObject() : nullptr;
+    QCOMPARE(captionItem && captionItem->isVisible(), !useNativeFrame);
     if (!useNativeFrame) {
-        QCOMPARE(caption->rootObject()->property("title").toString(), detached->windowTitle());
-        QVERIFY(caption->width() >= caption->fontMetrics().horizontalAdvance(window.windowTitle()));
+        QCOMPARE(captionItem->property("title").toString(), detached->windowTitle());
+        QVERIFY(captionItem->width() >= caption->fontMetrics().horizontalAdvance(window.windowTitle()));
 
-        const QRect leftEdge(0, 0, caption->width() / 3, caption->height());
+        auto *surface = TestSupport::quickInputWidget(caption);
+        QVERIFY(surface);
+        const QRectF leftEdge(captionItem->mapToScene(QPointF()),
+                              QSizeF(captionItem->width() / 3, captionItem->height()));
         detached->setWindowTitle(QStringLiteral("I"));
-        const auto pixels = QRect(QPoint(), leftEdge.size() * caption->devicePixelRatioF());
-        const auto firstTitle = caption->grabFramebuffer().copy(pixels);
+        const auto firstTitle = TestSupport::grabQuickRect(*surface, leftEdge);
+        QVERIFY(!firstTitle.isNull());
         detached->setWindowTitle(QStringLiteral("W"));
-        QVERIFY2(caption->grabFramebuffer().copy(pixels) != firstTitle,
+        QVERIFY2(TestSupport::grabQuickRect(*surface, leftEdge) != firstTitle,
                  "Short window titles must be painted at the left edge of the caption");
     }
     const auto expected = TitleBarSections::forDetachedPanel(useNativeFrame);

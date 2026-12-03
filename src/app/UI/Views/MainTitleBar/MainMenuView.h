@@ -54,6 +54,7 @@ public:
     [[nodiscard]] QQuickItem *menuSurface(const QMenu *menu) const;
     QQuickWidget *quickStripWidget();
     void setPresentationWindow(QWindow *surface);
+    void setMnemonicWindow(QWindow *surface);
     void setInWindowMenu(bool inWindow);
 
     // Both hints are derived from the full menu set, never from the current
@@ -85,6 +86,7 @@ private:
     QQuickWidget *m_quickStrip = nullptr;
     MainMenuPopupPresenter *m_popupPresenter = nullptr;
     QPointer<QWindow> m_presentationWindow;
+    QPointer<QWindow> m_mnemonicWindow;
     QList<QPointer<QShortcut>> m_presentationShortcuts;
     QList<QAction *> m_quickActions;
     QVariantList m_quickEntries;

@@ -1,6 +1,7 @@
 #include "tst_native_desktop.h"
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/QuickItems.h"
 #include "../TestSupport/WaveFixture.h"
 
 #include "Automation/CoreRuntime.h"
@@ -363,12 +364,13 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
     auto *controls = mainWindow.window->findChild<PlaybackView *>();
     QVERIFY(controls);
     auto *strip = controls->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
-    QVERIFY(strip && strip->rootObject());
+    auto *input = TestSupport::quickInputWidget(strip);
+    QVERIFY(input && strip->rootObject());
     auto *play = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnPlay"));
     auto *pause = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnPause"));
     auto *stop = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnStop"));
-    const auto click = [strip](const QQuickItem *button) {
-        QTest::mouseClick(strip, Qt::LeftButton, {},
+    const auto click = [input](const QQuickItem *button) {
+        QTest::mouseClick(input, Qt::LeftButton, {},
                           button->mapToScene(button->boundingRect().center()).toPoint());
     };
     auto *position = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("elTime"));

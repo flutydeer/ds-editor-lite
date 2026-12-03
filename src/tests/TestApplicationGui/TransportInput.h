@@ -1,18 +1,23 @@
 #pragma once
 
 #include "UI/Views/Common/PopupInlineEditLabel.h"
+#include "../TestSupport/QuickItems.h"
 #include <QQuickWidget>
 #include <QtTest/QTest>
 
 namespace TransportInput {
-    inline QQuickWidget *host(const PopupInlineEditLabel *control) {
+    inline QQuickWidget *view(const PopupInlineEditLabel *control) {
         return control->parent()->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
     }
 
+    inline QQuickWidget *host(const PopupInlineEditLabel *control) {
+        return TestSupport::quickInputWidget(view(control));
+    }
+
     inline QQuickItem *readout(const PopupInlineEditLabel *control) {
-        auto *view = host(control);
-        return view && view->rootObject()
-                   ? view->rootObject()->findChild<QQuickItem *>(control->objectName())
+        auto *owner = view(control);
+        return owner && owner->rootObject()
+                   ? owner->rootObject()->findChild<QQuickItem *>(control->objectName())
                    : nullptr;
     }
 
@@ -25,11 +30,12 @@ namespace TransportInput {
     inline void click(const PopupInlineEditLabel *control, Qt::MouseButton button,
                       bool doubleClick = false) {
         auto *item = readout(control);
-        QVERIFY(item && item->isVisible());
+        auto *input = host(control);
+        QVERIFY(item && item->isVisible() && input);
         const auto point = item->mapToScene(item->boundingRect().center()).toPoint();
         if (doubleClick)
-            QTest::mouseDClick(host(control), button, {}, point);
+            QTest::mouseDClick(input, button, {}, point);
         else
-            QTest::mouseClick(host(control), button, {}, point);
+            QTest::mouseClick(input, button, {}, point);
     }
 }

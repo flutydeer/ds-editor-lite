@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Views/MainTitleBar/MainMenuView.h"
+#include "QuickItems.h"
 
 #include <QAction>
 #include <QMenu>
@@ -24,9 +25,11 @@ namespace TestSupport {
 
     inline void openMainMenu(MainMenuView &bar, QMenu &menu) {
         auto *strip = bar.findChild<QQuickWidget *>(QStringLiteral("mainMenuStrip"));
-        QVERIFY(strip && strip->isVisible());
-        QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier,
-                          bar.actionGeometry(menu.menuAction()).center());
+        auto *input = quickInputWidget(strip);
+        QVERIFY(input && strip->rootObject()->isVisible());
+        const auto position = bar.actionGeometry(menu.menuAction()).center();
+        QTest::mouseClick(input, Qt::LeftButton, Qt::NoModifier,
+                          strip->rootObject()->mapToScene(position).toPoint());
         QTRY_VERIFY(bar.menuSurface(&menu));
     }
 

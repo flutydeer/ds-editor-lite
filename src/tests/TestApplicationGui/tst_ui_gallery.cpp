@@ -143,42 +143,28 @@ namespace {
         window.raise();
         window.activateWindow();
         QTRY_VERIFY(window.isActiveWindow());
-        if (auto *fade =
-                qobject_cast<QGraphicsOpacityEffect *>(playback->parentWidget()->graphicsEffect()))
-            QTRY_COMPARE(fade->opacity(), 1.0);
+        auto *chrome = window.findChild<MainTitleBar *>();
+        QVERIFY(chrome && chrome->quickTitleBarItem());
+        QTRY_COMPARE(chrome->quickTitleBarItem()->opacity(), 1.0);
         auto *time = playback->findChild<TimeComboBox *>(QStringLiteral("elTime"));
         QVERIFY(time);
         auto *readout = TransportInput::readout(time);
-        QVERIFY(readout);
-        const QPoint timePos = readout->mapToScene(QPointF()).toPoint();
-        const QRect controls(0, timePos.y(), timePos.x() - 1, qRound(readout->height()));
+        auto *view = playback->quickTransportWidget();
+        auto *input = TestSupport::quickInputWidget(view);
+        QVERIFY(readout && input);
+        const auto *bar = view->rootObject();
+        const auto timePos = readout->mapToItem(bar, QPointF());
+        const auto start = bar->mapToScene(QPointF(0, timePos.y()));
+        const QRectF controls(start, QSizeF(timePos.x() - 1, readout->height()));
         QVERIFY(!controls.isEmpty());
         QVERIFY(output.mkpath(QStringLiteral("transport")));
-        auto *quick = playback->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
-        if (quick) {
-            const auto *rhi = quick->quickWindow()->rhi();
-            qInfo() << "Transport scene graph" << (rhi ? rhi->backendName() : "software") << "DPR"
-                    << quick->devicePixelRatioF();
-        }
+        const auto *rhi = input->quickWindow()->rhi();
+        qInfo() << "Transport scene graph" << (rhi ? rhi->backendName() : "software") << "DPR"
+                << input->devicePixelRatioF();
         const auto save = [&](const QString &state) {
             QCoreApplication::processEvents();
             const auto path = output.filePath("transport/" + state + ".png");
-            if (quick) {
-                const auto dpr = quick->devicePixelRatioF();
-                QVERIFY(
-                    quick->grabFramebuffer()
-                        .copy(0, 0, qRound(controls.width() * dpr), qRound(controls.height() * dpr))
-                        .save(path));
-                return;
-            }
-            const auto frame = window.grab();
-            const auto dpr = frame.devicePixelRatio();
-            const auto topLeft = playback->mapTo(&window, controls.topLeft());
-            const auto end = topLeft + QPoint(controls.width(), controls.height());
-            const QRect region(qRound(topLeft.x() * dpr), qRound(topLeft.y() * dpr),
-                               qRound(end.x() * dpr) - qRound(topLeft.x() * dpr),
-                               qRound(end.y() * dpr) - qRound(topLeft.y() * dpr));
-            QVERIFY(frame.copy(region).save(path));
+            QVERIFY(TestSupport::grabQuickRect(*input, controls).save(path));
         };
         const auto loop = appStatus->loopSettings.get();
         const bool autoPage = appStatus->trackAutoPageTurnEnabled;
@@ -208,33 +194,25 @@ namespace {
         appStatus->loopSettings = LoopSettings{};
         appStatus->trackAutoPageTurnEnabled = false;
         appStatus->trackAutoPageTurnAvailable = true;
-        const QPoint stopCenter(controls.height() / 2, controls.center().y());
-        auto *target = playback->childAt(stopCenter);
-        QVERIFY(target);
-        const auto local = target->mapFrom(playback, stopCenter);
-        const QPointF scene = target->mapTo(&window, local);
-        const QPointF global = target->mapToGlobal(local);
-        QEnterEvent enter(local, scene, global);
-        QCoreApplication::sendEvent(target, &enter);
-        QMouseEvent move(QEvent::MouseMove, local, scene, global, Qt::NoButton,
-                         Qt::NoButton, Qt::NoModifier);
-        QCoreApplication::sendEvent(target, &move);
+        auto *button = bar->findChild<QQuickItem *>(QStringLiteral("btnStop"));
+        QVERIFY(button && button->isVisible());
+        auto *native = window.windowHandle();
+        const auto global = button->mapToGlobal(button->boundingRect().center());
+        const auto stopCenter = native->mapFromGlobal(global).toPoint();
+        QCursor::setPos(global.toPoint());
+        QTest::mouseMove(native, stopCenter);
+        QTRY_VERIFY(button->property("hovered").toBool());
         save(QStringLiteral("hover"));
-        QTest::mousePress(target, Qt::LeftButton, {}, local);
+        QTest::mousePress(native, Qt::LeftButton, {}, stopCenter);
+        QTRY_VERIFY(button->property("down").toBool());
         save(QStringLiteral("pressed"));
-        QTest::mouseRelease(target, Qt::LeftButton, {}, QPoint(-5, -5));
-        QEvent leave(QEvent::Leave);
-        QCoreApplication::sendEvent(target, &leave);
-        QTest::mouseMove(window.windowHandle(), QPoint(2, 2));
-        if (quick) {
-            quick->setFocus(Qt::TabFocusReason);
-            auto *button = quick->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnStop"));
-            QVERIFY(button);
-            button->forceActiveFocus();
-        } else {
-            target->setFocus();
-        }
-        QTest::keyClick(window.windowHandle(), Qt::Key_Tab);
+        const QPoint outside(2, chrome->height() + 45);
+        QCursor::setPos(native->mapToGlobal(outside));
+        QTest::mouseRelease(native, Qt::LeftButton, {}, outside);
+        QTest::mouseMove(native, outside);
+        input->setFocus(Qt::TabFocusReason);
+        button->forceActiveFocus();
+        QTest::keyClick(native, Qt::Key_Tab);
         save(QStringLiteral("keyboard-focus"));
     }
 
@@ -1627,29 +1605,29 @@ void ApplicationGuiTests::captureProjectTitleStates() {
         return;
     auto &window = *host.window;
     auto *title = window.findChild<TitleBarComboBox *>();
-    QVERIFY(title && title->isVisible());
+    auto *surface = TestSupport::quickInputWidget(title);
+    QVERIFY(surface && title->rootObject()->isVisible());
+    auto *chrome = window.findChild<MainTitleBar *>();
+    QVERIFY(chrome);
     window.raise();
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
-    if (auto *fade = qobject_cast<QGraphicsOpacityEffect *>(title->parentWidget()->graphicsEffect()))
-        QTRY_COMPARE(fade->opacity(), 1.0);
+    QTRY_COMPARE(chrome->quickTitleBarItem()->opacity(), 1.0);
     const QDir dir(QDir(output).filePath(QStringLiteral("project-title")));
     QVERIFY(dir.mkpath("."));
     QJsonObject states;
     const auto capture = [&](const QString &state) {
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         QCoreApplication::processEvents();
-        if (auto *quick = qobject_cast<QQuickWidget *>(title)) {
-            QVERIFY(quick->rootObject());
-            QVERIFY(!quick->grabFramebuffer().isNull());
-            quick->repaint();
-        }
+        QVERIFY(!surface->grabFramebuffer().isNull());
+        surface->repaint();
         window.repaint();
         QGuiApplication::sync();
         const qreal scale = window.devicePixelRatioF();
-        const QPointF start = title->mapTo(&window, QPointF());
+        const auto *selector = title->rootObject();
+        const auto start = window.windowHandle()->mapFromGlobal(selector->mapToGlobal(QPointF()));
         const auto origin = (start * scale).toPoint();
-        const auto end = ((start + QPointF(title->width(), title->height())) * scale).toPoint();
+        const auto end = ((start + QPointF(selector->width(), selector->height())) * scale).toPoint();
         const QRect crop(origin, QSize(end.x() - origin.x(), end.y() - origin.y()));
         const auto widgetFrame = window.grab().toImage();
         QVERIFY(widgetFrame.rect().contains(crop));
@@ -1668,7 +1646,9 @@ void ApplicationGuiTests::captureProjectTitleStates() {
     window.setWindowTitle(QStringLiteral("Nocturne & Piano"));
     QTest::mouseMove(window.windowHandle(), QPoint(2, title->height() + 45));
     capture(QStringLiteral("idle"));
-    QTest::mouseMove(window.windowHandle(), title->mapTo(&window, title->rect().center()));
+    const auto center = title->rootObject()->boundingRect().center();
+    const auto hoverPosition = window.windowHandle()->mapFromGlobal(title->rootObject()->mapToGlobal(center));
+    QTest::mouseMove(window.windowHandle(), hoverPosition.toPoint());
     capture(QStringLiteral("hover"));
     title->showPopup();
     QTRY_VERIFY(title->popupWidget()->isVisible());

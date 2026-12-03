@@ -9,6 +9,7 @@
 #include <QMouseEvent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickRenderControl>
 #include <QScreen>
 #include <QTimer>
 #include <QWidget>
@@ -45,11 +46,10 @@ QFont TransportPopupWindow::controlFont() const {
     return m_owner ? m_owner->font() : QGuiApplication::font();
 }
 
-void TransportPopupWindow::setPresentationOwner(QWindow *owner) {
-    if (m_presentationOwner != owner) {
+void TransportPopupWindow::setPresentationAnchor(QQuickItem *anchor) {
+    if (isVisible())
         close();
-        m_presentationOwner = owner;
-    }
+    m_presentationAnchor = anchor;
 }
 
 bool TransportPopupWindow::eventFilter(QObject *object, QEvent *event) {
@@ -71,7 +71,12 @@ void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &sourc
     auto *root = rootObject();
     if (!root)
         return;
-    auto *host = m_presentationOwner.data();
+    QWindow *host = nullptr;
+    if (auto *scene = m_presentationAnchor ? m_presentationAnchor->window() : nullptr) {
+        host = QQuickRenderControl::renderWindowFor(scene);
+        if (!host)
+            host = scene;
+    }
     if (!host && m_owner)
         host = m_owner->window()->windowHandle();
     setTransientParent(host);

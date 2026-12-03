@@ -1,5 +1,6 @@
 #include "MainMenuPopupPresenter.h"
 #include "MainMenuView.h"
+#include "TitleBarQuickView.h"
 #include "UI/Utils/QuickIconSource.h"
 
 #include <lite/GUI/Controls/Menu.h>
@@ -10,6 +11,7 @@
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QQuickItem>
+#include <QQuickWidget>
 #include <QQuickWindow>
 #include <QStyle>
 #include <QStyleOptionMenuItem>
@@ -26,12 +28,15 @@ QVariantMap MainMenuPopupPresenter::prepare(QObject *source) {
     if (m_open.isEmpty()) {
         m_previousFocus.clear();
         m_previousQuickFocus.clear();
-        if (auto *surface = qobject_cast<QQuickWindow *>(m_bar.m_presentationWindow.data())) {
-            m_previousQuickFocus = surface->activeFocusItem();
-        } else {
-            auto *focused = m_bar.window()->focusWidget();
-            if (focused && focused != &m_bar && !m_bar.isAncestorOf(focused))
-                m_previousFocus = focused;
+        auto *focused = m_bar.window()->focusWidget();
+        if (focused && focused != &m_bar && !m_bar.isAncestorOf(focused))
+            m_previousFocus = focused;
+        auto *strip = m_bar.m_quickStrip->rootObject();
+        auto *scene = strip->window();
+        if (scene && scene != m_bar.m_quickStrip->quickWindow()) {
+            const auto *widget = qobject_cast<QQuickWidget *>(focused);
+            if (scene == m_bar.m_presentationWindow || (widget && widget->quickWindow() == scene))
+                m_previousQuickFocus = scene->activeFocusItem();
         }
     }
     emit menu->aboutToShow();
@@ -125,14 +130,19 @@ void MainMenuPopupPresenter::restoreEditorFocus() {
     if (m_previousQuickFocus) {
         const auto target = m_previousQuickFocus;
         m_previousQuickFocus.clear();
-        auto *surface = target->window();
-        if (!surface || surface != m_bar.m_presentationWindow || !target->isVisible() ||
+        const auto *strip = m_bar.m_quickStrip->rootObject();
+        auto *surface = TitleBarQuickView::visualWindow(*target);
+        if (!surface || target->window() != strip->window() || !target->isVisible() ||
             !target->isEnabled() || QApplication::activeModalWidget())
             return;
         if (active && active != surface && (active->type() != Qt::Popup || active->isVisible()))
             return;
         if (QGuiApplication::applicationState() == Qt::ApplicationActive)
             surface->requestActivate();
+        if (auto *widget = m_previousFocus.data();
+            widget && widget->isVisible() && widget->window()->windowHandle() == surface)
+            widget->setFocus(Qt::PopupFocusReason);
+        m_previousFocus.clear();
         target->forceActiveFocus(Qt::PopupFocusReason);
         return;
     }

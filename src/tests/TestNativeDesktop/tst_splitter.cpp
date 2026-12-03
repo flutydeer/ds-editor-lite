@@ -135,17 +135,40 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QTest::failOnWarning(QRegularExpression(QStringLiteral("Failed to create .*swapchain.*")));
     QTest::failOnWarning(QRegularExpression(QStringLiteral("Texture .* belongs to QRhi .*")));
 #endif
-    const auto exerciseButtons = [](QWidget &host, QWidget *minimize, QWidget *maximize) {
+    const auto buttonPosition = [](QWidget &host, const QQuickItem &button) {
+        const auto global = button.mapToGlobal(button.boundingRect().center());
+        return host.windowHandle()->mapFromGlobal(global).toPoint();
+    };
+    const auto clickButton = [buttonPosition](QWidget &host, const QQuickItem &button) {
+        QTest::mouseClick(host.windowHandle(), Qt::LeftButton, {}, buttonPosition(host, button));
+    };
+#ifdef Q_OS_WIN
+    const auto nativeHit = [buttonPosition](QWidget &host, const QQuickItem &button) {
+        const auto client = buttonPosition(host, button) * host.devicePixelRatioF();
+        POINT position{client.x(), client.y()};
+        const auto handle = reinterpret_cast<HWND>(host.winId());
+        ClientToScreen(handle, &position);
+        return SendMessageW(handle, WM_NCHITTEST, 0, MAKELPARAM(position.x, position.y));
+    };
+#endif
+    const auto exerciseButtons = [&](QWidget &host, MainTitleBar &chrome) {
+        using Role = SystemWindowButton::Role;
+        auto *minimize = chrome.quickSystemButton(Role::Minimize);
+        auto *maximize = chrome.quickSystemButton(Role::Maximize);
         QVERIFY(minimize && maximize);
         host.showNormal();
         host.activateWindow();
         QTRY_VERIFY(!host.isMaximized() && host.isActiveWindow());
         QVERIFY(minimize->isVisible() && maximize->isVisible());
-        QTest::mouseClick(maximize, Qt::LeftButton);
+#ifdef Q_OS_WIN
+        QCOMPARE(nativeHit(host, *minimize), LRESULT(HTMINBUTTON));
+        QCOMPARE(nativeHit(host, *maximize), LRESULT(HTMAXBUTTON));
+#endif
+        clickButton(host, *maximize);
         QTRY_VERIFY2(host.isMaximized(), host.metaObject()->className());
-        QTest::mouseClick(maximize, Qt::LeftButton);
+        clickButton(host, *maximize);
         QTRY_VERIFY(!host.isMaximized());
-        QTest::mouseClick(minimize, Qt::LeftButton);
+        clickButton(host, *minimize);
         QTRY_VERIFY(host.isMinimized());
         host.showNormal();
         host.activateWindow();
@@ -176,8 +199,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
         QVERIFY(!mainTitle->minimizeButton() && !mainTitle->maximizeButton() &&
                 !mainTitle->closeButton());
     } else {
-        exerciseButtons(window, window.findChild<QWidget *>("MinimizeButton"),
-                        window.findChild<QWidget *>("MaximizeButton"));
+        exerciseButtons(window, *mainTitle);
         if (QTest::currentTestFailed())
             return;
     }
@@ -228,18 +250,22 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
         QTRY_COMPARE(chrome->geometry().top(), 0);
     } else {
         QVERIFY(chrome->maximizeButton() && chrome->minimizeButton() && chrome->closeButton());
-        exerciseButtons(*detached, chrome->minimizeButton(), chrome->maximizeButton());
+        exerciseButtons(*detached, *chrome);
         if (QTest::currentTestFailed())
             return;
     }
-    const auto closeDetached = [](DetachedPanelWindow &host) {
+    const auto closeDetached = [&](DetachedPanelWindow &host) {
         if (TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
             // AppKit buttons are not QWidgets. Exercise the close-event path
             // they use rather than looking for a custom Qt close button.
             host.close();
         } else {
-            QVERIFY(host.titleBar()->closeButton());
-            QTest::mouseClick(host.titleBar()->closeButton(), Qt::LeftButton);
+            auto *close = host.titleBar()->quickSystemButton(SystemWindowButton::Role::Close);
+            QVERIFY(close);
+#ifdef Q_OS_WIN
+            QCOMPARE(nativeHit(host, *close), LRESULT(HTCLOSE));
+#endif
+            clickButton(host, *close);
         }
     };
     QVERIFY(window.setEditorPanelVisibility(true, false));

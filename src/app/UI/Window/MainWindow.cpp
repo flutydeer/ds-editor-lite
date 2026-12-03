@@ -191,6 +191,7 @@ MainWindow::MainWindow() {
     connect(m_workspace, &EditorWorkspaceHost::panelsDragged, this,
             &MainWindow::updatePanelVisibilityState);
     setCentralWidget(m_workspace);
+    m_titleBar->attachQuickPresentation(m_workspace->titlePane(), m_workspace);
     // Quick canvases select the top-level surface type. Bind native chrome to the final surface.
     setupTitleBar();
     editorViewController->setView(this);
@@ -212,9 +213,13 @@ void MainWindow::setupTitleBar() {
         agent->setTitleBar(m_titleBar);
         // Custom buttons exist only on platforms that have no native ones left.
         if (m_titleBar->minimizeButton()) {
-            agent->setSystemButton(QWK::WindowAgentBase::Minimize, m_titleBar->minimizeButton());
-            agent->setSystemButton(QWK::WindowAgentBase::Maximize, m_titleBar->maximizeButton());
-            agent->setSystemButton(QWK::WindowAgentBase::Close, m_titleBar->closeButton());
+            using Role = SystemWindowButton::Role;
+            agent->setSystemButton(QWK::WindowAgentBase::Minimize,
+                                   m_titleBar->widgetSystemHitRegion(Role::Minimize));
+            agent->setSystemButton(QWK::WindowAgentBase::Maximize,
+                                   m_titleBar->widgetSystemHitRegion(Role::Maximize));
+            agent->setSystemButton(QWK::WindowAgentBase::Close,
+                                   m_titleBar->widgetSystemHitRegion(Role::Close));
 
             connect(m_titleBar, &MainTitleBar::minimizeTriggered, this,
                     &MainMenuView::showMinimized);
@@ -234,10 +239,8 @@ void MainWindow::setupTitleBar() {
         // Keep the AppKit title hidden as well as its background transparent.
         WindowFrameUtils::mergeTitleBarIntoContent(this);
 #endif
-        agent->setHitTestVisible(m_titleBar->menuView());
-        agent->setHitTestVisible(m_titleBar->actionButtonsView());
-        agent->setHitTestVisible(m_titleBar->playbackView());
-        agent->setHitTestVisible(m_titleBar->titleComboBox());
+        for (auto *region : m_titleBar->widgetInteractiveHitRegions())
+            agent->setHitTestVisible(region);
     } else {
         // With a native frame there is no window agent to turn a double click on
         // the title bar into a zoom, and the platform's own title bar is a
@@ -255,6 +258,7 @@ void MainWindow::setupTitleBar() {
 }
 
 MainWindow::~MainWindow() {
+    m_titleBar->attachQuickPresentation(nullptr);
     if (m_bottomPanelDetached) {
         m_bottomPanelView->removeEventFilter(this);
         editorViewController->clearPanelWindows();

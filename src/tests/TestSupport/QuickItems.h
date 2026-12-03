@@ -31,4 +31,12 @@ namespace TestSupport {
         }
         return nullptr;
     }
+
+    inline QImage grabQuickRect(QQuickWidget &surface, const QRectF &sceneRect) {
+        const auto dpr = surface.devicePixelRatioF();
+        const auto origin = (sceneRect.topLeft() * dpr).toPoint();
+        const auto end = (sceneRect.bottomRight() * dpr).toPoint();
+        return surface.grabFramebuffer().copy(QRect(origin, QSize(end.x() - origin.x(),
+                                                               end.y() - origin.y())));
+    }
 }

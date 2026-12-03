@@ -41,6 +41,18 @@ Item {
     readonly property real preferredForWidth: fixedWidth + menu.preferred + selector.width + caption.minimum
     implicitWidth: fixedWidth + menu.preferred + selector.preferred + caption.minimum
     implicitHeight: 40
+    signal backgroundDoubleClicked()
+
+    TapHandler {
+        enabled: bar.attached
+        acceptedButtons: Qt.LeftButton
+        gesturePolicy: TapHandler.DragThreshold
+        onDoubleTapped: (eventPoint) => {
+            const occupied = [traffic, menu, selector, actions, playback, minimize, maximize, close]
+            if (!occupied.some(item => item.visible && item.contains(item.mapFromItem(bar, eventPoint.position))))
+                bar.backgroundDoubleClicked()
+        }
+    }
 
     function followSceneOrigin(control: Item) {
         control.windowOrigin = Qt.binding(function() {

@@ -60,6 +60,7 @@ DetachedPanelWindow::DetachedPanelWindow(MainWindow *mainWindow, const bool useN
 }
 
 DetachedPanelWindow::~DetachedPanelWindow() {
+    m_titleBar->attachQuickPresentation(nullptr);
     ThemeManager::instance()->removeStyleRoot(this);
     delete m_agent;
 }
@@ -74,7 +75,9 @@ void DetachedPanelWindow::buildChrome(MainWindow *mainWindow, const bool useNati
     rootLayout->setSpacing(0);
     m_workspace = new EditorWorkspaceHost(this);
     m_workspace->setTitle(m_titleBar);
+    m_workspace->setFocusPolicy(Qt::StrongFocus);
     rootLayout->addWidget(m_workspace);
+    m_titleBar->attachQuickPresentation(m_workspace->titlePane(), m_workspace);
 }
 
 void DetachedPanelWindow::setupWindowAgent() {
@@ -82,9 +85,13 @@ void DetachedPanelWindow::setupWindowAgent() {
     m_agent->setup(this);
     m_agent->setTitleBar(m_titleBar);
     if (m_titleBar->minimizeButton()) {
-        m_agent->setSystemButton(QWK::WindowAgentBase::Minimize, m_titleBar->minimizeButton());
-        m_agent->setSystemButton(QWK::WindowAgentBase::Maximize, m_titleBar->maximizeButton());
-        m_agent->setSystemButton(QWK::WindowAgentBase::Close, m_titleBar->closeButton());
+        using Role = SystemWindowButton::Role;
+        m_agent->setSystemButton(QWK::WindowAgentBase::Minimize,
+                                 m_titleBar->widgetSystemHitRegion(Role::Minimize));
+        m_agent->setSystemButton(QWK::WindowAgentBase::Maximize,
+                                 m_titleBar->widgetSystemHitRegion(Role::Maximize));
+        m_agent->setSystemButton(QWK::WindowAgentBase::Close,
+                                 m_titleBar->widgetSystemHitRegion(Role::Close));
 
         connect(m_titleBar, &MainTitleBar::minimizeTriggered, this, &QWidget::showMinimized);
         connect(m_titleBar, &MainTitleBar::maximizeTriggered, this, [this](const bool max) {
@@ -101,9 +108,8 @@ void DetachedPanelWindow::setupWindowAgent() {
     m_agent->setSystemButtonArea(m_titleBar->trafficLightArea());
     WindowFrameUtils::mergeTitleBarIntoContent(this);
 #endif
-    m_agent->setHitTestVisible(m_menuView);
-    if (auto *playback = m_titleBar->playbackView())
-        m_agent->setHitTestVisible(playback);
+    for (auto *region : m_titleBar->widgetInteractiveHitRegions())
+        m_agent->setHitTestVisible(region);
 }
 
 void DetachedPanelWindow::moveContentFrom(EditorWorkspaceHost &source) {

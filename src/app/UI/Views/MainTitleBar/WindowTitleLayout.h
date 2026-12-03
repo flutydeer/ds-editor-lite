@@ -32,6 +32,7 @@ public:
     [[nodiscard]] bool isQuickPresentationAttached() const { return m_attached; }
     [[nodiscard]] QQuickItem *slot(Section section) const { return m_slots[section]; }
     [[nodiscard]] QQuickItem *quickControl(Section section) const;
+    QWidget *widgetHitRegion(Section section);
     void sync();
     QSize preferredSize() const;
     QSize minimumLayoutSize() const;
@@ -42,6 +43,8 @@ private:
         QPointer<QQuickWidget> view;
         QPointer<QQuickItem> widgetParent;
         QPointF widgetPosition;
+        QSizePolicy widgetSizePolicy;
+        bool widgetWasHidden = false;
         QQuickWidget::ResizeMode resizeMode = SizeRootObjectToView;
         void moveTo(QQuickWidget &source, QQuickItem &parent);
         void restore();
@@ -52,6 +55,7 @@ private:
     void restoreWidgetPresentation();
     void attachQuickViews(const QuickViews &views);
     std::array<QPointer<QWidget>, SectionCount> m_widgets;
+    std::array<QPointer<QWidget>, SectionCount> m_hitRegions;
     std::array<QQuickItem *, SectionCount> m_slots{};
     std::array<Attachment, SectionCount> m_controls;
     Attachment m_barAttachment;
