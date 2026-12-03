@@ -37,13 +37,11 @@ public:
     QSize minimumSizeHint() const override;
 
     // The controls keep their QObject owners when their visual tree moves to a workspace.
-    void attachQuickPresentation(QQuickItem *slot, QQuickWidget *renderHost = nullptr);
+    void attachQuickPresentation(QQuickItem *slot);
     [[nodiscard]] QQuickItem *quickTitleBarItem() const;
     [[nodiscard]] QQuickItem *quickTrafficLightArea() const;
     [[nodiscard]] QQuickItem *quickSystemButton(SystemWindowButton::Role role) const;
     [[nodiscard]] QList<QQuickItem *> quickInteractiveItems() const;
-    [[nodiscard]] QWidget *widgetSystemHitRegion(SystemWindowButton::Role role);
-    [[nodiscard]] QList<QWidget *> widgetInteractiveHitRegions();
 
     [[nodiscard]] MainMenuView *menuView() const;
     [[nodiscard]] QWidget *trafficLightArea() const;
@@ -94,7 +92,6 @@ private:
     TitleBarComboBox *m_titleComboBox = nullptr;
     WindowCaptionHost *m_windowCaption = nullptr;
     QPointer<QQuickItem> m_quickSlot;
-    QPointer<QQuickWidget> m_widgetRenderHost;
     QPointer<QQuickWindow> m_presentationWindow;
     QList<QMetaObject::Connection> m_presentationConnections;
     QGraphicsOpacityEffect *m_opacityEffect;

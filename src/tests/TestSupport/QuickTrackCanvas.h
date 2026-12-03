@@ -35,7 +35,7 @@ namespace TestSupport {
 
     inline void cancelTrackGesture(TracksRhiWidget *host) {
         QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
-        if (auto *input = quickInputWidget(host))
+        if (auto *input = quickInputWindow(host))
             QCoreApplication::sendEvent(input, &escape);
     }
 

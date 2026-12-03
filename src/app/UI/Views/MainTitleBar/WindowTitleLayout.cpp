@@ -145,20 +145,6 @@ QQuickItem *WindowTitleLayout::quickControl(Section section) const {
     return view ? view->rootObject() : nullptr;
 }
 
-QWidget *WindowTitleLayout::widgetHitRegion(Section section) {
-    if (auto *region = m_hitRegions[section].data())
-        return region;
-    auto *original = m_widgets[section].data();
-    if (!original || !m_attached || m_controls[section].view.data() != original)
-        return original;
-    auto *region = new QWidget(parentWidget());
-    region->setAttribute(Qt::WA_TransparentForMouseEvents);
-    region->setFocusPolicy(Qt::NoFocus);
-    m_hitRegions[section] = region;
-    sync();
-    return region;
-}
-
 void WindowTitleLayout::resizeQuickPresentation() {
     if (!m_quickParent)
         return;
@@ -224,8 +210,6 @@ void WindowTitleLayout::sync() {
     for (size_t i = 0; i < m_widgets.size(); ++i) {
         const auto *slot = m_slots[i];
         const bool present = m_widgets[i] && slot->property("present").toBool();
-        if (m_hitRegions[i])
-            m_hitRegions[i]->setVisible(present);
         if (!present)
             continue;
         auto *widget = m_widgets[i].data();
@@ -240,8 +224,6 @@ void WindowTitleLayout::sync() {
         }
         if (auto *control = quickControl(Section(i)))
             control->setSize(slot->size());
-        if (m_hitRegions[i])
-            m_hitRegions[i]->setGeometry(widget->geometry());
     }
     if (changed)
         parentWidget()->updateGeometry();

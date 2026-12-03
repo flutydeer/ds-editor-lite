@@ -101,7 +101,7 @@ void MainTitleBar::setInWindowMenu(const bool inWindow) {
 
     m_layout->setMenuShown(inWindow);
     if (m_quickSlot)
-        attachQuickPresentation(m_quickSlot, m_widgetRenderHost);
+        attachQuickPresentation(m_quickSlot);
     updateGeometry();
 }
 
@@ -121,9 +121,8 @@ QSize MainTitleBar::minimumSizeHint() const {
     return m_layout ? m_layout->minimumLayoutSize() : QSize();
 }
 
-void MainTitleBar::attachQuickPresentation(QQuickItem *slot, QQuickWidget *renderHost) {
+void MainTitleBar::attachQuickPresentation(QQuickItem *slot) {
     m_quickSlot = slot;
-    m_widgetRenderHost = renderHost;
     m_layout->attachQuickPresentation(
         slot, {nullptr, slot && m_menuView ? m_menuView->quickStripWidget() : nullptr,
                m_titleComboBox, m_windowCaption, m_actionButtonsView,
@@ -162,28 +161,6 @@ QList<QQuickItem *> MainTitleBar::quickInteractiveItems() const {
     return result;
 }
 
-QWidget *MainTitleBar::widgetSystemHitRegion(SystemWindowButton::Role role) {
-    switch (role) {
-        case SystemWindowButton::Role::Minimize:
-            return m_layout->widgetHitRegion(WindowTitleLayout::Minimize);
-        case SystemWindowButton::Role::Maximize:
-            return m_layout->widgetHitRegion(WindowTitleLayout::Maximize);
-        case SystemWindowButton::Role::Close:
-            return m_layout->widgetHitRegion(WindowTitleLayout::Close);
-    }
-    return nullptr;
-}
-
-QList<QWidget *> MainTitleBar::widgetInteractiveHitRegions() {
-    QList<QWidget *> result;
-    for (const auto section : {WindowTitleLayout::Menu, WindowTitleLayout::Selector,
-                               WindowTitleLayout::Actions, WindowTitleLayout::Playback}) {
-        if (auto *region = m_layout->widgetHitRegion(section))
-            result.append(region);
-    }
-    return result;
-}
-
 void MainTitleBar::updatePresentationWindow() {
     if (!m_layout)
         return;
@@ -192,12 +169,9 @@ void MainTitleBar::updatePresentationWindow() {
     setAttribute(Qt::WA_TransparentForMouseEvents, attached);
     setPresentationOpacity(m_presentationOpacity);
     auto *scene = attached ? bar->window() : nullptr;
-    auto *surface = scene && !m_widgetRenderHost && TitleBarQuickView::visualWindow(*bar) == scene
-                        ? scene : nullptr;
-    if (m_menuView) {
-        auto *widgetWindow = attached && m_widgetRenderHost ? m_widgetRenderHost->window() : nullptr;
-        m_menuView->setMnemonicWindow(widgetWindow ? widgetWindow->windowHandle() : surface);
-    }
+    auto *surface = scene && TitleBarQuickView::visualWindow(*bar) == scene ? scene : nullptr;
+    if (m_menuView)
+        m_menuView->setMnemonicWindow(surface);
     if (m_presentationWindow == surface && (surface || m_presentationConnections.isEmpty()))
         return;
     for (const auto &connection : std::as_const(m_presentationConnections))
@@ -300,10 +274,7 @@ bool MainTitleBar::eventFilter(QObject *watched, QEvent *event) {
     if (watched != m_window || m_presentationWindow)
         return QWidget::eventFilter(watched, event);
 
-    if (event->type() == QEvent::WinIdChange || event->type() == QEvent::Show) {
-        if (m_widgetRenderHost)
-            updatePresentationWindow();
-    } else if (event->type() == QEvent::WindowTitleChange) {
+    if (event->type() == QEvent::WindowTitleChange) {
         setTitle(m_window->windowTitle());
     } else if (event->type() == QEvent::WindowStateChange) {
         auto checked = m_window->isMaximized();
