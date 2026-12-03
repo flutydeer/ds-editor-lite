@@ -3,7 +3,7 @@
 
 #include <QQuickWidget>
 
-class FilePopupWidget;
+class ProjectPopupWindow;
 class ToolTipFilter;
 
 class TitleBarComboBox : public QQuickWidget {
@@ -17,29 +17,24 @@ public:
     // The title as it is painted at the current width: complete while the
     // selector has room for it, elided from the right once it is squeezed.
     [[nodiscard]] QString visibleTitle() const;
-    [[nodiscard]] FilePopupWidget *popupWidget() const;
+    [[nodiscard]] ProjectPopupWindow *popupWindow() const;
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] QSize minimumSizeHint() const override;
 
-    void showPopup();
+    void showPopup(bool keyboard = false);
     void hidePopup();
 
 protected:
     void changeEvent(QEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private slots:
-    void togglePopup();
+    void togglePopup(bool keyboard);
     void showTitleHint(bool hovered);
 
 private:
-    void setPopupVisible(bool visible);
-
-    FilePopupWidget *m_popup = nullptr;
+    ProjectPopupWindow *m_popup = nullptr;
     ToolTipFilter *m_hint = nullptr;
     QString m_title;
-    bool m_ignoreNextShow = false;
-    bool m_hidingPopupFromCombo = false;
 };
 
 #endif // TITLEBARCOMBOBOX_H

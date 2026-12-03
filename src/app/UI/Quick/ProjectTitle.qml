@@ -11,30 +11,39 @@ Item {
     property string title
     property bool expanded: false
     property point windowOrigin
-    signal menuRequested()
+    signal menuRequested(bool keyboard)
     signal titleHovered(bool hovered)
 
     Basic.Button {
         id: button
+        objectName: "projectTitleButton"
         anchors.fill: parent
         padding: 0
         horizontalPadding: 0
-        focusPolicy: Qt.NoFocus
+        focusPolicy: Qt.TabFocus
         hoverEnabled: true
         text: root.title
         Accessible.role: Accessible.ButtonMenu
         Accessible.name: text
-        Accessible.onPressAction: root.menuRequested()
+        Accessible.onPressAction: root.menuRequested(true)
         readonly property color fill: root.expanded ? root.colors.hover
                                       : down ? root.colors.pressed
                                       : hovered && enabled ? root.colors.hover : "transparent"
-        onPressed: root.menuRequested()
+        onPressed: root.menuRequested(false)
         onHoveredChanged: root.titleHovered(hovered)
+        Keys.onPressed: (event) => {
+            if ([Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Down].includes(event.key)) {
+                event.accepted = true
+                if (!event.isAutoRepeat)
+                    root.menuRequested(true)
+            }
+        }
 
         background: ScreenControlShape {
             originRoot: root
             rootOrigin: root.windowOrigin
             fill: button.fill
+            stroke: button.visualFocus ? root.colors.focus : "transparent"
             inset: 0.5
             radius: 3.5
         }

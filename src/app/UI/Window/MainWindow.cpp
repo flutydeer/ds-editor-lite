@@ -39,7 +39,7 @@
 #include "UI/Views/Common/EditorShortcutUtils.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
-#include "UI/Views/MainTitleBar/FilePopupWidget.h"
+#include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/EditorWorkspaceHost.h"
 #include "UI/Window/EventDiagFilter.h"
@@ -82,13 +82,12 @@ MainWindow::MainWindow() {
     sections.mainMenu = mainMenuInWindow();
     m_titleBar = new MainTitleBar(m_mainMenu, controls(), sections);
 
-    // Connect file popup actions
-    auto *filePopup = m_titleBar->titleComboBox()->popupWidget();
-    connect(filePopup, &FilePopupWidget::newProjectClicked, m_mainMenu->actionNew(),
+    auto *filePopup = m_titleBar->titleComboBox()->popupWindow();
+    connect(filePopup, &ProjectPopupWindow::newProjectRequested, m_mainMenu->actionNew(),
             &QAction::trigger);
-    connect(filePopup, &FilePopupWidget::openProjectClicked, m_mainMenu->actionOpen(),
+    connect(filePopup, &ProjectPopupWindow::openProjectRequested, m_mainMenu->actionOpen(),
             &QAction::trigger);
-    connect(filePopup, &FilePopupWidget::openRecentProject, m_mainMenu,
+    connect(filePopup, &ProjectPopupWindow::recentProjectRequested, m_mainMenu,
             &MainMenuView::openRecentProject);
 
 

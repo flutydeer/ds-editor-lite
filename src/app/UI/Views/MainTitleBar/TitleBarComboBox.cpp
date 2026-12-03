@@ -1,15 +1,13 @@
 #include "TitleBarComboBox.h"
 
-#include "FilePopupWidget.h"
+#include "ProjectPopupWindow.h"
 #include "TitleBarSections.h"
 #include "TitleBarQuickView.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 
-#include <QCursor>
 #include <QEvent>
-#include <QGuiApplication>
 #include <QQuickItem>
 
 namespace {
@@ -38,7 +36,8 @@ namespace {
             {"surface", theme->semanticColor(QStringLiteral("surface.window"))},
             {"ink", theme->semanticColor(QStringLiteral("control.foreground.default"))},
             {"hover", theme->semanticColor(QStringLiteral("control.fill.default"))},
-            {"pressed", theme->semanticColor(QStringLiteral("control.fill.hover"))}
+            {"pressed", theme->semanticColor(QStringLiteral("control.fill.hover"))},
+            {"focus", theme->semanticColor(QStringLiteral("control.border.focus"))}
         };
     }
 }
@@ -58,25 +57,29 @@ TitleBarComboBox::TitleBarComboBox(QWidget *parent) : QQuickWidget(parent) {
     });
     setSource(QUrl(QStringLiteral("qrc:/ui/ProjectTitle.qml")));
     m_hint = new ToolTipFilter(this);
+    m_popup = new ProjectPopupWindow(*this);
     if (auto *control = rootObject()) {
         TitleBarQuickView::addWidgetBackground(*this, *control);
-        connect(control, &QQuickItem::windowChanged, this, [this](QQuickWindow *window) {
-            if (window) {
-                m_hint->setHovered(false);
-                hidePopup();
-            }
+        connect(control, &QQuickItem::windowChanged, this, [this] {
+            m_hint->setHovered(false);
+            if (m_popup->isVisible())
+                m_popup->dismiss(false);
         });
-        connect(control, SIGNAL(menuRequested()), this, SLOT(togglePopup()));
+        connect(control, SIGNAL(menuRequested(bool)), this, SLOT(togglePopup(bool)));
         connect(control, SIGNAL(titleHovered(bool)), this, SLOT(showTitleHint(bool)));
+        connect(m_popup, &QWindow::visibleChanged, control, [control](bool visible) {
+            control->setProperty("expanded", visible);
+        });
         connect(ThemeManager::instance(), &ThemeManager::themeChanged, control, [control] {
             control->setProperty("colors", titleColors());
         });
     }
-    m_popup = new FilePopupWidget(this);
-    m_popup->installEventFilter(this);
 }
 
-TitleBarComboBox::~TitleBarComboBox() = default;
+TitleBarComboBox::~TitleBarComboBox() {
+    if (m_popup->isVisible())
+        m_popup->dismiss(false);
+}
 
 void TitleBarComboBox::setTitle(const QString &title) {
     if (m_title == title)
@@ -90,7 +93,7 @@ void TitleBarComboBox::setTitle(const QString &title) {
     updateGeometry();
 }
 
-FilePopupWidget *TitleBarComboBox::popupWidget() const {
+ProjectPopupWindow *TitleBarComboBox::popupWindow() const {
     return m_popup;
 }
 
@@ -110,41 +113,22 @@ QSize TitleBarComboBox::minimumSizeHint() const {
     return {kMinComboWidth, kComboHeight};
 }
 
-void TitleBarComboBox::showPopup() {
+void TitleBarComboBox::showPopup(bool keyboard) {
     m_hint->setHovered(false);
-    if (m_ignoreNextShow) {
-        m_ignoreNextShow = false;
-        setPopupVisible(false);
-        return;
-    }
-
-    if (m_popup->isVisible())
-        return;
-
-    setPopupVisible(true);
-    const auto *control = rootObject();
-    if (control->window() != quickWindow()) {
-        m_popup->showAt(control->mapToGlobal(QPointF(0, control->height())).toPoint(),
-                        TitleBarQuickView::visualWindow(*control));
-    } else {
-        m_popup->showAt(mapToGlobal(QPoint(0, height())));
-    }
+    if (auto *control = rootObject(); control && control->isEnabled())
+        m_popup->showAt(*control, keyboard);
 }
 
 void TitleBarComboBox::hidePopup() {
     if (m_popup->isVisible())
-        m_popup->close();
-    setPopupVisible(false);
+        m_popup->dismiss();
 }
 
-void TitleBarComboBox::togglePopup() {
-    if (m_popup->isVisible()) {
-        m_hidingPopupFromCombo = true;
+void TitleBarComboBox::togglePopup(bool keyboard) {
+    if (m_popup->isVisible())
         hidePopup();
-        m_hidingPopupFromCombo = false;
-    } else {
-        showPopup();
-    }
+    else
+        showPopup(keyboard);
 }
 
 void TitleBarComboBox::showTitleHint(bool hovered) {
@@ -163,24 +147,4 @@ void TitleBarComboBox::changeEvent(QEvent *event) {
             control->setEnabled(isEnabled());
         }
     }
-}
-
-bool TitleBarComboBox::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == m_popup && (event->type() == QEvent::Hide || event->type() == QEvent::Close)) {
-        const auto *control = rootObject();
-        const auto cursor = QCursor::pos();
-        const bool overControl = control && control->window() != quickWindow()
-                                     ? control->contains(control->mapFromGlobal(cursor))
-                                     : rect().contains(mapFromGlobal(cursor));
-        if (!m_hidingPopupFromCombo && (QGuiApplication::mouseButtons() & Qt::LeftButton) &&
-            overControl)
-            m_ignoreNextShow = true;
-        setPopupVisible(false);
-    }
-    return QQuickWidget::eventFilter(watched, event);
-}
-
-void TitleBarComboBox::setPopupVisible(bool visible) {
-    if (auto *control = rootObject())
-        control->setProperty("expanded", visible);
 }

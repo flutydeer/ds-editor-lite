@@ -71,7 +71,7 @@
 #include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "../TestSupport/QuickItems.h"
 #include "UI/Utils/QuickWidgetPresentation.h"
-#include "UI/Views/MainTitleBar/FilePopupWidget.h"
+#include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/TimeComboBox.h"
 #include "UI/Views/MainTitleBar/TimePopupWidget.h"
@@ -1703,7 +1703,7 @@ void ApplicationGuiTests::captureProjectTitleStates() {
     QTest::mouseMove(window.windowHandle(), hoverPosition.toPoint());
     capture(QStringLiteral("hover"));
     title->showPopup();
-    QTRY_VERIFY(title->popupWidget()->isVisible());
+    QTRY_VERIFY(title->popupWindow()->isVisible());
     capture(QStringLiteral("expanded"));
     title->hidePopup();
     QTest::mouseMove(window.windowHandle(), QPoint(2, title->height() + 45));
@@ -1718,6 +1718,46 @@ void ApplicationGuiTests::captureProjectTitleStates() {
     const auto bytes = QJsonDocument(states).toJson();
     QCOMPARE(manifest.write(bytes), bytes.size());
     QVERIFY(manifest.commit());
+
+    QTemporaryDir projectDirectory;
+    QVERIFY(projectDirectory.isValid());
+    auto &runtime = *context->m_coreRuntime;
+    const auto settings = runtime.settings().getSettings();
+    QVERIFY(settings);
+    const auto restoreSettings = qScopeGuard([&] {
+        QVERIFY(runtime.settings().updateGeneral({}, settings.get().general));
+    });
+    QVERIFY(runtime.settings().clearRecentProjectFiles({}));
+    const auto path = projectDirectory.filePath(QStringLiteral("Duet.dspx"));
+    QVERIFY(runtime.documents().saveDocument(commandContext(), path));
+    QVERIFY(runtime.settings().addRecentProjectFile({}, path));
+    title->showPopup();
+    auto *popup = title->popupWindow();
+    QVERIFY(QTest::qWaitForWindowExposed(popup));
+    QVERIFY(popup->grabWindow().save(dir.filePath("project-switcher.png")));
+    auto *list = popup->rootObject()->findChild<QQuickItem *>("filePopupRecentList");
+    QVERIFY(list);
+    const auto rows = list->childItems();
+    const auto current = std::ranges::find_if(rows, [&](const QQuickItem *row) {
+        return row->property("fullPath").toString() == path;
+    });
+    QVERIFY(current != rows.end());
+    auto *more = (*current)->findChild<QQuickItem *>("filePopupMoreButton");
+    QVERIFY(more && more->isVisible());
+    const auto global = more->mapToGlobal(more->boundingRect().center());
+    QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, popup->mapFromGlobal(global).toPoint());
+    auto *menu = popup->rootObject()->findChild<QObject *>("filePopupMoreMenu");
+    QVERIFY(menu);
+    QTRY_VERIFY(menu->property("visible").toBool());
+    auto *remove = menu->findChild<QQuickItem *>("removeRecentProject");
+    QVERIFY(remove && !remove->isEnabled());
+    auto *menuWindow = remove->window();
+    QVERIFY(menuWindow && menuWindow->transientParent() == popup);
+    QVERIFY(QTest::qWaitForWindowExposed(menuWindow));
+    QVERIFY(menuWindow->grabWindow().save(dir.filePath("recent-project-more.png")));
+    QTest::keyClick(menuWindow, Qt::Key_Escape);
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    title->hidePopup();
 }
 
 void ApplicationGuiTests::captureUiGallery() try {
@@ -2360,10 +2400,12 @@ void ApplicationGuiTests::captureUiGallery() try {
         QTRY_VERIFY(!field->isVisible());
     }
     auto *projectTitle = window.findChild<TitleBarComboBox *>();
-    QVERIFY(projectTitle && projectTitle->popupWidget());
+    QVERIFY(projectTitle && projectTitle->popupWindow());
     projectTitle->showPopup();
-    gallery.take(*projectTitle->popupWidget(), Module::Workspace,
-                 QStringLiteral("Project switcher"), Gallery::Capture::WidgetContent);
+    auto *projectPopup = projectTitle->popupWindow();
+    QVERIFY(QTest::qWaitForWindowExposed(projectPopup));
+    gallery.addQuickFrame(projectPopup->grabWindow(), Module::Workspace,
+                          QStringLiteral("Project switcher"));
     projectTitle->hidePopup();
     for (const auto *name : laneActions) {
         auto *action = window.findChild<QAction *>(name);

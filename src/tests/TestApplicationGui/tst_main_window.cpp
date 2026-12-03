@@ -37,7 +37,7 @@
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
-#include "UI/Views/MainTitleBar/FilePopupWidget.h"
+#include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
 #include "UI/Views/MixConsole/MixConsoleView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TrackListView.h"
@@ -1560,7 +1560,10 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto firstPath = directory.filePath(QStringLiteral("First project.dspx"));
-    const auto secondPath = directory.filePath(QStringLiteral("Second project.dspx"));
+    const auto folder = QStringLiteral("Projects with long paths/Nested archive/Additional copies"
+                                       "/Another long title to elide");
+    QVERIFY(QDir(directory.path()).mkpath(folder));
+    const auto secondPath = directory.filePath(folder + QStringLiteral("/Second project.dspx"));
     createDroppedProject(firstPath);
     createDroppedProject(secondPath);
     if (QTest::currentTestFailed())
@@ -1579,36 +1582,42 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
         return;
     auto *combo = host.window->findChild<TitleBarComboBox *>();
     QVERIFY(combo);
-    auto *popup = combo->popupWidget();
+    auto *popup = combo->popupWindow();
     QVERIFY(popup);
+    auto *content = popup->rootObject();
+    QVERIFY(content);
+    auto *selector = combo->rootObject();
+    QVERIFY(selector);
+    auto *mainWindow = host.window->windowHandle();
+    QVERIFY(mainWindow);
     const auto previousCursor = QCursor::pos();
     const auto cleanupPopup = qScopeGuard([&] {
         popup->close();
         QCursor::setPos(previousCursor);
     });
-    const auto click = [](QWidget *widget, QPoint position = {}) {
-        QVERIFY(widget);
-        if (position.isNull())
-            position = widget->rect().center();
-        QCursor::setPos(widget->mapToGlobal(position));
-        QTest::mouseClick(widget, Qt::LeftButton, Qt::NoModifier, position);
+    const auto click = [](QWindow *window, QQuickItem *item) {
+        QVERIFY(window && item && item->isVisible() && item->isEnabled());
+        const auto global = item->mapToGlobal(item->boundingRect().center());
+        QCursor::setPos(global.toPoint());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          window->mapFromGlobal(global).toPoint());
     };
     const auto openPopup = [&] {
         if (popup->isVisible()) {
-            click(combo);
+            click(mainWindow, selector);
             QTRY_VERIFY(!popup->isVisible());
         }
         host.window->activateWindow();
         QTRY_VERIFY(host.window->isActiveWindow());
-        click(combo);
+        click(mainWindow, selector);
         QTRY_VERIFY(popup->isVisible());
-        QTRY_COMPARE(popup->findChildren<QWidget *>("filePopupRecentItem").size(),
-                     documentWorkflowController->recentProjectFiles().size());
+        QCOMPARE(popup->transientParent(), mainWindow);
     };
-    const auto recentItem = [&](const QString &path) -> QWidget * {
-        for (auto *item : popup->findChildren<QWidget *>("filePopupRecentItem")) {
-            auto *name = item->findChild<QLabel *>("filePopupRecentName");
-            if (name && name->toolTip() == path)
+    auto *list = content->findChild<QQuickItem *>("filePopupRecentList");
+    QVERIFY(list);
+    const auto recentItem = [list](const QString &path) -> QQuickItem * {
+        for (auto *item : list->childItems()) {
+            if (item->property("fullPath").toString() == path)
                 return item;
         }
         return nullptr;
@@ -1617,7 +1626,8 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
     if (QTest::currentTestFailed())
         return;
     const auto beforeOpen = runtime.documentVersion();
-    click(recentItem(firstPath));
+    QVERIFY(recentItem(firstPath));
+    click(popup, recentItem(firstPath)->findChild<QQuickItem *>("openRecentProject"));
     QTRY_VERIFY(!documentWorkflowController->busy());
     QTRY_COMPARE(QFileInfo(documentWorkflowController->projectPath()).canonicalFilePath(),
                  QFileInfo(firstPath).canonicalFilePath());
@@ -1632,22 +1642,33 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
         auto *item = recentItem(path);
         QVERIFY(item);
         QCOMPARE(item->property("current").toBool(), path == firstPath);
-        auto *more = item->findChild<QToolButton *>("filePopupMoreButton");
-        click(more);
-        QPointer<QMenu> menu;
-        QTRY_VERIFY(menu = qobject_cast<QMenu *>(QApplication::activePopupWidget()));
-        QAction *remove = nullptr;
-        for (auto *action : menu->actions()) {
-            if (action->text() == FilePopupWidget::tr("Remove"))
-                remove = action;
+        auto *pathLabel = item->findChild<QQuickItem *>("filePopupRecentPath");
+        QVERIFY(pathLabel);
+        QCOMPARE(pathLabel->property("text").toString(), path);
+        if (path == secondPath) {
+            QCOMPARE(pathLabel->property("elide").toInt(), int(Qt::ElideMiddle));
+            QTRY_VERIFY(pathLabel->property("truncated").toBool());
         }
+        auto *more = item->findChild<QQuickItem *>("filePopupMoreButton");
+        click(popup, more);
+        auto *menu = content->findChild<QObject *>("filePopupMoreMenu");
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("visible").toBool());
+        auto *remove = menu->findChild<QQuickItem *>("removeRecentProject");
         QVERIFY(remove);
         QCOMPARE(remove->isEnabled(), path != firstPath);
-        if (remove->isEnabled())
-            click(menu, menu->actionGeometry(remove).center());
-        else
-            QTest::keyClick(menu, Qt::Key_Escape);
-        QTRY_VERIFY(!menu || !menu->isVisible());
+        auto *menuWindow = remove->window();
+        QVERIFY(menuWindow && menuWindow != popup);
+        QCOMPARE(menuWindow->transientParent(), popup);
+        if (remove->isEnabled()) {
+            click(menuWindow, remove);
+            QTRY_VERIFY(!recentItem(secondPath));
+        } else {
+            QTest::keyClick(menuWindow, Qt::Key_Escape);
+            QTRY_COMPARE(popup->activeFocusItem(), more);
+        }
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(popup->isVisible());
         QCOMPARE(runtime.documentVersion(), opened);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), openedModel);
     }
@@ -1655,19 +1676,26 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
     QVERIFY(QFileInfo(secondPath).isFile());
     AppOptions stored;
     QCOMPARE(stored.general()->recentProjectFiles, QStringList{firstPath});
-    const auto actionButton = [&](const char *text) -> Button * {
-        for (auto *button : popup->findChildren<Button *>("filePopupActionButton")) {
-            if (button->text() == FilePopupWidget::tr(text))
-                return button;
-        }
-        return nullptr;
-    };
-    openPopup();
-    if (QTest::currentTestFailed())
-        return;
-    click(actionButton("New"));
+    click(mainWindow, selector);
+    QTRY_VERIFY(!popup->isVisible());
+    QTRY_VERIFY(host.window->isActiveWindow());
+    auto *titleButton = selector->findChild<QQuickItem *>("projectTitleButton");
+    QVERIFY(titleButton);
+    titleButton->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(mainWindow, Qt::Key_Down);
+    QTRY_VERIFY(popup->isVisible());
+    auto *newProject = content->findChild<QQuickItem *>("newProject");
+    QVERIFY(newProject);
+    QTRY_COMPARE(popup->activeFocusItem(), newProject);
+    QTest::keyClick(popup, Qt::Key_Escape);
+    QTRY_VERIFY(!popup->isVisible());
+    QTRY_VERIFY(host.window->isActiveWindow() && titleButton->hasActiveFocus());
+    QTest::keyClick(mainWindow, Qt::Key_Down);
+    QTRY_VERIFY(popup->isVisible());
+    QTRY_COMPARE(popup->activeFocusItem(), newProject);
+    QTest::keyClick(popup, Qt::Key_Return);
+    QTRY_VERIFY(runtime.documentVersion().documentId != opened.documentId);
     QTRY_VERIFY(!documentWorkflowController->busy());
-    QVERIFY(runtime.documentVersion().documentId != opened.documentId);
     QVERIFY(documentWorkflowController->projectPath().isEmpty());
     QVERIFY(!historyManager->canUndo());
     const auto created = runtime.documentVersion();
@@ -1692,15 +1720,18 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
         QCOMPARE(picker->acceptMode(), QFileDialog::AcceptOpen);
         auto *buttons = picker->findChild<QDialogButtonBox *>();
         QVERIFY(buttons);
-        click(buttons->button(QDialogButtonBox::Cancel));
+        auto *cancel = buttons->button(QDialogButtonBox::Cancel);
+        QVERIFY(cancel && cancel->isEnabled());
+        QTest::mouseClick(cancel, Qt::LeftButton);
     });
     openPopup();
     if (QTest::currentTestFailed())
         return;
     dismiss.start(10);
-    click(actionButton("Open..."));
+    click(popup, content->findChild<QQuickItem *>("openProject"));
+    QTRY_VERIFY(sawPicker);
     dismiss.stop();
-    QVERIFY(sawPicker);
+    QTRY_VERIFY(!QApplication::activeModalWidget());
     QCOMPARE(runtime.documentVersion(), created);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), createdModel);
     QVERIFY(!historyManager->canUndo());

@@ -7,7 +7,7 @@
 #include "Controller/PlaybackController.h"
 #include "UI/Views/Common/TransportPopupWindow.h"
 #include "UI/Views/MainTitleBar/ActionButtonsView.h"
-#include "UI/Views/MainTitleBar/FilePopupWidget.h"
+#include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
@@ -342,10 +342,9 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
         QVERIFY(item && chrome->quickInteractiveItems().contains(item));
         QCOMPARE(item->property("title").toString(), window.title());
         click(item);
-        auto *popup = selector->popupWidget();
+        auto *popup = selector->popupWindow();
         QTRY_VERIFY(popup->isVisible());
-        QVERIFY(popup->windowHandle());
-        QCOMPARE(popup->windowHandle()->transientParent(), &window);
+        QCOMPARE(popup->transientParent(), &window);
         const auto anchor = item->mapToGlobal(QPointF(0, item->height())).toPoint();
         auto *screen = QGuiApplication::screenAt(anchor);
         QVERIFY(screen);
