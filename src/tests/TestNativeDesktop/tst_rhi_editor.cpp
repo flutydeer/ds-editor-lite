@@ -1871,6 +1871,9 @@ void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion() {
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
+        // A mouse can reclaim hover between the selection tap and the next
+        // contact on a hybrid device. The finger still owns its resize handle.
+        QTest::mouseMove(&canvas, fixture.pointFor(720, 64));
     }
     const auto inset = touch ? -5 : 2;
     const auto edgeOffset = QPoint(leftEdge ? inset : -inset, 0);

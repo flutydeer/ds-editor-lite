@@ -718,18 +718,17 @@ public:
 
     // The frame's visibility contract shares one policy with Legacy
     // (NoteHandleGeometry::frameVisible)
-    bool noteHandleFrameVisible() const {
+    bool noteHandleFrameVisible(bool touch = EditorPointer::touchAffordanceActive()) const {
         if (!clip)
             return false;
         const auto selected = appStatus->selectedNotes.get();
         const auto inlineEditing = inlineEditField != InlineEditField::None &&
                                    selected.size() == 1 && selected.first() == inlineEditingNoteId;
-        return NoteHandleGeometry::frameVisible(EditorPointer::touchAffordanceActive(),
-                                                selected.size(), editMode, inlineEditing);
+        return NoteHandleGeometry::frameVisible(touch, selected.size(), editMode, inlineEditing);
     }
 
-    Note *framedNote() const {
-        const auto id = framedNoteId();
+    Note *framedNote(bool touch = EditorPointer::touchAffordanceActive()) const {
+        const auto id = framedNoteId(touch);
         return id >= 0 ? clip->findNoteById(id) : nullptr;
     }
 
@@ -788,8 +787,8 @@ public:
 
     // The frame's target note id, -1 for none. One read-only policy serves both
     // drawing and hit testing
-    int framedNoteId() const {
-        if (!noteHandleFrameVisible())
+    int framedNoteId(bool touch = EditorPointer::touchAffordanceActive()) const {
+        if (!noteHandleFrameVisible(touch))
             return -1;
         const auto selected = appStatus->selectedNotes.get();
         return selected.size() == 1 ? selected.first() : -1;
@@ -3697,7 +3696,9 @@ EditorTouchTarget::ContentHit
     // covering the band (its body or pronunciation label) first, the one-finger
     // drag is judged Unselected and degrades into a pan. A band hit is always the
     // exactly-selected note, so report it as draggable straight away.
-    if (const auto *framed = d->framedNote();
+    // The incoming contact owns this hit even if a precise pointer cleared the
+    // ring between contacts. The synthetic press latches its visible state.
+    if (const auto *framed = d->framedNote(true);
         framed &&
         NoteHandleGeometry::sideBandContains(d->noteViewportRect(framed), viewportPosition))
         return ContentHit::Selected;
