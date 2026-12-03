@@ -5,6 +5,7 @@
 
 #include <QObject>
 #include <QStringList>
+#include <chrono>
 #include <memory>
 
 class GuiAppFixture;
@@ -116,7 +117,8 @@ private slots:
     void configuredMidiLoopbackFeedsLiveSynthesizer();
 
 private:
-    void runIsolatedDesktopCase(const QString &audioDriver = {});
+    void runIsolatedDesktopCase(const QString &audioDriver = {},
+                                std::chrono::seconds timeout = std::chrono::seconds(20));
     bool eventFilter(QObject *object, QEvent *event) override;
     std::unique_ptr<GuiAppFixture> application;
     std::unique_ptr<TestSupport::ClipboardSnapshot> savedClipboard;

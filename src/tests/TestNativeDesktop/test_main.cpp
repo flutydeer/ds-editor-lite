@@ -28,7 +28,8 @@ void NativeDesktopTests::initMain() {
 }
 #endif
 
-void NativeDesktopTests::runIsolatedDesktopCase(const QString &audioDriver) {
+void NativeDesktopTests::runIsolatedDesktopCase(const QString &audioDriver,
+                                               std::chrono::seconds timeout) {
     QProcess child;
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("DSEL_TEST_GUI_LIFECYCLE"), QStringLiteral("1"));
@@ -46,7 +47,7 @@ void NativeDesktopTests::runIsolatedDesktopCase(const QString &audioDriver) {
     child.start(QCoreApplication::applicationFilePath(), {testCase, QStringLiteral("-v1")});
     QVERIFY2(child.waitForStarted(), qPrintable(child.errorString()));
     // An X11 clipboard owner must process events while its child requests clipboard data.
-    const auto completed = !finished.isEmpty() || finished.wait(20000);
+    const auto completed = !finished.isEmpty() || finished.wait(timeout);
     if (!completed) {
         child.kill();
         child.waitForFinished(5000);

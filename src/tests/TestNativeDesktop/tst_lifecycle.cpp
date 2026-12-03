@@ -319,15 +319,17 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior_data() 
 }
 
 void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
+    QFETCH(bool, keepRunning);
     if (!qEnvironmentVariableIsSet("DSEL_TEST_GUI_LIFECYCLE")) {
-        runIsolatedDesktopCase();
+        // Windowless cases open more documents after closing the last window.
+        // The child enforces a separate deadline for application shutdown.
+        runIsolatedDesktopCase({}, std::chrono::seconds(keepRunning ? 45 : 20));
         return;
     }
     GuiAppFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
     appOptions->appearance()->useNativeFrame = false;
     appOptions->developer()->enablePanelDetach = true;
-    QFETCH(bool, keepRunning);
     using Behavior = DocumentWindowManager::LastWindowBehavior;
     DocumentWindowManager windows(*fixture.context,
                                   keepRunning ? Behavior::KeepRunning : Behavior::Quit);
