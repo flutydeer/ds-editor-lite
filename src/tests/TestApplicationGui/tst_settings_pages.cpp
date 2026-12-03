@@ -42,6 +42,9 @@
 #include <QAbstractItemModel>
 #include <QClipboard>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -195,30 +198,29 @@ void ApplicationGuiTests::developerSettingsRollBackFailedWritesAndPersistSuccess
         openOptionsPage(panel, AppOptionsGlobal::DeveloperOptions);
         if (QTest::currentTestFailed())
             return;
-        auto *page = panel.findChild<DeveloperPage *>();
-        QVERIFY(page);
-        auto *engineState = page->findChild<QTreeView *>();
+        auto *engineState =
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("developerEngineState"));
         QVERIFY(engineState);
-        engineStateModel = engineState->model();
+        engineStateModel = engineState->property("model").value<QAbstractItemModel *>();
         QVERIFY(engineStateModel);
-        auto *toggle = page->findChild<SwitchButton *>("developerHideMainMenuInWindow");
+        auto *toggle = TestSupport::settingsItem(panel.rootObject(),
+                                                 QStringLiteral("developerHideMainMenuInWindow"));
         QVERIFY(toggle);
-        page->ensureWidgetVisible(toggle);
         const auto config = appOptions->configPath();
         TestSupport::FileWriteBlocker writeFailure(config);
         QVERIFY(writeFailure.block());
         const auto modelBeforeFailure = TestSupport::projectSnapshot(*context->m_appModel);
         const auto *undoBeforeFailure = historyManager->nextUndoEntry();
-        QTest::mouseClick(toggle, Qt::LeftButton);
+        TestSupport::clickSetting(panel, toggle);
         QVERIFY(!appOptions->developer()->hideMainMenuInWindow);
-        QVERIFY(!toggle->value());
+        QVERIFY(!toggle->property("checked").toBool());
 
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), modelBeforeFailure);
         QCOMPARE(historyManager->nextUndoEntry(), undoBeforeFailure);
         QVERIFY(QDir(config).isEmpty());
         QVERIFY(writeFailure.restore());
-        QTest::mouseClick(toggle, Qt::LeftButton);
+        TestSupport::clickSetting(panel, toggle);
         QVERIFY(appOptions->developer()->hideMainMenuInWindow);
         panel.close();
     }
@@ -229,10 +231,9 @@ void ApplicationGuiTests::developerSettingsRollBackFailedWritesAndPersistSuccess
     openOptionsPage(reopened, AppOptionsGlobal::DeveloperOptions);
     if (QTest::currentTestFailed())
         return;
-    auto *page = reopened.findChild<DeveloperPage *>();
-    QVERIFY(page);
-    auto *toggle = page->findChild<SwitchButton *>("developerHideMainMenuInWindow");
-    QVERIFY(toggle && toggle->value());
+    auto *toggle = TestSupport::settingsItem(reopened.rootObject(),
+                                             QStringLiteral("developerHideMainMenuInWindow"));
+    QVERIFY(toggle && toggle->property("checked").toBool());
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 }
@@ -244,73 +245,54 @@ void ApplicationGuiTests::generalSettingsKeepSeparateDefaultLyricsForEachLanguag
     const auto restore =
         qScopeGuard([&] { QVERIFY(runtime.settings().updateGeneral({}, settings.get().general)); });
     const auto before = runtime.documentVersion();
-    const auto lyricEditor = [](GeneralPage *page) {
-        for (auto *editor : page->findChildren<LineEdit *>()) {
-            if (!qobject_cast<FileSelector *>(editor->parentWidget()))
-                return editor;
-        }
-        return static_cast<LineEdit *>(nullptr);
-    };
-    const auto chooseLanguage = [](GeneralPage *page, LanguageComboBox *combo,
-                                   const QString &language) {
-        const auto index = combo->findData(language);
-        QVERIFY(index >= 0);
-        page->ensureWidgetVisible(combo);
-        QTest::mouseClick(combo, Qt::LeftButton);
-        QTRY_VERIFY(combo->view()->isVisible());
-        QTest::keyClick(combo->view(), Qt::Key_Home);
-        for (int row = 0; row < index; ++row)
-            QTest::keyClick(combo->view(), Qt::Key_Down);
-        QTest::keyClick(combo->view(), Qt::Key_Return);
-        QCOMPARE(combo->currentLanguage(), language);
+    const auto chooseLanguage = [](AppOptionsDialog &panel, QQuickItem *choice, const QString &id) {
+        TestSupport::chooseSetting(panel, choice, TestSupport::settingIndex(choice, id));
+        QCOMPARE(choice->property("selectedValue").toString(), id);
     };
     {
         AppOptionsDialog panel;
         openOptionsPage(panel, AppOptionsGlobal::General);
         if (QTest::currentTestFailed())
             return;
-        auto *page = panel.findChild<GeneralPage *>();
-        QVERIFY(page);
-        auto *language = page->findChild<LanguageComboBox *>();
-        auto *lyric = lyricEditor(page);
+        auto *language =
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalSingingLanguage"));
+        auto *lyric =
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalDefaultLyric"));
         QVERIFY(language && lyric);
-        chooseLanguage(page, language, QStringLiteral("eng"));
+        chooseLanguage(panel, language, QStringLiteral("eng"));
         if (QTest::currentTestFailed())
             return;
         const auto retained = runtime.settings().getSettings();
         QVERIFY(retained);
-        const auto retainedLyric = lyric->text();
+        const auto retainedLyric = lyric->property("text").toString();
         const auto retainedModel = TestSupport::projectSnapshot(*context->m_appModel);
         const auto *retainedUndo = historyManager->nextUndoEntry();
         TestSupport::FileWriteBlocker writeFailure(appOptions->configPath());
         QVERIFY(writeFailure.block());
-        replaceText(lyric, QStringLiteral("rejected default"));
-        QTest::keyClick(lyric, Qt::Key_Return);
+        TestSupport::enterSettingText(panel, lyric, QStringLiteral("rejected default"));
         const auto afterFailure = runtime.settings().getSettings();
         QVERIFY(afterFailure);
         QCOMPARE(afterFailure.get().general, retained.get().general);
-        QCOMPARE(lyric->text(), retainedLyric);
-        QCOMPARE(language->currentLanguage(), QStringLiteral("eng"));
+        QCOMPARE(lyric->property("text").toString(), retainedLyric);
+        QCOMPARE(language->property("selectedValue").toString(), QStringLiteral("eng"));
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), retainedModel);
         QCOMPARE(historyManager->nextUndoEntry(), retainedUndo);
         QVERIFY(writeFailure.restore());
-        chooseLanguage(page, language, QStringLiteral("cmn"));
-        chooseLanguage(page, language, QStringLiteral("eng"));
+        chooseLanguage(panel, language, QStringLiteral("cmn"));
+        chooseLanguage(panel, language, QStringLiteral("eng"));
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(lyric->text(), retainedLyric);
-        replaceText(lyric, QStringLiteral("doo"));
-        QTest::keyClick(lyric, Qt::Key_Return);
-        chooseLanguage(page, language, QStringLiteral("cmn"));
+        QCOMPARE(lyric->property("text").toString(), retainedLyric);
+        TestSupport::enterSettingText(panel, lyric, QStringLiteral("doo"));
+        chooseLanguage(panel, language, QStringLiteral("cmn"));
         if (QTest::currentTestFailed())
             return;
-        replaceText(lyric, QStringLiteral("啦"));
-        QTest::keyClick(lyric, Qt::Key_Return);
-        chooseLanguage(page, language, QStringLiteral("eng"));
+        TestSupport::enterSettingText(panel, lyric, QStringLiteral("啦"));
+        chooseLanguage(panel, language, QStringLiteral("eng"));
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(lyric->text(), QStringLiteral("doo"));
+        QCOMPARE(lyric->property("text").toString(), QStringLiteral("doo"));
         QCOMPARE(appOptions->general()->defaultLyrics.value(QStringLiteral("cmn")),
                  QStringLiteral("啦"));
         panel.close();
@@ -324,18 +306,73 @@ void ApplicationGuiTests::generalSettingsKeepSeparateDefaultLyricsForEachLanguag
     openOptionsPage(reopened, AppOptionsGlobal::General);
     if (QTest::currentTestFailed())
         return;
-    auto *page = reopened.findChild<GeneralPage *>();
-    QVERIFY(page);
-    auto *language = page->findChild<LanguageComboBox *>();
-    auto *lyric = lyricEditor(page);
+    auto *language =
+        TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("generalSingingLanguage"));
+    auto *lyric =
+        TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("generalDefaultLyric"));
     QVERIFY(language && lyric);
-    QCOMPARE(lyric->text(), QStringLiteral("doo"));
-    chooseLanguage(page, language, QStringLiteral("cmn"));
+    QCOMPARE(lyric->property("text").toString(), QStringLiteral("doo"));
+    chooseLanguage(reopened, language, QStringLiteral("cmn"));
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(lyric->text(), QStringLiteral("啦"));
+    QCOMPARE(lyric->property("text").toString(), QStringLiteral("啦"));
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::packageSearchPathsCanBeEditedReorderedAndDropped() {
+    auto &runtime = *context->m_coreRuntime;
+    const auto original = appOptions->general()->packageSearchPaths;
+    const auto restore =
+        qScopeGuard([&] { QVERIFY(runtime.settings().setPackageSearchPaths({}, original)); });
+    QTemporaryDir roots;
+    QVERIFY(roots.isValid());
+    const auto a = roots.filePath(QStringLiteral("a"));
+    const auto b = roots.filePath(QStringLiteral("b"));
+    const auto c = roots.filePath(QStringLiteral("c"));
+    QVERIFY(QDir().mkpath(a) && QDir().mkpath(b) && QDir().mkpath(c));
+    QVERIFY(runtime.settings().setPackageSearchPaths({}, {a, b}));
+    const auto before = runtime.documentVersion();
+    AppOptionsDialog panel;
+    openOptionsPage(panel, AppOptionsGlobal::General);
+    auto *row =
+        TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalPackagePathsRow1"));
+    auto *up =
+        TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalPackagePathsUp"));
+    QVERIFY(row && up);
+    TestSupport::clickSetting(panel, row);
+    TestSupport::clickSetting(panel, up);
+    QCOMPARE(appOptions->general()->packageSearchPaths, (QStringList{b, a}));
+    QTest::mouseDClick(&panel, Qt::LeftButton, {},
+                       row->mapToScene(row->boundingRect().center()).toPoint());
+    QTest::mouseRelease(&panel, Qt::LeftButton, {},
+                        row->mapToScene(row->boundingRect().center()).toPoint());
+    QQuickItem *editor = nullptr;
+    QTRY_VERIFY((editor = TestSupport::settingsItem(panel.rootObject(),
+                                                    QStringLiteral("generalPackagePathsEdit"))));
+    TestSupport::enterSettingText(panel, editor, c);
+    QCOMPARE(appOptions->general()->packageSearchPaths, (QStringList{b, c}));
+
+    auto *list =
+        TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalPackagePathsList"));
+    QVERIFY(list);
+    const auto position = list->mapToScene(QPointF(list->width() / 2, 15)).toPoint();
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(a), QUrl::fromLocalFile(roots.filePath("missing"))});
+    QDragEnterEvent enter(position, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, {});
+    QApplication::sendEvent(&panel, &enter);
+    QVERIFY(enter.isAccepted());
+    QDropEvent drop(position, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, {});
+    QApplication::sendEvent(&panel, &drop);
+    QVERIFY(drop.isAccepted());
+    QCOMPARE(drop.dropAction(), Qt::CopyAction);
+    QCOMPARE(appOptions->general()->packageSearchPaths, (QStringList{b, c, a}));
+    QTRY_VERIFY((row = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalPackagePathsRow1"))) && row->isVisible());
+    TestSupport::clickSetting(panel, row);
+    QTest::keyClick(&panel, Qt::Key_Delete);
+    QCOMPARE(appOptions->general()->packageSearchPaths, (QStringList{b, a}));
+    QCOMPARE(AppOptions().general()->packageSearchPaths, (QStringList{b, a}));
+    QCOMPARE(runtime.documentVersion(), before);
 }
 
 void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument() {
@@ -391,39 +428,32 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
         if (QTest::currentTestFailed())
             return;
     }
-    auto *page = panel.findChild<GeneralPage *>();
-    auto *tab = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("optionsCategory0"));
-    QVERIFY(page && tab);
-    auto *projectWindow = page->findChild<ComboBox *>("projectWindowMode");
+    const auto textOf = [&panel](const QString &name) {
+        auto *item = TestSupport::settingsItem(panel.rootObject(), name);
+        return item ? item->property("text").toString() : QString();
+    };
+    auto *projectWindow =
+        TestSupport::settingsItem(panel.rootObject(), QStringLiteral("projectWindowMode"));
     QVERIFY(projectWindow);
     using AppOptionsGlobal::ProjectWindowMode;
-    QCOMPARE(projectWindow->currentData().value<ProjectWindowMode>(), ProjectWindowMode::Ask);
-    projectWindow->setCurrentIndex(
-        projectWindow->findData(QVariant::fromValue(ProjectWindowMode::CurrentWindow)));
+    QCOMPARE(projectWindow->property("selectedValue").toInt(), int(ProjectWindowMode::Ask));
+    TestSupport::chooseSetting(
+        panel, projectWindow,
+        TestSupport::settingIndex(projectWindow, int(ProjectWindowMode::CurrentWindow)));
     QCOMPARE(appOptions->general()->projectWindowMode, ProjectWindowMode::CurrentWindow);
     const auto selectedPage = panel.currentPage();
     for (const auto &preference :
          {UiLanguageManager::SimplifiedChinese, UiLanguageManager::English}) {
-        ComboBox *language = nullptr;
-        for (auto *combo : page->findChildren<ComboBox *>()) {
-            if (combo->findData(UiLanguageManager::English) >= 0 &&
-                combo->findData(UiLanguageManager::SimplifiedChinese) >= 0)
-                language = combo;
-        }
+        auto *language =
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalUiLanguage"));
         QVERIFY(language);
-        const auto target = language->findData(preference);
-        QPointer<QWidget> previousContent = page->widget();
-        page->ensureWidgetVisible(language);
-        QTest::mouseClick(language, Qt::LeftButton);
-        QTRY_VERIFY(language->view()->isVisible());
-        QTest::keyClick(language->view(), Qt::Key_Home);
-        for (int index = 0; index < target; ++index)
-            QTest::keyClick(language->view(), Qt::Key_Down);
-        QTest::keyClick(language->view(), Qt::Key_Return);
+        TestSupport::chooseSetting(panel, language,
+                                   TestSupport::settingIndex(language, preference));
         QTRY_COMPARE(languageManager.effectiveLanguageId(), preference);
-        QTRY_VERIFY(previousContent.isNull());
+        QTRY_COMPARE(textOf(QStringLiteral("generalUiLanguageLabel")),
+                     GeneralPage::tr("UI Language"));
         QCOMPARE(panel.currentPage(), selectedPage);
-        QCOMPARE(tab->property("text").toString(), AppOptionsDialog::tr("General"));
+        QCOMPARE(textOf(QStringLiteral("optionsCategory0")), AppOptionsDialog::tr("General"));
         QVERIFY(
             undo->text().startsWith(QCoreApplication::translate("MainMenuViewPrivate", "&Undo")));
         QCOMPARE(undo->shortcut(), QKeySequence(QStringLiteral("Ctrl+Z")));
@@ -433,13 +463,10 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
             QCOMPARE(undo->text(), englishUndo);
         const auto qtCancel = QCoreApplication::translate("QPlatformTheme", "Cancel");
         QCOMPARE(qtCancel == englishQtCancel, preference == UiLanguageManager::English);
-        LineEdit *lyric = nullptr;
-        for (auto *editor : page->findChildren<LineEdit *>()) {
-            if (!qobject_cast<FileSelector *>(editor->parentWidget()))
-                lyric = editor;
-        }
+        auto *lyric =
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalDefaultLyric"));
         QVERIFY(lyric);
-        QCOMPARE(lyric->text(), QStringLiteral("retained lyric"));
+        QCOMPARE(lyric->property("text").toString(), QStringLiteral("retained lyric"));
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QCOMPARE(appStatus->selectedNotes.get(), selected);
@@ -508,35 +535,8 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
             TestSupport::settingsItem(panel.rootObject(), QStringLiteral("appearanceTheme")),
             TestSupport::settingsItem(panel.rootObject(), QStringLiteral("appearanceFont")));
     };
-    const auto valueAt = [](QQuickItem *choice, int index) {
-        QVariant value;
-        QMetaObject::invokeMethod(choice, "settingValueAt", Q_RETURN_ARG(QVariant, value),
-                                  Q_ARG(int, index));
-        return value.toString();
-    };
-    const auto findValue = [&](QQuickItem *choice, const QString &value) {
-        for (int row = 0; row < choice->property("count").toInt(); ++row)
-            if (valueAt(choice, row) == value)
-                return row;
-        return -1;
-    };
-    const auto choose = [](AppOptionsDialog &panel, QQuickItem *control, int row) {
-        QVERIFY(row >= 0);
-        TestSupport::clickSetting(panel, control);
-        auto *popup = control->property("popup").value<QObject *>();
-        QVERIFY(popup);
-        QTRY_VERIFY(popup->property("opened").toBool());
-        auto *content = popup->property("contentItem").value<QQuickItem *>();
-        QVERIFY(content && content->window());
-        QTRY_VERIFY(panel.window()->isActiveWindow() && control->hasActiveFocus());
-        QTest::keyClick(&panel, Qt::Key_Home);
-        for (int i = 0; i < row; ++i)
-            QTest::keyClick(&panel, Qt::Key_Down);
-        QTest::keyClick(&panel, Qt::Key_Return);
-        QTRY_VERIFY(!popup->property("visible").toBool());
-    };
-
     {
+
         AppOptionsDialog panel;
         openOptionsPage(panel, AppOptionsGlobal::Appearance);
         if (QTest::currentTestFailed())
@@ -553,11 +553,12 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
             retainedTheme == ThemeIds::themeIdForPreference(ThemeIds::lightThemePreferenceId())
                 ? ThemeIds::darkThemePreferenceId()
                 : ThemeIds::lightThemePreferenceId();
-        choose(panel, theme, findValue(theme, rejectedTheme));
+        TestSupport::chooseSetting(panel, theme, TestSupport::settingIndex(theme, rejectedTheme));
         if (QTest::currentTestFailed())
             return;
         auto *errorPrompt =
-            panel.rootObject()->findChild<QObject *>(QStringLiteral("settingsErrorDialog"));
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("optionsContent3"))
+                ->findChild<QObject *>(QStringLiteral("settingsErrorDialog"));
         QVERIFY(errorPrompt);
         QTRY_VERIFY(errorPrompt->property("visible").toBool());
         QVERIFY(!errorPrompt->property("title").toString().isEmpty());
@@ -579,7 +580,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QString darkStyle;
         for (const auto &preference :
              {ThemeIds::darkThemePreferenceId(), ThemeIds::lightThemePreferenceId()}) {
-            choose(panel, theme, findValue(theme, preference));
+            TestSupport::chooseSetting(panel, theme, TestSupport::settingIndex(theme, preference));
             if (QTest::currentTestFailed())
                 return;
             QCOMPARE(ThemeManager::instance()->currentThemeId(),
@@ -593,19 +594,20 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         }
         int fontIndex = -1;
         for (int index = 1; index < font->property("count").toInt(); ++index) {
-            if (!valueAt(font, index).isEmpty() &&
-                valueAt(font, index) != QApplication::font().family()) {
+            if (!TestSupport::settingValueAt(font, index).toString().isEmpty() &&
+                TestSupport::settingValueAt(font, index).toString() !=
+                    QApplication::font().family()) {
                 fontIndex = index;
                 break;
             }
         }
         QVERIFY(fontIndex > 0);
-        fontFamily = valueAt(font, fontIndex);
+        fontFamily = TestSupport::settingValueAt(font, fontIndex).toString();
         const auto retainedFontSettings = runtime.settings().getSettings();
         QVERIFY(retainedFontSettings);
         const auto retainedFont = QApplication::font();
         QVERIFY(writeFailure.block());
-        choose(panel, font, fontIndex);
+        TestSupport::chooseSetting(panel, font, fontIndex);
         const auto afterFontFailure = runtime.settings().getSettings();
         QVERIFY(afterFontFailure);
         QCOMPARE(afterFontFailure.get().appearance, retainedFontSettings.get().appearance);
@@ -613,7 +615,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
                  retainedFontSettings.get().appearance.uiFontFamily);
         QCOMPARE(QApplication::font(), retainedFont);
         QVERIFY(writeFailure.restore());
-        choose(panel, font, fontIndex);
+        TestSupport::chooseSetting(panel, font, fontIndex);
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(QApplication::font().family(), fontFamily);

@@ -31,7 +31,8 @@ Rectangle {
             closeSearch()
             return true
         }
-        return appearance.visible && appearance.item ? appearance.item.dismissTransient() : false
+        const page = pages.itemAt(panel.currentPage)
+        return page && page.item ? page.item.dismissTransient() : false
     }
     function matches(index) {
         return !searching || panel.pageNames[index].toLocaleLowerCase().includes(search.text.trim().toLocaleLowerCase())
@@ -46,22 +47,39 @@ Rectangle {
         return false
     }
 
-    Loader {
-        id: appearance
-        x: root.sidebarWidth
-        width: root.width - x
-        height: root.height
-        active: root.panel.appearancePage !== null
-        visible: root.panel.currentPage === 3
-        sourceComponent: AppearanceSettings {
-            panel: root.panel
-            controller: root.panel.appearancePage
-            screenOrigin: Qt.point(root.windowOrigin.x + appearance.x, root.windowOrigin.y)
+    Repeater {
+        id: pages
+        model: root.icons.length
+        delegate: Loader {
+            id: nativePage
+            required property int index
+            objectName: "optionsContent" + index
+            readonly property QtObject presenter: root.panel.nativePages[index] || null
+            readonly property point screenOrigin: Qt.point(root.windowOrigin.x + x, root.windowOrigin.y)
+            x: root.sidebarWidth
+            width: root.width - x
+            height: root.height
+            active: presenter !== null
+            visible: root.panel.currentPage === index
+            sourceComponent: index === 0 ? general : index === 6 ? developer : appearance
+            Component {
+                id: developer
+                DeveloperSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+            }
+            Component {
+                id: general
+                GeneralSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+            }
+            Component {
+                id: appearance
+                AppearanceSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+            }
         }
     }
     function revealControl(item: Item) {
-        if (appearance.visible && appearance.item)
-            appearance.item.revealControl(item)
+        const page = pages.itemAt(panel.currentPage)
+        if (page && page.item)
+            page.item.revealControl(item)
     }
 
     Rectangle {

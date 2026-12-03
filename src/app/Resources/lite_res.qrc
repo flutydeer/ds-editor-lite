@@ -1,5 +1,11 @@
 <RCC>
     <qresource prefix="/">
+        <file alias="ui/options/DeveloperSettings.qml">../UI/Dialogs/Options/DeveloperSettings.qml</file>
+        <file alias="ui/options/GeneralSettings.qml">../UI/Dialogs/Options/GeneralSettings.qml</file>
+        <file alias="ui/options/SettingsTextField.qml">../UI/Dialogs/Options/SettingsTextField.qml</file>
+        <file alias="ui/options/SettingsFileField.qml">../UI/Dialogs/Options/SettingsFileField.qml</file>
+        <file alias="ui/options/SettingsButton.qml">../UI/Dialogs/Options/SettingsButton.qml</file>
+        <file alias="ui/options/SettingsPathList.qml">../UI/Dialogs/Options/SettingsPathList.qml</file>
         <file alias="ui/options/AppearanceSettings.qml">../UI/Dialogs/Options/AppearanceSettings.qml</file>
         <file alias="ui/options/OptionsForm.qml">../UI/Dialogs/Options/OptionsForm.qml</file>
         <file alias="ui/options/SettingsChoice.qml">../UI/Dialogs/Options/SettingsChoice.qml</file>

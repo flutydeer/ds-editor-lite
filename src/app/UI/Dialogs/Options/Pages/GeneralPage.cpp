@@ -2,197 +2,163 @@
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
+#include "Global/AppGlobal.h"
 #include "Model/AppOptions/AppOptions.h"
-#include <lite/GUI/Controls/CardView.h>
-#include <lite/GUI/Controls/ComboBox.h>
-#include <lite/GUI/Controls/DirSelector.h>
-#include <lite/GUI/Controls/FileSelector.h>
-#include <lite/GUI/Controls/LineEdit.h>
-#include <lite/GUI/Controls/OptionListCard.h>
-#include <lite/GUI/Controls/PathEditor.h>
-#include <lite/GUI/Controls/SwitchButton.h>
-#include "UI/Views/Common/LanguageComboBox.h"
-#include "Global/AppOptionsGlobal.h"
+#include "Utils/LanguageDisplayUtils.h"
 #include "Utils/UiLanguageManager.h"
-
-#include <QLabel>
-#include <QListView>
-#include <QVBoxLayout>
+#include <lite/GUI/Utils/WindowDialogs.h>
+#include <QCoreApplication>
+#include <QDir>
 #include <QFileInfo>
-#include <QProcess>
-#include <QSignalBlocker>
+#include <QFontMetrics>
+#include <QJSValue>
+#include <QTimer>
+#include <QWidget>
+#include <algorithm>
 
-GeneralPage::GeneralPage(QWidget *parent) : IOptionPage(parent) {
-    initializePage();
+using AppOptionsGlobal::ProjectWindowMode;
+
+GeneralPage::GeneralPage(QWidget *host) : OptionPageModel(host, AppOptionsGlobal::General) {
 }
 
-void GeneralPage::modifyOption() {
+QVariantMap GeneralPage::values() const {
+    const auto *settings = appOptions->general();
+    return {
+        {"uiLanguage",      settings->uiLanguage                                               },
+        {"projectWindow",   int(settings->projectWindowMode)                                   },
+        {"singingLanguage", settings->defaultSingingLanguage                                   },
+        {"lyric",           settings->defaultLyricForLanguage(settings->defaultSingingLanguage)},
+        {"fingerDraw",      settings->drawParamWithFinger                                      },
+        {"packagePaths",    settings->packageSearchPaths                                       },
+        {"gameDirectory",   settings->gameDir                                                  },
+        {"pitchModelPath",  settings->rmvpePath                                                },
+        {"libreSvipPath",   settings->libreSVIPPath                                            }
+    };
+}
+
+QVariantMap GeneralPage::choices() const {
+    const QVariantList uiLanguages{
+        choice(tr("Auto Detect"), UiLanguageManager::System),
+        choice(QStringLiteral("English"), UiLanguageManager::English),
+        choice(QStringLiteral("简体中文"), UiLanguageManager::SimplifiedChinese)};
+    const QVariantList projectModes{
+        choice(tr("Always Ask"), int(ProjectWindowMode::Ask)),
+        choice(tr("Current Window"), int(ProjectWindowMode::CurrentWindow)),
+        choice(tr("New Window"), int(ProjectWindowMode::NewWindow))};
+    QVariantList languages;
+    const auto current = appOptions->general()->defaultSingingLanguage;
+    for (const auto &id : AppGlobal::languageNames)
+        languages.append(choice(LanguageDisplayUtils::displayName(id), id));
+    if (!current.isEmpty() && !AppGlobal::languageNames.contains(current))
+        languages.append(choice(current, current));
+    return {
+        {"uiLanguage",      uiLanguages },
+        {"projectWindow",   projectModes},
+        {"singingLanguage", languages   }
+    };
+}
+
+int GeneralPage::choiceWidth(const QString &key) const {
+    if (key != QStringLiteral("singingLanguage"))
+        return OptionPageModel::choiceWidth(key);
+    const QFontMetrics metrics(m_host->font());
+    int width = 0;
+    for (const auto &entry : choices().value(key).toList())
+        width = std::max(width, metrics.horizontalAdvance(entry.toMap().value("text").toString()));
+    return width + 52;
+}
+
+bool GeneralPage::commit(const QString &key, const QVariant &value) {
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime)
-        return;
+        return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
+    if (key == QStringLiteral("packagePaths")) {
+        const auto paths = value.metaType() == QMetaType::fromType<QJSValue>()
+                               ? value.value<QJSValue>().toVariant().toStringList()
+                               : value.toStringList();
+        const auto result = runtime->settings().setPackageSearchPaths({}, paths);
+        return result || fail(result.getError().message);
+    }
     const auto snapshot = runtime->settings().getSettings();
     if (!snapshot)
-        return;
-    const auto previous = snapshot.get().general;
-    auto settings = previous;
-    settings.uiLanguage = m_cbUiLanguage->currentData().toString();
-    settings.projectWindowMode =
-        m_cbProjectWindow->currentData().value<AppOptionsGlobal::ProjectWindowMode>();
-    settings.defaultSingingLanguage = m_cbDefaultSingingLanguage->currentLanguage();
-    m_defaultLyrics[settings.defaultSingingLanguage] = m_leDefaultLyric->text();
-    settings.defaultLyrics = m_defaultLyrics;
-    settings.gameDirectory = m_fsGameDir->path();
-    settings.pitchModelPath = m_fsRmvpePath->path();
-    settings.libreSvipPath = m_fsLibreSVIPPath->path();
-    settings.drawParamWithFinger = m_swFingerDrawParam->value();
-    if (runtime->settings().updateGeneral({}, settings))
-        return;
-
-    m_defaultLyrics = previous.defaultLyrics;
-    m_previousLanguage = previous.defaultSingingLanguage;
-    const QSignalBlocker uiLanguage(m_cbUiLanguage);
-    const QSignalBlocker projectWindow(m_cbProjectWindow);
-    const QSignalBlocker singingLanguage(m_cbDefaultSingingLanguage);
-    const QSignalBlocker lyric(m_leDefaultLyric);
-    const QSignalBlocker gamePath(m_fsGameDir);
-    const QSignalBlocker pitchPath(m_fsRmvpePath);
-    const QSignalBlocker converterPath(m_fsLibreSVIPPath);
-    const QSignalBlocker fingerDrawing(m_swFingerDrawParam);
-    m_cbUiLanguage->setCurrentIndex(m_cbUiLanguage->findData(previous.uiLanguage));
-    m_cbProjectWindow->setCurrentIndex(
-        m_cbProjectWindow->findData(QVariant::fromValue(previous.projectWindowMode)));
-    m_cbDefaultSingingLanguage->setCurrentIndex(
-        m_cbDefaultSingingLanguage->findData(previous.defaultSingingLanguage));
-    m_leDefaultLyric->setText(
-        appOptions->general()->defaultLyricForLanguage(previous.defaultSingingLanguage));
-    m_fsGameDir->setPath(previous.gameDirectory);
-    m_fsRmvpePath->setPath(previous.pitchModelPath);
-    m_fsLibreSVIPPath->setPath(previous.libreSvipPath);
-    m_swFingerDrawParam->setValue(previous.drawParamWithFinger);
+        return fail(snapshot.getError().message);
+    auto general = snapshot.get().general;
+    if (key == QStringLiteral("uiLanguage"))
+        general.uiLanguage = value.toString();
+    else if (key == QStringLiteral("projectWindow"))
+        general.projectWindowMode = static_cast<ProjectWindowMode>(value.toInt());
+    else if (key == QStringLiteral("singingLanguage"))
+        general.defaultSingingLanguage = value.toString();
+    else if (key == QStringLiteral("lyric"))
+        general.defaultLyrics[general.defaultSingingLanguage] = value.toString();
+    else if (key == QStringLiteral("fingerDraw"))
+        general.drawParamWithFinger = value.toBool();
+    else if (key == QStringLiteral("gameDirectory"))
+        general.gameDirectory = value.toString();
+    else if (key == QStringLiteral("pitchModelPath"))
+        general.pitchModelPath = value.toString();
+    else if (key == QStringLiteral("libreSvipPath"))
+        general.libreSvipPath = value.toString();
+    else
+        return false;
+    const auto result = runtime->settings().updateGeneral({}, general);
+    if (!result)
+        return fail(result.getError().message);
+    if (key == QStringLiteral("uiLanguage") &&
+        general.uiLanguage != snapshot.get().general.uiLanguage) {
+        if (auto *manager = UiLanguageManager::instance())
+            QTimer::singleShot(0, manager, [manager] {
+                manager->setPreference(appOptions->general()->uiLanguage);
+            });
+    }
+    emit valuesChanged();
+    return true;
 }
 
-QWidget *GeneralPage::createContentWidget() {
-    const auto widget = new QWidget;
-    const auto option = appOptions->general();
-    m_defaultLyrics = option->defaultLyrics;
+void GeneralPage::browse(const QString &key) {
+    if (key == QStringLiteral("packagePaths")) {
+        const auto path = WindowDialogs::getExistingDirectory(
+            m_host, QCoreApplication::translate("PathEditor", "Browse directory"));
+        if (!path.isEmpty()) {
+            auto paths = appOptions->general()->packageSearchPaths;
+            paths.append(QDir::toNativeSeparators(path));
+            commit(key, paths);
+        }
+        return;
+    }
+    QString path;
+    if (key == QStringLiteral("gameDirectory")) {
+        path = WindowDialogs::getExistingDirectory(
+            m_host, QCoreApplication::translate("FileSelector", "Select a Folder"),
+            QDir::currentPath());
+    } else if (key == QStringLiteral("pitchModelPath") || key == QStringLiteral("libreSvipPath")) {
+        const auto filter = key == QStringLiteral("pitchModelPath")
+                                ? tr("ONNX Files (*.onnx);;All Files (*)")
+                                : tr("Executable (*.exe)");
+        path = WindowDialogs::getOpenFileName(
+            m_host, QCoreApplication::translate("FileSelector", "Select a File"),
+            QDir::currentPath(), filter);
+    }
+    if (!path.isEmpty())
+        commit(key, path);
+}
 
-    m_cbUiLanguage = new ComboBox;
-    m_cbUiLanguage->addItem(tr("Auto Detect"), UiLanguageManager::System);
-    m_cbUiLanguage->addItem(QStringLiteral("English"), UiLanguageManager::English);
-    m_cbUiLanguage->addItem(QStringLiteral("简体中文"), UiLanguageManager::SimplifiedChinese);
-    const auto uiLanguageIndex = m_cbUiLanguage->findData(option->uiLanguage);
-    m_cbUiLanguage->setCurrentIndex(uiLanguageIndex < 0 ? 0 : uiLanguageIndex);
-    connect(m_cbUiLanguage, &ComboBox::currentIndexChanged, this, [this, option] {
-        const auto previousLanguage = option->uiLanguage;
-        modifyOption();
-        if (previousLanguage == option->uiLanguage)
-            return;
-        if (const auto languageManager = UiLanguageManager::instance())
-            languageManager->setPreference(option->uiLanguage);
-    });
-
-    const auto applicationCard = new OptionListCard(tr("Application"));
-    applicationCard->addItem(tr("UI Language"), tr("Language used by the application interface"),
-                             m_cbUiLanguage);
-    using AppOptionsGlobal::ProjectWindowMode;
-    m_cbProjectWindow = new ComboBox;
-    m_cbProjectWindow->setObjectName(QStringLiteral("projectWindowMode"));
-    m_cbProjectWindow->addItem(tr("Always Ask"), QVariant::fromValue(ProjectWindowMode::Ask));
-    m_cbProjectWindow->addItem(tr("Current Window"),
-                               QVariant::fromValue(ProjectWindowMode::CurrentWindow));
-    m_cbProjectWindow->addItem(tr("New Window"), QVariant::fromValue(ProjectWindowMode::NewWindow));
-    m_cbProjectWindow->setCurrentIndex(
-        m_cbProjectWindow->findData(QVariant::fromValue(option->projectWindowMode)));
-    connect(m_cbProjectWindow, &ComboBox::currentIndexChanged, this, &GeneralPage::modifyOption);
-    applicationCard->addItem(tr("When creating or opening a project"), m_cbProjectWindow);
-
-    m_swFingerDrawParam = new SwitchButton(option->drawParamWithFinger);
-    connect(m_swFingerDrawParam, &SwitchButton::toggled, this, &GeneralPage::modifyOption);
-
-    const auto penTouchCard = new OptionListCard(tr("Pen and Touch"));
-    penTouchCard->addItem(
-        tr("Draw parameters with finger"),
-        tr("When off, a finger on the parameter panel or the piano roll's pitch tools only "
-           "scrolls the timeline. Pen and mouse are unaffected."),
-        m_swFingerDrawParam);
-
-    const auto langKey = option->defaultSingingLanguage;
-    m_cbDefaultSingingLanguage = new LanguageComboBox(langKey);
-    m_previousLanguage = langKey;
-    connect(m_cbDefaultSingingLanguage, &ComboBox::currentIndexChanged, this, [this]() {
-        m_defaultLyrics[m_previousLanguage] = m_leDefaultLyric->text();
-        const auto newLang = m_cbDefaultSingingLanguage->currentLanguage();
-        m_leDefaultLyric->setText(m_defaultLyrics.value(newLang, QStringLiteral("la")));
-        m_previousLanguage = newLang;
-        modifyOption();
-    });
-
-    m_leDefaultLyric = new LineEdit;
-    m_leDefaultLyric->setFixedWidth(80);
-    m_leDefaultLyric->setText(option->defaultLyricForLanguage(langKey));
-    connect(m_leDefaultLyric, &LineEdit::editingFinished, this, &GeneralPage::modifyOption);
-
-    const auto singingCard = new OptionListCard(tr("Singing"));
-    singingCard->addItem(
-        tr("New Note Language"),
-        tr("Preselected for notes created in the piano roll and when importing. It is not applied "
-           "to existing notes, and a note stays unspecified when its singer cannot use it."),
-        m_cbDefaultSingingLanguage);
-    singingCard->addItem(tr("Default Lyric"),
-                         tr("Placeholder lyric for new notes in the selected language."),
-                         m_leDefaultLyric);
-
-    m_packageSearchPaths = new PathEditor;
-    m_packageSearchPaths->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    m_packageSearchPaths->setPaths(option->packageSearchPaths);
-    connect(m_packageSearchPaths, &PathEditor::pathsChanged, this, [this]() {
-        if (auto *runtime = AppContext::instance<Automation::CoreRuntime>())
-            runtime->settings().setPackageSearchPaths({}, m_packageSearchPaths->paths());
-    });
-
-    auto packagePathsCard = new OptionsCard;
-    const auto packagePathsLayout = new QHBoxLayout;
-    packagePathsLayout->setContentsMargins(10, 10, 10, 10);
-    packagePathsLayout->addWidget(m_packageSearchPaths, 0);
-    packagePathsCard->card()->setLayout(packagePathsLayout);
-    packagePathsCard->setTitle(tr("Package Search Paths (needs restart)"));
-    packagePathsCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-
-    const QString onnxFilesFilter = tr("ONNX Files (*.onnx);;All Files (*)");
-
-    m_fsGameDir = new FileSelector;
-    m_fsGameDir->setMinimumWidth(480);
-    m_fsGameDir->setFilter(tr("Directories"));
-    m_fsGameDir->setDirMode(true);
-    m_fsGameDir->setPath(option->gameDir);
-    connect(m_fsGameDir, &FileSelector::pathChanged, this, &GeneralPage::modifyOption);
-    m_fsRmvpePath = new FileSelector;
-    m_fsRmvpePath->setMinimumWidth(480);
-    m_fsRmvpePath->setFilter(onnxFilesFilter);
-    m_fsRmvpePath->setFileDropExtensions({"onnx"});
-    m_fsRmvpePath->setPath(option->rmvpePath);
-    connect(m_fsRmvpePath, &FileSelector::pathChanged, this, &GeneralPage::modifyOption);
-    m_fsLibreSVIPPath = new FileSelector;
-    m_fsLibreSVIPPath->setMinimumWidth(480);
-    m_fsLibreSVIPPath->setFilter(tr("Executable (*.exe)"));
-    m_fsLibreSVIPPath->setPath(option->libreSVIPPath);
-    connect(m_fsLibreSVIPPath, &FileSelector::pathChanged, this, &GeneralPage::modifyOption);
-
-    const auto modelCard = new OptionListCard(tr("Model"));
-    modelCard->addItem(tr("Game Model Dir"), m_fsGameDir);
-    modelCard->addItem(tr("Rmvpe Model Path"), m_fsRmvpePath);
-    modelCard->addItem(tr("LibreSVIP Path"), m_fsLibreSVIPPath);
-
-    const auto mainLayout = new QVBoxLayout;
-    mainLayout->addWidget(applicationCard);
-    mainLayout->addWidget(penTouchCard);
-    mainLayout->addWidget(singingCard);
-    mainLayout->addWidget(packagePathsCard);
-    mainLayout->addWidget(modelCard);
-    mainLayout->addStretch();
-    mainLayout->setContentsMargins({});
-
-    widget->setLayout(mainLayout);
-    widget->setContentsMargins({});
-    return widget;
+QStringList GeneralPage::droppedPaths(const QString &key, const QList<QUrl> &urls) const {
+    QStringList paths;
+    for (const auto &url : urls) {
+        if (!url.isLocalFile())
+            continue;
+        const auto path = url.toLocalFile();
+        const QFileInfo info(path);
+        if (key == QStringLiteral("packagePaths")) {
+            if (info.isDir())
+                paths.append(QDir::toNativeSeparators(path));
+        } else if ((key == QStringLiteral("gameDirectory") && info.isDir()) ||
+                   (key == QStringLiteral("pitchModelPath") && info.isFile() &&
+                    info.suffix().compare(QStringLiteral("onnx"), Qt::CaseInsensitive) == 0) ||
+                   key == QStringLiteral("libreSvipPath")) {
+            return {path};
+        }
+    }
+    return paths;
 }

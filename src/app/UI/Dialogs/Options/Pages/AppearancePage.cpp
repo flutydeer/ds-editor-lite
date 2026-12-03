@@ -12,22 +12,10 @@
 #include <QWidget>
 #include <algorithm>
 
-namespace {
-    QVariantMap choice(const QString &text, const QString &value) {
-        return {
-            {"text",  text },
-            {"value", value}
-        };
-    }
-}
-
 AppearancePage::AppearancePage(QWidget *host)
-    : QObject(host), m_host(host), m_fontFamilies(QFontDatabase::families()) {
+    : OptionPageModel(host, AppOptionsGlobal::Appearance),
+      m_fontFamilies(QFontDatabase::families()) {
     m_fontFamilies.removeAll(QStringLiteral("System"));
-    connect(appOptions, &AppOptions::optionsChanged, this, [this](AppOptionsGlobal::Option option) {
-        if (option == AppOptionsGlobal::Appearance || option == AppOptionsGlobal::All)
-            emit valuesChanged();
-    });
 }
 
 QVariantMap AppearancePage::values() const {
@@ -49,7 +37,7 @@ QVariantMap AppearancePage::choices() const {
     const QVariantList themes{choice(tr("System"), ThemeIds::systemThemePreferenceId()),
                               choice(tr("Light"), ThemeIds::lightThemePreferenceId()),
                               choice(tr("Dark"), ThemeIds::darkThemePreferenceId())};
-    QVariantList fonts{choice(tr("Default"), {})};
+    QVariantList fonts{choice(tr("Default"), QString())};
     fonts.reserve(m_fontFamilies.size() + 1);
     for (const auto &family : m_fontFamilies)
         fonts.append(choice(family, family));
@@ -74,13 +62,15 @@ bool AppearancePage::commit(const QString &key, const QVariant &value) {
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime) {
         emit valuesChanged();
-        emit writeFailed(QCoreApplication::translate("AppOptionsDialog", "Options"),
-                         QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."), false);
+        emit writeFailed(
+            QCoreApplication::translate("AppOptionsDialog", "Options"),
+            QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."), false);
         return false;
     }
     const auto snapshot = runtime->settings().getSettings();
     if (!snapshot) {
-        emit writeFailed(QCoreApplication::translate("AppOptionsDialog", "Options"), snapshot.getError().message, false);
+        emit writeFailed(QCoreApplication::translate("AppOptionsDialog", "Options"),
+                         snapshot.getError().message, false);
         return false;
     }
     auto settings = snapshot.get().appearance;
@@ -102,7 +92,8 @@ bool AppearancePage::commit(const QString &key, const QVariant &value) {
         settings.animationTimeScale = QLocale().toDouble(value.toString(), &valid);
         if (!valid) {
             emit valuesChanged();
-            emit writeFailed(QCoreApplication::translate("AppOptionsDialog", "Options"), tr("Enter a valid duration scale."), false);
+            emit writeFailed(QCoreApplication::translate("AppOptionsDialog", "Options"),
+                             tr("Enter a valid duration scale."), false);
             return false;
         }
     } else if (key == QStringLiteral("ghost"))
@@ -118,7 +109,8 @@ bool AppearancePage::commit(const QString &key, const QVariant &value) {
     const auto result = runtime->settings().updateAppearance({}, settings);
     emit valuesChanged();
     if (!result) {
-        emit writeFailed(QCoreApplication::translate("AppOptionsDialog", "Options"), result.getError().message, false);
+        emit writeFailed(QCoreApplication::translate("AppOptionsDialog", "Options"),
+                         result.getError().message, false);
         return false;
     }
     if (key == QStringLiteral("nativeFrame") &&

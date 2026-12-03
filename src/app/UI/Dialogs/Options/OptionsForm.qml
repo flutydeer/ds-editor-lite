@@ -116,12 +116,15 @@ FocusScope {
                                         width: parent.width
                                         visible: row.index > 0
                                         height: visible ? 8 : 0
-                                        Rectangle {
-                                            anchors.centerIn: parent
+                                        Controls.ScreenControlShape {
+                                            x: 0
+                                            y: (parent.height - height) / 2
                                             width: parent.width
                                             height: 1
-                                            antialiasing: true
-                                            color: form.colors["border.subtle"]
+                                            radius: 0.5
+                                            fill: form.colors["border.subtle"]
+                                            originRoot: form
+                                            rootOrigin: form.screenOrigin
                                         }
                                     }
                                     Item {
@@ -129,12 +132,14 @@ FocusScope {
                                         implicitHeight: Math.max(descriptions.implicitHeight, control.height) + 6
                                         Column {
                                             id: descriptions
-                                            width: Math.max(0, control.x - 6)
-                                            y: Math.floor((parent.height - height) / 2)
+                                            visible: !row.modelData.fullWidth
+                                            width: visible ? Math.max(0, control.x - 6) : 0
+                                            y: Math.round((parent.height - height) / 2)
                                             spacing: 2
                                             Controls.ScreenLabel {
                                                 width: parent.width
                                                 height: implicitHeight
+                                                objectName: row.modelData.name + "Label"
                                                 text: row.modelData.label
                                                 font: form.labelFont(13)
                                                 color: form.colors["text.primary"]
@@ -157,11 +162,33 @@ FocusScope {
                                         }
                                         Loader {
                                             id: control
+                                            width: setting.fullWidth ? parent.width : Math.min(implicitWidth, parent.width)
                                             property var setting: row.modelData
                                             anchors.right: parent.right
                                             y: Math.floor((parent.height - height) / 2)
-                                            sourceComponent: setting.kind === "choice" ? choice
-                                                           : setting.kind === "toggle" ? toggle : field
+                                            sourceComponent: setting.component ? setting.component
+                                                           : setting.kind === "action" ? action
+                                                           : setting.kind === "choice" ? choice
+                                                           : setting.kind === "toggle" ? toggle
+                                                           : setting.kind === "file" ? file
+                                                           : setting.kind === "paths" ? paths : field
+                                            Component {
+                                                id: action
+                                                SettingsButton {
+                                                    form: control.formOwner
+                                                    objectName: control.setting.name
+                                                    text: control.setting.text
+                                                    onClicked: form.controller.trigger(control.setting.key)
+                                                }
+                                            }
+                                            Component {
+                                                id: file
+                                                SettingsFileField { form: control.formOwner; setting: control.setting }
+                                            }
+                                            Component {
+                                                id: paths
+                                                SettingsPathList { form: control.formOwner; setting: control.setting }
+                                            }
                                             Component {
                                                 id: choice
                                                 SettingsChoice { form: control.formOwner; setting: control.setting }
@@ -212,51 +239,7 @@ FocusScope {
                                             }
                                             Component {
                                                 id: field
-                                                Basic.TextField {
-                                                    id: editor
-                                                    objectName: control.setting.name
-                                                    implicitWidth: control.setting.width || 80
-                                                    implicitHeight: 28
-                                                    leftPadding: 11
-                                                    rightPadding: 9
-                                                    topPadding: 0
-                                                    bottomPadding: 0
-                                                    selectByMouse: true
-                                                    renderType: Text.NativeRendering
-                                                    selectionColor: form.colors["selection.textFill"]
-                                                    selectedTextColor: form.colors["selection.text"]
-                                                    font: form.panel.controlFont
-                                                    color: form.colors["control.foreground.default"]
-                                                    Accessible.name: control.setting.label
-                                                    Accessible.description: control.setting.help || ""
-                                                    property bool dirty: false
-                                                    Binding on text {
-                                                        when: !editor.dirty
-                                                        value: String(form.controller.values[control.setting.key] ?? "")
-                                                        restoreMode: Binding.RestoreNone
-                                                    }
-                                                    onTextEdited: dirty = true
-                                                    onEditingFinished: {
-                                                        if (!dirty)
-                                                            return
-                                                        form.errorText = ""
-                                                        form.controller.commit(control.setting.key, text)
-                                                        dirty = false
-                                                    }
-                                                    onActiveFocusChanged: if (activeFocus) form.revealControl(editor)
-                                                    background: Rectangle {
-                                                        radius: 4
-                                                        color: form.colors[editor.activeFocus ? "surface.input" : "control.fill.default"]
-                                                        border.color: form.colors["control.border.default"]
-                                                        Rectangle {
-                                                            anchors.bottom: parent.bottom
-                                                            anchors.horizontalCenter: parent.horizontalCenter
-                                                            width: parent.width - 6
-                                                            height: 1
-                                                            color: form.colors[editor.activeFocus ? "control.border.focus" : "border.strong"]
-                                                        }
-                                                    }
-                                                }
+                                                SettingsTextField { form: control.formOwner; setting: control.setting }
                                             }
                                         }
                                     }

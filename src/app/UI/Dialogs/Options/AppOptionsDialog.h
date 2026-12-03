@@ -6,15 +6,13 @@
 #include <QStringList>
 #include <QVariantMap>
 
-class IOptionPage;
-class AppearancePage;
 class QStackedWidget;
 
 // Settings panel shared by standalone and embedded hosts.
 class AppOptionsDialog : public QQuickWidget {
     Q_OBJECT
     Q_PROPERTY(int currentPage READ currentPage WRITE setCurrentPage NOTIFY currentPageChanged)
-    Q_PROPERTY(QObject *appearancePage READ appearancePage NOTIFY currentPageChanged)
+    Q_PROPERTY(QVariantList nativePages READ nativePages NOTIFY currentPageChanged)
     Q_PROPERTY(QStringList pageNames READ pageNames NOTIFY pageNamesChanged)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
     Q_PROPERTY(QFont controlFont READ font NOTIFY appearanceChanged)
@@ -30,7 +28,7 @@ public:
     }
 
     void setCurrentPage(int page);
-    QObject *appearancePage() const;
+    QVariantList nativePages() const;
     Q_INVOKABLE void focusChoice(QQuickItem *choice);
     Q_INVOKABLE void choiceClosed(QQuickItem *content);
     QStringList pageNames() const;
@@ -48,11 +46,10 @@ protected:
     void showEvent(QShowEvent *event) override;
 
 private:
-    IOptionPage *ensurePage(int index);
+    QObject *ensurePage(int index);
     int m_currentPage = -1;
-    AppearancePage *m_appearance = nullptr;
     QStackedWidget *m_pageContent;
-    QList<IOptionPage *> m_pages;
+    QList<QObject *> m_pages;
     QStringList m_automationCustomPermissionOperationIds;
 };
 

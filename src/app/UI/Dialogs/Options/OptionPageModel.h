@@ -1,0 +1,33 @@
+#pragma once
+
+#include "Global/AppOptionsGlobal.h"
+#include <QObject>
+#include <QVariantMap>
+
+class QWidget;
+
+class OptionPageModel : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantMap values READ values NOTIFY valuesChanged)
+    Q_PROPERTY(QVariantMap choices READ choices NOTIFY labelsChanged)
+public:
+    OptionPageModel(QWidget *host, AppOptionsGlobal::Option option);
+    virtual QVariantMap values() const = 0;
+
+    virtual QVariantMap choices() const {
+        return {};
+    }
+
+    Q_INVOKABLE virtual int choiceWidth(const QString &key) const;
+    Q_INVOKABLE virtual bool commit(const QString &key, const QVariant &value) = 0;
+
+signals:
+    void valuesChanged();
+    void labelsChanged();
+    void writeFailed(const QString &title, const QString &message, bool modal);
+
+protected:
+    static QVariantMap choice(const QString &text, const QVariant &value);
+    bool fail(const QString &message);
+    QWidget *const m_host;
+};

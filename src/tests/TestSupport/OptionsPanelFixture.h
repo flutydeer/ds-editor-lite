@@ -2,6 +2,9 @@
 
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <QApplication>
+#include <QClipboard>
+#include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QtTest/QTest>
@@ -27,6 +30,47 @@ namespace TestSupport {
         QTRY_VERIFY(!panel.grabFramebuffer().isNull());
         QTest::mouseClick(&panel, Qt::LeftButton, {},
                           control->mapToScene(control->boundingRect().center()).toPoint());
+    }
+
+    inline QVariant settingValueAt(QQuickItem *choice, int index) {
+        QVariant value;
+        QMetaObject::invokeMethod(choice, "settingValueAt", Q_RETURN_ARG(QVariant, value),
+                                  Q_ARG(int, index));
+        return value;
+    }
+
+    inline int settingIndex(QQuickItem *choice, const QVariant &value) {
+        for (int row = 0; row < choice->property("count").toInt(); ++row) {
+            if (settingValueAt(choice, row) == value)
+                return row;
+        }
+        return -1;
+    }
+
+    inline void chooseSetting(AppOptionsDialog &panel, QQuickItem *control, int row) {
+        QVERIFY(row >= 0);
+        clickSetting(panel, control);
+        QPointer<QObject> popup = control->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        auto *content = popup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content && content->window());
+        QTRY_VERIFY(panel.window()->isActiveWindow() && control->hasActiveFocus());
+        QTest::keyClick(&panel, Qt::Key_Home);
+        for (int i = 0; i < row; ++i)
+            QTest::keyClick(&panel, Qt::Key_Down);
+        QTest::keyClick(&panel, Qt::Key_Return);
+        QTRY_VERIFY(!popup || !popup->property("visible").toBool());
+    }
+
+    inline void enterSettingText(AppOptionsDialog &panel, QQuickItem *editor, const QString &text) {
+        clickSetting(panel, editor);
+        QTRY_VERIFY(editor->hasActiveFocus());
+        QApplication::clipboard()->setText(text);
+        QTest::keySequence(&panel, QKeySequence::SelectAll);
+        QTest::keySequence(&panel, QKeySequence::Paste);
+        QCOMPARE(editor->property("text").toString(), text);
+        QTest::keyClick(&panel, Qt::Key_Return);
     }
 
     inline void openOptionsPage(AppOptionsDialog &panel, AppOptionsGlobal::Option option) {

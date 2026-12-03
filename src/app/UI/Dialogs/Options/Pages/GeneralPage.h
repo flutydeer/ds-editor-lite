@@ -1,43 +1,16 @@
-#ifndef GENERALPAGE_H
-#define GENERALPAGE_H
+#pragma once
 
-#include "IOptionPage.h"
+#include "../OptionPageModel.h"
+#include <QUrl>
 
-#include <QMap>
-
-class ComboBox;
-class LineEdit;
-class LanguageComboBox;
-class DirSelector;
-class FileSelector;
-class PathEditor;
-class SwitchButton;
-
-class GeneralPage : public IOptionPage {
+class GeneralPage final : public OptionPageModel {
     Q_OBJECT
-
 public:
-    explicit GeneralPage(QWidget *parent = nullptr);
-
-protected:
-    void modifyOption() override;
-    QWidget *createContentWidget() override;
-
-private:
-    ComboBox *m_cbUiLanguage;
-    ComboBox *m_cbProjectWindow;
-    LanguageComboBox *m_cbDefaultSingingLanguage;
-    LineEdit *m_leDefaultLyric;
-    QString m_previousLanguage;
-    QMap<QString, QString> m_defaultLyrics;
-
-    PathEditor *m_packageSearchPaths;
-
-    FileSelector *m_fsGameDir;
-    FileSelector *m_fsRmvpePath;
-    FileSelector *m_fsLibreSVIPPath;
-
-    SwitchButton *m_swFingerDrawParam;
+    explicit GeneralPage(QWidget *host);
+    QVariantMap values() const override;
+    QVariantMap choices() const override;
+    int choiceWidth(const QString &key) const override;
+    bool commit(const QString &key, const QVariant &value) override;
+    Q_INVOKABLE void browse(const QString &key);
+    Q_INVOKABLE QStringList droppedPaths(const QString &key, const QList<QUrl> &urls) const;
 };
-
-#endif // GENERALPAGE_H

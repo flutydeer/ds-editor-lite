@@ -15,7 +15,7 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "UI/Dialogs/Base/RestartDialog.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
-#include "UI/Dialogs/Options/Pages/GeneralPage.h"
+#include "../TestSupport/OptionsPanelFixture.h"
 #include "UI/Dialogs/Base/TaskDialog.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
@@ -758,11 +758,17 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
     QTRY_VERIFY(!documentWorkflowController->busy());
     QCOMPARE(runtime.documentVersion(), edited);
 
-    GeneralPage page;
-    auto *setting = page.findChild<ComboBox *>("projectWindowMode");
-    QVERIFY(setting);
-    setting->setCurrentIndex(setting->findData(QVariant::fromValue(ProjectWindowMode::Ask)));
-    QCOMPARE(AppOptions().general()->projectWindowMode, ProjectWindowMode::Ask);
+    {
+        AppOptionsDialog panel;
+        TestSupport::openOptionsPage(panel, AppOptionsGlobal::General);
+        auto *setting =
+            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("projectWindowMode"));
+        QVERIFY(setting);
+        TestSupport::chooseSetting(panel, setting,
+                                   TestSupport::settingIndex(setting, int(ProjectWindowMode::Ask)));
+        QCOMPARE(AppOptions().general()->projectWindowMode, ProjectWindowMode::Ask);
+        panel.close();
+    }
     invoke({}, false, [&] { menu->openRecentProject(second); });
     QCOMPARE(windows.documents().size(), 3U);
     invoke(MainWindow::tr("New Window"), true, [&] { menu->openRecentProject(third); });

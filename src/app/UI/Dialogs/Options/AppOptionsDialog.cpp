@@ -54,7 +54,8 @@ AppOptionsDialog::AppOptionsDialog(QWidget *parent)
     setClearColor(ThemeManager::instance()->semanticColor(QStringLiteral("surface.input")));
     setSource(QUrl(QStringLiteral("qrc:/ui/options/OptionsPanel.qml")));
     if (auto *root = rootObject())
-        observeQuickWidgetOrigin(*this, *root, [root](QPointF at) { root->setProperty("windowOrigin", at); });
+        observeQuickWidgetOrigin(*this, *root,
+                                 [root](QPointF at) { root->setProperty("windowOrigin", at); });
     auto *find = new QShortcut(QKeySequence::Find, this);
     find->setContext(Qt::WidgetWithChildrenShortcut);
     connect(find, &QShortcut::activated, this, [this] {
@@ -86,8 +87,11 @@ void AppOptionsDialog::choiceClosed(QQuickItem *content) {
     });
 }
 
-QObject *AppOptionsDialog::appearancePage() const {
-    return m_appearance;
+QVariantList AppOptionsDialog::nativePages() const {
+    QVariantList pages;
+    for (auto *page : m_pages)
+        pages.append(QVariant::fromValue<QObject *>(qobject_cast<OptionPageModel *>(page)));
+    return pages;
 }
 
 QStringList AppOptionsDialog::pageNames() const {
@@ -111,6 +115,9 @@ QVariantMap AppOptionsDialog::colors() const {
                            "selection.fill",
                            "control.fill.default",
                            "control.fill.hover",
+                           "control.fill.pressed",
+                           "control.fill.disabled",
+                           "control.foreground.disabled",
                            "control.border.default",
                            "control.foreground.default",
                            "switch.trackOn",
@@ -118,7 +125,11 @@ QVariantMap AppOptionsDialog::colors() const {
                            "switch.thumbOn",
                            "switch.thumbOff",
                            "border.subtle",
-                           "status.error", "border.strong", "selection.textFill", "selection.text", "control.border.focus"})
+                           "status.error",
+                           "border.strong",
+                           "selection.textFill",
+                           "selection.text",
+                           "control.border.focus"})
         result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
     return result;
 }
@@ -148,27 +159,28 @@ void AppOptionsDialog::setCurrentPage(int index) {
     if (index < 0 || index >= m_pages.size() || m_currentPage == index)
         return;
     m_currentPage = index;
-    if (index == int(AppOptionsGlobal::Appearance) - 1) {
-        if (!m_appearance)
-            m_appearance = new AppearancePage(this);
-        m_pageContent->hide();
-    } else if (auto *page = ensurePage(index)) {
+    if (auto *page = qobject_cast<IOptionPage *>(ensurePage(index))) {
         m_pageContent->setCurrentWidget(page);
         m_pageContent->show();
+    } else {
+        m_pageContent->hide();
     }
     emit currentPageChanged();
 }
 
-IOptionPage *AppOptionsDialog::ensurePage(const int index) {
+QObject *AppOptionsDialog::ensurePage(const int index) {
     if (index < 0 || index >= m_pages.size())
         return nullptr;
     if (m_pages.at(index))
         return m_pages.at(index);
 
-    IOptionPage *page = nullptr;
+    QObject *page = nullptr;
     switch (static_cast<AppOptionsGlobal::Option>(index + 1)) {
         case AppOptionsGlobal::General:
-            page = new GeneralPage;
+            page = new GeneralPage(this);
+            break;
+        case AppOptionsGlobal::Appearance:
+            page = new AppearancePage(this);
             break;
         case AppOptionsGlobal::Audio:
             page = new AudioPage;
@@ -187,14 +199,15 @@ IOptionPage *AppOptionsDialog::ensurePage(const int index) {
             break;
         }
         case AppOptionsGlobal::DeveloperOptions:
-            page = new DeveloperPage;
+            page = new DeveloperPage(this);
             break;
         default:
             return nullptr;
     }
 
     m_pages[index] = page;
-    m_pageContent->addWidget(page);
+    if (auto *legacyPage = qobject_cast<IOptionPage *>(page))
+        m_pageContent->addWidget(legacyPage);
     return page;
 }
 
@@ -216,8 +229,10 @@ void AppOptionsDialog::changeEvent(QEvent *event) {
     if (event->type() == QEvent::LanguageChange) {
         window()->setWindowTitle(tr("Options"));
         emit pageNamesChanged();
-        if (m_appearance)
-            emit m_appearance->labelsChanged();
+        for (auto *page : m_pages) {
+            if (auto *model = qobject_cast<OptionPageModel *>(page))
+                emit model->labelsChanged();
+        }
         engine()->retranslate();
     } else if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange) {
         emit appearanceChanged();

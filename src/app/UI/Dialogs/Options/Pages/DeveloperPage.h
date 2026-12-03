@@ -1,35 +1,25 @@
-#ifndef DEVELOPERPAGE_H
-#define DEVELOPERPAGE_H
+#pragma once
 
-#include "IOptionPage.h"
+#include "../OptionPageModel.h"
+#include <QStandardItemModel>
 
-class SwitchButton;
-class Button;
-
-class DeveloperPage : public IOptionPage {
+class DeveloperPage final : public OptionPageModel {
     Q_OBJECT
-
+    Q_PROPERTY(QAbstractItemModel *engineState READ engineState CONSTANT)
+    Q_PROPERTY(int keyColumnWidth READ keyColumnWidth NOTIFY labelsChanged)
 public:
-    explicit DeveloperPage(QWidget *parent = nullptr);
+    explicit DeveloperPage(QWidget *host);
+    QVariantMap values() const override;
+    bool commit(const QString &key, const QVariant &value) override;
+    Q_INVOKABLE void trigger(const QString &key);
 
-protected:
-    void modifyOption() override;
-    QWidget *createContentWidget() override;
+    QAbstractItemModel *engineState() const {
+        return m_state;
+    }
+
+    int keyColumnWidth() const;
 
 private:
-    bool applyOptions();
-
-    Button *m_btnOpenConfigFolder;
-    Button *m_btnOpenLogFolder;
-    Button *m_btnOpenDumpFolder;
-    SwitchButton *m_swEnableDiagnostics;
-    SwitchButton *m_swShowLogWindow;
-    SwitchButton *m_swShowTimelineDebugInfo;
-    SwitchButton *m_swShowClipDebugInfo;
-    SwitchButton *m_swLogTouchEvents;
-    SwitchButton *m_swEnablePanelDetach;
-    SwitchButton *m_swHideMainMenuInWindow;
+    void refreshEngineState();
+    QStandardItemModel *const m_state;
 };
-
-
-#endif // DEVELOPERPAGE_H
