@@ -672,6 +672,14 @@ QImage WindowFrameUtils::capturePresentedClient(QWidget *widget, QString &reason
     return captureDesktopWindow(widget->windowHandle(), CaptureBounds::Default, reason, true).toImage();
 }
 
+QImage WindowFrameUtils::capturePresentedClient(QQuickWindow &window, QString &reason) {
+    if (!qApp || QThread::currentThread() != qApp->thread()) {
+        reason = QStringLiteral("Window capture requires a window on the GUI thread");
+        return {};
+    }
+    return captureDesktopWindow(&window, CaptureBounds::Default, reason, true).toImage();
+}
+
 bool WindowFrameUtils::captureChrome(QWindow *window, const std::function<QImage()> &client,
                                     const QString &filePath, QString *captureMethod,
                                     CaptureBounds bounds) {

@@ -58,6 +58,7 @@ public:
                                                  CaptureBounds bounds = CaptureBounds::Default);
     // Screenshot harness only. Returns native client pixels at the window's device scale.
     [[nodiscard]] static QImage capturePresentedClient(QWidget *widget, QString &reason);
+    [[nodiscard]] static QImage capturePresentedClient(QQuickWindow &window, QString &reason);
 
 private:
     static bool captureChrome(QWindow *window, const std::function<QImage()> &client,
