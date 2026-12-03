@@ -20,8 +20,7 @@ namespace TestSupport {
         return item->mapToScene(item->boundingRect().center()).toPoint();
     }
 
-    inline QQuickWidget *quickInputWidget(QQuickWidget *owner) {
-        const auto *item = owner ? owner->rootObject() : nullptr;
+    inline QQuickWidget *quickInputWidget(QWidget *owner, const QQuickItem *item) {
         if (!item)
             return nullptr;
         for (QWidget *widget = owner; widget; widget = widget->parentWidget()) {
@@ -38,5 +37,9 @@ namespace TestSupport {
         const auto end = (sceneRect.bottomRight() * dpr).toPoint();
         return surface.grabFramebuffer().copy(QRect(origin, QSize(end.x() - origin.x(),
                                                                end.y() - origin.y())));
+    }
+
+    inline QQuickWidget *quickInputWidget(QQuickWidget *owner) {
+        return quickInputWidget(owner, owner ? owner->rootObject() : nullptr);
     }
 }
