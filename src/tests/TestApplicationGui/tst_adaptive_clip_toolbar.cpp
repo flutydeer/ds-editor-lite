@@ -35,6 +35,7 @@
 #include <QAbstractButton>
 #include <QCloseEvent>
 #include <QDir>
+#include <QEnterEvent>
 #include <QEvent>
 #include <QLineEdit>
 #include <QPixmap>
@@ -230,6 +231,52 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     QVERIFY(!tip->grabWindow().isNull());
     TestSupport::hoverWidget(window, {4, 4});
     QTRY_VERIFY(!toolbar.findChild<ToolTip *>() || !toolbar.findChild<ToolTip *>()->isVisible());
+
+    struct PointerEntry final : QObject {
+        QPointF local;
+        QPointF scene;
+        int moves = 0;
+        bool entered = false;
+
+        bool eventFilter(QObject *, QEvent *event) override {
+            if (event->type() == QEvent::Enter) {
+                const auto &entry = *static_cast<QEnterEvent *>(event);
+                entered = true;
+                local = entry.position();
+                scene = entry.scenePosition();
+            } else if (event->type() == QEvent::MouseMove || event->type() == QEvent::HoverMove) {
+                ++moves;
+            }
+            return false;
+        }
+    } entry;
+    const auto local = pencil->mapToScene(pencil->boundingRect().center()).toPoint();
+    const auto windowPosition = toolbar.mapTo(&window, local);
+    QVERIFY(!toolbar.rect().contains(windowPosition));
+    toolbar.hide();
+    QVERIFY(!window.childAt(windowPosition));
+    TestSupport::hoverWidget(window, windowPosition);
+    const auto global = window.mapToGlobal(windowPosition);
+    QCOMPARE(QCursor::pos(), global);
+    toolbar.installEventFilter(&entry);
+    // Showing the child under the stationary pointer delivers a QWidget enter without a move.
+    toolbar.show();
+    QVERIFY(entry.entered);
+    QCOMPARE(entry.local, QPointF(local));
+    QCOMPARE(entry.scene, QPointF(windowPosition));
+    const auto visibleTip = [&]() -> ToolTip * {
+        for (auto *candidate : toolbar.findChildren<ToolTip *>())
+            if (candidate->isExposed())
+                return candidate;
+        return nullptr;
+    };
+    const bool exposed = QTest::qWaitFor([&] { return (tip = visibleTip()) != nullptr; });
+    QCOMPARE(entry.moves, 0);
+    QVERIFY(exposed);
+    QCOMPARE(tip->title(), spec.value("title").toString());
+    QCOMPARE(tip->transientParent(), window.windowHandle());
+    QCOMPARE(tip->screen(), window.screen());
+    QVERIFY(!tip->grabWindow().isNull());
 }
 
 void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPanel() {

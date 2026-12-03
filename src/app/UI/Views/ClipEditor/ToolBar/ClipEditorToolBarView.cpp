@@ -14,6 +14,7 @@
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickMenuActions.h"
+#include "UI/Utils/QuickWidgetPointerInput.h"
 #include "UI/Utils/QuantizeOptions.h"
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Views/Common/EditorShortcutUtils.h"
@@ -158,6 +159,8 @@ bool ClipEditorToolBarView::setEditMode(PianoRollEditMode mode) {
 }
 
 bool ClipEditorToolBarView::event(QEvent *event) {
+    if (event->type() == QEvent::Enter)
+        return forwardQuickWidgetEnter(*this, *static_cast<QEnterEvent *>(event));
     if (event->type() == QEvent::ToolTip) {
         event->accept();
         return true;

@@ -1,8 +1,8 @@
 #include "PianoRollRhiWidget.h"
 
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickWidgetPointerInput.h"
 #include <QCoreApplication>
-#include <QEnterEvent>
 #include <QMouseEvent>
 #include <QQuickWindow>
 
@@ -41,17 +41,8 @@ PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
 
 bool PianoRollRhiWidget::event(QEvent *event) {
     switch (event->type()) {
-        case QEvent::Enter: {
-            // A child widget's window position includes its parent layout. This Quick scene
-            // starts at the widget's own top-left.
-            const auto *enter = static_cast<QEnterEvent *>(event);
-            QEnterEvent local(enter->position(), enter->position(), enter->globalPosition(),
-                              enter->pointingDevice());
-            local.setTimestamp(enter->timestamp());
-            const bool handled = QCoreApplication::sendEvent(quickWindow(), &local);
-            event->setAccepted(local.isAccepted());
-            return handled;
-        }
+        case QEvent::Enter:
+            return forwardQuickWidgetEnter(*this, *static_cast<QEnterEvent *>(event));
         case QEvent::ShortcutOverride:
         case QEvent::KeyPress: {
             const auto *focus = quickWindow()->activeFocusItem();
