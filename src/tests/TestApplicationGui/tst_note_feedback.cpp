@@ -164,21 +164,7 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
 }
 
 void ApplicationGuiTests::timelineContextSwitchKeepsCurrentInferenceFeedback() {
-    class ObservedRuler final : public TimelineItem {
-    public:
-        using TimelineItem::TimelineItem;
-        int refreshCount = 0;
-        QElapsedTimer sinceRefresh;
-
-    protected:
-        void updatePolish() override {
-            TimelineItem::updatePolish();
-            ++refreshCount;
-            sinceRefresh.start();
-        }
-    };
-
-    const auto createClip = [&] {
+    const auto createClip = [&](int start) {
         auto *note = new Note;
         note->setLocalStart(480);
         note->setLength(480);
@@ -189,48 +175,82 @@ void ApplicationGuiTests::timelineContextSwitchKeepsCurrentInferenceFeedback() {
         vowel.isOnset = true;
         note->setPhonemeNameSeq(Note::Original, {vowel});
         auto clip = std::make_unique<SingingClip>(QList{note});
+        clip->setStart(start);
         clip->setLength(1440);
         clip->reSegment(context->m_appModel->timeline());
         return clip;
     };
-    auto previous = createClip();
-    auto current = createClip();
+    constexpr int previousStart = 0, currentStart = 1920, visibleTicks = 3840;
+    auto previous = createClip(previousStart);
+    auto current = createClip(currentStart);
     QCOMPARE(previous->pieces().size(), 1);
     QCOMPARE(current->pieces().size(), 1);
     const auto document = TestSupport::projectSnapshot(*context->m_appModel);
     const auto version = context->m_coreRuntime->documentVersion();
     const auto *undo = historyManager->nextUndoEntry();
-    auto *piece = current->pieces().first();
-    piece->acousticInferStatus = Running;
+    auto *oldPiece = previous->pieces().first();
+    auto *currentPiece = current->pieces().first();
+    oldPiece->acousticInferStatus = Failed;
+    currentPiece->acousticInferStatus = Pending;
     QQuickWindow window;
     window.resize(900, 40);
-    auto *timeline = new ObservedRuler(window.contentItem());
+    auto *timeline = new TimelineItem(window.contentItem());
     timeline->setSize(window.size());
-    timeline->setTimeRange(0, 1440);
-    timeline->setDataContext(previous.get());
-    timeline->setDataContext(current.get());
+    timeline->setTimeRange(0, visibleTicks);
+    timeline->setPlaybackPosition(-480);
+    const QColor markerColor(214, 73, 161);
+    timeline->setPlayheadColor(markerColor);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
-    QTRY_VERIFY(timeline->refreshCount > 0);
 
-    previous->removeAllPieces();
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::UpdateRequest);
-    QCoreApplication::processEvents();
-    const auto beforeCompletion = timeline->refreshCount;
-    piece->acousticInferStatus = Success;
-    QTRY_VERIFY(timeline->refreshCount > beforeCompletion);
-    const auto success = timeline->pieceSuccessColor();
-    const auto statusColor = [&] {
-        const auto image = window.grabWindow();
-        return image.pixelColor(image.width() / 2, image.height() - 1);
+    const auto xAt = [](const QImage &frame, int tick) {
+        return qRound(double(tick) * frame.width() / visibleTicks);
     };
-    QTRY_COMPARE(statusColor(), success);
-    // Allow the final scheduled polish to consume the end of the color transition.
-    QTRY_VERIFY_WITH_TIMEOUT(timeline->sinceRefresh.hasExpired(64), 1000);
-    const auto settled = timeline->refreshCount;
-    timeline->setPlaybackPosition(800);
-    QVERIFY(!window.grabWindow().isNull());
-    QCOMPARE(timeline->refreshCount, settled);
+    const auto feedback = [&](const QImage &frame) {
+        if (frame.isNull())
+            return std::pair<QRgb, QRgb>();
+        const int y = frame.height() - 1;
+        return std::pair(frame.pixel(xAt(frame, previousStart + 720), y),
+                         frame.pixel(xAt(frame, currentStart + 720), y));
+    };
+    const auto readFeedback = [&] { return feedback(window.grabWindow()); };
+    const auto blankFrame = window.grabWindow();
+    QVERIFY(!blankFrame.isNull());
+    const auto blank = feedback(blankFrame);
+    const auto failed = timeline->pieceFailedColor().rgba();
+    const auto pending = timeline->piecePendingColor().rgba();
+    const auto success = timeline->pieceSuccessColor().rgba();
+    QVERIFY(failed != blank.first && pending != blank.second && success != blank.second);
+
+    timeline->setDataContext(previous.get());
+    QTRY_COMPARE(readFeedback(), std::pair(failed, blank.second));
+    timeline->setDataContext(current.get());
+    QTRY_COMPARE(readFeedback(), std::pair(blank.first, pending));
+
+    oldPiece->acousticInferStatus = Success;
+    previous->removeAllPieces();
+    QCOMPARE(readFeedback(), std::pair(blank.first, pending));
+    currentPiece->acousticInferStatus = Success;
+    const auto currentFeedback = std::pair(blank.first, success);
+    QTRY_COMPARE(readFeedback(), currentFeedback);
+
+    constexpr int playheadTick = 1560;
+    const auto hasPlayhead = [&](const QImage &frame) {
+        if (frame.isNull())
+            return false;
+        const int x = xAt(frame, playheadTick);
+        for (int y = 0; y < frame.height(); ++y)
+            if (frame.pixel(x, y) == markerColor.rgba())
+                return true;
+        return false;
+    };
+    QVERIFY(!hasPlayhead(window.grabWindow()));
+    timeline->setPlaybackPosition(playheadTick);
+    const auto showsFrameWithCurrentFeedback = [&] {
+        const auto frame = window.grabWindow();
+        return hasPlayhead(frame) && feedback(frame) == currentFeedback;
+    };
+    QTRY_VERIFY(showsFrameWithCurrentFeedback());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), document);
     QCOMPARE(context->m_coreRuntime->documentVersion(), version);
     QCOMPARE(historyManager->nextUndoEntry(), undo);
