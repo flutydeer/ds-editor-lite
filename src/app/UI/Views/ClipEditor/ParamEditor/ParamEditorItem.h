@@ -17,6 +17,7 @@ class SingingClip;
 class SpeakerMixEditorView;
 class ParamPlaybackLine;
 class QWidget;
+class QMenu;
 
 class ParamCurveModel final : public QObject, public ParamCurveLayer {
     Q_OBJECT
@@ -232,7 +233,7 @@ private:
     QPointF m_pixelPhase;
     bool m_drawingDirty = true;
     bool m_speakerMixMode = false;
-    bool m_anchorContextMenuOpen = false;
+    QPointer<QMenu> m_anchorContextMenu;
     quint64 m_drawSessionId = 0;
     quint64 m_anchorSessionId = 0;
     quint64 m_renderedAnchorRevision = 0;

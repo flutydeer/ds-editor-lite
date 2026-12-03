@@ -1,5 +1,6 @@
 #include "tst_application_gui.h"
 #include "QuickParameterInputs.h"
+#include "../TestSupport/EditorContextMenus.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -16,7 +17,6 @@
 
 #include <QApplication>
 #include <QContextMenuEvent>
-#include <QMenu>
 #include <QMouseEvent>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -309,36 +309,25 @@ void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
     const auto deleteFromMenu = [&](int tick, bool enabled) {
         const auto position = speakerMixPoint(*graphics, tick, 0.5);
         QVERIFY(graphics->viewport()->rect().contains(position));
-        bool opened = false;
-        QTimer select;
-        select.setSingleShot(true);
-        QObject::connect(&select, &QTimer::timeout, graphics, [&] {
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            const auto close = qScopeGuard([&] { menu->close(); });
-            QAction *remove = nullptr;
-            for (auto *action : menu->actions()) {
-                if (action->text() == SpeakerMixEditorView::tr("Delete"))
-                    remove = action;
-            }
-            QVERIFY(remove);
-            QCOMPARE(remove->isEnabled(), enabled);
-            opened = true;
-            if (enabled)
-                QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                                  menu->actionGeometry(remove).center());
-        });
-        select.start(0);
         QContextMenuEvent event(QContextMenuEvent::Mouse, position,
                                 graphics->viewport()->mapToGlobal(position));
         QApplication::sendEvent(graphics->viewport(), &event);
-        select.stop();
-        QVERIFY(opened);
+        const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        auto *remove = TestSupport::editorContextAction(*menu, SpeakerMixEditorView::tr("Delete"));
+        QVERIFY(remove);
+        QCOMPARE(remove->isEnabled(), enabled);
+        if (enabled)
+            TestSupport::clickEditorContextAction(remove);
+        else
+            TestSupport::dismissEditorContextMenu();
+        QTRY_VERIFY(!TestSupport::editorContextMenu());
     };
     deleteFromMenu(480, true);
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(commits.size(), 2);
+    QTRY_COMPARE(commits.size(), 2);
     QCOMPARE(
         singingClip->speakerMixData().dynamicKeyframes,
         (QVector<SpeakerMixModel::SpeakerMixKeyframe>{anchor, initial.dynamicKeyframes.last()}));

@@ -9,6 +9,7 @@
 #include "Modules/Audio/AudioContext.h"
 #include "Modules/Import/AudioFilePreparer.h"
 #include "Modules/Extractors/MidiExtractController.h"
+#include "UI/Views/Common/EditorContextMenuPresenter.h"
 #include "UI/Views/Common/EditorMenuPreviewGuard.h"
 
 #include <lite/GUI/Controls/Menu.h>
@@ -84,11 +85,15 @@ TrackEditorContextMenuController::TrackEditorContextMenuController(QWidget *owne
 }
 
 void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &context,
+                                                QQuickItem *menuAnchor,
                                                 ITrackEditorPreviewHost *previewHost) {
-    if (!m_owner || context.trackIndex < 0 || context.trackIndex >= appModel->tracks().size())
+    if (!m_owner || !menuAnchor || context.trackIndex < 0 ||
+        context.trackIndex >= appModel->tracks().size())
         return;
 
-    Menu menu(m_owner);
+    auto actions = std::make_unique<Menu>(m_owner);
+    auto &menu = *actions;
+    const QPointer<QQuickItem> anchor(menuAnchor);
     QAction *previewAction = nullptr;
     if (context.target == TrackEditorMenuContext::Target::Background) {
         auto *create = menu.addAction(tr("New singing clip"));
@@ -116,8 +121,8 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
             // must match the position pasteClips() will actually use.
             const auto previewTick = context.snappedTick;
             connect(paste, &QAction::hovered, this,
-                    [previewHost, previewData, previewTick, context] {
-                        if (previewHost) {
+                    [anchor, previewHost, previewData, previewTick, context] {
+                        if (anchor && previewHost) {
                             previewHost->showTrackPastePreview(previewData, previewTick,
                                                                context.trackIndex);
                         }
@@ -190,8 +195,8 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
         previewAction = splitClip;
         if (splitValid) {
             connect(splitClip, &QAction::hovered, this,
-                    [previewHost, trackIndex = context.trackIndex, splitTick] {
-                        if (previewHost)
+                    [anchor, previewHost, trackIndex = context.trackIndex, splitTick] {
+                        if (anchor && previewHost)
                             previewHost->showTrackSplitPreview({trackIndex, splitTick});
                     });
             connect(splitClip, &QAction::triggered, this,
@@ -201,13 +206,13 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
         }
     }
 
-    new EditorMenuPreviewGuard(&menu, previewAction, [previewHost] {
-        if (previewHost) {
+    new EditorMenuPreviewGuard(&menu, previewAction, [anchor, previewHost] {
+        if (anchor && previewHost) {
             previewHost->clearTrackPastePreview();
             previewHost->clearTrackSplitPreview();
         }
     });
-    menu.exec(context.globalPos);
+    EditorContextMenuPresenter::popup(std::move(actions), menuAnchor, context.globalPos);
 }
 
 void TrackEditorContextMenuController::cutSelection() const {

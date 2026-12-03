@@ -9,6 +9,7 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Views/TrackEditor/TrackControlView.h"
 #include "../TestSupport/QuickTrackSidebar.h"
+#include "../TestSupport/EditorContextMenus.h"
 #include "UI/Views/TrackEditor/TrackEditorContextMenuController.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
@@ -35,7 +36,6 @@
 #include <QFileInfo>
 #include <QKeySequence>
 #include <QLineEdit>
-#include <QMenu>
 #include <QMimeData>
 #include <QPointer>
 #include <QPushButton>
@@ -75,27 +75,6 @@ namespace {
     void chooseTrackMenu(QWidget *surface, const QPoint &position, const QString &text) {
         QVERIFY(surface);
         QVERIFY(surface->rect().contains(position));
-        bool entered = false;
-        QTimer action;
-        action.setSingleShot(true);
-        QObject::connect(&action, &QTimer::timeout, surface, [&] {
-            QPointer<QMenu> menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            const auto closeMenu = qScopeGuard([&] {
-                if (menu)
-                    menu->close();
-            });
-            entered = true;
-            QAction *selected = nullptr;
-            for (auto *candidate : menu->actions()) {
-                if (candidate->text() == text)
-                    selected = candidate;
-            }
-            QVERIFY2(selected, qPrintable(text));
-            QVERIFY(selected->isEnabled());
-            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                              menu->actionGeometry(selected).center());
-        });
         const auto previousCursor = QCursor::pos();
         const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(previousCursor); });
         const auto global = surface->mapToGlobal(position);
@@ -103,10 +82,14 @@ namespace {
         QTest::mouseMove(surface->window()->windowHandle(),
                          surface->window()->mapFromGlobal(global));
         QContextMenuEvent event(QContextMenuEvent::Mouse, position, global);
-        action.start(0);
         QApplication::sendEvent(surface, &event);
-        action.stop();
-        QVERIFY(entered);
+        const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        auto *selected = TestSupport::editorContextAction(*menu, text);
+        QVERIFY2(selected, qPrintable(text));
+        TestSupport::clickEditorContextAction(selected);
+        QTRY_VERIFY(!TestSupport::editorContextMenu());
     }
 
     void showTrackEditor(TrackEditorView &editor, TracksRhiWidget *canvas) {
@@ -173,8 +156,8 @@ namespace {
         waiting.start();
         chooseFile.start();
         chooseTrackMenu(surface, position, menuText);
+        QTRY_VERIFY(choseFile);
         chooseFile.stop();
-        QVERIFY(choseFile);
     }
 }
 
@@ -211,7 +194,7 @@ void ApplicationGuiTests::trackMenusCreateCutAndDeleteWithUndo() {
                     TrackEditorContextMenuController::tr("New singing clip"));
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(created->clips().count(), 1);
+    QTRY_COMPARE(created->clips().count(), 1);
     auto *clip = dynamic_cast<SingingClip *>(*created->clips().begin());
     QVERIFY(clip);
     const auto clipId = clip->id();
@@ -228,7 +211,7 @@ void ApplicationGuiTests::trackMenusCreateCutAndDeleteWithUndo() {
     chooseTrackMenu(canvas, clipPosition, TrackEditorContextMenuController::tr("Cu&t"));
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(created->clips().count(), 0);
+    QTRY_COMPARE(created->clips().count(), 0);
     QVERIFY(!TestSupport::trackClip(editor, clipId));
     QCOMPARE(appStatus->activeClipId.get(), -1);
     QVERIFY(QApplication::clipboard()->mimeData()->hasFormat(

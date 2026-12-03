@@ -2,6 +2,7 @@
 
 #include "Controller/AppController.h"
 #include "UI/Dialogs/Timeline/EditTimeSignatureDialog.h"
+#include "UI/Views/Common/EditorContextMenuPresenter.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 
 #include <lite/GUI/Controls/Menu.h>
@@ -16,20 +17,20 @@ TimeSignatureLaneView::TimeSignatureLaneView(QWidget *parent, bool detachable)
 }
 
 void TimeSignatureLaneView::openMarkerMenu(int barIndex, const QPoint &globalPos) {
-    Menu menu(this);
+    auto menu = std::make_unique<Menu>(this);
 
-    auto *editAction = menu.addAction(tr("Edit Time Signature..."), this,
+    auto *editAction = menu->addAction(tr("Edit Time Signature..."), this,
                                       [this, barIndex] { openEditorFor(barIndex); });
     editAction->setIcon(IconUtils::menuIcon(QStringLiteral(":/svg/icons/edit_16_regular.svg")));
 
-    const auto removeAction = menu.addAction(tr("Remove Time Signature"), this, [barIndex] {
+    const auto removeAction = menu->addAction(tr("Remove Time Signature"), this, [barIndex] {
         appController->onRemoveTimeSignatureAt(barIndex);
     });
     removeAction->setIcon(IconUtils::menuIcon(QStringLiteral(":/svg/icons/delete_16_regular.svg")));
     // The bar 0 anchor point can be edited but never removed
     removeAction->setEnabled(barIndex != 0);
 
-    menu.exec(globalPos);
+    EditorContextMenuPresenter::popup(std::move(menu), m_item, globalPos);
 }
 
 void TimeSignatureLaneView::openEditorFor(const int barIndex) {

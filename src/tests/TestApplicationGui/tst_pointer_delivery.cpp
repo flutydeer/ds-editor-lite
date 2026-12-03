@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/PointerEvents.h"
 #include "../TestSupport/PointerInput.h"
+#include "../TestSupport/EditorContextMenus.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -278,11 +279,16 @@ void ApplicationGuiTests::pianoTouchpadContactsDoNotEditOrNavigate() {
             menuShown = true;
             popup->close();
         }
+        if (TestSupport::editorContextMenu()) {
+            menuShown = true;
+            TestSupport::dismissEditorContextMenu();
+        }
     });
     dismissUnexpectedMenu.start(10);
     const auto cleanup = qScopeGuard([&] {
         if (auto *popup = QApplication::activePopupWidget())
             popup->close();
+        TestSupport::dismissEditorContextMenu();
         deactivate(*view);
     });
     sequence.press(0, position).commit();

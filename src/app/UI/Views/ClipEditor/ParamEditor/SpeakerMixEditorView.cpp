@@ -1,4 +1,5 @@
 #include "SpeakerMixEditorView.h"
+#include "UI/Views/Common/EditorContextMenuPresenter.h"
 
 #include <lite/GUI/Controls/ToolTip.h>
 #include "UI/Utils/SpeakerMixColorResolver.h"
@@ -346,13 +347,13 @@ void SpeakerMixEditorView::showContextMenu(const QPointF &position, const QPoint
     auto &kf = m_keyframes[hit.keyframeIndex];
     const bool isInitial = (kf.tick == 0);
 
-    Menu menu(m_popupParent);
+    auto menu = std::make_unique<Menu>(m_popupParent);
 
-    auto *deleteAction = menu.addAction(tr("Delete"));
+    auto *deleteAction = menu->addAction(tr("Delete"));
     deleteAction->setEnabled(!isInitial);
     connect(deleteAction, &QAction::triggered, this, &SpeakerMixEditorView::deleteSelection);
 
-    menu.exec(globalPosition);
+    EditorContextMenuPresenter::popup(std::move(menu), this, globalPosition);
 }
 
 void SpeakerMixEditorView::deleteSelection() {

@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/EditorContextMenus.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -22,10 +23,8 @@
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QCursor>
-#include <QMenu>
 #include <QMimeData>
 #include <QScopeGuard>
-#include <QTimer>
 #include <QTemporaryDir>
 #include <QWindow>
 #include <QtTest/QTest>
@@ -133,51 +132,28 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, sourcePosition);
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{source->id()});
     const auto runMenu = [&](const QPoint &position, const auto &interact) {
-        bool entered = false;
-        QTimer action;
-        action.setSingleShot(true);
-        connect(&action, &QTimer::timeout, &editor, [&] {
-            const auto closeMenu = qScopeGuard([&] {
-                for (auto *owned :
-                     editor.findChildren<QMenu *>(QString(), Qt::FindDirectChildrenOnly)) {
-                    if (owned->isVisible())
-                        owned->close();
-                }
-            });
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            QCOMPARE(menu->parentWidget(), &editor);
-            entered = true;
-            interact(*menu);
-        });
         const auto globalPosition = canvas->mapToGlobal(position);
         QCursor::setPos(globalPosition);
         // Cursor warping can be a no-op after a synthetic popup move; also update Qt's input
         // position.
         QTest::mouseMove(editor.windowHandle(), editor.mapFromGlobal(globalPosition));
         QContextMenuEvent event(QContextMenuEvent::Mouse, position, globalPosition);
-        action.start(0);
         QApplication::sendEvent(canvas, &event);
-        action.stop();
-        QVERIFY(entered);
+        const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        QCOMPARE(menu->window()->transientParent(), editor.windowHandle());
+        interact(*menu);
+        QTRY_VERIFY(!TestSupport::editorContextMenu());
     };
-    const auto menuAction = [](QMenu &menu, const QString &text) -> QAction * {
-        for (auto *action : menu.actions()) {
-            if (action->text() == text)
-                return action;
-        }
-        return nullptr;
-    };
-    runMenu(sourcePosition, [&](QMenu &menu) {
-        auto *copy = menuAction(menu, TrackEditorContextMenuController::tr("&Copy"));
+    runMenu(sourcePosition, [&](QQuickItem &menu) {
+        auto *copy = TestSupport::editorContextAction(menu, TrackEditorContextMenuController::tr("&Copy"));
         QVERIFY(copy);
-        QVERIFY(copy->isEnabled());
-        QTest::mouseClick(&menu, Qt::LeftButton, Qt::NoModifier,
-                          menu.actionGeometry(copy).center());
+        TestSupport::clickEditorContextAction(copy);
     });
     if (QTest::currentTestFailed())
         return;
-    QVERIFY(QApplication::clipboard()->mimeData()->hasFormat(
+    QTRY_VERIFY(QApplication::clipboard()->mimeData()->hasFormat(
         ControllerGlobal::ElemMimeType.at(ControllerGlobal::Clip)));
     QCOMPARE(runtime.documentVersion(), before);
     const auto targetPosition = TestSupport::trackScenePoint(canvas, QPointF(
@@ -188,15 +164,13 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     int previewStart = -1;
     QRectF previewRect;
     const auto previewAndFinish = [&](bool commit) {
-        runMenu(targetPosition, [&](QMenu &menu) {
-            auto *paste = menuAction(menu, TrackEditorContextMenuController::tr("&Paste"));
+        runMenu(targetPosition, [&](QQuickItem &menu) {
+            auto *paste = TestSupport::editorContextAction(menu, TrackEditorContextMenuController::tr("&Paste"));
             QVERIFY(paste);
             QVERIFY(paste->isEnabled());
-            const auto position = menu.actionGeometry(paste).center();
-            QVERIFY(menu.windowHandle());
-            // Target the popup directly; offscreen cursor warping can select its owner instead.
-            QTest::mouseMove(menu.windowHandle(), position);
-            QTRY_COMPARE(menu.activeAction(), paste);
+            QVERIFY(menu.window());
+            QTest::mouseMove(menu.window(), TestSupport::quickCenter(paste));
+            QTRY_VERIFY(paste->property("highlighted").toBool());
             QTRY_COMPARE(previewItems().size(), 1);
             const auto preview = previewItems().first();
             QCOMPARE(preview.trackIndex, 1);
@@ -211,9 +185,9 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
             QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
             QVERIFY(!historyManager->canUndo());
             if (commit)
-                QTest::mouseClick(&menu, Qt::LeftButton, Qt::NoModifier, position);
+                TestSupport::clickEditorContextAction(paste);
             else
-                QTest::keyClick(&menu, Qt::Key_Escape);
+                QTest::keyClick(menu.window(), Qt::Key_Escape);
         });
     };
     previewAndFinish(false);

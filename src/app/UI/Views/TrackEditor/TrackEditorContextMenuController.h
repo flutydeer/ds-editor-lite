@@ -9,6 +9,7 @@
 #include <QVector>
 
 class QWidget;
+class QQuickItem;
 
 struct TrackEditorMenuContext {
     enum class Target { Background, SingingClip, AudioClip };
@@ -64,7 +65,8 @@ class TrackEditorContextMenuController final : public QObject {
 public:
     explicit TrackEditorContextMenuController(QWidget *owner);
 
-    void showMenu(const TrackEditorMenuContext &context, ITrackEditorPreviewHost *previewHost);
+    void showMenu(const TrackEditorMenuContext &context, QQuickItem *menuAnchor,
+                  ITrackEditorPreviewHost *previewHost);
     void cutSelection() const;
     void copySelection() const;
     void pasteSelection() const;

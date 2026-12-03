@@ -1,4 +1,5 @@
 #include "ParamEditorItem.h"
+#include "UI/Views/Common/EditorContextMenuPresenter.h"
 
 #include "SpeakerMixEditorView.h"
 #include "UI/Utils/ScreenTextImage.h"
@@ -27,7 +28,6 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QQuickWindow>
-#include <QScopedValueRollback>
 #include <QStyleHints>
 #include <QWheelEvent>
 
@@ -541,7 +541,7 @@ void ParamEditorItem::contextMenuAt(const QPointF &position, const QPoint &globa
 
 void ParamEditorItem::interruptPointer() {
     const SingletonRegistry::Scope scope(m_context);
-    if (!m_anchorContextMenuOpen)
+    if (!m_anchorContextMenu)
         discardAction();
     m_edgeAutoScroller.stopDrag();
 }
@@ -1045,7 +1045,8 @@ void ParamEditorItem::showAnchorContextMenu(const QPointF scenePos, const QPoint
     if (!m_anchorController.prepareMenu(scenePos, info))
         return;
 
-    Menu menu(m_popupParent);
+    auto actions = std::make_unique<Menu>(m_popupParent);
+    auto &menu = *actions;
     auto *linear = menu.addAction(QCoreApplication::translate("ParamEditorGraphicsView", "Linear"));
     linear->setCheckable(true);
     linear->setChecked(!info.mixedInterpolation && info.interpolation == AnchorNode::Linear);
@@ -1073,6 +1074,6 @@ void ParamEditorItem::showAnchorContextMenu(const QPointF scenePos, const QPoint
     connect(remove, &QAction::triggered, this,
             [this] { m_anchorController.deleteSelectedNodes(); });
     // Popup activation must preserve the selection used by the menu actions.
-    const QScopedValueRollback menuOpen(m_anchorContextMenuOpen, true);
-    menu.exec(screenPos);
+    m_anchorContextMenu = actions.get();
+    EditorContextMenuPresenter::popup(std::move(actions), this, screenPos);
 }

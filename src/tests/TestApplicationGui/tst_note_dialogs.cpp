@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
+#include "../TestSupport/EditorContextMenus.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 
 #include "AppContext.h"
@@ -38,7 +39,6 @@
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QImage>
-#include <QMenu>
 #include <QMouseEvent>
 #include <QPointer>
 #include <QQuickWindow>
@@ -137,52 +137,33 @@ void ApplicationGuiTests::noteLanguageMenuChangesOnlyTheSelectedWords() {
     QVERIFY(appStatus->selectedNotes.get().contains(notes.at(1)->id()));
     historyManager->reset();
     const auto before = runtime.documentVersion();
-    bool chosen = false;
-    QTimer choose;
-    choose.setSingleShot(true);
-    connect(&choose, &QTimer::timeout, &piano, [&] {
-        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-        QVERIFY(menu);
-        const auto close = qScopeGuard([&] { menu->close(); });
-        QMenu *languages = nullptr;
-        for (auto *action : menu->actions()) {
-            if (action->text() == PianoRollContextMenuController::tr("Language"))
-                languages = action->menu();
-        }
-        QVERIFY(languages);
-        const auto closeLanguages = qScopeGuard([&] { languages->close(); });
-        QString text = LanguageDisplayUtils::displayName(selectedLanguage);
-        if (choice == 1)
-            text = PianoRollContextMenuController::tr("Follow singer");
-        else if (selectedLanguage == singingClip->singerInfo().defaultLanguage())
-            text += PianoRollContextMenuController::tr(" (default)");
-        QAction *target = nullptr;
-        for (auto *action : languages->actions()) {
-            if (action->text() == text)
-                target = action;
-        }
-        QVERIFY(target);
-        QVERIFY(target->isEnabled());
-        QVERIFY(!target->isChecked());
-        // Open the submenu directly instead of relying on platform menu timing
-        // for hovering the parent action.
-        languages->popup(
-            menu->mapToGlobal(menu->actionGeometry(languages->menuAction()).center()));
-        QTRY_VERIFY(languages->isVisible());
-        QTest::mouseClick(languages, Qt::LeftButton, Qt::NoModifier,
-                          languages->actionGeometry(target).center());
-        chosen = true;
-    });
     const auto point = pointAt(240);
     QContextMenuEvent event(QContextMenuEvent::Mouse, point,
                             canvas->mapToGlobal(point));
-    choose.start(0);
     QApplication::sendEvent(canvas, &event);
-    choose.stop();
-    if (QTest::currentTestFailed())
-        return;
-    QVERIFY(chosen);
-    QCOMPARE(notes.first()->language(), selectedLanguage);
+    const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+    QQuickItem *menu = nullptr;
+    QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+    auto *language = TestSupport::editorContextAction(
+        *menu, PianoRollContextMenuController::tr("Language"));
+    QVERIFY(language && language->isEnabled());
+    const auto closeSubmenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
+    auto *rootWindow = menu->window();
+    QTest::mouseMove(rootWindow, TestSupport::quickCenter(language));
+    QTRY_VERIFY(language->property("highlighted").toBool());
+    QTest::keyClick(rootWindow, Qt::Key_Right);
+    QQuickItem *languages = nullptr;
+    QTRY_VERIFY((languages = TestSupport::editorContextMenu(rootWindow)));
+    QString text = LanguageDisplayUtils::displayName(selectedLanguage);
+    if (choice == 1)
+        text = PianoRollContextMenuController::tr("Follow singer");
+    else if (selectedLanguage == singingClip->singerInfo().defaultLanguage())
+        text += PianoRollContextMenuController::tr(" (default)");
+    auto *target = TestSupport::editorContextAction(*languages, text);
+    QVERIFY(target && target->isEnabled());
+    QVERIFY(!target->property("checked").toBool());
+    TestSupport::clickEditorContextAction(target);
+    QTRY_COMPARE(notes.first()->language(), selectedLanguage);
     QCOMPARE(notes.at(1)->language(), selectedLanguage);
     QCOMPARE(notes.first()->lyric(), firstLyric);
     QCOMPARE(notes.at(1)->lyric(), secondLyric);
@@ -276,7 +257,6 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
     bool promptSeen = false;
-    bool actionChosen = false;
     QTimer answer;
     answer.setInterval(10);
     connect(&answer, &QTimer::timeout, &piano, [&] {
@@ -299,33 +279,24 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
         QVERIFY(button);
         QTest::mouseClick(button, Qt::LeftButton);
     });
-    QTimer choose;
-    choose.setSingleShot(true);
-    connect(&choose, &QTimer::timeout, &piano, [&] {
-        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-        QVERIFY(menu);
-        const auto close = qScopeGuard([&] { menu->close(); });
-        for (auto *action : menu->actions()) {
-            if (action->text() == PianoRollContextMenuController::tr("Reset Phoneme Durations")) {
-                QVERIFY(action->isEnabled());
-                actionChosen = true;
-                QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                                  menu->actionGeometry(action).center());
-                return;
-            }
-        }
-        QFAIL("The note menu did not expose phoneme timing reset");
-    });
     QContextMenuEvent event(QContextMenuEvent::Mouse, position,
                             canvas->mapToGlobal(position));
-    answer.start();
-    choose.start(0);
     QApplication::sendEvent(canvas, &event);
-    choose.stop();
+    const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+    QQuickItem *menu = nullptr;
+    QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+    auto *action = TestSupport::editorContextAction(
+        *menu, PianoRollContextMenuController::tr("Reset Phoneme Durations"));
+    QVERIFY(action && action->isEnabled());
+    auto *command = qvariant_cast<QAction *>(action->property("modelAction"));
+    QVERIFY(command);
+    QSignalSpy activated(command, &QAction::triggered);
+    answer.start();
+    TestSupport::clickEditorContextAction(action);
+    QTRY_COMPARE(activated.size(), 1);
     answer.stop();
     if (QTest::currentTestFailed())
         return;
-    QVERIFY(actionChosen);
     QCOMPARE(promptSeen, !selectBoth);
     if (accept) {
         QVERIFY(notes.first()->phonemes().offsetSeq.edited.isEmpty());
@@ -382,36 +353,19 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QPointer<PhonemeEditorDialog> dialog;
 
     const auto openEditor = [&] {
-        bool selected = false;
-        QTimer chooseAction;
-        chooseAction.setSingleShot(true);
-        connect(&chooseAction, &QTimer::timeout, &pianoRoll, [&] {
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            const auto closeOnFailure = qScopeGuard([&] {
-                if (!selected)
-                    menu->close();
-            });
-            QAction *edit = nullptr;
-            for (auto *action : menu->actions()) {
-                if (action->text() == PianoRollContextMenuController::tr("Edit Phonemes..."))
-                    edit = action;
-            }
-            QVERIFY(edit);
-            QVERIFY(edit->isEnabled());
-            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                              menu->actionGeometry(edit).center());
-            selected = true;
-        });
         const auto point = TestSupport::pianoPoint(*canvas, singingClip->start() + 720, 62);
         QContextMenuEvent event(QContextMenuEvent::Mouse, point,
                                 canvas->mapToGlobal(point));
-        chooseAction.start(0);
         QApplication::sendEvent(canvas, &event);
-        chooseAction.stop();
-        QVERIFY(selected);
-        dialog = qobject_cast<PhonemeEditorDialog *>(QApplication::activeModalWidget());
-        QTRY_VERIFY(dialog && dialog->isVisible());
+        const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        auto *edit = TestSupport::editorContextAction(
+            *menu, PianoRollContextMenuController::tr("Edit Phonemes..."));
+        TestSupport::clickEditorContextAction(edit);
+        QTRY_VERIFY((dialog = qobject_cast<PhonemeEditorDialog *>(
+                         QApplication::activeModalWidget())) &&
+                    dialog->isVisible());
         dialog->activateWindow();
         QTRY_VERIFY(dialog->isActiveWindow());
         QCoreApplication::processEvents();
@@ -1178,39 +1132,29 @@ void ApplicationGuiTests::movingLyricsBackwardUsesTheSelectedWordRange() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
-    bool inspectedMenu = false;
-    QTimer chooseAction;
-    chooseAction.setSingleShot(true);
-    connect(&chooseAction, &QTimer::timeout, &pianoRoll, [&] {
-        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-        QVERIFY(menu);
-        const auto close = qScopeGuard([&] { menu->close(); });
-        QAction *shift = nullptr;
-        for (auto *action : menu->actions()) {
-            if (action->text() == PianoRollContextMenuController::tr("Move Lyrics Backward"))
-                shift = action;
-        }
-        QVERIFY(shift);
-        QCOMPARE(shift->isEnabled(), contiguous);
-        inspectedMenu = true;
-        if (contiguous)
-            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                              menu->actionGeometry(shift).center());
-    });
     const auto point = TestSupport::pianoPoint(*canvas, singingClip->start() + 720, 60);
     QContextMenuEvent event(QContextMenuEvent::Mouse, point,
                             canvas->mapToGlobal(point));
-    chooseAction.start(0);
     QApplication::sendEvent(canvas, &event);
-    chooseAction.stop();
-    QVERIFY(inspectedMenu);
+    const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+    QQuickItem *menu = nullptr;
+    QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+    auto *shift = TestSupport::editorContextAction(
+        *menu, PianoRollContextMenuController::tr("Move Lyrics Backward"));
+    QVERIFY(shift);
+    QCOMPARE(shift->isEnabled(), contiguous);
+    if (contiguous)
+        TestSupport::clickEditorContextAction(shift);
+    else
+        TestSupport::dismissEditorContextMenu();
+    QTRY_VERIFY(!TestSupport::editorContextMenu());
     if (!contiguous) {
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QVERIFY(!historyManager->canUndo());
         return;
     }
-    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
+    QTRY_COMPARE(runtime.documentVersion().revision, before.revision + 1);
     QCOMPARE(notes.first()->lyric(), drafts.first().lyric);
     QCOMPARE(notes.first()->phonemes().nameSeq.edited, drafts.first().phonemes.nameSeq.edited);
     QCOMPARE(notes.at(1)->lyric(), QStringLiteral("-"));

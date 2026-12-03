@@ -10,6 +10,7 @@
 
 class SingingClip;
 class QWidget;
+class QQuickItem;
 class Menu;
 
 enum class PianoRollAnchorMode { None, Linear, Hermite, Mixed };
@@ -70,7 +71,8 @@ public:
     void setOwner(QWidget *owner);
 
     void showMenu(const PianoRollMenuContext &context, SingingClip *clip,
-                  IPianoRollPreviewHost *previewHost, IAnchorCommandHost *anchorHost);
+                  QQuickItem *menuAnchor, IPianoRollPreviewHost *previewHost,
+                  IAnchorCommandHost *anchorHost);
     void cutSelection() const;
     void copySelection() const;
     void pasteSelection() const;
@@ -79,7 +81,8 @@ public:
 
 private:
     bool appendPronunciationCandidateActions(Menu &menu, SingingClip *clip, int noteId) const;
-    void showPronunciationOnlyMenu(const PianoRollMenuContext &context, SingingClip *clip) const;
+    void showPronunciationOnlyMenu(const PianoRollMenuContext &context, SingingClip *clip,
+                                  QQuickItem *menuAnchor) const;
     void openPhonemeEditor(SingingClip *clip, int noteId) const;
     static bool canResetPhonemeDurations(const SingingClip *clip,
                                          const QList<int> &selectedNoteIds);

@@ -13,6 +13,7 @@
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
 #include "../TestSupport/PointerInput.h"
 #include "../TestSupport/PointerEvents.h"
+#include "../TestSupport/EditorContextMenus.h"
 #include "../TestSupport/VoicebankFixture.h"
 
 #include <lite/History/HistoryManager.h>
@@ -31,8 +32,6 @@
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QContextMenuEvent>
-#include <QMenu>
-#include <QTimer>
 #include <QTouchEvent>
 #include <QtTest/QTest>
 
@@ -576,38 +575,26 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
     QVERIFY(curve());
     const auto label = ParamEditorGraphicsView::tr(
         selectedInterpolation == AnchorNode::Linear ? "Linear" : "Hermite");
-    bool menuUsed = false;
-    QTimer choose;
-    choose.setInterval(10);
-    connect(&choose, &QTimer::timeout, &editor.view, [&] {
-        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-        if (!menu)
-            return;
-        choose.stop();
-        const auto close = qScopeGuard([&] { menu->close(); });
+    TestSupport::hoverWidget(*viewport, first);
+    QContextMenuEvent contextMenu(QContextMenuEvent::Mouse, first, viewport->mapToGlobal(first));
+    QApplication::sendEvent(viewport, &contextMenu);
+    {
+        const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
         // A popup can deactivate its editor while the menu remains open.
         QEvent deactivate(QEvent::WindowDeactivate);
         QApplication::sendEvent(&editor.view, &deactivate);
-        QAction *choice = nullptr;
-        for (auto *action : menu->actions()) {
-            if (action->text() == label)
-                choice = action;
-        }
-        QVERIFY(choice && choice->isEnabled());
-        QVERIFY(menu->windowHandle());
-        const auto position = menu->actionGeometry(choice).center();
-        QTest::mouseMove(menu->windowHandle(), position);
-        QTRY_COMPARE(menu->activeAction(), choice);
-        QSignalSpy activated(choice, &QAction::triggered);
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, position);
+        auto *choice = TestSupport::editorContextAction(*menu, label);
+        QVERIFY(choice && choice->isEnabled() && choice->window());
+        QTest::mouseMove(choice->window(), TestSupport::quickCenter(choice));
+        QTRY_VERIFY(choice->property("highlighted").toBool());
+        auto *command = qvariant_cast<QAction *>(choice->property("modelAction"));
+        QVERIFY(command);
+        QSignalSpy activated(command, &QAction::triggered);
+        TestSupport::clickEditorContextAction(choice);
         QTRY_COMPARE(activated.size(), 1);
-        menuUsed = true;
-    });
-    TestSupport::hoverWidget(*viewport, first);
-    QContextMenuEvent contextMenu(QContextMenuEvent::Mouse, first, viewport->mapToGlobal(first));
-    choose.start();
-    QApplication::sendEvent(viewport, &contextMenu);
-    QVERIFY(menuUsed);
+    }
     QVERIFY(curve());
     QCOMPARE(curve()->nodes().toList().first()->interpMode(), selectedInterpolation);
     verifyDraw();

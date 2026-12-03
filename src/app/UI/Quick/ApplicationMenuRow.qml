@@ -5,6 +5,7 @@ import "ScreenGeometry.js" as Geometry
 
 Basic.MenuItem {
     id: item
+    objectName: "applicationMenuAction"
     required property var menuOwner
     property var entry
     readonly property var modelAction: entry ? entry.command : null

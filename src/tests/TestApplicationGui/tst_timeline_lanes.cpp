@@ -9,6 +9,7 @@
 #include "UI/Views/TrackEditor/InfoLane/TimeAxisLaneView.h"
 #include "UI/Views/TrackEditor/InfoLane/TempoLaneView.h"
 #include "UI/Views/TrackEditor/InfoLane/TimeSignatureLaneView.h"
+#include "../TestSupport/EditorContextMenus.h"
 
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Button.h>
@@ -17,7 +18,6 @@
 
 #include <QApplication>
 #include <QContextMenuEvent>
-#include <QMenu>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -148,38 +148,21 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
     QCOMPARE(runtime.documentVersion().revision, before.revision + 2);
 
     const auto removeAt = [&](const QPoint &position, bool allowed) {
-        bool inspected = false;
-        QTimer choose;
-        choose.setInterval(10);
-        connect(&choose, &QTimer::timeout, lane.get(), [&] {
-            QPointer<QMenu> menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            if (!menu)
-                return;
-            choose.stop();
-            const auto close = qScopeGuard([&] {
-                if (menu && menu->isVisible())
-                    menu->close();
-            });
-            QAction *remove = nullptr;
-            const auto label = timeSignature ? TimeSignatureLaneView::tr("Remove Time Signature")
-                                             : TempoLaneView::tr("Remove Tempo");
-            for (auto *action : menu->actions()) {
-                if (action->text() == label)
-                    remove = action;
-            }
-            QVERIFY(remove);
-            QCOMPARE(remove->isEnabled(), allowed);
-            if (allowed)
-                QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                                  menu->actionGeometry(remove).center());
-            else
-                QTest::keyClick(menu, Qt::Key_Escape);
-            inspected = true;
-        });
-        choose.start();
         QContextMenuEvent menu(QContextMenuEvent::Mouse, position, lane->mapToGlobal(position));
         QApplication::sendEvent(lane.get(), &menu);
-        QVERIFY(inspected);
+        const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *popup = nullptr;
+        QTRY_VERIFY((popup = TestSupport::editorContextMenu()));
+        const auto label = timeSignature ? TimeSignatureLaneView::tr("Remove Time Signature")
+                                         : TempoLaneView::tr("Remove Tempo");
+        auto *remove = TestSupport::editorContextAction(*popup, label);
+        QVERIFY(remove);
+        QCOMPARE(remove->isEnabled(), allowed);
+        if (allowed)
+            TestSupport::clickEditorContextAction(remove);
+        else
+            TestSupport::dismissEditorContextMenu();
+        QTRY_VERIFY(!TestSupport::editorContextMenu());
     };
     const auto beforeProtected = runtime.documentVersion();
     removeAt(QPoint(8, lane->height() / 2), false);
@@ -190,8 +173,8 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
     removeAt(marker, true);
     if (QTest::currentTestFailed())
         return;
+    QTRY_COMPARE(runtime.documentVersion().revision, before.revision + 3);
     QCOMPARE(TestSupport::projectSnapshot(*model), original);
-    QCOMPARE(runtime.documentVersion().revision, before.revision + 3);
     QVERIFY(runtime.history().undo(commandContext()));
     checkMarker(editedValue);
     QVERIFY(runtime.history().undo(commandContext()));

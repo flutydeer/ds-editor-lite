@@ -71,6 +71,12 @@ Basic.Menu {
             }
         }
     }
+    onCurrentIndexChanged: {
+        if (presenter && typeof presenter.currentActionChanged === "function") {
+            const entry = currentIndex >= 0 ? itemAt(currentIndex) : null
+            presenter.currentActionChanged(sourceMenu, entry?.modelAction ?? null)
+        }
+    }
     onAboutToShow: if (!prepared) rebuild()
     onOpened: {
         presenter.presented(sourceMenu, contentItem)
@@ -115,6 +121,8 @@ Basic.Menu {
     contentItem: ListView {
         id: options
         Window.onWindowChanged: {
+            if (menu.presenter && typeof menu.presenter.preparePopupWindow === "function")
+                menu.presenter.preparePopupWindow(menu.sourceMenu, options)
             if (menu.strip && menu.strip.nativePopupFrame)
                 menu.presenter.prepareOpaqueSurface(options, menu.strip.popupSurface)
         }

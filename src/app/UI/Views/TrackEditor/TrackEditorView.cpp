@@ -463,7 +463,7 @@ TrackEditorView::~TrackEditorView() {
 void TrackEditorView::connectCanvas() {
     connect(m_canvas, &TracksRhiWidget::contextMenuRequested, this,
             [this](const TrackEditorMenuContext &context) {
-                m_contextMenuController->showMenu(context, m_canvas);
+                m_contextMenuController->showMenu(context, m_canvas->rootObject(), m_canvas);
             });
     auto *rows = m_trackListView->trackModel();
     connect(m_canvas, &TracksRhiWidget::visibleRectChanged, rows, &TrackListModel::finishEditing);

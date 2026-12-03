@@ -70,6 +70,7 @@
 #include "UI/Views/ClipEditor/AudioView/AudioViewRhiWidget.h"
 #include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "../TestSupport/QuickItems.h"
+#include "../TestSupport/EditorContextMenus.h"
 #include "UI/Utils/QuickWidgetPresentation.h"
 #include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
@@ -114,7 +115,6 @@
 #include <QMouseEvent>
 #include <QContextMenuEvent>
 #include <QCheckBox>
-#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPainter>
 #include <QScopeGuard>
@@ -2613,40 +2613,28 @@ void ApplicationGuiTests::captureUiGallery() try {
         const auto point = pianoPoint(*pianoCanvas, note->localStart() + note->length() / 2.0,
                                       note->keyIndex());
         QVERIFY(pianoCanvas->contains(point));
-        auto *surface = TestSupport::quickInputWidget(piano, pianoCanvas);
-        QVERIFY(surface && surface->isVisible());
-        std::exception_ptr captureFailure;
-        bool captured = false;
-        QTimer captureLanguageMenu;
-        captureLanguageMenu.setSingleShot(true);
-        connect(&captureLanguageMenu, &QTimer::timeout, piano, [&] {
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            const auto closeMenu = qScopeGuard([&] { menu->close(); });
-            try {
-                const auto title = PianoRollContextMenuController::tr("Language");
-                const auto actions = menu->actions();
-                const auto action = std::find_if(actions.cbegin(), actions.cend(),
-                                                 [&](auto *item) { return item->text() == title; });
-                QVERIFY(action != actions.cend() && (*action)->menu());
-                auto *submenu = (*action)->menu();
-                const auto closeSubmenu = qScopeGuard([&] { submenu->close(); });
-                submenu->popup(menu->mapToGlobal(menu->actionGeometry(*action).topRight()));
-                gallery.take(*submenu, Module::Notes, QStringLiteral("Note language menu"),
-                             Gallery::Capture::WidgetContent);
-                captured = true;
-            } catch (...) {
-                captureFailure = std::current_exception();
-            }
-        });
+        auto *surface = pianoCanvas->window();
+        QVERIFY(surface && pianoCanvas->isVisible());
         QContextMenuEvent event(QContextMenuEvent::Mouse,
                                 pianoCanvas->mapToScene(point).toPoint(),
                                 pianoCanvas->mapToGlobal(point).toPoint());
-        captureLanguageMenu.start(0);
         QApplication::sendEvent(surface, &event);
-        if (captureFailure)
-            std::rethrow_exception(captureFailure);
-        QVERIFY(captured);
+        const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        auto *language = TestSupport::editorContextAction(
+            *menu, PianoRollContextMenuController::tr("Language"));
+        QVERIFY(language && language->isEnabled());
+        const auto closeSubmenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        auto *rootWindow = menu->window();
+        QTest::mouseMove(rootWindow, TestSupport::quickCenter(language));
+        QTRY_VERIFY(language->property("highlighted").toBool());
+        QTest::keyClick(rootWindow, Qt::Key_Right);
+        QQuickItem *submenu = nullptr;
+        QTRY_VERIFY((submenu = TestSupport::editorContextMenu(rootWindow)));
+        QVERIFY(QTest::qWaitForWindowExposed(submenu->window()));
+        gallery.addQuickFrame(submenu->window()->grabWindow(), Module::Notes,
+                              QStringLiteral("Note language menu"));
     }
     QVERIFY(editor->setParameterEditMode(EditorViewGlobal::ParameterEditMode::Anchor));
     editor->onActiveClipChanged(audioClip->id());

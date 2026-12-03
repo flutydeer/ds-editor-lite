@@ -8,6 +8,7 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
+#include "../TestSupport/EditorContextMenus.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 
 #include <lite/History/HistoryManager.h>
@@ -20,10 +21,8 @@
 #include <QCursor>
 #include <QEnterEvent>
 #include <QImage>
-#include <QMenu>
 #include <QMouseEvent>
 #include <QScopeGuard>
-#include <QTimer>
 #include <QWindow>
 #include <QtTest/QTest>
 
@@ -76,31 +75,17 @@ namespace {
         }
 
         void chooseMenu(const QPoint &position, const QString &label) {
-            bool activated = false;
-            QTimer choose;
-            choose.setSingleShot(true);
-            QObject::connect(&choose, &QTimer::timeout, &piano, [&] {
-                auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-                QVERIFY(menu);
-                const auto close = qScopeGuard([&] { menu->close(); });
-                for (auto *action : menu->actions()) {
-                    if (action->text() == label) {
-                        QVERIFY(action->isEnabled());
-                        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                                          menu->actionGeometry(action).center());
-                        activated = true;
-                        return;
-                    }
-                }
-                QFAIL(qPrintable(label));
-            });
             enterAt(position);
             QContextMenuEvent event(QContextMenuEvent::Mouse, position,
                                     canvas->mapToGlobal(position));
-            choose.start(0);
             QApplication::sendEvent(canvas, &event);
-            choose.stop();
-            QVERIFY(activated);
+            const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+            QQuickItem *menu = nullptr;
+            QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+            auto *action = TestSupport::editorContextAction(*menu, label);
+            QVERIFY2(action, qPrintable(label));
+            TestSupport::clickEditorContextAction(action);
+            QTRY_VERIFY(!TestSupport::editorContextMenu());
         }
 
         QImage image() const {

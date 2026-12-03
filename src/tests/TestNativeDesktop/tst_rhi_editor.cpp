@@ -5,6 +5,7 @@
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/PointerEvents.h"
 #include "../TestSupport/PointerInput.h"
+#include "../TestSupport/EditorContextMenus.h"
 #include "../TestSupport/WaveFixture.h"
 
 #include "AppContext.h"
@@ -70,7 +71,6 @@
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QAccessible>
-#include <QMenu>
 #include <QMap>
 #include <QMouseEvent>
 #include <QPointer>
@@ -3455,53 +3455,38 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     historyManager->reset();
     const auto runMenu = [&](QPoint position, const QString &text, bool paste, bool commit,
                              bool mixedInterpolation = false) {
-        bool entered = false;
-        QTimer respond;
-        respond.setSingleShot(true);
-        connect(&respond, &QTimer::timeout, &editor, [&] {
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            const auto close = qScopeGuard([&] { menu->close(); });
-            entered = true;
-            QAction *action = nullptr;
-            for (auto *item : menu->actions()) {
-                if (item->text() == text)
-                    action = item;
-            }
-            QVERIFY(action && action->isEnabled());
-            if (mixedInterpolation) {
-                const auto items = menu->actions();
-                for (const auto &label : {PianoRollContextMenuController::tr("Linear"),
-                                          PianoRollContextMenuController::tr("Hermite")}) {
-                    const auto entry =
-                        std::find_if(items.cbegin(), items.cend(),
-                                     [&](const auto *item) { return item->text() == label; });
-                    QVERIFY(entry != items.cend());
-                    QVERIFY((*entry)->isEnabled());
-                    QVERIFY(!(*entry)->isChecked());
-                }
-            }
-            const auto target = menu->actionGeometry(action).center();
-            if (paste) {
-                const auto frame = frames.size();
-                QTest::mouseMove(menu->windowHandle(), target);
-                QTRY_COMPARE(menu->activeAction(), action);
-                QTRY_VERIFY(frames.size() > frame);
-                QCOMPARE(clip->notes().count(), 1);
-                QCOMPARE(runtime.documentVersion(), before);
-                QVERIFY(!historyManager->canUndo());
-            }
-            if (commit)
-                QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, target);
-            else
-                QTest::keyClick(menu, Qt::Key_Escape);
-        });
         const auto global = canvas->mapToGlobal(position);
         QTest::mouseMove(editor.windowHandle(), editor.mapFromGlobal(global));
         QContextMenuEvent event(QContextMenuEvent::Mouse, position, global);
-        respond.start(0);
         QApplication::sendEvent(canvas, &event);
-        QVERIFY(entered);
+        const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        QCOMPARE(menu->window()->transientParent(), editor.windowHandle());
+        auto *action = TestSupport::editorContextAction(*menu, text);
+        QVERIFY(action && action->isEnabled());
+        if (mixedInterpolation) {
+            for (const auto &label : {PianoRollContextMenuController::tr("Linear"),
+                                      PianoRollContextMenuController::tr("Hermite")}) {
+                auto *entry = TestSupport::editorContextAction(*menu, label);
+                QVERIFY(entry && entry->isEnabled());
+                QVERIFY(!entry->property("checked").toBool());
+            }
+        }
+        if (paste) {
+            const auto frame = frames.size();
+            QTest::mouseMove(action->window(), TestSupport::quickCenter(action));
+            QTRY_VERIFY(action->property("highlighted").toBool());
+            QTRY_VERIFY(frames.size() > frame);
+            QCOMPARE(clip->notes().count(), 1);
+            QCOMPARE(runtime.documentVersion(), before);
+            QVERIFY(!historyManager->canUndo());
+        }
+        if (commit)
+            TestSupport::clickEditorContextAction(action);
+        else
+            TestSupport::dismissEditorContextMenu();
+        QTRY_VERIFY(!TestSupport::editorContextMenu());
     };
     runMenu(point(720, 60), PianoRollContextMenuController::tr("&Copy"), false, true);
     if (QTest::currentTestFailed())
@@ -3510,7 +3495,7 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
         runMenu(point(1920, 64), PianoRollContextMenuController::tr("&Paste"), true, commit);
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(clip->notes().count(), commit ? 2 : 1);
+        QTRY_COMPARE(clip->notes().count(), commit ? 2 : 1);
     }
     Note *pasted = nullptr;
     for (auto *candidate : clip->notes()) {

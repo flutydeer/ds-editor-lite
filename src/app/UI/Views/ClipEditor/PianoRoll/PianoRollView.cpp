@@ -425,7 +425,8 @@ void PianoRollView::connectCanvas() {
             &PianoRollView::horizontalBarValueChanged);
     connect(m_canvas, &PianoRollRhiWidget::contextMenuRequested, this,
             [this](const PianoRollMenuContext &context) {
-                m_contextMenuController->showMenu(context, m_clip, m_canvas, m_canvas);
+                m_contextMenuController->showMenu(context, m_clip, m_canvas->quickCanvas(),
+                                                  m_canvas, m_canvas);
             });
     connect(m_canvas, &PianoRollRhiWidget::autoPageTurnAvailabilityChanged, this,
             &PianoRollView::updateAutoPageTurnButtonView);

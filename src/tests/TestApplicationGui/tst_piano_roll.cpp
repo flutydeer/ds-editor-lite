@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/QuickClipToolbar.h"
 #include "../TestSupport/QuickItems.h"
+#include "../TestSupport/EditorContextMenus.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -45,9 +46,7 @@
 #include <QSignalSpy>
 #include <QLineEdit>
 #include <QMimeData>
-#include <QMenu>
 #include <QScopeGuard>
-#include <QTimer>
 #include <QAbstractButton>
 #include <QTextDocument>
 #include <QMap>
@@ -194,25 +193,21 @@ void ApplicationGuiTests::nativePianoRollCommitsNotesAndInlineLyrics() {
     QTest::mouseClick(&detached, Qt::LeftButton, {}, notePoint);
     QVERIFY(canvasAccessible->text(QAccessible::Description).contains(note->lyric()));
     QVERIFY(canvasAccessible->text(QAccessible::Description).contains(QStringLiteral("C4")));
-    bool noteMenuOpened = false;
-    QTimer closeContextMenu;
-    closeContextMenu.setSingleShot(true);
-    connect(&closeContextMenu, &QTimer::timeout, &detached, [&] {
-        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-        if (!menu)
-            return;
-        const auto title = PianoRollContextMenuController::tr("Language");
-        const auto actions = menu->actions();
-        noteMenuOpened = std::any_of(actions.cbegin(), actions.cend(), [&](const QAction *action) {
-            return action->text() == title && action->menu();
-        });
-        menu->close();
-    });
     QContextMenuEvent menuEvent(QContextMenuEvent::Mouse, notePoint,
                                 detached.mapToGlobal(notePoint));
-    closeContextMenu.start(0);
     QApplication::sendEvent(&detached, &menuEvent);
-    QVERIFY(noteMenuOpened);
+    {
+        const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        QCOMPARE(menu->window()->transientParent(), &detached);
+        auto *language = TestSupport::editorContextAction(
+            *menu, PianoRollContextMenuController::tr("Language"));
+        QVERIFY(language && language->property("subMenu").value<QObject *>());
+        TestSupport::dismissEditorContextMenu();
+        QTRY_VERIFY(!TestSupport::editorContextMenu());
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &detached);
+    }
     QTest::mouseDClick(&detached, Qt::LeftButton, {}, notePoint);
     auto *field = canvas.findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
     QVERIFY(field);

@@ -3,6 +3,7 @@
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/PointerInput.h"
 #include "../TestSupport/QuickItems.h"
+#include "../TestSupport/EditorContextMenus.h"
 
 #include "Automation/CoreRuntime.h"
 #include "Controller/ClipController.h"
@@ -44,14 +45,12 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QJsonArray>
-#include <QMenu>
 #include <QMimeData>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScrollBar>
 #include <QQuickWindow>
 #include <QSignalSpy>
-#include <QTimer>
 #include <QTouchEvent>
 #include <QWindow>
 #include <QWheelEvent>
@@ -982,49 +981,6 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     connect(&canvas, &TracksRhiWidget::contextMenuRequested, &canvas,
             [&](const TrackEditorMenuContext &context) { requested = context; });
     const auto menu = [&](QPoint position, const QString &text, bool commit, bool preview) {
-        bool entered = false;
-        QTimer respond;
-        respond.setSingleShot(true);
-        connect(&respond, &QTimer::timeout, &canvas, [&] {
-            auto *popup = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(popup);
-            const auto close = qScopeGuard([&] { popup->close(); });
-            entered = true;
-            QAction *action = nullptr;
-            for (auto *candidate : popup->actions()) {
-                if (candidate->text() == text)
-                    action = candidate;
-            }
-            QVERIFY(action && action->isEnabled());
-            const auto actionRect = popup->actionGeometry(action);
-            const auto target = actionRect.center();
-            QCOMPARE(popup->actionAt(target), action);
-            if (preview) {
-                const auto rendered = frames.size();
-                // QMenu ignores movement near its initial popup position.
-                const auto approach = QPoint(actionRect.left() + 1, target.y());
-                TestSupport::hoverWidget(*popup, approach);
-                TestSupport::hoverWidget(*popup, target);
-                QMouseEvent hover(QEvent::MouseMove, QPointF(target),
-                                  QPointF(popup->mapToGlobal(target)), Qt::NoButton, Qt::NoButton,
-                                  Qt::NoModifier);
-                QApplication::sendEvent(popup, &hover);
-                QTRY_VERIFY2(popup->activeAction() == action,
-                             qPrintable(QStringLiteral("Expected %1; active %2; visible %3")
-                                            .arg(action->text(), popup->activeAction()
-                                                                     ? popup->activeAction()->text()
-                                                                     : QStringLiteral("none"))
-                                            .arg(popup->isVisible())));
-                QTRY_VERIFY(frames.size() > rendered);
-                QCOMPARE(destination->clips().count(), 0);
-                QCOMPARE(fixture.runtime().documentVersion(), before);
-                QVERIFY(!historyManager->canUndo());
-            }
-            if (commit)
-                TestSupport::clickWidget(*popup, target);
-            else
-                QTest::keyClick(popup, Qt::Key_Escape);
-        });
         TestSupport::hoverWidget(canvas, position);
         const auto global = canvas.mapToGlobal(position);
         QMouseEvent press(QEvent::MouseButtonPress, QPointF(position), QPointF(global),
@@ -1038,9 +994,27 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
         QCOMPARE(fixture.runtime().documentVersion(), before);
         QVERIFY(!historyManager->canUndo());
         QContextMenuEvent event(QContextMenuEvent::Mouse, position, global);
-        respond.start(0);
         QApplication::sendEvent(&canvas, &event);
-        QVERIFY(entered);
+        const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *popup = nullptr;
+        QTRY_VERIFY((popup = TestSupport::editorContextMenu()));
+        QCOMPARE(popup->window()->transientParent(), fixture.host->windowHandle());
+        auto *action = TestSupport::editorContextAction(*popup, text);
+        QVERIFY(action && action->isEnabled());
+        if (preview) {
+            const auto rendered = frames.size();
+            QTest::mouseMove(action->window(), TestSupport::quickCenter(action));
+            QTRY_VERIFY(action->property("highlighted").toBool());
+            QTRY_VERIFY(frames.size() > rendered);
+            QCOMPARE(destination->clips().count(), 0);
+            QCOMPARE(fixture.runtime().documentVersion(), before);
+            QVERIFY(!historyManager->canUndo());
+        }
+        if (commit)
+            TestSupport::clickEditorContextAction(action);
+        else
+            TestSupport::dismissEditorContextMenu();
+        QTRY_VERIFY(!TestSupport::editorContextMenu());
     };
     menu(fixture.point(960, 0), TrackEditorContextMenuController::tr("&Copy"), true, false);
     if (QTest::currentTestFailed())
@@ -1054,7 +1028,7 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
             return;
         QCOMPARE(requested.target, TrackEditorMenuContext::Target::Background);
         QCOMPARE(requested.trackIndex, 1);
-        QCOMPARE(destination->clips().count(), commit ? 1 : 0);
+        QTRY_COMPARE(destination->clips().count(), commit ? 1 : 0);
     }
     auto *pasted = *destination->clips().begin();
     QVERIFY(pasted);

@@ -1,5 +1,6 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
+#include "../TestSupport/EditorContextMenus.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -22,10 +23,8 @@
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QCursor>
-#include <QMenu>
 #include <QMimeData>
 #include <QScopeGuard>
-#include <QTimer>
 #include <QWindow>
 #include <QtTest/QTest>
 
@@ -34,40 +33,18 @@
 
 namespace {
     void withPianoMenu(PianoRollView &owner, PianoRollRhiWidget &canvas, const QPoint &position,
-                       const std::function<void(QMenu &)> &interact) {
-        bool entered = false;
-        QTimer action;
-        action.setSingleShot(true);
-        QObject::connect(&action, &QTimer::timeout, &owner, [&] {
-            const auto closeMenu = qScopeGuard([&] {
-                for (auto *owned :
-                     owner.findChildren<QMenu *>(QString(), Qt::FindDirectChildrenOnly)) {
-                    if (owned->isVisible())
-                        owned->close();
-                }
-            });
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            QCOMPARE(menu->parentWidget(), &owner);
-            entered = true;
-            interact(*menu);
-        });
+                       const std::function<void(QQuickItem &)> &interact) {
         const auto global = canvas.mapToGlobal(position);
         QCursor::setPos(global);
         QTest::mouseMove(owner.windowHandle(), owner.mapFromGlobal(global));
         QContextMenuEvent event(QContextMenuEvent::Mouse, position, global);
-        action.start(0);
         QApplication::sendEvent(&canvas, &event);
-        action.stop();
-        QVERIFY(entered);
-    }
-
-    QAction *actionNamed(QMenu &menu, const QString &text) {
-        for (auto *action : menu.actions()) {
-            if (action->text() == text)
-                return action;
-        }
-        return nullptr;
+        const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        QCOMPARE(menu->window()->transientParent(), owner.windowHandle());
+        interact(*menu);
+        QTRY_VERIFY(!TestSupport::editorContextMenu());
     }
 }
 
@@ -134,16 +111,14 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
     QCOMPARE(appStatus->selectedNotes.get(), originalIds);
     historyManager->reset();
     const auto before = runtime.documentVersion();
-    withPianoMenu(piano, *canvas, sourcePosition, [&](QMenu &menu) {
-        auto *copy = actionNamed(menu, PianoRollContextMenuController::tr("&Copy"));
+    withPianoMenu(piano, *canvas, sourcePosition, [&](QQuickItem &menu) {
+        auto *copy = TestSupport::editorContextAction(menu, PianoRollContextMenuController::tr("&Copy"));
         QVERIFY(copy);
-        QVERIFY(copy->isEnabled());
-        QTest::mouseClick(&menu, Qt::LeftButton, Qt::NoModifier,
-                          menu.actionGeometry(copy).center());
+        TestSupport::clickEditorContextAction(copy);
     });
     if (QTest::currentTestFailed())
         return;
-    QVERIFY(QApplication::clipboard()->mimeData()->hasFormat(
+    QTRY_VERIFY(QApplication::clipboard()->mimeData()->hasFormat(
         ControllerGlobal::ElemMimeType.at(ControllerGlobal::NoteWithParams)));
     const QList<int> previewStarts{2160, 2640};
     const auto noteAndPronunciationImages = [&] {
@@ -167,14 +142,13 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
                          [](const QImage &image) { return image.isNull(); }));
     QList<QImage> previewRegions;
     const auto previewAndFinish = [&](bool commit) {
-        withPianoMenu(piano, *canvas, destinationPosition, [&](QMenu &menu) {
-            auto *paste = actionNamed(menu, PianoRollContextMenuController::tr("&Paste"));
+        withPianoMenu(piano, *canvas, destinationPosition, [&](QQuickItem &menu) {
+            auto *paste = TestSupport::editorContextAction(menu, PianoRollContextMenuController::tr("&Paste"));
             QVERIFY(paste);
             QVERIFY(paste->isEnabled());
-            const auto position = menu.actionGeometry(paste).center();
-            QVERIFY(menu.windowHandle());
-            QTest::mouseMove(menu.windowHandle(), position);
-            QTRY_COMPARE(menu.activeAction(), paste);
+            QVERIFY(menu.window());
+            QTest::mouseMove(menu.window(), TestSupport::quickCenter(paste));
+            QTRY_VERIFY(paste->property("highlighted").toBool());
             const auto previewIsVisible = [&] {
                 previewRegions = noteAndPronunciationImages();
                 for (qsizetype i = 0; i < previewRegions.size(); ++i) {
@@ -188,9 +162,9 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
             QCOMPARE(runtime.documentVersion(), before);
             QVERIFY(!historyManager->canUndo());
             if (commit)
-                QTest::mouseClick(&menu, Qt::LeftButton, Qt::NoModifier, position);
+                TestSupport::clickEditorContextAction(paste);
             else
-                QTest::keyClick(&menu, Qt::Key_Escape);
+                QTest::keyClick(menu.window(), Qt::Key_Escape);
         });
     };
     previewAndFinish(false);
@@ -286,20 +260,19 @@ void ApplicationGuiTests::pronunciationMenuChangesOnlyTheClickedNote() {
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
     QVERIFY(!historyManager->canUndo());
-    withPianoMenu(piano, *canvas, position, [&](QMenu &menu) {
+    withPianoMenu(piano, *canvas, position, [&](QQuickItem &menu) {
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{notes.first()->id()});
-        auto *current = actionNamed(menu, first.pronunciation.edited);
-        auto *alternative = actionNamed(menu, first.pronunciationCandidates.last());
+        auto *current = TestSupport::editorContextAction(menu, first.pronunciation.edited);
+        auto *alternative = TestSupport::editorContextAction(menu, first.pronunciationCandidates.last());
         QVERIFY(current);
         QVERIFY(alternative);
-        QVERIFY(current->isChecked());
-        QVERIFY(!alternative->isChecked());
-        QTest::mouseClick(&menu, Qt::LeftButton, Qt::NoModifier,
-                          menu.actionGeometry(alternative).center());
+        QVERIFY(current->property("checked").toBool());
+        QVERIFY(!alternative->property("checked").toBool());
+        TestSupport::clickEditorContextAction(alternative);
     });
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(notes.first()->pronunciation().edited, first.pronunciationCandidates.last());
+    QTRY_COMPARE(notes.first()->pronunciation().edited, first.pronunciationCandidates.last());
     QCOMPARE(notes.first()->lyric(), first.lyric);
     QCOMPARE(notes.last()->serialize(), untouched);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
