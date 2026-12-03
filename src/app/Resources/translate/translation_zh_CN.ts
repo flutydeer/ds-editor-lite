@@ -5496,32 +5496,52 @@ type: %L1</source>
 <context>
     <name>PhonemeEditorDialog</name>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeEditorDialog.cpp" line="16"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeEditorDialog.cpp" line="18"/>
         <source>Edit Phonemes - %1</source>
         <translation>编辑音素 - %1</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeEditorDialog.cpp" line="46"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="137"/>
         <source>Add Phone</source>
         <translation>添加音素</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeEditorDialog.cpp" line="56"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="148"/>
         <source>Reset Phones</source>
         <translation>重置音素</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeEditorDialog.cpp" line="135"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="83"/>
+        <source>Language</source>
+        <translation>语种</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="96"/>
+        <source>Phoneme</source>
+        <translation>音素</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="166"/>
+        <source>Insert Above</source>
+        <translation>在上方插入</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="171"/>
+        <source>Insert Below</source>
+        <translation>在下方插入</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Note/PhonemeEditorDialog.cpp" line="98"/>
         <source>Please add phonemes</source>
         <translation>请添加音素</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeEditorDialog.cpp" line="141"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeEditorDialog.cpp" line="104"/>
         <source>Please fill in name for all phonemes</source>
         <translation>请为所有音素填写名称</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeEditorDialog.cpp" line="154"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeEditorDialog.cpp" line="117"/>
         <source>At least one phoneme must be set as onset</source>
         <translation>至少需要将一个音素标记为卡拍</translation>
     </message>
@@ -5529,17 +5549,18 @@ type: %L1</source>
 <context>
     <name>PhonemeNameItemView</name>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeNameItemView.cpp" line="14"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="100"/>
         <source>Onset</source>
         <translation>卡拍</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeNameItemView.cpp" line="17"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="118"/>
         <source>Insert</source>
         <translation>插入</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeNameItemView.cpp" line="21"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="124"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="176"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>

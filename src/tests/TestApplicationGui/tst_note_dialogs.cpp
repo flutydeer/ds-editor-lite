@@ -14,8 +14,8 @@
 #include "Modules/Inference/EditSessionManager.h"
 #include "Modules/Inference/InferController.h"
 #include "UI/Dialogs/Note/PhonemeEditorDialog.h"
-#include "UI/Dialogs/Note/PhonemeNameItemView.h"
-#include "UI/Dialogs/Note/PhonemeNameListWidget.h"
+#include "QuickParameterInputs.h"
+#include "Utils/LanguageDisplayUtils.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Search/SearchDialog.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
@@ -23,11 +23,9 @@
 #include "UI/Views/ClipEditor/PianoRoll/PhonemeView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PhonemeItem.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
-#include "UI/Views/Common/LanguageComboBox.h"
 #include "UI/Window/MainWindow.h"
 
 #include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/LineEdit.h>
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -40,7 +38,6 @@
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QImage>
-#include <QLineEdit>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPointer>
@@ -56,18 +53,19 @@
 #include <algorithm>
 
 namespace {
-    void enterNoteText(QLineEdit *editor, const QString &text) {
-        QVERIFY(editor);
-        QTest::mouseClick(editor, Qt::LeftButton);
-        QTRY_VERIFY(editor->hasFocus());
-        QTest::keySequence(editor, QKeySequence::SelectAll);
+    void enterPhoneText(QWidget &panel, QQuickItem *field, const QString &text) {
+        QVERIFY(field);
+        ParameterInputs::click(panel, *field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        auto *window = panel.windowHandle();
+        QTest::keySequence(window, QKeySequence::SelectAll);
         if (text.isEmpty()) {
-            QTest::keyClick(editor, Qt::Key_Backspace);
+            QTest::keyClick(window, Qt::Key_Backspace);
         } else {
             QApplication::clipboard()->setText(text);
-            QTest::keySequence(editor, QKeySequence::Paste);
+            QTest::keySequence(window, QKeySequence::Paste);
         }
-        QCOMPARE(editor->text(), text);
+        QCOMPARE(field->property("text").toString(), text);
     }
 
     QPushButton *noteDialogButton(QWidget *parent, const QString &text) {
@@ -425,15 +423,32 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     openEditor();
     if (QTest::currentTestFailed())
         return;
-    auto *list = dialog->findChild<PhonemeNameListWidget *>();
-    QVERIFY(list);
-    QCOMPARE(list->count(), 2);
-    auto *first = qobject_cast<PhonemeNameItemView *>(list->itemWidget(list->item(0)));
-    auto *second = qobject_cast<PhonemeNameItemView *>(list->itemWidget(list->item(1)));
-    QVERIFY(first);
-    QVERIFY(second);
+    const auto rowItem = [&](int index) -> QQuickItem * {
+        auto *list = ParameterInputs::find(*dialog, "phonemeRows");
+        QQuickItem *row = nullptr;
+        if (list) {
+            QMetaObject::invokeMethod(list, "forceLayout");
+            QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row),
+                                      Q_ARG(int, index));
+        }
+        return row;
+    };
+    const auto field = [&](int index, const QString &name) {
+        return ParameterInputs::find(rowItem(index), name);
+    };
+    const auto clickRowButton = [&](int index, const QString &name) {
+        auto *item = field(index, name);
+        QVERIFY(item);
+        ParameterInputs::click(*dialog, *item);
+    };
+    const auto languageAt = [&](int index) {
+        return dialog->phones()->data(dialog->phones()->index(index),
+                                      PhonemeNameListModel::LanguageRole).toString();
+    };
+
+    QTRY_COMPARE(dialog->phones()->rowCount({}), 2);
     QSignalSpy finished(dialog.data(), &QDialog::finished);
-    enterNoteText(first->leName(), {});
+    enterPhoneText(*dialog, field(0, "phoneName"), {});
     if (QTest::currentTestFailed())
         return;
     QTest::mouseClick(dialog->okButton(), Qt::LeftButton);
@@ -442,71 +457,69 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(note->phonemeNameSeq().edited.isEmpty());
 
-    enterNoteText(first->leName(), QStringLiteral("m"));
+    enterPhoneText(*dialog, field(0, "phoneName"), QStringLiteral("m"));
+    clickRowButton(0, "phoneOnset");
+    clickRowButton(1, "phoneOnset");
+    QCOMPARE(dialog->phonemeNames().size(), 2);
+    QVERIFY(dialog->phonemeNames().at(0).isOnset);
+    QVERIFY(!dialog->phonemeNames().at(1).isOnset);
+    clickRowButton(1, "insertPhone");
+    QCOMPARE(dialog->phones()->rowCount({}), 3);
+    QCOMPARE(languageAt(1), draft.language);
+    enterPhoneText(*dialog, field(1, "phoneName"), QStringLiteral("n"));
     if (QTest::currentTestFailed())
         return;
-    QTest::mouseClick(first->cbIsOnset(), Qt::LeftButton);
-    QTest::mouseClick(second->cbIsOnset(), Qt::LeftButton);
-    auto *insert = noteDialogButton(second, PhonemeNameItemView::tr("Insert"));
-    QVERIFY(insert);
-    QTest::mouseClick(insert, Qt::LeftButton);
-    QCOMPARE(list->count(), 3);
-    auto *added = qobject_cast<PhonemeNameItemView *>(list->itemWidget(list->item(1)));
-    QVERIFY(added);
-    QCOMPARE(added->cbLanguage()->currentLanguage(), draft.language);
-    enterNoteText(added->leName(), QStringLiteral("n"));
-    if (QTest::currentTestFailed())
-        return;
-    auto *languages = added->cbLanguage();
-    const auto english = languages->findData(QStringLiteral("eng"));
-    QVERIFY(english >= 0);
-    languages->setFocus();
-    QTRY_VERIFY(languages->hasFocus());
-    QTest::keyClick(languages, Qt::Key_Home);
-    for (int row = 0; row < english; ++row)
-        QTest::keyClick(languages, Qt::Key_Down);
-    QCOMPARE(languages->currentLanguage(), QStringLiteral("eng"));
-    const auto chooseRowAction = [&](int row, const QString &text) {
-        auto *item = list->item(row);
-        QVERIFY(item);
-        list->scrollToItem(item);
-        bool selected = false;
-        QTimer choose;
-        choose.setSingleShot(true);
-        connect(&choose, &QTimer::timeout, dialog.data(), [&] {
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            const auto close = qScopeGuard([&] { menu->close(); });
-            for (auto *action : menu->actions()) {
-                if (action->text() == text) {
-                    QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                                      menu->actionGeometry(action).center());
-                    selected = true;
-                    return;
-                }
+    QCOMPARE(dialog->phonemeNames().at(1).name, QStringLiteral("n"));
+    auto *language = field(1, "phoneLanguage");
+    QVERIFY(language);
+    ParameterInputs::choose(*dialog, *language, LanguageDisplayUtils::displayName("eng"),
+                            ParameterInputs::ChoiceInput::Pointer);
+    QCOMPARE(languageAt(1), QStringLiteral("eng"));
+    QCOMPARE(dialog->phonemeNames().at(1).name, QStringLiteral("n"));
+
+    const auto chooseRowAction = [&](int index, const QString &text) {
+        auto *row = rowItem(index);
+        QVERIFY(row);
+        auto *view = ParameterInputs::hostFor(*dialog, *row);
+        QVERIFY(view);
+        const auto position = row->mapToScene(QPointF(3, row->height() / 2)).toPoint();
+        QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, position);
+        auto *menu = view->rootObject()->findChild<QObject *>("phoneRowMenu");
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("visible").toBool());
+        const int count = menu->property("count").toInt();
+        for (int i = 0; i < count; ++i) {
+            QQuickItem *entry = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry),
+                                              Q_ARG(int, i)));
+            if (entry && entry->property("text").toString() == text) {
+                QVERIFY(entry->window());
+                QTest::mouseClick(entry->window(), Qt::LeftButton, {},
+                                  entry->mapToScene(entry->boundingRect().center()).toPoint());
+                QTRY_VERIFY(!menu->property("visible").toBool());
+                return;
             }
-        });
-        const auto position = list->visualItemRect(item).center();
-        QContextMenuEvent event(QContextMenuEvent::Mouse, position,
-                                list->viewport()->mapToGlobal(position));
-        choose.start(0);
-        QApplication::sendEvent(list->viewport(), &event);
-        choose.stop();
-        QVERIFY(selected);
+        }
+        QFAIL(qPrintable(text));
     };
     chooseRowAction(1, QStringLiteral("Insert Below"));
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(list->count(), 4);
-    auto *temporary = qobject_cast<PhonemeNameItemView *>(list->itemWidget(list->item(2)));
-    QVERIFY(temporary);
-    QCOMPARE(temporary->cbLanguage()->currentLanguage(), QStringLiteral("eng"));
+    QCOMPARE(dialog->phones()->rowCount({}), 4);
+    QCOMPARE(languageAt(2), QStringLiteral("eng"));
+    QCOMPARE(dialog->phonemeNames().at(1).name, QStringLiteral("n"));
+    QVERIFY(dialog->phonemeNames().at(2).name.isEmpty());
     chooseRowAction(2, QStringLiteral("Delete"));
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(list->count(), 3);
+    QCOMPARE(dialog->phones()->rowCount({}), 3);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(note->phonemeNameSeq().edited.isEmpty());
+    const auto draftPhones = dialog->phonemeNames();
+    QCOMPARE(draftPhones.size(), 3);
+    QCOMPARE(draftPhones.at(0).name, QStringLiteral("m"));
+    QCOMPARE(draftPhones.at(1).name, QStringLiteral("n"));
+    QCOMPARE(draftPhones.at(2).name, vowel.name);
     QTest::mouseClick(dialog->okButton(), Qt::LeftButton);
     QTRY_VERIFY(!dialog->isVisible());
     QCOMPARE(finished.size(), 1);
@@ -524,18 +537,11 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     openEditor();
     if (QTest::currentTestFailed())
         return;
-    list = dialog->findChild<PhonemeNameListWidget *>();
-    QVERIFY(list);
-    first = qobject_cast<PhonemeNameItemView *>(list->itemWidget(list->item(0)));
-    QVERIFY(first);
-    QCOMPARE(first->leName()->text(), QStringLiteral("m"));
-    enterNoteText(first->leName(), QStringLiteral("n"));
-    if (QTest::currentTestFailed())
-        return;
-    auto *remove = noteDialogButton(first, PhonemeNameItemView::tr("Delete"));
-    QVERIFY(remove);
-    QTest::mouseClick(remove, Qt::LeftButton);
-    QCOMPARE(list->count(), 2);
+    QTRY_VERIFY(field(0, "phoneName"));
+    QCOMPARE(field(0, "phoneName")->property("text").toString(), QStringLiteral("m"));
+    enterPhoneText(*dialog, field(0, "phoneName"), QStringLiteral("n"));
+    clickRowButton(0, "deletePhone");
+    QCOMPARE(dialog->phones()->rowCount({}), 2);
     const auto afterCommit = runtime.documentVersion();
     QTest::mouseClick(dialog->cancelButton(), Qt::LeftButton);
     QCOMPARE(runtime.documentVersion(), afterCommit);
@@ -544,16 +550,12 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     openEditor();
     if (QTest::currentTestFailed())
         return;
-    auto *reset = noteDialogButton(dialog, PhonemeEditorDialog::tr("Reset Phones"));
-    QVERIFY(reset);
-    QVERIFY(reset->isEnabled());
-    QTest::mouseClick(reset, Qt::LeftButton);
+    auto *reset = ParameterInputs::find(*dialog, "resetPhones");
+    QVERIFY(reset && reset->isEnabled());
+    ParameterInputs::click(*dialog, *reset);
     QVERIFY(!reset->isEnabled());
-    list = dialog->findChild<PhonemeNameListWidget *>();
-    QVERIFY(list);
-    first = qobject_cast<PhonemeNameItemView *>(list->itemWidget(list->item(0)));
-    QVERIFY(first);
-    QCOMPARE(first->leName()->text(), QStringLiteral("l"));
+    QTRY_VERIFY(field(0, "phoneName"));
+    QCOMPARE(field(0, "phoneName")->property("text").toString(), QStringLiteral("l"));
     QTest::mouseClick(dialog->okButton(), Qt::LeftButton);
     QVERIFY(note->phonemeNameSeq().edited.isEmpty());
     QCOMPARE(note->phonemeNameSeq().original, draft.phonemes.nameSeq.original);
@@ -579,15 +581,11 @@ void ApplicationGuiTests::resetPhonesStaysAvailableWhenDerivedNamesAreCleared() 
     PhonemeEditorDialog dialog(&note, nullptr);
     dialog.show();
     QTRY_VERIFY(dialog.isVisible());
-    Button *reset = nullptr;
-    for (auto *button : dialog.findChildren<Button *>()) {
-        if (button->text() == PhonemeEditorDialog::tr("Reset Phones"))
-            reset = button;
-    }
+    auto *reset = ParameterInputs::find(dialog, "resetPhones");
     QVERIFY(reset);
     QVERIFY2(reset->isEnabled(),
              "the retained manual layer must be discardable when the derived names are empty");
-    QTest::mouseClick(reset, Qt::LeftButton);
+    ParameterInputs::click(dialog, *reset);
     QVERIFY(!reset->isEnabled());
     QVERIFY(dialog.phonemeNames().isEmpty());
 }

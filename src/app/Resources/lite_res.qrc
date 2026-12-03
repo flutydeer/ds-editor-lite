@@ -50,6 +50,7 @@
         <file alias="ui/SearchLyrics.qml">../UI/Dialogs/Search/SearchLyrics.qml</file>
         <file alias="ui/DialogCheckBox.qml">../UI/Quick/DialogCheckBox.qml</file>
         <file alias="ui/QuantizeForm.qml">../UI/Dialogs/Note/QuantizeForm.qml</file>
+        <file alias="ui/PhonemeForm.qml">../UI/Dialogs/Note/PhonemeForm.qml</file>
         <file alias="ui/SegmentedTabs.qml">../UI/Quick/SegmentedTabs.qml</file>
         <file alias="ui/PanelHeader.qml">../UI/Quick/PanelHeader.qml</file>
         <file alias="ui/LogViewer.qml">../UI/Window/LogViewer.qml</file>
