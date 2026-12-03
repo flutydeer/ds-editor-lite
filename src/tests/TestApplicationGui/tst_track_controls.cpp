@@ -476,7 +476,14 @@ void ApplicationGuiTests::mountedTrackPresentationKeepsInputAndViewport() {
     QCOMPARE(QGuiApplication::focusWindow(), native);
     const auto thumbnail = preview->grabWindow();
     QVERIFY(!thumbnail.isNull());
-    QVERIFY(thumbnail.pixelColor(thumbnail.width() / 2, thumbnail.height() / 2).alpha() > 0);
+    const QPoint center(thumbnail.width() / 2, thumbnail.height() / 2);
+    for (const int y : {thumbnail.height() / 4, center.y(), thumbnail.height() * 3 / 4}) {
+        QVERIFY2(thumbnail.pixelColor(center.x(), y).alpha() > 0,
+                 "The reorder preview must show both halves of the track");
+    }
+    // The track's color strip should be present in the preview image.
+    QVERIFY(thumbnail.pixelColor(thumbnail.width() / 32, center.y()) !=
+            thumbnail.pixelColor(center));
     QTest::mouseRelease(native, Qt::LeftButton, Qt::NoModifier, scene.mapTo(&owner, stop));
     dragging = false;
     QTRY_VERIFY(!preview->isVisible());

@@ -344,16 +344,11 @@ Item {
         width: Math.round(sidebar.dragPreview?.width ?? 1)
         height: Math.round(sidebar.dragPreview?.height ?? 1)
         color: "transparent"
-        Rectangle {
+        TrackSidebarPreview {
             anchors.fill: parent
             opacity: 0.65
-            layer.enabled: true
-            color: Qt.tint(sidebar.color("surface.window"), sidebar.color("surface.panel"))
-            Image {
-                anchors.fill: parent
-                source: sidebar.dragPreview?.image?.url ?? ""
-                smooth: false
-            }
+            background: Qt.tint(sidebar.color("surface.window"), sidebar.color("surface.panel"))
+            snapshot: sidebar.dragPreview?.image ?? null
         }
     }
     Rectangle {
