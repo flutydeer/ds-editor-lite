@@ -335,6 +335,8 @@ private slots:
     void loopControlsCommitAndUndoTheSelectedRange();
     void nativeTransportSupportsAccessibleKeyboardAndPointerActions();
     void tapTempoMeasuresASequenceAndResetsAfterInactivity();
+    void mixingFromTheWorkspacePreviewsCommitsAndCancels_data();
+    void mixingFromTheWorkspacePreviewsCommitsAndCancels();
     void mixerChannelInputsAndLevelsStayScoped_data();
     void mixerChannelInputsAndLevelsStayScoped();
     void trackColorMenuPreviewsAndCommits_data();

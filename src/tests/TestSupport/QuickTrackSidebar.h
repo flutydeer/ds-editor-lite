@@ -1,38 +1,23 @@
 #pragma once
 
 #include "UI/Views/TrackEditor/TrackListView.h"
+#include "QuickItems.h"
 #include <QGuiApplication>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QtTest/QTest>
 
 namespace TestSupport {
-    template <typename Predicate>
-    QQuickItem *sidebarItem(QQuickItem *root, const Predicate &match) {
-        if (!root)
-            return nullptr;
-        if (match(root))
-            return root;
-        for (auto *child : root->childItems())
-            if (auto *found = sidebarItem(child, match))
-                return found;
-        return nullptr;
-    }
-
     inline QQuickItem *sidebarRow(TrackListView *host, int index) {
-        return sidebarItem(host->rootObject(), [index](QQuickItem *item) {
+        return findQuickItem(host->rootObject(), [index](QQuickItem *item) {
             return item->objectName() == QStringLiteral("trackControlRow") &&
                    item->property("index").toInt() == index;
         });
     }
 
     inline QQuickItem *sidebarControl(TrackListView *host, int index, const QString &name) {
-        return sidebarItem(sidebarRow(host, index),
+        return findQuickItem(sidebarRow(host, index),
                            [&name](QQuickItem *item) { return item->objectName() == name; });
-    }
-
-    inline QPoint quickCenter(QQuickItem *item) {
-        return item->mapToScene(item->boundingRect().center()).toPoint();
     }
 
     inline void clickSidebarItem(TrackListView *host, QQuickItem *item, bool doubleClick = false) {
@@ -49,7 +34,7 @@ namespace TestSupport {
             auto *popup = qobject_cast<QQuickWindow *>(window);
             if (!popup || !popup->isVisible() || popup->type() != Qt::Popup)
                 continue;
-            auto *found = sidebarItem(popup->contentItem(), [&](QQuickItem *item) {
+            auto *found = findQuickItem(popup->contentItem(), [&](QQuickItem *item) {
                 return item->isVisible() && (name.isEmpty() || item->objectName() == name) &&
                        (text.isEmpty() || item->property("text").toString() == text);
             });

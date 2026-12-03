@@ -38,6 +38,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_synth_preview.cpp
     tst_audio_midi_settings.cpp
     tst_track_controls.cpp
+    tst_mixer_input.cpp
     tst_playback_controls.cpp
     tst_timeline_lanes.cpp
     tst_pitch_modulation.cpp

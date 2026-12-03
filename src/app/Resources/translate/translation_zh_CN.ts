@@ -4860,6 +4860,25 @@ type: %L1</source>
     </message>
 </context>
 <context>
+    <name>ChannelView</name>
+    <message>
+        <source>Gain</source>
+        <translation>增益</translation>
+    </message>
+    <message>
+        <source>Pan</source>
+        <translation>声像</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>静音</translation>
+    </message>
+    <message>
+        <source>Solo</source>
+        <translation>独奏</translation>
+    </message>
+</context>
+<context>
     <name>MixConsoleView</name>
     <message>
         <location filename="../../UI/Views/MixConsole/MixConsoleView.cpp" line="28"/>

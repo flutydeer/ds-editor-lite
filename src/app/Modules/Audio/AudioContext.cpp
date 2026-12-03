@@ -337,13 +337,13 @@ talcs::DspxAudioClipContext *
 }
 
 void AudioContext::handlePanSliderMoved(Track *track, const double pan) const {
-    const auto trackContext = getContextFromTrack(track);
-    trackContext->controlMixer()->setPan(static_cast<float>(pan));
+    if (auto *target = getContextFromTrack(track))
+        target->controlMixer()->setPan(static_cast<float>(pan));
 }
 
 void AudioContext::handleGainSliderMoved(Track *track, const double gain) const {
-    const auto trackContext = getContextFromTrack(track);
-    trackContext->controlMixer()->setGain(talcs::Decibels::decibelsToGain(gain));
+    if (auto *target = getContextFromTrack(track))
+        target->controlMixer()->setGain(talcs::Decibels::decibelsToGain(gain));
 }
 
 void AudioContext::handleMasterPanSliderMoved(const double pan) const {

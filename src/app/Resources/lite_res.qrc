@@ -49,6 +49,8 @@
         <file alias="ui/ScreenPixmapIcon.qml">../UI/Quick/ScreenPixmapIcon.qml</file>
         <file alias="ui/ScreenToolTip.qml">../UI/Quick/ScreenToolTip.qml</file>
         <file alias="ui/ChannelToggle.qml">../UI/Quick/ChannelToggle.qml</file>
+        <file alias="ui/MixConsole.qml">../UI/Views/MixConsole/MixConsole.qml</file>
+        <file alias="ui/MixerStrip.qml">../UI/Views/MixConsole/MixerStrip.qml</file>
         <file alias="ui/ScreenLabel.qml">../UI/Quick/ScreenLabel.qml</file>
         <file alias="ui/SearchLyrics.qml">../UI/Dialogs/Search/SearchLyrics.qml</file>
         <file alias="ui/DialogCheckBox.qml">../UI/Quick/DialogCheckBox.qml</file>

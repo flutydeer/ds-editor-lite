@@ -18,10 +18,12 @@
 #include "UI/Views/TrackEditor/InfoLane/TimeSignatureLaneView.h"
 #include "UI/Views/MixConsole/MixConsoleView.h"
 #include "UI/Views/MixConsole/ChannelView.h"
+#include "UI/Views/MixConsole/MixConsoleModel.h"
 
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/InlineEditLabel.h>
-#include <lite/GUI/Controls/LevelMeter.h>
+#include <lite/GUI/Controls/LevelMeterItem.h>
+#include <lite/GUI/Controls/MixerSliderItem.h>
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
 #include <lite/GUI/Controls/OverlaySplitter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -75,67 +77,77 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
     console.show();
     console.activateWindow();
     QTRY_VERIFY(console.isActiveWindow());
-    ChannelView *channel = nullptr;
-    ChannelView *otherChannel = nullptr;
-    for (auto *candidate : console.findChildren<ChannelView *>()) {
-        if (candidate->isMasterChannel() == master)
-            channel = candidate;
-        else
-            otherChannel = candidate;
-    }
+    auto *scene = console.findChild<QQuickWidget *>(QStringLiteral("mixConsoleScene"));
+    auto *channels = console.mixModel();
+    QVERIFY(scene && scene->rootObject() && channels);
+    auto *channel = master ? channels->master() : channels->channelAt(0);
+    auto *otherChannel = master ? channels->channelAt(0) : channels->master();
     QVERIFY(channel && otherChannel);
+    const auto stripFor = [&](const ChannelView *target) {
+        return TestSupport::findQuickItem(scene->rootObject(), [target](QQuickItem *item) {
+            return item->property("channel").value<ChannelView *>() == target &&
+                   (item->objectName() == QStringLiteral("mixChannel") ||
+                    item->objectName() == QStringLiteral("masterChannel"));
+        });
+    };
+    const auto child = [&](const ChannelView *target, const QString &name) {
+        return TestSupport::findQuickItem(stripFor(target), [&name](QQuickItem *item) {
+            return item->objectName() == name;
+        });
+    };
     if (!master) {
-        auto *list = console.findChild<QListWidget *>();
-        QVERIFY(list);
         Automation::TrackDraftDto neighbor;
         neighbor.name = QStringLiteral("Neighbor channel");
         QVERIFY(runtime.project().insertTrack(commandContext(), 1, neighbor));
-        QCOMPARE(list->count(), 2);
-        auto *neighborChannel = qobject_cast<ChannelView *>(list->itemWidget(list->item(1)));
+        QCOMPARE(channels->rowCount(), 2);
+        auto *neighborChannel = channels->channelAt(1);
         QVERIFY(neighborChannel && neighborChannel != channel);
-        auto *index = channel->findChild<QLabel *>("lbIndex");
-        auto *neighborIndex = neighborChannel->findChild<QLabel *>("lbIndex");
-        QVERIFY(index && neighborIndex);
         const auto moved =
             runtime.project().moveTrack(commandContext(), Automation::TrackId(track->id()), 2);
         QVERIFY(moved && moved.get().changed);
         QCOMPARE(context->m_appModel->tracks().last(), track);
         auto *meters = AppContext::instance<LevelMeterManager>();
         QVERIFY(meters);
-        QCOMPARE(list->itemWidget(list->item(1)), channel);
-        QCOMPARE(list->itemWidget(list->item(0)), neighborChannel);
-        QCOMPARE(channel->levelMeter()->viewModel(), meters->viewModelAt(1));
-        QCOMPARE(neighborChannel->levelMeter()->viewModel(), meters->viewModelAt(0));
-        QCOMPARE(index->text(), QLocale().toString(2));
-        QCOMPARE(neighborIndex->text(), QLocale().toString(1));
+        QCOMPARE(channels->channelAt(1), channel);
+        QCOMPARE(channels->channelAt(0), neighborChannel);
+        QCOMPARE(channel->levels(), meters->viewModelAt(1));
+        QCOMPARE(neighborChannel->levels(), meters->viewModelAt(0));
+        const auto indexText = [&](ChannelView *current) {
+            auto *label = child(current, QStringLiteral("lbIndex"));
+            return label ? label->property("text").toString() : QString{};
+        };
+        QTRY_COMPARE(indexText(channel), QLocale().toString(2));
+        QTRY_COMPARE(indexText(neighborChannel), QLocale().toString(1));
         QVERIFY(runtime.history().undo(commandContext()));
-        QCOMPARE(list->itemWidget(list->item(0)), channel);
-        QCOMPARE(channel->levelMeter()->viewModel(), meters->viewModelAt(0));
-        QCOMPARE(index->text(), QLocale().toString(1));
-        QCOMPARE(neighborIndex->text(), QLocale().toString(2));
+        QCOMPARE(channels->channelAt(0), channel);
+        QCOMPARE(channel->levels(), meters->viewModelAt(0));
+        QTRY_COMPARE(indexText(channel), QLocale().toString(1));
+        QTRY_COMPARE(indexText(neighborChannel), QLocale().toString(2));
         QVERIFY(runtime.history().redo(commandContext()));
-        QCOMPARE(list->itemWidget(list->item(1)), channel);
+        QCOMPARE(channels->channelAt(1), channel);
         QCOMPARE(&channel->context(), track);
     }
-    auto *gain = channel->findChild<InlineEditLabel *>("elGain");
-    auto *pan = channel->findChild<InlineEditLabel *>("elPan");
-    QVERIFY(gain && pan);
-    QTRY_VERIFY(gain->isVisible() && pan->isVisible());
+    QTRY_VERIFY(stripFor(channel));
+    auto *gain = child(channel, QStringLiteral("elGain"));
+    auto *pan = child(channel, QStringLiteral("elPan"));
+    QVERIFY(gain && pan && gain->isVisible() && pan->isVisible());
     const auto control = [&] {
         return master ? context->m_appModel->masterControl() : track->control();
     };
     const auto initial = control();
     const auto other = master ? track->control() : context->m_appModel->masterControl();
-    const auto enter = [&](InlineEditLabel *label, const QString &value,
-                           Qt::Key finish = Qt::Key_Return) {
-        QTest::mouseDClick(label, Qt::LeftButton);
-        QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-        auto *input = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-        QTest::keySequence(input, QKeySequence::SelectAll);
+    const auto enter = [&](QQuickItem *label, const QString &value, Qt::Key finish = Qt::Key_Return) {
+        const auto center = TestSupport::quickCenter(label);
+        QTest::mouseDClick(scene, Qt::LeftButton, Qt::NoModifier, center);
+        QTest::mouseRelease(scene, Qt::LeftButton, Qt::NoModifier, center);
+        QTRY_VERIFY(scene->quickWindow()->activeFocusItem() &&
+                    scene->quickWindow()->activeFocusItem()->objectName() == QStringLiteral("inlineEditTextField"));
+        auto *input = scene->quickWindow()->activeFocusItem();
+        QTest::keySequence(scene, QKeySequence::SelectAll);
         QInputMethodEvent textInput;
         textInput.setCommitString(value);
         QApplication::sendEvent(input, &textInput);
-        QTest::keyClick(input, finish);
+        QTest::keyClick(scene, finish);
     };
     historyManager->reset();
     const auto before = runtime.documentVersion();
@@ -143,13 +155,13 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(control().gain(), -6.0);
-    QCOMPARE(gain->text(), QLocale().toString(-6.0, 'f', 1));
+    QCOMPARE(gain->property("text").toString(), QLocale().toString(-6.0, 'f', 1));
     const auto *gainEdit = historyManager->nextUndoEntry();
     enter(gain, QStringLiteral("invalid"));
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(control().gain(), -6.0);
-    QCOMPARE(gain->text(), QLocale().toString(-6.0, 'f', 1));
+    QCOMPARE(gain->property("text").toString(), QLocale().toString(-6.0, 'f', 1));
     QCOMPARE(historyManager->nextUndoEntry(), gainEdit);
     enter(gain, QLocale().toString(-12.0, 'f', 1), Qt::Key_Escape);
     QCOMPARE(control().gain(), -6.0);
@@ -158,26 +170,26 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(control().gain(), -54.0);
-    QCOMPARE(gain->text(), QStringLiteral("-∞"));
+    QCOMPARE(gain->property("text").toString(), QStringLiteral("-∞"));
     enter(gain, QLocale().toString(-6.0, 'f', 1));
     QCOMPARE(control().gain(), -6.0);
     enter(pan, QLocale().toString(-100));
     QCOMPARE(control().pan(), -1.0);
-    QCOMPARE(pan->text(), QStringLiteral("L100"));
+    QCOMPARE(pan->property("text").toString(), QStringLiteral("L100"));
     enter(pan, QLocale().toString(100));
     QCOMPARE(control().pan(), 1.0);
-    QCOMPARE(pan->text(), QStringLiteral("R100"));
+    QCOMPARE(pan->property("text").toString(), QStringLiteral("R100"));
     enter(pan, QStringLiteral("L25"));
     QCOMPARE(control().pan(), -0.25);
-    QCOMPARE(pan->text(), QStringLiteral("L25"));
+    QCOMPARE(pan->property("text").toString(), QStringLiteral("L25"));
     enter(pan, QStringLiteral("R40"));
     QCOMPARE(control().pan(), 0.4);
-    QCOMPARE(pan->text(), QStringLiteral("R40"));
+    QCOMPARE(pan->property("text").toString(), QStringLiteral("R40"));
     enter(pan, QStringLiteral("C"));
     QCOMPARE(control().pan(), 0.0);
     enter(pan, QLocale().toString(-10));
     QCOMPARE(control().pan(), -0.1);
-    QCOMPARE(pan->text(), QStringLiteral("L10"));
+    QCOMPARE(pan->property("text").toString(), QStringLiteral("L10"));
     const auto applied = runtime.documentVersion();
     QCOMPARE(applied.revision, before.revision + 9);
     const auto *panEdit = historyManager->nextUndoEntry();
@@ -187,7 +199,7 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
     QCOMPARE(runtime.documentVersion(), applied);
     QCOMPARE(historyManager->nextUndoEntry(), panEdit);
     QCOMPARE(control().pan(), -0.1);
-    QCOMPARE(pan->text(), QStringLiteral("L10"));
+    QCOMPARE(pan->property("text").toString(), QStringLiteral("L10"));
     for (int i = 0; i < 9; ++i)
         QVERIFY(runtime.history().undo(commandContext()));
     QVERIFY(!historyManager->canUndo());
@@ -200,29 +212,31 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
     QCOMPARE(untouched.pan(), other.pan());
 
     const auto beforeMeterInput = runtime.documentVersion();
-    auto *meter = channel->levelMeter();
+    auto *meter = qobject_cast<LevelMeterItem *>(child(channel, QStringLiteral("levelMeter")));
+    QVERIFY(meter);
     auto *levels = meter->viewModel();
-    auto *otherLevels = otherChannel->levelMeter()->viewModel();
-    auto *peakLabel = channel->findChild<QLabel *>("lbPeakLevel");
+    auto *otherLevels = otherChannel->levels();
+    auto *peakLabel = child(channel, QStringLiteral("lbPeakLevel"));
     QVERIFY(levels && otherLevels && peakLabel);
     levels->setLevels(3, 6);
     otherLevels->setLevels(3, 3);
     QVERIFY(levels->clippedL() && levels->clippedR());
     QVERIFY(otherLevels->clippedL() && otherLevels->clippedR());
-    QCOMPARE(peakLabel->text(), QStringLiteral("+") + QLocale().toString(6.0, 'f', 1));
+    QCOMPARE(peakLabel->property("text").toString(), QStringLiteral("+") + QLocale().toString(6.0, 'f', 1));
     QTRY_VERIFY(levels->displayedPeakL() > 0.01 && levels->displayedPeakR() > 0.01);
     QVERIFY(meter->property("showValueWhenHover").toBool());
     const auto hover = [&](QPoint position) {
-        const auto type = meter->rect().contains(position) ? QEvent::HoverMove : QEvent::HoverLeave;
-        QHoverEvent moved(type, position, meter->mapToGlobal(position), QPointF{});
-        QApplication::sendEvent(meter, &moved);
+        const auto local = meter->mapToScene(position).toPoint();
+        QTest::mouseMove(console.windowHandle(), console.windowHandle()->mapFromGlobal(scene->mapToGlobal(local)));
     };
     hover({-1, -1});
     // The readout reaches the left margin, outside the independently animated peak holds.
     const auto readoutMargin = [&] {
-        const auto frame = meter->grabFramebuffer();
-        const int margin = qRound(meter->property("padding").toDouble() * frame.devicePixelRatio());
-        return frame.copy(1, 0, qMax(1, margin - 3), frame.height());
+        const auto frame = scene->grabFramebuffer();
+        const auto dpr = frame.devicePixelRatio();
+        const int margin = qRound(meter->padding() * dpr);
+        const auto origin = (meter->mapToScene(QPointF()) * dpr).toPoint();
+        return frame.copy(origin.x() + 1, origin.y(), qMax(1, margin - 3), qRound(meter->height()*dpr));
     };
     const auto withoutReadout = readoutMargin();
     QVERIFY(!withoutReadout.isNull());
@@ -235,14 +249,15 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
     QTRY_VERIFY(readoutMargin() != upperReadout);
     const auto indicatorY = meter->property("padding").toDouble() +
                             meter->property("clipIndicatorLength").toDouble() / 2;
-    hover({meter->width() / 2, qRound(indicatorY)});
+    hover({qRound(meter->width() / 2), qRound(indicatorY)});
     QTRY_COMPARE(readoutMargin(), withoutReadout);
     hover(upper);
     QTRY_VERIFY(readoutMargin() != withoutReadout);
     hover({-1, -1});
     QTRY_COMPARE(readoutMargin(), withoutReadout);
     QVERIFY(levels->clippedL() && levels->clippedR());
-    QTest::mouseClick(meter, Qt::LeftButton, Qt::NoModifier, QPoint(meter->width() / 2, 10));
+    QTest::mouseClick(scene, Qt::LeftButton, Qt::NoModifier,
+                      meter->mapToScene(QPointF(meter->width() / 2, 10)).toPoint());
     QVERIFY(!levels->clippedL() && !levels->clippedR());
     QVERIFY(otherLevels->clippedL() && otherLevels->clippedR());
     QCOMPARE(runtime.documentVersion(), beforeMeterInput);
