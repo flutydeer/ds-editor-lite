@@ -105,6 +105,7 @@ public:
         int id;
         int trackIndex;
         int contentStartTick;
+        int contentLength;
         int visibleStartTick;
         int visibleEndTick;
         QRectF viewportRect;
@@ -205,6 +206,7 @@ private:
         int colorIndex = 0;
         IClip::ClipType type = IClip::Generic;
         int contentStartTick = 0;
+        int contentLength = 0;
         int visibleStartTick = 0;
         int visibleEndTick = 0;
         QRectF modelPhysicalRect;

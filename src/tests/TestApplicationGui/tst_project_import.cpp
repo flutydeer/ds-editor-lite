@@ -15,7 +15,7 @@
 #include "UI/Dialogs/Base/Dialog.h"
 #include "UI/Views/TrackEditor/GraphicsItem/AbstractClipView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
-#include "UI/Views/TrackEditor/TracksGraphicsView.h"
+#include "../TestSupport/QuickTrackCanvas.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Window/MainWindow.h"
 
@@ -519,7 +519,7 @@ void ApplicationGuiTests::droppingAudioFilesCommitsOneBatchToTheSelectedTracks()
                        __LINE__);
     });
     TrackEditorView editor;
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     auto *previousDialogParent = Dialog::globalParent();
     Dialog::setGlobalContext(&editor);
@@ -533,12 +533,12 @@ void ApplicationGuiTests::droppingAudioFilesCommitsOneBatchToTheSelectedTracks()
     auto *existingTrack = appModel->tracks().first();
     const auto existingId = existingTrack->id();
     editor.resize(1200, 500);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->width() > 600);
-    QVERIFY(canvas->setViewportScale(2.0, 1.0));
-    canvas->setViewportStartTick(0);
+    QTRY_VERIFY(editor.isVisible() && canvas->width() > 600);
+    QVERIFY(canvas->setViewScale(2.0, 1.0));
+    TestSupport::setTrackStart(canvas, 0);
     QCoreApplication::processEvents();
     QTRY_VERIFY(taskManager->tasks().isEmpty());
     historyManager->reset();
@@ -550,42 +550,42 @@ void ApplicationGuiTests::droppingAudioFilesCommitsOneBatchToTheSelectedTracks()
     constexpr int dropTick = 960;
     const auto dropY = TracksEditorGlobal::trackHeight * (destinationIndex + rowOffset);
     const auto position =
-        canvas->mapFromScene(QPointF(canvas->sceneXForTick(dropTick), dropY));
-    QVERIFY(canvas->viewport()->rect().contains(position));
+        TestSupport::trackScenePoint(canvas, QPointF(TestSupport::trackSceneX(canvas, dropTick), dropY));
+    QVERIFY(canvas->rect().contains(position));
     QMimeData mime;
     mime.setUrls({QUrl::fromLocalFile(paths[0]), QUrl::fromLocalFile(paths[1])});
 
-    const auto initialPosition = canvas->mapFromScene(
-        QPointF(canvas->sceneXForTick(480), TracksEditorGlobal::trackHeight / 2));
-    QVERIFY(canvas->viewport()->rect().contains(initialPosition));
-    const auto cleanPreview = canvas->viewport()->grab().toImage();
+    const auto initialPosition = TestSupport::trackScenePoint(canvas, 
+        QPointF(TestSupport::trackSceneX(canvas, 480), TracksEditorGlobal::trackHeight / 2));
+    QVERIFY(canvas->rect().contains(initialPosition));
+    const auto cleanPreview = canvas->grab().toImage();
     QDragEnterEvent preview(initialPosition, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas->viewport(), &preview);
+    QApplication::sendEvent(canvas, &preview);
     QVERIFY(preview.isAccepted());
-    const auto firstPreview = canvas->viewport()->grab().toImage();
+    const auto firstPreview = canvas->grab().toImage();
     QVERIFY(firstPreview != cleanPreview);
     QDragMoveEvent move(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas->viewport(), &move);
+    QApplication::sendEvent(canvas, &move);
     QVERIFY(move.isAccepted());
-    QVERIFY(canvas->viewport()->grab().toImage() != firstPreview);
+    QVERIFY(canvas->grab().toImage() != firstPreview);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), original);
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(existingTrack->clips().count(), 0);
     QDragLeaveEvent leave;
-    QApplication::sendEvent(canvas->viewport(), &leave);
+    QApplication::sendEvent(canvas, &leave);
     QVERIFY(leave.isAccepted());
-    QCOMPARE(canvas->viewport()->grab().toImage(), cleanPreview);
+    QCOMPARE(canvas->grab().toImage(), cleanPreview);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), original);
     QVERIFY(!historyManager->canUndo());
 
     QDragEnterEvent enter(initialPosition, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas->viewport(), &enter);
+    QApplication::sendEvent(canvas, &enter);
     QVERIFY(enter.isAccepted());
     QDragMoveEvent finalMove(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas->viewport(), &finalMove);
+    QApplication::sendEvent(canvas, &finalMove);
     QVERIFY(finalMove.isAccepted());
     QDropEvent drop(QPointF(position), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas->viewport(), &drop);
+    QApplication::sendEvent(canvas, &drop);
     QVERIFY(drop.isAccepted());
     QTRY_COMPARE(appModel->tracks().size(), destinationIndex + paths.size());
     QTRY_VERIFY(taskManager->tasks().isEmpty());
@@ -602,7 +602,7 @@ void ApplicationGuiTests::droppingAudioFilesCommitsOneBatchToTheSelectedTracks()
         QCOMPARE(clip->start(), dropTick);
         QVERIFY(clip->length() > 0);
         QVERIFY(clip->audioInfo().frames > 0);
-        auto *item = editor.findClipItemById(clip->id());
+        auto item = TestSupport::trackClip(editor, clip->id());
         QVERIFY(item);
         QCOMPARE(item->start(), clip->start());
         QCOMPARE(item->length(), clip->length());
@@ -622,7 +622,7 @@ void ApplicationGuiTests::droppingAudioFilesCommitsOneBatchToTheSelectedTracks()
         const auto *track = appModel->tracks().at(destinationIndex + index);
         QCOMPARE(track->clips().count(), 1);
         const auto *clip = *track->clips().begin();
-        QVERIFY(editor.findClipItemById(clip->id()));
+        QVERIFY(TestSupport::trackClip(editor, clip->id()));
         QCOMPARE(clip->start(), dropTick);
     }
     QTRY_VERIFY(taskManager->tasks().isEmpty());
@@ -659,7 +659,7 @@ void ApplicationGuiTests::droppingMidiAndAudioFilesUsesOneBatchDecision() {
         QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     });
     TrackEditorView editor;
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     auto *previousDialogParent = Dialog::globalParent();
     Dialog::setGlobalContext(&editor);
@@ -672,12 +672,12 @@ void ApplicationGuiTests::droppingMidiAndAudioFilesUsesOneBatchDecision() {
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, existing));
     const auto existingId = appModel->tracks().first()->id();
     editor.resize(1200, 600);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow() && canvas->viewport()->width() > 600);
-    QVERIFY(canvas->setViewportScale(2.0, 1.0));
-    canvas->setViewportStartTick(0);
+    QTRY_VERIFY(editor.isActiveWindow() && canvas->width() > 600);
+    QVERIFY(canvas->setViewScale(2.0, 1.0));
+    TestSupport::setTrackStart(canvas, 0);
     QCoreApplication::processEvents();
     historyManager->reset();
     const auto before = runtime.documentVersion();
@@ -718,18 +718,18 @@ void ApplicationGuiTests::droppingMidiAndAudioFilesUsesOneBatchDecision() {
         QTest::mouseClick(button, Qt::LeftButton);
     });
     constexpr int dropTick = 960;
-    const auto position = canvas->mapFromScene(
-        QPointF(canvas->sceneXForTick(dropTick), TracksEditorGlobal::trackHeight / 2));
-    QVERIFY(canvas->viewport()->rect().contains(position));
+    const auto position = TestSupport::trackScenePoint(canvas, 
+        QPointF(TestSupport::trackSceneX(canvas, dropTick), TracksEditorGlobal::trackHeight / 2));
+    QVERIFY(canvas->rect().contains(position));
     QMimeData mime;
     mime.setUrls({QUrl::fromLocalFile(firstMidi), QUrl::fromLocalFile(secondMidi),
                   QUrl::fromLocalFile(audioPath)});
     QDragEnterEvent enter(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas->viewport(), &enter);
+    QApplication::sendEvent(canvas, &enter);
     QVERIFY(enter.isAccepted());
     answer.start();
     QDropEvent drop(QPointF(position), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas->viewport(), &drop);
+    QApplication::sendEvent(canvas, &drop);
     QVERIFY(drop.isAccepted());
     QTRY_VERIFY_WITH_TIMEOUT(decisions > 0, 10000);
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
@@ -763,7 +763,7 @@ void ApplicationGuiTests::droppingMidiAndAudioFilesUsesOneBatchDecision() {
         QCOMPARE(note->length(), 480);
         QCOMPARE(note->lyric(),
                  index % 2 == 0 ? QStringLiteral("discard") : QStringLiteral("你好"));
-        QVERIFY(editor.findClipItemById(clip->id()));
+        QVERIFY(TestSupport::trackClip(editor, clip->id()));
     }
     const auto *audioTrack = appModel->tracks().last();
     QCOMPARE(audioTrack->clips().count(), 1);

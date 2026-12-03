@@ -11,7 +11,7 @@
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TrackListHeaderView.h"
 #include "UI/Views/TrackEditor/TrackListView.h"
-#include "UI/Views/TrackEditor/TracksGraphicsView.h"
+#include "../TestSupport/QuickTrackCanvas.h"
 #include "UI/Views/TrackEditor/InfoLane/TempoLaneView.h"
 #include "UI/Views/TrackEditor/InfoLane/TimeAxisLaneView.h"
 #include "UI/Views/TrackEditor/InfoLane/TimeSignatureLaneView.h"
@@ -263,10 +263,10 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
         draft.name = QStringLiteral("Track %1").arg(index + 1);
         QVERIFY(runtime.project().insertTrack(commandContext(), index, draft));
     }
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     auto *headers = editor.findChild<TrackListView *>();
     QVERIFY(canvas && headers);
-    canvas->setAnimationEnabled(false);
+
     editor.resize(1100, 500);
     editor.show();
     editor.activateWindow();
@@ -303,14 +303,14 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
     const auto beforeScroll = editor.viewState();
     wheel(-120, Qt::NoModifier);
     QTRY_VERIFY(editor.viewState().centerTrackIndex > beforeScroll.centerTrackIndex);
-    QTRY_COMPARE(headers->verticalScrollBar()->value(), canvas->verticalScrollBar()->value());
+    QTRY_COMPARE(headers->verticalScrollBar()->value(), qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
     QCOMPARE(editor.viewState().verticalScale, beforeScroll.verticalScale);
     const auto beforeScale = editor.viewState();
     const auto rowHeight = headers->visualItemRect(headers->item(0)).height();
     wheel(120, Qt::AltModifier);
     QTRY_VERIFY(editor.viewState().verticalScale > beforeScale.verticalScale);
     QTRY_VERIFY(headers->visualItemRect(headers->item(0)).height() > rowHeight);
-    QTRY_COMPARE(headers->verticalScrollBar()->value(), canvas->verticalScrollBar()->value());
+    QTRY_COMPARE(headers->verticalScrollBar()->value(), qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
     if (origin == QStringLiteral("header")) {
         auto *controls = qobject_cast<TrackControlView *>(headers->itemWidget(headers->item(0)));
         QVERIFY(controls);
@@ -322,10 +322,10 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
         wheel(-240, Qt::AltModifier);
         QTRY_VERIFY(editor.viewState().verticalScale < beforeScale.verticalScale);
         QTRY_VERIFY(singer->isHidden());
-        QTRY_COMPARE(headers->verticalScrollBar()->value(), canvas->verticalScrollBar()->value());
+        QTRY_COMPARE(headers->verticalScrollBar()->value(), qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
         wheel(240, Qt::AltModifier);
         QTRY_VERIFY(!singer->isHidden());
-        QTRY_COMPARE(headers->verticalScrollBar()->value(), canvas->verticalScrollBar()->value());
+        QTRY_COMPARE(headers->verticalScrollBar()->value(), qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
     }
     if (!headerInput) {
         const auto beforeHorizontalScale = editor.viewState();

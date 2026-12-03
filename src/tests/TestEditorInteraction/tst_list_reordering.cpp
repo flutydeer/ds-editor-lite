@@ -14,7 +14,7 @@
 #include "Modules/FillLyric/Widgets/TaggerConfigTab.h"
 #include "UI/Views/TrackEditor/GraphicsItem/AbstractClipView.h"
 #include "UI/Views/TrackEditor/TrackControlView.h"
-#include "UI/Views/TrackEditor/TrackEditorView.h"
+#include "../TestSupport/QuickTrackCanvas.h"
 #include "UI/Views/TrackEditor/TrackListView.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixList.h"
@@ -370,7 +370,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
             QCOMPARE(control->id(), track->id());
             QCOMPARE(control->name(), track->name());
             QCOMPARE(control->trackIndex(), index + 1);
-            const auto *clip = editor.findClipItemById(clipIds.value(track->id()));
+            const auto clip = TestSupport::trackClip(editor, clipIds.value(track->id()));
             QVERIFY(clip);
             QCOMPARE(clip->trackIndex(), index);
         }

@@ -5,11 +5,9 @@
 #include "Controller/TrackController.h"
 #include "Global/ControllerGlobal.h"
 #include "Global/TracksEditorGlobal.h"
-#include "UI/Views/TrackEditor/GraphicsItem/AbstractClipView.h"
-#include "UI/Views/TrackEditor/GraphicsItem/AudioClipView.h"
 #include "UI/Views/TrackEditor/TrackEditorContextMenuController.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
-#include "UI/Views/TrackEditor/TracksGraphicsView.h"
+#include "../TestSupport/QuickTrackCanvas.h"
 
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -66,10 +64,10 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     });
     TrackEditorView editor;
     const auto clearParent = qScopeGuard([] { trackController->setParentWidget(nullptr); });
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     const auto clearInteraction = qScopeGuard([&] {
-        canvas->discardAction();
+        TestSupport::cancelTrackGesture(canvas);
         canvas->clearTrackPastePreview();
     });
     Automation::NoteDraftDto note;
@@ -116,24 +114,24 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
         QVERIFY(qobject_cast<const SingingClip *>(source));
     }
     const auto originalSourceStart = source->start();
-    auto *sourceItem = editor.findClipItemById(source->id());
+    auto sourceItem = TestSupport::trackClip(editor, source->id());
     QVERIFY(sourceItem);
     editor.resize(1200, 500);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
     canvas->setFocus();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->width() > 600);
-    QVERIFY(canvas->setViewportScale(2, 1));
-    canvas->setViewportStartTick(0);
+    QTRY_VERIFY(editor.isVisible() && canvas->width() > 600);
+    QVERIFY(canvas->setViewScale(2, 1));
+    TestSupport::setTrackStart(canvas, 0);
     QCoreApplication::processEvents();
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto beforeContents = TestSupport::projectSnapshot(*context->m_appModel);
-    const auto sourcePosition = canvas->mapFromScene(sourceItem->sceneBoundingRect().center());
-    QVERIFY(canvas->viewport()->rect().contains(sourcePosition));
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, sourcePosition);
-    QCOMPARE(canvas->selectedClipsId(), QList<int>{source->id()});
+    const auto sourcePosition = TestSupport::trackScenePoint(canvas, sourceItem->sceneBounds().center());
+    QVERIFY(canvas->rect().contains(sourcePosition));
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, sourcePosition);
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{source->id()});
     const auto runMenu = [&](const QPoint &position, const auto &interact) {
         bool entered = false;
         QTimer action;
@@ -152,14 +150,14 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
             entered = true;
             interact(*menu);
         });
-        const auto globalPosition = canvas->viewport()->mapToGlobal(position);
+        const auto globalPosition = canvas->mapToGlobal(position);
         QCursor::setPos(globalPosition);
         // Cursor warping can be a no-op after a synthetic popup move; also update Qt's input
         // position.
         QTest::mouseMove(editor.windowHandle(), editor.mapFromGlobal(globalPosition));
         QContextMenuEvent event(QContextMenuEvent::Mouse, position, globalPosition);
         action.start(0);
-        QApplication::sendEvent(canvas->viewport(), &event);
+        QApplication::sendEvent(canvas, &event);
         action.stop();
         QVERIFY(entered);
     };
@@ -182,19 +180,11 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     QVERIFY(QApplication::clipboard()->mimeData()->hasFormat(
         ControllerGlobal::ElemMimeType.at(ControllerGlobal::Clip)));
     QCOMPARE(runtime.documentVersion(), before);
-    const auto targetPosition = canvas->mapFromScene(QPointF(
-        canvas->sceneXForTick(2180), sourceItem->sceneBoundingRect().center().y() +
+    const auto targetPosition = TestSupport::trackScenePoint(canvas, QPointF(
+        TestSupport::trackSceneX(canvas, 2180), sourceItem->sceneBounds().center().y() +
                                          TracksEditorGlobal::trackHeight * canvas->scaleY()));
-    QVERIFY(canvas->viewport()->rect().contains(targetPosition));
-    const auto previewItems = [&] {
-        QList<AbstractClipView *> items;
-        for (auto *item : canvas->scene()->items()) {
-            if (auto *preview = dynamic_cast<AbstractClipView *>(item);
-                preview && preview->id() < 0)
-                items.append(preview);
-        }
-        return items;
-    };
+    QVERIFY(canvas->rect().contains(targetPosition));
+    const auto previewItems = [&] { return TestSupport::trackItem(canvas)->pastePreviewPresentations(); };
     int previewStart = -1;
     QRectF previewRect;
     const auto previewAndFinish = [&](bool commit) {
@@ -208,18 +198,15 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
             QTest::mouseMove(menu.windowHandle(), position);
             QTRY_COMPARE(menu.activeAction(), paste);
             QTRY_COMPARE(previewItems().size(), 1);
-            const auto *preview = previewItems().first();
-            QCOMPARE(preview->trackIndex(), 1);
-            QCOMPARE(preview->length(), source->length());
+            const auto preview = previewItems().first();
+            QCOMPARE(preview.trackIndex, 1);
+            QCOMPARE(preview.contentLength, source->length());
             if (audio) {
-                const auto *audioPreview = dynamic_cast<const AudioClipView *>(preview);
-                QVERIFY(audioPreview);
-                QCOMPARE(audioPreview->path(), sourceAudio->path());
-                QVERIFY(audioPreview->contentLength() > 0);
+                QVERIFY(preview.hasWaveform);
             }
-            QVERIFY(!preview->sceneBoundingRect().isEmpty());
-            previewStart = preview->start();
-            previewRect = preview->sceneBoundingRect();
+            QVERIFY(!preview.viewportRect.isEmpty());
+            previewStart = preview.contentStartTick;
+            previewRect = preview.viewportRect;
             QCOMPARE(destination->clips().count(), 0);
             QCOMPARE(sourceTrack->clips().count(), 1);
             QCOMPARE(runtime.documentVersion(), before);
@@ -263,23 +250,23 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
         QCOMPARE((*pastedSinging->notes().begin())->lyric(), note.lyric);
     }
     const auto pastedId = pasted->id();
-    const auto *pastedItem = editor.findClipItemById(pastedId);
+    const auto pastedItem = TestSupport::trackClip(editor, pastedId);
     QVERIFY(pastedItem);
-    QCOMPARE(pastedItem->sceneBoundingRect(), previewRect);
+    QCOMPARE(pastedItem->bounds(), previewRect);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(destination->clips().count(), 0);
     QCOMPARE(sourceTrack->clips().count(), 1);
     QCOMPARE(source->start(), originalSourceStart);
-    QVERIFY(!editor.findClipItemById(pastedId));
+    QVERIFY(!TestSupport::trackClip(editor, pastedId));
     QVERIFY(previewItems().isEmpty());
     QVERIFY(!historyManager->canUndo());
     QCOMPARE(runtime.documentVersion().revision, before.revision + 2);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
     QVERIFY(runtime.history().redo(commandContext()));
-    const auto *redone = editor.findClipItemById(pastedId);
+    const auto redone = TestSupport::trackClip(editor, pastedId);
     QVERIFY(redone);
-    QCOMPARE(redone->sceneBoundingRect(), previewRect);
+    QCOMPARE(redone->bounds(), previewRect);
     QCOMPARE(destination->clips().count(), 1);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 3);
 }

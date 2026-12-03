@@ -1492,6 +1492,7 @@ std::optional<TrackCanvasItem::ClipSnapshot>
     result.colorIndex = appModel->tracks().at(colorRow)->colorIndex();
     result.type = clip->clipType();
     result.contentStartTick = props.start;
+    result.contentLength = props.length;
     result.visibleStartTick = props.start + props.clipStart;
     result.visibleEndTick = result.visibleStartTick + props.clipLen;
     result.selected = !display.pastePreview &&
@@ -1603,6 +1604,7 @@ void TrackCanvasItem::showTrackPastePreview(const TrackPastePreviewData &data,
         snapshot.colorIndex = targetTrack->colorIndex();
         snapshot.type = clip.type;
         snapshot.contentStartTick = properties.start;
+        snapshot.contentLength = properties.length;
         snapshot.visibleStartTick = properties.start + properties.clipStart;
         snapshot.visibleEndTick = snapshot.visibleStartTick + properties.clipLen;
         snapshot.title = commonClipTitle(properties, -1, scaleX(), scaleY());
@@ -1704,7 +1706,7 @@ QRectF TrackCanvasItem::titleBandViewportRect(const ClipSnapshot &clip) const {
 
 TrackCanvasItem::ClipPresentation TrackCanvasItem::presentationOf(const ClipSnapshot &clip) const {
     const auto sceneRect = EditorItemGeometry::scaledRect(clip.modelPhysicalRect, 1.0 / deviceScale());
-    return {clip.id, clip.trackIndex, clip.contentStartTick, clip.visibleStartTick,
+    return {clip.id, clip.trackIndex, clip.contentStartTick, clip.contentLength, clip.visibleStartTick,
             clip.visibleEndTick, sceneRect.translated(-m_viewport.offset()), titleBandViewportRect(clip),
             clip.selected, clip.active, clip.titleEditing,
             clip.waveform.geometry != AudioWaveformSampler::Geometry::None};

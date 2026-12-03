@@ -14,12 +14,11 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h"
 #include "UI/Views/Common/ClipTitleInlineEdit.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
-#include "UI/Views/TrackEditor/GraphicsItem/AbstractClipView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
-#include "UI/Views/TrackEditor/TracksGraphicsView.h"
+#include "../TestSupport/QuickTrackCanvas.h"
 #include "UI/Views/Common/TimelineView.h"
 
-#include <lite/GUI/Controls/InlineTextEditOverlay.h>
+#include "UI/Views/Common/QuickInlineTextEdit.h"
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -66,15 +65,15 @@ void ApplicationGuiTests::trackClipDragContinuesDuringEdgeScrollingAndStopsOnFin
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, trackDraft));
     const auto *clip = *context->m_appModel->tracks().first()->clips().begin();
     const auto clipId = clip->id();
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     editor.resize(1000, 500);
     editor.show();
     editor.activateWindow();
     QTRY_VERIFY(editor.isActiveWindow());
     QVERIFY(editor.windowHandle());
-    canvas->setAnimationEnabled(false);
-    QVERIFY(canvas->setViewportScale(atProjectTail ? 1.0 : 3.0, 1.0));
+
+    QVERIFY(canvas->setViewScale(atProjectTail ? 1.0 : 3.0, 1.0));
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto originalTail = appStatus->projectEditableLength.get();
@@ -83,32 +82,32 @@ void ApplicationGuiTests::trackClipDragContinuesDuringEdgeScrollingAndStopsOnFin
     bool pressed = false;
     const auto releaseInput = qScopeGuard([&] {
         if (pressed) {
-            canvas->discardAction();
+            TestSupport::cancelTrackGesture(canvas);
             QTest::mouseRelease(editor.windowHandle(), Qt::LeftButton, Qt::NoModifier,
-                                canvas->viewport()->mapTo(&editor, edge));
+                                canvas->mapTo(&editor, edge));
         }
         QCursor::setPos(previousCursor);
     });
     for (const bool cancel : {true, false}) {
-        canvas->setViewportStartTick(0);
+        TestSupport::setTrackStart(canvas, 0);
         if (atProjectTail)
-            canvas->setHorizontalBarValue(canvas->horizontalScrollBar()->maximum());
+            TestSupport::setTrackHorizontalOffset(canvas, TestSupport::trackItem(canvas)->scrollContentSize().width() - canvas->width());
         QCoreApplication::processEvents();
-        auto *item = editor.findClipItemById(clipId);
+        auto item = TestSupport::trackClip(editor, clipId);
         QVERIFY(item);
-        const auto press = canvas->mapFromScene(item->sceneBoundingRect().center());
-        edge = QPoint(canvas->viewport()->rect().right() - 1, press.y());
-        QVERIFY(canvas->viewport()->rect().contains(press));
+        const auto press = TestSupport::trackScenePoint(canvas, item->sceneBounds().center());
+        edge = QPoint(canvas->rect().right() - 1, press.y());
+        QVERIFY(canvas->rect().contains(press));
         const auto windowPoint = [&](const QPoint &point) {
-            return canvas->viewport()->mapTo(&editor, point);
+            return canvas->mapTo(&editor, point);
         };
-        QCursor::setPos(canvas->viewport()->mapToGlobal(press));
+        QCursor::setPos(canvas->mapToGlobal(press));
         QTest::mouseMove(editor.windowHandle(), windowPoint(press));
         QTest::mousePress(editor.windowHandle(), Qt::LeftButton, Qt::NoModifier,
                           windowPoint(press));
         pressed = true;
         QVERIFY(editSessionManager->hasActiveTransaction());
-        QCursor::setPos(canvas->viewport()->mapToGlobal(edge));
+        QCursor::setPos(canvas->mapToGlobal(edge));
         QTest::mouseMove(editor.windowHandle(), windowPoint(edge));
         const auto firstPreview = item->start();
         const auto firstVisibleTick = canvas->startTick();
@@ -131,7 +130,7 @@ void ApplicationGuiTests::trackClipDragContinuesDuringEdgeScrollingAndStopsOnFin
             QCOMPARE(clip->start(), clipDraft.properties.start);
         else
             QVERIFY(clip->start() >= lastPreview);
-        auto *finishedItem = editor.findClipItemById(clipId);
+        auto finishedItem = TestSupport::trackClip(editor, clipId);
         QVERIFY(finishedItem);
         QCOMPARE(finishedItem->start(), clip->start());
         QCOMPARE(finishedItem->clipLen(), clipDraft.properties.clipLen);
@@ -142,8 +141,8 @@ void ApplicationGuiTests::trackClipDragContinuesDuringEdgeScrollingAndStopsOnFin
     }
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(clip->start(), clipDraft.properties.start);
-    QVERIFY(editor.findClipItemById(clipId));
-    QCOMPARE(editor.findClipItemById(clipId)->start(), clipDraft.properties.start);
+    QVERIFY(TestSupport::trackClip(editor, clipId));
+    QCOMPARE(TestSupport::trackClip(editor, clipId)->start(), clipDraft.properties.start);
     QVERIFY(!historyManager->canUndo());
 }
 
@@ -153,11 +152,11 @@ void ApplicationGuiTests::trackCtrlDragStopsCopiesAtTheLastRealTrack() {
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
 
     TrackEditorView editor;
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     const auto clearDocument = qScopeGuard([&] {
         trackController->setParentWidget(nullptr);
-        canvas->discardAction();
+        TestSupport::cancelTrackGesture(canvas);
         runtime.documents().commitNewDocument(
             commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
     });
@@ -188,31 +187,31 @@ void ApplicationGuiTests::trackCtrlDragStopsCopiesAtTheLastRealTrack() {
     const auto lowerId = lowerClip->id();
 
     editor.resize(1200, 560);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
     canvas->setFocus();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->width() > 600);
-    QVERIFY(canvas->setViewportScale(2.0, canvas->scaleYMin()));
-    canvas->setViewportStartTick(0);
-    canvas->setVerticalBarValue(0);
+    QTRY_VERIFY(editor.isVisible() && canvas->width() > 600);
+    QVERIFY(canvas->setViewScale(2.0, 0.575));
+    TestSupport::setTrackStart(canvas, 0);
+    canvas->setVerticalOffset(0);
     QCoreApplication::processEvents();
-    auto *upperItem = editor.findClipItemById(upperId);
+    auto upperItem = TestSupport::trackClip(editor, upperId);
     QVERIFY(upperItem);
 
     const auto rowHeight = TracksEditorGlobal::trackHeight * canvas->scaleY();
-    const auto from = canvas->mapFromScene(upperItem->sceneBoundingRect().center());
-    const auto to = canvas->mapFromScene(
-        upperItem->sceneBoundingRect().center() + QPointF(0, rowHeight));
+    const auto from = TestSupport::trackScenePoint(canvas, upperItem->sceneBounds().center());
+    const auto to = TestSupport::trackScenePoint(canvas, 
+        upperItem->sceneBounds().center() + QPointF(0, rowHeight));
     const auto geometryDiagnostic = QStringLiteral("Viewport %1x%2, from (%3, %4), to (%5, %6)")
-                                        .arg(canvas->viewport()->width())
-                                        .arg(canvas->viewport()->height())
+                                        .arg(canvas->width())
+                                        .arg(canvas->height())
                                         .arg(from.x())
                                         .arg(from.y())
                                         .arg(to.x())
                                         .arg(to.y());
-    QVERIFY2(canvas->viewport()->rect().contains(from), qPrintable(geometryDiagnostic));
-    QVERIFY2(canvas->viewport()->rect().contains(to), qPrintable(geometryDiagnostic));
+    QVERIFY2(canvas->rect().contains(from), qPrintable(geometryDiagnostic));
+    QVERIFY2(canvas->rect().contains(to), qPrintable(geometryDiagnostic));
 
     historyManager->reset();
     const auto version = runtime.documentVersion();
@@ -222,15 +221,15 @@ void ApplicationGuiTests::trackCtrlDragStopsCopiesAtTheLastRealTrack() {
 
     // The block already ends on the last real track, so a copy has no row to move
     // down into: the pointer enters the virtual append row and the gesture stops.
-    QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, from);
-    QMouseEvent move(QEvent::MouseMove, QPointF(to), QPointF(canvas->viewport()->mapToGlobal(to)),
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, from);
+    QMouseEvent move(QEvent::MouseMove, QPointF(to), QPointF(canvas->mapToGlobal(to)),
                      Qt::NoButton, Qt::LeftButton, Qt::ControlModifier);
-    QApplication::sendEvent(canvas->viewport(), &move);
+    QApplication::sendEvent(canvas, &move);
     QCOMPARE(upperItem->trackIndex(), 0);
     QCOMPARE(runtime.documentVersion(), version);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), before);
 
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier, to);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::ControlModifier, to);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(runtime.documentVersion(), version);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), before);
@@ -278,14 +277,14 @@ void ApplicationGuiTests::trackClipDragCommitsOrCancels() {
             directory.setAutoRemove(false);
     });
     TrackEditorView editor;
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     const auto discardUnfinishedDrag = qScopeGuard([canvas, touch] {
         if (touch) {
             QEvent deactivate(QEvent::WindowDeactivate);
             QApplication::sendEvent(canvas, &deactivate);
         }
-        canvas->discardAction();
+        TestSupport::cancelTrackGesture(canvas);
     });
 
     constexpr int originalStart = 480;
@@ -325,33 +324,33 @@ void ApplicationGuiTests::trackClipDragCommitsOrCancels() {
         QTRY_VERIFY(taskManager->tasks().isEmpty());
     }
     const auto clipId = clip->id();
-    auto *item = editor.findClipItemById(clipId);
+    auto item = TestSupport::trackClip(editor, clipId);
     QVERIFY(item);
 
     editor.resize(1200, 500);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
     canvas->setFocus();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->width() > 600);
-    QVERIFY(canvas->setViewportScale(2.0, 1.0));
-    canvas->setViewportStartTick(0);
+    QTRY_VERIFY(editor.isVisible() && canvas->width() > 600);
+    QVERIFY(canvas->setViewScale(2.0, 1.0));
+    TestSupport::setTrackStart(canvas, 0);
     QCoreApplication::processEvents();
     historyManager->reset();
 
     auto *touchDevice = touch ? QTest::createTouchDevice() : nullptr;
-    TestSupport::WidgetTouchSequence touchSequence(*canvas->viewport(), touchDevice);
+    TestSupport::WidgetTouchSequence touchSequence(*canvas, touchDevice);
     const auto before = runtime.documentVersion();
     if (touch) {
         const auto beforePan = TestSupport::projectSnapshot(*context->m_appModel);
-        const auto from = canvas->viewport()->rect().center() + QPoint(0, 100);
+        const auto from = canvas->rect().center() + QPoint(0, 100);
         const auto to = from + QPoint(-60, 0);
-        const auto left = canvas->horizontalBarValue();
+        const auto left = qRound(TestSupport::trackItem(canvas)->scrollOffset().x());
         touchSequence.press(0, from).commit();
         touchSequence.move(0, from + QPoint(-25, 0)).commit();
         QTest::qWait(20);
         touchSequence.move(0, to).commit();
-        QTRY_VERIFY(canvas->horizontalBarValue() > left);
+        QTRY_VERIFY(qRound(TestSupport::trackItem(canvas)->scrollOffset().x()) > left);
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforePan);
@@ -360,9 +359,9 @@ void ApplicationGuiTests::trackClipDragCommitsOrCancels() {
         QEvent deactivate(QEvent::WindowDeactivate);
         QApplication::sendEvent(canvas, &deactivate);
         QVERIFY(!EditorPointer::isTouchStreamActive());
-        canvas->setViewportStartTick(0);
+        TestSupport::setTrackStart(canvas, 0);
     }
-    const auto originalRect = item->sceneBoundingRect();
+    const auto originalRect = item->sceneBounds();
     const auto clipState = [clip] {
         const auto properties = Automation::clipPropertiesDto(*clip);
         return std::tuple{properties.start,           properties.length,
@@ -377,14 +376,14 @@ void ApplicationGuiTests::trackClipDragCommitsOrCancels() {
         pressPoint.setX(originalRect.left() + 2);
     else if (edge > 0)
         pressPoint.setX(originalRect.right() - 2);
-    const auto press = canvas->mapFromScene(pressPoint);
-    const auto deltaPixels = canvas->sceneXForTick(moveTicks) - canvas->sceneXForTick(0);
-    const auto release = canvas->mapFromScene(pressPoint + QPointF(deltaPixels, 0));
+    const auto press = TestSupport::trackScenePoint(canvas, pressPoint);
+    const auto deltaPixels = TestSupport::trackSceneX(canvas, moveTicks) - TestSupport::trackSceneX(canvas, 0);
+    const auto release = TestSupport::trackScenePoint(canvas, pressPoint + QPointF(deltaPixels, 0));
     const int expectedLeft = originalStart + (edge <= 0 ? moveTicks : 0);
     const int expectedLength = clipLength + edge * moveTicks;
-    QVERIFY(canvas->viewport()->rect().contains(press));
-    QVERIFY(canvas->viewport()->rect().contains(release));
-    QCOMPARE(canvas->itemAt(press), static_cast<QGraphicsItem *>(item));
+    QVERIFY(canvas->rect().contains(press));
+    QVERIFY(canvas->rect().contains(release));
+    QCOMPARE(TestSupport::trackItem(canvas)->clipIdAt(press), item->id);
     QVERIFY(!item->isSelected());
 
     if (touch) {
@@ -398,29 +397,29 @@ void ApplicationGuiTests::trackClipDragCommitsOrCancels() {
     if (touch)
         touchSequence.press(0, press).commit();
     else
-        QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
     QCOMPARE(runtime.documentVersion(), before);
 
     if (touch) {
         touchSequence.move(0, release).commit();
     } else {
         QMouseEvent move(QEvent::MouseMove, QPointF(release),
-                         QPointF(canvas->viewport()->mapToGlobal(release)), Qt::NoButton,
+                         QPointF(canvas->mapToGlobal(release)), Qt::NoButton,
                          Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(canvas->viewport(), &move);
+        QApplication::sendEvent(canvas, &move);
     }
     QVERIFY(item->isSelected());
     // Audio clips become the active clip too: the bottom panel hosts a read-only
     // audio view and its name editor for them
     QCOMPARE(item->activeClip(), true);
-    QCOMPARE(canvas->selectedClipsId(), QList<int>{clipId});
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{clipId});
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{clipId});
     QCOMPARE(appStatus->activeClipId.get(), clipId);
     QTRY_COMPARE(item->start() + item->clipStart(), expectedLeft);
     QCOMPARE(item->clipLen(), expectedLength);
     QCOMPARE(clipState(), originalProperties);
-    QCOMPARE(item->sceneBoundingRect().left(), originalRect.left() + (edge <= 0 ? deltaPixels : 0));
-    QCOMPARE(item->sceneBoundingRect().width(), originalRect.width() + edge * deltaPixels);
+    QCOMPARE(item->sceneBounds().left(), originalRect.left() + (edge <= 0 ? deltaPixels : 0));
+    QCOMPARE(item->sceneBounds().width(), originalRect.width() + edge * deltaPixels);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
     QVERIFY(editSessionManager->hasActiveTransaction());
@@ -435,24 +434,24 @@ void ApplicationGuiTests::trackClipDragCommitsOrCancels() {
     } else {
         if (cancel)
             QTest::keyClick(canvas, Qt::Key_Escape);
-        QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, release);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
     }
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(appStatus->currentEditObject.get(), AppStatus::EditObjectType::None);
-    item = editor.findClipItemById(clipId);
+    item = TestSupport::trackClip(editor, clipId);
     QVERIFY(item);
     QCOMPARE(clip->start() + clip->clipStart(), cancel ? originalStart : expectedLeft);
     QCOMPARE(item->start(), clip->start());
     QCOMPARE(clip->clipLen(), cancel ? clipLength : expectedLength);
     QCOMPARE(item->clipLen(), clip->clipLen());
     QCOMPARE(item->length(), clip->length());
-    QCOMPARE(canvas->selectedClipsId(), QList<int>{clipId});
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{clipId});
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{clipId});
 
     if (cancel) {
         QCOMPARE(clipState(), originalProperties);
         QCOMPARE(runtime.documentVersion(), before);
-        QCOMPARE(item->sceneBoundingRect(), originalRect);
+        QCOMPARE(item->sceneBounds(), originalRect);
         QVERIFY(!historyManager->canUndo());
         QVERIFY(!historyManager->canRedo());
         return;
@@ -471,16 +470,16 @@ void ApplicationGuiTests::trackClipDragCommitsOrCancels() {
     const auto undone = runtime.history().undo(commandContext());
     QVERIFY(undone && undone.get().changed);
     QCOMPARE(clipState(), originalProperties);
-    item = editor.findClipItemById(clipId);
+    item = TestSupport::trackClip(editor, clipId);
     QVERIFY(item);
     QCOMPARE(item->start(), originalModelStart);
-    QCOMPARE(item->sceneBoundingRect(), originalRect);
+    QCOMPARE(item->sceneBounds(), originalRect);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 2);
     QVERIFY(!historyManager->canUndo());
     QVERIFY(historyManager->canRedo());
     QVERIFY(runtime.history().redo(commandContext()));
     QCOMPARE(clipState(), committedProperties);
-    item = editor.findClipItemById(clipId);
+    item = TestSupport::trackClip(editor, clipId);
     QVERIFY(item);
     QCOMPARE(item->start() + item->clipStart(), expectedLeft);
     QCOMPARE(item->clipLen(), expectedLength);
@@ -761,36 +760,36 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     if (QTest::currentTestFailed())
         return;
     auto *editor = host.window->findChild<TrackEditorView *>();
-    auto *canvas = host.window->findChild<TracksGraphicsView *>();
+    auto *canvas = host.window->findChild<TracksRhiWidget *>();
     auto *keyboard = host.window->findChild<PianoKeyboardView *>();
     QVERIFY(editor && canvas && keyboard);
-    canvas->setAnimationEnabled(false);
+
     // Use compact track rows when the native desktop constrains the window.
-    QVERIFY(canvas->setViewportScale(2.0, canvas->scaleYMin()));
-    canvas->setViewportStartTick(0);
-    canvas->setVerticalBarValue(0);
+    QVERIFY(canvas->setViewScale(2.0, 0.575));
+    TestSupport::setTrackStart(canvas, 0);
+    canvas->setVerticalOffset(0);
     QCoreApplication::processEvents();
-    auto *item = editor->findClipItemById(clip->id());
+    auto item = TestSupport::trackClip(*editor, clip->id());
     QVERIFY(item);
     const auto rowHeight = TracksEditorGlobal::trackHeight * canvas->scaleY();
     // The target row can be partially visible, so its center need not be a valid drop point.
     const auto pressArea =
-        item->sceneBoundingRect().intersected(canvas->visibleRect().adjusted(0, 0, 0, -rowHeight));
+        item->sceneBounds().intersected(canvas->logicalVisibleRect().adjusted(0, 0, 0, -rowHeight));
     QVERIFY(!pressArea.isEmpty());
-    const auto press = canvas->mapFromScene(pressArea.center());
-    const auto release = canvas->mapFromScene(pressArea.center() + QPointF(0, rowHeight));
+    const auto press = TestSupport::trackScenePoint(canvas, pressArea.center());
+    const auto release = TestSupport::trackScenePoint(canvas, pressArea.center() + QPointF(0, rowHeight));
     const auto geometryDiagnostic =
         QStringLiteral("Viewport %1x%2, press (%3, %4), release (%5, %6), scaleY %7")
-            .arg(canvas->viewport()->width())
-            .arg(canvas->viewport()->height())
+            .arg(canvas->width())
+            .arg(canvas->height())
             .arg(press.x())
             .arg(press.y())
             .arg(release.x())
             .arg(release.y())
             .arg(canvas->scaleY());
-    QVERIFY2(canvas->viewport()->rect().contains(press), qPrintable(geometryDiagnostic));
-    QVERIFY2(canvas->viewport()->rect().contains(release), qPrintable(geometryDiagnostic));
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, press);
+    QVERIFY2(canvas->rect().contains(press), qPrintable(geometryDiagnostic));
+    QVERIFY2(canvas->rect().contains(release), qPrintable(geometryDiagnostic));
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, press);
     QCOMPARE(appStatus->activeClipId.get(), clip->id());
     QTRY_VERIFY(keyboard->isVisible());
     const auto keyboardImage = [&] {
@@ -804,20 +803,20 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     historyManager->reset();
     const auto before = TestSupport::projectSnapshot(*context->m_appModel);
     const auto version = runtime.documentVersion();
-    QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, press);
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
     const auto cancelOnFailure = qScopeGuard([&] {
         if (editSessionManager->hasActiveTransaction()) {
-            canvas->discardAction();
-            QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, release);
+            TestSupport::cancelTrackGesture(canvas);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
         }
     });
     QMouseEvent move(QEvent::MouseMove, QPointF(release),
-                     QPointF(canvas->viewport()->mapToGlobal(release)), Qt::NoButton,
+                     QPointF(canvas->mapToGlobal(release)), Qt::NoButton,
                      Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas->viewport(), &move);
+    QApplication::sendEvent(canvas, &move);
     QVERIFY(editSessionManager->hasActiveTransaction());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, release);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(source->clips().count(), 0);
     QCOMPARE(target->clips().count(), 1);
@@ -880,11 +879,11 @@ void ApplicationGuiTests::trackCtrlDragDuplicatesTheSelection() {
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
 
     TrackEditorView editor;
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     const auto clearDocument = qScopeGuard([&] {
         trackController->setParentWidget(nullptr);
-        canvas->discardAction();
+        TestSupport::cancelTrackGesture(canvas);
         runtime.documents().commitNewDocument(
             commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
     });
@@ -908,56 +907,56 @@ void ApplicationGuiTests::trackCtrlDragDuplicatesTheSelection() {
     const auto clipId = clip->id();
 
     editor.resize(1200, 560);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
     canvas->setFocus();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->width() > 600);
-    QVERIFY(canvas->setViewportScale(2.0, canvas->scaleYMin()));
-    canvas->setViewportStartTick(0);
-    canvas->setVerticalBarValue(0);
+    QTRY_VERIFY(editor.isVisible() && canvas->width() > 600);
+    QVERIFY(canvas->setViewScale(2.0, 0.575));
+    TestSupport::setTrackStart(canvas, 0);
+    canvas->setVerticalOffset(0);
     QCoreApplication::processEvents();
-    auto *item = editor.findClipItemById(clipId);
+    auto item = TestSupport::trackClip(editor, clipId);
     QVERIFY(item);
 
     constexpr int moveTicks = 480;
     const auto rowHeight = TracksEditorGlobal::trackHeight * canvas->scaleY();
-    const auto tickDelta = canvas->sceneXForTick(moveTicks) - canvas->sceneXForTick(0);
-    const auto from = canvas->mapFromScene(item->sceneBoundingRect().center());
+    const auto tickDelta = TestSupport::trackSceneX(canvas, moveTicks) - TestSupport::trackSceneX(canvas, 0);
+    const auto from = TestSupport::trackScenePoint(canvas, item->sceneBounds().center());
     const auto to =
-        canvas->mapFromScene(item->sceneBoundingRect().center() + QPointF(tickDelta, rowHeight));
+        TestSupport::trackScenePoint(canvas, item->sceneBounds().center() + QPointF(tickDelta, rowHeight));
     const auto geometryDiagnostic = QStringLiteral("Viewport %1x%2, from (%3, %4), to (%5, %6)")
-                                        .arg(canvas->viewport()->width())
-                                        .arg(canvas->viewport()->height())
+                                        .arg(canvas->width())
+                                        .arg(canvas->height())
                                         .arg(from.x())
                                         .arg(from.y())
                                         .arg(to.x())
                                         .arg(to.y());
-    QVERIFY2(canvas->viewport()->rect().contains(from), qPrintable(geometryDiagnostic));
-    QVERIFY2(canvas->viewport()->rect().contains(to), qPrintable(geometryDiagnostic));
+    QVERIFY2(canvas->rect().contains(from), qPrintable(geometryDiagnostic));
+    QVERIFY2(canvas->rect().contains(to), qPrintable(geometryDiagnostic));
 
     historyManager->reset();
     const auto version = runtime.documentVersion();
     const auto before = TestSupport::projectSnapshot(*appModel);
     const auto originalStart = clip->start();
 
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, from);
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, from);
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()), canonicalClipIds({clipId}));
     // A Ctrl click that never moves deselects on release, not on press.
-    QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier, from);
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::ControlModifier, from);
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()), canonicalClipIds({clipId}));
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier, from);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::ControlModifier, from);
     QVERIFY(appStatus->selectedClips.get().isEmpty());
     QCOMPARE(runtime.documentVersion(), version);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), before);
 
     // Ctrl held before the press copies as well, the way the other DAWs do it.
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, from);
-    QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier, from);
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, from);
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::ControlModifier, from);
     QMouseEvent copyMove(QEvent::MouseMove, QPointF(to),
-                         QPointF(canvas->viewport()->mapToGlobal(to)), Qt::NoButton,
+                         QPointF(canvas->mapToGlobal(to)), Qt::NoButton,
                          Qt::LeftButton, Qt::ControlModifier);
-    QApplication::sendEvent(canvas->viewport(), &copyMove);
+    QApplication::sendEvent(canvas, &copyMove);
     // The source keeps its place: only the copy preview follows the pointer.
     QCOMPARE(clip->start(), originalStart);
     QCOMPARE(item->start(), originalStart);
@@ -965,7 +964,7 @@ void ApplicationGuiTests::trackCtrlDragDuplicatesTheSelection() {
     QCOMPARE(runtime.documentVersion(), version);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), before);
 
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier, to);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::ControlModifier, to);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(runtime.documentVersion().revision, version.revision + 1);
     QCOMPARE(clip->start(), originalStart);
@@ -988,18 +987,18 @@ void ApplicationGuiTests::trackCtrlDragDuplicatesTheSelection() {
 
     // Ctrl arriving mid-drag reaches the preview without any pointer event.
     const auto afterUndo = runtime.documentVersion();
-    QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, from);
-    QMouseEvent move(QEvent::MouseMove, QPointF(to), QPointF(canvas->viewport()->mapToGlobal(to)),
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, from);
+    QMouseEvent move(QEvent::MouseMove, QPointF(to), QPointF(canvas->mapToGlobal(to)),
                      Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas->viewport(), &move);
+    QApplication::sendEvent(canvas, &move);
     QCOMPARE(item->start(), originalStart + moveTicks);
     QCOMPARE(item->trackIndex(), 1);
-    QTest::keyPress(canvas->viewport(), Qt::Key_Control);
+    QTest::keyPress(canvas, Qt::Key_Control);
     QCOMPARE(clip->start(), originalStart);
     QCOMPARE(runtime.documentVersion(), afterUndo);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), before);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, to);
-    QTest::keyRelease(canvas->viewport(), Qt::Key_Control);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, to);
+    QTest::keyRelease(canvas, Qt::Key_Control);
     QCOMPARE(targetTrackModel->clips().count(), 1);
     copy = *targetTrackModel->clips().begin();
     QVERIFY(copy && copy->id() != clipId);
@@ -1024,11 +1023,11 @@ void ApplicationGuiTests::trackClipGroupDragCommitsAtomically() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     TrackEditorView editor;
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     const auto clearDocument = qScopeGuard([&] {
         trackController->setParentWidget(nullptr);
-        canvas->discardAction();
+        TestSupport::cancelTrackGesture(canvas);
         runtime.documents().commitNewDocument(
             commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
         const auto finished = QTest::qWaitFor([] { return taskManager->tasks().isEmpty(); }, 10000);
@@ -1087,13 +1086,13 @@ void ApplicationGuiTests::trackClipGroupDragCommitsAtomically() {
     }
 
     editor.resize(1200, 560);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
     canvas->setFocus();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->width() > 600);
-    QVERIFY(canvas->setViewportScale(2.0, 1.0));
-    canvas->setViewportStartTick(0);
+    QTRY_VERIFY(editor.isVisible() && canvas->width() > 600);
+    QVERIFY(canvas->setViewScale(2.0, 1.0));
+    TestSupport::setTrackStart(canvas, 0);
     QCoreApplication::processEvents();
     historyManager->reset();
     const auto before = runtime.documentVersion();
@@ -1102,39 +1101,39 @@ void ApplicationGuiTests::trackClipGroupDragCommitsAtomically() {
     constexpr int originalBlockTrack = 0;
     constexpr int originalAnchorTrack = 1;
 
-    auto *blockItem = editor.findClipItemById(blockClipId);
-    auto *anchorItem = editor.findClipItemById(anchorClipId);
+    auto blockItem = TestSupport::trackClip(editor, blockClipId);
+    auto anchorItem = TestSupport::trackClip(editor, anchorClipId);
     QVERIFY(blockItem && anchorItem);
-    const auto pointFor = [canvas](const AbstractClipView *item) {
-        return canvas->mapFromScene(item->sceneBoundingRect().center());
+    const auto pointFor = [canvas](const auto &item) {
+        return TestSupport::trackScenePoint(canvas, item->sceneBounds().center());
     };
-    QVERIFY(canvas->viewport()->rect().contains(pointFor(blockItem)));
-    QVERIFY(canvas->viewport()->rect().contains(pointFor(anchorItem)));
+    QVERIFY(canvas->rect().contains(pointFor(blockItem)));
+    QVERIFY(canvas->rect().contains(pointFor(anchorItem)));
 
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier, pointFor(blockItem));
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier,
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::ControlModifier, pointFor(blockItem));
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::ControlModifier,
                       pointFor(anchorItem));
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()),
              canonicalClipIds({blockClipId, anchorClipId}));
 
     constexpr int moveTicks = 480;
     const auto rowPitch = TracksEditorGlobal::trackHeight * canvas->scaleY();
-    const auto tickDelta = canvas->sceneXForTick(moveTicks) - canvas->sceneXForTick(0);
-    const auto from = canvas->mapFromScene(anchorItem->sceneBoundingRect().center());
-    const auto to = canvas->mapFromScene(anchorItem->sceneBoundingRect().center() +
+    const auto tickDelta = TestSupport::trackSceneX(canvas, moveTicks) - TestSupport::trackSceneX(canvas, 0);
+    const auto from = TestSupport::trackScenePoint(canvas, anchorItem->sceneBounds().center());
+    const auto to = TestSupport::trackScenePoint(canvas, anchorItem->sceneBounds().center() +
                                          QPointF(tickDelta, rowPitch));
-    QCOMPARE(canvas->itemAt(from), static_cast<QGraphicsItem *>(anchorItem));
+    QCOMPARE(TestSupport::trackItem(canvas)->clipIdAt(from), anchorItem->id);
 
-    QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, from);
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, from);
     // Pressing a clip that belongs to the block must keep the block, not collapse it.
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()),
              canonicalClipIds({blockClipId, anchorClipId}));
     QVERIFY(editSessionManager->hasActiveTransaction());
     {
         QMouseEvent move(QEvent::MouseMove, QPointF(to),
-                         QPointF(canvas->viewport()->mapToGlobal(to)), Qt::NoButton, Qt::LeftButton,
+                         QPointF(canvas->mapToGlobal(to)), Qt::NoButton, Qt::LeftButton,
                          Qt::AltModifier);
-        QApplication::sendEvent(canvas->viewport(), &move);
+        QApplication::sendEvent(canvas, &move);
     }
     QCOMPARE(blockItem->start() + blockItem->clipStart(), originalBlockStart + moveTicks);
     QCOMPARE(anchorItem->start() + anchorItem->clipStart(), originalAnchorStart + moveTicks);
@@ -1143,7 +1142,7 @@ void ApplicationGuiTests::trackClipGroupDragCommitsAtomically() {
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::AltModifier, to);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::AltModifier, to);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(blockClip->start() + blockClip->clipStart(), originalBlockStart + moveTicks);
     QCOMPARE(anchorClip->start() + anchorClip->clipStart(), originalAnchorStart + moveTicks);
@@ -1156,8 +1155,8 @@ void ApplicationGuiTests::trackClipGroupDragCommitsAtomically() {
         QCOMPARE(audio->materialLengthMs(), 5000.0);
     }
     QVERIFY(historyManager->canUndo());
-    blockItem = editor.findClipItemById(blockClipId);
-    anchorItem = editor.findClipItemById(anchorClipId);
+    blockItem = TestSupport::trackClip(editor, blockClipId);
+    anchorItem = TestSupport::trackClip(editor, anchorClipId);
     QVERIFY(blockItem && anchorItem);
     QCOMPARE(blockItem->start(), blockClip->start());
     QCOMPARE(anchorItem->start(), anchorClip->start());
@@ -1187,11 +1186,11 @@ void ApplicationGuiTests::trackClipGroupTrimCommitsAtomically() {
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
 
     TrackEditorView editor;
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     const auto clearDocument = qScopeGuard([&] {
         trackController->setParentWidget(nullptr);
-        canvas->discardAction();
+        TestSupport::cancelTrackGesture(canvas);
         runtime.documents().commitNewDocument(
             commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
     });
@@ -1227,53 +1226,53 @@ void ApplicationGuiTests::trackClipGroupTrimCommitsAtomically() {
     const auto originalSecondLen = secondClip->clipLen();
 
     editor.resize(1200, 560);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
     canvas->setFocus();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->width() > 600);
-    QVERIFY(canvas->setViewportScale(2.0, 1.0));
-    canvas->setViewportStartTick(0);
+    QTRY_VERIFY(editor.isVisible() && canvas->width() > 600);
+    QVERIFY(canvas->setViewScale(2.0, 1.0));
+    TestSupport::setTrackStart(canvas, 0);
     QCoreApplication::processEvents();
     historyManager->reset();
     const auto before = runtime.documentVersion();
 
-    auto *firstItem = editor.findClipItemById(firstClipId);
-    auto *secondItem = editor.findClipItemById(secondClipId);
+    auto firstItem = TestSupport::trackClip(editor, firstClipId);
+    auto secondItem = TestSupport::trackClip(editor, secondClipId);
     QVERIFY(firstItem && secondItem);
-    const auto pointFor = [canvas](const AbstractClipView *item) {
-        return canvas->mapFromScene(item->sceneBoundingRect().center());
+    const auto pointFor = [canvas](const auto &item) {
+        return TestSupport::trackScenePoint(canvas, item->sceneBounds().center());
     };
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier, pointFor(firstItem));
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier,
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::ControlModifier, pointFor(firstItem));
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::ControlModifier,
                       pointFor(secondItem));
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()),
              canonicalClipIds({firstClipId, secondClipId}));
 
     constexpr int trimTicks = 240;
-    const auto tickDelta = canvas->sceneXForTick(trimTicks) - canvas->sceneXForTick(0);
-    const auto edgeScene = QPointF(edge > 0 ? secondItem->sceneBoundingRect().right() - 2
-                                            : secondItem->sceneBoundingRect().left() + 2,
-                                   secondItem->sceneBoundingRect().center().y());
-    const auto from = canvas->mapFromScene(edgeScene);
-    const auto to = canvas->mapFromScene(edgeScene + QPointF(edge * tickDelta, 0));
-    QVERIFY(canvas->viewport()->rect().contains(from));
+    const auto tickDelta = TestSupport::trackSceneX(canvas, trimTicks) - TestSupport::trackSceneX(canvas, 0);
+    const auto edgeScene = QPointF(edge > 0 ? secondItem->sceneBounds().right() - 2
+                                            : secondItem->sceneBounds().left() + 2,
+                                   secondItem->sceneBounds().center().y());
+    const auto from = TestSupport::trackScenePoint(canvas, edgeScene);
+    const auto to = TestSupport::trackScenePoint(canvas, edgeScene + QPointF(edge * tickDelta, 0));
+    QVERIFY(canvas->rect().contains(from));
 
-    QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, from);
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, from);
     // The edge press must keep the block: trimming one clip trims the whole selection.
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()),
              canonicalClipIds({firstClipId, secondClipId}));
     {
         QMouseEvent move(QEvent::MouseMove, QPointF(to),
-                         QPointF(canvas->viewport()->mapToGlobal(to)), Qt::NoButton, Qt::LeftButton,
+                         QPointF(canvas->mapToGlobal(to)), Qt::NoButton, Qt::LeftButton,
                          Qt::AltModifier);
-        QApplication::sendEvent(canvas->viewport(), &move);
+        QApplication::sendEvent(canvas, &move);
     }
     QCOMPARE(secondItem->clipLen(), originalSecondLen + trimTicks);
     QCOMPARE(firstItem->clipLen(), originalFirstLen + trimTicks);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::AltModifier, to);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::AltModifier, to);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(firstClip->clipLen(), originalFirstLen + trimTicks);
     QCOMPARE(secondClip->clipLen(), originalSecondLen + trimTicks);
@@ -1302,11 +1301,11 @@ void ApplicationGuiTests::trackClipSelectionModifiersAndNudge() {
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
 
     TrackEditorView editor;
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     const auto clearDocument = qScopeGuard([&] {
         trackController->setParentWidget(nullptr);
-        canvas->discardAction();
+        TestSupport::cancelTrackGesture(canvas);
         runtime.documents().commitNewDocument(
             commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
     });
@@ -1334,36 +1333,36 @@ void ApplicationGuiTests::trackClipSelectionModifiersAndNudge() {
     const auto lastId = clips.at(2)->id();
 
     editor.resize(editorWidth, 560);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
     canvas->setFocus();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->isVisible());
+    QTRY_VERIFY(editor.isVisible() && canvas->isVisible());
     // Native window systems may constrain the requested window size to the screen.
     // Fit the fixture's clips to the actual canvas instead of requiring a desktop width.
     constexpr int visibleTicks = 5760;
-    const auto availableWidth = canvas->viewport()->width() -
+    const auto availableWidth = canvas->width() -
                                 TracksEditorGlobal::trackViewLeftMargin - 20;
     QVERIFY(availableWidth > 0);
     const auto scale = availableWidth * static_cast<double>(AppGlobal::ticksPerQuarterNote) /
                        (visibleTicks * TracksEditorGlobal::pixelsPerQuarterNote);
-    QVERIFY(canvas->setViewportScale(std::min(1.5, scale), 1.0));
-    canvas->setViewportStartTick(0);
+    QVERIFY(canvas->setViewScale(std::min(1.5, scale), 1.0));
+    TestSupport::setTrackStart(canvas, 0);
     QCoreApplication::processEvents();
     historyManager->reset();
 
-    auto *firstItem = editor.findClipItemById(firstId);
-    auto *lastItem = editor.findClipItemById(lastId);
+    auto firstItem = TestSupport::trackClip(editor, firstId);
+    auto lastItem = TestSupport::trackClip(editor, lastId);
     QVERIFY(firstItem && lastItem);
-    const auto pointFor = [canvas](const AbstractClipView *item) {
-        return canvas->mapFromScene(item->sceneBoundingRect().center());
+    const auto pointFor = [canvas](const auto &item) {
+        return TestSupport::trackScenePoint(canvas, item->sceneBounds().center());
     };
-    QVERIFY(canvas->viewport()->rect().contains(pointFor(firstItem)));
-    QVERIFY(canvas->viewport()->rect().contains(pointFor(lastItem)));
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, pointFor(firstItem));
+    QVERIFY(canvas->rect().contains(pointFor(firstItem)));
+    QVERIFY(canvas->rect().contains(pointFor(lastItem)));
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, pointFor(firstItem));
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()), canonicalClipIds({firstId}));
     const auto modifier = rangeSelect ? Qt::ShiftModifier : Qt::ControlModifier;
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, modifier, pointFor(lastItem));
+    QTest::mouseClick(canvas, Qt::LeftButton, modifier, pointFor(lastItem));
     const auto expectedSelection =
         rangeSelect ? QList<int>{firstId, clips.at(1)->id(), lastId} : QList<int>{firstId, lastId};
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()), canonicalClipIds(expectedSelection));
@@ -1378,7 +1377,7 @@ void ApplicationGuiTests::trackClipSelectionModifiersAndNudge() {
 
     // Arrow keys move the whole selection by one WYSIWYG grid step.
     canvas->setFocus();
-    const auto step = canvas->snapStep(false, originalStarts.constFirst());
+    const auto step = canvas->snapStep(originalStarts.constFirst());
     QVERIFY(step > 1);
     auto baseline = runtime.documentVersion();
     QTest::keyClick(canvas, Qt::Key_Right);
@@ -1412,7 +1411,7 @@ void ApplicationGuiTests::trackClipSelectionModifiersAndNudge() {
 
     // A plain click on a clip that belongs to the selection collapses it to that clip.
     baseline = runtime.documentVersion();
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, pointFor(lastItem));
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, pointFor(lastItem));
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()), canonicalClipIds({lastId}));
     QCOMPARE(runtime.documentVersion(), baseline);
 }
@@ -1430,11 +1429,11 @@ void ApplicationGuiTests::trackClipRangeAnchorClearsWithTheSelection() {
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
 
     TrackEditorView editor;
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     const auto clearDocument = qScopeGuard([&] {
         trackController->setParentWidget(nullptr);
-        canvas->discardAction();
+        TestSupport::cancelTrackGesture(canvas);
         runtime.documents().commitNewDocument(
             commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
     });
@@ -1461,61 +1460,61 @@ void ApplicationGuiTests::trackClipRangeAnchorClearsWithTheSelection() {
     const auto lastId = clips.at(2)->id();
 
     editor.resize(editorWidth, 560);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
     canvas->setFocus();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->isVisible());
+    QTRY_VERIFY(editor.isVisible() && canvas->isVisible());
     // Native window systems may constrain the requested window size to the screen.
     // Fit the fixture's clips to the actual canvas instead of requiring a desktop width.
     constexpr int visibleTicks = 5760;
-    const auto availableWidth = canvas->viewport()->width() -
+    const auto availableWidth = canvas->width() -
                                 TracksEditorGlobal::trackViewLeftMargin - 20;
     QVERIFY(availableWidth > 0);
     const auto scale = availableWidth * static_cast<double>(AppGlobal::ticksPerQuarterNote) /
                        (visibleTicks * TracksEditorGlobal::pixelsPerQuarterNote);
-    QVERIFY(canvas->setViewportScale(std::min(1.5, scale), 1.0));
-    canvas->setViewportStartTick(0);
+    QVERIFY(canvas->setViewScale(std::min(1.5, scale), 1.0));
+    TestSupport::setTrackStart(canvas, 0);
     QCoreApplication::processEvents();
     historyManager->reset();
     const auto before = runtime.documentVersion();
 
-    auto *firstItem = editor.findClipItemById(firstId);
-    auto *lastItem = editor.findClipItemById(lastId);
+    auto firstItem = TestSupport::trackClip(editor, firstId);
+    auto lastItem = TestSupport::trackClip(editor, lastId);
     QVERIFY(firstItem && lastItem);
-    const auto pointFor = [canvas](const AbstractClipView *item) {
-        return canvas->mapFromScene(item->sceneBoundingRect().center());
+    const auto pointFor = [canvas](const auto &item) {
+        return TestSupport::trackScenePoint(canvas, item->sceneBounds().center());
     };
-    QVERIFY(canvas->viewport()->rect().contains(pointFor(firstItem)));
-    QVERIFY(canvas->viewport()->rect().contains(pointFor(lastItem)));
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, pointFor(firstItem));
+    QVERIFY(canvas->rect().contains(pointFor(firstItem)));
+    QVERIFY(canvas->rect().contains(pointFor(lastItem)));
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, pointFor(firstItem));
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()), canonicalClipIds({firstId}));
 
     // Clicking the empty lane below the clips clears the selection. The range anchor has to go with
     // it, so a Shift click afterwards selects one clip instead of ranging from the old one.
-    const auto blank = canvas->mapFromScene(
-        QPointF(canvas->sceneXForTick(480), TracksEditorGlobal::trackHeight * 1.5));
-    QVERIFY(canvas->viewport()->rect().contains(blank));
-    QVERIFY(!dynamic_cast<AbstractClipView *>(canvas->itemAt(blank)));
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, blank);
+    const auto blank = TestSupport::trackScenePoint(canvas, 
+        QPointF(TestSupport::trackSceneX(canvas, 480), TracksEditorGlobal::trackHeight * 1.5));
+    QVERIFY(canvas->rect().contains(blank));
+    QCOMPARE(TestSupport::trackItem(canvas)->clipIdAt(blank), -1);
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, blank);
     QVERIFY(appStatus->selectedClips.get().isEmpty());
 
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::ShiftModifier, pointFor(lastItem));
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::ShiftModifier, pointFor(lastItem));
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()), canonicalClipIds({lastId}));
 
     // A right press keeps the group whatever modifiers come with it: the menu decides what to act
     // on, so Ctrl must not toggle the clip away and Shift must not rebuild the range.
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::ControlModifier, pointFor(firstItem));
+    QTest::mouseClick(canvas, Qt::LeftButton, Qt::ControlModifier, pointFor(firstItem));
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()),
              canonicalClipIds({firstId, lastId}));
-    auto *secondItem = editor.findClipItemById(clips.at(1)->id());
+    auto secondItem = TestSupport::trackClip(editor, clips.at(1)->id());
     QVERIFY(secondItem);
     for (const auto modifier : {Qt::ControlModifier, Qt::ShiftModifier}) {
-        QTest::mouseClick(canvas->viewport(), Qt::RightButton, modifier, pointFor(firstItem));
+        QTest::mouseClick(canvas, Qt::RightButton, modifier, pointFor(firstItem));
         QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()),
                  canonicalClipIds({firstId, lastId}));
     }
-    QTest::mouseClick(canvas->viewport(), Qt::RightButton, Qt::ControlModifier,
+    QTest::mouseClick(canvas, Qt::RightButton, Qt::ControlModifier,
                       pointFor(secondItem));
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()), canonicalClipIds({clips.at(1)->id()}));
     QCOMPARE(runtime.documentVersion(), before);
@@ -1545,19 +1544,19 @@ void ApplicationGuiTests::trackClipTitleRenamesInline() {
         return clip ? clip->name() : QString();
     };
 
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     editor.resize(1400, 560);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
     canvas->setFocus();
     // Native window systems may constrain the requested window size to the
     // screen, so the click points are checked against the real canvas below
     // instead of requiring a desktop width.
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->isVisible());
-    QVERIFY(canvas->setViewportScale(1.0, 1.0));
-    canvas->setViewportStartTick(0);
+    QTRY_VERIFY(editor.isVisible() && canvas->isVisible());
+    QVERIFY(canvas->setViewScale(1.0, 1.0));
+    TestSupport::setTrackStart(canvas, 0);
     QCoreApplication::processEvents();
     historyManager->reset();
     const auto before = runtime.documentVersion();
@@ -1575,54 +1574,54 @@ void ApplicationGuiTests::trackClipTitleRenamesInline() {
     QCOMPARE(ClipTitleInlineEdit::editorWidthFor(wideName, editorFont, 40),
              ClipTitleInlineEdit::minimumEditorWidth);
 
-    auto *item = editor.findClipItemById(clipId);
+    auto item = TestSupport::trackClip(editor, clipId);
     QVERIFY(item);
     // A full-height clip owns a title band at its top and nothing else does.
-    QVERIFY(!item->titleBandRect().isEmpty());
-    QVERIFY(item->acceptsTitleRename(item->titleBandRect().center()));
-    QVERIFY(!item->acceptsTitleRename(item->rect().center()));
+    QVERIFY(!item->titleBounds().isEmpty());
+    QVERIFY(item->bounds().contains(item->titleBounds().center()));
+    QVERIFY(!item->titleBounds().contains(item->bounds().center()));
 
-    const auto titlePoint = canvas->mapFromScene(item->mapToScene(item->titleBandRect().center()));
-    const auto bodyPoint = canvas->mapFromScene(item->mapToScene(item->rect().center()));
-    QVERIFY(canvas->viewport()->rect().contains(titlePoint));
-    QVERIFY(canvas->viewport()->rect().contains(bodyPoint));
+    const auto titlePoint = item->titleBounds().center().toPoint();
+    const auto bodyPoint = item->bounds().center().toPoint();
+    QVERIFY(canvas->rect().contains(titlePoint));
+    QVERIFY(canvas->rect().contains(bodyPoint));
 
     // The body keeps the existing gesture: navigating to the clip editor is a
     // no-op without a registered window, so the assertion is that no rename
     // opened there.
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, bodyPoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, bodyPoint);
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, bodyPoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, bodyPoint);
     QVERIFY(!item->isTitleEditing());
     QCOMPARE(clipName(), clipDraft.properties.name);
     QCOMPARE(runtime.documentVersion(), before);
 
     // Double clicking the band opens the editor on the current name, selected.
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    auto *lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QCOMPARE(lineEdit->text(), clipDraft.properties.name);
-    QVERIFY(lineEdit->hasSelectedText());
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
+    auto *lineEdit = TestSupport::trackTitleField(canvas);
+    QCOMPARE(lineEdit->property("text").toString(), clipDraft.properties.name);
+    QVERIFY(!lineEdit->property("selectedText").toString().isEmpty());
     QTRY_VERIFY(item->isTitleEditing());
-    auto *overlay = canvas->viewport()->findChild<InlineTextEditOverlay *>();
+    auto *overlay = canvas->rootObject()->findChild<QuickInlineTextEdit *>();
     QVERIFY(overlay && overlay->isEditing());
     // The anchor is the title band, not the whole clip.
-    QVERIFY(overlay->geometry().top() <= 2);
-    QVERIFY(overlay->geometry().height() >= EditorItemGeometry::clipTitleHeight / 2);
+    QVERIFY(lineEdit->y() <= 2);
+    QVERIFY(lineEdit->height() >= EditorItemGeometry::clipTitleHeight / 2);
     // ... and its width follows the text inside the two bounds.
-    QVERIFY(overlay->geometry().width() >= ClipTitleInlineEdit::minimumEditorWidth);
-    QVERIFY(overlay->geometry().width() <= ClipTitleInlineEdit::maximumEditorWidth);
+    QVERIFY(lineEdit->width() >= ClipTitleInlineEdit::minimumEditorWidth);
+    QVERIFY(lineEdit->width() <= ClipTitleInlineEdit::maximumEditorWidth);
     // Emptying the field shrinks it to the floor, and typing grows it again.
-    QTest::keySequence(lineEdit, QKeySequence::SelectAll);
-    QTest::keyClick(lineEdit, Qt::Key_Delete);
-    QCOMPARE(overlay->geometry().width(), ClipTitleInlineEdit::minimumEditorWidth);
-    QTest::keyClicks(lineEdit, QString(200, QLatin1Char('W')));
-    QVERIFY(overlay->geometry().width() > ClipTitleInlineEdit::minimumEditorWidth);
-    QVERIFY(overlay->geometry().width() <= ClipTitleInlineEdit::maximumEditorWidth);
+    QTest::keySequence(canvas, QKeySequence::SelectAll);
+    QTest::keyClick(canvas, Qt::Key_Delete);
+    QCOMPARE(lineEdit->width(), ClipTitleInlineEdit::minimumEditorWidth);
+    QTest::keyClicks(canvas, QString(200, QLatin1Char('W')));
+    QVERIFY(lineEdit->width() > ClipTitleInlineEdit::minimumEditorWidth);
+    QVERIFY(lineEdit->width() <= ClipTitleInlineEdit::maximumEditorWidth);
 
     // Esc drops the text and leaves no action behind.
-    QTest::keyClicks(lineEdit, QStringLiteral("Discarded"));
-    QTest::keyClick(lineEdit, Qt::Key_Escape);
+    QTest::keyClicks(canvas, QStringLiteral("Discarded"));
+    QTest::keyClick(canvas, Qt::Key_Escape);
     QCOMPARE(clipName(), clipDraft.properties.name);
     QTRY_VERIFY(!item->isTitleEditing());
     QCOMPARE(runtime.documentVersion(), before);
@@ -1631,16 +1630,15 @@ void ApplicationGuiTests::trackClipTitleRenamesInline() {
     // A pure host resize keeps the session alive: Windows resizes the foreground
     // window to make room for the touch keyboard, and that must not close the
     // rename before anything can be typed.
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
     const auto editorSize = editor.size();
     editor.resize(editorSize.width(), editorSize.height() - 60);
     QCoreApplication::processEvents();
     QVERIFY(overlay->isEditing());
-    QTest::keyClicks(lineEdit, QStringLiteral("Resized phrase"));
-    QTest::keyClick(lineEdit, Qt::Key_Return);
+    QTest::keyClicks(canvas, QStringLiteral("Resized phrase"));
+    QTest::keyClick(canvas, Qt::Key_Return);
     QTRY_COMPARE(clipName(), QStringLiteral("Resized phrase"));
     historyManager->undo();
     QTRY_COMPARE(clipName(), clipDraft.properties.name);
@@ -1649,12 +1647,11 @@ void ApplicationGuiTests::trackClipTitleRenamesInline() {
 
     // Enter commits exactly one undoable rename, like the toolbar does.
     const auto beforeEnter = runtime.documentVersion();
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QTest::keyClicks(lineEdit, QStringLiteral("Edited phrase"));
-    QTest::keyClick(lineEdit, Qt::Key_Return);
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
+    QTest::keyClicks(canvas, QStringLiteral("Edited phrase"));
+    QTest::keyClick(canvas, Qt::Key_Return);
     QTRY_COMPARE(clipName(), QStringLiteral("Edited phrase"));
     QCOMPARE(runtime.documentVersion().revision, beforeEnter.revision + 1);
     QVERIFY(historyManager->canUndo());
@@ -1663,36 +1660,33 @@ void ApplicationGuiTests::trackClipTitleRenamesInline() {
     QVERIFY(!historyManager->canUndo());
 
     // Trimming down to the same text must not produce an action.
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QTest::keyClicks(lineEdit, QStringLiteral("  ") + clipDraft.properties.name + "  ");
-    QTest::keyClick(lineEdit, Qt::Key_Return);
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
+    QTest::keyClicks(canvas, QStringLiteral("  ") + clipDraft.properties.name + "  ");
+    QTest::keyClick(canvas, Qt::Key_Return);
     QTRY_VERIFY(!item->isTitleEditing());
     QCOMPARE(clipName(), clipDraft.properties.name);
     QVERIFY(!historyManager->canUndo());
 
     // A clip name may be empty.
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QTest::keySequence(lineEdit, QKeySequence::SelectAll);
-    QTest::keyClick(lineEdit, Qt::Key_Delete);
-    QTest::keyClick(lineEdit, Qt::Key_Return);
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
+    QTest::keySequence(canvas, QKeySequence::SelectAll);
+    QTest::keyClick(canvas, Qt::Key_Delete);
+    QTest::keyClick(canvas, Qt::Key_Return);
     QTRY_COMPARE(clipName(), QString());
     historyManager->undo();
     QTRY_COMPARE(clipName(), clipDraft.properties.name);
     historyManager->reset();
 
     // Zooming the canvas is an external event: it commits and closes.
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QTest::keyClicks(lineEdit, QStringLiteral("Zoomed phrase"));
-    QVERIFY(canvas->setViewportScale(1.0, 1.2));
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
+    QTest::keyClicks(canvas, QStringLiteral("Zoomed phrase"));
+    QVERIFY(canvas->setViewScale(1.0, 1.2));
     QTRY_COMPARE(clipName(), QStringLiteral("Zoomed phrase"));
     QTRY_VERIFY(!item->isTitleEditing());
     historyManager->undo();
@@ -1700,25 +1694,22 @@ void ApplicationGuiTests::trackClipTitleRenamesInline() {
 
     // Vertically shrunk far enough, the title is centred over the body and the
     // band no longer claims any double click.
-    QVERIFY(canvas->setViewportScale(1.0, 0.6));
+    QVERIFY(canvas->setViewScale(1.0, 0.6));
     QCoreApplication::processEvents();
-    QVERIFY(item->titleBandRect().isEmpty());
-    QVERIFY(!item->acceptsTitleRename(
-        QPointF(item->rect().center().x(), EditorItemGeometry::clipTitleHeight * 0.5)));
-    const auto narrowPoint = canvas->mapFromScene(item->mapToScene(item->rect().center()));
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, narrowPoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, narrowPoint);
+    QVERIFY(item->titleBounds().isEmpty());
+    const auto narrowPoint = item->bounds().center().toPoint();
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, narrowPoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, narrowPoint);
     QVERIFY(!item->isTitleEditing());
-    QVERIFY(canvas->setViewportScale(1.0, 1.0));
+    QVERIFY(canvas->setViewScale(1.0, 1.0));
     QCoreApplication::processEvents();
 
     // Deleting the target closes the editor instead of writing a name into a
     // clip that is gone.
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QTest::keyClicks(lineEdit, QStringLiteral("Removed phrase"));
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
+    QTest::keyClicks(canvas, QStringLiteral("Removed phrase"));
     trackController->onRemoveClips({clipId});
     QTRY_VERIFY(!overlay->isEditing());
     QVERIFY(!context->m_appModel->findClipById(clipId));
@@ -1741,14 +1732,13 @@ void ApplicationGuiTests::trackClipTitleRenamesInline() {
             if (clip->name() == QStringLiteral("Fresh phrase"))
                 freshClipId = clip->id();
     QVERIFY(freshClipId >= 0);
-    item = editor.findClipItemById(freshClipId);
+    item = TestSupport::trackClip(editor, freshClipId);
     QVERIFY(item);
-    const auto freshPoint = canvas->mapFromScene(item->mapToScene(item->titleBandRect().center()));
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, freshPoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, freshPoint);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QTest::keyClicks(lineEdit, QStringLiteral("Stale phrase"));
+    const auto freshPoint = item->titleBounds().center().toPoint();
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, freshPoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, freshPoint);
+    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
+    QTest::keyClicks(canvas, QStringLiteral("Stale phrase"));
 
     auto replacement = Automation::DocumentAutomationFacade::newDocumentDraft(false);
     Automation::TrackDraftDto replacementTrack;
@@ -1785,33 +1775,32 @@ void ApplicationGuiTests::trackClipTitleEndsOnTrackInsert() {
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, trackDraft));
 
     const auto clipId = (*context->m_appModel->tracks().first()->clips().begin())->id();
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     editor.resize(1400, 560);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
     canvas->setFocus();
     // Native window systems may constrain the requested window size to the
     // screen, so the click point is checked against the real canvas instead of
     // requiring a desktop width.
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->isVisible());
-    QVERIFY(canvas->setViewportScale(1.0, 1.0));
-    canvas->setViewportStartTick(0);
+    QTRY_VERIFY(editor.isVisible() && canvas->isVisible());
+    QVERIFY(canvas->setViewScale(1.0, 1.0));
+    TestSupport::setTrackStart(canvas, 0);
     QCoreApplication::processEvents();
     historyManager->reset();
 
-    auto *item = editor.findClipItemById(clipId);
+    auto item = TestSupport::trackClip(editor, clipId);
     QVERIFY(item);
-    const auto titlePoint = canvas->mapFromScene(item->mapToScene(item->titleBandRect().center()));
-    QVERIFY(canvas->viewport()->rect().contains(titlePoint));
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    auto *lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    auto *overlay = canvas->viewport()->findChild<InlineTextEditOverlay *>();
+    const auto titlePoint = item->titleBounds().center().toPoint();
+    QVERIFY(canvas->rect().contains(titlePoint));
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
+    auto *overlay = canvas->rootObject()->findChild<QuickInlineTextEdit *>();
     QVERIFY(overlay && overlay->isEditing());
-    QTest::keyClicks(lineEdit, QStringLiteral("Stale phrase"));
+    QTest::keyClicks(canvas, QStringLiteral("Stale phrase"));
 
     // Inserting a track above moves the clip to another row, so the anchor the
     // editor was opened on no longer belongs to it: the session has to end.
@@ -1820,11 +1809,11 @@ void ApplicationGuiTests::trackClipTitleEndsOnTrackInsert() {
 
     // Reordering does the same thing without inserting anything.
     const auto movedPoint =
-        canvas->mapFromScene(item->mapToScene(item->titleBandRect().center()));
-    QVERIFY(canvas->viewport()->rect().contains(movedPoint));
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, movedPoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, movedPoint);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
+        item->titleBounds().center().toPoint();
+    QVERIFY(canvas->rect().contains(movedPoint));
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, movedPoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, movedPoint);
+    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
     QVERIFY(overlay->isEditing());
     trackController->onMoveTrack(1, 0);
     QTRY_VERIFY(!overlay->isEditing());
@@ -1866,29 +1855,28 @@ void ApplicationGuiTests::trackClipTitleSurvivesUnrelatedClipUpdates() {
     QVERIFY(editedId >= 0);
     QVERIFY(otherId >= 0);
 
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     editor.resize(1400, 560);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
     canvas->setFocus();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->isVisible());
-    QVERIFY(canvas->setViewportScale(1.0, 1.0));
-    canvas->setViewportStartTick(0);
+    QTRY_VERIFY(editor.isVisible() && canvas->isVisible());
+    QVERIFY(canvas->setViewScale(1.0, 1.0));
+    TestSupport::setTrackStart(canvas, 0);
     QCoreApplication::processEvents();
 
-    auto *item = editor.findClipItemById(editedId);
+    auto item = TestSupport::trackClip(editor, editedId);
     QVERIFY(item);
-    const auto titlePoint = canvas->mapFromScene(item->mapToScene(item->titleBandRect().center()));
-    QVERIFY(canvas->viewport()->rect().contains(titlePoint));
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    auto *lineEdit = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    auto *overlay = canvas->viewport()->findChild<InlineTextEditOverlay *>();
+    const auto titlePoint = item->titleBounds().center().toPoint();
+    QVERIFY(canvas->rect().contains(titlePoint));
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
+    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
+    auto *overlay = canvas->rootObject()->findChild<QuickInlineTextEdit *>();
     QVERIFY(overlay && overlay->isEditing());
-    QTest::keyClicks(lineEdit, QStringLiteral("Still typing"));
+    QTest::keyClicks(canvas, QStringLiteral("Still typing"));
 
     // Another clip updating under the open editor - an audio decode finishing,
     // for example - must not commit the name the user is still typing.
@@ -1904,7 +1892,7 @@ void ApplicationGuiTests::trackClipTitleSurvivesUnrelatedClipUpdates() {
              QStringLiteral("Edited phrase"));
 
     // The rename itself still commits, once, on Enter.
-    QTest::keyClick(lineEdit, Qt::Key_Return);
+    QTest::keyClick(canvas, Qt::Key_Return);
     QTRY_COMPARE(context->m_appModel->findClipById(editedId)->name(),
                  QStringLiteral("Still typing"));
     QTRY_VERIFY(!overlay->isEditing());
@@ -1935,50 +1923,50 @@ void ApplicationGuiTests::trackClipDropOnAppendRowCreatesTrack() {
     // The view has to exist first: it builds its rows and clip items from the
     // model signals, not from a snapshot taken in the constructor.
     TrackEditorView editor;
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     editor.resize(1200, 500);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->width() > 600);
+    QTRY_VERIFY(editor.isVisible() && canvas->width() > 600);
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, trackDraft));
     const auto *source = context->m_appModel->tracks().first();
     const auto clipId = (*source->clips().begin())->id();
-    QVERIFY(canvas->setViewportScale(2.0, 1.0));
-    canvas->setViewportStartTick(0);
-    canvas->setVerticalBarValue(0);
+    QVERIFY(canvas->setViewScale(2.0, 1.0));
+    TestSupport::setTrackStart(canvas, 0);
+    canvas->setVerticalOffset(0);
     QCoreApplication::processEvents();
 
-    auto *item = editor.findClipItemById(clipId);
+    auto item = TestSupport::trackClip(editor, clipId);
     QVERIFY(item);
-    const auto clipCenter = item->sceneBoundingRect().center();
-    const auto press = canvas->mapFromScene(clipCenter);
+    const auto clipCenter = item->sceneBounds().center();
+    const auto press = TestSupport::trackScenePoint(canvas, clipCenter);
     // One row below the only real track: the virtual append row.
     const auto release =
-        canvas->mapFromScene(QPointF(clipCenter.x(), TracksEditorGlobal::trackHeight * 1.5));
-    QVERIFY(canvas->viewport()->rect().contains(press));
-    QVERIFY(canvas->viewport()->rect().contains(release));
+        TestSupport::trackScenePoint(canvas, QPointF(clipCenter.x(), TracksEditorGlobal::trackHeight * 1.5));
+    QVERIFY(canvas->rect().contains(press));
+    QVERIFY(canvas->rect().contains(release));
 
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto modelBefore = TestSupport::projectSnapshot(*context->m_appModel);
-    QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, press);
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
     const auto cancelOnFailure = qScopeGuard([&] {
         if (editSessionManager->hasActiveTransaction()) {
-            canvas->discardAction();
-            QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, release);
+            TestSupport::cancelTrackGesture(canvas);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
         }
     });
     QMouseEvent move(QEvent::MouseMove, QPointF(release),
-                     QPointF(canvas->viewport()->mapToGlobal(release)), Qt::NoButton,
+                     QPointF(canvas->mapToGlobal(release)), Qt::NoButton,
                      Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas->viewport(), &move);
+    QApplication::sendEvent(canvas, &move);
     QVERIFY(editSessionManager->hasActiveTransaction());
     // The track only exists after the release: the drag itself writes nothing.
     QCOMPARE(context->m_appModel->tracks().size(), 1);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), modelBefore);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, release);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
     QVERIFY(!editSessionManager->hasActiveTransaction());
 
     QCOMPARE(context->m_appModel->tracks().size(), 2);
@@ -2007,36 +1995,36 @@ void ApplicationGuiTests::trackAppendRowDoubleClickCreatesTrack() {
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
     const auto clearParent = qScopeGuard([] { trackController->setParentWidget(nullptr); });
     TrackEditorView editor;
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     editor.resize(1200, 500);
-    canvas->setAnimationEnabled(false);
+
     editor.show();
     editor.activateWindow();
-    QTRY_VERIFY(editor.isVisible() && canvas->viewport()->width() > 600);
+    QTRY_VERIFY(editor.isVisible() && canvas->width() > 600);
     Automation::TrackDraftDto trackDraft;
     trackDraft.name = QStringLiteral("Lead");
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, trackDraft));
-    QVERIFY(canvas->setViewportScale(1.0, 1.0));
-    canvas->setViewportStartTick(0);
-    canvas->setVerticalBarValue(0);
+    QVERIFY(canvas->setViewScale(1.0, 1.0));
+    TestSupport::setTrackStart(canvas, 0);
+    canvas->setVerticalOffset(0);
     QCoreApplication::processEvents();
 
-    const auto appendRowPoint = canvas->mapFromScene(
-        QPointF(canvas->sceneXForTick(960), TracksEditorGlobal::trackHeight * 1.5));
-    QVERIFY(canvas->viewport()->rect().contains(appendRowPoint));
+    const auto appendRowPoint = TestSupport::trackScenePoint(canvas, 
+        QPointF(TestSupport::trackSceneX(canvas, 960), TracksEditorGlobal::trackHeight * 1.5));
+    QVERIFY(canvas->rect().contains(appendRowPoint));
     historyManager->reset();
     const auto before = runtime.documentVersion();
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, appendRowPoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, appendRowPoint);
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, appendRowPoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, appendRowPoint);
     QCOMPARE(context->m_appModel->tracks().size(), 2);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
     QCOMPARE(context->m_appModel->tracks().last()->name(), TrackController::tr("New Track"));
     // A double click on a real track keeps creating a singing clip there.
-    const auto trackRowPoint = canvas->mapFromScene(
-        QPointF(canvas->sceneXForTick(960), TracksEditorGlobal::trackHeight * 0.5));
-    QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, trackRowPoint);
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, trackRowPoint);
+    const auto trackRowPoint = TestSupport::trackScenePoint(canvas, 
+        QPointF(TestSupport::trackSceneX(canvas, 960), TracksEditorGlobal::trackHeight * 0.5));
+    QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, trackRowPoint);
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, trackRowPoint);
     QCOMPARE(context->m_appModel->tracks().size(), 2);
     QCOMPARE(context->m_appModel->tracks().first()->clips().count(), 1);
     QVERIFY(runtime.history().undo(commandContext()));
