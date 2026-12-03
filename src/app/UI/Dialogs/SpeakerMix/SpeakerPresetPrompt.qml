@@ -11,6 +11,7 @@ Window {
     required property string operation
     readonly property bool naming: operation === "save"
     readonly property bool macQuestion: !naming && Qt.platform.os === "osx"
+    readonly property real dpr: Math.fround(Screen.devicePixelRatio)
     readonly property var colors: editor.mixColors
     readonly property var metrics: editor.promptLayout()
     readonly property int margin: macQuestion ? 24 : metrics.margin
@@ -68,7 +69,8 @@ Window {
         Keys.onEscapePressed: event => { prompt.close(); event.accepted = true }
         Image {
             visible: !prompt.naming
-            x: prompt.margin; y: prompt.topMargin
+            x: Math.round(prompt.margin * prompt.dpr) / prompt.dpr
+            y: Math.round(prompt.topMargin * prompt.dpr) / prompt.dpr
             width: prompt.metrics.iconSide; height: width
             source: prompt.naming ? "" : "image://speaker-prompt/question/" + Screen.devicePixelRatio
             smooth: false
@@ -112,7 +114,7 @@ Window {
                     onTriggered: caret.lit = !caret.lit
                 }
                 Rectangle {
-                    y: 1; width: 1; height: parent.height
+                    y: 1 / prompt.dpr; width: Math.max(1, Math.round(prompt.dpr)) / prompt.dpr; height: parent.height
                     visible: input.cursorVisible && input.selectionStart === input.selectionEnd && caret.lit
                     color: Qt.rgba(1-input.surface.r, 1-input.surface.g, 1-input.surface.b, 1)
                 }
