@@ -81,7 +81,7 @@ fixture 资格本身不是产品通过项。若某 fixture 不能稳定产生上
 | `CAP-AUDIO` | `AUDIO_TEST_ENDPOINT` 可播放测试音且音量已置于安全水平 | 真实听音与设备切换子场景未装备，视觉推理仍执行 |
 | `CAP-HOTPLUG` | `HOTPLUG_TEST_ENDPOINT` 可安全地添加/移除并恢复 | 仅 hot-plug 子场景未装备 |
 | `CAP-GPU` | 页面检测到符合门槛的 GPU，所选 provider 能完成一次隔离真实推理 | GPU 子场景未装备；CPU 子场景继续 |
-| `CAP-RHI` | RHI backend 可启动且窗口可由 Computer Use 重新绑定 | 仅 RHI 重复交互子场景未装备或按可归因错误判失败 |
+| `CAP-RHI` | Qt Quick 可在测试机的硬件图形接口上呈现窗口 | 记录可用图形接口，软件绘制仍需覆盖 |
 | `CAP-LIBRESVIP` | `LIBRESVIP_CLI` 可启动、版本已记录，`libresvip-project` 可转换 | LibreSVIP Open/Import 子场景未装备 |
 | `CAP-EXTRACT` | Rmvpe/Game 所需模型与 `audio-short.wav` 可分别完成 Extract Pitch/MIDI | 仅对应提取完成子场景未装备 |
 | `CAP-LONG-ASYNC` | 长解析、长解码或提取 fixture 能稳定提供可取消窗口 | 只影响对应 cancel/busy 子场景 |
@@ -106,9 +106,8 @@ buffer/sample-rate 的安全恢复。若某控件按已装备条件本应出现�
    操作用户已有实例；若单实例机制把请求转发给已有实例，本轮直接判为阻塞。
 5. 一切 Windows GUI 操作只用 Computer Use。每次观察后只做一个有意义动作，再重新
    观察；控件编号和坐标只对当前观察有效。
-6. 记录当前 Editor rendering backend。`GUI-G04～GUI-G15` 的结果只归属于实际运行的
-   backend；当 `CAP-RHI` 已装备并纳入本次资格表时，以独立子运行重复关键拖动、选择、缩放和
-   History 场景，不把两个 backend 的证据混为一轮。
+6. 记录测试进程使用的 Qt Quick 图形接口。`GUI-G04～GUI-G15` 在窗口中验证拖动、选择、
+   缩放和撤销。软件绘制复测在独立进程中设置 `QT_QUICK_BACKEND=software`。
 
 ### 3.2 测试桥规则
 
@@ -432,11 +431,10 @@ buffer/sample-rate 的安全恢复。若某控件按已装备条件本应出现�
 - **未能自动观察的限制**：设置写盘次数、no-op 不写盘、路径规范化的内部形式和 G2P language
   order 不在此页可见；后者当前没有已注册的用户设置页，不能记为 GUI 通过。
 
-### GUI-G17：Appearance、Developer、native frame 与 backend
+### GUI-G17：外观、开发者设置与原生窗口边框
 
 - **追踪**：`settings.update_appearance/update_developer/update_window`。
-- **前置**：记录主题、字体、动画、Use native frame、全部 Developer 开关、Editor rendering
-  backend 和窗口几何基线。工程已保存。记录 `CAP-RHI`，不要因未装备跳过其他设置。
+- **前置**：保存工程，记录主题、字体、动画、Use native frame、开发者选项及窗口几何。
 - **动作 A（即时项）**：切换 Light/Dark/System 中一个非基线主题并恢复，切换 Interface
   font、Enable animations 和 Duration scale。Developer 中开启 `Enable diagnostic output`，
   执行一组滚动/缩放后检查脱敏 debug output，逐项验证 Show log window、timeline/clip debug
@@ -444,17 +442,13 @@ buffer/sample-rate 的安全恢复。若某控件按已装备条件本应出现�
   位置。
 - **动作 B（restart-required）**：对 `Use native frame` 先切换并在提示中选择 Restart Later，
   确认进程和边框未变。再执行 Restart Now，重新绑定窗口并观察原生/自绘标题栏差异，然后
-  成对恢复并重启。`CAP-RHI` 已装备时选择 `Experimental (QRhiWidget)`，
-  Restart Later 后再 Restart Now。在 RHI 下重复轨道/片段选择、拖动、缩放、
-  钢琴卷帘画音符和参数曲线观察，随后恢复 `Legacy (QGraphicsView)` 并重启。
+  恢复原边框设置并重启。
 - **可观察断言**：主题、字体和动画即时反映，diagnostic 开关不仅持久，还在操作后产生预期
   性能诊断输出。Log window、debug overlay 和 detach 按钮随开关出现/消失。分离窗口出现在
-  任务栏，可独立最小化/还原/分屏，点击主窗口后不再固定置顶。Restart Later 不
-  替换进程，也不提前改变 native frame 或 backend。Restart Now 后两者分别真实生效。RHI 与
-  Legacy 的核心编辑结果一致，无空白帧、输入偏移或持续闪烁，窗口几何跨正常重启恢复。
+  任务栏，可独立最小化、还原和分屏。选择 Restart Later 后继续在原窗口编辑，选择
+  Restart Now 后采用新的边框，正常重启后恢复窗口几何。
 - **恢复/清理**：关闭 Log window 和 diagnostic output，重新附着 panel，恢复主题、字体、
-  动画、native frame、Legacy backend 和窗口几何，对所有 restart-required
-  项完成成对重启。把一次已保存的几何变化留给 `GUI-G24` 复核。
+  动画、native frame 和窗口几何。把一次已保存的几何变化留给 `GUI-G24` 复核。
 - **未能自动观察的限制**：RHI 的内部渲染 API、diagnostic 统计精度和
   `settings.update_window` 回调次数仍需日志/契约测试。GUI 负责证明实际窗口形态、输入与画面。
 

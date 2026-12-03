@@ -1825,21 +1825,6 @@ Right drag: Erase</source>
 <context>
     <name>DeveloperPage</name>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="136"/>
-        <source>Legacy (QGraphicsView)</source>
-        <translation>旧版 (QGraphicsView)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="139"/>
-        <source>Experimental (Qt Quick)</source>
-        <translation>实验性 (Qt Quick)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="147"/>
-        <source>The editor rendering backend will change after restarting the app. Do you want to restart now?</source>
-        <translation>编辑器渲染后端将在重启应用后生效。是否现在重启？</translation>
-    </message>
-    <message>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="153"/>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="157"/>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="161"/>
@@ -1945,16 +1930,6 @@ Right drag: Erase</source>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="197"/>
         <source>Drop the menu bar section from the title bar to preview the macOS chrome, where the menu lives in the system menu bar</source>
         <translation>从标题栏移除菜单栏区段，以预览 macOS 外观：那里的菜单位于系统菜单栏</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="200"/>
-        <source>Editor rendering backend</source>
-        <translation>编辑器渲染后端</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="201"/>
-        <source>Applies to the track editor and piano roll after restart</source>
-        <translation>重启后应用于轨道编辑器和钢琴卷帘</translation>
     </message>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="206"/>

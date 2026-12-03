@@ -83,12 +83,9 @@ distanceFromCenter = pow(10, V / 20) * halfLaneHeight
 - `laneRect(bounds, channels, lane)` / `laneHalfHeight(bounds, channels)`
 - `channelTag`：立体声 `L` / `R`，其余按 `lane + 1`
 
-## 后端契约
+## 波形画布
 
-两套后端由开发者选项 `editorRenderBackend` 二选一，行为等价，切换后视图状态保持（`AudioView::fallbackToLegacy` 用 `viewState()` 恢复时间视口）：
-
-- Legacy：`AudioViewGraphicsView` 派生 `TimeGraphicsView`，`AudioViewBackground` 派生 `TimeGridView` 画车道底色与分隔，每条车道一个 `AudioWaveformLaneView`（`setAcceptedMouseButtons(Qt::NoButton)`），位置由 `AudioLaneGeometry` 给出。
-- RHI：`AudioViewRhiWidget` 派生 `EditorRhiWidget` 与 `EditorTouchTarget`。视口用 `setVerticalContent(0.0, 1.0)` + `setScaleBounds(…, 1.0, 1.0)` 把纵向缩放钉死为 1、纵向偏移钉死为 0（`setEnsureContentFillsViewport(true, false)` 只让横向铺满）。时间网格走共享的 `TimelineLineEmitter`，波形走抽出来的 `WaveformRhiUtils::appendWaveform`。触摸只导航（`touchFingerEdits()` 返回 `false`、`touchContentAt()` 恒为 `None`、`touchBlankDragAction()` 为 `Pan`）。
+`AudioCanvasItem` 在 Qt Quick 场景中按声道绘制波形和分隔线。`AudioLaneGeometry` 将视口高度分配给各条车道，纵向缩放固定为 1，横向可缩放和滚动。时间网格使用 `TimelineLineEmitter`，各声道使用 `AudioWaveformSampler` 采样。触摸用于平移和缩放时间轴。同一剪辑完成解码或更新波形时保留当前时间视口。
 
 ## 视图状态
 
