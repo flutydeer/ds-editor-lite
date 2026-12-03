@@ -632,6 +632,26 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
                                      {60, true },
                                      {60, false}
         }));
+        // A glissando that starts on a key must not scroll a narrow keyboard.
+        panel.resize(700, panel.height());
+        QTRY_VERIFY(keyboardScroll->width() < keyboard->width());
+        QVERIFY(QMetaObject::invokeMethod(panel.rootObject(), "revealControl",
+                                          Q_ARG(QQuickItem *, keyboard)));
+        const auto contentX = keyboardScroll->property("contentX").toReal();
+        const auto c4 = keyboard->mapToScene(QPointF(290, 48)).toPoint();
+        const auto b3 = keyboard->mapToScene(QPointF(270, 48)).toPoint();
+        const auto a3 = keyboard->mapToScene(QPointF(250, 48)).toPoint();
+        receipt.events.clear();
+        auto *touch = QTest::createTouchDevice();
+        auto gesture = QTest::touchEvent(panel.windowHandle(), touch, false);
+        gesture.press(0, c4).commit();
+        gesture.move(0, b3).commit();
+        gesture.move(0, a3).commit();
+        gesture.release(0, a3).commit();
+        QTRY_COMPARE(receipt.events, (QList<PreviewNoteEvent>{
+            {60, true}, {60, false}, {59, true}, {59, false}, {57, true}, {57, false}
+        }));
+        QCOMPARE(keyboardScroll->property("contentX").toReal(), contentX);
         // The press syncs the unsaved control values into the live chain.
         const auto previewConfig = helper->m_previewMidiSynthesizer.noteSynthesizer()->config();
         const auto scoreConfig = helper->m_testSynthesizer.config();

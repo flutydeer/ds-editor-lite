@@ -13,6 +13,7 @@
 PianoKeyboardItem::PianoKeyboardItem(QQuickItem *parent)
     : QQuickPaintedItem(parent), m_keyboardFont(QGuiApplication::font()) {
     setAcceptedMouseButtons(Qt::LeftButton);
+    setKeepMouseGrab(true);
     setAcceptHoverEvents(true);
     setAntialiasing(true);
 }

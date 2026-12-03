@@ -11,22 +11,23 @@
 - 音域取 C2–C6（MIDI 36–84），共 49 键、29 个白键。用户确认五组足够，不铺满 88 键。
 - 白键固定 20px，整条 580×64px，与真实键盘比例接近，不随窗口拉伸。
 - 试听必须跟手：改了生成器立刻按一个键就要听到新音色，不能等关掉对话框。
-- 至少支持单指触控。多点触控本期不做，理由见第六节。
+- 屏幕键盘支持鼠标或单指点按与滑奏。外接 MIDI 键盘可以同时按住多个音。
 
 ## 二、组件结构
 
-原有左栏竖排键盘 `PianoKeyboardView` 与新键盘共用一套输入与状态机，几何与绘制各写各的，因为两者根本不是同一个布局：
+竖排键列与横向试听键盘共用 Qt Quick 输入和按键状态，各自定义布局、命中区域与绘制。
 
 | 文件 | 职责 |
 | --- | --- |
-| `UI/Controls/PianoKeyboardBase.h/.cpp` | 共用核心：三个 QSS 颜色属性、键位范围、悬停/按下状态、鼠标按下/滑奏/释放/移出/隐藏、滚轮转发策略、触摸时钉住祖先 scroller |
+| `UI/Controls/PianoKeyboardItem.h/.cpp` | 共用按键范围、颜色、悬停与按下状态，处理滑奏、释放和滚轮输入 |
+| `UI/Controls/PianoKeyboardBase.h/.cpp` | 在嵌入式窗口承载键盘，传入主题与字体，转发滚轮事件 |
 | `UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h/.cpp` | 竖排键列，几何跟随钢琴卷帘的小数键位范围，绘制带圆角的键带和八度标签，音符投给 `MidiSystem` |
 | `UI/Controls/HorizontalPianoKeyboardView.h/.cpp` | 横向试听键盘，C2–C6 真实钢琴布局，音符通过 `noteOn/noteOff` 信号交给持有者 |
 | `UI/Controls/PianoPaintUtils.h` | `isWhiteKey` / `noteName`，两侧共用（原先在 PianoRoll 目录下） |
 
 基类把「音符往哪去」留给子类，竖排键盘继续直接写 `MidiSystem` 的 integrator，横向键盘只发信号。这样控件本身不依赖音频模块，页面决定路由。
 
-基类还定义了一个 `keyRangeChanged()` 钩子。横向键盘在范围变化时重建白键表与「白键边界 → 黑键」表，并 `setFixedSize` 出自然尺寸。
+横向键盘在音域变化时重建白键表与「白键边界 → 黑键」表，并提供键床的自然尺寸。设置页用这个尺寸居中或滚动显示键床。
 
 滚轮策略：基类用 `isSignalConnected()` 判断有没有人接 `wheelScroll`。钢琴卷帘接了，就转发并 accept。试听键盘没人接，事件 ignore 后上浮给外层滚动区，页面滚动不受影响。
 
@@ -66,11 +67,7 @@ MidiMessageIntegrator m_previewMidiIntegrator  ->  MidiNoteSynthesizer m_preview
 
 ### 单指
 
-沿用第十三节给 Fader/PanSlider 定的形态，不认领触摸流：
-
-- 键区不设 `WA_AcceptTouchEvents`，Qt 把未接受的触摸合成成鼠标，既有的鼠标逻辑原样工作，点按与滑奏都能用。
-- 按下时调 `TouchClaimFilter::stopAncestorScrollers(this)`，把祖先链上所有 `QScroller` 钉回 Inactive。否则手指按住琴键拖动时，选项页会同时跟着滚。真实鼠标不驱动 TouchGesture scroller，这个调用对鼠标只是顺手停掉滑行。
-- 触摸被系统抢走（`TouchCancel`）时未认领，Qt 会补一条合成 release，状态自然复位。
+手指按下后，Qt Quick 将主触点的指针事件发送给键盘。键盘持续接收这次滑动，经过其他琴键时先释放前一个音，再发出新音。在窄窗口内也能滑奏。松开、丢失指针抓取或隐藏键盘时都会释放当前音。
 
 ### 外部 MIDI 输入
 
@@ -89,24 +86,17 @@ MidiMessageIntegrator m_previewMidiIntegrator  ->  MidiNoteSynthesizer m_preview
 
 ### 横向滚动
 
-默认窗口（900×600）下卡片内宽约 672px，键盘 580px 放得下，且有 `AlignHCenter` 居中。只有把窗口拉到最窄（对话框最小宽度约 776px，卡片内宽约 548px）时才会出现滚动条，作为兜底。滚动区用自己的 `padding: 0px` 规则抵消全局 `QScrollArea` 的 6px 内边距。
+卡片可用宽度达到 580px 时，整条键盘居中显示。更窄时，键床保留原有键宽，用户可以用底部横向滚动条移至其他音区。
 
-## 六、明确不做：多点触控
+## 六、已知限制
 
-- Qt 只有一根合成鼠标光标。键区不 accept 触摸时，两指也只产出一条合成鼠标流，最多单音。
-- 要真正多指，必须 accept 原始触摸流并按 touch point 维护各自的按键状态。但 `touch-and-pen-input-design.md` 第十三节已记录：认领（`TouchClaimFilter`）在纯拖动型控件上的真机投递不可靠，Fader/PanSlider 已经把认领拆掉。为一个试听键盘再造一层触摸层，风险与收益不成比例。
-- 音频侧倒是现成的：`MidiMessageIntegrator` 是消息队列，多路 noteOn/noteOff 天然支持。瓶颈全在输入层。
-- 将来的路径：键区 accept 触摸后维护 `touch point id -> key` 映射，直接向 `m_previewMidiIntegrator` 投消息。前置条件是有一条经过真机验证的触摸投递链路。
-
-## 七、已知限制
-
-- 一次只有一个音（单指 + 单光标），不做和弦。
+- 屏幕键盘一次跟踪一个按键。外接 MIDI 设备的按键高亮可以同时显示多个音。
 - 键盘比窗口宽时只能横向滚动，触摸下无法拖动键区平移（单指拖动已经被滑奏占用）。曾考虑在键床顶部放一个拖动视口的手柄，本期不做：音域收到 C2–C6 后默认窗口下已能整条放下，溢出只出现在把窗口拉到最窄的极端情况。
 - 八度标签依赖缩小的标签字体（下限 8px）。界面字体极大或 DPI 极高时可能整排消失，此时仍可通过黑白键的分组辨认八度。
 - 试听链跟随界面值但不写配置，关掉对话框才由 `modifyOption()` 落盘，与页面上其它控件一致。
 - 外部 MIDI 输入的高亮**只接在这一条试听键盘上**。钢琴卷帘左栏的竖排键盘还没接（状态接口在基类里已就绪：`setHeldKey` / `clearHeldKeys` / `isKeyHeld`，接上去只需在竖排键盘的绘制里加一层同样的 tint）。
 
-## 八、测试
+## 七、测试
 
 - `TestApplicationGui / tst_piano_keyboard`：横向键盘的固定尺寸、白键/黑键/黑键下方白键的命中、滑奏序列、按住时隐藏会补 note off、无接收者时滚轮不被消费、外框与黑键顶部裁剪、外部按住高亮的层级；`MidiInputNoteMonitor` 对 note on / note off / 力度 0 的 note on / all-notes-off / all-sound-off 的判定与解挂。
 - `TestApplicationGui / tst_audio_midi_settings`：MIDI 页里能找回键盘与滚动区，点键经页面接线投到实时链（用 `MidiMessageListener` 挂过滤器断言 note on/off），按下后实时合成器的包络等于页面控件的当前值且音高固定在 440Hz，外部输入经 MIDI 系统 integrator 能让键盘进入按住态并在 all-notes-off 后清空，同时配置与文档不受影响。
