@@ -1324,16 +1324,22 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     QTRY_VERIFY(canvas->centerKeyIndex() != centerKey);
     const auto lanes = editor.findChildren<InfoLaneView *>();
     QVERIFY(!lanes.isEmpty());
+    QVERIFY(editor.setViewScale(1.75, canvas->scaleY()));
     for (auto *lane : lanes) {
         QVERIFY(lane->isVisible());
+        // Isolate each lane wheel from the previous input's viewport animation.
+        QVERIFY(editor.centerAt(1920, 60));
+        editor.setHorizontalBarValue(64);
         const auto previousKey = canvas->centerKeyIndex();
-        const auto previousTick = canvas->startTick();
+        const QPointF previousTimeRange(canvas->startTick(), canvas->endTick());
+        QVERIFY(std::abs(previousTimeRange.x() - std::round(previousTimeRange.x())) > 0.1);
         const QPointF previousScale(canvas->scaleX(), canvas->scaleY());
         wheel(*lane);
         QTRY_VERIFY(canvas->centerKeyIndex() != previousKey);
-        QCOMPARE(canvas->startTick(), previousTick);
+        QCOMPARE(QPointF(canvas->startTick(), canvas->endTick()), previousTimeRange);
         QCOMPARE(QPointF(canvas->scaleX(), canvas->scaleY()), previousScale);
     }
+    QVERIFY(editor.centerAt(1920, 60));
     const auto bars = canvas->rootObject()->findChildren<EditorScrollBar *>();
     for (const auto orientation : {Qt::Horizontal, Qt::Vertical}) {
         const auto found = std::find_if(bars.begin(), bars.end(), [&](const auto *bar) {
