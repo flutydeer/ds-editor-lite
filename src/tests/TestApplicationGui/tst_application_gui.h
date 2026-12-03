@@ -131,6 +131,7 @@ private slots:
     void audioExportProgressFollowsTheTaskOutcome_data();
     void audioExportProgressFollowsTheTaskOutcome();
     void appearanceInputsPersistAcrossReopening();
+    void settingsNavigationFindsCategoriesFromTheKeyboard();
     void ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnTheHost();
     void publicUiSettingsPersistAndRollback_data();
     void publicUiSettingsPersistAndRollback();

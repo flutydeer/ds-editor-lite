@@ -1,0 +1,171 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Controls
+
+Rectangle {
+    id: root
+    required property QtObject panel
+    required property int sidebarWidth
+    readonly property var colors: panel.colors
+    readonly property var icons: ["settings_20_regular", "speaker_2_20_regular", "midi_20_regular",
+                                 "color_20_regular", "sparkle_20_regular", "flow_20_regular",
+                                 "code_20_regular"]
+    color: colors["surface.input"]
+    property bool searching: false
+    property string prefix: ""
+    property point windowOrigin: Qt.point(0, 0)
+
+    function openSearch() {
+        searching = true
+        search.forceActiveFocus(Qt.ShortcutFocusReason)
+        search.selectAll()
+    }
+    function closeSearch() {
+        search.clear()
+        searching = false
+        navigation.forceActiveFocus(Qt.OtherFocusReason)
+    }
+    function matches(index) {
+        return !searching || panel.pageNames[index].toLocaleLowerCase().includes(search.text.trim().toLocaleLowerCase())
+    }
+    function navigate(direction, start) {
+        for (let i = start; i >= 0 && i < panel.pageNames.length; i += direction) {
+            if (matches(i)) {
+                panel.currentPage = i
+                return true
+            }
+        }
+        return false
+    }
+
+    Rectangle {
+        width: root.sidebarWidth
+        height: parent.height
+        color: root.colors["surface.sidebar"]
+        Column {
+            x: 8
+            y: 8
+            width: parent.width - 16
+            Basic.TextField {
+                id: search
+                objectName: "optionsSearch"
+                visible: root.searching
+                width: parent.width
+                height: visible ? 30 : 0
+                font: root.panel.controlFont
+                placeholderText: qsTranslate("AppOptionsDialog", "Find settings")
+                Accessible.name: placeholderText
+                color: root.colors["text.primary"]
+                placeholderTextColor: root.colors["text.secondary"]
+                selectByMouse: true
+                leftPadding: 8
+                background: Rectangle {
+                    color: root.colors["surface.input"]
+                    border.color: root.colors["accent.default"]
+                    radius: 4
+                }
+                Keys.onEscapePressed: root.closeSearch()
+                Keys.onDownPressed: root.navigate(1, root.panel.currentPage + 1)
+                Keys.onUpPressed: root.navigate(-1, root.panel.currentPage - 1)
+                onAccepted: {
+                    if (root.navigate(1, 0))
+                        root.closeSearch()
+                }
+            }
+            FocusScope {
+                id: navigation
+                objectName: "optionsNavigation"
+                width: parent.width
+                height: rows.implicitHeight
+                activeFocusOnTab: true
+                Accessible.role: Accessible.PageTabList
+                Accessible.name: qsTranslate("AppOptionsDialog", "Options")
+                Keys.onDownPressed: root.navigate(1, root.panel.currentPage + 1)
+                Keys.onUpPressed: root.navigate(-1, root.panel.currentPage - 1)
+                Keys.onPressed: function(event) {
+                    if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                        if (event.key === Qt.Key_Home)
+                            root.navigate(1, 0)
+                        else
+                            root.navigate(-1, root.panel.pageNames.length - 1)
+                        event.accepted = true
+                        return
+                    }
+                    if (event.text.length !== 1 || !event.text.trim() || event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier))
+                        return
+                    root.prefix += event.text.toLocaleLowerCase()
+                    prefixTimeout.restart()
+                    const at = root.panel.pageNames.findIndex(name => name.toLocaleLowerCase().startsWith(root.prefix))
+                    if (at >= 0)
+                        root.panel.currentPage = at
+                    event.accepted = true
+                }
+                Timer { id: prefixTimeout; interval: 1000; onTriggered: root.prefix = "" }
+                Column {
+                    id: rows
+                    width: parent.width
+                    Repeater {
+                        model: root.icons.length
+                        delegate: Basic.ItemDelegate {
+                            id: tab
+                            required property int index
+                            objectName: "optionsCategory" + index
+                            width: rows.width
+                            visible: root.matches(index)
+                            height: visible ? 36 : 0
+                            focusPolicy: Qt.NoFocus
+                            hoverEnabled: true
+                            padding: 0
+                            text: root.panel.pageNames[index]
+                            readonly property bool selected: root.panel.currentPage === index
+                            readonly property color ink: root.colors[selected ? "text.accent" : "text.primary"]
+                            readonly property color surface: selected ? root.colors["selection.fill"]
+                                                           : hovered ? root.colors["accent.subtle"] : "transparent"
+                            Accessible.role: Accessible.PageTab
+                            Accessible.name: text
+                            Accessible.selected: selected
+                            onClicked: {
+                                root.panel.currentPage = index
+                                navigation.forceActiveFocus(Qt.MouseFocusReason)
+                            }
+                            background: Item {
+                                Controls.ScreenControlShape {
+                                    anchors.fill: parent
+                                    anchors.topMargin: 2
+                                    anchors.bottomMargin: 2
+                                    fill: tab.surface
+                                    radius: 6
+                                    originRoot: root
+                                    rootOrigin: root.windowOrigin
+                                }
+                            }
+                            contentItem: Item {
+                                Image {
+                                    x: 6
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 20
+                                    height: 20
+                                    source: "image://editor-icons/" + root.icons[tab.index] + "/20/" +
+                                            tab.ink.toString().slice(1) + "/" + Screen.devicePixelRatio
+                                    smooth: false
+                                }
+                                Controls.ScreenLabel {
+                                    x: 33
+                                    width: parent.width - x - 4
+                                    height: parent.height
+                                    text: tab.text
+                                    font: root.panel.controlFont
+                                    color: tab.ink
+                                    backgroundColor: Qt.tint(root.colors["surface.sidebar"], tab.surface)
+                                    originRoot: root
+                                    rootOrigin: root.windowOrigin
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

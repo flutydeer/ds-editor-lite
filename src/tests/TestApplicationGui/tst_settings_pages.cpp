@@ -392,8 +392,8 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
             return;
     }
     auto *page = panel.findChild<GeneralPage *>();
-    auto *tabs = panel.findChild<QListWidget *>("AppOptionsDialogTabListWidget");
-    QVERIFY(page && tabs);
+    auto *tab = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("optionsCategory0"));
+    QVERIFY(page && tab);
     auto *projectWindow = page->findChild<ComboBox *>("projectWindowMode");
     QVERIFY(projectWindow);
     using AppOptionsGlobal::ProjectWindowMode;
@@ -401,7 +401,7 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     projectWindow->setCurrentIndex(
         projectWindow->findData(QVariant::fromValue(ProjectWindowMode::CurrentWindow)));
     QCOMPARE(appOptions->general()->projectWindowMode, ProjectWindowMode::CurrentWindow);
-    const auto selectedPage = tabs->currentRow();
+    const auto selectedPage = panel.currentPage();
     for (const auto &preference :
          {UiLanguageManager::SimplifiedChinese, UiLanguageManager::English}) {
         ComboBox *language = nullptr;
@@ -422,8 +422,8 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
         QTest::keyClick(language->view(), Qt::Key_Return);
         QTRY_COMPARE(languageManager.effectiveLanguageId(), preference);
         QTRY_VERIFY(previousContent.isNull());
-        QCOMPARE(tabs->currentRow(), selectedPage);
-        QCOMPARE(tabs->currentItem()->text(), AppOptionsDialog::tr("General"));
+        QCOMPARE(panel.currentPage(), selectedPage);
+        QCOMPARE(tab->property("text").toString(), AppOptionsDialog::tr("General"));
         QVERIFY(
             undo->text().startsWith(QCoreApplication::translate("MainMenuViewPrivate", "&Undo")));
         QCOMPARE(undo->shortcut(), QKeySequence(QStringLiteral("Ctrl+Z")));
@@ -450,6 +450,28 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
         QCOMPARE(reopened.general()->defaultLyricForLanguage(general.defaultSingingLanguage),
                  QStringLiteral("retained lyric"));
     }
+}
+
+void ApplicationGuiTests::settingsNavigationFindsCategoriesFromTheKeyboard() {
+    AppOptionsDialog panel;
+    openOptionsPage(panel, AppOptionsGlobal::General);
+    if (QTest::currentTestFailed())
+        return;
+    QTest::keyClick(&panel, Qt::Key_Down);
+    QTRY_COMPARE(panel.currentPage(), int(AppOptionsGlobal::Audio) - 1);
+    QTest::keySequence(&panel, QKeySequence::Find);
+    auto *search = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("optionsSearch"));
+    QVERIFY(search);
+    QTRY_VERIFY(search->hasActiveFocus());
+    QTest::keyClicks(&panel, QStringLiteral("MIDI"));
+    QTest::keyClick(&panel, Qt::Key_Return);
+    QTRY_COMPARE(panel.currentPage(), int(AppOptionsGlobal::Midi) - 1);
+    QVERIFY(!search->isVisible());
+    QTest::keySequence(&panel, QKeySequence::Find);
+    QTRY_VERIFY(search->hasActiveFocus());
+    QTest::keyClick(&panel, Qt::Key_Escape);
+    QTRY_VERIFY(!search->isVisible());
+    QCOMPARE(panel.currentPage(), int(AppOptionsGlobal::Midi) - 1);
 }
 
 void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {

@@ -2204,11 +2204,11 @@ void ApplicationGuiTests::captureUiGallery() try {
         auto *dialog = qobject_cast<Dialog *>(QApplication::activeModalWidget());
         QVERIFY(dialog);
         const auto dismiss = qScopeGuard([&] { dialog->reject(); });
-        auto *sidebar = dialog->findChild<QListWidget *>("AppOptionsDialogTabListWidget");
-        QVERIFY(sidebar && sidebar->count() > 0);
-        for (int page = 0; page < sidebar->count(); ++page) {
-            sidebar->setCurrentRow(page);
-            gallery.take(*dialog, Module::Settings, sidebar->item(page)->text());
+        auto *panel = dialog->findChild<AppOptionsDialog *>();
+        QVERIFY(panel && !panel->pageNames().isEmpty());
+        for (int page = 0; page < panel->pageNames().size(); ++page) {
+            panel->setCurrentPage(page);
+            gallery.take(*dialog, Module::Settings, panel->pageNames().at(page));
             if (page == AppOptionsGlobal::Midi - 1) {
                 auto *keyboard = dialog->findChild<QWidget *>("midiPreviewKeyboard");
                 QVERIFY(keyboard);
@@ -2216,7 +2216,7 @@ void ApplicationGuiTests::captureUiGallery() try {
                              Gallery::Capture::WidgetContent);
             }
         }
-        sidebar->setCurrentRow(AppOptionsGlobal::Automation - 1);
+        panel->selectOption(AppOptionsGlobal::Automation);
         auto *toolset = dialog->findChild<QAbstractButton *>("automationOpenToolsetButton");
         QVERIFY(toolset && toolset->isEnabled());
         toolset->click();
