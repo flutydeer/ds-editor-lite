@@ -65,6 +65,7 @@ private slots:
     static void onRemoveTrackTriggered(int id);
 
 private:
+    bool event(QEvent *event) override;
     void changeEvent(QEvent *event) override;
     void layoutQuickPresentation();
     QList<QQuickWidget *> quickViews() const;

@@ -24,6 +24,7 @@
 #include "UI/Views/Common/TimelineView.h"
 
 #include <QApplication>
+#include <QDynamicPropertyChangeEvent>
 #include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QPainter>
@@ -119,8 +120,10 @@ public:
         setAntialiasing(true);
     }
 
-    void setLayout(qreal split, qreal bodyTop, const ThemeManager &theme) {
+    void setLayout(qreal split, qreal bodyTop, bool active, const ThemeManager &theme) {
         m_panel = theme.semanticColor(QStringLiteral("surface.panel"));
+        m_border = theme.semanticColor(active ? QStringLiteral("border.strong")
+                                              : QStringLiteral("border.subtle"));
         m_dividers.setSize(size());
         m_dividers.setLines(split, bodyTop, theme.semanticColor(QStringLiteral("border.subtle")));
         splitter.setPosition({split - splitterHitWidth / 2, panelInset});
@@ -132,13 +135,14 @@ public:
 
 private:
     void paint(QPainter *painter) override {
-        painter->setPen(Qt::NoPen);
+        painter->setPen(QPen(m_border, 1));
         painter->setBrush(m_panel);
-        painter->drawRoundedRect(boundingRect().adjusted(1, 1, -1, -1), 6, 6);
+        painter->drawRoundedRect(boundingRect().adjusted(0.5, 0.5, -0.5, -0.5), 5.5, 5.5);
     }
 
     TrackPanelDividers m_dividers{this};
     QColor m_panel;
+    QColor m_border;
 };
 
 TrackEditorView::TrackEditorView(QWidget *parent)
@@ -427,7 +431,7 @@ void TrackEditorView::layoutQuickPresentation() {
     }
     const auto renderOffset = quickRenderWindowOffset(*m_quickContent);
     static_cast<TrackCanvasItem *>(m_canvas->rootObject())->setRasterOrigin(renderOffset);
-    m_quickContent->setLayout(right, row, *ThemeManager::instance());
+    m_quickContent->setLayout(right, row, panelActive(), *ThemeManager::instance());
 }
 
 void TrackEditorView::executeEditCommand(const EditorInteraction::Command command) const {
@@ -543,6 +547,13 @@ void TrackEditorView::handleExternalDrop(const TrackDropSlot &slot, const QList<
     for (auto i = slot.trackIndex; i < appModel->tracks().size(); ++i)
         target.existingTrackIds.append(appModel->tracks().at(i)->id());
     documentImportController->requestImport(paths, target);
+}
+
+bool TrackEditorView::event(QEvent *event) {
+    if (event->type() == QEvent::DynamicPropertyChange &&
+        static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == "activePanel")
+        layoutQuickPresentation();
+    return PanelView::event(event);
 }
 
 void TrackEditorView::changeEvent(QEvent *event) {
