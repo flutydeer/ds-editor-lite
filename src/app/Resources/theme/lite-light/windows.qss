@@ -1,13 +1,4 @@
-/* ================================================== */
-/*  Windows (LogWindow, TaskWindow)                   */
-/* ================================================== */
-
-/* LogWindow */
-QTableView#logTableView {
-    background: ${surface.sunken};
-}
-
-/* TaskWindow */
+/* Background task list */
 QListWidget#taskList {
     background: transparent;
     border: none;

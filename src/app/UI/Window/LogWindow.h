@@ -1,17 +1,15 @@
 #ifndef LOGWINDOW_H
 #define LOGWINDOW_H
 
-#include "Base/Window.h"
 #include <lite/Support/Log.h>
 
 #include <QAbstractTableModel>
+#include <QPointer>
+#include <QQuickView>
 #include <QSortFilterProxyModel>
 
-class QComboBox;
-class QCheckBox;
-class QLineEdit;
-class QTableView;
-class QPushButton;
+class QItemSelectionModel;
+class QWidget;
 
 /// Table model holding all messages received from LogBus (bounded, oldest dropped)
 class LogWindowModel final : public QAbstractTableModel {
@@ -25,13 +23,17 @@ public:
     [[nodiscard]] int rowCount(const QModelIndex &parent) const override;
     [[nodiscard]] int columnCount(const QModelIndex &parent) const override;
     [[nodiscard]] QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
     [[nodiscard]] QVariant headerData(int section, Qt::Orientation orientation,
                                       int role) const override;
 
     void appendMessage(const Log::LogMessage &message);
-    void clear();
     [[nodiscard]] const Log::LogMessage &messageAt(int row) const;
     [[nodiscard]] QStringList knownTags() const;
+    void refreshAppearance();
+
+public slots:
+    void clear();
 
 signals:
     void tagAdded(const QString &tag);
@@ -50,11 +52,10 @@ class LogFilterProxyModel final : public QSortFilterProxyModel {
 public:
     explicit LogFilterProxyModel(QObject *parent = nullptr);
 
+public slots:
     void setMinimumLevel(Log::LogLevel level);
     void setTagFilter(const QString &tag); // empty = all tags
     void setSearchText(const QString &text);
-    // Re-evaluate filters for all rows (used to refresh colors on theme change)
-    void invalidateFilters();
 
 protected:
     [[nodiscard]] bool filterAcceptsRow(int sourceRow,
@@ -69,34 +70,40 @@ private:
 /// Standalone Logcat-style log viewer window. All messages arrive unfiltered
 /// via LogBus; filtering happens in the proxy model, so changing the filter
 /// re-applies to history instantly.
-class LogWindow final : public Window {
+class LogWindow final : public QQuickView {
     Q_OBJECT
 
 public:
-    explicit LogWindow(QWidget *parent = nullptr);
+    explicit LogWindow(QWidget *owner = nullptr);
+
+public slots:
+    bool close();
 
 protected:
-    void changeEvent(QEvent *event) override;
+    bool event(QEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
 
 private:
     void retranslateUi();
-    void onMessageLogged(const Log::LogMessage &message);
-    void onTagAdded(const QString &tag);
-    void copySelectedRows() const;
-    void copySelectedMessages() const;
-    void scrollToBottomIfFollowing();
+    void updateTheme();
+    void updateOwner();
+    void updateTags();
 
+private slots:
+    void selectLevel(int index);
+    void selectRow(int row, int modifiers);
+    void selectAllRows();
+    void copySelection(bool messageOnly) const;
+
+private:
     LogWindowModel *m_model;
     LogFilterProxyModel *m_proxyModel;
-    QTableView *m_tableView;
-    QComboBox *m_cbLevel;
-    QComboBox *m_cbTag;
-    QLineEdit *m_leSearch;
-    QCheckBox *m_chkAutoScroll;
-    QPushButton *m_btnClear;
-    bool m_followTail = true;
+    QItemSelectionModel *m_selection;
+    QPersistentModelIndex m_anchor;
+    QPointer<QWidget> m_owner;
+    bool m_closingFromApplication = false;
 };
 
 #endif // LOGWINDOW_H

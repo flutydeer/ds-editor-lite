@@ -30,6 +30,10 @@
         <file alias="ui/SearchLyrics.qml">../UI/Dialogs/Search/SearchLyrics.qml</file>
         <file alias="ui/SegmentedTabs.qml">../UI/Quick/SegmentedTabs.qml</file>
         <file alias="ui/PanelHeader.qml">../UI/Quick/PanelHeader.qml</file>
+        <file alias="ui/LogViewer.qml">../UI/Window/LogViewer.qml</file>
+        <file alias="ui/ThemedTextButton.qml">../UI/Quick/ThemedTextButton.qml</file>
+        <file alias="ui/ThemedTextField.qml">../UI/Quick/ThemedTextField.qml</file>
+        <file alias="ui/ThemedChoice.qml">../UI/Quick/ThemedChoice.qml</file>
         <file alias="ui/ParameterTextButton.qml">../UI/Views/ClipEditor/ParamEditor/ParameterTextButton.qml</file>
         <file alias="ui/ParameterEmptyState.qml">../UI/Views/ClipEditor/ParamEditor/ParameterEmptyState.qml</file>
         <file>svg/app/diffsinger.svg</file>

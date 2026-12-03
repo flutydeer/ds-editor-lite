@@ -200,6 +200,20 @@ QImage WindowFrameUtils::capturePresentedClient(QWidget *widget, QString &reason
 }
 
 // ReSharper disable once CppParameterMayBeConstPtrOrRef
+static void applyWindowAppearance(NSWindow *window, bool dark) {
+    window.titlebarAppearsTransparent = YES;
+    window.appearance =
+        [NSAppearance appearanceNamed:(dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua)];
+}
+
+void WindowFrameUtils::applyFrameEffects(QWindow &window) {
+    if (QGuiApplication::platformName() != QStringLiteral("cocoa") || !window.handle())
+        return;
+    auto *view = reinterpret_cast<NSView *>(window.winId());
+    applyWindowAppearance([view window],
+                          ThemeManager::instance()->colorType() != ThemeManager::ThemeColorType::Light);
+}
+
 void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
     if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
         return;
@@ -227,9 +241,7 @@ void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
     auto content = [window contentView];
     [content addSubview:visualEffectView positioned:NSWindowBelow relativeTo:nullptr];
 
-    window.titlebarAppearsTransparent = YES;
-    window.appearance =
-        [NSAppearance appearanceNamed:(dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua)];
+    applyWindowAppearance(window, dark);
 }
 
 void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {

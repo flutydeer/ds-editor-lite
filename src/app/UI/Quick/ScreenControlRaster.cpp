@@ -185,7 +185,9 @@ void ScreenShapeRaster::paint(QPainter *painter) {
         constexpr QCss::BorderStyle styles[] = {solid, solid, solid, solid};
         constexpr int widths[] = {1, 1, 1, 1};
         const QBrush brush(m_stroke);
-        const QBrush brushes[] = {brush, brush, brush, brush};
+        QBrush brushes[] = {brush, brush, brush, brush};
+        if (m_bottomStroke.isValid())
+            brushes[QCss::BottomEdge] = m_bottomStroke;
         const QSize corner(qRound(m_radius), qRound(m_radius));
         const QSize rightCorner(qRound(right), qRound(right));
         const QSize radii[] = {corner, rightCorner, corner, rightCorner};

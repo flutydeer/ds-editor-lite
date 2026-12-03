@@ -277,6 +277,7 @@ private slots:
     void detachedMenuGlobalDialogsBlockAllProjects();
     void standaloneOptionsDialogBlocksBackgroundInteraction();
     void logWindowFiltersLiveMessagesAndCopiesDisplayedOrder();
+    void logViewerKeepsTheReadersPositionWhenMessagesArrive();
     void audioHashCompletionWaitsForTheSaveDecision_data();
     void audioHashCompletionWaitsForTheSaveDecision();
     void newDocumentHonorsTheSaveDecision_data();

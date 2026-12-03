@@ -1,0 +1,36 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic as Basic
+
+Basic.Button {
+    id: button
+    required property var colors
+    required property Item originRoot
+    property point rootOrigin: Qt.point(0, 0)
+    property color underlyingColor: colors["surface.panel"]
+    property int minimumLabelWidth: 0
+    readonly property color fill: colors[!enabled ? "control.fill.disabled" :
+        down ? "control.fill.pressed" : hovered ? "control.fill.hover" : "control.fill.default"]
+    implicitHeight: 28
+    implicitWidth: Math.max(minimumLabelWidth, label.implicitWidth + 26)
+    hoverEnabled: true
+    padding: 0
+    contentItem: ScreenLabel {
+        id: label
+        text: button.text.replace(/&([^&])/g, "$1")
+        font: button.font
+        originRoot: button.originRoot
+        rootOrigin: button.rootOrigin
+        horizontalAlignment: Qt.AlignHCenter
+        backgroundColor: Qt.tint(button.underlyingColor, button.fill)
+        color: button.colors[!button.enabled ? "control.foreground.disabled" :
+                             button.down ? "control.foreground.pressed" : "control.foreground.default"]
+    }
+    background: ScreenControlShape {
+        radius: 4
+        fill: button.fill
+        stroke: button.colors[button.visualFocus ? "accent.default" : "control.border.default"]
+        originRoot: button.originRoot
+        rootOrigin: button.rootOrigin
+    }
+}

@@ -48,6 +48,7 @@ class ScreenShapeRaster : public QQuickPaintedItem {
     Q_PROPERTY(QColor fill MEMBER m_fill NOTIFY appearanceChanged)
     Q_PROPERTY(QColor underlay MEMBER m_underlay NOTIFY appearanceChanged)
     Q_PROPERTY(QColor stroke MEMBER m_stroke NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor bottomStroke MEMBER m_bottomStroke NOTIFY appearanceChanged)
     Q_PROPERTY(QImage backdrop MEMBER m_backdrop NOTIFY appearanceChanged)
     Q_PROPERTY(bool hasBackdrop READ hasBackdrop NOTIFY appearanceChanged)
     Q_PROPERTY(qreal radius MEMBER m_radius NOTIFY appearanceChanged)
@@ -70,6 +71,7 @@ private:
     QColor m_fill;
     QColor m_underlay;
     QColor m_stroke = Qt::transparent;
+    QColor m_bottomStroke;
     QImage m_backdrop;
     qreal m_radius = 0;
     qreal m_rightRadius = -1;

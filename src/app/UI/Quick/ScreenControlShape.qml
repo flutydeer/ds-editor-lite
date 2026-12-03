@@ -11,6 +11,7 @@ Item {
     property color underlay: "transparent"
     property alias backdrop: raster.backdrop
     property alias stroke: raster.stroke
+    property alias bottomStroke: raster.bottomStroke
     property color focusColor: "transparent"
     property real radius: 4
     property real rightRadius: radius

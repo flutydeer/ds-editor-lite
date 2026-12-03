@@ -85,6 +85,11 @@ static void applyPopupEffects(HWND hwnd,
     applyTheme(hwnd, dark ? kDwmColorDefault : kDwmColorNone);
 }
 
+void WindowFrameUtils::applyFrameEffects(QWindow &window) {
+    if (QGuiApplication::platformName() == QStringLiteral("windows") && window.handle())
+        applyTheme(reinterpret_cast<HWND>(window.winId()), kDwmColorDefault);
+}
+
 void WindowFrameUtils::applyPopupEffects(QWidget *widget, const CornerPreference preference) {
     if (widget && widget->winId())
         ::applyPopupEffects(reinterpret_cast<HWND>(widget->winId()), preference);

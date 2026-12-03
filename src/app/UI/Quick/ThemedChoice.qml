@@ -1,0 +1,91 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic as Basic
+
+Basic.ComboBox {
+    id: choice
+    required property var colors
+    required property Item originRoot
+    property point rootOrigin: Qt.point(0, 0)
+    property color underlyingColor: colors["surface.panel"]
+    property bool showIndicator: true
+    readonly property color fill: colors[!enabled ? "control.fill.disabled"
+                                                  : hovered ? "control.fill.hover" : "control.fill.default"]
+    implicitHeight: 28
+    implicitWidth: Math.ceil(implicitContentWidth) + 46
+    implicitContentWidthPolicy: Basic.ComboBox.WidestTextWhenCompleted
+    hoverEnabled: true
+    leftPadding: 9
+    rightPadding: 28
+    topPadding: 0
+    bottomPadding: 0
+    contentItem: ScreenLabel {
+        text: choice.displayText
+        font: choice.font
+        color: choice.colors[choice.enabled ? "control.foreground.default" : "control.foreground.disabled"]
+        originRoot: choice.originRoot
+        rootOrigin: choice.rootOrigin
+        backgroundColor: Qt.tint(choice.underlyingColor, choice.fill)
+    }
+    indicator: Image {
+        visible: choice.showIndicator
+        x: choice.width - width - 7
+        y: Math.round((choice.height - height) / 2)
+        width: 16
+        height: 16
+        source: "image://editor-icons/chevron_down_16_regular/16/"
+                + choice.colors["control.foreground.default"].toString().slice(1)
+                + "/" + Screen.devicePixelRatio
+        smooth: false
+    }
+    background: ScreenControlShape {
+        radius: 4
+        fill: choice.fill
+        stroke: choice.colors[choice.visualFocus ? "accent.default" : "control.border.default"]
+        originRoot: choice.originRoot
+        rootOrigin: choice.rootOrigin
+    }
+    delegate: Basic.ItemDelegate {
+        id: option
+        required property int index
+        required property var modelData
+        width: choice.popup.availableWidth
+        height: Math.max(24, optionLabel.implicitHeight + 8)
+        text: modelData
+        font: choice.font
+        highlighted: choice.highlightedIndex === index
+        contentItem: Text {
+            id: optionLabel
+            text: option.text
+            font: option.font
+            color: choice.colors[choice.currentIndex === option.index ? "text.accent" : "text.primary"]
+            verticalAlignment: Text.AlignVCenter
+            renderType: Text.NativeRendering
+        }
+        background: Rectangle {
+            color: option.highlighted ? choice.colors["control.fill.hover"] : "transparent"
+            radius: 4
+        }
+    }
+    popup: Basic.Popup {
+        y: choice.height
+        width: choice.width
+        height: Math.min(Math.max(32, choice.originRoot.height - choice.height - 24),
+                         contentItem.implicitHeight + 2 * padding)
+        padding: 4
+        margins: 8
+        background: Rectangle {
+            radius: 6
+            color: choice.colors["surface.popup"]
+            border.color: choice.colors["control.border.default"]
+        }
+        contentItem: ListView {
+            clip: true
+            implicitHeight: contentHeight
+            model: choice.popup.visible ? choice.delegateModel : null
+            currentIndex: choice.highlightedIndex
+            highlightMoveDuration: 0
+            Basic.ScrollBar.vertical: Basic.ScrollBar {}
+        }
+    }
+}

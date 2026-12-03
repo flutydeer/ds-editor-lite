@@ -64,6 +64,7 @@ public:
     void clearFocusPreview() override;
     void updateDiagnosticFilter();
     void updateLogWindowVisible();
+    [[nodiscard]] LogWindow *logWindow() const;
     void updatePanelDetachEnabled();
     // The detached editor panel is lazily created and reused across detach
     // cycles. It has no QWidget parent, so this is the only way to reach it.
@@ -138,7 +139,7 @@ private:
     std::unique_ptr<DetachedPanelWindow> m_detachedWindow;
     std::unique_ptr<WindowPlacement> m_detachedPlacement;
     QObject *m_eventDiagFilter = nullptr;
-    LogWindow *m_logWindow = nullptr;
+    std::unique_ptr<LogWindow> m_logWindow;
 };
 
 

@@ -53,9 +53,8 @@ void ComboPopupTouchFilter::install(QComboBox *combo) {
         return;
     viewport->setProperty(kInstalledProperty, true);
 
-    // Kinetic scrolling normally comes from ComboBox::initUi; a raw QComboBox
-    // (the LogWindow filters) has none yet and gets the full SmoothScroller
-    // here, wheel animation included.
+    // ComboBox::initUi already enables kinetic scrolling. A plain combo also
+    // needs the wheel animation provided by SmoothScroller.
     if (!QScroller::hasScroller(viewport)) {
         auto *smoothScroller = new SmoothScroller(combo);
         smoothScroller->attachTo(combo->view());

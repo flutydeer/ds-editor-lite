@@ -4,36 +4,41 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "UI/Window/LogWindow.h"
-
 #include <lite/History/HistoryManager.h>
 #include <lite/Support/LogBus.h>
 
 #include <QApplication>
 #include <QClipboard>
-#include <QComboBox>
-#include <QKeySequence>
-#include <QLineEdit>
-#include <QPushButton>
-#include <QPointer>
-#include <QTableView>
 #include <QContextMenuEvent>
-#include <QMenu>
+#include <QItemSelectionModel>
+#include <QQuickItem>
 #include <QScopeGuard>
-#include <QTimer>
-#include <QWindow>
+#include <QtTest/qtestwheel.h>
 #include <QtTest>
-
 #include <thread>
 
 namespace {
-    void selectComboEntry(QComboBox *combo, int index) {
-        QVERIFY(combo);
+    QPoint center(const QQuickItem &item) {
+        return item.mapToScene(item.boundingRect().center()).toPoint();
+    }
+
+    void selectComboEntry(LogWindow &window, QQuickItem &combo, int index) {
         QVERIFY(index >= 0);
-        combo->setFocus();
-        QTest::keyClick(combo, Qt::Key_Home);
+        combo.forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(&window, Qt::Key_Home);
         for (int row = 0; row < index; ++row)
-            QTest::keyClick(combo, Qt::Key_Down);
-        QCOMPARE(combo->currentIndex(), index);
+            QTest::keyClick(&window, Qt::Key_Down);
+        QCOMPARE(combo.property("currentIndex").toInt(), index);
+    }
+
+    void searchText(LogWindow &window, QQuickItem &search, const QByteArray &text) {
+        QTest::mouseClick(&window, Qt::LeftButton, {}, center(search));
+        QTRY_VERIFY(search.hasActiveFocus());
+        QTest::keySequence(&window, QKeySequence::SelectAll);
+        if (text.isEmpty())
+            QTest::keyClick(&window, Qt::Key_Backspace);
+        for (const auto ch : text)
+            QTest::keyClick(&window, ch);
     }
 }
 
@@ -50,7 +55,7 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     mainWindow.show();
     if (QTest::currentTestFailed())
         return;
-    QVERIFY(!mainWindow.window->findChild<LogWindow *>());
+    QVERIFY(!mainWindow.window->logWindow());
     const QString firstTag = QStringLiteral("FixtureLog-A");
     const QString secondTag = QStringLiteral("FixtureLog-B");
     const Log::LogMessage debug("10:00:00", Log::Debug, firstTag, "Inspect source");
@@ -60,70 +65,54 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     LogBus::instance()->append(debug);
     LogBus::instance()->append(warning);
     LogBus::instance()->append(error);
-    const auto before = context->m_coreRuntime->documentVersion();
+    const auto before = runtime.documentVersion();
     const auto *beforeUndo = HistoryManager::instance()->nextUndoEntry();
     developer.showLogWindow = true;
     QVERIFY(runtime.settings().updateDeveloper({}, developer));
-    QPointer<LogWindow> ownedWindow = mainWindow.window->findChild<LogWindow *>();
+    QPointer<LogWindow> ownedWindow = mainWindow.window->logWindow();
     QVERIFY(ownedWindow);
     auto &window = *ownedWindow;
     window.resize(760, 360);
-    window.activateWindow();
-    auto *search = window.findChild<QLineEdit *>();
-    auto *table = window.findChild<QTableView *>(QStringLiteral("logTableView"));
-    auto *clear = window.findChild<QPushButton *>();
-    QVERIFY(search);
-    QVERIFY(table);
-    QVERIFY(clear);
-    QComboBox *level = nullptr;
-    QComboBox *tag = nullptr;
-    for (auto *combo : window.findChildren<QComboBox *>()) {
-        if (combo->findData(Log::Fatal) >= 0)
-            level = combo;
-        else
-            tag = combo;
-    }
-    QVERIFY(level);
-    QVERIFY(tag);
-    QTRY_VERIFY(window.isActiveWindow());
-    search->setFocus();
-    QTest::keyClicks(search, "fixturelog-");
-    QTRY_COMPARE(table->model()->rowCount(), 3);
+    window.requestActivate();
+    QTRY_VERIFY(window.isExposed() && window.isActive());
+    QCOMPARE(window.transientParent(), mainWindow.window->windowHandle());
+    auto *view = window.rootObject();
+    auto *search = view->findChild<QQuickItem *>("logSearch");
+    auto *table = view->findChild<QQuickItem *>("logTableView");
+    auto *clear = view->findChild<QQuickItem *>("logClear");
+    auto *level = view->findChild<QQuickItem *>("logLevel");
+    auto *tag = view->findChild<QQuickItem *>("logTag");
+    auto *model = view->property("messages").value<QAbstractItemModel *>();
+    auto *selection = view->property("selection").value<QItemSelectionModel *>();
+    QVERIFY(search && table && clear && level && tag && model && selection);
+    const auto tagIndex = [&](const QString &name) {
+        return view->property("tagNames").toStringList().indexOf(name);
+    };
+    searchText(window, *search, "fixturelog-");
+    QTRY_COMPARE(model->rowCount(), 3);
     std::thread producer([&] { LogBus::instance()->append(recovered); });
     producer.join();
-    QTRY_COMPARE(table->model()->rowCount(), 4);
+    QTRY_COMPARE(model->rowCount(), 4);
 
-    selectComboEntry(level, level->findData(Log::Warning));
-    if (QTest::currentTestFailed())
-        return;
-    QCOMPARE(table->model()->rowCount(), 3);
-    selectComboEntry(tag, tag->findText(firstTag));
-    if (QTest::currentTestFailed())
-        return;
-    QCOMPARE(table->model()->rowCount(), 1);
-    QCOMPARE(table->model()->index(0, LogWindowModel::TextColumn).data().toString(), warning.text);
+    selectComboEntry(window, *level, Log::Warning);
+    QCOMPARE(model->rowCount(), 3);
+    selectComboEntry(window, *tag, tagIndex(firstTag));
+    QCOMPARE(model->rowCount(), 1);
+    QCOMPARE(model->index(0, LogWindowModel::TextColumn).data().toString(), warning.text);
     const Log::LogMessage late("10:00:04", Log::Warning, "FixtureLog-0", "New worker connected");
     LogBus::instance()->append(late);
-    QTRY_VERIFY(tag->findText(late.tag) >= 0);
-    QVERIFY(tag->findText(late.tag) < tag->findText(firstTag));
-    QCOMPARE(tag->currentText(), firstTag);
-    QCOMPARE(table->model()->rowCount(), 1);
-    selectComboEntry(tag, tag->findText(late.tag));
-    if (QTest::currentTestFailed())
-        return;
-    QCOMPARE(table->model()->rowCount(), 1);
-    QCOMPARE(table->model()->index(0, LogWindowModel::TextColumn).data().toString(), late.text);
-    selectComboEntry(tag, tag->findText(firstTag));
-    if (QTest::currentTestFailed())
-        return;
-    search->setFocus();
-    search->selectAll();
-    QTest::keyClicks(search, "OUTPUT");
-    QCOMPARE(table->model()->rowCount(), 0);
-    selectComboEntry(tag, tag->findText(secondTag));
-    if (QTest::currentTestFailed())
-        return;
-    QCOMPARE(table->model()->rowCount(), 2);
+    QTRY_VERIFY(tagIndex(late.tag) >= 0);
+    QVERIFY(tagIndex(late.tag) < tagIndex(firstTag));
+    QCOMPARE(tag->property("currentText").toString(), firstTag);
+    QCOMPARE(model->rowCount(), 1);
+    selectComboEntry(window, *tag, tagIndex(late.tag));
+    QCOMPARE(model->rowCount(), 1);
+    QCOMPARE(model->index(0, LogWindowModel::TextColumn).data().toString(), late.text);
+    selectComboEntry(window, *tag, tagIndex(firstTag));
+    searchText(window, *search, "OUTPUT");
+    QCOMPARE(model->rowCount(), 0);
+    selectComboEntry(window, *tag, tagIndex(secondTag));
+    QCOMPARE(model->rowCount(), 2);
 
     developer.showLogWindow = false;
     QVERIFY(runtime.settings().updateDeveloper({}, developer));
@@ -132,58 +121,82 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     QTRY_VERIFY(mainWindow.window->isActiveWindow());
     developer.showLogWindow = true;
     QVERIFY(runtime.settings().updateDeveloper({}, developer));
-    QTRY_VERIFY(window.isVisible());
-    QTRY_VERIFY(window.windowHandle() && window.windowHandle()->isExposed());
-    window.activateWindow();
-    QTRY_VERIFY(window.isActiveWindow());
-    QCOMPARE(mainWindow.window->findChild<LogWindow *>(), ownedWindow.data());
-    QCOMPARE(search->text(), QStringLiteral("OUTPUT"));
-    QCOMPARE(tag->currentText(), secondTag);
-    QCOMPARE(table->model()->rowCount(), 2);
+    QTRY_VERIFY(window.isExposed());
+    window.requestActivate();
+    QTRY_VERIFY(window.isActive());
+    QCOMPARE(mainWindow.window->logWindow(), ownedWindow.data());
+    QCOMPARE(search->property("text").toString(), QStringLiteral("OUTPUT"));
+    QCOMPARE(tag->property("currentText").toString(), secondTag);
+    QCOMPARE(model->rowCount(), 2);
     AppOptions persisted;
     QVERIFY(persisted.developer()->showLogWindow);
 
-    const auto rowPoint = [&](int row) {
-        return table->visualRect(table->model()->index(row, LogWindowModel::TextColumn))
-            .intersected(table->viewport()->rect())
-            .center();
+    const auto cell = [&](int row) {
+        QQuickItem *item = nullptr;
+        QMetaObject::invokeMethod(table, "itemAtIndex", qReturnArg(item),
+                                  model->index(row, LogWindowModel::TextColumn));
+        return item;
     };
-    QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::NoModifier, rowPoint(1));
-    QTest::mouseClick(table->viewport(), Qt::LeftButton, Qt::ControlModifier, rowPoint(0));
-    QCOMPARE(table->selectionModel()->selectedRows().size(), 2);
-    QTest::keySequence(table, QKeySequence::Copy);
+    QTRY_VERIFY(cell(1) && cell(0));
+    QTest::mouseClick(&window, Qt::LeftButton, {}, center(*cell(1)));
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::ControlModifier, center(*cell(0)));
+    QCOMPARE(selection->selectedRows().size(), 2);
+    QTest::keySequence(&window, QKeySequence::Copy);
     QTRY_COMPARE(QApplication::clipboard()->text(),
                  error.toPlainText() + QLatin1Char('\n') + recovered.toPlainText());
-    bool messageOnlyChosen = false;
-    QTimer chooseCopy;
-    chooseCopy.setSingleShot(true);
-    connect(&chooseCopy, &QTimer::timeout, &window, [&] {
-        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-        QVERIFY(menu);
-        const auto close = qScopeGuard([&] { menu->close(); });
-        for (auto *action : menu->actions()) {
-            if (action->text() == LogWindow::tr("Copy Message Only")) {
-                QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                                  menu->actionGeometry(action).center());
-                messageOnlyChosen = true;
-                return;
-            }
-        }
-    });
-    const auto position = rowPoint(1);
-    QContextMenuEvent menuEvent(QContextMenuEvent::Mouse, position,
-                                table->viewport()->mapToGlobal(position));
-    chooseCopy.start(0);
-    QApplication::sendEvent(table->viewport(), &menuEvent);
-    chooseCopy.stop();
-    QVERIFY(messageOnlyChosen);
-    QTRY_COMPARE(QApplication::clipboard()->text(), error.text + QLatin1Char('\n') + recovered.text);
-    QTest::mouseClick(clear, Qt::LeftButton);
-    QCOMPARE(table->model()->rowCount(), 0);
-    search->clear();
-    QCOMPARE(table->model()->rowCount(), 0);
-    QCOMPARE(context->m_coreRuntime->documentVersion(), before);
+    const auto position = center(*cell(1));
+    QContextMenuEvent menuEvent(QContextMenuEvent::Mouse, position, window.mapToGlobal(position));
+    QCoreApplication::sendEvent(&window, &menuEvent);
+    auto *menu = view->findChild<QObject *>("logContextMenu");
+    auto *messagesOnly = view->findChild<QQuickItem *>("copyLogMessages");
+    QVERIFY(menu && messagesOnly);
+    QTRY_VERIFY(menu->property("visible").toBool() && messagesOnly->isVisible());
+    QTest::mouseClick(&window, Qt::LeftButton, {}, center(*messagesOnly));
+    QTRY_COMPARE(QApplication::clipboard()->text(),
+                 error.text + QLatin1Char('\n') + recovered.text);
+    table->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_Home);
+    QCOMPARE(selection->selectedRows().size(), 1);
+    QTest::keyClick(&window, Qt::Key_Down, Qt::ShiftModifier);
+    QCOMPARE(selection->selectedRows().size(), 2);
+    QTest::keyClick(&window, Qt::Key_Home);
+    QTest::keySequence(&window, QKeySequence::SelectAll);
+    QCOMPARE(selection->selectedRows().size(), 2);
+    QTest::mouseClick(&window, Qt::LeftButton, {}, center(*clear));
+    QCOMPARE(model->rowCount(), 0);
+    searchText(window, *search, {});
+    QCOMPARE(model->rowCount(), 0);
+    QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(HistoryManager::instance()->nextUndoEntry(), beforeUndo);
     window.close();
     QVERIFY(runtime.settings().getSettings().get().developer.showLogWindow);
+}
+
+void ApplicationGuiTests::logViewerKeepsTheReadersPositionWhenMessagesArrive() {
+    LogWindow window;
+    window.resize(760, 360);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *viewer = window.rootObject();
+    auto *table = viewer->findChild<QQuickItem *>("logTableView");
+    auto *follow = viewer->findChild<QQuickItem *>("logFollow");
+    auto *search = viewer->findChild<QQuickItem *>("logSearch");
+    auto *model = window.findChild<LogWindowModel *>();
+    QVERIFY(table && follow && search && model);
+    searchText(window, *search, "ReaderPosition");
+    for (int row = 0; row < 65; ++row)
+        model->appendMessage({"12:00:00", Log::Info, "ReaderPosition", QString::number(row)});
+    QTRY_COMPARE(table->property("rows").toInt(), 65);
+    QTRY_COMPARE(table->property("bottomRow").toInt(), 64);
+    const auto position = center(*table);
+    QTest::wheelEvent(&window, position, {0, 480});
+    QTRY_VERIFY(table->property("bottomRow").toInt() < 64);
+    QTRY_VERIFY(!follow->property("checked").toBool());
+    const auto firstVisible = table->property("topRow").toInt();
+    model->appendMessage({"12:00:01", Log::Info, "ReaderPosition", "Latest"});
+    QTRY_COMPARE(table->property("rows").toInt(), 66);
+    QCOMPARE(table->property("topRow").toInt(), firstVisible);
+    QTest::mouseClick(&window, Qt::LeftButton, {}, center(*follow));
+    QTRY_COMPARE(table->property("bottomRow").toInt(), 65);
+    QVERIFY(follow->property("checked").toBool());
 }

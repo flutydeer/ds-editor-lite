@@ -291,13 +291,15 @@ void MainWindow::updateLogWindowVisible() {
     if (enabled) {
         // Create lazily on first use; keep instance (and its history) when hidden
         if (!m_logWindow)
-            m_logWindow = new LogWindow(this);
+            m_logWindow = std::make_unique<LogWindow>(this);
         m_logWindow->show();
         m_logWindow->raise();
     } else if (m_logWindow) {
         m_logWindow->hide();
     }
 }
+
+LogWindow *MainWindow::logWindow() const { return m_logWindow.get(); }
 
 void MainWindow::updatePanelDetachEnabled() {
     const bool enabled = appOptions->developer()->enablePanelDetach;

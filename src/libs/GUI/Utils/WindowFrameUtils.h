@@ -29,6 +29,7 @@ public:
     }
 
     static void applyFrameEffects(QWidget *widget);
+    static void applyFrameEffects(QWindow &window);
     static void applyPopupEffects(QWidget *widget,
                                   CornerPreference cornerPreference = CornerPreference::Round);
     static void applyPopupEffects(QWindow &window,
@@ -66,6 +67,7 @@ private:
 inline void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
     Q_UNUSED(widget);
 }
+inline void WindowFrameUtils::applyFrameEffects(QWindow &) {}
 #endif
 
 #if !defined(Q_OS_MAC)
