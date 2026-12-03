@@ -59,6 +59,8 @@ public:
     void setViewport(double left, double pixelsPerTick);
     void setPixelPhase(const QPointF &phase);
     void setPopupParent(QWidget *parent);
+    void hoverAt(const QPointF &position, const QPointF &globalPosition);
+    void clearHover();
     void showContextMenu(const QPointF &position, const QPoint &globalPosition);
 
 signals:

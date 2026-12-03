@@ -186,6 +186,10 @@ void SpeakerMixEditorView::setPixelPhase(const QPointF &phase) {
 }
 
 void SpeakerMixEditorView::hoverLeaveEvent(QHoverEvent *) {
+    clearHover();
+}
+
+void SpeakerMixEditorView::clearHover() {
     m_state.hoveredKeyframeIndex = m_state.hoveredSplitIndex = -1;
     unsetCursor();
     hideSplitHoverToolTip();
@@ -294,10 +298,14 @@ void SpeakerMixEditorView::mouseDoubleClickEvent(QMouseEvent *event) {
 }
 
 void SpeakerMixEditorView::hoverMoveEvent(QHoverEvent *event) {
-    m_lastPointerScreenPos = event->globalPosition().toPoint();
-    updateHover(event->position());
-    update();
+    hoverAt(event->position(), event->globalPosition());
     event->accept();
+}
+
+void SpeakerMixEditorView::hoverAt(const QPointF &position, const QPointF &globalPosition) {
+    m_lastPointerScreenPos = globalPosition.toPoint();
+    updateHover(position);
+    update();
 }
 
 void SpeakerMixEditorView::keyPressEvent(QKeyEvent *event) {

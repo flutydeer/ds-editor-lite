@@ -169,6 +169,7 @@ private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void bindNativeWindow();
+    void updateWidgetHover(const QPointF &position);
     void interruptPointer();
     void stopTouchViewportAnimation() override;
     void panTouchViewportBy(const QPointF &deltaPixels) override;

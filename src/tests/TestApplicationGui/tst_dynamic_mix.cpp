@@ -22,6 +22,7 @@
 #include <QSignalSpy>
 #include <QTimer>
 #include <QImage>
+#include <QQuickItemGrabResult>
 #include <QWindow>
 #include <QtTest/QTest>
 
@@ -246,21 +247,35 @@ void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
     const auto selectTo = speakerMixPoint(*graphics, 1200, 0.1);
     QVERIFY(graphics->viewport()->rect().contains(selectFrom));
     QVERIFY(graphics->viewport()->rect().contains(selectTo));
-    auto *window = panel.windowHandle();
-    QVERIFY(window);
     const auto hover = [&](const QPoint &point) {
-        QTest::mouseMove(window, window->mapFromGlobal(graphics->viewport()->mapToGlobal(point)));
+        auto *viewport = graphics->viewport();
+        QMouseEvent move(QEvent::MouseMove, point, viewport->mapToGlobal(point), Qt::NoButton,
+                         Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(viewport, &move);
     };
-    // Use window events to keep the hover state independent of the native cursor.
+    const auto captureMix = [&]() -> QImage {
+        const auto frame = mix->grabToImage();
+        if (!frame)
+            return {};
+        QSignalSpy ready(frame.get(), &QQuickItemGrabResult::ready);
+        if (!QTest::qWaitFor([&] { return !ready.isEmpty(); }))
+            return {};
+        return frame->image();
+    };
+    const auto changedFrom = [&](const QImage &baseline) {
+        const auto frame = captureMix();
+        return !frame.isNull() && frame != baseline;
+    };
     hover(selectFrom);
-    const auto beforeSelection = graphics->grabFramebuffer();
+    const auto beforeSelection = captureMix();
     QVERIFY(!beforeSelection.isNull());
     hover(speakerMixPoint(*graphics, 480, 0.5));
-    QTRY_VERIFY(graphics->grabFramebuffer() != beforeSelection);
+    QTRY_VERIFY(changedFrom(beforeSelection));
+    hover(selectFrom);
     QTest::mousePress(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, selectFrom);
-    QTRY_COMPARE(graphics->grabFramebuffer(), beforeSelection);
+    QTRY_COMPARE(captureMix(), beforeSelection);
     movePressedMouse(*graphics->viewport(), selectTo);
-    QTRY_VERIFY(graphics->grabFramebuffer() != beforeSelection);
+    QTRY_VERIFY(changedFrom(beforeSelection));
     QCOMPARE(singingClip->speakerMixData(), initial);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(commits.isEmpty());
@@ -268,7 +283,7 @@ void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
     QTest::keyClick(graphics, Qt::Key_Escape);
     QTest::mouseRelease(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, selectTo);
     hover(selectFrom);
-    QTRY_COMPARE(graphics->grabFramebuffer(), beforeSelection);
+    QTRY_COMPARE(captureMix(), beforeSelection);
     QCOMPARE(mix->workingMixData(), initial);
     QTest::keyClick(graphics, Qt::Key_Delete);
     QCOMPARE(singingClip->speakerMixData(), initial);

@@ -1,4 +1,5 @@
 #include "ParamEditorGraphicsView.h"
+#include "SpeakerMixEditorView.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include "UI/Utils/QuickWidgetPresentation.h"
 
@@ -24,6 +25,7 @@ ParamEditorGraphicsView::ParamEditorGraphicsView(const ParamProperties &foregrou
     setResizeMode(QQuickWidget::SizeRootObjectToView);
     setClearColor(Qt::transparent);
     m_item = new ParamEditorItem(foreground, background);
+    m_item->speakerMixView()->setAcceptHoverEvents(false);
     m_item->setPopupParent(this);
     m_item->setCanvasFont(font());
     m_presentation = new QuickWidgetPresentation(*this, *m_item);
@@ -67,6 +69,8 @@ void ParamEditorGraphicsView::attachQuickPresentation(QQuickItem *slot) {
     m_pen = slot ? new EditorPenController(this, m_item) : new EditorPenController(this, this);
     m_wheel.setInputSurface(slot ? EditorInputSurface(m_item) : EditorInputSurface(this));
     m_item->setAcceptTouchEvents(slot != nullptr);
+    m_item->speakerMixView()->clearHover();
+    m_item->speakerMixView()->setAcceptHoverEvents(slot != nullptr);
     bindNativeWindow();
 }
 
@@ -156,16 +160,18 @@ bool ParamEditorGraphicsView::event(QEvent *event) {
             m_item->interruptPointer();
             break;
         case QEvent::Enter:
-            m_item->hoverAt(static_cast<QEnterEvent *>(event)->position());
+            updateWidgetHover(static_cast<QEnterEvent *>(event)->position());
             break;
         case QEvent::MouseMove: {
             const auto *mouse = static_cast<QMouseEvent *>(event);
             if (!mouse->buttons())
-                m_item->hoverAt(mouse->position());
+                updateWidgetHover(mouse->position());
             break;
         }
         case QEvent::Leave:
             m_item->leaveCanvas();
+            m_item->speakerMixView()->clearHover();
+            unsetCursor();
             break;
         case QEvent::ContextMenu: {
             auto *menu = static_cast<QContextMenuEvent *>(event);
@@ -191,6 +197,17 @@ bool ParamEditorGraphicsView::event(QEvent *event) {
     return QQuickWidget::event(event);
 }
 
+void ParamEditorGraphicsView::updateWidgetHover(const QPointF &position) {
+    auto *mix = m_item->speakerMixView();
+    if (!mix->isVisible()) {
+        m_item->hoverAt(position);
+        return;
+    }
+    mix->hoverAt(mix->mapFromItem(m_item, position), mapToGlobal(position));
+    if (cursor() != mix->cursor())
+        setCursor(mix->cursor());
+}
+
 void ParamEditorGraphicsView::setEditorInputBlocked(bool blocked) {
     if (m_editorInputBlocked == blocked)
         return;
@@ -201,6 +218,7 @@ void ParamEditorGraphicsView::setEditorInputBlocked(bool blocked) {
         m_wheel.stop();
         m_item->interruptPointer();
         m_item->leaveCanvas();
+        m_item->speakerMixView()->clearHover();
     }
 }
 
