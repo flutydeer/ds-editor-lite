@@ -555,7 +555,7 @@ void ApplicationGuiTests::droppingAudioFilesCommitsOneBatchToTheSelectedTracks()
     QMimeData mime;
     mime.setUrls({QUrl::fromLocalFile(paths[0]), QUrl::fromLocalFile(paths[1])});
 
-    const auto initialPosition = TestSupport::trackScenePoint(canvas, 
+    const auto initialPosition = TestSupport::trackScenePoint(canvas,
         QPointF(TestSupport::trackSceneX(canvas, 480), TracksEditorGlobal::trackHeight / 2));
     QVERIFY(canvas->rect().contains(initialPosition));
     const auto cleanPreview = canvas->grabFramebuffer();
@@ -719,7 +719,7 @@ void ApplicationGuiTests::droppingMidiAndAudioFilesUsesOneBatchDecision() {
         QTest::mouseClick(button, Qt::LeftButton);
     });
     constexpr int dropTick = 960;
-    const auto position = TestSupport::trackScenePoint(canvas, 
+    const auto position = TestSupport::trackScenePoint(canvas,
         QPointF(TestSupport::trackSceneX(canvas, dropTick), TracksEditorGlobal::trackHeight / 2));
     QVERIFY(canvas->rect().contains(position));
     QMimeData mime;

@@ -191,7 +191,7 @@ void ApplicationGuiTests::trackMenusCreateCutAndDeleteWithUndo() {
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
 
     constexpr int start = 960;
-    const auto position = TestSupport::trackScenePoint(canvas, 
+    const auto position = TestSupport::trackScenePoint(canvas,
         QPointF(TestSupport::trackSceneX(canvas, start), TracksEditorGlobal::trackHeight * 1.5));
     chooseTrackMenu(canvas, position,
                     TrackEditorContextMenuController::tr("New singing clip"));
@@ -280,7 +280,7 @@ void ApplicationGuiTests::trackAudioMenuPreparesClipOrCancels() {
     const auto beforeContents = TestSupport::projectSnapshot(*context->m_appModel);
     constexpr int start = 960;
     const auto chooseAudioFile = [&] {
-        const auto position = TestSupport::trackScenePoint(canvas, 
+        const auto position = TestSupport::trackScenePoint(canvas,
             QPointF(TestSupport::trackSceneX(canvas, start), TracksEditorGlobal::trackHeight * 0.5));
         chooseTrackAudioFile(canvas, position,
                              TrackEditorContextMenuController::tr("Insert audio clip..."), path,

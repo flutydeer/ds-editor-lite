@@ -201,7 +201,7 @@ void ApplicationGuiTests::trackCtrlDragStopsCopiesAtTheLastRealTrack() {
 
     const auto rowHeight = TracksEditorGlobal::trackHeight * canvas->scaleY();
     const auto from = TestSupport::trackScenePoint(canvas, upperItem->sceneBounds().center());
-    const auto to = TestSupport::trackScenePoint(canvas, 
+    const auto to = TestSupport::trackScenePoint(canvas,
         upperItem->sceneBounds().center() + QPointF(0, rowHeight));
     const auto geometryDiagnostic = QStringLiteral("Viewport %1x%2, from (%3, %4), to (%5, %6)")
                                         .arg(canvas->width())
@@ -1492,7 +1492,7 @@ void ApplicationGuiTests::trackClipRangeAnchorClearsWithTheSelection() {
 
     // Clicking the empty lane below the clips clears the selection. The range anchor has to go with
     // it, so a Shift click afterwards selects one clip instead of ranging from the old one.
-    const auto blank = TestSupport::trackScenePoint(canvas, 
+    const auto blank = TestSupport::trackScenePoint(canvas,
         QPointF(TestSupport::trackSceneX(canvas, 480), TracksEditorGlobal::trackHeight * 1.5));
     QVERIFY(canvas->rect().contains(blank));
     QCOMPARE(TestSupport::trackItem(canvas)->clipIdAt(blank), -1);
@@ -2010,7 +2010,7 @@ void ApplicationGuiTests::trackAppendRowDoubleClickCreatesTrack() {
     canvas->setVerticalOffset(0);
     QCoreApplication::processEvents();
 
-    const auto appendRowPoint = TestSupport::trackScenePoint(canvas, 
+    const auto appendRowPoint = TestSupport::trackScenePoint(canvas,
         QPointF(TestSupport::trackSceneX(canvas, 960), TracksEditorGlobal::trackHeight * 1.5));
     QVERIFY(canvas->rect().contains(appendRowPoint));
     historyManager->reset();
@@ -2021,7 +2021,7 @@ void ApplicationGuiTests::trackAppendRowDoubleClickCreatesTrack() {
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
     QCOMPARE(context->m_appModel->tracks().last()->name(), TrackController::tr("New Track"));
     // A double click on a real track keeps creating a singing clip there.
-    const auto trackRowPoint = TestSupport::trackScenePoint(canvas, 
+    const auto trackRowPoint = TestSupport::trackScenePoint(canvas,
         QPointF(TestSupport::trackSceneX(canvas, 960), TracksEditorGlobal::trackHeight * 0.5));
     QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, trackRowPoint);
     QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, trackRowPoint);
