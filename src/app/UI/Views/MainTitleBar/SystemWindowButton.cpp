@@ -5,6 +5,7 @@
 
 #include <lite/GUI/Utils/IconUtils.h>
 #include <lite/Support/SystemUtils.h>
+#include <QDialog>
 #include <QEvent>
 #include <QQuickItem>
 #include <QSysInfo>
@@ -94,6 +95,9 @@ void SystemWindowButton::refreshAppearance() {
     }
     setAccessibleName(name);
     control->setProperty("label", name);
+    control->setProperty(
+        "glyphSurface",
+        qobject_cast<QDialog *>(window()) ? color("surface.window") : QColor(Qt::transparent));
     control->setProperty("ink", color("control.foreground.default"));
     control->setProperty("pressedInk", color("control.foreground.pressed"));
     control->setProperty("disabledInk", color("control.foreground.disabled"));

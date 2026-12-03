@@ -16,11 +16,13 @@ Basic.AbstractButton {
     property color closeInk: ink
     property color hoverFill: palette.button
     property color pressedFill: palette.dark
+    property color glyphSurface: "transparent"
     property int enterDuration: 100
     property int leaveDuration: 300
     readonly property bool engaged: systemHovered || hovered || down
     property real fillOpacity: engaged ? 1 : 0
     readonly property color fill: down ? pressedFill : hoverFill
+    readonly property color visibleFill: Qt.rgba(fill.r, fill.g, fill.b, fill.a * fillOpacity)
     signal activated(bool checked)
     Accessible.name: label
     hoverEnabled: true
@@ -44,8 +46,9 @@ Basic.AbstractButton {
             originRoot: button
             rootOrigin: button.windowOrigin
             screenMaskOnAlpha: true
-            backgroundColor: Qt.rgba(button.fill.r, button.fill.g, button.fill.b,
-                                     button.fill.a * button.fillOpacity)
+            translucentSurface: button.glyphSurface.a > 0
+            backgroundColor: button.glyphSurface.a > 0
+                             ? Qt.tint(button.glyphSurface, button.visibleFill) : button.visibleFill
         }
         Image {
             visible: !button.symbol.length
