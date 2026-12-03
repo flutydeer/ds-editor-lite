@@ -20,10 +20,12 @@ class LevelMeterItem : public QQuickPaintedItem {
     Q_PROPERTY(QColor peakHoldColor READ peakHoldColor WRITE setPeakHoldColor)
     Q_PROPERTY(QColor valueBackColor READ valueBackColor WRITE setValueBackColor)
 
+    Q_PROPERTY(double peakValue READ peakValue NOTIFY peakValueChanged)
     Q_PROPERTY(LevelMeterViewModel *viewModel READ viewModel WRITE bindTo NOTIFY viewModelChanged)
     Q_PROPERTY(QColor backgroundColor READ backgroundColor WRITE setBackgroundColor)
     Q_PROPERTY(qreal cornerRadius READ cornerRadius WRITE setCornerRadius)
     Q_PROPERTY(QFont meterFont READ meterFont WRITE setMeterFont)
+    Q_PROPERTY(QPointF pixelOffset READ pixelOffset WRITE setPixelOffset)
 
 public:
     enum class MeterStyle { Segmented, Gradient };
@@ -66,6 +68,12 @@ public:
     QFont meterFont() const { return m_font; }
     void setMeterFont(const QFont &font);
 
+    QPointF pixelOffset() const {
+        return m_pixelOffset;
+    }
+
+    void setPixelOffset(QPointF offset);
+
 signals:
     void viewModelChanged();
     void clipResetRequested();
@@ -95,6 +103,7 @@ private:
     QColor m_background = Qt::transparent;
     qreal m_radius = 0;
     QFont m_font;
+    QPointF m_pixelOffset;
     double m_padding = 8;
     double m_spacing = 1;
     double m_clipIndicatorLength = 6;

@@ -1,5 +1,6 @@
 #include "ScreenControlRaster.h"
 #include "UI/Utils/ScreenTextImage.h"
+#include <lite/GUI/Controls/LevelMeterItem.h>
 
 #include <private/qcssutil_p.h>
 #include <QCoreApplication>
@@ -11,12 +12,15 @@
 #include <algorithm>
 
 void registerScreenControls() {
+    static const int meter =
+        qmlRegisterType<LevelMeterItem>("DsEditor.Controls", 1, 0, "LevelMeterItem");
     static const int label =
         qmlRegisterType<ScreenLabelRaster>("DsEditor.Controls", 1, 0, "ScreenLabelRaster");
     static const int shape =
         qmlRegisterType<ScreenShapeRaster>("DsEditor.Controls", 1, 0, "ScreenShapeRaster");
     Q_UNUSED(label)
     Q_UNUSED(shape)
+    Q_UNUSED(meter)
 }
 Q_COREAPP_STARTUP_FUNCTION(registerScreenControls)
 

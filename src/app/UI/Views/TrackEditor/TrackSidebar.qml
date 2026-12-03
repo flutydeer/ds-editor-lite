@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Tracks
+import DsEditor.Controls
 
 Item {
     id: sidebar
@@ -73,43 +74,14 @@ Item {
         visible: !sidebar.hasHostBackdrop
     }
 
-    component TrackToggle: Basic.Button {
-        id: control
-        required property bool muteButton
+    component TrackToggle: ChannelToggle {
         required property TrackControl track
-        required property color rowFill
-        width: 24
-        height: 24
-        padding: 0
-        text: muteButton ? "M" : "S"
-        hoverEnabled: true
-        readonly property bool active: muteButton ? track.muted : track.solo
-        readonly property string tag: muteButton ? "button.mute." : "button.solo."
-        readonly property color ink: active ? sidebar.color(tag + "checked.foreground") : sidebar.color("text.primary")
-        readonly property color fill: active
-            ? sidebar.color(tag + (down ? "checkedPressed.fill" : hovered ? "checkedHover.fill" : "checked.fill"))
-            : sidebar.color(down ? "control.fill.pressed" : hovered ? "control.fill.hover" : "control.fill.default")
-        Accessible.checkable: true
-        Accessible.checked: active
-        Accessible.name: muteButton ? qsTranslate("ChannelView", "Mute") : qsTranslate("ChannelView", "Solo")
+        originRoot: sidebar
+        rootOrigin: sidebar.windowOrigin
+        colors: sidebar.colors
+        font: sidebar.controlFont
+        active: muteButton ? track.muted : track.solo
         onClicked: if (muteButton) track.toggleMute(); else track.toggleSolo()
-        contentItem: ScreenLabel {
-            originRoot: sidebar
-            rootOrigin: sidebar.windowOrigin
-            text: control.text
-            font: sidebar.controlFont
-            color: control.ink
-            horizontalAlignment: Qt.AlignHCenter
-            backgroundColor: Qt.tint(Qt.tint(control.rowFill, sidebar.color("control.fill.default")), control.fill)
-        }
-        background: ScreenControlShape {
-            originRoot: sidebar
-            rootOrigin: sidebar.windowOrigin
-            fill: control.fill
-            underlay: sidebar.color("control.fill.default")
-            radius: 4
-            focusColor: control.visualFocus && sidebar.highContrast ? control.palette.highlight : "transparent"
-        }
     }
 
     ListView {

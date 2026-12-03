@@ -4,7 +4,6 @@
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
-#include <lite/GUI/Controls/LevelMeterItem.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <QContextMenuEvent>
@@ -22,7 +21,6 @@
 namespace {
     void registerTrackItems() {
         qmlRegisterType<TrackSidebarGrip>("DsEditor.Tracks", 1, 0, "TrackSidebarGrip");
-        qmlRegisterType<LevelMeterItem>("DsEditor.Tracks", 1, 0, "LevelMeterItem");
         qmlRegisterUncreatableType<TrackListModel>("DsEditor.Tracks", 1, 0, "TrackListModel",
                                                    "Provided by the active project");
         qmlRegisterUncreatableType<TrackControlView>("DsEditor.Tracks", 1, 0, "TrackControl",

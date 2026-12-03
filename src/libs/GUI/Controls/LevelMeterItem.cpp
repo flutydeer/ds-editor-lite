@@ -6,6 +6,7 @@
 #include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QQuickWindow>
 
 LevelMeterItem::LevelMeterItem(QQuickItem *parent)
     : QQuickPaintedItem(parent), m_font(QGuiApplication::font()) {
@@ -29,10 +30,12 @@ void LevelMeterItem::bindTo(LevelMeterViewModel *model) {
             m_viewModel = nullptr;
             refreshLevels();
             emit viewModelChanged();
+            emit peakValueChanged(peakValue());
         });
     }
     refreshLevels();
     emit viewModelChanged();
+    emit peakValueChanged(peakValue());
 }
 
 void LevelMeterItem::refreshLevels() {
@@ -66,6 +69,11 @@ void LevelMeterItem::updateLayout() {
 
 void LevelMeterItem::paint(QPainter *target) {
     auto &painter = *target;
+    const auto dpr = window() ? qreal(float(window()->effectiveDevicePixelRatio())) : 1;
+    const auto transform = painter.deviceTransform();
+    if (transform.m11() > 0 && transform.m22() > 0)
+        painter.scale(dpr / transform.m11(), dpr / transform.m22());
+    painter.translate(m_pixelOffset);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setFont(m_font);
     const auto bounds = boundingRect();
@@ -165,6 +173,13 @@ void LevelMeterItem::setBackgroundColor(const QColor &color) {
 void LevelMeterItem::setCornerRadius(qreal radius) {
     m_radius = radius;
     update();
+}
+
+void LevelMeterItem::setPixelOffset(QPointF offset) {
+    if (offset != m_pixelOffset) {
+        m_pixelOffset = offset;
+        update();
+    }
 }
 
 void LevelMeterItem::setMeterFont(const QFont &font) {
