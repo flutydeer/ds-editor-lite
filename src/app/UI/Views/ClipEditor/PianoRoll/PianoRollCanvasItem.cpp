@@ -4144,6 +4144,12 @@ void PianoRollCanvasItem::hoverLeaveEvent(QHoverEvent *event) {
 bool PianoRollCanvasItem::showContextMenu(QContextMenuEvent *event) {
     if (!d->clip)
         return false;
+    const bool keyboard = event->reason() == QContextMenuEvent::Keyboard;
+    const auto position = keyboard ? QPointF(event->pos()) : mapFromGlobal(event->globalPos());
+    if (!keyboard && !contains(position)) {
+        event->ignore();
+        return false;
+    }
 
     if (EditorViewGlobal::isPitchEditMode(d->editMode) && d->editMode != EditPitchAnchor) {
         if (d->pitchTransformEnabled())
@@ -4154,12 +4160,12 @@ bool PianoRollCanvasItem::showContextMenu(QContextMenuEvent *event) {
 
     PianoRollMenuContext context;
     context.globalPos = event->globalPos();
-    context.globalTick = qRound(d->localTickAt(event->pos())) + d->clip->start();
-    context.keyIndex = d->keyAt(event->pos());
+    context.globalTick = qRound(d->localTickAt(position)) + d->clip->start();
+    context.keyIndex = d->keyAt(position);
 
     if (d->editMode == EditPitchAnchor) {
         AnchorEditor::MenuInfo info;
-        if (!d->anchorController.prepareMenu(d->scenePositionAt(event->pos()), info)) {
+        if (!d->anchorController.prepareMenu(d->scenePositionAt(position), info)) {
             event->accept();
             return true;
         }
@@ -4178,7 +4184,7 @@ bool PianoRollCanvasItem::showContextMenu(QContextMenuEvent *event) {
         return true;
     }
 
-    const auto target = d->noteContextTargetAt(event->pos());
+    const auto target = d->noteContextTargetAt(position);
     if (auto *note = target.note) {
         d->updateContextNoteSelection(note);
         context.target = PianoRollMenuContext::Target::Note;

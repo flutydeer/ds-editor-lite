@@ -578,7 +578,14 @@ bool ParamEditorItem::event(QEvent *event) {
     const SingletonRegistry::Scope scope(m_context);
     if (event->type() == QEvent::ContextMenu) {
         auto *menu = static_cast<QContextMenuEvent *>(event);
-        contextMenuAt(menu->pos(), menu->globalPos());
+        const bool keyboard = menu->reason() == QContextMenuEvent::Keyboard;
+        const auto position = keyboard ? QPointF(menu->pos()) : mapFromGlobal(menu->globalPos());
+        if (!keyboard && !contains(position)) {
+            menu->ignore();
+            return false;
+        }
+        contextMenuAt(position, menu->globalPos());
+        menu->accept();
         return true;
     }
     if (event->type() == QEvent::ShortcutOverride &&
