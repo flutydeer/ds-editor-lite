@@ -23,7 +23,7 @@
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
 #include "UI/Views/ClipEditor/ParamEditor/SpeakerMixEditorView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/PianoRoll/NoteView.h"
 #include "UI/Views/Common/SegmentedTabBar.h"
@@ -38,7 +38,7 @@
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TrackListView.h"
 #include "UI/Views/TrackEditor/TrackControlView.h"
-#include "UI/Views/TrackEditor/TracksGraphicsView.h"
+#include "../TestSupport/QuickTrackCanvas.h"
 #include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/DocumentWindowManager.h"
@@ -135,7 +135,7 @@ void ApplicationGuiTests::openingZeroLengthSingingClipPreservesTheNextProjectVie
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
-    auto *piano = main.window->findChild<PianoRollGraphicsView *>();
+    auto *piano = main.window->findChild<PianoRollRhiWidget *>();
     QVERIFY(piano);
     const auto original = runtime.documentVersion().documentId;
     documentWorkflowController->requestOpen(emptyPath);
@@ -145,13 +145,13 @@ void ApplicationGuiTests::openingZeroLengthSingingClipPreservesTheNextProjectVie
     QVERIFY(clipController->clip());
     QCOMPARE(clipController->clip()->length(), 0);
     QVERIFY(std::isfinite(piano->scaleX()) && piano->scaleX() > 0.0);
-    QVERIFY(piano->scaleX() <= piano->scaleXMax());
+    QVERIFY(std::isfinite(piano->endTick()) && piano->endTick() > piano->startTick());
     const auto emptyDocument = runtime.documentVersion().documentId;
     documentWorkflowController->requestOpen(normalPath);
     QTRY_VERIFY_WITH_TIMEOUT(!documentWorkflowController->busy() &&
                                  runtime.documentVersion().documentId != emptyDocument,
                              10000);
-    QCOMPARE(main.window->findChild<PianoRollGraphicsView *>(), piano);
+    QCOMPARE(main.window->findChild<PianoRollRhiWidget *>(), piano);
     auto *loaded = dynamic_cast<SingingClip *>(clipController->clip());
     QVERIFY(loaded);
     QCOMPARE(loaded->notes().count(), 1);
@@ -159,19 +159,15 @@ void ApplicationGuiTests::openingZeroLengthSingingClipPreservesTheNextProjectVie
     QVERIFY(std::isfinite(piano->scaleX()) && piano->scaleX() > 0.0);
     QVERIFY(std::isfinite(piano->startTick()) && std::isfinite(piano->endTick()));
     QVERIFY(piano->endTick() > piano->startTick());
-    const auto noteId = (*loaded->notes().begin())->id();
-    NoteView *item = nullptr;
-    for (auto *candidate : piano->scene()->items()) {
-        if (auto *noteItem = dynamic_cast<NoteView *>(candidate);
-            noteItem && noteItem->id() == noteId)
-            item = noteItem;
-    }
-    QVERIFY(item);
-    const auto position = piano->mapFromScene(item->sceneBoundingRect().center());
-    QVERIFY(piano->viewport()->rect().contains(position));
+    const auto *loadedNote = *loaded->notes().begin();
+    const auto noteId = loadedNote->id();
+    const auto position = TestSupport::pianoPoint(
+        *piano, loaded->start() + loadedNote->localStart() + loadedNote->length() * 0.5,
+        loadedNote->keyIndex());
+    QVERIFY(piano->rect().contains(position));
     const auto before = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
-    QTest::mouseClick(piano->viewport(), Qt::LeftButton, Qt::NoModifier, position);
+    QTest::mouseClick(piano, Qt::LeftButton, Qt::NoModifier, position);
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{noteId});
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
@@ -383,10 +379,9 @@ void ApplicationGuiTests::mainMenuQuantizationUsesTheChosenScopeAndOptions() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     Automation::NoteDraftDto first;
     first.localStart = 73;
     first.length = 170;
@@ -414,15 +409,13 @@ void ApplicationGuiTests::mainMenuQuantizationUsesTheChosenScopeAndOptions() {
     QVERIFY(window.setPianoRollScale(1.0, 1.0));
     QVERIFY(window.centerPianoRollAt(1920, 62));
     QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
-    auto *canvas = editor->findChild<PianoRollGraphicsView *>();
+    auto *canvas = editor->findChild<PianoRollRhiWidget *>();
     QVERIFY(canvas);
     QTRY_VERIFY(canvas->isVisible());
     canvas->setEditMode(ClipEditorGlobal::Select);
     if (selectFirst) {
-        const auto position = canvas->mapFromScene(QPointF(
-            canvas->tickToSceneX(150), PianoRollCoord::keyIndexToCenterY(
-                                           60, ClipEditorGlobal::noteHeight * canvas->scaleY())));
-        QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, position);
+        const auto position = TestSupport::pianoPoint(*canvas, singingClip->start() + 150, 60);
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, position);
     }
     QCOMPARE(appStatus->selectedNotes.get(),
              selectFirst ? QList<int>{notes.first()->id()} : QList<int>{});
@@ -500,10 +493,9 @@ void ApplicationGuiTests::mainMenuPitchSourceCancellationKeepsDocument() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     const auto path = dataRoot.filePath(QStringLiteral("menu-pitch-source.wav"));
     QVERIFY(TestSupport::writeWave(path, QVector<float>(4800, 0.125f)));
     auto &runtime = *context->m_coreRuntime;
@@ -572,10 +564,9 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     Automation::NoteDraftDto first;
     first.localStart = 480;
     first.length = 480;
@@ -628,7 +619,7 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
     QVERIFY(!historyManager->canUndo());
 
     auto *toolbar = qobject_cast<ClipEditorToolBarView *>(editor->toolBar());
-    auto *piano = editor->findChild<PianoRollGraphicsView *>();
+    auto *piano = editor->findChild<PianoRollRhiWidget *>();
     QVERIFY(toolbar && piano);
     auto *quantize = toolbar->findChild<QComboBox *>("cbPianoRollQuantize");
     QVERIFY(quantize);
@@ -656,27 +647,26 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
         QCOMPARE(toolbar->editMode(), mode);
     };
     const auto notePoint = [&](const int id) {
-        for (auto *item : piano->scene()->items()) {
-            if (auto *noteItem = dynamic_cast<NoteView *>(item); noteItem && noteItem->id() == id)
-                return piano->mapFromScene(noteItem->sceneBoundingRect().center());
-        }
-        return QPoint(-1, -1);
+        const auto *note = singingClip->findNoteById(id);
+        return note ? TestSupport::pianoPoint(*piano, singingClip->start() + note->localStart() +
+                                                        note->length() * 0.5, note->keyIndex())
+                    : QPoint(-1, -1);
     };
     clickTool("btnArrow", ClipEditorGlobal::Select);
     if (QTest::currentTestFailed())
         return;
     const auto firstId = notes.first()->id();
     const auto firstPoint = notePoint(firstId);
-    QVERIFY(piano->viewport()->rect().contains(firstPoint));
-    QTest::mouseClick(piano->viewport(), Qt::LeftButton, Qt::NoModifier, firstPoint);
+    QVERIFY(piano->rect().contains(firstPoint));
+    QTest::mouseClick(piano, Qt::LeftButton, Qt::NoModifier, firstPoint);
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{firstId});
     QCOMPARE(runtime.documentVersion(), beforeTools);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     clickTool("btnNoteSplit", ClipEditorGlobal::SplitNote);
     if (QTest::currentTestFailed())
         return;
-    QTest::mouseMove(piano->viewport(), firstPoint);
-    QTest::mouseClick(piano->viewport(), Qt::LeftButton, Qt::NoModifier, firstPoint);
+    QTest::mouseMove(piano, firstPoint);
+    QTest::mouseClick(piano, Qt::LeftButton, Qt::NoModifier, firstPoint);
     QTRY_COMPARE(singingClip->notes().count(), 3);
     int splitId = -1;
     for (const auto *note : singingClip->notes()) {
@@ -700,8 +690,8 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
     if (QTest::currentTestFailed())
         return;
     const auto rightPoint = notePoint(splitId);
-    QVERIFY(piano->viewport()->rect().contains(rightPoint));
-    QTest::mouseClick(piano->viewport(), Qt::LeftButton, Qt::NoModifier, rightPoint);
+    QVERIFY(piano->rect().contains(rightPoint));
+    QTest::mouseClick(piano, Qt::LeftButton, Qt::NoModifier, rightPoint);
     QTRY_VERIFY(!singingClip->findNoteById(splitId));
     QCOMPARE(singingClip->notes().count(), 2);
     QVERIFY(singingClip->findNoteById(firstId));
@@ -721,10 +711,9 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto &window = *host.window;
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
@@ -823,7 +812,7 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
     QCOMPARE(state.get().view->parameters, window.captureEditorViewState().parameters);
     QCOMPARE(state.get().selection.activeClipId,
              std::optional(Automation::ClipId(singingClip->id())));
-    auto *canvas = window.findChild<PianoRollGraphicsView *>();
+    auto *canvas = window.findChild<PianoRollRhiWidget *>();
     QVERIFY(canvas && canvas->isVisible());
     auto *parameterPanel = window.findChild<ParamEditorView *>();
     QVERIFY(parameterPanel && parameterPanel->isVisible());
@@ -964,10 +953,9 @@ void ApplicationGuiTests::trackEditInputsFollowTheFocusedPanelAndUndo() {
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
     QCOMPARE(appStatus->selectedTrackIndex.get(), -1);
     QVERIFY(appStatus->selectedClips.get().isEmpty());
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto &window = *host.window;
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
@@ -1038,10 +1026,9 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto &window = *host.window;
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
@@ -1201,18 +1188,16 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto &window = *host.window;
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
     auto *tracks = window.findChild<TrackEditorView *>();
-    auto *canvas = window.findChild<TracksGraphicsView *>();
+    auto *canvas = window.findChild<TracksRhiWidget *>();
     auto *editor = window.findChild<ClipEditorView *>();
     QVERIFY(tracks && canvas && editor);
-    canvas->setAnimationEnabled(false);
     editor->onActiveClipChanged(singingClip->id());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     QTRY_VERIFY(editor->hasActiveSingingClip() && editor->isVisible());
@@ -1230,7 +1215,7 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
     if (removedClip) {
         QVERIFY(runtime.project().removeClips(commandContext(), {clipId}));
         QVERIFY(!context->m_appModel->findClipById(clipId.value()));
-        QVERIFY(!tracks->findClipItemById(clipId.value()));
+        QVERIFY(!TestSupport::trackClip(*tracks, clipId.value()));
         QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::TrackPanel));
     } else {
         QVERIFY(runtime.project().moveClips(commandContext(), {
@@ -1275,14 +1260,14 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
     QCOMPARE(historyManager->nextUndoEntry(), entry);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), edited);
     QTRY_COMPARE(window.focusVisibility(focus.after), HistoryFocusVisibility::Visible);
-    auto *item = tracks->findClipItemById(singingClip->id());
+    auto item = TestSupport::trackClip(*tracks, singingClip->id());
     if (removedClip) {
         QVERIFY(!item && !context->m_appModel->findClipById(clipId.value()));
         QVERIFY(canvas->startTick() <= focus.after.tickStart);
         QVERIFY(canvas->endTick() >= focus.after.tickEnd);
     } else {
         QVERIFY(item);
-        QVERIFY(canvas->logicalVisibleRect().contains(item->mapRectToScene(item->rect())));
+        QVERIFY(canvas->logicalVisibleRect().contains(item->sceneBounds()));
     }
     input = QApplication::focusWidget();
     QVERIFY(input && (input == tracks || tracks->isAncestorOf(input)));
@@ -1295,9 +1280,9 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
     QVERIFY(!historyManager->canUndo());
     QVERIFY(historyManager->canRedo());
     QTRY_COMPARE(window.focusVisibility(focus.before), HistoryFocusVisibility::Visible);
-    QTRY_VERIFY(tracks->findClipItemById(clipId.value()));
-    const auto *restoredItem = tracks->findClipItemById(clipId.value());
-    QVERIFY(canvas->logicalVisibleRect().contains(restoredItem->mapRectToScene(restoredItem->rect())));
+    QTRY_VERIFY(TestSupport::trackClip(*tracks, clipId.value()));
+    const auto restoredItem = TestSupport::trackClip(*tracks, clipId.value());
+    QVERIFY(canvas->logicalVisibleRect().contains(restoredItem->sceneBounds()));
     input = QApplication::focusWidget();
     QVERIFY(input);
     QTest::keySequence(input, QKeySequence(QStringLiteral("Ctrl+Y")));
@@ -1325,10 +1310,9 @@ void ApplicationGuiTests::undoShortcutRevealsThePianoEditBeforeChangingIt() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto &runtime = *context->m_coreRuntime;
     Automation::NoteDraftDto draft;
     draft.localStart = 480;
@@ -2023,15 +2007,14 @@ void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto &window = *host.window;
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
     auto *bottom = window.findChild<BottomPanelView *>();
-    auto *tracks = window.findChild<TracksGraphicsView *>();
+    auto *tracks = window.findChild<TracksRhiWidget *>();
     QVERIFY(bottom);
     QVERIFY(tracks);
     auto *workspace = window.findChild<EditorWorkspaceHost *>();
@@ -2069,19 +2052,12 @@ void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
         return;
     QTRY_COMPARE(workspace->panelSizes().at(1), 0);
     QVERIFY(appStatus->bottomPanelCollapsed);
-    AbstractClipView *clipItem = nullptr;
-    for (auto *item : tracks->scene()->items()) {
-        auto *candidate = dynamic_cast<AbstractClipView *>(item);
-        if (candidate && candidate->id() == singingClip->id())
-            clipItem = candidate;
-    }
+    const auto clipItem = TestSupport::trackItem(tracks)->clipPresentation(singingClip->id());
     QVERIFY(clipItem);
-    const auto visible = tracks->mapFromScene(clipItem->sceneBoundingRect())
-                             .boundingRect()
-                             .intersected(tracks->viewport()->rect());
+    const auto visible = clipItem->viewportRect.toAlignedRect().intersected(tracks->rect());
     QVERIFY(!visible.isEmpty());
-    QTest::mouseDClick(tracks->viewport(), Qt::LeftButton, Qt::NoModifier, visible.center());
-    QTest::mouseRelease(tracks->viewport(), Qt::LeftButton, Qt::NoModifier, visible.center());
+    QTest::mouseDClick(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
+    QTest::mouseRelease(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
     QTRY_VERIFY(!appStatus->bottomPanelCollapsed);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("ClipEditor"));
     QVERIFY(bottom->clipEditorView()->hasActiveSingingClip());
@@ -2094,9 +2070,9 @@ void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
     QCOMPARE(restored.parameters, saved.parameters);
     QCOMPARE(restored.pianoRoll.horizontalScale, saved.pianoRoll.horizontalScale);
     QCOMPARE(restored.pianoRoll.verticalScale, saved.pianoRoll.verticalScale);
-    auto *piano = bottom->findChild<PianoRollGraphicsView *>();
+    auto *piano = bottom->findChild<PianoRollRhiWidget *>();
     QVERIFY(piano);
-    const auto tickPerPixel = qAbs(piano->sceneXToTick(1) - piano->sceneXToTick(0));
+    const auto tickPerPixel = (piano->endTick() - piano->startTick()) / piano->width();
     QVERIFY(qAbs(restored.pianoRoll.centerTick - saved.pianoRoll.centerTick) <= tickPerPixel);
     auto invalid = saved;
     invalid.layout.bottomPanelPageId = QStringLiteral("missing-page");
@@ -2111,15 +2087,14 @@ void ApplicationGuiTests::clipDoubleClickRestoresAndActivatesTheDetachedEditor()
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto &window = *host.window;
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
     auto *bottom = window.findChild<BottomPanelView *>();
-    auto *tracks = window.findChild<TracksGraphicsView *>();
+    auto *tracks = window.findChild<TracksRhiWidget *>();
     QVERIFY(bottom && tracks);
     bottom->clipEditorView()->onActiveClipChanged(singingClip->id());
     QTRY_VERIFY(bottom->clipEditorView()->hasActiveSingingClip());
@@ -2134,16 +2109,9 @@ void ApplicationGuiTests::clipDoubleClickRestoresAndActivatesTheDetachedEditor()
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isVisible());
 
-    AbstractClipView *clipItem = nullptr;
-    for (auto *item : tracks->scene()->items()) {
-        auto *candidate = dynamic_cast<AbstractClipView *>(item);
-        if (candidate && candidate->id() == singingClip->id())
-            clipItem = candidate;
-    }
+    const auto clipItem = TestSupport::trackItem(tracks)->clipPresentation(singingClip->id());
     QVERIFY(clipItem);
-    const auto visible = tracks->mapFromScene(clipItem->sceneBoundingRect())
-                             .boundingRect()
-                             .intersected(tracks->viewport()->rect());
+    const auto visible = clipItem->viewportRect.toAlignedRect().intersected(tracks->rect());
     QVERIFY(!visible.isEmpty());
 
     // A minimized editor window must come back and take focus from the
@@ -2153,8 +2121,8 @@ void ApplicationGuiTests::clipDoubleClickRestoresAndActivatesTheDetachedEditor()
     window.raise();
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
-    QTest::mouseDClick(tracks->viewport(), Qt::LeftButton, Qt::NoModifier, visible.center());
-    QTest::mouseRelease(tracks->viewport(), Qt::LeftButton, Qt::NoModifier, visible.center());
+    QTest::mouseDClick(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
+    QTest::mouseRelease(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
     QTRY_VERIFY(!detached->isMinimized());
     QTRY_VERIFY(detached->isVisible());
     QTRY_VERIFY(detached->isActiveWindow());
@@ -2162,8 +2130,8 @@ void ApplicationGuiTests::clipDoubleClickRestoresAndActivatesTheDetachedEditor()
     // A visible editor window behind the arrangement must be activated too.
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
-    QTest::mouseDClick(tracks->viewport(), Qt::LeftButton, Qt::NoModifier, visible.center());
-    QTest::mouseRelease(tracks->viewport(), Qt::LeftButton, Qt::NoModifier, visible.center());
+    QTest::mouseDClick(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
+    QTest::mouseRelease(tracks, Qt::LeftButton, Qt::NoModifier, visible.center());
     QTRY_VERIFY(detached->isActiveWindow());
 }
 
@@ -2379,10 +2347,9 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto &window = *host.window;
     window.activateWindow();
     auto *bottom = window.findChild<BottomPanelView *>();
@@ -2779,12 +2746,11 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     const auto noteId = insertSelectedNote();
     QVERIFY(noteId >= 0);
-    view->hide();
     auto &window = *host.window;
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());

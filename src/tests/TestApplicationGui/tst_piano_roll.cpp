@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/ClipController.h"
@@ -278,7 +279,7 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     QVERIFY(window.setPianoRollScale(compact ? 0.2 : 1.0, 1.0));
     QVERIFY(window.centerPianoRollAt(1920, rectangle ? 61 : 66));
-    auto *canvas = window.findChild<PianoRollGraphicsView *>();
+    auto *canvas = window.findChild<PianoRollRhiWidget *>();
     auto *toolbar = window.findChild<ClipEditorToolBarView *>();
     QVERIFY(canvas);
     QVERIFY(toolbar);
@@ -291,45 +292,43 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     QTest::mouseClick(tool, Qt::LeftButton);
     QCOMPARE(toolbar->editMode(),
              rectangle ? ClipEditorGlobal::Select : ClipEditorGlobal::IntervalSelect);
-    canvas->setViewportStartTick(0);
+    QVERIFY(canvas->centerAt((canvas->endTick() - canvas->startTick()) * 0.5, canvas->centerKeyIndex()));
     const auto pointAt = [&](const int tick, const int key) {
-        return canvas->mapFromScene(QPointF(
-            canvas->tickToSceneX(tick), PianoRollCoord::keyIndexToCenterY(
-                                            key, ClipEditorGlobal::noteHeight * canvas->scaleY())));
+        return TestSupport::pianoPoint(*canvas, tick, key);
     };
     const auto first = pointAt(360, rectangle ? 62 : 66);
     const auto last = pointAt(1320, rectangle ? 59 : 66);
-    QVERIFY(canvas->viewport()->rect().contains(first));
-    QVERIFY(canvas->viewport()->rect().contains(last));
+    QVERIFY(canvas->rect().contains(first));
+    QVERIFY(canvas->rect().contains(last));
     const auto press = backward ? last : first;
     const auto release = backward ? first : last;
     historyManager->reset();
     const auto before = runtime.documentVersion();
-    QTest::mousePress(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, press);
+    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
     QMouseEvent move(QEvent::MouseMove, QPointF(release),
-                     QPointF(canvas->viewport()->mapToGlobal(release)), Qt::NoButton,
+                     QPointF(canvas->mapToGlobal(release)), Qt::NoButton,
                      Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas->viewport(), &move);
-    const auto selectingImage = canvas->viewport()->grab().toImage();
+    QApplication::sendEvent(canvas, &move);
+    const auto selectingImage = canvas->grabFramebuffer();
     QVERIFY(!selectingImage.isNull());
-    QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, release);
-    QVERIFY(canvas->viewport()->grab().toImage() != selectingImage);
-    const auto selected = canvas->selectedNotesId();
+    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
+    QVERIFY(canvas->grabFramebuffer() != selectingImage);
+    const auto selected = appStatus->selectedNotes.get();
     const auto expectedSelection =
         rectangle ? QSet<int>{notes.at(0)->id()} : QSet<int>{notes.at(0)->id(), notes.at(1)->id()};
     QCOMPARE(QSet<int>(selected.cbegin(), selected.cend()), expectedSelection);
     if (compact) {
         const auto position = pointAt(600, 60);
-        QVERIFY(canvas->viewport()->rect().contains(position));
-        QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, pointAt(1800, 60));
-        QVERIFY(canvas->selectedNotesId().isEmpty());
-        QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        QCOMPARE(canvas->selectedNotesId(), QList<int>{notes.first()->id()});
+        QVERIFY(canvas->rect().contains(position));
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, pointAt(1800, 60));
+        QVERIFY(appStatus->selectedNotes.get().isEmpty());
+        QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, position);
+        QCOMPARE(appStatus->selectedNotes.get(), QList<int>{notes.first()->id()});
     }
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
     QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
-    QTest::keySequence(canvas->viewport(), QKeySequence::Delete);
+    QTest::keySequence(canvas, QKeySequence::Delete);
     QTRY_COMPARE(singingClip->notes().count(), rectangle ? 2 : 1);
     QCOMPARE(singingClip->notes().toList().last()->serialize(), preserved);
     if (rectangle) {

@@ -7,7 +7,7 @@
 #include "Modules/Inference/EditSessionManager.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "../TestSupport/PointerInput.h"
 
@@ -32,7 +32,7 @@ namespace {
         ~AnchorPianoFixture() {
             if (canvas) {
                 QTest::keyClick(canvas, Qt::Key_Escape);
-                QTest::mouseRelease(canvas->viewport(), Qt::LeftButton);
+                QTest::mouseRelease(canvas, Qt::LeftButton);
             }
             piano.setDataContext(nullptr);
             QCursor::setPos(originalCursor);
@@ -44,36 +44,33 @@ namespace {
             piano.show();
             piano.activateWindow();
             QTRY_VERIFY(piano.isActiveWindow());
-            canvas = piano.findChild<PianoRollGraphicsView *>();
+            canvas = piano.findChild<PianoRollRhiWidget *>();
             QVERIFY(canvas);
-            canvas->setAnimationEnabled(false);
             QVERIFY(piano.setViewScale(1.0, 1.0));
             QVERIFY(piano.centerAt(clip->start() + 1920, 62));
-            canvas->setViewportStartTick(clip->start());
+            startTick = clip->start();
+            QVERIFY(piano.centerAt(startTick + (canvas->endTick() - canvas->startTick()) * 0.5, 62));
             piano.onEditModeChanged(ClipEditorGlobal::EditPitchAnchor);
             canvas->setFocus();
-            QTRY_VERIFY(canvas->viewport()->width() > 800);
+            QTRY_VERIFY(canvas->width() > 800);
         }
 
         QPoint pointAt(int localTick, int key) const {
-            return canvas->mapFromScene(
-                QPointF(canvas->tickToSceneX(localTick),
-                        PianoRollCoord::keyIndexToCenterY(key, ClipEditorGlobal::noteHeight *
-                                                                   canvas->scaleY())));
+            return TestSupport::pianoPoint(*canvas, startTick + localTick, key);
         }
 
         void moveTo(const QPoint &position, Qt::MouseButtons buttons = Qt::NoButton) {
             if (buttons == Qt::NoButton) {
-                TestSupport::hoverWidget(*canvas->viewport(), position);
+                TestSupport::hoverWidget(*canvas, position);
                 return;
             }
-            const auto global = canvas->viewport()->mapToGlobal(position);
+            const auto global = canvas->mapToGlobal(position);
             // Keep native hover and the synthetic drag at the same position.
             QCursor::setPos(global);
             QCoreApplication::processEvents();
             QMouseEvent event(QEvent::MouseMove, QPointF(position), QPointF(global), Qt::NoButton,
                               buttons, Qt::NoModifier);
-            QApplication::sendEvent(canvas->viewport(), &event);
+            QApplication::sendEvent(canvas, &event);
         }
 
         void enterAt(const QPoint &position) {
@@ -101,19 +98,20 @@ namespace {
             });
             enterAt(position);
             QContextMenuEvent event(QContextMenuEvent::Mouse, position,
-                                    canvas->viewport()->mapToGlobal(position));
+                                    canvas->mapToGlobal(position));
             choose.start(0);
-            QApplication::sendEvent(canvas->viewport(), &event);
+            QApplication::sendEvent(canvas, &event);
             choose.stop();
             QVERIFY(activated);
         }
 
         QImage image() const {
-            return canvas->viewport()->grab().toImage();
+            return canvas->grabFramebuffer();
         }
 
         PianoRollView piano;
-        PianoRollGraphicsView *canvas = nullptr;
+        int startTick = 0;
+        PianoRollRhiWidget *canvas = nullptr;
         const QPoint originalCursor = QCursor::pos();
     };
 
@@ -124,27 +122,26 @@ namespace {
 }
 
 void ApplicationGuiTests::pitchAnchorCreationPreviewsBeforeCommitting() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.project().patchClipProperties(
         commandContext(), {.id = Automation::ClipId(singingClip->id()), .start = 2400}));
-    view->hide();
     AnchorPianoFixture fixture;
     fixture.initialize(singingClip);
     if (QTest::currentTestFailed())
         return;
     const auto first = fixture.pointAt(480, 60);
     const auto last = fixture.pointAt(960, 62);
-    QVERIFY(fixture.canvas->viewport()->rect().contains(first));
-    QVERIFY(fixture.canvas->viewport()->rect().contains(last));
+    QVERIFY(fixture.canvas->rect().contains(first));
+    QVERIFY(fixture.canvas->rect().contains(last));
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto createFirst = [&] {
         fixture.enterAt(first);
-        QTest::mouseDClick(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, first);
-        QTest::mouseRelease(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, first);
+        QTest::mouseDClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, first);
+        QTest::mouseRelease(fixture.canvas, Qt::LeftButton, Qt::NoModifier, first);
     };
     createFirst();
     QVERIFY(editSessionManager->hasActiveTransaction());
@@ -162,7 +159,7 @@ void ApplicationGuiTests::pitchAnchorCreationPreviewsBeforeCommitting() {
     QCOMPARE(runtime.documentVersion(), before);
     createFirst();
     fixture.moveTo(last);
-    QTest::mouseClick(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, last);
+    QTest::mouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, last);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     const auto *curve = anchorCurve(*singingClip);
     QVERIFY(curve);
@@ -179,7 +176,7 @@ void ApplicationGuiTests::pitchAnchorCreationPreviewsBeforeCommitting() {
 }
 
 void ApplicationGuiTests::pitchAnchorRangeEditsUseTheViewAndMenu() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -194,7 +191,6 @@ void ApplicationGuiTests::pitchAnchorRangeEditsUseTheViewAndMenu() {
     QVERIFY(runtime.parameters().replaceParameter(commandContext(),
                                                   Automation::ClipId(singingClip->id()),
                                                   ParamInfo::Pitch, Param::Edited, {draft}));
-    view->hide();
     AnchorPianoFixture fixture;
     fixture.initialize(singingClip);
     if (QTest::currentTestFailed())
@@ -205,10 +201,10 @@ void ApplicationGuiTests::pitchAnchorRangeEditsUseTheViewAndMenu() {
         const auto end = fixture.pointAt(780, 58);
         fixture.enterAt(start);
         const auto idle = fixture.image();
-        QTest::mousePress(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mousePress(fixture.canvas, Qt::LeftButton, Qt::NoModifier, start);
         fixture.moveTo(end, Qt::LeftButton);
         QVERIFY(fixture.image() != idle);
-        QTest::mouseRelease(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, end);
+        QTest::mouseRelease(fixture.canvas, Qt::LeftButton, Qt::NoModifier, end);
         QVERIFY(!editSessionManager->hasActiveTransaction());
     };
     selectRange();
@@ -229,7 +225,7 @@ void ApplicationGuiTests::pitchAnchorRangeEditsUseTheViewAndMenu() {
         selectRange();
         if (QTest::currentTestFailed())
             return;
-        QTest::mousePress(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mousePress(fixture.canvas, Qt::LeftButton, Qt::NoModifier, press);
         fixture.moveTo(release, Qt::LeftButton);
         QVERIFY(editSessionManager->hasActiveTransaction());
         const auto current = anchorCurve(*singingClip)->nodes().toList();
@@ -241,13 +237,13 @@ void ApplicationGuiTests::pitchAnchorRangeEditsUseTheViewAndMenu() {
     if (QTest::currentTestFailed())
         return;
     QTest::keyClick(fixture.canvas, Qt::Key_Escape);
-    QTest::mouseRelease(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, release);
+    QTest::mouseRelease(fixture.canvas, Qt::LeftButton, Qt::NoModifier, release);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
     drag();
     if (QTest::currentTestFailed())
         return;
-    QTest::mouseRelease(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, release);
+    QTest::mouseRelease(fixture.canvas, Qt::LeftButton, Qt::NoModifier, release);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     nodes = anchorCurve(*singingClip)->nodes().toList();
     for (int index = 0; index < 3; ++index) {
@@ -273,7 +269,7 @@ void ApplicationGuiTests::pitchAnchorRangeEditsUseTheViewAndMenu() {
 }
 
 void ApplicationGuiTests::pitchAnchorMergePreviewCommitsAndUndoes() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     Automation::CurveDraftDto left;
@@ -292,7 +288,6 @@ void ApplicationGuiTests::pitchAnchorMergePreviewCommitsAndUndoes() {
     QVERIFY(runtime.parameters().replaceParameter(commandContext(),
                                                   Automation::ClipId(singingClip->id()),
                                                   ParamInfo::Pitch, Param::Edited, {left, right}));
-    view->hide();
     AnchorPianoFixture fixture;
     fixture.initialize(singingClip);
     if (QTest::currentTestFailed())
@@ -302,13 +297,13 @@ void ApplicationGuiTests::pitchAnchorMergePreviewCommitsAndUndoes() {
     const auto from = fixture.pointAt(480, 61);
     const auto to = fixture.pointAt(960, 62);
     fixture.enterAt(from);
-    QTest::mouseClick(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, from);
+    QTest::mouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, from);
     const auto selected = fixture.image();
     fixture.moveTo(to);
     QVERIFY(fixture.image() != selected);
     QVERIFY(anchorCurve(*singingClip, 1));
     QCOMPARE(runtime.documentVersion(), before);
-    QTest::mouseClick(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, to);
+    QTest::mouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, to);
     QVERIFY(anchorCurve(*singingClip));
     QVERIFY(!anchorCurve(*singingClip, 1));
     const auto nodes = anchorCurve(*singingClip)->nodes().toList();
@@ -332,7 +327,7 @@ void ApplicationGuiTests::pitchAnchorMergePreviewCommitsAndUndoes() {
         QTest::keyClick(fixture.canvas, Qt::Key_Escape);
         fixture.enterAt(dragFrom);
         const auto idle = fixture.image();
-        QTest::mousePress(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, dragFrom);
+        QTest::mousePress(fixture.canvas, Qt::LeftButton, Qt::NoModifier, dragFrom);
         fixture.moveTo(dragTo, Qt::LeftButton);
         QVERIFY(editSessionManager->hasActiveTransaction());
         QVERIFY(fixture.image() != idle);
@@ -343,13 +338,13 @@ void ApplicationGuiTests::pitchAnchorMergePreviewCommitsAndUndoes() {
     if (QTest::currentTestFailed())
         return;
     QTest::keyClick(fixture.canvas, Qt::Key_Escape);
-    QTest::mouseRelease(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, dragTo);
+    QTest::mouseRelease(fixture.canvas, Qt::LeftButton, Qt::NoModifier, dragTo);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), sourceModel);
     QVERIFY(!historyManager->canUndo());
     drag();
     if (QTest::currentTestFailed())
         return;
-    QTest::mouseRelease(fixture.canvas->viewport(), Qt::LeftButton, Qt::NoModifier, dragTo);
+    QTest::mouseRelease(fixture.canvas, Qt::LeftButton, Qt::NoModifier, dragTo);
     QCOMPARE(anchorCurve(*singingClip)->nodes().count(), 2);
     const auto targetNodes = anchorCurve(*singingClip, 1)->nodes().toList();
     QCOMPARE(targetNodes.size(), 3);
