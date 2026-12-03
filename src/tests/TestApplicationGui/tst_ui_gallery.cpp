@@ -9,6 +9,7 @@
 #include "EditorFrameProfile.h"
 
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/MainMenuControls.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/WaveFixture.h"
@@ -73,6 +74,7 @@
 #include "UI/Window/TaskWindow.h"
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Controls/ToolTip.h>
 #include "UI/Views/Common/EditorScrollBars.h"
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -1192,6 +1194,40 @@ namespace {
         requireCapture(captured, QStringLiteral("No dialog was shown for %1").arg(caption));
     }
 
+    void captureApplicationMenus(Gallery &gallery, MainWindow &window) {
+        auto *bar = window.findChild<MainMenuView *>();
+        QVERIFY(bar);
+        if (!bar->isInWindowMenu())
+            return;
+        const auto take = [&](const char *label, const QString &caption) {
+            const auto title = QCoreApplication::translate("MainMenuViewPrivate", label);
+            const auto actions = bar->topLevelMenuActions();
+            const auto match = std::find_if(actions.cbegin(), actions.cend(), [&](QAction *action) {
+                return action->text() == title;
+            });
+            QVERIFY(match != actions.cend() && (*match)->menu());
+            auto *menu = (*match)->menu();
+            const bool collapsed = bar->overflowedMenuActions().contains(*match);
+            if (collapsed) {
+                TestSupport::openMainMenu(*bar, *bar->overflowMenu());
+                TestSupport::clickMenuRow(*bar, *bar->overflowMenu(), **match);
+            } else {
+                TestSupport::openMainMenu(*bar, *menu);
+            }
+            auto *surface = bar->menuSurface(menu);
+            QVERIFY(surface && surface->window());
+            gallery.addQuickFrame(surface->window()->grabWindow(), Module::Workspace, caption);
+            QTest::keyClick(surface->window(), Qt::Key_Escape);
+            QTRY_VERIFY(!bar->menuSurface(menu));
+            if (auto *more = bar->menuSurface(bar->overflowMenu())) {
+                QTest::keyClick(more->window(), Qt::Key_Escape);
+                QTRY_VERIFY(!bar->menuSurface(bar->overflowMenu()));
+            }
+        };
+        take("&File", QStringLiteral("File menu"));
+        take("&Edit", QStringLiteral("Edit menu"));
+    }
+
     void captureMarkerEditors(Gallery &gallery, MainWindow &window) {
         EditTempoDialog tempoDialog(480, 120.0, &window);
         gallery.show(tempoDialog, Module::Tracks, QStringLiteral("Edit tempo"));
@@ -2031,6 +2067,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(framePitchCurves());
     gallery.take(window, Module::Workspace, QStringLiteral("Editing workspace"),
                  Gallery::Capture::WindowsVisibleFrame);
+    captureApplicationMenus(gallery, window);
     {
         auto *timecode = window.findChild<TimeComboBox *>(QStringLiteral("elTime"));
         QVERIFY(timecode && timecode->isVisible());
