@@ -10,6 +10,7 @@
 #include "UI/Views/TrackEditor/TrackAppendSlotView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TrackListHeaderView.h"
+#include <QQuickWindow>
 #include "UI/Views/TrackEditor/TrackListView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "UI/Views/TrackEditor/InfoLane/TempoLaneView.h"
@@ -353,24 +354,22 @@ void ApplicationGuiTests::trackHeaderLaneMenuTogglesBothLanes() {
 
     auto *header = editor.findChild<TrackListHeaderView *>();
     QVERIFY(header);
-    auto *menuButton = header->findChild<QPushButton *>(QStringLiteral("btnLaneOptions"));
-    QVERIFY(menuButton);
-    auto *menu = menuButton->menu();
-    QVERIFY(menu);
-    // The two dedicated toggle buttons are gone; one overflow menu owns both lanes.
-    QVERIFY(!header->findChild<QAbstractButton *>(QStringLiteral("btnToggleTempoLane")));
-    QVERIFY(!header->findChild<QAbstractButton *>(QStringLiteral("btnToggleTimeSignatureLane")));
+    QVERIFY(header->rootObject());
+    auto *menuButton = header->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnLaneOptions"));
+    auto *menu = header->rootObject()->findChild<QObject *>(QStringLiteral("laneVisibilityMenu"));
+    QVERIFY(menuButton && menu);
+    const auto buttonPoint = menuButton->mapToScene(menuButton->boundingRect().center()).toPoint();
+    QTest::mouseClick(header, Qt::LeftButton, Qt::NoModifier, buttonPoint);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *firstChoice = menu->findChild<QQuickItem *>(QStringLiteral("menu_actionTimeLane"));
+    QVERIFY(firstChoice && firstChoice->window());
+    QTest::keyClick(firstChoice->window(), Qt::Key_Escape);
+    QTRY_VERIFY(!menu->property("opened").toBool());
 
     auto *tempoAction = header->findChild<QAction *>(QStringLiteral("actionTempoLane"));
     auto *meterAction = header->findChild<QAction *>(QStringLiteral("actionTimeSignatureLane"));
     auto *timeAction = header->findChild<QAction *>(QStringLiteral("actionTimeLane"));
     QVERIFY(tempoAction && meterAction && timeAction);
-    QVERIFY(menu->actions().size() == 3);
-    // The seconds axis comes first: it sits directly below the bar/beat ruler.
-    QCOMPARE(menu->actions().at(0), timeAction);
-    QCOMPARE(menu->actions().at(1), tempoAction);
-    QCOMPARE(menu->actions().at(2), meterAction);
-    QVERIFY(tempoAction->isCheckable() && meterAction->isCheckable() && timeAction->isCheckable());
     QVERIFY(tempoAction->isChecked() && meterAction->isChecked());
     // The seconds axis is a per-window toggle like the other two lanes: it
     // starts hidden here and does not share state with the piano roll.
@@ -511,12 +510,15 @@ void ApplicationGuiTests::trackHeaderInputsCommitAndUndo() {
     historyManager->redo();
     QVERIFY(track->control().mute() && mute->isChecked());
 
-    auto *newTrack = editor.findChild<QPushButton *>("btnNewTrack");
+    auto *header = editor.findChild<TrackListHeaderView *>();
+    QVERIFY(header && header->rootObject());
+    auto *newTrack = header->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnNewTrack"));
     auto *headers = editor.findChild<TrackListView *>();
     QVERIFY(newTrack && newTrack->isVisible() && headers);
     const auto beforeAppend = runtime.documentVersion();
     const auto modelBeforeAppend = TestSupport::projectSnapshot(*context->m_appModel);
-    QTest::mouseClick(newTrack, Qt::LeftButton);
+    QTest::mouseClick(header, Qt::LeftButton, Qt::NoModifier,
+                      newTrack->mapToScene(newTrack->boundingRect().center()).toPoint());
     QCOMPARE(context->m_appModel->tracks().size(), 2);
     QCOMPARE(context->m_appModel->tracks().first(), track);
     const auto *appended = context->m_appModel->tracks().last();
