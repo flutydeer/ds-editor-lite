@@ -203,6 +203,7 @@ void MixerSliderItem::updateDrag(QPointF point) {
         return;
     const auto value = positionAt(point + m_offset);
     if (!qFuzzyCompare(m_position, value)) {
+        m_canTap = false;
         setPositionValue(value);
         emit previewed(value);
     }
@@ -249,6 +250,7 @@ void MixerSliderItem::touchEvent(QTouchEvent *event) {
     if (point.state() == QEventPoint::Pressed) {
         m_touchId = point.id();
         m_touchStart = position;
+        m_touchPressTime.start();
         const bool secondTap =
             m_previousTap.isValid() &&
             m_previousTap.elapsed() <= hints->mouseDoubleClickInterval() &&
@@ -266,9 +268,9 @@ void MixerSliderItem::touchEvent(QTouchEvent *event) {
             updateDrag(position);
         if (point.state() == QEventPoint::Released) {
             finishDrag();
-            if (m_canTap) {
+            if (m_canTap && m_touchPressTime.elapsed() <= hints->mouseDoubleClickInterval()) {
                 m_tapPosition = position;
-                m_previousTap.start();
+                m_previousTap = m_touchPressTime;
             }
             m_canTap = false;
             m_touchId = -1;
@@ -324,6 +326,10 @@ void MixerSliderItem::itemChange(ItemChange change, const ItemChangeData &data) 
 void MixerSliderItem::keyPressEvent(QKeyEvent *event) {
     switch (event->key()) {
         case Qt::Key_Escape:
+            if (!m_pressed) {
+                QQuickPaintedItem::keyPressEvent(event);
+                return;
+            }
             cancel();
             break;
         case Qt::Key_Left:

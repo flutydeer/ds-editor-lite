@@ -82,7 +82,7 @@ private:
     double m_value = 0, m_position = 0;
     bool m_pressed = false, m_warpPending = false;
     QPointF m_offset, m_warpPoint, m_pixelOffset;
-    QElapsedTimer m_previousTap;
+    QElapsedTimer m_previousTap, m_touchPressTime;
     QPointF m_touchStart, m_tapPosition;
     int m_touchId = -1;
     bool m_canTap = false;

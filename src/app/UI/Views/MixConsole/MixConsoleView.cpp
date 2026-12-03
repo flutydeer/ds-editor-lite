@@ -96,6 +96,9 @@ MixConsoleView::MixConsoleView(QWidget *parent)
     m_scene->setObjectName(QStringLiteral("mixConsoleScene"));
     m_scene->setResizeMode(QQuickWidget::SizeRootObjectToView);
     m_scene->setFocusPolicy(Qt::StrongFocus);
+    // Cocoa delivers indirect trackpad gestures as wheel and native gesture events.
+    if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
+        m_scene->setAttribute(Qt::WA_AcceptTouchEvents);
     m_scene->setClearColor(Qt::transparent);
     m_scene->setInitialProperties({
         {"channels",          QVariant::fromValue(m_model)                                  },

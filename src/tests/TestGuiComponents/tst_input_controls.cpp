@@ -428,6 +428,19 @@ void GuiComponentTests::mixerSliderDragsCommitAndDoubleClickResets() {
     QCOMPARE(slider.sliderPosition(), initialValue);
     QCOMPARE(slider.value(), initialValue);
     QCOMPARE(changed.count(), changesBeforeCancel);
+    if (touch) {
+        const auto increment = vertical ? QPoint(0, -4) : QPoint(6, 0);
+        for (int i = 0; i < 2; ++i) {
+            const auto previous = slider.value();
+            const auto from = press + i * increment;
+            const auto to = from + increment;
+            gesture.press(0, from).commit();
+            gesture.move(0, to).commit();
+            QTRY_VERIFY(slider.sliderPosition() > previous);
+            gesture.release(0, to).commit();
+            QVERIFY(slider.value() > previous);
+        }
+    }
 }
 
 void GuiComponentTests::overlayScrollMenuNavigatesTheAttachedArea_data() {
