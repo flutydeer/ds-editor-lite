@@ -6,7 +6,6 @@
     "styleSheets": [
         "base.qss",
         "controls.qss",
-        "popups.qss",
         "title-bar.qss",
         "track-editor.qss",
         "clip-editor.qss",

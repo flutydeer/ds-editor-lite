@@ -8,8 +8,8 @@
 #include <lite/GUI/Controls/ToolTipFilter.h>
 
 #include <QtTest/QTest>
-#include <QLabel>
 #include <QPointer>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QPushButton>
@@ -96,42 +96,63 @@ void GuiComponentTests::toastContextLifetime() {
     auto *toast = Toast::instance();
     const auto animationEnabled = toast->animationEnabled();
     const auto cleanup = qScopeGuard([&] {
-        Toast::setGlobalContext(nullptr);
+        Toast::setPresentationWindow(nullptr);
         toast->setAnimationEnabled(animationEnabled);
     });
     toast->setAnimationEnabled(false);
-    auto owner = std::make_unique<QWidget>();
-    QWidget nextOwner;
-    Toast::setGlobalContext(owner.get());
+    const auto currentToast = [toast] {
+        return QPointer(toast->findChild<QQuickWindow *>(QStringLiteral("toast")));
+    };
+    auto owner = std::make_unique<QQuickWindow>();
+    QQuickWindow nextOwner;
+    nextOwner.setGeometry(30, 30, 400, 260);
+    Toast::setPresentationWindow(owner.get());
     Toast::show(QStringLiteral("Current owner message"));
     Toast::show(QStringLiteral("Queued owner message"));
-    const QPointer<ToastWidget> original = owner->findChild<ToastWidget *>();
-    QVERIFY(original);
+    QVERIFY(!currentToast());
+    owner->show();
+    QTRY_VERIFY(currentToast());
+    const auto original = currentToast();
     QVERIFY(original->isVisible());
+    QCOMPARE(original->transientParent(), owner.get());
+    QVERIFY(original->flags().testFlag(Qt::WindowDoesNotAcceptFocus));
+    QVERIFY(original->flags().testFlag(Qt::WindowTransparentForInput));
     if (replaceContext) {
-        Toast::setGlobalContext(&nextOwner);
+        Toast::setPresentationWindow(&nextOwner);
         QVERIFY(!original);
     }
     owner.reset();
     QVERIFY(!original);
     // Deliver the same callback as an expired timer without waiting on wall-clock time.
     QVERIFY(QMetaObject::invokeMethod(toast, "hideToast", Qt::DirectConnection));
-    Toast::setGlobalContext(&nextOwner);
+    Toast::setPresentationWindow(&nextOwner);
+    nextOwner.show();
     Toast::show(QStringLiteral("New owner message"));
     Toast::show(QStringLiteral("Next queued message"));
-    const QPointer<ToastWidget> first = nextOwner.findChild<ToastWidget *>();
-    QVERIFY(first);
-    QCOMPARE(first->findChild<QLabel *>("toastMessage")->text(),
-             QStringLiteral("New owner message"));
+    QTRY_VERIFY(currentToast());
+    const auto first = currentToast();
+    QCOMPARE(first->title(), QStringLiteral("New owner message"));
+    QCOMPARE(first->transientParent(), &nextOwner);
+    QVERIFY(QTest::qWaitForWindowExposed(first));
+    QImage frame;
+    const auto painted = [&] {
+        frame = first->grabWindow();
+        return !frame.isNull() && frame.pixelColor(frame.rect().center()).alpha() > 0;
+    };
+    QTRY_VERIFY(painted());
+    QCOMPARE(frame.pixelColor(0, 0).alpha(), 0);
+    const auto origin = nextOwner.position();
+    const auto presented = first->position();
+    nextOwner.setPosition(origin + QPoint(28, 34));
+    QTRY_COMPARE(first->position(), presented + QPoint(28, 34));
     QVERIFY(QMetaObject::invokeMethod(toast, "hideToast", Qt::DirectConnection));
     QVERIFY(!first);
-    const QPointer<ToastWidget> second = nextOwner.findChild<ToastWidget *>();
+    const auto second = currentToast();
     QVERIFY(second);
-    QCOMPARE(second->findChild<QLabel *>("toastMessage")->text(),
-             QStringLiteral("Next queued message"));
+    QCOMPARE(second->title(), QStringLiteral("Next queued message"));
     QVERIFY(QMetaObject::invokeMethod(toast, "hideToast", Qt::DirectConnection));
     QVERIFY(!second);
-    QVERIFY(nextOwner.findChildren<ToastWidget *>().isEmpty());
+    QVERIFY(!currentToast());
 }
 
 void GuiComponentTests::tooltipHoverRestoresUpdatedContent() {

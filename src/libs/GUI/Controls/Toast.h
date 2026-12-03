@@ -6,29 +6,12 @@
 #include <lite/ADT/Queue.h>
 
 #include <QPointer>
-#include <QWidget>
 #include <QTimer>
 #include <QPropertyAnimation>
 
-class QVBoxLayout;
-class QLabel;
-class QGraphicsDropShadowEffect;
-
-class ToastWidget : public QWidget {
-    Q_OBJECT
-    Q_PROPERTY(QColor shadowColor READ shadowColor WRITE setShadowColor)
-
-public:
-    explicit ToastWidget(const QString &text, QWidget *parent = nullptr);
-
-private:
-    [[nodiscard]] QColor shadowColor() const;
-    void setShadowColor(const QColor &color);
-
-    QLabel *m_lbMessage;
-    QVBoxLayout *m_cardLayout;
-    QGraphicsDropShadowEffect *m_shadowEffect;
-};
+class QQuickWindow;
+class QWidget;
+class QWindow;
 
 class Toast : public QObject, public IAnimatable {
     Q_OBJECT
@@ -43,6 +26,7 @@ public:
 
 public:
     static void setGlobalContext(QWidget *context);
+    static void setPresentationWindow(QQuickWindow *window);
     static void show(const QString &message);
 
 protected:
@@ -54,22 +38,22 @@ private slots:
     void hideToast();
 
 private:
+    void setContext(QObject *context);
     void showNextToast();
-    void oneToastShowFinished();
     void destroyCurrentToast();
+    void finishCurrentToast();
     void updateAnimationSettings();
-    /// 计算 toast 的目标位置（相对主窗口水平居中，卡片顶部 y=96）
-    [[nodiscard]] QPoint targetPos() const;
+    [[nodiscard]] QWindow *ownerWindow() const;
+    [[nodiscard]] QPoint targetPos(const QWindow &owner) const;
 
-    bool m_isShowingToast = false;
-    const int animationDurationBase = 300;
-    QPointer<QWidget> m_globalContext;
-    QPointer<ToastWidget> m_toastWidget;
+    QPointer<QObject> m_context;
+    QMetaObject::Connection m_contextDestroyed;
+    QPointer<QQuickWindow> m_toastWindow;
     Queue<QString> m_queue;
     QTimer m_keepOnScreenTimer;
-    QTimer m_destroyWidgetTimer;
     QPropertyAnimation m_opacityAnimation;
     QPropertyAnimation m_posAnimation;
+    bool m_hiding = false;
 };
 
 

@@ -1,86 +1,114 @@
 #include <lite/GUI/Controls/Toast.h>
 
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Utils/ImageUtils.h>
+#include <lite/GUI/Utils/WindowDialogs.h>
+
+#include <QAccessible>
 #include <QApplication>
-#include <QGraphicsDropShadowEffect>
-#include <QLabel>
-#include <QPropertyAnimation>
+#include <QPainter>
+#include <QQuickPaintedItem>
+#include <QQuickWindow>
 #include <QScreen>
-#include <QVBoxLayout>
+#include <QSurfaceFormat>
 
+namespace {
+    constexpr int toastTop = 96;
+    constexpr int shadowMargin = 16;
+    constexpr int shadowOffset = 8;
+    constexpr int shadowBlur = 36;
+    constexpr int cornerRadius = 6;
+    constexpr int animationTime = 300;
+    constexpr QMargins textMargins(12, 8, 12, 8);
 
-ToastWidget::ToastWidget(const QString &text, QWidget *parent) : QWidget(parent) {
-    m_lbMessage = new QLabel(text);
-    m_lbMessage->setObjectName("toastMessage");
-    m_lbMessage->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
-    m_lbMessage->setMinimumWidth(0);
-    m_lbMessage->setWordWrap(false);
+    struct ToastColors {
+        QColor background;
+        QColor text;
+        QColor border;
+        QColor shadow;
+    };
 
-    m_cardLayout = new QVBoxLayout;
-    m_cardLayout->addWidget(m_lbMessage);
-    m_cardLayout->setContentsMargins({});
-
-    const auto container = new QFrame;
-    container->setObjectName("toastContainer");
-    container->setLayout(m_cardLayout);
-    container->setContentsMargins(12, 8, 12, 8);
-    container->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
-    container->setMinimumWidth(0);
-
-    m_shadowEffect = new QGraphicsDropShadowEffect(this);
-    m_shadowEffect->setBlurRadius(36);
-    m_shadowEffect->setColor(QColor(0, 0, 0, 32));
-    m_shadowEffect->setOffset(0, 8);
-    container->setGraphicsEffect(m_shadowEffect);
-
-    const auto mainLayout = new QHBoxLayout;
-    mainLayout->addWidget(container);
-    mainLayout->setContentsMargins(16, 16, 16, 16);
-    setLayout(mainLayout);
-
-    setAttribute(Qt::WA_TransparentForMouseEvents);
-    setAttribute(Qt::WA_TranslucentBackground);
-    setWindowFlags(Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
-    setWindowOpacity(0);
-}
-
-QColor ToastWidget::shadowColor() const {
-    return m_shadowEffect->color();
-}
-
-void ToastWidget::setShadowColor(const QColor &color) {
-    m_shadowEffect->setColor(color);
-}
-
-void Toast::show(const QString &message) {
-    instance()->m_queue.enqueue(message);
-    if (!instance()->m_isShowingToast)
-        instance()->showNextToast();
-}
-
-void Toast::afterSetAnimationEnabled(bool enabled) {
-    Q_UNUSED(enabled)
-    updateAnimationSettings();
-}
-
-void Toast::afterSetTimeScale(double scale) {
-    Q_UNUSED(scale)
-    updateAnimationSettings();
-}
-
-void Toast::hideToast() {
-    if (!m_toastWidget)
-        return;
-
-    m_opacityAnimation.stop();
-    m_opacityAnimation.setStartValue(m_toastWidget->windowOpacity());
-    m_opacityAnimation.setEndValue(0);
-    if (m_opacityAnimation.duration() == 0) {
-        m_toastWidget->setWindowOpacity(0);
-        destroyCurrentToast();
-        return;
+    ToastColors toastColors(const ThemeManager *theme) {
+        const auto palette = QGuiApplication::palette();
+        const auto color = [theme](const char *token, const QColor &fallback) {
+            const auto themeColor = theme ? theme->semanticColor(QString::fromLatin1(token))
+                                          : QColor();
+            return themeColor.isValid() ? themeColor : fallback;
+        };
+        return {color("toast.background", palette.color(QPalette::ToolTipBase)),
+                color("toast.text", palette.color(QPalette::ToolTipText)),
+                color("toast.border", palette.color(QPalette::Mid)),
+                color("shadow.popup", QColor(0, 0, 0, 32))};
     }
-    m_opacityAnimation.start();
-    m_destroyWidgetTimer.start();
+
+    class ToastCard final : public QQuickPaintedItem {
+    public:
+        ToastCard(QQuickWindow &window, const QString &text, const QFont &font,
+                  ThemeManager *theme)
+            : QQuickPaintedItem(window.contentItem()), m_text(text), m_font(font) {
+            m_font.setPointSizeF(10.5);
+            const auto syncSize = [this] { setSize(parentItem()->size()); };
+            connect(parentItem(), &QQuickItem::widthChanged, this, syncSize);
+            connect(parentItem(), &QQuickItem::heightChanged, this, syncSize);
+            syncSize();
+            const auto syncTheme = [this, theme] {
+                m_colors = toastColors(theme);
+                m_shadow = {};
+                update();
+            };
+            if (theme)
+                connect(theme, &ThemeManager::themeChanged, this, syncTheme);
+            syncTheme();
+        }
+
+        QSize sizeForScreen(int availableWidth) const {
+            constexpr int horizontalPadding =
+                2 * shadowMargin + textMargins.left() + textMargins.right();
+            constexpr int verticalPadding =
+                2 * shadowMargin + textMargins.top() + textMargins.bottom();
+            const QFontMetrics metrics(m_font);
+            const auto maxWidth = qMax(1, availableWidth - horizontalPadding);
+            const auto bounds =
+                metrics.boundingRect(QRect(0, 0, maxWidth, 0), Qt::TextWordWrap, m_text);
+            return {qMin(maxWidth, bounds.width()) + horizontalPadding,
+                    qMax(metrics.height(), bounds.height()) + verticalPadding};
+        }
+
+        void paint(QPainter *painter) override {
+            const auto card = boundingRect().adjusted(shadowMargin, shadowMargin,
+                                                      -shadowMargin, -shadowMargin);
+            const auto dpr = window()->effectiveDevicePixelRatio();
+            const auto pixelSize = (size() * dpr).toSize();
+            if (m_shadow.size() != pixelSize || m_shadow.devicePixelRatio() != dpr) {
+                QImage mask(pixelSize, QImage::Format_ARGB32_Premultiplied);
+                mask.setDevicePixelRatio(dpr);
+                mask.fill(Qt::transparent);
+                QPainter shape(&mask);
+                shape.setRenderHint(QPainter::Antialiasing);
+                shape.setPen(Qt::NoPen);
+                shape.setBrush(Qt::white);
+                shape.drawRoundedRect(card.translated(0, shadowOffset), cornerRadius, cornerRadius);
+                shape.end();
+                m_shadow = ImageUtils::blurredAlpha(std::move(mask), shadowBlur * dpr,
+                                                    m_colors.shadow);
+            }
+            painter->drawImage(QPointF(), m_shadow);
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->setPen(m_colors.border);
+            painter->setBrush(m_colors.background);
+            painter->drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), cornerRadius, cornerRadius);
+            painter->setFont(m_font);
+            painter->setPen(m_colors.text);
+            painter->drawText(card.marginsRemoved(textMargins),
+                              Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap, m_text);
+        }
+
+    private:
+        const QString m_text;
+        QFont m_font;
+        ToastColors m_colors;
+        QImage m_shadow;
+    };
 }
 
 Toast::Toast(QObject *parent) : QObject(parent) {
@@ -88,163 +116,220 @@ Toast::Toast(QObject *parent) : QObject(parent) {
     m_keepOnScreenTimer.setSingleShot(true);
     connect(&m_keepOnScreenTimer, &QTimer::timeout, this, &Toast::hideToast);
 
-    m_destroyWidgetTimer.setSingleShot(true);
-    connect(&m_destroyWidgetTimer, &QTimer::timeout, this, &Toast::destroyCurrentToast);
-
-    m_opacityAnimation.setPropertyName("windowOpacity");
+    m_opacityAnimation.setPropertyName("opacity");
     m_opacityAnimation.setEasingCurve(QEasingCurve::InOutCubic);
+    connect(&m_opacityAnimation, &QPropertyAnimation::finished, this, [this] {
+        if (m_hiding)
+            finishCurrentToast();
+    });
 
-    m_posAnimation.setPropertyName("pos");
+    m_posAnimation.setPropertyName("y");
     m_posAnimation.setEasingCurve(QEasingCurve::OutQuart);
-
     initializeAnimation();
 }
 
 Toast::~Toast() {
-    m_queue.clear();
     destroyCurrentToast();
 }
 
 LITE_SINGLETON_IMPLEMENT_INSTANCE(Toast)
 
 void Toast::setGlobalContext(QWidget *context) {
-    auto *toast = instance();
-    if (toast->m_globalContext == context)
+    if (auto *window = qobject_cast<QQuickWindow *>(WindowDialogs::presentationWindow(context))) {
+        setPresentationWindow(window);
+    } else if (auto *toast = instance()) {
+        toast->setContext(context);
+    }
+}
+
+void Toast::setPresentationWindow(QQuickWindow *window) {
+    if (auto *toast = instance())
+        toast->setContext(window);
+}
+
+void Toast::setContext(QObject *context) {
+    if (m_context == context && context)
         return;
-    toast->m_queue.clear();
-    toast->destroyCurrentToast();
-    toast->m_globalContext = context;
+    if (m_context) {
+        m_context->removeEventFilter(this);
+        disconnect(m_contextDestroyed);
+    }
+    if (m_context || !context)
+        m_queue.clear();
+    destroyCurrentToast();
+    m_context = context;
+    if (context) {
+        context->installEventFilter(this);
+        m_contextDestroyed = connect(context, &QObject::destroyed, this, [this] {
+            m_queue.clear();
+            destroyCurrentToast();
+        });
+    }
+    showNextToast();
+}
+
+void Toast::show(const QString &message) {
+    if (auto *toast = instance()) {
+        toast->m_queue.enqueue(message);
+        toast->showNextToast();
+    }
+}
+
+QWindow *Toast::ownerWindow() const {
+    if (const auto *widget = qobject_cast<QWidget *>(m_context.data()))
+        return WindowDialogs::presentationWindow(widget);
+    return qobject_cast<QWindow *>(m_context.data());
 }
 
 bool Toast::eventFilter(QObject *watched, QEvent *event) {
-    // 顶层 toast 不随主窗口自动移动，监听主窗口移动/隐藏事件保持相对位置
-    if (watched == m_globalContext && m_toastWidget) {
-        if (event->type() == QEvent::Move) {
-            m_posAnimation.stop();
-            m_toastWidget->move(targetPos());
-        } else if (event->type() == QEvent::Hide || event->type() == QEvent::WindowStateChange) {
-            if (!m_globalContext->isVisible())
+    if (watched == m_context) {
+        switch (event->type()) {
+            case QEvent::Show:
+                showNextToast();
+                break;
+            case QEvent::Move:
+            case QEvent::Resize:
+                if (auto *owner = ownerWindow(); m_toastWindow && owner) {
+                    m_posAnimation.stop();
+                    m_toastWindow->setPosition(targetPos(*owner));
+                }
+                break;
+            case QEvent::Hide:
                 destroyCurrentToast();
+                break;
+            case QEvent::WindowStateChange:
+                if (const auto *owner = ownerWindow();
+                    owner && owner->windowStates().testFlag(Qt::WindowMinimized)) {
+                    destroyCurrentToast();
+                } else {
+                    showNextToast();
+                }
+                break;
+            default:
+                break;
         }
     }
     return QObject::eventFilter(watched, event);
 }
 
-QPoint Toast::targetPos() const {
-    const auto contextGeometry = m_globalContext->geometry();
-    const auto toastWidth = m_toastWidget ? m_toastWidget->geometry().width() : 0;
-    return contextGeometry.center() - QPoint(toastWidth / 2, contextGeometry.height() / 2 - 96);
+QPoint Toast::targetPos(const QWindow &owner) const {
+    const auto bounds = owner.geometry();
+    return {bounds.x() + (bounds.width() - m_toastWindow->width()) / 2,
+            bounds.y() + toastTop};
 }
 
 void Toast::showNextToast() {
-    if (m_queue.count() <= 0)
+    auto *owner = ownerWindow();
+    if (m_toastWindow || !owner || !owner->isVisible() ||
+        owner->windowStates().testFlag(Qt::WindowMinimized) || m_queue.count() == 0)
         return;
 
-    m_isShowingToast = true;
-    // Parent to the global context (main window) so the toast inherits the
-    // theme stylesheet cascade; window flags keep it a top-level window
-    m_toastWidget = new ToastWidget(m_queue.dequeue(), m_globalContext);
-    connect(m_toastWidget, &QObject::destroyed, this, [this] {
-        // The context can delete its toast before the display timer expires.
-        m_toastWidget.clear();
-        m_queue.clear();
-        destroyCurrentToast();
-    });
-    m_toastWidget->show();
+    const auto text = m_queue.dequeue();
+    auto *window = new QQuickWindow;
+    window->QObject::setParent(this);
+    window->setObjectName(QStringLiteral("toast"));
+    window->setTitle(text);
+    window->setFlags(Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
+                     Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus |
+                     Qt::NoDropShadowWindowHint);
+    auto *blocker = WindowDialogs::blockingWindow(*owner);
+    window->setTransientParent(blocker && owner->isAncestorOf(blocker) ? blocker : owner);
+    window->setScreen(owner->screen());
+    auto format = window->format();
+    format.setAlphaBufferSize(8);
+    window->setFormat(format);
+    window->setColor(Qt::transparent);
+    window->setOpacity(0);
+    auto *card = new ToastCard(*window, text, QGuiApplication::font(), ThemeManager::instance());
+    const auto *screen = window->screen();
+    const auto availableWidth = screen ? screen->availableGeometry().width() : owner->width();
+    window->resize(card->sizeForScreen(availableWidth));
 
-    m_opacityAnimation.setTargetObject(m_toastWidget);
-    m_posAnimation.setTargetObject(m_toastWidget);
+    m_toastWindow = window;
+    const auto position = targetPos(*owner);
+    const auto start = m_posAnimation.duration() == 0 ? position : position - QPoint(0, 32);
+    window->setPosition(start);
+    window->show();
 
-    const auto toastWidth = m_toastWidget->geometry().width();
-    if (m_globalContext) {
-        m_globalContext->installEventFilter(this);
-        const auto targetPos_ = targetPos();
-        const auto startPos = QPoint(targetPos_.x(), targetPos_.y() - 32);
-        m_posAnimation.setStartValue(startPos);
-        m_posAnimation.setEndValue(targetPos_);
-        if (m_posAnimation.duration() == 0)
-            m_toastWidget->move(targetPos_);
-        else
-            m_posAnimation.start();
-    } else
-        m_toastWidget->move(QApplication::primaryScreen()->geometry().center() -
-                            m_toastWidget->rect().center());
+    m_posAnimation.setTargetObject(window);
+    m_posAnimation.setStartValue(start.y());
+    m_posAnimation.setEndValue(position.y());
+    if (m_posAnimation.duration() != 0)
+        m_posAnimation.start();
 
-    m_opacityAnimation.stop();
-    m_opacityAnimation.setStartValue(m_toastWidget->windowOpacity());
-    m_opacityAnimation.setEndValue(1);
+    m_opacityAnimation.setTargetObject(window);
+    m_opacityAnimation.setStartValue(0.0);
+    m_opacityAnimation.setEndValue(1.0);
     if (m_opacityAnimation.duration() == 0)
-        m_toastWidget->setWindowOpacity(1);
+        window->setOpacity(1);
     else
         m_opacityAnimation.start();
     m_keepOnScreenTimer.start();
+
+#if QT_CONFIG(accessibility)
+    if (QAccessible::isActive()) {
+        QAccessibleAnnouncementEvent announcement(window, text);
+        QAccessible::updateAccessibility(&announcement);
+    }
+#endif
 }
 
-void Toast::oneToastShowFinished() {
-    m_isShowingToast = false;
-    showNextToast();
+void Toast::hideToast() {
+    if (!m_toastWindow || m_hiding)
+        return;
+    m_keepOnScreenTimer.stop();
+    m_hiding = true;
+    m_opacityAnimation.stop();
+    if (m_opacityAnimation.duration() == 0) {
+        finishCurrentToast();
+        return;
+    }
+    m_opacityAnimation.setStartValue(m_toastWindow->opacity());
+    m_opacityAnimation.setEndValue(0.0);
+    m_opacityAnimation.start();
 }
 
 void Toast::destroyCurrentToast() {
     m_keepOnScreenTimer.stop();
-    m_destroyWidgetTimer.stop();
-    if (m_globalContext)
-        m_globalContext->removeEventFilter(this);
-    m_opacityAnimation.stop();
     m_posAnimation.stop();
-    if (auto *widget = m_toastWidget.data()) {
-        m_toastWidget.clear();
-        QObject::disconnect(widget, nullptr, this, nullptr);
-        widget->hide();
-        delete widget;
+    m_opacityAnimation.stop();
+    m_hiding = false;
+    if (auto *window = m_toastWindow.data()) {
+        m_toastWindow.clear();
+        window->hide();
+        delete window;
     }
-    if (m_isShowingToast)
-        oneToastShowFinished();
+}
+
+void Toast::finishCurrentToast() {
+    destroyCurrentToast();
+    showNextToast();
+}
+
+void Toast::afterSetAnimationEnabled(bool) {
+    updateAnimationSettings();
+}
+
+void Toast::afterSetTimeScale(double) {
+    updateAnimationSettings();
 }
 
 void Toast::updateAnimationSettings() {
-    const auto opacityDuration = getEffectiveAnimationTime(animationDurationBase);
-    const auto positionDuration = getEffectiveAnimationTime(animationDurationBase);
-
-    const auto opacityRunning = m_opacityAnimation.state() == QAbstractAnimation::Running;
-    const auto opacityEndValue = m_opacityAnimation.endValue().toDouble();
-    const auto positionRunning = m_posAnimation.state() == QAbstractAnimation::Running;
-    const auto positionEndValue = m_posAnimation.endValue().toPoint();
-
-    m_opacityAnimation.stop();
-    m_posAnimation.stop();
-    m_opacityAnimation.setDuration(opacityDuration);
-    m_posAnimation.setDuration(positionDuration);
-    m_destroyWidgetTimer.setInterval(opacityDuration);
-
-    if (m_destroyWidgetTimer.isActive() && opacityDuration == 0) {
-        destroyCurrentToast();
-        return;
-    }
-
-    if (positionRunning && m_toastWidget) {
-        if (positionDuration == 0) {
-            m_toastWidget->move(positionEndValue);
-        } else {
-            m_posAnimation.setStartValue(m_toastWidget->pos());
-            m_posAnimation.setEndValue(positionEndValue);
-            m_posAnimation.start();
+    const auto duration = getEffectiveAnimationTime(animationTime);
+    for (auto *animation : {&m_posAnimation, &m_opacityAnimation}) {
+        const bool running = animation->state() == QAbstractAnimation::Running;
+        animation->stop();
+        animation->setDuration(duration);
+        if (!running || !m_toastWindow)
+            continue;
+        const auto current = m_toastWindow->property(animation->propertyName().constData());
+        if (duration == 0) {
+            m_toastWindow->setProperty(animation->propertyName().constData(), animation->endValue());
+            continue;
         }
+        animation->setStartValue(current);
+        animation->start();
     }
-
-    if (!opacityRunning || !m_toastWidget)
-        return;
-
-    if (opacityDuration == 0) {
-        m_toastWidget->setWindowOpacity(opacityEndValue);
-        if (qFuzzyIsNull(opacityEndValue))
-            destroyCurrentToast();
-        return;
-    }
-
-    m_opacityAnimation.setStartValue(m_toastWidget->windowOpacity());
-    m_opacityAnimation.setEndValue(opacityEndValue);
-    m_opacityAnimation.start();
-    if (qFuzzyIsNull(opacityEndValue))
-        m_destroyWidgetTimer.start();
+    if (m_hiding && duration == 0)
+        finishCurrentToast();
 }
