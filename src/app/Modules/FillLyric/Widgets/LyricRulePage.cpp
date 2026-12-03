@@ -1,6 +1,7 @@
 #include "LyricRulePage.h"
 #include "LyricStyle.h"
 #include "UI/Utils/QuickIconProvider.h"
+#include "UI/Utils/QuickWidgetDirectTouch.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
@@ -14,6 +15,7 @@ namespace FillLyric {
         QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
         setResizeMode(SizeRootObjectToView);
         setFocusPolicy(Qt::StrongFocus);
+        enableQuickWidgetDirectTouch(*this);
         installEditorQuickIcons(*engine());
         auto *theme = ThemeManager::instance();
         const auto refresh = [this, theme] {

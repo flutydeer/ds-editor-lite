@@ -617,6 +617,9 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
         return page;
     };
     auto page = makePage();
+    // Exercise the idle touch subscription used by the Quick host on Cocoa.
+    if (touch)
+        page->setAttribute(Qt::WA_AcceptTouchEvents, false);
     page->resize(1000, 550);
     page->show();
     page->activateWindow();
@@ -685,7 +688,7 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
         QCOMPARE(applied.size(), 0);
         if (cancel && touch) {
             QTouchEvent event(QEvent::TouchCancel, device);
-            QApplication::sendEvent(page.get(), &event);
+            QApplication::sendEvent(window, &event);
         } else if (cancel) {
             QTest::keyClick(window, Qt::Key_Escape);
         }
