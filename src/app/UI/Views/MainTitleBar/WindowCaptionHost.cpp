@@ -50,14 +50,16 @@ QSize WindowCaptionHost::minimumSizeHint() const {
 void WindowCaptionHost::changeEvent(QEvent *event) {
     QQuickWidget::changeEvent(event);
     if (rootObject() &&
-        (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange ||
-         event->type() == QEvent::StyleChange))
+        (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange))
         updateAppearance();
 }
 
 void WindowCaptionHost::updateAppearance() {
-    rootObject()->setProperty("titleFont", font());
-    rootObject()->setProperty("ink", palette().color(QPalette::WindowText));
-    rootObject()->setProperty(
-        "surface", ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
+    auto *caption = rootObject();
+    const auto *theme = ThemeManager::instance();
+    const auto ink = m_role == Role::Dialog ? QStringLiteral("text.emphasis")
+                                            : QStringLiteral("text.primary");
+    caption->setProperty("titleFont", font());
+    caption->setProperty("ink", theme->semanticColor(ink));
+    caption->setProperty("surface", theme->semanticColor(QStringLiteral("surface.window")));
 }

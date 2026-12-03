@@ -6,7 +6,7 @@ Item {
     id: header
     property var heading: null
     property var description: null
-    property color surface: palette.window
+    property color surface
     property point windowOrigin: Qt.point(0, 0)
     implicitHeight: labels.implicitHeight + 12
     implicitWidth: labels.implicitWidth + 24

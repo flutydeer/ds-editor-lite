@@ -15,7 +15,7 @@ Item {
     readonly property point sceneOrigin: attached
         ? Geometry.screenOrigin(bar, bar.Window.contentItem || bar, renderOffset)
         : windowOrigin
-    property color dividerColor: palette.mid
+    property color dividerColor
     property real lineWidth: 1
     property real lineMargin: 12
     readonly property real dividerWidth: 8

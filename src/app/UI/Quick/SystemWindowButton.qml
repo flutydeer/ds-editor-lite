@@ -10,12 +10,12 @@ Basic.AbstractButton {
     property bool closeControl: false
     property bool systemHovered: false
     property point windowOrigin: Qt.point(0, 0)
-    property color ink: palette.buttonText
-    property color pressedInk: ink
-    property color disabledInk: palette.mid
-    property color closeInk: ink
-    property color hoverFill: palette.button
-    property color pressedFill: palette.dark
+    property color ink
+    property color pressedInk
+    property color disabledInk
+    property color closeInk
+    property color hoverFill
+    property color pressedFill
     property color glyphSurface: "transparent"
     property int enterDuration: 100
     property int leaveDuration: 300

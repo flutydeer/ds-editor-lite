@@ -7,8 +7,8 @@ Item {
     property int trailingInset: 6
     property int elide: Qt.ElideRight
     property font titleFont
-    property color ink: palette.windowText
-    property color surface: palette.window
+    property color ink
+    property color surface
     property point windowOrigin: Qt.point(0, 0)
     Accessible.role: Accessible.StaticText
     Accessible.name: title

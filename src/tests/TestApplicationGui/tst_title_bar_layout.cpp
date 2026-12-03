@@ -34,6 +34,7 @@
 #include <QQmlEngine>
 #include <QSignalSpy>
 #include <algorithm>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <QtTest/QTest>
@@ -141,6 +142,8 @@ void ApplicationGuiTests::dialogTitleBarFollowsFrameMode() {
     if (titleBar) {
         auto *caption = titleBar->findChild<QQuickWidget *>(QStringLiteral("DialogTitleBarLabel"));
         QVERIFY(caption && caption->rootObject());
+        QCOMPARE(caption->rootObject()->property("ink").value<QColor>(),
+                 ThemeManager::instance()->semanticColor(QStringLiteral("text.emphasis")));
         const auto *accessible = QAccessible::queryAccessibleInterface(caption->rootObject());
         QVERIFY(accessible);
         const auto renamed = QStringLiteral("Renamed dialog");

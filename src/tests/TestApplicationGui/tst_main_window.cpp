@@ -99,6 +99,7 @@
 #include <QScopedValueRollback>
 #include <QSignalSpy>
 #include <QQuickItem>
+#include <QQmlProperty>
 #include <QQuickWidget>
 #include "../TestSupport/MainMenuControls.h"
 #include "QuickParameterInputs.h"
@@ -2745,6 +2746,24 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
         detached->setTitle(QStringLiteral("W"));
         QVERIFY2(TestSupport::grabQuickRect(*surface, leftEdge) != firstTitle,
                  "Short window titles must be painted at the left edge of the caption");
+        auto *theme = ThemeManager::instance();
+        const auto previousTheme = theme->currentThemeId();
+        const auto restoreTheme = qScopeGuard([&] { theme->applyTheme(previousTheme); });
+        for (const auto &id : {ThemeIds::lightThemeId(), ThemeIds::defaultThemeId()}) {
+            QVERIFY(theme->applyTheme(id));
+            const QColor systemInk(id == ThemeIds::lightThemeId() ? Qt::red : Qt::blue);
+            auto *bar = chrome->quickTitleBarItem();
+            QVERIFY(QQmlProperty::write(bar, "palette.windowText", systemInk));
+            QVERIFY(QQmlProperty::write(bar, "palette.mid", systemInk));
+            QVERIFY(QQmlProperty::write(bar, "palette.buttonText", systemInk));
+            QTRY_COMPARE(captionItem->property("ink").value<QColor>(),
+                         theme->semanticColor(QStringLiteral("text.primary")));
+            QCOMPARE(bar->property("dividerColor").value<QColor>(),
+                     theme->semanticColor(QStringLiteral("border.subtle")));
+            if (auto *button = chrome->quickSystemButton(SystemWindowButton::Role::Close))
+                QCOMPARE(button->property("ink").value<QColor>(),
+                         theme->semanticColor(QStringLiteral("control.foreground.default")));
+        }
     }
     const auto expected = TitleBarSections::forDetachedPanel(useNativeFrame);
     QCOMPARE(chrome->trafficLightArea() != nullptr, expected.trafficLightArea);
