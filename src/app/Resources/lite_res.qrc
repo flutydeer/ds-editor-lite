@@ -6,6 +6,9 @@
         <file alias="ui/TransportTimecode.qml">../UI/Quick/TransportTimecode.qml</file>
         <file alias="ui/SpeakerPresetPrompt.qml">../UI/Dialogs/SpeakerMix/SpeakerPresetPrompt.qml</file>
         <file alias="ui/LyricInputForm.qml">../Modules/FillLyric/Widgets/LyricInputForm.qml</file>
+        <file alias="ui/LyricRuleTest.qml">../Modules/FillLyric/Widgets/LyricRuleTest.qml</file>
+        <file alias="ui/RuleSection.qml">../Modules/FillLyric/Widgets/RuleSection.qml</file>
+        <file alias="ui/RuleTextArea.qml">../Modules/FillLyric/Widgets/RuleTextArea.qml</file>
         <file alias="ui/LyricPreview.qml">../Modules/FillLyric/Widgets/LyricPreview.qml</file>
         <file alias="ui/SpeakerMixForm.qml">../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml</file>
         <file alias="ui/SpeakerMixRow.qml">../UI/Dialogs/SpeakerMix/SpeakerMixRow.qml</file>

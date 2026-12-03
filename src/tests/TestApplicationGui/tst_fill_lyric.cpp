@@ -193,17 +193,17 @@ namespace {
             return;
         auto *page = dialog.findChild<FillLyric::RuleTestTab *>();
         QVERIFY(page);
-        auto *input = page->findChild<QPlainTextEdit *>("testInputEdit");
-        auto *result = page->findChild<QPlainTextEdit *>("testOutputEdit");
-        auto *run = buttonWithText(page, FillLyric::RuleTestTab::tr("Run Test"));
+        auto *input = LyricInput::item(page, QStringLiteral("testInputEdit"));
+        auto *result = LyricInput::item(page, QStringLiteral("testSplitOutput"));
+        auto *run = LyricInput::item(page, QStringLiteral("runLyricRuleTest"));
         QVERIFY(result);
         QVERIFY(run);
-        typeText(input, QStringLiteral("lala"));
+        LyricInput::paste(page, input, QStringLiteral("lala"));
         if (QTest::currentTestFailed())
             return;
-        QTest::mouseClick(run, Qt::LeftButton);
-        QVERIFY(result->isReadOnly());
-        output = result->toPlainText();
+        LyricInput::click(page, run);
+        QVERIFY(result->property("readOnly").toBool());
+        output = result->property("text").toString();
         QVERIFY(!output.isEmpty());
     }
 }

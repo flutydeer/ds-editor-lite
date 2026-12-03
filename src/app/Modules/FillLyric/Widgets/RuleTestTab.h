@@ -1,36 +1,30 @@
-#ifndef RULE_TEST_TAB_H
-#define RULE_TEST_TAB_H
-
-#include <QWidget>
-
-class QLabel;
-class QPlainTextEdit;
-class QPushButton;
+#pragma once
+#include "LyricRulePage.h"
 
 namespace FillLyric {
-    class RuleTestTab final : public QWidget {
+    class RuleTestTab final : public LyricRulePage {
         Q_OBJECT
-
+        Q_PROPERTY(QString splitOutput READ splitOutput NOTIFY resultsChanged)
+        Q_PROPERTY(QString tagOutput READ tagOutput NOTIFY resultsChanged)
     public:
         explicit RuleTestTab(QWidget *parent = nullptr);
+        ~RuleTestTab() override;
 
-    Q_SIGNALS:
+        QString splitOutput() const {
+            return m_splitOutput;
+        }
+
+        QString tagOutput() const {
+            return m_tagOutput;
+        }
+
+        Q_INVOKABLE void runTest(const QString &text);
+    signals:
         void jumpToSplitterRequested();
         void jumpToTaggerRequested();
+        void resultsChanged();
 
     private:
-        void runTest();
-
-        QPlainTextEdit *m_inputEdit = nullptr;
-        QPushButton *m_runBtn = nullptr;
-        QLabel *m_errorLabel = nullptr;
-
-        // Split result
-        QPlainTextEdit *m_splitOutput = nullptr;
-
-        // Tag result
-        QPlainTextEdit *m_tagOutput = nullptr;
+        QString m_splitOutput, m_tagOutput;
     };
-} // namespace FillLyric
-
-#endif // RULE_TEST_TAB_H
+}

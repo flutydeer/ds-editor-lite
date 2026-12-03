@@ -36,6 +36,7 @@
 #include "UI/Dialogs/Extractor/ExtractPitchParamDialog.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
 #include "LyricInput.h"
+#include "Modules/FillLyric/Widgets/RuleTestTab.h"
 #include "UI/Views/Common/SegmentedTabBar.h"
 #include <QStackedWidget>
 #include "UI/Dialogs/Help/AboutDialog.h"
@@ -2502,21 +2503,13 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(tabs && tabs->count() > 1);
         for (int i = 1; i < tabs->count(); ++i) {
             tabs->setCurrentIndex(i);
-            if (auto *testInput =
-                    pages->currentWidget()->findChild<QPlainTextEdit *>("testInputEdit")) {
-                testInput->setPlainText(QStringLiteral("la la la"));
-                bool tested = false;
-                for (auto *button : pages->currentWidget()->findChildren<QAbstractButton *>()) {
-                    if (button->text() == QStringLiteral("Run Test")) {
-                        button->click();
-                        tested = true;
-                        break;
-                    }
-                }
-                QVERIFY(tested);
-                auto *result =
-                    pages->currentWidget()->findChild<QPlainTextEdit *>("testOutputEdit");
-                QVERIFY(result && !result->toPlainText().isEmpty());
+            if (auto *test = pages->currentWidget()->findChild<FillLyric::RuleTestTab *>()) {
+                auto *input = LyricInput::item(test, QStringLiteral("testInputEdit"));
+                auto *run = LyricInput::item(test, QStringLiteral("runLyricRuleTest"));
+                QVERIFY(input && run);
+                input->setProperty("text", QStringLiteral("la la la"));
+                LyricInput::click(test, run);
+                QVERIFY(!test->splitOutput().isEmpty());
             }
             lyrics.resize(960, 640);
             gallery.take(lyrics, Module::Lyrics,

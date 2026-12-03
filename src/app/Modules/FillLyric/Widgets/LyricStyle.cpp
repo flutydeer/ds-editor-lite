@@ -7,6 +7,8 @@ namespace FillLyric {
         const auto *theme = ThemeManager::instance();
         for (const auto token : {"border.default",
                                  "border.subtle",
+                                 "status.info",
+                                 "status.error",
                                  "surface.window",
                                  "surface.panel",
                                  "surface.input",
