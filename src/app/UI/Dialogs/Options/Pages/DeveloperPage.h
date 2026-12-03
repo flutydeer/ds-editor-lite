@@ -4,7 +4,6 @@
 #include "IOptionPage.h"
 
 class SwitchButton;
-class ComboBox;
 class Button;
 
 class DeveloperPage : public IOptionPage {
@@ -30,7 +29,6 @@ private:
     SwitchButton *m_swLogTouchEvents;
     SwitchButton *m_swEnablePanelDetach;
     SwitchButton *m_swHideMainMenuInWindow;
-    ComboBox *m_cbxEditorRenderBackend;
 };
 
 

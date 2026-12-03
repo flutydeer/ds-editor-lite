@@ -179,18 +179,16 @@ namespace {
     }
 }
 
-void ApplicationGuiTests::experimentalSettingsPersistWhenRestartIsDeferred() {
+void ApplicationGuiTests::developerSettingsRollBackFailedWritesAndPersistSuccessfulChanges() {
     auto &runtime = *context->m_coreRuntime;
     const auto settings = runtime.settings().getSettings();
     QVERIFY(settings);
     const auto restore = qScopeGuard(
         [&] { QVERIFY(runtime.settings().updateDeveloper({}, settings.get().developer)); });
     auto initial = settings.get().developer;
-    initial.editorRenderBackend = Automation::EditorRenderBackend::Legacy;
+    initial.hideMainMenuInWindow = false;
     QVERIFY(runtime.settings().updateDeveloper({}, initial));
     const auto before = runtime.documentVersion();
-    const auto experimental =
-        static_cast<int>(DeveloperOption::EditorRenderBackend::RhiExperimental);
     QPointer<QAbstractItemModel> engineStateModel;
     {
         AppOptionsDialog panel;
@@ -203,63 +201,38 @@ void ApplicationGuiTests::experimentalSettingsPersistWhenRestartIsDeferred() {
         QVERIFY(engineState);
         engineStateModel = engineState->model();
         QVERIFY(engineStateModel);
-        auto *backend = page->findChild<ComboBox *>();
-        QVERIFY(backend);
-        page->ensureWidgetVisible(backend);
+        auto *toggle = page->findChild<SwitchButton *>("developerHideMainMenuInWindow");
+        QVERIFY(toggle);
+        page->ensureWidgetVisible(toggle);
         const auto config = appOptions->configPath();
         TestSupport::FileWriteBlocker writeFailure(config);
         QVERIFY(writeFailure.block());
         const auto modelBeforeFailure = TestSupport::projectSnapshot(*context->m_appModel);
         const auto *undoBeforeFailure = historyManager->nextUndoEntry();
-        const auto rejectedIndex = backend->findData(experimental);
-        QVERIFY(rejectedIndex >= 0);
-        QTest::mouseClick(backend, Qt::LeftButton);
-        QTRY_VERIFY(backend->view()->isVisible());
-        QTest::keyClick(backend->view(), Qt::Key_Home);
-        for (int row = 0; row < rejectedIndex; ++row)
-            QTest::keyClick(backend->view(), Qt::Key_Down);
-        QTest::keyClick(backend->view(), Qt::Key_Return);
-        QCoreApplication::processEvents();
-        QCOMPARE(appOptions->developer()->editorRenderBackend,
-                 DeveloperOption::EditorRenderBackend::Legacy);
-        QCOMPARE(backend->currentData().toInt(),
-                 static_cast<int>(DeveloperOption::EditorRenderBackend::Legacy));
-        for (auto *prompt : page->findChildren<RestartDialog *>())
-            QVERIFY(!prompt->isVisible());
+        QTest::mouseClick(toggle, Qt::LeftButton);
+        QVERIFY(!appOptions->developer()->hideMainMenuInWindow);
+        QVERIFY(!toggle->value());
 
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), modelBeforeFailure);
         QCOMPARE(historyManager->nextUndoEntry(), undoBeforeFailure);
         QVERIFY(QDir(config).isEmpty());
         QVERIFY(writeFailure.restore());
-        page->ensureWidgetVisible(backend);
-        const auto index = backend->findData(experimental);
-        QVERIFY(index >= 0);
-        QTest::mouseClick(backend, Qt::LeftButton);
-        QTRY_VERIFY(backend->view()->isVisible());
-        QTest::keyClick(backend->view(), Qt::Key_Home);
-        for (int row = 0; row < index; ++row)
-            QTest::keyClick(backend->view(), Qt::Key_Down);
-        QTest::keyClick(backend->view(), Qt::Key_Return);
-        deferRestart(page);
-        if (QTest::currentTestFailed())
-            return;
-        QCOMPARE(static_cast<int>(appOptions->developer()->editorRenderBackend), experimental);
+        QTest::mouseClick(toggle, Qt::LeftButton);
+        QVERIFY(appOptions->developer()->hideMainMenuInWindow);
         panel.close();
     }
     QVERIFY(engineStateModel.isNull());
     AppOptions persisted;
-    QCOMPARE(static_cast<int>(persisted.developer()->editorRenderBackend), experimental);
+    QVERIFY(persisted.developer()->hideMainMenuInWindow);
     AppOptionsDialog reopened;
     openOptionsPage(reopened, AppOptionsGlobal::DeveloperOptions);
     if (QTest::currentTestFailed())
         return;
     auto *page = reopened.findChild<DeveloperPage *>();
     QVERIFY(page);
-    auto *backend = page->findChild<ComboBox *>();
-    QVERIFY(backend);
-    QCOMPARE(backend->currentData().toInt(), experimental);
-    QVERIFY(!reopened.findChild<RestartDialog *>());
+    auto *toggle = page->findChild<SwitchButton *>("developerHideMainMenuInWindow");
+    QVERIFY(toggle && toggle->value());
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 }

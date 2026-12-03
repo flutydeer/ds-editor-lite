@@ -136,7 +136,7 @@ private slots:
     void publicUiSettingsPersistAndRollback();
     void generalSettingsKeepSeparateDefaultLyricsForEachLanguage();
     void switchingUiLanguagePreservesSettingsAndTheOpenDocument();
-    void experimentalSettingsPersistWhenRestartIsDeferred();
+    void developerSettingsRollBackFailedWritesAndPersistSuccessfulChanges();
     void automationAccessInputsPersistAndRejectMissingFolders();
     void automationCustomToolsetInputsPersistAndExportPermissions();
     void automationServerReconfigurationUpdatesAccessAndConnectionDetails();
