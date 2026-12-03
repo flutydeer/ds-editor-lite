@@ -335,7 +335,11 @@ public:
             });
             ObjectContext::connect(clip.data(), &SingingClip::noteInferenceErrorsChanged, q,
                                    [this] {
-                                       hideHoverToolTips();
+                                       if (hoveredKey >= 0 && !primaryPointerDown && q->presented() &&
+                                           !inlineEditor->isEditing())
+                                           updateHoverToolTips(lastPointerPosition);
+                                       else
+                                           hideHoverToolTips();
                                        scheduleSnapshot();
                                    });
         }

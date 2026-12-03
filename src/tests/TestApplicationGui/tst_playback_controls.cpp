@@ -34,6 +34,7 @@
 #include <QQuickWindow>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QStyleHints>
 #include <QSignalSpy>
 #include <QtTest/QTest>
 
@@ -340,6 +341,10 @@ void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange() {
 }
 
 void ApplicationGuiTests::nativeTransportSupportsAccessibleKeyboardAndPointerActions() {
+    auto *style = QGuiApplication::styleHints();
+    const auto previousTabFocus = style->tabFocusBehavior();
+    const auto restoreFocus = qScopeGuard([&] { style->setTabFocusBehavior(previousTabFocus); });
+    style->setTabFocusBehavior(Qt::TabFocusAllControls);
     PlaybackView host;
     auto *embedded = host.findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
     QVERIFY(embedded && embedded->rootObject());

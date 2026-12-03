@@ -377,10 +377,11 @@ void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
         const auto before = runtime.documentVersion();
         bool answered = false;
         QTimer answer;
-        answer.setSingleShot(true);
         QObject::connect(&answer, &QTimer::timeout, &panel, [&] {
             auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            QVERIFY(modal);
+            if (!modal)
+                return;
+            answer.stop();
             const auto reject = qScopeGuard([&] { modal->reject(); });
             auto *dialog = qobject_cast<MessageDialog *>(modal);
             QVERIFY(dialog);
@@ -395,7 +396,7 @@ void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
             QTest::mouseClick(choice, Qt::LeftButton);
             answered = true;
         });
-        answer.start(0);
+        answer.start(10);
         ParameterInputs::click(panel, *stop);
         answer.stop();
         QVERIFY(answered);
