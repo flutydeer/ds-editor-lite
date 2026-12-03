@@ -7,6 +7,7 @@
 #include <QPointer>
 
 class QShowEvent;
+class QQuickWindow;
 
 namespace Core {
     class IProjectWindow;
@@ -98,6 +99,7 @@ namespace Audio::Internal {
         QStringList m_trackNames;
         QString m_fileName, m_sampleRateText, m_qualityText;
         int m_presetSelectionIndex = 0;
+        QPointer<QQuickWindow> m_presetPrompt;
         bool m_keepOpen = false;
         Automation::DocumentId m_documentId;
         QPointer<AudioExportProgressDialog> m_progressDialog;
@@ -108,6 +110,8 @@ namespace Audio::Internal {
         void fitToContent();
         void loadConfiguration();
         int rememberedPresetIndex() const;
+        void requestPresetName(const QString &initial);
+        void storePreset(const QString &name);
         void applyConfig(AudioExporterConfig config);
         QString composedFileName(const AudioExporterConfig &config) const;
         void showDryRunResult();

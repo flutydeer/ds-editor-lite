@@ -19,6 +19,7 @@
 #include <QStyleOptionViewItem>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QScreen>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -430,17 +431,39 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::savePreset() {
+        if (m_presetPrompt) {
+            if (m_presetPrompt->isVisible())
+                m_presetPrompt->requestActivate();
+            return;
+        }
         const auto presets = values().value("presetNames").toStringList();
-        QString name = presets.value(m_presetSelectionIndex);
-        do {
-            const auto answer = PresetPrompt::ask(*this, *m_view, PresetPrompt::Kind::Name,
-                                                  tr("Preset name"), name);
-            name = answer.value_or(QString{});
-            if (name.isEmpty())
+        requestPresetName(presets.value(m_presetSelectionIndex));
+    }
+
+    void AudioExportDialog::requestPresetName(const QString &initial) {
+        m_presetPrompt = PresetPrompt::open(*this, *m_view, PresetPrompt::Kind::Name,
+                                           tr("Preset name"), initial, [this](auto answer) {
+            m_presetPrompt.clear();
+            if (!answer || answer->isEmpty())
                 return;
-        } while (AudioExporter::presets().contains(name) &&
-                 !PresetPrompt::ask(*this, *m_view, PresetPrompt::Kind::Confirmation,
-                                    tr("Preset \"%1\" already exists. Overwrite it?").arg(name)));
+            const auto name = *answer;
+            if (!AudioExporter::presets().contains(name)) {
+                storePreset(name);
+                return;
+            }
+            const auto message = tr("Preset \"%1\" already exists. Overwrite it?").arg(name);
+            m_presetPrompt = PresetPrompt::open(*this, *m_view, PresetPrompt::Kind::Confirmation,
+                                                message, {}, [this, name](auto confirmed) {
+                m_presetPrompt.clear();
+                if (confirmed)
+                    storePreset(name);
+                else
+                    requestPresetName(name);
+            });
+        });
+    }
+
+    void AudioExportDialog::storePreset(const QString &name) {
         AudioExporter::addPreset(name, configuration());
         selectPreset(int(AudioExporter::predefinedPresets().size() +
                          AudioExporter::presets().indexOf(name)));

@@ -12,10 +12,12 @@
 
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Controls/Button.h>
+#include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
+#include <lite/Support/ObjectContext.h>
 #include <lite/Tasking/TaskManager.h>
 
 #include <QApplication>
@@ -537,51 +539,50 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
     QVERIFY(!AudioExporter::presets().contains(name));
     QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_Wav));
     pasteText(controls.fileName, QStringLiteral("initial.wav"));
+    const auto activePrompt = [&](bool naming) -> QQuickWindow * {
+        auto *prompt = qobject_cast<QQuickWindow *>(QGuiApplication::focusWindow());
+        return prompt && prompt == QGuiApplication::modalWindow() && prompt->isExposed() &&
+                       prompt->transientParent() == dialog.windowHandle() &&
+                       prompt->objectName() == QStringLiteral("dialogPrompt") &&
+                       prompt->property("naming").toBool() == naming ? prompt : nullptr;
+    };
+    const auto enterName = [&](bool accept) {
+        QPointer<QQuickWindow> prompt;
+        QTRY_VERIFY((prompt = activePrompt(true)));
+        auto *field = prompt->findChild<QQuickItem *>("dialogPresetName");
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QVERIFY(runtime.documentBusy(before.documentId));
+        if (accept) {
+            QApplication::clipboard()->setText(name);
+            QTest::keySequence(prompt, QKeySequence::SelectAll);
+            QTest::keySequence(prompt, QKeySequence::Paste);
+            QCOMPARE(field->property("text").toString(), name);
+            QTest::keyClick(prompt, Qt::Key_Return);
+        } else {
+            QTest::keyClick(prompt, Qt::Key_Escape);
+        }
+        QTRY_VERIFY(!prompt || !prompt->isVisible());
+    };
     const auto saveAs = [&](bool acceptName, QMessageBox::StandardButton overwrite) {
-        int namePrompts = 0;
-        QTimer answer;
-        QTimer deadline;
-        deadline.setSingleShot(true);
-        connect(&deadline, &QTimer::timeout, &dialog, [&] {
-            if (auto *window = QGuiApplication::modalWindow())
-                window->close();
-            QFAIL("The preset prompt did not receive keyboard focus");
-        });
-        answer.setInterval(10);
-        connect(&answer, &QTimer::timeout, &dialog, [&] {
-            auto *active = qobject_cast<QQuickWindow *>(QGuiApplication::modalWindow());
-            if (!active || !active->isActive() || active->objectName() != QStringLiteral("dialogPrompt"))
-                return;
-            auto *text = active->findChild<QQuickItem *>("dialogPresetName");
-            if (active->property("naming").toBool() && (!active->isExposed() || !text || !text->hasActiveFocus()))
-                return;
-            QCOMPARE(active->transientParent(), dialog.windowHandle());
-            QVERIFY(runtime.documentBusy(before.documentId));
-            const auto close = qScopeGuard([&] {
-                if (active->isVisible())
-                    active->close();
-            });
-            if (active->property("naming").toBool()) {
-                ++namePrompts;
-                if (!acceptName || namePrompts > 1) {
-                    QTest::keyClick(active, Qt::Key_Escape);
-                } else {
-                    QApplication::clipboard()->setText(name);
-                    QTest::keySequence(active, QKeySequence::SelectAll);
-                    QTest::keySequence(active, QKeySequence::Paste);
-                    QTest::keyClick(active, Qt::Key_Return);
-                }
-            } else {
-                auto *choice = active->findChild<QQuickItem *>(
-                    overwrite == QMessageBox::Yes ? "dialogPromptAccept" : "dialogPromptCancel");
-                QVERIFY(choice);
-                QTest::mouseClick(active, Qt::LeftButton, Qt::NoModifier, TestSupport::quickCenter(choice));
-            }
-        });
-        answer.start();
-        deadline.start(5000);
+        const bool existing = AudioExporter::presets().contains(name);
         clickControl(save);
-        QVERIFY(namePrompts > 0);
+        enterName(acceptName);
+        if (QTest::currentTestFailed())
+            return;
+        if (acceptName && existing) {
+            QPointer<QQuickWindow> prompt;
+            QTRY_VERIFY((prompt = activePrompt(false)));
+            QVERIFY(runtime.documentBusy(before.documentId));
+            auto *choice = prompt->findChild<QQuickItem *>(
+                overwrite == QMessageBox::Yes ? "dialogPromptAccept" : "dialogPromptCancel");
+            QVERIFY(choice);
+            QTest::mouseClick(prompt, Qt::LeftButton, {}, TestSupport::quickCenter(choice));
+            QTRY_VERIFY(!prompt || !prompt->isVisible());
+            if (overwrite != QMessageBox::Yes)
+                enterName(false);
+        }
+        QTRY_VERIFY(!runtime.documentBusy(before.documentId));
     };
     saveAs(false, QMessageBox::Yes);
     if (QTest::currentTestFailed())
@@ -608,6 +609,20 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
     QVERIFY(!AudioExporter::presets().contains(name));
     QVERIFY(!presets->property("model").toStringList().contains(name));
     QVERIFY(!remove->isEnabled());
+    clickControl(save);
+    QPointer<QQuickWindow> pending;
+    QTRY_VERIFY((pending = activePrompt(true)));
+    QWidget otherOwner;
+    const auto otherContext = SingletonRegistry::createContext();
+    {
+        const SingletonRegistry::Scope scope(otherContext);
+        ObjectContext::bind(&otherOwner);
+    }
+    const WindowDialogs::DialogExecution otherPrompt(&otherOwner);
+    dialog.reject();
+    QTRY_VERIFY(!pending || !pending->isVisible());
+    QTRY_VERIFY(!runtime.documentBusy(before.documentId));
+    QVERIFY(WindowDialogs::DialogExecution::activeFor(otherContext));
     QVERIFY(started.isEmpty());
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());

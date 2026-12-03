@@ -9,11 +9,12 @@ namespace WindowDialogs {
 
     DialogExecution::DialogExecution(const QWidget *dialog) {
         const auto owner = ObjectContext::of(dialog);
-        executingDialogs.append(owner ? owner : SingletonRegistry::current());
+        m_context = owner ? owner : SingletonRegistry::current();
+        executingDialogs.append(m_context);
     }
 
     DialogExecution::~DialogExecution() {
-        executingDialogs.removeLast();
+        executingDialogs.removeOne(m_context);
     }
 
     bool DialogExecution::activeFor(const SingletonRegistry::Context &context) {

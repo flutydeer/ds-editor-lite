@@ -15,6 +15,7 @@ Window {
     property string initialText
     property alias inputText: input.text
     property bool accepted: false
+    property bool initialFocusPending: false
     signal confirmed(string value)
     readonly property bool macQuestion: !naming && Qt.platform.os === "osx"
     readonly property real dpr: Math.fround(Screen.devicePixelRatio)
@@ -44,15 +45,24 @@ Window {
     function openForOwner() {
         input.text = initialText
         accepted = false
+        initialFocusPending = true
         width = naturalWidth
         height = minimumHeight
         buttons.forceLayout()
-        if (naming) input.forceActiveFocus(Qt.PopupFocusReason)
-        else affirmative.forceActiveFocus(Qt.PopupFocusReason)
         show()
         requestActivate()
-        if (naming) { input.forceActiveFocus(); input.selectAll() }
-        else affirmative.forceActiveFocus(Qt.OtherFocusReason)
+        focusInitialControl()
+    }
+    onActiveChanged: focusInitialControl()
+    function focusInitialControl() {
+        if (!active || !initialFocusPending) return
+        initialFocusPending = false
+        if (naming) {
+            input.forceActiveFocus(Qt.PopupFocusReason)
+            input.selectAll()
+        } else {
+            affirmative.forceActiveFocus(Qt.PopupFocusReason)
+        }
     }
     Shortcut {
         sequences: ["Return", "Enter"]

@@ -7,13 +7,15 @@
 #include <lite/Core/SingletonRegistry.h>
 
 namespace WindowDialogs {
-    // Keep the owning document busy until the synchronous widget call returns.
+    // Keep the owning document busy for the lifetime of the modal interaction.
     class DialogExecution {
     public:
         explicit DialogExecution(const QWidget *dialog);
         ~DialogExecution();
         Q_DISABLE_COPY_MOVE(DialogExecution)
         static bool activeFor(const SingletonRegistry::Context &context);
+    private:
+        SingletonRegistry::Context m_context;
     };
 
     QWindow *blockingWindow(const QWidget *window);
