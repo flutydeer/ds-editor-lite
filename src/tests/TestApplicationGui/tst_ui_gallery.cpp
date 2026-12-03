@@ -1,5 +1,6 @@
 #include "tst_application_gui.h"
 #include "UI/Views/TrackEditor/TrackCanvasItem.h"
+#include "../TestSupport/OptionsPanelFixture.h"
 #include <QStyleHints>
 #ifdef Q_OS_WIN
 #  include "PresentedClientCapture.h"
@@ -2117,10 +2118,15 @@ void ApplicationGuiTests::captureUiGallery() try {
             panel->setCurrentPage(page);
             gallery.take(*dialog, Module::Settings, panel->pageNames().at(page));
             if (page == AppOptionsGlobal::Midi - 1) {
-                auto *keyboard = dialog->findChild<QWidget *>("midiPreviewKeyboard");
+                auto *keyboard = TestSupport::settingsItem(panel->rootObject(), QStringLiteral("midiPreviewKeyboard"));
                 QVERIFY(keyboard);
-                gallery.take(*keyboard, Module::Settings, QStringLiteral("MIDI preview keyboard"),
-                             Gallery::Capture::WidgetContent);
+                QVERIFY(QMetaObject::invokeMethod(panel->rootObject(), "revealControl", Q_ARG(QQuickItem *, keyboard)));
+                const auto frame = panel->grabFramebuffer();
+                const auto dpr = frame.devicePixelRatio();
+                const auto bounds = keyboard->mapRectToScene(keyboard->boundingRect());
+                const QRect pixels((bounds.topLeft() * dpr).toPoint(), (bounds.size() * dpr).toSize());
+                QVERIFY(frame.rect().contains(pixels));
+                gallery.addQuickFrame(frame.copy(pixels), Module::Settings, QStringLiteral("MIDI preview keyboard"));
             }
         }
         panel->selectOption(AppOptionsGlobal::Automation);
