@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "MenuContents.js" as MenuContents
 
 Basic.Menu {
     id: menu
@@ -19,35 +20,27 @@ Basic.Menu {
     }
 
     function setEntries(entries) {
-        while (count > 0) {
-            const old = itemAt(count - 1)
-            if (old.subMenu) {
-                const nested = old.subMenu
-                removeMenu(nested)
-            } else {
-                removeItem(old)
-            }
-        }
+        MenuContents.replace(menu, entries, createRow, createSubmenu)
         let widest = 114
         for (const entry of entries) {
-            const action = entry.command
             if (!entry.separator)
-                widest = Math.max(widest, Math.ceil(measure.advanceWidth(action.text)) + (entry.children !== undefined ? 58 : 44))
-            if (entry.children !== undefined) {
-                const factory = Qt.createComponent("QuickActionMenu.qml")
-                const nested = factory.createObject(menu, {colors: colors, controlFont: controlFont,
-                                                           title: action.text, accessibleTitle: action.text})
-                if (nested) {
-                    nested.setEntries(entry.children)
-                    addMenu(nested)
-                }
-            } else if (entry.separator) {
-                addItem(separatorComponent.createObject(menu.contentItem))
-            } else {
-                addItem(choiceComponent.createObject(menu.contentItem, {command: action}))
-            }
+                widest = Math.max(widest, Math.ceil(measure.advanceWidth(entry.command.text))
+                                  + (entry.children != null ? 58 : 44))
         }
         measuredWidth = widest
+    }
+    function createRow(entry) {
+        return entry.separator
+            ? separatorComponent.createObject(menu.contentItem)
+            : choiceComponent.createObject(menu.contentItem, {command: entry.command})
+    }
+    function createSubmenu(entry) {
+        const factory = Qt.createComponent("QuickActionMenu.qml")
+        const nested = factory.createObject(menu, {colors: colors, controlFont: controlFont,
+                                                   title: entry.command.text, accessibleTitle: entry.command.text})
+        if (nested)
+            nested.setEntries(entry.children)
+        return nested
     }
 
     delegate: QuickMenuChoice {
