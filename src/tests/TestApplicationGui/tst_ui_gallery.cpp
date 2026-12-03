@@ -1672,7 +1672,8 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(QDir().mkpath(output));
     Gallery gallery(output);
 
-    if (qEnvironmentVariableIsSet("LITE_CAPTURE_FILL_LYRIC")) {
+    const bool captureLyricRulePages = qEnvironmentVariableIsSet("LITE_CAPTURE_LYRIC_RULE_PAGES");
+    if (captureLyricRulePages || qEnvironmentVariableIsSet("LITE_CAPTURE_FILL_LYRIC")) {
         createLyricSelection(480, true);
         if (QTest::currentTestFailed())
             return;
@@ -1680,6 +1681,8 @@ void ApplicationGuiTests::captureUiGallery() try {
         for (auto *note : singingClip->notes())
             notes.append(note);
         for (bool expanded : {false, true}) {
+            if (captureLyricRulePages && !expanded)
+                continue;
             const QScopedValueRollback showText(appOptions->fillLyric()->baseVisible, true);
             const QScopedValueRollback showPreview(appOptions->fillLyric()->extVisible, expanded);
             LyricDialog dialog(singingClip, notes, singingClip->singerIdentifier(),
@@ -1693,6 +1696,19 @@ void ApplicationGuiTests::captureUiGallery() try {
             dialog.show();
             dialog.activateWindow();
             QVERIFY(QTest::qWaitForWindowActive(&dialog));
+            if (captureLyricRulePages) {
+                auto *tabs = dialog.findChild<SegmentedTabBar *>(QStringLiteral("lyricTabs"));
+                QVERIFY(tabs);
+                for (int index : {1, 2}) {
+                    QTest::mouseClick(tabs, Qt::LeftButton, {}, tabs->tabRect(index).center());
+                    QCOMPARE(tabs->currentIndex(), index);
+                    dialog.resize(960, 640);
+                    QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
+                    gallery.take(dialog, Module::Lyrics,
+                                 QStringLiteral("Fill lyrics - %1").arg(tabs->tabText(index)));
+                }
+                continue;
+            }
             auto *input = dialog.findChild<FillLyric::LyricBaseWidget *>();
             QVERIFY(input);
             input->setLyricText(QStringLiteral("la la la"));
@@ -2514,6 +2530,7 @@ void ApplicationGuiTests::captureUiGallery() try {
             tabs->setCurrentIndex(i);
             QTRY_COMPARE(pages->currentIndex(), i);
             lyrics.resize(960, 640);
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
             if (auto *test = pages->currentWidget()->findChild<FillLyric::RuleTestTab *>()) {
                 auto *input = LyricInput::item(test, QStringLiteral("testInputEdit"));
                 auto *run = LyricInput::item(test, QStringLiteral("runLyricRuleTest"));

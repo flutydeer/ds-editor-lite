@@ -1,52 +1,55 @@
 #ifndef SPLITTER_CONFIG_TAB_H
 #define SPLITTER_CONFIG_TAB_H
 
-#include <QWidget>
-
+#include "LyricRuleListModel.h"
+#include "LyricRulePage.h"
 #include "Model/AppOptions/Options/FillLyricOption.h"
 #include "Modules/FillLyric/Utils/TextSplitter.h"
 
-class QPushButton;
-
 namespace FillLyric {
-    class RuleListPanel;
-    class SplitterDetailPanel;
-
-    class SplitterConfigTab final : public QWidget {
+    class SplitterConfigTab final : public LyricRulePage {
         Q_OBJECT
+        Q_PROPERTY(QAbstractItemModel *rules READ rules CONSTANT)
+        Q_PROPERTY(int currentRow READ currentRow NOTIFY currentRuleChanged)
+        Q_PROPERTY(bool canRemove READ canRemove NOTIFY currentRuleChanged)
+        Q_PROPERTY(QString ruleTitle READ ruleTitle NOTIFY currentRuleChanged)
+        Q_PROPERTY(QString regexText READ regexText NOTIFY currentRuleChanged)
 
     public:
         explicit SplitterConfigTab(QWidget *parent = nullptr);
 
-        void loadFromOption(FillLyricOption *opt);
+        void loadFromOption(const FillLyricOption *opt);
+        QAbstractItemModel *rules();
+        int currentRow() const;
+        bool canRemove() const;
+        QString ruleTitle() const;
+        QString regexText() const;
+
+        Q_INVOKABLE void selectRule(int row);
+        Q_INVOKABLE void addRule();
+        Q_INVOKABLE void removeRule();
+        Q_INVOKABLE void moveRule(int from, int to);
+        Q_INVOKABLE void setRuleEnabled(int row, bool enabled);
+        Q_INVOKABLE void setRuleName(const QString &name);
+        Q_INVOKABLE void setRulePatterns(const QString &patterns);
+        Q_INVOKABLE void applyConfig();
 
     Q_SIGNALS:
+        void currentRuleChanged();
         void configChanged();
         void jumpToTestRequested();
 
     private:
-        void onSelectionChanged(int currentRow);
-        void onAddRule();
-        void onRemoveRule();
-        void onOrderChanged();
-        void applyConfig();
-        void saveCurrentDetail();
-        void rebuildItemWidgets();
-
-        RuleListPanel *m_listPanel = nullptr;
-        SplitterDetailPanel *m_detailPanel = nullptr;
-        QPushButton *m_applyBtn = nullptr;
-
         struct RuleItem {
             QString name;
             bool builtin = false;
             bool enabled = true;
-            SplitterRuleInfo builtinInfo;
+            QStringList builtinPatterns;
             CustomSplitterRule customRule;
         };
 
-        QList<RuleItem> m_rules;
-        int m_currentIndex = -1;
+        LyricRuleListModel<RuleItem> m_rules;
+        int m_currentRow = -1;
     };
 } // namespace FillLyric
 

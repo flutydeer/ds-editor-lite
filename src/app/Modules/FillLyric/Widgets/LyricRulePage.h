@@ -13,6 +13,7 @@ namespace FillLyric {
         void colorsChanged();
 
     protected:
-        void loadPage(const QString &source);
+        void loadPage(const QString &source, QVariantMap properties = {});
+        void showWarning(const QString &title, const QString &message);
     };
 }

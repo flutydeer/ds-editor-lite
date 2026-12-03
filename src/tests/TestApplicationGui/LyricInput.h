@@ -32,6 +32,14 @@ namespace LyricInput {
         QTRY_COMPARE(field->property("text").toString(), text);
     }
 
+    inline void typeKeys(QQuickWidget *view, QQuickItem *field, const QString &text) {
+        click(view, field);
+        QTRY_VERIFY2(field->hasActiveFocus(), qPrintable(field->objectName()));
+        QTest::keySequence(view, QKeySequence::SelectAll);
+        QTest::keyClicks(view, text);
+        QTRY_COMPARE(field->property("text").toString(), text);
+    }
+
     inline void choose(QQuickWidget *view, QQuickItem *choice, int index) {
         QVERIFY(view && choice && index >= 0);
         view->setFocus();

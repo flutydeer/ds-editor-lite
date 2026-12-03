@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/LyricRuleItems.h"
 #include "../TestSupport/VoicebankFixture.h"
 
 #include "AppContext.h"
@@ -12,11 +13,8 @@
 #include "Modules/FillLyric/LangCommon.h"
 #include "Modules/FillLyric/LyricTab.h"
 #include "Modules/FillLyric/Utils/G2pService.h"
-#include "Modules/FillLyric/Widgets/RuleListItemWidget.h"
-#include "Modules/FillLyric/Widgets/RuleListWidget.h"
 #include "Modules/FillLyric/Widgets/RuleTestTab.h"
 #include "Modules/FillLyric/Widgets/SplitterConfigTab.h"
-#include "Modules/FillLyric/Widgets/SplitterDetailPanel.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 
@@ -33,7 +31,6 @@
 
 #include <QApplication>
 #include <QClipboard>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
@@ -47,7 +44,6 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QMessageBox>
-#include <QPlainTextEdit>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTabBar>
@@ -198,7 +194,7 @@ namespace {
         auto *run = LyricInput::item(page, QStringLiteral("runLyricRuleTest"));
         QVERIFY(result);
         QVERIFY(run);
-        LyricInput::paste(page, input, QStringLiteral("lala"));
+        LyricInput::typeKeys(page, input, QStringLiteral("lala"));
         if (QTest::currentTestFailed())
             return;
         LyricInput::click(page, run);
@@ -1017,6 +1013,8 @@ void ApplicationGuiTests::typedLyricsSurviveALanguageChange() {
     QTest::mouseClick(buttonWithText(&dialog, LyricDialog::tr("&Cancel")), Qt::LeftButton);
 }
 void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
+    using TestSupport::lyricRuleControl;
+    using TestSupport::lyricRuleRow;
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
@@ -1056,30 +1054,52 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
             return;
         auto *page = dialog.findChild<FillLyric::SplitterConfigTab *>();
         QVERIFY(page);
-        auto *add = buttonWithText(page, QStringLiteral("+"));
-        auto *apply = buttonWithText(page, FillLyric::SplitterConfigTab::tr("Apply"));
-        QVERIFY(add);
-        QVERIFY(apply);
-        QTest::mouseClick(add, Qt::LeftButton);
-        auto *details = page->findChild<FillLyric::SplitterDetailPanel *>();
-        QVERIFY(details);
-        auto *name = details->findChild<QLineEdit *>();
-        QPlainTextEdit *pattern = nullptr;
-        for (auto *editor : details->findChildren<QPlainTextEdit *>()) {
-            if (!editor->isReadOnly())
-                pattern = editor;
-        }
-        typeText(name, QStringLiteral("split-a"));
-        typeText(pattern, QStringLiteral("(a)"));
+        auto *add = lyricRuleControl(page, QStringLiteral("addLyricRule"));
+        auto *apply = lyricRuleControl(page, QStringLiteral("applyLyricRules"));
+        auto *list = lyricRuleControl(page, QStringLiteral("lyricRuleList"));
+        QVERIFY(add && apply && list);
+        LyricInput::click(page, add);
+        auto *name = lyricRuleControl(page, QStringLiteral("splitterRuleName"));
+        auto *pattern = lyricRuleControl(page, QStringLiteral("splitterRulePatterns"));
+        QVERIFY(name && pattern);
+        LyricInput::typeKeys(page, name, QStringLiteral("split-a"));
+        LyricInput::typeKeys(page, pattern, QStringLiteral("(a"));
         if (QTest::currentTestFailed())
             return;
-        QTest::mouseClick(apply, Qt::LeftButton);
+        bool sawWarning = false;
+        QTimer dismissWarning;
+        dismissWarning.setSingleShot(true);
+        connect(&dismissWarning, &QTimer::timeout, &dialog, [&] {
+            auto *warning = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            const auto fallback = qScopeGuard([&] {
+                if (warning && !sawWarning)
+                    warning->reject();
+            });
+            QVERIFY(warning);
+            QCOMPARE(warning->windowTitle(), FillLyric::SplitterConfigTab::tr("Invalid Regex"));
+            auto *view = warning->findChild<QQuickWidget *>();
+            QVERIFY(view);
+            auto *text = lyricRuleControl(view, QStringLiteral("lyricRuleWarningText"));
+            QVERIFY(text && text->property("text").toString().contains(QStringLiteral("(a")));
+            LyricInput::click(view, lyricRuleControl(view, QStringLiteral("dismissLyricRuleWarning")));
+            sawWarning = !QTest::currentTestFailed();
+        });
+        dismissWarning.start(0);
+        LyricInput::click(page, apply);
+        dismissWarning.stop();
+        QVERIFY(sawWarning);
+        QVERIFY(appOptions->fillLyric()->customSplitterRules.isEmpty());
+        LyricInput::typeKeys(page, pattern, QStringLiteral("(a)"));
+        if (QTest::currentTestFailed())
+            return;
+        LyricInput::click(page, apply);
         QCOMPARE(appOptions->fillLyric()->customSplitterRules.size(), 1);
         ruleId = appOptions->fillLyric()->customSplitterRules.first().ruleId;
         QVERIFY(!ruleId.isEmpty());
         QCOMPARE(appOptions->fillLyric()->customSplitterRules.first().name,
                  QStringLiteral("split-a"));
         QVERIFY(appOptions->fillLyric()->customSplitterRules.first().enabled);
+        LyricInput::click(page, lyricRuleControl(page, QStringLiteral("jumpToLyricRuleTest")));
         QString changed;
         runRulePreview(dialog, changed);
         if (QTest::currentTestFailed())
@@ -1090,17 +1110,13 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
         selectLyricTab(dialog, LyricDialog::tr("Splitter"));
         if (QTest::currentTestFailed())
             return;
-        auto *list = page->findChild<FillLyric::RuleListWidget *>();
-        QVERIFY(list);
-        auto *item = list->item(list->count() - 1);
-        list->scrollToItem(item);
-        auto *row = qobject_cast<FillLyric::RuleListItemWidget *>(list->itemWidget(item));
-        QVERIFY(row);
-        QVERIFY(!row->isBuiltin());
-        auto *enabled = row->findChild<QCheckBox *>();
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY(row = lyricRuleRow(list, list->property("count").toInt() - 1));
+        QCOMPARE(row->property("ruleName").toString(), QStringLiteral("split-a"));
+        auto *enabled = lyricRuleControl(row, QStringLiteral("lyricRuleEnabled"));
         QVERIFY(enabled);
-        QTest::mouseClick(enabled, Qt::LeftButton);
-        QTest::mouseClick(apply, Qt::LeftButton);
+        LyricInput::click(page, enabled);
+        LyricInput::click(page, apply);
         QVERIFY(!appOptions->fillLyric()->customSplitterRules.first().enabled);
         QCOMPARE(appOptions->fillLyric()->customSplitterRules.first().ruleId, ruleId);
         QString disabled;
@@ -1136,22 +1152,27 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
     selectLyricTab(reopened, LyricDialog::tr("Splitter"));
     if (QTest::currentTestFailed())
         return;
-    FillLyric::RuleListItemWidget *savedRule = nullptr;
-    for (auto *row : reopened.findChildren<FillLyric::RuleListItemWidget *>()) {
-        if (row->name() == QStringLiteral("split-a"))
-            savedRule = row;
-    }
-    QVERIFY(savedRule);
-    QVERIFY(!savedRule->isRuleEnabled());
-    auto *apply = buttonWithText(reopened.findChild<FillLyric::SplitterConfigTab *>(),
-                                 FillLyric::SplitterConfigTab::tr("Apply"));
-    QVERIFY(apply);
-    QTest::mouseClick(apply, Qt::LeftButton);
+    auto *page = reopened.findChild<FillLyric::SplitterConfigTab *>();
+    auto *list = lyricRuleControl(page, QStringLiteral("lyricRuleList"));
+    auto *apply = lyricRuleControl(page, QStringLiteral("applyLyricRules"));
+    auto *remove = lyricRuleControl(page, QStringLiteral("removeLyricRule"));
+    QVERIFY(page && list && apply && remove);
+    QVERIFY(!remove->isEnabled());
+    LyricInput::click(page, apply);
     QCOMPARE(appOptions->fillLyric()->customSplitterRules.first().ruleId, ruleId);
-    auto *enabled = savedRule->findChild<QCheckBox *>();
+    page->setFocus();
+    list->forceActiveFocus();
+    QTest::keyClick(page, Qt::Key_End);
+    const int last = list->property("count").toInt() - 1;
+    QTRY_COMPARE(list->property("currentIndex").toInt(), last);
+    QQuickItem *savedRule = nullptr;
+    QTRY_VERIFY(savedRule = lyricRuleRow(list, last));
+    QCOMPARE(savedRule->property("ruleName").toString(), QStringLiteral("split-a"));
+    auto *enabled = lyricRuleControl(savedRule, QStringLiteral("lyricRuleEnabled"));
     QVERIFY(enabled);
-    QTest::mouseClick(enabled, Qt::LeftButton);
-    QTest::mouseClick(apply, Qt::LeftButton);
+    QVERIFY(!enabled->property("checked").toBool());
+    LyricInput::click(page, enabled);
+    LyricInput::click(page, apply);
     QVERIFY(appOptions->fillLyric()->customSplitterRules.first().enabled);
     QString enabledPreview;
     runRulePreview(reopened, enabledPreview);
@@ -1161,20 +1182,12 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
     selectLyricTab(reopened, LyricDialog::tr("Splitter"));
     if (QTest::currentTestFailed())
         return;
-    auto *page = reopened.findChild<FillLyric::SplitterConfigTab *>();
-    auto *list = page->findChild<FillLyric::RuleListWidget *>();
-    auto *remove = buttonWithText(page, QStringLiteral("-"));
-    QVERIFY(list && remove);
-    auto *customItem = list->item(list->count() - 1);
-    list->scrollToItem(customItem);
-    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier,
-                      list->visualItemRect(customItem).center());
     QVERIFY(remove->isEnabled());
     const auto builtins = appOptions->fillLyric()->builtinSplitterEnabled;
-    QTest::mouseClick(remove, Qt::LeftButton);
+    LyricInput::click(page, remove);
     QVERIFY(!remove->isEnabled());
     QCOMPARE(appOptions->fillLyric()->customSplitterRules.size(), 1);
-    QTest::mouseClick(apply, Qt::LeftButton);
+    LyricInput::click(page, apply);
     QVERIFY(appOptions->fillLyric()->customSplitterRules.isEmpty());
     QVERIFY(!appOptions->fillLyric()->splitterOrder.contains(QStringLiteral("split-a")));
     QCOMPARE(appOptions->fillLyric()->builtinSplitterEnabled, builtins);
