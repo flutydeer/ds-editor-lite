@@ -5,8 +5,6 @@
 #include <QDynamicPropertyChangeEvent>
 #include <QGuiApplication>
 #include <QQuickItem>
-#include <QQuickWidget>
-#include <QResizeEvent>
 #include <QScopeGuard>
 #include <QWindow>
 
@@ -20,12 +18,14 @@ namespace {
 }
 
 EditorWorkspaceHost::EditorWorkspaceHost(QWidget *parent)
-    : QWidget(parent), m_view(new QQuickWidget(this)) {
-    m_view->setObjectName(QStringLiteral("editorWorkspaceScene"));
-    m_view->setFocusPolicy(Qt::NoFocus);
-    m_view->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    m_view->setSource(QUrl(QStringLiteral("qrc:/ui/EditorWorkspace.qml")));
-    m_root = m_view->rootObject();
+    : QQuickWidget(parent) {
+    // The panel's native parent must participate in RHI composition so Qt
+    // releases its render targets and swapchain when it changes windows.
+    setObjectName(QStringLiteral("editorWorkspaceScene"));
+    setFocusPolicy(Qt::NoFocus);
+    setResizeMode(QQuickWidget::SizeRootObjectToView);
+    setSource(QUrl(QStringLiteral("qrc:/ui/EditorWorkspace.qml")));
+    m_root = rootObject();
     if (!m_root)
         qFatal("The editor workspace could not be loaded");
     m_slots = {m_root->property("titlePane").value<QQuickItem *>(),
@@ -127,6 +127,8 @@ void EditorWorkspaceHost::updateHints() {
 }
 
 QSize EditorWorkspaceHost::combinedHint(bool minimum) const {
+    if (!m_root)
+        return {};
     const auto title = paneHint(m_widgets[Title], minimum);
     const auto top = paneHint(m_widgets[Tracks], minimum);
     const auto bottom = paneHint(m_widgets[Editor], minimum);
@@ -159,8 +161,7 @@ void EditorWorkspaceHost::updateBackdrop() {
         if (themed.isValid())
             color = themed;
     }
-    m_view->setClearColor(owner->property("transparentWindow").toBool() ? QColor(Qt::transparent)
-                                                                      : color);
+    setClearColor(owner->property("transparentWindow").toBool() ? QColor(Qt::transparent) : color);
 }
 
 void EditorWorkspaceHost::scheduleWindowHandoffFrame() {
@@ -179,7 +180,7 @@ bool EditorWorkspaceHost::event(QEvent *event) {
         updateHints();
         updateGeometry();
     }
-    return QWidget::event(event);
+    return QQuickWidget::event(event);
 }
 
 bool EditorWorkspaceHost::eventFilter(QObject *watched, QEvent *event) {
@@ -208,10 +209,5 @@ bool EditorWorkspaceHost::eventFilter(QObject *watched, QEvent *event) {
          (event->type() == QEvent::DynamicPropertyChange &&
           static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == "transparentWindow")))
         updateBackdrop();
-    return QWidget::eventFilter(watched, event);
-}
-
-void EditorWorkspaceHost::resizeEvent(QResizeEvent *event) {
-    QWidget::resizeEvent(event);
-    m_view->setGeometry(rect());
+    return QQuickWidget::eventFilter(watched, event);
 }

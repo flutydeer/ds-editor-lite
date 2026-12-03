@@ -27,6 +27,7 @@ private slots:
     void cleanupTestCase();
     void visibilityAndCollapsedPane();
     void reparentAndDestructionKeepGripOwnership();
+    void customWindowButtonsKeepTheDetachedPanelAndDocument_data();
     void customWindowButtonsKeepTheDetachedPanelAndDocument();
     void mainWindowSplitterDragRestoresPanelSizes();
     void closingMainWindowWaitsForBackgroundTasks_data();

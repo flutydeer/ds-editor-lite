@@ -22,7 +22,7 @@
 #include <QMouseEvent>
 #include <QPointer>
 #include <QQuickItem>
-#include <QQuickWidget>
+#include <QRegularExpression>
 #include <QResizeEvent>
 #include <QScopeGuard>
 #include <QSplitterHandle>
@@ -113,9 +113,28 @@ void NativeDesktopTests::reparentAndDestructionKeepGripOwnership() {
     QVERIFY(grip.isNull());
 }
 
+void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument_data() {
+    QTest::addColumn<bool>("nativeChildSurfaces");
+    QTest::newRow("window-surface") << false;
+#ifdef Q_OS_WIN
+    QTest::newRow("native-child-surfaces") << true;
+#endif
+}
+
 void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("Custom window frames require a native window backend");
+#ifdef Q_OS_WIN
+    QFETCH(bool, nativeChildSurfaces);
+    const auto siblings = Qt::AA_DontCreateNativeWidgetSiblings;
+    const auto previous = QCoreApplication::testAttribute(siblings);
+    const auto restoreSurfaces =
+        qScopeGuard([=] { QCoreApplication::setAttribute(siblings, previous); });
+    if (nativeChildSurfaces)
+        QCoreApplication::setAttribute(siblings, false);
+    QTest::failOnWarning(QRegularExpression(QStringLiteral("Failed to create .*swapchain.*")));
+    QTest::failOnWarning(QRegularExpression(QStringLiteral("Texture .* belongs to QRhi .*")));
+#endif
     const auto exerciseButtons = [](QWidget &host, QWidget *minimize, QWidget *maximize) {
         QVERIFY(minimize && maximize);
         host.showNormal();
@@ -165,6 +184,11 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
+#ifdef Q_OS_WIN
+    // A native integration can request a child HWND after the workspace is visible.
+    if (nativeChildSurfaces)
+        QVERIFY(bottom->winId());
+#endif
     auto *workspace = window.findChild<EditorWorkspaceHost *>();
     QVERIFY(workspace);
     QCoreApplication::processEvents();
@@ -280,17 +304,17 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     // Leave a small amount of movable space above the panes' minimum heights.
     window.resize(window.width(), window.minimumSizeHint().height() + 32);
     QCoreApplication::processEvents();
-    auto *scene = workspace->findChild<QQuickWidget *>("editorWorkspaceScene");
-    QVERIFY(scene && scene->rootObject());
-    auto *handle = scene->rootObject()->property("divider").value<QQuickItem *>();
+    QVERIFY(workspace->rootObject());
+    auto *handle = workspace->rootObject()->property("divider").value<QQuickItem *>();
     QVERIFY(handle && handle->isVisible());
     QSignalSpy moved(workspace, &EditorWorkspaceHost::panelsDragged);
     const auto dragTo = [&](int y) {
         const auto offset = handle->boundingRect().center();
-        const auto press = scene->mapTo(&window, handle->mapToScene(offset).toPoint());
-        const auto titleHeight = scene->rootObject()->property("titleHeight").toInt();
-        const auto target = scene->mapTo(&window, QPoint(qRound(offset.x()) + qRound(handle->x()),
-                                                         titleHeight + y + qRound(offset.y())));
+        const auto press = workspace->mapTo(&window, handle->mapToScene(offset).toPoint());
+        const auto titleHeight = workspace->rootObject()->property("titleHeight").toInt();
+        const QPoint sceneTarget(qRound(offset.x()) + qRound(handle->x()),
+                                 titleHeight + y + qRound(offset.y()));
+        const auto target = workspace->mapTo(&window, sceneTarget);
         QTest::mousePress(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, press);
         QTest::mouseMove(window.windowHandle(), target);
         QTest::mouseRelease(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, target);
@@ -320,7 +344,7 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     QVERIFY(window.setEditorPanelVisibility(true, true));
     QTRY_COMPARE(workspace->panelSizes(), resized);
 
-    dragTo(scene->rootObject()->property("available").toInt());
+    dragTo(workspace->rootObject()->property("available").toInt());
     QTRY_COMPARE(workspace->panelSizes().last(), 0);
     state = window.captureEditorViewState();
     QVERIFY(state.layout.trackPanelVisible);

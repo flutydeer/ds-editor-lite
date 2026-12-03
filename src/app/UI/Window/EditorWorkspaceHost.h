@@ -1,16 +1,15 @@
 #pragma once
 
 #include <QPointer>
-#include <QWidget>
+#include <QQuickWidget>
 #include <array>
 
 class QQuickItem;
-class QQuickWidget;
 class QWindow;
 
 // QWidget panels share the geometry of the corresponding native Quick slots
 // until their content can be parented directly into the window's Quick scene.
-class EditorWorkspaceHost final : public QWidget {
+class EditorWorkspaceHost final : public QQuickWidget {
     Q_OBJECT
 public:
     explicit EditorWorkspaceHost(QWidget *parent);
@@ -31,7 +30,6 @@ signals:
 protected:
     bool event(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
 
 private:
     enum Slot { Title, Tracks, Editor };
@@ -42,7 +40,6 @@ private:
     void scheduleWindowHandoffFrame();
     QSize combinedHint(bool minimum) const;
 
-    QQuickWidget *m_view;
     QQuickItem *m_root = nullptr;
     std::array<QQuickItem *, 3> m_slots{};
     std::array<QPointer<QWidget>, 3> m_widgets;
