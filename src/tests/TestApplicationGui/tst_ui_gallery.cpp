@@ -128,6 +128,7 @@
 #include <QQuickWidget>
 #include <QGraphicsOpacityEffect>
 #include <QStringList>
+#include <QtMath>
 #include <rhi/qrhi.h>
 
 #include <numbers>
@@ -303,30 +304,51 @@ namespace {
         const int blink = hints->cursorFlashTime();
         hints->setCursorFlashTime(0);
         const auto restore = qScopeGuard([&] { hints->setCursorFlashTime(blink); });
+        auto *canvas = owner.findChild<TracksRhiWidget *>();
+        auto *surface = TestSupport::quickInputWidget(canvas);
+        QVERIFY(canvas && surface);
+        auto *viewport = canvas->rootObject();
+        QVERIFY(viewport && viewport->isVisible());
+        auto *main = surface->window();
+        const auto dpr = surface->devicePixelRatioF();
+        const auto canvasBounds = quickBoundsInWidget(*viewport, *surface, *main);
+        const QRect canvasArea((canvasBounds.topLeft() * dpr).toPoint(),
+                               (canvasBounds.size() * dpr).toSize());
         QImage frame;
         QImage presented;
-        QRectF field;
-        qreal dpr;
         QJsonObject details;
         std::function<void(bool, QImage &)> captureState;
-        const auto recordField = [&](QWidget &surface, QQuickItem &viewport) {
-            const auto origin = surface.mapTo(surface.window(), viewport.mapToScene(QPointF{}));
-            const auto at = origin + field.topLeft();
+        const auto recordField = [&](const QQuickItem &input) {
+            const auto field = input.mapRectToItem(viewport, input.boundingRect());
+            const auto bounds = quickBoundsInWidget(input, *surface, *main);
             details.insert("fieldX", field.x());
             details.insert("fieldY", field.y());
-            details.insert("windowX", at.x());
-            details.insert("windowY", at.y());
+            details.insert("windowX", bounds.x());
+            details.insert("windowY", bounds.y());
 #ifdef Q_OS_WIN
             if (QGuiApplication::platformName() != QStringLiteral("windows"))
                 return;
-            const QSize size(qRound(field.width() * dpr), qRound(field.height() * dpr));
-            const QRect area((at * dpr).toPoint(), size);
-            const QPoint from = (field.topLeft() * dpr).toPoint();
-            const auto fieldFill = frame.pixelColor(from.x() + size.width() / 2, from.y());
-            auto *main = surface.window();
-            const QRect canvasArea((origin * dpr).toPoint(), (viewport.size() * dpr).toSize());
-            captureState = [main, area, canvasArea, fieldFill, &directory, &details](bool editing,
-                                                                                   QImage &result) {
+            const QRect area((bounds.topLeft() * dpr).toPoint(), frame.size());
+            const auto selectionColor =
+                ThemeManager::instance()->semanticColor(QStringLiteral("selection.textFill"));
+            const auto hasSelection = [selectionColor](const QImage &image, int row) {
+                int matches = 0;
+                for (int n = 2; n <= 6; ++n) {
+                    const auto color = image.pixelColor(n * image.width() / 8, row);
+                    const int delta = std::max({qAbs(color.red() - selectionColor.red()),
+                                                qAbs(color.green() - selectionColor.green()),
+                                                qAbs(color.blue() - selectionColor.blue())});
+                    matches += delta <= 4;
+                }
+                return matches >= 4;
+            };
+            // Use the selected text inside the field, away from the rasterized top edge.
+            int selectionRow = qCeil(dpr);
+            while (selectionRow < frame.height() && !hasSelection(frame, selectionRow))
+                ++selectionRow;
+            QVERIFY2(selectionRow < frame.height(), "The clip title selection was not rendered");
+            captureState = [main, area, canvasArea, hasSelection, selectionRow, &directory,
+                            &details](bool editing, QImage &result) {
                 main->repaint();
                 QGuiApplication::sync();
                 const auto sample = [&] {
@@ -340,16 +362,7 @@ namespace {
                         return false;
                     result = screen.copy(area);
                     // The desktop may still be showing the frame before the edit changed.
-                    int matches = 0;
-                    for (int n = 2; n <= 6; ++n) {
-                        const auto color = result.pixelColor(n * area.width() / 8, 0);
-                        const int delta = std::max({qAbs(color.red() - fieldFill.red()),
-                                                    qAbs(color.green() - fieldFill.green()),
-                                                    qAbs(color.blue() - fieldFill.blue())});
-                        if (delta <= 4)
-                            ++matches;
-                    }
-                    if ((matches >= 4) != editing)
+                    if (hasSelection(result, selectionRow) != editing)
                         return false;
                     if (!editing && screen.rect().contains(canvasArea)) {
                         const auto path = directory.filePath(QStringLiteral("tracks-presented.png"));
@@ -362,37 +375,27 @@ namespace {
             captureState(true, presented);
 #endif
         };
-        auto *canvas = owner.findChild<TracksRhiWidget *>();
-        auto *surface = TestSupport::quickInputWidget(canvas);
-        QVERIFY(canvas && surface);
-        auto *viewport = canvas->rootObject();
-        QVERIFY(viewport && viewport->isVisible());
         {
             openClipTitle(*canvas, clip);
             if (QTest::currentTestFailed())
                 return;
-            auto *input = canvas->rootObject()->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+            auto *input = viewport->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
             QVERIFY(input && input->isVisible() && input->property("text").toString() == clip.name());
             const auto close = qScopeGuard([&] { canvas->cancelClipTitleEditing(); });
+            QCOMPARE(input->property("selectedText").toString(), clip.name());
             QSignalSpy drawn(canvas, &EditorRhiWidget::frameSubmitted);
             canvas->requestFrame();
             QTRY_VERIFY(!drawn.isEmpty());
-            frame = captureQuickViewport(*surface, *viewport);
+            frame = captureQuickViewport(*surface, *input);
             QVERIFY(!frame.isNull());
-            field = input->mapRectToItem(viewport, input->boundingRect());
-            dpr = frame.devicePixelRatio();
             details.insert("cursorWidth", QApplication::style()->pixelMetric(QStyle::PM_TextCursorWidth));
-            recordField(*surface, *viewport);
+            recordField(*input);
+            if (QTest::currentTestFailed())
+                return;
         }
-        const QRect pixels(QPoint(qRound(field.x() * dpr), qRound(field.y() * dpr)),
-                           QSize(qRound(field.width() * dpr), qRound(field.height() * dpr)));
-        QVERIFY(frame.rect().contains(pixels));
         details.insert("dpr", dpr);
         const QString reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
-        saveCanvas(frame.copy(pixels), directory, QStringLiteral("clip-title"), details, report, reference);
-        auto *main = surface->window();
-        const auto topLeft = surface->mapTo(main, viewport->mapToScene(QPointF{}));
-        const QRect clientArea((topLeft * dpr).toPoint(), (viewport->size() * dpr).toSize());
+        saveCanvas(frame, directory, QStringLiteral("clip-title"), details, report, reference);
         QTest::mouseMove(main, QPoint(1, 1));
         const auto bars = canvas->rootObject()->findChildren<EditorScrollBar *>();
         QTRY_VERIFY_WITH_TIMEOUT(std::all_of(bars.cbegin(), bars.cend(), [](const auto *bar) {
@@ -402,9 +405,10 @@ namespace {
         canvas->requestFrame();
         QTRY_VERIFY(!submitted.isEmpty());
         const auto client = main->grab().toImage();
-        QVERIFY(client.rect().contains(clientArea));
-        saveCanvas(client.copy(clientArea), directory, QStringLiteral("tracks-client"),
-                   {{"dpr", dpr}, {"windowX", topLeft.x()}, {"windowY", topLeft.y()}}, report,
+        QVERIFY(client.rect().contains(canvasArea));
+        saveCanvas(client.copy(canvasArea), directory, QStringLiteral("tracks-client"),
+                   {{"dpr", dpr}, {"windowX", canvasBounds.x()}, {"windowY", canvasBounds.y()}},
+                   report,
                    QFileInfo::exists(QDir(reference).filePath(QStringLiteral("tracks-client.png")))
                        ? reference : QString());
         if (!presented.isNull()) {
