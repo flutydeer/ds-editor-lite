@@ -235,6 +235,10 @@ TrackCanvasItem::~TrackCanvasItem() {
 
 TrackPanelViewState TrackCanvasItem::viewState() const {
     const auto state = m_viewport.state();
+    if (m_pendingCenter) {
+        return {m_pendingCenter->x(), m_pendingCenter->y(), state.horizontalScale,
+                state.verticalScale};
+    }
     return {state.centerTick, state.centerUnit - 0.5, state.horizontalScale, state.verticalScale};
 }
 
@@ -242,6 +246,11 @@ bool TrackCanvasItem::centerAt(const double tick, const double trackIndex) {
     if (!std::isfinite(tick) || !std::isfinite(trackIndex))
         return false;
     m_wheelController->stop();
+    // Document state can arrive before the workspace slot has been laid out.
+    if (m_viewport.viewportSize().isEmpty()) {
+        m_pendingCenter = QPointF(tick, trackIndex);
+        return true;
+    }
     return m_viewport.centerAt(tick, trackIndex + 0.5);
 }
 
@@ -256,7 +265,7 @@ bool TrackCanvasItem::setViewScale(const double horizontalScale, const double ve
                              QPointF(width() * 0.5, height() * 0.5))) {
         return false;
     }
-    return centerAt(state.centerTick, state.centerTrackIndex);
+    return m_viewport.viewportSize().isEmpty() || centerAt(state.centerTick, state.centerTrackIndex);
 }
 
 HistoryFocusVisibility TrackCanvasItem::focusVisibility(const HistoryFocus &focus) const {
@@ -477,6 +486,11 @@ void TrackCanvasItem::geometryChange(const QRectF &next, const QRectF &previous)
     EditorCanvasItem::geometryChange(next, previous);
     if (next.size() != previous.size() && m_penController) {
         m_viewport.setViewportSize(next.size());
+        if (m_pendingCenter && !m_viewport.viewportSize().isEmpty()) {
+            const auto target = *m_pendingCenter;
+            m_pendingCenter.reset();
+            centerAt(target.x(), target.y());
+        }
         emit sizeChanged(next.size().toSize());
     }
 }

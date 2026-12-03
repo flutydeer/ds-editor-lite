@@ -106,6 +106,22 @@
 
 using TestSupport::MainWindowFixture;
 
+void ApplicationGuiTests::newProjectKeepsTheArrangementMarginBeforeTheWindowIsShown() {
+    MainWindowFixture main;
+    auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.documents().commitNewDocument(
+        commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
+
+    main.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto *trackPanel = main.window->findChild<TrackEditorView *>();
+    auto *canvas = main.window->findChild<TracksRhiWidget *>();
+    QVERIFY(trackPanel && canvas && trackPanel->panelVisible());
+    QCOMPARE(trackPanel->viewState().horizontalScale, 1.0);
+    QVERIFY(canvas->startTick() < 0.0 && canvas->endTick() > 0.0);
+}
+
 void ApplicationGuiTests::openingZeroLengthSingingClipPreservesTheNextProjectViewport() {
     QTemporaryDir files;
     QVERIFY(files.isValid());

@@ -272,6 +272,7 @@ private slots:
     void recentProjectsMenuRemovesMissingFilesAndClearsTheList();
     void titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries();
     void failedProjectOpenPreservesTheDocumentAndRecovers();
+    void newProjectKeepsTheArrangementMarginBeforeTheWindowIsShown();
     void openingZeroLengthSingingClipPreservesTheNextProjectViewport();
     void projectDropCanCancelThenOpenTheDocument();
     void mixedFileDropRejectsAtomicallyAndAllowsTheNextImport();

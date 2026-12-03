@@ -353,6 +353,7 @@ private:
     QMetaObject::Connection m_visibility, m_active;
     bool m_presentationEnabled = true;
     EditorViewportController m_viewport;
+    std::optional<QPointF> m_pendingCenter;
     std::unique_ptr<EditorWheelController> m_wheelController;
     EditorTouchController *m_touchController = nullptr;
     EditorPenController *m_penController = nullptr;
