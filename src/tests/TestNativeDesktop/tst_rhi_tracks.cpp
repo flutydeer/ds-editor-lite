@@ -13,7 +13,6 @@
 #include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TrackListView.h"
-#include "UI/Views/TrackEditor/TracksGraphicsView.h"
 #include "UI/Views/Common/TimelineView.h"
 #include "UI/Views/Common/EditorTouchGesture.h"
 #include "UI/Views/Common/EditorPointerUtils.h"

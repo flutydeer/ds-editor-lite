@@ -20,7 +20,6 @@
 #include <lite/GUI/Controls/AccentButton.h>
 #include "UI/Dialogs/Base/Dialog.h"
 #include "UI/Dialogs/Base/TaskDialog.h"
-#include "UI/Views/TrackEditor/GraphicsItem/AudioClipView.h"
 #include "Global/AppGlobal.h"
 #include "Global/ControllerGlobal.h"
 #include "Modules/Import/AudioFilePreparer.h"

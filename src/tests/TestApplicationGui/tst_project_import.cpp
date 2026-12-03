@@ -13,7 +13,6 @@
 #include "Modules/ProjectConverters/MidiBatchImportDialog.h"
 #include "Modules/ProjectFormats/ProjectImportConfigDialog.h"
 #include "UI/Dialogs/Base/Dialog.h"
-#include "UI/Views/TrackEditor/GraphicsItem/AbstractClipView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
