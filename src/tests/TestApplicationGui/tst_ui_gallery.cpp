@@ -457,21 +457,36 @@ namespace {
         const auto tick = note.localStart() + note.length() / 2.0;
         const auto scale = quick ? quick->scaleY() : graphics->scaleY();
         const auto noteHeight = ClipEditorGlobal::noteHeight * scale;
-        const auto center = quick
-                                ? QPoint(qRound((tick - quick->startTick()) * quick->width() /
-                                                (quick->endTick() - quick->startTick())),
-                                         qRound(quick->height() / 2.0 +
-                                                (quick->centerKeyIndex() - note.keyIndex()) * noteHeight))
-                                : graphics->mapFromScene(
-                                      {graphics->tickToSceneX(tick),
-                                       PianoRollCoord::keyIndexToCenterY(note.keyIndex(), noteHeight)});
+        const auto noteCenter = [&] {
+            if (quick) {
+                return QPoint(qRound((tick - quick->startTick()) * quick->width() /
+                                     (quick->endTick() - quick->startTick())),
+                              qRound(quick->height() / 2.0 +
+                                     (quick->centerKeyIndex() - note.keyIndex()) * noteHeight));
+            }
+            return graphics->mapFromScene(
+                {graphics->tickToSceneX(tick),
+                 PianoRollCoord::keyIndexToCenterY(note.keyIndex(), noteHeight)});
+        };
+        const QPoint pronunciationOffset(0, qRound(noteHeight / 2) + 7);
+        const auto previous = editor.viewState();
+        const bool needsCenter = !viewport->rect().contains(noteCenter()) ||
+                                 !viewport->rect().contains(noteCenter() + pronunciationOffset);
+        const auto restoreViewport = qScopeGuard([&] {
+            if (needsCenter)
+                editor.centerAt(previous.centerTick, previous.centerKeyIndex);
+        });
+        if (needsCenter) {
+            QVERIFY(editor.centerAt(tick, note.keyIndex()));
+            QTRY_VERIFY(viewport->rect().contains(noteCenter() + pronunciationOffset));
+        }
         const auto dpr = viewport->devicePixelRatioF();
         auto *hints = QGuiApplication::styleHints();
         const auto blink = hints->cursorFlashTime();
         hints->setCursorFlashTime(0);
         const auto restore = qScopeGuard([&] { hints->setCursorFlashTime(blink); });
         for (const bool pronunciation : {false, true}) {
-            const auto point = pronunciation ? center + QPoint(0, qRound(noteHeight / 2) + 7) : center;
+            const auto point = noteCenter() + (pronunciation ? pronunciationOffset : QPoint{});
             QVERIFY(viewport->rect().contains(point));
             QTest::mouseDClick(viewport, Qt::LeftButton, {}, point);
             QTest::mouseRelease(viewport, Qt::LeftButton, {}, point);
@@ -1095,12 +1110,67 @@ namespace {
             const auto json = QJsonDocument(report).toJson();
             requireCapture(manifest.write(json) == json.size(), manifest.errorString());
             requireCapture(manifest.commit(), manifest.errorString());
+            const auto reference = qEnvironmentVariable("LITE_UI_GALLERY_REFERENCE");
+            if (!reference.isEmpty())
+                compareReference(QDir(reference));
             qInfo("Wrote %lld screenshots in %lld UI modules to ui-review.png",
                   static_cast<long long>(m_entries.size()),
                   static_cast<long long>(sections.size()));
         }
 
     private:
+        void compareReference(const QDir &reference) const {
+            QFile source(reference.filePath(QStringLiteral("catalog.json")));
+            requireCapture(source.open(QIODevice::ReadOnly), source.errorString());
+            const auto catalog = QJsonDocument::fromJson(source.readAll()).object();
+            auto remaining = catalog.value("modules").toObject();
+            requireCapture(!remaining.isEmpty() && catalog.value("theme").toString() == captureTheme(),
+                           QStringLiteral("Missing or mismatched gallery reference: %1").arg(source.fileName()));
+            QJsonArray compared, added;
+            for (const auto &entry : m_entries) {
+                const auto module = moduleId(entry.module);
+                auto originals = remaining.value(module).toObject();
+                const auto original = originals.take(entry.title).toObject();
+                const auto relative = m_output.relativeFilePath(entry.path);
+                QJsonObject details{{"module", module}, {"caption", entry.title}, {"file", relative}};
+                if (original.isEmpty()) {
+                    added.append(details);
+                    continue;
+                }
+                remaining.insert(module, originals);
+                const auto originalPath = reference.filePath(original.value("file").toString());
+                const auto before = QImage(originalPath).convertToFormat(QImage::Format_RGB32);
+                const auto after = QImage(entry.path).convertToFormat(QImage::Format_RGB32);
+                requireCapture(!before.isNull() && !after.isNull(),
+                               QStringLiteral("Cannot compare gallery images for %1").arg(entry.title));
+                QImage difference(before.size().expandedTo(after.size()), QImage::Format_RGB32);
+                comparePixels(before, after, details, &difference);
+                const auto diff = QStringLiteral("differences/") + relative;
+                requireCapture(m_output.mkpath(QFileInfo(diff).path()) &&
+                                   difference.save(m_output.filePath(diff)),
+                               QStringLiteral("Cannot save difference for %1").arg(entry.title));
+                details.insert("difference", diff);
+                details.insert("reference", m_output.relativeFilePath(originalPath));
+                details.insert("referenceMethod", original.value("captureMethod"));
+                details.insert("captureMethod", entry.captureMethod);
+                details.insert("width", after.width());
+                details.insert("height", after.height());
+                compared.append(details);
+            }
+            for (auto it = remaining.begin(); it != remaining.end();) {
+                if (it.value().toObject().isEmpty())
+                    it = remaining.erase(it);
+                else
+                    ++it;
+            }
+            const QJsonObject report{{"referenceRevision", catalog.value("revision")},
+                                     {"compared", compared}, {"added", added}, {"missing", remaining}};
+            QSaveFile file(m_output.filePath(QStringLiteral("comparison.json")));
+            requireCapture(file.open(QIODevice::WriteOnly), file.errorString());
+            const auto json = QJsonDocument(report).toJson();
+            requireCapture(file.write(json) == json.size() && file.commit(), file.errorString());
+        }
+
         QString imagePath(const Module module, const QString &title) const {
             auto slug = title.toLower();
             slug.replace(QRegularExpression(QStringLiteral("[^a-z0-9]+")), "-");

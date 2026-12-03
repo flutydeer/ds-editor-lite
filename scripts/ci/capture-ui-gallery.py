@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 
 def run(command, log, env, cwd, timeout=300):
@@ -128,6 +129,10 @@ def capture(build, output, qt):
         if not binary.is_file():
             raise FileNotFoundError(binary)
     base_env = runtime_environment(build, qt)
+    references = Path(__file__).resolve().parents[2] / "src/tests/TestApplicationGui/references"
+    original = root / "widget-reference"
+    with zipfile.ZipFile(references / "workspace" / (platform_id + ".zip")) as archive:
+        archive.extractall(original)
     report = {"platform": platform_id, "system": platform.platform(), "themes": [],
               "complete": False}
     if system == "Linux":
@@ -146,12 +151,11 @@ def capture(build, output, qt):
                     capture_env = env | {"LITE_CHROME_CAPTURE": str(directory),
                                          "LITE_FORCE_NATIVE_FRAME": mode}
                     run([str(app)], diagnostics / f"main-{mode}.log", capture_env, binaries, 180)
-                references = (Path(__file__).resolve().parents[2] / "src/tests" /
-                              "TestApplicationGui/references")
                 run([str(gallery), "captureUiGallery", "captureTitleBarTransportStates",
                      "captureProjectTitleStates", "-v1"],
                     diagnostics / "gallery.log",
                     env | {"LITE_UI_GALLERY": str(directory),
+                           "LITE_UI_GALLERY_REFERENCE": str(original / theme),
                            "LITE_TRANSPORT_REFERENCE": str(references / "transport" / theme)},
                     binaries, 360)
                 for renderer in ("legacy", "quick"):
