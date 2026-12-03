@@ -4,27 +4,15 @@
 #include <QFont>
 #include <QObject>
 #include <QPointF>
-#include <QPointer>
 #include <QRect>
 #include <QRectF>
 #include <QString>
 
-class InlineTextEditOverlay;
 class QuickInlineTextEdit;
 class QQuickItem;
-class QWidget;
 
-// Inline rename of a clip title, shared by both arrangement backends.
-//
-// The session rules live here so the legacy QGraphicsView canvas and the RHI
-// canvas cannot drift apart: the backend only supplies the title rect in
-// viewport coordinates and asks for the session to end when an external event
-// moves the target. Everything else - the overlay, its size, the trim/no-change
-// rules and the single controller call that commits - is one implementation.
-//
-// The session records the clip id, never a pointer: commit re-resolves the clip
-// and silently drops the edit when the target is gone, so a document swap
-// cannot write the old name into a clip that happens to reuse the id.
+// Resolves the clip by id when the user finishes typing so a document change
+// can discard an edit whose original clip has disappeared.
 class ClipTitleInlineEdit : public QObject {
     Q_OBJECT
 
@@ -36,7 +24,6 @@ public:
     static constexpr int minimumEditorWidth = 96;
     static constexpr int maximumEditorWidth = 320;
 
-    explicit ClipTitleInlineEdit(QWidget *host, QObject *parent = nullptr);
     explicit ClipTitleInlineEdit(QQuickItem *host);
 
     // Start (or retarget) the session. Ignored when already editing this clip.
@@ -68,18 +55,14 @@ signals:
     void sessionFinished(int clipId);
 
 private:
-    void ensureOverlay();
     void endSession();
     void onTextSubmitted(const QString &text);
     void applyEditorWidth(const QString &text);
     [[nodiscard]] int editorWidthFor(const QString &text) const;
     [[nodiscard]] QRect editorRectFor(const QString &text) const;
 
-    QWidget *m_host = nullptr;
-    QQuickItem *m_quickHost = nullptr;
-    QuickInlineTextEdit *m_quickEditor = nullptr;
-    QPointer<InlineTextEditOverlay> m_overlay;
-    QMetaObject::Connection m_textChangedConnection;
+    QQuickItem *m_host;
+    QuickInlineTextEdit *m_editor;
     // The title band the session was opened on, in host coordinates, and the
     // font it shows: both drive the width the editor keeps while typing.
     QRect m_anchorBand;

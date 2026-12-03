@@ -18,8 +18,6 @@ AudioViewRhiWidget::AudioViewRhiWidget(QWidget *parent)
     connect(m_item, &AudioCanvasItem::scaleChanged, this, &AudioViewRhiWidget::scaleChanged);
     connect(m_item, &AudioCanvasItem::horizontalBarValueChanged, this,
             &AudioViewRhiWidget::horizontalBarValueChanged);
-    connect(this, &EditorRhiWidget::backendFailed, this,
-            [this](const QString &) { emit backendUnavailable(); });
 }
 
 bool AudioViewRhiWidget::event(QEvent *event) {

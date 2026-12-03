@@ -22,7 +22,6 @@ PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
     m_canvas->setPresentationEnabled(isVisible());
     observeQuickWidgetOrigin(*this, *m_canvas,
                              [this](QPointF origin) { m_canvas->setRasterOrigin(origin); });
-    connect(this, &EditorRhiWidget::backendFailed, this, &PianoRollRhiWidget::backendUnavailable);
     connect(m_canvas, &PianoRollCanvasItem::timeRangeChanged, this,
             &PianoRollRhiWidget::timeRangeChanged);
     connect(m_canvas, &PianoRollCanvasItem::keyRangeChanged, this,

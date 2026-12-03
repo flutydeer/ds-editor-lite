@@ -71,7 +71,6 @@ signals:
     void timeRangeChanged(double startTick, double endTick);
     void scaleChanged(double horizontal);
     void horizontalBarValueChanged(int value);
-    void backendUnavailable();
 
 protected:
     bool event(QEvent *event) override;

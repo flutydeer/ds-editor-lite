@@ -96,7 +96,6 @@ signals:
     void horizontalBarValueChanged(int value);
     void keyHovered(int keyIndex);
     void keyHoverCleared();
-    void backendUnavailable();
     void contextMenuRequested(const PianoRollMenuContext &context);
     void autoPageTurnAvailabilityChanged(bool available);
 
