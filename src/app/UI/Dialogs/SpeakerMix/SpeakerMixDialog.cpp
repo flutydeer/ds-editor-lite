@@ -16,6 +16,7 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QQuickWidget>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
@@ -39,9 +40,18 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
                               : speaker.displayName(UiLanguageManager::currentBcp47Candidates()));
     }
 
+    auto *bar = new SpeakerMixBar;
+    auto *barView = new QQuickWidget(body());
+    barView->setObjectName(QStringLiteral("speakerMixBar"));
+    barView->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    barView->setClearColor(Qt::transparent);
+    barView->setFocusPolicy(Qt::StrongFocus);
+    barView->setMinimumWidth(qRound(bar->implicitWidth()));
+    barView->setFixedHeight(qRound(bar->implicitHeight()));
+    barView->setContent({}, nullptr, bar);
     m_mixList =
         new SpeakerMixList(m_singerInfo.displayName(UiLanguageManager::currentBcp47Candidates()),
-                           speakerTypes, m_singerInfo.speakers(), this);
+                           speakerTypes, m_singerInfo.speakers(), *bar, this);
     m_mixList->setSpeakerDisplayNames(speakerDisplayNames);
 
     const auto tagContainer = new QWidget(this);
@@ -103,7 +113,7 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
     layout->addWidget(buildPresetBar());
     layout->addWidget(tagContainer);
     layout->addWidget(m_mixList);
-    layout->addWidget(m_mixList->getMixBar());
+    layout->addWidget(barView);
     reloadPresetCombo(mixData.sourcePresetId);
 }
 

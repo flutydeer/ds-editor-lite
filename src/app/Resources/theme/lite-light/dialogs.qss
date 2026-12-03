@@ -75,13 +75,6 @@ QLabel#lbSpeakerPosition {
     padding: 0 8px;
 }
 
-SpeakerMixBar {
-    qproperty-trackColor: ${speakerMix.track};
-    qproperty-segmentTextColor: ${speakerMix.segmentText};
-    qproperty-dividerColor: ${speakerMix.divider};
-    qproperty-dividerDraggingColor: ${speakerMix.dividerDragging};
-}
-
 SpeakerMixList QWidget#speakerMixDropIndicator {
     background: ${speakerMix.dividerDragging};
 }

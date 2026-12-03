@@ -1,12 +1,12 @@
 #ifndef DS_EDITOR_LITE_SPEAKERMIXBAR_H
 #define DS_EDITOR_LITE_SPEAKERMIXBAR_H
 
-#include <QWidget>
+#include <QQuickPaintedItem>
 #include <QVector>
 #include <QString>
 #include <QColor>
 
-class SpeakerMixBar : public QWidget {
+class SpeakerMixBar : public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(QColor trackColor READ trackColor WRITE setTrackColor)
     Q_PROPERTY(QColor segmentTextColor READ segmentTextColor WRITE setSegmentTextColor)
@@ -14,7 +14,7 @@ class SpeakerMixBar : public QWidget {
     Q_PROPERTY(QColor dividerDraggingColor READ dividerDraggingColor WRITE setDividerDraggingColor)
 
 public:
-    explicit SpeakerMixBar(QWidget *parent = nullptr);
+    explicit SpeakerMixBar(QQuickItem *parent = nullptr);
     void setValues(const QVector<int> &values);
     void setDoubleValues(const QVector<double> &values);
     void setLabels(const QVector<QString> &labels);
@@ -37,7 +37,9 @@ signals:
     void valuesChanged(const QVector<double> &values);
 
 protected:
-    void paintEvent(QPaintEvent *event) override;
+    void paint(QPainter *painter) override;
+    void hoverMoveEvent(QHoverEvent *event) override;
+    void mouseUngrabEvent() override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -64,8 +66,6 @@ private:
     QVector<double> m_dividers;
     QVector<double> m_dragStartValues;
     QVector<QColor> m_segmentColors;
-    // Theme colors (QSS-overridable via qproperty-*); the segment text color
-    // draws on top of speaker colors from AppColorPalette
     QColor m_trackColor = QColor("#2A2E38");
     QColor m_segmentTextColor = QColor("#111318");
     QColor m_dividerColor = QColor("#21242B");

@@ -39,9 +39,10 @@ namespace {
 }
 
 SpeakerMixList::SpeakerMixList(const QString &packageName, const QStringList &speakerTypes,
-                               const QList<SpeakerInfo> &referenceSpeakers, QWidget *parent)
+                               const QList<SpeakerInfo> &referenceSpeakers, SpeakerMixBar &bar,
+                               QWidget *parent)
     : QListWidget(parent), m_packageName(packageName), m_speakerTypes(speakerTypes),
-      m_referenceSpeakers(referenceSpeakers), m_mixBar(new SpeakerMixBar(this)),
+      m_referenceSpeakers(referenceSpeakers), m_mixBar(&bar),
       m_sourceEditingEnabled(true) {
     m_speakerTypes = speakerTypes.empty() ? QStringList({"no singer"}) : speakerTypes;
 

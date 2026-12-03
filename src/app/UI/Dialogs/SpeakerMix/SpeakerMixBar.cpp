@@ -1,26 +1,38 @@
 #include "SpeakerMixBar.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/SpeakerMixUtils.h"
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <QCursor>
+#include <QGuiApplication>
+#include <QHoverEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QMouseEvent>
 #include <QLocale>
 #include <cmath>
 
-SpeakerMixBar::SpeakerMixBar(QWidget *parent)
-    : QWidget(parent), m_draggingIndex(-1), m_dragOffset(0), m_isDragging(false),
+SpeakerMixBar::SpeakerMixBar(QQuickItem *parent)
+    : QQuickPaintedItem(parent), m_draggingIndex(-1), m_dragOffset(0), m_isDragging(false),
       m_dragSplitResolved(false), m_readOnly(false) {
-    setFixedHeight(m_trackHeight + 2 * m_margin);
-    setMinimumWidth(300);
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setImplicitSize(300, m_trackHeight + 2 * m_margin);
+    setAcceptedMouseButtons(Qt::LeftButton);
+    setAcceptHoverEvents(true);
 
     m_values = {100};
     m_labels = {"default"};
     m_segmentColors = {AppColorPalette::instance()->baseColor(0)};
     updateDividers();
 
-    setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
+    auto *theme = ThemeManager::instance();
+    const auto applyTheme = [this, theme] {
+        setTrackColor(theme->semanticColor(QStringLiteral("speakerMix.track")));
+        setSegmentTextColor(theme->semanticColor(QStringLiteral("speakerMix.segmentText")));
+        setDividerColor(theme->semanticColor(QStringLiteral("speakerMix.divider")));
+        setDividerDraggingColor(theme->semanticColor(QStringLiteral("speakerMix.dividerDragging")));
+    };
+    connect(theme, &ThemeManager::themeChanged, this, applyTheme);
+    applyTheme();
 }
 
 void SpeakerMixBar::setValues(const QVector<int> &values) {
@@ -60,6 +72,7 @@ void SpeakerMixBar::setReadOnly(const bool readOnly) {
 
     m_readOnly = readOnly;
     if (m_readOnly) {
+        setKeepMouseGrab(false);
         m_isDragging = false;
         m_draggingIndex = -1;
         m_dragSplitResolved = false;
@@ -72,14 +85,13 @@ bool SpeakerMixBar::isReadOnly() const {
     return m_readOnly;
 }
 
-void SpeakerMixBar::paintEvent(QPaintEvent *event) {
-    Q_UNUSED(event);
-
-    QPainter painter(this);
+void SpeakerMixBar::paint(QPainter *target) {
+    auto &painter = *target;
+    painter.setFont(QGuiApplication::font());
     painter.setRenderHint(QPainter::Antialiasing);
 
     const int trackTop = m_margin;
-    const QRect trackRect(m_margin, trackTop, width() - 2 * m_margin, m_trackHeight);
+    const QRect trackRect(m_margin, trackTop, qRound(width()) - 2 * m_margin, m_trackHeight);
 
     painter.setPen(Qt::NoPen);
     painter.setBrush(m_trackColor);
@@ -211,8 +223,10 @@ int SpeakerMixBar::findHandleAtPosition(const QPoint &position) const {
 }
 
 void SpeakerMixBar::mousePressEvent(QMouseEvent *event) {
-    if (m_readOnly)
+    if (m_readOnly) {
+        event->ignore();
         return;
+    }
 
     if (event->button() == Qt::LeftButton) {
         m_draggingIndex = findHandleAtPosition(event->pos());
@@ -224,6 +238,7 @@ void SpeakerMixBar::mousePressEvent(QMouseEvent *event) {
             m_dragOffset = event->pos().x() - handleCenterX;
             m_dragStartValues = m_values;
             m_dragSplitResolved = false;
+            setKeepMouseGrab(true);
             setCursor(Qt::SizeHorCursor);
             update();
         }
@@ -273,13 +288,23 @@ void SpeakerMixBar::mouseMoveEvent(QMouseEvent *event) {
 
 void SpeakerMixBar::mouseReleaseEvent(QMouseEvent *event) {
     Q_UNUSED(event);
+    mouseUngrabEvent();
+}
+
+void SpeakerMixBar::mouseUngrabEvent() {
     if (m_isDragging) {
         m_isDragging = false;
         m_draggingIndex = -1;
+        setKeepMouseGrab(false);
         m_dragSplitResolved = false;
         setCursor(Qt::ArrowCursor);
         update();
     }
+}
+
+void SpeakerMixBar::hoverMoveEvent(QHoverEvent *event) {
+    setCursor(!m_readOnly && findHandleAtPosition(event->position().toPoint()) >= 0
+                  ? Qt::SizeHorCursor : Qt::ArrowCursor);
 }
 
 void SpeakerMixBar::updateDividers() {
