@@ -653,72 +653,75 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
         const auto closeDialog = qScopeGuard([&] { dialog->reject(); });
         QCOMPARE(dialog->windowModality(), Qt::WindowModal);
         QVERIFY(runtime.documentBusy(before.documentId));
-        auto *input = dialog->findChild<QLineEdit *>();
-        auto *results = dialog->findChild<QListWidget *>();
-        auto *next = noteDialogButton(dialog, SearchDialog::tr("Next"));
-        auto *previous = noteDialogButton(dialog, SearchDialog::tr("Previous"));
-        QVERIFY(results);
-        QVERIFY(next);
-        QVERIFY(previous);
-        enterNoteText(input, QStringLiteral("find"));
+        auto *host = dialog->findChild<QQuickWidget *>(QStringLiteral("lyricSearch"));
+        QVERIFY(host && host->rootObject());
+        const auto control = [&](const char *name) {
+            return host->rootObject()->findChild<QQuickItem *>(QLatin1String(name));
+        };
+        auto *input = control("searchQuery");
+        auto *results = control("searchResults");
+        auto *next = control("next");
+        auto *previous = control("previous");
+        QVERIFY(input && results && next && previous);
+        const auto click = [&](QQuickItem *item) {
+            QTest::mouseClick(host, Qt::LeftButton, {},
+                              item->mapToScene(item->boundingRect().center()).toPoint());
+        };
+        const auto enterQuery = [&](const QString &value) {
+            click(input);
+            QTRY_VERIFY(input->hasActiveFocus());
+            QTest::keySequence(host, QKeySequence::SelectAll);
+            QTest::keyClicks(host, value);
+        };
+        enterQuery(QStringLiteral("find"));
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(results->count(), 2);
+        QCOMPARE(results->property("count").toInt(), 2);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{expected.first()});
         const auto tickPerPixel = (pianoRoll->endTick() - pianoRoll->startTick()) / pianoRoll->width();
         QTRY_VERIFY(qAbs(window.captureEditorViewState().pianoRoll.centerTick - 6000.0) <=
                     tickPerPixel);
         const auto firstCenter = window.captureEditorViewState().pianoRoll.centerTick;
-        QTest::mouseClick(next, Qt::LeftButton);
-        QCOMPARE(results->currentRow(), 1);
+        click(next);
+        QCOMPARE(results->property("currentIndex").toInt(), 1);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{expected.last()});
         QTRY_VERIFY(window.captureEditorViewState().pianoRoll.centerTick > firstCenter + 3000);
-        QTest::mouseClick(previous, Qt::LeftButton);
+        click(previous);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{expected.first()});
-        QTest::mouseClick(results->viewport(), Qt::LeftButton, Qt::NoModifier,
-                          results->visualItemRect(results->item(1)).center());
+        QQuickItem *second = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(results, "itemAtIndex",
+                                              Q_RETURN_ARG(QQuickItem *, second), Q_ARG(int, 1)) && second);
+        click(second);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{expected.last()});
-        QRadioButton *exact = nullptr;
-        QRadioButton *contains = nullptr;
-        for (auto *mode : dialog->findChildren<QRadioButton *>()) {
-            if (mode->text() == SearchDialog::tr("Exact Match"))
-                exact = mode;
-            if (mode->text() == SearchDialog::tr("Contains"))
-                contains = mode;
-        }
-        QCheckBox *regex = nullptr;
-        QCheckBox *caseSensitive = nullptr;
-        for (auto *option : dialog->findChildren<QCheckBox *>()) {
-            if (option->text() == QStringLiteral(".*"))
-                regex = option;
-            if (option->text() == QStringLiteral("Cc"))
-                caseSensitive = option;
-        }
+        auto *exact = control("exact");
+        auto *contains = control("contains");
+        auto *regex = control("regex");
+        auto *caseSensitive = control("caseSensitive");
         QVERIFY(exact && contains && regex && caseSensitive);
-        QTest::mouseClick(exact, Qt::LeftButton);
-        QCOMPARE(results->count(), 0);
-        enterNoteText(input, QStringLiteral("find|find-1"));
-        QTest::mouseClick(regex, Qt::LeftButton);
-        QCOMPARE(results->count(), 1);
-        QCOMPARE(results->item(0)->data(Qt::UserRole).toInt(), expected.first());
-        QTest::mouseClick(caseSensitive, Qt::LeftButton);
-        enterNoteText(input, QStringLiteral("FIND-1"));
-        QCOMPARE(results->count(), 0);
-        QTest::mouseClick(caseSensitive, Qt::LeftButton);
-        QCOMPARE(results->count(), 1);
-        enterNoteText(input, QStringLiteral("nd-"));
-        QCOMPARE(results->count(), 0);
-        QTest::mouseClick(contains, Qt::LeftButton);
-        QCOMPARE(results->count(), 2);
-        enterNoteText(input, QStringLiteral("("));
-        QCOMPARE(results->count(), 0);
-        enterNoteText(input, QStringLiteral("find-2"));
-        QCOMPARE(results->count(), 1);
+        click(exact);
+        QCOMPARE(results->property("count").toInt(), 0);
+        enterQuery(QStringLiteral("find|find-1"));
+        click(regex);
+        QCOMPARE(results->property("count").toInt(), 1);
+        QCOMPARE(appStatus->selectedNotes.get(), QList<int>{expected.first()});
+        click(caseSensitive);
+        enterQuery(QStringLiteral("FIND-1"));
+        QCOMPARE(results->property("count").toInt(), 0);
+        click(caseSensitive);
+        QCOMPARE(results->property("count").toInt(), 1);
+        enterQuery(QStringLiteral("nd-"));
+        QCOMPARE(results->property("count").toInt(), 0);
+        click(contains);
+        QCOMPARE(results->property("count").toInt(), 2);
+        enterQuery(QStringLiteral("("));
+        QCOMPARE(results->property("count").toInt(), 0);
+        enterQuery(QStringLiteral("find-2"));
+        QCOMPARE(results->property("count").toInt(), 1);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{expected.last()});
-        enterNoteText(input, QStringLiteral("missing"));
+        enterQuery(QStringLiteral("missing"));
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(results->count(), 0);
+        QCOMPARE(results->property("count").toInt(), 0);
         QVERIFY(!next->isEnabled());
         QVERIFY(!previous->isEnabled());
         interacted = true;

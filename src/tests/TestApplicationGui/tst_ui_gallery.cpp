@@ -2178,11 +2178,11 @@ void ApplicationGuiTests::captureUiGallery() try {
     show(QuantizeDialog(&window), Module::Notes, QStringLiteral("Quantize notes"));
     {
         SearchDialog search(singingClip, &window);
-        auto *query = search.findChild<QLineEdit *>();
-        auto *results = search.findChild<QListWidget *>();
-        QVERIFY(query && results);
-        query->setText(TestSupport::fixtureLyric());
-        QTRY_VERIFY(results->count() > 0);
+        auto *host = search.findChild<QQuickWidget *>(QStringLiteral("lyricSearch"));
+        QVERIFY(host && host->rootObject());
+        auto *query = host->rootObject()->findChild<QQuickItem *>(QStringLiteral("searchQuery"));
+        QVERIFY(query && query->setProperty("text", TestSupport::fixtureLyric()));
+        QTRY_VERIFY(!search.matches().isEmpty());
         gallery.show(search, Module::Lyrics, QStringLiteral("Search lyrics"));
     }
     QList<Note *> notes;
