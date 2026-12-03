@@ -37,11 +37,8 @@ PhonemeEditorDialog::PhonemeEditorDialog(const Note *note, QWidget *parent)
     connect(m_phoneModelEdited, &QAbstractItemModel::rowsInserted, this, markEdited);
     connect(m_phoneModelEdited, &QAbstractItemModel::rowsRemoved, this, markEdited);
 
-    auto *view = new QQuickWidget(body());
+    auto *view = createBodyView();
     view->setObjectName(QStringLiteral("phonemeForm"));
-    view->setFocusPolicy(Qt::StrongFocus);
-    view->setClearColor(Qt::transparent);
-    view->setResizeMode(QQuickWidget::SizeRootObjectToView);
     view->setMinimumWidth(400);
     installEditorQuickIcons(*view->engine());
     auto *layout = new QVBoxLayout(body());

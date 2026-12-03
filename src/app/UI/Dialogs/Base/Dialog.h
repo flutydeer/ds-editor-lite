@@ -79,6 +79,7 @@ signals:
     void dialogColorsChanged();
 
 protected:
+    QQuickWidget *createBodyView();
     bool event(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 

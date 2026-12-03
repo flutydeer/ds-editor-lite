@@ -8,6 +8,7 @@ Basic.Button {
     required property Item originRoot
     property point rootOrigin: Qt.point(0, 0)
     property color underlyingColor: colors["surface.panel"]
+    property color underlay: "transparent"
     property int minimumLabelWidth: 0
     property bool outlined: true
     property bool clipLabel: false
@@ -26,13 +27,14 @@ Basic.Button {
         horizontalAlignment: Qt.AlignHCenter
         clipGlyphs: button.clipLabel
         elide: button.clipLabel ? Qt.ElideNone : Qt.ElideRight
-        backgroundColor: Qt.tint(button.underlyingColor, button.fill)
+        backgroundColor: Qt.tint(Qt.tint(button.underlyingColor, button.underlay), button.fill)
         color: button.colors[!button.enabled ? "control.foreground.disabled" :
                              button.down ? "control.foreground.pressed" : "control.foreground.default"]
     }
     background: ScreenControlShape {
         radius: 4
         fill: button.fill
+        underlay: button.underlay
         stroke: button.visualFocus ? button.colors["accent.default"]
                 : button.outlined ? button.colors["control.border.default"] : "transparent"
         originRoot: button.originRoot

@@ -6,6 +6,7 @@ Basic.CheckBox {
     id: box
     required property var colors
     required property Item originRoot
+    property color underlyingColor: colors["surface.window"]
     property point rootOrigin: Qt.point(0, 0)
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
@@ -42,7 +43,7 @@ Basic.CheckBox {
         font: box.font
         elide: Qt.ElideNone
         color: box.colors[box.enabled ? "control.foreground.default" : "control.foreground.disabled"]
-        backgroundColor: box.colors["surface.input"]
+        backgroundColor: box.underlyingColor
         originRoot: box.originRoot
         rootOrigin: box.rootOrigin
     }

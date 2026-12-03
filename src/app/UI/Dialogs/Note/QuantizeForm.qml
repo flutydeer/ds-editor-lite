@@ -20,7 +20,7 @@ ColumnLayout {
             text: qsTranslate("QuantizeDialog", "Grid:")
             font: form.controlFont
             color: form.colors["control.foreground.default"]
-            backgroundColor: form.colors["surface.input"]
+            backgroundColor: form.colors["surface.window"]
             originRoot: form
             rootOrigin: Qt.point(0, 0)
         }
@@ -28,7 +28,7 @@ ColumnLayout {
             objectName: "quantizeGrid"
             Layout.fillWidth: true
             colors: form.colors
-            underlyingColor: form.colors["surface.input"]
+            underlyingColor: form.colors["surface.window"]
             originRoot: form
             font: form.controlFont
             model: form.divisions

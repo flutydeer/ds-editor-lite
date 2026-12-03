@@ -385,6 +385,18 @@ QWidget *Dialog::body() const {
     return m_body;
 }
 
+QQuickWidget *Dialog::createBodyView() {
+    auto *view = new QQuickWidget(body());
+    view->setFocusPolicy(Qt::StrongFocus);
+    view->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    const auto refresh = [view] {
+        view->setClearColor(ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
+    };
+    refresh();
+    connect(this, &Dialog::dialogColorsChanged, view, refresh);
+    return view;
+}
+
 QVariantMap Dialog::dialogColors() const {
     QVariantMap result;
     const auto *theme = ThemeManager::instance();
@@ -397,7 +409,7 @@ QVariantMap Dialog::dialogColors() const {
                            "checkBox.fill.unchecked", "checkBox.fill.uncheckedHover",
                            "checkBox.fill.uncheckedPressed", "border.strong", "selection.inactiveFill",
                            "selection.textFill", "selection.text", "surface.input", "surface.popup",
-                           "surface.panel", "text.primary", "text.secondary", "text.accent",
+                           "surface.window", "surface.panel", "text.primary", "text.secondary", "text.accent",
                            "scrollbar.handle", "scrollbar.handleHover", "accent.default"})
         result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
     return result;

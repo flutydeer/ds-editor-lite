@@ -444,6 +444,17 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     };
 
     QTRY_COMPARE(dialog->phones()->rowCount({}), 2);
+    auto *form = dialog->findChild<QQuickWidget *>(QStringLiteral("phonemeForm"));
+    auto *list = ParameterInputs::find(*dialog, "phonemeRows");
+    QVERIFY(form && list);
+    const qreal bottom = list->property("contentHeight").toReal();
+    QVERIFY(bottom > 0 && bottom < list->height());
+    const auto backgroundPoint = list->mapToScene({list->width() / 2, (bottom + list->height()) / 2});
+    const auto frame = form->grabFramebuffer();
+    QVERIFY(!frame.isNull());
+    const auto pixel = (backgroundPoint * frame.devicePixelRatio()).toPoint();
+    QVERIFY(frame.rect().contains(pixel));
+    QCOMPARE(frame.pixelColor(pixel), dialog->dialogColors().value("surface.window").value<QColor>());
     QSignalSpy finished(dialog.data(), &QDialog::finished);
     enterPhoneText(*dialog, field(0, "phoneName"), {});
     if (QTest::currentTestFailed())

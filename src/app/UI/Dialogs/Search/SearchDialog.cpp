@@ -57,12 +57,9 @@ SearchDialog::SearchDialog(SingingClip *clip, QWidget *parent) : Dialog(parent),
         connect(clip, &QObject::destroyed, this, &QDialog::reject);
     setWindowTitle(tr("Search Lyrics"));
     resize(150, 300);
-    auto *view = new QQuickWidget(body());
+    auto *view = createBodyView();
     view->engine()->addImageProvider(QStringLiteral("lyric-search-radio"), new RadioIndicators);
     view->setObjectName(QStringLiteral("lyricSearch"));
-    view->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    view->setClearColor(Qt::transparent);
-    view->setFocusPolicy(Qt::StrongFocus);
     setFocusProxy(view);
     auto *layout = new QVBoxLayout(body());
     layout->addWidget(view);

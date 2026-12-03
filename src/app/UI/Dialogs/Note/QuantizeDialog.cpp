@@ -14,11 +14,8 @@ QuantizeDialog::QuantizeDialog(QWidget *parent) : OKCancelDialog(parent) {
     setWindowTitle(tr("Quantize"));
     setTitle(tr("Quantize"));
 
-    auto *view = new QQuickWidget(body());
+    auto *view = createBodyView();
     view->setObjectName(QStringLiteral("quantizeForm"));
-    view->setFocusPolicy(Qt::StrongFocus);
-    view->setClearColor(Qt::transparent);
-    view->setResizeMode(QQuickWidget::SizeRootObjectToView);
     installEditorQuickIcons(*view->engine());
     auto *layout = new QVBoxLayout(body());
     layout->setContentsMargins(0, 0, 0, 0);

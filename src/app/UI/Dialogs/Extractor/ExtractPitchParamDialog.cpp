@@ -16,11 +16,8 @@ ExtractPitchParamDialog::ExtractPitchParamDialog(const QList<AudioClip *> &clips
         labels.append(QStringLiteral("%1 (%2)").arg(clip->name(), clip->path()));
         m_clipIds.append(clip->id());
     }
-    auto *view = new QQuickWidget(body());
+    auto *view = createBodyView();
     view->setObjectName(QStringLiteral("pitchSources"));
-    view->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    view->setFocusPolicy(Qt::StrongFocus);
-    view->setClearColor(Qt::transparent);
     view->setInitialProperties({{"controller", QVariant::fromValue(this)},
                                 {"labels", labels}, {"controlFont", font()}});
     view->setSource(QUrl(QStringLiteral("qrc:/ui/PitchSourceList.qml")));

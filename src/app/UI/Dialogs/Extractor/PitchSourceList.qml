@@ -119,7 +119,7 @@ Item {
                 elide: Qt.ElideNone
                 font: form.controlFont
                 color: form.colors["text.primary"]
-                backgroundColor: Qt.tint(form.colors["surface.input"], row.backgroundColor)
+                backgroundColor: Qt.tint(form.colors["surface.window"], row.backgroundColor)
                 originRoot: form
                 rootOrigin: Qt.point(0, 0)
             }

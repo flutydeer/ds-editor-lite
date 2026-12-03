@@ -20,7 +20,8 @@ Item {
     component FormButton: ThemedTextButton {
         colors: form.colors
         originRoot: form
-        underlyingColor: form.colors["surface.input"]
+        underlyingColor: form.colors["surface.window"]
+        underlay: outlined ? "transparent" : fill
         font: form.controlFont
         outlined: false
     }
@@ -95,7 +96,7 @@ Item {
                             height: parent.height
                             colors: form.colors
                             originRoot: form
-                            underlyingColor: form.colors["surface.input"]
+                            underlyingColor: form.colors["surface.window"]
                             font: form.controlFont
                             model: form.controller.languageLabels
                             currentIndex: form.languageCodes.indexOf(phone.model.language)
@@ -112,7 +113,7 @@ Item {
                         Layout.preferredHeight: 24
                         colors: form.colors
                         originRoot: form
-                        underlyingColor: form.colors["surface.input"]
+                        underlyingColor: form.colors["surface.window"]
                         font: form.controlFont
                         text: phone.model.phoneName
                         onTextEdited: phone.model.phoneName = text
