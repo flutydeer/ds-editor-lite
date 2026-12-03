@@ -35,6 +35,8 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QQuickWindow>
+#include <QQuickItemGrabResult>
+#include <QSignalSpy>
 #include <QScopeGuard>
 #include <QScrollBar>
 #include <QtTest/QTest>
@@ -797,15 +799,27 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     QVERIFY2(trackItem->boundingRect().contains(localRelease), qPrintable(geometryDiagnostic));
     QTest::mouseClick(trackInput, Qt::LeftButton, Qt::NoModifier, press);
     QCOMPARE(appStatus->activeClipId.get(), clip->id());
-    QTRY_VERIFY(keyboard->isVisible());
+    auto *keys = keyboard->findChild<PianoKeyboardItem *>();
+    QTRY_VERIFY(keys && keys->isVisible() && !keys->size().isEmpty());
+    auto *keyboardInput = TestSupport::quickInputWidget(keyboard, keys);
+    QVERIFY(keyboardInput && keyboardInput->isVisible());
+    const auto savedCursor = QCursor::pos();
+    const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(savedCursor); });
     const auto keyboardImage = [&] {
-        const auto point = keyboard->rect().center();
-        QMouseEvent hover(QEvent::MouseMove, QPointF(point), QPointF(keyboard->mapToGlobal(point)),
-                          Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(keyboard, &hover);
-        return keyboard->grabFramebuffer();
+        const auto center = TestSupport::quickCenter(keys);
+        TestSupport::hoverWidget(*keyboardInput, center - QPoint(0, 4));
+        TestSupport::hoverWidget(*keyboardInput, center);
+        const auto pixels = (keys->size() * keyboardInput->devicePixelRatioF()).toSize();
+        const auto grab = keys->grabToImage(pixels);
+        if (!grab)
+            return QImage();
+        QSignalSpy rendered(grab.get(), &QQuickItemGrabResult::ready);
+        if (!QTest::qWaitFor([&] { return !rendered.isEmpty(); }))
+            return QImage();
+        return grab->image();
     };
     const auto originalKeyboard = keyboardImage();
+    QVERIFY(!originalKeyboard.isNull());
     historyManager->reset();
     const auto before = TestSupport::projectSnapshot(*context->m_appModel);
     const auto version = runtime.documentVersion();
@@ -829,14 +843,14 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     QCOMPARE(*target->clips().begin(), clip);
     QCOMPARE(runtime.documentVersion().revision, version.revision + 1);
     const auto movedKeyboard = keyboardImage();
-    QVERIFY(movedKeyboard != originalKeyboard);
+    QVERIFY(!movedKeyboard.isNull() && movedKeyboard != originalKeyboard);
     QVERIFY(
         runtime.project().setTrackColor(commandContext(), Automation::TrackId(source->id()), 3));
     QCOMPARE(keyboardImage(), movedKeyboard);
     QVERIFY(
         runtime.project().setTrackColor(commandContext(), Automation::TrackId(target->id()), 4));
     const auto recoloredKeyboard = keyboardImage();
-    QVERIFY(recoloredKeyboard != movedKeyboard);
+    QVERIFY(!recoloredKeyboard.isNull() && recoloredKeyboard != movedKeyboard);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(keyboardImage(), movedKeyboard);
     QVERIFY(runtime.history().undo(commandContext()));
