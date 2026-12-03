@@ -8,7 +8,7 @@
 #include "UI/Dialogs/SpeakerMix/SpeakerMixBar.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixList.h"
-#include "UI/Controls/TwoLevelComboBox.h"
+#include "UI/Controls/SingerMenuActions.h"
 #include "../TestSupport/QuickTrackSidebar.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
@@ -352,7 +352,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     QCOMPARE(mix().mode, SpeakerMixModel::SingerSourceMode::Single);
     if (clipTarget) {
         QCOMPARE(modelTrack->speakerInfo().id(), first.id());
-        choose(TwoLevelComboBox::tr("Follow Track"), true);
+        choose(QCoreApplication::translate("TwoLevelComboBox", "Follow Track"), true);
         if (QTest::currentTestFailed())
             return;
         QVERIFY(modelClip->usesTrackVoiceContext());

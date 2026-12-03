@@ -1,5 +1,5 @@
 #include "AdaptiveToolBar.h"
-#include "AdaptiveToolBarLayout.h"
+#include <lite/GUI/Controls/AdaptiveToolBarLayout.h>
 
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/ControlGroup.h>

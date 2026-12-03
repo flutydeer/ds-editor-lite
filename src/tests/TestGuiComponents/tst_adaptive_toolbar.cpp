@@ -1,7 +1,7 @@
 #include "tst_gui_components.h"
 
-#include <lite/GUI/Controls/AdaptiveToolBar.h>
-#include "../../libs/GUI/Controls/AdaptiveToolBarLayout.h"
+#include "WidgetReference/AdaptiveToolBar.h"
+#include <lite/GUI/Controls/AdaptiveToolBarLayout.h>
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/ComboBox.h>
 #include <lite/GUI/Controls/ControlGroup.h>

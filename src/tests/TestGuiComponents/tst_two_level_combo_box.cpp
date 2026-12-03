@@ -1,6 +1,6 @@
 #include "tst_gui_components.h"
 
-#include "UI/Controls/TwoLevelComboBox.h"
+#include "WidgetReference/TwoLevelComboBox.h"
 
 #include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Theme/ThemeLoader.h>

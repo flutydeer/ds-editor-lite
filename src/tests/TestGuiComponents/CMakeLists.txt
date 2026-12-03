@@ -6,6 +6,8 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_two_level_combo_box.cpp tst_animation.cpp
     tst_input_controls.cpp
     tst_adaptive_toolbar.cpp tst_inline_edit_label.cpp
+    WidgetReference/AdaptiveToolBar.cpp WidgetReference/AdaptiveToolBar.h
+    WidgetReference/TwoLevelComboBox.cpp WidgetReference/TwoLevelComboBox.h
     tst_path_controls.cpp
     tst_reorder_handles.cpp tst_pointer_tooltips.cpp tst_touch_claims.cpp
 )

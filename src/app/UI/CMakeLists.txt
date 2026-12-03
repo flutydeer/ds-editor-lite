@@ -5,7 +5,6 @@ add_library(EditorGuiCore STATIC
     ../Controller/EditorViewController.cpp
     ../Controller/UndoRedoController.cpp
     ../Model/AppStatus/AppStatus.cpp
-    Controls/TwoLevelComboBox.cpp
     Controls/SingerMenuActions.cpp
     Dialogs/Base/DialogTitleBar.cpp
     Quick/ScreenControlRaster.cpp
@@ -63,7 +62,6 @@ qt6_wrap_cpp(EditorGuiCore
     ../Controller/EditorViewController.h
     ../Controller/UndoRedoController.h
     ../Model/AppStatus/AppStatus.h
-    Controls/TwoLevelComboBox.h
     Controls/SingerMenuActions.h
     Dialogs/Base/DialogTitleBar.h
     Quick/ScreenControlRaster.h

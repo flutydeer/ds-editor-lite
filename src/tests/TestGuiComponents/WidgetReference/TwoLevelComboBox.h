@@ -1,7 +1,7 @@
 #ifndef TWOLEVELCOMBOBOX_H
 #define TWOLEVELCOMBOBOX_H
 
-#include "SingerMenuActions.h"
+#include "UI/Controls/SingerMenuActions.h"
 
 #include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Controls/WheelEventPolicy.h>
