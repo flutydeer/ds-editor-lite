@@ -30,6 +30,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -38,7 +39,7 @@
 #include <QPointer>
 #include <QScopeGuard>
 #include <QTimer>
-#include <QTreeWidget>
+#include <QWindow>
 #include <QtTest/QTest>
 
 namespace {
@@ -91,6 +92,25 @@ namespace {
         QTest::keySequence(&view, QKeySequence::SelectAll);
         QTest::keyClicks(&view, text);
         QTRY_COMPARE(search->property("text").toString(), text);
+    }
+
+    QQuickItem *audioResourceItem(const QQuickWidget &view, const QString &name) {
+        return TestSupport::findQuickItem(view.rootObject(),
+                                          [&name](QQuickItem *item) {
+                                              return item->objectName() == name;
+                                          });
+    }
+
+    QString audioResourceCell(const AudioResourcePage &page, int row, int column) {
+        return page.data(page.index(row, column)).toString();
+    }
+
+    void clickAudioResourceItem(QQuickWidget &view, QQuickItem &item) {
+        auto *window = view.window()->windowHandle();
+        QVERIFY(window);
+        const auto center = item.mapToScene(item.boundingRect().center()).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, {},
+                          window->mapFromGlobal(view.mapToGlobal(center)));
     }
 }
 
@@ -381,29 +401,36 @@ void ApplicationGuiTests::audioResourceConfirmationKeepsTheDecodedSource() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto onSavePoint = historyManager->isOnSavePoint();
-    ResourceCheckDialog dialog;
-    auto *page = new AudioResourcePage({}, {audio->id()}, &dialog);
-    dialog.addPage(page);
-    dialog.finalizePages();
+    ResourceCheckDialog dialog({}, {audio->id()});
     dialog.show();
     dialog.activateWindow();
-    auto *tree = page->findChild<QTreeWidget *>();
-    auto *confirm = resourceButton(page, AudioResourcePage::tr("Confirm"));
-    auto *relink = resourceButton(page, AudioResourcePage::tr("Relink..."));
-    QVERIFY(tree && confirm && relink);
-    QTRY_VERIFY(dialog.isActiveWindow() && tree->isVisible());
-    QCOMPARE(tree->topLevelItemCount(), 1);
-    auto *row = tree->topLevelItem(0);
+    auto *page = dialog.findChild<AudioResourcePage *>();
+    auto *view = dialog.findChild<QQuickWidget *>(QStringLiteral("audioResourceView"));
+    QVERIFY(page && view && view->rootObject());
+    auto *table = audioResourceItem(*view, QStringLiteral("audioResourceTable"));
+    auto *confirm = audioResourceItem(*view, QStringLiteral("audioResourceConfirm"));
+    auto *relink = audioResourceItem(*view, QStringLiteral("audioResourceRelink"));
+    QVERIFY(table && confirm && relink);
+    QTRY_VERIFY(dialog.isActiveWindow() && view->isVisible());
+    QCOMPARE(table->property("rows").toInt(), 1);
+    QTRY_COMPARE(audioResourceCell(*page, 0, 3),
+                 AudioResourcePage::tr("Matched by name, please confirm"));
     QVERIFY(page->hasPendingIssues());
-    const auto visibleRow = tree->visualItemRect(row).intersected(tree->viewport()->rect());
-    QVERIFY(!visibleRow.isEmpty());
-    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, visibleRow.center());
-    QCOMPARE(tree->currentItem(), row);
+    QVERIFY(!confirm->isEnabled() && !relink->isEnabled());
+    auto *fileCell = audioResourceItem(*view, QStringLiteral("audioResourceCell0_0"));
+    QVERIFY(fileCell);
+    clickAudioResourceItem(*view, *fileCell);
+    QTRY_VERIFY(table->hasActiveFocus());
+    QTRY_COMPARE(table->property("currentRow").toInt(), 0);
     QVERIFY(confirm->isEnabled());
     QVERIFY(relink->isEnabled());
-    QTest::mouseClick(confirm, Qt::LeftButton);
+    QTest::keyClick(dialog.windowHandle(), Qt::Key_Tab);
+    QTRY_VERIFY(relink->hasActiveFocus());
+    QTest::keyClick(dialog.windowHandle(), Qt::Key_Tab);
+    QTRY_VERIFY(confirm->hasActiveFocus());
+    QTest::keyClick(dialog.windowHandle(), Qt::Key_Space);
     QCOMPARE(audio->pathStatus(), AudioClip::PathStatus::Normal);
-    QCOMPARE(row->text(3), AudioResourcePage::tr("Resolved"));
+    QTRY_COMPARE(audioResourceCell(*page, 0, 3), AudioResourcePage::tr("Resolved"));
     QVERIFY(!page->hasPendingIssues());
     QVERIFY(!confirm->isEnabled() && !relink->isEnabled());
     QCOMPARE(Automation::audioAssetSnapshotDto(*audio), source);
@@ -423,8 +450,14 @@ void ApplicationGuiTests::missingAudioResourceRelinkCanBeCanceledAndCommitted() 
     QVERIFY(directory.isValid());
     const auto missingPath = directory.filePath(QStringLiteral("gone/original.wav"));
     const auto replacementPath = directory.filePath(QStringLiteral("replacement.wav"));
+    const auto invalidPath = directory.filePath(QStringLiteral("invalid.wav"));
     const auto error = createWaveFixture(replacementPath);
     QVERIFY2(error.isEmpty(), qPrintable(error));
+    {
+        QFile invalid(invalidPath);
+        QVERIFY(invalid.open(QIODevice::WriteOnly));
+        QVERIFY(invalid.write("invalid audio") > 0);
+    }
 
     auto &runtime = *context->m_coreRuntime;
     const auto releaseAudio = qScopeGuard([&] {
@@ -494,28 +527,26 @@ void ApplicationGuiTests::missingAudioResourceRelinkCanBeCanceledAndCommitted() 
     QPointer<ResourceCheckDialog> dialog;
     QTRY_VERIFY((dialog = host.window->findChild<ResourceCheckDialog *>()) && dialog->isVisible());
     auto *page = dialog->findChild<AudioResourcePage *>();
-    QVERIFY(page);
+    auto *view = dialog->findChild<QQuickWidget *>(QStringLiteral("audioResourceView"));
+    QVERIFY(page && view && view->rootObject());
     dialog->activateWindow();
-    auto *tree = page->findChild<QTreeWidget *>();
-    auto *relink = resourceButton(page, AudioResourcePage::tr("Relink..."));
-    auto *confirm = resourceButton(page, AudioResourcePage::tr("Confirm"));
-    QVERIFY(tree);
-    QVERIFY(relink);
-    QVERIFY(confirm);
-    QCOMPARE(tree->topLevelItemCount(), 1);
-    auto *row = tree->topLevelItem(0);
-    QCOMPARE(row->text(2), missingPath);
-    QCOMPARE(row->text(3), AudioResourcePage::tr("Missing"));
+    auto *table = audioResourceItem(*view, QStringLiteral("audioResourceTable"));
+    auto *relink = audioResourceItem(*view, QStringLiteral("audioResourceRelink"));
+    auto *confirm = audioResourceItem(*view, QStringLiteral("audioResourceConfirm"));
+    QVERIFY(table && relink && confirm);
+    QCOMPARE(table->property("rows").toInt(), 1);
+    QCOMPARE(audioResourceCell(*page, 0, 2), missingPath);
+    QCOMPARE(audioResourceCell(*page, 0, 3), AudioResourcePage::tr("Missing"));
     QVERIFY(page->hasPendingIssues());
-    QTRY_VERIFY(tree->isVisible());
-    const auto visibleRow = tree->visualItemRect(row).intersected(tree->viewport()->rect());
-    QVERIFY(!visibleRow.isEmpty());
-    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, visibleRow.center());
-    QCOMPARE(tree->currentItem(), row);
+    QTRY_VERIFY(view->isVisible());
+    auto *fileCell = audioResourceItem(*view, QStringLiteral("audioResourceCell0_0"));
+    QVERIFY(fileCell);
+    clickAudioResourceItem(*view, *fileCell);
+    QTRY_COMPARE(table->property("currentRow").toInt(), 0);
     QVERIFY(relink->isEnabled());
     QVERIFY(!confirm->isEnabled());
 
-    const auto chooseReplacement = [&](const bool accept) {
+    const auto chooseReplacement = [&](const QString &path, bool accept) {
         bool interacted = false;
         QElapsedTimer waitingForPicker;
         QTimer chooseFile;
@@ -546,7 +577,7 @@ void ApplicationGuiTests::missingAudioResourceRelinkCanBeCanceledAndCommitted() 
             });
             QVERIFY(runtime.documentBusy(before.documentId));
             auto *name = picker->findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
-            enterResourceText(name, QDir::toNativeSeparators(replacementPath));
+            enterResourceText(name, QDir::toNativeSeparators(path));
             if (QTest::currentTestFailed())
                 return;
             if (accept) {
@@ -564,23 +595,25 @@ void ApplicationGuiTests::missingAudioResourceRelinkCanBeCanceledAndCommitted() 
         });
         waitingForPicker.start();
         chooseFile.start();
-        QTest::mouseClick(relink, Qt::LeftButton);
+        clickAudioResourceItem(*view, *relink);
         chooseFile.stop();
         QVERIFY(interacted);
     };
 
-    chooseReplacement(false);
-    if (QTest::currentTestFailed())
-        return;
-    QVERIFY(!runtime.documentBusy(before.documentId));
-    QCOMPARE(audio->path(), missingPath);
-    QCOMPARE(audio->pathStatus(), AudioClip::PathStatus::Missing);
-    QCOMPARE(row->text(3), AudioResourcePage::tr("Missing"));
-    QVERIFY(page->hasPendingIssues());
-    QCOMPARE(runtime.documentVersion(), before);
-    QVERIFY(!historyManager->canUndo());
+    for (bool acceptInvalid : {false, true}) {
+        chooseReplacement(acceptInvalid ? invalidPath : replacementPath, acceptInvalid);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(!runtime.documentBusy(before.documentId));
+        QCOMPARE(audio->path(), missingPath);
+        QCOMPARE(audio->pathStatus(), AudioClip::PathStatus::Missing);
+        QCOMPARE(audioResourceCell(*page, 0, 3), AudioResourcePage::tr("Missing"));
+        QVERIFY(page->hasPendingIssues());
+        QCOMPARE(runtime.documentVersion(), before);
+        QVERIFY(!historyManager->canUndo());
+    }
 
-    chooseReplacement(true);
+    chooseReplacement(replacementPath, true);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(QDir::cleanPath(audio->path()), QDir::cleanPath(replacementPath));
@@ -589,25 +622,32 @@ void ApplicationGuiTests::missingAudioResourceRelinkCanBeCanceledAndCommitted() 
     QCOMPARE(audio->audioInfo().channels, 1);
     QVERIFY(!audio->audioInfo().peakCache.isEmpty());
     QCOMPARE(audio->pathStatus(), AudioClip::PathStatus::Normal);
-    QCOMPARE(QDir::cleanPath(row->text(2)), QDir::cleanPath(replacementPath));
+    QTRY_COMPARE(QDir::cleanPath(audioResourceCell(*page, 0, 2)),
+                 QDir::cleanPath(replacementPath));
     verifySourceCapabilities(false);
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(row->text(3), AudioResourcePage::tr("Resolved"));
+    QTRY_COMPARE(audioResourceCell(*page, 0, 3), AudioResourcePage::tr("Resolved"));
     QVERIFY(!page->hasPendingIssues());
     QVERIFY(!relink->isEnabled());
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-    auto *close = resourceButton(dialog, ResourceCheckDialog::tr("Close"));
-    QVERIFY(close);
-    QTest::mouseClick(close, Qt::LeftButton);
-    QTRY_VERIFY(dialog.isNull());
 
     historyManager->undo();
     QCOMPARE(audio->path(), missingPath);
     QTRY_COMPARE(audio->pathStatus(), AudioClip::PathStatus::Missing);
+    QTRY_COMPARE(audioResourceCell(*page, 0, 2), missingPath);
+    QTRY_COMPARE(audioResourceCell(*page, 0, 3), AudioResourcePage::tr("Missing"));
+    QTRY_VERIFY(relink->isEnabled() && !confirm->isEnabled());
     QVERIFY(!historyManager->canUndo());
     historyManager->redo();
     QTRY_COMPARE(audio->pathStatus(), AudioClip::PathStatus::Normal);
     QTRY_COMPARE(audio->audioInfo().frames, 800);
     QCOMPARE(QDir::cleanPath(audio->path()), QDir::cleanPath(replacementPath));
+    QTRY_COMPARE(audioResourceCell(*page, 0, 3), AudioResourcePage::tr("Resolved"));
+    QTRY_VERIFY(!relink->isEnabled() && !confirm->isEnabled());
+
+    auto *close = resourceButton(dialog, ResourceCheckDialog::tr("Close"));
+    QVERIFY(close);
+    QTest::mouseClick(close, Qt::LeftButton);
+    QTRY_VERIFY(dialog.isNull());
 }

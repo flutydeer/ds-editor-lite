@@ -33,7 +33,6 @@
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Base/TaskDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
-#include "UI/Dialogs/ResourceCheck/AudioResourcePage.h"
 #include "UI/Dialogs/ResourceCheck/ResourceCheckDialog.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
@@ -170,10 +169,8 @@ MainWindow::MainWindow() {
             [this](const QList<int> &missingClipIds, const QList<int> &unconfirmedClipIds, int) {
                 if (missingClipIds.isEmpty() && unconfirmedClipIds.isEmpty())
                     return;
-                const auto dialog = new ResourceCheckDialog(this);
+                const auto dialog = new ResourceCheckDialog(missingClipIds, unconfirmedClipIds, this);
                 dialog->setAttribute(Qt::WA_DeleteOnClose);
-                dialog->addPage(new AudioResourcePage(missingClipIds, unconfirmedClipIds));
-                dialog->finalizePages();
                 dialog->show();
             });
 

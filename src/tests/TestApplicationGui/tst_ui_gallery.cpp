@@ -46,7 +46,6 @@
 #include "UI/Dialogs/Note/QuantizeDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "UI/Dialogs/PackageManager/PackageManagerDialog.h"
-#include "UI/Dialogs/ResourceCheck/AudioResourcePage.h"
 #include "UI/Dialogs/ResourceCheck/ResourceCheckDialog.h"
 #include "UI/Dialogs/Search/SearchDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
@@ -1696,6 +1695,57 @@ void ApplicationGuiTests::captureUiGallery() try {
         return;
     }
 
+    if (qEnvironmentVariableIsSet("LITE_CAPTURE_AUDIO_RESOURCES")) {
+        auto draft = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+        Automation::TrackDraftDto track;
+        track.name = QStringLiteral("Guide audio");
+        for (const auto &name : {QStringLiteral("Guide waveform"), QStringLiteral("Room sound")}) {
+            Automation::ClipDraftDto clip;
+            clip.type = Automation::ClipDraftDto::Type::Audio;
+            clip.properties.name = name;
+            clip.properties.start = track.clips.size() * 480;
+            clip.properties.length = clip.properties.clipLen = 480;
+            clip.audioPath = QStringLiteral("/Projects/Duet/Recordings/%1.wav").arg(name);
+            track.clips.append(clip);
+        }
+        draft.tracks = {track};
+        auto &runtime = *context->m_coreRuntime;
+        QVERIFY(runtime.documents().commitNewDocument(commandContext(), draft));
+        QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+        const auto &clips = appModel->tracks().first()->clips();
+        QCOMPARE(clips.count(), 2);
+        auto clip = clips.begin();
+        auto *matched = qobject_cast<AudioClip *>(*clip++);
+        QVERIFY(matched);
+        QTRY_COMPARE(matched->pathStatus(), AudioClip::PathStatus::Missing);
+        matched->setPathStatus(AudioClip::PathStatus::Unconfirmed);
+        const int missing = (*clip)->id();
+        ResourceCheckDialog resources({missing}, {matched->id()});
+        auto *theme = ThemeManager::instance();
+        theme->addStyleRoot(&resources);
+        const auto removeStyle = qScopeGuard([&] { theme->removeStyleRoot(&resources); });
+        resources.resize(1000, 560);
+        resources.show();
+        resources.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&resources));
+        auto *body = resources.body();
+        const auto take = [&](const QString &title) {
+            gallery.take(*body, Module::Packages, title, Gallery::Capture::WidgetContent);
+            if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
+                gallery.take(resources, Module::Packages, title + QStringLiteral(" - window"));
+        };
+        take(QStringLiteral("Audio resources"));
+        auto *window = resources.windowHandle();
+        const auto firstRow = body->contentsRect().topLeft() + QPoint(14, 44);
+        QTest::mouseClick(window, Qt::LeftButton, {},
+                          window->mapFromGlobal(body->mapToGlobal(firstRow)));
+        take(QStringLiteral("Missing audio selected"));
+        QTest::keyClick(window, Qt::Key_Down);
+        take(QStringLiteral("Matched audio selected"));
+        gallery.writeSheet();
+        return;
+    }
+
     const bool captureLyricRulePages = qEnvironmentVariableIsSet("LITE_CAPTURE_LYRIC_RULE_PAGES");
     if (captureLyricRulePages || qEnvironmentVariableIsSet("LITE_CAPTURE_FILL_LYRIC")) {
         createLyricSelection(480, true);
@@ -2533,9 +2583,7 @@ void ApplicationGuiTests::captureUiGallery() try {
          QStringLiteral("Batch MIDI import"));
     show(ExtractPitchParamDialog({audioClip}), Module::Audio,
          QStringLiteral("Extract pitch - source selection"));
-    ResourceCheckDialog resources(&window);
-    resources.addPage(new AudioResourcePage({}, {audioClip->id()}));
-    resources.finalizePages();
+    ResourceCheckDialog resources({}, {audioClip->id()}, &window);
     resources.resize(1100, 600);
     gallery.show(resources, Module::Packages, QStringLiteral("Audio resource check"));
 

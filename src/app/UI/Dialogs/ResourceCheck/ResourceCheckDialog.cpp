@@ -1,13 +1,18 @@
 #include "ResourceCheckDialog.h"
 
-#include "IResourceCheckPage.h"
+#include "AudioResourcePage.h"
+#include "UI/Utils/QuickWidgetDirectTouch.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Controls/AccentButton.h>
+#include <lite/GUI/Theme/ThemeManager.h>
 
-#include <QHBoxLayout>
-#include <QListWidget>
-#include <QStackedWidget>
+#include <QQuickItem>
+#include <QQuickWidget>
+#include <QVBoxLayout>
 
-ResourceCheckDialog::ResourceCheckDialog(QWidget *parent) : Dialog(parent) {
+ResourceCheckDialog::ResourceCheckDialog(const QList<int> &missingClipIds,
+                                         const QList<int> &unconfirmedClipIds, QWidget *parent)
+    : Dialog(parent) {
     setWindowTitle(tr("Check Project Resources"));
     setTitle(tr("Some resources are missing"));
     setMessage(tr("The following resources could not be found on this device. You can relink "
@@ -15,32 +20,36 @@ ResourceCheckDialog::ResourceCheckDialog(QWidget *parent) : Dialog(parent) {
     setMinimumSize(720, 400);
     setWindowModality(Qt::WindowModal);
 
-    m_pageList = new QListWidget;
-    m_pageList->setFixedWidth(160);
-    m_pageStack = new QStackedWidget;
-    connect(m_pageList, &QListWidget::currentRowChanged, m_pageStack,
-            &QStackedWidget::setCurrentIndex);
+    auto *view = createBodyView();
+    view->setObjectName(QStringLiteral("audioResourceView"));
+    view->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    enableQuickWidgetDirectTouch(*view);
+    auto *layout = new QVBoxLayout(body());
+    layout->setContentsMargins({});
+    layout->addWidget(view);
+    auto *page = new AudioResourcePage(missingClipIds, unconfirmedClipIds, view);
+    const auto colors = [this] {
+        auto result = dialogColors();
+        for (const auto *name : {"surface.raised", "border.subtle", "selection.fill",
+                                 "selection.hoverFill"}) {
+            const auto token = QString::fromLatin1(name);
+            result.insert(token, ThemeManager::instance()->semanticColor(token));
+        }
+        return result;
+    };
+    view->setInitialProperties({{"controller", QVariant::fromValue(page)},
+                                {"colors", colors()},
+                                {"controlFont", font()},
+                                {"spacing", layout->spacing()}});
+    view->setSource(QUrl(QStringLiteral("qrc:/ui/AudioResourceTable.qml")));
+    if (auto *root = view->rootObject()) {
+        observeQuickWidgetOrigin(
+            *view, *root, [root](QPointF origin) { root->setProperty("windowOrigin", origin); });
+        connect(this, &Dialog::dialogColorsChanged, root,
+                [root, colors] { root->setProperty("colors", colors()); });
+    }
 
     const auto btnClose = new AccentButton(tr("Close"));
     connect(btnClose, &Button::clicked, this, &Dialog::accept);
     setPositiveButton(btnClose, QDialogButtonBox::RejectRole);
-}
-
-void ResourceCheckDialog::addPage(IResourceCheckPage *page) {
-    m_pages.append(page);
-    m_pageStack->addWidget(page);
-    m_pageList->addItem(page->title());
-}
-
-void ResourceCheckDialog::finalizePages() {
-    const auto layout = new QHBoxLayout;
-    if (m_pages.count() > 1)
-        layout->addWidget(m_pageList);
-    else
-        m_pageList->hide();
-    layout->addWidget(m_pageStack);
-    layout->setContentsMargins({});
-    body()->setLayout(layout);
-    if (m_pageList->count() > 0)
-        m_pageList->setCurrentRow(0);
 }
