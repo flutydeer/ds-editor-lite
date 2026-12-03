@@ -1,4 +1,7 @@
 #include "LyricDialog.h"
+#include "UI/Views/Common/SegmentedTabBar.h"
+#include <QStackedWidget>
+#include <QVBoxLayout>
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -42,8 +45,10 @@ LyricDialog::LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier
 
     noteToPhonic();
 
-    m_mainLayout = new QVBoxLayout();
-    m_tabWidget = new QTabWidget();
+    m_tabs = new SegmentedTabBar(body());
+    m_tabs->setObjectName(QStringLiteral("lyricTabs"));
+    m_pages = new QStackedWidget(body());
+    m_pages->setObjectName(QStringLiteral("lyricPages"));
 
     const bool lyricExtVisible = appOptions->fillLyric()->extVisible;
     m_lyricPreviewVisible = lyricExtVisible;
@@ -70,25 +75,28 @@ LyricDialog::LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier
     FillLyric::TextTagger::setRuleOrder(appOptions->fillLyric()->taggerOrder);
 
     m_btnOk = new AccentButton(tr("&Import"), this);
-    // m_btnOk->setPrimary(true);
     setPositiveButton(m_btnOk);
     m_btnCancel = new Button(tr("&Cancel"), this);
     setNegativeButton(m_btnCancel);
 
-    m_splitterConfigPage = new QWidget(m_tabWidget);
-    m_taggerConfigPage = new QWidget(m_tabWidget);
-    m_ruleTestPage = new QWidget(m_tabWidget);
+    m_splitterConfigPage = new QWidget(m_pages);
+    m_taggerConfigPage = new QWidget(m_pages);
+    m_ruleTestPage = new QWidget(m_pages);
 
-    m_tabWidget->addTab(m_lyricWidget, tr("Lyric"));
-    m_tabWidget->addTab(m_splitterConfigPage, tr("Splitter"));
-    m_tabWidget->addTab(m_taggerConfigPage, tr("Tagger"));
-    m_tabWidget->addTab(m_ruleTestPage, tr("Test"));
-    // m_tabWidget->addTab(m_g2pPage, tr("G2p"));
-    m_tabWidget->addTab(new QWidget, tr("Help"));
-
-    m_mainLayout->addWidget(m_tabWidget);
-    m_mainLayout->setContentsMargins({});
-    body()->setLayout(m_mainLayout);
+    const auto addPage = [this](QWidget *page, const QString &title) {
+        m_tabs->addTab(title);
+        m_pages->addWidget(page);
+    };
+    addPage(m_lyricWidget, tr("Lyric"));
+    addPage(m_splitterConfigPage, tr("Splitter"));
+    addPage(m_taggerConfigPage, tr("Tagger"));
+    addPage(m_ruleTestPage, tr("Test"));
+    addPage(new QWidget(m_pages), tr("Help"));
+    auto *layout = new QVBoxLayout(body());
+    layout->setContentsMargins({});
+    layout->setSpacing(0);
+    layout->addWidget(m_tabs, 0, Qt::AlignHCenter);
+    layout->addWidget(m_pages, 1);
 
     connect(m_btnOk, &QPushButton::clicked, this, &QDialog::accept);
     connect(m_btnCancel, &QPushButton::clicked, this, &QDialog::reject);
@@ -96,19 +104,19 @@ LyricDialog::LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier
     connect(m_lyricWidget, &FillLyric::LyricTab::shrinkWindowRight, this, [this] {
         m_lyricPreviewVisible = false;
         m_lyricCompactWidth = lyricCompactWidthFor(width());
-        if (m_tabWidget->currentIndex() == kLyricTabIndex)
+        if (m_tabs->currentIndex() == kLyricTabIndex)
             shrinkWindowRight(m_lyricCompactWidth);
     });
     connect(m_lyricWidget, &FillLyric::LyricTab::expandWindowRight, this, [this] {
         m_lyricPreviewVisible = true;
-        if (m_tabWidget->currentIndex() == kLyricTabIndex)
+        if (m_tabs->currentIndex() == kLyricTabIndex)
             expandWindowRight();
     });
 
     connect(m_lyricWidget, &FillLyric::LyricTab::modifyOptionSignal, this,
             &LyricDialog::_on_modifyOption);
 
-    connect(m_tabWidget, &QTabWidget::currentChanged, this, &LyricDialog::onCurrentTabChanged);
+    connect(m_tabs, &SegmentedTabBar::currentChanged, this, &LyricDialog::onCurrentTabChanged);
     connect(m_clip, &SingingClip::voiceContextChanged, this,
             [this](const VoiceContextChange &change) {
                 // A new singer or refreshed route metadata invalidates the preview.
@@ -131,7 +139,7 @@ void LyricDialog::ensureTabInitialized(const int index) {
         connect(m_splitterConfigTab, &FillLyric::SplitterConfigTab::configChanged, m_lyricWidget,
                 [this] { m_lyricWidget->setLangNotes(false); });
         connect(m_splitterConfigTab, &FillLyric::SplitterConfigTab::jumpToTestRequested, this,
-                [this] { m_tabWidget->setCurrentIndex(kRuleTestTabIndex); });
+                [this] { m_tabs->setCurrentIndex(kRuleTestTabIndex); });
     } else if (index == kTaggerTabIndex && !m_taggerConfigTab) {
         auto *layout = new QVBoxLayout(m_taggerConfigPage);
         layout->setContentsMargins({});
@@ -142,7 +150,7 @@ void LyricDialog::ensureTabInitialized(const int index) {
         connect(m_taggerConfigTab, &FillLyric::TaggerConfigTab::configChanged, m_lyricWidget,
                 [this] { m_lyricWidget->setLangNotes(false); });
         connect(m_taggerConfigTab, &FillLyric::TaggerConfigTab::jumpToTestRequested, this,
-                [this] { m_tabWidget->setCurrentIndex(kRuleTestTabIndex); });
+                [this] { m_tabs->setCurrentIndex(kRuleTestTabIndex); });
     } else if (index == kRuleTestTabIndex && !m_ruleTestTab) {
         auto *layout = new QVBoxLayout(m_ruleTestPage);
         layout->setContentsMargins({});
@@ -150,15 +158,16 @@ void LyricDialog::ensureTabInitialized(const int index) {
         layout->addWidget(m_ruleTestTab);
 
         connect(m_ruleTestTab, &FillLyric::RuleTestTab::jumpToSplitterRequested, this,
-                [this] { m_tabWidget->setCurrentIndex(kSplitterTabIndex); });
+                [this] { m_tabs->setCurrentIndex(kSplitterTabIndex); });
         connect(m_ruleTestTab, &FillLyric::RuleTestTab::jumpToTaggerRequested, this,
-                [this] { m_tabWidget->setCurrentIndex(kTaggerTabIndex); });
+                [this] { m_tabs->setCurrentIndex(kTaggerTabIndex); });
     } else {
         return;
     }
 }
 
 void LyricDialog::onCurrentTabChanged(const int index) {
+    m_pages->setCurrentIndex(index);
     if (index == kLyricTabIndex) {
         if (m_lyricPreviewVisible)
             expandWindowRight();

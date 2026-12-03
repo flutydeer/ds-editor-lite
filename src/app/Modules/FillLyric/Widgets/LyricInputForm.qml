@@ -1,0 +1,191 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Ui
+
+FocusScope {
+    id: form
+    required property QtObject editor
+    required property font controlFont
+    property point rootOrigin: Qt.point(0, 0)
+    readonly property var colors: editor.colors
+    readonly property color surface: colors["surface.window"]
+    implicitWidth: 285
+    implicitHeight: 350
+    component FormButton: Ui.ThemedTextButton {
+        font: form.controlFont
+        colors: form.colors
+        originRoot: form; rootOrigin: form.rootOrigin
+        underlyingColor: form.surface
+    }
+    component Label: Ui.ScreenLabel {
+        font: form.controlFont
+        color: form.colors["text.primary"]
+        backgroundColor: form.surface
+        originRoot: form; rootOrigin: form.rootOrigin
+        height: implicitHeight; width: implicitWidth
+    }
+    component Choice: Ui.ThemedChoice {
+        font: form.controlFont
+        colors: form.colors
+        originRoot: form; rootOrigin: form.rootOrigin
+        underlyingColor: form.surface
+    }
+    Rectangle { anchors.fill: parent; color: form.surface }
+    Row {
+        id: actions
+        spacing: 6
+        FormButton {
+            objectName: "lyricImportLrc"
+            text: qsTranslate("LyricBaseWidget", "Import Lrc")
+            onClicked: form.editor.onBtnImportLrcClicked()
+        }
+        FormButton {
+            objectName: "lyricReread"
+            text: qsTranslate("LyricBaseWidget", "Reread Note")
+            onClicked: form.editor.reReadNoteRequested()
+        }
+    }
+    FormButton {
+        objectName: "lyricTogglePreview"
+        anchors.right: parent.right
+        text: form.editor.previewText
+        onClicked: form.editor.lyricPrevRequested()
+    }
+    Ui.ScreenControlShape {
+        id: textFrame
+        anchors.top: actions.bottom; anchors.topMargin: 6
+        anchors.bottom: countRow.top; anchors.bottomMargin: 6
+        width: parent.width
+        originRoot: form; rootOrigin: form.rootOrigin
+        fill: form.colors["surface.input"]; stroke: form.colors["control.border.default"]
+        Basic.ScrollView {
+            id: scroll
+            anchors.fill: parent
+            anchors.margins: 3
+            clip: true
+            contentWidth: availableWidth
+            Basic.TextArea {
+                id: input
+                objectName: "lyricInput"
+                Accessible.name: qsTranslate("LyricBaseWidget", "Please input lyric here.")
+                placeholderText: qsTranslate("LyricBaseWidget", "Please input lyric here.")
+                placeholderTextColor: form.colors["text.secondary"]
+                font.family: form.controlFont.family
+                font.pointSize: form.editor.fontSize
+                color: form.colors["text.primary"]
+                selectionColor: form.colors["selection.textFill"]; selectedTextColor: form.colors["selection.text"]
+                background: null
+                padding: 4
+                wrapMode: TextEdit.Wrap
+                textFormat: TextEdit.PlainText
+                renderType: Text.NativeRendering
+                selectByMouse: true
+                text: form.editor.lyricText
+                onTextChanged: if (form.editor.lyricText !== text) form.editor.lyricText = text
+                WheelHandler {
+                    acceptedModifiers: Qt.ControlModifier
+                    onWheel: event => { form.editor.zoomText(event.angleDelta.y / 120); event.accepted = true }
+                }
+            }
+        }
+    }
+    Item {
+        id: countRow
+        width: parent.width
+        anchors.bottom: optionsHeader.top; anchors.bottomMargin: 6
+        height: Math.max(count.implicitHeight, form.editor.toTableVisible ? 20 : 0)
+        Label { id: count; anchors.verticalCenter: parent.verticalCenter; text: form.editor.noteCount }
+        FormButton {
+            objectName: "lyricToPreview"
+            anchors.right: parent.right
+            visible: form.editor.toTableVisible
+            width: 40; height: 20; text: ">>"
+            Basic.ToolTip.text: qsTranslate("LyricBaseWidget", "split lyric to preview dialog")
+            Basic.ToolTip.visible: hovered
+            onClicked: form.editor.toTableRequested()
+        }
+    }
+    Item {
+        id: optionsHeader
+        anchors.bottom: optionsPanel.visible ? optionsPanel.top : parent.bottom
+        anchors.bottomMargin: optionsPanel.visible ? 6 : 0
+        width: parent.width; height: 20
+        Label { anchors.verticalCenter: parent.verticalCenter; text: qsTranslate("LyricBaseWidget", "Fill-in Options:") }
+        FormButton {
+            id: toggleOptions
+            objectName: "lyricOptions"
+            anchors.right: parent.right
+            width: 20; height: 20
+            Accessible.name: qsTranslate("LyricBaseWidget", "Fill-in Options:")
+            contentItem: Ui.ScreenPixmapIcon {
+                glyph: "chevron_down_16_regular"
+                nativeSvg: true
+                originRoot: form; rootOrigin: form.rootOrigin
+                tint: form.colors["icon.primary"]
+            }
+            onClicked: optionsPanel.visible = !optionsPanel.visible
+        }
+    }
+    Item {
+        id: optionsPanel
+        anchors.bottom: parent.bottom
+        width: parent.width; height: options.height + 18
+        Column {
+            id: options
+            x: 9; y: 9
+            width: parent.width - 18; spacing: 6
+            Item {
+                width: parent.width
+                height: mode.height
+                Label { id: modeLabel; anchors.verticalCenter: parent.verticalCenter; text: qsTranslate("LyricBaseWidget", "Split Mode :") }
+                Choice {
+                    id: mode
+                    anchors.left: modeLabel.right
+                    anchors.leftMargin: 6
+                    objectName: "lyricSplitMode"
+                    Accessible.name: qsTranslate("LyricBaseWidget", "Split Mode :")
+                    model: [qsTranslate("LyricBaseWidget", "Auto"), qsTranslate("LyricBaseWidget", "By Char"), qsTranslate("LyricBaseWidget", "Custom")]
+                    currentIndex: form.editor.splitMode
+                    onActivated: index => form.editor.splitMode = index
+                }
+                Ui.ThemedTextField {
+                    objectName: "lyricSplitters"
+                    anchors.left: mode.right
+                    anchors.leftMargin: 6
+                    width: Math.max(26, Math.min(85, options.width - x))
+                    visible: mode.currentIndex === 2
+                    font: form.controlFont; colors: form.colors
+                    originRoot: form; rootOrigin: form.rootOrigin
+                    text: form.editor.splitters
+                    onTextEdited: form.editor.splitters = text
+                }
+            }
+            Row {
+                spacing: 6
+                Label { anchors.verticalCenter: parent.verticalCenter; text: qsTranslate("LyricBaseWidget", "Lyric Language :") }
+                Choice {
+                    id: language
+                    readonly property string selectedLanguage: form.editor.languageIds[currentIndex] ?? ""
+                    objectName: "lyricLanguage"
+                    Accessible.name: qsTranslate("LyricBaseWidget", "Lyric Language :")
+                    model: form.editor.languages
+                    currentIndex: form.editor.languageIndex
+                    Basic.ToolTip.text: qsTranslate("LyricBaseWidget", "The chosen language ranks first. Characters the lyric engine cannot identify fall back to it.")
+                    Basic.ToolTip.visible: hovered
+                    onActivated: index => form.editor.chooseLanguage(index)
+                }
+            }
+            Ui.DialogCheckBox {
+                id: skip
+                objectName: "lyricSkipSlur"
+                text: qsTranslate("LyricBaseWidget", "Skip Slur Note")
+                font: form.controlFont
+                colors: form.colors
+                originRoot: form; rootOrigin: form.rootOrigin
+                checked: form.editor.skipSlur
+                onClicked: form.editor.skipSlur = checked
+            }
+        }
+    }
+}

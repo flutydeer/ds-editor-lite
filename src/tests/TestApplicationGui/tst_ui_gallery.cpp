@@ -27,7 +27,6 @@
 #include "Modules/ProjectConverters/MidiConfigPage.h"
 #include "Modules/ProjectConverters/MidiConverterDialog.h"
 #include "Modules/ProjectFormats/ProjectImportConfigDialog.h"
-#include "Modules/FillLyric/Controls/PhonicTextEdit.h"
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
 #include "UI/Dialogs/Audio/AudioExportDialog.h"
 #include "UI/Dialogs/Audio/AudioExportProgressDialog.h"
@@ -36,6 +35,9 @@
 #include "UI/Dialogs/Base/TaskDialog.h"
 #include "UI/Dialogs/Extractor/ExtractPitchParamDialog.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
+#include "LyricInput.h"
+#include "UI/Views/Common/SegmentedTabBar.h"
+#include <QStackedWidget>
 #include "UI/Dialogs/Help/AboutDialog.h"
 #include "UI/Dialogs/Note/PhonemeEditorDialog.h"
 #include "UI/Dialogs/Note/QuantizeDialog.h"
@@ -1667,6 +1669,55 @@ void ApplicationGuiTests::captureUiGallery() try {
         QSKIP("Set LITE_UI_GALLERY to generate the UI review artifact");
     QVERIFY(QDir().mkpath(output));
     Gallery gallery(output);
+
+    if (qEnvironmentVariableIsSet("LITE_CAPTURE_FILL_LYRIC")) {
+        createLyricSelection(480, true);
+        if (QTest::currentTestFailed())
+            return;
+        QList<Note *> notes;
+        for (auto *note : singingClip->notes())
+            notes.append(note);
+        for (bool expanded : {false, true}) {
+            const QScopedValueRollback showText(appOptions->fillLyric()->baseVisible, true);
+            const QScopedValueRollback showPreview(appOptions->fillLyric()->extVisible, expanded);
+            LyricDialog dialog(singingClip, notes, singingClip->singerIdentifier(),
+                               std::make_shared<FillLyric::LyricLanguageContext>(
+                                   QStringList{TestSupport::fixtureLanguage()},
+                                   TestSupport::fixtureLanguage(), QString{}));
+            auto *theme = ThemeManager::instance();
+            theme->addStyleRoot(&dialog);
+            const auto removeStyle = qScopeGuard([&] { theme->removeStyleRoot(&dialog); });
+            dialog.resize(960, 640);
+            dialog.show();
+            dialog.activateWindow();
+            QVERIFY(QTest::qWaitForWindowActive(&dialog));
+            auto *input = dialog.findChild<FillLyric::LyricBaseWidget *>();
+            QVERIFY(input);
+            input->setLyricText(QStringLiteral("la la la"));
+            dialog.setLangNotes();
+            QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
+            const auto name =
+                expanded ? QStringLiteral("Lyric preview") : QStringLiteral("Lyric input");
+            gallery.take(*dialog.body(), Module::Lyrics, name, Gallery::Capture::WidgetContent);
+#ifdef Q_OS_WIN
+            QString reason;
+            const auto image = capturePresentedClient(dialog, reason);
+            QVERIFY2(!image.isNull(), qPrintable(reason));
+            const auto origin = dialog.body()->mapTo(&dialog, QPointF());
+            const auto dpr = dialog.devicePixelRatioF();
+            const QPoint start = (origin * dpr).toPoint();
+            const QPoint end =
+                ((origin + QPointF(dialog.body()->width(), dialog.body()->height())) * dpr)
+                    .toPoint();
+            QDir path(output);
+            QVERIFY(path.mkpath(QStringLiteral("native")));
+            QVERIFY(image.copy(QRect(start, QSize(end.x() - start.x(), end.y() - start.y())))
+                        .save(path.filePath(QStringLiteral("native/%1.png").arg(name))));
+#endif
+        }
+        gallery.writeSheet();
+        return;
+    }
     if (qEnvironmentVariableIsSet("LITE_CAPTURE_SPEAKER_MIX")) {
         const SpeakerInfo bright(QStringLiteral("bright"), QStringLiteral("Bright"));
         const SpeakerInfo warm(QStringLiteral("warm"), QStringLiteral("Warm"));
@@ -2435,32 +2486,27 @@ void ApplicationGuiTests::captureUiGallery() try {
                            &window);
         lyrics.show();
         lyrics.activateWindow();
-        auto *input = lyrics.findChild<FillLyric::PhonicTextEdit *>();
-        QVERIFY(input);
-        input->setPlainText(QStringLiteral("la la la"));
+        auto *base = lyrics.findChild<FillLyric::LyricBaseWidget *>();
+        QVERIFY(base);
+        base->setLyricText(QStringLiteral("la la la"));
         lyrics.resize(960, 640);
         gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics"));
-        bool previewToggled = false;
-        for (auto *button : lyrics.findChildren<QAbstractButton *>()) {
-            if (button->text() == QStringLiteral("Lyric Prev") ||
-                button->text() == QStringLiteral("Fold Preview")) {
-                button->click();
-                lyrics.resize(960, 640);
-                gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics - preview"));
-                previewToggled = true;
-                break;
-            }
-        }
-        QVERIFY(previewToggled);
-        auto *tabs = lyrics.findChild<QTabWidget *>();
+        auto *toggle = LyricInput::item(base, QStringLiteral("lyricTogglePreview"));
+        QVERIFY(toggle);
+        LyricInput::click(base, toggle);
+        lyrics.resize(960, 640);
+        gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics - preview"));
+        auto *tabs = lyrics.findChild<SegmentedTabBar *>(QStringLiteral("lyricTabs"));
+        auto *pages = lyrics.findChild<QStackedWidget *>(QStringLiteral("lyricPages"));
+        QVERIFY(pages);
         QVERIFY(tabs && tabs->count() > 1);
         for (int i = 1; i < tabs->count(); ++i) {
             tabs->setCurrentIndex(i);
             if (auto *testInput =
-                    tabs->currentWidget()->findChild<QPlainTextEdit *>("testInputEdit")) {
+                    pages->currentWidget()->findChild<QPlainTextEdit *>("testInputEdit")) {
                 testInput->setPlainText(QStringLiteral("la la la"));
                 bool tested = false;
-                for (auto *button : tabs->currentWidget()->findChildren<QAbstractButton *>()) {
+                for (auto *button : pages->currentWidget()->findChildren<QAbstractButton *>()) {
                     if (button->text() == QStringLiteral("Run Test")) {
                         button->click();
                         tested = true;
@@ -2468,7 +2514,8 @@ void ApplicationGuiTests::captureUiGallery() try {
                     }
                 }
                 QVERIFY(tested);
-                auto *result = tabs->currentWidget()->findChild<QPlainTextEdit *>("testOutputEdit");
+                auto *result =
+                    pages->currentWidget()->findChild<QPlainTextEdit *>("testOutputEdit");
                 QVERIFY(result && !result->toPlainText().isEmpty());
             }
             lyrics.resize(960, 640);

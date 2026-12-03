@@ -15,7 +15,8 @@ namespace FillLyric {
     class RuleTestTab;
 }
 
-class LanguagePage;
+class SegmentedTabBar;
+class QStackedWidget;
 class Note;
 class AccentButton;
 
@@ -55,8 +56,8 @@ private:
 
     SingingClip *m_clip;
 
-    QVBoxLayout *m_mainLayout;
-    QTabWidget *m_tabWidget;
+    SegmentedTabBar *m_tabs;
+    QStackedWidget *m_pages;
 
     FillLyric::LyricTab *m_lyricWidget;
     QWidget *m_splitterConfigPage = nullptr;
