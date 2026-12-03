@@ -25,6 +25,8 @@
 #include <lite/Tasking/TaskManager.h>
 
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/QuickItems.h"
+#include "UI/Window/EditorWorkspaceHost.h"
 #include "../TestSupport/WaveFixture.h"
 
 #include <QColor>
@@ -255,20 +257,21 @@ void ApplicationGuiTests::audioViewDrawsThePlaybackPosition() {
 
     trackController->setSelectedClips({clip->id()});
     TrackController::setActiveClip(clip->id());
-    QCoreApplication::processEvents();
-    QTest::qWait(300);
 
     auto *audioView = host.window->findChild<AudioView *>();
     QVERIFY(audioView);
-    QVERIFY(audioView->isVisible());
-    QTRY_VERIFY(audioView->height() > 100);
-
-    const auto before = audioView->grab().toImage();
+    auto *surface = host.window->findChild<EditorWorkspaceHost *>();
+    auto *canvas = audioView->findChild<AudioCanvasItem *>();
+    QVERIFY(surface && canvas);
+    QTRY_VERIFY(canvas->window() == surface->quickWindow() && canvas->isVisible() && canvas->height() > 100);
+    const auto capture = [&] {
+        return TestSupport::grabQuickRect(*surface, canvas->mapRectToScene(canvas->boundingRect()));
+    };
+    QImage before, after;
+    QTRY_VERIFY(!(before = capture()).isNull());
     // The position travels through the controller, exactly like the piano roll
     playbackController->setPosition(2400.0);
-    QCoreApplication::processEvents();
-    QTest::qWait(200);
-    const auto after = audioView->grab().toImage();
+    QTRY_VERIFY(!(after = capture()).isNull() && after != before);
     QCOMPARE(after.size(), before.size());
 
     // The indicator is a full height line, so at least one column has to differ

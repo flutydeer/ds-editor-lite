@@ -2566,9 +2566,13 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
     QVERIFY(!panelTitle->findChild<QWidget *>("CloseButton"));
 
     // The panel card is inset from the window edges like the main window content.
-    auto *contentHost = bottom->parentWidget();
-    QVERIFY(contentHost && contentHost != detached);
-    QTRY_COMPARE(bottom->geometry(), contentHost->rect().adjusted(6, chrome->height(), -6, -6));
+    auto *contentHost = detached->findChild<EditorWorkspaceHost *>();
+    auto *panel = bottom->quickContent();
+    QVERIFY(contentHost && contentHost->editorPane()->isAncestorOf(panel));
+    auto *title = chrome->quickTitleBarItem();
+    QVERIFY(title && title->window() == panel->window());
+    QTRY_COMPARE(panel->mapRectToScene(panel->boundingRect()).toRect(),
+                 contentHost->rect().adjusted(6, qRound(title->height()), -6, -6));
 }
 
 void ApplicationGuiTests::detachedPanelIsAnIndependentTopLevelWindow() {
