@@ -29,25 +29,28 @@ namespace {
 
     void drawField(QPainter &painter, const QSize &size, const QuickInlineTextEdit::Style &style) {
         const int radius = qRound(style.radius);
+        const int endRadius = style.rightRadius < 0 ? radius : qRound(style.rightRadius);
         const int edge = style.fullBorder;
         const QRect box(QPoint{}, size);
         const qreal x = edge * 0.5, top = edge * 0.5, bottom = size.height() - 0.5;
         const qreal right = size.width() - x;
         const qreal rx = qMax(0.0, radius - x);
         const qreal ryTop = qMax(0.0, radius - top), ryBottom = qMax(0.0, radius - 0.5);
+        const qreal endX = qMax(0.0, endRadius - x);
+        const qreal endTop = qMax(0.0, endRadius - top), endBottom = qMax(0.0, endRadius - 0.5);
         QPainterPath background;
         background.moveTo(x + rx, top);
-        background.lineTo(right - rx, top);
-        background.arcTo(right - 2 * rx, top, 2 * rx, 2 * ryTop, 90, -90);
-        background.lineTo(right, bottom - ryBottom);
-        background.arcTo(right - 2 * rx, bottom - 2 * ryBottom, 2 * rx, 2 * ryBottom, 0, -90);
+        background.lineTo(right - endX, top);
+        background.arcTo(right - 2 * endX, top, 2 * endX, 2 * endTop, 90, -90);
+        background.lineTo(right, bottom - endBottom);
+        background.arcTo(right - 2 * endX, bottom - 2 * endBottom, 2 * endX, 2 * endBottom, 0, -90);
         background.lineTo(x + rx, bottom);
         background.arcTo(x, bottom - 2 * ryBottom, 2 * rx, 2 * ryBottom, 270, -90);
         background.lineTo(x, top + ryTop);
         background.arcTo(x, top, 2 * rx, 2 * ryTop, 180, -90);
         background.closeSubpath();
         painter.setRenderHint(QPainter::Antialiasing);
-        if (radius > 0)
+        if (radius > 0 || endRadius > 0)
             painter.fillPath(background, style.background);
         else
             painter.fillRect(box, style.background);
@@ -60,7 +63,9 @@ namespace {
             styles[i] = borders[i] ? QCss::BorderStyle_Solid : QCss::BorderStyle_None;
             colors[i] =
                 i == QCss::BottomEdge || !style.outline.isValid() ? style.underline : style.outline;
-            radii[i] = QSize(radius, radius);
+            const int corner =
+                i == QCss::TopRightCorner || i == QCss::BottomRightCorner ? endRadius : radius;
+            radii[i] = QSize(corner, corner);
         }
         qDrawBorder(&painter, box, styles, borders, colors, radii);
     }
@@ -188,7 +193,10 @@ void QuickInlineTextVisual::updatePolish() {
     const int used = qRound(line.naturalTextWidth()) + 1;
     const int cursorX = qRound(line.cursorToX(compositionCursor));
     if (used <= available) {
-        m_scroll = value.isRightToLeft() ? used - available + 1 : 0;
+        if (m_style.horizontalAlignment.testFlag(Qt::AlignHCenter))
+            m_scroll = (used - available) / 2;
+        else
+            m_scroll = value.isRightToLeft() ? used - available + 1 : 0;
     } else {
         const int lower = qMax(0, cursorX - available + 1);
         const int upper = qMax(lower, qMin(cursorX, used - available + 1));

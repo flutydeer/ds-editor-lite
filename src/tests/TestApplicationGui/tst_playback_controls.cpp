@@ -142,14 +142,22 @@ void ApplicationGuiTests::transportEditsStayWithTheirProjectAndMarker() {
         first.context->m_playbackController->setPosition(1920);
     }
     QCOMPARE(input->property("text").toString(), QStringLiteral("90"));
-    second.window->move(first.window->pos() + QPoint(120, 80));
+    second.window->setGeometry(first.window->geometry());
     second.window->activateWindow();
     QTRY_VERIFY(QGuiApplication::focusWindow() == second.window->windowHandle());
-    TransportInput::click(other, Qt::RightButton);
+    auto *otherTempo = second.window->findChild<TempoComboBox *>();
+    QVERIFY(otherTempo);
+    TransportInput::click(otherTempo, Qt::RightButton);
+    auto *tempoPopup = otherTempo->findChild<TempoPopupWidget *>();
+    QTRY_VERIFY(tempoPopup && tempoPopup->isExposed());
     QTRY_COMPARE(first.context->m_appModel->timeline().tempoAt(0), 90.0);
     QCOMPARE(first.context->m_appModel->timeline().tempoAt(1920), 90.0);
     QCOMPARE(second.context->m_appModel->timeline().tempoAt(0), 72.0);
 
+    tempoPopup->close();
+    second.window->activateWindow();
+    QTRY_VERIFY(QGuiApplication::focusWindow() == second.window->windowHandle());
+    TransportInput::click(other, Qt::RightButton);
     auto *popup = other->findChild<TimePopupWidget *>();
     QTRY_VERIFY(popup && popup->isExposed());
     auto *elapsed = popup->rootObject()->findChild<QQuickItem *>(QStringLiteral("edPositionTime"));

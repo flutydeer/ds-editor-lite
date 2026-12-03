@@ -15,6 +15,25 @@ FocusScope {
     property color ink: palette.buttonText
     property color checkedInk: palette.highlightedText
     property color underlyingColor: palette.window
+    property bool balanceWidths: false
+    readonly property real balancedWidth: {
+        const revision = delegateRevision
+        if (!balanceWidths || !buttons.count) return 0
+        let remaining = width - (buttons.count - 1)
+        const natural = []
+        for (let i = 0; i < buttons.count; ++i) {
+            const tab = buttons.itemAt(i)
+            if (!tab) return 0
+            natural.push(tab.implicitWidth)
+        }
+        natural.sort((a, b) => b - a)
+        for (let i = 0; i < natural.length; ++i) {
+            const share = remaining / (natural.length - i)
+            if (natural[i] <= share) return share
+            remaining -= natural[i]
+        }
+        return 0
+    }
     property int currentIndex: -1
     implicitHeight: 38
     property int delegateRevision: 0
@@ -62,10 +81,10 @@ FocusScope {
                 hoverEnabled: true
                 padding: 0
                 implicitWidth: label.implicitWidth + 24
-                Layout.fillWidth: true
+                Layout.fillWidth: !bar.balancedWidth
                 Layout.fillHeight: true
-                Layout.preferredWidth: implicitWidth
-                Layout.horizontalStretchFactor: 1
+                Layout.preferredWidth: Math.max(implicitWidth, bar.balancedWidth)
+                Layout.horizontalStretchFactor: bar.balancedWidth ? -1 : 1
                 Accessible.role: Accessible.PageTab
                 Accessible.name: text
                 Accessible.selected: checked

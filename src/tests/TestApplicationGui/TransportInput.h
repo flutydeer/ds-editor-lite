@@ -18,7 +18,7 @@ namespace TransportInput {
 
     inline QQuickItem *editor(const PopupInlineEditLabel *control) {
         auto *item = readout(control);
-        return item ? item->findChild<QQuickItem *>(control->objectName() + QStringLiteral("Input"))
+        return item ? item->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"))
                     : nullptr;
     }
 

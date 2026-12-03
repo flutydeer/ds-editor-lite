@@ -6,13 +6,14 @@
 #include <QQuickItem>
 #include <QTimer>
 
+class QuickInlineTextEdit;
 class QWidget;
 class QWindow;
 
 class PopupInlineEditLabel : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString text READ text NOTIFY textChanged)
-    Q_PROPERTY(bool popupOpen READ popupOpen NOTIFY popupOpenChanged)
+    Q_PROPERTY(bool editing READ editing NOTIFY editingChanged)
 public:
     explicit PopupInlineEditLabel(QWidget *owner);
 
@@ -22,15 +23,15 @@ public:
 
     void setText(const QString &text);
     bool popupOpen() const;
+    bool editing() const;
     Q_INVOKABLE void press(QQuickItem *anchor, bool immediate);
-    Q_INVOKABLE void beginEditing(QQuickItem *anchor);
-    Q_INVOKABLE void endEditing(const QString &draft, bool submit);
+    Q_INVOKABLE void beginEditing(QQuickItem *anchor, const QFont &font, const QString &name,
+                                  bool leading, bool trailing);
 signals:
     void popupAboutToShow();
     void editingStarted();
-    void finishRequested();
+    void editingChanged();
     void textChanged();
-    void popupOpenChanged();
 
 protected:
     void setPopupWindow(QWindow *popup);
@@ -44,11 +45,12 @@ protected:
 
 private:
     void openPopup();
+    void endEditing(const QString &draft, bool submit);
     QWidget *const m_owner;
     const SingletonRegistry::Context m_context;
     QPointer<QWindow> m_popup;
     QPointer<QQuickItem> m_anchor;
-    QPointer<QQuickItem> m_editAnchor;
+    QPointer<QuickInlineTextEdit> m_editor;
     QTimer m_clickTimer;
     QString m_text;
     QString m_initialText;

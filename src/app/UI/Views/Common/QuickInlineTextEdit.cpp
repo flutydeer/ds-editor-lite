@@ -69,6 +69,10 @@ bool QuickInlineTextEdit::showAt(const QRectF &rect, const QString &text, const 
     ++m_session;
     setGeometry(rect);
     m_field->setProperty("font", font);
+    if (style.horizontalAlignment)
+        m_field->setProperty("horizontalAlignment", int(style.horizontalAlignment));
+    else
+        m_field->setProperty("horizontalAlignment", {});
     m_field->setProperty("fieldName", style.accessibleName);
     const auto palette = QGuiApplication::palette();
     auto colors = style;
@@ -153,6 +157,10 @@ void QuickInlineTextEdit::menuVisibilityChanged() {
         }
         m_menuOwnsFocus = false;
     });
+}
+
+bool QuickInlineTextEdit::menuVisible() const {
+    return m_editing && (m_menuOwnsFocus || m_field->property("menuVisible").toBool());
 }
 
 bool QuickInlineTextEdit::contains(const QPointF &globalPosition) const {

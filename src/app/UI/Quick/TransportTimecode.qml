@@ -68,7 +68,25 @@ Item {
         originRoot: form
         rootOrigin: Qt.point(0, 0)
         font: form.musicFont
+        leftPadding: 9
+        rightPadding: 11
         horizontalAlignment: TextInput.AlignHCenter
+        color: readout.visible ? "transparent" : form.colors["control.foreground.default"]
+        FontMetrics { id: metrics; font: entry.font }
+        ScreenLabel {
+            id: readout
+            x: Math.floor((entry.width - Math.round(metrics.advanceWidth(text)) - 1) / 2)
+            y: entry.baselineOffset - metrics.ascent
+            width: implicitWidth
+            height: Math.max(Math.round(metrics.height), Math.ceil(metrics.boundingRect(text).height))
+            visible: !entry.activeFocus && !entry.dirty && entry.contentWidth <= entry.width - entry.leftPadding - entry.rightPadding
+            text: entry.displayText
+            font: entry.font
+            color: form.colors["control.foreground.default"]
+            backgroundColor: Qt.tint(form.surface, entry.surface)
+            originRoot: form
+            rootOrigin: Qt.point(0, 0)
+        }
         Accessible.name: elapsedTime ? qsTranslate("TimePopupWidget", "Minutes Seconds Milliseconds")
                                      : qsTranslate("TimePopupWidget", "Bar Beat Tick")
         Binding on text {
@@ -130,6 +148,7 @@ Item {
         y: formatCaption.y + formatCaption.height + 8
         width: form.innerWidth
         height: 28
+        balanceWidths: true
         tabs: form.formats
         controlFont: form.controller.controlFont
         restFill: form.colors["accent.subtle"]

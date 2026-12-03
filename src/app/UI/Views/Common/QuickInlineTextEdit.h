@@ -27,6 +27,8 @@ public:
         bool fullBorder = false;
         QString accessibleName;
         QColor outline;
+        Qt::Alignment horizontalAlignment; // Empty follows the text direction.
+        qreal rightRadius = -1;            // The trailing corners otherwise use radius.
     };
     explicit QuickInlineTextEdit(QQuickItem *host);
     ~QuickInlineTextEdit() override;
@@ -34,6 +36,8 @@ public:
                 bool navigationEnabled = false);
     void setGeometry(const QRectF &rect);
     bool isEditing() const { return m_editing; }
+
+    bool menuVisible() const;
     bool contains(const QPointF &globalPosition) const;
     bool relayTouchBegin(const QPointF &globalPosition);
     void relayTouchMove(const QPointF &globalPosition);

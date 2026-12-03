@@ -22,11 +22,9 @@
 #include <QColor>
 #include <QEvent>
 #include <QHBoxLayout>
-#include <QLocale>
 #include <QQuickItem>
 #include <QQuickWidget>
 
-#include <cmath>
 
 namespace {
     QVariantMap transportColors() {
