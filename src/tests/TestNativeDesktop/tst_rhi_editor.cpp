@@ -559,8 +559,8 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     auto *tracks = window.controls()->findChild<TracksRhiWidget *>();
     auto *piano = window.controls()->findChild<PianoRollRhiWidget *>();
     auto *editor = window.controls()->findChild<ClipEditorView *>();
-    auto *pianoTimeline = window.findChild<TimelineView *>("pianoRollTimelineView");
-    auto *tracksTimeline = window.findChild<TimelineView *>("tracksTimelineView");
+    auto *pianoTimeline = window.controls()->findChild<TimelineView *>("pianoRollTimelineView");
+    auto *tracksTimeline = window.controls()->findChild<TimelineView *>("tracksTimelineView");
     QVERIFY(tracks && piano && editor && pianoTimeline && tracksTimeline);
     QSignalSpy trackFrames(tracks, &EditorRhiWidget::frameSubmitted);
     QSignalSpy pianoFrames(piano, &EditorRhiWidget::frameSubmitted);
@@ -837,7 +837,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     detached->requestActivate();
     QTRY_VERIFY(detached->isActive());
     QTRY_VERIFY(pianoFrames.size() > beforeDetachFrame);
-    QCOMPARE(piano->window(), detached);
+    QCOMPARE(piano->quickCanvas()->window(), detached);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("ClipEditor"));
     QCOMPARE(runtime.documentVersion(), beforeDetach);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
@@ -850,12 +850,12 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     const auto beforeDockFrame = pianoFrames.size();
     detached->close();
     QVERIFY(!detached->isVisible());
-    QVERIFY(bottom->isVisible());
+    QVERIFY(bottom->quickContent()->isVisible());
     window.raise();
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
     QTRY_VERIFY(pianoFrames.size() > beforeDockFrame);
-    QCOMPARE(piano->window(), &window);
+    QCOMPARE(piano->quickCanvas()->window(), &window);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("ClipEditor"));
     QCOMPARE(runtime.documentVersion(), beforeDock);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);

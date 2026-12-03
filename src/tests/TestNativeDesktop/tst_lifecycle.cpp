@@ -299,7 +299,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     QVERIFY(completed.isEmpty());
     QVERIFY(!pending.stopped());
     QVERIFY(!qApp->property("restart").toBool());
-    auto *progress = window.findChild<TaskDialog *>();
+    auto *progress = window.controls()->findChild<TaskDialog *>();
     QVERIFY(progress);
     QTRY_VERIFY(progress->isVisible());
     QVERIFY(!window.close());
@@ -562,25 +562,26 @@ void NativeDesktopTests::detachedPanelDiesWithItsMainWindow() {
     TestSupport::placeWindowOnScreen(*window, {1100, 800});
     window->show();
     QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-    QPointer<BottomPanelView> bottom = window->findChild<BottomPanelView *>();
+    QPointer<BottomPanelView> bottom = window->controls()->findChild<BottomPanelView *>();
     QVERIFY(bottom);
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     QPointer<DetachedPanelWindow> detached = window->detachedPanelWindow();
     QVERIFY(detached && detached->isVisible());
 
-    struct PanelVisibility final : QObject {
-        bool shown = false;
-        bool eventFilter(QObject *, QEvent *event) override {
-            if (event->type() == QEvent::Show)
-                shown = true;
-            return false;
-        }
-    } visibility;
-    bottom->installEventFilter(&visibility);
+    const auto *main = window.get();
+    QPointer<QQuickItem> content = bottom->quickContent();
+    QVERIFY(content && content->window() == detached);
+    bool reattached = false;
+    QObject observer;
+    connect(content, &QQuickItem::windowChanged, &observer, [&](QQuickWindow *owner) {
+        if (owner == main)
+            reattached = true;
+    });
     window.reset();
     QVERIFY(detached.isNull());
     QVERIFY(bottom.isNull());
-    QVERIFY2(!visibility.shown, "Closing the project must not show its editor in the main window again");
+    QVERIFY(content.isNull());
+    QVERIFY2(!reattached, "Closing the project must not reattach its detached editor");
 }
 
 void NativeDesktopTests::cancelingExitKeepsTheRemainingProject_data() {
