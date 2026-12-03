@@ -97,6 +97,9 @@ bool WindowPlacement::restoreGeometry(const QByteArray &geometry) {
     m_normalGeometry = target;
     m_window.setScreen(screen);
     m_window.setGeometry(target);
+    // Let the platform remember the normal client rectangle before it expands the window.
+    if (maximized || fullScreen)
+        m_window.create();
     m_window.setWindowState(fullScreen ? Qt::WindowFullScreen
                                       : maximized ? Qt::WindowMaximized : Qt::WindowNoState);
     return true;
