@@ -21,7 +21,6 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"

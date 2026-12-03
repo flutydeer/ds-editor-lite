@@ -24,7 +24,6 @@ add_library(EditorGuiCore STATIC
     Views/Common/EditorScrollBars.cpp
     Views/Common/EditorViewportAnimation.cpp
     Views/Common/EditorViewportController.cpp
-    Views/Common/TimeGraphicsScene.cpp
     Views/TrackEditor/SingingClipPreviewLayout.cpp
     Views/TrackEditor/TrackClipPaintCache.cpp
     ../Resources/lite_res.qrc
@@ -66,5 +65,4 @@ qt6_wrap_cpp(EditorGuiCore
     Views/Common/EdgeAutoScroller.h
     Views/Common/EditorScrollBars.h
     Views/Common/EditorViewportController.h
-    Views/Common/TimeGraphicsScene.h
 )

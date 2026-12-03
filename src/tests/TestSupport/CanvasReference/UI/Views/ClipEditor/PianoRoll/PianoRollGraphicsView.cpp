@@ -12,6 +12,7 @@
 #include "PianoRollBackground.h"
 #include "PianoRollGraphicsScene.h"
 #include "PianoRollGraphicsViewHelper.h"
+#include "ReferenceNoteViews.h"
 #include "PianoRollCoord.h"
 #include "PianoRollContextMenuController.h"
 #include "PitchDisplayStrategy.h"
@@ -1948,7 +1949,7 @@ void PianoRollGraphicsViewPrivate::updateNoteTimeAndKey(const Note *note) const 
         logMissingNoteView("time-key", note->id());
         return;
     }
-    Helper::updateNoteTimeAndKey(*noteView, *note);
+    ReferenceNoteViews::updateNoteTimeAndKey(*noteView, *note);
 }
 
 void PianoRollGraphicsViewPrivate::updateNoteWord(const Note *note) const {
@@ -1957,7 +1958,7 @@ void PianoRollGraphicsViewPrivate::updateNoteWord(const Note *note) const {
         logMissingNoteView("word", note->id());
         return;
     }
-    Helper::updateNoteWord(*noteView, *note);
+    ReferenceNoteViews::updateNoteWord(*noteView, *note);
 }
 
 void PianoRollGraphicsViewPrivate::setPitchEditMode(const bool on, const bool isErase,
@@ -2076,7 +2077,7 @@ NoteView *PianoRollGraphicsViewPrivate::findNoteViewById(const int id) const {
 void PianoRollGraphicsViewPrivate::handleNoteInserted(Note *note) {
     Q_Q(PianoRollGraphicsView);
     m_selectionModel->setSelectionChangeBarrier(true);
-    const auto noteView = Helper::buildNoteView(*note);
+    const auto noteView = ReferenceNoteViews::buildNoteView(*note);
     noteView->fontPixelSize = q->m_noteFontPixelSize;
     noteView->setEditingPitch(m_isEditPitchMode);
     addNoteViewToScene(noteView);
@@ -2321,10 +2322,10 @@ void PianoRollGraphicsViewPrivate::onClipPropertyChanged() {
 
 void PianoRollGraphicsViewPrivate::updatePitch(const Param::Type paramType,
                                                const Param &param) const {
-    Helper::updatePitch(paramType, param, *m_pitchEditor);
+    ReferenceNoteViews::updatePitch(paramType, param, *m_pitchEditor);
     if (paramType == Param::Edited) {
         auto *handler = dynamic_cast<EditPitchAnchorHandler *>(m_handlers.value(EditPitchAnchor));
         if (handler)
-            Helper::updateAnchorPitch(param, *handler);
+            ReferenceNoteViews::updateAnchorPitch(param, *handler);
     }
 }

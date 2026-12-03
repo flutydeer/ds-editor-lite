@@ -10,7 +10,6 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "AudioView/AudioView.h"
 #include "ParamEditor/ParamEditorView.h"
-#include "PianoRoll/NoteView.h"
 #include "PianoRoll/PhonemeView.h"
 #include "PianoRoll/PianoRollView.h"
 #include "ToolBar/ClipEditorToolBarView.h"
@@ -326,7 +325,6 @@ void ClipEditorView::resetDocumentScopedViewState() {
 }
 
 void ClipEditorView::applyTrackColor(const int colorIndex) const {
-    NoteView::setTrackColorIndex(colorIndex);
     m_pianoRollEditorView->pianoRollView()->setTrackColorIndex(colorIndex);
     m_pianoRollEditorView->pianoRollView()->update();
     m_pianoRollEditorView->paramEditorView()->setTrackColorIndex(colorIndex);

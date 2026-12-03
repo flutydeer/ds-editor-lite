@@ -46,7 +46,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_track_menus.cpp
     tst_audio_view.cpp
 )
-target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport)
+target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport EditorCanvasReference)
 if(WIN32)
     target_sources(${PROJECT_NAME} PRIVATE PresentedClientCapture_win.cpp)
     target_link_libraries(${PROJECT_NAME} PRIVATE ole32 psapi windowsapp d3d11 dwmapi)

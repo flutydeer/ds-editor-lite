@@ -9,7 +9,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_document_state.cpp
     tst_ghost_notes.cpp
 )
-target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport)
+target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport EditorCanvasReference)
 add_dependencies(${PROJECT_NAME} DsEditorLite)
 target_compile_definitions(${PROJECT_NAME} PRIVATE
     LITE_TEST_APPLICATION_CONFIG_ROOT="$<TARGET_FILE_DIR:DsEditorLite>/configs")

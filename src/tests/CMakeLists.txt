@@ -6,6 +6,7 @@ endif()
 include_directories(${LITE_BUILD_INCLUDE_DIR})
 
 add_subdirectory(AutomationTestSupport)
+add_subdirectory(TestSupport/CanvasReference)
 add_subdirectory(TestFoundation)
 add_subdirectory(TestMusicTime)
 add_subdirectory(TestParameters)
