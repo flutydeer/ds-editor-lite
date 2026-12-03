@@ -16,6 +16,7 @@
 #endif
 
 #include "DialogTitleBar.h"
+#include "DialogHeader.h"
 #include "Model/AppOptions/AppOptions.h"
 
 #include <lite/GUI/Controls/Button.h>
@@ -125,43 +126,6 @@ private:
     Dialog *m_dialog;
 };
 
-DialogHeader::DialogHeader(QWidget *parent) : QWidget(parent) {
-    m_lbTitle = new QLabel;
-    m_lbTitle->setObjectName("DialogTitleLabel");
-    m_lbTitle->setWordWrap(true);
-    m_lbTitle->setVisible(false);
-
-    m_lbMessage = new QLabel;
-    m_lbMessage->setObjectName("DialogMessageLabel");
-    // Let the layout use height-for-width instead of clipping a single long line.
-    m_lbMessage->setWordWrap(true);
-    m_lbMessage->setVisible(false);
-
-    m_mainLayout = new QVBoxLayout;
-    m_mainLayout->addWidget(m_lbTitle);
-    m_mainLayout->addWidget(m_lbMessage);
-    m_mainLayout->setContentsMargins(12, 12, 12, 0);
-    m_mainLayout->setSpacing(8);
-
-    setLayout(m_mainLayout);
-}
-
-DialogHeader::~DialogHeader() {
-    delete m_mainLayout;
-    delete m_lbTitle;
-    delete m_lbMessage;
-}
-
-void DialogHeader::setTitle(const QString &title) const {
-    m_lbTitle->setVisible(true);
-    m_lbTitle->setText(title);
-}
-
-void DialogHeader::setMessage(const QString &msg) const {
-    m_lbMessage->setVisible(true);
-    m_lbMessage->setText(msg);
-}
-
 DialogButtonBar::DialogButtonBar(QWidget *parent) : QWidget(parent) {
     setObjectName("DialogButtonBar");
     setAttribute(Qt::WA_StyledBackground);
@@ -200,14 +164,10 @@ QDialogButtonBox *DialogButtonBar::buttonBox() const {
 
 Dialog::Dialog(QWidget *parent, const Qt::WindowFlags f)
     : QDialog(parent ? parent : globalParent(), f) {
-    m_header = new DialogHeader;
-    m_header->setVisible(false);
-
     m_body = new QWidget;
     m_body->setContentsMargins(12, 12, 12, 0);
 
     m_mainLayout = new QVBoxLayout;
-    m_mainLayout->addWidget(m_header);
     m_mainLayout->addWidget(m_body);
     m_mainLayout->setContentsMargins(0, 0, 0, 0);
     m_mainLayout->setSpacing(0);
@@ -329,13 +289,24 @@ bool Dialog::eventFilter(QObject *watched, QEvent *event) {
 }
 
 void Dialog::setTitle(const QString &title) const {
-    m_header->setVisible(true);
-    m_header->setTitle(title);
+    header()->setTitle(title);
 }
 
 void Dialog::setMessage(const QString &msg) const {
-    m_header->setVisible(true);
-    m_header->setMessage(msg);
+    header()->setMessage(msg);
+}
+
+QString Dialog::message() const {
+    return m_header ? m_header->message() : QString();
+}
+
+DialogHeader *Dialog::header() const {
+    if (!m_header) {
+        auto *dialog = const_cast<Dialog *>(this);
+        dialog->m_header = new DialogHeader(dialog);
+        m_mainLayout->insertWidget(m_mainLayout->indexOf(m_body), m_header);
+    }
+    return m_header;
 }
 
 void Dialog::setPositiveButton(Button *button, QDialogButtonBox::ButtonRole role) {

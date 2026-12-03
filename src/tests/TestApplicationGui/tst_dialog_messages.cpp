@@ -1,11 +1,13 @@
 #include "tst_application_gui.h"
 
 #include "UI/Dialogs/Base/MessageDialog.h"
+#include "UI/Dialogs/Base/DialogHeader.h"
 
 #include <QCheckBox>
 #include <QLabel>
 #include <QLayout>
 #include <QScreen>
+#include <QQuickItem>
 #include <QSignalSpy>
 #include <QtTest/QTest>
 
@@ -37,14 +39,19 @@ void ApplicationGuiTests::dialogMessagesWrap() {
         dialog.setFixedWidth(dialogWidth);
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    auto *label = dialog.findChild<QLabel *>(QStringLiteral("DialogMessageLabel"));
+    auto *header = dialog.findChild<DialogHeader *>();
+    QVERIFY(header && header->rootObject());
+    auto *label = header->rootObject()->findChild<QQuickItem *>(QStringLiteral("DialogMessageLabel"));
     QVERIFY(label);
-    QVERIFY(label->wordWrap());
-    QCOMPARE(label->text(), message);
-    QTRY_VERIFY(label->height() >= label->heightForWidth(label->width()));
-    QVERIFY(dialog.rect().contains(label->mapTo(&dialog, label->rect().bottomRight())));
-    QVERIFY(label->mapTo(&dialog, label->rect().bottomLeft()).y() <
-            checkBox->mapTo(&dialog, QPoint()).y());
+    QCOMPARE(label->property("text").toString(), message);
+    QTRY_VERIFY(label->implicitHeight() > 0);
+    QTRY_VERIFY(label->height() >= label->implicitHeight());
+    if (dialogWidth)
+        QVERIFY(label->height() > dialog.fontMetrics().height());
+    const auto lastPixel = label->mapToScene(QPointF(label->width() - 1, label->height() - 1));
+    const auto bottom = header->mapTo(&dialog, lastPixel.toPoint());
+    QVERIFY(dialog.rect().contains(bottom));
+    QVERIFY(bottom.y() < checkBox->mapTo(&dialog, QPoint()).y());
     QVERIFY(dialog.width() <= dialog.screen()->availableGeometry().width());
     QVERIFY(dialog.height() <= dialog.screen()->availableGeometry().height());
     checkBox->setFocus();
@@ -59,11 +66,11 @@ void ApplicationGuiTests::dialogMessagesWrap() {
     dialog.adjustSize();
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    auto *title = dialog.findChild<QLabel *>(QStringLiteral("DialogTitleLabel"));
+    auto *title = header->rootObject()->findChild<QQuickItem *>(QStringLiteral("DialogTitleLabel"));
     QVERIFY(title);
-    QVERIFY(title->wordWrap());
-    QTRY_VERIFY(title->height() >= title->heightForWidth(title->width()));
-    QTRY_VERIFY(label->height() >= label->heightForWidth(label->width()));
+    QCOMPARE(title->property("text").toString(), message);
+    QTRY_VERIFY(title->height() >= title->implicitHeight());
+    QTRY_VERIFY(label->height() >= label->implicitHeight());
     QSignalSpy accepted(&dialog, &QDialog::accepted);
     for (auto *button : dialog.findChildren<Button *>()) {
         if (button->text() == QStringLiteral("OK"))

@@ -99,9 +99,7 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
             } else {
                 QVERIFY(qobject_cast<EditTempoDialog *>(dialog.data()));
                 // The header reports the point's musical position, not its raw tick.
-                auto *message = dialog->findChild<QLabel *>(QStringLiteral("DialogMessageLabel"));
-                QVERIFY(message);
-                QCOMPARE(message->text(), QStringLiteral("003:01:000"));
+                QCOMPARE(dialog->message(), QStringLiteral("003:01:000"));
                 enterNumber(QStringLiteral("spinTempo"), QStringLiteral("%1*2").arg(value / 2));
             }
             QTest::mouseClick(accept ? static_cast<QWidget *>(dialog->okButton())
@@ -247,8 +245,7 @@ void ApplicationGuiTests::tempoDialogReportsTheBarBeatTickPosition() {
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 1, 3, 4));
     const auto messageOf = [](const int tick) {
         const EditTempoDialog dialog(tick, 120.0);
-        const auto *message = dialog.findChild<QLabel *>(QStringLiteral("DialogMessageLabel"));
-        return message ? message->text() : QString();
+        return dialog.message();
     };
     // The anchor point reads 1-based, exactly like the transport timecode.
     QCOMPARE(messageOf(0), QStringLiteral("001:01:000"));

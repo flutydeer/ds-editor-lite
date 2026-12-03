@@ -19,19 +19,7 @@ class Button;
 class DialogTitleBar;
 class PlatformDialogButtonBox;
 
-class DialogHeader : public QWidget {
-public:
-    explicit DialogHeader(QWidget *parent = nullptr);
-    ~DialogHeader() override;
-
-    void setTitle(const QString &title) const;
-    void setMessage(const QString &msg) const;
-
-private:
-    QLabel *m_lbTitle;
-    QLabel *m_lbMessage;
-    QVBoxLayout *m_mainLayout;
-};
+class DialogHeader;
 
 class DialogButtonBar : public QWidget {
     Q_OBJECT
@@ -59,6 +47,7 @@ public:
 
     void setTitle(const QString &title) const;
     void setMessage(const QString &msg) const;
+    [[nodiscard]] QString message() const;
     void setPositiveButton(Button *button,
                            QDialogButtonBox::ButtonRole role = QDialogButtonBox::AcceptRole);
     void setNegativeButton(Button *button,
@@ -93,7 +82,7 @@ private:
     QWK::WidgetWindowAgent *m_agent = nullptr;
     DialogTitleBar *m_dialogTitleBar = nullptr;
     QVBoxLayout *m_mainLayout;
-    DialogHeader *m_header;
+    DialogHeader *m_header = nullptr;
     QWidget *m_body = nullptr;
     DialogButtonBar *m_buttonBar = nullptr;
     Button *m_positiveButton = nullptr;
@@ -104,6 +93,7 @@ private:
     QDialogButtonBox::ButtonRole m_neutralRole = QDialogButtonBox::ActionRole;
 
     void createButtonBar();
+    DialogHeader *header() const;
     void setButton();
 };
 
