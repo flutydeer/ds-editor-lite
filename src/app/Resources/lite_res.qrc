@@ -63,6 +63,8 @@
         <file alias="ui/PhonemeForm.qml">../UI/Dialogs/Note/PhonemeForm.qml</file>
         <file alias="ui/DialogHeader.qml">../UI/Quick/DialogHeader.qml</file>
         <file alias="ui/DialogFooter.qml">../UI/Quick/DialogFooter.qml</file>
+        <file alias="ui/export/ExportForm.qml">../UI/Dialogs/Audio/ExportForm.qml</file>
+        <file alias="ui/export/ExportProgress.qml">../UI/Dialogs/Audio/ExportProgress.qml</file>
         <file alias="ui/SegmentedTabs.qml">../UI/Quick/SegmentedTabs.qml</file>
         <file alias="ui/PanelHeader.qml">../UI/Quick/PanelHeader.qml</file>
         <file alias="ui/LogViewer.qml">../UI/Window/LogViewer.qml</file>

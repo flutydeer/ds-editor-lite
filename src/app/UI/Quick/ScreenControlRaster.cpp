@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QFontMetrics>
 #include <QPainter>
+#include <lite/GUI/Controls/ProgressIndicator.h>
 #include <QPainterPath>
 #include <QQuickWindow>
 #include <qqml.h>
@@ -18,6 +19,9 @@ void registerScreenControls() {
         qmlRegisterType<ScreenLabelRaster>("DsEditor.Controls", 1, 0, "ScreenLabelRaster");
     static const int shape =
         qmlRegisterType<ScreenShapeRaster>("DsEditor.Controls", 1, 0, "ScreenShapeRaster");
+    static const int progress =
+        qmlRegisterType<ScreenProgressRaster>("DsEditor.Controls", 1, 0, "ScreenProgressRaster");
+    Q_UNUSED(progress)
     Q_UNUSED(label)
     Q_UNUSED(shape)
     Q_UNUSED(meter)
@@ -138,6 +142,20 @@ void ScreenLabelRaster::paint(QPainter *painter) {
         drawOverTranslucentSurface(*painter, bounds, flags, visibleText, m_surface);
     else
         ScreenTextImage::drawText(*painter, bounds, flags, visibleText, m_screenMaskOnAlpha);
+}
+
+ScreenProgressRaster::ScreenProgressRaster(QQuickItem *parent) : QQuickPaintedItem(parent) {
+    setSmooth(false);
+    connect(this, &ScreenProgressRaster::appearanceChanged, this, &QQuickItem::update);
+}
+
+void ScreenProgressRaster::paint(QPainter *painter) {
+    alignToWindow(painter, window(), m_pixelOffset);
+    painter->translate(1, 1);
+    painter->setRenderHint(QPainter::Antialiasing);
+    const auto extent = (size() - QSizeF(2, 2)).toSize();
+    ProgressIndicator::drawDeterminateBar(*painter, extent,
+                                         {m_track, m_total, m_secondary, m_currentTask}, m_progress);
 }
 
 ScreenShapeRaster::ScreenShapeRaster(QQuickItem *parent) : QQuickPaintedItem(parent) {

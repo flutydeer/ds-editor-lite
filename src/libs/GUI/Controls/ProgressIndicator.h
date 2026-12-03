@@ -41,6 +41,17 @@ class ProgressIndicator : public QWidget, public IAnimatable {
         QColor errorCurrentTaskColor READ errorCurrentTaskColor WRITE setErrorCurrentTaskColor)
 
 public:
+    struct ColorPalette {
+        QColor inactive;
+        QColor total;
+        QColor secondary;
+        QColor currentTask;
+    };
+
+    static void drawDeterminateBar(QPainter &painter, QSize size, const ColorPalette &colors,
+                                   double total, double secondary = 0, double currentTask = 0,
+                                   double minimum = 0, double maximum = 1);
+
     enum IndicatorStyle {
         HorizontalBar,
         //        VerticalBar,
@@ -82,13 +93,6 @@ signals:
     void currentTaskValueChanged(double value);
 
 protected:
-    struct ColorPalette {
-        QColor inactive;
-        QColor total;
-        QColor secondary;
-        QColor currentTask;
-    };
-
     ColorPalette colorPaletteNormal = {QColor(255, 255, 255, 72), QColor(155, 186, 255),
                                        QColor(159, 189, 255), QColor(113, 218, 255)};
 

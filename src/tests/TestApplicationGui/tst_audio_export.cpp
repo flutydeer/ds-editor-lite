@@ -6,9 +6,10 @@
 #include "Modules/Audio/AudioSettings.h"
 #include "UI/Dialogs/Audio/AudioExportDialog.h"
 #include "UI/Dialogs/Audio/AudioExportProgressDialog.h"
+#include "UI/Dialogs/Audio/AudioExportView.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
+#include "../TestSupport/QuickItems.h"
 
-#include <lite/GUI/Controls/ProgressIndicator.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -1046,9 +1047,8 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
             QVERIFY(!controls.exporter->errorString().isEmpty());
             QVERIFY(
                 progress->windowTitle().contains(AudioExportProgressDialog::tr("Export failed")));
-            auto *indicator = progress->findChild<ProgressIndicator *>();
-            QVERIFY(indicator);
-            QCOMPARE(indicator->taskStatus(), TaskGlobal::Error);
+            QCOMPARE(progress->taskStatus(), TaskGlobal::Error);
+            QVERIFY(progress->phase().contains(controls.exporter->errorString()));
             QFile backup(backupPath);
             QVERIFY(backup.open(QIODevice::ReadOnly));
             QCOMPARE(backup.readAll(), existingContents);
@@ -1065,6 +1065,18 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
         verifyTaskCleanup(outcome == QStringLiteral("cancel")
                               ? Automation::AutomationTaskState::Canceled
                               : Automation::AutomationTaskState::Failed);
+        if (outcome == QStringLiteral("failure")) {
+            pasteText(controls.fileName, QStringLiteral("retry.wav"));
+            QTest::mouseClick(start, Qt::LeftButton);
+            QTRY_COMPARE_WITH_TIMEOUT(succeeded.size(), 1, 15000);
+            QCOMPARE(started.size(), 2);
+            QVERIFY(QFileInfo(directory.filePath(QStringLiteral("retry.wav"))).size() > 44);
+            for (auto *window : QApplication::topLevelWidgets()) {
+                if (auto *result = qobject_cast<AudioExportProgressDialog *>(window))
+                    result->close();
+            }
+            QTRY_COMPARE(accepted.size(), 1);
+        }
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBefore);
         QVERIFY(!historyManager->canUndo());
@@ -1078,34 +1090,32 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     QVERIFY(!progress->isModal());
     QCOMPARE(progress->palette().color(QPalette::Window), dialog.palette().color(QPalette::Window));
     QVERIFY(progress->windowTitle().contains(AudioExportProgressDialog::tr("Export finished")));
-    auto *indicator = progress->findChild<ProgressIndicator *>();
+    auto *form = progress->findChild<Audio::Internal::AudioExportView *>();
+    QVERIFY(form && form->rootObject());
+    auto *indicator = form->rootObject()->findChild<QQuickItem *>("audioExportProgress");
     QVERIFY(indicator);
-    QCOMPARE(indicator->value(), 100.0);
-    QCOMPARE(indicator->taskStatus(), clipping ? TaskGlobal::Warning : TaskGlobal::Normal);
-    auto *warnings = progress->findChild<QListWidget *>();
+    QCOMPARE(indicator->property("value").toReal(), 100.0);
+    QCOMPARE(indicator->property("taskStatus").toInt(), clipping ? TaskGlobal::Warning : TaskGlobal::Normal);
+    auto *warnings = form->rootObject()->findChild<QQuickItem *>("audioExportWarnings");
     QVERIFY(warnings);
     if (clipping) {
-        QVERIFY(warnings->count() > 0);
+        QVERIFY(warnings->property("count").toInt() > 0);
         const auto message =
             separated ? AudioExportProgressDialog::tr("Clipping is detected in track %L1 \"%2\"")
                             .arg(2)
                             .arg(track.name)
                       : AudioExportProgressDialog::tr("Clipping is detected");
-        QVERIFY(!warnings->findItems(message, Qt::MatchExactly).isEmpty());
-        QAbstractButton *toggle = nullptr;
-        for (auto *button : progress->findChildren<QAbstractButton *>()) {
-            if (button->isCheckable() && button->isVisible())
-                toggle = button;
-        }
+        QVERIFY(progress->warnings().contains(message));
+        auto *toggle = form->rootObject()->findChild<QQuickItem *>("audioExportWarningsToggle");
         QVERIFY(toggle);
         QVERIFY(!warnings->isVisible());
-        QTest::mouseClick(toggle, Qt::LeftButton);
+        QTest::mouseClick(form, Qt::LeftButton, Qt::NoModifier, TestSupport::quickCenter(toggle));
         QTRY_VERIFY(warnings->isVisible());
         QVERIFY(!progress->grab().isNull());
-        QTest::mouseClick(toggle, Qt::LeftButton);
+        QTest::mouseClick(form, Qt::LeftButton, Qt::NoModifier, TestSupport::quickCenter(toggle));
         QVERIFY(!warnings->isVisible());
     } else {
-        QCOMPARE(warnings->count(), 0);
+        QCOMPARE(warnings->property("count").toInt(), 0);
     }
     auto *close = exportButton(progress, AudioExportProgressDialog::tr("Close"));
     auto *cancel = exportButton(progress, AudioExportProgressDialog::tr("Cancel"));

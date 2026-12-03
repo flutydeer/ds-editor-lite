@@ -89,3 +89,22 @@ private:
     bool m_circle = false;
     QPointF m_pixelOffset;
 };
+
+class ScreenProgressRaster : public QQuickPaintedItem {
+    Q_OBJECT
+    Q_PROPERTY(QColor track MEMBER m_track NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor total MEMBER m_total NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor secondary MEMBER m_secondary NOTIFY appearanceChanged)
+    Q_PROPERTY(QColor currentTask MEMBER m_currentTask NOTIFY appearanceChanged)
+    Q_PROPERTY(double progress MEMBER m_progress NOTIFY appearanceChanged)
+    Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY appearanceChanged)
+public:
+    explicit ScreenProgressRaster(QQuickItem *parent = nullptr);
+signals:
+    void appearanceChanged();
+private:
+    void paint(QPainter *painter) override;
+    QColor m_track, m_total, m_secondary, m_currentTask;
+    double m_progress = 0;
+    QPointF m_pixelOffset;
+};
