@@ -6,7 +6,7 @@
 #include <lite/Tasking/TaskGlobal.h>
 
 class Button;
-class ProgressIndicator;
+class QQuickItem;
 
 class ProgressDialog : public Dialog {
     Q_OBJECT
@@ -34,7 +34,7 @@ private:
     bool m_cancellable;
     Button *m_btnHide = nullptr;
     Button *m_btnCancel = nullptr;
-    ProgressIndicator *m_progressBar = nullptr;
+    QQuickItem *m_progressBar = nullptr;
 };
 
 #endif // PROGRESSDIALOG_H

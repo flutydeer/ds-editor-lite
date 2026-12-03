@@ -39,6 +39,9 @@ private slots:
     void messageDialogRolesPreserveResultAndDefault_data();
     void messageDialogRolesPreserveResultAndDefault();
     void dialogButtonBoxDoesNotCloseProgressOnCancel();
+    void taskRowsFollowProjectScopedUpdates();
+    void taskDialogReportsProgressAndCancels_data();
+    void taskDialogReportsProgressAndCancels();
     void copyPasteUsesTheActiveClipAndPlaybackPosition();
     void cutCopiesThenRemovesSelectionAsOneUndoStep();
     void wholeClipClipboardUsesSelectedTrackAndPreservesCurves();

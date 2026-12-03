@@ -3,6 +3,7 @@
 
 #include "ProgressDialog.h"
 
+#include <QPointer>
 #include <functional>
 
 class TaskStatus;
@@ -24,7 +25,7 @@ private slots:
     void onStatusUpdated(const TaskStatus &status) const;
 
 private:
-    Task *m_task;
+    QPointer<Task> m_task;
     std::function<void()> m_cancelCallback;
 };
 

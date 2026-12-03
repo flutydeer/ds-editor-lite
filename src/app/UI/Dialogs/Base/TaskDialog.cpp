@@ -10,6 +10,7 @@ TaskDialog::TaskDialog(Task *task, const bool cancellable, const bool canHide, Q
 
     connect(m_task, &Task::statusUpdated, this, &TaskDialog::onStatusUpdated);
     connect(m_task, &Task::finished, this, [this] { accept(); }, Qt::QueuedConnection);
+    onStatusUpdated(m_task->status());
 }
 
 void TaskDialog::onCanceled() {

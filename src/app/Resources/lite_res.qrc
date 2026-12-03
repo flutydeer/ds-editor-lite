@@ -87,6 +87,8 @@
         <file alias="ui/SegmentedTabs.qml">../UI/Quick/SegmentedTabs.qml</file>
         <file alias="ui/PanelHeader.qml">../UI/Quick/PanelHeader.qml</file>
         <file alias="ui/LogViewer.qml">../UI/Window/LogViewer.qml</file>
+        <file alias="ui/TaskList.qml">../UI/Window/TaskList.qml</file>
+        <file alias="ui/TaskProgressBar.qml">../UI/Quick/TaskProgressBar.qml</file>
         <file alias="ui/ThemedTextButton.qml">../UI/Quick/ThemedTextButton.qml</file>
         <file alias="ui/ThemedTextField.qml">../UI/Quick/ThemedTextField.qml</file>
         <file alias="ui/ThemedChoice.qml">../UI/Quick/ThemedChoice.qml</file>
@@ -288,7 +290,6 @@
         <file>theme/lite-dark/track-editor.qss</file>
         <file>theme/lite-dark/clip-editor.qss</file>
         <file>theme/lite-dark/mix-console.qss</file>
-        <file>theme/lite-dark/windows.qss</file>
         <file>theme/lite-dark/dialogs.qss</file>
 
         <file>theme/lite-dark/lyricwrapview.qss</file>
@@ -303,7 +304,6 @@
         <file>theme/lite-light/track-editor.qss</file>
         <file>theme/lite-light/clip-editor.qss</file>
         <file>theme/lite-light/mix-console.qss</file>
-        <file>theme/lite-light/windows.qss</file>
         <file>theme/lite-light/dialogs.qss</file>
         <file>theme/lite-light/lyricwrapview.qss</file>
 

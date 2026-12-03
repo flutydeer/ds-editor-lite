@@ -51,6 +51,8 @@ public:
     static void drawDeterminateBar(QPainter &painter, QSize size, const ColorPalette &colors,
                                    double total, double secondary = 0, double currentTask = 0,
                                    double minimum = 0, double maximum = 1);
+    static void drawIndeterminateBar(QPainter &painter, QSize size, const QColor &track,
+                                     const QColor &fill, double seconds);
 
     enum IndicatorStyle {
         HorizontalBar,
@@ -140,16 +142,7 @@ protected:
     bool m_indeterminate = false;
     int m_thumbProgress = 0;
     QElapsedTimer m_elapsedTimer;
-    double m_indeterminateSpeed = 270.0;
-    double m_indeterminateMinLength = 30.0;
-    double m_indeterminateMaxLength = 90.0;
-    double m_indeterminateFrequency = 0.2;
     int m_penWidth = 0;
-    int m_padding = 0;
-    int m_halfRectHeight = 0;
-    QPoint m_trackStart;
-    QPoint m_trackEnd;
-    int m_actualLength = 0;
     QRect m_ringRect;
     QTimer m_timer;
     QPropertyAnimation m_valueAnimation;
@@ -157,7 +150,6 @@ protected:
     QPropertyAnimation m_currentTaskValueAnimation;
 
     void initUi();
-    void calculateBarParams();
     void calculateRingParams();
     void paintEvent(QPaintEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;

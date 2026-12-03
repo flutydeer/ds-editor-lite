@@ -5,6 +5,13 @@
 #include <QTimer>
 #include <QtMath>
 
+namespace {
+    constexpr double indeterminateSpeed = 270.0;
+    constexpr double indeterminateMinLength = 30.0;
+    constexpr double indeterminateMaxLength = 90.0;
+    constexpr double indeterminateFrequency = 0.2;
+}
+
 ProgressIndicator::ProgressIndicator(QWidget *parent) : QWidget(parent) {
     initUi();
 }
@@ -34,7 +41,6 @@ void ProgressIndicator::initUi() {
     switch (m_indicatorStyle) {
         case HorizontalBar:
             setFixedHeight(4);
-            calculateBarParams();
             break;
         case Ring:
             setMinimumSize(16, 16);
@@ -72,49 +78,41 @@ void ProgressIndicator::drawDeterminateBar(QPainter &painter, QSize size,
     line(colors.currentTask, padding + scaled(filled, currentTask));
 }
 
+void ProgressIndicator::drawIndeterminateBar(QPainter &painter, QSize size, const QColor &track,
+                                             const QColor &fill, double seconds) {
+    const auto padding = size.height() / 2;
+    const auto length = size.width() - 2 * padding;
+    if (length <= 0 || size.height() <= 0)
+        return;
+    const auto right = size.width() - 1 - padding;
+    QPen pen;
+    pen.setWidth(size.height());
+    pen.setCapStyle(Qt::RoundCap);
+    pen.setColor(track);
+    painter.setPen(pen);
+    painter.drawLine(padding, padding, right, padding);
+
+    const auto head = std::fmod(seconds * indeterminateSpeed * length / 360.0, length);
+    const auto pulse = 0.5 + 0.5 * std::sin(seconds * indeterminateFrequency * 2.0 * M_PI);
+    const auto barLength =
+        (indeterminateMinLength + (indeterminateMaxLength - indeterminateMinLength) * pulse) *
+        length / 360.0;
+    const auto tail = head - barLength;
+    const auto headX = static_cast<int>(head) + padding;
+    pen.setColor(fill);
+    painter.setPen(pen);
+    if (tail >= 0) {
+        painter.drawLine(static_cast<int>(tail) + padding, padding, headX, padding);
+    } else {
+        painter.drawLine(padding, padding, headX, padding);
+        painter.drawLine(static_cast<int>(length + tail) + padding, padding, right, padding);
+    }
+}
+
 void ProgressIndicator::paintEvent(QPaintEvent *event) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     QPen pen;
-
-    auto drawBarBackground = [&] {
-        // Draw track inactive(background)
-        pen.setColor(m_colorPalette.inactive);
-        pen.setCapStyle(Qt::RoundCap);
-        pen.setWidth(m_penWidth);
-        painter.setPen(pen);
-        painter.drawLine(m_trackStart, m_trackEnd);
-    };
-
-    auto drawBarIndeterminateProgress = [&] {
-        const double time = m_elapsedTimer.elapsed() / 1000.0;
-        const double totalLength = m_actualLength;
-        const double headPos =
-            std::fmod(time * m_indeterminateSpeed * totalLength / 360.0, totalLength);
-        const double barLength =
-            m_indeterminateMinLength / 360.0 * totalLength +
-            (m_indeterminateMaxLength - m_indeterminateMinLength) / 360.0 * totalLength *
-                (0.5 + 0.5 * std::sin(time * m_indeterminateFrequency * 2.0 * M_PI));
-        double tailPos = headPos - barLength;
-
-        const auto headX = static_cast<int>(headPos) + m_padding;
-        auto tailX = static_cast<int>(tailPos) + m_padding;
-
-        pen.setColor(m_colorPalette.total);
-        pen.setWidth(m_penWidth);
-        pen.setCapStyle(Qt::RoundCap);
-        painter.setPen(pen);
-
-        if (tailPos >= 0) {
-            painter.drawLine(QPoint(tailX, m_halfRectHeight), QPoint(headX, m_halfRectHeight));
-        } else {
-            const auto wrapTailX = static_cast<int>(totalLength + tailPos) + m_padding;
-            painter.drawLine(QPoint(m_trackStart.x(), m_halfRectHeight),
-                             QPoint(headX, m_halfRectHeight));
-            painter.drawLine(QPoint(wrapTailX, m_halfRectHeight),
-                             QPoint(m_trackEnd.x(), m_halfRectHeight));
-        }
-    };
 
     auto drawRingBackground = [&] {
         pen.setColor(m_colorPalette.inactive);
@@ -160,11 +158,11 @@ void ProgressIndicator::paintEvent(QPaintEvent *event) {
 
     auto drawRingIndeterminateProgress = [&] {
         const double time = m_elapsedTimer.elapsed() / 1000.0;
-        const double headAngle = std::fmod(time * m_indeterminateSpeed, 360.0);
+        const double headAngle = std::fmod(time * indeterminateSpeed, 360.0);
         const double arcLength =
-            m_indeterminateMinLength +
-            (m_indeterminateMaxLength - m_indeterminateMinLength) *
-                (0.5 + 0.5 * std::sin(time * m_indeterminateFrequency * 2.0 * M_PI));
+            indeterminateMinLength +
+            (indeterminateMaxLength - indeterminateMinLength) *
+                (0.5 + 0.5 * std::sin(time * indeterminateFrequency * 2.0 * M_PI));
         const double tailAngle = headAngle - arcLength;
 
         const int startAngle = static_cast<int>((90.0 - headAngle) * 16);
@@ -179,8 +177,8 @@ void ProgressIndicator::paintEvent(QPaintEvent *event) {
 
     if (m_indicatorStyle == HorizontalBar) {
         if (m_indeterminate) {
-            drawBarBackground();
-            drawBarIndeterminateProgress();
+            drawIndeterminateBar(painter, size(), m_colorPalette.inactive, m_colorPalette.total,
+                                 m_elapsedTimer.elapsed() / 1000.0);
         } else {
             drawDeterminateBar(painter, size(), m_colorPalette, m_apparentValue,
                                m_apparentSecondaryValue, m_apparentCurrentTaskValue, m_min, m_max);
@@ -452,35 +450,17 @@ void ProgressIndicator::setErrorCurrentTaskColor(const QColor &color) {
 }
 
 void ProgressIndicator::resizeEvent(QResizeEvent *event) {
-    switch (m_indicatorStyle) {
-        case HorizontalBar:
-            calculateBarParams();
-            break;
-        case Ring:
-            calculateRingParams();
-            break;
-    }
-}
-
-void ProgressIndicator::calculateBarParams() {
-    m_penWidth = rect().height();
-    m_padding = m_penWidth / 2;
-    m_halfRectHeight = rect().height() / 2;
-
-    // Calculate track inactive(background)
-    m_trackStart = QPoint(rect().left() + m_padding, m_halfRectHeight);
-    m_trackEnd = QPoint(rect().right() - m_padding, m_halfRectHeight);
-    m_actualLength = rect().width() - m_padding - m_padding;
+    if (m_indicatorStyle == Ring)
+        calculateRingParams();
 }
 
 void ProgressIndicator::calculateRingParams() {
     const auto minLength = qMin(rect().width(), rect().height());
     m_penWidth = static_cast<int>(minLength * 0.15);
-    m_padding = m_penWidth;
 
-    const auto left = (rect().width() - minLength) / 2 + m_padding;
-    const auto top = (rect().height() - minLength) / 2 + m_padding;
-    const auto width = minLength - 2 * m_padding;
+    const auto left = (rect().width() - minLength) / 2 + m_penWidth;
+    const auto top = (rect().height() - minLength) / 2 + m_penWidth;
+    const auto width = minLength - 2 * m_penWidth;
     const auto height = width;
     m_ringRect = QRect(left, top, width, height);
 }

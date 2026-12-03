@@ -28,6 +28,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_quick_scroll_bars.cpp
     EditorFrameProfile.cpp
     tst_dialog_button_layout.cpp
+    tst_task_views.cpp
     tst_resources.cpp
     tst_main_window.cpp
     tst_log_window.cpp

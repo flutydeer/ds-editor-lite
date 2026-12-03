@@ -155,8 +155,13 @@ void ScreenProgressRaster::paint(QPainter *painter) {
     painter->setRenderHint(QPainter::Antialiasing);
     const auto extent = (size() - QSizeF(2, 2)).toSize();
     clipToDeviceEdges(*painter, QRectF(QPointF{}, extent));
-    ProgressIndicator::drawDeterminateBar(*painter, extent,
-                                         {m_track, m_total, m_secondary, m_currentTask}, m_progress);
+    if (m_indeterminateTime >= 0)
+        ProgressIndicator::drawIndeterminateBar(*painter, extent, m_track, m_total,
+                                                m_indeterminateTime);
+    else
+        ProgressIndicator::drawDeterminateBar(*painter, extent,
+                                             {m_track, m_total, m_secondary, m_currentTask},
+                                             m_progress);
 }
 
 ScreenShapeRaster::ScreenShapeRaster(QQuickItem *parent) : QQuickPaintedItem(parent) {

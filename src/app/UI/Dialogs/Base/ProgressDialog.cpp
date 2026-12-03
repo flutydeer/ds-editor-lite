@@ -1,18 +1,23 @@
 #include "ProgressDialog.h"
+#include "UI/Quick/TaskView.h"
 
 #include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ProgressIndicator.h>
 
 #include <QCloseEvent>
 #include <QHBoxLayout>
+#include <QQuickItem>
 
 ProgressDialog::ProgressDialog(const bool cancellable, const bool canHide, QWidget *parent)
     : Dialog(parent), m_canHide(canHide), m_cancellable(cancellable) {
     setAttribute(Qt::WA_ShowWithoutActivating);
     setMinimumWidth(360);
 
-    m_progressBar = new ProgressIndicator(this);
-    m_progressBar->setIndeterminate(true);
+    auto *progressView = new TaskView(QUrl(QStringLiteral("qrc:/ui/TaskProgressBar.qml")),
+                                      {{"indeterminate", true}, {"objectName", "taskProgressBar"}},
+                                      body());
+    progressView->setFocusPolicy(Qt::NoFocus);
+    m_progressBar = progressView->rootObject();
+    progressView->setFixedHeight(qRound(m_progressBar->implicitHeight()));
 
     if (cancellable) {
         m_btnCancel = new Button(tr("Cancel"), this);
@@ -28,7 +33,7 @@ ProgressDialog::ProgressDialog(const bool cancellable, const bool canHide, QWidg
     }
 
     const auto mainLayout = new QHBoxLayout;
-    mainLayout->addWidget(m_progressBar);
+    mainLayout->addWidget(progressView);
     mainLayout->setContentsMargins({});
     body()->setLayout(mainLayout);
 }
@@ -39,20 +44,19 @@ void ProgressDialog::forceClose() {
 }
 
 void ProgressDialog::setProgressRange(const double minimum, const double maximum) const {
-    m_progressBar->setMinimum(minimum);
-    m_progressBar->setMaximum(maximum);
+    m_progressBar->setProperty("range", QPointF(minimum, maximum));
 }
 
 void ProgressDialog::setProgressValue(const double value) const {
-    m_progressBar->setValue(value);
+    m_progressBar->setProperty("progressValue", value);
 }
 
 void ProgressDialog::setProgressIndeterminate(const bool indeterminate) const {
-    m_progressBar->setIndeterminate(indeterminate);
+    m_progressBar->setProperty("indeterminate", indeterminate);
 }
 
 void ProgressDialog::setProgressStatus(const TaskGlobal::Status status) const {
-    m_progressBar->setTaskStatus(status);
+    m_progressBar->setProperty("taskStatus", int(status));
 }
 
 void ProgressDialog::setCancellationEnabled(const bool enabled) {
