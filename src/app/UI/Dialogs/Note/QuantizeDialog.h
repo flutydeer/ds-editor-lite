@@ -3,24 +3,28 @@
 
 #include "UI/Dialogs/Base/OKCancelDialog.h"
 
-class ComboBox;
-class QCheckBox;
-
 class QuantizeDialog : public OKCancelDialog {
     Q_OBJECT
+    Q_PROPERTY(int gridIndex MEMBER m_gridIndex NOTIFY gridChanged)
+    Q_PROPERTY(bool quantizeStart MEMBER m_quantizeStart NOTIFY optionsChanged)
+    Q_PROPERTY(bool quantizeLength MEMBER m_quantizeLength NOTIFY optionsChanged)
 
 public:
     explicit QuantizeDialog(QWidget *parent = nullptr);
 
     void setQuantize(int quantize);
     [[nodiscard]] int quantize() const;
-    [[nodiscard]] bool quantizeStart() const;
-    [[nodiscard]] bool quantizeLength() const;
+    [[nodiscard]] bool quantizeStart() const { return m_quantizeStart; }
+    [[nodiscard]] bool quantizeLength() const { return m_quantizeLength; }
+
+signals:
+    void gridChanged();
+    void optionsChanged();
 
 private:
-    ComboBox *m_cbQuantize = nullptr;
-    QCheckBox *m_chkStart = nullptr;
-    QCheckBox *m_chkLength = nullptr;
+    int m_gridIndex = 0;
+    bool m_quantizeStart = true;
+    bool m_quantizeLength = true;
 };
 
 #endif // QUANTIZEDIALOG_H

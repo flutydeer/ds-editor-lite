@@ -10,7 +10,7 @@ FocusScope {
     required property int rowSpacing
     required property int radioSize
     property bool ready: false
-    readonly property var colors: controller.colors
+    readonly property var colors: controller.dialogColors
     readonly property color ink: colors["control.foreground.default"]
     readonly property point itemOrigin: Qt.point(0, 0)
     function refresh() {
@@ -57,29 +57,15 @@ FocusScope {
         leftPadding: root.radioSize + spacing
         onToggled: if (checked) root.refresh()
     }
-    component Flag: Basic.CheckBox {
-        id: flag
+    component Flag: DialogCheckBox {
         required property string hint
-        focusPolicy: Qt.StrongFocus
-        hoverEnabled: true
-        padding: 0
-        spacing: 6
-        leftPadding: 16 + spacing
-        implicitWidth: leftPadding + contentItem.implicitWidth
-        implicitHeight: Math.max(16, contentItem.implicitHeight)
+        colors: root.colors
+        originRoot: root
+        font: root.controlFont
         Basic.ToolTip.visible: hovered
         Basic.ToolTip.delay: Qt.styleHints.mousePressAndHoldInterval
         Basic.ToolTip.text: hint
         Accessible.name: hint
-        indicator: Rectangle {
-            width: 16
-            height: 16
-            y: Math.round((flag.height - height) / 2)
-            radius: 4
-            color: root.colors[flag.checked ? "control.fill.checked" : "checkBox.fill.unchecked"]
-            Image { anchors.fill: parent; source: "qrc:/svg/checkbox/check-line-padded.svg"; visible: flag.checked }
-        }
-        contentItem: Caption { text: flag.text }
         onToggled: root.refresh()
     }
     component StepButton: Basic.Button {

@@ -1,54 +1,53 @@
 #include "QuantizeDialog.h"
 
 #include "UI/Utils/QuantizeOptions.h"
+#include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ComboBox.h>
 
-#include <QCheckBox>
-#include <QFormLayout>
-#include <QHBoxLayout>
-#include <QLabel>
+#include <QQuickItem>
+#include <QQuickWidget>
+#include <QStyle>
 #include <QVBoxLayout>
 
 QuantizeDialog::QuantizeDialog(QWidget *parent) : OKCancelDialog(parent) {
     setWindowTitle(tr("Quantize"));
     setTitle(tr("Quantize"));
 
-    m_cbQuantize = new ComboBox(WheelEventPolicy::Handle);
-    m_cbQuantize->addItems(QuantizeOptions::strings());
-
-    m_chkStart = new QCheckBox(tr("Quantize start position"));
-    m_chkStart->setChecked(true);
-    m_chkLength = new QCheckBox(tr("Quantize length"));
-    m_chkLength->setChecked(true);
-
-    const auto formLayout = new QFormLayout;
-    formLayout->setContentsMargins(0, 0, 0, 0);
-    formLayout->addRow(tr("Grid:"), m_cbQuantize);
-    formLayout->addRow(m_chkStart);
-    formLayout->addRow(m_chkLength);
-
-    const auto bodyLayout = new QVBoxLayout(body());
-    bodyLayout->setContentsMargins(0, 0, 0, 0);
-    bodyLayout->addLayout(formLayout);
+    auto *view = new QQuickWidget(body());
+    view->setObjectName(QStringLiteral("quantizeForm"));
+    view->setFocusPolicy(Qt::StrongFocus);
+    view->setClearColor(Qt::transparent);
+    view->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    installEditorQuickIcons(*view->engine());
+    auto *layout = new QVBoxLayout(body());
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(view);
+    view->setInitialProperties({
+        {"controller", QVariant::fromValue(this)}, {"controlFont", font()},
+        {"divisions", QuantizeOptions::strings()}, {"rowSpacing", layout->spacing()},
+        {"columnSpacing", style()->pixelMetric(QStyle::PM_LayoutHorizontalSpacing)}});
+    view->setSource(QUrl(QStringLiteral("qrc:/ui/QuantizeForm.qml")));
+    if (auto *form = view->rootObject()) {
+        const auto resizeToContent = [view, form] {
+            view->setFixedHeight(qCeil(form->implicitHeight()));
+        };
+        connect(form, &QQuickItem::implicitHeightChanged, view, resizeToContent);
+        resizeToContent();
+    }
 
     connect(okButton(), &AccentButton::clicked, this, &QDialog::accept);
     connect(cancelButton(), &Button::clicked, this, &QDialog::reject);
 }
 
 void QuantizeDialog::setQuantize(int quantize) {
-    m_cbQuantize->setCurrentIndex(QuantizeOptions::indexOf(quantize));
+    const int index = QuantizeOptions::indexOf(quantize);
+    if (m_gridIndex != index) {
+        m_gridIndex = index;
+        emit gridChanged();
+    }
 }
 
 int QuantizeDialog::quantize() const {
-    return QuantizeOptions::values().at(m_cbQuantize->currentIndex());
-}
-
-bool QuantizeDialog::quantizeStart() const {
-    return m_chkStart->isChecked();
-}
-
-bool QuantizeDialog::quantizeLength() const {
-    return m_chkLength->isChecked();
+    return QuantizeOptions::values().value(m_gridIndex, 16);
 }

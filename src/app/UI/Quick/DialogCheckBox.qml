@@ -1,0 +1,48 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic as Basic
+
+Basic.CheckBox {
+    id: box
+    required property var colors
+    required property Item originRoot
+    property point rootOrigin: Qt.point(0, 0)
+    focusPolicy: Qt.StrongFocus
+    hoverEnabled: true
+    spacing: 6
+    padding: 0
+    leftPadding: indicator.width + spacing
+    implicitWidth: leftPadding + contentItem.implicitWidth
+    implicitHeight: Math.max(indicator.height, contentItem.implicitHeight)
+    indicator: Rectangle {
+        width: 16
+        height: width
+        y: Math.round((box.height - height) / 2)
+        radius: 4
+        color: {
+            if (box.checked)
+                return box.colors[!box.enabled ? "control.fill.checkedDisabled"
+                                  : box.down ? "control.fill.checkedPressed"
+                                  : box.hovered ? "control.fill.checkedHover" : "control.fill.checked"]
+            return box.colors[box.down ? "checkBox.fill.uncheckedPressed"
+                              : box.hovered ? "checkBox.fill.uncheckedHover" : "checkBox.fill.unchecked"]
+        }
+        border.width: !box.enabled && !box.checked ? 1 : 0
+        border.color: box.colors["control.border.disabled"]
+        Image {
+            anchors.fill: parent
+            visible: box.checked
+            source: "qrc:/svg/checkbox/check-line-padded.svg"
+            sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+        }
+    }
+    contentItem: ScreenLabel {
+        text: box.text
+        font: box.font
+        elide: Qt.ElideNone
+        color: box.colors[box.enabled ? "control.foreground.default" : "control.foreground.disabled"]
+        backgroundColor: box.colors["surface.input"]
+        originRoot: box.originRoot
+        rootOrigin: box.rootOrigin
+    }
+}

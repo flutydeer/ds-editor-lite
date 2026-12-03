@@ -9,6 +9,8 @@ Basic.ComboBox {
     property point rootOrigin: Qt.point(0, 0)
     property color underlyingColor: colors["surface.panel"]
     property bool showIndicator: true
+    property alias popupType: choicePopup.popupType
+    property real maximumPopupHeight: Math.max(32, originRoot.height - height - 24)
     readonly property color fill: colors[!enabled ? "control.fill.disabled"
                                                   : hovered ? "control.fill.hover" : "control.fill.default"]
     implicitHeight: 28
@@ -68,10 +70,10 @@ Basic.ComboBox {
         }
     }
     popup: Basic.Popup {
+        id: choicePopup
         y: choice.height
         width: choice.width
-        height: Math.min(Math.max(32, choice.originRoot.height - choice.height - 24),
-                         contentItem.implicitHeight + 2 * padding)
+        height: Math.min(choice.maximumPopupHeight, contentItem.implicitHeight + 2 * padding)
         padding: 4
         margins: 8
         background: Rectangle {

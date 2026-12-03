@@ -4,6 +4,7 @@
 #include <QDialog>
 #include <QPointer>
 #include <QDialogButtonBox>
+#include <QVariantMap>
 #include <memory>
 #include <vector>
 
@@ -49,6 +50,7 @@ private:
 
 class Dialog : public QDialog {
     Q_OBJECT
+    Q_PROPERTY(QVariantMap dialogColors READ dialogColors NOTIFY dialogColorsChanged)
 
 public:
     explicit Dialog(QWidget *parent = nullptr, Qt::WindowFlags f = Qt::WindowFlags());
@@ -66,12 +68,16 @@ public:
 
     QWidget *body() const;
     DialogButtonBar *buttonBar() const;
+    [[nodiscard]] QVariantMap dialogColors() const;
 
     [[nodiscard]] QWK::WidgetWindowAgent *windowAgent() const;
 
     [[nodiscard]] static QWidget *globalParent();
     static void setGlobalContext(QWidget *parent);
     void setProjectModal(bool enabled = true);
+
+signals:
+    void dialogColorsChanged();
 
 protected:
     bool event(QEvent *event) override;

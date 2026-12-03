@@ -249,7 +249,9 @@ Dialog::Dialog(QWidget *parent, const Qt::WindowFlags f)
 #endif
     }
 
-    ThemeManager::instance()->addWindow(this);
+    auto *theme = ThemeManager::instance();
+    theme->addWindow(this);
+    connect(theme, &ThemeManager::themeChanged, this, &Dialog::dialogColorsChanged);
 }
 
 Dialog::~Dialog() {
@@ -356,6 +358,22 @@ void Dialog::setNeutralButton(Button *button, QDialogButtonBox::ButtonRole role)
 
 QWidget *Dialog::body() const {
     return m_body;
+}
+
+QVariantMap Dialog::dialogColors() const {
+    QVariantMap result;
+    const auto *theme = ThemeManager::instance();
+    for (const auto key : {"control.fill.default", "control.fill.hover", "control.fill.pressed",
+                           "control.fill.disabled", "control.fill.checked", "control.fill.checkedHover",
+                           "control.fill.checkedPressed", "control.fill.checkedDisabled",
+                           "control.foreground.default", "control.foreground.disabled",
+                           "control.border.default", "control.border.disabled",
+                           "checkBox.fill.unchecked", "checkBox.fill.uncheckedHover",
+                           "checkBox.fill.uncheckedPressed", "border.strong", "selection.inactiveFill",
+                           "selection.textFill", "selection.text", "surface.input", "surface.popup",
+                           "surface.panel", "text.primary", "text.secondary", "text.accent", "accent.default"})
+        result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
+    return result;
 }
 
 DialogButtonBar *Dialog::buttonBar() const {

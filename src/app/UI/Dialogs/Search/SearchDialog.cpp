@@ -4,7 +4,6 @@
 #include "Automation/CoreRuntime.h"
 #include "Controller/ClipController.h"
 #include "Controller/EditorViewController.h"
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Note.h>
 #include <QApplication>
@@ -71,24 +70,11 @@ SearchDialog::SearchDialog(SingingClip *clip, QWidget *parent) : Dialog(parent),
                                 {"rowSpacing", layout->spacing()},
                                 {"radioSize", style()->pixelMetric(QStyle::PM_ExclusiveIndicatorWidth)}});
     view->setSource(QUrl(QStringLiteral("qrc:/ui/SearchLyrics.qml")));
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, &SearchDialog::colorsChanged);
     if (parent) {
         const auto bounds = QApplication::primaryScreen()->geometry();
         move(bounds.left() + bounds.width() * 3 / 4 - width() / 2,
              bounds.top() + bounds.height() / 4 - height() / 2);
     }
-}
-
-QVariantMap SearchDialog::colors() const {
-    QVariantMap result;
-    const auto *theme = ThemeManager::instance();
-    for (const auto key : {"control.fill.default", "control.fill.hover", "control.fill.pressed",
-                           "control.foreground.default", "control.foreground.disabled",
-                           "control.border.default", "checkBox.fill.unchecked", "control.fill.checked",
-                           "border.strong", "selection.inactiveFill", "selection.textFill",
-                           "selection.text", "surface.input", "accent.default"})
-        result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
-    return result;
 }
 
 QString SearchDialog::resultCountText() const {

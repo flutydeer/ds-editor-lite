@@ -67,7 +67,6 @@
 #include <QApplication>
 #include <QAbstractButton>
 #include <QAction>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QCloseEvent>
 #include <QDragEnterEvent>
@@ -91,6 +90,7 @@
 #include <QScopedValueRollback>
 #include <QSignalSpy>
 #include <QQuickItem>
+#include <QQuickWidget>
 #include <QQuickView>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -427,31 +427,30 @@ void ApplicationGuiTests::mainMenuQuantizationUsesTheChosenScopeAndOptions() {
             if (dialog->isVisible())
                 dialog->reject();
         });
-        auto *grid = dialog->findChild<QComboBox *>();
+        auto *view = dialog->findChild<QQuickWidget *>("quantizeForm");
+        QVERIFY(view && view->rootObject());
+        QTRY_VERIFY(dialog->isActiveWindow());
+        const auto control = [view](const char *name) {
+            return view->rootObject()->findChild<QQuickItem *>(QString::fromLatin1(name));
+        };
+        auto *grid = control("quantizeGrid");
+        auto *start = control("quantizeStart");
+        auto *length = control("quantizeLength");
         QVERIFY(grid);
-        QCOMPARE(grid->currentText(), QStringLiteral("1/16"));
-        const auto eighth = grid->findText(QStringLiteral("1/8"));
-        QVERIFY(eighth >= 0);
-        grid->setFocus();
-        QTest::keyClick(grid, Qt::Key_Home);
-        for (int index = 0; index < eighth; ++index)
-            QTest::keyClick(grid, Qt::Key_Down);
-        QCOMPARE(grid->currentText(), QStringLiteral("1/8"));
-        QCheckBox *start = nullptr;
-        QCheckBox *length = nullptr;
-        for (auto *box : dialog->findChildren<QCheckBox *>()) {
-            if (box->text() == QuantizeDialog::tr("Quantize start position"))
-                start = box;
-            if (box->text() == QuantizeDialog::tr("Quantize length"))
-                length = box;
-        }
         QVERIFY(start && length);
-        QVERIFY(start->isChecked() && length->isChecked());
+        QCOMPARE(grid->property("displayText").toString(), QStringLiteral("1/16"));
+        view->setFocus(Qt::TabFocusReason);
+        grid->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(grid->hasActiveFocus());
+        QTest::keyClick(dialog->windowHandle(), Qt::Key_Up);
+        QCOMPARE(grid->property("displayText").toString(), QStringLiteral("1/8"));
+        QVERIFY(dialog->quantizeStart() && dialog->quantizeLength());
         auto *unchecked = quantizeStart ? length : start;
-        unchecked->setFocus();
-        QTest::keyClick(unchecked, Qt::Key_Space);
-        QCOMPARE(start->isChecked(), quantizeStart);
-        QCOMPARE(length->isChecked(), !quantizeStart);
+        unchecked->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(unchecked->hasActiveFocus());
+        QTest::keyClick(dialog->windowHandle(), Qt::Key_Space);
+        QCOMPARE(dialog->quantizeStart(), quantizeStart);
+        QCOMPARE(dialog->quantizeLength(), !quantizeStart);
         QCOMPARE(runtime.documentVersion(), before);
         answered = true;
         QTest::mouseClick(accept ? static_cast<QWidget *>(dialog->okButton())
