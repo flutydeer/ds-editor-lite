@@ -1075,14 +1075,23 @@ void NativeDesktopTests::rhiPianoViewportChangesReachTheNextFrame() {
     if (QTest::currentTestFailed())
         return;
     auto &canvas = *fixture.canvas;
-    const auto initial = canvas.grabFramebuffer();
+    // Compare the same scrollbar opacity even when the render loop advances between grabs.
+    const auto bars = canvas.rootObject()->findChildren<EditorScrollBar *>();
+    for (auto *bar : bars)
+        bar->setAnimationEnabled(false);
+    const auto grabViewport = [&] {
+        for (auto *bar : bars)
+            bar->showActivity();
+        return canvas.grabFramebuffer();
+    };
+    const auto initial = grabViewport();
     QVERIFY(!initial.isNull());
     QVERIFY(canvas.setViewScale(2.0, 1.0));
-    const auto firstZoom = canvas.grabFramebuffer();
+    const auto firstZoom = grabViewport();
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
-    const auto settledZoom = canvas.grabFramebuffer();
+    const auto settledZoom = grabViewport();
     const QRect noteRows(0, initial.height() / 3, initial.width(), initial.height() / 3);
     QVERIFY(settledZoom.copy(noteRows) != initial.copy(noteRows));
     QCOMPARE(firstZoom.copy(noteRows), settledZoom.copy(noteRows));
@@ -1092,10 +1101,10 @@ void NativeDesktopTests::rhiPianoViewportChangesReachTheNextFrame() {
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
-    const auto narrowWidth = canvas.grabFramebuffer().width();
+    const auto narrowWidth = grabViewport().width();
     QVERIFY(narrowWidth > 0);
     canvas.resize(originalSize);
-    const auto firstResize = canvas.grabFramebuffer();
+    const auto firstResize = grabViewport();
     QCOMPARE(firstResize.size(), settledZoom.size());
     const QRect exposed(narrowWidth, noteRows.y(), settledZoom.width() - narrowWidth,
                         noteRows.height());
