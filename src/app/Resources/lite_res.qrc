@@ -34,6 +34,7 @@
         <file alias="ui/ParameterToolbar.qml">../UI/Views/ClipEditor/ParamEditor/ParameterToolbar.qml</file>
         <file alias="ui/ScreenGeometry.js">../UI/Quick/ScreenGeometry.js</file>
         <file alias="ui/ScreenControlShape.qml">../UI/Quick/ScreenControlShape.qml</file>
+        <file alias="ui/ScreenPixmapIcon.qml">../UI/Quick/ScreenPixmapIcon.qml</file>
         <file alias="ui/ScreenLabel.qml">../UI/Quick/ScreenLabel.qml</file>
         <file alias="ui/SearchLyrics.qml">../UI/Dialogs/Search/SearchLyrics.qml</file>
         <file alias="ui/DialogCheckBox.qml">../UI/Quick/DialogCheckBox.qml</file>
