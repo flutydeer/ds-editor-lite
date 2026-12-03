@@ -2,6 +2,7 @@
 
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include "UI/Utils/QuickWidgetPointerInput.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
 #include <QCoreApplication>
 #include <QMouseEvent>
 #include <QQuickWindow>
@@ -12,7 +13,7 @@ PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
     : EditorRhiWidget(
           QStringLiteral("PianoRollRhi"),
           new PianoRollCanvasItem(nullptr, PianoRollCanvasItem::ThemeSource::HostProperties),
-          parent),
+          parent, true),
       m_canvas(static_cast<PianoRollCanvasItem *>(canvasItem())) {
     setObjectName(QStringLiteral("PianoRollRhiWidget"));
     setMouseTracking(true);
@@ -21,8 +22,10 @@ PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
     m_canvas->setFocus(true);
     m_canvas->setCanvasFont(font());
     m_canvas->setPresentationEnabled(isVisible());
-    observeQuickWidgetOrigin(*this, *m_canvas,
-                             [this](QPointF origin) { m_canvas->setRasterOrigin(origin); });
+    observeQuickWidgetOrigin(*this, *m_canvas, [this](QPointF origin) {
+        if (!presentation()->isExternal())
+            m_canvas->setRasterOrigin(origin);
+    });
     connect(m_canvas, &PianoRollCanvasItem::timeRangeChanged, this,
             &PianoRollRhiWidget::timeRangeChanged);
     connect(m_canvas, &PianoRollCanvasItem::keyRangeChanged, this,
@@ -37,6 +40,16 @@ PianoRollRhiWidget::PianoRollRhiWidget(QWidget *parent)
             &PianoRollRhiWidget::contextMenuRequested);
     connect(m_canvas, &PianoRollCanvasItem::autoPageTurnAvailabilityChanged, this,
             &PianoRollRhiWidget::autoPageTurnAvailabilityChanged);
+}
+
+void PianoRollRhiWidget::attachQuickPresentation(QQuickItem *slot) {
+    presentation()->attach(slot);
+    m_canvas->setRasterOrigin(slot ? QPointF() : mapTo(window(), QPointF()));
+    m_canvas->setPresentationEnabled(slot || isVisible());
+}
+
+PianoRollCanvasItem *PianoRollRhiWidget::quickCanvas() const {
+    return m_canvas;
 }
 
 bool PianoRollRhiWidget::event(QEvent *event) {
@@ -115,7 +128,8 @@ bool PianoRollRhiWidget::event(QEvent *event) {
             break;
         case QEvent::Show:
         case QEvent::Hide:
-            m_canvas->setPresentationEnabled(event->type() == QEvent::Show);
+            if (!presentation()->isExternal())
+                m_canvas->setPresentationEnabled(event->type() == QEvent::Show);
             break;
         case QEvent::WindowDeactivate:
             m_canvas->interruptNavigation();

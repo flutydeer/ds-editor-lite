@@ -180,7 +180,7 @@ int PianoRollKeyboardItem::keyAtPosition(const QPointF &pos) const {
 }
 
 PianoKeyboardView::PianoKeyboardView(QWidget *parent)
-    : PianoKeyboardBase(new PianoRollKeyboardItem, parent) {
+    : PianoKeyboardBase(new PianoRollKeyboardItem, parent, true) {
     setFixedWidth(ClipEditorGlobal::pianoKeyboardWidth);
     connect(m_item, &PianoKeyboardItem::noteOn, this, [](int key) {
         if (auto *integrator = AudioSystem::midiSystem()->integrator())

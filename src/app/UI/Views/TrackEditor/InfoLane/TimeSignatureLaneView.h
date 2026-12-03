@@ -6,7 +6,7 @@
 class TimeSignatureLaneView final : public InfoLaneView {
     Q_OBJECT
 public:
-    explicit TimeSignatureLaneView(QWidget *parent = nullptr);
+    explicit TimeSignatureLaneView(QWidget *parent = nullptr, bool detachable = false);
 
 private:
     void openEditorFor(int barIndex);

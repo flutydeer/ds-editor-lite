@@ -17,6 +17,8 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PronunciationView.h"
 #include "UI/Views/ClipEditor/PianoRoll/SplitLineIndicator.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
@@ -115,11 +117,25 @@ void ApplicationGuiTests::nativePianoRollCommitsNotesAndInlineLyrics() {
         return;
     QQuickWindow window;
     window.resize(720, 390);
-    PianoRollCanvasItem canvas(window.contentItem());
-    canvas.setPosition({37, 23});
-    canvas.setSize({640, 340});
-    canvas.setDataContext(singingClip);
-    canvas.setEditMode(ClipEditorGlobal::DrawNote);
+    QQuickItem dockSlot(window.contentItem());
+    dockSlot.setPosition({37, 23});
+    dockSlot.setSize({640, 340});
+    QQuickWindow detached;
+    detached.resize(720, 390);
+    QQuickItem detachedSlot(detached.contentItem());
+    detachedSlot.setPosition({29, 17});
+    detachedSlot.setSize(dockSlot.size());
+    PianoRollView editor;
+    editor.resize(640, 340);
+    editor.setDataContext(singingClip);
+    editor.onEditModeChanged(ClipEditorGlobal::DrawNote);
+    auto *widgetCanvas = editor.findChild<PianoRollRhiWidget *>();
+    QVERIFY(widgetCanvas);
+    auto &canvas = *widgetCanvas->quickCanvas();
+    auto *const scene = editor.quickContent();
+    editor.attachQuickPresentation(&dockSlot);
+    QCOMPARE(scene->parentItem(), &dockSlot);
+    QCOMPARE(canvas.window(), &window);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     window.requestActivate();
@@ -159,11 +175,19 @@ void ApplicationGuiTests::nativePianoRollCommitsNotesAndInlineLyrics() {
     QCOMPARE(note->keyIndex(), 60);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
     QVERIFY(!editSessionManager->hasActiveTransaction());
-    canvas.setEditMode(ClipEditorGlobal::Select);
-    QTest::mouseClick(&window, Qt::LeftButton, {}, pointAt(640, 60));
+    editor.onEditModeChanged(ClipEditorGlobal::Select);
+    editor.attachQuickPresentation(&detachedSlot);
+    QCOMPARE(editor.quickContent(), scene);
+    QCOMPARE(scene->parentItem(), &detachedSlot);
+    QCOMPARE(canvas.window(), &detached);
+    detached.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&detached));
+    detached.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &detached);
+    QTest::mouseClick(&detached, Qt::LeftButton, {}, pointAt(640, 60));
     QVERIFY(canvasAccessible->text(QAccessible::Description).contains(note->lyric()));
     QVERIFY(canvasAccessible->text(QAccessible::Description).contains(QStringLiteral("C4")));
-    QTest::mouseDClick(&window, Qt::LeftButton, {}, pointAt(640, 60));
+    QTest::mouseDClick(&detached, Qt::LeftButton, {}, pointAt(640, 60));
     auto *field = canvas.findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
     QVERIFY(field);
     QTRY_VERIFY(field->hasActiveFocus());
@@ -171,14 +195,19 @@ void ApplicationGuiTests::nativePianoRollCommitsNotesAndInlineLyrics() {
     QVERIFY(accessible);
     QCOMPARE(accessible->text(QAccessible::Name), PianoRollCanvasItem::tr("Lyric"));
     const auto previous = note->lyric();
-    QTest::keySequence(&window, QKeySequence::SelectAll);
-    QTest::keyClick(&window, Qt::Key_A);
-    QTest::keyClick(&window, Qt::Key_Return);
+    QTest::keySequence(&detached, QKeySequence::SelectAll);
+    QTest::keyClick(&detached, Qt::Key_A);
+    QTest::keyClick(&detached, Qt::Key_Return);
     QTRY_COMPARE(note->lyric(), QStringLiteral("a"));
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(note->lyric(), previous);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(singingClip->notes().count(), 0);
+    editor.attachQuickPresentation(nullptr);
+    QCOMPARE(scene->parentItem(), nullptr);
+    QCOMPARE(canvas.window(), widgetCanvas->quickWindow());
+    editor.show();
+    QTRY_VERIFY(widgetCanvas->isVisible());
 }
 
 void ApplicationGuiTests::nativePianoRollDiscardsAnInterruptedStroke_data() {

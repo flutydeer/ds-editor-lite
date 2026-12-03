@@ -5,6 +5,8 @@
 
 #include <QQuickWidget>
 
+class QuickWidgetPresentation;
+
 // Connects the Quick control to the widget layout, theme and enclosing scroll area.
 class PianoKeyboardBase : public QQuickWidget {
     Q_OBJECT
@@ -24,6 +26,7 @@ public:
     void setHeldKey(int key, bool held);
     void clearHeldKeys();
     bool isKeyHeld(int key) const;
+    void attachQuickPresentation(QQuickItem *slot);
 
 public slots:
     void setKeyRange(double top, double bottom);
@@ -33,12 +36,14 @@ signals:
     void wheelScroll(QWheelEvent *event);
 
 protected:
-    explicit PianoKeyboardBase(PianoKeyboardItem *item, QWidget *parent);
+    explicit PianoKeyboardBase(PianoKeyboardItem *item, QWidget *parent,
+                               bool detachable = false);
     bool event(QEvent *event) override;
     PianoKeyboardItem *const m_item;
 
 private:
     int m_trackColorIndex = 0;
+    QuickWidgetPresentation *m_presentation = nullptr;
 };
 
 #endif // PIANOKEYBOARDBASE_H

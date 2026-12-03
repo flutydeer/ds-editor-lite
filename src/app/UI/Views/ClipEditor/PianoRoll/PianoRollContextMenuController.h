@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QList>
 #include <QPoint>
+#include <QPointer>
 #include <QString>
 #include <QVector>
 
@@ -66,6 +67,7 @@ class PianoRollContextMenuController final : public QObject {
     Q_OBJECT
 public:
     explicit PianoRollContextMenuController(QWidget *owner);
+    void setOwner(QWidget *owner);
 
     void showMenu(const PianoRollMenuContext &context, SingingClip *clip,
                   IPianoRollPreviewHost *previewHost, IAnchorCommandHost *anchorHost);
@@ -82,7 +84,7 @@ private:
     static bool canResetPhonemeDurations(const SingingClip *clip,
                                          const QList<int> &selectedNoteIds);
 
-    QWidget *m_owner = nullptr;
+    QPointer<QWidget> m_owner;
 };
 
 #endif // PIANOROLLCONTEXTMENUCONTROLLER_H

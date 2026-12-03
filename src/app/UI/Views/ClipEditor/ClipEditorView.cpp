@@ -103,12 +103,11 @@ EditorViewGlobal::Region ClipEditorView::focusedRegion() const {
     // own an edit command
     if (m_editorMode == EditorMode::Audio)
         return EditorViewGlobal::Region::None;
+    if (m_pianoRollEditorView->pianoRollView()->hasEditorFocus())
+        return EditorViewGlobal::Region::PianoRoll;
     auto *focused = QApplication::focusWidget();
     if (!focused)
         return EditorViewGlobal::Region::None;
-    auto *piano = m_pianoRollEditorView->pianoRollView();
-    if (focused == piano || piano->isAncestorOf(focused))
-        return EditorViewGlobal::Region::PianoRoll;
     auto *parameters = m_pianoRollEditorView->paramEditorView();
     if (focused == parameters || parameters->isAncestorOf(focused))
         return EditorViewGlobal::Region::Parameters;

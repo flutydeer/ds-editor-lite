@@ -4,6 +4,8 @@
 #include "InfoLaneItem.h"
 #include <QQuickWidget>
 
+class QuickWidgetPresentation;
+
 // Connects a Quick timeline lane to the current editor layout and its theme.
 class InfoLaneView : public QQuickWidget {
     Q_OBJECT
@@ -18,6 +20,7 @@ class InfoLaneView : public QQuickWidget {
                        QColor lastPlayheadColor READ lastPlayheadColor WRITE setLastPlayheadColor)
 
 public:
+    void attachQuickPresentation(QQuickItem *slot);
     void setPixelsPerQuarterNote(int pixels);
     void setQuantize(int quantize);
     void setTimeline(const Timeline &timeline);
@@ -32,10 +35,14 @@ signals:
     void wheelVerScroll(QWheelEvent *event);
 
 protected:
-    explicit InfoLaneView(InfoLaneItem::Kind kind, QWidget *parent);
+    explicit InfoLaneView(InfoLaneItem::Kind kind, QWidget *parent, bool detachable = false);
     bool event(QEvent *event) override;
     void contextMenuEvent(QContextMenuEvent *event) override;
     InfoLaneItem *const m_item;
+
+private:
+    QuickWidgetPresentation *m_presentation = nullptr;
+    std::function<QImage()> m_widgetBackground;
 };
 
 #endif // INFOLANEVIEW_H

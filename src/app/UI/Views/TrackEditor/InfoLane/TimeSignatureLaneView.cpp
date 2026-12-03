@@ -7,8 +7,8 @@
 #include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Utils/IconUtils.h>
 
-TimeSignatureLaneView::TimeSignatureLaneView(QWidget *parent)
-    : InfoLaneView(InfoLaneItem::Kind::TimeSignature, parent) {
+TimeSignatureLaneView::TimeSignatureLaneView(QWidget *parent, bool detachable)
+    : InfoLaneView(InfoLaneItem::Kind::TimeSignature, parent, detachable) {
     setObjectName(QStringLiteral("timeSignatureLaneView"));
     connect(m_item, &InfoLaneItem::editRequested, this, &TimeSignatureLaneView::openEditorFor);
     connect(m_item, &InfoLaneItem::markerMenuRequested, this,

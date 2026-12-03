@@ -1,7 +1,7 @@
 #include "TimeAxisLaneView.h"
 
-TimeAxisLaneView::TimeAxisLaneView(QWidget *parent)
-    : InfoLaneView(InfoLaneItem::Kind::Seconds, parent) {
+TimeAxisLaneView::TimeAxisLaneView(QWidget *parent, bool detachable)
+    : InfoLaneView(InfoLaneItem::Kind::Seconds, parent, detachable) {
     setObjectName(QStringLiteral("timeAxisLaneView"));
 }
 

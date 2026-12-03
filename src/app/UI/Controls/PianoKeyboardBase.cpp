@@ -2,6 +2,7 @@
 
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
 
 #include <lite/GUI/Controls/TouchClaimFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -10,14 +11,19 @@
 #include <QMouseEvent>
 #include <QWheelEvent>
 
-PianoKeyboardBase::PianoKeyboardBase(PianoKeyboardItem *item, QWidget *parent)
+PianoKeyboardBase::PianoKeyboardBase(PianoKeyboardItem *item, QWidget *parent, bool detachable)
     : QQuickWidget(parent), m_item(item) {
     setMouseTracking(true);
     setFocusPolicy(Qt::NoFocus);
     setClearColor(Qt::transparent);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
-    setContent({}, nullptr, m_item);
-    addQuickWidgetBackground(*this, *m_item);
+    if (detachable) {
+        m_presentation = new QuickWidgetPresentation(*this, *m_item);
+        addQuickWidgetBackground(*this, *m_presentation->fallbackSlot());
+    } else {
+        setContent({}, nullptr, m_item);
+        addQuickWidgetBackground(*this, *m_item);
+    }
     // Hover belongs to the visible widget. The offscreen Quick window has its own cursor origin.
     m_item->setAcceptHoverEvents(false);
     m_item->setKeyboardFont(font());
@@ -34,11 +40,21 @@ PianoKeyboardBase::PianoKeyboardBase(PianoKeyboardItem *item, QWidget *parent)
     });
 }
 
+void PianoKeyboardBase::attachQuickPresentation(QQuickItem *slot) {
+    if (!m_presentation)
+        return;
+    m_item->cancelPointer();
+    m_presentation->attach(slot);
+    m_item->setAcceptHoverEvents(slot != nullptr);
+}
+
 bool PianoKeyboardBase::event(QEvent *event) {
-    if (event->type() == QEvent::Leave || event->type() == QEvent::Hide)
-        m_item->cancelPointer();
-    else if (event->type() == QEvent::MouseMove)
-        m_item->hoverAt(static_cast<QMouseEvent *>(event)->position());
+    if (!m_presentation || !m_presentation->isExternal()) {
+        if (event->type() == QEvent::Leave || event->type() == QEvent::Hide)
+            m_item->cancelPointer();
+        else if (event->type() == QEvent::MouseMove)
+            m_item->hoverAt(static_cast<QMouseEvent *>(event)->position());
+    }
     const bool handled = QQuickWidget::event(event);
     if (event->type() == QEvent::FontChange)
         m_item->setKeyboardFont(font());

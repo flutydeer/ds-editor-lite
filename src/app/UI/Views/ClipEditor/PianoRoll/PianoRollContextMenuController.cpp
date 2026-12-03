@@ -72,6 +72,10 @@ PianoRollContextMenuController::PianoRollContextMenuController(QWidget *owner)
     : QObject(owner), m_owner(owner) {
 }
 
+void PianoRollContextMenuController::setOwner(QWidget *owner) {
+    m_owner = owner;
+}
+
 void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &context,
                                               SingingClip *clip,
                                               IPianoRollPreviewHost *previewHost,

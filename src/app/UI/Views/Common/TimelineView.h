@@ -5,6 +5,8 @@
 
 #include <QQuickWidget>
 
+class QuickWidgetPresentation;
+
 // Adapts the ruler to editor layouts and their QSS theme properties.
 class TimelineView : public QQuickWidget {
     Q_OBJECT
@@ -32,9 +34,10 @@ class TimelineView : public QQuickWidget {
                        QColor pieceFailedColor READ pieceFailedColor WRITE setPieceFailedColor)
 
 public:
-    explicit TimelineView(QWidget *parent = nullptr);
+    explicit TimelineView(QWidget *parent = nullptr, bool detachable = false);
     void setCanEditLoop(bool canEdit);
     void setPixelsPerQuarterNote(int pixels);
+    void attachQuickPresentation(QQuickItem *slot);
 
 public slots:
     void setTimeRange(double startTick, double endTick);
@@ -48,6 +51,8 @@ signals:
 
 private:
     TimelineItem *const m_item;
+    QuickWidgetPresentation *m_presentation = nullptr;
+    std::function<QImage()> m_widgetBackground;
 };
 
 #endif // TIMELINEVIEW_H

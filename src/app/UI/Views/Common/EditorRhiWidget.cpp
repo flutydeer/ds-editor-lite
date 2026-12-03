@@ -2,6 +2,7 @@
 
 #include "EditorCanvasItem.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
 #include <lite/Support/ObjectContext.h>
 
 #include <QEvent>
@@ -9,7 +10,8 @@
 #include <algorithm>
 #include <utility>
 
-EditorRhiWidget::EditorRhiWidget(QString diagnosticsTag, EditorCanvasItem *canvas, QWidget *parent)
+EditorRhiWidget::EditorRhiWidget(QString diagnosticsTag, EditorCanvasItem *canvas, QWidget *parent,
+                                 bool detachable)
     : QQuickWidget(parent), m_canvas(canvas), m_diagnosticsTag(std::move(diagnosticsTag)) {
     setFocusPolicy(Qt::StrongFocus);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
@@ -48,7 +50,10 @@ EditorRhiWidget::EditorRhiWidget(QString diagnosticsTag, EditorCanvasItem *canva
             [this](QQuickWindow::SceneGraphError, const QString &reason) {
                 requestBackendFailure(reason);
             });
-    setContent({}, nullptr, m_canvas);
+    if (detachable)
+        m_presentation = new QuickWidgetPresentation(*this, *m_canvas);
+    else
+        setContent({}, nullptr, m_canvas);
     installEventFilter(this);
 }
 
@@ -83,6 +88,10 @@ void EditorRhiWidget::recordFrameTiming() {
 
 EditorCanvasItem *EditorRhiWidget::canvasItem() const {
     return m_canvas;
+}
+
+QuickWidgetPresentation *EditorRhiWidget::presentation() const {
+    return m_presentation;
 }
 
 EditorRhiWidget::~EditorRhiWidget() {

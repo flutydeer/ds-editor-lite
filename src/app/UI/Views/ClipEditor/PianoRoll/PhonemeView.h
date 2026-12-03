@@ -6,6 +6,7 @@
 class PhonemeItem;
 class SingingClip;
 class ToolTip;
+class QuickWidgetPresentation;
 
 class PhonemeView final : public QQuickWidget {
     Q_OBJECT
@@ -22,6 +23,7 @@ public:
     ~PhonemeView() override;
     void setDataContext(SingingClip *clip);
     void setTrackColorIndex(int index);
+    void attachQuickPresentation(QQuickItem *slot);
 
 signals:
     void wheelHorScale(QWheelEvent *event);
@@ -51,6 +53,7 @@ private:
     void setWaveformColor(const QColor &color);
 
     PhonemeItem *m_item;
+    QuickWidgetPresentation *m_presentation = nullptr;
     ToolTip *m_tooltip = nullptr;
 };
 

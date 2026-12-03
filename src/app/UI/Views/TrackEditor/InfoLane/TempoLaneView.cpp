@@ -7,7 +7,8 @@
 #include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Utils/IconUtils.h>
 
-TempoLaneView::TempoLaneView(QWidget *parent) : InfoLaneView(InfoLaneItem::Kind::Tempo, parent) {
+TempoLaneView::TempoLaneView(QWidget *parent, bool detachable)
+    : InfoLaneView(InfoLaneItem::Kind::Tempo, parent, detachable) {
     setObjectName(QStringLiteral("tempoLaneView"));
     connect(m_item, &InfoLaneItem::editRequested, this, &TempoLaneView::openEditorFor);
     connect(m_item, &InfoLaneItem::markerMenuRequested, this, &TempoLaneView::openMarkerMenu);

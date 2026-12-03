@@ -9,6 +9,8 @@
 
 #include <QWidget>
 
+#include <memory>
+
 class PhonemeView;
 class QLabel;
 class SingingClip;
@@ -23,6 +25,7 @@ class DividerLine;
 class QWheelEvent;
 class QHideEvent;
 class QShowEvent;
+class QQuickItem;
 class TimelineView;
 
 class PianoRollView final : public QWidget {
@@ -31,6 +34,9 @@ class PianoRollView final : public QWidget {
 public:
     explicit PianoRollView(QWidget *parent = nullptr);
     ~PianoRollView() override;
+    void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickContent() const;
+    [[nodiscard]] bool hasEditorFocus() const;
     void setDataContext(SingingClip *clip) const;
     void setTrackColorIndex(int index) const;
     [[nodiscard]] PianoRollViewState viewState() const;
@@ -63,6 +69,10 @@ protected:
 
 private:
     void connectCanvas();
+    void updatePresentationVisibility() const;
+    void layoutQuickPresentation() const;
+    void refreshQuickAppearance() const;
+    void refreshQuickMenuOwner();
     void executeEditCommand(EditorInteraction::Command command) const;
     void updateAutoPageTurnButtonView(bool available);
     void updateInfoLanesVisibility() const;
@@ -72,6 +82,8 @@ private:
     [[nodiscard]] double topKeyIndex() const;
     [[nodiscard]] double bottomKeyIndex() const;
 
+    struct QuickPresentation;
+    std::unique_ptr<QuickPresentation> m_quick;
     PianoRollRhiWidget *m_canvas;
     PianoRollContextMenuController *m_contextMenuController = nullptr;
     PianoKeyboardView *m_keyboardView = nullptr;

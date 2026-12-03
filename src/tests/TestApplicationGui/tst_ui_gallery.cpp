@@ -2199,7 +2199,7 @@ void ApplicationGuiTests::captureUiGallery() try {
             QVERIFY(editor->setRegionVisibility(true, false));
             auto *host = editor->findChild<PianoRollRhiWidget *>();
             QTRY_VERIFY(host && host->isVisible());
-            auto *canvas = qobject_cast<PianoRollCanvasItem *>(host->rootObject());
+            auto *canvas = host->quickCanvas();
             QVERIFY(canvas);
             std::unique_ptr<QQuickWindow> nativeWindow;
             if (qEnvironmentVariableIntValue("LITE_EDITOR_FRAME_PROFILE_NATIVE_WINDOW")) {

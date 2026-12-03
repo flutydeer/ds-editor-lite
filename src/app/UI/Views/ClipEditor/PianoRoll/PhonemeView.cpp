@@ -2,6 +2,7 @@
 
 #include "PhonemeItem.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Utils/QuickWidgetPresentation.h"
 
 #include <lite/GUI/Controls/ToolTip.h>
 
@@ -13,9 +14,11 @@ PhonemeView::PhonemeView(QWidget *parent) : QQuickWidget(parent), m_item(new Pho
     setMouseTracking(true);
     setClearColor(Qt::transparent);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
-    setContent({}, nullptr, m_item);
-    observeQuickWidgetOrigin(*this, *m_item,
-                             [item = m_item](QPointF origin) { item->setViewportOrigin(origin); });
+    m_presentation = new QuickWidgetPresentation(*this, *m_item);
+    observeQuickWidgetOrigin(*this, *m_item, [this](QPointF origin) {
+        if (!m_presentation->isExternal())
+            m_item->setViewportOrigin(origin);
+    });
     m_item->setLaneFont(font());
     m_item->setAcceptHoverEvents(false);
     connect(m_item, &PhonemeItem::wheelHorScale, this, &PhonemeView::wheelHorScale);
@@ -47,16 +50,26 @@ PhonemeView::~PhonemeView() {
     disconnect(m_item, nullptr, this, nullptr);
 }
 
+void PhonemeView::attachQuickPresentation(QQuickItem *slot) {
+    m_item->cancelDrag();
+    m_item->clearHover();
+    m_presentation->attach(slot);
+    m_item->setViewportOrigin(slot ? QPointF() : mapTo(window(), QPointF()));
+    m_item->setAcceptHoverEvents(slot != nullptr);
+}
+
 bool PhonemeView::event(QEvent *event) {
-    if (event->type() == QEvent::Hide) {
-        m_item->cancelDrag();
-        m_item->clearHover();
-    } else if (event->type() == QEvent::Leave) {
-        m_item->clearHover();
-        unsetCursor();
-    } else if (event->type() == QEvent::MouseMove) {
-        m_item->hoverAt(static_cast<QMouseEvent *>(event)->position());
-        setCursor(m_item->cursor());
+    if (m_presentation && !m_presentation->isExternal()) {
+        if (event->type() == QEvent::Hide) {
+            m_item->cancelDrag();
+            m_item->clearHover();
+        } else if (event->type() == QEvent::Leave) {
+            m_item->clearHover();
+            unsetCursor();
+        } else if (event->type() == QEvent::MouseMove) {
+            m_item->hoverAt(static_cast<QMouseEvent *>(event)->position());
+            setCursor(m_item->cursor());
+        }
     }
     const bool handled = QQuickWidget::event(event);
     if (event->type() == QEvent::FontChange)

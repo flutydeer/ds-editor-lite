@@ -54,6 +54,8 @@ class PianoRollRhiWidget final : public EditorRhiWidget,
 
 public:
     explicit PianoRollRhiWidget(QWidget *parent = nullptr);
+    void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] PianoRollCanvasItem *quickCanvas() const;
 
     void setDataContext(SingingClip *clip);
     void setTrackColorIndex(int index);
