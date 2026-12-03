@@ -53,9 +53,7 @@ namespace {
                 line.append(LangNote(word, QStringLiteral("eng"), kUnknownG2pId));
             notes.append(line);
         }
-        const auto screen = grid.screen()->availableGeometry().adjusted(8, 32, -8, -8);
-        grid.resize(QSize(800, 400).boundedTo(screen.size()));
-        grid.move(screen.center() - grid.rect().center());
+        grid.resize(800, 400);
         grid.init(notes);
         grid.show();
         grid.activateWindow();
@@ -288,8 +286,10 @@ void ApplicationGuiTests::lyricGridMovesSelectedLinesTogether() {
         QVERIFY(grid.cellLists().at(index - 1)->y() < grid.cellLists().at(index)->y());
     if (menu) {
         const auto blankPosition = [&] {
-            const auto rect = firstSelected->bounds();
-            return grid.mapContentToView(QPointF(rect.right() - 16, rect.center().y())).toPoint();
+            const auto textRight = firstSelected->m_cells.last()->bounds().right();
+            return grid
+                .mapContentToView(QPointF(textRight + 16, firstSelected->bounds().center().y()))
+                .toPoint();
         };
         const auto chooseRowMenu = [&](const QString &text) {
             const auto belowRows =
