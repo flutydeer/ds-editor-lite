@@ -3,13 +3,18 @@
 #include "../TestSupport/MainWindowFixture.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
+#include "Controller/PlaybackController.h"
+#include "UI/Views/Common/TransportPopupWindow.h"
 #include "UI/Views/MainTitleBar/ActionButtonsView.h"
+#include "UI/Views/MainTitleBar/FilePopupWidget.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
+#include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/SystemWindowButton.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Dialogs/Base/DialogTitleBar.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
+#include "UI/Window/DetachedPanelWindow.h"
 
 
 #include <QAction>
@@ -20,10 +25,12 @@
 #include <QScopeGuard>
 #include <QWindow>
 #include <QQuickItem>
+#include <QQuickView>
 #include <QQuickWindow>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QSignalSpy>
+#include <algorithm>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <QtTest/QTest>
@@ -238,6 +245,166 @@ void ApplicationGuiTests::quickTitleBarResizesAndDeliversInputToNativeSections()
     QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                       selector->mapToScene(selector->boundingRect().center()).toPoint());
     QTRY_VERIFY(selector->property("checked").toBool());
+}
+
+void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow_data() {
+    QTest::addColumn<bool>("detached");
+    QTest::newRow("main") << false;
+    QTest::newRow("detached-piano") << true;
+}
+
+void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
+    QFETCH(bool, detached);
+    TestSupport::MainWindowFixture fixture(TestSupport::MainWindowFixture::MenuPlacement::InWindow,
+                                           false);
+    fixture.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto *chrome = fixture.window->findChild<MainTitleBar *>();
+    if (detached) {
+        QVERIFY(QMetaObject::invokeMethod(fixture.window.get(), "detachBottomPanel"));
+        auto *window = fixture.window->detachedPanelWindow();
+        QVERIFY(window && window->isVisible());
+        chrome = window->titleBar();
+    }
+    QVERIFY(chrome && chrome->playbackView() && chrome->menuView());
+    auto *bar = chrome->quickTitleBarItem();
+    QVERIFY(bar);
+    const auto embeddedWindow = bar->window();
+    const auto embeddedParent = bar->parentItem();
+    const auto objectOwner = bar->parent();
+    QVERIFY(embeddedWindow && embeddedParent);
+
+    QQuickView window;
+    const QColor background("#688932");
+    window.setColor(background);
+    window.setResizeMode(QQuickView::SizeRootObjectToView);
+    window.setSource(QUrl(QStringLiteral("qrc:/ui/EditorWorkspace.qml")));
+    auto *workspace = window.rootObject();
+    QVERIFY(workspace);
+    workspace->setProperty("titleHeight", chrome->height());
+    auto *slot = workspace->property("titlePane").value<QQuickItem *>();
+    QVERIFY(slot);
+    slot->setPosition({9.5, 3});
+    window.resize(std::max(760, chrome->minimumSizeHint().width() + 70), 180);
+    const auto cleanup = qScopeGuard([&] {
+        chrome->attachQuickPresentation(nullptr);
+        chrome->show();
+    });
+    chrome->attachQuickPresentation(slot);
+    chrome->hide();
+    QCOMPARE(bar->parentItem(), slot);
+    QCOMPARE(bar->parent(), objectOwner);
+    QCOMPARE(bar->window(), &window);
+    window.setTitle(QStringLiteral("Window with editor controls"));
+    window.show();
+    window.requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
+    const auto loop = appStatus->loopSettings.get();
+    const auto resetLoop = qScopeGuard([&] { playbackController->setLoopSettings(loop); });
+    QTest::keyClick(&window, Qt::Key_L, Qt::AltModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(appStatus->loopSettings.get().enabled, !loop.enabled, 3000);
+    QTRY_COMPARE(bar->size(), slot->size());
+    window.resize(window.width() + 35, window.height());
+    QTRY_COMPARE(bar->width(), qreal(window.width()));
+
+    const auto frame = window.grabWindow();
+    QVERIFY(!frame.isNull());
+    QCOMPARE(frame.pixelColor((QPointF(12, 5) * frame.devicePixelRatio()).toPoint()), background);
+
+    const auto click = [&](const QQuickItem *item, Qt::MouseButton button = Qt::LeftButton) {
+        QTest::mouseClick(&window, button, Qt::NoModifier,
+                          item->mapToScene(item->boundingRect().center()).toPoint());
+    };
+    auto *transport = chrome->playbackView()->quickTransportWidget()->rootObject();
+    QVERIFY(transport && chrome->quickInteractiveItems().contains(transport));
+    QCOMPARE(transport->window(), &window);
+    QCOMPARE(transport->property("windowOrigin").toPointF(), transport->mapToScene(QPointF()));
+    if (auto *selector = chrome->titleComboBox()) {
+        auto *item = selector->rootObject();
+        QVERIFY(item && chrome->quickInteractiveItems().contains(item));
+        QCOMPARE(item->property("title").toString(), window.title());
+        click(item);
+        auto *popup = selector->popupWidget();
+        QTRY_VERIFY(popup->isVisible());
+        QVERIFY(popup->windowHandle());
+        QCOMPARE(popup->windowHandle()->transientParent(), &window);
+        const auto anchor = item->mapToGlobal(QPointF(0, item->height())).toPoint();
+        auto *screen = QGuiApplication::screenAt(anchor);
+        QVERIFY(screen);
+        const auto bounds = screen->availableGeometry();
+        const auto expectedLeft = std::max(bounds.left(),
+                                          std::min(anchor.x(), bounds.right() - popup->width()));
+        QVERIFY(std::abs(popup->geometry().left() - expectedLeft) <= 1);
+        selector->hidePopup();
+        QTRY_VERIFY(!popup->isVisible());
+        window.requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
+    }
+
+    auto *tempo = transport->findChild<QQuickItem *>(QStringLiteral("elTempo"));
+    QVERIFY(tempo);
+    const auto activeTransportPopup = [chrome]() -> TransportPopupWindow * {
+        for (auto *popup : chrome->playbackView()->findChildren<TransportPopupWindow *>()) {
+            if (popup->isVisible())
+                return popup;
+        }
+        return nullptr;
+    };
+    click(tempo, Qt::RightButton);
+    QTRY_VERIFY(activeTransportPopup());
+    QCOMPARE(activeTransportPopup()->transientParent(), &window);
+    QTest::keyClick(activeTransportPopup(), Qt::Key_Escape);
+    QTRY_VERIFY(!activeTransportPopup());
+    window.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
+
+    auto *menuBar = chrome->menuView();
+    if (menuBar->isInWindowMenu()) {
+        const auto commands = menuBar->topLevelMenuActions();
+        QVERIFY(!commands.isEmpty());
+        const auto *fileMenu = commands.front()->menu();
+        QVERIFY(fileMenu);
+        tempo->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_COMPARE(window.activeFocusItem(), tempo);
+        const auto mnemonic = QKeySequence::mnemonic(commands.front()->text());
+        if (mnemonic.isEmpty()) {
+            const auto *strip = menuBar->quickStripWidget()->rootObject();
+            const auto button = menuBar->actionGeometry(commands.front()).center();
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                              strip->mapToScene(button).toPoint());
+        } else {
+            QTest::keySequence(&window, mnemonic);
+        }
+        QTRY_VERIFY(menuBar->menuSurface(fileMenu));
+        QTest::keyClick(menuBar->menuSurface(fileMenu)->window(), Qt::Key_Escape);
+        QTRY_VERIFY(!menuBar->menuSurface(fileMenu));
+        QTRY_COMPARE(window.activeFocusItem(), tempo);
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
+    }
+
+    historyManager->reset();
+    const double baseTempo = context->m_appModel->timeline().tempoAt(0);
+    QVERIFY(context->m_coreRuntime->timeline().setTempo(commandContext(), 0, baseTempo + 5));
+    QTest::keyClick(&window, Qt::Key_Z, Qt::ControlModifier);
+    QTRY_COMPARE(context->m_appModel->timeline().tempoAt(0), baseTempo);
+
+    if (auto *close = chrome->quickSystemButton(SystemWindowButton::Role::Close)) {
+        const auto point = close->mapToScene(close->boundingRect().center());
+        QCOMPARE(chrome->systemButtonAt(point), chrome->closeButton());
+    }
+
+    chrome->attachQuickPresentation(nullptr);
+    QCOMPARE(bar->window(), embeddedWindow);
+    QCOMPARE(bar->parentItem(), embeddedParent);
+    auto temporarySlot = std::make_unique<QQuickItem>(workspace);
+    temporarySlot->setSize(slot->size());
+    chrome->attachQuickPresentation(temporarySlot.get());
+    QCOMPARE(bar->window(), &window);
+    temporarySlot.reset();
+    QCOMPARE(bar->window(), embeddedWindow);
+    QCOMPARE(bar->parentItem(), embeddedParent);
 }
 
 void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {
