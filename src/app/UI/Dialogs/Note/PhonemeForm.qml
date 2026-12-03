@@ -13,6 +13,9 @@ Item {
     readonly property var colors: controller.dialogColors
     implicitWidth: 400
     implicitHeight: 192 + formSpacing + 28
+    FontMetrics { id: fontMetrics; font: form.controlFont }
+    readonly property int languageWidth: Math.ceil(controller.languageLabels.reduce(
+        (width, name) => Math.max(width, fontMetrics.advanceWidth(name)), 0)) + 52
 
     component FormButton: ThemedTextButton {
         colors: form.colors
@@ -39,6 +42,8 @@ Item {
                 required property var model
                 width: ListView.view.width
                 height: 32
+                Accessible.role: Accessible.ListItem
+                Accessible.name: model.phoneName || qsTranslate("PhonemeEditorDialog", "Phoneme")
                 function openMenu(position: point) {
                     if (!rowMenu.visible) {
                         rowMenu.phoneIndex = index
@@ -46,6 +51,13 @@ Item {
                     }
                 }
                 Basic.ContextMenu.onRequested: point => phone.openMenu(point)
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Menu ||
+                        (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
+                        openMenu(Qt.point(width / 2, height / 2))
+                        event.accepted = true
+                    }
+                }
                 TapHandler {
                     acceptedButtons: Qt.RightButton
                     onTapped: eventPoint => phone.openMenu(eventPoint.position)
@@ -59,28 +71,30 @@ Item {
                 RowLayout {
                     anchors.left: parent.left
                     anchors.leftMargin: 8
-                    anchors.right: actions.left
-                    anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
-                    ThemedChoice {
-                        id: language
-                        objectName: "phoneLanguage"
+                    width: Math.max(0, Math.min(actions.x - x - spacing,
+                                    form.languageWidth + 80 + onset.implicitWidth + 2 * spacing))
+                    Item {
                         Layout.fillWidth: true
-                        Layout.preferredWidth: implicitWidth + 6
-                        Layout.maximumWidth: implicitWidth + 6
+                        Layout.preferredWidth: form.languageWidth
                         Layout.minimumWidth: 0
                         Layout.preferredHeight: 24
-                        colors: form.colors
-                        originRoot: form
-                        underlyingColor: form.colors["surface.input"]
-                        font: form.controlFont
-                        model: form.controller.languageLabels
-                        currentIndex: form.languageCodes.indexOf(phone.model.language)
-                        onActivated: row => phone.model.language = form.languageCodes[row]
-                        maximumPopupHeight: 360
-                        popupType: Basic.Popup.Window
-                        Accessible.name: qsTranslate("PhonemeEditorDialog", "Language")
+                        ThemedChoice {
+                            objectName: "phoneLanguage"
+                            width: form.languageWidth
+                            height: parent.height
+                            colors: form.colors
+                            originRoot: form
+                            underlyingColor: form.colors["surface.input"]
+                            font: form.controlFont
+                            model: form.controller.languageLabels
+                            currentIndex: form.languageCodes.indexOf(phone.model.language)
+                            onActivated: row => phone.model.language = form.languageCodes[row]
+                            maximumPopupHeight: 360
+                            popupType: Basic.Popup.Window
+                            Accessible.name: qsTranslate("PhonemeEditorDialog", "Language")
+                        }
                     }
                     ThemedTextField {
                         objectName: "phoneName"
@@ -95,16 +109,21 @@ Item {
                         onTextEdited: phone.model.phoneName = text
                         Accessible.name: qsTranslate("PhonemeEditorDialog", "Phoneme")
                     }
-                    DialogCheckBox {
-                        objectName: "phoneOnset"
-                        text: qsTranslate("PhonemeNameItemView", "Onset")
-                        colors: form.colors
-                        originRoot: form
-                        font: form.controlFont
-                        checked: phone.model.isOnset
-                        onToggled: phone.model.isOnset = checked
+                    Item {
+                        Layout.preferredWidth: onset.implicitWidth
+                        Layout.preferredHeight: 24
+                        DialogCheckBox {
+                            id: onset
+                            objectName: "phoneOnset"
+                            y: Math.floor((parent.height - height) / 2)
+                            text: qsTranslate("PhonemeNameItemView", "Onset")
+                            colors: form.colors
+                            originRoot: form
+                            font: form.controlFont
+                            checked: phone.model.isOnset
+                            onToggled: phone.model.isOnset = checked
+                        }
                     }
-                    Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
                 }
                 Row {
                     id: actions

@@ -291,10 +291,7 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
         });
         QVERIFY(!selectBoth);
         QCOMPARE(prompt->windowTitle(), ClipController::tr("Reset phoneme durations"));
-        const auto labels = prompt->findChildren<QLabel *>();
-        QVERIFY(std::any_of(labels.cbegin(), labels.cend(), [](const auto *label) {
-            return label->text().contains(QStringLiteral("neighbour"));
-        }));
+        QVERIFY(prompt->message().contains(QStringLiteral("neighbour")));
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(notes.last()->phonemes().offsetSeq.edited, secondPhones.offsetSeq.edited);
         auto *button = noteDialogButton(prompt, accept ? ClipController::tr("Reset")
@@ -477,13 +474,22 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QCOMPARE(languageAt(1), QStringLiteral("eng"));
     QCOMPARE(dialog->phonemeNames().at(1).name, QStringLiteral("n"));
 
-    const auto chooseRowAction = [&](int index, const QString &text) {
+    const auto chooseRowAction = [&](int index, const QString &text, bool keyboard = false) {
         auto *row = rowItem(index);
         QVERIFY(row);
         auto *view = ParameterInputs::hostFor(*dialog, *row);
         QVERIFY(view);
         const auto position = row->mapToScene(QPointF(3, row->height() / 2)).toPoint();
-        QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, position);
+        if (keyboard) {
+            auto *button = field(index, "insertPhone");
+            QVERIFY(button);
+            view->setFocus(Qt::TabFocusReason);
+            button->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(button->hasActiveFocus());
+            QTest::keyClick(dialog->windowHandle(), Qt::Key_F10, Qt::ShiftModifier);
+        } else {
+            QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, position);
+        }
         auto *menu = view->rootObject()->findChild<QObject *>("phoneRowMenu");
         QVERIFY(menu);
         QTRY_VERIFY(menu->property("visible").toBool());
@@ -502,7 +508,7 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
         }
         QFAIL(qPrintable(text));
     };
-    chooseRowAction(1, QStringLiteral("Insert Below"));
+    chooseRowAction(1, QStringLiteral("Insert Below"), true);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(dialog->phones()->rowCount({}), 4);

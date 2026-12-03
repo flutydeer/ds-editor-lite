@@ -5501,32 +5501,33 @@ type: %L1</source>
         <translation>编辑音素 - %1</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="137"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="156"/>
         <source>Add Phone</source>
         <translation>添加音素</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="148"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="167"/>
         <source>Reset Phones</source>
         <translation>重置音素</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="83"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="96"/>
         <source>Language</source>
         <translation>语种</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="96"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="46"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="110"/>
         <source>Phoneme</source>
         <translation>音素</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="166"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="185"/>
         <source>Insert Above</source>
         <translation>在上方插入</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="171"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="190"/>
         <source>Insert Below</source>
         <translation>在下方插入</translation>
     </message>
@@ -5549,18 +5550,18 @@ type: %L1</source>
 <context>
     <name>PhonemeNameItemView</name>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="100"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="119"/>
         <source>Onset</source>
         <translation>卡拍</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="118"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="137"/>
         <source>Insert</source>
         <translation>插入</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="124"/>
-        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="176"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="143"/>
+        <location filename="../../UI/Dialogs/Note/PhonemeForm.qml" line="195"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>
