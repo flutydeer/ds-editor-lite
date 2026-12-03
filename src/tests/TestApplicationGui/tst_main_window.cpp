@@ -2822,12 +2822,14 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
     auto *bottom = window.findChild<BottomPanelView *>();
-    QVERIFY(bottom);
+    auto *workspace = window.findChild<EditorWorkspaceHost *>();
+    auto *piano = bottom ? bottom->findChild<PianoRollRhiWidget *>() : nullptr;
+    QVERIFY(bottom && workspace && piano);
     bottom->clipEditorView()->onActiveClipChanged(singingClip->id());
     QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
-    QCoreApplication::processEvents();
-    QPointer<QWidget> previousFocus = QApplication::focusWidget();
-    QVERIFY(previousFocus);
+    auto *canvas = piano->quickCanvas();
+    QCOMPARE(canvas->window(), workspace->quickWindow());
+    QTRY_VERIFY(workspace->hasFocus() && canvas->hasActiveFocus());
     auto *menu = window.findChild<MainMenuView *>();
     QVERIFY(menu);
     QAction *undo = nullptr;
@@ -2876,11 +2878,11 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
         // Offscreen has no window manager to reactivate the owner after a modal closes.
         if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
             window.activateWindow();
+        QTRY_VERIFY(workspace->hasFocus() && canvas->hasActiveFocus());
     }
-    QTRY_COMPARE(QApplication::focusWidget(), previousFocus.data());
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(historyManager->nextUndoEntry(), historyEntry);
-    QTest::keySequence(previousFocus.data(), undo->shortcut());
+    QTest::keySequence(window.windowHandle(), undo->shortcut());
     QCOMPARE(undoRequested.count(), 1);
     QVERIFY(!singingClip->findNoteById(noteId));
 }
