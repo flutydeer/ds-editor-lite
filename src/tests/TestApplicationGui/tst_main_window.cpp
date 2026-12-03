@@ -2226,7 +2226,7 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
         auto *list = host.window->findChild<TrackListView *>();
         QVERIFY(list);
         QTRY_COMPARE(list->trackCount(), 1);
-        auto *control = qobject_cast<TrackControlView *>(list->itemWidget(list->item(0)));
+        auto *control = list->trackAt(0);
         QVERIFY(control);
         QCOMPARE(control->name(), QStringLiteral("Dropped track"));
         QTRY_VERIFY(host.window->windowTitle().contains(QFileInfo(path).completeBaseName()));
@@ -2316,8 +2316,7 @@ void ApplicationGuiTests::mixedFileDropRejectsAtomicallyAndAllowsTheNextImport()
     auto *list = host.window->findChild<TrackListView *>();
     QVERIFY(list);
     QTRY_COMPARE(list->trackCount(), tracksBefore.size() + 1);
-    auto *control =
-        qobject_cast<TrackControlView *>(list->itemWidget(list->item(list->trackCount() - 1)));
+    auto *control = list->trackAt(list->trackCount() - 1);
     QVERIFY(control);
     QCOMPARE(control->name(), QFileInfo(audioPath).baseName());
     QVERIFY(runtime.documentVersion().revision > before.revision);

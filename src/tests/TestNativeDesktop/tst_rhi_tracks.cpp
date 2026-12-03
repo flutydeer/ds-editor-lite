@@ -329,18 +329,18 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     QTRY_VERIFY(canvas->startTick() > horizontalStart);
 
     const auto verticalScale = canvas->scaleY();
-    const auto rowHeight = tracks->visualItemRect(tracks->item(3)).height();
-    QVERIFY(wheel(*tracks->viewport(), 120, Qt::AltModifier));
+    const auto rowHeight = tracks->rowRect(3).height();
+    QVERIFY(wheel(*tracks, 120, Qt::AltModifier));
     QTRY_VERIFY(canvas->scaleY() > verticalScale);
-    QTRY_VERIFY(tracks->visualItemRect(tracks->item(3)).height() > rowHeight);
+    QTRY_VERIFY(tracks->rowRect(3).height() > rowHeight);
     const auto offset = canvas->logicalVisibleRect().top();
-    QVERIFY(wheel(*tracks->viewport(), -120));
+    QVERIFY(wheel(*tracks, -120));
     QTRY_VERIFY(canvas->logicalVisibleRect().top() > offset);
-    QTRY_COMPARE(tracks->verticalScrollBar()->value(), qRound(canvas->logicalVisibleRect().top()));
+    QTRY_COMPARE(qRound(tracks->scrollOffset()), qRound(canvas->logicalVisibleRect().top()));
     const auto scrolled = canvas->logicalVisibleRect().top();
     QVERIFY(wheel(*canvas, 120));
     QTRY_VERIFY(canvas->logicalVisibleRect().top() < scrolled);
-    QTRY_COMPARE(tracks->verticalScrollBar()->value(), qRound(canvas->logicalVisibleRect().top()));
+    QTRY_COMPARE(qRound(tracks->scrollOffset()), qRound(canvas->logicalVisibleRect().top()));
 
     const auto center = canvas->rect().center();
     auto *device = QTest::createTouchDevice();
@@ -385,7 +385,7 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
                             .arg(zoomedY)
                             .arg(oldScaleY)
                             .arg(canvas->scaleY())));
-    QTRY_COMPARE(tracks->verticalScrollBar()->value(), qRound(canvas->logicalVisibleRect().top()));
+    QTRY_COMPARE(qRound(tracks->scrollOffset()), qRound(canvas->logicalVisibleRect().top()));
     touch.release(0, center - QPoint(75, 45)).release(1, center + QPoint(75, 45)).commit();
     fingersDown = false;
 
@@ -395,7 +395,7 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     for (int index = 1; index < tracks->trackCount(); ++index)
         QTest::keyClick(tracks, Qt::Key_Down);
     QTRY_COMPARE(tracks->currentRow(), tracks->trackCount() - 1);
-    QTRY_COMPARE(qRound(canvas->logicalVisibleRect().top()), tracks->verticalScrollBar()->value());
+    QTRY_COMPARE(qRound(canvas->logicalVisibleRect().top()), qRound(tracks->scrollOffset()));
     const auto previousFrame = frames.size();
     canvas->requestFrame();
     QTRY_VERIFY(frames.size() > previousFrame);
@@ -442,15 +442,14 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
     QVERIFY(editor.centerAt(clip.properties.clipLen, 6));
     // Leave half a row visible. Extending the rectangle into it must not reveal the whole row.
     constexpr int firstVisibleRow = 5;
-    const auto rowHeight = list->visualItemRect(list->item(firstVisibleRow)).height();
-    auto *scroll = list->verticalScrollBar();
+    const auto rowHeight = qRound(list->rowRect(firstVisibleRow).height());
     const int initialOffset = firstVisibleRow * rowHeight + rowHeight / 2;
-    scroll->setValue(initialOffset);
-    QCOMPARE(scroll->value(), initialOffset);
+    list->setScrollOffset(initialOffset);
+    QCOMPARE(qRound(list->scrollOffset()), initialOffset);
     auto *window = editor.windowHandle();
     const auto clipEnd = surface->width() / 2;
     const QPoint start(clipEnd + 35, surface->height() - 28);
-    const auto pressRow = list->indexAt(QPoint(1, start.y())).row();
+    const auto pressRow = list->rowAt({1., double(start.y())});
     const auto press = surface->mapTo(&editor, start);
     const auto inside = surface->mapTo(&editor, QPoint(clipEnd - 35, rowHeight / 2 - 5));
     const auto edge = surface->mapTo(&editor, QPoint(clipEnd - 35, 24));
@@ -461,11 +460,11 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
             QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, edge);
     });
     QTest::mouseMove(window, inside);
-    QCOMPARE(scroll->value(), initialOffset);
+    QCOMPARE(qRound(list->scrollOffset()), initialOffset);
     QCursor::setPos(editor.mapToGlobal(edge));
     QTest::mouseMove(window, edge);
     reevaluateHover(*rhi);
-    QTRY_COMPARE_WITH_TIMEOUT(scroll->value(), 0, 7000);
+    QTRY_COMPARE_WITH_TIMEOUT(qRound(list->scrollOffset()), 0, 7000);
     QCOMPARE(hitTarget->touchContentAt({clipEnd - 10.0, 40.0}),
              EditorTouchTarget::ContentHit::Selected);
     QVERIFY(trackChanges.isEmpty());
@@ -1224,12 +1223,14 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     QCOMPARE(editor->findChild<TracksRhiWidget *>(), &canvas);
     QTRY_COMPARE(editor->viewState().horizontalScale, viewport.horizontalScale);
     QCOMPARE(editor->viewState().verticalScale, viewport.verticalScale);
-    auto *scroll = list->verticalScrollBar();
-    QTRY_VERIFY(scroll->maximum() > scroll->minimum());
-    const auto initialScroll = scroll->value();
-    QTest::keyClick(scroll, Qt::Key_Down);
-    QTRY_VERIFY(scroll->value() > initialScroll);
-    QCOMPARE(qRound(canvas.logicalVisibleRect().top()), scroll->value());
+    QTRY_VERIFY(list->maximumScrollOffset() > 0);
+    const auto initialScroll = list->scrollOffset();
+    const auto point = list->rect().center();
+    QWheelEvent scroll(point, list->mapToGlobal(point), {}, {0, -120}, Qt::NoButton, Qt::NoModifier,
+                       Qt::NoScrollPhase, false);
+    QApplication::sendEvent(list, &scroll);
+    QTRY_VERIFY(list->scrollOffset() > initialScroll);
+    QCOMPARE(qRound(canvas.logicalVisibleRect().top()), qRound(list->scrollOffset()));
     QCOMPARE(fixture.runtime().documentVersion(), beforeError);
     QCOMPARE(sourceContent(), sourceTrack);
     QVERIFY(editor->setViewScale(2, 1));

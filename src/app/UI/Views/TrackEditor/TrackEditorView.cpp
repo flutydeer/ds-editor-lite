@@ -16,7 +16,6 @@
 #include "InfoLane/TimeSignatureLaneView.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Import/DocumentImportController.h"
-#include <lite/GUI/Controls/LevelMeter.h>
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
 #include "UI/Controls/LevelMeterManager.h"
 #include "AppContext.h"
@@ -24,7 +23,6 @@
 
 #include <QApplication>
 #include <QHBoxLayout>
-#include <QScrollBar>
 #include <QSignalBlocker>
 #include <lite/GUI/Controls/OverlaySplitter.h>
 
@@ -143,7 +141,7 @@ TrackEditorView::TrackEditorView(QWidget *parent) : PanelView(AppGlobal::TracksE
     editorViewController->registerInteractionArea(this, AppGlobal::TracksEditor,
                                                   EditorInteraction::Target::Tracks);
 
-    connect(m_trackListView, &QListWidget::currentRowChanged, this,
+    connect(m_trackListView, &TrackListView::currentRowChanged, this,
             &TrackEditorView::setSelectedTrackIndex);
     connect(appStatus, &AppStatus::selectedTrackIndexChanged, this,
             &TrackEditorView::syncSelectedTrackToList);
@@ -210,6 +208,9 @@ void TrackEditorView::connectCanvas() {
             [this](const TrackEditorMenuContext &context) {
                 m_contextMenuController->showMenu(context, m_canvas);
             });
+    auto *rows = m_trackListView->trackModel();
+    connect(m_canvas, &TracksRhiWidget::visibleRectChanged, rows, &TrackListModel::finishEditing);
+    connect(m_canvas, &TracksRhiWidget::sizeChanged, rows, &TrackListModel::finishEditing);
     connect(m_canvas, &TracksRhiWidget::scaleChanged, this, &TrackEditorView::onViewScaleChanged);
     connect(m_canvas, &TracksRhiWidget::timeRangeChanged, m_timeline, &TimelineView::setTimeRange);
     connect(m_canvas, &TracksRhiWidget::timeRangeChanged, m_tempoLane,
@@ -251,11 +252,11 @@ void TrackEditorView::connectCanvas() {
         if (m_syncingVerticalScroll)
             return;
         m_syncingVerticalScroll = true;
-        m_trackListView->verticalScrollBar()->setValue(qRound(value));
+        m_trackListView->setScrollOffset(value);
         m_syncingVerticalScroll = false;
     });
-    connect(m_trackListView->verticalScrollBar(), &QScrollBar::valueChanged, m_canvas,
-            [this, view = m_canvas](const int value) {
+    connect(m_trackListView, &TrackListView::scrollOffsetChanged, m_canvas,
+            [this, view = m_canvas](qreal value) {
                 if (m_syncingVerticalScroll)
                     return;
                 m_syncingVerticalScroll = true;
@@ -357,16 +358,16 @@ void TrackEditorView::onModelChanged() {
     // The document generation is being replaced, so clip ids may be reused:
     // an open rename must be dropped rather than written into a new clip.
     m_canvas->cancelClipTitleEditing();
-    for (auto i = m_rows.count() - 1; i >= 0; i--) {
-        const auto track = m_rows.at(i).track;
-        onTrackRemoved(track, i);
-    }
+    m_trackListView->trackModel()->cancelEditing();
+    m_trackListView->trackModel()->cancelReorder();
+    for (int row = m_trackListView->trackCount() - 1; row >= 0; --row)
+        onTrackRemoved(m_trackListView->trackAt(row)->track(), row);
     int index = 0;
     for (const auto track : appModel->tracks()) {
         onTrackInserted(track, index);
         index++;
     }
-    emit trackCountChanged(m_rows.count());
+    emit trackCountChanged(m_trackListView->trackCount());
 }
 
 void TrackEditorView::onTrackChanged(const AppModel::TrackChangeType type, const qsizetype index,
@@ -375,11 +376,11 @@ void TrackEditorView::onTrackChanged(const AppModel::TrackChangeType type, const
         onTrackInserted(track, index);
     else if (type == AppModel::Remove)
         onTrackRemoved(track, index);
-    emit trackCountChanged(m_rows.count());
+    emit trackCountChanged(m_trackListView->trackCount());
 }
 
 void TrackEditorView::onTrackMoved(const qsizetype from, const qsizetype to) {
-    const auto count = m_rows.size();
+    const auto count = m_trackListView->trackCount();
     if (from == to || from < 0 || from >= count || to < 0 || to >= count)
         return;
 
@@ -394,12 +395,6 @@ void TrackEditorView::onTrackMoved(const qsizetype from, const qsizetype to) {
     // never moved.
     if (!m_trackListView->moveTrackRow(static_cast<int>(from), static_cast<int>(to)))
         return;
-    m_rows.move(from, to);
-
-    const auto firstChangedIndex = qMin(from, to);
-    const auto lastChangedIndex = qMax(from, to);
-    for (auto i = firstChangedIndex; i <= lastChangedIndex; ++i)
-        m_rows.at(i).control->setTrackIndex(i + 1);
 
     auto selectedTrackIndex = previousSelectedTrackIndex;
     if (previousSelectedTrackIndex == from) {
@@ -431,24 +426,7 @@ void TrackEditorView::onLastPositionChanged(const double tick) const {
 
 void TrackEditorView::onViewScaleChanged(const qreal sx, const qreal sy) const {
     Q_UNUSED(sx);
-    int previousHeightSum = 0;
-    // The append-slot placeholder row is excluded from the track loop and
-    // sized separately below.
-    const auto trackCount = m_trackListView->trackCount();
-    for (int i = 0; i < trackCount; i++) {
-        // adjust track item height
-        const auto item = m_trackListView->item(i);
-        const int height =
-            qRound((i + 1) * TracksEditorGlobal::trackHeight * sy - previousHeightSum);
-        item->setSizeHint(QSize(0, height));
-
-        // hide pan and gain slider when sy is too small
-        const auto widget = m_rows.at(i).control;
-        widget->setNarrowMode(sy < TracksEditorGlobal::narrowModeScaleY);
-        previousHeightSum += height;
-    }
-    // Keep the append slot one track height tall, aligned with the canvas
-    m_trackListView->setAppendSlotHeight(qRound(TracksEditorGlobal::trackHeight * sy));
+    m_trackListView->setRowHeight(TracksEditorGlobal::trackHeight * sy);
 }
 
 void TrackEditorView::setSelectedTrackIndex(const int trackIndex) const {
@@ -460,12 +438,7 @@ void TrackEditorView::setSelectedTrackIndex(const int trackIndex) const {
 
 void TrackEditorView::syncSelectedTrackToList(const int trackIndex) const {
     const QSignalBlocker blocker(m_trackListView);
-    if (trackIndex >= 0 && trackIndex < m_trackListView->trackCount()) {
-        m_trackListView->setCurrentRow(trackIndex);
-    } else {
-        m_trackListView->setCurrentItem(nullptr);
-        m_trackListView->clearSelection();
-    }
+    m_trackListView->setCurrentRow(trackIndex);
 }
 
 void TrackEditorView::updateAutoPageTurnButtonView(const bool available) {
@@ -484,42 +457,21 @@ void TrackEditorView::onTrackInserted(Track *dsTrack, const qsizetype trackIndex
     const auto previousSelectedTrackIndex = static_cast<int>(appStatus->selectedTrackIndex);
     const QSignalBlocker listBlocker(m_trackListView);
 
-    connect(dsTrack, &Track::propertyChanged, this, [this] { onTrackPropertyChanged(); });
+    connect(dsTrack, &Track::propertyChanged, this, [this] { m_canvas->scheduleSnapshot(); });
     connect(dsTrack, &Track::clipChanged, this, &TrackEditorView::onClipChanged);
-    auto newTrackItem = new QListWidgetItem;
-    const auto controlView = new TrackControlView(newTrackItem, dsTrack);
-    controlView->setTrackNameOverlayParent(m_trackListView->viewport());
-    connect(m_canvas, &TracksRhiWidget::scaleChanged, controlView,
-            &TrackControlView::finishTrackNameEditing);
-    connect(m_canvas, &TracksRhiWidget::visibleRectChanged, controlView,
-            &TrackControlView::finishTrackNameEditing);
-    connect(m_canvas, &TracksRhiWidget::sizeChanged, controlView,
-            &TrackControlView::finishTrackNameEditing);
-    connect(m_trackListView->verticalScrollBar(), &QScrollBar::valueChanged, controlView,
-            &TrackControlView::finishTrackNameEditing);
-    newTrackItem->setSizeHint(
-        QSize(0, static_cast<int>(TracksEditorGlobal::trackHeight * m_canvas->scaleY())));
-    controlView->setTrackIndex(trackIndex + 1);
-    controlView->setNarrowMode(m_canvas->scaleY() < TracksEditorGlobal::narrowModeScaleY);
-    m_trackListView->insertItem(trackIndex, newTrackItem);
-    m_trackListView->setItemWidget(newTrackItem, controlView);
-
-    auto meter = controlView->levelMeter();
-    auto mgr = AppContext::instance<LevelMeterManager>();
-    auto vm = mgr ? mgr->viewModelAt(trackIndex) : nullptr;
-    meter->bindTo(vm);
-    if (vm)
-        connect(meter, &LevelMeter::clipResetRequested, vm, &LevelMeterViewModel::resetClip);
-
-    connect(controlView, &TrackControlView::insertNewTrackTriggered, this, [newTrackItem, this] {
-        const auto i = m_trackListView->row(newTrackItem);
-        trackController->onInsertNewTrack(i + 1); // insert after current track
+    auto *model = m_trackListView->trackModel();
+    auto *control = new TrackControlView(dsTrack, m_trackListView, model);
+    auto *meters = AppContext::instance<LevelMeterManager>();
+    control->setLevels(meters ? meters->viewModelAt(trackIndex) : nullptr);
+    connect(control, &TrackControlView::insertNewTrackTriggered, this, [this, control] {
+        const int row = m_trackListView->trackModel()->indexOf(control);
+        if (row >= 0)
+            trackController->onInsertNewTrack(row + 1);
     });
-    connect(controlView, &TrackControlView::removeTrackTriggered, this,
+    connect(control, &TrackControlView::removeTrackTriggered, this,
             &TrackEditorView::onRemoveTrackTriggered);
-    m_rows.insert(trackIndex, {dsTrack, controlView});
-    for (auto i = trackIndex + 1; i < m_rows.count(); ++i)
-        m_rows.at(i).control->setTrackIndex(i + 1);
+    model->insert(trackIndex, control);
+    m_trackListView->setRowHeight(TracksEditorGlobal::trackHeight * m_canvas->scaleY());
 
     // An insertion before the selected row moves the same logical track down by one row.
     if (previousSelectedTrackIndex >= 0 &&
@@ -527,18 +479,6 @@ void TrackEditorView::onTrackInserted(Track *dsTrack, const qsizetype trackIndex
         setSelectedTrackIndex(previousSelectedTrackIndex + 1);
     else
         syncSelectedTrackToList(previousSelectedTrackIndex);
-}
-
-void TrackEditorView::onTrackPropertyChanged() const {
-    const auto tracksModel = appModel->tracks();
-    for (int i = 0; i < m_rows.count(); i++) {
-        const auto widget = m_rows.at(i).control;
-        const auto track = tracksModel.at(i);
-        widget->setName(track->name());
-        widget->setControl(track->control());
-        widget->updateTrackColor();
-    }
-    m_canvas->scheduleSnapshot();
 }
 
 void TrackEditorView::onTrackRemoved(const Track *dsTrack, const qsizetype index) {
@@ -549,13 +489,9 @@ void TrackEditorView::onTrackRemoved(const Track *dsTrack, const qsizetype index
     const auto previousSelectedTrackIndex = static_cast<int>(appStatus->selectedTrackIndex);
     const QSignalBlocker listBlocker(m_trackListView);
 
-    disconnect(dsTrack, nullptr, this, nullptr);
-    const auto item = m_trackListView->takeItem(index);
-    m_trackListView->removeItemWidget(item);
-    delete item;
-    m_rows.removeAt(index);
-    for (auto i = index; i < m_rows.count(); ++i)
-        m_rows.at(i).control->setTrackIndex(i + 1);
+    if (dsTrack)
+        disconnect(dsTrack, nullptr, this, nullptr);
+    m_trackListView->trackModel()->remove(index);
     // Removing a row before the selection shifts it up; removing the selected row selects its
     // neighbor.
     const auto removedTrackIndex = static_cast<int>(index);
@@ -563,9 +499,9 @@ void TrackEditorView::onTrackRemoved(const Track *dsTrack, const qsizetype index
     if (previousSelectedTrackIndex > removedTrackIndex)
         selectedTrackIndex = previousSelectedTrackIndex - 1;
     else if (previousSelectedTrackIndex == removedTrackIndex)
-        selectedTrackIndex = m_rows.isEmpty()
+        selectedTrackIndex = m_trackListView->trackCount() == 0
                                  ? -1
-                                 : qMin(removedTrackIndex, m_rows.count() - 1);
+                                 : qMin(removedTrackIndex, m_trackListView->trackCount() - 1);
 
     setSelectedTrackIndex(selectedTrackIndex);
 }

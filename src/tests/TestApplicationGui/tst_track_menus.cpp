@@ -8,6 +8,7 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Views/TrackEditor/TrackControlView.h"
+#include "../TestSupport/QuickTrackSidebar.h"
 #include "UI/Views/TrackEditor/TrackEditorContextMenuController.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
@@ -48,11 +49,28 @@
 
 namespace {
     TrackControlView *trackControls(TrackEditorView &editor, int id) {
-        for (auto *controls : editor.findChildren<TrackControlView *>()) {
-            if (controls->id() == id)
-                return controls;
-        }
+        if (const auto *list = editor.findChild<TrackListView *>())
+            for (int i = 0; i < list->trackCount(); ++i)
+                if (list->trackAt(i)->id() == id)
+                    return list->trackAt(i);
         return nullptr;
+    }
+
+    void chooseTrackRowAction(TrackEditorView &editor, int id, const QString &actionName) {
+        auto *sidebar = editor.findChild<TrackListView *>();
+        QVERIFY(sidebar);
+        int row = 0;
+        while (row < sidebar->trackCount() && sidebar->trackAt(row)->id() != id)
+            ++row;
+        QVERIFY(row < sidebar->trackCount());
+        QTRY_VERIFY(TestSupport::sidebarRow(sidebar, row));
+        auto point = TestSupport::quickCenter(TestSupport::sidebarRow(sidebar, row));
+        point.setX(12);
+        QTRY_VERIFY(!QApplication::activePopupWidget());
+        QTest::mouseMove(sidebar, point);
+        QTest::mouseClick(sidebar, Qt::RightButton, Qt::NoModifier, point);
+        QTRY_VERIFY2(TestSupport::popupControl(actionName), qPrintable(actionName));
+        TestSupport::clickPopupControl(TestSupport::popupControl(actionName));
     }
 
     void chooseTrackMenu(QWidget *surface, const QPoint &position, const QString &text) {
@@ -177,9 +195,7 @@ void ApplicationGuiTests::trackMenusCreateCutAndDeleteWithUndo() {
         return;
     historyManager->reset();
     const auto before = runtime.documentVersion();
-    auto *controls = trackControls(editor, existingId);
-    QVERIFY(controls);
-    chooseTrackMenu(controls, controls->rect().center(), TrackControlView::tr("Insert new track"));
+    chooseTrackRowAction(editor, existingId, QStringLiteral("insertTrack"));
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(context->m_appModel->tracks().size(), 2);
@@ -223,9 +239,7 @@ void ApplicationGuiTests::trackMenusCreateCutAndDeleteWithUndo() {
     QCOMPARE(created->clips().count(), 1);
     QVERIFY(TestSupport::trackClip(editor, clipId));
 
-    controls = trackControls(editor, trackId);
-    QVERIFY(controls);
-    chooseTrackMenu(controls, controls->rect().center(), TrackControlView::tr("Delete"));
+    chooseTrackRowAction(editor, trackId, QStringLiteral("removeTrack"));
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(context->m_appModel->tracks().size(), 1);

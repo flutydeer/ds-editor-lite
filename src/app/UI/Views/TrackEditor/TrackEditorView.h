@@ -75,15 +75,8 @@ private:
     QSplitter *m_splitter = nullptr;
     bool m_syncingVerticalScroll = false;
 
-    struct TrackRow {
-        Track *track;
-        TrackControlView *control;
-    };
-    QList<TrackRow> m_rows;
-
     void onTrackInserted(Track *dsTrack, qsizetype trackIndex);
     void onClipChanged(Track::ClipChangeType type);
-    void onTrackPropertyChanged() const;
     void onTrackRemoved(const Track *dsTrack, qsizetype index);
     void setSelectedTrackIndex(int trackIndex) const;
     void syncSelectedTrackToList(int trackIndex) const;

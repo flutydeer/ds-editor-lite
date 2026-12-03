@@ -7,11 +7,11 @@
 #include "UI/Controls/LevelMeterManager.h"
 #include "UI/Controls/TrackColorSwatchWidget.h"
 #include "UI/Views/TrackEditor/TrackControlView.h"
-#include "UI/Views/TrackEditor/TrackAppendSlotView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TrackListHeaderView.h"
 #include <QQuickWindow>
 #include "UI/Views/TrackEditor/TrackListView.h"
+#include "../TestSupport/QuickTrackSidebar.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "UI/Views/TrackEditor/InfoLane/TempoLaneView.h"
 #include "UI/Views/TrackEditor/InfoLane/TimeAxisLaneView.h"
@@ -282,19 +282,8 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
     QVERIFY(editor.setViewScale(1.0, 1.0));
     QVERIFY(editor.centerAt(9600, 5));
     const auto headerInput = origin != QStringLiteral("tempo") && origin != QStringLiteral("meter");
-    QWidget *target = headers->viewport();
-    if (origin == QStringLiteral("control") || origin == QStringLiteral("index") ||
-        origin == QStringLiteral("level")) {
-        auto *item = headers->itemAt(headers->viewport()->rect().center());
-        QVERIFY(item);
-        auto *controls = qobject_cast<TrackControlView *>(headers->itemWidget(item));
-        QVERIFY(controls);
-        target = controls;
-        if (origin == QStringLiteral("index"))
-            target = controls->findChild<QLabel *>("lbTrackIndex");
-        else if (origin == QStringLiteral("level"))
-            target = controls->levelMeter();
-    } else if (origin == QStringLiteral("tempo"))
+    QWidget *target = headers;
+    if (origin == QStringLiteral("tempo"))
         target = editor.findChild<TempoLaneView *>();
     else if (origin == QStringLiteral("meter"))
         target = editor.findChild<TimeSignatureLaneView *>();
@@ -303,7 +292,11 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
     const auto document = runtime.documentVersion();
     const auto model = TestSupport::projectSnapshot(*context->m_appModel);
     const auto wheel = [&](int delta, Qt::KeyboardModifiers modifiers) {
-        const auto position = target->rect().center();
+        auto position = target->rect().center();
+        if (origin == QStringLiteral("index"))
+            position.setX(12);
+        if (origin == QStringLiteral("level"))
+            position.setX(target->width() - 6);
         QWheelEvent event(QPointF(position), QPointF(target->mapToGlobal(position)), {}, {0, delta},
                           Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
         QApplication::sendEvent(target, &event);
@@ -311,29 +304,32 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
     const auto beforeScroll = editor.viewState();
     wheel(-120, Qt::NoModifier);
     QTRY_VERIFY(editor.viewState().centerTrackIndex > beforeScroll.centerTrackIndex);
-    QTRY_COMPARE(headers->verticalScrollBar()->value(), qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
+    QTRY_COMPARE(qRound(headers->scrollOffset()),
+                 qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
     QCOMPARE(editor.viewState().verticalScale, beforeScroll.verticalScale);
     const auto beforeScale = editor.viewState();
-    const auto rowHeight = headers->visualItemRect(headers->item(0)).height();
+    const auto rowHeight = headers->rowRect(0).height();
     wheel(120, Qt::AltModifier);
     QTRY_VERIFY(editor.viewState().verticalScale > beforeScale.verticalScale);
-    QTRY_VERIFY(headers->visualItemRect(headers->item(0)).height() > rowHeight);
-    QTRY_COMPARE(headers->verticalScrollBar()->value(), qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
+    QTRY_VERIFY(headers->rowRect(0).height() > rowHeight);
+    QTRY_COMPARE(qRound(headers->scrollOffset()),
+                 qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
     if (origin == QStringLiteral("header")) {
-        auto *controls = qobject_cast<TrackControlView *>(headers->itemWidget(headers->item(0)));
-        QVERIFY(controls);
-        // A track owns no language of its own, so the header only carries the
-        // voice control.
-        auto *singer = controls->findChild<QWidget *>("cbSinger");
-        QVERIFY(singer);
-        QVERIFY(!singer->isHidden());
+        const auto visibleSinger = [&] {
+            const int row = headers->rowAt(headers->rect().center());
+            auto *singer = TestSupport::sidebarControl(headers, row, QStringLiteral("cbSinger"));
+            return singer && singer->isVisible();
+        };
+        QVERIFY(visibleSinger());
         wheel(-240, Qt::AltModifier);
         QTRY_VERIFY(editor.viewState().verticalScale < beforeScale.verticalScale);
-        QTRY_VERIFY(singer->isHidden());
-        QTRY_COMPARE(headers->verticalScrollBar()->value(), qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
+        QTRY_VERIFY(!visibleSinger());
+        QTRY_COMPARE(qRound(headers->scrollOffset()),
+                     qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
         wheel(240, Qt::AltModifier);
-        QTRY_VERIFY(!singer->isHidden());
-        QTRY_COMPARE(headers->verticalScrollBar()->value(), qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
+        QTRY_VERIFY(visibleSinger());
+        QTRY_COMPARE(qRound(headers->scrollOffset()),
+                     qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
     }
     if (!headerInput) {
         const auto beforeHorizontalScale = editor.viewState();
@@ -435,16 +431,16 @@ void ApplicationGuiTests::trackHeaderInputsCommitAndUndo() {
     draft.name = QStringLiteral("Original lead");
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, draft));
     auto *track = context->m_appModel->tracks().first();
-    auto *controls = editor.findChild<TrackControlView *>();
-    QVERIFY(controls);
-    auto *mute = controls->findChild<Button *>("btnMute");
-    auto *solo = controls->findChild<Button *>("btnSolo");
-    auto *name = controls->findChild<InlineEditLabel *>("leTrackName");
-    QVERIFY(mute && solo && name);
+    auto *headers = editor.findChild<TrackListView *>();
+    QVERIFY(headers);
     editor.resize(1100, 500);
     editor.show();
     editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow() && name->isVisible());
+    QTRY_VERIFY(editor.isActiveWindow() && TestSupport::sidebarRow(headers, 0));
+    auto *mute = TestSupport::sidebarControl(headers, 0, QStringLiteral("btnMute"));
+    auto *solo = TestSupport::sidebarControl(headers, 0, QStringLiteral("btnSolo"));
+    auto *name = TestSupport::sidebarControl(headers, 0, QStringLiteral("leTrackName"));
+    QVERIFY(mute && solo && name && name->isVisible());
     historyManager->reset();
     const auto before = runtime.documentVersion();
 
@@ -466,7 +462,7 @@ void ApplicationGuiTests::trackHeaderInputsCommitAndUndo() {
     auto *panel = splitter->widget(0);
     dragBy(-splitter->width());
     QTRY_COMPARE(panel->width(), panel->minimumWidth());
-    QVERIFY(controls->isVisible() && splitter->widget(1)->isVisible());
+    QVERIFY(name->isVisible() && splitter->widget(1)->isVisible());
     dragBy(splitter->width());
     QTRY_COMPARE(panel->width(), panel->maximumWidth());
     dragBy(originalSizes.first() - splitter->sizes().first());
@@ -475,52 +471,53 @@ void ApplicationGuiTests::trackHeaderInputsCommitAndUndo() {
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), originalModel);
     QVERIFY(!historyManager->canUndo());
 
-    QTest::mouseClick(mute, Qt::LeftButton);
+    TestSupport::clickSidebarItem(headers, mute);
     QVERIFY(track->control().mute());
     QVERIFY(!track->control().solo());
-    QTest::mouseClick(solo, Qt::LeftButton);
+    TestSupport::clickSidebarItem(headers, solo);
     QVERIFY(track->control().mute() && track->control().solo());
     QCOMPARE(runtime.documentVersion().revision, before.revision + 2);
 
-    QTest::mouseDClick(name, Qt::LeftButton);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    auto *text = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QTest::keySequence(text, QKeySequence::SelectAll);
-    QTest::keyClicks(text, "Discarded name");
-    QTest::keyClick(text, Qt::Key_Escape);
+    TestSupport::clickSidebarItem(headers, name, true);
+    QTRY_VERIFY(headers->quickWindow()->activeFocusItem() &&
+                headers->quickWindow()->activeFocusItem()->objectName() ==
+                    QStringLiteral("inlineEditTextField"));
+    QTest::keySequence(headers, QKeySequence::SelectAll);
+    QTest::keyClicks(headers, "Discarded name");
+    QTest::keyClick(headers, Qt::Key_Escape);
     QCOMPARE(track->name(), draft.name);
-    QCOMPARE(name->text(), draft.name);
+    QCOMPARE(name->property("text").toString(), draft.name);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 2);
 
-    QTest::mouseDClick(name, Qt::LeftButton);
-    QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-    text = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-    QTest::keySequence(text, QKeySequence::SelectAll);
-    QTest::keyClicks(text, "Edited lead");
-    QTest::keyClick(text, Qt::Key_Return);
+    TestSupport::clickSidebarItem(headers, name, true);
+    QTRY_VERIFY(headers->quickWindow()->activeFocusItem() &&
+                headers->quickWindow()->activeFocusItem()->objectName() ==
+                    QStringLiteral("inlineEditTextField"));
+    QTest::keySequence(headers, QKeySequence::SelectAll);
+    QTest::keyClicks(headers, "Edited lead");
+    QTest::keyClick(headers, Qt::Key_Return);
     QCOMPARE(track->name(), QStringLiteral("Edited lead"));
-    QCOMPARE(name->text(), track->name());
+    QCOMPARE(name->property("text").toString(), track->name());
     QCOMPARE(runtime.documentVersion().revision, before.revision + 3);
     QVERIFY(track->control().mute() && track->control().solo());
 
     historyManager->undo();
     QCOMPARE(track->name(), draft.name);
-    QCOMPARE(name->text(), draft.name);
+    QCOMPARE(name->property("text").toString(), draft.name);
     historyManager->undo();
     QVERIFY(track->control().mute());
     QVERIFY(!track->control().solo());
-    QVERIFY(mute->isChecked() && !solo->isChecked());
+    QVERIFY(mute->property("active").toBool() && !solo->property("active").toBool());
     historyManager->undo();
     QVERIFY(!track->control().mute() && !track->control().solo());
-    QVERIFY(!mute->isChecked() && !solo->isChecked());
+    QVERIFY(!mute->property("active").toBool() && !solo->property("active").toBool());
     QVERIFY(!historyManager->canUndo());
     historyManager->redo();
-    QVERIFY(track->control().mute() && mute->isChecked());
+    QVERIFY(track->control().mute() && mute->property("active").toBool());
 
     auto *header = editor.findChild<TrackListHeaderView *>();
     QVERIFY(header && header->rootObject());
     auto *newTrack = header->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnNewTrack"));
-    auto *headers = editor.findChild<TrackListView *>();
     QVERIFY(newTrack && newTrack->isVisible() && headers);
     const auto beforeAppend = runtime.documentVersion();
     const auto modelBeforeAppend = TestSupport::projectSnapshot(*context->m_appModel);
@@ -534,11 +531,10 @@ void ApplicationGuiTests::trackHeaderInputsCommitAndUndo() {
     QCOMPARE(runtime.documentVersion().revision, beforeAppend.revision + 1);
     QCOMPARE(runtime.documentVersion().documentId, beforeAppend.documentId);
     QTRY_COMPARE(headers->trackCount(), 2);
-    auto *appendedControls =
-        qobject_cast<TrackControlView *>(headers->itemWidget(headers->item(1)));
+    auto *appendedControls = headers->trackAt(1);
     QVERIFY(appendedControls);
     QCOMPARE(appendedControls->name(), appended->name());
-    QCOMPARE(appendedControls->trackIndex(), 2);
+    QCOMPARE(headers->trackModel()->indexOf(appendedControls), 1);
     QVERIFY(runtime.history().undo(commandContext()));
     QTRY_COMPARE(headers->trackCount(), 1);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), modelBeforeAppend);
@@ -566,7 +562,7 @@ void ApplicationGuiTests::trackColorMenuPreviewsAndCommits() {
     draft.name = QStringLiteral("Color preview");
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, draft));
     auto *track = context->m_appModel->tracks().first();
-    auto *controls = editor.findChild<TrackControlView *>();
+    auto *controls = editor.findChild<TrackListView *>();
     QVERIFY(controls);
     editor.resize(1100, 500);
     editor.show();
@@ -575,56 +571,26 @@ void ApplicationGuiTests::trackColorMenuPreviewsAndCommits() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto originalColor = track->colorIndex();
-    int chosenColor = -1;
-    bool previewObserved = false;
-    const auto menuPoint = controls->rect().center();
-    QCursor::setPos(controls->mapToGlobal(menuPoint));
-    QCoreApplication::processEvents();
-    QTimer::singleShot(0, &editor, [&] {
-        const auto closeMenus = qScopeGuard([&] {
-            for (auto *menu : controls->findChildren<QMenu *>())
-                menu->close();
-        });
-        auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-        QVERIFY(menu);
-        QAction *colorAction = nullptr;
-        for (auto *action : menu->actions()) {
-            if (action->text() == TrackControlView::tr("Track color"))
-                colorAction = action;
-        }
-        QVERIFY(colorAction && colorAction->menu());
-        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                          menu->actionGeometry(colorAction).center());
-        auto *colors = colorAction->menu();
-        QTRY_VERIFY(colors->isVisible());
-        auto *swatch = colors->findChild<TrackColorSwatchWidget *>();
-        QVERIFY(swatch);
-        QVERIFY(colors->windowHandle());
-        QTest::mouseMove(colors->windowHandle(), swatch->mapTo(colors, QPoint(0, 0)));
-        QSignalSpy previews(swatch, &TrackColorSwatchWidget::colorIndexHovered);
-        const auto column = originalColor == 1 ? 2 : 1;
-        const QPoint point(swatch->width() * (column * 2 + 1) / 8, swatch->height() / 6);
-        QTest::mouseMove(colors->windowHandle(), swatch->mapTo(colors, point));
-        QTRY_VERIFY(!previews.isEmpty());
-        chosenColor = previews.last().first().toInt();
-        QVERIFY(chosenColor != originalColor);
-        QCOMPARE(track->colorIndex(), chosenColor);
-        QCOMPARE(runtime.documentVersion(), before);
-        QVERIFY(!historyManager->canUndo());
-        previewObserved = true;
-        if (commit) {
-            QTest::mouseClick(swatch, Qt::LeftButton, Qt::NoModifier, point);
-        } else {
-            QTest::keyClick(colors, Qt::Key_Escape);
-            QTest::keyClick(menu, Qt::Key_Escape);
-        }
-    });
-    QContextMenuEvent menuEvent(QContextMenuEvent::Mouse, menuPoint,
-                                controls->mapToGlobal(menuPoint));
-    QApplication::sendEvent(controls, &menuEvent);
-    if (QTest::currentTestFailed())
-        return;
-    QVERIFY(previewObserved);
+    const int chosenColor = originalColor == 1 ? 2 : 1;
+    const QPoint menuPoint(48, 16);
+    QTest::mouseClick(controls, Qt::RightButton, Qt::NoModifier, menuPoint);
+    QTRY_VERIFY(TestSupport::popupControl({}, TrackControlView::tr("Track color")));
+    auto *colorAction = TestSupport::popupControl({}, TrackControlView::tr("Track color"));
+    TestSupport::clickPopupControl(colorAction);
+    const auto swatchName = QStringLiteral("trackColor%1").arg(chosenColor);
+    QTRY_VERIFY(TestSupport::popupControl(swatchName));
+    auto *swatch = TestSupport::popupControl(swatchName);
+    QTest::mouseMove(swatch->window(), TestSupport::quickCenter(swatch));
+    QTRY_COMPARE(track->colorIndex(), chosenColor);
+    QCOMPARE(runtime.documentVersion(), before);
+    QVERIFY(!historyManager->canUndo());
+    if (commit) {
+        TestSupport::clickPopupControl(swatch);
+    } else {
+        QTest::keyClick(swatch->window(), Qt::Key_Escape);
+        QTRY_VERIFY(!TestSupport::popupControl(swatchName));
+        QTest::keyClick(colorAction->window(), Qt::Key_Escape);
+    }
     QCOMPARE(track->colorIndex(), commit ? chosenColor : originalColor);
     if (commit) {
         QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
@@ -655,12 +621,12 @@ void ApplicationGuiTests::trackAppendSlotRemainsTheLastRow() {
     auto *list = editor.findChild<TrackListView *>();
     QVERIFY(list);
     const auto assertAppendRowLast = [list] {
-        // The placeholder row is permanent, always last and never a track.
-        QCOMPARE(list->count(), list->trackCount() + 1);
-        const auto *slot =
-            qobject_cast<TrackAppendSlotView *>(list->itemWidget(list->item(list->trackCount())));
-        QVERIFY(slot);
-        QVERIFY(slot->isVisible());
+        const auto slot = list->rowRect(list->trackCount());
+        QVERIFY(slot.isValid());
+        QVERIFY(!list->trackAt(list->trackCount()));
+        QTRY_COMPARE(list->rowAt(slot.center()), list->trackCount());
+        QTest::mouseClick(list, Qt::LeftButton, Qt::NoModifier, slot.center().toPoint());
+        QVERIFY(list->currentRow() < list->trackCount());
     };
     QCOMPARE(list->trackCount(), 1);
     assertAppendRowLast();

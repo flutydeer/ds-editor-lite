@@ -111,6 +111,7 @@ private slots:
     void leavingMenuClearsPastePreview();
     void trackListDragReordersOrCancels_data();
     void trackListDragReordersOrCancels();
+    void trackSidebarTouchScrollsOutsideTheReorderGrip();
     void speakerMixDragKeepsWeightsWithTheirSources_data();
     void speakerMixDragKeepsWeightsWithTheirSources();
     void speakerMixSourceChoicePreservesWeightsAndUpdatesTags();

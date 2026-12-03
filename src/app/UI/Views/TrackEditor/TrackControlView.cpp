@@ -1,386 +1,310 @@
 #include "TrackControlView.h"
-#include "Model/AppStatus/AppStatus.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/TrackController.h"
-#include <lite/ProjectModel/AppModel/Track.h>
 #include "Model/AppOptions/AppOptions.h"
+#include "Model/AppStatus/AppStatus.h"
 #include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
-#include "Modules/Audio/AudioContext.h"
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/InlineEditLabel.h>
-#include <lite/GUI/Controls/LevelMeter.h>
-#include <lite/GUI/Controls/Menu.h>
-#include <lite/GUI/Controls/Toast.h>
-#include "UI/Controls/TrackColorSwatchWidget.h"
-#include <lite/GUI/Controls/SvsSeekbar.h>
-#include "UI/Dialogs/Base/Dialog.h"
+#include "UI/Controls/SingerMenuActions.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
-#include "Utils/LanguageDisplayUtils.h"
-#include <lite/ProjectModel/AppModel/SingingClip.h>
-#include <lite/ProjectModel/Voice/LanguageCompatibility.h>
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Utils/AppColorPalette.h"
-#include <lite/GUI/Utils/IconUtils.h>
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
+#include "UI/Utils/QuickMenuActions.h"
+#include "Utils/LanguageDisplayUtils.h"
+#include "Utils/UiLanguageManager.h"
+#include <lite/GUI/Controls/LevelMeterViewModel.h>
+#include <lite/GUI/Controls/Toast.h>
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/PackageManager/PackageManager.h>
+#include <lite/ProjectModel/AppModel/SingingClip.h>
+#include <lite/ProjectModel/AppModel/Track.h>
+#include <lite/ProjectModel/Voice/LanguageCompatibility.h>
+#include <lite/Support/ObjectContext.h>
 
-#include <QContextMenuEvent>
-#include <QDialog>
-#include <QEvent>
-#include <QHBoxLayout>
-#include <QInputDialog>
-#include <QLabel>
-#include <QLocale>
-#include <QMWidgets/cmenu.h>
-#include <QWidgetAction>
-
+#include <QAction>
+#include <QWidget>
+#include <utility>
 #include <optional>
 
-#include <lite/GUI/Controls/SvsSeekbar.h>
-
-#include <lite/PackageManager/PackageManager.h>
-#include <lite/ProjectModel/AppModel/SingerIdentifier.h>
-
-using namespace SVS;
 using SpeakerMixModel::SpeakerMixData;
 
 namespace {
-
-    QIcon menuIcon(const QString &path) {
-        return IconUtils::menuIcon(path);
-    }
-
     Automation::CommandContext commandContext(const Automation::CoreRuntime &runtime) {
         return {.expected = runtime.documentVersion(),
                 .source = Automation::InvocationSource::TrustedGui};
     }
 }
 
-TrackControlView::TrackControlView(QListWidgetItem *item, Track *track, QWidget *parent)
-    : QWidget(parent), ITrack(track->id()), WheelEventPolicySupport(WheelEventPolicy::Pass),
-      m_track(track) {
-    m_item = item;
-    setAttribute(Qt::WA_StyledBackground);
-
-    lbTrackIndex = new QLabel("1");
-    lbTrackIndex->setObjectName("lbTrackIndex");
-    lbTrackIndex->setAlignment(Qt::AlignCenter);
-    lbTrackIndex->setCursor(Qt::OpenHandCursor);
-
-    btnMute = new Button("M");
-    btnMute->setObjectName("btnMute");
-    btnMute->setCheckable(true);
-    btnMute->setChecked(false);
-    btnMute->setFixedSize(m_buttonSize, m_buttonSize);
-    btnMute->setContentsMargins(0, 0, 0, 0);
-    btnMute->setWheelEventPolicy(WheelEventPolicy::Pass);
-    connect(btnMute, &QPushButton::clicked, this, [&] { changeTrackProperty(); });
-
-    btnSolo = new Button("S");
-    btnSolo->setObjectName("btnSolo");
-    btnSolo->setCheckable(true);
-    btnSolo->setChecked(false);
-    btnSolo->setFixedSize(m_buttonSize, m_buttonSize);
-    btnSolo->setWheelEventPolicy(WheelEventPolicy::Pass);
-    connect(btnSolo, &QPushButton::clicked, this, [&] { changeTrackProperty(); });
-
-    leTrackName = new InlineEditLabel();
-    leTrackName->setObjectName("leTrackName");
-    leTrackName->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    leTrackName->setFixedHeight(m_buttonSize);
-    connect(leTrackName, &InlineEditLabel::editCompleted, this, [&] { changeTrackProperty(); });
-
-    muteSoloTrackNameLayout = new QHBoxLayout;
-    muteSoloTrackNameLayout->setObjectName("muteSoloTrackNameLayout");
-    muteSoloTrackNameLayout->addWidget(leTrackName, 1);
-    muteSoloTrackNameLayout->addWidget(btnMute);
-    muteSoloTrackNameLayout->addWidget(btnSolo);
-    muteSoloTrackNameLayout->setSpacing(4);
-    muteSoloTrackNameLayout->setContentsMargins(4, 8, 8, 4);
-
-    cbSinger = new TwoLevelComboBox;
-    cbSinger->setObjectName("cbSinger");
-    cbSinger->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    cbSinger->setWheelEventPolicy(WheelEventPolicy::Pass);
-    if (appStatus->packageModuleStatus == AppStatus::ModuleStatus::Ready) {
-        cbSinger->setItems(packageManager->installedPackages().successfulPackages);
-    } else {
-        cbSinger->setEnabled(false);
-        cbSinger->setLoadingText(tr("(Scanning packages...)"));
-    }
+TrackControlView::TrackControlView(Track *track, QWidget *owner, QObject *parent)
+    : QObject(parent), ITrack(track->id()), m_track(track), m_owner(owner),
+      m_context(SingletonRegistry::current()), m_name(track->name()), m_control(track->control()) {
+    ObjectContext::bind(this);
+    connect(track, &Track::propertyChanged, this, [this, track] {
+        m_name = track->name();
+        m_control = track->control();
+        emit presentationChanged();
+    });
+    ObjectContext::connect(track, &Track::voiceContextChanged, this,
+                           [this] { refreshSingerComboPresentation(); });
     ObjectContext::connect(packageManager, &PackageManager::packagesRefreshed, this, [this] {
-        cbSinger->setItems(packageManager->installedPackages().successfulPackages);
+        if (m_singers)
+            m_singers->setItems(packageManager->installedPackages().successfulPackages);
         refreshSingerComboPresentation();
     });
-    connect(appStatus, &AppStatus::moduleStatusChanged, this,
-            [this](AppStatus::ModuleType module, AppStatus::ModuleStatus status) {
-                if (module == AppStatus::ModuleType::Package &&
-                    status == AppStatus::ModuleStatus::Ready) {
-                    cbSinger->setEnabled(true);
-                    cbSinger->setLoadingText({});
-                    cbSinger->setItems(packageManager->installedPackages().successfulPackages);
-                    refreshSingerComboPresentation();
-                }
-            });
-
-    connect(cbSinger, &TwoLevelComboBox::currentTextChanged, this, [this] {
-        const auto currentText = cbSinger->currentText();
-        const auto singerInfo = cbSinger->currentSinger();
-        const auto speakerInfo = cbSinger->currentSpeaker();
-        qDebug().noquote().nospace() << "Singer clicked: " << currentText;
-        if (!m_track) {
-            return;
-        }
-        if (m_track->singerInfo() == singerInfo && m_track->speakerInfo() == speakerInfo &&
-            SpeakerMixModel::isSpeakerMixDataSingle(m_track->speakerMixData())) {
-            return;
-        }
-
-        // The confirmation describes the current revision, so the command keeps
-        // targeting it: a document change while the dialog is open fails instead
-        // of clearing pronunciations the user never saw counted.
-        auto *runtime = AppContext::instance<Automation::CoreRuntime>();
-        const auto context = runtime ? commandContext(*runtime) : Automation::CommandContext{};
-        if (!confirmVoiceLanguageChange(singerInfo)) {
-            refreshSingerComboPresentation();
-            return;
-        }
-        if (runtime) {
-            runtime->parameters().selectTrackSingleSpeaker(
-                context, Automation::TrackId(m_track->id()), singerInfo, speakerInfo);
-        }
-        refreshSingerComboPresentation();
-    });
-    connect(cbSinger, &TwoLevelComboBox::itemsPopulated, this,
-            &TrackControlView::refreshSingerComboPresentation);
-
-    singerLanguageLayout = new QHBoxLayout;
-    singerLanguageLayout->addWidget(cbSinger);
-    singerLanguageLayout->setSpacing(4);
-    singerLanguageLayout->setContentsMargins(4, 0, 4, 0);
-
-    controlWidgetLayout = new QVBoxLayout;
-    controlWidgetLayout->addLayout(muteSoloTrackNameLayout);
-    controlWidgetLayout->addLayout(singerLanguageLayout);
-    controlWidgetLayout->addStretch();
-    controlWidgetLayout->setSpacing(0);
-
-    m_levelMeter = new LevelMeter();
-    lbTrackIndex->installEventFilter(this);
-    leTrackName->installEventFilter(this);
-    m_levelMeter->installEventFilter(this);
-
-    mainLayout = new QHBoxLayout;
-    mainLayout->setObjectName("TrackControlPanel");
-    mainLayout->addWidget(lbTrackIndex);
-    mainLayout->addLayout(controlWidgetLayout);
-    mainLayout->addWidget(m_levelMeter);
-    mainLayout->setSpacing(0);
-    mainLayout->setContentsMargins({});
-
-    setLayout(mainLayout);
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-
-    setName(track->name());
-    setControl(track->control());
-    refreshSingerComboPresentation();
-    updateTrackColor();
-
-    // Nullify m_track when the Track is destroyed (e.g. during
-    // AppModel::dispose()). Without this, a queued signal from the background
-    // PackageManager thread (packagesRefreshed) may arrive after the Track has
-    // been deleted, causing refreshSingerComboPresentation() to dereference a
-    // dangling pointer and crash in QSharedDataPointer's fetch_add.
-    connect(track, &QObject::destroyed, this, [this](QObject *) { m_track = nullptr; });
-
-    connect(track, &Track::voiceContextChanged, this,
-            [this](const VoiceContextChange &) { refreshSingerComboPresentation(); });
-
-    // 预设变化时刷新下拉框（如其他轨道保存/删除了同名预设）
-    ObjectContext::connect(appOptions, &AppOptions::optionsChanged, this,
-                           [this](AppOptionsGlobal::Option option) {
-                               if (option == AppOptionsGlobal::Option::General ||
-                                   option == AppOptionsGlobal::Option::All)
+    ObjectContext::connect(appStatus, &AppStatus::moduleStatusChanged, this,
+                           [this](AppStatus::ModuleType type, AppStatus::ModuleStatus) {
+                               if (type == AppStatus::ModuleType::Package) {
+                                   if (m_singers && singerAvailable())
+                                       m_singers->setItems(
+                                           packageManager->installedPackages().successfulPackages);
                                    refreshSingerComboPresentation();
+                               }
                            });
-
+    ObjectContext::connect(
+        appOptions, &AppOptions::optionsChanged, this, [this](AppOptionsGlobal::Option option) {
+            if (option == AppOptionsGlobal::General || option == AppOptionsGlobal::All)
+                refreshSingerComboPresentation();
+        });
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            [this] { updateTrackColor(); });
+            &TrackControlView::updateTrackColor);
 }
 
-void TrackControlView::wheelEvent(QWheelEvent *event) {
-    if (processWheelEventPolicy(this, event))
-        return;
-    QWidget::wheelEvent(event);
-}
-
-bool TrackControlView::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::Wheel &&
-        (watched == lbTrackIndex || watched == leTrackName || watched == m_levelMeter)) {
-        if (processWheelEventPolicy(this, static_cast<QWheelEvent *>(event)))
-            return true;
-    }
-    return QWidget::eventFilter(watched, event);
-}
-
-int TrackControlView::trackIndex() const {
-    return QLocale().toInt(lbTrackIndex->text());
-}
-
-void TrackControlView::setTrackIndex(const int i) const {
-    lbTrackIndex->setText(QLocale().toString(i));
+Track *TrackControlView::track() const {
+    return m_track;
 }
 
 QString TrackControlView::name() const {
-    return leTrackName->text();
-}
-
-void TrackControlView::setName(const QString &name) {
-    leTrackName->setText(name);
+    return m_name;
 }
 
 TrackControl TrackControlView::control() const {
-    auto control = m_control;
-    control.setMute(btnMute->isChecked());
-    control.setSolo(btnSolo->isChecked());
-    return control;
+    return m_control;
+}
+
+bool TrackControlView::muted() const {
+    return m_control.mute();
+}
+
+bool TrackControlView::solo() const {
+    return m_control.solo();
+}
+
+int TrackControlView::colorIndex() const {
+    return m_track ? m_track->colorIndex() : 0;
+}
+
+void TrackControlView::setName(const QString &name) {
+    if (m_name != name) {
+        m_name = name;
+        emit presentationChanged();
+    }
 }
 
 void TrackControlView::setControl(const TrackControl &control) {
-    m_notifyBarrier = true;
     m_control = control;
-    btnMute->setChecked(control.mute());
-    btnSolo->setChecked(control.solo());
-    m_notifyBarrier = false;
+    emit presentationChanged();
 }
 
-void TrackControlView::setTrackNameOverlayParent(QWidget *parent) {
-    leTrackName->setOverlayParent(parent);
+void TrackControlView::rename(const QString &name) {
+    const SingletonRegistry::Scope scope(m_context);
+    if (!m_track || m_track->name() == name)
+        return;
+    Track::TrackProperties properties(*m_track);
+    properties.name = name;
+    trackController->changeTrackProperty(properties);
 }
 
-void TrackControlView::finishTrackNameEditing() {
-    leTrackName->finishEditing();
+void TrackControlView::updateControl(const TrackControl &control) {
+    const SingletonRegistry::Scope scope(m_context);
+    if (!m_track)
+        return;
+    Track::TrackProperties properties(*m_track);
+    properties.mute = control.mute();
+    properties.solo = control.solo();
+    trackController->changeTrackProperty(properties);
 }
 
-void TrackControlView::setNarrowMode(const bool on) const {
-    if (on) {
-        for (int i = 0; i < singerLanguageLayout->count(); ++i) {
-            QWidget *w = singerLanguageLayout->itemAt(i)->widget();
-            if (w != nullptr)
-                w->setVisible(false);
-            singerLanguageLayout->setContentsMargins(0, 0, 0, 0);
-        }
-    } else {
-        for (int i = 0; i < singerLanguageLayout->count(); ++i) {
-            QWidget *w = singerLanguageLayout->itemAt(i)->widget();
-            if (w != nullptr)
-                w->setVisible(true);
-            singerLanguageLayout->setContentsMargins(4, 0, 4, 8);
-        }
-    }
+void TrackControlView::toggleMute() {
+    auto next = m_control;
+    next.setMute(!next.mute());
+    updateControl(next);
 }
 
-
-LevelMeter *TrackControlView::levelMeter() const {
-    return m_levelMeter;
+void TrackControlView::toggleSolo() {
+    auto next = m_control;
+    next.setSolo(!next.solo());
+    updateControl(next);
 }
 
-bool TrackControlView::isInDragArea(const QPoint &pos) const {
-    // Check if the position is within the track index label area
-    const QRect indexRect = lbTrackIndex->geometry();
-    return indexRect.contains(pos);
+void TrackControlView::insertAfter() {
+    const SingletonRegistry::Scope scope(m_context);
+    if (m_track)
+        emit insertNewTrackTriggered();
 }
 
-void TrackControlView::contextMenuEvent(QContextMenuEvent *event) {
-    const auto actionInsert = new QAction(tr("Insert new track"), this);
-    actionInsert->setIcon(menuIcon(QStringLiteral(":/svg/icons/add_16_regular.svg")));
-    connect(actionInsert, &QAction::triggered, this, [this] { emit insertNewTrackTriggered(); });
-    const auto actionRemove = new QAction(tr("Delete"), this);
-    actionRemove->setIcon(menuIcon(QStringLiteral(":/svg/icons/delete_16_regular.svg")));
-    connect(actionRemove, &QAction::triggered, this, [this] { emit removeTrackTriggered(id()); });
+void TrackControlView::remove() {
+    const SingletonRegistry::Scope scope(m_context);
+    if (m_track)
+        emit removeTrackTriggered(id());
+}
 
-    Menu menu(this);
-    menu.addAction(actionInsert);
-    menu.addAction(actionRemove);
+QColor TrackControlView::indexColor() const {
+    const SingletonRegistry::Scope scope(m_context);
+    return AppColorPalette::instance()->trackHeaderColor(colorIndex());
+}
 
-    auto colorMenu = new Menu(tr("Track color"), &menu);
-    colorMenu->setIcon(menuIcon(QStringLiteral(":/svg/icons/color_16_regular.svg")));
-    menu.addMenu(colorMenu);
-    int originalColorIndex = m_track ? m_track->colorIndex() : 0;
-    auto colorSwatch = new TrackColorSwatchWidget(originalColorIndex);
-    auto colorAction = new QWidgetAction(colorMenu);
-    colorAction->setDefaultWidget(colorSwatch);
-    colorMenu->addAction(colorAction);
-    bool colorConfirmed = false;
-    connect(colorSwatch, &TrackColorSwatchWidget::colorIndexHovered, this, [this](int idx) {
+QColor TrackControlView::indexTextColor() const {
+    const SingletonRegistry::Scope scope(m_context);
+    return AppColorPalette::instance()->clipForeground(colorIndex());
+}
+
+void TrackControlView::updateTrackColor() {
+    emit presentationChanged();
+}
+
+void TrackControlView::setColorIndex(int index) {
+    const SingletonRegistry::Scope scope(m_context);
+    if (m_track)
+        trackController->changeTrackColor(m_track->id(), index);
+}
+
+void TrackControlView::previewColor(int index) {
+    const SingletonRegistry::Scope scope(m_context);
+    if (!m_track)
+        return;
+    if (m_colorBeforePreview < 0)
+        m_colorBeforePreview = m_track->colorIndex();
+    m_track->setColorIndex(index);
+}
+
+void TrackControlView::cancelColorPreview() {
+    const SingletonRegistry::Scope scope(m_context);
+    if (m_colorBeforePreview >= 0) {
+        const auto original = std::exchange(m_colorBeforePreview, -1);
         if (m_track)
-            m_track->setColorIndex(idx);
-    });
-    connect(colorSwatch, &TrackColorSwatchWidget::previewCancelled, this,
-            [this, originalColorIndex] {
-                if (m_track)
-                    m_track->setColorIndex(originalColorIndex);
-            });
-    connect(colorSwatch, &TrackColorSwatchWidget::colorIndexSelected, this,
-            [this, &menu, &colorConfirmed, originalColorIndex](int idx) {
-                if (m_track) {
-                    m_track->setColorIndex(originalColorIndex);
-                    trackController->changeTrackColor(m_track->id(), idx);
-                }
-                colorConfirmed = true;
-                menu.close();
-            });
-
-    menu.exec(event->globalPos());
-
-    if (!colorConfirmed && m_track && m_track->colorIndex() != originalColorIndex) {
-        m_track->setColorIndex(originalColorIndex);
+            m_track->setColorIndex(original);
     }
-    event->accept();
 }
 
-void TrackControlView::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        retranslateUi();
+void TrackControlView::chooseColor(int index) {
+    cancelColorPreview();
+    setColorIndex(index);
 }
 
-void TrackControlView::retranslateUi() {
-    if (appStatus->packageModuleStatus != AppStatus::ModuleStatus::Ready)
-        cbSinger->setLoadingText(tr("(Scanning packages...)"));
-    else
-        cbSinger->setItems(packageManager->installedPackages().successfulPackages);
+LevelMeterViewModel *TrackControlView::levels() const {
+    return m_levels;
+}
+
+void TrackControlView::setLevels(LevelMeterViewModel *model) {
+    if (model != m_levels) {
+        m_levels = model;
+        emit levelsChanged();
+    }
+}
+
+void TrackControlView::resetClipIndicator() {
+    if (m_levels)
+        m_levels->resetClip();
+}
+
+bool TrackControlView::singerAvailable() const {
+    const SingletonRegistry::Scope scope(m_context);
+    return m_track && appStatus->packageModuleStatus == AppStatus::ModuleStatus::Ready;
+}
+
+QString TrackControlView::singerLabel() const {
+    const SingletonRegistry::Scope scope(m_context);
+    if (!singerAvailable())
+        return tr("(Scanning packages...)");
+    if (m_singers)
+        return m_singers->currentText();
+    const auto &singer = m_track->singerInfo();
+    const auto mix = SpeakerMixDisplayUtils::comboDisplayText(singer, m_track->speakerMixData());
+    if (!mix.isEmpty())
+        return mix;
+    if (singer.isEmpty() || packageManager->findSingerByIdentifier(singer.identifier()).isEmpty())
+        return QCoreApplication::translate("TwoLevelComboBox", "(No singer)");
+    const auto languages = UiLanguageManager::currentBcp47Candidates();
+    const auto label = singer.displayName(languages);
+    const auto speaker = m_track->speakerInfo().displayName(languages);
+    return speaker.isEmpty() ? label : label + QStringLiteral(" / ") + speaker;
+}
+
+SingerMenuActions *TrackControlView::singerActions() {
+    const SingletonRegistry::Scope scope(m_context);
+    if (!m_singers) {
+        m_singers = new SingerMenuActions(m_owner, this);
+        ObjectContext::connect(m_singers, &SingerMenuActions::currentTextChanged, this,
+                               [this] { selectSinger(); });
+        ObjectContext::connect(m_singers, &SingerMenuActions::itemsPopulated, this,
+                               [this] { refreshSingerComboPresentation(); });
+        if (singerAvailable())
+            m_singers->setItems(packageManager->installedPackages().successfulPackages);
+        else
+            m_singers->setLoadingText(tr("(Scanning packages...)"));
+    }
+    return m_singers;
+}
+
+void TrackControlView::refreshSingerComboPresentation() {
+    const SingletonRegistry::Scope scope(m_context);
+    if (m_track && m_singers) {
+        m_singers->setCurrentData(m_track->singerInfo(), m_track->speakerInfo());
+        const auto text = SpeakerMixDisplayUtils::comboDisplayText(m_track->singerInfo(),
+                                                                   m_track->speakerMixData());
+        if (text.isEmpty())
+            m_singers->clearDisplayTextOverride();
+        else
+            m_singers->setDisplayTextOverride(text);
+        populatePresetMenus();
+    }
+    emit singerChanged();
+    emit singerMenuInvalidated();
+}
+
+QVariantList TrackControlView::singerMenu() {
+    return quickMenuActions(*singerActions()->mainMenu());
+}
+
+void TrackControlView::selectSinger() {
+    const SingletonRegistry::Scope scope(m_context);
+    const auto singerInfo = m_singers->currentSinger();
+    const auto speakerInfo = m_singers->currentSpeaker();
+    if (!m_track) {
+        return;
+    }
+    if (m_track->singerInfo() == singerInfo && m_track->speakerInfo() == speakerInfo &&
+        SpeakerMixModel::isSpeakerMixDataSingle(m_track->speakerMixData())) {
+        return;
+    }
+
+    // The confirmation describes the current revision, so the command keeps
+    // targeting it: a document change while the dialog is open fails instead
+    // of clearing pronunciations the user never saw counted.
+    auto *runtime = AppContext::instance<Automation::CoreRuntime>();
+    const auto context = runtime ? commandContext(*runtime) : Automation::CommandContext{};
+    const QPointer<TrackControlView> guard(this);
+    const bool confirmed = confirmVoiceLanguageChange(singerInfo);
+    if (!guard || !m_track)
+        return;
+    if (!confirmed) {
+        refreshSingerComboPresentation();
+        return;
+    }
+    if (runtime) {
+        runtime->parameters().selectTrackSingleSpeaker(context, Automation::TrackId(m_track->id()),
+                                                       singerInfo, speakerInfo);
+    }
     refreshSingerComboPresentation();
 }
 
-void TrackControlView::changeTrackProperty() const {
-    const Track::TrackProperties args(*this);
-    trackController->changeTrackProperty(args);
-}
-
-void TrackControlView::refreshSingerComboPresentation() const {
-    if (!m_track || !cbSinger)
+void TrackControlView::populatePresetMenus() {
+    if (!m_singers)
         return;
 
-    cbSinger->setCurrentData(m_track->singerInfo(), m_track->speakerInfo());
-    if (const auto text = SpeakerMixDisplayUtils::comboDisplayText(m_track->singerInfo(),
-                                                                   m_track->speakerMixData());
-        !text.isEmpty()) {
-        cbSinger->setDisplayTextOverride(text);
-    } else {
-        cbSinger->clearDisplayTextOverride();
-    }
-    cbSinger->setToolTip(cbSinger->currentText());
-    populatePresetMenus();
-}
-
-
-void TrackControlView::populatePresetMenus() const {
-    if (!cbSinger)
-        return;
-
-    cbSinger->clearInjectedActions();
+    m_singers->clearInjectedActions();
     const auto sourcePreset = m_track ? SpeakerMixPresetStore::sourcePresetForData(
                                             m_track->singerInfo(), m_track->speakerMixData())
                                       : std::optional<SpeakerMixPreset>();
@@ -388,13 +312,13 @@ void TrackControlView::populatePresetMenus() const {
     const auto packages = packageManager->installedPackages().successfulPackages;
     for (const auto &package : packages) {
         for (const auto &singerInfo : package.singers()) {
-            if (singerInfo.speakers().size() < 2 || !cbSinger->groupMenuForSinger(singerInfo))
+            if (singerInfo.speakers().size() < 2 || !m_singers->groupMenuForSinger(singerInfo))
                 continue;
 
-            cbSinger->addInjectedSeparatorToSinger(singerInfo);
+            m_singers->addInjectedSeparatorToSinger(singerInfo);
             const auto presets = SpeakerMixPresetStore::presetsForSinger(singerInfo);
             for (const auto &preset : presets) {
-                const auto action = cbSinger->addInjectedActionToSinger(singerInfo, preset.name);
+                const auto action = m_singers->addInjectedActionToSinger(singerInfo, preset.name);
                 if (!action)
                     continue;
                 if (sourcePreset && preset.id == sourcePreset->id)
@@ -403,18 +327,19 @@ void TrackControlView::populatePresetMenus() const {
                         [this, presetId = preset.id] { onPresetApplied(presetId); });
             }
 
-            cbSinger->addInjectedSeparatorToSinger(singerInfo);
+            m_singers->addInjectedSeparatorToSinger(singerInfo);
             if (const auto action =
-                    cbSinger->addInjectedActionToSinger(singerInfo, tr("Manage mix presets..."))) {
+                    m_singers->addInjectedActionToSinger(singerInfo, tr("Manage mix presets..."))) {
                 connect(action, &QAction::triggered, this,
                         [this, singerInfo] { onManagePresetsAction(singerInfo); });
             }
         }
     }
-    cbSinger->setCheckedInjectedAction(checkedPresetAction);
+    m_singers->setCheckedInjectedAction(checkedPresetAction);
 }
 
-void TrackControlView::onPresetApplied(const QString &presetId) const {
+void TrackControlView::onPresetApplied(const QString &presetId) {
+    const SingletonRegistry::Scope scope(m_context);
     if (!m_track)
         return;
 
@@ -432,7 +357,11 @@ void TrackControlView::onPresetApplied(const QString &presetId) const {
     }
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     const auto context = runtime ? commandContext(*runtime) : Automation::CommandContext{};
-    if (!confirmVoiceLanguageChange(singerInfo)) {
+    const QPointer<TrackControlView> guard(this);
+    const bool confirmed = confirmVoiceLanguageChange(singerInfo);
+    if (!guard || !m_track)
+        return;
+    if (!confirmed) {
         refreshSingerComboPresentation();
         return;
     }
@@ -477,15 +406,19 @@ bool TrackControlView::confirmVoiceLanguageChange(const SingerInfo &targetSinger
                          .arg(impact.clearedPronunciations));
     }
 
-    auto *dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'), window());
+    QPointer<MessageDialog> dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'),
+                                                       m_owner ? m_owner->window() : nullptr);
     dialog->setProjectModal();
     dialog->addButton(tr("Cancel"), 0, QDialogButtonBox::RejectRole);
     dialog->addAccentButton(tr("Continue"), 1, QDialogButtonBox::AcceptRole);
     const auto choice = dialog->exec();
-    dialog->deleteLater();
+    if (dialog)
+        dialog->deleteLater();
     return choice == 1;
 }
-void TrackControlView::onManagePresetsAction(const SingerInfo &singerInfo) const {
+
+void TrackControlView::onManagePresetsAction(const SingerInfo &singerInfo) {
+    const SingletonRegistry::Scope scope(m_context);
     if (singerInfo.speakers().size() < 2)
         return;
 
@@ -493,14 +426,25 @@ void TrackControlView::onManagePresetsAction(const SingerInfo &singerInfo) const
         m_track && m_track->singerInfo().identifier() == singerInfo.identifier()
             ? m_track->speakerMixData()
             : SpeakerMixData();
-    SpeakerMixDialog dialog(singerInfo, initialData, window());
-    dialog.setProjectModal();
-    if (dialog.exec() == QDialog::Accepted && m_track) {
-        const auto data = dialog.speakerMixData();
+    const QPointer<TrackControlView> guard(this);
+    QPointer<SpeakerMixDialog> dialog =
+        new SpeakerMixDialog(singerInfo, initialData, m_owner ? m_owner->window() : nullptr);
+    dialog->setProjectModal();
+    connect(this, &QObject::destroyed, dialog, &QDialog::reject);
+    const auto result = dialog->exec();
+    if (!dialog)
+        return;
+    const auto data = dialog->speakerMixData();
+    dialog->deleteLater();
+    if (!guard)
+        return;
+    if (result == QDialog::Accepted && m_track) {
         auto *runtime = AppContext::instance<Automation::CoreRuntime>();
         const auto context = runtime ? commandContext(*runtime) : Automation::CommandContext{};
         if (!SpeakerMixModel::isSpeakerMixDataSingle(data) &&
             confirmVoiceLanguageChange(singerInfo)) {
+            if (!guard || !m_track)
+                return;
             if (runtime) {
                 runtime->parameters().applyTrackSpeakerMix(
                     context, Automation::TrackId(m_track->id()), singerInfo,
@@ -508,56 +452,6 @@ void TrackControlView::onManagePresetsAction(const SingerInfo &singerInfo) const
             }
         }
     }
-    refreshSingerComboPresentation();
-}
-
-QString TrackControlView::panValueToString(const double value) {
-    if (value < 0)
-        return "L" + QLocale().toString(-qRound(value));
-    if (value == 0)
-        return "C";
-    return "R" + QLocale().toString(qRound(value));
-}
-
-QString TrackControlView::gainValueToString(const double value) {
-    const auto gain = 60 * std::log10(1.0 * value) - 114;
-    if (gain == -70)
-        return "-inf";
-    const auto absVal = QLocale().toString(qAbs(gain), 'f', 1);
-    QString sig = "";
-    if (gain > 0) {
-        sig = "+";
-    } else if (gain < 0 && gain <= -0.1) {
-        sig = "-";
-    }
-    return sig + absVal + "dB";
-}
-
-double TrackControlView::gainFromSliderValue(const double value) {
-    return 60 * std::log10(value) - 114;
-}
-
-double TrackControlView::gainToSliderValue(const double gain) {
-    return std::pow(10, (114 + gain) / 60);
-}
-
-int TrackControlView::colorIndex() const {
-    if (m_track)
-        return m_track->colorIndex();
-    return 0;
-}
-
-void TrackControlView::setColorIndex(int colorIndex) {
-    if (m_track)
-        trackController->changeTrackColor(m_track->id(), colorIndex);
-    updateTrackColor();
-}
-
-void TrackControlView::updateTrackColor() {
-    int ci = m_track ? m_track->colorIndex() : 0;
-    auto &palette = *AppColorPalette::instance();
-    auto bg = palette.trackHeaderColor(ci);
-    auto fg = palette.clipForeground(ci);
-    auto css = QStringLiteral("background-color: %1; color: %2;").arg(bg.name(), fg.name());
-    lbTrackIndex->setStyleSheet(css);
+    if (guard)
+        refreshSingerComboPresentation();
 }

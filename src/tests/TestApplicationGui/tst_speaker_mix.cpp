@@ -8,6 +8,7 @@
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixList.h"
 #include "UI/Controls/TwoLevelComboBox.h"
+#include "../TestSupport/QuickTrackSidebar.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "Controller/TrackController.h"
@@ -259,13 +260,31 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         host->resize(1100, 400);
     }
     auto *combo = host->findChild<TwoLevelComboBox *>();
-    QVERIFY(combo);
+    auto *sidebar = host->findChild<TrackListView *>();
+    QVERIFY(clipTarget ? combo != nullptr : sidebar && sidebar->trackAt(0));
+    auto *commands = clipTarget ? combo->commands() : sidebar->trackAt(0)->singerActions();
     host->show();
     host->activateWindow();
-    QTRY_VERIFY(host->isActiveWindow() && combo->isVisible() && combo->isEnabled());
+    QTRY_VERIFY(host->isActiveWindow());
+    QTRY_VERIFY(clipTarget ? combo->isVisible() && combo->isEnabled()
+                           : TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger")));
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     historyManager->reset();
     const auto choose = [&](const QString &text, bool followTrack = false) {
+        if (!clipTarget) {
+            auto *field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"));
+            QVERIFY(field && field->isEnabled());
+            TestSupport::clickSidebarItem(sidebar, field);
+            const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
+            QTRY_VERIFY(TestSupport::popupControl({}, title));
+            auto *branch = TestSupport::popupControl({}, title);
+            QTest::mouseMove(branch->window(), TestSupport::quickCenter(branch));
+            TestSupport::clickPopupControl(branch);
+            QTRY_VERIFY(TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
+            TestSupport::clickPopupControl(
+                TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
+            return;
+        }
         bool chosen = false;
         QTimer::singleShot(0, combo, [&] {
             auto *root = combo->mainMenu();
@@ -302,7 +321,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     QCOMPARE(mix().mode, SpeakerMixModel::SingerSourceMode::FixedMix);
     QCOMPARE(mix().fixedWeights, QVector<double>{0.3});
     QCOMPARE(mix().sourcePresetId, saved->id);
-    QVERIFY(combo->currentText().contains(saved->name));
+    QVERIFY(commands->currentText().contains(saved->name));
     QCOMPARE(modelClip->usesTrackVoiceContext(), !clipTarget);
     if (clipTarget)
         QCOMPARE(modelTrack->speakerMixData().mode, SpeakerMixModel::SingerSourceMode::Single);
@@ -343,14 +362,14 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         QCOMPARE(runtime.documentVersion(), presetVersion);
         QCOMPARE(historyManager->nextUndoEntry(), presetEdit);
         QCOMPARE(mix().sourcePresetId, saved->id);
-        QVERIFY(combo->currentText().contains(saved->name));
+        QVERIFY(commands->currentText().contains(saved->name));
     }
 
     choose(second.displayName(UiLanguageManager::currentBcp47Candidates()));
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(modelClip->speakerInfo().id(), second.id());
-    QCOMPARE(combo->currentSpeaker().id(), second.id());
+    QCOMPARE(commands->currentSpeaker().id(), second.id());
     QCOMPARE(mix().mode, SpeakerMixModel::SingerSourceMode::Single);
     if (clipTarget) {
         QCOMPARE(modelTrack->speakerInfo().id(), first.id());
@@ -358,7 +377,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         if (QTest::currentTestFailed())
             return;
         QVERIFY(modelClip->usesTrackVoiceContext());
-        QVERIFY(combo->isInheritSelected());
+        QVERIFY(commands->isInheritSelected());
         QCOMPARE(modelClip->speakerInfo().id(), first.id());
         QVERIFY(runtime.history().undo(commandContext()));
         QVERIFY(!modelClip->usesTrackVoiceContext());
@@ -366,7 +385,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     }
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(mix().mode, SpeakerMixModel::SingerSourceMode::FixedMix);
-    QVERIFY(combo->currentText().contains(saved->name));
+    QVERIFY(commands->currentText().contains(saved->name));
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(modelClip->speakerInfo().id(), first.id());
     QVERIFY(modelClip->usesTrackVoiceContext());

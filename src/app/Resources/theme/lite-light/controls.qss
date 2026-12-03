@@ -1407,7 +1407,7 @@ TrackColorSwatchWidget {
     qproperty-hoverBorderColor: ${control.foreground.disabled};
 }
 
-/* LevelMeter (class-level defaults; TrackControlView>LevelMeter overrides in track-editor.qss) */
+/* LevelMeter */
 LevelMeter {
     qproperty-dimmedColor: ${meter.dimmed};
     qproperty-clippedColor: ${meter.clipped};
