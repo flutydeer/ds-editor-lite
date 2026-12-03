@@ -587,6 +587,10 @@ namespace {
 
         HorizontalPianoKeyboardView preview;
         preview.setWindowFlag(Qt::FramelessWindowHint);
+        preview.setAttribute(Qt::WA_ShowWithoutActivating);
+        auto *theme = ThemeManager::instance();
+        theme->addStyleRoot(&preview);
+        const auto removeStyle = qScopeGuard([&] { theme->removeStyleRoot(&preview); });
         preview.show();
         QVERIFY(QTest::qWaitForWindowExposed(&preview));
         preview.setHeldKey(60, true);
