@@ -19,6 +19,7 @@
 #include <QEvent>
 #include <QScopedValueRollback>
 #include <QScopeGuard>
+#include <QWindow>
 
 namespace {
     DocumentWindowManager *manager = nullptr;
@@ -209,7 +210,7 @@ void DocumentWindowManager::activateApplication() {
         return;
     if (m_active) {
         activate(*m_active);
-    } else if (m_windowless && !QApplication::activeModalWidget() &&
+    } else if (m_windowless && !QGuiApplication::modalWindow() &&
                !WindowDialogs::DialogExecution::activeFor(m_process.services())) {
         createDocument();
     }
@@ -221,11 +222,14 @@ void DocumentWindowManager::activate(Document &document) const {
         return;
     if (window->isMinimized())
         window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
-    auto *dialog = WindowDialogs::blockingDialog(window);
+    auto *dialog = WindowDialogs::blockingWindow(window);
     if (!dialog && !window->isEnabled() && document.window->detachedPanelWindow())
-        dialog = WindowDialogs::blockingDialog(document.window->detachedPanelWindow());
-    if (dialog)
-        window = dialog;
+        dialog = WindowDialogs::blockingWindow(document.window->detachedPanelWindow());
+    if (dialog) {
+        dialog->raise();
+        dialog->requestActivate();
+        return;
+    }
     window->show();
     window->raise();
     window->activateWindow();

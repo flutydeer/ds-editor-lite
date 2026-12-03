@@ -34,6 +34,7 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/Tasking/TaskManager.h>
+#include <lite/GUI/Utils/WindowDialogs.h>
 
 #include <QJsonArray>
 #include <QSignalSpy>
@@ -967,12 +968,19 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
     QCOMPARE(list->getLabels().size(), 3);
     QCOMPARE(list->getValues(), QVector<int>({34, 33, 33}));
 
+    QWidget otherProject;
+    otherProject.setAttribute(Qt::WA_ShowWithoutActivating);
+    otherProject.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&otherProject));
+    reopened.activateWindow();
     const auto confirmAction = [&](const QString &action, bool accepted) {
         SpeakerMixInput::click(reopened, QStringLiteral("mixMore"));
         SpeakerMixInput::click(reopened, action);
         QPointer<QQuickWindow> prompt;
         QTRY_VERIFY((prompt = SpeakerMixInput::prompt(reopened)) &&
                     QGuiApplication::focusWindow() == prompt);
+        QCOMPARE(WindowDialogs::blockingWindow(&reopened), prompt.data());
+        QVERIFY(!WindowDialogs::blocks(&otherProject));
         QTRY_VERIFY(prompt->activeFocusItem() &&
                     prompt->activeFocusItem()->objectName() == QStringLiteral("mixPromptAccept"));
         if (accepted && action == QStringLiteral("mixInitialize"))
@@ -981,6 +989,7 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
             SpeakerMixInput::click(reopened, accepted ? QStringLiteral("mixPromptAccept")
                                                       : QStringLiteral("mixPromptCancel"));
         QTRY_VERIFY(!prompt || !prompt->isVisible());
+        QVERIFY(!WindowDialogs::blocks(&reopened));
         QTRY_VERIFY(reopened.isActiveWindow());
     };
     SpeakerMixInput::click(reopened, QStringLiteral("mixInvert"));

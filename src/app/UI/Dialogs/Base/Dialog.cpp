@@ -65,20 +65,22 @@ public:
 
 private:
     void presentDialog() const {
-        auto *target = WindowDialogs::blockingDialog(m_dialog);
+        auto *target = WindowDialogs::blockingWindow(m_dialog);
         if (!target)
-            target = m_dialog;
+            target = m_dialog->windowHandle();
+        if (!target)
+            return;
         target->raise();
-        target->activateWindow();
+        target->requestActivate();
 #ifdef Q_OS_WIN
-        // QApplication::alert ignores a dialog that already has keyboard focus.
+        // Flash the blocked peer's dialog even when it already has keyboard focus.
         if (QGuiApplication::platformName() == QStringLiteral("windows")) {
             FLASHWINFO flash{sizeof(FLASHWINFO), reinterpret_cast<HWND>(target->winId()),
                              FLASHW_CAPTION, 3, 0};
             FlashWindowEx(&flash);
         }
 #else
-        QApplication::alert(target, 1000);
+        target->alert(1000);
 #endif
     }
 

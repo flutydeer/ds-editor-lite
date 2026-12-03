@@ -1,6 +1,7 @@
 #include "WindowDialogs.h"
 
 #include <QApplication>
+#include <QWindow>
 #include <lite/Support/ObjectContext.h>
 
 namespace WindowDialogs {
@@ -19,20 +20,27 @@ namespace WindowDialogs {
         return executingDialogs.contains(context);
     }
 
-    static bool owns(const QWidget *owner, const QWidget *child) {
-        for (; child; child = child->parentWidget())
-            if (child == owner)
+    static bool owns(const QWindow *owner, const QWindow *child) {
+        return owner && child && (child == owner || owner->isAncestorOf(child));
+    }
+
+    static bool sharesOwner(const QWindow *window, const QWindow *dialog) {
+        for (auto *parent = window; parent; parent = parent->parent(QWindow::IncludeTransients))
+            if (owns(parent, dialog))
                 return true;
         return false;
     }
 
-    QWidget *blockingDialog(const QWidget *window) {
-        auto *active = QApplication::activeModalWidget();
-        QWidget *blocker = nullptr;
-        for (auto *dialog : QApplication::topLevelWidgets()) {
-            if (!dialog->isVisible() || !dialog->isModal() || owns(dialog, window))
+    QWindow *blockingWindow(const QWidget *window) {
+        auto *owner = window ? window->window()->windowHandle() : nullptr;
+        auto *active = QGuiApplication::modalWindow();
+        if (!active || owns(active, owner))
+            return nullptr;
+        QWindow *blocker = nullptr;
+        for (auto *dialog : QGuiApplication::topLevelWindows()) {
+            if (!dialog->isVisible() || dialog->modality() == Qt::NonModal || owns(dialog, owner))
                 continue;
-            if (dialog->windowModality() != Qt::ApplicationModal && !owns(window, dialog))
+            if (dialog->modality() != Qt::ApplicationModal && !sharesOwner(owner, dialog))
                 continue;
             if (owns(dialog, active))
                 return active;
@@ -43,7 +51,7 @@ namespace WindowDialogs {
     }
 
     bool blocks(const QWidget *window) {
-        return !window || !window->isEnabled() || blockingDialog(window);
+        return !window || !window->isEnabled() || blockingWindow(window);
     }
 
     int exec(QDialog &dialog) {

@@ -16,7 +16,7 @@ namespace WindowDialogs {
         static bool activeFor(const SingletonRegistry::Context &context);
     };
 
-    QWidget *blockingDialog(const QWidget *window);
+    QWindow *blockingWindow(const QWidget *window);
     bool blocks(const QWidget *window);
     int exec(QDialog &dialog);
     QString getOpenFileName(QWidget *parent, const QString &caption, const QString &dir,

@@ -2717,11 +2717,11 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
         QPointer<QWidget> modal = QApplication::activeModalWidget();
         QCOMPARE(modal->parentWidget(), detached);
         QCOMPARE(modal->windowModality(), Qt::ApplicationModal);
-        QCOMPARE(WindowDialogs::blockingDialog(&window), modal.data());
-        QCOMPARE(WindowDialogs::blockingDialog(&other), modal.data());
+        QCOMPARE(WindowDialogs::blockingWindow(&window), modal->windowHandle());
+        QCOMPARE(WindowDialogs::blockingWindow(&other), modal->windowHandle());
         modal->close();
         QTRY_VERIFY(modal.isNull());
-        QVERIFY(!WindowDialogs::blockingDialog(&other));
+        QVERIFY(!WindowDialogs::blockingWindow(&other));
     }
 }
 
