@@ -269,22 +269,21 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
     fixture.show();
     if (QTest::currentTestFailed())
         return;
-    QWidget *widget = fixture.window.get();
-    auto *chrome = widget->findChild<MainTitleBar *>();
+    EditorWorkspaceHost *workspaceHost = fixture.window.get();
+    auto *chrome = workspaceHost->controls()->findChild<MainTitleBar *>();
     if (detached) {
         QVERIFY(QMetaObject::invokeMethod(fixture.window.get(), "detachBottomPanel"));
         auto *window = fixture.window->detachedPanelWindow();
         QVERIFY(window && window->isVisible());
-        widget = window;
+        workspaceHost = window;
         chrome = window->titleBar();
     }
     QVERIFY(chrome && chrome->playbackView() && chrome->menuView());
     auto *bar = chrome->quickTitleBarItem();
     QVERIFY(bar);
-    auto *workspaceHost = widget->findChild<EditorWorkspaceHost *>();
-    QVERIFY(workspaceHost && workspaceHost->titlePane());
+    QVERIFY(workspaceHost->titlePane());
     QCOMPARE(bar->parentItem(), workspaceHost->titlePane());
-    QCOMPARE(bar->window(), workspaceHost->quickWindow());
+    QCOMPARE(bar->window(), workspaceHost);
     chrome->attachQuickPresentation(nullptr);
     const auto embeddedWindow = bar->window();
     const auto embeddedParent = bar->parentItem();
@@ -304,11 +303,9 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
     slot->setPosition({9.5, 3});
     window.resize(std::max(760, chrome->minimumSizeHint().width() + 70), 180);
     const auto cleanup = qScopeGuard([&] {
-        chrome->attachQuickPresentation(workspaceHost->titlePane(), workspaceHost);
-        chrome->show();
+        chrome->attachQuickPresentation(workspaceHost->titlePane());
     });
     chrome->attachQuickPresentation(slot);
-    chrome->hide();
     QCOMPARE(bar->parentItem(), slot);
     QCOMPARE(bar->parent(), objectOwner);
     QCOMPARE(bar->window(), &window);
@@ -427,8 +424,8 @@ void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {
         TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault);
     fixture.show();
 
-    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->controls()->findChild<MainTitleBar *>();
+    auto *menu = fixture.window->controls()->findChild<MainMenuView *>();
     QVERIFY(titleBar);
     QVERIFY(menu);
     settleLayout();
@@ -457,12 +454,15 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
     TestSupport::MainWindowFixture fixture;
     fixture.show();
 
-    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->controls()->findChild<MainTitleBar *>();
+    auto *menu = fixture.window->controls()->findChild<MainMenuView *>();
     QVERIFY(titleBar);
     QVERIFY(menu);
     auto *combo = titleBar->titleComboBox();
     QVERIFY(combo);
+    auto *strip = menu->quickStripWidget()->rootObject();
+    auto *bar = titleBar->quickTitleBarItem();
+    QVERIFY(strip && bar && combo->rootObject());
     settleLayout();
 
     // The fixture keeps the menu bar in the window: the leading cluster is
@@ -472,9 +472,10 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
     QCOMPARE(titleBar->dividerRects().size(), 2);
     for (const auto &divider : titleBar->dividerRects())
         QVERIFY(!divider.isEmpty());
-    QVERIFY(menu->isVisible());
-    QCOMPARE(firstSection(*titleBar), menu->quickStripWidget()->rootObject());
-    QVERIFY(titleBar->dividerRects().first().x() >= menu->geometry().right());
+    QVERIFY(strip->isVisible());
+    QCOMPARE(firstSection(*titleBar), strip);
+    QVERIFY(titleBar->dividerRects().first().x() >=
+            strip->mapRectToItem(bar, strip->boundingRect()).right());
 
     // A platform that owns the menu bar removes the section. The divider that
     // used to separate the menu from the project selector has to go with it,
@@ -483,11 +484,12 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
     settleLayout();
 
     QVERIFY(!titleBar->sections().mainMenu);
-    QVERIFY(!menu->isVisible());
+    QVERIFY(!strip->isVisible());
     QCOMPARE(titleBar->dividerRects().size(), 1);
     QCOMPARE(firstSection(*titleBar), combo->rootObject());
-    QVERIFY(titleBar->dividerRects().first().x() > combo->x());
-    QVERIFY(combo->x() >= titleBar->sections().leftMargin);
+    const auto selectorX = combo->rootObject()->mapToItem(bar, QPointF()).x();
+    QVERIFY(titleBar->dividerRects().first().x() > selectorX);
+    QVERIFY(selectorX >= titleBar->sections().leftMargin);
 
     // Restoring the section rebuilds the same chrome as before, so the toggle
     // is symmetric and safe to expose to the developer options page.
@@ -495,9 +497,9 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
     settleLayout();
 
     QVERIFY(titleBar->sections().mainMenu);
-    QVERIFY(menu->isVisible());
+    QVERIFY(strip->isVisible());
     QCOMPARE(titleBar->dividerRects().size(), 2);
-    QCOMPARE(firstSection(*titleBar), menu->quickStripWidget()->rootObject());
+    QCOMPARE(firstSection(*titleBar), strip);
 }
 
 void ApplicationGuiTests::titleBarComboBoxCapsAndSqueezesTheProjectTitle() {
@@ -576,8 +578,8 @@ void ApplicationGuiTests::titleBarSelectorYieldsBeforeTheMenuBar() {
     TestSupport::MainWindowFixture fixture(TestSupport::MainWindowFixture::MenuPlacement::InWindow,
                                            nativeFrame);
     fixture.show();
-    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->controls()->findChild<MainTitleBar *>();
+    auto *menu = fixture.window->controls()->findChild<MainMenuView *>();
     QVERIFY(titleBar && menu);
     auto *combo = titleBar->titleComboBox();
     QVERIFY(combo);
@@ -622,8 +624,8 @@ void ApplicationGuiTests::titleBarResizeWalkKeepsTheMenuBarWhole() {
     TestSupport::MainWindowFixture fixture(TestSupport::MainWindowFixture::MenuPlacement::InWindow,
                                            nativeFrame);
     fixture.show();
-    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->controls()->findChild<MainTitleBar *>();
+    auto *menu = fixture.window->controls()->findChild<MainMenuView *>();
     QVERIFY(titleBar && menu);
     auto *combo = titleBar->titleComboBox();
     QVERIFY(combo);
@@ -677,7 +679,7 @@ void ApplicationGuiTests::hiddenMenuBarKeepsEveryTopLevelMenuInline() {
     TestSupport::MainWindowFixture fixture;
     fixture.show();
 
-    auto *menu = fixture.window->findChild<MainMenuView *>();
+    auto *menu = fixture.window->controls()->findChild<MainMenuView *>();
     QVERIFY(menu);
     settleLayout();
 
@@ -706,7 +708,7 @@ void ApplicationGuiTests::titleBarDoubleClickOnTheEmptyBackgroundZoomsTheWindow(
     TestSupport::MainWindowFixture fixture;
     fixture.show();
 
-    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
+    auto *titleBar = fixture.window->controls()->findChild<MainTitleBar *>();
     QVERIFY(titleBar);
     settleLayout();
 
@@ -722,24 +724,24 @@ void ApplicationGuiTests::titleBarDoubleClickOnTheEmptyBackgroundZoomsTheWindow(
         return QPoint(-1, -1);
     };
 
-    QVERIFY(!fixture.window->isMaximized());
+    QVERIFY(!fixture.window->windowStates().testFlag(Qt::WindowMaximized));
     const auto point = emptyPoint();
     QVERIFY(point.x() >= 0);
     // A native frame has no window agent to turn a double click on the title bar
     // into a zoom, and the platform title bar is another strip above this row,
     // so the row itself has to provide the gesture.
-    auto *surface = fixture.window->windowHandle();
+    auto *surface = fixture.window.get();
     const auto click = [&](const QPoint &local) {
         const auto global = titleBar->quickTitleBarItem()->mapToGlobal(local);
         QTest::mouseDClick(surface, Qt::LeftButton, Qt::NoModifier,
                           surface->mapFromGlobal(global).toPoint());
     };
     click(point);
-    QTRY_VERIFY(fixture.window->isMaximized());
+    QTRY_VERIFY(fixture.window->windowStates().testFlag(Qt::WindowMaximized));
 
     settleLayout();
     const auto restorePoint = emptyPoint();
     QVERIFY(restorePoint.x() >= 0);
     click(restorePoint);
-    QTRY_VERIFY(!fixture.window->isMaximized());
+    QTRY_VERIFY(!fixture.window->windowStates().testFlag(Qt::WindowMaximized));
 }

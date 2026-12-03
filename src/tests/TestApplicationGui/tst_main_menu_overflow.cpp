@@ -35,14 +35,16 @@ namespace {
         return result;
     }
 
-    // Optional visual evidence for the native style sheet; off by default.
-    void saveMenuBarEvidence(QWidget &menuBar, const QString &stage) {
+    void saveMenuBarEvidence(MainMenuView &menuBar, const QString &stage) {
         const auto directory = qEnvironmentVariable("LITE_MENU_SCREENSHOT_DIR");
         if (directory.isEmpty())
             return;
         const QDir output(directory);
-        if (output.mkpath(QStringLiteral(".")))
-            menuBar.grab().save(output.filePath(QStringLiteral("main-menu-%1.png").arg(stage)));
+        auto *strip = menuBar.quickStripWidget()->rootObject();
+        if (strip && strip->window() && output.mkpath(QStringLiteral("."))) {
+            const auto frame = TestSupport::grabQuickItem(*strip->window(), *strip);
+            QVERIFY(frame.save(output.filePath(QStringLiteral("main-menu-%1.png").arg(stage))));
+        }
     }
 
     struct MenuBarProbe {
@@ -52,7 +54,7 @@ namespace {
 
         MenuBarProbe() {
             fixture.show();
-            menuBar = fixture.window->findChild<MainMenuView *>();
+            menuBar = fixture.window->controls()->findChild<MainMenuView *>();
             overflowAction = menuBar ? menuBar->overflowAction() : nullptr;
         }
 
@@ -66,6 +68,7 @@ namespace {
 
 void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands() {
     MenuBarProbe probe;
+    QVERIFY(probe.menuBar);
     auto &bar = *probe.menuBar;
     const auto commands = bar.topLevelMenuActions();
     QVERIFY(commands.size() >= 2);
@@ -73,14 +76,12 @@ void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands(
     auto *file = commands.front()->menu();
     auto *edit = commands.at(1)->menu();
     QVERIFY(file && edit);
-    auto *owner = probe.fixture.window->windowHandle();
+    auto *owner = probe.fixture.window.get();
     const auto mnemonic = QKeySequence::mnemonic(file->title());
-    if (mnemonic.isEmpty()) {
-        bar.setFocus(Qt::MenuBarFocusReason);
-        QTest::keyClick(&bar, Qt::Key_Down);
-    } else {
+    if (mnemonic.isEmpty())
+        TestSupport::openMainMenu(bar, *file);
+    else
         QTest::keySequence(owner, mnemonic);
-    }
     QTRY_VERIFY(bar.menuSurface(file));
     auto *surface = bar.menuSurface(file);
     QCOMPARE(surface->property("currentIndex").toInt(), 0);
@@ -95,8 +96,10 @@ void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands(
     if (QTest::currentTestFailed())
         return;
     auto *grabber = bar.menuSurface(file)->window();
-    QTest::mouseMove(grabber, grabber->mapFromGlobal(bar.mapToGlobal(
-                                  bar.actionGeometry(edit->menuAction()).center())));
+    auto *strip = bar.quickStripWidget()->rootObject();
+    QVERIFY(strip && strip->window() == owner);
+    const auto next = strip->mapToGlobal(bar.actionGeometry(edit->menuAction()).center());
+    QTest::mouseMove(grabber, grabber->mapFromGlobal(next).toPoint());
     QTRY_VERIFY(bar.menuSurface(edit));
     QTest::keyClick(bar.menuSurface(edit)->window(), Qt::Key_Escape);
     QTRY_VERIFY(!bar.menuSurface(edit));
