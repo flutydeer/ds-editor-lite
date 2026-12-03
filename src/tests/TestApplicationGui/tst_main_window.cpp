@@ -2879,7 +2879,7 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
 
     QWidget legacy;
     const auto available = QGuiApplication::primaryScreen()->availableGeometry();
-    const auto legacySize = QSize(620, 400).boundedTo(available.size() - QSize(64, 64));
+    const auto legacySize = QSize(1100, 400).boundedTo(available.size() - QSize(64, 64));
     QRect legacyRect(QPoint(), legacySize);
     legacyRect.moveCenter(available.center());
     legacy.setGeometry(legacyRect);
