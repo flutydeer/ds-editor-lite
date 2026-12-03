@@ -1,108 +1,102 @@
-#ifndef CLIPEDITORTOOLBARVIEW_P_H
-#define CLIPEDITORTOOLBARVIEW_P_H
+#pragma once
 
 #include "Automation/LanguageRepair.h"
-#include "Global/AppGlobal.h"
-
-#include <QButtonGroup>
-#include <QColor>
+#include "UI/Views/ClipEditor/ClipEditorGlobal.h"
+#include <lite/Core/SingletonRegistry.h>
 #include <QObject>
-#include <QPair>
+#include <QPointer>
+#include <QVariant>
 
-class SingingClip;
-class TwoLevelComboBox;
 class Clip;
-class QAbstractButton;
-class QWidget;
-class SeekBar;
-class InlineEditLabel;
-class Button;
-class ClipEditorToolBarView;
-class ComboBox;
-class AdaptiveToolBar;
-class QShortcut;
+class SingingClip;
 class SingerInfo;
+class SingerMenuActions;
+class ClipEditorToolBarView;
+class ToolTipFilter;
+class QuickInlineTextEdit;
+class QQuickItem;
+class QShortcut;
 
-class ClipEditorToolBarViewPrivate : public QObject {
+class ClipEditorToolBarViewPrivate final : public QObject {
     Q_OBJECT
-    Q_DECLARE_PUBLIC(ClipEditorToolBarView)
+    Q_PROPERTY(QVariantList controls READ controls NOTIFY languageChanged)
+    Q_PROPERTY(QStringList quantizes READ quantizes NOTIFY languageChanged)
+    Q_PROPERTY(QString clipName READ clipName NOTIFY clipNameChanged)
+    Q_PROPERTY(QString singerLabel READ singerLabel NOTIFY singerChanged)
+    Q_PROPERTY(bool singerAvailable READ singerAvailable NOTIFY singerChanged)
+    Q_PROPERTY(int mode READ currentMode NOTIFY modeChanged)
+    Q_PROPERTY(int quantizeIndex READ quantizeIndex NOTIFY quantizeChanged)
+    Q_PROPERTY(bool pageTurning READ pageTurning NOTIFY pageTurnChanged)
+    Q_PROPERTY(bool pageTurnAvailable READ pageTurnAvailable NOTIFY pageTurnChanged)
+    Q_PROPERTY(QVariantMap layout READ layout NOTIFY layoutChanged)
 public:
-    explicit ClipEditorToolBarViewPrivate(ClipEditorToolBarView *parent) : q_ptr(parent) {
+    explicit ClipEditorToolBarViewPrivate(ClipEditorToolBarView *owner);
+    void setClip(Clip *clip);
+    void arrange();
+    void updateTheme();
+    void updateShortcuts();
+    void retranslate();
+    void setMode(ClipEditorGlobal::PianoRollEditMode mode);
+
+    int currentMode() const {
+        return int(m_editMode);
     }
 
-    void moveToNullClipState() const;
-    void moveToSingingClipState() const;
-    void moveToAudioClipState() const;
-    /// Asks what a singer switch does with note declarations the new singer
-    /// cannot convert. Returns false when the user cancels.
+    QVariantList controls() const;
+    QStringList quantizes() const;
+    int quantizeIndex() const;
+    bool pageTurning() const;
+    bool pageTurnAvailable() const;
+    QString clipName() const;
+    QString singerLabel() const;
+    bool singerAvailable() const;
+
+    const QVariantMap &layout() const {
+        return m_layout;
+    }
+
+    Q_INVOKABLE void activate(int index);
+    Q_INVOKABLE void chooseQuantize(int index);
+    Q_INVOKABLE void rename(QQuickItem *item, bool leftRounded, bool rightRounded);
+    Q_INVOKABLE QVariantList singerEntries();
+    Q_INVOKABLE void showHint(const QString &title, const QString &description, const QString &key);
+    Q_INVOKABLE void ownPopup(QQuickItem *content);
+    void finishEditing();
+    void closePopups();
+    void refreshSingerComboPresentation();
+    void populatePresetMenus();
     bool confirmLanguageRepair(const SingerInfo &targetSinger,
                                Automation::LanguageRepair &languageRepair) const;
-    void refreshSingerComboPresentation() const;
-    void populatePresetMenus() const;
-    void retranslateUi() const;
-    void onPresetApplied(const QString &presetId) const;
-    void onManagePresetsAction(const SingerInfo &singerInfo) const;
+    void onSingerEdited();
+    void onPresetApplied(const QString &presetId);
+    void onManagePresetsAction(const SingerInfo &singerInfo);
 
-    [[nodiscard]] Button *buildToolButton(const QString &objName, const QString &svgPath,
-                                          const QString &tipTitle,
-                                          const QKeySequence &shortcut = QKeySequence(),
-                                          const QString &tipDesc = QString()) const;
-    void configureCommonButton(Button *button, const QString &svgPath, const QString &tipTitle,
-                               const QKeySequence &shortcut = QKeySequence(),
-                               const QString &tipDesc = QString()) const;
+    SingerMenuActions *singers() const {
+        return m_cbSinger;
+    }
 
-    void setPianoRollToolsEnabled(bool on) const;
-    // Audio clips expose only their name; singing clips expose every item.
-    void setItemsApplicable(bool name, bool singing) const;
-    void updateToolShortcuts() const;
-    // Re-tint all registered toggle-button icons from the current theme colors
-    void rebuildIcons() const;
-    int m_contentHeight = 28;
-
-    // Theme colors (owned here, exposed as QSS properties on the public view)
-    QColor m_iconColor = {240, 240, 240};
-    QColor m_iconDisabledColor = {240, 240, 240, 102};
-    QColor m_iconOnColor = {155, 186, 255};
-    QColor m_iconOnDisabledColor = {155, 186, 255, 102};
-    // Buttons with tinted SVG icons and their source paths, for re-tinting
-    mutable QList<QPair<Button *, QString>> m_tintedButtons;
-    Button *m_btnAutoPageTurn = nullptr;
-
-    Clip *m_clip = nullptr;
-    int m_editingClipId = -1;
-    SingingClip *m_singingClip = nullptr;
-    PianoRollEditMode m_editMode = Select;
-
-    InlineEditLabel *m_leClipName = nullptr;
-    // Button *m_btnMute;
-    // SeekBar *m_sBarGain;
-
-    QButtonGroup *m_toolButtonGroup = nullptr;
-    Button *m_btnArrow = nullptr;
-    Button *m_btnBeam = nullptr;
-    Button *m_btnNotePencil = nullptr;
-    Button *m_btnNoteEraser = nullptr;
-    Button *m_btnNoteSplit = nullptr;
-    Button *m_btnPitchPencil = nullptr;
-    Button *m_btnPitchAnchor = nullptr;
-    Button *m_btnPitchModulation = nullptr;
-    Button *m_btnPitchEraser = nullptr;
-    Button *m_btnPitchTrace = nullptr;
-
-    TwoLevelComboBox *m_cbSinger = nullptr;
-    ComboBox *m_cbPianoRollQuantize = nullptr;
-
-    AdaptiveToolBar *m_adaptiveToolBar = nullptr;
-    mutable QList<QPair<QShortcut *, Button *>> m_toolShortcuts;
-public slots:
-    void onPianoRollToolButtonToggled(const QAbstractButton *button, bool checked);
-    void onClipNameEdited(const QString &text);
-    void onClipPropertyChanged() const;
-    void onSingerEdited() const;
+signals:
+    void languageChanged();
+    void clipNameChanged();
+    void modeChanged();
+    void quantizeChanged();
+    void pageTurnChanged();
+    void singerChanged();
+    void layoutChanged();
+    void closeRequested();
+    void relocatingGroup(int group);
 
 private:
     ClipEditorToolBarView *q_ptr;
+    SingletonRegistry::Context m_context;
+    QPointer<Clip> m_clip;
+    QPointer<SingingClip> m_singingClip;
+    QPointer<Clip> m_edited;
+    QPointer<QQuickItem> m_fieldHost;
+    QPointer<QuickInlineTextEdit> m_editor;
+    ClipEditorGlobal::PianoRollEditMode m_editMode = ClipEditorGlobal::Select;
+    SingerMenuActions *m_cbSinger;
+    ToolTipFilter *m_hint;
+    QList<QShortcut *> m_shortcuts;
+    QVariantMap m_layout;
 };
-
-
-#endif // CLIPEDITORTOOLBARVIEW_P_H

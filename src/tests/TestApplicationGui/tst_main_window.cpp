@@ -1,5 +1,6 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/QuickItems.h"
+#include "../TestSupport/QuickClipToolbar.h"
 #include "../TestSupport/OptionsPanelFixture.h"
 #include "../TestSupport/PanelControls.h"
 #include "../TestSupport/WaveFixture.h"
@@ -618,7 +619,7 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
     auto *toolbar = qobject_cast<ClipEditorToolBarView *>(editor->toolBar());
     auto *piano = editor->findChild<PianoRollRhiWidget *>();
     QVERIFY(toolbar && piano);
-    auto *quantize = toolbar->findChild<QComboBox *>("cbPianoRollQuantize");
+    auto *quantize = TestSupport::ClipBar::control(*toolbar, "cbPianoRollQuantize");
     QVERIFY(quantize);
     const auto originalQuantize = int(appStatus->pianoRollQuantize);
     const auto originalQuantizeEnabled = bool(appStatus->pianoRollQuantizeEnabled);
@@ -627,20 +628,20 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
     });
     const auto beforeTools = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
-    QTest::mouseClick(quantize, Qt::LeftButton);
-    QTest::keyClick(quantize, Qt::Key_End);
-    QTest::keyClick(quantize, Qt::Key_Return);
+    TestSupport::ClipBar::click(*toolbar, quantize);
+    TestSupport::ClipBar::key(*toolbar, quantize, Qt::Key_End);
+    TestSupport::ClipBar::key(*toolbar, quantize, Qt::Key_Return);
     QTRY_VERIFY(appStatus->pianoRollQuantizeEnabled);
-    QTest::mouseClick(quantize, Qt::LeftButton);
-    QTest::keyClick(quantize, Qt::Key_Home);
-    QTest::keyClick(quantize, Qt::Key_Return);
+    TestSupport::ClipBar::click(*toolbar, quantize);
+    TestSupport::ClipBar::key(*toolbar, quantize, Qt::Key_Home);
+    TestSupport::ClipBar::key(*toolbar, quantize, Qt::Key_Return);
     QTRY_VERIFY(!appStatus->pianoRollQuantizeEnabled);
     QVERIFY(window.centerPianoRollAt(singingClip->start() + 720, 60));
     const auto clickTool = [&](const char *name, const ClipEditorGlobal::PianoRollEditMode mode) {
-        auto *button = toolbar->findChild<QAbstractButton *>(name);
+        auto *button = TestSupport::ClipBar::control(*toolbar, name);
         QVERIFY(button && button->isVisible() && button->isEnabled());
-        QTest::mouseClick(button, Qt::LeftButton);
-        QVERIFY(button->isChecked());
+        TestSupport::ClipBar::click(*toolbar, button);
+        QVERIFY(button->property("checked").toBool());
         QCOMPARE(toolbar->editMode(), mode);
     };
     const auto notePoint = [&](const int id) {

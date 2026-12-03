@@ -1,0 +1,392 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic as Basic
+import DsEditor.ClipTools
+
+Item {
+    id: strip
+    required property var commands
+    required property var colors
+    required property font controlFont
+    property bool plainWindow: false
+    property color windowFill: "transparent"
+    property point windowOrigin
+    property bool mirrored: false
+    property bool systemPopupBorder: false
+    readonly property var geometry: commands.layout
+    readonly property var specs: commands.controls
+    property int openedGroup: -1
+
+    Rectangle {
+        anchors.fill: parent
+        z: -1
+        visible: strip.plainWindow
+        color: strip.windowFill
+    }
+    function itemAt(index) {
+        return controls.itemAt(index);
+    }
+    function moreAt(group) {
+        return [metadataGroup, toolGroup, quantizeGroup, pageGroup][group];
+    }
+    function closeGroup(group) {
+        const anchor = moreAt(group);
+        if (anchor && anchor.popup.visible)
+            anchor.popup.close();
+    }
+    function closeAll() {
+        for (let i = 0; i < controls.count; ++i) {
+            const item = controls.itemAt(i);
+            if (item)
+                item.closeMenu();
+        }
+        for (let i = 0; i < 4; ++i)
+            closeGroup(i);
+    }
+    Connections {
+        target: strip.commands
+        function onCloseRequested() {
+            strip.closeAll();
+        }
+        function onRelocatingGroup(group) {
+            for (let i = 0; i < controls.count; ++i) {
+                const item = controls.itemAt(i);
+                if (item && item.spec.group === group)
+                    item.closeMenu();
+            }
+            strip.closeGroup(group);
+        }
+    }
+
+    component Shape: ScreenControlShape {
+        required property Item surface
+        originRoot: surface.Window.window && surface.Window.window !== strip.Window.window ? surface.Window.window.contentItem : strip
+        rootOrigin: surface.Window.window === strip.Window.window ? strip.windowOrigin : Qt.point(0, 0)
+    }
+
+    component ButtonFace: Basic.Button {
+        id: button
+        required property Item surface
+        required property bool roundLeft
+        required property bool roundRight
+        required property string glyph
+        required property string title
+        property string detail
+        property string shortcut
+        property bool marked: false
+        property bool toggleAction: false
+        property bool unavailable: false
+        property string caption
+        property bool dropdown: false
+        property bool nameField: false
+        readonly property color backgroundInk: {
+            if (unavailable)
+                return strip.colors["control.fill.disabled"];
+            if (!nameField && !dropdown && down)
+                return strip.colors["control.fill.pressed"];
+            if (marked)
+                return strip.colors[hovered ? "selection.hoverFill" : "selection.fill"];
+            if (hovered && !nameField && !dropdown)
+                return strip.colors["control.fill.hover"];
+            return strip.colors["toolbarFill"];
+        }
+        readonly property color ink: strip.colors[!enabled ? "icon.disabled" : marked ? "accent.default" : "icon.primary"]
+        readonly property Item rasterRoot: surface.Window.window && surface.Window.window !== strip.Window.window ? surface.Window.window.contentItem : strip
+        readonly property point origin: rasterRoot === strip ? strip.windowOrigin : Qt.point(0, 0)
+        padding: 0
+        horizontalPadding: 0
+        focusPolicy: Qt.StrongFocus
+        hoverEnabled: true
+        font: strip.controlFont
+        Accessible.name: title
+        Accessible.description: detail
+        Accessible.checkable: toggleAction
+        Accessible.checked: marked
+        onHoveredChanged: strip.commands.showHint(hovered ? title : "", hovered ? detail : "", hovered ? shortcut : "")
+        onPressed: strip.commands.showHint("", "", "")
+        background: Shape {
+            surface: button.surface
+            underlay: button.backgroundInk.a < 1 ? strip.colors["toolbarFill"] : "transparent"
+            fill: button.backgroundInk
+            stroke: button.visualFocus && Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast ? strip.colors["accent.default"] : "transparent"
+            radius: 4
+            squareEdges: (button.roundLeft ? 0 : Qt.LeftEdge) | (button.roundRight ? 0 : Qt.RightEdge)
+        }
+        contentItem: Item {
+            ScreenLabel {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: button.dropdown ? 28 : 8
+                visible: !!button.caption
+                text: button.caption
+                font: button.font
+                color: strip.colors[button.enabled ? "text.primary" : "control.foreground.disabled"]
+                originRoot: button.rasterRoot
+                rootOrigin: button.origin
+                backgroundColor: button.backgroundInk
+                elide: Qt.ElideRight
+                clipGlyphs: true
+            }
+            ScreenPixmapIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                x: button.dropdown ? parent.width - 22 : (parent.width - width) / 2
+                visible: !!glyph
+                width: 16
+                height: 16
+                glyph: button.glyph
+                nativeIcon: !button.dropdown
+                tint: button.dropdown ? strip.colors[button.enabled ? "text.primary" : "control.foreground.disabled"] : button.ink
+                originRoot: button.rasterRoot
+                rootOrigin: button.origin
+            }
+        }
+    }
+
+    component OverflowGroup: Item {
+        id: anchor
+        required property int index
+        readonly property var plan: strip.geometry.groups[index]
+        property alias popup: overflowPopup
+        property alias popupContent: overflowContent
+        objectName: "adaptiveToolBarMoreButton"
+        property int overflowGroup: index
+        x: plan.box.x
+        y: plan.box.y
+        width: plan.box.width
+        height: plan.box.height
+        visible: plan.hasMore
+        ButtonFace {
+            id: more
+            anchors.fill: parent
+            surface: anchor
+            roundLeft: strip.mirrored || !anchor.plan.hasInline
+            roundRight: !strip.mirrored || !anchor.plan.hasInline
+            glyph: "more_horizontal_24_regular"
+            title: qsTranslate("ClipEditorToolBarView", "More Controls")
+            onClicked: {
+                if (overflowPopup.visible) {
+                    overflowPopup.close();
+                    return;
+                }
+                if (strip.openedGroup >= 0)
+                    strip.closeGroup(strip.openedGroup);
+                overflowPopup.open();
+            }
+        }
+        Basic.Popup {
+            id: overflowPopup
+            objectName: "adaptiveToolBarPopup"
+            readonly property int overflowGroup: anchor.index
+            parent: anchor
+            popupType: Basic.Popup.Window
+            x: strip.mirrored ? anchor.width - width : 0
+            y: anchor.height
+            width: anchor.plan.popupSize.width + 2 * padding
+            height: anchor.plan.popupSize.height + 2 * padding
+            padding: 5
+            margins: 4
+            focus: true
+            closePolicy: Basic.Popup.CloseOnEscape | Basic.Popup.CloseOnPressOutsideParent
+            contentItem: Item {
+                id: overflowContent
+                Window.onWindowChanged: strip.commands.ownPopup(overflowContent)
+            }
+            background: ScreenControlShape {
+                originRoot: overflowContent.Window.window ? overflowContent.Window.window.contentItem : strip
+                rootOrigin: Qt.point(0,0)
+                radius: 0
+                fill: strip.colors["surface.popup"]
+                stroke: strip.systemPopupBorder ? "transparent" : strip.colors["control.border.default"]
+            }
+            onOpened: {
+                strip.openedGroup = anchor.index;
+                strip.commands.ownPopup(overflowContent);
+                for (let i = 0; i < controls.count; ++i) {
+                    const item = controls.itemAt(i);
+                    if (item && item.spec.group === anchor.index && item.overflow && item.enabled) {
+                        item.focusControl();
+                        break;
+                    }
+                }
+            }
+            onClosed: {
+                if (strip.openedGroup === anchor.index)
+                    strip.openedGroup = -1;
+            }
+        }
+    }
+    OverflowGroup {
+        id: metadataGroup
+        index: 0
+    }
+    OverflowGroup {
+        id: toolGroup
+        index: 1
+    }
+    OverflowGroup {
+        id: quantizeGroup
+        index: 2
+    }
+    OverflowGroup {
+        id: pageGroup
+        index: 3
+    }
+
+    Repeater {
+        id: controls
+        model: strip.specs.length
+        Item {
+            id: cell
+            required property int index
+            readonly property var spec: strip.specs[index]
+            readonly property var placement: strip.geometry.cells[index]
+            readonly property bool overflow: placement.overflow
+            readonly property Item group: strip.moreAt(spec.group)
+            readonly property bool singingTool: spec.kind === ClipTools.Tool
+            readonly property bool isName: spec.kind === ClipTools.Name
+            readonly property bool isSinger: spec.kind === ClipTools.Singer
+            readonly property bool isQuantize: spec.kind === ClipTools.Quantize
+            readonly property bool isPage: spec.kind === ClipTools.PageTurn
+            readonly property bool checked: singingTool ? strip.commands.mode === spec.mode : isPage && strip.commands.pageTurning
+            readonly property string text: isName ? strip.commands.clipName : isSinger ? strip.commands.singerLabel : isQuantize && quantLoader.item ? quantLoader.item.displayText : ""
+            readonly property Item rasterRoot: Window.window && Window.window !== strip.Window.window ? Window.window.contentItem : strip
+            readonly property point origin: rasterRoot === strip ? strip.windowOrigin : Qt.point(0, 0)
+            objectName: spec.name
+            parent: overflow && group ? group.popupContent : strip
+            visible: placement.applicable && (!overflow || (group && group.popup.visible))
+            enabled: placement.applicable && (!isSinger || strip.commands.singerAvailable)
+            x: placement.box.x
+            y: placement.box.y
+            width: placement.box.width
+            height: placement.box.height
+
+            function focusControl() {
+                if (isQuantize && quantLoader.item)
+                    quantLoader.item.forceActiveFocus(Qt.PopupFocusReason);
+                else if (faceLoader.item)
+                    faceLoader.item.forceActiveFocus(Qt.PopupFocusReason);
+            }
+            function closeMenu() {
+                if (singerLoader.item && singerLoader.item.visible)
+                    singerLoader.item.close();
+                if (quantLoader.item && quantLoader.item.popup.visible)
+                    quantLoader.item.popup.close();
+            }
+            function openSinger() {
+                if (!singerLoader.item)
+                    return;
+                singerLoader.item.setEntries(strip.commands.singerEntries());
+                singerLoader.item.popup(0, height);
+            }
+            Loader {
+                id: faceLoader
+                anchors.fill: parent
+                active: !cell.isQuantize
+                sourceComponent: ButtonFace {
+                    id: face
+                    surface: cell
+                    title: cell.isSinger ? cell.text : cell.spec.title
+                    shortcut: cell.spec.key
+                    detail: cell.spec.description
+                    roundLeft: cell.placement.roundLeft
+                    roundRight: cell.placement.roundRight
+                    glyph: cell.isSinger ? "chevron_down_16_regular" : cell.spec.glyph
+                    caption: cell.text
+                    dropdown: cell.isSinger
+                    nameField: cell.isName
+                    marked: cell.checked
+                    unavailable: cell.isPage && !strip.commands.pageTurnAvailable
+                    toggleAction: cell.singingTool || cell.isPage
+                    Accessible.name: cell.spec.title
+                    Accessible.description: cell.isSinger || cell.isName ? cell.text : cell.spec.description
+                    Accessible.role: cell.isName ? Accessible.EditableText : cell.isSinger ? Accessible.ComboBox : Accessible.Button
+                    Accessible.onPressAction: {
+                        if (cell.isName)
+                            strip.commands.rename(cell, cell.placement.roundLeft, cell.placement.roundRight);
+                        else if (cell.isSinger)
+                            cell.openSinger();
+                        else
+                            strip.commands.activate(cell.index);
+                    }
+                    onClicked: {
+                        if (cell.isSinger)
+                            cell.openSinger();
+                        else if (!cell.isName)
+                            strip.commands.activate(cell.index);
+                    }
+                    onDoubleClicked: if (cell.isName)
+                        strip.commands.rename(cell, cell.placement.roundLeft, cell.placement.roundRight)
+                    Keys.onReturnPressed: event => {
+                        if (cell.isName)
+                            strip.commands.rename(cell, cell.placement.roundLeft, cell.placement.roundRight);
+                        else if (cell.isSinger)
+                            cell.openSinger();
+                        else
+                            strip.commands.activate(cell.index);
+                    }
+                }
+            }
+            Loader {
+                id: singerLoader
+                active: cell.isSinger
+                sourceComponent: QuickActionMenu {
+                    id: singerPopup
+                    parent: cell
+                    colors: strip.colors
+                    controlFont: strip.controlFont
+                    accessibleTitle: cell.spec.title
+                    onOpened: strip.commands.ownPopup(contentItem)
+                }
+            }
+            Loader {
+                id: quantLoader
+                anchors.fill: parent
+                active: cell.isQuantize
+                sourceComponent: ThemedChoice {
+                    id: quant
+                    model: strip.commands.quantizes
+                    currentIndex: strip.commands.quantizeIndex
+                    colors: strip.colors
+                    originRoot: cell.rasterRoot
+                    rootOrigin: cell.origin
+                    font: strip.controlFont
+                    popupType: Basic.Popup.Window
+                    maximumPopupHeight: Screen.desktopAvailableHeight - 16
+                    wheelEnabled: true
+                    leftPadding: 12
+                    rightPadding: 28
+                    Accessible.name: cell.spec.title
+                    onActivated: index => strip.commands.chooseQuantize(index)
+                    onHoveredChanged: if (cell.isQuantize)
+                        strip.commands.showHint(hovered ? cell.spec.title : "", "", "")
+                    background: Shape {
+                        surface: cell
+                        fill: strip.colors["toolbarFill"]
+                        radius: 4
+                        squareEdges: (cell.placement.roundLeft ? 0 : Qt.LeftEdge) | (cell.placement.roundRight ? 0 : Qt.RightEdge)
+                    }
+                    contentItem: ScreenLabel {
+                        text: quant.displayText
+                        font: strip.controlFont
+                        color: strip.colors["text.primary"]
+                        backgroundColor: strip.colors["toolbarFill"]
+                        originRoot: cell.rasterRoot
+                        rootOrigin: cell.origin
+                        clipGlyphs: true
+                    }
+                    indicator: ScreenPixmapIcon {
+                        x: quant.width - 22
+                        y: (quant.height - 16) / 2
+                        width: 16
+                        height: 16
+                        originRoot: cell.rasterRoot
+                        rootOrigin: cell.origin
+                        glyph: "chevron_down_16_regular"
+                        nativeSvg: true
+                        tint: strip.colors["text.primary"]
+                    }
+                }
+            }
+        }
+    }
+}

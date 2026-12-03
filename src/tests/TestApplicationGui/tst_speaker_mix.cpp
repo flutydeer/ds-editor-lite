@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/QuickClipToolbar.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -126,8 +127,8 @@ void ApplicationGuiTests::clipToolbarNameEditingKeepsTheOriginalTarget() {
     toolbar.resize(qMax(1100, toolbar.sizeHint().width()), 48);
     toolbar.show();
     toolbar.activateWindow();
-    auto *label = toolbar.findChild<InlineEditLabel *>("leClipName");
-    auto *noteTool = toolbar.findChild<QAbstractButton *>("btnNotePencil");
+    auto *label = TestSupport::ClipBar::control(toolbar, "leClipName");
+    auto *noteTool = TestSupport::ClipBar::control(toolbar, "btnNotePencil");
     QVERIFY(label && noteTool);
     QTRY_VERIFY(toolbar.isActiveWindow() && label->isVisible() && label->isEnabled());
     QVERIFY(noteTool->isVisible() && noteTool->isEnabled());
@@ -136,18 +137,16 @@ void ApplicationGuiTests::clipToolbarNameEditingKeepsTheOriginalTarget() {
     const auto before = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
     const auto edit = [&](const char *text) {
-        QTest::mouseDClick(label, Qt::LeftButton);
-        QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-        auto *input = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-        QTest::keySequence(input, QKeySequence::SelectAll);
-        QTest::keyClicks(input, text);
+        TestSupport::ClipBar::click(toolbar, label, true);
+        QTRY_VERIFY(TestSupport::ClipBar::field(label));
+        TestSupport::ClipBar::type(TestSupport::ClipBar::field(label), QString::fromLatin1(text));
     };
     edit("Canceled name");
     if (QTest::currentTestFailed())
         return;
-    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
+    TestSupport::ClipBar::key(toolbar, label, Qt::Key_Escape);
     QCOMPARE(first->name(), QStringLiteral("First clip"));
-    QCOMPARE(label->text(), first->name());
+    QCOMPARE(label->property("text").toString(), first->name());
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 
@@ -157,29 +156,29 @@ void ApplicationGuiTests::clipToolbarNameEditingKeepsTheOriginalTarget() {
     toolbar.setDataContext(second);
     QCOMPARE(first->name(), QStringLiteral("Committed before switching"));
     QCOMPARE(second->name(), QStringLiteral("Second clip"));
-    QCOMPARE(label->text(), second->name());
+    QCOMPARE(label->property("text").toString(), second->name());
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
     QCOMPARE(noteTool->isVisible(), !secondAudio);
     QCOMPARE(noteTool->isEnabled(), !secondAudio);
     edit("Edited second clip");
     if (QTest::currentTestFailed())
         return;
-    QTest::keyClick(QApplication::focusWidget(), Qt::Key_Return);
+    TestSupport::ClipBar::key(toolbar, label, Qt::Key_Return);
     QCOMPARE(second->name(), QStringLiteral("Edited second clip"));
-    QCOMPARE(label->text(), second->name());
+    QCOMPARE(label->property("text").toString(), second->name());
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(second->name(), QStringLiteral("Second clip"));
     QCOMPARE(first->name(), QStringLiteral("Committed before switching"));
-    QCOMPARE(label->text(), second->name());
+    QCOMPARE(label->property("text").toString(), second->name());
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(first->name(), QStringLiteral("First clip"));
-    QCOMPARE(label->text(), second->name());
+    QCOMPARE(label->property("text").toString(), second->name());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
     const auto beforeReturn = runtime.documentVersion();
     const auto beforeReturnModel = TestSupport::projectSnapshot(*context->m_appModel);
     toolbar.setDataContext(first);
-    QCOMPARE(label->text(), first->name());
+    QCOMPARE(label->property("text").toString(), first->name());
     QVERIFY(noteTool->isVisible() && noteTool->isEnabled());
     QCOMPARE(runtime.documentVersion(), beforeReturn);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeReturnModel);
@@ -245,10 +244,11 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     } else {
         host->resize(1100, 400);
     }
-    auto *combo = host->findChild<TwoLevelComboBox *>();
+    auto *toolbar = qobject_cast<ClipEditorToolBarView *>(host.get());
+    auto *combo = toolbar ? TestSupport::ClipBar::control(*toolbar, "cbClipSinger") : nullptr;
     auto *sidebar = host->findChild<TrackListView *>();
     QVERIFY(clipTarget ? combo != nullptr : sidebar && sidebar->trackAt(0));
-    auto *commands = clipTarget ? combo->commands() : sidebar->trackAt(0)->singerActions();
+    auto *commands = clipTarget ? toolbar->singerActions() : sidebar->trackAt(0)->singerActions();
     host->show();
     host->activateWindow();
     QTRY_VERIFY(host->isActiveWindow());
@@ -273,46 +273,23 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     }
     historyManager->reset();
     const auto choose = [&](const QString &text, bool followTrack = false) {
-        if (!clipTarget) {
+        if (clipTarget)
+            TestSupport::ClipBar::click(*toolbar, combo);
+        else {
             auto *field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"));
             QVERIFY(field && field->isEnabled());
             TestSupport::clickSidebarItem(sidebar, field);
+        }
+        if (!followTrack) {
             const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
             QTRY_VERIFY(TestSupport::popupControl({}, title));
             auto *branch = TestSupport::popupControl({}, title);
             QTest::mouseMove(branch->window(), TestSupport::quickCenter(branch));
             TestSupport::clickPopupControl(branch);
-            QTRY_VERIFY(TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
-            TestSupport::clickPopupControl(
-                TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
-            return;
         }
-        bool chosen = false;
-        QTimer::singleShot(0, combo, [&] {
-            auto *root = combo->mainMenu();
-            auto *group = combo->groupMenuForSinger(singer);
-            const auto close = qScopeGuard([&] { root->close(); });
-            QTRY_VERIFY(root->isVisible());
-            QMenu *menu = root;
-            if (!followTrack) {
-                QVERIFY(group);
-                QTest::mouseClick(root, Qt::LeftButton, Qt::NoModifier,
-                                  root->actionGeometry(group->menuAction()).center());
-                QTRY_VERIFY(group->isVisible());
-                menu = group;
-            }
-            QAction *choice = nullptr;
-            for (auto *action : menu->actions()) {
-                if (action->text() == text)
-                    choice = action;
-            }
-            QVERIFY(choice && choice->isEnabled());
-            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                              menu->actionGeometry(choice).center());
-            chosen = true;
-        });
-        QTest::mouseClick(combo, Qt::LeftButton);
-        QVERIFY(chosen);
+        QTRY_VERIFY(TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
+        TestSupport::clickPopupControl(
+            TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
     };
     const auto mix = [&] {
         return clipTarget ? modelClip->speakerMixData() : modelTrack->speakerMixData();
@@ -499,7 +476,7 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
     toolbar.resize(qMax(1100, toolbar.sizeHint().width()), 48);
     toolbar.show();
     toolbar.activateWindow();
-    auto *combo = toolbar.findChild<TwoLevelComboBox *>();
+    auto *combo = TestSupport::ClipBar::control(toolbar, "cbClipSinger");
     QVERIFY(combo);
     QTRY_VERIFY(toolbar.isActiveWindow() && combo->isVisible() && combo->isEnabled());
 
@@ -630,28 +607,15 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
     watchdog.start(30000);
     responder.start();
     const auto choose = [&](const QString &text) {
-        bool chosen = false;
-        QTimer::singleShot(0, combo, [&] {
-            auto *root = combo->mainMenu();
-            auto *group = combo->groupMenuForSinger(singer);
-            const auto close = qScopeGuard([&] { root->close(); });
-            QTRY_VERIFY(root->isVisible());
-            QVERIFY(group);
-            QTest::mouseClick(root, Qt::LeftButton, Qt::NoModifier,
-                              root->actionGeometry(group->menuAction()).center());
-            QTRY_VERIFY(group->isVisible());
-            QAction *action = nullptr;
-            for (auto *candidate : group->actions()) {
-                if (candidate->text() == text)
-                    action = candidate;
-            }
-            QVERIFY(action && action->isEnabled());
-            QTest::mouseClick(group, Qt::LeftButton, Qt::NoModifier,
-                              group->actionGeometry(action).center());
-            chosen = true;
-        });
-        QTest::mouseClick(combo, Qt::LeftButton);
-        QVERIFY(chosen);
+        TestSupport::ClipBar::click(toolbar, combo);
+        const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
+        QTRY_VERIFY(TestSupport::popupControl({}, title));
+        auto *branch = TestSupport::popupControl({}, title);
+        QTest::mouseMove(branch->window(), TestSupport::quickCenter(branch));
+        TestSupport::clickPopupControl(branch);
+        QTRY_VERIFY(TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
+        TestSupport::clickPopupControl(
+            TestSupport::popupControl(QStringLiteral("quickMenuAction"), text));
     };
     choose(entry == QStringLiteral("preset") ? saved->name : translated("Manage mix presets..."));
     watchdog.stop();

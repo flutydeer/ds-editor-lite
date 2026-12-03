@@ -367,6 +367,7 @@ private slots:
     void adaptiveClipToolbarNameMigrationKeepsTargetAndUndo_data();
     void adaptiveClipToolbarNameMigrationKeepsTargetAndUndo();
     void adaptiveClipToolbarOverflowKeepsTheNoteShortcut();
+    void adaptiveClipToolbarMirrorsGroupsAndKeepsItsPopupOnScreen();
     void adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPanel();
     void themeQssDoesNotWarnOnAudioBackends_data();
     void themeQssDoesNotWarnOnAudioBackends();

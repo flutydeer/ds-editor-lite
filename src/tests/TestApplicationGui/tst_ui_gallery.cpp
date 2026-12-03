@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/QuickClipToolbar.h"
 #include "TransportInput.h"
 #include "UI/Views/TrackEditor/TrackCanvasItem.h"
 #include "../TestSupport/OptionsPanelFixture.h"
@@ -2266,20 +2267,28 @@ void ApplicationGuiTests::captureUiGallery() try {
     }
     QImage toolTipImage;
     {
-        auto *tool = editor->toolBar()->findChild<QWidget *>(QStringLiteral("btnNotePencil"));
+        auto *toolbar = qobject_cast<ClipEditorToolBarView *>(editor->toolBar());
+        QVERIFY(toolbar);
+        auto *tool = TestSupport::ClipBar::control(*toolbar, QStringLiteral("btnNotePencil"));
         QVERIFY(tool && tool->isVisible());
-        const QPointF center = tool->rect().center();
-        QEnterEvent enter(center, tool->mapTo(tool->window(), center), tool->mapToGlobal(center));
-        QApplication::sendEvent(tool, &enter);
-        QTRY_VERIFY(tool->findChild<ToolTip *>() && tool->findChild<ToolTip *>()->isExposed());
-        auto *tip = tool->findChild<ToolTip *>();
-        QCOMPARE(tip->title(), tool->toolTip());
+        const auto center = tool->mapToGlobal(tool->boundingRect().center()).toPoint();
+        auto *window = toolbar->window()->windowHandle();
+        const auto saved = QCursor::pos();
+        const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(saved); });
+        QCursor::setPos(center);
+        QTest::mouseMove(window, window->mapFromGlobal(center));
+        QTRY_VERIFY(toolbar->findChild<ToolTip *>() &&
+                    toolbar->findChild<ToolTip *>()->isExposed());
+        auto *tip = toolbar->findChild<ToolTip *>();
+        QCOMPARE(tip->title(), tool->property("spec").toMap().value("title").toString());
         QVERIFY(!tip->message().isEmpty());
         toolTipImage = tip->grabWindow();
         QVERIFY(!toolTipImage.isNull());
-        QEvent leave(QEvent::Leave);
-        QApplication::sendEvent(tool, &leave);
-        QTRY_VERIFY(!tool->findChild<ToolTip *>() || !tool->findChild<ToolTip *>()->isVisible());
+        const auto away = toolbar->mapToGlobal(QPoint(-8, -8));
+        QCursor::setPos(away);
+        QTest::mouseMove(window, window->mapFromGlobal(away));
+        QTRY_VERIFY(!toolbar->findChild<ToolTip *>() ||
+                    !toolbar->findChild<ToolTip *>()->isVisible());
     }
     // Shape and Scale share the range/shoulder/percentage overlay. Show one
     // alongside pitch modulation instead of duplicating every armed tool.

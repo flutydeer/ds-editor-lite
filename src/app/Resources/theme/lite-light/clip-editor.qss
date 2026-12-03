@@ -1,117 +1,3 @@
-/* Panel Tool Bar */
-ClipEditorToolBarView QWidget#adaptiveToolBarPopup {
-    background-color: ${surface.popup};
-    border: 1px solid ${control.border.default};
-    color: ${text.primary};
-}
-
-ClipEditorToolBarView QWidget#adaptiveToolBarPopup[dwmBorder="true"] {
-    border: none;
-}
-
-ClipEditorToolBarView QPushButton {
-    padding: 0px;
-    border: none;
-    background-color: ${surface.sunken};
-    border-radius: 0px;
-}
-
-ClipEditorToolBarView QPushButton[groupPos="first"] {
-    border-top-left-radius: 4px;
-    border-bottom-left-radius: 4px;
-}
-
-ClipEditorToolBarView QPushButton[groupPos="last"] {
-    border-top-right-radius: 4px;
-    border-bottom-right-radius: 4px;
-}
-
-ClipEditorToolBarView QPushButton[groupPos="only"] {
-    border-radius: 4px;
-}
-
-ClipEditorToolBarView QPushButton#btnRetake {
-    padding-left: 12px;
-    padding-right: 12px;
-}
-
-ClipEditorToolBarView QPushButton:checked {
-    background-color: ${selection.fill};
-}
-
-ClipEditorToolBarView QPushButton:checked:hover {
-    background-color: ${selection.hoverFill};
-}
-
-ClipEditorToolBarView QPushButton:hover {
-    background: ${control.fill.hover};
-}
-
-ClipEditorToolBarView QPushButton:pressed {
-    background: ${control.fill.pressed};
-}
-
-ClipEditorToolBarView QPushButton#btnMute {
-    background: ${control.fill.default};
-    border: none;
-}
-
-ClipEditorToolBarView QPushButton#btnMute:hover {
-    background: ${control.fill.hover};
-}
-
-ClipEditorToolBarView QPushButton#btnMute:pressed {
-    background: ${control.fill.pressed};
-}
-
-ClipEditorToolBarView QPushButton#btnMute:checked {
-    color: ${button.mute.checked.foreground};
-    background-color: ${button.mute.checked.fill};
-}
-
-ClipEditorToolBarView QPushButton#btnMute:checked:hover {
-    background-color: ${button.mute.checkedHover.fill};
-}
-
-ClipEditorToolBarView QPushButton#btnMute:checked:pressed {
-    background-color: ${button.mute.checkedPressed.fill};
-}
-
-InlineEditLabel#leClipName {
-    background: ${surface.sunken};
-    border: none;
-    height: 28px;
-    border-radius: 0px;
-}
-
-InlineEditLabel#leClipName[groupPos="first"],
-QLineEdit#inlineEditLineEdit[editRole="ClipName"][groupPos="first"] {
-    border-top-left-radius: 4px;
-    border-bottom-left-radius: 4px;
-}
-
-InlineEditLabel#leClipName[groupPos="last"],
-QLineEdit#inlineEditLineEdit[editRole="ClipName"][groupPos="last"] {
-    border-top-right-radius: 4px;
-    border-bottom-right-radius: 4px;
-}
-
-InlineEditLabel#leClipName[groupPos="only"] {
-    border-radius: 4px;
-}
-
-QLineEdit#inlineEditLineEdit[editRole="ClipName"] {
-    background: ${surface.sunken};
-    border: none;
-    border-bottom: 1px solid ${border.focus};
-    border-radius: 0px;
-    padding: 0px 8px;
-}
-
-QLineEdit#inlineEditLineEdit[editRole="ClipName"][groupPos="only"] {
-    border-radius: 4px;
-}
-
 QLineEdit#inlineEditLineEdit[editRole="Lyric"] {
     background: ${surface.sunken};
     border: 1px solid ${border.focus};
@@ -126,47 +12,9 @@ QLineEdit#inlineEditLineEdit[editRole="Pronunciation"] {
     padding: 0px 2px;
 }
 
-TwoLevelComboBox#cbClipSinger,
-ComboBox#cbPianoRollQuantize {
-    background: ${surface.sunken};
-    border: none;
-    height: 28px;
-    border-radius: 0px;
-    padding-left: 12px;
-    padding-right: 12px;
-}
-
-TwoLevelComboBox#cbClipSinger::menu-button,
-ComboBox#cbPianoRollQuantize::menu-button {
-    border: none;
-}
-
-TwoLevelComboBox#cbClipSinger:disabled {
-    color: ${control.foreground.disabled};
-}
-
-TwoLevelComboBox#cbClipSinger[groupPos="first"] {
-    border-top-left-radius: 4px;
-    border-bottom-left-radius: 4px;
-}
-
-TwoLevelComboBox#cbClipSinger[groupPos="last"] {
-    border-top-right-radius: 4px;
-    border-bottom-right-radius: 4px;
-}
-
-TwoLevelComboBox#cbClipSinger[groupPos="only"],
-ComboBox#cbPianoRollQuantize[groupPos="only"] {
-    border-radius: 4px;
-}
-
 /* TimelineView */
 TimelineView#pianoRollTimelineView {
     border-top-right-radius: 0px;
-}
-
-ClipEditorToolBarView QPushButton#btnAutoPageTurn[autoPageTurnAvailable="false"] {
-    background-color: ${control.fill.disabled};
 }
 
 /* PianoKeyboardView */
@@ -362,13 +210,4 @@ AudioView>QLabel#lbNullClipTip {
 
 QWidget#audioViewTopLeftSpacing {
     background: ${surface.panel};
-}
-
-
-
-ClipEditorToolBarView {
-    qproperty-iconColor: ${icon.primary};
-    qproperty-iconDisabledColor: ${icon.disabled};
-    qproperty-iconOnColor: ${accent.default};
-    qproperty-iconOnDisabledColor: ${accent.muted};
 }

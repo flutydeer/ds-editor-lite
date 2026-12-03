@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/QuickClipToolbar.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -285,11 +286,11 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     QVERIFY(toolbar);
     if (compact)
         QVERIFY(NoteLyricPresentation::usesCompactRendering(canvas->scaleX()));
-    auto *tool = toolbar->findChild<QAbstractButton *>(rectangle ? QStringLiteral("btnArrow")
-                                                                 : QStringLiteral("btnBeam"));
+    auto *tool = TestSupport::ClipBar::control(*toolbar, rectangle ? QStringLiteral("btnArrow")
+                                                                   : QStringLiteral("btnBeam"));
     QVERIFY(tool);
     QTRY_VERIFY(tool->isVisible());
-    QTest::mouseClick(tool, Qt::LeftButton);
+    TestSupport::ClipBar::click(*toolbar, tool);
     QCOMPARE(toolbar->editMode(),
              rectangle ? ClipEditorGlobal::Select : ClipEditorGlobal::IntervalSelect);
     QVERIFY(canvas->centerAt((canvas->endTick() - canvas->startTick()) * 0.5, canvas->centerKeyIndex()));

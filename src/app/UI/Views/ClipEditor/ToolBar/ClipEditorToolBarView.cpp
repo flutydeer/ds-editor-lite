@@ -1,570 +1,511 @@
 #include "ClipEditorToolBarView.h"
 #include "ClipEditorToolBarView_p.h"
+#include "ClipEditorToolBarLayout.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/EditorViewController.h"
 #include "Controller/TrackController.h"
+#include "Model/AppOptions/AppOptions.h"
+#include "Model/AppStatus/AppStatus.h"
+#include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
+#include "UI/Controls/SingerMenuActions.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
+#include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
+#include "UI/Utils/QuickIconProvider.h"
+#include "UI/Utils/QuickMenuActions.h"
+#include "UI/Utils/QuantizeOptions.h"
+#include "UI/Utils/SpeakerMixDisplayUtils.h"
+#include "UI/Views/Common/EditorShortcutUtils.h"
+#include "UI/Views/Common/QuickInlineTextEdit.h"
+#include "Utils/LanguageDisplayUtils.h"
+#include <lite/GUI/Controls/Toast.h>
+#include <lite/GUI/Controls/ToolTipFilter.h>
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Utils/QuickWidgetOrigin.h>
+#include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/PackageManager/PackageManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/Voice/LanguageCompatibility.h>
-#include "Model/AppOptions/AppOptions.h"
-#include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
-#include "Model/AppStatus/AppStatus.h"
-#include <lite/ProjectModel/AppModel/SingerIdentifier.h>
-#include <lite/PackageManager/PackageManager.h>
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ComboBox.h>
-#include <lite/GUI/Controls/AdaptiveToolBar.h>
-#include <lite/GUI/Controls/InlineEditLabel.h>
-#include <lite/GUI/Controls/SvsSeekbar.h>
-#include <lite/GUI/Controls/ToolTipFilter.h>
-#include <lite/GUI/Controls/Toast.h>
-#include "UI/Controls/TwoLevelComboBox.h"
-#include "UI/Dialogs/Base/MessageDialog.h"
-#include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
-#include "Utils/LanguageDisplayUtils.h"
-#include <lite/GUI/Utils/IconUtils.h>
-#include "UI/Utils/SpeakerMixDisplayUtils.h"
-#include "UI/Utils/QuantizeOptions.h"
-#include "UI/Views/Common/EditorShortcutUtils.h"
-
-#include <QButtonGroup>
-#include <QDialogButtonBox>
-#include <QDialog>
-#include <QEvent>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QSignalBlocker>
-#include <QAbstractItemView>
+#include <lite/Support/ObjectContext.h>
+#include <lite/Support/SystemUtils.h>
 #include <QApplication>
-#include <QKeyEvent>
-#include <QPointer>
-#include <QShortcut>
-
+#include <QDialogButtonBox>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QResizeEvent>
+#include <QScreen>
+#include <algorithm>
 #include <optional>
 
+using namespace ClipEditorGlobal;
+using SpeakerMixModel::SpeakerMixData;
+
 namespace {
-
-    class ToolShortcutOverrideFilter final : public QObject {
-    public:
-        ToolShortcutOverrideFilter(QWidget *owner,
-                                   const QList<QPair<QShortcut *, Button *>> &shortcuts)
-            : QObject(owner), m_owner(owner) {
-            for (const auto &entry : shortcuts)
-                m_shortcuts.append(entry.first);
-            qApp->installEventFilter(this);
-        }
-
-    protected:
-        bool eventFilter(QObject *watched, QEvent *event) override {
-            if (event->type() != QEvent::ShortcutOverride || !m_owner->isVisible() ||
-                !m_owner->isEnabled()) {
-                return false;
-            }
-
-            auto *window = m_owner->window();
-            auto *popup = QApplication::activePopupWidget();
-            const bool ownPopup = popup && window->isAncestorOf(popup);
-            if (popup && !ownPopup)
-                return false;
-            if (WindowDialogs::blocks(window))
-                return false;
-            if (QApplication::activeWindow() != window && !ownPopup)
-                return false;
-
-            auto *receiver = qobject_cast<QWidget *>(watched);
-            if (!receiver ||
-                (receiver->window() != window &&
-                 (!ownPopup || (receiver != popup && !popup->isAncestorOf(receiver))))) {
-                return false;
-            }
-            if (!ownPopup && !EditorShortcutUtils::isTextInput(QApplication::focusWidget())) {
-                return false;
-            }
-
-            auto *keyEvent = static_cast<QKeyEvent *>(event);
-            const QKeySequence key(keyEvent->keyCombination());
-            for (const auto &shortcut : m_shortcuts) {
-                if (shortcut && shortcut->isEnabled() && shortcut->key() == key) {
-                    // Override only tool keys, preserving text entry and popup type-search.
-                    keyEvent->accept();
-                    return true;
-                }
-            }
-            return false;
-        }
-
-    private:
-        QWidget *m_owner;
-        QList<QPointer<QShortcut>> m_shortcuts;
-    };
-
-    int quantizeIndex(int quantize) {
-        return QuantizeOptions::indexOf(quantize);
+    void registerClipToolBar() {
+        qmlRegisterUncreatableMetaObject(ClipToolBar::staticMetaObject, "DsEditor.ClipTools", 1, 0,
+                                         "ClipTools", "Clip toolbar controls");
     }
+    Q_COREAPP_STARTUP_FUNCTION(registerClipToolBar)
 
     Automation::CommandContext commandContext(const Automation::CoreRuntime &runtime) {
         return {.expected = runtime.documentVersion(),
                 .source = Automation::InvocationSource::TrustedGui};
     }
 
-} // namespace
-
-using SpeakerMixModel::SpeakerMixData;
-
-ClipEditorToolBarView::ClipEditorToolBarView(QWidget *parent)
-    : QWidget(parent), d_ptr(new ClipEditorToolBarViewPrivate(this)) {
-    Q_D(ClipEditorToolBarView);
-    d->setParent(this);
-    setObjectName("ClipEditorToolBarView");
-    setFocusPolicy(Qt::ClickFocus);
-
-    d->m_leClipName = new InlineEditLabel;
-    d->m_leClipName->setObjectName("leClipName");
-    d->m_leClipName->setEditRole(InlineEditLabel::ClipName);
-    d->m_leClipName->installEventFilter(new ToolTipFilter(d->m_leClipName, 500));
-    d->m_leClipName->setToolTip(tr("Clip Name"));
-    d->m_leClipName->setFixedWidth(128);
-    d->m_leClipName->setFixedHeight(d->m_contentHeight);
-    d->m_leClipName->setEnabled(false);
-    d->m_leClipName->setText("");
-    d->m_leClipName->setOverlayParent(this);
-    connect(d->m_leClipName, &InlineEditLabel::editCompleted, d,
-            &ClipEditorToolBarViewPrivate::onClipNameEdited);
-    connect(d->m_leClipName, &InlineEditLabel::editingStarted, d,
-            [d] { d->m_editingClipId = d->m_clip ? d->m_clip->id() : -1; });
-
-    d->m_cbSinger = new TwoLevelComboBox;
-    d->m_cbSinger->setObjectName("cbClipSinger");
-    d->m_cbSinger->setFixedHeight(d->m_contentHeight);
-    d->m_cbSinger->installEventFilter(new ToolTipFilter(d->m_cbSinger, 500));
-    d->m_cbSinger->setToolTip(tr("Clip Singer"));
-
-    d->m_cbSinger->setShowInheritItem(true);
-    if (appStatus->packageModuleStatus == AppStatus::ModuleStatus::Ready) {
-        d->m_cbSinger->setItems(packageManager->installedPackages().successfulPackages);
-    } else {
-        d->m_cbSinger->setEnabled(false);
-        d->m_cbSinger->setLoadingText(tr("(Scanning packages...)"));
+    QVariantMap controlPalette() {
+        QVariantMap result;
+        const auto *theme = ThemeManager::instance();
+        for (const auto *key : {"surface.raised",
+                                "surface.sunken",
+                                "surface.panel",
+                                "surface.popup",
+                                "surface.input",
+                                "text.primary",
+                                "text.secondary",
+                                "text.emphasis",
+                                "icon.primary",
+                                "icon.disabled",
+                                "accent.default",
+                                "accent.muted",
+                                "selection.fill",
+                                "selection.hoverFill",
+                                "selection.text",
+                                "selection.textFill",
+                                "border.subtle",
+                                "border.focus",
+                                "control.fill.default",
+                                "control.fill.hover",
+                                "control.fill.pressed",
+                                "control.fill.disabled",
+                                "control.foreground.disabled",
+                                "control.foreground.default",
+                                "control.border.default",
+                                "text.accent"})
+            result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
+        result.insert("toolbarFill",
+                      theme->semanticColor(theme->colorType() == ThemeManager::ThemeColorType::Light
+                                               ? QStringLiteral("surface.sunken")
+                                               : QStringLiteral("surface.raised")));
+        result.insert("nameEditorFill",
+                      theme->semanticColor(theme->colorType() == ThemeManager::ThemeColorType::Light
+                                               ? QStringLiteral("surface.sunken")
+                                               : QStringLiteral("surface.input")));
+        return result;
     }
-    ObjectContext::connect(packageManager, &PackageManager::packagesRefreshed, d, [d] {
-        d->m_cbSinger->setItems(packageManager->installedPackages().successfulPackages);
-        d->refreshSingerComboPresentation();
+}
+
+ClipEditorToolBarView::ClipEditorToolBarView(QWidget *parent) : QQuickWidget(parent) {
+    setObjectName(QStringLiteral("ClipEditorToolBarView"));
+    setFixedHeight(28);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    setResizeMode(QQuickWidget::SizeRootObjectToView);
+    setFocusPolicy(Qt::StrongFocus);
+    setClearColor(Qt::transparent);
+    installEditorQuickIcons(*engine());
+    d = new ClipEditorToolBarViewPrivate(this);
+    setInitialProperties({
+        {"commands",    QVariant::fromValue(static_cast<QObject *>(d))},
+        {"colors",      controlPalette()                              },
+        {"controlFont", font()                                        }
     });
-    connect(appStatus, &AppStatus::moduleStatusChanged, d,
-            [d](AppStatus::ModuleType module, AppStatus::ModuleStatus status) {
-                if (module == AppStatus::ModuleType::Package &&
-                    status == AppStatus::ModuleStatus::Ready) {
-                    d->m_cbSinger->setEnabled(d->m_singingClip != nullptr);
-                    d->m_cbSinger->setLoadingText({});
-                    d->m_cbSinger->setItems(packageManager->installedPackages().successfulPackages);
-                    d->refreshSingerComboPresentation();
-                }
-            });
-    connect(d->m_cbSinger, &TwoLevelComboBox::currentDataChanged, d,
-            &ClipEditorToolBarViewPrivate::onSingerEdited);
-    connect(d->m_cbSinger, &TwoLevelComboBox::itemsPopulated, d,
-            &ClipEditorToolBarViewPrivate::refreshSingerComboPresentation);
+    setSource(QUrl(QStringLiteral("qrc:/ui/ClipEditorToolbar.qml")));
+    if (auto *root = rootObject())
+        addQuickWidgetBackground(
+            *this, *root, [root](QPointF origin) { root->setProperty("windowOrigin", origin); });
+    connect(d, &ClipEditorToolBarViewPrivate::modeChanged, this,
+            [this] { emit editModeChanged(editMode()); });
+    d->updateTheme();
+    d->arrange();
+}
 
-    // 预设变化时刷新下拉框（如其他轨道保存/删除了同名预设）
-    ObjectContext::connect(appOptions, &AppOptions::optionsChanged, d,
-                           [d](AppOptionsGlobal::Option option) {
-                               if (option == AppOptionsGlobal::Option::General ||
-                                   option == AppOptionsGlobal::Option::All)
-                                   d->refreshSingerComboPresentation();
-                           });
+ClipEditorToolBarView::~ClipEditorToolBarView() {
+    if (d)
+        d->closePopups();
+}
 
-    d->m_cbPianoRollQuantize = new ComboBox(WheelEventPolicy::Handle);
-    d->m_cbPianoRollQuantize->setObjectName("cbPianoRollQuantize");
-    QStringList quantizeItems{tr("(No Quantize)")};
-    quantizeItems.append(QuantizeOptions::strings());
-    d->m_cbPianoRollQuantize->addItems(quantizeItems);
-    // Scroll the popup list per pixel (pairs with global smooth scrolling;
-    // per-line scrolling feels like jumping a lot)
-    d->m_cbPianoRollQuantize->view()->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    d->m_cbPianoRollQuantize->setFixedHeight(d->m_contentHeight);
-    d->m_cbPianoRollQuantize->setToolTip(tr("Piano Roll Quantize"));
-    connect(d->m_cbPianoRollQuantize, &QComboBox::currentIndexChanged, this, [](int index) {
-        if (index <= 0) {
-            editorViewController->setPianoRollQuantize(appStatus->pianoRollQuantize, false);
-            return;
-        }
-        editorViewController->setPianoRollQuantize(QuantizeOptions::values().at(index - 1), true);
-    });
-    connect(appStatus, &AppStatus::pianoRollQuantizeChanged, d->m_cbPianoRollQuantize,
-            [combo = d->m_cbPianoRollQuantize](int quantize) {
-                const QSignalBlocker blocker(combo);
-                combo->setCurrentIndex(1 + quantizeIndex(quantize));
-            });
-    connect(appStatus, &AppStatus::pianoRollQuantizeEnabledChanged, d->m_cbPianoRollQuantize,
-            [combo = d->m_cbPianoRollQuantize](const bool enabled) {
-                const QSignalBlocker blocker(combo);
-                combo->setCurrentIndex(enabled ? 1 + quantizeIndex(appStatus->pianoRollQuantize)
-                                               : 0);
-            });
-    d->m_cbPianoRollQuantize->setCurrentIndex(
-        appStatus->pianoRollQuantizeEnabled ? 1 + quantizeIndex(appStatus->pianoRollQuantize) : 0);
+QSize ClipEditorToolBarView::sizeHint() const {
+    return {d ? d->layout().value("fullWidth").toInt() : 0, 28};
+}
 
+QSize ClipEditorToolBarView::minimumSizeHint() const {
+    return {d ? d->layout().value("minWidth").toInt() : 0, 28};
+}
 
-    d->m_btnArrow =
-        d->buildToolButton("btnArrow", ":svg/icons/cursor_24_filled.svg", tr("Select"), Qt::Key_V);
-    d->m_btnArrow->setChecked(true);
-    d->m_btnBeam = d->buildToolButton("btnBeam", ":svg/icons/beam_24_filled.svg",
-                                      tr("Interval Select"), Qt::Key_B);
-    const auto notePencilDesc =
-        tr("Drag in the blank: Draw a new note\nDrag on a note: Edit the note");
-    d->m_btnNotePencil = d->buildToolButton("btnNotePencil", ":svg/icons/edit_24_filled.svg",
-                                            tr("Draw Note"), Qt::Key_N, notePencilDesc);
-    d->m_btnNoteEraser = d->buildToolButton("btnNoteEraser", ":svg/icons/eraser_24_filled.svg",
-                                            tr("Erase Note"), Qt::Key_M);
-    d->m_btnNoteSplit =
-        d->buildToolButton("btnNoteSplit", ":svg/icons/cut_20_filled.svg", tr("Split Note"),
-                           QKeySequence(), tr("Split note at quantize line"));
-    d->m_btnPitchAnchor = d->buildToolButton(
-        "btnPitchAnchor", ":svg/icons/pitch_anchor_24_filled.svg", tr("Pitch Anchor"), Qt::Key_F);
-    const auto pitchPencilDesc = tr("Left drag: Draw\nRight drag: Erase");
-    d->m_btnPitchPencil =
-        d->buildToolButton("btnPitchPencil", ":svg/icons/pitch_edit_24_filled.svg",
-                           tr("Draw Pitch"), Qt::Key_G, pitchPencilDesc);
-    d->m_btnPitchEraser = d->buildToolButton(
-        "btnPitchEraser", ":svg/icons/pitch_erase_24_filled.svg", tr("Erase Pitch"), Qt::Key_H);
-    const auto tracePitchDesc =
-        tr("Trace automatic pitch inference results onto the edited pitch curve");
-    d->m_btnPitchTrace = d->buildToolButton("btnPitchTrace", ":svg/icons/pitch_brush.svg",
-                                            tr("Trace Pitch"), Qt::Key_J, tracePitchDesc);
-    const auto pitchModulationDesc =
-        tr("Modulate pitch deviations from the smoothed note pitch curve");
-    d->m_btnPitchModulation =
-        d->buildToolButton("btnPitchModulation", ":svg/icons/pitch_modulation_24_filled.svg",
-                           tr("Modulate Pitch"), Qt::Key_K, pitchModulationDesc);
-
-    d->m_btnAutoPageTurn = d->buildToolButton(
-        "btnAutoPageTurn", ":svg/icons/arrow_right_16_regular.svg", tr("Auto Page Turn"));
-    connect(d->m_btnAutoPageTurn, &QPushButton::toggled, this,
-            [](const bool checked) { editorViewController->setPianoRollAutoPageTurn(checked); });
-    connect(appStatus, &AppStatus::pianoRollAutoPageTurnEnabledChanged, this,
-            [btn = d->m_btnAutoPageTurn](const bool enabled) { btn->setChecked(enabled); });
-    connect(appStatus, &AppStatus::pianoRollAutoPageTurnAvailabilityChanged, this,
-            [btn = d->m_btnAutoPageTurn](const bool available) {
-                if (btn->property("autoPageTurnAvailable").toBool() != available ||
-                    !btn->property("autoPageTurnAvailable").isValid()) {
-                    btn->setProperty("autoPageTurnAvailable", available);
-                    btn->style()->unpolish(btn);
-                    btn->style()->polish(btn);
-                    btn->update();
-                }
-            });
-    d->m_btnAutoPageTurn->setChecked(appStatus->pianoRollAutoPageTurnEnabled);
-
-    d->m_toolButtonGroup = new QButtonGroup;
-    d->m_toolButtonGroup->setExclusive(true);
-    d->m_toolButtonGroup->addButton(d->m_btnArrow);
-    d->m_toolButtonGroup->addButton(d->m_btnBeam);
-    d->m_toolButtonGroup->addButton(d->m_btnNotePencil);
-    d->m_toolButtonGroup->addButton(d->m_btnNoteEraser);
-    d->m_toolButtonGroup->addButton(d->m_btnNoteSplit);
-    d->m_toolButtonGroup->addButton(d->m_btnPitchAnchor);
-    d->m_toolButtonGroup->addButton(d->m_btnPitchPencil);
-    d->m_toolButtonGroup->addButton(d->m_btnPitchEraser);
-    d->m_toolButtonGroup->addButton(d->m_btnPitchTrace);
-    d->m_toolButtonGroup->addButton(d->m_btnPitchModulation);
-    connect(d->m_toolButtonGroup, &QButtonGroup::buttonToggled, d,
-            &ClipEditorToolBarViewPrivate::onPianoRollToolButtonToggled);
-
-    d->m_adaptiveToolBar = new AdaptiveToolBar(this);
-    d->m_adaptiveToolBar->setItemSpacing(1);
-    d->m_adaptiveToolBar->setGroupSpacing(18);
-    connect(d->m_adaptiveToolBar, &AdaptiveToolBar::widgetAboutToRelocate, d,
-            [d](QWidget *widget, QWidget *destinationHost) {
-                if (widget == d->m_leClipName) {
-                    d->m_leClipName->finishEditing();
-                    d->m_leClipName->setOverlayParent(destinationHost);
-                }
-            });
-
-    d->m_adaptiveToolBar->addWidget(d->m_leClipName, {0, 0, 2});
-    d->m_adaptiveToolBar->addWidget(d->m_cbSinger, {0, 1, 1});
-    d->m_adaptiveToolBar->addWidget(d->m_btnArrow, {1, 0, 12});
-    d->m_adaptiveToolBar->addWidget(d->m_btnBeam, {1, 1, 11});
-    d->m_adaptiveToolBar->addWidget(d->m_btnNotePencil, {1, 2, 10});
-    d->m_adaptiveToolBar->addWidget(d->m_btnNoteEraser, {1, 3, 9});
-    d->m_adaptiveToolBar->addWidget(d->m_btnNoteSplit, {1, 4, 8});
-    d->m_adaptiveToolBar->addWidget(d->m_btnPitchAnchor, {1, 5, 7});
-    d->m_adaptiveToolBar->addWidget(d->m_btnPitchPencil, {1, 6, 6});
-    d->m_adaptiveToolBar->addWidget(d->m_btnPitchEraser, {1, 7, 5});
-    d->m_adaptiveToolBar->addWidget(d->m_btnPitchTrace, {1, 8, 4});
-    d->m_adaptiveToolBar->addWidget(d->m_btnPitchModulation, {1, 9, 3});
-    d->m_adaptiveToolBar->addWidget(d->m_cbPianoRollQuantize, {2, 0, 14});
-    d->m_adaptiveToolBar->addWidget(d->m_btnAutoPageTurn, {3, 0, 13});
-
-    for (int group = 0; group < 4; ++group) {
-        auto *moreButton = d->m_adaptiveToolBar->overflowButton(group);
-        moreButton->setText({});
-        d->configureCommonButton(moreButton, ":svg/icons/more_horizontal_24_regular.svg",
-                                 tr("More Controls"));
-        moreButton->setFixedWidth(28);
-        moreButton->setAccessibleName(tr("More Controls"));
-    }
-    new ToolShortcutOverrideFilter(this, d->m_toolShortcuts);
-
-    const auto mainLayout = new QHBoxLayout;
-    mainLayout->addWidget(d->m_adaptiveToolBar);
-    mainLayout->setContentsMargins({});
-    mainLayout->setSpacing(0);
-    setLayout(mainLayout);
-    setFixedHeight(d->m_contentHeight);
-
-    d->moveToNullClipState();
+SingerMenuActions *ClipEditorToolBarView::singerActions() const {
+    return d->singers();
 }
 
 void ClipEditorToolBarView::setDataContext(Clip *clip) {
-    Q_D(ClipEditorToolBarView);
-    // Commit any in-progress edit before switching clips
-    d->m_leClipName->finishEditing();
-    d->m_adaptiveToolBar->closeOverflow();
-    d->m_editingClipId = -1;
-
-    if (d->m_clip)
-        disconnect(d->m_clip, nullptr, d, nullptr);
-
-    d->m_clip = clip;
-    if (clip == nullptr) {
-        d->m_singingClip = nullptr;
-        d->moveToNullClipState();
-    } else {
-        connect(d->m_clip, &Clip::propertyChanged, d,
-                &ClipEditorToolBarViewPrivate::onClipPropertyChanged);
-        if (clip->clipType() == Clip::Singing) {
-            d->m_singingClip = static_cast<SingingClip *>(clip);
-            d->moveToSingingClipState();
-        } else if (clip->clipType() == Clip::Audio) {
-            d->m_singingClip = nullptr;
-            d->moveToAudioClipState();
-        }
-    }
-    // Keep context applicability synchronous while resize work remains coalesced.
-    d->m_adaptiveToolBar->layout()->invalidate();
-    d->m_adaptiveToolBar->layout()->activate();
+    d->setClip(clip);
 }
 
 PianoRollEditMode ClipEditorToolBarView::editMode() const {
-    Q_D(const ClipEditorToolBarView);
-    return d->m_editMode;
+    return PianoRollEditMode(d->currentMode());
 }
 
-bool ClipEditorToolBarView::supportsEditMode(const PianoRollEditMode mode) const {
+bool ClipEditorToolBarView::supportsEditMode(PianoRollEditMode mode) const {
     return mode >= Select && mode <= ModulatePitch;
 }
 
-bool ClipEditorToolBarView::setEditMode(const PianoRollEditMode mode) {
-    Q_D(ClipEditorToolBarView);
+bool ClipEditorToolBarView::setEditMode(PianoRollEditMode mode) {
     if (!supportsEditMode(mode))
         return false;
-
-    Button *button = nullptr;
-    switch (mode) {
-        case Select:
-            button = d->m_btnArrow;
-            break;
-        case IntervalSelect:
-            button = d->m_btnBeam;
-            break;
-        case DrawNote:
-            button = d->m_btnNotePencil;
-            break;
-        case EraseNote:
-            button = d->m_btnNoteEraser;
-            break;
-        case SplitNote:
-            button = d->m_btnNoteSplit;
-            break;
-        case DrawPitch:
-            button = d->m_btnPitchPencil;
-            break;
-        case EditPitchAnchor:
-            button = d->m_btnPitchAnchor;
-            break;
-        case ErasePitch:
-            button = d->m_btnPitchEraser;
-            break;
-        case TracePitch:
-            button = d->m_btnPitchTrace;
-            break;
-        case ModulatePitch:
-            button = d->m_btnPitchModulation;
-            break;
-    }
-
-    if (!button)
-        return false;
-    button->setChecked(true);
+    d->setMode(mode);
     return true;
 }
 
-void ClipEditorToolBarViewPrivate::onPianoRollToolButtonToggled(const QAbstractButton *button,
-                                                                const bool checked) {
-    Q_Q(ClipEditorToolBarView);
-    if (!checked)
-        return;
-
-    if (button == m_btnArrow) {
-        m_editMode = Select;
-    } else if (button == m_btnBeam) {
-        m_editMode = IntervalSelect;
-    } else if (button == m_btnNotePencil) {
-        m_editMode = DrawNote;
-    } else if (button == m_btnNoteEraser) {
-        m_editMode = EraseNote;
-    } else if (button == m_btnNoteSplit) {
-        m_editMode = SplitNote;
-    } else if (button == m_btnPitchPencil) {
-        m_editMode = DrawPitch;
-    } else if (button == m_btnPitchAnchor) {
-        m_editMode = EditPitchAnchor;
-    } else if (button == m_btnPitchEraser) {
-        m_editMode = ErasePitch;
-    } else if (button == m_btnPitchTrace) {
-        m_editMode = TracePitch;
-    } else if (button == m_btnPitchModulation) {
-        m_editMode = ModulatePitch;
-    } else {
-        return;
+bool ClipEditorToolBarView::event(QEvent *event) {
+    if (event->type() == QEvent::ToolTip) {
+        event->accept();
+        return true;
     }
-
-    emit q->editModeChanged(m_editMode);
+    if (d && event->type() == QEvent::Hide) {
+        d->finishEditing();
+        d->closePopups();
+    }
+    const bool handled = QQuickWidget::event(event);
+    if (d && event->type() == QEvent::ParentChange)
+        d->updateTheme();
+    if (d && (event->type() == QEvent::Show || event->type() == QEvent::Hide ||
+              event->type() == QEvent::EnabledChange))
+        d->updateShortcuts();
+    return handled;
 }
 
-void ClipEditorToolBarViewPrivate::onClipNameEdited(const QString &text) {
-    const auto clipId = m_editingClipId;
-    m_editingClipId = -1;
-    const auto clip = appModel->findClipById(clipId);
-    if (!clip || clip->name() == text)
+void ClipEditorToolBarView::changeEvent(QEvent *event) {
+    QQuickWidget::changeEvent(event);
+    if (!d)
         return;
-
-    Clip::ClipCommonProperties args(*clip);
-    args.name = text;
-    trackController->onClipPropertyChanged(args);
+    if (event->type() == QEvent::LanguageChange) {
+        engine()->retranslate();
+        d->retranslate();
+    }
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange ||
+        event->type() == QEvent::DevicePixelRatioChange ||
+        event->type() == QEvent::LayoutDirectionChange) {
+        d->updateTheme();
+        d->arrange();
+    }
 }
 
-void ClipEditorToolBarViewPrivate::onClipPropertyChanged() const {
-    m_leClipName->finishEditing();
-    m_leClipName->setText(m_clip->name());
+void ClipEditorToolBarView::resizeEvent(QResizeEvent *event) {
+    QQuickWidget::resizeEvent(event);
+    if (d)
+        d->arrange();
 }
 
-void ClipEditorToolBarViewPrivate::moveToNullClipState() const {
-    m_leClipName->setEnabled(false);
-    m_leClipName->setText(QString());
-
-    setPianoRollToolsEnabled(false);
-    setItemsApplicable(false, false);
+ClipEditorToolBarViewPrivate::ClipEditorToolBarViewPrivate(ClipEditorToolBarView *owner)
+    : QObject(owner), q_ptr(owner), m_context(SingletonRegistry::current()),
+      m_cbSinger(new SingerMenuActions(owner, this)), m_hint(new ToolTipFilter(owner, 500)) {
+    ObjectContext::bind(this);
+    m_cbSinger->setShowInheritItem(true);
+    for (const auto &entry : ClipToolBar::entries()) {
+        if (entry.key == Qt::Key_unknown)
+            continue;
+        m_shortcuts.append(EditorShortcutUtils::addWindow(owner, QKeySequence(entry.key), this,
+                                                          [this, mode = entry.mode] {
+                                                              if (m_singingClip)
+                                                                  setMode(mode);
+                                                          }));
+    }
+    ObjectContext::connect(m_cbSinger, &SingerMenuActions::currentDataChanged, this,
+                           [this] { onSingerEdited(); });
+    ObjectContext::connect(m_cbSinger, &SingerMenuActions::itemsPopulated, this,
+                           [this] { refreshSingerComboPresentation(); });
+    ObjectContext::connect(packageManager, &PackageManager::packagesRefreshed, this, [this] {
+        m_cbSinger->setItems(packageManager->installedPackages().successfulPackages);
+    });
+    ObjectContext::connect(appStatus, &AppStatus::moduleStatusChanged, this,
+                           [this](AppStatus::ModuleType module, AppStatus::ModuleStatus) {
+                               if (module == AppStatus::ModuleType::Package)
+                                   retranslate();
+                           });
+    ObjectContext::connect(
+        appOptions, &AppOptions::optionsChanged, this, [this](AppOptionsGlobal::Option option) {
+            if (option == AppOptionsGlobal::General || option == AppOptionsGlobal::All)
+                refreshSingerComboPresentation();
+        });
+    connect(appStatus, &AppStatus::pianoRollQuantizeChanged, this,
+            &ClipEditorToolBarViewPrivate::quantizeChanged);
+    connect(appStatus, &AppStatus::pianoRollQuantizeEnabledChanged, this,
+            &ClipEditorToolBarViewPrivate::quantizeChanged);
+    connect(appStatus, &AppStatus::pianoRollAutoPageTurnEnabledChanged, this,
+            &ClipEditorToolBarViewPrivate::pageTurnChanged);
+    connect(appStatus, &AppStatus::pianoRollAutoPageTurnAvailabilityChanged, this,
+            &ClipEditorToolBarViewPrivate::pageTurnChanged);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &ClipEditorToolBarViewPrivate::updateTheme);
+    retranslate();
 }
 
-void ClipEditorToolBarViewPrivate::moveToSingingClipState() const {
-    m_leClipName->setEnabled(true);
-    m_leClipName->setText(m_clip->name());
-
-    setItemsApplicable(true, true);
-    setPianoRollToolsEnabled(true);
+void ClipEditorToolBarViewPrivate::updateTheme() {
+    const SingletonRegistry::Scope scope(m_context);
+    if (auto *root = q_ptr->rootObject()) {
+        root->setProperty("controlFont", q_ptr->font());
+        root->setProperty("colors", controlPalette());
+        root->setProperty("plainWindow", q_ptr->isWindow());
+        root->setProperty("windowFill", q_ptr->palette().color(QPalette::Window));
+        root->setProperty("mirrored", q_ptr->layoutDirection() == Qt::RightToLeft);
+#ifdef Q_OS_WIN
+        root->setProperty("systemPopupBorder",
+                          SystemUtils::isWindows11() && ThemeManager::instance()->colorType()!=ThemeManager::ThemeColorType::Light &&
+                              QGuiApplication::platformName() == QStringLiteral("windows"));
+#endif
+    }
 }
 
-void ClipEditorToolBarViewPrivate::moveToAudioClipState() const {
-    m_leClipName->setEnabled(true);
-    m_leClipName->setText(m_clip->name());
-
-    // An audio clip has no notes, no pitch anchors and no quantize, so the only
-    // control that applies to it is its name
-    setItemsApplicable(true, false);
-    setPianoRollToolsEnabled(false);
+void ClipEditorToolBarViewPrivate::retranslate() {
+    const SingletonRegistry::Scope scope(m_context);
+    finishEditing();
+    closePopups();
+    if (appStatus->packageModuleStatus == AppStatus::ModuleStatus::Ready) {
+        m_cbSinger->setLoadingText({});
+        m_cbSinger->setItems(packageManager->installedPackages().successfulPackages);
+    } else {
+        m_cbSinger->setLoadingText(ClipEditorToolBarView::tr("(Scanning packages...)"));
+    }
+    emit languageChanged();
+    refreshSingerComboPresentation();
 }
 
-void ClipEditorToolBarViewPrivate::setItemsApplicable(const bool name, const bool singing) const {
-    m_adaptiveToolBar->setItemApplicable(m_leClipName, name);
-    m_adaptiveToolBar->setItemApplicable(m_cbSinger, singing);
-    for (auto *button : m_toolButtonGroup->buttons())
-        m_adaptiveToolBar->setItemApplicable(button, singing);
-    m_adaptiveToolBar->setItemApplicable(m_cbPianoRollQuantize, singing);
-    m_adaptiveToolBar->setItemApplicable(m_btnAutoPageTurn, singing);
-    updateToolShortcuts();
-}
-
-void ClipEditorToolBarViewPrivate::updateToolShortcuts() const {
-    Q_Q(const ClipEditorToolBarView);
-    const bool available = q->isVisible() && q->isEnabled() && m_singingClip;
-    for (const auto &[shortcut, button] : m_toolShortcuts)
-        shortcut->setEnabled(available && button->isEnabled() &&
-                             m_adaptiveToolBar->isItemApplicable(button));
-}
-
-Button *ClipEditorToolBarViewPrivate::buildToolButton(const QString &objName,
-                                                      const QString &svgPath,
-                                                      const QString &tipTitle,
-                                                      const QKeySequence &shortcut,
-                                                      const QString &tipDesc) const {
-    const auto btn = new Button;
-    btn->setObjectName(objName);
-    configureCommonButton(btn, svgPath, tipTitle, shortcut, tipDesc);
-    btn->setCheckable(true);
-    return btn;
-}
-
-void ClipEditorToolBarViewPrivate::configureCommonButton(Button *btn, const QString &svgPath,
-                                                         const QString &tipTitle,
-                                                         const QKeySequence &shortcut,
-                                                         const QString &tipDesc) const {
-    btn->setFixedSize(36, m_contentHeight);
-    if (!shortcut.isEmpty()) {
-        auto *toolShortcut = new QShortcut(shortcut, q_ptr);
-        toolShortcut->setContext(Qt::WindowShortcut);
-        m_toolShortcuts.append({toolShortcut, btn});
-        connect(toolShortcut, &QShortcut::activated, q_ptr, [this, btn] {
-            if (q_ptr->isVisible() && q_ptr->isEnabled() && m_singingClip && btn->isEnabled() &&
-                m_adaptiveToolBar->isItemApplicable(btn) && !QApplication::activePopupWidget() &&
-                !EditorShortcutUtils::isTextInput(QApplication::focusWidget())) {
-                btn->click();
-            }
+QVariantList ClipEditorToolBarViewPrivate::controls() const {
+    QVariantList controls;
+    for (const auto &entry : ClipToolBar::entries()) {
+        controls.append(QVariantMap{
+            {"name",        QString::fromLatin1(entry.name)                                            },
+            {"kind",        int(entry.control)                                                         },
+            {"glyph",       QString::fromLatin1(entry.glyph)                                           },
+            {"group",       entry.group                                                                },
+            {"mode",        int(entry.mode)                                                            },
+            {"title",       ClipEditorToolBarView::tr(entry.title)                                     },
+            {"description",
+             entry.description ? ClipEditorToolBarView::tr(entry.description) : QString()              },
+            {"key",         entry.key == Qt::Key_unknown
+                        ? QString()
+                        : QKeySequence(entry.key).toString(QKeySequence::NativeText)}
         });
     }
-
-    const QSize iconSize(16, 16);
-    IconUtils::SvgIconToggleColorPalette palette;
-    palette.off.normal = m_iconColor;
-    palette.off.disabled = m_iconDisabledColor;
-    palette.on.normal = m_iconOnColor;
-    palette.on.disabled = m_iconOnDisabledColor;
-    btn->setIconSize(iconSize);
-    btn->setIcon(IconUtils::createTintedSvgIcon(svgPath, iconSize, palette));
-    m_tintedButtons.append({btn, svgPath});
-
-    btn->setToolTip(tipTitle);
-    const auto toolTip = new ToolTipFilter(btn, 500, false, true);
-    toolTip->setShortcutKey(shortcut.toString());
-    if (!tipDesc.isEmpty())
-        toolTip->appendMessage(tipDesc);
-    btn->installEventFilter(toolTip);
+    return controls;
 }
 
-void ClipEditorToolBarViewPrivate::setPianoRollToolsEnabled(const bool on) const {
-    for (const auto btn : m_toolButtonGroup->buttons())
-        btn->setEnabled(on);
+QStringList ClipEditorToolBarViewPrivate::quantizes() const {
+    auto names = QuantizeOptions::strings();
+    names.prepend(ClipEditorToolBarView::tr("(No Quantize)"));
+    return names;
+}
 
-    m_cbSinger->setEnabled(on && appStatus->packageModuleStatus == AppStatus::ModuleStatus::Ready);
-    m_cbPianoRollQuantize->setEnabled(on);
-    updateToolShortcuts();
+int ClipEditorToolBarViewPrivate::quantizeIndex() const {
+    const SingletonRegistry::Scope scope(m_context);
+    return appStatus->pianoRollQuantizeEnabled
+               ? 1 + QuantizeOptions::indexOf(appStatus->pianoRollQuantize)
+               : 0;
+}
 
-    if (on) {
-        refreshSingerComboPresentation();
-        connect(m_cbSinger, &TwoLevelComboBox::currentDataChanged, this,
-                &ClipEditorToolBarViewPrivate::onSingerEdited, Qt::UniqueConnection);
-        connect(m_singingClip, &SingingClip::voiceContextChanged, this,
-                [this](const VoiceContextChange &) { refreshSingerComboPresentation(); });
-    } else {
-        disconnect(m_cbSinger, &TwoLevelComboBox::currentDataChanged, this,
-                   &ClipEditorToolBarViewPrivate::onSingerEdited);
-        if (m_singingClip) {
-            disconnect(m_singingClip, &SingingClip::voiceContextChanged, this, nullptr);
+void ClipEditorToolBarViewPrivate::chooseQuantize(int index) {
+    const SingletonRegistry::Scope scope(m_context);
+    if (m_singingClip && index >= 0 && index <= QuantizeOptions::values().size())
+        editorViewController->setPianoRollQuantize(index ? QuantizeOptions::values().at(index - 1)
+                                                         : int(appStatus->pianoRollQuantize),
+                                                   index != 0);
+}
+
+bool ClipEditorToolBarViewPrivate::pageTurning() const {
+    const SingletonRegistry::Scope scope(m_context);
+    return appStatus->pianoRollAutoPageTurnEnabled;
+}
+
+bool ClipEditorToolBarViewPrivate::pageTurnAvailable() const {
+    const SingletonRegistry::Scope scope(m_context);
+    return appStatus->pianoRollAutoPageTurnAvailable;
+}
+
+QString ClipEditorToolBarViewPrivate::clipName() const {
+    return m_clip ? m_clip->name() : QString();
+}
+
+QString ClipEditorToolBarViewPrivate::singerLabel() const {
+    const auto result = m_cbSinger->currentText();
+    return result.isEmpty() ? QCoreApplication::translate("TwoLevelComboBox", "Please select")
+                            : result;
+}
+
+bool ClipEditorToolBarViewPrivate::singerAvailable() const {
+    const SingletonRegistry::Scope scope(m_context);
+    return m_singingClip && appStatus->packageModuleStatus == AppStatus::ModuleStatus::Ready;
+}
+
+void ClipEditorToolBarViewPrivate::arrange() {
+    const auto metrics = q_ptr->fontMetrics();
+    int widest = 0;
+    for (const auto &name : quantizes())
+        widest = std::max(widest, metrics.boundingRect(name).width());
+    // The text reserve is 36, the side padding is 24 and the platform tool-button adds 3.
+    const int singerWidth = 63 + metrics.size(Qt::TextSingleLine, singerLabel()).width();
+    const int quantWidth = 54 + widest;
+    const auto display = q_ptr->screen();
+    const auto plan = ClipToolBar::arrange(
+        q_ptr->width(), display ? display->availableGeometry().width() - 18 : 800,
+        q_ptr->layoutDirection() == Qt::RightToLeft, m_clip, m_singingClip, singerWidth,
+        quantWidth);
+    if (plan == m_layout)
+        return;
+    const auto old = m_layout.value("cells").toList(), next = plan.value("cells").toList();
+    QSet<int> relocating;
+    for (int i = 0; i < old.size() && i < next.size(); ++i) {
+        const auto a = old[i].toMap(), b = next[i].toMap();
+        if (a.value("overflow") != b.value("overflow") ||
+            a.value("applicable") != b.value("applicable")) {
+            const auto &entry = ClipToolBar::entries()[i];
+            if (entry.control == ClipToolBar::Control::Name)
+                finishEditing();
+            relocating.insert(entry.group);
         }
     }
+    for (int group : relocating)
+        emit relocatingGroup(group);
+    const bool hintsChanged = m_layout.value("minWidth") != plan.value("minWidth") ||
+                              m_layout.value("fullWidth") != plan.value("fullWidth");
+    m_layout = plan;
+    emit layoutChanged();
+    if (hintsChanged)
+        q_ptr->updateGeometry();
+}
+
+void ClipEditorToolBarViewPrivate::setClip(Clip *clip) {
+    const SingletonRegistry::Scope scope(m_context);
+    finishEditing();
+    closePopups();
+    if (m_clip)
+        disconnect(m_clip, nullptr, this, nullptr);
+    m_clip = clip;
+    m_singingClip = qobject_cast<SingingClip *>(clip);
+    if (clip) {
+        connect(clip, &Clip::propertyChanged, this, [this] {
+            finishEditing();
+            emit clipNameChanged();
+        });
+        connect(clip, &QObject::destroyed, this, [this] { setClip(nullptr); });
+    }
+    if (m_singingClip)
+        ObjectContext::connect(m_singingClip.data(), &SingingClip::voiceContextChanged, this,
+                               [this] { refreshSingerComboPresentation(); });
+    emit clipNameChanged();
+    refreshSingerComboPresentation();
+    updateShortcuts();
+}
+
+void ClipEditorToolBarViewPrivate::updateShortcuts() {
+    const bool available = q_ptr->isVisible() && q_ptr->isEnabled() && m_singingClip;
+    for (auto *shortcut : m_shortcuts)
+        shortcut->setEnabled(available);
+}
+
+void ClipEditorToolBarViewPrivate::setMode(PianoRollEditMode mode) {
+    if (mode != m_editMode) {
+        m_editMode = mode;
+        emit modeChanged();
+    }
+}
+
+void ClipEditorToolBarViewPrivate::activate(int index) {
+    const SingletonRegistry::Scope scope(m_context);
+    const auto controls = ClipToolBar::entries();
+    if (!m_singingClip || index < 0 || size_t(index) >= controls.size())
+        return;
+    const auto &entry = controls[index];
+    if (entry.control == ClipToolBar::Control::Tool)
+        setMode(entry.mode);
+    else if (entry.control == ClipToolBar::Control::PageTurn)
+        editorViewController->setPianoRollAutoPageTurn(!pageTurning());
+}
+
+QVariantList ClipEditorToolBarViewPrivate::singerEntries() {
+    return quickMenuActions(*m_cbSinger->mainMenu());
+}
+
+void ClipEditorToolBarViewPrivate::showHint(const QString &title, const QString &description,
+                                            const QString &key) {
+    m_hint->setHovered(false);
+    if (title.isEmpty())
+        return;
+    m_hint->setTitle(title);
+    m_hint->setShortcutKey(key);
+    m_hint->setMessage(description.isEmpty() ? QStringList{} : QStringList{description});
+    m_hint->setHovered(true);
+}
+
+void ClipEditorToolBarViewPrivate::ownPopup(QQuickItem *content) {
+    auto *popup = content ? content->window() : nullptr;
+    if (!popup || popup == q_ptr->quickWindow())
+        return;
+    const SingletonRegistry::Scope scope(m_context);
+    ObjectContext::bind(popup);
+#ifdef Q_OS_WIN
+    const auto *theme = ThemeManager::instance();
+    if (QGuiApplication::platformName() == QStringLiteral("windows") && SystemUtils::isWindows11()
+        && theme->colorType() != ThemeManager::ThemeColorType::Light) {
+        const auto color = theme->semanticColor(QStringLiteral("surface.popup"));
+        if (color.alpha() == 255) {
+            popup->setColor(color);
+            if (!popup->handle()) {
+                auto format=popup->format();
+                format.setAlphaBufferSize(0);
+                popup->setFormat(format);
+            }
+        }
+    }
+#endif
+    if (popup->isVisible())
+        WindowFrameUtils::applyPopupEffects(*popup);
+}
+
+void ClipEditorToolBarViewPrivate::finishEditing() {
+    if (m_editor && m_editor->isEditing())
+        m_editor->submit();
+}
+
+void ClipEditorToolBarViewPrivate::closePopups() {
+    m_hint->setHovered(false);
+    emit closeRequested();
+}
+
+void ClipEditorToolBarViewPrivate::rename(QQuickItem *item, bool leftRounded, bool rightRounded) {
+    const SingletonRegistry::Scope scope(m_context);
+    if (!m_clip || !item)
+        return;
+    if (m_fieldHost != item || !m_editor) {
+        finishEditing();
+        delete m_editor.data();
+        m_fieldHost = item;
+        m_editor = new QuickInlineTextEdit(item);
+        connect(m_editor, &QuickInlineTextEdit::editCancelled, this, [this] { m_edited.clear(); });
+        ObjectContext::connect(m_editor.data(), &QuickInlineTextEdit::textSubmitted, this,
+                               [this](const QString &text) {
+                                   const auto edited = m_edited;
+                                   m_edited.clear();
+                                   if (!edited || edited->name() == text)
+                                       return;
+                                   Clip::ClipCommonProperties properties(*edited);
+                                   properties.name = text;
+                                   trackController->onClipPropertyChanged(properties);
+                               });
+    }
+    const auto palette = controlPalette();
+    QuickInlineTextEdit::Style style{palette.value("text.primary").value<QColor>(),
+                                     palette.value("nameEditorFill").value<QColor>(),
+                                     palette.value("border.focus").value<QColor>(),
+                                     palette.value("selection.textFill").value<QColor>(),
+                                     palette.value("selection.text").value<QColor>()};
+    style.horizontalPadding = 8;
+    style.radius = leftRounded ? 4 : 0;
+    style.rightRadius = rightRounded ? 4 : 0;
+    style.accessibleName = ClipEditorToolBarView::tr("Clip Name");
+    m_edited = m_clip;
+    if (!m_editor->showAt(item->boundingRect(), m_clip->name(), q_ptr->font(), style))
+        m_edited.clear();
 }
 
 bool ClipEditorToolBarViewPrivate::confirmLanguageRepair(
@@ -603,13 +544,14 @@ bool ClipEditorToolBarViewPrivate::confirmLanguageRepair(
                          .arg(LanguageDisplayUtils::displayName(targetLanguage)));
     }
 
-    auto *dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'), const_cast<ClipEditorToolBarView *>(q_ptr));
+    auto *dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'), q_ptr);
     dialog->setProjectModal();
     dialog->addButton(tr("Cancel"), 0, QDialogButtonBox::RejectRole);
     dialog->addButton(tr("Keep Languages"), 1, QDialogButtonBox::AcceptRole);
     if (!targetLanguage.isEmpty())
-        dialog->addAccentButton(tr("Repair to %1").arg(LanguageDisplayUtils::displayName(targetLanguage)),
-                                2, QDialogButtonBox::AcceptRole);
+        dialog->addAccentButton(
+            tr("Repair to %1").arg(LanguageDisplayUtils::displayName(targetLanguage)), 2,
+            QDialogButtonBox::AcceptRole);
     const auto choice = dialog->exec();
     dialog->deleteLater();
     // Dismissing the dialog leaves the accepted id unset, so only the two
@@ -621,11 +563,14 @@ bool ClipEditorToolBarViewPrivate::confirmLanguageRepair(
     return true;
 }
 
-void ClipEditorToolBarViewPrivate::onSingerEdited() const {
+void ClipEditorToolBarViewPrivate::onSingerEdited() {
+    const SingletonRegistry::Scope scope(m_context);
     if (!m_singingClip)
         return;
 
     const bool inherit = m_cbSinger->isInheritSelected();
+    const QPointer<SingingClip> edited = m_singingClip;
+    const auto targetSpeaker = m_cbSinger->currentSpeaker();
     const auto targetSinger =
         inherit ? m_singingClip->trackSingerInfo() : m_cbSinger->currentSinger();
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
@@ -639,41 +584,38 @@ void ClipEditorToolBarViewPrivate::onSingerEdited() const {
         return;
     }
 
-    if (runtime) {
+    if (runtime && edited && edited == m_singingClip) {
         if (inherit) {
             runtime->parameters().useTrackVoiceContext(
                 context, Automation::ClipId(m_singingClip->id()), languageRepair);
         } else {
-            runtime->parameters().selectClipSingleSpeaker(
-                context, Automation::ClipId(m_singingClip->id()), m_cbSinger->currentSinger(),
-                m_cbSinger->currentSpeaker(), languageRepair);
+            runtime->parameters().selectClipSingleSpeaker(context, Automation::ClipId(edited->id()),
+                                                          targetSinger, targetSpeaker,
+                                                          languageRepair);
         }
     }
     refreshSingerComboPresentation();
 }
 
-void ClipEditorToolBarViewPrivate::refreshSingerComboPresentation() const {
-    if (!m_singingClip || !m_cbSinger) {
-        if (m_adaptiveToolBar && m_cbSinger)
-            m_adaptiveToolBar->invalidateItemSize(m_cbSinger);
-        return;
+void ClipEditorToolBarViewPrivate::refreshSingerComboPresentation() {
+    const SingletonRegistry::Scope scope(m_context);
+    if (m_singingClip) {
+        const auto &singer = m_singingClip->singerInfo();
+        m_cbSinger->setCurrentData(singer, m_singingClip->speakerInfo(),
+                                   m_singingClip->usesTrackVoiceContext());
+        const auto text =
+            SpeakerMixDisplayUtils::comboDisplayText(singer, m_singingClip->speakerMixData());
+        if (text.isEmpty())
+            m_cbSinger->clearDisplayTextOverride();
+        else
+            m_cbSinger->setDisplayTextOverride(text);
+        populatePresetMenus();
     }
-
-    const bool inherit = m_singingClip->usesTrackVoiceContext();
-    m_cbSinger->setCurrentData(m_singingClip->singerInfo(), m_singingClip->speakerInfo(), inherit);
-    if (const auto text = SpeakerMixDisplayUtils::comboDisplayText(m_singingClip->singerInfo(),
-                                                                   m_singingClip->speakerMixData());
-        !text.isEmpty()) {
-        m_cbSinger->setDisplayTextOverride(text);
-    } else {
-        m_cbSinger->clearDisplayTextOverride();
-    }
-    m_cbSinger->setToolTip(m_cbSinger->currentText());
-    populatePresetMenus();
-    m_adaptiveToolBar->invalidateItemSize(m_cbSinger);
+    emit singerChanged();
+    arrange();
 }
 
-void ClipEditorToolBarViewPrivate::populatePresetMenus() const {
+void ClipEditorToolBarViewPrivate::populatePresetMenus() {
     if (!m_cbSinger)
         return;
 
@@ -712,7 +654,8 @@ void ClipEditorToolBarViewPrivate::populatePresetMenus() const {
     m_cbSinger->setCheckedInjectedAction(checkedPresetAction);
 }
 
-void ClipEditorToolBarViewPrivate::onPresetApplied(const QString &presetId) const {
+void ClipEditorToolBarViewPrivate::onPresetApplied(const QString &presetId) {
+    const SingletonRegistry::Scope scope(m_context);
     if (!m_singingClip)
         return;
 
@@ -743,7 +686,8 @@ void ClipEditorToolBarViewPrivate::onPresetApplied(const QString &presetId) cons
     refreshSingerComboPresentation();
 }
 
-void ClipEditorToolBarViewPrivate::onManagePresetsAction(const SingerInfo &singerInfo) const {
+void ClipEditorToolBarViewPrivate::onManagePresetsAction(const SingerInfo &singerInfo) {
+    const SingletonRegistry::Scope scope(m_context);
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!m_singingClip || singerInfo.speakers().size() < 2 || !runtime)
         return;
@@ -751,8 +695,7 @@ void ClipEditorToolBarViewPrivate::onManagePresetsAction(const SingerInfo &singe
     const auto context = commandContext(*runtime);
     const QPointer<SingingClip> clip = m_singingClip;
     const auto clipId = Automation::ClipId(clip->id());
-    Q_Q(const ClipEditorToolBarView);
-    auto *parent = q->window();
+    auto *parent = q_ptr->window();
 
     const auto initialData = clip->singerInfo().identifier() == singerInfo.identifier()
                                  ? clip->speakerMixData()
@@ -771,131 +714,4 @@ void ClipEditorToolBarViewPrivate::onManagePresetsAction(const SingerInfo &singe
         }
     }
     refreshSingerComboPresentation();
-}
-
-bool ClipEditorToolBarView::event(QEvent *event) {
-    const auto handled = QWidget::event(event);
-    if (event->type() == QEvent::Show || event->type() == QEvent::Hide ||
-        event->type() == QEvent::EnabledChange) {
-        d_ptr->updateToolShortcuts();
-    }
-    return handled;
-}
-
-void ClipEditorToolBarView::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        d_ptr->retranslateUi();
-}
-
-void ClipEditorToolBarViewPrivate::retranslateUi() const {
-    m_leClipName->setToolTip(ClipEditorToolBarView::tr("Clip Name"));
-    m_cbSinger->setToolTip(ClipEditorToolBarView::tr("Clip Singer"));
-    if (appStatus->packageModuleStatus != AppStatus::ModuleStatus::Ready)
-        m_cbSinger->setLoadingText(ClipEditorToolBarView::tr("(Scanning packages...)"));
-    else
-        m_cbSinger->setItems(packageManager->installedPackages().successfulPackages);
-    m_cbPianoRollQuantize->setToolTip(ClipEditorToolBarView::tr("Piano Roll Quantize"));
-
-    const auto setToolTip = [](Button *button, const QString &title,
-                               const QString &description = {}) {
-        button->setToolTip(title);
-        for (auto *object : button->children()) {
-            if (auto *filter = dynamic_cast<ToolTipFilter *>(object)) {
-                filter->clearMessage();
-                if (!description.isEmpty())
-                    filter->appendMessage(description);
-            }
-        }
-    };
-    setToolTip(m_btnArrow, ClipEditorToolBarView::tr("Select"));
-    setToolTip(m_btnBeam, ClipEditorToolBarView::tr("Interval Select"));
-    setToolTip(m_btnNotePencil, ClipEditorToolBarView::tr("Draw Note"),
-               ClipEditorToolBarView::tr(
-                   "Drag in the blank: Draw a new note\nDrag on a note: Edit the note"));
-    setToolTip(m_btnNoteEraser, ClipEditorToolBarView::tr("Erase Note"));
-    setToolTip(m_btnNoteSplit, ClipEditorToolBarView::tr("Split Note"),
-               ClipEditorToolBarView::tr("Split note at quantize line"));
-    setToolTip(m_btnPitchAnchor, ClipEditorToolBarView::tr("Pitch Anchor"));
-    setToolTip(m_btnPitchPencil, ClipEditorToolBarView::tr("Draw Pitch"),
-               ClipEditorToolBarView::tr("Left drag: Draw\nRight drag: Erase"));
-    setToolTip(m_btnPitchEraser, ClipEditorToolBarView::tr("Erase Pitch"));
-    setToolTip(m_btnPitchTrace, ClipEditorToolBarView::tr("Trace Pitch"),
-               ClipEditorToolBarView::tr(
-                   "Trace automatic pitch inference results onto the edited pitch curve"));
-    setToolTip(
-        m_btnPitchModulation, ClipEditorToolBarView::tr("Modulate Pitch"),
-        ClipEditorToolBarView::tr("Modulate pitch deviations from the smoothed note pitch curve"));
-    setToolTip(m_btnAutoPageTurn, ClipEditorToolBarView::tr("Auto Page Turn"));
-    for (int group = 0; group < 4; ++group) {
-        auto *moreButton = m_adaptiveToolBar->overflowButton(group);
-        setToolTip(moreButton, ClipEditorToolBarView::tr("More Controls"));
-        moreButton->setAccessibleName(ClipEditorToolBarView::tr("More Controls"));
-    }
-    refreshSingerComboPresentation();
-    m_adaptiveToolBar->invalidateItemSize(m_cbSinger);
-    m_adaptiveToolBar->invalidateItemSize(m_cbPianoRollQuantize);
-}
-
-void ClipEditorToolBarViewPrivate::rebuildIcons() const {
-    const QSize iconSize(16, 16);
-    IconUtils::SvgIconToggleColorPalette palette;
-    palette.off.normal = m_iconColor;
-    palette.off.disabled = m_iconDisabledColor;
-    palette.on.normal = m_iconOnColor;
-    palette.on.disabled = m_iconOnDisabledColor;
-    for (const auto &[btn, svgPath] : m_tintedButtons)
-        btn->setIcon(IconUtils::createTintedSvgIcon(svgPath, iconSize, palette));
-}
-
-QColor ClipEditorToolBarView::iconColor() const {
-    Q_D(const ClipEditorToolBarView);
-    return d->m_iconColor;
-}
-
-void ClipEditorToolBarView::setIconColor(const QColor &color) {
-    Q_D(ClipEditorToolBarView);
-    if (d->m_iconColor == color)
-        return;
-    d->m_iconColor = color;
-    d->rebuildIcons();
-}
-
-QColor ClipEditorToolBarView::iconDisabledColor() const {
-    Q_D(const ClipEditorToolBarView);
-    return d->m_iconDisabledColor;
-}
-
-void ClipEditorToolBarView::setIconDisabledColor(const QColor &color) {
-    Q_D(ClipEditorToolBarView);
-    if (d->m_iconDisabledColor == color)
-        return;
-    d->m_iconDisabledColor = color;
-    d->rebuildIcons();
-}
-
-QColor ClipEditorToolBarView::iconOnColor() const {
-    Q_D(const ClipEditorToolBarView);
-    return d->m_iconOnColor;
-}
-
-void ClipEditorToolBarView::setIconOnColor(const QColor &color) {
-    Q_D(ClipEditorToolBarView);
-    if (d->m_iconOnColor == color)
-        return;
-    d->m_iconOnColor = color;
-    d->rebuildIcons();
-}
-
-QColor ClipEditorToolBarView::iconOnDisabledColor() const {
-    Q_D(const ClipEditorToolBarView);
-    return d->m_iconOnDisabledColor;
-}
-
-void ClipEditorToolBarView::setIconOnDisabledColor(const QColor &color) {
-    Q_D(ClipEditorToolBarView);
-    if (d->m_iconOnDisabledColor == color)
-        return;
-    d->m_iconOnDisabledColor = color;
-    d->rebuildIcons();
 }

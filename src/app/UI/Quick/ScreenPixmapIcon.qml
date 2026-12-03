@@ -10,6 +10,7 @@ Item {
     required property color tint
     property int side: 16
     property bool nativeSvg: false
+    property bool nativeIcon: false
     implicitWidth: side
     implicitHeight: side
 
@@ -21,16 +22,17 @@ Item {
         readonly property real pixelY: (origin.y + (cell.height - cell.side) / 2) * dpr
         readonly property int deviceLeft: Math.round(pixelX)
         readonly property int deviceTop: Math.round(pixelY)
-        readonly property int padding: cell.nativeSvg ? 0 : 1
+        readonly property bool aligned: cell.nativeSvg || cell.nativeIcon
+        readonly property int padding: aligned ? 0 : 1
         x: (deviceLeft - padding - Math.round(cell.rootOrigin.x * dpr)) / dpr - (origin.x - cell.rootOrigin.x)
         y: (deviceTop - padding - Math.round(cell.rootOrigin.y * dpr)) / dpr - (origin.y - cell.rootOrigin.y)
-        width: (cell.nativeSvg ? Math.round(cell.side * dpr) : Math.ceil(cell.side * dpr) + 2) / dpr
+        width: (aligned ? Math.round(cell.side * dpr) : Math.ceil(cell.side * dpr) + 2) / dpr
         height: width
-        readonly property string sampling: cell.nativeSvg ? "svg" : "point/" +
+        readonly property string sampling: cell.nativeSvg ? "/svg" : cell.nativeIcon ? "" : "/point/" +
                             (Math.round((pixelX - deviceLeft) * 64) / 64) + "/" +
                             (Math.round((pixelY - deviceTop) * 64) / 64)
         source: cell.glyph ? "image://editor-icons/" + cell.glyph + "/" + cell.side + "/"
-                             + cell.tint.toString().slice(1) + "/" + dpr + "/" + sampling : ""
+                             + cell.tint.toString().slice(1) + "/" + dpr + sampling : ""
         smooth: false
     }
 }

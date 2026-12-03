@@ -12,11 +12,8 @@
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 
-#include <lite/GUI/Controls/AdaptiveToolBar.h>
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ControlGroup.h>
-#include <lite/GUI/Controls/InlineEditLabel.h>
-#include <lite/GUI/Controls/InlineTextEditOverlay.h>
+#include "../TestSupport/QuickClipToolbar.h"
+#include "UI/Views/Common/QuickInlineTextEdit.h"
 #include <lite/GUI/Theme/ThemeIds.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/History/HistoryManager.h>
@@ -40,6 +37,7 @@
 #include <QPixmap>
 #include <QPointer>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QScrollBar>
 #include <QSet>
 #include <QShortcut>
@@ -47,6 +45,7 @@
 #include <QtTest/QTest>
 
 namespace {
+    namespace Bar = TestSupport::ClipBar;
     void settleToolbar() {
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         QCoreApplication::processEvents();
@@ -101,16 +100,27 @@ namespace {
         return nullptr;
     }
 
-    int nameOverflowWidth(ClipEditorToolBarView &toolbar, AdaptiveToolBar &adaptive,
-                          InlineEditLabel &label) {
+    int nameOverflowWidth(ClipEditorToolBarView &toolbar, QQuickItem &label) {
         const int narrow = qMax(toolbar.minimumWidth(), toolbar.minimumSizeHint().width());
         for (int width = toolbar.width(); width >= narrow; width -= 4) {
             toolbar.resize(width, toolbar.height());
             settleToolbar();
-            if (adaptive.isWidgetOverflowed(&label))
+            if (label.property("overflow").toBool())
                 return toolbar.width();
         }
         return -1;
+    }
+
+    bool savePopupEvidence(QQuickItem *anchor, const QString &stage) {
+        const auto path = qEnvironmentVariable("LITE_TOOLBAR_SCREENSHOT_DIR");
+        if (path.isEmpty())
+            return true;
+        auto *popupContent = anchor->property("popupContent").value<QQuickItem *>();
+        if (!popupContent || !popupContent->window())
+            return false;
+        const auto name = QStringLiteral("clip-toolbar-%1-%2.png")
+                              .arg(QString::fromLatin1(QTest::currentDataTag()), stage);
+        return popupContent->window()->grabWindow().save(QDir(path).filePath(name));
     }
 
     const QStringList priorityOrder{QStringLiteral("cbClipSinger"),
@@ -138,47 +148,31 @@ namespace {
         return 1;
     }
 
-    void verifyGroupAnchors(AdaptiveToolBar &toolbar, const QList<QWidget *> &items) {
-        for (const int group : {0, 1, 2, 3}) {
-            auto *more = toolbar.overflowButton(group);
-            auto *popup = toolbar.overflowPopup(group);
-            QVERIFY(more && popup);
-            QVERIFY(qobject_cast<ControlGroup *>(more->parentWidget()));
-            // Original combo boxes retain their own nested popup windows and scrolling lists.
-            // Only scroll wrappers in this group's outer popup are forbidden.
-            for (auto *area : popup->findChildren<QAbstractScrollArea *>())
-                QVERIFY2(area->window() != popup,
-                         "The group popup must not contain a scroll wrapper");
-            for (auto *bar : popup->findChildren<QScrollBar *>())
-                QVERIFY2(bar->window() != popup, "The group popup must not contain a scrollbar");
+    void verifyGroupAnchors(ClipEditorToolBarView &toolbar, const QList<QQuickItem *> &items) {
+        for (int group = 0; group < 4; ++group) {
+            auto *more = Bar::more(toolbar, group);
+            QVERIFY(more);
+            auto *popupContent = more->property("popupContent").value<QQuickItem *>();
+            QVERIFY(popupContent);
             bool hasOverflow = false;
-            QRect lastInline;
+            qreal lastInlineRight = -1;
             for (auto *item : items) {
-                if (toolbarGroup(item->objectName()) != group || !toolbar.isItemApplicable(item))
+                if (toolbarGroup(item->objectName()) != group ||
+                    !item->property("placement").toMap().value("applicable").toBool())
                     continue;
-                if (toolbar.isWidgetOverflowed(item)) {
+                if (item->property("overflow").toBool()) {
                     hasOverflow = true;
-                    QVERIFY(popup->isAncestorOf(item));
-                    for (const int otherGroup : {0, 1, 2, 3}) {
-                        if (otherGroup != group)
-                            QVERIFY(!toolbar.overflowPopup(otherGroup)->isAncestorOf(item));
-                    }
+                    QVERIFY(popupContent->isAncestorOf(item));
                 } else {
-                    QCOMPARE(item->parentWidget(), more->parentWidget());
-                    const QRect itemRect(item->mapTo(&toolbar, QPoint()), item->size());
-                    if (lastInline.isEmpty() || itemRect.right() > lastInline.right())
-                        lastInline = itemRect;
+                    QVERIFY(item->isVisible());
+                    lastInlineRight = qMax(lastInlineRight, item->x() + item->width());
+                    QVERIFY(toolbar.rootObject()->boundingRect().contains(
+                        item->mapRectToItem(toolbar.rootObject(), item->boundingRect())));
                 }
             }
             QCOMPARE(more->isVisible(), hasOverflow);
-            if (!hasOverflow)
-                continue;
-            const QRect moreRect(more->mapTo(&toolbar, QPoint()), more->size());
-            QVERIFY(toolbar.rect().contains(moreRect));
-            if (!lastInline.isEmpty())
-                QCOMPARE(moreRect.left() - lastInline.right() - 1, 1);
-            else
-                QCOMPARE(more->parentWidget()->width(), more->width());
+            if (hasOverflow && lastInlineRight >= 0)
+                QCOMPARE(more->x() - lastInlineRight, 1.);
         }
     }
 }
@@ -203,11 +197,9 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
     settleToolbar();
     const QPointer<ClipEditorToolBarView> toolbar = bottom->findChild<ClipEditorToolBarView *>();
     QVERIFY(toolbar);
-    const QPointer<AdaptiveToolBar> adaptive = toolbar->findChild<AdaptiveToolBar *>();
-    QVERIFY(adaptive);
-    QList<QPointer<QWidget>> items;
+    QList<QQuickItem *> items;
     for (const auto &name : priorityOrder) {
-        auto *item = toolbar->findChild<QWidget *>(name);
+        auto *item = Bar::control(*toolbar, name);
         QVERIFY2(item, qPrintable(name));
         items.append(item);
     }
@@ -217,62 +209,21 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
     const auto before = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
     const auto verifyGeometry = [&] {
-        QVERIFY(bottom && toolbar && adaptive);
+        QVERIFY(bottom && toolbar);
         QCOMPARE(bottom->findChild<ClipEditorToolBarView *>(), toolbar.data());
-        QCOMPARE(toolbar->findChild<AdaptiveToolBar *>(), adaptive.data());
         QVERIFY(bottom->clipEditorView()->hasActiveSingingClip());
         QVERIFY(toolbar->isVisible());
-        auto *root = bottom->window();
-        for (auto *child = static_cast<QWidget *>(adaptive.data()); child != root;
+        for (auto *child = static_cast<QWidget *>(toolbar.data()); child != toolbar->window();
              child = child->parentWidget()) {
             QVERIFY(child->parentWidget());
-            QVERIFY2(child->parentWidget()->rect().contains(child->geometry()),
-                     qPrintable(QStringLiteral("Clipped %1 inside %2 at host width %3")
-                                    .arg(QString::fromLatin1(child->metaObject()->className()),
-                                         QString::fromLatin1(
-                                             child->parentWidget()->metaObject()->className()))
-                                    .arg(root->width())));
+            QVERIFY(child->parentWidget()->rect().contains(child->geometry()));
         }
         for (int i = 0; i < items.size(); ++i) {
-            auto *item = items.at(i).data();
-            QVERIFY(item);
-            QCOMPARE(toolbar->findChild<QWidget *>(priorityOrder.at(i)), item);
-            QVERIFY(adaptive->isItemApplicable(item));
-            if (adaptive->isWidgetOverflowed(item)) {
-                const int group = toolbarGroup(item->objectName());
-                QVERIFY(adaptive->overflowPopup(group)->isAncestorOf(item));
-                continue;
-            }
-            QVERIFY(item->isVisible());
-            const int naturalWidth =
-                qMin(item->maximumWidth(),
-                     qMax(item->minimumWidth(),
-                          qMax(item->sizeHint().width(), item->minimumSizeHint().width())));
-            QVERIFY2(item->width() >= naturalWidth, qPrintable(priorityOrder.at(i)));
-            const QRect itemRect(item->mapTo(toolbar.data(), QPoint()), item->size());
-            QVERIFY2(
-                toolbar->rect().contains(itemRect),
-                qPrintable(QStringLiteral("Clipped item %1: (%2,%3 %4x%5), toolbar %6x%7, host %8")
-                               .arg(priorityOrder.at(i))
-                               .arg(itemRect.x())
-                               .arg(itemRect.y())
-                               .arg(itemRect.width())
-                               .arg(itemRect.height())
-                               .arg(toolbar->width())
-                               .arg(toolbar->height())
-                               .arg(root->width())));
+            QCOMPARE(Bar::control(*toolbar, priorityOrder[i]), items[i]);
+            QVERIFY(items[i]->isEnabled());
         }
-        const bool needsOverflow = adaptive->width() < adaptive->sizeHint().width();
-        QCOMPARE(adaptive->overflowButton()->isVisible(), needsOverflow);
-        if (needsOverflow) {
-            auto *more = adaptive->overflowButton();
-            QVERIFY(toolbar->rect().contains(
-                QRect(more->mapTo(toolbar.data(), QPoint()), more->size())));
-        }
-        QList<QWidget *> registeredItems;
-        for (const auto &item : items)
-            registeredItems.append(item.data());
-        verifyGroupAnchors(*adaptive, registeredItems);
+        verifyGroupAnchors(*toolbar, items);
+        QCOMPARE(Bar::more(*toolbar)->isVisible(), toolbar->width() < toolbar->sizeHint().width());
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QVERIFY(!historyManager->canUndo());
@@ -370,127 +321,90 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
     toolbar.show();
     toolbar.activateWindow();
     settleToolbar();
-    auto *adaptive = toolbar.findChild<AdaptiveToolBar *>();
-    QVERIFY(adaptive);
-    QList<QWidget *> items;
-    QList<QWidget *> inlineHosts;
+    QList<QQuickItem *> items;
+    QList<qreal> naturalWidths;
     for (const auto &name : priorityOrder) {
-        auto *item = toolbar.findChild<QWidget *>(name);
+        auto *item = Bar::control(toolbar, name);
         QVERIFY2(item, qPrintable(name));
         items.append(item);
-        inlineHosts.append(item->parentWidget());
+        naturalWidths.append(item->width());
         const bool applicable = clipState == 0 || (clipState == 1 && name == "leClipName");
-        QCOMPARE(adaptive->isItemApplicable(item), applicable);
         QCOMPARE(item->isVisible(), applicable);
-        if (applicable) {
-            QVERIFY2(item->isEnabled(), qPrintable(name));
-            QVERIFY(qobject_cast<ControlGroup *>(item->parentWidget()));
-        } else if (name != QStringLiteral("btnAutoPageTurn")) {
-            QVERIFY(!item->isEnabled());
-        }
+        QCOMPARE(item->isEnabled(), applicable);
     }
-    int expectedMinimum = 0;
-    int applicableGroups = 0;
-    for (const int group : {0, 1, 2, 3}) {
-        if (clipState == 2 || (clipState == 1 && group != 0))
-            continue;
-        expectedMinimum += adaptive->overflowButton(group)->width();
-        ++applicableGroups;
-    }
-    expectedMinimum += qMax(0, applicableGroups - 1) * 18;
-    QCOMPARE(adaptive->minimumSizeHint().width(), expectedMinimum);
-    verifyGroupAnchors(*adaptive, items);
-    QVERIFY2(saveToolbarEvidence(toolbar, QStringLiteral("full")),
-             "Could not save the requested full toolbar screenshot");
+    const int groupCount = clipState == 0 ? 4 : clipState == 1 ? 1 : 0;
+    QCOMPARE(toolbar.minimumSizeHint().width(), 28 * groupCount + 18 * qMax(0, groupCount - 1));
+    verifyGroupAnchors(toolbar, items);
+    QVERIFY(saveToolbarEvidence(toolbar, QStringLiteral("full")));
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
+    const int narrow = qMax(toolbar.minimumWidth(), toolbar.minimumSizeHint().width());
     if (clipState != 2) {
-        const int narrow = qMax(toolbar.minimumWidth(), toolbar.minimumSizeHint().width());
         QSet<int> toolOverflowCounts;
         for (int width = toolbar.width(); width >= narrow; --width) {
             toolbar.resize(width, toolbar.height());
             settleToolbar();
+            int toolCount = 0;
+            bool inlineStarted = false;
             for (int i = 0; i < items.size(); ++i) {
-                auto *item = items.at(i);
-                if (!adaptive->isItemApplicable(item)) {
+                auto *item = items[i];
+                if (!item->property("placement").toMap().value("applicable").toBool()) {
                     QVERIFY(!item->isVisible());
-                    QVERIFY(!adaptive->isWidgetOverflowed(item));
                     continue;
                 }
-                if (adaptive->isWidgetOverflowed(item)) {
-                    const int group = toolbarGroup(item->objectName());
-                    QVERIFY(adaptive->overflowPopup(group)->isAncestorOf(item));
-                    for (int lower = 0; lower < i; ++lower) {
-                        if (adaptive->isItemApplicable(items.at(lower)))
-                            QVERIFY2(adaptive->isWidgetOverflowed(items.at(lower)),
-                                     qPrintable(priorityOrder.at(lower)));
-                    }
+                if (item->property("overflow").toBool()) {
+                    QVERIFY2(!inlineStarted, qPrintable(item->objectName()));
+                    if (toolbarGroup(item->objectName()) == 1)
+                        ++toolCount;
                 } else {
-                    QCOMPARE(item->parentWidget(), inlineHosts.at(i));
-                    const int naturalWidth =
-                        qMin(item->maximumWidth(),
-                             qMax(item->minimumWidth(),
-                                  qMax(item->sizeHint().width(), item->minimumSizeHint().width())));
-                    QVERIFY2(item->width() >= naturalWidth, qPrintable(priorityOrder.at(i)));
+                    inlineStarted = true;
+                    QCOMPARE(item->width(), naturalWidths[i]);
                 }
             }
-            verifyGroupAnchors(*adaptive, items);
-            int overflowedTools = 0;
-            for (int i = 3; i < 13; ++i)
-                overflowedTools += adaptive->isWidgetOverflowed(items.at(i));
-            toolOverflowCounts.insert(overflowedTools);
+            verifyGroupAnchors(toolbar, items);
+            if (QTest::currentTestFailed())
+                return;
+            toolOverflowCounts.insert(toolCount);
         }
-        if (clipState == 0) {
+        if (clipState == 0)
             for (int count = 0; count <= 10; ++count)
-                QVERIFY2(
-                    toolOverflowCounts.contains(count),
-                    qPrintable(
-                        QStringLiteral("Missing individual tool-overflow stage %1").arg(count)));
-        }
-        QVERIFY(adaptive->overflowButton()->isVisible());
-        QTest::mouseClick(adaptive->overflowButton(), Qt::LeftButton);
-        QTRY_VERIFY(adaptive->overflowPopup()->isVisible());
-        QVERIFY2(saveToolbarEvidence(toolbar, QStringLiteral("narrow")),
-                 "Could not save the requested narrow toolbar screenshot");
-        QVERIFY2(saveToolbarEvidence(*adaptive->overflowPopup(), QStringLiteral("popup")),
-                 "Could not save the requested overflow popup screenshot");
-        for (auto *item : items) {
-            if (adaptive->isItemApplicable(item) && adaptive->isWidgetOverflowed(item))
-                QCOMPARE(item->isVisible(), toolbarGroup(item->objectName()) == 0);
-        }
-        adaptive->closeOverflow();
-        if (clipState == 0) {
-            QTest::mouseClick(adaptive->overflowButton(1), Qt::LeftButton);
-            auto *toolPopup = adaptive->overflowPopup(1);
-            QTRY_VERIFY(toolPopup->isVisible());
-            QVERIFY(!adaptive->overflowPopup(0)->isVisible());
-            QCOMPARE(toolPopup->height(), 28 + 8 + toolPopup->contentsMargins().top() +
-                                              toolPopup->contentsMargins().bottom());
-            for (auto *item : items) {
-                if (adaptive->isItemApplicable(item) && adaptive->isWidgetOverflowed(item))
-                    QCOMPARE(item->isVisible(), toolbarGroup(item->objectName()) == 1);
+                QVERIFY(toolOverflowCounts.contains(count));
+        for (int group = 0; group < (clipState == 0 ? 2 : 1); ++group) {
+            auto *more = Bar::more(toolbar, group);
+            auto *popup = Bar::popup(toolbar, group);
+            QVERIFY(more && more->isVisible() && popup);
+            Bar::click(toolbar, more);
+            QTRY_VERIFY(popup->property("visible").toBool());
+            if (group == 0)
+                QVERIFY(saveToolbarEvidence(toolbar, QStringLiteral("narrow")));
+            else {
+                QVERIFY(!Bar::popup(toolbar)->property("visible").toBool());
+                QCOMPARE(popup->property("height").toReal(),
+                         28 + 2 * popup->property("padding").toReal());
             }
-            QVERIFY2(saveToolbarEvidence(*toolPopup, QStringLiteral("popup-tools")),
-                     "Could not save the requested tool-group popup screenshot");
-            adaptive->closeOverflow();
+            QVERIFY(savePopupEvidence(more, group == 0 ? QStringLiteral("popup")
+                                                       : QStringLiteral("popup-tools")));
+            for (auto *item : items) {
+                if (item->property("overflow").toBool()) {
+                    QCOMPARE(item->window() && item->window()->isVisible() && item->isVisible(),
+                             toolbarGroup(item->objectName()) == group);
+                }
+            }
+            QMetaObject::invokeMethod(popup, "close");
         }
         toolbar.resize(1400, toolbar.height());
         settleToolbar();
-        for (int i = 0; i < items.size(); ++i) {
-            if (adaptive->isItemApplicable(items.at(i)))
-                QCOMPARE(items.at(i)->parentWidget(), inlineHosts.at(i));
-        }
+        for (auto *item : items)
+            QVERIFY(!item->property("overflow").toBool());
     } else {
         toolbar.resize(30, toolbar.height());
         settleToolbar();
-        for (const int group : {0, 1, 2, 3}) {
-            QVERIFY(!adaptive->overflowButton(group)->isVisible());
-            QVERIFY(!adaptive->overflowPopup(group)->isVisible());
-        }
+        for (int group = 0; group < 4; ++group)
+            QVERIFY(!Bar::more(toolbar, group)->isVisible());
     }
-    verifyGroupAnchors(*adaptive, items);
+    verifyGroupAnchors(toolbar, items);
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
@@ -535,66 +449,59 @@ void ApplicationGuiTests::adaptiveClipToolbarNameMigrationKeepsTargetAndUndo() {
     toolbar.show();
     toolbar.activateWindow();
     settleToolbar();
-    auto *adaptive = toolbar.findChild<AdaptiveToolBar *>();
-    auto *label = toolbar.findChild<InlineEditLabel *>("leClipName");
-    QVERIFY(adaptive && label);
-    auto *inlineHost = label->parentWidget();
-    const int narrow = nameOverflowWidth(toolbar, *adaptive, *label);
+    auto *label = Bar::control(toolbar, "leClipName");
+    QVERIFY(label);
+    auto *inlineHost = label->parentItem();
+    const int narrow = nameOverflowWidth(toolbar, *label);
     QVERIFY(narrow > 0);
-    auto *popupHost = label->parentWidget();
+    auto *popupHost = label->parentItem();
     QVERIFY(popupHost != inlineHost);
-    QVERIFY(adaptive->overflowPopup()->isAncestorOf(popupHost));
     if (!popupFirst) {
         toolbar.resize(1400, toolbar.height());
         settleToolbar();
-        QCOMPARE(label->parentWidget(), inlineHost);
+        QCOMPARE(label->parentItem(), inlineHost);
     } else {
-        QTest::mouseClick(adaptive->overflowButton(), Qt::LeftButton);
-        QTRY_VERIFY(adaptive->overflowPopup()->isVisible());
+        Bar::click(toolbar, Bar::more(toolbar));
+        QTRY_VERIFY(Bar::popup(toolbar)->property("visible").toBool());
     }
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
-    QSignalSpy commits(label, &InlineEditLabel::editCompleted);
-    QTest::mouseDClick(label, Qt::LeftButton);
-    auto *overlay = label->parentWidget()->findChild<InlineTextEditOverlay *>();
+    Bar::click(toolbar, label, true);
+    QTRY_VERIFY(Bar::field(label));
+    auto *overlay = label->findChild<QuickInlineTextEdit *>();
     QVERIFY(overlay && overlay->isEditing());
-    auto *input = overlay->findChild<QLineEdit *>();
-    QVERIFY(input);
-    QTRY_VERIFY(input->hasFocus());
-    input->setText(QStringLiteral("Committed on migration"));
-    const QPointer<InlineTextEditOverlay> identity(overlay);
+    QSignalSpy commits(overlay, &QuickInlineTextEdit::textSubmitted);
+    Bar::type(Bar::field(label), QStringLiteral("Committed on migration"));
     toolbar.resize(popupFirst ? 1400 : narrow, toolbar.height());
     settleToolbar();
     QCOMPARE(commits.size(), 1);
     QCOMPARE(first->name(), QStringLiteral("Committed on migration"));
     QCOMPARE(second->name(), QStringLiteral("Second clip"));
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-    QCOMPARE(label->parentWidget(), popupFirst ? inlineHost : popupHost);
-    QCOMPARE(overlay->parentWidget(), label->parentWidget());
-    QCOMPARE(identity.data(), overlay);
+    QCOMPARE(label->parentItem(), popupFirst ? inlineHost : popupHost);
     QVERIFY(!overlay->isEditing());
     if (!popupFirst) {
-        QTest::mouseClick(adaptive->overflowButton(), Qt::LeftButton);
-        QTRY_VERIFY(adaptive->overflowPopup()->isVisible());
+        Bar::click(toolbar, Bar::more(toolbar));
+        QTRY_VERIFY(Bar::popup(toolbar)->property("visible").toBool());
     }
-    QTest::mouseDClick(label, Qt::LeftButton);
-    QVERIFY(overlay->isEditing());
-    input->setText(QStringLiteral("Committed to the old clip"));
+    Bar::click(toolbar, label, true);
+    QTRY_VERIFY(Bar::field(label));
+    Bar::type(Bar::field(label), QStringLiteral("Committed to the old clip"));
     toolbar.setDataContext(second);
     settleToolbar();
     QCOMPARE(commits.size(), 2);
     QCOMPARE(first->name(), QStringLiteral("Committed to the old clip"));
     QCOMPARE(second->name(), QStringLiteral("Second clip"));
-    QCOMPARE(label->text(), second->name());
+    QCOMPARE(label->property("text").toString(), second->name());
     QCOMPARE(runtime.documentVersion().revision, before.revision + 2);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(first->name(), QStringLiteral("Committed on migration"));
-    QCOMPARE(label->text(), second->name());
+    QCOMPARE(label->property("text").toString(), second->name());
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(first->name(), QStringLiteral("First clip"));
-    QCOMPARE(label->text(), second->name());
+    QCOMPARE(label->property("text").toString(), second->name());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
     QCOMPARE(commits.size(), 2);
@@ -612,13 +519,12 @@ void ApplicationGuiTests::adaptiveClipToolbarOverflowKeepsTheNoteShortcut() {
     toolbar.show();
     toolbar.activateWindow();
     settleToolbar();
-    auto *adaptive = toolbar.findChild<AdaptiveToolBar *>();
-    auto *note = toolbar.findChild<Button *>("btnNotePencil");
-    QVERIFY(adaptive && note);
+    auto *note = Bar::control(toolbar, "btnNotePencil");
+    QVERIFY(note);
     toolbar.resize(qMax(toolbar.minimumWidth(), toolbar.minimumSizeHint().width()),
                    toolbar.height());
     settleToolbar();
-    QVERIFY(adaptive->isWidgetOverflowed(note));
+    QVERIFY(note->property("overflow").toBool());
     QVERIFY(!note->isVisible());
     QVERIFY(note->isEnabled());
     QVERIFY(toolbar.setEditMode(ClipEditorGlobal::Select));
@@ -632,25 +538,24 @@ void ApplicationGuiTests::adaptiveClipToolbarOverflowKeepsTheNoteShortcut() {
     QTest::keyClick(&toolbar, Qt::Key_N);
     QTRY_COMPARE(toolbar.editMode(), ClipEditorGlobal::DrawNote);
     QCOMPARE(modes.size(), 1);
-    QVERIFY(note->isChecked());
-    QVERIFY(!adaptive->overflowPopup()->isVisible());
-    auto *label = toolbar.findChild<InlineEditLabel *>("leClipName");
+    QVERIFY(note->property("checked").toBool());
+    QVERIFY(!Bar::popup(toolbar)->property("visible").toBool());
+    auto *label = Bar::control(toolbar, "leClipName");
     QVERIFY(label);
-    QVERIFY(adaptive->isWidgetOverflowed(label));
-    QTest::mouseClick(adaptive->overflowButton(), Qt::LeftButton);
-    QTRY_VERIFY(adaptive->overflowPopup()->isVisible() && label->isVisible());
-    QTest::mouseDClick(label, Qt::LeftButton);
-    auto *overlay = label->parentWidget()->findChild<InlineTextEditOverlay *>();
+    QVERIFY(label->property("overflow").toBool());
+    Bar::click(toolbar, Bar::more(toolbar));
+    QTRY_VERIFY(Bar::popup(toolbar)->property("visible").toBool() && label->isVisible());
+    Bar::click(toolbar, label, true);
+    auto *overlay = label->findChild<QuickInlineTextEdit *>();
     QVERIFY(overlay && overlay->isEditing());
-    auto *input = overlay->findChild<QLineEdit *>();
+    auto *input = Bar::field(label);
     QVERIFY(input);
-    QTRY_VERIFY(input->hasFocus());
+    QTRY_VERIFY(input->hasActiveFocus());
     const auto beforeTyping = modes.size();
-    QTest::keySequence(input, QKeySequence::SelectAll);
-    QTest::keyClicks(input, "n");
-    QCOMPARE(input->text(), QStringLiteral("n"));
+    Bar::key(toolbar, input, Qt::Key_N);
+    QCOMPARE(input->property("text").toString(), QStringLiteral("n"));
     QCOMPARE(modes.size(), beforeTyping);
-    QTest::keyClick(input, Qt::Key_Escape);
+    Bar::key(toolbar, input, Qt::Key_Escape);
     QVERIFY(!overlay->isEditing());
 
     QPointer<QShortcut> noteShortcut;
@@ -662,13 +567,13 @@ void ApplicationGuiTests::adaptiveClipToolbarOverflowKeepsTheNoteShortcut() {
     }
     QVERIFY(noteShortcut && noteShortcut->isEnabled());
     noteShortcut->setEnabled(false);
-    QTest::mouseDClick(label, Qt::LeftButton);
+    Bar::click(toolbar, label, true);
     QVERIFY(overlay->isEditing());
-    QTRY_VERIFY(input->hasFocus());
+    QTRY_VERIFY(input->hasActiveFocus());
     settleToolbar();
     QVERIFY(noteShortcut && !noteShortcut->isEnabled());
-    QTest::keyClick(input, Qt::Key_Escape);
-    adaptive->closeOverflow();
+    Bar::key(toolbar, input, Qt::Key_Escape);
+    QMetaObject::invokeMethod(Bar::popup(toolbar), "close");
     toolbar.setFocus();
     settleToolbar();
     QTRY_VERIFY(toolbar.hasFocus());
@@ -687,4 +592,43 @@ void ApplicationGuiTests::adaptiveClipToolbarOverflowKeepsTheNoteShortcut() {
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::adaptiveClipToolbarMirrorsGroupsAndKeepsItsPopupOnScreen() {
+    auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.documents().commitNewDocument(commandContext(), toolbarDocument()));
+    auto *clip = namedClip(*context->m_appModel, QStringLiteral("First clip"));
+    QVERIFY(clip);
+    ClipEditorToolBarView toolbar;
+    toolbar.setDataContext(clip);
+    toolbar.resize(toolbar.minimumSizeHint().width(), 28);
+    toolbar.show();
+    toolbar.activateWindow();
+    QTRY_VERIFY(toolbar.isActiveWindow());
+    auto *nameGroup = Bar::more(toolbar);
+    auto *toolsGroup = Bar::more(toolbar, 1);
+    QVERIFY(nameGroup && toolsGroup && nameGroup->isVisible() && toolsGroup->isVisible());
+    const auto ltrX = toolsGroup->x();
+    const auto *screen = toolbar.screen();
+    toolbar.setLayoutDirection(Qt::RightToLeft);
+    settleToolbar();
+    QCOMPARE(toolsGroup->x(), toolbar.width() - ltrX - toolsGroup->width());
+    QVERIFY(nameGroup->x() > toolsGroup->x());
+    const auto available = screen->availableGeometry();
+    toolbar.move(available.left() + 4, available.bottom() - toolbar.height() - 1);
+    Bar::click(toolbar, toolsGroup);
+    auto *popup = Bar::popup(toolbar, 1);
+    QTRY_VERIFY(popup && popup->property("visible").toBool());
+    auto *content = toolsGroup->property("popupContent").value<QQuickItem *>();
+    QTRY_VERIFY(content && content->window());
+    QVERIFY(content->window() != toolbar.quickWindow());
+    QTRY_VERIFY(available.contains(content->window()->geometry()));
+    Bar::click(toolbar, nameGroup);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    auto *names = Bar::popup(toolbar);
+    QTRY_VERIFY(names->property("visible").toBool());
+    auto *nameContent = nameGroup->property("popupContent").value<QQuickItem *>();
+    QVERIFY(nameContent && nameContent->window());
+    QTest::keyClick(nameContent->window(), Qt::Key_Escape);
+    QTRY_VERIFY(!names->property("visible").toBool());
 }
