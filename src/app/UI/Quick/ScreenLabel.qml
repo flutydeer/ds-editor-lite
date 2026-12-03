@@ -17,6 +17,7 @@ Item {
     property alias clipGlyphs: raster.clipGlyphs
     property alias translucentSurface: raster.translucentSurface
     property alias screenMaskOnAlpha: raster.screenMaskOnAlpha
+    property bool alignToScenePixelCenters: false
     required property Item originRoot
     required property point rootOrigin
     readonly property point screenOrigin: Geometry.screenOrigin(label, originRoot, rootOrigin)
@@ -33,6 +34,7 @@ Item {
         y: -2 + snap.y
         width: label.width + 4
         height: label.height + 4
-        pixelOffset: Geometry.paintOffset(label.rootOrigin, snap, Screen.devicePixelRatio)
+        pixelOffset: Geometry.paintOffset(label.rootOrigin, snap, Screen.devicePixelRatio,
+                                          label.alignToScenePixelCenters)
     }
 }

@@ -180,6 +180,7 @@ Item {
             }
             ScreenLabel {
                 objectName: "trackIndex"
+                alignToScenePixelCenters: true
                 x: 1
                 width: 24
                 height: Math.max(0, parent.height - 1)

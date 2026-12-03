@@ -19,9 +19,12 @@ function snapOffset(origin, root, dpr) {
     return Qt.point((Math.round(x) - x) / dpr, (Math.round(y) - y) / dpr)
 }
 
-function paintOffset(root, snap, dpr) {
+function paintOffset(root, snap, dpr, alignToScenePixelCenters = false) {
     dpr = Math.fround(dpr)
     const x = root.x * dpr
     const y = root.y * dpr
-    return Qt.point((x - Math.round(x)) / dpr - snap.x, (y - Math.round(y)) / dpr - snap.y)
+    // A leading scene edge includes the pixel whose center lies on it.
+    const pixelX = alignToScenePixelCenters ? Math.ceil(x - 0.5) : Math.round(x)
+    const pixelY = alignToScenePixelCenters ? Math.ceil(y - 0.5) : Math.round(y)
+    return Qt.point((x - pixelX) / dpr - snap.x, (y - pixelY) / dpr - snap.y)
 }
