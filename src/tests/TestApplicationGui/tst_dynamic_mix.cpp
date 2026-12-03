@@ -22,6 +22,7 @@
 #include <QSignalSpy>
 #include <QTimer>
 #include <QImage>
+#include <QWindow>
 #include <QtTest/QTest>
 
 namespace {
@@ -245,21 +246,32 @@ void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
     const auto selectTo = speakerMixPoint(*graphics, 1200, 0.1);
     QVERIFY(graphics->viewport()->rect().contains(selectFrom));
     QVERIFY(graphics->viewport()->rect().contains(selectTo));
-    QTest::mouseMove(graphics->viewport(), speakerMixPoint(*graphics, 480, 0.5));
-    QTest::mousePress(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, selectFrom);
+    auto *window = panel.windowHandle();
+    QVERIFY(window);
+    const auto hover = [&](const QPoint &point) {
+        QTest::mouseMove(window, window->mapFromGlobal(graphics->viewport()->mapToGlobal(point)));
+    };
+    // Use window events to keep the hover state independent of the native cursor.
+    hover(selectFrom);
     const auto beforeSelection = graphics->grabFramebuffer();
     QVERIFY(!beforeSelection.isNull());
+    hover(speakerMixPoint(*graphics, 480, 0.5));
+    QTRY_VERIFY(graphics->grabFramebuffer() != beforeSelection);
+    QTest::mousePress(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, selectFrom);
+    QTRY_COMPARE(graphics->grabFramebuffer(), beforeSelection);
     movePressedMouse(*graphics->viewport(), selectTo);
-    QVERIFY(graphics->grabFramebuffer() != beforeSelection);
+    QTRY_VERIFY(graphics->grabFramebuffer() != beforeSelection);
     QCOMPARE(singingClip->speakerMixData(), initial);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(commits.isEmpty());
     QVERIFY(!historyManager->canUndo());
     QTest::keyClick(graphics, Qt::Key_Escape);
     QTest::mouseRelease(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, selectTo);
-    QTest::mouseMove(graphics->viewport(), selectFrom);
+    hover(selectFrom);
     QTRY_COMPARE(graphics->grabFramebuffer(), beforeSelection);
     QCOMPARE(mix->workingMixData(), initial);
+    QTest::keyClick(graphics, Qt::Key_Delete);
+    QCOMPARE(singingClip->speakerMixData(), initial);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(commits.isEmpty());
     QVERIFY(!historyManager->canUndo());
