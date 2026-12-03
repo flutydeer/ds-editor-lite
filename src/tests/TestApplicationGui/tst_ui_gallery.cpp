@@ -1,5 +1,6 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/QuickClipToolbar.h"
+#include "../TestSupport/PointerInput.h"
 #include "TransportInput.h"
 #include "UI/Views/TrackEditor/TrackCanvasItem.h"
 #include "../TestSupport/OptionsPanelFixture.h"
@@ -2285,26 +2286,48 @@ void ApplicationGuiTests::captureUiGallery() try {
     {
         auto *toolbar = qobject_cast<ClipEditorToolBarView *>(editor->toolBar());
         QVERIFY(toolbar);
+        auto *hostWindow = toolbar->window();
+        hostWindow->raise();
+        hostWindow->activateWindow();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), hostWindow->windowHandle());
         auto *tool = TestSupport::ClipBar::control(*toolbar, QStringLiteral("btnNotePencil"));
-        QVERIFY(tool && tool->isVisible());
-        const auto center = tool->mapToGlobal(tool->boundingRect().center()).toPoint();
-        auto *window = toolbar->window()->windowHandle();
+        QVERIFY(tool && tool->isVisible() && tool->isEnabled());
+        QCOMPARE(tool->window(), toolbar->quickWindow());
+        const auto center = tool->mapToScene(tool->boundingRect().center()).toPoint();
+        QVERIFY(toolbar->rect().contains(center));
+        const auto pointInWindow = toolbar->mapTo(hostWindow, center);
+        const auto global = hostWindow->mapToGlobal(pointInWindow);
+        QCOMPARE(global, toolbar->mapToGlobal(center));
+        QVERIFY(toolbar->screen()->availableGeometry().contains(global));
         const auto saved = QCursor::pos();
         const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(saved); });
-        QCursor::setPos(center);
-        QTest::mouseMove(window, window->mapFromGlobal(center));
-        QTRY_VERIFY(toolbar->findChild<ToolTip *>() &&
-                    toolbar->findChild<ToolTip *>()->isExposed());
-        auto *tip = toolbar->findChild<ToolTip *>();
+        const auto currentTip = [&]() -> ToolTip * {
+            for (auto *tip : toolbar->findChildren<ToolTip *>())
+                if (tip->isVisible())
+                    return tip;
+            return nullptr;
+        };
+        // Enter the button from a different surface, even when a previous
+        // capture has left the pointer on the pencil.
+        TestSupport::hoverWidget(*piano, {1, 1});
+        QTRY_VERIFY(!currentTip());
+        QCOMPARE(hostWindow->childAt(pointInWindow), toolbar);
+        TestSupport::hoverWidget(*toolbar, center);
+        QTRY_COMPARE(QCursor::pos(), global);
+        QPointer<ToolTip> tip;
+        QTRY_VERIFY((tip = currentTip()) && tip->isExposed());
         QCOMPARE(tip->title(), tool->property("spec").toMap().value("title").toString());
         QVERIFY(!tip->message().isEmpty());
+        QCOMPARE(tip->transientParent(), hostWindow->windowHandle());
+        QCOMPARE(tip->screen(), toolbar->screen());
+        QTRY_COMPARE(tip->windowOpacity(), 1.0);
+        QSignalSpy frames(tip, &QQuickWindow::frameSwapped);
+        tip->update();
+        QTRY_VERIFY(!frames.isEmpty());
         toolTipImage = tip->grabWindow();
         QVERIFY(!toolTipImage.isNull());
-        const auto away = toolbar->mapToGlobal(QPoint(-8, -8));
-        QCursor::setPos(away);
-        QTest::mouseMove(window, window->mapFromGlobal(away));
-        QTRY_VERIFY(!toolbar->findChild<ToolTip *>() ||
-                    !toolbar->findChild<ToolTip *>()->isVisible());
+        TestSupport::hoverWidget(*piano, {1, 1});
+        QTRY_VERIFY(!currentTip());
     }
     // Shape and Scale share the range/shoulder/percentage overlay. Show one
     // alongside pitch modulation instead of duplicating every armed tool.

@@ -369,6 +369,7 @@ private slots:
     void adaptiveClipToolbarOverflowKeepsTheNoteShortcut();
     void adaptiveClipToolbarMirrorsGroupsAndKeepsItsPopupOnScreen();
     void adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPanel();
+    void clipToolbarHintsFollowTheHoveredTool();
     void themeQssDoesNotWarnOnAudioBackends_data();
     void themeQssDoesNotWarnOnAudioBackends();
     void cleanup();

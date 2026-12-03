@@ -59,7 +59,8 @@ public:
     Q_INVOKABLE void chooseQuantize(int index);
     Q_INVOKABLE void rename(QQuickItem *item, bool leftRounded, bool rightRounded);
     Q_INVOKABLE QVariantList singerEntries();
-    Q_INVOKABLE void showHint(const QString &title, const QString &description, const QString &key);
+    Q_INVOKABLE void showHint(QQuickItem *source, const QString &title, const QString &description,
+                              const QString &key);
     Q_INVOKABLE void ownPopup(QQuickItem *content);
     void finishEditing();
     void closePopups();
@@ -97,6 +98,7 @@ private:
     ClipEditorGlobal::PianoRollEditMode m_editMode = ClipEditorGlobal::Select;
     SingerMenuActions *m_cbSinger;
     ToolTipFilter *m_hint;
+    QPointer<QQuickItem> m_hintSource;
     QList<QShortcut *> m_shortcuts;
     QVariantMap m_layout;
 };

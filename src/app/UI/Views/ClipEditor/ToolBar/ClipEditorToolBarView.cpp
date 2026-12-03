@@ -426,8 +426,12 @@ QVariantList ClipEditorToolBarViewPrivate::singerEntries() {
     return quickMenuActions(*m_cbSinger->mainMenu());
 }
 
-void ClipEditorToolBarViewPrivate::showHint(const QString &title, const QString &description,
-                                            const QString &key) {
+void ClipEditorToolBarViewPrivate::showHint(QQuickItem *source, const QString &title,
+                                           const QString &description, const QString &key) {
+    // Quick can deliver the new button's enter before the old button's leave.
+    if (title.isEmpty() && source != m_hintSource)
+        return;
+    m_hintSource = title.isEmpty() ? nullptr : source;
     m_hint->setHovered(false);
     if (title.isEmpty())
         return;
@@ -468,6 +472,7 @@ void ClipEditorToolBarViewPrivate::finishEditing() {
 }
 
 void ClipEditorToolBarViewPrivate::closePopups() {
+    m_hintSource.clear();
     m_hint->setHovered(false);
     emit closeRequested();
 }

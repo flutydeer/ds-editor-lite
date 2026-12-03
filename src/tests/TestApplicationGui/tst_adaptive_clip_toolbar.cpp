@@ -6,6 +6,8 @@
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/PanelControls.h"
+#include "../TestSupport/PointerInput.h"
+#include "../TestSupport/GuiAppFixture.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/MainWindow.h"
 #include "UI/Views/BottomPanelView.h"
@@ -14,6 +16,7 @@
 
 #include "../TestSupport/QuickClipToolbar.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
+#include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Theme/ThemeIds.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/History/HistoryManager.h>
@@ -175,6 +178,58 @@ namespace {
                 QCOMPARE(more->x() - lastInlineRight, 1.);
         }
     }
+}
+
+void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
+    const auto cursor = QCursor::pos();
+    const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(cursor); });
+    auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.documents().commitNewDocument(commandContext(), toolbarDocument()));
+    auto *clip = namedClip(*context->m_appModel, QStringLiteral("First clip"));
+    QVERIFY(clip);
+
+    QWidget window;
+    TestSupport::placeWindowOnScreen(window, {1000, 160});
+    ClipEditorToolBarView toolbar(&window);
+    toolbar.setGeometry(40, 58, window.width() - 80, toolbar.height());
+    toolbar.setDataContext(clip);
+    window.show();
+    window.activateWindow();
+    QTRY_VERIFY(window.isActiveWindow());
+
+    auto *pencil = Bar::control(toolbar, QStringLiteral("btnNotePencil"));
+    auto *eraser = Bar::control(toolbar, QStringLiteral("btnNoteEraser"));
+    QVERIFY(pencil && eraser);
+    const auto hoverTool = [&](QQuickItem *tool) {
+        QCOMPARE(tool->window(), toolbar.quickWindow());
+        QVERIFY(tool->isVisible() && tool->isEnabled());
+        const auto center = tool->boundingRect().center();
+        const auto position = tool->mapToScene(center).toPoint();
+        QVERIFY(toolbar.rect().contains(position));
+        const auto global = toolbar.mapToGlobal(position);
+        QCOMPARE(tool->mapToGlobal(center).toPoint(), global);
+        QVERIFY(window.screen()->availableGeometry().contains(global));
+        TestSupport::hoverWidget(toolbar, position);
+    };
+    TestSupport::hoverWidget(window, {4, 4});
+    hoverTool(eraser);
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(toolbar.toolTip(), eraser->property("spec").toMap().value("title").toString());
+    hoverTool(pencil);
+    if (QTest::currentTestFailed())
+        return;
+    ToolTip *tip = nullptr;
+    QTRY_VERIFY((tip = toolbar.findChild<ToolTip *>()) && tip->isExposed());
+    const auto spec = pencil->property("spec").toMap();
+    QCOMPARE(tip->title(), spec.value("title").toString());
+    QCOMPARE(tip->shortcutKey(), spec.value("key").toString());
+    QCOMPARE(tip->transientParent(), window.windowHandle());
+    QCOMPARE(tip->screen(), window.screen());
+    QVERIFY(!tip->message().isEmpty());
+    QVERIFY(!tip->grabWindow().isNull());
+    TestSupport::hoverWidget(window, {4, 4});
+    QTRY_VERIFY(!toolbar.findChild<ToolTip *>() || !toolbar.findChild<ToolTip *>()->isVisible());
 }
 
 void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPanel() {

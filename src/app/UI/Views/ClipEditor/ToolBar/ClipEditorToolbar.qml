@@ -102,8 +102,9 @@ Item {
         Accessible.description: detail
         Accessible.checkable: toggleAction
         Accessible.checked: marked
-        onHoveredChanged: strip.commands.showHint(hovered ? title : "", hovered ? detail : "", hovered ? shortcut : "")
-        onPressed: strip.commands.showHint("", "", "")
+        onHoveredChanged: strip.commands.showHint(button, hovered ? title : "",
+                                                   hovered ? detail : "", hovered ? shortcut : "")
+        onPressed: strip.commands.showHint(button, "", "", "")
         background: Shape {
             surface: button.surface
             underlay: button.backgroundInk.a < 1 ? strip.colors["toolbarFill"] : "transparent"
@@ -358,7 +359,7 @@ Item {
                     Accessible.name: cell.spec.title
                     onActivated: index => strip.commands.chooseQuantize(index)
                     onHoveredChanged: if (cell.isQuantize)
-                        strip.commands.showHint(hovered ? cell.spec.title : "", "", "")
+                        strip.commands.showHint(quant, hovered ? cell.spec.title : "", "", "")
                     background: Shape {
                         surface: cell
                         fill: strip.colors["toolbarFill"]
