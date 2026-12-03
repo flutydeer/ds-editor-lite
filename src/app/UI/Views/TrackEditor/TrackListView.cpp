@@ -74,7 +74,8 @@ QVariantMap TrackListView::colors() const {
     const SingletonRegistry::Scope scope(m_context);
     const auto *theme = ThemeManager::instance();
     QVariantMap colors;
-    for (const auto *key : {"surface.panel",
+    for (const auto *key : {"surface.window",
+                            "surface.panel",
                             "surface.popup",
                             "text.primary",
                             "text.secondary",

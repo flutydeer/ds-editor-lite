@@ -1,4 +1,5 @@
 #include "TrackSidebarGrip.h"
+#include "UI/Views/Common/EditorInputSurface.h"
 #include <QApplication>
 #include <QMouseEvent>
 #include <QTouchEvent>
@@ -22,6 +23,10 @@ void TrackSidebarGrip::setTrackList(TrackListModel *model) {
     m_model = model;
 }
 
+QWindow *TrackSidebarGrip::previewOwner() {
+    return EditorInputSurface(this).renderWindow();
+}
+
 void TrackSidebarGrip::press(QPointF position) {
     if (m_nativeDrag)
         return;
@@ -33,6 +38,7 @@ void TrackSidebarGrip::press(QPointF position) {
         return;
     m_row = row;
     m_press = position;
+    m_previewOffset = position - m_model->rowRect(row).topLeft();
     m_model->setCurrentRow(row);
 }
 
@@ -56,7 +62,10 @@ void TrackSidebarGrip::move(QPointF position, bool touch) {
             cancel();
             return;
         }
+        m_showingMousePreview = !touch;
     }
+    if (m_showingMousePreview && m_model->dragRow() == m_row)
+        emit mousePreviewChanged(m_row, parentItem()->mapToGlobal(position - m_previewOffset));
     m_model->moveReorder(position);
 }
 
@@ -69,6 +78,10 @@ void TrackSidebarGrip::release(QPointF position) {
 }
 
 void TrackSidebarGrip::cancel() {
+    if (m_showingMousePreview) {
+        m_showingMousePreview = false;
+        emit mousePreviewChanged(-1, {});
+    }
     if (m_moving && m_model)
         m_model->cancelReorder();
     m_moving = false;

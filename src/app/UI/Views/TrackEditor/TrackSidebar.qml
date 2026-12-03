@@ -19,6 +19,8 @@ Item {
     property Item hintedSinger
     property bool highContrast: Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast
     property int narrowHeight: 72
+    property point dragPreviewOrigin
+    property var dragPreview
     clip: true
     focus: true
 
@@ -49,6 +51,24 @@ Item {
         tracks.currentRow = index
         rows.positionViewAtIndex(index, ListView.Contain)
         tracks.scrollOffset = rows.contentY
+    }
+    function updateMousePreview(row, globalOrigin) {
+        dragPreviewOrigin = globalOrigin
+        if (row < 0) {
+            dragPreview = null
+            return
+        }
+        if (dragPreview?.row === row)
+            return
+        const delegate = rows.itemAtIndex(row)
+        if (!delegate)
+            return
+        const request = { row: row, width: delegate.width, height: delegate.height, image: null }
+        dragPreview = request
+        delegate.grabToImage(result => {
+            if (dragPreview === request && tracks.dragRow === row)
+                dragPreview = { row: row, width: request.width, height: request.height, image: result }
+        })
     }
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
@@ -306,10 +326,35 @@ Item {
         }
     }
     TrackSidebarGrip {
+        id: grip
         objectName: "trackGrip"
         trackList: sidebar.tracks
         width: 25
         height: Math.max(0, Math.min(parent.height, Math.round(sidebar.tracks.trackCount * sidebar.tracks.rowHeight) - sidebar.tracks.scrollOffset))
+        onMousePreviewChanged: (row, globalOrigin) => sidebar.updateMousePreview(row, globalOrigin)
+    }
+    Window {
+        objectName: "trackDragPreview"
+        flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowTransparentForInput
+               | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
+        transientParent: sidebar.dragPreview?.image ? grip.previewOwner() : null
+        visible: !!sidebar.dragPreview?.image && sidebar.tracks.dragRow === sidebar.dragPreview.row
+        x: Math.round(sidebar.dragPreviewOrigin.x)
+        y: Math.round(sidebar.dragPreviewOrigin.y)
+        width: Math.round(sidebar.dragPreview?.width ?? 1)
+        height: Math.round(sidebar.dragPreview?.height ?? 1)
+        color: "transparent"
+        Rectangle {
+            anchors.fill: parent
+            opacity: 0.65
+            layer.enabled: true
+            color: Qt.tint(sidebar.color("surface.window"), sidebar.color("surface.panel"))
+            Image {
+                anchors.fill: parent
+                source: sidebar.dragPreview?.image?.url ?? ""
+                smooth: false
+            }
+        }
     }
     Rectangle {
         objectName: "trackDropIndicator"

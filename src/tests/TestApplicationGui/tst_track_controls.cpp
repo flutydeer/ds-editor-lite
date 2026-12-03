@@ -461,9 +461,25 @@ void ApplicationGuiTests::mountedTrackPresentationKeepsInputAndViewport() {
     const auto stop = grip->mapToScene({10, sidebarHost->rowRect(2).bottom() - 4}).toPoint();
     auto *native = owner.windowHandle();
     QCOMPARE(context->m_appModel->tracks().first(), track);
+    auto *preview = sidebar->findChild<QQuickWindow *>(QStringLiteral("trackDragPreview"));
+    QVERIFY(preview);
+    bool dragging = true;
+    const auto finishDrag = qScopeGuard([&] {
+        if (dragging)
+            QTest::mouseRelease(native, Qt::LeftButton, Qt::NoModifier, scene.mapTo(&owner, stop));
+    });
     QTest::mousePress(native, Qt::LeftButton, Qt::NoModifier, scene.mapTo(&owner, start));
     QTest::mouseMove(native, scene.mapTo(&owner, stop));
+    QTRY_VERIFY(preview->isVisible() && preview->isExposed());
+    QCOMPARE(preview->transientParent(), native);
+    QCOMPARE(preview->width(), qRound(sidebar->width()));
+    QCOMPARE(QGuiApplication::focusWindow(), native);
+    const auto thumbnail = preview->grabWindow();
+    QVERIFY(!thumbnail.isNull());
+    QVERIFY(thumbnail.pixelColor(thumbnail.width() / 2, thumbnail.height() / 2).alpha() > 0);
     QTest::mouseRelease(native, Qt::LeftButton, Qt::NoModifier, scene.mapTo(&owner, stop));
+    dragging = false;
+    QTRY_VERIFY(!preview->isVisible());
     QTRY_COMPARE(context->m_appModel->tracks().at(2), track);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(context->m_appModel->tracks().first(), track);

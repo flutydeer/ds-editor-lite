@@ -3,6 +3,7 @@
 #include "TrackListModel.h"
 #include <QQuickItem>
 #include <QPointer>
+#include <QWindow>
 
 class TrackSidebarGrip : public QQuickItem {
     Q_OBJECT
@@ -11,6 +12,10 @@ public:
     explicit TrackSidebarGrip(QQuickItem *parent = nullptr);
     TrackListModel *trackList() const;
     void setTrackList(TrackListModel *model);
+    Q_INVOKABLE QWindow *previewOwner();
+
+signals:
+    void mousePreviewChanged(int row, QPointF globalOrigin);
 
 private:
     void press(QPointF position);
@@ -27,6 +32,8 @@ private:
     int m_row = -1;
     int m_touchId = -1;
     QPointF m_press;
+    QPointF m_previewOffset;
     bool m_moving = false;
     bool m_nativeDrag = false;
+    bool m_showingMousePreview = false;
 };
