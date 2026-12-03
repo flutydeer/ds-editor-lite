@@ -9,7 +9,6 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
-#include "../TestSupport/PointerInput.h"
 
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AnchorCurve.h>
@@ -60,16 +59,11 @@ namespace {
         }
 
         void moveTo(const QPoint &position, Qt::MouseButtons buttons = Qt::NoButton) {
-            if (buttons == Qt::NoButton) {
-                TestSupport::hoverWidget(*canvas, position);
-                return;
-            }
             const auto global = canvas->mapToGlobal(position);
-            // Keep native hover and the synthetic drag at the same position.
             QCursor::setPos(global);
             QCoreApplication::processEvents();
-            QMouseEvent event(QEvent::MouseMove, QPointF(position), QPointF(global), Qt::NoButton,
-                              buttons, Qt::NoModifier);
+            QMouseEvent event(QEvent::MouseMove, position, canvas->mapTo(canvas->window(), position),
+                              global, Qt::NoButton, buttons, Qt::NoModifier);
             QApplication::sendEvent(canvas, &event);
         }
 
@@ -296,11 +290,23 @@ void ApplicationGuiTests::pitchAnchorMergePreviewCommitsAndUndoes() {
     const auto before = runtime.documentVersion();
     const auto from = fixture.pointAt(480, 61);
     const auto to = fixture.pointAt(960, 62);
+    QVERIFY(fixture.canvas->rect().contains(from));
+    QVERIFY(fixture.canvas->rect().contains(to));
     fixture.enterAt(from);
     QTest::mouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, from);
     const auto selected = fixture.image();
+    QVERIFY(!selected.isNull());
+    const auto scale = qreal(selected.width()) / fixture.canvas->width();
+    const auto gap = QRectF(from, to).normalized();
+    const auto bridge = gap.adjusted(gap.width() / 4, -4, -gap.width() / 4, 4);
+    const QRect pixels((bridge.topLeft() * scale).toPoint(), (bridge.size() * scale).toSize());
+    QVERIFY(selected.rect().contains(pixels) && !pixels.isEmpty());
+    const auto beforeHover = selected.copy(pixels);
     fixture.moveTo(to);
-    QVERIFY(fixture.image() != selected);
+    QTRY_VERIFY([&] {
+        const auto hovered = fixture.image();
+        return hovered.size() == selected.size() && hovered.copy(pixels) != beforeHover;
+    }());
     QVERIFY(anchorCurve(*singingClip, 1));
     QCOMPARE(runtime.documentVersion(), before);
     QTest::mouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, to);
