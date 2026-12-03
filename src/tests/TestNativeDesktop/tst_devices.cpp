@@ -10,10 +10,9 @@
 #include "Modules/Audio/AudioSettings.h"
 #include "Modules/Audio/subsystem/MidiSystem.h"
 #include "Modules/Audio/utils/MidiPortList.h"
-#include "UI/Dialogs/Options/Pages/AudioPage.h"
+#include "../TestSupport/OptionsPanelFixture.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 
-#include <lite/GUI/Controls/ComboBox.h>
 #include <lite/GUI/Controls/InlineEditLabel.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -37,7 +36,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QAbstractItemView>
-#include <QPushButton>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QSignalSpy>
@@ -206,33 +204,24 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
     {
         QVERIFY(!output->setDriver(QStringLiteral("unavailable-test-backend")));
         QVERIFY(!deviceContext->driver() && !deviceContext->device());
-        AudioPage page;
-        page.resize(900, 700);
-        page.show();
-        page.activateWindow();
-        QTRY_VERIFY(page.isActiveWindow());
-        auto *drivers = page.findChild<ComboBox *>("audioDriver");
-        auto *devices = page.findChild<ComboBox *>("audioDevice");
-        auto *buffers = page.findChild<ComboBox *>("audioBufferSize");
-        auto *rates = page.findChild<ComboBox *>("audioSampleRate");
-        auto *testDevice = page.findChild<QPushButton *>("audioDeviceTest");
+        AppOptionsDialog page;
+        TestSupport::openOptionsPage(page, AppOptionsGlobal::Audio);
+        if (QTest::currentTestFailed())
+            return;
+        auto *drivers = TestSupport::settingsItem(page.rootObject(), QStringLiteral("audioDriver"));
+        auto *devices = TestSupport::settingsItem(page.rootObject(), QStringLiteral("audioDevice"));
+        auto *buffers = TestSupport::settingsItem(page.rootObject(), QStringLiteral("audioBufferSize"));
+        auto *rates = TestSupport::settingsItem(page.rootObject(), QStringLiteral("audioSampleRate"));
+        auto *testDevice = TestSupport::settingsItem(page.rootObject(), QStringLiteral("audioDeviceTest"));
         QVERIFY(drivers && devices && buffers && rates && testDevice);
-        QVERIFY(drivers->currentData().isNull());
+        QVERIFY(drivers->property("selectedValue").isNull());
         QVERIFY(!devices->isEnabled() && !buffers->isEnabled() && !rates->isEnabled());
         QVERIFY(!testDevice->isEnabled());
-        const auto select = [&](ComboBox *combo, const QVariant &value) {
-            const auto index = combo->findData(value);
+        const auto select = [&](QQuickItem *choice, const QVariant &value) {
+            const int index = TestSupport::settingIndex(choice, value);
             QVERIFY(index >= 0);
-            page.ensureWidgetVisible(combo);
-            QTest::mouseClick(combo, Qt::LeftButton);
-            auto *view = combo->view();
-            QTRY_VERIFY(view->isVisible());
-            QTest::keyClick(view, Qt::Key_Home);
-            for (int row = 0; row < index; ++row)
-                QTest::keyClick(view, Qt::Key_Down);
-            QTest::keyClick(view, Qt::Key_Return);
-            QTRY_VERIFY(!view->isVisible());
-            QCOMPARE(combo->currentIndex(), index);
+            TestSupport::chooseSetting(page, choice, index);
+            QCOMPARE(choice->property("selectedValue"), value);
         };
         select(drivers, originalDriverName);
         if (QTest::currentTestFailed())
@@ -241,7 +230,7 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
         QCOMPARE(deviceContext->driver()->name(), originalDriverName);
         QVERIFY(deviceContext->device()->isOpen());
         QVERIFY(devices->isEnabled() && testDevice->isEnabled());
-        QVERIFY(drivers->findData(QVariant{}) < 0);
+        QVERIFY(TestSupport::settingIndex(drivers, QVariant{}) < 0);
         // The combo shows the default entry when the configured name is empty for that device.
         if (deviceContext->device()->name() != originalDeviceName) {
             select(devices, originalDeviceName);
@@ -249,7 +238,7 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
                 return;
             QCOMPARE(AudioSettings::deviceName(), originalDeviceName);
         }
-        QCOMPARE(devices->currentData().toString(), AudioSettings::deviceName());
+        QCOMPARE(devices->property("selectedValue").toString(), AudioSettings::deviceName());
         AppOptions recovered;
         QCOMPARE(recovered.audio()->obj.value(QStringLiteral("driverName")).toString(),
                  originalDriverName);
