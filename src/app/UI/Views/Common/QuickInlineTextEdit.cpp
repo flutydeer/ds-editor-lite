@@ -21,6 +21,8 @@ QuickInlineTextEdit::QuickInlineTextEdit(QQuickItem *host) : QObject(host), m_ho
 }
 
 QuickInlineTextEdit::~QuickInlineTextEdit() {
+    m_editing = false;
+    m_touching = false;
     delete m_visual;
     delete m_field.data();
 }
@@ -161,7 +163,7 @@ void QuickInlineTextEdit::menuVisibilityChanged() {
 }
 
 bool QuickInlineTextEdit::menuVisible() const {
-    return m_editing && (m_menuOwnsFocus || m_field->property("menuVisible").toBool());
+    return isEditing() && (m_menuOwnsFocus || m_field->property("menuVisible").toBool());
 }
 
 bool QuickInlineTextEdit::contains(const QPointF &globalPosition) const {

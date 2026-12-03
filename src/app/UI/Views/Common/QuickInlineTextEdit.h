@@ -35,7 +35,7 @@ public:
     bool showAt(const QRectF &rect, const QString &text, const QFont &font, const Style &style,
                 bool navigationEnabled = false);
     void setGeometry(const QRectF &rect);
-    bool isEditing() const { return m_editing; }
+    bool isEditing() const { return m_editing && !m_field.isNull(); }
 
     bool menuVisible() const;
     bool contains(const QPointF &globalPosition) const;

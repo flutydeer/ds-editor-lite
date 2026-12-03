@@ -1,5 +1,6 @@
 #include "PopupInlineEditLabel.h"
 #include "QuickInlineTextEdit.h"
+#include "EditorInputSurface.h"
 #include "TransportPopupWindow.h"
 #include <lite/Support/ObjectContext.h>
 #include <QApplication>
@@ -66,6 +67,7 @@ void PopupInlineEditLabel::beginEditing(QQuickItem *anchor, const QFont &font, c
                                         bool leading, bool trailing) {
     if (!anchor || editing())
         return;
+    m_anchor = anchor;
     m_clickTimer.stop();
     m_ignoreNextOpen = false;
     if (popupOpen()) {
@@ -123,15 +125,19 @@ bool PopupInlineEditLabel::eventFilter(QObject *object, QEvent *event) {
             m_anchor->contains(m_anchor->mapFromGlobal(QCursor::pos())))
             m_ignoreNextOpen = true;
     }
-    if (editing() && !m_editor->menuVisible()) {
-        if (event->type() == QEvent::MouseButtonPress) {
-            auto *mouse = static_cast<QMouseEvent *>(event);
+    const auto type = event->type();
+    if (editing() && (type == QEvent::MouseButtonPress || type == QEvent::Wheel ||
+                      type == QEvent::Hide) && !m_editor->menuVisible()) {
+        auto *owner = EditorInputSurface(m_anchor).renderWindow();
+        if (type == QEvent::MouseButtonPress) {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            const auto *surface = qobject_cast<QWindow *>(object);
             const auto *widget = qobject_cast<QWidget *>(object);
-            if ((widget && m_owner && widget->window() != m_owner->window()) ||
+            if ((surface && surface != owner && surface != m_anchor->window()) ||
+                (widget && widget->window() != m_owner->window()) ||
                 !m_editor->contains(mouse->globalPosition()))
                 m_editor->submit();
-        } else if (event->type() == QEvent::Wheel ||
-                   (event->type() == QEvent::Hide && object == m_owner)) {
+        } else if (type == QEvent::Wheel || object == m_owner || object == owner) {
             m_editor->submit();
         }
     }
