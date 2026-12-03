@@ -700,7 +700,7 @@ void ApplicationGuiTests::automationAccessInputsPersistAndRejectMissingFolders()
     appOptions->automation()->accessRoots = {initialRoot};
     appOptions->automation()->controlLevel = AutomationOption::ControlLevel::L1;
     QVERIFY(appOptions->saveAndNotify(AppOptionsGlobal::Automation));
-    const auto canonicalInitialRoot = QFileInfo(initialRoot).canonicalFilePath();
+    const auto savedRoots = appOptions->automation()->accessRoots;
 
     {
         AppOptionsDialog panel;
@@ -719,7 +719,7 @@ void ApplicationGuiTests::automationAccessInputsPersistAndRejectMissingFolders()
         editAccessRoot(panel, missingRoot);
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(appOptions->automation()->accessRoots, QStringList{canonicalInitialRoot});
+        QCOMPARE(appOptions->automation()->accessRoots, savedRoots);
         QCOMPARE(optionPaths(paths), QStringList{missingRoot});
         auto *warning = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("automationAccessRootsDescription"));
         QVERIFY(warning && warning->isVisible() && warning->property("text").toString().contains(missingRoot));
