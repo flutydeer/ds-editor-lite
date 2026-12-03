@@ -39,6 +39,7 @@
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScreen>
+#include <QStyleHints>
 #include <QTimer>
 #include <QWindow>
 #include <QtTest/QTest>
@@ -442,11 +443,24 @@ void ApplicationGuiTests::audioResourceConfirmationKeepsTheDecodedSource() {
     QTRY_COMPARE(table->property("currentRow").toInt(), 0);
     QVERIFY(confirm->isEnabled());
     QVERIFY(relink->isEnabled());
-    QTest::keyClick(dialog.windowHandle(), Qt::Key_Tab);
-    QTRY_VERIFY(relink->hasActiveFocus());
-    QTest::keyClick(dialog.windowHandle(), Qt::Key_Tab);
-    QTRY_VERIFY(confirm->hasActiveFocus());
-    QTest::keyClick(dialog.windowHandle(), Qt::Key_Space);
+    QVERIFY(relink->activeFocusOnTab() && confirm->activeFocusOnTab());
+    {
+        auto *hints = QGuiApplication::styleHints();
+        const auto previousTabFocus = hints->tabFocusBehavior();
+        const auto restoreTabFocus =
+            qScopeGuard([&] { hints->setTabFocusBehavior(previousTabFocus); });
+        // Cocoa limits Tab to text and list controls until full keyboard access is enabled.
+        hints->setTabFocusBehavior(
+            Qt::TabFocusBehavior(Qt::TabFocusTextControls | Qt::TabFocusListControls));
+        const auto *restrictedNext = table->nextItemInFocusChain();
+        QVERIFY(restrictedNext != relink && restrictedNext != confirm);
+        hints->setTabFocusBehavior(Qt::TabFocusAllControls);
+        QTest::keyClick(dialog.windowHandle(), Qt::Key_Tab);
+        QTRY_VERIFY(relink->hasActiveFocus());
+        QTest::keyClick(dialog.windowHandle(), Qt::Key_Tab);
+        QTRY_VERIFY(confirm->hasActiveFocus());
+        QTest::keyClick(dialog.windowHandle(), Qt::Key_Space);
+    }
     QCOMPARE(audio->pathStatus(), AudioClip::PathStatus::Normal);
     QTRY_COMPARE(audioResourceCell(*page, 0, 3), AudioResourcePage::tr("Resolved"));
     QVERIFY(!page->hasPendingIssues());
