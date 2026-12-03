@@ -1,5 +1,6 @@
 #include "DetachedPanelWindow.h"
 
+#include "EditorWorkspaceHost.h"
 #include "MainWindow.h"
 #include "Modules/Import/ExternalFileClassifier.h"
 #include <lite/Support/ObjectContext.h>
@@ -17,7 +18,6 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QGuiApplication>
-#include <QHBoxLayout>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QTimer>
@@ -28,9 +28,6 @@
 namespace {
     // A detached panel is an editing surface, not a compact tool palette.
     constexpr int kMinimumWindowWidth = 960;
-    // Mirrors the main window: the panel card is inset from the window edges.
-    constexpr int kFrameSideMargin = 6;
-    constexpr int kFrameBottomMargin = 6;
 } // namespace
 
 DetachedPanelWindow::DetachedPanelWindow(MainWindow *mainWindow, const bool useNativeFrame)
@@ -65,10 +62,7 @@ DetachedPanelWindow::DetachedPanelWindow(MainWindow *mainWindow, const bool useN
 DetachedPanelWindow::~DetachedPanelWindow() {
     ThemeManager::instance()->removeStyleRoot(this);
     // The content belongs to the caller. Never let the child window delete it.
-    if (m_content) {
-        m_contentLayout->removeWidget(m_content);
-        m_content->setParent(nullptr);
-    }
+    m_workspace->takeEditor();
     delete m_agent;
 }
 
@@ -80,14 +74,9 @@ void DetachedPanelWindow::buildChrome(MainWindow *mainWindow, const bool useNati
     auto *rootLayout = new QVBoxLayout(this);
     rootLayout->setContentsMargins({});
     rootLayout->setSpacing(0);
-    rootLayout->addWidget(m_titleBar);
-
-    m_contentHost = new QWidget;
-    m_contentLayout = new QVBoxLayout(m_contentHost);
-    m_contentLayout->setContentsMargins(kFrameSideMargin, 0, kFrameSideMargin,
-                                        kFrameBottomMargin);
-    m_contentLayout->setSpacing(0);
-    rootLayout->addWidget(m_contentHost, 1);
+    m_workspace = new EditorWorkspaceHost(this);
+    m_workspace->setTitle(m_titleBar);
+    rootLayout->addWidget(m_workspace);
 }
 
 void DetachedPanelWindow::setupWindowAgent() {
@@ -120,29 +109,20 @@ void DetachedPanelWindow::setupWindowAgent() {
 }
 
 void DetachedPanelWindow::setContent(QWidget *content) {
-    if (!content || m_content == content)
+    if (!content || m_workspace->editor() == content)
         return;
-    content->setParent(m_contentHost);
-    m_contentLayout->addWidget(content);
-    m_content = content;
+    m_workspace->setEditor(content);
     // The canvas selects the surface type before the window agent applies native flags.
     if (!m_useNativeFrame && !m_agent)
         setupWindowAgent();
-    content->show();
 }
 
 QWidget *DetachedPanelWindow::takeContent() {
-    if (!m_content)
-        return nullptr;
-    auto *content = m_content;
-    m_contentLayout->removeWidget(content);
-    content->setParent(nullptr);
-    m_content = nullptr;
-    return content;
+    return m_workspace->takeEditor();
 }
 
 QWidget *DetachedPanelWindow::contentWidget() const {
-    return m_content;
+    return m_workspace->editor();
 }
 
 MainTitleBar *DetachedPanelWindow::titleBar() const {

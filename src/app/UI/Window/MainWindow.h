@@ -15,7 +15,7 @@
 #include "UI/Views/BottomPanelView.h"
 
 
-class QSplitter;
+class EditorWorkspaceHost;
 class MainTitleBar;
 class MainMenuView;
 class DetachedPanelWindow;
@@ -97,7 +97,6 @@ protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
 
 private slots:
-    void onSplitterMoved(int pos, int index);
     void detachBottomPanel();
     void attachBottomPanel();
 
@@ -127,15 +126,13 @@ private:
     MainMenuView *m_mainMenu = nullptr;
     TrackEditorView *m_trackEditorView;
     BottomPanelView *m_bottomPanelView;
-    QSplitter *m_splitter;
-    QByteArray m_splitterState;
+    EditorWorkspaceHost *m_workspace;
 
     QTimer m_waitDoneDialogDelayTimer;
     TaskDialog *m_waitDoneDialog = nullptr;
 
     bool m_bottomPanelDetached = false;
     bool m_useNativeFrame = false;
-    QByteArray m_detachSplitterState;
     // The window outlives every detach/attach cycle. The placement must be
     // destroyed before the window it filters, hence the declaration order.
     std::unique_ptr<DetachedPanelWindow> m_detachedWindow;

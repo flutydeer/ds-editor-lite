@@ -27,7 +27,6 @@
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/SystemWindowButton.h>
-#include <lite/GUI/Controls/SilentSplitter.h>
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Theme/ThemeLoader.h>
@@ -39,15 +38,14 @@
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/Common/EditorShortcutUtils.h"
-#include "UI/Views/Common/SegmentedTabBar.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Views/MainTitleBar/FilePopupWidget.h"
 #include "UI/Window/DetachedPanelWindow.h"
+#include "UI/Window/EditorWorkspaceHost.h"
 #include "UI/Window/EventDiagFilter.h"
 #include "UI/Window/LogWindow.h"
 
-#include <QStackedWidget>
 #include <QTimer>
 #include "UI/Views/MainTitleBar/ActionButtonsView.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
@@ -59,13 +57,11 @@
 #include <QApplication>
 #include <QFileInfo>
 #include <QFileDialog>
-#include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QMimeData>
 #include <QProcess>
 #include <QShortcut>
 #include <QScopeGuard>
-#include <QSplitter>
 #include <QWindow>
 #include <QWKWidgets/widgetwindowagent.h>
 
@@ -191,35 +187,16 @@ MainWindow::MainWindow() {
     });
     updatePanelDetachEnabled();
 
-    m_splitter = new SilentSplitter;
-    m_splitter->setOrientation(Qt::Vertical);
-    m_splitter->addWidget(m_trackEditorView);
-    m_splitter->addWidget(m_bottomPanelView);
-    // 让轨道编辑器高度较小，剪辑编辑器高度较大，且在纵向拉伸窗口时优先拉伸钢琴卷帘
-    m_splitter->setStretchFactor(0, 0);
-    m_splitter->setStretchFactor(1, 100);
-    m_splitter->setContentsMargins(6, 0, 6, 0);
-    connect(m_splitter, &QSplitter::splitterMoved, this, &MainWindow::onSplitterMoved);
-
-    auto mainLayout = new QVBoxLayout;
-    mainLayout->addWidget(m_titleBar);
-    mainLayout->addWidget(m_splitter);
-    mainLayout->setSpacing(0);
-    mainLayout->setContentsMargins(0, 0, 0, 6);
-
-    auto mainWidget = new QWidget;
-    mainWidget->setLayout(mainLayout);
-
-    this->setCentralWidget(mainWidget);
+    m_workspace = new EditorWorkspaceHost(this);
+    m_workspace->setTitle(m_titleBar);
+    m_workspace->setTracks(m_trackEditorView);
+    m_workspace->setEditor(m_bottomPanelView);
+    connect(m_workspace, &EditorWorkspaceHost::panelsDragged, this,
+            &MainWindow::updatePanelVisibilityState);
+    setCentralWidget(m_workspace);
     // Quick canvases select the top-level surface type. Bind native chrome to the final surface.
     setupTitleBar();
     editorViewController->setView(this);
-
-    QTimer::singleShot(0, this, [this] {
-        const auto sizes = m_splitter->sizes();
-        if (sizes.size() >= 2 && sizes.at(0) > 0 && sizes.at(1) > 0)
-            m_splitterState = m_splitter->saveState();
-    });
 
     ThemeManager::instance()->addWindow(this);
     documentWorkflowController->initializeNewDocument();
@@ -681,32 +658,16 @@ bool MainWindow::setEditorPanelVisibility(const bool trackPanelVisible,
         return false;
 
     if (m_bottomPanelDetached) {
+        m_workspace->setPanelsVisible(trackPanelVisible, false);
         m_trackEditorView->setVisible(trackPanelVisible);
         // Hide the whole window, not just its content, so no empty frame is
         // left behind when the detached panel is collapsed.
         m_detachedWindow->setVisible(bottomPanelVisible);
         m_bottomPanelView->setVisible(bottomPanelVisible);
     } else {
-        // Detached mode controls widget visibility directly. Re-enable both children before
-        // applying docked collapse state through splitter sizes.
         m_trackEditorView->setVisible(true);
         m_bottomPanelView->setVisible(true);
-        const auto currentSizes = m_splitter->sizes();
-        const bool bothCurrentlyVisible =
-            currentSizes.size() >= 2 && currentSizes.at(0) > 0 && currentSizes.at(1) > 0;
-        if (bothCurrentlyVisible && (!trackPanelVisible || !bottomPanelVisible))
-            m_splitterState = m_splitter->saveState();
-
-        if (trackPanelVisible && bottomPanelVisible) {
-            if (!bothCurrentlyVisible &&
-                (m_splitterState.isEmpty() || !m_splitter->restoreState(m_splitterState))) {
-                m_splitter->setSizes({1, 1});
-            }
-        } else if (trackPanelVisible) {
-            m_splitter->setSizes({1, 0});
-        } else {
-            m_splitter->setSizes({0, 1});
-        }
+        m_workspace->setPanelsVisible(trackPanelVisible, bottomPanelVisible);
     }
 
     updatePanelVisibilityState(trackPanelVisible, bottomPanelVisible);
@@ -904,21 +865,6 @@ void MainWindow::onAllDone() {
     }
 }
 
-void MainWindow::onSplitterMoved(int pos, int index) {
-    const auto sizes = m_splitter->sizes();
-    if (sizes.size() < 2)
-        return;
-
-    if (sizes.at(0) == 0) {
-        updatePanelVisibilityState(false, true);
-    } else if (sizes.at(1) == 0) {
-        updatePanelVisibilityState(true, false);
-    } else {
-        m_splitterState = m_splitter->saveState();
-        updatePanelVisibilityState(true, true);
-    }
-}
-
 void MainWindow::updatePanelVisibilityState(const bool trackPanelVisible,
                                             const bool bottomPanelVisible) {
     appStatus->trackPanelCollapsed = !trackPanelVisible;
@@ -932,7 +878,6 @@ void MainWindow::detachBottomPanel() {
         return;
 
     m_bottomPanelDetached = true;
-    m_detachSplitterState = m_splitter->saveState();
 
     // The chrome window is created lazily and kept across detach/attach cycles,
     // just like the log window. It is a true top-level window without a QWidget
@@ -948,7 +893,7 @@ void MainWindow::detachBottomPanel() {
             appOptions->window()->detachedPanelGeometry(),
             QSize(960, qMax(m_bottomPanelView->height(), 480)));
     }
-    m_detachedWindow->setContent(m_bottomPanelView);
+    m_detachedWindow->setContent(m_workspace->takeEditor());
     m_bottomPanelView->titleBar()->setDetached(true);
     m_detachedWindow->setTitleSuffix(m_bottomPanelView->currentPageName());
     m_detachedWindow->show();
@@ -978,8 +923,7 @@ void MainWindow::attachBottomPanel() {
     m_detachedWindow->hide();
     auto *panel = m_detachedWindow->takeContent();
     Q_ASSERT(panel == m_bottomPanelView);
-    m_splitter->insertWidget(1, panel);
-    m_splitter->restoreState(m_detachSplitterState);
+    m_workspace->setEditor(panel);
     m_bottomPanelView->show();
 
     setEditorPanelVisibility(!appStatus->trackPanelCollapsed, !appStatus->bottomPanelCollapsed);

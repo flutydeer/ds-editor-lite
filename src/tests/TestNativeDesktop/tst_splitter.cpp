@@ -3,6 +3,7 @@
 #include "Automation/CoreRuntime.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Window/DetachedPanelWindow.h"
+#include "UI/Window/EditorWorkspaceHost.h"
 #include "UI/Window/MainWindow.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/BottomPanelView.h"
@@ -19,6 +20,8 @@
 #include <QtTest/QTest>
 #include <QMouseEvent>
 #include <QPointer>
+#include <QQuickItem>
+#include <QQuickWidget>
 #include <QResizeEvent>
 #include <QScopeGuard>
 #include <QSplitterHandle>
@@ -140,8 +143,8 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
-    auto *splitter = qobject_cast<QSplitter *>(bottom->parentWidget());
-    QVERIFY(splitter);
+    auto *workspace = window.findChild<EditorWorkspaceHost *>();
+    QVERIFY(workspace);
     QCoreApplication::processEvents();
     const auto reattach = qScopeGuard([&] {
         if (auto *detached = window.detachedPanelWindow();
@@ -152,7 +155,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     const auto beforeModel = TestSupport::projectSnapshot(*fixture.context->m_appModel);
     auto *trackPanel = window.findChild<TrackEditorView *>();
     QVERIFY(trackPanel && trackPanel->isVisible());
-    const auto sizes = splitter->sizes();
+    const auto sizes = workspace->panelSizes();
     auto *detach = bottom->titleBar()->findChild<Button *>("btnPanelDetach");
     QVERIFY(detach && detach->isVisible());
     QTest::mouseClick(detach, Qt::LeftButton);
@@ -216,8 +219,8 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     closeDetached(*detached);
     QTRY_VERIFY(!detached->isVisible() && bottom->isVisible());
     QCOMPARE(detached->contentWidget(), nullptr);
-    QCOMPARE(bottom->parentWidget(), splitter);
-    QTRY_COMPARE(splitter->sizes(), sizes);
+    QCOMPARE(workspace->editor(), bottom);
+    QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
     // Docking restores the panel's own dock controls.
     detach = bottom->titleBar()->findChild<Button *>("btnPanelDetach");
@@ -228,7 +231,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QTRY_COMPARE(detached->geometry(), detachedGeometry);
     closeDetached(*detached);
     QTRY_VERIFY(!detached->isVisible() && bottom->isVisible());
-    QTRY_COMPARE(splitter->sizes(), sizes);
+    QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(fixture.context->m_coreRuntime->documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
@@ -247,27 +250,31 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
-    auto *splitter = qobject_cast<QSplitter *>(bottom->parentWidget());
-    QVERIFY(splitter);
+    auto *workspace = window.findChild<EditorWorkspaceHost *>();
+    auto *tracks = window.findChild<TrackEditorView *>();
+    QVERIFY(workspace && tracks);
     // Leave a small amount of movable space above the panes' minimum heights.
     window.resize(window.width(), window.minimumSizeHint().height() + 32);
     QCoreApplication::processEvents();
-    auto *handle = splitter->handle(1);
+    auto *scene = workspace->findChild<QQuickWidget *>("editorWorkspaceScene");
+    QVERIFY(scene && scene->rootObject());
+    auto *handle = scene->rootObject()->property("divider").value<QQuickItem *>();
     QVERIFY(handle && handle->isVisible());
-    QSignalSpy moved(splitter, &QSplitter::splitterMoved);
+    QSignalSpy moved(workspace, &EditorWorkspaceHost::panelsDragged);
     const auto dragTo = [&](int y) {
-        const auto press = handle->rect().center();
-        const auto global = splitter->mapToGlobal(QPoint(splitter->width() / 2, y + press.y()));
-        QTest::mousePress(handle, Qt::LeftButton, Qt::NoModifier, press);
-        QMouseEvent move(QEvent::MouseMove, QPointF(handle->mapFromGlobal(global)), QPointF(global),
-                         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(handle, &move);
-        QTest::mouseRelease(handle, Qt::LeftButton, Qt::NoModifier, handle->mapFromGlobal(global));
+        const auto offset = handle->boundingRect().center();
+        const auto press = scene->mapTo(&window, handle->mapToScene(offset).toPoint());
+        const auto titleHeight = scene->rootObject()->property("titleHeight").toInt();
+        const auto target = scene->mapTo(&window, QPoint(qRound(offset.x()) + qRound(handle->x()),
+                                                         titleHeight + y + qRound(offset.y())));
+        QTest::mousePress(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mouseMove(window.windowHandle(), target);
+        QTest::mouseRelease(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, target);
     };
     const auto document = fixture.context->m_coreRuntime->documentVersion();
-    const auto initial = splitter->sizes();
+    const auto initial = workspace->panelSizes();
     const auto shrinkable = [&](int index) {
-        auto *pane = splitter->widget(index);
+        QWidget *pane = index == 0 ? static_cast<QWidget *>(tracks) : bottom;
         const auto minimum = pane->minimumSizeHint().expandedTo(pane->minimumSize()).height();
         return initial.at(index) - minimum;
     };
@@ -277,25 +284,25 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     const auto distance = qBound(1, qMax(topRoom, bottomRoom) / 2, 40);
     dragTo(initial.first() + (topRoom > bottomRoom ? -distance : distance));
     QTRY_VERIFY(!moved.isEmpty());
-    QTRY_VERIFY(splitter->sizes() != initial);
-    const auto resized = splitter->sizes();
+    QTRY_VERIFY(workspace->panelSizes() != initial);
+    const auto resized = workspace->panelSizes();
     QVERIFY(resized.first() > 0 && resized.last() > 0);
 
     dragTo(0);
-    QTRY_COMPARE(splitter->sizes().first(), 0);
+    QTRY_COMPARE(workspace->panelSizes().first(), 0);
     auto state = window.captureEditorViewState();
     QVERIFY(!state.layout.trackPanelVisible);
     QVERIFY(state.layout.bottomPanelVisible);
     QVERIFY(window.setEditorPanelVisibility(true, true));
-    QTRY_COMPARE(splitter->sizes(), resized);
+    QTRY_COMPARE(workspace->panelSizes(), resized);
 
-    dragTo(splitter->height());
-    QTRY_COMPARE(splitter->sizes().last(), 0);
+    dragTo(scene->rootObject()->property("available").toInt());
+    QTRY_COMPARE(workspace->panelSizes().last(), 0);
     state = window.captureEditorViewState();
     QVERIFY(state.layout.trackPanelVisible);
     QVERIFY(!state.layout.bottomPanelVisible);
     QVERIFY(window.setEditorPanelVisibility(true, true));
-    QTRY_COMPARE(splitter->sizes(), resized);
+    QTRY_COMPARE(workspace->panelSizes(), resized);
     state = window.captureEditorViewState();
     QVERIFY(state.layout.trackPanelVisible && state.layout.bottomPanelVisible);
     QCOMPARE(state.layout.bottomPanelPageId, QStringLiteral("MixConsole"));

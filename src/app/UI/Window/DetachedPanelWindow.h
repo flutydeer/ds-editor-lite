@@ -6,8 +6,7 @@
 #include <QPointer>
 #include <QString>
 
-class QHBoxLayout;
-class QVBoxLayout;
+class EditorWorkspaceHost;
 class MainWindow;
 class MainMenuView;
 class MainTitleBar;
@@ -63,9 +62,7 @@ private:
     QPointer<MainWindow> m_mainWindow;
     MainMenuView *m_menuView = nullptr;
     MainTitleBar *m_titleBar = nullptr;
-    QWidget *m_contentHost = nullptr;
-    QVBoxLayout *m_contentLayout = nullptr;
-    QWidget *m_content = nullptr;
+    EditorWorkspaceHost *m_workspace = nullptr;
     QWK::WidgetWindowAgent *m_agent = nullptr;
     QString m_titleSuffix;
     bool m_useNativeFrame = false;

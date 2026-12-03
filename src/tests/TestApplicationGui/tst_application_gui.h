@@ -215,6 +215,7 @@ private slots:
     void pitchSourceSelectionReturnsOnlyAcceptedAudio_data();
     void pitchSourceSelectionReturnsOnlyAcceptedAudio();
     void panelButtonsAndClipDoubleClickRestoreTheEditorView();
+    void nativeWorkspaceRestoresTheSplitWhenItsEditorReturns();
     void clipDoubleClickRestoresAndActivatesTheDetachedEditor();
     void closingTheMainWindowReleasesTheDefaultDialogParent();
     void cancelingMainWindowClosePreservesTheEditableDocument_data();

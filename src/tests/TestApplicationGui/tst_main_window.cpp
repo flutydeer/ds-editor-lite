@@ -42,6 +42,7 @@
 #include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/DocumentWindowManager.h"
+#include "UI/Window/EditorWorkspaceHost.h"
 #include "UI/Window/MainWindow.h"
 
 #include <lite/GUI/Controls/Button.h>
@@ -88,7 +89,8 @@
 #include <QScopeGuard>
 #include <QScopedValueRollback>
 #include <QSignalSpy>
-#include <QSplitter>
+#include <QQuickItem>
+#include <QQuickView>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QWheelEvent>
@@ -1964,6 +1966,58 @@ void ApplicationGuiTests::closingTheMainWindowReleasesTheDefaultDialogParent() {
     QTRY_VERIFY(independent.isVisible());
 }
 
+void ApplicationGuiTests::nativeWorkspaceRestoresTheSplitWhenItsEditorReturns() {
+    QQuickView dock, floating;
+    for (auto *window : {&dock, &floating}) {
+        window->setResizeMode(QQuickView::SizeRootObjectToView);
+        window->resize(480, 360);
+        window->setSource(QUrl(QStringLiteral("qrc:/ui/EditorWorkspace.qml")));
+        QCOMPARE(window->status(), QQuickView::Ready);
+        window->rootObject()->setProperty("titleHeight", 40);
+        window->rootObject()->setProperty("hasEditor", true);
+    }
+    dock.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dock));
+    auto *main = dock.rootObject();
+    main->setProperty("hasTracks", true);
+    main->setProperty("minimumTrackHeight", 75);
+    main->setProperty("minimumEditorHeight", 80);
+    main->setProperty("preferredTrackHeight", 110);
+    const auto pane = [](QQuickItem *workspace, const char *name) {
+        return workspace->property(name).value<QQuickItem *>();
+    };
+    auto *tracks = pane(main, "trackPane");
+    auto *editor = pane(main, "editorPane");
+    auto *divider = pane(main, "divider");
+    QVERIFY(tracks && editor && divider);
+    QTRY_COMPARE(tracks->height(), 110.0);
+    QCOMPARE(editor->position(), QPointF(6, 156));
+    QCOMPARE(editor->size(), QSizeF(468, 198));
+    QQuickItem editingSurface;
+    editingSurface.setParentItem(editor);
+
+    const auto pos = divider->mapToScene(divider->boundingRect().center()).toPoint();
+    QTest::mousePress(&dock, Qt::LeftButton, {}, pos);
+    QTRY_VERIFY(divider->property("pressed").toBool());
+    QTest::mouseMove(&dock, pos + QPoint(0, 35));
+    QTRY_COMPARE(tracks->height(), 145.0);
+    QTest::mouseRelease(&dock, Qt::LeftButton, {}, pos + QPoint(0, 35));
+    const auto settled = editor->position();
+
+    floating.show();
+    editingSurface.setParentItem(pane(floating.rootObject(), "editorPane"));
+    main->setProperty("hasEditor", false);
+    QCOMPARE(editingSurface.window(), &floating);
+    QCOMPARE(tracks->height(), 314.0);
+    QVERIFY(!divider->isVisible());
+    QCOMPARE(editingSurface.parentItem()->position(), QPointF(6, 40));
+    editingSurface.setParentItem(editor);
+    main->setProperty("hasEditor", true);
+    QCOMPARE(editingSurface.window(), &dock);
+    QCOMPARE(editor->position(), settled);
+    QVERIFY(divider->isVisible());
+}
+
 void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
     MainWindowFixture host;
     host.show();
@@ -1980,8 +2034,8 @@ void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
     auto *tracks = window.findChild<TracksGraphicsView *>();
     QVERIFY(bottom);
     QVERIFY(tracks);
-    auto *splitter = qobject_cast<QSplitter *>(bottom->parentWidget());
-    QVERIFY(splitter);
+    auto *workspace = window.findChild<EditorWorkspaceHost *>();
+    QVERIFY(workspace);
     bottom->clipEditorView()->onActiveClipChanged(singingClip->id());
     QTRY_VERIFY(bottom->clipEditorView()->hasActiveSingingClip());
     QVERIFY(window.setTrackPanelScale(1.5, 1.0));
@@ -1995,7 +2049,7 @@ void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
     QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
     QCoreApplication::processEvents();
     const auto saved = window.captureEditorViewState();
-    const auto sizes = splitter->sizes();
+    const auto sizes = workspace->panelSizes();
     QVERIFY(sizes.at(0) > 0 && sizes.at(1) > 0);
     auto &runtime = *context->m_coreRuntime;
     historyManager->reset();
@@ -2003,17 +2057,17 @@ void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
     clickPanelButton(*bottom, "btnPanelMaximize");
     if (QTest::currentTestFailed())
         return;
-    QTRY_COMPARE(splitter->sizes().at(0), 0);
+    QTRY_COMPARE(workspace->panelSizes().at(0), 0);
     QVERIFY(appStatus->trackPanelCollapsed);
     QVERIFY(!appStatus->bottomPanelCollapsed);
     clickPanelButton(*bottom, "btnPanelMaximize");
     if (QTest::currentTestFailed())
         return;
-    QTRY_COMPARE(splitter->sizes(), sizes);
+    QTRY_COMPARE(workspace->panelSizes(), sizes);
     clickPanelButton(*bottom, "btnPanelHide");
     if (QTest::currentTestFailed())
         return;
-    QTRY_COMPARE(splitter->sizes().at(1), 0);
+    QTRY_COMPARE(workspace->panelSizes().at(1), 0);
     QVERIFY(appStatus->bottomPanelCollapsed);
     AbstractClipView *clipItem = nullptr;
     for (auto *item : tracks->scene()->items()) {
@@ -2333,21 +2387,21 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     window.activateWindow();
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
-    auto *splitter = qobject_cast<QSplitter *>(bottom->parentWidget());
-    QVERIFY(splitter);
+    auto *workspace = window.findChild<EditorWorkspaceHost *>();
+    QVERIFY(workspace);
     bottom->clipEditorView()->onActiveClipChanged(singingClip->id());
     QVERIFY(window.setPianoRollEditMode(EditorViewGlobal::DrawPitch));
     QTRY_VERIFY(window.isActiveWindow());
     QCoreApplication::processEvents();
     const auto before = context->m_coreRuntime->documentVersion();
-    const auto sizes = splitter->sizes();
+    const auto sizes = workspace->panelSizes();
     clickPanelButton(*bottom, "btnPanelDetach");
     if (QTest::currentTestFailed())
         return;
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isWindow() && detached->isVisible());
     QCOMPARE(detached->contentWidget(), bottom);
-    QCOMPARE(splitter->indexOf(bottom), -1);
+    QVERIFY(!workspace->editor());
     QVERIFY(bottom->clipEditorView()->hasActiveSingingClip());
     QCOMPARE(bottom->clipEditorView()->viewState().editMode, EditorViewGlobal::DrawPitch);
     auto *mix = bottom->findChild<MixConsoleView *>();
@@ -2362,9 +2416,9 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QVERIFY(!detached->isVisible());
     QVERIFY(bottom->isVisible());
     QCOMPARE(detached->contentWidget(), nullptr);
-    QCOMPARE(bottom->parentWidget(), splitter);
-    QCOMPARE(splitter->indexOf(bottom), 1);
-    QTRY_COMPARE(splitter->sizes(), sizes);
+    QCOMPARE(bottom->window(), &window);
+    QCOMPARE(workspace->editor(), bottom);
+    QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
     clickPanelTab(*bottom, bottom->clipEditorView()->tabName());
     if (QTest::currentTestFailed())
@@ -2386,8 +2440,8 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QCOMPARE(reattach.count(), 1);
     QVERIFY(!detached->isVisible());
     QCOMPARE(detached->contentWidget(), nullptr);
-    QCOMPARE(bottom->parentWidget(), splitter);
-    QTRY_COMPARE(splitter->sizes(), sizes);
+    QCOMPARE(bottom->window(), &window);
+    QTRY_COMPARE(workspace->panelSizes(), sizes);
     QVERIFY(bottom->clipEditorView()->hasActiveSingingClip());
     QCOMPARE(appStatus->activeClipId.get(), singingClip->id());
     QCOMPARE(bottom->clipEditorView()->viewState().editMode, EditorViewGlobal::DrawPitch);
@@ -2488,14 +2542,7 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
     // The panel card is inset from the window edges like the main window content.
     auto *contentHost = bottom->parentWidget();
     QVERIFY(contentHost && contentHost != detached);
-    auto *contentLayout = qobject_cast<QVBoxLayout *>(contentHost->layout());
-    QVERIFY(contentLayout);
-    int left = 0, top = 0, right = 0, bottomMargin = 0;
-    contentLayout->getContentsMargins(&left, &top, &right, &bottomMargin);
-    QCOMPARE(left, 6);
-    QCOMPARE(top, 0);
-    QCOMPARE(right, 6);
-    QCOMPARE(bottomMargin, 6);
+    QTRY_COMPARE(bottom->geometry(), contentHost->rect().adjusted(6, chrome->height(), -6, -6));
 }
 
 void ApplicationGuiTests::detachedPanelIsAnIndependentTopLevelWindow() {
