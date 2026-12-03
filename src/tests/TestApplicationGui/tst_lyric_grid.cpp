@@ -15,7 +15,6 @@
 #include <QApplication>
 #include "../TestSupport/QuickItems.h"
 #include <QCursor>
-#include <QMenu>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -88,7 +87,13 @@ namespace {
 
     void chooseMenu(FillLyric::LyricWrapView &grid, const QPoint &position, const QString &text) {
         QVERIFY(grid.viewportRect().contains(position));
-        QTest::mouseClick(&grid, Qt::RightButton, {}, position);
+        auto *window = grid.window()->windowHandle();
+        QVERIFY(window);
+        const auto windowPoint = [&grid, window](const QPoint &point) {
+            return window->mapFromGlobal(grid.mapToGlobal(point));
+        };
+        QTest::mouseMove(window, windowPoint(position));
+        QTest::mouseClick(window, Qt::RightButton, {}, windowPoint(position));
         auto *popup = grid.rootObject()->findChild<QObject *>(QStringLiteral("lyricGridMenu"));
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("opened").toBool());
@@ -98,10 +103,18 @@ namespace {
                    item->property("text").toString() == text;
         });
         QVERIFY2(command && command->isEnabled(), qPrintable(text));
-        const auto center = TestSupport::quickCenter(command);
-        QVERIFY(grid.rect().contains(center));
-        QTest::mouseMove(&grid, center);
-        QTest::mouseClick(&grid, Qt::LeftButton, {}, center);
+        QTRY_VERIFY2(command->isVisible() && !command->size().isEmpty() &&
+                         content->contains(command->mapToItem(content, command->boundingRect().center())),
+                     qPrintable(text));
+        const auto center = windowPoint(TestSupport::quickCenter(command));
+        QTest::mouseMove(window, center);
+        {
+            QTest::mousePress(window, Qt::LeftButton, {}, center);
+            const auto release = qScopeGuard([&] {
+                QTest::mouseRelease(window, Qt::LeftButton, {}, center);
+            });
+            QVERIFY2(command->property("down").toBool(), qPrintable(text));
+        }
         QTRY_VERIFY(!popup->property("visible").toBool());
     }
 
