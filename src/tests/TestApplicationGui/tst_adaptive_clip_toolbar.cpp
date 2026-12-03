@@ -190,10 +190,14 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     QVERIFY(clip);
 
     QWidget window;
-    TestSupport::placeWindowOnScreen(window, {1000, 160});
     ClipEditorToolBarView toolbar(&window);
-    toolbar.setGeometry(40, 58, window.width() - 80, toolbar.height());
     toolbar.setDataContext(clip);
+    constexpr QPoint toolbarOffset(40, 58);
+    // Keep the tools inline even on a small virtual desktop at a high scale factor.
+    window.setMinimumWidth(toolbar.sizeHint().width() + 2 * toolbarOffset.x());
+    TestSupport::placeWindowOnScreen(window, {1000, 160});
+    toolbar.setGeometry(toolbarOffset.x(), toolbarOffset.y(), window.width() - 2 * toolbarOffset.x(),
+                        toolbar.height());
     window.show();
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
@@ -201,6 +205,14 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     auto *pencil = Bar::control(toolbar, QStringLiteral("btnNotePencil"));
     auto *eraser = Bar::control(toolbar, QStringLiteral("btnNoteEraser"));
     QVERIFY(pencil && eraser);
+    const auto local = pencil->mapToScene(pencil->boundingRect().center()).toPoint();
+    const auto windowPosition = toolbar.mapTo(&window, local);
+    const auto away = QPoint(windowPosition.x(), 4);
+    // Keep the input region on screen even if the widened fixture extends past its edges.
+    const auto screenArea = window.screen()->availableGeometry();
+    const auto shift = screenArea.center().x() - window.mapToGlobal(windowPosition).x();
+    window.move(window.x() + shift, window.y());
+    QVERIFY(screenArea.contains(window.mapToGlobal(away)));
     const auto hoverTool = [&](QQuickItem *tool) {
         QCOMPARE(tool->window(), toolbar.quickWindow());
         QVERIFY(tool->isVisible() && tool->isEnabled());
@@ -212,7 +224,7 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
         QVERIFY(window.screen()->availableGeometry().contains(global));
         TestSupport::hoverWidget(toolbar, position);
     };
-    TestSupport::hoverWidget(window, {4, 4});
+    TestSupport::hoverWidget(window, away);
     hoverTool(eraser);
     if (QTest::currentTestFailed())
         return;
@@ -229,7 +241,7 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     QCOMPARE(tip->screen(), window.screen());
     QVERIFY(!tip->message().isEmpty());
     QVERIFY(!tip->grabWindow().isNull());
-    TestSupport::hoverWidget(window, {4, 4});
+    TestSupport::hoverWidget(window, away);
     QTRY_VERIFY(!toolbar.findChild<ToolTip *>() || !toolbar.findChild<ToolTip *>()->isVisible());
 
     struct PointerEntry final : QObject {
@@ -250,8 +262,6 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
             return false;
         }
     } entry;
-    const auto local = pencil->mapToScene(pencil->boundingRect().center()).toPoint();
-    const auto windowPosition = toolbar.mapTo(&window, local);
     QVERIFY(!toolbar.rect().contains(windowPosition));
     toolbar.hide();
     QVERIFY(!window.childAt(windowPosition));
