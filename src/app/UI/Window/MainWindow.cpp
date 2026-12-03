@@ -895,7 +895,7 @@ void MainWindow::detachBottomPanel() {
             appOptions->window()->detachedPanelGeometry(),
             QSize(960, qMax(m_bottomPanelView->height(), 480)));
     }
-    m_detachedWindow->setContent(m_workspace->takeEditor());
+    m_detachedWindow->moveContentFrom(*m_workspace);
     m_bottomPanelView->titleBar()->setDetached(true);
     m_detachedWindow->setTitleSuffix(m_bottomPanelView->currentPageName());
     m_detachedWindow->show();
@@ -922,11 +922,8 @@ void MainWindow::attachBottomPanel() {
 
     m_bottomPanelView->removeEventFilter(this);
     m_bottomPanelView->titleBar()->setDetached(false);
+    m_detachedWindow->moveContentTo(*m_workspace);
     m_detachedWindow->hide();
-    auto *panel = m_detachedWindow->takeContent();
-    Q_ASSERT(panel == m_bottomPanelView);
-    m_workspace->setEditor(panel);
-    m_bottomPanelView->show();
 
     setEditorPanelVisibility(!appStatus->trackPanelCollapsed, !appStatus->bottomPanelCollapsed);
 }

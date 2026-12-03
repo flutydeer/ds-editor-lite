@@ -31,11 +31,9 @@ public:
     explicit DetachedPanelWindow(MainWindow *mainWindow, bool useNativeFrame);
     ~DetachedPanelWindow() override;
 
-    // Transfers ownership of the widget into the inset content area. The caller
-    // keeps ownership of the object itself and must call takeContent() before
-    // destroying this window.
-    void setContent(QWidget *content);
-    [[nodiscard]] QWidget *takeContent();
+    // Transfer the live editor directly between the two window hierarchies.
+    void moveContentFrom(EditorWorkspaceHost &source);
+    void moveContentTo(EditorWorkspaceHost &destination);
     [[nodiscard]] QWidget *contentWidget() const;
     [[nodiscard]] MainTitleBar *titleBar() const;
     [[nodiscard]] MainMenuView *menuView() const;

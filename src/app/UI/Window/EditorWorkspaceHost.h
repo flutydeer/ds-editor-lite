@@ -17,6 +17,7 @@ public:
     void setTracks(QWidget *widget);
     void setEditor(QWidget *widget);
     QWidget *takeEditor();
+    void moveEditorTo(EditorWorkspaceHost &destination);
     QWidget *editor() const;
     void setPanelsVisible(bool tracks, bool editor);
     QList<int> panelSizes() const;

@@ -221,6 +221,9 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QCOMPARE(workspace->editor(), bottom);
     QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
+    // Any control in the restored main window may request a synchronous repaint.
+    // Its backing store must already contain only textures for this window.
+    window.repaint();
     // Docking restores the panel's own dock controls.
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     detached = window.detachedPanelWindow();

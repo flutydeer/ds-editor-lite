@@ -5,6 +5,7 @@
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QResizeEvent>
+#include <QScopeGuard>
 
 namespace {
     QSize paneHint(QWidget *widget, bool minimum) {
@@ -73,6 +74,32 @@ QWidget *EditorWorkspaceHost::takeEditor() {
     auto *widget = editor();
     setEditor(nullptr);
     return widget;
+}
+
+void EditorWorkspaceHost::moveEditorTo(EditorWorkspaceHost &destination) {
+    auto *panel = editor();
+    if (!panel || &destination == this)
+        return;
+    Q_ASSERT(!destination.editor());
+    auto *sourceWindow = window();
+    auto *targetWindow = destination.window();
+    const bool sourceUpdates = sourceWindow->updatesEnabled();
+    const bool targetUpdates = targetWindow->updatesEnabled();
+    sourceWindow->setUpdatesEnabled(false);
+    targetWindow->setUpdatesEnabled(false);
+    const auto resume = qScopeGuard([&] {
+        sourceWindow->setUpdatesEnabled(sourceUpdates);
+        targetWindow->setUpdatesEnabled(targetUpdates);
+    });
+
+    // Qt invalidates render-controlled items as it changes between the two
+    // real backing stores. A temporary top-level parent has no such store.
+    panel->hide();
+    m_widgets[Editor] = nullptr;
+    m_root->setProperty("hasEditor", false);
+    updateHints();
+    updateGeometry();
+    destination.setEditor(panel);
 }
 
 void EditorWorkspaceHost::setPanelsVisible(bool tracks, bool editor) {

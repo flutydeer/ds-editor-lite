@@ -108,17 +108,15 @@ void DetachedPanelWindow::setupWindowAgent() {
         m_agent->setHitTestVisible(playback);
 }
 
-void DetachedPanelWindow::setContent(QWidget *content) {
-    if (!content || m_workspace->editor() == content)
-        return;
-    m_workspace->setEditor(content);
+void DetachedPanelWindow::moveContentFrom(EditorWorkspaceHost &source) {
+    source.moveEditorTo(*m_workspace);
     // The canvas selects the surface type before the window agent applies native flags.
     if (!m_useNativeFrame && !m_agent)
         setupWindowAgent();
 }
 
-QWidget *DetachedPanelWindow::takeContent() {
-    return m_workspace->takeEditor();
+void DetachedPanelWindow::moveContentTo(EditorWorkspaceHost &destination) {
+    m_workspace->moveEditorTo(destination);
 }
 
 QWidget *DetachedPanelWindow::contentWidget() const {
