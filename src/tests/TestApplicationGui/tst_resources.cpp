@@ -319,20 +319,32 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
         if (!message)
             return;
         modalProbe.stop();
-        const auto close = qScopeGuard([&] { message->close(); });
-        QCOMPARE(message->windowTitle(), PackageManagerDialog::tr("Verify Package"));
+        const auto close = qScopeGuard([&] {
+            if (message->isVisible())
+                message->close();
+        });
         QCOMPARE(message->parentWidget(), dialog);
         QVERIFY(context->m_coreRuntime->documentBusy(before.documentId));
         if (validation.get().items.isEmpty()) {
             QCOMPARE(message->icon(), QMessageBox::Information);
-            QVERIFY(message->text().contains(selectedPackage.path()));
+            const auto expected = PackageManagerDialog::tr("No issues found in package:\n%1")
+                                      .arg(selectedPackage.path());
+            QCOMPARE(message->text(), expected);
         } else {
-            QCOMPARE(message->icon(),
-                     validation.get().hasErrors ? QMessageBox::Critical : QMessageBox::Warning);
+            const bool hasErrors = validation.get().hasErrors;
+            QCOMPARE(message->icon(), hasErrors ? QMessageBox::Critical : QMessageBox::Warning);
+            const auto expected =
+                hasErrors ? PackageManagerDialog::tr("Package verification failed.")
+                          : PackageManagerDialog::tr("Package verification completed with warnings.");
+            QCOMPARE(message->text(), expected);
             for (const auto &issue : validation.get().items)
                 QVERIFY(message->detailedText().contains(issue.message));
         }
-        QTest::mouseClick(message->button(QMessageBox::Ok), Qt::LeftButton);
+        auto *ok = message->button(QMessageBox::Ok);
+        QVERIFY(ok && ok->isVisible() && ok->isEnabled());
+        QTest::mouseClick(ok, Qt::LeftButton);
+        QCOMPARE(message->clickedButton(), ok);
+        QTRY_VERIFY(!message->isVisible());
         verified = true;
     });
     modalProbe.start(1);
