@@ -273,10 +273,20 @@ void TrackListModel::updateDropBoundary(QPointF position) {
 void TrackListModel::moveReorder(QPointF position) {
     if (!m_dragTarget)
         return;
+    if (!m_edgeScroll.isDragArmed())
+        m_edgeScroll.prepareDrag(position, Qt::Vertical);
     m_pointer = position;
     m_edgeScroll.updateDragState(position, QRectF({}, m_viewport),
                                  QApplication::startDragDistance());
     updateDropBoundary(position);
+}
+
+void TrackListModel::leaveDropArea() {
+    m_edgeScroll.stopDrag();
+    if (m_dropIndex >= 0) {
+        m_dropIndex = -1;
+        emit dragChanged();
+    }
 }
 
 void TrackListModel::endReorder(QPointF position) {

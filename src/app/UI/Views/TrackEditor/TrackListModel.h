@@ -48,6 +48,7 @@ public:
     void setNativeDragEnabled(bool enabled);
     void beginReorder(int index, QPointF position);
     void moveReorder(QPointF position);
+    void leaveDropArea();
     void endReorder(QPointF position);
     Q_INVOKABLE void cancelReorder();
 signals:

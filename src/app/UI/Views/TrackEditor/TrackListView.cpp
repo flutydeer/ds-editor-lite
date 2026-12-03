@@ -183,7 +183,7 @@ void TrackListView::startDrag(int row, const QPointF &pressPosition) {
     if (m_nativeDrag || row < 0 || row >= trackCount())
         return;
     const SingletonRegistry::Scope scope(m_context);
-    auto *drag = new QDrag(this);
+    QPointer<QDrag> drag = new QDrag(this);
     m_nativeDrag = drag;
     auto *mime = new QMimeData;
     mime->setData(QStringLiteral("application/x-ds-editor-track-row"), QByteArray::number(row));
@@ -204,11 +204,15 @@ void TrackListView::startDrag(int row, const QPointF &pressPosition) {
         drag->setPixmap(image);
         drag->setHotSpot((pressPosition - rect.topLeft()).toPoint());
     }
+    const QPointer<TrackListView> guard(this);
     const WindowDialogs::DialogExecution execution(this);
     drag->exec(Qt::MoveAction);
+    if (!guard)
+        return;
     m_nativeDrag.clear();
     m_model->cancelReorder();
-    drag->deleteLater();
+    if (drag)
+        drag->deleteLater();
 }
 
 void TrackListView::dragEnterEvent(QDragEnterEvent *event) {
@@ -230,7 +234,7 @@ void TrackListView::dragMoveEvent(QDragMoveEvent *event) {
 }
 
 void TrackListView::dragLeaveEvent(QDragLeaveEvent *event) {
-    m_model->moveReorder({-1, -1});
+    m_model->leaveDropArea();
     event->accept();
 }
 

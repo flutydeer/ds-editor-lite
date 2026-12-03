@@ -40,8 +40,11 @@ void TrackSidebarGrip::move(QPointF position, bool touch) {
         m_moving = true;
         m_model->beginReorder(m_row, m_press);
         if (!touch && m_model->usesNativeDrag()) {
+            const QPointer<TrackSidebarGrip> guard(this);
             m_nativeDrag = true;
             m_model->nativeMouseDrag(m_row, m_press);
+            if (!guard)
+                return;
             m_nativeDrag = false;
             cancel();
             return;
