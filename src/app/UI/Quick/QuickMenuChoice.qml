@@ -24,7 +24,7 @@ Basic.MenuItem {
         verticalAlignment: Text.AlignVCenter
         renderType: Text.NativeRendering
     }
-    indicator: Image {
+    indicator: PixelAlignedImage {
         x: 6
         anchors.verticalCenter: parent.verticalCenter
         width: 16
@@ -33,7 +33,6 @@ Basic.MenuItem {
         visible: iconName !== ""
         source: visible ? "image://editor-icons/" + iconName + "/16/"
                           + choice.ink.toString().slice(1) + "/" + Screen.devicePixelRatio : ""
-        smooth: false
     }
     background: Rectangle {
         radius: 4

@@ -51,16 +51,17 @@ Item {
             return Math.round(value * strip.dpr) / strip.dpr
         }
         contentItem: Item {
-            Image {
+            PixelAlignedImage {
                 width: 16
                 height: 16
-                x: button.aligned(button.originX + (parent.width - width) / 2) - button.originX
-                y: button.aligned(button.originY + (parent.height - height) / 2) - button.originY
+                originRoot: strip
+                rootOrigin: strip.windowOrigin
+                x: (parent.width - width) / 2
+                y: (parent.height - height) / 2
                 readonly property color tint: !button.enabled ? strip.colors.disabledIcon
                                               : button.checked ? button.selectedIcon : strip.colors.icon
                 source: "image://editor-icons/" + button.glyph + "/16/"
                         + tint.toString().slice(1) + "/" + strip.dpr
-                smooth: false
             }
         }
         background: Rectangle {

@@ -66,22 +66,18 @@ Item {
         hoverEnabled: true
         Accessible.name: text
         contentItem: Item {
-            Image {
-                readonly property point origin: Qt.point(header.windowOrigin.x + actions.x + button.x,
-                                                         header.windowOrigin.y + actions.y + button.y)
-                readonly property real scaleFactor: Screen.devicePixelRatio
+            PixelAlignedImage {
+                originRoot: header
+                rootOrigin: header.windowOrigin
                 readonly property color tint: button.checked
                     ? (button.enabled ? header.checkedIconColor : header.disabledCheckedIconColor)
                     : (button.enabled ? header.iconColor : header.disabledIconColor)
                 width: 16
                 height: 16
-                x: Math.round((origin.x + (parent.width - width) / 2) * scaleFactor)
-                   / scaleFactor - origin.x
-                y: Math.round((origin.y + (parent.height - height) / 2) * scaleFactor)
-                   / scaleFactor - origin.y
+                x: (parent.width - width) / 2
+                y: (parent.height - height) / 2
                 source: "image://editor-icons/" + button.glyph + "/16/"
-                        + tint.toString().slice(1) + "/" + scaleFactor
-                smooth: false
+                        + tint.toString().slice(1) + "/" + Screen.devicePixelRatio
             }
         }
         background: ScreenControlShape {

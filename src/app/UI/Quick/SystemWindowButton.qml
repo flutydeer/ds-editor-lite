@@ -50,13 +50,12 @@ Basic.AbstractButton {
             backgroundColor: button.glyphSurface.a > 0
                              ? Qt.tint(button.glyphSurface, button.visibleFill) : button.visibleFill
         }
-        Image {
+        PixelAlignedImage {
             visible: !button.symbol.length
             anchors.centerIn: parent
             width: 14
             height: 14
             source: button.artwork
-            smooth: false
         }
     }
 }

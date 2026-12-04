@@ -60,20 +60,16 @@ Item {
         required property color tint
         property int side: 16
         property string sampling
-        readonly property point cellOrigin: Geometry.screenOrigin(cell, strip, strip.windowOrigin)
-        Image {
+        PixelAlignedImage {
             width: cell.side
             height: cell.side
             readonly property real dpr: Screen.devicePixelRatio
-            readonly property real originX: cell.cellOrigin.x
-            readonly property real originY: cell.cellOrigin.y
-            x: (Math.round((originX + (cell.width - width) / 2) * dpr)
-                - Math.round(strip.windowOrigin.x * dpr)) / dpr - (originX - strip.windowOrigin.x)
-            y: (Math.round((originY + (cell.height - height) / 2) * dpr)
-                - Math.round(strip.windowOrigin.y * dpr)) / dpr - (originY - strip.windowOrigin.y)
+            originRoot: strip
+            rootOrigin: strip.windowOrigin
+            x: (cell.width - width) / 2
+            y: (cell.height - height) / 2
             source: "image://editor-icons/" + cell.glyph + "/" + cell.side + "/"
                     + cell.tint.toString().slice(1) + "/" + dpr + (cell.sampling ? "/" + cell.sampling : "")
-            smooth: false
         }
     }
 

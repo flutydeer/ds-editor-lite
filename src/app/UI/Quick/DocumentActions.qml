@@ -30,18 +30,16 @@ Item {
         padding: 0
         hoverEnabled: true
         contentItem: Item {
-            Image {
+            PixelAlignedImage {
                 width: 16
                 height: 16
-                readonly property real scaleFactor: Screen.devicePixelRatio
-                readonly property real originX: strip.windowOrigin.x + buttons.x + button.x
-                readonly property real originY: strip.windowOrigin.y + buttons.y + button.y
-                x: Math.round((originX + (parent.width - width) / 2) * scaleFactor) / scaleFactor - originX
-                y: Math.round((originY + (parent.height - height) / 2) * scaleFactor) / scaleFactor - originY
+                originRoot: strip
+                rootOrigin: strip.windowOrigin
+                x: (parent.width - width) / 2
+                y: (parent.height - height) / 2
                 source: "image://editor-icons/" + button.glyph + "/16/"
                         + (button.enabled ? strip.iconColor : strip.disabledIconColor).toString().slice(1)
-                        + "/" + scaleFactor
-                smooth: false
+                        + "/" + Screen.devicePixelRatio
             }
         }
         background: Rectangle {

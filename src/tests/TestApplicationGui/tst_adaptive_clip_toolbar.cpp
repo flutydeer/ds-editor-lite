@@ -15,6 +15,7 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 
 #include "../TestSupport/QuickClipToolbar.h"
+#include "../TestSupport/QuickItems.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
 #include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Theme/ThemeIds.h>
@@ -47,6 +48,7 @@
 #include <QShortcut>
 #include <QSignalSpy>
 #include <QtTest/QTest>
+#include <cmath>
 
 namespace {
     namespace Bar = TestSupport::ClipBar;
@@ -291,6 +293,62 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     QCOMPARE(tip->transientParent(), window.windowHandle());
     QCOMPARE(tip->screen(), window.screen());
     QVERIFY(!tip->grabWindow().isNull());
+}
+
+void ApplicationGuiTests::clipToolIconsKeepTheirShapeAtFractionalPositions() {
+    QVERIFY(context->m_coreRuntime->documents().commitNewDocument(commandContext(),
+                                                                  toolbarDocument()));
+    QQuickWindow window;
+    window.resize(1100, 80);
+    QQuickItem slot(window.contentItem());
+    slot.setSize({1050, 28});
+    ClipEditorToolBarView toolbar;
+    toolbar.setDataContext(namedClip(*context->m_appModel, QStringLiteral("First clip")));
+    toolbar.attachQuickPresentation(&slot);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    settleToolbar();
+    const qreal dpr = window.effectiveDevicePixelRatio();
+    const auto onPixel = [dpr](qreal coordinate) {
+        return std::abs(coordinate * dpr - qRound(coordinate * dpr)) < 0.001;
+    };
+    QHash<QString, QImage> reference;
+    for (const auto shift : {0.0, 0.5, 1.5}) {
+        slot.setPosition(QPointF(12 + shift, 12 + shift) / dpr);
+        const QImage frame = window.grabWindow();
+        QVERIFY(!frame.isNull());
+        QVERIFY(saveToolbarEvidence(window, QStringLiteral("icon-phase-%1").arg(shift)));
+        for (const auto &name : {QStringLiteral("btnArrow"), QStringLiteral("btnNoteSplit")}) {
+            auto *button = Bar::control(toolbar, name);
+            QVERIFY(button && button->isVisible());
+            const auto *image = TestSupport::findQuickItem(button, [](const QQuickItem *item) {
+                return item->property("source").toUrl().scheme() == QStringLiteral("image") &&
+                       item->property("fillMode").isValid();
+            });
+            QVERIFY(image);
+            const auto texture = image->mapRectToScene(image->boundingRect());
+            QVERIFY2(onPixel(texture.left()) && onPixel(texture.top()) &&
+                     onPixel(texture.right()) && onPixel(texture.bottom()),
+                     qPrintable(QDebug::toString(std::make_pair(name, texture))));
+            const QPointF center = button->mapToScene(button->boundingRect().center()) * dpr;
+            const int margin = qRound(10 * dpr);
+            const QRect crop(center.toPoint() - QPoint(margin, margin),
+                             QSize(2 * margin, 2 * margin));
+            if (shift == 0) {
+                const auto icon = frame.copy(crop);
+                auto blank = icon;
+                blank.fill(icon.pixelColor(0, 0));
+                QVERIFY(icon != blank);
+                reference.insert(name, icon);
+            } else {
+                bool sameShape = false;
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx)
+                        sameShape |= frame.copy(crop.translated(dx, dy)) == reference.value(name);
+                QVERIFY2(sameShape, qPrintable(name));
+            }
+        }
+    }
 }
 
 void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPanel() {

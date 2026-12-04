@@ -399,6 +399,62 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
     QVERIFY(!historyManager->canUndo());
 }
 
+void ApplicationGuiTests::trackColorBandsKeepSquareTrailingCorners() {
+    auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.documents().commitNewDocument(
+        commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
+    QQuickWindow window;
+    window.resize(720, 390);
+    QQuickItem slot(window.contentItem());
+    slot.setSize({700, 370});
+    TrackEditorView editor;
+    const auto clearParent = qScopeGuard([] { trackController->setParentWidget(nullptr); });
+    editor.attachQuickPresentation(&slot);
+    for (int index = 0; index < 2; ++index) {
+        Automation::TrackDraftDto track;
+        track.name = QStringLiteral("Track %1").arg(index + 1);
+        track.colorIndex = index;
+        QVERIFY(runtime.project().insertTrack(commandContext(), index, track));
+    }
+    auto *sidebar = editor.findChild<TrackListView *>();
+    QVERIFY(sidebar);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTRY_VERIFY(TestSupport::sidebarRow(sidebar, 1));
+    const qreal dpr = window.effectiveDevicePixelRatio();
+    for (qreal shift : {0.0, 0.5, 1.5}) {
+        slot.setPosition(QPointF(8 + shift, 8 + shift) / dpr);
+        const QImage frame = window.grabWindow();
+        QVERIFY(!frame.isNull());
+        for (int track = 0; track < 2; ++track) {
+            const auto *label =
+                TestSupport::sidebarControl(sidebar, track, QStringLiteral("trackIndex"));
+            QVERIFY(label);
+            const auto color =
+                TestSupport::sidebarRow(sidebar, track)->property("indexColor").value<QColor>();
+            const auto band = label->mapRectToScene(label->boundingRect());
+            const QRect probe = QRectF(band.topLeft() * dpr, band.size() * dpr)
+                                    .toAlignedRect().adjusted(-1, -1, 1, 1);
+            QVERIFY(frame.rect().contains(probe));
+            const auto filled = [&](int x, int y) { return frame.pixelColor(x, y) == color; };
+            // Sample away from the number and the rounded leading corners.
+            const int innerX = qRound((band.right() - 6) * dpr);
+            const int innerY = qRound((band.top() + 8) * dpr);
+            QVERIFY(filled(innerX, innerY));
+            int left = probe.left(), right = probe.right();
+            int top = probe.top(), bottom = probe.bottom();
+            while (!filled(left, innerY)) ++left;
+            while (!filled(right, innerY)) --right;
+            while (!filled(innerX, top)) ++top;
+            while (!filled(innerX, bottom)) --bottom;
+            QCOMPARE(filled(left, top), false);
+            QCOMPARE(filled(left, bottom), false);
+            for (int y = top; y <= bottom; ++y)
+                QVERIFY2(filled(right, y), qPrintable(QDebug::toString(QPoint(right, y))));
+        }
+    }
+}
+
 void ApplicationGuiTests::mountedTrackPresentationKeepsInputAndViewport() {
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.documents().commitNewDocument(

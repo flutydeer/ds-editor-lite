@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import "ScreenGeometry.js" as Geometry
 
 Basic.MenuItem {
     id: item
@@ -11,12 +10,6 @@ Basic.MenuItem {
     readonly property var modelAction: entry ? entry.command : null
     readonly property bool active: highlighted || hovered
     readonly property color ink: enabled ? menuOwner.strip.ink : menuOwner.strip.disabledInk
-    readonly property point rowOrigin: Geometry.screenOrigin(item, menuOwner.contentItem, menuOwner.contentOrigin)
-    function imagePosition(left: real, top: real): point {
-        const origin = Qt.point(rowOrigin.x + left, rowOrigin.y + top)
-        const snap = Geometry.snapOffset(origin, Qt.point(0, 0), Screen.devicePixelRatio)
-        return Qt.point(left + snap.x, top + snap.y)
-    }
     width: menuOwner.availableWidth
     height: entry ? entry.height : 26
     implicitHeight: height
@@ -40,16 +33,16 @@ Basic.MenuItem {
         fill: item.active && item.enabled ? item.menuOwner.strip.menuHover : "transparent"
     }
     contentItem: Item {
-        Image {
-            readonly property point position: item.imagePosition(6, Math.floor((parent.height - height) / 2))
-            x: position.x
-            y: position.y
+        PixelAlignedImage {
+            originRoot: item.menuOwner.contentItem
+            rootOrigin: item.menuOwner.contentOrigin
+            x: 6
+            y: Math.floor((parent.height - height) / 2)
             width: 16
             height: 16
             source: !item.entry ? "" : item.checked
                 ? "image://editor-icons/checkmark_16_filled/16/" + item.ink.toString().slice(1)
                   + "/" + Screen.devicePixelRatio + "/svg" : item.entry.icon
-            smooth: false
         }
         ScreenLabel {
             x: item.entry ? item.entry.textInset : 0
@@ -81,17 +74,16 @@ Basic.MenuItem {
                 ? Qt.tint(item.menuOwner.strip.popupSurface, item.menuOwner.strip.menuHover)
                 : item.menuOwner.strip.popupSurface
         }
-        Image {
-            readonly property point position: item.imagePosition(parent.width - width - 7,
-                                                                  Math.floor((parent.height - height) / 2))
-            x: position.x
-            y: position.y
+        PixelAlignedImage {
+            originRoot: item.menuOwner.contentItem
+            rootOrigin: item.menuOwner.contentOrigin
+            x: parent.width - width - 7
+            y: Math.floor((parent.height - height) / 2)
             width: 14
             height: 14
             source: item.entry && item.entry.children
                 ? "image://editor-icons/chevron_right_16_regular/14/"
                   + item.ink.toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg" : ""
-            smooth: false
         }
     }
 }

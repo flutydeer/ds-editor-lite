@@ -332,6 +332,7 @@ private slots:
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned_data();
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned();
     void mountedTrackPresentationKeepsInputAndViewport();
+    void trackColorBandsKeepSquareTrailingCorners();
     void playbackPopupsEditTheMarkerChosenWhenTheyOpen();
     void timePopupEditsPositionAndDisplayFormat();
     void timelineLaneInputsEditAndRemoveMarkers_data();
@@ -379,6 +380,7 @@ private slots:
     void adaptiveClipToolbarOverflowKeepsTheNoteShortcut();
     void adaptiveClipToolbarMirrorsGroupsAndKeepsItsPopupOnScreen();
     void adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPanel();
+    void clipToolIconsKeepTheirShapeAtFractionalPositions();
     void clipToolbarHintsFollowTheHoveredTool();
     void themeQssDoesNotWarnOnAudioBackends_data();
     void themeQssDoesNotWarnOnAudioBackends();

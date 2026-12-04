@@ -265,13 +265,12 @@ FocusScope {
                             border.color: popup.colors["control.border.focus"]
                         }
                         contentItem: Item {
-                            Image {
+                            PixelAlignedImage {
                                 anchors.centerIn: parent
                                 width: 16
                                 height: 16
                                 source: "image://editor-icons/more_vertical_16_regular/16/c8c9cc/"
                                         + Screen.devicePixelRatio
-                                smooth: false
                             }
                         }
                     }
@@ -368,14 +367,13 @@ FocusScope {
                 anchors.centerIn: parent
                 anchors.horizontalCenterOffset: -2
                 spacing: 2
-                Image {
+                PixelAlignedImage {
                     readonly property color ink: popup.colors["icon.primary"]
                     width: 16
                     height: 16
                     anchors.verticalCenter: parent.verticalCenter
                     source: "image://editor-icons/" + action.glyph + "/16/"
                             + ink.toString().slice(1) + "/" + Screen.devicePixelRatio
-                    smooth: false
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter

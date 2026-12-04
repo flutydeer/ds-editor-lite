@@ -113,14 +113,13 @@ Item {
                     backgroundColor: entry.highlighted ? Qt.tint(strip.surface, strip.activeFill) : strip.surface
                     translucentSurface: true
                 }
-                Image {
+                PixelAlignedImage {
                     visible: entry.modelData.overflow
                     width: 16
                     height: 16
                     anchors.centerIn: parent
                     source: visible ? "image://editor-icons/more_horizontal_24_regular/16/"
                         + strip.iconColor.toString().slice(1) + "/" + Screen.devicePixelRatio : ""
-                    smooth: false
                 }
             }
         }

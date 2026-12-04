@@ -59,18 +59,15 @@ Item {
                 color: root.colors.ink
                 backgroundColor: Qt.tint(root.colors.surface, button.fill)
             }
-            Image {
+            PixelAlignedImage {
                 width: 16
                 height: 16
-                readonly property real dpr: Screen.devicePixelRatio
-                readonly property real arrowX: parent.width - (root.arrowAreaWidth + width) / 2
-                x: (Math.round((root.windowOrigin.x + arrowX) * dpr)
-                    - Math.round(root.windowOrigin.x * dpr)) / dpr
-                y: (Math.round((root.windowOrigin.y + (parent.height - height) / 2) * dpr)
-                    - Math.round(root.windowOrigin.y * dpr)) / dpr
+                originRoot: root
+                rootOrigin: root.windowOrigin
+                x: parent.width - (root.arrowAreaWidth + width) / 2
+                y: (parent.height - height) / 2
                 source: "image://editor-icons/chevron_down_16_regular/16/"
-                        + root.colors.ink.toString().slice(1) + "/" + dpr
-                smooth: false
+                        + root.colors.ink.toString().slice(1) + "/" + Screen.devicePixelRatio
             }
         }
     }

@@ -80,13 +80,12 @@ Window {
         height: prompt.height
         focus: true
         Keys.onEscapePressed: event => { prompt.close(); event.accepted = true }
-        Image {
+        PixelAlignedImage {
             visible: !prompt.naming
             x: Math.round(prompt.margin * prompt.dpr) / prompt.dpr
             y: Math.round(prompt.topMargin * prompt.dpr) / prompt.dpr
             width: prompt.metrics.iconSide; height: width
             source: prompt.naming ? "" : "image://preset-prompt/question/" + Screen.devicePixelRatio
-            smooth: false
             Accessible.ignored: true
         }
         Ui.ScreenLabel {

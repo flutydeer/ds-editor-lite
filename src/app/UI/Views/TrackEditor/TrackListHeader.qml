@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import "ScreenGeometry.js" as Geometry
 
 Item {
     id: root
@@ -42,18 +41,16 @@ Item {
                         ? button.palette.highlight : "transparent"
         }
         contentItem: Item {
-            Image {
+            PixelAlignedImage {
                 readonly property real dpr: Screen.devicePixelRatio
-                readonly property point origin: Geometry.screenOrigin(button, root, root.windowOrigin)
+                originRoot: root
+                rootOrigin: root.windowOrigin
                 width: 16
                 height: 16
-                x: (Math.round((origin.x + (parent.width - width) / 2) * dpr)
-                    - Math.round(root.windowOrigin.x * dpr)) / dpr - button.x
-                y: (Math.round((origin.y + (parent.height - height) / 2) * dpr)
-                    - Math.round(root.windowOrigin.y * dpr)) / dpr - button.y
+                x: (parent.width - width) / 2
+                y: (parent.height - height) / 2
                 source: "image://editor-icons/" + button.glyph + "/16/"
                         + root.colors.icon.toString().slice(1) + "/" + dpr
-                smooth: false
             }
         }
     }

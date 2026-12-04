@@ -202,14 +202,13 @@ Rectangle {
                                 }
                             }
                             contentItem: Item {
-                                Image {
+                                Controls.PixelAlignedImage {
                                     x: 7
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 20
                                     height: 20
                                     source: "image://editor-icons/" + root.icons[tab.index] + "/20/" +
                                             tab.ink.toString().slice(1) + "/" + Screen.devicePixelRatio
-                                    smooth: false
                                 }
                                 Controls.ScreenLabel {
                                     x: 33

@@ -40,11 +40,10 @@ FocusScope {
         Basic.ToolTip.delay: Qt.styleHints.mousePressAndHoldInterval
         Basic.ToolTip.text: hint
         Accessible.description: hint
-        indicator: Image {
+        indicator: PixelAlignedImage {
             width: root.radioSize
             height: width
             y: Math.round((choice.height - height) / 2)
-            smooth: false
             source: "image://lyric-search-radio/" + width + "/" + Screen.devicePixelRatio + "/"
                     + choice.checked + "/" + choice.hovered + "/" + choice.down + "/"
                     + root.ink.toString().slice(1)

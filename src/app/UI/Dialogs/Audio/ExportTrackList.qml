@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import ".."
-import "../ScreenGeometry.js" as Geometry
 
 ListView {
     id: list
@@ -74,18 +73,16 @@ ListView {
             originRoot: list.form
             rootOrigin: list.form.rootOrigin
         }
-        Image {
+        PixelAlignedImage {
             id: check
             readonly property rect bounds: list.appearance.check
-            readonly property point position: Geometry.screenOrigin(row, list.form, list.form.rootOrigin)
-            readonly property point offset: Geometry.snapOffset(Qt.point(position.x + bounds.x, position.y + bounds.y),
-                                                                 list.form.rootOrigin, Screen.devicePixelRatio)
-            x: bounds.x + offset.x
-            y: bounds.y + offset.y
-            width: Math.round(bounds.width * Screen.devicePixelRatio) / Screen.devicePixelRatio
-            height: Math.round(bounds.height * Screen.devicePixelRatio) / Screen.devicePixelRatio
+            originRoot: list.form
+            rootOrigin: list.form.rootOrigin
+            x: bounds.x
+            y: bounds.y
+            width: bounds.width
+            height: bounds.height
             source: list.appearance["image" + Number(list.enabled) + Number(row.selected)]
-            smooth: false
         }
         ScreenLabel {
             id: label

@@ -160,22 +160,13 @@ Item {
                 onTapped: eventPoint => sidebar.openTrackMenu(row.track, row.mapToItem(sidebar, eventPoint.position))
             }
             ScreenControlShape {
-                id: indexBand
                 x: 1
                 width: 24
                 height: Math.max(0, parent.height - 1)
                 originRoot: sidebar
                 rootOrigin: sidebar.windowOrigin
                 radius: 4
-                fill: row.indexColor
-            }
-            ScreenControlShape {
-                x: indexBand.x + indexBand.width - 5
-                width: 5
-                height: indexBand.height
-                originRoot: sidebar
-                rootOrigin: sidebar.windowOrigin
-                radius: 0
+                squareEdges: Qt.RightEdge
                 fill: row.indexColor
             }
             ScreenLabel {

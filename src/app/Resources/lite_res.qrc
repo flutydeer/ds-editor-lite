@@ -68,6 +68,7 @@
         <file alias="ui/ScreenGeometry.js">../UI/Quick/ScreenGeometry.js</file>
         <file alias="ui/ScreenControlShape.qml">../UI/Quick/ScreenControlShape.qml</file>
         <file alias="ui/ScreenPixmapIcon.qml">../UI/Quick/ScreenPixmapIcon.qml</file>
+        <file alias="ui/PixelAlignedImage.qml">../UI/Quick/PixelAlignedImage.qml</file>
         <file alias="ui/ScreenToolTip.qml">../UI/Quick/ScreenToolTip.qml</file>
         <file alias="ui/ChannelToggle.qml">../UI/Quick/ChannelToggle.qml</file>
         <file alias="ui/MixConsole.qml">../UI/Views/MixConsole/MixConsole.qml</file>
