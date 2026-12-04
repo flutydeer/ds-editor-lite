@@ -3,6 +3,7 @@
 #include "ProjectPopupWindow.h"
 #include "TitleBarSections.h"
 #include "TitleBarQuickView.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -42,7 +43,8 @@ namespace {
     }
 }
 
-TitleBarComboBox::TitleBarComboBox(QWidget *parent) : QQuickWidget(parent) {
+TitleBarComboBox::TitleBarComboBox(QWidget *parent)
+    : QQuickWidget(&sharedEditorQmlEngine(), parent) {
     setObjectName("titleBarComboBox");
     setFixedHeight(kComboHeight);
     setMinimumWidth(kMinComboWidth);

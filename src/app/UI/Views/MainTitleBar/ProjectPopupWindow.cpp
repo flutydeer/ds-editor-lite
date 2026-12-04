@@ -3,6 +3,7 @@
 #include "TitleBarQuickView.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
@@ -44,7 +45,7 @@ namespace {
 }
 
 ProjectPopupWindow::ProjectPopupWindow(QWidget &selector)
-    : m_selector(selector) {
+    : QQuickView(&sharedEditorQmlEngine(), nullptr), m_selector(selector) {
     QObject::setParent(&selector);
     const SingletonRegistry::Scope scope(ObjectContext::of(&selector));
     ObjectContext::bind(this);

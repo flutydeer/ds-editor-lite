@@ -12,6 +12,7 @@
 #include "UI/Controls/SingerMenuActions.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickMenuActions.h"
 #include "UI/Utils/QuickWidgetPointerInput.h"
@@ -100,7 +101,8 @@ namespace {
     }
 }
 
-ClipEditorToolBarView::ClipEditorToolBarView(QWidget *parent) : QQuickWidget(parent) {
+ClipEditorToolBarView::ClipEditorToolBarView(QWidget *parent)
+    : QQuickWidget(&sharedEditorQmlEngine(), parent) {
     setObjectName(QStringLiteral("ClipEditorToolBarView"));
     setFixedHeight(28);
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
