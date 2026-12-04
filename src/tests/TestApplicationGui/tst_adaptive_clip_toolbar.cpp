@@ -795,6 +795,7 @@ void ApplicationGuiTests::adaptiveClipToolbarMirrorsGroupsAndKeepsItsPopupOnScre
     QTRY_VERIFY(names->property("visible").toBool());
     auto *nameContent = nameGroup->property("popupContent").value<QQuickItem *>();
     QVERIFY(nameContent && nameContent->window());
+    QTRY_COMPARE(QGuiApplication::focusWindow(), nameContent->window());
     QTest::keyClick(nameContent->window(), Qt::Key_Escape);
     QTRY_VERIFY(!names->property("visible").toBool());
 }

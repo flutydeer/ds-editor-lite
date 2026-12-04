@@ -184,9 +184,15 @@ Item {
             margins: 4
             focus: true
             closePolicy: Basic.Popup.CloseOnEscape | Basic.Popup.CloseOnPressOutsideParent
-            contentItem: Item {
+            onAboutToShow: y = strip.commands.overflowPopupOffset(anchor, height, margins)
+            contentItem: FocusScope {
                 id: overflowContent
+                focus: true
                 Window.onWindowChanged: strip.commands.ownPopup(overflowContent)
+                Keys.onEscapePressed: event => {
+                    overflowPopup.close()
+                    event.accepted = true
+                }
             }
             background: ScreenControlShape {
                 originRoot: overflowContent.Window.window ? overflowContent.Window.window.contentItem : strip

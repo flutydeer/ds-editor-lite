@@ -39,6 +39,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QTimer>
 #include <algorithm>
 #include <optional>
 
@@ -467,12 +468,27 @@ void ClipEditorToolBarViewPrivate::showHint(QQuickItem *source, const QString &t
     m_hint->setHovered(true, source);
 }
 
+qreal ClipEditorToolBarViewPrivate::overflowPopupOffset(QQuickItem *anchor, qreal height,
+                                                       qreal margin) const {
+    const auto *window = EditorInputSurface(anchor).renderWindow();
+    const auto *screen = window ? window->screen() : nullptr;
+    if (!screen)
+        return anchor->height();
+    const auto available = screen->availableGeometry();
+    const auto top = anchor->mapToGlobal(QPointF()).y();
+    const auto below = available.bottom() + 1 - (top + anchor->height()) - margin;
+    const auto above = top - available.top() - margin;
+    return below < height && above > below ? -height : anchor->height();
+}
+
 void ClipEditorToolBarViewPrivate::ownPopup(QQuickItem *content) {
     auto *popup = content ? content->window() : nullptr;
     if (!popup || (q_ptr->quickContent() && popup == q_ptr->quickContent()->window()))
         return;
     const SingletonRegistry::Scope scope(m_context);
     ObjectContext::bind(popup);
+    connect(popup, &QWindow::visibleChanged, this,
+            &ClipEditorToolBarViewPrivate::restorePopupFocus, Qt::UniqueConnection);
 #ifdef Q_OS_WIN
     const auto *theme = ThemeManager::instance();
     if (QGuiApplication::platformName() == QStringLiteral("windows") && SystemUtils::isWindows11()
@@ -488,8 +504,32 @@ void ClipEditorToolBarViewPrivate::ownPopup(QQuickItem *content) {
         }
     }
 #endif
-    if (popup->isVisible())
+    if (popup->isVisible()) {
         WindowFrameUtils::applyPopupEffects(*popup);
+        if (!popup->isActive())
+            popup->requestActivate();
+    }
+}
+
+void ClipEditorToolBarViewPrivate::restorePopupFocus(bool visible) {
+    if (visible)
+        return;
+    const QPointer<QWindow> popup(qobject_cast<QWindow *>(sender()));
+    // Another toolbar popup can open from the same click that closed this one.
+    QTimer::singleShot(0, this, [popup] {
+        if (!popup || popup->isVisible() || QGuiApplication::focusWindow() != popup)
+            return;
+        auto *owner = popup->transientParent();
+        if (!owner || !owner->isVisible())
+            return;
+        const auto windows = QGuiApplication::topLevelWindows();
+        const bool anotherPopupIsOpen = std::ranges::any_of(windows, [owner](const QWindow *window) {
+            return window->type() == Qt::Popup && window->transientParent() == owner &&
+                   window->isVisible();
+        });
+        if (!anotherPopupIsOpen)
+            owner->requestActivate();
+    });
 }
 
 void ClipEditorToolBarViewPrivate::finishEditing() {
