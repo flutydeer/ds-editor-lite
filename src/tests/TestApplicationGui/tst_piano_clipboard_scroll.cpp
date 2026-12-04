@@ -1,5 +1,6 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
+#include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/EditorContextMenus.h"
 
 #include "AppContext.h"
@@ -32,17 +33,15 @@
 #include <functional>
 
 namespace {
-    void withPianoMenu(PianoRollView &owner, PianoRollRhiWidget &canvas, const QPoint &position,
+    void withPianoMenu(PianoRollCanvasItem &canvas, const QPoint &position,
                        const std::function<void(QQuickItem &)> &interact) {
-        const auto global = canvas.mapToGlobal(position);
-        QCursor::setPos(global);
-        QTest::mouseMove(owner.windowHandle(), owner.mapFromGlobal(global));
-        QContextMenuEvent event(QContextMenuEvent::Mouse, position, global);
-        QApplication::sendEvent(&canvas, &event);
+        QCursor::setPos(canvas.mapToGlobal(position).toPoint());
+        QTest::mouseMove(canvas.window(), canvas.mapToScene(position).toPoint());
+        TestSupport::requestPianoMenu(canvas, position);
         const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *menu = nullptr;
         QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
-        QCOMPARE(TestSupport::editorContextOwner(*menu), owner.windowHandle());
+        QCOMPARE(TestSupport::editorContextOwner(*menu), canvas.window());
         interact(*menu);
         QTRY_VERIFY(!TestSupport::editorContextMenu());
     }
@@ -84,16 +83,15 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
     const auto previousCursor = QCursor::pos();
     const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(previousCursor); });
     view->hide();
-    PianoRollView piano;
+    TestSupport::PianoRollWindow pianoWindow;
+    auto &piano = pianoWindow.view();
     piano.setDataContext(singingClip);
     const auto detach = qScopeGuard([&] { piano.setDataContext(nullptr); });
-    piano.resize(1000, 600);
-    piano.show();
-    piano.activateWindow();
-    QTRY_VERIFY(piano.isActiveWindow());
+    TestSupport::showQuickEditorWindow(pianoWindow, {1000, 600});
+    QTRY_VERIFY(pianoWindow.isActive());
     QVERIFY(piano.setViewScale(1.0, 1.0));
     QVERIFY(piano.centerAt(singingClip->start() + 1920, 62));
-    auto *canvas = piano.findChild<PianoRollRhiWidget *>();
+    auto *canvas = piano.findChild<PianoRollCanvasItem *>();
     QVERIFY(canvas);
     canvas->setHorizontalBarValue(0);
     piano.onEditModeChanged(ClipEditorGlobal::Select);
@@ -105,13 +103,13 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
     const auto secondPosition = pointAt(1080, 64);
     const auto destinationPosition = pointAt(2180, 58);
     for (const auto &point : {sourcePosition, secondPosition, destinationPosition})
-        QVERIFY(canvas->rect().contains(point));
-    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, sourcePosition);
-    QTest::mouseClick(canvas, Qt::LeftButton, Qt::ControlModifier, secondPosition);
+        QVERIFY(canvas->contains(point));
+    TestSupport::pianoMouseClick(canvas, Qt::LeftButton, Qt::NoModifier, sourcePosition);
+    TestSupport::pianoMouseClick(canvas, Qt::LeftButton, Qt::ControlModifier, secondPosition);
     QCOMPARE(appStatus->selectedNotes.get(), originalIds);
     historyManager->reset();
     const auto before = runtime.documentVersion();
-    withPianoMenu(piano, *canvas, sourcePosition, [&](QQuickItem &menu) {
+    withPianoMenu(*canvas, sourcePosition, [&](QQuickItem &menu) {
         auto *copy = TestSupport::editorContextAction(menu, PianoRollContextMenuController::tr("&Copy"));
         QVERIFY(copy);
         TestSupport::clickEditorContextAction(copy);
@@ -122,8 +120,8 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
         ControllerGlobal::ElemMimeType.at(ControllerGlobal::NoteWithParams)));
     const QList<int> previewStarts{2160, 2640};
     const auto noteAndPronunciationImages = [&] {
-        const auto frame = canvas->grabFramebuffer();
-        const auto dpr = canvas->devicePixelRatioF();
+        const auto frame = TestSupport::grabQuickItem(pianoWindow, *canvas);
+        const auto dpr = pianoWindow.effectiveDevicePixelRatio();
         QList<QImage> images;
         for (qsizetype i = 0; i < drafts.size(); ++i) {
             const auto key = drafts[i].keyIndex;
@@ -142,7 +140,7 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
                          [](const QImage &image) { return image.isNull(); }));
     QList<QImage> previewRegions;
     const auto previewAndFinish = [&](bool commit) {
-        withPianoMenu(piano, *canvas, destinationPosition, [&](QQuickItem &menu) {
+        withPianoMenu(*canvas, destinationPosition, [&](QQuickItem &menu) {
             auto *paste = TestSupport::editorContextAction(menu, PianoRollContextMenuController::tr("&Paste"));
             QVERIFY(paste);
             QVERIFY(paste->isEnabled());
@@ -193,7 +191,7 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
         QCOMPARE(note->lyric(), source.lyric);
         QCOMPARE(note->pronunciation().edited, source.pronunciation.edited);
         const auto middle = pointAt(note->localStart() + note->length() / 2, note->keyIndex());
-        QTest::mouseClick(canvas, Qt::LeftButton, {}, middle);
+        TestSupport::pianoMouseClick(canvas, Qt::LeftButton, {}, middle);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{note->id()});
     }
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
@@ -231,28 +229,27 @@ void ApplicationGuiTests::pronunciationMenuChangesOnlyTheClickedNote() {
     QCOMPARE(notes.size(), 2);
     const auto untouched = notes.last()->serialize();
     view->hide();
-    PianoRollView piano;
+    TestSupport::PianoRollWindow pianoWindow;
+    auto &piano = pianoWindow.view();
     piano.setDataContext(singingClip);
     const auto detach = qScopeGuard([&] { piano.setDataContext(nullptr); });
-    piano.resize(1000, 600);
-    piano.show();
-    piano.activateWindow();
+    TestSupport::showQuickEditorWindow(pianoWindow, {1000, 600});
     QVERIFY(piano.setViewScale(1.0, 1.0));
     QVERIFY(piano.centerAt(1920, 60));
-    auto *canvas = piano.findChild<PianoRollRhiWidget *>();
+    auto *canvas = piano.findChild<PianoRollCanvasItem *>();
     QVERIFY(canvas);
     QTRY_VERIFY(canvas->isVisible());
     const auto *note = notes.first();
     const auto position = TestSupport::pianoPoint(
                               *canvas, singingClip->start() + note->localStart() + note->length() / 2,
                               note->keyIndex() - 0.5) + QPoint(0, 7);
-    QVERIFY(canvas->rect().contains(position));
+    QVERIFY(canvas->contains(position));
     appStatus->selectedNotes = QList<int>{notes.last()->id()};
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto beforeContents = TestSupport::projectSnapshot(*context->m_appModel);
     if (pressMouseButton) {
-        QTest::mouseClick(canvas, Qt::RightButton, Qt::NoModifier, position);
+        TestSupport::pianoMouseClick(canvas, Qt::RightButton, Qt::NoModifier, position);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{notes.first()->id()});
     } else {
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{notes.last()->id()});
@@ -260,7 +257,7 @@ void ApplicationGuiTests::pronunciationMenuChangesOnlyTheClickedNote() {
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
     QVERIFY(!historyManager->canUndo());
-    withPianoMenu(piano, *canvas, position, [&](QQuickItem &menu) {
+    withPianoMenu(*canvas, position, [&](QQuickItem &menu) {
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{notes.first()->id()});
         auto *current = TestSupport::editorContextAction(menu, first.pronunciation.edited);
         auto *alternative = TestSupport::editorContextAction(menu, first.pronunciationCandidates.last());

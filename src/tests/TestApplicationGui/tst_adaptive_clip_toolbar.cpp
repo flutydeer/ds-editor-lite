@@ -15,6 +15,7 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 
 #include "../TestSupport/QuickClipToolbar.h"
+#include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/QuickItems.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
 #include <lite/GUI/Controls/ToolTip.h>
@@ -110,13 +111,13 @@ namespace {
         return nullptr;
     }
 
-    int nameOverflowWidth(ClipEditorToolBarView &toolbar, QQuickItem &label) {
-        const int narrow = qMax(toolbar.minimumWidth(), toolbar.minimumSizeHint().width());
-        for (int width = toolbar.width(); width >= narrow; width -= 4) {
-            toolbar.resize(width, toolbar.height());
+    int nameOverflowWidth(Bar::Window &window, QQuickItem &label) {
+        const int narrow = window.toolbar().minimumSizeHint().width();
+        for (int width = window.width(); width >= narrow; width -= 4) {
+            window.resize(width, window.height());
             settleToolbar();
             if (label.property("overflow").toBool())
-                return toolbar.width();
+                return window.width();
         }
         return -1;
     }
@@ -195,91 +196,73 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     auto *clip = namedClip(*context->m_appModel, QStringLiteral("First clip"));
     QVERIFY(clip);
 
-    QWidget window;
-    ClipEditorToolBarView toolbar(&window);
-    toolbar.setDataContext(clip);
     constexpr QPoint toolbarOffset(40, 58);
+    Bar::Window window(toolbarOffset);
+    auto &toolbar = window.toolbar();
+    toolbar.setDataContext(clip);
     // Keep the tools inline even on a small virtual desktop at a high scale factor.
     window.setMinimumWidth(toolbar.sizeHint().width() + 2 * toolbarOffset.x());
     TestSupport::placeWindowOnScreen(window, {1000, 160});
-    toolbar.setGeometry(toolbarOffset.x(), toolbarOffset.y(), window.width() - 2 * toolbarOffset.x(),
-                        toolbar.height());
-    window.show();
-    window.activateWindow();
-    QTRY_VERIFY(window.isActiveWindow());
+    TestSupport::showQuickEditorWindow(window, window.size());
 
     auto *pencil = Bar::control(toolbar, QStringLiteral("btnNotePencil"));
     auto *eraser = Bar::control(toolbar, QStringLiteral("btnNoteEraser"));
     QVERIFY(pencil && eraser);
-    const auto local = pencil->mapToScene(pencil->boundingRect().center()).toPoint();
-    const auto windowPosition = toolbar.mapTo(&window, local);
+    auto *strip = toolbar.quickContent();
+    const auto windowPosition = TestSupport::quickCenter(pencil);
     const auto away = QPoint(windowPosition.x(), 4);
     // Keep the input region on screen even if the widened fixture extends past its edges.
     const auto screenArea = window.screen()->availableGeometry();
     const auto shift = screenArea.center().x() - window.mapToGlobal(windowPosition).x();
-    window.move(window.x() + shift, window.y());
+    window.setPosition(window.x() + shift, window.y());
     QVERIFY(screenArea.contains(window.mapToGlobal(away)));
     const auto hoverTool = [&](QQuickItem *tool) {
-        QCOMPARE(tool->window(), toolbar.quickWindow());
+        QCOMPARE(tool->window(), &window);
         QVERIFY(tool->isVisible() && tool->isEnabled());
         const auto center = tool->boundingRect().center();
         const auto position = tool->mapToScene(center).toPoint();
-        QVERIFY(toolbar.rect().contains(position));
-        const auto global = toolbar.mapToGlobal(position);
+        QVERIFY(strip->contains(strip->mapFromScene(position)));
+        const auto global = window.mapToGlobal(position);
         QCOMPARE(tool->mapToGlobal(center).toPoint(), global);
         QVERIFY(window.screen()->availableGeometry().contains(global));
-        TestSupport::hoverWidget(toolbar, position);
+        TestSupport::hoverWindowAtGlobal(window, global);
     };
-    TestSupport::hoverWidget(window, away);
+    TestSupport::hoverWindowAtGlobal(window, window.mapToGlobal(away));
     hoverTool(eraser);
-    if (QTest::currentTestFailed())
-        return;
-    QCOMPARE(toolbar.toolTip(), eraser->property("spec").toMap().value("title").toString());
-    hoverTool(pencil);
     if (QTest::currentTestFailed())
         return;
     ToolTip *tip = nullptr;
     QTRY_VERIFY((tip = toolbar.findChild<ToolTip *>()) && tip->isExposed());
+    QCOMPARE(tip->title(), eraser->property("spec").toMap().value("title").toString());
+    hoverTool(pencil);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY((tip = toolbar.findChild<ToolTip *>()) && tip->isExposed());
     const auto spec = pencil->property("spec").toMap();
     QCOMPARE(tip->title(), spec.value("title").toString());
     QCOMPARE(tip->shortcutKey(), spec.value("key").toString());
-    QCOMPARE(tip->transientParent(), window.windowHandle());
+    QCOMPARE(tip->transientParent(), &window);
     QCOMPARE(tip->screen(), window.screen());
     QVERIFY(!tip->message().isEmpty());
     QVERIFY(!tip->grabWindow().isNull());
-    TestSupport::hoverWidget(window, away);
+    TestSupport::hoverWindowAtGlobal(window, window.mapToGlobal(away));
     QTRY_VERIFY(!toolbar.findChild<ToolTip *>() || !toolbar.findChild<ToolTip *>()->isVisible());
 
     struct PointerEntry final : QObject {
-        QPointF local;
-        QPointF scene;
         int moves = 0;
-        bool entered = false;
 
         bool eventFilter(QObject *, QEvent *event) override {
-            if (event->type() == QEvent::Enter) {
-                const auto &entry = *static_cast<QEnterEvent *>(event);
-                entered = true;
-                local = entry.position();
-                scene = entry.scenePosition();
-            } else if (event->type() == QEvent::MouseMove || event->type() == QEvent::HoverMove) {
+            if (event->type() == QEvent::MouseMove)
                 ++moves;
-            }
             return false;
         }
     } entry;
-    QVERIFY(!toolbar.rect().contains(windowPosition));
-    toolbar.hide();
-    QVERIFY(!window.childAt(windowPosition));
-    TestSupport::hoverWidget(window, windowPosition);
+    strip->setVisible(false);
     const auto global = window.mapToGlobal(windowPosition);
+    TestSupport::hoverWindowAtGlobal(window, global);
     QCOMPARE(QCursor::pos(), global);
-    toolbar.installEventFilter(&entry);
-    // Showing the child under the stationary pointer delivers a QWidget enter without a move.
-    toolbar.show();
-    QVERIFY(entry.entered);
-    QCOMPARE(entry.local.toPoint(), local);
-    QCOMPARE(entry.scene.toPoint(), windowPosition);
+    window.installEventFilter(&entry);
+    strip->setVisible(true);
     const auto visibleTip = [&]() -> ToolTip * {
         for (auto *candidate : toolbar.findChildren<ToolTip *>())
             if (candidate->isExposed())
@@ -290,7 +273,7 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     QCOMPARE(entry.moves, 0);
     QVERIFY(exposed);
     QCOMPARE(tip->title(), spec.value("title").toString());
-    QCOMPARE(tip->transientParent(), window.windowHandle());
+    QCOMPARE(tip->transientParent(), &window);
     QCOMPARE(tip->screen(), window.screen());
     QVERIFY(!tip->grabWindow().isNull());
 }
@@ -371,7 +354,7 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
     window.requestActivate();
     const QPointer<BottomPanelView> bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
-    auto *attachedParent = bottom->parentWidget();
+    auto *attachedParent = bottom->quickContent()->parentItem();
     QVERIFY(attachedParent);
     bottom->clipEditorView()->onActiveClipChanged(singingClip->id());
     QTRY_VERIFY(window.isActive());
@@ -426,7 +409,7 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isTopLevel() && detached->isVisible());
-    QCOMPARE(detached->contentWidget(), bottom.data());
+    QCOMPARE(bottom->quickContent()->window(), detached);
     detached->requestActivate();
     QTRY_VERIFY(detached->isActive());
     const int floatingMinimum =
@@ -444,7 +427,7 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
     }
 
     QCloseEvent close;
-    QApplication::sendEvent(bottom.data(), &close);
+    QApplication::sendEvent(detached, &close);
     QVERIFY(!close.isAccepted());
     QVERIFY(!detached->isVisible());
     const auto docked = [&] {
@@ -455,7 +438,7 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
                   .arg(window.isVisible()).arg(bottom->quickContent()->isVisible())
                   .arg(bottom->quickContent()->window() == &window)
                   .arg(window.width()).arg(window.height())));
-    QCOMPARE(bottom->parentWidget(), attachedParent);
+    QCOMPARE(bottom->quickContent()->parentItem(), attachedParent);
     settleToolbar();
     verifyGeometry();
     if (QTest::currentTestFailed())
@@ -502,13 +485,11 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
                                             clipState == 1 ? QStringLiteral("Second clip")
                                                            : QStringLiteral("First clip"));
     QVERIFY(clipState == 2 || clip);
-    ClipEditorToolBarView toolbar;
-    ThemeManager::instance()->addStyleRoot(&toolbar);
+    Bar::Window window;
+    auto &toolbar = window.toolbar();
     toolbar.setDataContext(clip);
     // Start fully inline before checking overflow at narrower widths.
-    toolbar.resize(qMax(1400, toolbar.sizeHint().width()), 48);
-    toolbar.show();
-    toolbar.activateWindow();
+    TestSupport::showQuickEditorWindow(window, {qMax(1400, toolbar.sizeHint().width()), 28});
     settleToolbar();
     QList<QQuickItem *> items;
     QList<qreal> naturalWidths;
@@ -524,16 +505,16 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
     const int groupCount = clipState == 0 ? 4 : clipState == 1 ? 1 : 0;
     QCOMPARE(toolbar.minimumSizeHint().width(), 28 * groupCount + 18 * qMax(0, groupCount - 1));
     verifyGroupAnchors(toolbar, items);
-    QVERIFY(saveToolbarEvidence(toolbar, QStringLiteral("full")));
+    QVERIFY(saveToolbarEvidence(window, QStringLiteral("full")));
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
-    const int narrow = qMax(toolbar.minimumWidth(), toolbar.minimumSizeHint().width());
+    const int narrow = toolbar.minimumSizeHint().width();
     if (clipState != 2) {
         QSet<int> toolOverflowCounts;
-        for (int width = toolbar.width(); width >= narrow; --width) {
-            toolbar.resize(width, toolbar.height());
+        for (int width = window.width(); width >= narrow; --width) {
+            window.resize(width, window.height());
             settleToolbar();
             int toolCount = 0;
             bool inlineStarted = false;
@@ -567,7 +548,7 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
             Bar::click(toolbar, more);
             QTRY_VERIFY(popup->property("visible").toBool());
             if (group == 0)
-                QVERIFY(saveToolbarEvidence(toolbar, QStringLiteral("narrow")));
+                QVERIFY(saveToolbarEvidence(window, QStringLiteral("narrow")));
             else {
                 QVERIFY(!Bar::popup(toolbar)->property("visible").toBool());
                 QCOMPARE(popup->property("height").toReal(),
@@ -583,12 +564,12 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
             }
             QMetaObject::invokeMethod(popup, "close");
         }
-        toolbar.resize(1400, toolbar.height());
+        window.resize(1400, window.height());
         settleToolbar();
         for (auto *item : items)
             QVERIFY(!item->property("overflow").toBool());
     } else {
-        toolbar.resize(30, toolbar.height());
+        window.resize(30, window.height());
         settleToolbar();
         for (int group = 0; group < 4; ++group)
             QVERIFY(!Bar::more(toolbar, group)->isVisible());
@@ -631,22 +612,20 @@ void ApplicationGuiTests::adaptiveClipToolbarNameMigrationKeepsTargetAndUndo() {
     auto *first = namedClip(*context->m_appModel, QStringLiteral("First clip"));
     auto *second = namedClip(*context->m_appModel, QStringLiteral("Second clip"));
     QVERIFY(first && second);
-    ClipEditorToolBarView toolbar;
-    ThemeManager::instance()->addStyleRoot(&toolbar);
+    Bar::Window window;
+    auto &toolbar = window.toolbar();
     toolbar.setDataContext(first);
-    toolbar.resize(1400, 48);
-    toolbar.show();
-    toolbar.activateWindow();
+    TestSupport::showQuickEditorWindow(window, {1400, 28});
     settleToolbar();
     auto *label = Bar::control(toolbar, "leClipName");
     QVERIFY(label);
     auto *inlineHost = label->parentItem();
-    const int narrow = nameOverflowWidth(toolbar, *label);
+    const int narrow = nameOverflowWidth(window, *label);
     QVERIFY(narrow > 0);
     auto *popupHost = label->parentItem();
     QVERIFY(popupHost != inlineHost);
     if (!popupFirst) {
-        toolbar.resize(1400, toolbar.height());
+        window.resize(1400, window.height());
         settleToolbar();
         QCOMPARE(label->parentItem(), inlineHost);
     } else {
@@ -663,7 +642,7 @@ void ApplicationGuiTests::adaptiveClipToolbarNameMigrationKeepsTargetAndUndo() {
     QVERIFY(overlay && overlay->isEditing());
     QSignalSpy commits(overlay, &QuickInlineTextEdit::textSubmitted);
     Bar::type(Bar::field(label), QStringLiteral("Committed on migration"));
-    toolbar.resize(popupFirst ? 1400 : narrow, toolbar.height());
+    window.resize(popupFirst ? 1400 : narrow, window.height());
     settleToolbar();
     QCOMPARE(commits.size(), 1);
     QCOMPARE(first->name(), QStringLiteral("Committed on migration"));
@@ -701,30 +680,27 @@ void ApplicationGuiTests::adaptiveClipToolbarOverflowKeepsTheNoteShortcut() {
     QVERIFY(runtime.documents().commitNewDocument(commandContext(), toolbarDocument()));
     auto *clip = namedClip(*context->m_appModel, QStringLiteral("First clip"));
     QVERIFY(clip);
-    ClipEditorToolBarView toolbar;
-    ThemeManager::instance()->addStyleRoot(&toolbar);
+    Bar::Window window;
+    auto &toolbar = window.toolbar();
     toolbar.setDataContext(clip);
-    toolbar.resize(1400, 48);
-    toolbar.show();
-    toolbar.activateWindow();
+    TestSupport::showQuickEditorWindow(window, {1400, 28});
     settleToolbar();
     auto *note = Bar::control(toolbar, "btnNotePencil");
     QVERIFY(note);
-    toolbar.resize(qMax(toolbar.minimumWidth(), toolbar.minimumSizeHint().width()),
-                   toolbar.height());
+    window.resize(toolbar.minimumSizeHint().width(), window.height());
     settleToolbar();
     QVERIFY(note->property("overflow").toBool());
     QVERIFY(!note->isVisible());
     QVERIFY(note->isEnabled());
     QVERIFY(toolbar.setEditMode(ClipEditorGlobal::Select));
-    toolbar.setFocus();
-    QTRY_VERIFY(toolbar.hasFocus());
+    toolbar.quickContent()->forceActiveFocus();
+    QTRY_VERIFY(toolbar.quickContent()->hasActiveFocus());
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
     QSignalSpy modes(&toolbar, &ClipEditorToolBarView::editModeChanged);
-    QTest::keyClick(&toolbar, Qt::Key_N);
+    QTest::keyClick(&window, Qt::Key_N);
     QTRY_COMPARE(toolbar.editMode(), ClipEditorGlobal::DrawNote);
     QCOMPARE(modes.size(), 1);
     QVERIFY(note->property("checked").toBool());
@@ -748,7 +724,7 @@ void ApplicationGuiTests::adaptiveClipToolbarOverflowKeepsTheNoteShortcut() {
     QVERIFY(!overlay->isEditing());
 
     QPointer<QShortcut> noteShortcut;
-    for (auto *shortcut : toolbar.findChildren<QShortcut *>()) {
+    for (auto *shortcut : window.findChildren<QShortcut *>()) {
         if (shortcut->key() == QKeySequence(Qt::Key_N)) {
             QVERIFY(!noteShortcut);
             noteShortcut = shortcut;
@@ -763,9 +739,9 @@ void ApplicationGuiTests::adaptiveClipToolbarOverflowKeepsTheNoteShortcut() {
     QVERIFY(noteShortcut && !noteShortcut->isEnabled());
     Bar::key(toolbar, input, Qt::Key_Escape);
     QMetaObject::invokeMethod(Bar::popup(toolbar), "close");
-    toolbar.setFocus();
+    toolbar.quickContent()->forceActiveFocus();
     settleToolbar();
-    QTRY_VERIFY(toolbar.hasFocus());
+    QTRY_VERIFY(toolbar.quickContent()->hasActiveFocus());
     QVERIFY(noteShortcut && !noteShortcut->isEnabled());
     QCOMPARE(modes.size(), beforeTyping);
     noteShortcut->setEnabled(true);
@@ -774,7 +750,7 @@ void ApplicationGuiTests::adaptiveClipToolbarOverflowKeepsTheNoteShortcut() {
     QVERIFY(!note->isEnabled());
     const auto mode = toolbar.editMode();
     const auto changes = modes.size();
-    QTest::keyClick(&toolbar, Qt::Key_N);
+    QTest::keyClick(&window, Qt::Key_N);
     settleToolbar();
     QCOMPARE(toolbar.editMode(), mode);
     QCOMPARE(modes.size(), changes);
@@ -788,29 +764,30 @@ void ApplicationGuiTests::adaptiveClipToolbarMirrorsGroupsAndKeepsItsPopupOnScre
     QVERIFY(runtime.documents().commitNewDocument(commandContext(), toolbarDocument()));
     auto *clip = namedClip(*context->m_appModel, QStringLiteral("First clip"));
     QVERIFY(clip);
-    ClipEditorToolBarView toolbar;
+    Bar::Window window;
+    auto &toolbar = window.toolbar();
     toolbar.setDataContext(clip);
-    toolbar.resize(toolbar.minimumSizeHint().width(), 28);
-    toolbar.show();
-    toolbar.activateWindow();
-    QTRY_VERIFY(toolbar.isActiveWindow());
+    TestSupport::showQuickEditorWindow(window, {toolbar.minimumSizeHint().width(), 28});
     auto *nameGroup = Bar::more(toolbar);
     auto *toolsGroup = Bar::more(toolbar, 1);
     QVERIFY(nameGroup && toolsGroup && nameGroup->isVisible() && toolsGroup->isVisible());
     const auto ltrX = toolsGroup->x();
-    const auto *screen = toolbar.screen();
-    toolbar.setLayoutDirection(Qt::RightToLeft);
+    const auto *screen = window.screen();
+    const auto direction = QGuiApplication::layoutDirection();
+    const auto restoreDirection =
+        qScopeGuard([direction] { QGuiApplication::setLayoutDirection(direction); });
+    QGuiApplication::setLayoutDirection(Qt::RightToLeft);
     settleToolbar();
-    QCOMPARE(toolsGroup->x(), toolbar.width() - ltrX - toolsGroup->width());
+    QCOMPARE(toolsGroup->x(), window.width() - ltrX - toolsGroup->width());
     QVERIFY(nameGroup->x() > toolsGroup->x());
     const auto available = screen->availableGeometry();
-    toolbar.move(available.left() + 4, available.bottom() - toolbar.height() - 1);
+    window.setPosition(available.left() + 4, available.bottom() - window.height() - 1);
     Bar::click(toolbar, toolsGroup);
     auto *popup = Bar::popup(toolbar, 1);
     QTRY_VERIFY(popup && popup->property("visible").toBool());
     auto *content = toolsGroup->property("popupContent").value<QQuickItem *>();
     QTRY_VERIFY(content && content->window());
-    QVERIFY(content->window() != toolbar.quickWindow());
+    QVERIFY(content->window() != &window);
     QTRY_VERIFY(available.contains(content->window()->geometry()));
     Bar::click(toolbar, nameGroup);
     QTRY_VERIFY(!popup->property("visible").toBool());

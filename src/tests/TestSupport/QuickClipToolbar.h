@@ -6,6 +6,26 @@
 #include <QtTest/QTest>
 
 namespace TestSupport::ClipBar {
+    class Window final : public QQuickWindow {
+    public:
+        explicit Window(QPoint offset = {}) : m_slot(contentItem()) {
+            m_slot.setPosition(offset);
+            m_slot.setHeight(m_toolbar.sizeHint().height());
+            const auto resizeToolbar = [this, offset] {
+                m_slot.setWidth(qMax(0, width() - 2 * offset.x()));
+            };
+            connect(this, &QWindow::widthChanged, this, resizeToolbar);
+            resizeToolbar();
+            m_toolbar.attachQuickPresentation(&m_slot);
+        }
+
+        ClipEditorToolBarView &toolbar() { return m_toolbar; }
+
+    private:
+        QQuickItem m_slot;
+        ClipEditorToolBarView m_toolbar;
+    };
+
     inline QQuickItem *byIndex(ClipEditorToolBarView &host, const char *method, int index) {
         QVariant result;
         if (!host.quickContent() ||
@@ -33,22 +53,15 @@ namespace TestSupport::ClipBar {
         return anchor ? anchor->property("popup").value<QObject *>() : nullptr;
     }
 
-    inline void click(ClipEditorToolBarView &host, QQuickItem *item, bool twice = false) {
+    inline void click(ClipEditorToolBarView &, QQuickItem *item, bool twice = false) {
         if (!item || !item->window())
             return;
         const auto point = item->mapToScene(item->boundingRect().center()).toPoint();
-        if (item->window() == host.quickWindow()) {
-            if (twice) {
-                QTest::mouseDClick(&host, Qt::LeftButton, {}, point);
-                QTest::mouseRelease(&host, Qt::LeftButton, {}, point);
-            } else
-                QTest::mouseClick(&host, Qt::LeftButton, {}, point);
+        if (twice) {
+            QTest::mouseDClick(item->window(), Qt::LeftButton, {}, point);
+            QTest::mouseRelease(item->window(), Qt::LeftButton, {}, point);
         } else {
-            if (twice) {
-                QTest::mouseDClick(item->window(), Qt::LeftButton, {}, point);
-                QTest::mouseRelease(item->window(), Qt::LeftButton, {}, point);
-            } else
-                QTest::mouseClick(item->window(), Qt::LeftButton, {}, point);
+            QTest::mouseClick(item->window(), Qt::LeftButton, {}, point);
         }
     }
 
@@ -63,10 +76,7 @@ namespace TestSupport::ClipBar {
         QCoreApplication::sendEvent(field, &input);
     }
 
-    inline void key(ClipEditorToolBarView &host, QQuickItem *control, Qt::Key key) {
-        if (control->window() == host.quickWindow())
-            QTest::keyClick(&host, key);
-        else
-            QTest::keyClick(control->window(), key);
+    inline void key(ClipEditorToolBarView &, QQuickItem *control, Qt::Key key) {
+        QTest::keyClick(control->window(), key);
     }
 }

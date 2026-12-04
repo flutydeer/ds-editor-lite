@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
+#include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/EditorContextMenus.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 
@@ -115,32 +116,29 @@ void ApplicationGuiTests::noteLanguageMenuChangesOnlyTheSelectedWords() {
     const auto firstLyric = notes.first()->lyric();
     const auto secondLyric = notes.at(1)->lyric();
     view->hide();
-    PianoRollView piano;
+    TestSupport::PianoRollWindow pianoWindow;
+    auto &piano = pianoWindow.view();
     piano.setDataContext(singingClip);
     const auto detach = qScopeGuard([&] { piano.setDataContext(nullptr); });
-    piano.resize(1000, 600);
-    piano.show();
-    piano.activateWindow();
+    TestSupport::showQuickEditorWindow(pianoWindow, {1000, 600});
     QVERIFY(piano.setViewScale(1.0, 1.0));
     QVERIFY(piano.centerAt(1920, 60));
     piano.onEditModeChanged(ClipEditorGlobal::Select);
-    auto *canvas = piano.findChild<PianoRollRhiWidget *>();
+    auto *canvas = piano.findChild<PianoRollCanvasItem *>();
     QVERIFY(canvas);
     QTRY_VERIFY(canvas->isVisible());
     const auto pointAt = [&](int tick) {
         return TestSupport::pianoPoint(*canvas, singingClip->start() + tick, 60);
     };
-    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, pointAt(240));
-    QTest::mouseClick(canvas, Qt::LeftButton, Qt::ControlModifier, pointAt(720));
+    TestSupport::pianoMouseClick(canvas, Qt::LeftButton, Qt::NoModifier, pointAt(240));
+    TestSupport::pianoMouseClick(canvas, Qt::LeftButton, Qt::ControlModifier, pointAt(720));
     QCOMPARE(appStatus->selectedNotes.get().size(), 2);
     QVERIFY(appStatus->selectedNotes.get().contains(notes.first()->id()));
     QVERIFY(appStatus->selectedNotes.get().contains(notes.at(1)->id()));
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto point = pointAt(240);
-    QContextMenuEvent event(QContextMenuEvent::Mouse, point,
-                            canvas->mapToGlobal(point));
-    QApplication::sendEvent(canvas, &event);
+    TestSupport::requestPianoMenu(*canvas, point);
     const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
     QQuickItem *menu = nullptr;
     QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
@@ -232,25 +230,24 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
                                         Automation::NoteId(notes.last()->id()), secondPhones));
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     view->hide();
-    PianoRollView piano;
+    TestSupport::PianoRollWindow pianoWindow;
+    auto &piano = pianoWindow.view();
     piano.setDataContext(singingClip);
     const auto detach = qScopeGuard([&] { piano.setDataContext(nullptr); });
-    piano.resize(1000, 600);
-    piano.show();
-    piano.activateWindow();
+    TestSupport::showQuickEditorWindow(pianoWindow, {1000, 600});
     QVERIFY(piano.setViewScale(1.0, 1.0));
     QVERIFY(piano.centerAt(1920, 62));
     piano.onEditModeChanged(ClipEditorGlobal::Select);
-    auto *canvas = piano.findChild<PianoRollRhiWidget *>();
+    auto *canvas = piano.findChild<PianoRollCanvasItem *>();
     QVERIFY(canvas);
     QTRY_VERIFY(canvas->isVisible());
     const auto pointAt = [&](int tick, int key) {
         return TestSupport::pianoPoint(*canvas, singingClip->start() + tick, key);
     };
     const auto position = pointAt(300, 60);
-    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, position);
+    TestSupport::pianoMouseClick(canvas, Qt::LeftButton, Qt::NoModifier, position);
     if (selectBoth)
-        QTest::mouseClick(canvas, Qt::LeftButton, Qt::ControlModifier,
+        TestSupport::pianoMouseClick(canvas, Qt::LeftButton, Qt::ControlModifier,
                           pointAt(780, 64));
     QCOMPARE(appStatus->selectedNotes.get().size(), selectBoth ? 2 : 1);
     QVERIFY(appStatus->selectedNotes.get().contains(notes.first()->id()));
@@ -279,9 +276,7 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
         QVERIFY(button);
         QTest::mouseClick(button, Qt::LeftButton);
     });
-    QContextMenuEvent event(QContextMenuEvent::Mouse, position,
-                            canvas->mapToGlobal(position));
-    QApplication::sendEvent(canvas, &event);
+    TestSupport::requestPianoMenu(*canvas, position);
     const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
     QQuickItem *menu = nullptr;
     QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
@@ -337,15 +332,14 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     auto *note = *singingClip->notes().begin();
     appStatus->selectedNotes = QList<int>{note->id()};
     view->hide();
-    PianoRollView pianoRoll;
+    TestSupport::PianoRollWindow pianoWindow;
+    auto &pianoRoll = pianoWindow.view();
     pianoRoll.setDataContext(singingClip);
     const auto detachPianoRoll = qScopeGuard([&] { pianoRoll.setDataContext(nullptr); });
-    pianoRoll.resize(900, 600);
-    pianoRoll.show();
-    pianoRoll.activateWindow();
+    TestSupport::showQuickEditorWindow(pianoWindow, {900, 600});
     QVERIFY(pianoRoll.setViewScale(1.0, 1.0));
     QVERIFY(pianoRoll.centerAt(1920, 60));
-    auto *canvas = pianoRoll.findChild<PianoRollRhiWidget *>();
+    auto *canvas = pianoRoll.findChild<PianoRollCanvasItem *>();
     QVERIFY(canvas);
     QTRY_VERIFY(canvas->isVisible());
     historyManager->reset();
@@ -354,9 +348,7 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
 
     const auto openEditor = [&] {
         const auto point = TestSupport::pianoPoint(*canvas, singingClip->start() + 720, 62);
-        QContextMenuEvent event(QContextMenuEvent::Mouse, point,
-                                canvas->mapToGlobal(point));
-        QApplication::sendEvent(canvas, &event);
+        TestSupport::requestPianoMenu(*canvas, point);
         const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *menu = nullptr;
         QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
@@ -568,7 +560,7 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     MainWindow window;
     const auto clearWindow = qScopeGuard([&] {
         documentWorkflowController->setUi(nullptr);
-        trackController->setParentWidget(nullptr);
+        trackController->setPresentationWindow(nullptr);
         Dialog::setGlobalContext(nullptr);
         Toast::setGlobalContext(nullptr);
     });
@@ -607,9 +599,8 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     editor->onActiveClipChanged(singingClip->id());
     QTRY_VERIFY(editor->hasActiveSingingClip());
     QVERIFY(window.setPianoRollScale(2.0, 1.0));
-    auto *pianoView = window.findChild<PianoRollRhiWidget *>();
-    QVERIFY(pianoView);
-    auto *pianoRoll = pianoView->quickCanvas();
+    auto *pianoRoll = window.findChild<PianoRollCanvasItem *>();
+    QVERIFY(pianoRoll);
     QTRY_VERIFY(pianoRoll && pianoRoll->isVisible() && pianoRoll->width() > 0);
     historyManager->reset();
     const auto before = runtime.documentVersion();
@@ -700,7 +691,7 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
         interacted = true;
     });
     search.start();
-    clipController->onSearchLyric(window.controls());
+    clipController->onSearchLyric(&window);
     QTRY_VERIFY(interacted);
     search.stop();
     QCOMPARE(runtime.documentVersion(), before);
@@ -1117,25 +1108,22 @@ void ApplicationGuiTests::movingLyricsBackwardUsesTheSelectedWordRange() {
     const auto notes = singingClip->notes().toList();
     QCOMPARE(notes.size(), 5);
     view->hide();
-    PianoRollView pianoRoll;
+    TestSupport::PianoRollWindow pianoWindow;
+    auto &pianoRoll = pianoWindow.view();
     pianoRoll.setDataContext(singingClip);
     const auto detach = qScopeGuard([&] { pianoRoll.setDataContext(nullptr); });
-    pianoRoll.resize(960, 600);
-    pianoRoll.show();
-    pianoRoll.activateWindow();
+    TestSupport::showQuickEditorWindow(pianoWindow, {960, 600});
     QVERIFY(pianoRoll.setViewScale(1.0, 1.0));
     QVERIFY(pianoRoll.centerAt(1920, 60));
-    auto *canvas = pianoRoll.findChild<PianoRollRhiWidget *>();
+    auto *canvas = pianoRoll.findChild<PianoRollCanvasItem *>();
     QVERIFY(canvas);
-    QTRY_VERIFY(pianoRoll.isActiveWindow());
+    QTRY_VERIFY(pianoWindow.isActive());
     appStatus->selectedNotes = QList<int>{notes.at(contiguous ? 2 : 3)->id(), notes.at(1)->id()};
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
     const auto point = TestSupport::pianoPoint(*canvas, singingClip->start() + 720, 60);
-    QContextMenuEvent event(QContextMenuEvent::Mouse, point,
-                            canvas->mapToGlobal(point));
-    QApplication::sendEvent(canvas, &event);
+    TestSupport::requestPianoMenu(*canvas, point);
     const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
     QQuickItem *menu = nullptr;
     QTRY_VERIFY((menu = TestSupport::editorContextMenu()));

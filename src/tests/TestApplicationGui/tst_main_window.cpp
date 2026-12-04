@@ -655,7 +655,7 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
     QCOMPARE(notes.last()->keyIndex(), second.keyIndex);
     QVERIFY(!historyManager->canUndo());
 
-    auto *toolbar = qobject_cast<ClipEditorToolBarView *>(editor->toolBar());
+    auto *toolbar = editor->toolbarView();
     auto *surface = piano->window();
     QVERIFY(toolbar && surface && surface->isVisible());
     auto *quantize = TestSupport::ClipBar::control(*toolbar, "cbPianoRollQuantize");

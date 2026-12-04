@@ -9,7 +9,9 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PhonemeView.h"
+#include "UI/Views/ClipEditor/PianoRoll/PhonemeItem.h"
+#include "../TestSupport/QuickEditorWindow.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 
 #include <lite/History/HistoryManager.h>
@@ -356,14 +358,12 @@ void ApplicationGuiTests::pianoAuxiliaryViewsNavigateWithoutChangingTheDocument(
     auto *integrator = AudioSystem::midiSystem()->integrator();
     QVERIFY(integrator);
     KeyboardMidiReceipt receipt(*integrator);
-    PianoRollView editor;
+    TestSupport::PianoRollWindow window;
+    auto &editor = window.view();
     editor.setDataContext(singingClip);
     const auto detach = qScopeGuard([&] { editor.setDataContext(nullptr); });
-    editor.resize(800, 420);
-    editor.show();
-    editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow());
-    auto *keyboard = editor.findChild<PianoKeyboardView *>();
+    TestSupport::showQuickEditorWindow(window, {800, 420});
+    auto *keyboard = editor.findChild<PianoKeyboardItem *>();
     QVERIFY(keyboard);
     QTRY_VERIFY(keyboard->isVisible());
     const auto before = context->m_coreRuntime->documentVersion();
@@ -372,7 +372,7 @@ void ApplicationGuiTests::pianoAuxiliaryViewsNavigateWithoutChangingTheDocument(
         QVERIFY(editor.setPitchViewport(key, 1.0));
         QCoreApplication::processEvents();
         const QPoint position(qRound(keyboard->width() * 0.85), keyboard->height() / 2);
-        QTest::mouseClick(keyboard, Qt::LeftButton, Qt::NoModifier, position);
+        TestSupport::pianoMouseClick(keyboard, Qt::LeftButton, Qt::NoModifier, position);
         QCOMPARE(receipt.events, (QList<NoteEvent>{
                                      {key, true },
                                      {key, false}
@@ -380,22 +380,22 @@ void ApplicationGuiTests::pianoAuxiliaryViewsNavigateWithoutChangingTheDocument(
         receipt.events.clear();
     }
     const auto beforeScroll = editor.viewState().centerKeyIndex;
-    const auto position = keyboard->rect().center();
-    QWheelEvent wheel(QPointF(position), QPointF(keyboard->mapToGlobal(position)), {}, {0, -120},
+    const auto position = keyboard->boundingRect().center();
+    QWheelEvent wheel(keyboard->mapToScene(position), keyboard->mapToGlobal(position), {}, {0, -120},
                       Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-    QApplication::sendEvent(keyboard, &wheel);
+    QApplication::sendEvent(&window, &wheel);
     QTRY_VERIFY(editor.viewState().centerKeyIndex != beforeScroll);
     QVERIFY(wheel.isAccepted());
 
-    auto *phonemes = editor.findChild<PhonemeView *>();
+    auto *phonemes = editor.findChild<PhonemeItem *>();
     QVERIFY(phonemes && phonemes->isVisible());
     QVERIFY(editor.setTimeViewport(2400, 1.0));
     const auto beforePhonemeZoom = editor.viewState();
-    const auto phonemePosition = phonemes->rect().center();
+    const auto phonemePosition = phonemes->boundingRect().center();
     const auto wheelOnPhonemes = [&](int delta, Qt::KeyboardModifiers modifiers) {
-        QWheelEvent event(QPointF(phonemePosition), QPointF(phonemes->mapToGlobal(phonemePosition)),
+        QWheelEvent event(phonemes->mapToScene(phonemePosition), phonemes->mapToGlobal(phonemePosition),
                           {}, {0, delta}, Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
-        QApplication::sendEvent(phonemes, &event);
+        QApplication::sendEvent(&window, &event);
         QVERIFY(event.isAccepted());
     };
     wheelOnPhonemes(120, Qt::ControlModifier);

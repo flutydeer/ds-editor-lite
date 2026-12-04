@@ -21,7 +21,6 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PronunciationView.h"
 #include "UI/Views/ClipEditor/PianoRoll/SplitLineIndicator.h"
@@ -132,12 +131,11 @@ void ApplicationGuiTests::nativePianoRollCommitsNotesAndInlineLyrics() {
     detachedSlot.setPosition({29, 17});
     detachedSlot.setSize(dockSlot.size());
     PianoRollView editor;
-    editor.resize(640, 340);
     editor.setDataContext(singingClip);
     editor.onEditModeChanged(ClipEditorGlobal::DrawNote);
-    auto *widgetCanvas = editor.findChild<PianoRollRhiWidget *>();
-    QVERIFY(widgetCanvas);
-    auto &canvas = *widgetCanvas->quickCanvas();
+    auto *nativeCanvas = editor.findChild<PianoRollCanvasItem *>();
+    QVERIFY(nativeCanvas);
+    auto &canvas = *nativeCanvas;
     auto *const scene = editor.quickContent();
     editor.attachQuickPresentation(&dockSlot);
     QCOMPARE(scene->parentItem(), &dockSlot);
@@ -227,9 +225,10 @@ void ApplicationGuiTests::nativePianoRollCommitsNotesAndInlineLyrics() {
     QCOMPARE(singingClip->notes().count(), 0);
     editor.attachQuickPresentation(nullptr);
     QCOMPARE(scene->parentItem(), nullptr);
-    QCOMPARE(canvas.window(), widgetCanvas->quickWindow());
-    editor.show();
-    QTRY_VERIFY(widgetCanvas->isVisible());
+    QVERIFY(!canvas.window());
+    editor.attachQuickPresentation(&dockSlot);
+    QTRY_COMPARE(canvas.window(), &window);
+    QTRY_VERIFY(canvas.isVisible());
 }
 
 void ApplicationGuiTests::nativePianoRollDiscardsAnInterruptedStroke_data() {
@@ -330,13 +329,12 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     // Keep the drag clear of the vertical auto-scroll edges while its preview frame is captured.
     QVERIFY(window.setEditorPanelVisibility(false, true));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *controller = window.findChild<PianoRollRhiWidget *>();
+    auto *canvas = window.findChild<PianoRollCanvasItem *>();
     auto *toolbar = window.findChild<ClipEditorToolBarView *>();
-    QVERIFY(controller);
+    QVERIFY(canvas);
     QVERIFY(toolbar);
-    auto *canvas = controller->quickCanvas();
     QTRY_VERIFY(canvas && canvas->isVisible());
-    auto *input = TestSupport::quickInputWindow(controller, canvas);
+    auto *input = canvas->window();
     QVERIFY(input && input->isVisible());
     auto *tool = TestSupport::ClipBar::control(*toolbar, rectangle ? QStringLiteral("btnArrow")
                                                                    : QStringLiteral("btnBeam"));
@@ -360,23 +358,23 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     const auto release = canvas->mapToScene(backward ? first : last).toPoint();
     historyManager->reset();
     const auto before = runtime.documentVersion();
-    QSignalSpy previewFrame(controller, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy previewFrame(canvas, &EditorCanvasItem::frameSubmitted);
     QTest::mousePress(input, Qt::LeftButton, Qt::NoModifier, press);
     QMouseEvent move(QEvent::MouseMove, QPointF(release),
                      QPointF(input->mapToGlobal(release)), Qt::NoButton,
                      Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(input, &move);
-    controller->requestFrame();
+    canvas->requestSnapshot();
     QTRY_VERIFY(!previewFrame.isEmpty());
     const auto selectingImage = TestSupport::grabQuickItem(*input, *canvas);
     QVERIFY(!selectingImage.isNull());
-    QSignalSpy releasedFrame(controller, &EditorRhiWidget::frameSubmitted);
+    QSignalSpy releasedFrame(canvas, &EditorCanvasItem::frameSubmitted);
     QTest::mouseRelease(input, Qt::LeftButton, Qt::NoModifier, release);
     const auto selected = appStatus->selectedNotes.get();
     const auto expectedSelection =
         rectangle ? QSet<int>{notes.at(0)->id()} : QSet<int>{notes.at(0)->id(), notes.at(1)->id()};
     QCOMPARE(QSet<int>(selected.cbegin(), selected.cend()), expectedSelection);
-    controller->requestFrame();
+    canvas->requestSnapshot();
     QTRY_VERIFY(!releasedFrame.isEmpty());
     const auto releasedImage = TestSupport::grabQuickItem(*input, *canvas);
     QVERIFY(!releasedImage.isNull() && releasedImage != selectingImage);
