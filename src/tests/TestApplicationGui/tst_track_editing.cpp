@@ -1370,9 +1370,9 @@ void ApplicationGuiTests::trackClipSelectionModifiersAndNudge() {
     // Native window systems may constrain the requested window size to the screen.
     // Fit the fixture's clips to the actual canvas instead of requiring a desktop width.
     constexpr int visibleTicks = 5760;
-    const auto availableWidth = canvas->width() -
-                                TracksEditorGlobal::trackViewLeftMargin - 20;
-    QVERIFY(availableWidth > 0);
+    constexpr int horizontalInsets = TracksEditorGlobal::trackViewLeftMargin + 20;
+    QTRY_VERIFY(canvas->width() > horizontalInsets);
+    const auto availableWidth = canvas->width() - horizontalInsets;
     const auto scale = availableWidth * static_cast<double>(AppGlobal::ticksPerQuarterNote) /
                        (visibleTicks * TracksEditorGlobal::pixelsPerQuarterNote);
     QVERIFY(canvas->setViewScale(std::min(1.5, scale), 1.0));
@@ -1497,9 +1497,9 @@ void ApplicationGuiTests::trackClipRangeAnchorClearsWithTheSelection() {
     // Native window systems may constrain the requested window size to the screen.
     // Fit the fixture's clips to the actual canvas instead of requiring a desktop width.
     constexpr int visibleTicks = 5760;
-    const auto availableWidth = canvas->width() -
-                                TracksEditorGlobal::trackViewLeftMargin - 20;
-    QVERIFY(availableWidth > 0);
+    constexpr int horizontalInsets = TracksEditorGlobal::trackViewLeftMargin + 20;
+    QTRY_VERIFY(canvas->width() > horizontalInsets);
+    const auto availableWidth = canvas->width() - horizontalInsets;
     const auto scale = availableWidth * static_cast<double>(AppGlobal::ticksPerQuarterNote) /
                        (visibleTicks * TracksEditorGlobal::pixelsPerQuarterNote);
     QVERIFY(canvas->setViewScale(std::min(1.5, scale), 1.0));
