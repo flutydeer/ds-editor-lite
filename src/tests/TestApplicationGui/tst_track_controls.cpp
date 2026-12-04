@@ -501,6 +501,27 @@ void ApplicationGuiTests::mountedTrackPresentationKeepsInputAndViewport() {
     QVERIFY(editor.panelVisible() && editor.focusEditor());
     QTRY_VERIFY(canvas->hasActiveFocus());
 
+    auto *header = editor.findChild<TrackListHeaderView *>();
+    auto *timeline = editor.findChild<QQuickWidget *>(QStringLiteral("tracksTimelineView"));
+    QVERIFY(header && header->rootObject() && timeline && timeline->rootObject());
+    const auto initialSidebarWidth = sidebar->width();
+    const auto initialCanvasWidth = canvas->width();
+    const auto dragSplitter = [&](int offset) {
+        const auto split = sidebar->mapToScene({sidebar->width(), sidebar->height() / 2.0});
+        const auto start = scene.mapTo(&owner, split.toPoint());
+        QTest::mousePress(owner.windowHandle(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(owner.windowHandle(), start + QPoint(offset, 0));
+        QTest::mouseRelease(owner.windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                            start + QPoint(offset, 0));
+    };
+    dragSplitter(80);
+    QTRY_COMPARE(sidebar->width(), initialSidebarWidth + 80);
+    QCOMPARE(canvas->width(), initialCanvasWidth - 80);
+    QCOMPARE(header->rootObject()->width(), sidebar->width());
+    QCOMPARE(timeline->rootObject()->width(), canvas->width());
+    dragSplitter(-80);
+    QTRY_COMPARE(sidebar->width(), initialSidebarWidth);
+
     QQuickItem *mute = nullptr;
     QTRY_VERIFY((mute = TestSupport::sidebarControl(sidebarHost, 0, QStringLiteral("btnMute"))));
     TestSupport::clickWidget(scene, TestSupport::quickCenter(mute));
@@ -553,6 +574,21 @@ void ApplicationGuiTests::mountedTrackPresentationKeepsInputAndViewport() {
     QApplication::sendEvent(&scene, &wheel);
     QTRY_VERIFY(editor.viewState().centerTrackIndex > beforeScroll);
     QTRY_COMPARE(qRound(sidebarHost->scrollOffset()), qRound(canvas->scrollOffset().y()));
+    const auto beforeScale = editor.viewState().verticalScale;
+    QWheelEvent zoom(at, scene.mapToGlobal(at), {}, {0, 120}, Qt::NoButton, Qt::AltModifier,
+                     Qt::NoScrollPhase, false);
+    QApplication::sendEvent(&scene, &zoom);
+    QTRY_VERIFY(editor.viewState().verticalScale > beforeScale);
+    QTRY_COMPARE(qRound(sidebarHost->scrollOffset()), qRound(canvas->scrollOffset().y()));
+
+    const auto beforeHide = editor.viewState();
+    firstSlot->setVisible(false);
+    QTRY_VERIFY(!editor.panelVisible());
+    QVERIFY(!editor.focusEditor());
+    firstSlot->setVisible(true);
+    QTRY_VERIFY(editor.panelVisible());
+    QCOMPARE(editor.viewState(), beforeHide);
+    QVERIFY(editor.focusEditor());
 
     const auto beforeResize = canvas->width();
     firstSlot->setWidth(firstSlot->width() - 100);
@@ -565,6 +601,7 @@ void ApplicationGuiTests::mountedTrackPresentationKeepsInputAndViewport() {
     QTRY_COMPARE(canvas->width(), beforeResize - 50);
     delete secondSlot;
     QCOMPARE(editor.quickContent(), presentation);
+    QVERIFY(!editor.panelVisible());
     QCOMPARE(canvas->window(), canvasHost->quickWindow());
     QCOMPARE(sidebar->window(), sidebarHost->quickWindow());
 }

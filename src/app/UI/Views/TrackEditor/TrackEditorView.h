@@ -10,6 +10,8 @@
 #include "UI/Views/Common/PanelView.h"
 #include <QPointer>
 
+#include <array>
+
 
 class TrackControlView;
 class TrackListView;
@@ -37,6 +39,8 @@ public:
     [[nodiscard]] QQuickItem *quickContent() const;
     void attachQuickPresentation(QQuickItem *slot);
     [[nodiscard]] bool panelVisible() const override;
+    [[nodiscard]] QSize sizeHint() const override;
+    [[nodiscard]] QSize minimumSizeHint() const override;
 
     [[nodiscard]] TrackPanelViewState viewState() const;
     bool centerAt(double tick, double trackIndex) const;
@@ -65,9 +69,20 @@ private slots:
     static void onRemoveTrackTriggered(int id);
 
 private:
+    struct HeaderRow {
+        QQuickWidget *sidebar;
+        QQuickWidget *timeline;
+        int height;
+        bool visible;
+    };
+
     bool event(QEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+    void showStandalonePresentation();
+    void updateLaneVisibility();
     void layoutQuickPresentation();
+    [[nodiscard]] std::array<HeaderRow, 4> headerRows() const;
     QList<QQuickWidget *> quickViews() const;
     void connectCanvas();
     void executeEditCommand(EditorInteraction::Command command) const;
