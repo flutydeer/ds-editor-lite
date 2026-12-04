@@ -266,6 +266,7 @@ void PlaybackView::updatePlaybackControlView() {
 PlaybackView::~PlaybackView() {
     disconnect(m_windowChanged);
     setPresentationWindow(nullptr);
+    delete m_transport;
 }
 
 QList<QShortcut *> PlaybackView::installShortcuts(QWindow *surface) {

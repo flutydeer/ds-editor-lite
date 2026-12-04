@@ -6,6 +6,7 @@
 
 #include <QAction>
 #include <QPointer>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
@@ -14,8 +15,9 @@
 namespace TestSupport {
     inline void resizeInlineMenu(MainMenuView &menu, int width) {
         auto *strip = menu.quickStrip();
-        QVERIFY(strip);
-        strip->setWidth(width);
+        QVERIFY(strip && strip->parentItem());
+        // Constrain the slot so the strip still receives its width from the layout.
+        QVERIFY(QQmlProperty::write(strip->parentItem(), "width", width));
     }
 
     inline QQuickItem *menuRow(QQuickItem &parent, const QAction *action) {

@@ -47,6 +47,8 @@ Basic.Menu {
         rebuild()
         currentIndex = -1
         popup(anchor, Qt.point(0, anchor.height))
+        // The popup owns key handling when there is no highlighted row.
+        contentItem.parent.forceActiveFocus(Qt.PopupFocusReason)
         presenter.presented(sourceMenu, contentItem)
         if (keyboard)
             firstEnabled()
@@ -72,6 +74,8 @@ Basic.Menu {
         }
     }
     onCurrentIndexChanged: {
+        if (currentIndex >= 0)
+            options.positionViewAtIndex(currentIndex, ListView.Contain)
         if (presenter && typeof presenter.currentActionChanged === "function") {
             const entry = currentIndex >= 0 ? itemAt(currentIndex) : null
             presenter.currentActionChanged(sourceMenu, entry?.modelAction ?? null)
@@ -125,7 +129,8 @@ Basic.Menu {
                 menu.presenter.prepareOpaqueSurface(options, menu.strip.popupSurface)
         }
         model: menu.contentModel
-        currentIndex: menu.currentIndex
+        // The menu moves focus between rows and the list follows as a viewport.
+        currentIndex: -1
         clip: true
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds

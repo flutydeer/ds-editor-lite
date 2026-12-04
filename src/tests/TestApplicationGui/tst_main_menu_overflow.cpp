@@ -91,10 +91,14 @@ void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands(
         surface = bar.menuSurface(file);
         return surface && surface->window() && surface->window()->isExposed();
     };
+    const auto firstFileActionIsHighlighted = [&] {
+        const auto *row = TestSupport::menuRow(*surface, file->actions().front());
+        return row && row->property("highlighted").toBool();
+    };
     if (!mnemonic.isEmpty()) {
         QTest::keySequence(owner, mnemonic);
         QTRY_VERIFY(fileIsExposed());
-        QTRY_COMPARE(surface->property("currentIndex").toInt(), 0);
+        QTRY_VERIFY(firstFileActionIsHighlighted());
         QTest::keyClick(surface->window(), Qt::Key_Escape);
         QTRY_VERIFY(!bar.menuSurface(file));
     }
@@ -104,12 +108,11 @@ void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands(
     if (QTest::currentTestFailed())
         return;
     QTRY_VERIFY(fileIsExposed());
-    const int selected = surface->property("currentIndex").toInt();
-    if (selected < 0)
-        QTest::keyClick(surface->window(), Qt::Key_Down);
-    for (int i = 0; i < selected; ++i)
+    for (int i = 0; i < file->actions().size() && !firstFileActionIsHighlighted(); ++i)
         QTest::keyClick(surface->window(), Qt::Key_Up);
-    QTRY_COMPARE(surface->property("currentIndex").toInt(), 0);
+    if (!firstFileActionIsHighlighted())
+        QTest::keyClick(surface->window(), Qt::Key_Down);
+    QTRY_VERIFY(firstFileActionIsHighlighted());
     QTest::keyClick(surface->window(), Qt::Key_Right);
     QTRY_VERIFY(bar.menuSurface(edit));
     QVERIFY(!bar.menuSurface(file));
