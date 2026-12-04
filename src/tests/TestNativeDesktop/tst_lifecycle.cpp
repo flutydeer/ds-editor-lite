@@ -685,7 +685,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     QTimer answer;
     connect(&answer, &QTimer::timeout, this, [&] {
         auto *prompt = QApplication::activeModalWidget();
-        if (!prompt)
+        if (!prompt || !prompt->windowHandle() || !prompt->windowHandle()->isExposed())
             return;
         applicationScope &= prompt->windowModality() == Qt::ApplicationModal;
         ++decisions;

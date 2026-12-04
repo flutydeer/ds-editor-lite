@@ -10,6 +10,7 @@
 #include <QQmlEngine>
 #include <QQuickWidget>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QTimer>
 #include <QWKWidgets/widgetwindowagent.h>
 #include <QWindow>
@@ -283,6 +284,28 @@ Dialog::~Dialog() {
 int Dialog::exec() {
     const WindowDialogs::DialogExecution execution(this);
     return QDialog::exec();
+}
+
+void Dialog::showEvent(QShowEvent *event) {
+    auto *owner = WindowDialogs::presentationWindow(parentWidget());
+    if (event->spontaneous() || testAttribute(Qt::WA_Moved) ||
+        windowModality() != Qt::ApplicationModal || !owner || !owner->isVisible() ||
+        owner == parentWidget()->window()->windowHandle()) {
+        QDialog::showEvent(event);
+        return;
+    }
+
+    // QDialog's automatic placement uses the widget parent. The visible document owns the frame.
+    QRect frame = frameGeometry();
+    frame.moveCenter(owner->geometry().center());
+    if (auto *screen = owner->screen()) {
+        const QRect area = screen->availableGeometry();
+        frame.moveLeft(qMax(area.left(), qMin(frame.left(), area.right() - frame.width() + 1)));
+        frame.moveTop(qMax(area.top(), qMin(frame.top(), area.bottom() - frame.height() + 1)));
+    }
+    move(frame.topLeft());
+    QDialog::showEvent(event);
+    setAttribute(Qt::WA_Moved, false);
 }
 
 bool Dialog::event(QEvent *event) {
