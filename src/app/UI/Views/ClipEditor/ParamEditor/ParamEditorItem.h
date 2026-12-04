@@ -17,7 +17,7 @@ class SingingClip;
 class SpeakerMixEditorView;
 class ParamPlaybackLine;
 class QWidget;
-class QMenu;
+class QuickMenu;
 
 class ParamCurveModel final : public QObject, public ParamCurveLayer {
     Q_OBJECT
@@ -58,7 +58,7 @@ private:
     int m_trackColorIndex = 0;
 };
 
-class ParamEditorItem final : public QQuickPaintedItem,
+class ParamEditorItem : public QQuickPaintedItem,
                               public IAtomicAction,
                               public AnchorOverlayPainter {
     Q_OBJECT
@@ -75,7 +75,6 @@ public:
         return m_speakerMixView;
     }
 
-    void setPopupParent(QWidget *widget);
     void setTrackColorIndex(int index);
     void setDataContext(SingingClip *clip);
     void setWindowOrigin(const QPointF &position);
@@ -144,6 +143,9 @@ signals:
     void wheelHorScroll(QWheelEvent *event);
     void horizontalPanRequested(double deltaPixels);
 
+protected:
+    bool event(QEvent *event) override;
+
 private:
     void paint(QPainter *painter) override;
     void updatePolish() override;
@@ -164,7 +166,6 @@ private:
     void hoverLeaveEvent(QHoverEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
-    bool event(QEvent *event) override;
     void showAnchorContextMenu(QPointF scenePos, QPoint screenPos);
     void onClipPropertyChanged();
     void onParamChanged(ParamInfo::Name name, Param::Type type);
@@ -210,7 +211,6 @@ private:
     SpeakerMixEditorView *m_speakerMixView = nullptr;
     ParamPlaybackLine *m_playbackLine = nullptr;
     ParamPlaybackLine *m_lastPlaybackLine = nullptr;
-    QPointer<QWidget> m_popupParent;
     QMetaObject::Connection m_windowActivation;
     QPointer<SingingClip> m_clip;
     AnchorEditor::AnchorEditController m_anchorController;
@@ -233,7 +233,7 @@ private:
     QPointF m_pixelPhase;
     bool m_drawingDirty = true;
     bool m_speakerMixMode = false;
-    QPointer<QMenu> m_anchorContextMenu;
+    QPointer<QuickMenu> m_anchorContextMenu;
     quint64 m_drawSessionId = 0;
     quint64 m_anchorSessionId = 0;
     quint64 m_renderedAnchorRevision = 0;

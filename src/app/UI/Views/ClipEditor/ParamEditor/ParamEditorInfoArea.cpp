@@ -1,12 +1,14 @@
 #include "ParamEditorInfoArea.h"
 #include "ParamValueAxis.h"
+#include "../QuickSlotLayout.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
-#include "UI/Utils/QuickWidgetPresentation.h"
 
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/ParamProperties.h>
 #include <QCoreApplication>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -17,43 +19,34 @@ static void registerParameterAxis() {
 }
 Q_COREAPP_STARTUP_FUNCTION(registerParameterAxis)
 
-ParamEditorInfoArea::ParamEditorInfoArea(QWidget *parent) : QQuickWidget(parent) {
-    setFocusPolicy(Qt::NoFocus);
-    setClearColor(Qt::transparent);
-    setResizeMode(QQuickWidget::SizeRootObjectToView);
+ParamEditorInfoArea::ParamEditorInfoArea(QObject *parent) : QObject(parent) {
     const auto *theme = ThemeManager::instance();
-    QQmlComponent component(engine(), QUrl(QStringLiteral("qrc:/ui/ParameterValueLabels.qml")));
+    QQmlComponent component(&sharedEditorQmlEngine(),
+                            QUrl(QStringLiteral("qrc:/ui/ParameterValueLabels.qml")));
     m_axis = qobject_cast<ParamValueAxis *>(component.createWithInitialProperties({
         {"panelColor", theme->semanticColor("surface.panel")              },
         {"textColor",  theme->semanticColor("control.foreground.disabled")},
-        {"labelFont",  font()                                             }
+        {"labelFont",  QGuiApplication::font()                           }
     }));
-    if (auto *axis = m_axis) {
-        m_presentation = new QuickWidgetPresentation(*this, *axis);
-        axis->setHostBackground(
-            observeEmbeddedQuickWidgetBackground(*this, *axis, [this](QPointF origin) {
-                setOrigin(m_presentation->isExternal() ? quickItemWindowOrigin(*m_axis) : origin);
-            }));
-    } else {
-        qWarning() << component.errors();
-    }
+    if (!m_axis)
+        qFatal("%s", qPrintable(component.errorString()));
+    m_axis->setParent(this);
+    qGuiApp->installEventFilter(this);
     connect(theme, &ThemeManager::themeChanged, this, &ParamEditorInfoArea::updateTheme);
 }
 
 void ParamEditorInfoArea::attachQuickPresentation(QQuickItem *slot) {
-    if (m_presentation)
-        m_presentation->attach(slot);
+    fillQuickSlot(*m_axis, *slot);
 }
 
 void ParamEditorInfoArea::syncQuickOrigin() {
-    if (m_axis && m_presentation->isExternal())
+    if (m_axis->window())
         setOrigin(quickItemWindowOrigin(*m_axis));
 }
 
 void ParamEditorInfoArea::setOrigin(QPointF origin) {
     const auto *surface = m_axis->window();
-    const qreal dpr = qreal(float(surface ? surface->effectiveDevicePixelRatio()
-                                          : devicePixelRatioF()));
+    const qreal dpr = qreal(float(surface->effectiveDevicePixelRatio()));
     const auto pixels = origin * dpr;
     m_axis->setProperty("pixelOffset", (pixels - QPointF(pixels.toPoint())) / dpr);
 }
@@ -72,10 +65,10 @@ void ParamEditorInfoArea::clearParamProperties() {
     }
 }
 
-void ParamEditorInfoArea::changeEvent(QEvent *event) {
-    QQuickWidget::changeEvent(event);
-    if (event->type() == QEvent::FontChange && m_axis)
-        m_axis->setProperty("labelFont", font());
+bool ParamEditorInfoArea::eventFilter(QObject *watched, QEvent *event) {
+    if (event->type() == QEvent::ApplicationFontChange)
+        m_axis->setProperty("labelFont", QGuiApplication::font());
+    return QObject::eventFilter(watched, event);
 }
 
 void ParamEditorInfoArea::updateTheme() {

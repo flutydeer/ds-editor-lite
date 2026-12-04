@@ -6,7 +6,8 @@
 #include <QWidget>
 
 namespace TestSupport {
-    inline bool sendTabletEvent(QWidget &widget, const QPointingDevice &device, QEvent::Type type,
+    template <class Surface>
+    inline bool sendTabletEvent(Surface &widget, const QPointingDevice &device, QEvent::Type type,
                                 const QPoint &position, qreal pressure, Qt::MouseButton button,
                                 Qt::MouseButtons buttons) {
         QTabletEvent event(type, &device, position, widget.mapToGlobal(position), pressure, 0, 0, 0,

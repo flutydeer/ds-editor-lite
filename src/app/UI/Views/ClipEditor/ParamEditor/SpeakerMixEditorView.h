@@ -58,7 +58,6 @@ public:
     void refreshThemeColors();
     void setViewport(double left, double pixelsPerTick);
     void setPixelPhase(const QPointF &phase);
-    void setPopupParent(QWidget *parent);
     void hoverAt(const QPointF &position, const QPointF &globalPosition);
     void clearHover();
     void showContextMenu(const QPointF &position, const QPoint &globalPosition);
@@ -93,7 +92,6 @@ private:
     double m_left = 0.0;
     double m_pixelsPerTick = 1.0;
     QPointF m_pixelPhase;
-    QPointer<QWidget> m_popupParent;
 
     QList<double> interpolateWeights(double tick) const;
     void drawStackedArea(QPainter *painter) const;

@@ -2523,8 +2523,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     auto *pianoTimeItem = editor->findChild<InfoLaneItem *>(QStringLiteral("pianoRollTimeLane"));
     QTRY_VERIFY(pianoTimeItem && pianoTimeItem->isVisible());
     QTRY_VERIFY(pianoCanvas && pianoCanvas->isVisible());
-    const auto takeQuickItem = [&](QQuickItem &item, Module module,
-                                   const QString &caption) {
+    const auto takeQuickItem = [&](QQuickItem &item, Module module, const QString &caption) {
         auto *surface = item.window();
         QVERIFY(surface && surface->isVisible() && item.isVisible());
         gallery.addQuickFrame(captureQuickViewport(*surface, item), module, caption);
@@ -2620,8 +2619,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     // alongside pitch modulation instead of duplicating every armed tool.
     QVERIFY(editor->setEditMode(EditorViewGlobal::ModulatePitch));
     QVERIFY(editor->setParameterEditMode(EditorViewGlobal::ParameterEditMode::Scale));
-    const auto selectTransformRange = [](QQuickItem &viewport, QPoint start,
-                                         QPoint end) {
+    const auto selectTransformRange = [](QQuickItem &viewport, QPoint start, QPoint end) {
         QVERIFY(viewport.contains(start) && viewport.contains(end));
         auto *surface = viewport.window();
         QVERIFY(surface && surface->isVisible());
@@ -2650,8 +2648,8 @@ void ApplicationGuiTests::captureUiGallery() try {
         const auto visible = parametersView->visibleRect();
         const auto ratio = (tick - parametersView->startTick()) /
                            (parametersView->endTick() - parametersView->startTick());
-        return parametersView->mapFromScene({visible.left() + ratio * visible.width(),
-                                             layer->sceneYForValue(-40000)});
+        return QPointF(ratio * visible.width(), layer->sceneYForValue(-40000) - visible.top())
+            .toPoint();
     };
     selectTransformRange(*parameterCanvas, parameterPoint(480),
                          parameterPoint(1080));
@@ -2873,16 +2871,8 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(!paramUtils->isSupportedBySinger(ParamInfo::MouthOpening, singingClip->singerInfo()));
     QVERIFY(editor->setParameterForeground(ParamInfo::MouthOpening));
     QTRY_VERIFY(parameterPrompt->isVisible());
-    const auto quickChildren =
-        parameters->findChildren<QQuickItem *>(Qt::FindDirectChildrenOnly);
-    const auto pane = std::find_if(quickChildren.cbegin(), quickChildren.cend(),
-                                   [parameterCanvas](const auto *item) {
-                                       return item->isAncestorOf(parameterCanvas);
-                                   });
-    QVERIFY(pane != quickChildren.cend());
-    auto *parameterPane = *pane;
-    takeQuickItem(*parameterPane, Module::Notes,
-                  QStringLiteral("Unsupported parameter"));
+    auto *parameterPane = parameters->quickContent();
+    takeQuickItem(*parameterPane, Module::Notes, QStringLiteral("Unsupported parameter"));
     QVERIFY(editor->setParameterForeground(ParamInfo::SpeakerMix));
     QTRY_VERIFY(parameterPrompt->isVisible());
     takeQuickItem(*parameterPane, Module::Mixing,
@@ -2890,7 +2880,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     auto *enableDynamicMix =
         ParameterInputs::find(parameterPrompt, "parameterEmptyStateAction");
     QVERIFY(enableDynamicMix && enableDynamicMix->isVisible() && enableDynamicMix->isEnabled());
-    auto *mixSurface = TestSupport::quickInputWindow(parameters, enableDynamicMix);
+    auto *mixSurface = enableDynamicMix->window();
     QVERIFY(mixSurface && mixSurface->isVisible());
     mixSurface->requestActivate();
     QTRY_COMPARE(QGuiApplication::focusWindow(), mixSurface);

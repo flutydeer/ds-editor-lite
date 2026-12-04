@@ -1,5 +1,8 @@
 #pragma once
 
+#include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
+#include "../TestSupport/QuickItems.h"
+
 #include <QQuickItem>
 #include <QGuiApplication>
 #include <QQuickWidget>
@@ -25,12 +28,20 @@ namespace ParameterInputs {
         return nullptr;
     }
 
+    inline QQuickItem *find(ParamEditorView &panel, const QString &name) {
+        return find(panel.quickContent(), name);
+    }
+
     inline QQuickWidget *hostFor(QWidget &panel, QQuickItem &item) {
         for (auto *host : panel.findChildren<QQuickWidget *>()) {
             if (host->quickWindow() == item.window())
                 return host;
         }
         return nullptr;
+    }
+
+    inline QQuickWindow *hostFor(ParamEditorView &panel, QQuickItem &item) {
+        return item.window() == panel.quickContent()->window() ? item.window() : nullptr;
     }
 
     inline void click(QWidget &panel, QQuickItem &item) {
@@ -46,9 +57,25 @@ namespace ParameterInputs {
                           item.mapToScene(item.boundingRect().center()).toPoint());
     }
 
+    inline void click(ParamEditorView &panel, QQuickItem &item) {
+        auto *host = hostFor(panel, item);
+        QVERIFY(host);
+        QTRY_VERIFY(item.isVisible() && !item.size().isEmpty() && host->isVisible());
+        host->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), host);
+        QTRY_VERIFY(!host->grabWindow().isNull());
+        QTest::mouseClick(host, Qt::LeftButton, Qt::NoModifier,
+                          item.mapToScene(item.boundingRect().center()).toPoint());
+    }
+
+    inline QImage grabItem(QQuickItem &item) {
+        return TestSupport::grabQuickRect(*item.window(), item.mapRectToScene(item.boundingRect()));
+    }
+
     enum class ChoiceInput { Keyboard, Pointer };
 
-    inline void choose(QWidget &panel, QQuickItem &combo, const QString &name,
+    template <class Panel>
+    inline void choose(Panel &panel, QQuickItem &combo, const QString &name,
                        ChoiceInput input = ChoiceInput::Keyboard) {
         const int index = combo.property("model").toStringList().indexOf(name);
         QVERIFY(index >= 0);

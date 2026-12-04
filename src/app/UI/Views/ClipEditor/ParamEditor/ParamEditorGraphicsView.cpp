@@ -1,211 +1,105 @@
 #include "ParamEditorGraphicsView.h"
 #include "SpeakerMixEditorView.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
-#include "UI/Utils/QuickWidgetPresentation.h"
 
 #include "UI/Views/Common/EditorPenController.h"
 #include "UI/Views/Common/EditorTouchController.h"
 
-#include <QContextMenuEvent>
-#include <QKeyEvent>
-#include <QMouseEvent>
+#include <lite/Support/ObjectContext.h>
 #include <QNativeGestureEvent>
 #include <QQuickWindow>
-#include <QResizeEvent>
 #include <QWheelEvent>
 #include <cmath>
+#include <utility>
 
 ParamEditorGraphicsView::ParamEditorGraphicsView(const ParamProperties &foreground,
-                                                 const ParamProperties &background, QWidget *parent)
-    : QQuickWidget(parent), m_wheel(this, m_wheelInput, this) {
-    setAttribute(Qt::WA_AcceptTouchEvents);
-    setAttribute(Qt::WA_TouchPadAcceptSingleTouchEvents);
-    setMouseTracking(true);
-    setFocusPolicy(Qt::StrongFocus);
-    setResizeMode(QQuickWidget::SizeRootObjectToView);
-    setClearColor(Qt::transparent);
-    m_item = new ParamEditorItem(foreground, background);
-    m_item->speakerMixView()->setAcceptHoverEvents(false);
-    m_item->setPopupParent(this);
-    m_item->setCanvasFont(font());
-    m_presentation = new QuickWidgetPresentation(*this, *m_item);
-    m_item->setHostBackground(observeEmbeddedQuickWidgetBackground(
-        *this, *m_item, [item = m_item](QPointF origin) { item->setWindowOrigin(origin); }));
-    m_item->installEventFilter(this);
-    connect(m_item, &QQuickItem::windowChanged, this, &ParamEditorGraphicsView::bindNativeWindow);
-    connect(m_item, &QQuickItem::visibleChanged, this, [this] {
-        if (m_presentation->isExternal() && !m_item->isVisible())
-            interruptPointer();
-    });
-    connect(m_item, &ParamEditorItem::wheelHorScale, this, &ParamEditorGraphicsView::wheelHorScale);
-    connect(m_item, &ParamEditorItem::wheelHorScroll, this,
-            &ParamEditorGraphicsView::wheelHorScroll);
-    connect(m_item, &ParamEditorItem::horizontalPanRequested, this,
-            &ParamEditorGraphicsView::horizontalPanRequested);
+                                                 const ParamProperties &background,
+                                                 QQuickItem *parent)
+    : ParamEditorItem(foreground, background, parent), m_wheel(this, m_wheelInput, this) {
     m_touch = new EditorTouchController(this, this);
     m_pen = new EditorPenController(this, this);
+    setAcceptTouchEvents(true);
+    speakerMixView()->setAcceptHoverEvents(true);
+    connect(this, &QQuickItem::windowChanged, this, &ParamEditorGraphicsView::bindNativeWindow);
+    connect(this, &QQuickItem::visibleChanged, this, [this] {
+        if (!isVisible())
+            cancelInput();
+    });
+    bindNativeWindow();
 }
 
 ParamEditorGraphicsView::~ParamEditorGraphicsView() {
-    m_item->removeEventFilter(this);
-    disconnect(m_item, &QQuickItem::windowChanged, this, &ParamEditorGraphicsView::bindNativeWindow);
+    disconnect(m_nativeActivation);
     if (m_nativeWindow)
         m_nativeWindow->removeEventFilter(this);
-    interruptPointer();
+    cancelInput();
     delete std::exchange(m_touch, nullptr);
     delete std::exchange(m_pen, nullptr);
 }
 
-void ParamEditorGraphicsView::attachQuickPresentation(QQuickItem *slot) {
-    const bool changedMode = m_presentation->isExternal() != bool(slot);
-    if (changedMode)
-        interruptPointer();
-    m_presentation->attach(slot);
-    if (!changedMode)
-        return;
-    delete m_touch;
-    delete m_pen;
-    m_touch = slot ? new EditorTouchController(this, m_item) : new EditorTouchController(this, this);
-    m_pen = slot ? new EditorPenController(this, m_item) : new EditorPenController(this, this);
-    m_wheel.setInputSurface(slot ? EditorInputSurface(m_item) : EditorInputSurface(this));
-    m_item->setAcceptTouchEvents(slot != nullptr);
-    m_item->speakerMixView()->clearHover();
-    m_item->speakerMixView()->setAcceptHoverEvents(slot != nullptr);
-    bindNativeWindow();
-}
-
 void ParamEditorGraphicsView::bindNativeWindow() {
-    disconnect(m_nativeActivation);
-    if (m_nativeWindow)
+    if (m_nativeWindow) {
         m_nativeWindow->removeEventFilter(this);
-    m_nativeWindow = m_presentation->isExternal() ? m_item->window() : nullptr;
+        cancelInput();
+    }
+    disconnect(m_nativeActivation);
+    m_nativeWindow = window();
     if (m_nativeWindow) {
         m_nativeWindow->installEventFilter(this);
-        auto *display = EditorInputSurface(m_item).renderWindow();
-        m_item->setPopupParent(display && display->handle() ? QWidget::find(display->winId())
-                                                           : nullptr);
-        if (display) {
+        if (auto *display = EditorInputSurface(this).renderWindow()) {
             m_nativeActivation = connect(display, &QWindow::activeChanged, this, [this, display] {
                 if (!display->isActive())
-                    interruptPointer();
+                    cancelInput();
             });
         }
-    } else {
-        m_item->setPopupParent(this);
     }
 }
 
-void ParamEditorGraphicsView::interruptPointer() {
-    if (m_touch)
-        m_touch->cancel();
-    if (m_pen)
-        m_pen->interrupt();
+void ParamEditorGraphicsView::cancelInput() {
+    m_touch->cancel();
+    m_pen->interrupt();
     m_wheel.cancelGesture();
-    m_item->interruptPointer();
-}
-
-bool ParamEditorGraphicsView::eventFilter(QObject *watched, QEvent *event) {
-    if (!m_editorInputBlocked && m_presentation && m_presentation->isExternal()) {
-        if (watched == m_item) {
-            if (m_pen->handleEvent(event) || m_touch->handleEvent(event) ||
-                m_wheel.handleTouchpadEvent(event))
-                return true;
-            if (event->type() == QEvent::NativeGesture &&
-                m_wheel.handleNativeGesture(static_cast<QNativeGestureEvent *>(event)))
-                return true;
-        } else if (watched == m_nativeWindow) {
-            if (event->type() == QEvent::Wheel && m_item->isVisible()) {
-                // Preserve modifier changes across continuous updates before Quick takes the grab.
-                auto *wheel = static_cast<QWheelEvent *>(event);
-                const auto position = m_item->mapFromScene(wheel->position());
-                if (m_item->contains(position)) {
-                    QWheelEvent local(position, wheel->globalPosition(), wheel->pixelDelta(),
-                                      wheel->angleDelta(), wheel->buttons(), wheel->modifiers(),
-                                      wheel->phase(), wheel->inverted(), wheel->source(),
-                                      wheel->pointingDevice());
-                    local.setTimestamp(wheel->timestamp());
-                    m_item->routeWheel(&local);
-                    if (local.isAccepted()) {
-                        event->accept();
-                        return true;
-                    }
-                }
-            }
-            if (m_pen->handleWindowTablet(*m_item, event))
-                return true;
-        }
-    }
-    return QQuickWidget::eventFilter(watched, event);
+    interruptPointer();
 }
 
 bool ParamEditorGraphicsView::event(QEvent *event) {
-    if (event->type() == QEvent::FontChange && m_item)
-        m_item->setCanvasFont(font());
-    if (!m_pen || !m_touch || m_editorInputBlocked || m_presentation->isExternal())
-        return QQuickWidget::event(event);
-    if (m_pen->handleEvent(event) || m_touch->handleEvent(event) ||
-        m_wheel.handleTouchpadEvent(event))
-        return true;
-    switch (event->type()) {
-        case QEvent::Wheel: {
-            // The panel shares the piano roll's scroll stream, including consecutive
-            // precision-wheel updates whose keyboard modifiers can change mid-gesture.
-            m_item->routeWheel(static_cast<QWheelEvent *>(event));
-            return event->isAccepted();
-        }
-        case QEvent::WindowDeactivate:
-        case QEvent::Hide:
-            m_touch->cancel();
-            m_pen->interrupt();
-            m_item->interruptPointer();
-            break;
-        case QEvent::Enter:
-            updateWidgetHover(static_cast<QEnterEvent *>(event)->position());
-            break;
-        case QEvent::MouseMove: {
-            const auto *mouse = static_cast<QMouseEvent *>(event);
-            if (!mouse->buttons())
-                updateWidgetHover(mouse->position());
-            break;
-        }
-        case QEvent::Leave:
-            m_item->leaveCanvas();
-            m_item->speakerMixView()->clearHover();
-            unsetCursor();
-            break;
-        case QEvent::ContextMenu: {
-            auto *menu = static_cast<QContextMenuEvent *>(event);
-            m_item->contextMenuAt(menu->pos(), menu->globalPos());
-            event->accept();
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
+    if (m_touch && m_pen && !m_editorInputBlocked) {
+        if (m_pen->handleEvent(event) || m_touch->handleEvent(event) ||
+            m_wheel.handleTouchpadEvent(event))
             return true;
-        }
-        case QEvent::KeyPress:
-        case QEvent::ShortcutOverride:
-            if (m_item->handleEditorKey(static_cast<QKeyEvent *>(event)->key(),
-                                        event->type() == QEvent::KeyPress)) {
-                event->accept();
-                return true;
-            }
-            break;
-        case QEvent::NativeGesture:
-            if (m_wheel.handleNativeGesture(static_cast<QNativeGestureEvent *>(event)))
-                return true;
-            break;
-        default:
-            break;
+        if (event->type() == QEvent::NativeGesture &&
+            m_wheel.handleNativeGesture(static_cast<QNativeGestureEvent *>(event)))
+            return true;
     }
-    return QQuickWidget::event(event);
+    return ParamEditorItem::event(event);
 }
 
-void ParamEditorGraphicsView::updateWidgetHover(const QPointF &position) {
-    auto *mix = m_item->speakerMixView();
-    if (!mix->isVisible()) {
-        m_item->hoverAt(position);
-        return;
+bool ParamEditorGraphicsView::eventFilter(QObject *watched, QEvent *event) {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
+    if (watched == m_nativeWindow && event->type() == QEvent::WindowDeactivate)
+        cancelInput();
+    if (!m_editorInputBlocked && watched == m_nativeWindow) {
+        if (event->type() == QEvent::Wheel && isVisible()) {
+            // Preserve modifier changes across continuous updates before Quick takes the grab.
+            auto *wheel = static_cast<QWheelEvent *>(event);
+            const auto position = mapFromScene(wheel->position());
+            if (contains(position)) {
+                QWheelEvent local(position, wheel->globalPosition(), wheel->pixelDelta(),
+                                  wheel->angleDelta(), wheel->buttons(), wheel->modifiers(),
+                                  wheel->phase(), wheel->inverted(), wheel->source(),
+                                  wheel->pointingDevice());
+                local.setTimestamp(wheel->timestamp());
+                routeWheel(&local);
+                if (local.isAccepted()) {
+                    event->accept();
+                    return true;
+                }
+            }
+        }
+        if (m_pen->handleWindowTablet(*this, event))
+            return true;
     }
-    mix->hoverAt(mix->mapFromItem(m_item, position), mapToGlobal(position));
-    if (cursor() != mix->cursor())
-        setCursor(mix->cursor());
+    return ParamEditorItem::eventFilter(watched, event);
 }
 
 void ParamEditorGraphicsView::setEditorInputBlocked(bool blocked) {
@@ -213,18 +107,24 @@ void ParamEditorGraphicsView::setEditorInputBlocked(bool blocked) {
         return;
     m_editorInputBlocked = blocked;
     if (blocked) {
-        m_touch->cancel();
-        m_pen->interrupt();
+        cancelInput();
         m_wheel.stop();
-        m_item->interruptPointer();
-        m_item->leaveCanvas();
-        m_item->speakerMixView()->clearHover();
+        leaveCanvas();
+        speakerMixView()->clearHover();
     }
 }
 
-void ParamEditorGraphicsView::resizeEvent(QResizeEvent *event) {
-    QQuickWidget::resizeEvent(event);
-    emit sizeChanged(event->size());
+EditorTouchTarget::BlankDragAction ParamEditorGraphicsView::touchBlankDragAction() const {
+    return touchFingerEdits() ? BlankDragAction::SyntheticMouse : BlankDragAction::Pan;
+}
+
+bool ParamEditorGraphicsView::touchFingerEdits() const {
+    return fingerEditingEnabled();
+}
+
+void ParamEditorGraphicsView::abortPenEraseStroke() {
+    discardAction();
+    endPenEraserStroke();
 }
 
 void ParamEditorGraphicsView::stopTouchViewportAnimation() {
@@ -238,19 +138,17 @@ void ParamEditorGraphicsView::panTouchViewportBy(const QPointF &deltaPixels) {
 
 void ParamEditorGraphicsView::zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
                                                   const QPointF &anchor) {
-    const auto width = m_item->width();
-    const auto height = m_item->height();
-    if (width > 0 && std::isfinite(horizontalFactor) && horizontalFactor > 0 &&
+    if (width() > 0 && std::isfinite(horizontalFactor) && horizontalFactor > 0 &&
         horizontalFactor != 1) {
-        const double pivot = startTick() + (endTick() - startTick()) * anchor.x() / width;
+        const double pivot = startTick() + (endTick() - startTick()) * anchor.x() / width();
         const double center =
-            pivot + (0.5 - anchor.x() / width) * (endTick() - startTick()) / horizontalFactor;
+            pivot + (0.5 - anchor.x() / width()) * (endTick() - startTick()) / horizontalFactor;
         emit horizontalZoomRequested(center, scaleX() * horizontalFactor);
     }
-    if (height > 0 && std::isfinite(verticalFactor) && verticalFactor > 0 &&
+    if (height() > 0 && std::isfinite(verticalFactor) && verticalFactor > 0 &&
         verticalFactor != 1) {
         const auto [lo, hi] = normalizedValueViewport();
-        const double position = std::clamp(1.0 - anchor.y() / height, 0.0, 1.0);
+        const double position = std::clamp(1.0 - anchor.y() / height(), 0.0, 1.0);
         const double span = std::min(1.0, (hi - lo) / verticalFactor);
         const double center = std::clamp(lo + position * (hi - lo) + (0.5 - position) * span,
                                          span * 0.5, 1.0 - span * 0.5);

@@ -889,7 +889,7 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
     auto *parameterView = parameterPanel->graphicsView();
     auto *parameterCanvas = parameterView->canvasItem();
     QTRY_VERIFY(parameterCanvas && parameterCanvas->isVisible());
-    auto *parameterInput = TestSupport::quickInputWindow(parameterView, parameterCanvas);
+    auto *parameterInput = parameterCanvas->window();
     QVERIFY(parameterInput && parameterInput->isVisible());
     const auto valueViewport = window.captureEditorViewState().parameters;
     ulong wheelTimestamp = 1;
@@ -1154,7 +1154,7 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
     auto *graphics = panel->graphicsView();
     auto *parameterCanvas = graphics->canvasItem();
     QTRY_VERIFY(parameterCanvas && parameterCanvas->isVisible());
-    auto *surface = TestSupport::quickInputWindow(graphics, parameterCanvas);
+    auto *surface = parameterCanvas->window();
     QVERIFY(surface && surface->isVisible());
     auto *foreground = graphics->foregroundLayer();
     QVERIFY(foreground);

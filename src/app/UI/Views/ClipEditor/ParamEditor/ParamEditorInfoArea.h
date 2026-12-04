@@ -1,29 +1,28 @@
 #ifndef PARAMEDITORINFOAREA_H
 #define PARAMEDITORINFOAREA_H
 
-#include <QQuickWidget>
+#include <QObject>
 
 
 class ParamProperties;
 class ParamValueAxis;
-class QuickWidgetPresentation;
+class QQuickItem;
 
-class ParamEditorInfoArea final : public QQuickWidget {
+class ParamEditorInfoArea final : public QObject {
     Q_OBJECT
 
 public:
-    explicit ParamEditorInfoArea(QWidget *parent = nullptr);
+    explicit ParamEditorInfoArea(QObject *parent = nullptr);
     void setParamProperties(const ParamProperties &properties);
     void clearParamProperties();
     void attachQuickPresentation(QQuickItem *slot);
     void syncQuickOrigin();
 
 private:
-    void changeEvent(QEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void updateTheme();
     void setOrigin(QPointF origin);
     ParamValueAxis *m_axis = nullptr;
-    QuickWidgetPresentation *m_presentation = nullptr;
 };
 
 

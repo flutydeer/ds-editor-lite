@@ -9,7 +9,7 @@
 #include "UnsupportedParameterPromptState.h"
 
 #include <QPointer>
-#include <QWidget>
+#include <QObject>
 
 #include <optional>
 
@@ -18,13 +18,12 @@ class SingingClip;
 class ParamEditorGraphicsView;
 class ParamEditorToolBarView;
 class QQuickItem;
-class QResizeEvent;
 
-class ParamEditorView final : public QWidget {
+class ParamEditorView final : public QObject {
     Q_OBJECT
 
 public:
-    explicit ParamEditorView(QWidget *parent = nullptr);
+    explicit ParamEditorView(QObject *parent = nullptr);
     ~ParamEditorView() override;
     void setDataContext(SingingClip *clip);
     void setTrackColorIndex(int index);
@@ -42,14 +41,12 @@ public:
     bool focusEditor();
     [[nodiscard]] bool hasEditorFocus() const;
     void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickContent() const { return m_quickContent; }
+    static constexpr int minimumHeight() { return 128; }
 
 public slots:
     void onForegroundChanged(ParamInfo::Name name);
     void onBackgroundChanged(ParamInfo::Name name);
-
-protected:
-    void changeEvent(QEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
 
 private slots:
     void onPreviousKeyframe() const;
@@ -64,6 +61,7 @@ private slots:
     void syncQuickOrigins();
 
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     enum class EmptyStateKind { None, SpeakerMix, UnsupportedParameter };
     enum class EmptyStateAction { None, EnableDynamicMix, EditUnsupportedParameter };
 
@@ -87,8 +85,6 @@ private:
     ParamEditorToolBarView *m_toolBar;
     QQuickItem *m_emptyState = nullptr;
     QQuickItem *m_quickContent = nullptr;
-    QPointer<QQuickItem> m_quickSlot;
-    QMetaObject::Connection m_slotDestroyed;
     EmptyStateKind m_emptyStateKind = EmptyStateKind::None;
     EmptyStateAction m_emptyStateAction = EmptyStateAction::None;
     ParamInfo::Name m_emptyStateParameter = ParamInfo::Unknown;

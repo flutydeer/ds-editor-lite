@@ -1,11 +1,12 @@
 #include "ParamEditorToolBarView.h"
 
 #include "ParameterControlPalette.h"
+#include "../QuickSlotLayout.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/Utils/ParamUtils.h"
 #include "UI/Utils/QuickIconProvider.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
-#include "UI/Utils/QuickWidgetPresentation.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "UI/Views/Common/EditorInputSurface.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
@@ -13,6 +14,7 @@
 #include <lite/Support/SystemUtils.h>
 
 #include <QEvent>
+#include <QApplication>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QFontMetrics>
@@ -67,33 +69,29 @@ namespace {
     }
 }
 
-ParamEditorToolBarView::ParamEditorToolBarView(QWidget *parent)
-    : QQuickWidget(parent), m_foreground(appOptions->general()->defaultForegroundParam),
+ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
+    : QObject(parent), m_foreground(appOptions->general()->defaultForegroundParam),
       m_background(appOptions->general()->defaultBackgroundParam), m_hint(new ToolTipFilter(this)) {
-    setFixedHeight(ClipEditorGlobal::paramEditorToolBarHeight);
-    setResizeMode(QQuickWidget::SizeRootObjectToView);
-    setFocusPolicy(Qt::StrongFocus);
-    installEditorQuickIcons(*engine());
-    QQmlComponent component(engine(), QUrl(QStringLiteral("qrc:/ui/ParameterToolbar.qml")));
+    auto &engine = sharedEditorQmlEngine();
+    installEditorQuickIcons(engine);
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterToolbar.qml")));
     m_strip = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {"colors",      parameterControlPalette()},
-        {"controlFont", font()                   }
+        {"controlFont", QGuiApplication::font()  },
+        {"externalScene", true                  }
     }));
     if (auto *strip = m_strip) {
-        m_presentation = new QuickWidgetPresentation(*this, *strip);
-        observeQuickWidgetOrigin(*this, *strip, [this, strip](QPointF origin) {
-            if (!m_presentation->isExternal())
-                strip->setProperty("renderOrigin", origin);
+        strip->setParent(this);
+        connect(strip, &QQuickItem::visibleChanged, this, [this, strip] {
+            if (!strip->isVisible())
+                m_hint->setHovered(false);
         });
         connect(strip, &QQuickItem::windowChanged, this, [this, strip] {
             if (m_openSelector) {
                 if (auto *popup = m_openSelector->property("popup").value<QObject *>())
                     QMetaObject::invokeMethod(popup, "close");
             }
-            const bool external = m_presentation->isExternal();
-            strip->setProperty("renderOrigin", external ? quickRenderWindowOffset(*strip)
-                                                       : mapTo(window(), QPointF()));
-            strip->setProperty("externalScene", external);
+            strip->setProperty("renderOrigin", quickRenderWindowOffset(*strip));
         });
         connect(strip, SIGNAL(foregroundRequested(int)), this, SLOT(chooseForeground(int)));
         connect(strip, SIGNAL(backgroundRequested(int)), this, SLOT(chooseBackground(int)));
@@ -110,8 +108,11 @@ ParamEditorToolBarView::ParamEditorToolBarView(QWidget *parent)
         connect(strip, SIGNAL(popupOpening(QQuickItem *)), this,
                 SLOT(openSelectorPopup(QQuickItem *)));
     } else {
-        qWarning() << component.errors();
+        qFatal("%s", qPrintable(component.errorString()));
     }
+    qGuiApp->installEventFilter(this);
+    connect(&engine, &EditorQmlEngine::languageChanged, this,
+            &ParamEditorToolBarView::updateMetrics);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &ParamEditorToolBarView::updateTheme);
     updateTheme();
@@ -120,16 +121,11 @@ ParamEditorToolBarView::ParamEditorToolBarView(QWidget *parent)
 }
 
 void ParamEditorToolBarView::attachQuickPresentation(QQuickItem *slot) {
-    if (m_presentation) {
-        m_hint->setHovered(false);
-        m_presentation->attach(slot);
-    }
+    fillQuickSlot(*m_strip, *slot);
 }
 
 QWindow *ParamEditorToolBarView::popupOwner() const {
-    return m_strip && m_presentation->isExternal()
-               ? EditorInputSurface(m_strip).renderWindow()
-               : window()->windowHandle();
+    return EditorInputSurface(m_strip).renderWindow();
 }
 
 ParamEditorToolBarView::~ParamEditorToolBarView() {
@@ -139,11 +135,11 @@ ParamEditorToolBarView::~ParamEditorToolBarView() {
         disconnect(m_openPopup, nullptr, this, nullptr);
         m_openPopup->hide();
     }
+    delete m_strip;
 }
 
 void ParamEditorToolBarView::updateTheme() {
     const auto colors = parameterControlPalette();
-    setClearColor(colors.value(QStringLiteral("surface.panel")).value<QColor>());
     if (auto *strip = m_strip)
         strip->setProperty("colors", colors);
     if (m_openPopup) {
@@ -162,21 +158,24 @@ void ParamEditorToolBarView::updateMetrics() {
     auto background = names;
     background.removeLast();
     background.prepend(tr("(None)"));
-    const auto metrics = fontMetrics();
-    strip->setProperty("controlFont", font());
+    const auto font = QGuiApplication::font();
+    const QFontMetrics metrics(font);
+    strip->setProperty("controlFont", font);
     strip->setProperty("foregroundNames", names);
     strip->setProperty("backgroundNames", background);
     strip->setProperty("foregroundWidth", selectorWidth(names, metrics));
     strip->setProperty("backgroundWidth", selectorWidth(background, metrics));
     QStyleOptionViewItem row;
-    row.initFrom(this);
+    row.state = QStyle::State_Enabled;
+    row.direction = QGuiApplication::layoutDirection();
+    row.palette = QGuiApplication::palette();
     row.features = QStyleOptionViewItem::HasDisplay;
     row.text = names.value(0);
-    row.font = font();
+    row.font = font;
     row.fontMetrics = metrics;
-    const int rowHeight =
-        8 + style()->sizeFromContents(QStyle::CT_ItemViewItem, &row, {}, this).height();
-    QTextLayout text(row.text, font());
+    const auto *style = QApplication::style();
+    const int rowHeight = 8 + style->sizeFromContents(QStyle::CT_ItemViewItem, &row, {}).height();
+    QTextLayout text(row.text, font);
     text.beginLayout();
     if (auto line = text.createLine(); line.isValid())
         line.setLineWidth(std::max(1, metrics.horizontalAdvance(row.text)));
@@ -185,7 +184,7 @@ void ParamEditorToolBarView::updateMetrics() {
     strip->setProperty("optionTextTop",
                        (rowHeight - text.boundingRect().size().toSize().height()) / 2);
     strip->setProperty("optionPadding",
-                       5 + style()->pixelMetric(QStyle::PM_FocusFrameHMargin, &row, this));
+                       5 + style->pixelMetric(QStyle::PM_FocusFrameHMargin, &row));
 #ifdef Q_OS_WIN
     strip->setProperty("systemPopupBorder", SystemUtils::isWindows11());
 #endif
@@ -305,8 +304,7 @@ void ParamEditorToolBarView::showHint(const QString &text) {
     m_hint->setHovered(false);
     if (!text.isEmpty()) {
         m_hint->setTitle(text);
-        m_hint->setHovered(true, m_presentation && m_presentation->isExternal() ? m_strip
-                                                                               : nullptr);
+        m_hint->setHovered(true, m_strip);
     }
 }
 
@@ -331,8 +329,6 @@ void ParamEditorToolBarView::openSelectorPopup(QQuickItem *selector) {
     // The field owns keyboard navigation while its separate list window handles the pointer.
     if (auto *owner = popupOwner(); owner && QGuiApplication::focusWindow() != owner)
         owner->requestActivate();
-    if (!m_presentation->isExternal() && !hasFocus())
-        setFocus(Qt::PopupFocusReason);
     if (!selector->hasActiveFocus())
         selector->forceActiveFocus(Qt::PopupFocusReason);
     placeSelectorPopup(selector);
@@ -340,18 +336,14 @@ void ParamEditorToolBarView::openSelectorPopup(QQuickItem *selector) {
 
 void ParamEditorToolBarView::placeSelectorPopup(QQuickItem *selector) {
     auto *popup = selector->property("popup").value<QObject *>();
-    const auto global = [this, selector](QPointF point) {
-        return m_presentation->isExternal() ? selector->mapToGlobal(point)
-                                            : mapToGlobal(selector->mapToScene(point));
-    };
-    const auto field = global({}).toPoint();
-    const auto center = global(selector->boundingRect().center()).toPoint();
+    const auto field = selector->mapToGlobal({}).toPoint();
+    const auto center = selector->mapToGlobal(selector->boundingRect().center()).toPoint();
     const auto *display = QGuiApplication::screenAt(center);
     if (!display) {
         if (auto *owner = popupOwner())
             display = owner->screen();
         else
-            display = screen();
+            display = QGuiApplication::primaryScreen();
     }
     if (!popup || !display)
         return;
@@ -365,8 +357,11 @@ void ParamEditorToolBarView::placeSelectorPopup(QQuickItem *selector) {
     int height = std::min(selector->property("count").toInt() * row + frame, screen.height());
     const auto fieldHeight = qRound(selector->height());
     QStyleOptionComboBox styleOption;
-    styleOption.initFrom(this);
-    const bool alignSelection = style()->styleHint(QStyle::SH_ComboBox_Popup, &styleOption, this);
+    styleOption.state = QStyle::State_Enabled;
+    styleOption.direction = QGuiApplication::layoutDirection();
+    styleOption.palette = QGuiApplication::palette();
+    const auto *style = QApplication::style();
+    const bool alignSelection = style->styleHint(QStyle::SH_ComboBox_Popup, &styleOption);
     int top = field.y();
     if (alignSelection) {
         top -= selector->property("currentIndex").toInt() * row;
@@ -396,10 +391,12 @@ void ParamEditorToolBarView::placeSelectorPopup(QQuickItem *selector) {
             backdrop.setDevicePixelRatio(dpr);
             backdrop.fill(Qt::transparent);
             QStyleOption option;
-            option.initFrom(this);
+            option.state = styleOption.state;
+            option.direction = styleOption.direction;
+            option.palette = styleOption.palette;
             option.rect = QRect(0, 0, width, height);
             QPainter painter(&backdrop);
-            style()->drawPrimitive(QStyle::PE_PanelMenu, &option, &painter, this);
+            style->drawPrimitive(QStyle::PE_PanelMenu, &option, &painter);
         }
         background->setProperty("backdrop", backdrop);
     }
@@ -427,16 +424,9 @@ void ParamEditorToolBarView::popupVisibilityChanged(bool visible) {
     });
 }
 
-void ParamEditorToolBarView::hideEvent(QHideEvent *event) {
-    m_hint->setHovered(false);
-    QQuickWidget::hideEvent(event);
-}
-
-void ParamEditorToolBarView::changeEvent(QEvent *event) {
-    QQuickWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        engine()->retranslate();
-    if (event->type() == QEvent::LanguageChange || event->type() == QEvent::FontChange ||
-        event->type() == QEvent::StyleChange || event->type() == QEvent::DevicePixelRatioChange)
+bool ParamEditorToolBarView::eventFilter(QObject *watched, QEvent *event) {
+    if (event->type() == QEvent::ApplicationFontChange ||
+        event->type() == QEvent::ApplicationPaletteChange)
         updateMetrics();
+    return QObject::eventFilter(watched, event);
 }

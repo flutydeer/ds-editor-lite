@@ -5,6 +5,8 @@
 #include "ParamEditorToolBarView.h"
 #include "SpeakerMixEditorView.h"
 #include "ParameterControlPalette.h"
+#include "../QuickSlotLayout.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "Utils/UiLanguageManager.h"
@@ -20,15 +22,11 @@
 #include "UI/Dialogs/Base/MessageDialog.h"
 
 #include <QEvent>
-#include <QHBoxLayout>
+#include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QResizeEvent>
-#include <QVBoxLayout>
-
-#include <QApplication>
 
 using namespace SpeakerMixModel;
 
@@ -39,9 +37,7 @@ namespace {
     }
 }
 
-ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
-    editorViewController->registerInteractionArea(this, AppGlobal::ClipEditor,
-                                                  EditorInteraction::Target::Parameters);
+ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     const auto option = appOptions->general();
     const auto foregroundParam = option->defaultForegroundParam;
     const auto backgroundParam = option->defaultBackgroundParam;
@@ -50,12 +46,44 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
     const auto foregroundProperties = paramUtils->getPropertiesByName(foregroundParam);
     const auto backgroundProperties = paramUtils->getPropertiesByName(backgroundParam);
 
-    m_infoArea = new ParamEditorInfoArea;
+    m_infoArea = new ParamEditorInfoArea(this);
     m_infoArea->setParamProperties(*foregroundProperties);
-    m_infoArea->setFixedWidth(ClipEditorGlobal::pianoKeyboardWidth);
 
-    m_graphicsView =
-        new ParamEditorGraphicsView(*foregroundProperties, *backgroundProperties, this);
+    m_graphicsView = new ParamEditorGraphicsView(*foregroundProperties, *backgroundProperties);
+    m_graphicsView->setParent(this);
+    m_toolBar = new ParamEditorToolBarView(this);
+
+    auto &engine = sharedEditorQmlEngine();
+    QQmlComponent pane(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterEditorPane.qml")));
+    m_quickContent = qobject_cast<QQuickItem *>(pane.createWithInitialProperties(
+        {{"axisWidth", ClipEditorGlobal::pianoKeyboardWidth},
+         {"toolbarHeight", ClipEditorGlobal::paramEditorToolBarHeight}}));
+    if (!m_quickContent)
+        qFatal("%s", qPrintable(pane.errorString()));
+    m_quickContent->setParent(this);
+    const auto slot = [this](const char *name) {
+        return m_quickContent->property(name).value<QQuickItem *>();
+    };
+    m_infoArea->attachQuickPresentation(slot("axisSlot"));
+    fillQuickSlot(*m_graphicsView, *slot("canvasSlot"));
+    m_toolBar->attachQuickPresentation(slot("toolbarSlot"));
+    editorViewController->registerInteractionArea(m_quickContent, AppGlobal::ClipEditor,
+                                                  EditorInteraction::Target::Parameters);
+    const auto syncVisibility = [this] {
+        editorViewController->syncEditTargetVisibility(
+            EditorInteraction::Target::Parameters,
+            m_quickContent->window() && m_quickContent->isVisible() && m_quickContent->height() > 0,
+            AppGlobal::ClipEditor);
+    };
+    connect(m_quickContent, &QQuickItem::visibleChanged, this, syncVisibility);
+    connect(m_quickContent, &QQuickItem::heightChanged, this, syncVisibility);
+    connect(m_quickContent, SIGNAL(windowOriginChanged()), this, SLOT(syncQuickOrigins()));
+    connect(m_quickContent, SIGNAL(rasterScaleChanged()), this, SLOT(syncQuickOrigins()));
+    connect(m_quickContent, &QQuickItem::windowChanged, this, [this, syncVisibility] {
+        m_quickContent->setProperty("renderOrigin", quickRenderWindowOffset(*m_quickContent));
+        syncQuickOrigins();
+        syncVisibility();
+    });
 
     connect(m_graphicsView->speakerMixView(), &SpeakerMixEditorView::speakerColorsChanged, this,
             &ParamEditorView::refreshSpeakerMixToolBar);
@@ -66,29 +94,16 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
                 &ParamEditorView::refreshSpeakerMixToolBar);
     }
 
-    const auto layout = new QHBoxLayout;
-    layout->addWidget(m_infoArea);
-    layout->addWidget(m_graphicsView);
-    layout->setContentsMargins(0, 0, 0, 0);
-
-    QQmlComponent notice(m_graphicsView->engine(),
-                         QUrl(QStringLiteral("qrc:/ui/ParameterEmptyState.qml")));
-    auto *canvas = m_graphicsView->canvasItem();
+    QQmlComponent notice(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterEmptyState.qml")));
+    auto *canvas = m_graphicsView;
     m_emptyState = qobject_cast<QQuickItem *>(notice.createWithInitialProperties(
-        {{"parent", QVariant::fromValue<QQuickItem *>(canvas)}, {"controlFont", font()},
-         {"colors", parameterControlPalette()}}));
+        {{"parent", QVariant::fromValue<QQuickItem *>(canvas)},
+         {"controlFont", QGuiApplication::font()},
+         {"colors", parameterControlPalette()}, {"externalScene", true}}));
     if (m_emptyState) {
         m_emptyState->setParent(canvas);
-        observeQuickWidgetOrigin(*m_graphicsView, *m_emptyState, [this](QPointF origin) {
-            if (!m_quickSlot)
-                m_emptyState->setProperty("renderOrigin", origin);
-        });
         connect(m_emptyState, &QQuickItem::windowChanged, this, [this] {
-            const bool external = bool(m_quickSlot);
-            m_emptyState->setProperty("renderOrigin",
-                                      external ? quickRenderWindowOffset(*m_emptyState)
-                                               : m_graphicsView->mapTo(window(), QPointF()));
-            m_emptyState->setProperty("externalScene", external);
+            m_emptyState->setProperty("renderOrigin", quickRenderWindowOffset(*m_emptyState));
         });
         connect(m_emptyState, SIGNAL(actionRequested()), this, SLOT(onEmptyStateAction()));
         connect(ThemeManager::instance(), &ThemeManager::themeChanged, m_emptyState,
@@ -97,16 +112,9 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
         qWarning() << notice.errors();
     }
 
-    m_toolBar = new ParamEditorToolBarView;
-
-    const auto mainLayout = new QVBoxLayout();
-    mainLayout->setSpacing(0);
-    mainLayout->setContentsMargins(0, 0, 0, 0);
-    mainLayout->addWidget(m_toolBar);
-    mainLayout->addLayout(layout);
-    setLayout(mainLayout);
-    setMinimumHeight(128);
-
+    qGuiApp->installEventFilter(this);
+    connect(&engine, &EditorQmlEngine::languageChanged, this,
+            &ParamEditorView::refreshParameterSupportState);
     connect(m_toolBar, &ParamEditorToolBarView::foregroundChanged, this,
             &ParamEditorView::onForegroundChanged);
     connect(m_toolBar, &ParamEditorToolBarView::backgroundChanged, this,
@@ -140,62 +148,19 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
 }
 
 ParamEditorView::~ParamEditorView() {
-    attachQuickPresentation(nullptr);
-    editorViewController->unregisterInteractionArea(this);
+    editorViewController->unregisterInteractionArea(m_quickContent);
+    disconnect(m_quickContent, nullptr, this, nullptr);
+    delete m_quickContent;
 }
 
 void ParamEditorView::attachQuickPresentation(QQuickItem *slot) {
-    if ((!m_quickContent && !slot) || (slot && m_quickSlot == slot))
-        return;
-    if (!m_quickContent) {
-        QQmlComponent component(m_graphicsView->engine(),
-                                QUrl(QStringLiteral("qrc:/ui/ParameterEditorPane.qml")));
-        m_quickContent = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
-            {{"axisWidth", ClipEditorGlobal::pianoKeyboardWidth},
-             {"toolbarHeight", ClipEditorGlobal::paramEditorToolBarHeight}}));
-        if (!m_quickContent)
-            qFatal("%s", qPrintable(component.errorString()));
-        m_quickContent->setParent(this);
-        const auto syncVisibility = [this] {
-            if (m_quickSlot)
-                editorViewController->syncEditTargetVisibility(
-                    EditorInteraction::Target::Parameters,
-                    m_quickContent->isVisible() && m_quickContent->height() > 0,
-                    AppGlobal::ClipEditor);
-        };
-        connect(m_quickContent, &QQuickItem::visibleChanged, this, syncVisibility);
-        connect(m_quickContent, &QQuickItem::heightChanged, this, syncVisibility);
-        connect(m_quickContent, SIGNAL(windowOriginChanged()), this, SLOT(syncQuickOrigins()));
-        connect(m_quickContent, SIGNAL(rasterScaleChanged()), this, SLOT(syncQuickOrigins()));
-        connect(m_quickContent, &QQuickItem::windowChanged, this, [this] {
-            m_quickContent->setProperty("renderOrigin", quickRenderWindowOffset(*m_quickContent));
-            syncQuickOrigins();
-        });
-    }
-    disconnect(m_slotDestroyed);
-    m_quickSlot = slot;
     m_quickContent->setParentItem(slot);
-    const auto pane = [this, slot](const char *name) {
-        return slot ? m_quickContent->property(name).value<QQuickItem *>() : nullptr;
-    };
-    m_infoArea->attachQuickPresentation(pane("axisSlot"));
-    m_graphicsView->attachQuickPresentation(pane("canvasSlot"));
-    m_toolBar->attachQuickPresentation(pane("toolbarSlot"));
-    m_infoArea->setVisible(!slot);
-    m_graphicsView->setVisible(!slot);
-    m_toolBar->setVisible(!slot);
-    if (slot) {
-        m_slotDestroyed = connect(slot, &QObject::destroyed, this,
-                                  [this] { attachQuickPresentation(nullptr); });
-        syncQuickOrigins();
-    }
 }
 
 void ParamEditorView::syncQuickOrigins() {
-    if (!m_quickSlot)
+    if (!m_quickContent->window())
         return;
-    auto *canvas = m_graphicsView->canvasItem();
-    canvas->setWindowOrigin(quickItemWindowOrigin(*canvas));
+    m_graphicsView->setWindowOrigin(quickItemWindowOrigin(*m_graphicsView));
     m_infoArea->syncQuickOrigin();
 }
 
@@ -225,7 +190,7 @@ ParamEditorGraphicsView *ParamEditorView::graphicsView() const {
 }
 
 void ParamEditorView::setTrackColorIndex(int index) {
-    m_graphicsView->canvasItem()->setTrackColorIndex(index);
+    m_graphicsView->setTrackColorIndex(index);
 }
 
 ParameterEditorViewState ParamEditorView::viewState() const {
@@ -276,46 +241,26 @@ void ParamEditorView::resetDocumentScopedToolState() {
 }
 
 bool ParamEditorView::focusEditor() {
-    if (!m_clip)
+    if (!m_clip || !m_graphicsView->isVisible() || !m_graphicsView->window())
         return false;
-    if (m_quickSlot) {
-        auto *canvas = m_graphicsView->canvasItem();
-        if (!canvas->isVisible() || !canvas->window())
-            return false;
-        auto *focus = m_emptyState && m_emptyState->isVisible() ? m_emptyState : canvas;
-        focus->forceActiveFocus(Qt::OtherFocusReason);
-        return hasEditorFocus();
-    }
-    if (!isVisibleTo(window()))
-        return false;
-    m_graphicsView->setFocus(Qt::OtherFocusReason);
+    auto *focus = m_emptyState && m_emptyState->isVisible() ? m_emptyState : m_graphicsView;
+    focus->forceActiveFocus(Qt::OtherFocusReason);
     return hasEditorFocus();
 }
 
 bool ParamEditorView::hasEditorFocus() const {
-    if (m_quickSlot) {
-        auto *surface = m_quickContent->window();
-        auto *focus = surface ? surface->activeFocusItem() : nullptr;
-        return focus && (focus == m_quickContent || m_quickContent->isAncestorOf(focus));
+    auto *surface = m_quickContent->window();
+    auto *focus = surface ? surface->activeFocusItem() : nullptr;
+    return focus && (focus == m_quickContent || m_quickContent->isAncestorOf(focus));
+}
+
+bool ParamEditorView::eventFilter(QObject *watched, QEvent *event) {
+    if (event->type() == QEvent::ApplicationFontChange) {
+        if (m_emptyState)
+            m_emptyState->setProperty("controlFont", QGuiApplication::font());
+        m_graphicsView->setCanvasFont(QGuiApplication::font());
     }
-    auto *focused = QApplication::focusWidget();
-    return focused && (focused == this || isAncestorOf(focused));
-}
-
-void ParamEditorView::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        refreshParameterSupportState();
-    if (event->type() == QEvent::FontChange && m_emptyState)
-        m_emptyState->setProperty("controlFont", font());
-}
-
-void ParamEditorView::resizeEvent(QResizeEvent *event) {
-    QWidget::resizeEvent(event);
-    if (!m_quickSlot)
-        editorViewController->syncEditTargetVisibility(
-            EditorInteraction::Target::Parameters, event->size().height() > 0,
-            AppGlobal::ClipEditor);
+    return QObject::eventFilter(watched, event);
 }
 
 void ParamEditorView::onForegroundChanged(const ParamInfo::Name name) {
@@ -452,7 +397,8 @@ void ParamEditorView::onStopDynamicMix() {
     constexpr int stopDynamicMixButtonId = 1;
     MessageDialog dialog(
         tr("Stop using dynamic speaker mix?"),
-        tr("This will delete all dynamic mix keyframes and return this clip to fixed mix."), this);
+        tr("This will delete all dynamic mix keyframes and return this clip to fixed mix."),
+        m_quickContent->window());
     dialog.setTitle(tr("Stop using dynamic speaker mix?"));
     dialog.setProjectModal();
     dialog.addAccentButton(tr("停止使用动态混合"), stopDynamicMixButtonId,

@@ -2,18 +2,19 @@
 
 #include "ParamEditorEditMode.h"
 
-#include <QQuickWidget>
+#include <QObject>
 #include <QPointer>
 
 class ToolTipFilter;
-class QuickWidgetPresentation;
+class QQuickItem;
+class QWindow;
 
 enum class SpeakerMixDynamicUiState { Unavailable, NotEnabled, Active, Bypassed };
 
-class ParamEditorToolBarView final : public QQuickWidget {
+class ParamEditorToolBarView final : public QObject {
     Q_OBJECT
 public:
-    explicit ParamEditorToolBarView(QWidget *parent = nullptr);
+    explicit ParamEditorToolBarView(QObject *parent = nullptr);
     ~ParamEditorToolBarView() override;
     void attachQuickPresentation(QQuickItem *slot);
 
@@ -51,10 +52,6 @@ signals:
     void resumeDynamicMix();
     void stopDynamicMix();
 
-protected:
-    void changeEvent(QEvent *event) override;
-    void hideEvent(QHideEvent *event) override;
-
 private slots:
     void chooseForeground(int index);
     void chooseBackground(int index);
@@ -65,6 +62,7 @@ private slots:
     void popupVisibilityChanged(bool visible);
 
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     [[nodiscard]] QWindow *popupOwner() const;
     void placeSelectorPopup(QQuickItem *selector);
     void refreshSelection();
@@ -75,7 +73,6 @@ private:
     ParamEditorEditMode m_mode = ParamEditorEditMode::Draw;
     ToolTipFilter *m_hint;
     QQuickItem *m_strip = nullptr;
-    QuickWidgetPresentation *m_presentation = nullptr;
     QPointer<QQuickItem> m_openSelector;
     QPointer<QWindow> m_openPopup;
 };

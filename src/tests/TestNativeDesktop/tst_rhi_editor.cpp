@@ -614,7 +614,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         auto *parameters = panel->graphicsView();
         QVERIFY(parameters);
         auto *parameterCanvas = parameters->canvasItem();
-        auto *viewport = TestSupport::quickInputWindow(parameters, parameterCanvas);
+        auto *viewport = parameterCanvas->window();
         QVERIFY(viewport && viewport->isVisible() && parameterCanvas->isVisible());
         const QPointF originalScale(piano->scaleX(), piano->scaleY());
         const auto originalValues = panel->viewState();

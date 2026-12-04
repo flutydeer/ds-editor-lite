@@ -5,7 +5,7 @@
 #include "UI/Utils/SpeakerMixColorResolver.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include "UI/Utils/SpeakerMixUtils.h"
-#include <lite/GUI/Controls/Menu.h>
+#include "UI/Utils/QuickMenu.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "Utils/UiLanguageManager.h"
 
@@ -173,10 +173,6 @@ void SpeakerMixEditorView::setViewport(double left, double pixelsPerTick) {
     m_left = left;
     m_pixelsPerTick = pixelsPerTick;
     update();
-}
-
-void SpeakerMixEditorView::setPopupParent(QWidget *parent) {
-    m_popupParent = parent;
 }
 
 void SpeakerMixEditorView::setPixelPhase(const QPointF &phase) {
@@ -347,7 +343,7 @@ void SpeakerMixEditorView::showContextMenu(const QPointF &position, const QPoint
     auto &kf = m_keyframes[hit.keyframeIndex];
     const bool isInitial = (kf.tick == 0);
 
-    auto menu = std::make_unique<Menu>(m_popupParent);
+    auto menu = std::make_unique<QuickMenu>();
 
     auto *deleteAction = menu->addAction(tr("Delete"));
     deleteAction->setEnabled(!isInitial);
@@ -775,7 +771,7 @@ void SpeakerMixEditorView::hideSplitDragToolTip() {
 
 ToolTip *SpeakerMixEditorView::ensureToolTip() {
     if (!m_tooltip) {
-        m_tooltip = new ToolTip(QString(), m_popupParent);
+        m_tooltip = new ToolTip(QString(), this);
         // A hover or drag readout must not fade in: the value under the
         // pointer changes on every move, so the fade would never settle.
         m_tooltip->setAnimationEnabled(false);

@@ -1,5 +1,6 @@
 #include "tst_application_gui.h"
 #include "QuickParameterInputs.h"
+#include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/EditorContextMenus.h"
 
 #include "AppContext.h"
@@ -27,12 +28,10 @@
 #include <QtTest/QTest>
 
 namespace {
-    void showSpeakerMixPanel(ParamEditorView &panel, SingingClip *clip) {
+    void showSpeakerMixPanel(QQuickWindow &window, ParamEditorView &panel, SingingClip *clip) {
         panel.setDataContext(clip);
-        panel.resize(900, 360);
-        panel.show();
-        panel.activateWindow();
-        QTRY_VERIFY(panel.isActiveWindow());
+        panel.attachQuickPresentation(window.contentItem());
+        TestSupport::showQuickEditorWindow(window, {900, 360});
         auto *foreground = ParameterInputs::find(panel, "cbForegroundParam");
         QVERIFY(foreground);
         ParameterInputs::choose(panel, *foreground, paramUtils->nameFromType(ParamInfo::SpeakerMix));
@@ -40,15 +39,13 @@ namespace {
     }
 
     QPoint speakerMixPoint(ParamEditorGraphicsView &graphics, int tick, double heightRatio) {
-        const auto visible = graphics.visibleRect();
         const auto ratio =
             (tick - graphics.startTick()) / (graphics.endTick() - graphics.startTick());
         auto *mix = graphics.speakerMixView();
-        const auto y = mix->mapToScene(QPointF(0, mix->height() * heightRatio)).y();
-        return graphics.mapFromScene(QPointF(visible.left() + ratio * visible.width(), y));
+        return mix->mapToScene({ratio * mix->width(), mix->height() * heightRatio}).toPoint();
     }
 
-    void movePressedMouse(QWidget &viewport, const QPoint &position,
+    void movePressedMouse(QWindow &viewport, const QPoint &position,
                           Qt::KeyboardModifiers modifiers = {}) {
         QMouseEvent move(QEvent::MouseMove, QPointF(position),
                          QPointF(viewport.mapToGlobal(position)), Qt::NoButton, Qt::LeftButton,
@@ -104,9 +101,10 @@ void ApplicationGuiTests::dynamicSpeakerMixGesturesPreserveIdentityAndUndo() {
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.parameters().applyClipSpeakerMix(
         commandContext(), Automation::ClipId(singingClip->id()), singer, bright, fixed));
+    QQuickWindow window;
     ParamEditorView panel;
     const auto detach = qScopeGuard([&] { panel.setDataContext(nullptr); });
-    showSpeakerMixPanel(panel, singingClip);
+    showSpeakerMixPanel(window, panel, singingClip);
     if (QTest::currentTestFailed())
         return;
     auto *empty = ParameterInputs::find(panel, "speakerMixEmptyState");
@@ -136,13 +134,13 @@ void ApplicationGuiTests::dynamicSpeakerMixGesturesPreserveIdentityAndUndo() {
         return speakerMixPoint(*graphics, tick, heightRatio);
     };
     const auto dragTo = [&](const QPoint &position, Qt::KeyboardModifiers modifiers = {}) {
-        movePressedMouse(*graphics->viewport(), position, modifiers);
+        movePressedMouse(*graphics->window(), position, modifiers);
     };
     const auto addPoint = point(480, 0.5);
-    QVERIFY(graphics->viewport()->rect().contains(addPoint));
-    QTest::mouseClick(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, addPoint);
-    QTest::mouseDClick(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, addPoint);
-    QTest::mouseRelease(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, addPoint);
+    QVERIFY(graphics->contains(graphics->mapFromScene(addPoint)));
+    QTest::mouseClick(graphics->window(), Qt::LeftButton, Qt::NoModifier, addPoint);
+    QTest::mouseDClick(graphics->window(), Qt::LeftButton, Qt::NoModifier, addPoint);
+    QTest::mouseRelease(graphics->window(), Qt::LeftButton, Qt::NoModifier, addPoint);
     QCOMPARE(commits.size(), 1);
     const auto afterAdd = singingClip->speakerMixData();
     QCOMPARE(afterAdd.dynamicKeyframes.size(), 2);
@@ -152,19 +150,19 @@ void ApplicationGuiTests::dynamicSpeakerMixGesturesPreserveIdentityAndUndo() {
     QCOMPARE(added.weights, initial.dynamicKeyframes.first().weights);
 
     const auto beforeNoOp = runtime.documentVersion();
-    QTest::mouseClick(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, point(added.tick, 0.9));
+    QTest::mouseClick(graphics->window(), Qt::LeftButton, Qt::NoModifier, point(added.tick, 0.9));
     QCOMPARE(runtime.documentVersion(), beforeNoOp);
     QCOMPARE(commits.size(), 1);
     QCOMPARE(mix->workingMixData(), afterAdd);
 
     const auto movedPoint = point(960, 0.9);
-    QTest::mousePress(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, point(added.tick, 0.9));
+    QTest::mousePress(graphics->window(), Qt::LeftButton, Qt::NoModifier, point(added.tick, 0.9));
     dragTo(movedPoint);
     const auto timePreview = mix->workingMixData();
     QVERIFY(timePreview.dynamicKeyframes.last().tick > added.tick);
     QCOMPARE(timePreview.dynamicKeyframes.last().id, added.id);
     QCOMPARE(singingClip->speakerMixData(), afterAdd);
-    QTest::mouseRelease(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, movedPoint);
+    QTest::mouseRelease(graphics->window(), Qt::LeftButton, Qt::NoModifier, movedPoint);
     QCOMPARE(commits.size(), 2);
     const auto afterMove = singingClip->speakerMixData();
     QCOMPARE(afterMove, timePreview);
@@ -180,21 +178,21 @@ void ApplicationGuiTests::dynamicSpeakerMixGesturesPreserveIdentityAndUndo() {
         if (proportionalDrag)
             QTest::keyRelease(graphics, Qt::Key_Alt);
     });
-    QTest::mousePress(graphics->viewport(), Qt::LeftButton, modifiers, split);
+    QTest::mousePress(graphics->window(), Qt::LeftButton, modifiers, split);
     dragTo(changedWeight, modifiers);
     QVERIFY(mix->workingMixData().dynamicKeyframes.last().weights.first() > added.weights.first());
     QCOMPARE(singingClip->speakerMixData(), afterMove);
-    QTest::keyClick(graphics, Qt::Key_Escape);
-    QTest::mouseRelease(graphics->viewport(), Qt::LeftButton, modifiers, changedWeight);
+    QTest::keyClick(graphics->window(), Qt::Key_Escape);
+    QTest::mouseRelease(graphics->window(), Qt::LeftButton, modifiers, changedWeight);
     QCOMPARE(runtime.documentVersion(), beforeCancel);
     QCOMPARE(historyManager->nextUndoEntry(), undoEntry);
     QCOMPARE(mix->workingMixData(), afterMove);
     QCOMPARE(commits.size(), 2);
 
-    QTest::mousePress(graphics->viewport(), Qt::LeftButton, modifiers, split);
+    QTest::mousePress(graphics->window(), Qt::LeftButton, modifiers, split);
     dragTo(changedWeight, modifiers);
     const auto weightPreview = mix->workingMixData();
-    QTest::mouseRelease(graphics->viewport(), Qt::LeftButton, modifiers, changedWeight);
+    QTest::mouseRelease(graphics->window(), Qt::LeftButton, modifiers, changedWeight);
     QCOMPARE(commits.size(), 3);
     QCOMPARE(singingClip->speakerMixData(), weightPreview);
     QCOMPARE(weightPreview.dynamicKeyframes.last().id, added.id);
@@ -227,9 +225,10 @@ void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
     seedDynamicMix(runtime, commandContext(), *singingClip);
     if (QTest::currentTestFailed())
         return;
+    QQuickWindow window;
     ParamEditorView panel;
     const auto detach = qScopeGuard([&] { panel.setDataContext(nullptr); });
-    showSpeakerMixPanel(panel, singingClip);
+    showSpeakerMixPanel(window, panel, singingClip);
     if (QTest::currentTestFailed())
         return;
     auto *graphics = panel.graphicsView();
@@ -245,13 +244,10 @@ void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
 
     const auto selectFrom = speakerMixPoint(*graphics, 200, 0.9);
     const auto selectTo = speakerMixPoint(*graphics, 1200, 0.1);
-    QVERIFY(graphics->viewport()->rect().contains(selectFrom));
-    QVERIFY(graphics->viewport()->rect().contains(selectTo));
+    QVERIFY(graphics->contains(graphics->mapFromScene(selectFrom)));
+    QVERIFY(graphics->contains(graphics->mapFromScene(selectTo)));
     const auto hover = [&](const QPoint &point) {
-        auto *viewport = graphics->viewport();
-        QMouseEvent move(QEvent::MouseMove, point, viewport->mapToGlobal(point), Qt::NoButton,
-                         Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(viewport, &move);
+        QTest::mouseMove(&window, point);
     };
     const auto captureMix = [&]() -> QImage {
         const auto frame = mix->grabToImage();
@@ -272,31 +268,31 @@ void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
     hover(speakerMixPoint(*graphics, 480, 0.5));
     QTRY_VERIFY(changedFrom(beforeSelection));
     hover(selectFrom);
-    QTest::mousePress(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, selectFrom);
+    QTest::mousePress(graphics->window(), Qt::LeftButton, Qt::NoModifier, selectFrom);
     QTRY_COMPARE(captureMix(), beforeSelection);
-    movePressedMouse(*graphics->viewport(), selectTo);
+    movePressedMouse(*graphics->window(), selectTo);
     QTRY_VERIFY(changedFrom(beforeSelection));
     QCOMPARE(singingClip->speakerMixData(), initial);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(commits.isEmpty());
     QVERIFY(!historyManager->canUndo());
-    QTest::keyClick(graphics, Qt::Key_Escape);
-    QTest::mouseRelease(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, selectTo);
+    QTest::keyClick(graphics->window(), Qt::Key_Escape);
+    QTest::mouseRelease(graphics->window(), Qt::LeftButton, Qt::NoModifier, selectTo);
     hover(selectFrom);
     QTRY_COMPARE(captureMix(), beforeSelection);
     QCOMPARE(mix->workingMixData(), initial);
-    QTest::keyClick(graphics, Qt::Key_Delete);
+    QTest::keyClick(graphics->window(), Qt::Key_Delete);
     QCOMPARE(singingClip->speakerMixData(), initial);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(commits.isEmpty());
     QVERIFY(!historyManager->canUndo());
 
-    QTest::mousePress(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, selectFrom);
-    movePressedMouse(*graphics->viewport(), selectTo);
-    QTest::mouseRelease(graphics->viewport(), Qt::LeftButton, Qt::NoModifier, selectTo);
+    QTest::mousePress(graphics->window(), Qt::LeftButton, Qt::NoModifier, selectFrom);
+    movePressedMouse(*graphics->window(), selectTo);
+    QTest::mouseRelease(graphics->window(), Qt::LeftButton, Qt::NoModifier, selectTo);
     QCOMPARE(singingClip->speakerMixData(), initial);
     QCOMPARE(runtime.documentVersion(), before);
-    QTest::keyClick(graphics, Qt::Key_Delete);
+    QTest::keyClick(graphics->window(), Qt::Key_Delete);
     QCOMPARE(commits.size(), 1);
     QCOMPARE(singingClip->speakerMixData().dynamicKeyframes,
              QVector<SpeakerMixModel::SpeakerMixKeyframe>{anchor});
@@ -308,10 +304,10 @@ void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
 
     const auto deleteFromMenu = [&](int tick, bool enabled) {
         const auto position = speakerMixPoint(*graphics, tick, 0.5);
-        QVERIFY(graphics->viewport()->rect().contains(position));
+        QVERIFY(graphics->contains(graphics->mapFromScene(position)));
         QContextMenuEvent event(QContextMenuEvent::Mouse, position,
-                                graphics->viewport()->mapToGlobal(position));
-        QApplication::sendEvent(graphics->viewport(), &event);
+                                graphics->window()->mapToGlobal(position));
+        QApplication::sendEvent(graphics->window(), &event);
         const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *menu = nullptr;
         QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
@@ -337,9 +333,9 @@ void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
     deleteFromMenu(0, false);
     if (QTest::currentTestFailed())
         return;
-    QTest::mouseClick(graphics->viewport(), Qt::LeftButton, Qt::NoModifier,
+    QTest::mouseClick(graphics->window(), Qt::LeftButton, Qt::NoModifier,
                       speakerMixPoint(*graphics, 0, 0.5));
-    QTest::keyClick(graphics, Qt::Key_Delete);
+    QTest::keyClick(graphics->window(), Qt::Key_Delete);
     QCOMPARE(runtime.documentVersion(), afterUndo);
     QCOMPARE(singingClip->speakerMixData(), initial);
     QCOMPARE(commits.size(), 2);
@@ -360,9 +356,10 @@ void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
     seedDynamicMix(runtime, commandContext(), *singingClip);
     if (QTest::currentTestFailed())
         return;
+    QQuickWindow window;
     ParamEditorView panel;
     const auto detach = qScopeGuard([&] { panel.setDataContext(nullptr); });
-    showSpeakerMixPanel(panel, singingClip);
+    showSpeakerMixPanel(window, panel, singingClip);
     if (QTest::currentTestFailed())
         return;
     auto *toggle = ParameterInputs::find(panel, "btnDynamicMixBypassToggle");
@@ -451,9 +448,10 @@ void ApplicationGuiTests::dynamicSpeakerMixNavigationUsesProjectTime() {
     seedDynamicMix(runtime, commandContext(), *singingClip);
     if (QTest::currentTestFailed())
         return;
+    QQuickWindow window;
     ParamEditorView panel;
     const auto detach = qScopeGuard([&] { panel.setDataContext(nullptr); });
-    showSpeakerMixPanel(panel, singingClip);
+    showSpeakerMixPanel(window, panel, singingClip);
     if (QTest::currentTestFailed())
         return;
     auto *previous = ParameterInputs::find(panel, "btnPrevKeyframe");

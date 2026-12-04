@@ -14,7 +14,7 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/Support/MathUtils.h>
-#include <lite/GUI/Controls/Menu.h>
+#include "UI/Utils/QuickMenu.h"
 #include <lite/GUI/Utils/IconUtils.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
@@ -182,7 +182,7 @@ void ParamEditorItem::observeWindow(QQuickWindow *target) {
     disconnect(m_windowActivation);
     if (target) {
         m_windowActivation = connect(target, &QWindow::activeChanged, this, [this, target] {
-            if (!m_popupParent && !target->isActive())
+            if (!target->isActive())
                 interruptPointer();
         });
     }
@@ -204,11 +204,6 @@ void ParamEditorItem::refreshTheme() {
     setAnchorPreviewColor(theme->semanticColor("curve.anchorSelected"));
     updatePlayheads();
     requestDrawing();
-}
-
-void ParamEditorItem::setPopupParent(QWidget *widget) {
-    m_popupParent = widget;
-    m_speakerMixView->setPopupParent(widget);
 }
 
 void ParamEditorItem::setTrackColorIndex(int index) {
@@ -1045,7 +1040,7 @@ void ParamEditorItem::showAnchorContextMenu(const QPointF scenePos, const QPoint
     if (!m_anchorController.prepareMenu(scenePos, info))
         return;
 
-    auto actions = std::make_unique<Menu>(m_popupParent);
+    auto actions = std::make_unique<QuickMenu>();
     auto &menu = *actions;
     auto *linear = menu.addAction(QCoreApplication::translate("ParamEditorGraphicsView", "Linear"));
     linear->setCheckable(true);
