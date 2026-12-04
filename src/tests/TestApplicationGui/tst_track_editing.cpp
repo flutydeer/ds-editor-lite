@@ -1023,10 +1023,12 @@ void ApplicationGuiTests::trackCtrlDragDuplicatesTheSelection() {
     QCOMPARE(item->start(), originalStart + moveTicks);
     QCOMPARE(item->trackIndex(), 1);
     QTest::keyPress(canvas->window(), Qt::Key_Control);
+    QTRY_COMPARE(item->start(), originalStart);
+    QCOMPARE(item->trackIndex(), 0);
     QCOMPARE(clip->start(), originalStart);
     QCOMPARE(runtime.documentVersion(), afterUndo);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), before);
-    TestSupport::trackMouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, to);
+    TestSupport::trackMouseRelease(canvas, Qt::LeftButton, Qt::ControlModifier, to);
     QTest::keyRelease(canvas->window(), Qt::Key_Control);
     QCOMPARE(targetTrackModel->clips().count(), 1);
     copy = *targetTrackModel->clips().begin();

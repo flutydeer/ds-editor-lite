@@ -660,7 +660,7 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
         QCOMPARE(fixture.runtime().documentVersion(), before);
         pressPointer();
         movePointer();
-        QVERIFY(editSessionManager->hasActiveTransaction());
+        QTRY_VERIFY(editSessionManager->hasActiveTransaction());
         QVERIFY(cancelTouch());
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QCOMPARE(fixture.runtime().documentVersion(), before);
@@ -671,7 +671,7 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
     const auto previewFrame = frames.size();
     movePointer();
-    QVERIFY(editSessionManager->hasActiveTransaction());
+    QTRY_VERIFY(editSessionManager->hasActiveTransaction());
     QCOMPARE(fixture.trackOfClip(), 0);
     QCOMPARE(fixture.clip()->start(), 480);
     QCOMPARE(fixture.runtime().documentVersion(), before);
@@ -833,12 +833,18 @@ void NativeDesktopTests::rhiCtrlDragCopiesTheClipAndSelectsTheCopy() {
     const auto afterUndo = fixture.runtime().documentVersion();
     TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
     moveWithButton(canvas, release);
+    const auto previewTrack = [&] {
+        const auto visible = canvas.clipPresentation(fixture.clipId);
+        return visible ? visible->trackIndex : -1;
+    };
+    QTRY_COMPARE(previewTrack(), 1);
     QTest::keyPress(canvas.window(), Qt::Key_Control);
+    QTRY_COMPARE(previewTrack(), 0);
     QCOMPARE(clip->start(), originalStart);
     QCOMPARE(fixture.trackOfClip(), 0);
     QCOMPARE(fixture.runtime().documentVersion(), afterUndo);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), original);
-    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::ControlModifier, release);
     QTest::keyRelease(canvas.window(), Qt::Key_Control);
     QCOMPARE(clip->start(), originalStart);
     QCOMPARE(fixture.trackOfClip(), 0);
@@ -1714,7 +1720,7 @@ void NativeDesktopTests::rhiClipGroupDragCommitsAtomically() {
     movePointer(target);
     // A finger press is held back until the finger travels, so the edit transaction is only open
     // once the stream has become a synthetic drag.
-    QVERIFY(editSessionManager->hasActiveTransaction());
+    QTRY_VERIFY(editSessionManager->hasActiveTransaction());
     QTRY_VERIFY(frames.size() > previewFrame);
     QCOMPARE(firstClip->start() + firstClip->clipStart(), originalFirstStart);
     QCOMPARE(secondClip->start() + secondClip->clipStart(), originalSecondStart);
