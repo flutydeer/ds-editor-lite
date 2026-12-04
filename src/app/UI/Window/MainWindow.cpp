@@ -828,7 +828,8 @@ void MainWindow::attachBottomPanel() {
         raise();
         requestActivate();
     }
-    update();
+    // A native close can finish uncovering this window after the panel has moved.
+    QMetaObject::invokeMethod(this, &QQuickWindow::update, Qt::QueuedConnection);
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
