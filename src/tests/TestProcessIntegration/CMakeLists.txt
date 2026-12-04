@@ -32,3 +32,7 @@ lite_register_test(${PROJECT_NAME} CATEGORY process GUI TIMEOUT 300 ${_process_p
         --connector "$<TARGET_FILE:DsConnectorLite>"
         --platform-plugins "$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>"
 )
+if(WIN32)
+    # The editor and connector need CPU time independently of the test driver.
+    set_property(TEST ${PROJECT_NAME}.1 ${PROJECT_NAME}.2 PROPERTY PROCESSORS 2)
+endif()
