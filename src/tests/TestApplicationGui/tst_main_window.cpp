@@ -2798,9 +2798,9 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
     }
     const auto expected = TitleBarSections::forDetachedPanel(useNativeFrame);
     QCOMPARE(chrome->quickTrafficLightArea() != nullptr, expected.trafficLightArea);
-    QCOMPARE(chrome->minimizeButton() != nullptr, expected.systemButtons);
-    QCOMPARE(chrome->maximizeButton() != nullptr, expected.systemButtons);
-    QCOMPARE(chrome->closeButton() != nullptr, expected.systemButtons);
+    for (auto role : {SystemWindowButton::Role::Minimize, SystemWindowButton::Role::Maximize,
+                      SystemWindowButton::Role::Close})
+        QCOMPARE(chrome->quickSystemButton(role) != nullptr, expected.systemButtons);
     if (!expected.systemButtons) {
         // Removing the custom buttons leaves the existing stretch to align
         // transport controls at the right edge, with the usual six-pixel gap.

@@ -44,18 +44,8 @@ public:
     [[nodiscard]] MainMenuView *menuView() const;
     [[nodiscard]] ActionButtonsView *actionButtonsView() const;
     [[nodiscard]] PlaybackView *playbackView() const;
-    [[nodiscard]] SystemWindowButton *minimizeButton() const;
-    [[nodiscard]] SystemWindowButton *maximizeButton() const;
-    [[nodiscard]] SystemWindowButton *closeButton() const;
-
     [[nodiscard]] TitleBarComboBox *titleComboBox() const;
     void setTitle(const QString &title) const;
-
-    // Returns the system button covering the window-level position pos, with
-    // the button hit area extended to the window's right edge. Used to work
-    // around the one-logical-pixel gap at the window edge where
-    // QWidget::childAt never resolves to any child (non-integral DPR only).
-    [[nodiscard]] SystemWindowButton *systemButtonAt(const QPointF &windowPos) const;
 
 signals:
     void minimizeTriggered();

@@ -1,28 +1,17 @@
 #include "DetachedPanelWindow.h"
 
-#include "EditorWorkspaceHost.h"
 #include "MainWindow.h"
 #include "Modules/Import/ExternalFileClassifier.h"
-#include <lite/Support/ObjectContext.h>
-#include "UI/Views/Common/EditorShortcutUtils.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
-#include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/TitleBarSections.h"
-#include "UI/Views/MainTitleBar/SystemWindowButton.h"
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 
 #include <QCloseEvent>
-#include <QCoreApplication>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QGuiApplication>
 #include <QMimeData>
-#include <QMouseEvent>
-#include <QTimer>
-#include <QVBoxLayout>
-#include <QWindow>
 
 
 namespace {
@@ -102,8 +91,7 @@ void DetachedPanelWindow::dropEvent(QDropEvent *event) {
 }
 
 void DetachedPanelWindow::closeEvent(QCloseEvent *event) {
-    // The panel content is a singleton owned by the main window. Closing this
-    // window means docking it back, not destroying the editing state.
+    // The document keeps the live editor when its detached window closes.
     event->ignore();
     emit reattachRequested();
 }

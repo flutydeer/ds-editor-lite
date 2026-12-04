@@ -465,8 +465,15 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
     QTRY_COMPARE(context->m_appModel->timeline().tempoAt(0), baseTempo);
 
     if (auto *close = chrome->quickSystemButton(SystemWindowButton::Role::Close)) {
-        const auto point = close->mapToScene(close->boundingRect().center());
-        QCOMPARE(chrome->systemButtonAt(point), chrome->closeButton());
+        auto edge = close->mapToScene(QPointF(close->width() - 1, close->height() / 2)).toPoint();
+        edge.setX(qMin(edge.x(), window.width() - 1));
+        QTest::mousePress(&window, Qt::LeftButton, {}, edge);
+        const bool pressed = close->property("down").toBool();
+        const QPoint outside(edge.x(), window.height() - 1);
+        QTest::mouseMove(&window, outside);
+        QTest::mouseRelease(&window, Qt::LeftButton, {}, outside);
+        QVERIFY(pressed);
+        QVERIFY(!close->property("down").toBool());
     }
 
     chrome->attachQuickPresentation(workspaceHost->titlePane());

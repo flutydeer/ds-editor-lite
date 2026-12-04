@@ -205,18 +205,6 @@ PlaybackView *MainTitleBar::playbackView() const {
     return m_playbackView;
 }
 
-SystemWindowButton *MainTitleBar::minimizeButton() const {
-    return m_btnMin;
-}
-
-SystemWindowButton *MainTitleBar::maximizeButton() const {
-    return m_btnMax;
-}
-
-SystemWindowButton *MainTitleBar::closeButton() const {
-    return m_btnClose;
-}
-
 TitleBarComboBox *MainTitleBar::titleComboBox() const {
     return m_titleComboBox;
 }
@@ -227,26 +215,6 @@ void MainTitleBar::setTitle(const QString &title) const {
         return;
     m_titleComboBox->setTitle(title);
     m_layout->sync();
-}
-
-SystemWindowButton *MainTitleBar::systemButtonAt(const QPointF &windowPos) const {
-    // Check from the rightmost button so that positions beyond the close
-    // button's left edge (the window's last logical pixel column) still
-    // resolve to the close button.
-    for (const auto btn : {m_btnClose, m_btnMax, m_btnMin}) {
-        if (!btn)
-            continue;
-        const auto *item = btn->rootObject();
-        if (!item->window() || !item->isVisible())
-            continue;
-        const QRectF geo(quickItemWindowOrigin(*item), item->size());
-        const auto windowWidth = item->window()->width();
-        if (windowPos.y() >= geo.top() && windowPos.y() < geo.bottom() &&
-            windowPos.x() >= geo.left() &&
-            (windowPos.x() < geo.right() || geo.right() >= windowWidth))
-            return btn;
-    }
-    return nullptr;
 }
 
 bool MainTitleBar::eventFilter(QObject *watched, QEvent *event) {
