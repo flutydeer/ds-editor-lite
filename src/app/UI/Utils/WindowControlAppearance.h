@@ -1,6 +1,6 @@
 #pragma once
 
-#include "TitleBarSections.h"
+#include "UI/Views/MainTitleBar/TitleBarSections.h"
 #include <QColor>
 
 class QQuickItem;

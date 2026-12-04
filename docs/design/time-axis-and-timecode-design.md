@@ -60,7 +60,7 @@
 | 时间码字段与弹层 | `PlaybackView.{h,cpp}`、`TimeComboBox.{h,cpp}`、`TimePopupWidget.{h,cpp}` |
 | 弹层共用开合逻辑 | `src/app/UI/Views/Common/PopupInlineEditLabel.{h,cpp}`（`TempoComboBox`、`TimeSignatureComboBox`、`TimeComboBox` 三者共用） |
 | 选项四层 | `AppearanceOption.{h,cpp}` / `SettingsAutomationFacade.{h,cpp}` / `AppOptionsAutomationAdapter.cpp` / `AppearancePage.{h,cpp}` |
-| 主题 | `lite-dark/track-editor.qss`、`lite-light/track-editor.qss` 的 `TimeAxisLaneView` 段，以及 `title-bar.qss` 的 `TimePopupWidget` 段 |
+| 时间码弹层主题 | `TransportPopupWindow::colors()` 提供语义色，`TransportTimecode.qml` 使用这些颜色绘制弹层 |
 
 新文件无需改 CMake（`src/app/CMakeLists.txt` 用 `GLOB_RECURSE CONFIGURE_DEPENDS`）。
 

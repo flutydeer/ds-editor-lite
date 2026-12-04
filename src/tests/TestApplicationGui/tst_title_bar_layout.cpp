@@ -12,7 +12,7 @@
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
-#include "UI/Views/MainTitleBar/SystemWindowButton.h"
+#include "UI/Dialogs/Base/SystemWindowButton.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Dialogs/Base/DialogTitleBar.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
@@ -762,9 +762,7 @@ void ApplicationGuiTests::hiddenMenuBarKeepsEveryTopLevelMenuInline() {
     QVERIFY(menu->isOverflowing());
     QVERIFY(!menu->overflowedMenuActions().isEmpty());
 
-    // Without a width budget of its own (a platform menu bar, or the hidden
-    // preview) the split must not run at all: removeAction reaches
-    // QMenuBar::actionEvent, which drops the menu from the platform menu bar.
+    // Hiding the strip restores the full menu model and clears the overflow list.
     menu->setInWindowMenu(false);
     settleLayout();
 

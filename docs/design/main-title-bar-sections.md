@@ -63,11 +63,11 @@ Windows 三键则是判断写成了“是否无边框”：`systemButtons` 只�
 
 系统边框模式下没有 window agent，平台自己的标题栏是这一行之上的另一条窄带，双击这一行的空白处原本什么都不发生，与 macOS 上"整个标题栏都能铺满/还原"的预期不符。
 
-`MainTitleBar` 现在自己上报这个手势：`mouseDoubleClickEvent()` 只在落点没有子控件时发 `doubleClicked()`，因为忽略鼠标事件的子控件会把按下事件冒泡上来。`MainWindow` 只在系统边框模式下连接它（无边框时 QWK 自己的 `MouseButtonDblClick` 分支已经在 `isInTitleBarDraggableArea()` 里处理，两处都连会导致来回切换两次），行为是最大化与还原互切，全屏时忽略。
+`WindowTitleLayout` 通过 `TapHandler` 在标题栏可拖动区域检测双击。系统边框模式由 `MainWindow` 切换最大化和还原，全屏时忽略。自绘边框的窗口手势由 QWK 处理。
 
 ## 宽度预算与压缩顺序
 
-布局先为系统按钮、播放控制、文档操作、分隔线和边距留出空间。Quick 区域使用内容的首选宽度和最小宽度。嵌入式控件通过 `QWidgetItem` 提供尺寸约束，这会把每个自绘系统按钮的 48 × 40 逻辑像素纳入预算。
+布局先为系统按钮、播放控制、文档操作、分隔线和边距留出空间，然后按 Quick 控件的首选宽度和最小宽度分配其余空间。每个自绘系统按钮占 48 × 40 逻辑像素。
 
 项目名的首选宽度随工程名变化，范围为 80 到 360 逻辑像素。缩窄窗口时先压缩项目名。项目名达到最小宽度后，主菜单才收起末尾菜单。整个计算使用全部顶级菜单的内联宽度，调整一像素时也按同一次布局结果放置各段。菜单的折叠规则见 `adaptive-main-menu-bar.md`。
 
@@ -75,7 +75,7 @@ Windows 三键则是判断写成了“是否无边框”：`systemButtons` 只�
 
 ## 与自适应溢出的关系
 
-`MainTitleBar::setInWindowMenu()` 将菜单位置同步给 `MainMenuView`。在原生菜单栏上，`removeAction()` 会通过 `QMenuBar::actionEvent` 调用 `QPlatformMenuBar::removeMenu()`，从系统菜单栏里摘掉菜单。该状态下的划分恒为“全部内联”，`sizeHint()` 使用 `QMenuBar` 自身的提示。详见 `adaptive-main-menu-bar.md`。
+`MainTitleBar::setInWindowMenu()` 同步标题栏的菜单槽和窗口内菜单状态。原生菜单栏从完整的动作树读取菜单项，窗口内菜单隐藏时，标题栏收回相应宽度。详见 `adaptive-main-menu-bar.md`。
 
 ## 回归入口
 

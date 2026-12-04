@@ -20,7 +20,6 @@
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
-#include "UI/Views/MainTitleBar/SystemWindowButton.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/MainWindow.h"

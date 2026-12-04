@@ -1,7 +1,7 @@
 #include "DialogTitleBar.h"
 
-#include "UI/Views/MainTitleBar/SystemWindowButton.h"
-#include "UI/Views/MainTitleBar/WindowCaptionHost.h"
+#include "SystemWindowButton.h"
+#include "WindowCaptionHost.h"
 
 #include <QEvent>
 #include <QGraphicsOpacityEffect>
@@ -34,7 +34,7 @@ DialogTitleBar::DialogTitleBar(QWidget *parent, const bool trafficLightArea)
     if (!trafficLightArea) {
         int systemButtonWidth = 48;
 
-        m_btnClose = new SystemWindowButton(SystemWindowButton::Role::Close, this);
+        m_btnClose = new SystemWindowButton(this);
         m_btnClose->setFixedSize(systemButtonWidth, 32);
 
         connect(m_btnClose, &SystemWindowButton::clicked, this, &DialogTitleBar::closeTriggered);

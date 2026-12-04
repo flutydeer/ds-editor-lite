@@ -165,29 +165,9 @@
 
 提示卡从 `shadow.popup` 读取阴影颜色。卡片背景、边框和辅助文字分别使用 `tooltip.background`、`tooltip.border` 和 `tooltip.text`。
 
-## title-bar.qss
+## Qt Quick 标题栏
 
-### TempoPopupWidget TapTempoButton#btnTapTempo
-| 属性 | lite-dark 值 |
-|---|---|
-| progressColor | rgba(155, 186, 255, 80) |
-
-### MainMenuView
-| 属性 | lite-dark 值 |
-|---|---|
-| iconColor | #E0E0E0 |
-| iconDisabledColor | #909090 |
-
-这两个属性同时给菜单项图标和主菜单栏的三点溢出按钮图标着色，主题切换时由 `rebuildIcons()` 统一重新生成。溢出按钮是普通 `QAction`，不需要单独的样式表规则，见 `design/adaptive-main-menu-bar.md`。
-
-### FilePopupWidget
-| 属性 | lite-dark 值 |
-|---|---|
-| iconColor | #C8C9CC |
-
-### PlaybackView
-
-播放和暂停图标分别使用 `accent.default` 和 `status.warning`。对应的选中背景分别使用 `playback.control.playingFill` 和 `playback.control.pausedFill`。
+主菜单图标使用 `icon.primary` 和 `icon.disabled`。播放和暂停图标分别使用 `accent.default` 和 `status.warning`，对应的选中背景使用 `playback.control.playingFill` 和 `playback.control.pausedFill`。
 
 ## track-editor.qss
 

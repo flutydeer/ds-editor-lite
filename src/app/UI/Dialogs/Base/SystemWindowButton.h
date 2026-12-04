@@ -1,6 +1,5 @@
 #pragma once
 
-#include "TitleBarSections.h"
 #include <lite/GUI/Animation/IAnimatable.h>
 #include <QQuickWidget>
 
@@ -8,9 +7,7 @@
 class SystemWindowButton final : public QQuickWidget, public IAnimatable {
     Q_OBJECT
 public:
-    using Role = WindowControl;
-    explicit SystemWindowButton(Role role, QWidget *parent);
-    void setChecked(bool checked);
+    explicit SystemWindowButton(QWidget *parent);
 signals:
     void clicked(bool checked);
 
@@ -22,5 +19,4 @@ protected:
 private:
     void refreshAppearance();
     void updateAnimationDurations();
-    Role m_role;
 };

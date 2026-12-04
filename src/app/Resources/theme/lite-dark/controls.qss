@@ -541,23 +541,6 @@ QMenu::separator {
 }
 
 
-/* MenuBar */
-QMenuBar {
-    background-color: transparent;
-    color: ${text.primary};
-}
-
-QMenuBar::item {
-    background-color: transparent;
-    padding: 6px 8px;
-    color: ${text.primary};
-    border-radius: 6px;
-}
-
-QMenuBar::item:selected {
-    background-color: ${control.fill.default}
-}
-
 
 /* LineEdit */
 QLineEdit {
@@ -763,6 +746,17 @@ DialogTitleBar {
 
 DialogTitleBar #DialogTitleBarLabel {
     color: ${text.emphasis};
+}
+
+DialogTitleBar SystemWindowButton#CloseButton {
+    border-radius: 0px;
+    padding: 6px;
+    background: transparent;
+}
+
+DialogTitleBar SystemWindowButton#CloseButton:hover,
+DialogTitleBar SystemWindowButton#CloseButton:pressed {
+    color: ${window.closeButton.foreground};
 }
 
 /* Sidebar container owns the background; the list inside is transparent and

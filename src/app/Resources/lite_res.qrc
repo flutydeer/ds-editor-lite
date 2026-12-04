@@ -294,7 +294,6 @@
         <file>theme/lite-dark/app-color-palette.json</file>
         <file>theme/lite-dark/base.qss</file>
         <file>theme/lite-dark/controls.qss</file>
-        <file>theme/lite-dark/title-bar.qss</file>
         <file>theme/lite-dark/track-editor.qss</file>
         <file>theme/lite-dark/clip-editor.qss</file>
         <file>theme/lite-dark/mix-console.qss</file>
@@ -307,7 +306,6 @@
         <file>theme/lite-light/app-color-palette.json</file>
         <file>theme/lite-light/base.qss</file>
         <file>theme/lite-light/controls.qss</file>
-        <file>theme/lite-light/title-bar.qss</file>
         <file>theme/lite-light/track-editor.qss</file>
         <file>theme/lite-light/clip-editor.qss</file>
         <file>theme/lite-light/mix-console.qss</file>

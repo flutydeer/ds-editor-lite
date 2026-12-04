@@ -5,7 +5,7 @@
 #include "PlaybackView.h"
 #include "TitleBarItem.h"
 #include "TitleBarComboBox.h"
-#include "WindowControlAppearance.h"
+#include "UI/Utils/WindowControlAppearance.h"
 #include "WindowTitleLayout.h"
 
 #include <lite/GUI/Theme/ThemeManager.h>

@@ -1,5 +1,5 @@
 #include "WindowCaptionHost.h"
-#include "TitleBarQuickView.h"
+#include "DialogTitleItem.h"
 #include "UI/Quick/ScreenControlRaster.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -25,7 +25,7 @@ WindowCaptionHost::WindowCaptionHost(QWidget *parent)
     updateAppearance();
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &WindowCaptionHost::updateAppearance);
-    TitleBarQuickView::addWidgetBackground(*this, *caption);
+    DialogTitleItem::addWidgetBackground(*this, *caption);
 }
 
 void WindowCaptionHost::setTitle(const QString &text) {

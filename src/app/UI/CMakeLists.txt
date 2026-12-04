@@ -7,10 +7,13 @@ add_library(EditorGuiCore STATIC
     ../Model/AppStatus/AppStatus.cpp
     Controls/SingerMenuActions.cpp
     Dialogs/Base/DialogTitleBar.cpp
+    Dialogs/Base/SystemWindowButton.cpp
+    Dialogs/Base/WindowCaptionHost.cpp
     Quick/ScreenControlRaster.cpp
     Utils/EditorQmlEngine.cpp
     Utils/QuickMenu.cpp
     Utils/WaveformRenderUtils.cpp
+    Utils/WindowControlAppearance.cpp
     Views/ClipEditor/PianoRoll/PianoRollCoord.cpp
     Views/Common/AudioLoadHint.cpp
     Views/Common/EdgeAutoScroller.cpp
@@ -26,9 +29,6 @@ add_library(EditorGuiCore STATIC
     Views/Common/EditorScrollBars.cpp
     Views/Common/EditorViewportAnimation.cpp
     Views/Common/EditorViewportController.cpp
-    Views/MainTitleBar/SystemWindowButton.cpp
-    Views/MainTitleBar/WindowCaptionHost.cpp
-    Views/MainTitleBar/WindowControlAppearance.cpp
     Views/TrackEditor/SingingClipPreviewLayout.cpp
     Views/TrackEditor/TrackClipPaintCache.cpp
     ../Resources/lite_res.qrc
@@ -68,10 +68,10 @@ qt6_wrap_cpp(EditorGuiCore
     ../Model/AppStatus/AppStatus.h
     Controls/SingerMenuActions.h
     Dialogs/Base/DialogTitleBar.h
+    Dialogs/Base/SystemWindowButton.h
     Quick/ScreenControlRaster.h
     Utils/EditorQmlEngine.h
     Utils/QuickMenu.h
-    Views/MainTitleBar/SystemWindowButton.h
     Views/Common/EdgeAutoScroller.h
     Views/Common/EditorScrollBars.h
     Views/Common/EditorViewportController.h
