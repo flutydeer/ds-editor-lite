@@ -18,7 +18,7 @@ DialogTitleBar::DialogTitleBar(QWidget *parent, const bool trafficLightArea)
     : QWidget(parent), m_window(parent ? parent->window() : nullptr) {
     setAttribute(Qt::WA_StyledBackground);
 
-    m_lbTitle = new WindowCaptionHost(WindowCaptionHost::Role::Dialog, this);
+    m_lbTitle = new WindowCaptionHost(this);
 
     auto mainLayout = new QHBoxLayout;
     if (trafficLightArea) {

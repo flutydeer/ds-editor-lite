@@ -66,6 +66,21 @@ Item {
     }
     function createMenuStrip(): Item { return inlineMenu.createObject(menu) }
 
+    Component {
+        id: inlineCaption
+        WindowCaption {
+            id: label
+            anchors.fill: parent
+            Layout.minimumWidth: 88
+            Layout.fillHeight: true
+            documentCaption: true
+            windowOrigin: Geometry.screenOrigin(label, bar, bar.sceneOrigin)
+        }
+    }
+    function createCaption(leadingInset: int): Item {
+        return inlineCaption.createObject(caption, { leadingInset: leadingInset })
+    }
+
     component Slot: Item {
         required property string key
         required property real leading

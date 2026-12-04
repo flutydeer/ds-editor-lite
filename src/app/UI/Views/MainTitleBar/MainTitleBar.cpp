@@ -5,7 +5,6 @@
 #include "PlaybackView.h"
 #include "TitleBarQuickView.h"
 #include "TitleBarComboBox.h"
-#include "WindowCaptionHost.h"
 #include "WindowTitleLayout.h"
 
 #include <QEvent>
@@ -28,8 +27,6 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
         m_playbackView = new PlaybackView(this);
     if (sections.projectSelector)
         m_titleComboBox = new TitleBarComboBox(this);
-    if (sections.windowCaption)
-        m_windowCaption = new WindowCaptionHost(WindowCaptionHost::Role::DetachedPanel, this);
     if (sections.documentActions) {
         m_actionButtonsView = new ActionButtonsView(this);
         if (menuView)
@@ -43,10 +40,10 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
         m_menuView->setInWindowMenu(m_sections.mainMenu);
     setFixedHeight(kTitleBarHeight);
     m_layout = new WindowTitleLayout(*this, m_sections,
-                                     {nullptr, m_menuView, m_titleComboBox,
-                                      m_windowCaption, m_actionButtonsView, m_playbackView,
+                                     {nullptr, m_menuView, m_titleComboBox, nullptr,
+                                      m_actionButtonsView, m_playbackView,
                                       m_btnMin, m_btnMax, m_btnClose},
-                                     {nullptr, nullptr, m_titleComboBox, m_windowCaption,
+                                     {nullptr, nullptr, m_titleComboBox, nullptr,
                                       m_actionButtonsView,
                                       m_playbackView ? m_playbackView->quickTransportWidget() : nullptr,
                                       m_btnMin, m_btnMax, m_btnClose});
@@ -225,8 +222,7 @@ TitleBarComboBox *MainTitleBar::titleComboBox() const {
 }
 
 void MainTitleBar::setTitle(const QString &title) const {
-    if (m_windowCaption)
-        m_windowCaption->setTitle(title);
+    m_layout->setCaptionTitle(title);
     if (!m_titleComboBox)
         return;
     m_titleComboBox->setTitle(title);

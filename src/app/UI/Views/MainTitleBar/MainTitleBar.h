@@ -13,7 +13,6 @@ class QQuickItem;
 class QQuickWindow;
 class QVariantAnimation;
 class WindowTitleLayout;
-class WindowCaptionHost;
 class TitleBarComboBox;
 class ActionButtonsView;
 class PlaybackView;
@@ -87,7 +86,6 @@ private:
     SystemWindowButton *m_btnMax = nullptr;
     SystemWindowButton *m_btnClose = nullptr;
     TitleBarComboBox *m_titleComboBox = nullptr;
-    WindowCaptionHost *m_windowCaption = nullptr;
     QPointer<QQuickWindow> m_presentationWindow;
     QList<QMetaObject::Connection> m_presentationConnections;
     QVariantAnimation *m_animation;

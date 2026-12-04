@@ -47,6 +47,7 @@
 #include "UI/Window/DocumentWindowManager.h"
 #include "UI/Window/EditorWorkspaceHost.h"
 #include "UI/Window/MainWindow.h"
+#include "Utils/UiLanguageManager.h"
 
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/AccentButton.h>
@@ -69,6 +70,7 @@
 
 #include <QApplication>
 #include <QAbstractButton>
+#include <QAccessible>
 #include <QAction>
 #include <QComboBox>
 #include <QCloseEvent>
@@ -2732,31 +2734,48 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
     QVERIFY(!chrome->titleComboBox());
     QVERIFY(!chrome->actionButtonsView());
     window.setTitle(QStringLiteral("Glass Piano"));
-    auto *caption =
-        chrome->findChild<QQuickWidget *>("detachedWindowCaption", Qt::FindDirectChildrenOnly);
-    const auto *captionItem = caption ? caption->rootObject() : nullptr;
+    auto *bar = chrome->quickTitleBarItem();
+    auto *captionSlot = bar->property("captionSlot").value<QQuickItem *>();
+    QVERIFY(captionSlot);
+    auto *captionItem = captionSlot->property("control").value<QQuickItem *>();
     QCOMPARE(captionItem && captionItem->isVisible(), !useNativeFrame);
     if (!useNativeFrame) {
         QCOMPARE(captionItem->property("title").toString(), detached->title());
-        QVERIFY(captionItem->width() >= caption->fontMetrics().horizontalAdvance(window.title()));
+        QCOMPARE(captionItem->window(), detached);
+        QVERIFY(captionItem->width() >= chrome->fontMetrics().horizontalAdvance(window.title()));
+        QCOMPARE(captionItem->property("elide").toInt(), int(Qt::ElideRight));
+        const auto *accessible = QAccessible::queryAccessibleInterface(captionItem);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), QAccessible::StaticText);
+        QCOMPARE(accessible->text(QAccessible::Name), detached->title());
 
-        auto *surface = TestSupport::quickInputWindow(caption);
-        QVERIFY(surface);
         const QRectF leftEdge(captionItem->mapToScene(QPointF()),
                               QSizeF(captionItem->width() / 3, captionItem->height()));
         detached->setTitle(QStringLiteral("I"));
-        const auto firstTitle = TestSupport::grabQuickRect(*surface, leftEdge);
+        const auto firstTitle = TestSupport::grabQuickRect(*detached, leftEdge);
         QVERIFY(!firstTitle.isNull());
         detached->setTitle(QStringLiteral("W"));
-        QVERIFY2(TestSupport::grabQuickRect(*surface, leftEdge) != firstTitle,
+        QVERIFY2(TestSupport::grabQuickRect(*detached, leftEdge) != firstTitle,
                  "Short window titles must be painted at the left edge of the caption");
+        const auto captionWidth = captionItem->width();
+        const auto minimumWidth = chrome->minimumSizeHint().width();
+        const QString longTitle(512, u'W');
+        detached->setTitle(longTitle);
+        QTRY_COMPARE(accessible->text(QAccessible::Name), longTitle);
+        QCOMPARE(captionItem->width(), captionWidth);
+        QCOMPARE(chrome->minimumSizeHint().width(), minimumWidth);
+
+        auto italicFont = chrome->font();
+        italicFont.setItalic(!italicFont.italic());
+        chrome->setFont(italicFont);
+        QTRY_COMPARE(captionItem->property("titleFont").value<QFont>(), italicFont);
+
         auto *theme = ThemeManager::instance();
         const auto previousTheme = theme->currentThemeId();
         const auto restoreTheme = qScopeGuard([&] { theme->applyTheme(previousTheme); });
         for (const auto &id : {ThemeIds::lightThemeId(), ThemeIds::defaultThemeId()}) {
             QVERIFY(theme->applyTheme(id));
             const QColor systemInk(id == ThemeIds::lightThemeId() ? Qt::red : Qt::blue);
-            auto *bar = chrome->quickTitleBarItem();
             QVERIFY(QQmlProperty::write(bar, "palette.windowText", systemInk));
             QVERIFY(QQmlProperty::write(bar, "palette.mid", systemInk));
             QVERIFY(QQmlProperty::write(bar, "palette.buttonText", systemInk));
@@ -2768,6 +2787,14 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
                 QCOMPARE(button->property("ink").value<QColor>(),
                          theme->semanticColor(QStringLiteral("control.foreground.default")));
         }
+        UiLanguageManager language;
+        QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
+        language.setPreference(UiLanguageManager::SimplifiedChinese);
+        QTRY_VERIFY(detached->title().endsWith(QStringLiteral("编辑")));
+        QTRY_COMPARE(accessible->text(QAccessible::Name), detached->title());
+        language.setPreference(UiLanguageManager::English);
+        QTRY_VERIFY(detached->title().endsWith(QStringLiteral("Edit")));
+        QTRY_COMPARE(accessible->text(QAccessible::Name), detached->title());
     }
     const auto expected = TitleBarSections::forDetachedPanel(useNativeFrame);
     QCOMPARE(chrome->quickTrafficLightArea() != nullptr, expected.trafficLightArea);

@@ -60,9 +60,20 @@ WindowTitleLayout::WindowTitleLayout(QWidget &host, const TitleBarSections &plan
             QMetaObject::invokeMethod(bar, "followSceneOrigin", Q_ARG(QQuickItem *, item));
         }
     }
-    const auto themeChanged = [bar] {
-        bar->setProperty("dividerColor",
-                         ThemeManager::instance()->semanticColor(QStringLiteral("border.subtle")));
+    if (plan.windowCaption) {
+        QQuickItem *caption = nullptr;
+        QMetaObject::invokeMethod(bar, "createCaption", Q_RETURN_ARG(QQuickItem *, caption),
+                                  Q_ARG(int, TitleBarSections::titleTextInset));
+        if (!caption)
+            qFatal("The title bar could not create its window caption");
+        m_controls[Caption] = caption;
+        setCaptionTitle(host.window()->windowTitle());
+    }
+    const auto themeChanged = [bar, caption = m_controls[Caption]] {
+        const auto *theme = ThemeManager::instance();
+        bar->setProperty("dividerColor", theme->semanticColor(QStringLiteral("border.subtle")));
+        if (caption)
+            caption->setProperty("ink", theme->semanticColor(QStringLiteral("text.primary")));
     };
     themeChanged();
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, bar, themeChanged);
@@ -134,6 +145,11 @@ void WindowTitleLayout::setMenuShown(bool shown) {
     sync();
 }
 
+void WindowTitleLayout::setCaptionTitle(const QString &title) {
+    if (auto *caption = quickControl(Caption))
+        caption->setProperty("title", title);
+}
+
 void WindowTitleLayout::sync() {
     if (m_updating)
         return;
@@ -141,6 +157,8 @@ void WindowTitleLayout::sync() {
     auto *bar = rootObject();
     QVariantMap hints;
     bar->setProperty("mirrored", m_host.layoutDirection() == Qt::RightToLeft);
+    if (auto *caption = quickControl(Caption))
+        caption->setProperty("titleFont", m_host.font());
     for (size_t i = 0; i < m_widgets.size(); ++i) {
         auto *widget = m_widgets[i].data();
         if (!widget)

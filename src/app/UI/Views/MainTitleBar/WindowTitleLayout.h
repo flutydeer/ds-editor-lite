@@ -29,6 +29,7 @@ public:
                       const QuickViews &views);
     ~WindowTitleLayout() override;
     void setMenuShown(bool shown);
+    void setCaptionTitle(const QString &title);
     void attachQuickPresentation(QQuickItem *parent);
     [[nodiscard]] QQuickItem *rootObject() const { return m_root; }
     [[nodiscard]] QQuickItem *slot(Section section) const { return m_slots[section]; }

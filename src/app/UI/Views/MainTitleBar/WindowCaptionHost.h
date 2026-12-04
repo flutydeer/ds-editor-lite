@@ -4,8 +4,7 @@
 
 class WindowCaptionHost final : public QQuickWidget {
 public:
-    enum class Role { DetachedPanel, Dialog };
-    WindowCaptionHost(Role role, QWidget *parent);
+    explicit WindowCaptionHost(QWidget *parent);
     void setTitle(const QString &text);
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -15,5 +14,4 @@ protected:
 
 private:
     void updateAppearance();
-    Role m_role;
 };
