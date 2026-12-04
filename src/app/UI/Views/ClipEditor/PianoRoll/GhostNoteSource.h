@@ -61,9 +61,8 @@ namespace GhostNoteStyle {
     };
 }
 
-// Collects the notes of every singing clip outside the host track and refreshes them when
-// the model or the appearance option changes. The legacy backend (GhostNoteOverlay) and the
-// RHI one (PianoRollRhiWidget) each own an instance.
+// Collects notes from singing clips outside the host track and refreshes them when the
+// model or the ghost-note visibility option changes.
 class GhostNoteSource final : public QObject {
     Q_OBJECT
 

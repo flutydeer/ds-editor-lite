@@ -235,4 +235,3 @@ int PianoRollKeyboardItem::keyAtPosition(const QPointF &pos) const {
     const auto ratio = y / height();
     return static_cast<int>(m_top - ratio * (m_top - m_bottom));
 }
-
