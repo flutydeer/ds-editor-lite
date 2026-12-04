@@ -78,7 +78,7 @@ private:
     void addMenu(QuickMenu *menu);
     void updateAppearance();
     void updateQuickStrip();
-    [[nodiscard]] int menuItemWidth(const QAction *action) const;
+    [[nodiscard]] QSize menuItemSize(const QAction *action) const;
     [[nodiscard]] int mnemonicIndex(const QKeySequence &shortcut) const;
     void showQuickMenu(int index, bool keyboard);
     bool hoverQuickMenu(QPointF globalPosition);
