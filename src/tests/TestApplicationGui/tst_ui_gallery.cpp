@@ -2499,6 +2499,16 @@ void ApplicationGuiTests::captureUiGallery() try {
         QTest::keyClick(trackSurface, Qt::Key_Escape);
         QTRY_VERIFY(!field->isVisible());
     }
+    // The rename gesture can select the audio clip. Reopen the singing clip with no selection.
+    QVERIFY(runtime.windowId());
+    const Automation::GuiDocumentCommandContext workspaceContext{
+        .documentId = runtime.documentVersion().documentId,
+        .windowId = *runtime.windowId(),
+    };
+    auto &editorState = runtime.facade();
+    QVERIFY(editorState.clearTrackPanelSelection(workspaceContext, true, true, false));
+    QVERIFY(editorState.setSelectedNotes(workspaceContext, clipId, {}));
+
     auto *projectTitle = window.controls()->findChild<TitleBarComboBox *>();
     QVERIFY(projectTitle && projectTitle->popupWindow());
     projectTitle->showPopup();
@@ -2517,7 +2527,9 @@ void ApplicationGuiTests::captureUiGallery() try {
     QTRY_VERIFY(trackTimeLane && trackTimeLane->rootObject()->isVisible());
     takeTracks(QStringLiteral("Time, tempo and time signature lanes"));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    editor->onActiveClipChanged(singingClip->id());
+    QCOMPARE(appStatus->activeClipId.get(), singingClip->id());
+    QCOMPARE(appStatus->selectedTrackIndex.get(), -1);
+    QVERIFY(appStatus->selectedClips.get().isEmpty());
     QTRY_VERIFY(editor->hasActiveSingingClip());
     QVERIFY(editor->setRegionVisibility(true, true));
     QVERIFY(editor->setParameterForeground(ParamInfo::Breathiness));
@@ -2695,11 +2707,11 @@ void ApplicationGuiTests::captureUiGallery() try {
                               QStringLiteral("Note language menu"));
     }
     QVERIFY(editor->setParameterEditMode(EditorViewGlobal::ParameterEditMode::Anchor));
-    editor->onActiveClipChanged(audioClip->id());
+    QVERIFY(editorState.setActiveClip(workspaceContext, Automation::ClipId(audioClip->id())));
     auto *audioCanvas = editor->findChild<AudioCanvasItem *>();
     QTRY_VERIFY(audioCanvas && audioCanvas->isVisible());
     takeEditor(Module::Audio, QStringLiteral("Audio waveform"));
-    editor->onActiveClipChanged(singingClip->id());
+    QVERIFY(editorState.setActiveClip(workspaceContext, clipId));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
     takeEditor(Module::Mixing, QStringLiteral("Mix console"));
 
