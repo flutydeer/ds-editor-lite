@@ -55,6 +55,7 @@ TrackListView::TrackListView(QObject *parent)
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TrackListView::updateStyle);
     connect(&engine, &EditorQmlEngine::languageChanged, this, &TrackListView::retranslate);
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, &TrackListView::updateStyle);
     updateStyle();
 }
 

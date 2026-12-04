@@ -80,7 +80,8 @@ AppGlobal::PanelType MixConsoleView::panelType() const {
 
 MixConsoleView::MixConsoleView(QObject *parent)
     : TabPanelPage(parent), m_model(new MixConsoleModel(this)) {
-    QQmlComponent component(&sharedEditorQmlEngine(), QUrl(QStringLiteral("qrc:/ui/MixConsole.qml")));
+    auto &engine = sharedEditorQmlEngine();
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/MixConsole.qml")));
     m_content = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {"channels", QVariant::fromValue(m_model)},
         {"controlFont", QGuiApplication::font()},
@@ -97,8 +98,8 @@ MixConsoleView::MixConsoleView(QObject *parent)
         if (!m_content->isVisible())
             m_model->finishEditing();
     });
-    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, m_model,
-            &MixConsoleModel::retranslate);
+    connect(&engine, &EditorQmlEngine::languageChanged, m_model, &MixConsoleModel::retranslate);
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, &MixConsoleView::refreshStyle);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &MixConsoleView::refreshStyle);
 }

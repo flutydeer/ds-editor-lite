@@ -402,6 +402,26 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
     QVERIFY(!historyManager->canUndo());
 }
 
+void ApplicationGuiTests::quickTrackAndMixerFollowInterfaceFontChanges() {
+    TestSupport::TrackEditorWindow tracks;
+    QQuickWindow mixWindow;
+    MixConsoleView mix(&mixWindow);
+    mix.attachQuickContent(mixWindow.contentItem());
+    const auto original = QApplication::font();
+    const auto restoreFont = qScopeGuard([&] { QApplication::setFont(original); });
+    auto enlarged = original;
+    enlarged.setPixelSize(qMax(original.pixelSize(), 13) + 4);
+    QApplication::setFont(enlarged);
+
+    auto &editor = tracks.editor();
+    for (const auto *control : {editor.trackList()->rootObject(),
+                                editor.trackListHeader()->rootObject(), mix.quickContent()}) {
+        QVERIFY(control);
+        QCOMPARE(control->property("controlFont").value<QFont>().pixelSize(), enlarged.pixelSize());
+    }
+    QCOMPARE(editor.canvas()->canvasFont().pixelSize(), enlarged.pixelSize());
+}
+
 void ApplicationGuiTests::trackColorBandsKeepSquareTrailingCorners() {
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.documents().commitNewDocument(

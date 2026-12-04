@@ -335,6 +335,7 @@ private slots:
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned();
     void mountedTrackPresentationKeepsInputAndViewport();
     void trackColorBandsKeepSquareTrailingCorners();
+    void quickTrackAndMixerFollowInterfaceFontChanges();
     void playbackPopupsEditTheMarkerChosenWhenTheyOpen();
     void timePopupEditsPositionAndDisplayFormat();
     void timelineLaneInputsEditAndRemoveMarkers_data();

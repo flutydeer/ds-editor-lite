@@ -44,6 +44,8 @@ TrackListHeaderView::TrackListHeaderView(QObject *parent)
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TrackListHeaderView::refreshStyle);
     connect(&engine, &EditorQmlEngine::languageChanged, this, &TrackListHeaderView::updateLabels);
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this,
+            &TrackListHeaderView::refreshStyle);
 }
 
 TrackListHeaderView::~TrackListHeaderView() {

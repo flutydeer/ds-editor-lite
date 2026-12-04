@@ -203,8 +203,16 @@ TrackEditorView::TrackEditorView(QObject *parent)
         createLane(InfoLaneItem::Kind::Header, QStringLiteral("timeSignatureLaneHeaderView"));
     m_timeLaneHeader = createLane(InfoLaneItem::Kind::Header, QStringLiteral("timeLaneHeaderView"));
     retranslateHeaders();
-    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this,
-            &TrackEditorView::retranslateHeaders);
+    auto &engine = sharedEditorQmlEngine();
+    connect(&engine, &EditorQmlEngine::languageChanged, this, &TrackEditorView::retranslateHeaders);
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, [this] {
+        const auto font = QGuiApplication::font();
+        m_canvas->setCanvasFont(font);
+        for (auto *lane : {m_timeLane, m_tempoLane, m_timeSignatureLane, m_timeLaneHeader,
+                           m_tempoLaneHeader, m_timeSignatureLaneHeader}) {
+            lane->setLaneFont(font);
+        }
+    });
     m_trackListHeader = new TrackListHeaderView(this);
     m_trackListHeader->rootObject()->setParentItem(m_quickContent);
     m_trackListView->rootObject()->setParentItem(m_quickContent);

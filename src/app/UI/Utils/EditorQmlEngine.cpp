@@ -16,9 +16,13 @@ EditorQmlEngine::EditorQmlEngine() {
 }
 
 bool EditorQmlEngine::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
-        retranslate();
-        emit languageChanged();
+    if (watched == QCoreApplication::instance()) {
+        if (event->type() == QEvent::LanguageChange) {
+            retranslate();
+            emit languageChanged();
+        } else if (event->type() == QEvent::ApplicationFontChange) {
+            emit interfaceFontChanged();
+        }
     }
     return QQmlEngine::eventFilter(watched, event);
 }

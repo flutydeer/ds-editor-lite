@@ -8,6 +8,7 @@ public:
     EditorQmlEngine();
 signals:
     void languageChanged();
+    void interfaceFontChanged();
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 };
