@@ -1,6 +1,7 @@
 #include "SystemWindowButton.h"
 #include "TitleBarQuickView.h"
 #include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconSource.h"
 
 #include <lite/GUI/Utils/IconUtils.h>
@@ -11,7 +12,7 @@
 #include <QSysInfo>
 
 SystemWindowButton::SystemWindowButton(Role role, QWidget *parent)
-    : QQuickWidget(parent), m_role(role) {
+    : QQuickWidget(&sharedEditorQmlEngine(), parent), m_role(role) {
     setObjectName(role == Role::Minimize   ? QStringLiteral("MinimizeButton")
                   : role == Role::Maximize ? QStringLiteral("MaximizeButton")
                                            : QStringLiteral("CloseButton"));

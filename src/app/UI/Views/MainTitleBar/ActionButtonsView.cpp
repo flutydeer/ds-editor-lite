@@ -3,6 +3,7 @@
 
 #include <lite/History/HistoryManager.h>
 #include "Controller/UndoRedoController.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -13,7 +14,7 @@
 #include <QQuickItem>
 
 ActionButtonsView::ActionButtonsView(QWidget *parent)
-    : QQuickWidget(parent), m_hint(new ToolTipFilter(this)) {
+    : QQuickWidget(&sharedEditorQmlEngine(), parent), m_hint(new ToolTipFilter(this)) {
     setClearColor(Qt::transparent);
     setResizeMode(QQuickWidget::SizeRootObjectToView);
     setFocusPolicy(Qt::StrongFocus);

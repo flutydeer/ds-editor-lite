@@ -2,12 +2,13 @@
 #include "TitleBarQuickView.h"
 #include "TitleBarSections.h"
 #include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QEvent>
 #include <QQuickItem>
 
 WindowCaptionHost::WindowCaptionHost(Role role, QWidget *parent)
-    : QQuickWidget(parent), m_role(role) {
+    : QQuickWidget(&sharedEditorQmlEngine(), parent), m_role(role) {
     const bool panel = role == Role::DetachedPanel;
     setObjectName(panel ? QStringLiteral("detachedWindowCaption")
                         : QStringLiteral("DialogTitleBarLabel"));
