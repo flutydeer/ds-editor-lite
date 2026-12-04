@@ -4,6 +4,7 @@
 #include <QLabel>
 #include <QCoreApplication>
 #include <QApplication>
+#include <QObjectCleanupHandler>
 #include <lite/Support/ObjectContext.h>
 #include <QMouseEvent>
 #include <QPainter>
@@ -262,7 +263,19 @@ Dialog::Dialog(WindowDialogs::Owner parent, const Qt::WindowFlags f)
     auto *theme = ThemeManager::instance();
     theme->addWindow(this);
     connect(theme, &ThemeManager::themeChanged, this, &Dialog::dialogColorsChanged);
-    WindowDialogs::setOwner(*this, parent ? parent : globalParent());
+    const auto owner = parent ? parent : globalParent();
+    WindowDialogs::setOwner(*this, owner);
+    if (auto *window = owner.window(); window && !owner.widget()) {
+        auto *dialogs = window->findChild<QObjectCleanupHandler *>(
+            QStringLiteral("documentDialogs"), Qt::FindDirectChildrenOnly);
+        if (!dialogs) {
+            dialogs = new QObjectCleanupHandler;
+            dialogs->setObjectName(QStringLiteral("documentDialogs"));
+            dialogs->setParent(window);
+        }
+        m_documentDialogs = dialogs;
+        dialogs->add(this);
+    }
 }
 
 Dialog::~Dialog() {
@@ -275,7 +288,16 @@ Dialog::~Dialog() {
 
 int Dialog::exec() {
     const WindowDialogs::DialogExecution execution(this);
-    return QDialog::exec();
+    // An executing dialog can live on the caller's stack. Losing the document
+    // rejects the modal loop, and the caller then unwinds the dialog normally.
+    const auto dialogs = m_documentDialogs;
+    if (dialogs)
+        dialogs->remove(this);
+    const QPointer<Dialog> guard(this);
+    const int result = QDialog::exec();
+    if (guard && dialogs)
+        dialogs->add(this);
+    return result;
 }
 
 bool Dialog::event(QEvent *event) {

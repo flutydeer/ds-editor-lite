@@ -14,6 +14,7 @@ namespace QWK {
 }
 
 class QLabel;
+class QObjectCleanupHandler;
 class QVBoxLayout;
 class QHBoxLayout;
 class Button;
@@ -88,6 +89,7 @@ private:
     using QDialog::setLayout;
 
     static WindowDialogs::Owner m_globalParent;
+    QPointer<QObjectCleanupHandler> m_documentDialogs;
     bool m_projectModal = false;
     class BlockedPeer;
     std::vector<std::unique_ptr<BlockedPeer>> m_blockedPeers;
