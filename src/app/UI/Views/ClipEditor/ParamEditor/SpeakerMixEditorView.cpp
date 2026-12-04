@@ -9,7 +9,6 @@
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "Utils/UiLanguageManager.h"
 
-#include <QApplication>
 #include <QHoverEvent>
 #include <QMouseEvent>
 #include <QQuickWindow>
@@ -17,7 +16,6 @@
 #include <QLocale>
 #include <QPainter>
 #include <QPainterPath>
-#include <QWidget>
 
 #include <algorithm>
 #include <cmath>

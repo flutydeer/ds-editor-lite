@@ -16,7 +16,6 @@
 class SingingClip;
 class SpeakerMixEditorView;
 class ParamPlaybackLine;
-class QWidget;
 class QuickMenu;
 
 class ParamCurveModel final : public QObject, public ParamCurveLayer {

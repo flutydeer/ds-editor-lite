@@ -27,7 +27,6 @@ struct SpeakerMixHitResult {
 };
 
 class ToolTip;
-class QWidget;
 
 class SpeakerMixEditorView : public QQuickPaintedItem {
     Q_OBJECT
