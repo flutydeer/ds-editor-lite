@@ -84,7 +84,6 @@ private:
     InfoLaneItem *m_timeSignatureLaneHeader = nullptr;
     InfoLaneItem *m_timeLaneHeader = nullptr;
     mutable SingingClip *m_clip = nullptr;
-    mutable int m_trackColorIndex = 0;
     mutable ClipEditorGlobal::PianoRollEditMode m_editMode = ClipEditorGlobal::Select;
 };
 

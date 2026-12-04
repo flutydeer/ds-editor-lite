@@ -6,7 +6,7 @@
 #include "Modules/Audio/subsystem/MidiSystem.h"
 #include "Modules/Audio/utils/MidiInputNoteMonitor.h"
 #include "UI/Controls/HorizontalPianoKeyboardView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollKeyboardItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PhonemeItem.h"
@@ -72,49 +72,50 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     QVERIFY(integrator);
     KeyboardMidiReceipt receipt(*integrator);
     const auto originalCursor = QCursor::pos();
-    PianoKeyboardView keyboard;
+    QQuickWindow window;
+    PianoRollKeyboardItem keyboard(window.contentItem());
     const auto cleanup = qScopeGuard([&] {
-        keyboard.hide();
-        QTest::mouseRelease(&keyboard, Qt::LeftButton);
+        window.hide();
+        QTest::mouseRelease(&window, Qt::LeftButton);
         QCursor::setPos(originalCursor);
     });
     keyboard.setKeyRange(72, 60);
-    keyboard.resize(keyboard.width(), 240);
-    keyboard.show();
-    keyboard.activateWindow();
+    const QSize size(qRound(keyboard.implicitWidth()), 240);
+    keyboard.setSize(size);
+    TestSupport::showQuickEditorWindow(window, size);
     QTRY_VERIFY(keyboard.isVisible());
     const QPoint whiteC(qRound(keyboard.width() * 0.85), 230);
     const QPoint blackCSharp(qRound(keyboard.width() * 0.3), 230);
     const QPoint whiteD(whiteC.x(), 210);
     const auto before = context->m_coreRuntime->documentVersion();
     QEvent baselineLeave(QEvent::Leave);
-    QApplication::sendEvent(&keyboard, &baselineLeave);
-    const auto idleKeys = keyboard.grabFramebuffer();
+    QApplication::sendEvent(&window, &baselineLeave);
+    const auto idleKeys = window.grabWindow();
     QVERIFY(!idleKeys.isNull());
-    QTest::mouseMove(keyboard.windowHandle(), whiteC);
-    const auto whiteHover = sampledPixel(keyboard.grabFramebuffer(), whiteC);
+    QTest::mouseMove(&window, whiteC);
+    const auto whiteHover = sampledPixel(window.grabWindow(), whiteC);
     QVERIFY(whiteHover != sampledPixel(idleKeys, whiteC));
     QVERIFY(receipt.events.isEmpty());
-    QTest::mouseMove(keyboard.windowHandle(), blackCSharp);
-    const auto blackHover = sampledPixel(keyboard.grabFramebuffer(), blackCSharp);
+    QTest::mouseMove(&window, blackCSharp);
+    const auto blackHover = sampledPixel(window.grabWindow(), blackCSharp);
     QVERIFY(blackHover != sampledPixel(idleKeys, blackCSharp));
-    QCOMPARE(sampledPixel(keyboard.grabFramebuffer(), whiteC), sampledPixel(idleKeys, whiteC));
+    QCOMPARE(sampledPixel(window.grabWindow(), whiteC), sampledPixel(idleKeys, whiteC));
     QVERIFY(receipt.events.isEmpty());
-    QApplication::sendEvent(&keyboard, &baselineLeave);
-    QCOMPARE(keyboard.grabFramebuffer(), idleKeys);
-    QCursor::setPos(keyboard.mapToGlobal(whiteC));
+    QApplication::sendEvent(&window, &baselineLeave);
+    QCOMPARE(window.grabWindow(), idleKeys);
+    QCursor::setPos(window.mapToGlobal(whiteC));
     QCoreApplication::processEvents();
     const auto moveTo = [&](const QPoint &position) {
         QMouseEvent move(QEvent::MouseMove, QPointF(position),
-                         QPointF(keyboard.mapToGlobal(position)), Qt::NoButton, Qt::LeftButton,
+                         QPointF(window.mapToGlobal(position)), Qt::NoButton, Qt::LeftButton,
                          Qt::NoModifier);
-        QApplication::sendEvent(&keyboard, &move);
+        QApplication::sendEvent(&window, &move);
     };
-    QTest::mousePress(&keyboard, Qt::LeftButton, Qt::NoModifier, whiteC);
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, whiteC);
     QCOMPARE(receipt.events, (QList<NoteEvent>{
                                  {60, true}
     }));
-    const auto whitePressed = sampledPixel(keyboard.grabFramebuffer(), whiteC);
+    const auto whitePressed = sampledPixel(window.grabWindow(), whiteC);
     QVERIFY(whitePressed != sampledPixel(idleKeys, whiteC));
     QVERIFY(whitePressed != whiteHover);
     moveTo(blackCSharp);
@@ -124,13 +125,13 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
         {61, true }
     };
     QCOMPARE(receipt.events, crossedBlackKey);
-    const auto blackPressed = sampledPixel(keyboard.grabFramebuffer(), blackCSharp);
+    const auto blackPressed = sampledPixel(window.grabWindow(), blackCSharp);
     QVERIFY(blackPressed != sampledPixel(idleKeys, blackCSharp));
     QVERIFY(blackPressed != blackHover);
     moveTo(blackCSharp + QPoint(1, 0));
     QCOMPARE(receipt.events, crossedBlackKey);
     moveTo(whiteD);
-    QTest::mouseRelease(&keyboard, Qt::LeftButton, Qt::NoModifier, whiteD);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, whiteD);
     const QList<NoteEvent> releasedGlissando{
         {60, true },
         {60, false},
@@ -142,23 +143,22 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     QCOMPARE(receipt.events, releasedGlissando);
 
     receipt.events.clear();
-    QTest::mousePress(&keyboard, Qt::LeftButton, Qt::NoModifier, blackCSharp);
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, blackCSharp);
     QCOMPARE(receipt.events, (QList<NoteEvent>{
                                  {61, true}
     }));
-    keyboard.hide();
+    window.hide();
     const QList<NoteEvent> hiddenWhilePressed{
         {61, true },
         {61, false}
     };
     QCOMPARE(receipt.events, hiddenWhilePressed);
-    QTest::mouseRelease(&keyboard, Qt::LeftButton, Qt::NoModifier, blackCSharp);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, blackCSharp);
     QCoreApplication::processEvents();
     QCOMPARE(receipt.events, hiddenWhilePressed);
-    keyboard.show();
-    keyboard.activateWindow();
+    TestSupport::showQuickEditorWindow(window, size);
     QTRY_VERIFY(keyboard.isVisible());
-    QTest::mouseClick(&keyboard, Qt::LeftButton, Qt::NoModifier, whiteC);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, whiteC);
     const QList<NoteEvent> playedAfterReopening{
         {61, true },
         {61, false},
@@ -167,24 +167,26 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     };
     QCOMPARE(receipt.events, playedAfterReopening);
     receipt.events.clear();
-    QTest::mousePress(&keyboard, Qt::LeftButton, Qt::NoModifier, whiteC);
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, whiteC);
     QEvent leave(QEvent::Leave);
-    QApplication::sendEvent(&keyboard, &leave);
+    QApplication::sendEvent(&window, &leave);
     const QList<NoteEvent> releasedOnLeave{
         {60, true },
         {60, false}
     };
     QCOMPARE(receipt.events, releasedOnLeave);
-    QCOMPARE(keyboard.grabFramebuffer(), idleKeys);
-    QTest::mouseRelease(&keyboard, Qt::LeftButton, Qt::NoModifier, whiteC);
+    QCOMPARE(window.grabWindow(), idleKeys);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, whiteC);
     QCOMPARE(receipt.events, releasedOnLeave);
 
     QPoint forwardedDelta;
-    connect(&keyboard, &PianoKeyboardView::wheelScroll, &keyboard,
-            [&](const QWheelEvent *event) { forwardedDelta = event->angleDelta(); });
-    QWheelEvent wheel(QPointF(whiteC), QPointF(keyboard.mapToGlobal(whiteC)), {}, {0, 120},
+    connect(&keyboard, &PianoKeyboardItem::wheelScroll, &keyboard, [&](QWheelEvent *event) {
+        forwardedDelta = event->angleDelta();
+        event->accept();
+    });
+    QWheelEvent wheel(QPointF(whiteC), QPointF(window.mapToGlobal(whiteC)), {}, {0, 120},
                       Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-    QApplication::sendEvent(&keyboard, &wheel);
+    QApplication::sendEvent(&window, &wheel);
     QCOMPARE(forwardedDelta, QPoint(0, 120));
     QVERIFY(wheel.isAccepted());
     QCOMPARE(receipt.events, releasedOnLeave);

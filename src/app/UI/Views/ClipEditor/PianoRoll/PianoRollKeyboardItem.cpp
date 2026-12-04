@@ -1,6 +1,8 @@
-#include "PianoKeyboardView.h"
+#include "PianoRollKeyboardItem.h"
 
 #include "UI/Controls/PianoPaintUtils.h"
+#include "UI/Utils/AppColorPalette.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/ScreenTextImage.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 
@@ -9,11 +11,14 @@
 
 #include <TalcsMidi/MidiMessage.h>
 #include <TalcsMidi/MidiMessageIntegrator.h>
+#include <lite/GUI/Theme/ThemeManager.h>
 
+#include <QGuiApplication>
 #include <QPainter>
+#include <QQuickWindow>
 
 namespace {
-    // Rounded corner of the key bed; the rects overhang the widget edges by this
+    // Rounded corner of the key bed; the rects overhang the item edges by this
     // much so the rounding only shows on the inner side.
     constexpr auto keyRadius = 4.0;
     constexpr auto hoverAlpha = 128;
@@ -22,6 +27,8 @@ namespace {
 
 PianoRollKeyboardItem::PianoRollKeyboardItem(QQuickItem *parent) : PianoKeyboardItem(parent) {
     setImplicitWidth(ClipEditorGlobal::pianoKeyboardWidth);
+    setAcceptTouchEvents(true);
+    setKeepTouchGrab(true);
     connect(this, &PianoKeyboardItem::noteOn, this, [](int key) {
         if (auto *integrator = AudioSystem::midiSystem()->integrator())
             integrator->messageCallback(talcs::MidiMessage::noteOn(1, key, 0.8f));
@@ -30,6 +37,43 @@ PianoRollKeyboardItem::PianoRollKeyboardItem(QQuickItem *parent) : PianoKeyboard
         if (auto *integrator = AudioSystem::midiSystem()->integrator())
             integrator->messageCallback(talcs::MidiMessage::noteOff(1, key));
     });
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &PianoRollKeyboardItem::updateAppearance);
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this,
+            [this] { setKeyboardFont(QGuiApplication::font()); });
+    connect(this, &QQuickItem::windowChanged, this, &PianoRollKeyboardItem::bindWindow);
+    bindWindow(window());
+    updateAppearance();
+}
+
+void PianoRollKeyboardItem::setTrackColorIndex(int index) {
+    m_trackColorIndex = index;
+    setHighlightColor(AppColorPalette::instance()->keyHighlight(index));
+}
+
+void PianoRollKeyboardItem::updateAppearance() {
+    const auto *theme = ThemeManager::instance();
+    setWhiteKeyColor(theme->semanticColor(QStringLiteral("piano.key.white")));
+    setBlackKeyColor(theme->semanticColor(QStringLiteral("piano.key.black")));
+    setDividerColor(theme->semanticColor(QStringLiteral("piano.key.divider")));
+    setHighlightColor(AppColorPalette::instance()->keyHighlight(m_trackColorIndex));
+}
+
+void PianoRollKeyboardItem::bindWindow(QQuickWindow *window) {
+    if (m_inputWindow)
+        m_inputWindow->removeEventFilter(this);
+    cancelPointer();
+    m_inputWindow = window;
+    if (m_inputWindow)
+        m_inputWindow->installEventFilter(this);
+}
+
+bool PianoRollKeyboardItem::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == m_inputWindow && (event->type() == QEvent::Leave ||
+                                     event->type() == QEvent::Hide ||
+                                     event->type() == QEvent::WindowDeactivate))
+        cancelPointer();
+    return PianoKeyboardItem::eventFilter(watched, event);
 }
 
 double PianoRollKeyboardItem::pixelsPerBlackKey() const {
@@ -187,7 +231,3 @@ int PianoRollKeyboardItem::keyAtPosition(const QPointF &pos) const {
     return static_cast<int>(m_top - ratio * (m_top - m_bottom));
 }
 
-PianoKeyboardView::PianoKeyboardView(QWidget *parent)
-    : PianoKeyboardBase(new PianoRollKeyboardItem, parent, true) {
-    setFixedWidth(ClipEditorGlobal::pianoKeyboardWidth);
-}

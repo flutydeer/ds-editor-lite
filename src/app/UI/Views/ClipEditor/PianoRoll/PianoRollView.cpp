@@ -1,7 +1,7 @@
 #include "PianoRollView.h"
 #include <lite/Support/ObjectContext.h>
 
-#include "PianoKeyboardView.h"
+#include "PianoRollKeyboardItem.h"
 #include "PianoRollCanvasItem.h"
 #include "PianoRollContextMenuController.h"
 #include "PhonemeItem.h"
@@ -10,7 +10,6 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Quick/ScreenControlRaster.h"
-#include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Views/Common/EditorCanvasDiagnostics.h"
 #include "UI/Views/Common/TimelineItem.h"
@@ -257,11 +256,6 @@ void PianoRollView::refreshQuickAppearance() const {
     m_quick->hint->setProperty("labelFont", font);
     m_quick->hint->setProperty(
         "color", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
-    m_keyboardView->setWhiteKeyColor(theme->semanticColor(QStringLiteral("piano.key.white")));
-    m_keyboardView->setBlackKeyColor(theme->semanticColor(QStringLiteral("piano.key.black")));
-    m_keyboardView->setDividerColor(theme->semanticColor(QStringLiteral("piano.key.divider")));
-    m_keyboardView->setHighlightColor(AppColorPalette::instance()->keyHighlight(m_trackColorIndex));
-    m_keyboardView->setKeyboardFont(font);
     m_phonemeView->setLaneFont(font);
     for (auto *lane : {m_timeLane, m_tempoLane, m_timeSignatureLane, m_timeLaneHeader,
                        m_tempoLaneHeader, m_timeSignatureLaneHeader})
@@ -357,8 +351,7 @@ void PianoRollView::onEditModeChanged(const PianoRollEditMode mode) const {
 }
 
 void PianoRollView::setTrackColorIndex(int index) const {
-    m_trackColorIndex = index;
-    m_keyboardView->setHighlightColor(AppColorPalette::instance()->keyHighlight(index));
+    m_keyboardView->setTrackColorIndex(index);
     m_phonemeView->setTrackColorIndex(index);
     m_canvas->setTrackColorIndex(index);
 }
