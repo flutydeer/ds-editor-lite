@@ -358,6 +358,10 @@ public:
         scheduleSnapshot();
     }
 
+    int centeredKeyboardOffset() const {
+        return qRound(viewport.maximumOffset(Qt::Vertical) * 0.5);
+    }
+
     void initializeCamera() {
         const auto initialViewport = !cameraInitialized;
         const auto previousOffset = viewport.offset();
@@ -368,7 +372,7 @@ public:
         auto targetOffset = viewport.offset();
         targetOffset.setX(0.0);
         if (initialViewport)
-            targetOffset.setY(std::max(0, qRound((sceneHeight() - q->height()) * 0.5)));
+            targetOffset.setY(centeredKeyboardOffset());
         if (clip->notes().count() > 0) {
             const auto *firstNote = *clip->notes().begin();
             const auto visibleTicks = q->width() / pixelsPerTick();
@@ -391,7 +395,12 @@ public:
 
     void resize() {
         hideHoverToolTips();
+        // The initial split layout can resize an empty clip after its first exposure.
+        const bool centered = cameraInitialized && clip && clip->notes().count() == 0 &&
+                              viewport.verticalOffset() == centeredKeyboardOffset();
         viewport.setViewportSize(q->size());
+        if (centered)
+            viewport.setOffset({viewport.horizontalOffset(), qreal(centeredKeyboardOffset())});
         show();
     }
 

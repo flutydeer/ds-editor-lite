@@ -130,6 +130,31 @@ void ApplicationGuiTests::newProjectKeepsTheArrangementMarginBeforeTheWindowIsSh
     QVERIFY(canvas->startTick() < 0.0 && canvas->endTick() > 0.0);
 }
 
+void ApplicationGuiTests::emptyPianoRollKeepsTheKeyboardCenteredUntilScrolled() {
+    MainWindowFixture main;
+    auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.documents().commitNewDocument(
+        commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(true)));
+    main.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto *piano = TestSupport::pianoCanvas(*main.window);
+    QVERIFY(piano && piano->isVisible());
+    const auto initialSize = main.window->size();
+    const auto changePanelHeight = [&] {
+        const auto previous = piano->height();
+        main.window->resize(initialSize.width(), main.window->height() - 80);
+        QTRY_VERIFY(piano->height() < previous);
+    };
+    changePanelHeight();
+    // The middle of the 128-key keyboard is halfway between keys 63 and 64.
+    QVERIFY(qAbs(piano->centerKeyIndex() - 63.5) < 0.05);
+    QVERIFY(piano->centerAt(480, 40));
+    const auto topKey = piano->topKeyIndex();
+    changePanelHeight();
+    QCOMPARE(piano->topKeyIndex(), topKey);
+}
+
 void ApplicationGuiTests::openingZeroLengthSingingClipPreservesTheNextProjectViewport() {
     QTemporaryDir files;
     QVERIFY(files.isValid());

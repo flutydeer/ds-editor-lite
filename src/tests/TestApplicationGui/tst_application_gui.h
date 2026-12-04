@@ -277,6 +277,7 @@ private slots:
     void titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries();
     void failedProjectOpenPreservesTheDocumentAndRecovers();
     void newProjectKeepsTheArrangementMarginBeforeTheWindowIsShown();
+    void emptyPianoRollKeepsTheKeyboardCenteredUntilScrolled();
     void openingZeroLengthSingingClipPreservesTheNextProjectViewport();
     void projectDropCanCancelThenOpenTheDocument();
     void mixedFileDropRejectsAtomicallyAndAllowsTheNextImport();
