@@ -63,7 +63,7 @@ struct PianoRollView::QuickPresentation {
     ColorItem *divider = new ColorItem(content);
     ScreenLabelRaster *hint = new ScreenLabelRaster(content);
     QPointer<QQuickItem> slot;
-    QMetaObject::Connection slotWidth, slotHeight, slotDestroyed;
+    QMetaObject::Connection slotWidth, slotHeight, slotDestroyed, windowVisibility;
     bool attached = false;
 };
 
@@ -139,7 +139,11 @@ PianoRollView::PianoRollView(QObject *parent)
         layoutQuickPresentation();
         updatePianoRollVisibleRect();
     });
-    connect(m_quick->content, &QQuickItem::windowChanged, this, [this] {
+    connect(m_canvas, &QQuickItem::windowChanged, this, [this](QQuickWindow *window) {
+        disconnect(m_quick->windowVisibility);
+        if (window)
+            m_quick->windowVisibility = ObjectContext::connect(window, &QWindow::visibleChanged, this,
+                                                               [this] { updatePianoRollVisibleRect(); });
         updatePianoRollVisibleRect();
     });
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
@@ -466,7 +470,7 @@ double PianoRollView::bottomKeyIndex() const {
 
 void PianoRollView::updatePianoRollVisibleRect() const {
     if (!m_clip || appStatus->bottomPanelCollapsed || !m_canvas->window() ||
-        !m_canvas->isVisible() || m_canvas->size().isEmpty()) {
+        !m_canvas->window()->isVisible() || !m_canvas->isVisible() || m_canvas->size().isEmpty()) {
         appStatus->pianoRollVisibleRect = QRectF();
         return;
     }
