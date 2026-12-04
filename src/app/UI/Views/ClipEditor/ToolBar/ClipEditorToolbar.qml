@@ -122,7 +122,6 @@ Item {
                 alignToScenePixelCenters: true
                 backgroundColor: button.backgroundInk
                 elide: Qt.ElideRight
-                clipGlyphs: true
             }
             ScreenPixmapIcon {
                 anchors.verticalCenter: parent.verticalCenter
@@ -376,7 +375,6 @@ Item {
                         originRoot: Window.window ? Window.window.contentItem : null
                         rootOrigin: Geometry.renderOffset(cell.rasterRoot, cell.origin)
                         alignToScenePixelCenters: true
-                        clipGlyphs: true
                     }
                     indicator: ScreenPixmapIcon {
                         x: quant.width - 22
