@@ -23,6 +23,8 @@ namespace WindowDialogs {
                 return nullptr;
             auto *owner = documentSurface(dialog->parentWidget());
             if (owner) {
+                if (!dialog->testAttribute(Qt::WA_Moved) && dialog->screen() != owner->screen())
+                    dialog->setScreen(owner->screen());
                 dialog->winId();
                 if (auto *handle = dialog->windowHandle(); handle && handle->transientParent() != owner)
                     handle->setTransientParent(owner);
