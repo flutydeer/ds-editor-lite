@@ -2,9 +2,7 @@
 #define TABPANELVIEW_H
 
 #include "UI/Views/Common/PanelView.h"
-#include <QPointer>
 
-class QStackedWidget;
 class TabPanelPage;
 class TabPanelTitleBar;
 class QQuickItem;
@@ -30,6 +28,8 @@ public:
     void attachQuickPresentation(QQuickItem *slot);
     [[nodiscard]] QQuickItem *quickContent() const { return m_quickContent; }
     [[nodiscard]] bool panelVisible() const override;
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 signals:
     void detachRequested();
@@ -39,34 +39,24 @@ protected:
     void changeEvent(QEvent *event) override;
     void afterSetActive() override;
 
-private slots:
-    void onSelectionChanged(int index);
-    void onToolBarVisibilityChanged();
-
 private:
     void retranslateUi();
-    void updateToolBarVisibility(TabPanelPage *page);
-    void createPresentation();
-    void addPageSlots(TabPanelPage *page);
+    void selectPage(int index);
+    void updateToolbarHints();
     void updatePresentedPages();
     void updateAppearance();
+    QSize layoutSizeHint(bool minimum) const;
 
     TabPanelTitleBar *m_tabPanelTitleBar;
-    QStackedWidget *m_pageContent;
-
-    QList<TabPanelPage *> m_pages;
-    int m_currentIndex = -1;
-    struct PageSlots {
+    struct Page {
+        TabPanelPage *controller;
         QQuickItem *body;
         QQuickItem *toolbar;
     };
+    QList<Page> m_pages;
+    int m_currentIndex = -1;
     QQuickItem *m_quickContent = nullptr;
-    QQuickItem *m_headerSlot = nullptr;
     QQuickItem *m_pageSlot = nullptr;
-    QList<PageSlots> m_pageSlots;
-    QPointer<QQuickItem> m_hostSlot;
-    bool m_shared = false;
-    QMetaObject::Connection m_slotDestroyed;
 };
 
 

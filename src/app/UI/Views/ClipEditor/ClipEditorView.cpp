@@ -3,27 +3,24 @@
 #include "Controller/ClipController.h"
 #include "Controller/EditorViewController.h"
 #include "Controller/PlaybackController.h"
-#include "Controller/TrackController.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include "Model/AppStatus/AppStatus.h"
 #include "AudioView/AudioView.h"
-#include "ParamEditor/ParamEditorGraphicsView.h"
 #include "ParamEditor/ParamEditorView.h"
-#include "PianoRoll/PhonemeView.h"
 #include "PianoRoll/PianoRollView.h"
 #include "ToolBar/ClipEditorToolBarView.h"
 #include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <QLabel>
 #include <QEvent>
+#include <QFont>
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QRectF>
-#include <QVBoxLayout>
 
 #include <cmath>
 
@@ -39,12 +36,8 @@ AppGlobal::PanelType ClipEditorView::panelType() const {
     return AppGlobal::PanelType::ClipEditor;
 }
 
-QWidget *ClipEditorView::toolBar() {
+QWidget *ClipEditorView::toolBar() const {
     return m_toolbarView;
-}
-
-QWidget *ClipEditorView::content() {
-    return this;
 }
 
 bool ClipEditorView::isToolBarVisible() const {
@@ -52,17 +45,14 @@ bool ClipEditorView::isToolBarVisible() const {
 }
 
 ClipEditorView::ClipEditorView(QWidget *parent) : TabPanelPage(parent) {
-    setAttribute(Qt::WA_StyledBackground);
     setObjectName("ClipEditorView");
 
-    m_toolbarView = new ClipEditorToolBarView;
-    m_toolbarView->setVisible(false);
-
-    m_pianoRollEditorView = new PianoRollEditorView;
-    m_pianoRollEditorView->setVisible(false);
-
-    m_audioView = new AudioView;
-    m_audioView->setVisible(false);
+    m_toolbarView = new ClipEditorToolBarView(this);
+    m_toolbarView->hide();
+    m_pianoRollEditorView = new PianoRollEditorView(this);
+    m_pianoRollEditorView->hide();
+    m_audioView = new AudioView(this);
+    m_audioView->hide();
 
     // The audio view is a read-only twin of the timeline, so it follows the same
     // playback position the piano roll and the track editor do
@@ -71,30 +61,36 @@ ClipEditorView::ClipEditorView(QWidget *parent) : TabPanelPage(parent) {
     connect(playbackController, &PlaybackController::lastPositionChanged, m_audioView,
             &AudioView::setLastPlaybackPosition);
 
-    m_placeholderLabel = new QLabel(this);
-    m_placeholderLabel->setObjectName("clipEditorPlaceholder");
-    m_placeholderLabel->setText(tr("Please select a clip to edit"));
-    m_placeholderLabel->setAlignment(Qt::AlignCenter);
-
-    const auto mainLayout = new QVBoxLayout;
-    mainLayout->addWidget(m_placeholderLabel);
-    mainLayout->addWidget(m_pianoRollEditorView);
-    mainLayout->addWidget(m_audioView);
-    mainLayout->setSpacing(0);
-    mainLayout->setContentsMargins({1, 0, 1, 1});
-    setLayout(mainLayout);
+    registerScreenControls();
+    QQmlComponent component(&sharedEditorQmlEngine(),
+                            QUrl(QStringLiteral("qrc:/ui/ClipEditorPane.qml")));
+    m_quickContent = qobject_cast<QQuickItem *>(component.create());
+    if (!m_quickContent)
+        qFatal("%s", qPrintable(component.errorString()));
+    m_quickContent->setParent(this);
+    m_editorSlot = m_quickContent->property("editorSlot").value<QQuickItem *>();
+    connect(m_quickContent, &QQuickItem::windowChanged, this, [this] {
+        m_quickContent->setProperty("renderOrigin", quickRenderWindowOffset(*m_quickContent));
+    });
+    connect(m_quickContent, &QQuickItem::parentChanged, this, &ClipEditorView::refreshPresentation);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &ClipEditorView::updateQuickPlaceholder);
+    updateQuickPlaceholder();
 
     connect(m_toolbarView, &ClipEditorToolBarView::editModeChanged,
             m_pianoRollEditorView->pianoRollView(), &PianoRollView::onEditModeChanged);
+    connect(m_toolbarView, &ClipEditorToolBarView::sizeHintsChanged, this,
+            &ClipEditorView::toolBarChanged);
 
     connect(appModel, &AppModel::modelChanged, this, &ClipEditorView::onModelChanged);
     connect(appStatus, &AppStatus::activeClipIdChanged, this, &ClipEditorView::onActiveClipChanged);
 }
 
 ClipEditorView::~ClipEditorView() {
-    disconnect(m_slotDestroyed);
+    disconnect(m_quickContent, nullptr, this, nullptr);
     m_pianoRollEditorView->attachQuickPresentation(nullptr);
     m_audioView->attachQuickPresentation(nullptr);
+    delete m_quickContent;
 }
 
 void ClipEditorView::attachQuickToolBar(QQuickItem *slot) {
@@ -102,43 +98,14 @@ void ClipEditorView::attachQuickToolBar(QQuickItem *slot) {
 }
 
 void ClipEditorView::attachQuickContent(QQuickItem *slot) {
-    if ((!m_quickContent && !slot) || (slot && m_quickSlot == slot))
-        return;
-    if (!m_quickContent) {
-        registerScreenControls();
-        auto *graphics = m_pianoRollEditorView->paramEditorView()->graphicsView();
-        QQmlComponent component(graphics->engine(), QUrl(QStringLiteral("qrc:/ui/ClipEditorPane.qml")));
-        m_quickContent = qobject_cast<QQuickItem *>(component.create());
-        if (!m_quickContent)
-            qFatal("%s", qPrintable(component.errorString()));
-        m_quickContent->setParent(this);
-        connect(m_quickContent, &QQuickItem::windowChanged, this, [this] {
-            m_quickContent->setProperty("renderOrigin", quickRenderWindowOffset(*m_quickContent));
-        });
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                &ClipEditorView::updateQuickPlaceholder);
-        m_placeholderLabel->ensurePolished();
-        updateQuickPlaceholder();
-    }
-
-    disconnect(m_slotDestroyed);
-    m_quickSlot = slot;
-    if (slot) {
-        m_quickContent->setParentItem(slot);
-        m_slotDestroyed = connect(slot, &QObject::destroyed, this,
-                                  [this] { attachQuickContent(nullptr); });
-    }
-    refreshPresentation();
-    if (!slot)
-        m_quickContent->setParentItem(nullptr);
+    m_quickContent->setParentItem(slot);
 }
 
 void ClipEditorView::refreshPresentation() {
     const bool singing = m_hasActiveClip && m_editorMode == EditorMode::Singing;
     const bool audio = m_hasActiveClip && m_editorMode == EditorMode::Audio;
-    auto *slot = m_quickSlot ? m_quickContent->property("editorSlot").value<QQuickItem *>() : nullptr;
-    if (m_quickContent)
-        m_quickContent->setProperty("hasClip", singing || audio);
+    auto *slot = m_quickContent->parentItem() ? m_editorSlot : nullptr;
+    m_quickContent->setProperty("hasClip", singing || audio);
 
     if (singing) {
         m_audioView->attachQuickPresentation(nullptr);
@@ -147,18 +114,16 @@ void ClipEditorView::refreshPresentation() {
         m_pianoRollEditorView->attachQuickPresentation(nullptr);
         m_audioView->attachQuickPresentation(audio ? slot : nullptr);
     }
-
-    m_pianoRollEditorView->setVisible(singing && !slot);
-    m_audioView->setVisible(audio && !slot);
-    m_placeholderLabel->setVisible(!singing && !audio && !slot);
 }
 
 void ClipEditorView::updateQuickPlaceholder() const {
     if (!m_quickContent)
         return;
     const auto *theme = ThemeManager::instance();
-    m_quickContent->setProperty("placeholderText", m_placeholderLabel->text());
-    m_quickContent->setProperty("placeholderFont", m_placeholderLabel->font());
+    auto placeholderFont = font();
+    placeholderFont.setPixelSize(14);
+    m_quickContent->setProperty("placeholderText", tr("Please select a clip to edit"));
+    m_quickContent->setProperty("placeholderFont", placeholderFont);
     m_quickContent->setProperty(
         "placeholderColor", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
 }
@@ -335,7 +300,7 @@ void ClipEditorView::onActiveClipChanged(const int clipId) {
     refreshPresentation();
 
     if (hadActiveClip != m_hasActiveClip) {
-        emit toolBarVisibilityChanged();
+        emit toolBarChanged();
     }
 }
 
@@ -398,8 +363,6 @@ void ClipEditorView::applyTrackColor(const int colorIndex) const {
 
 void ClipEditorView::changeEvent(QEvent *event) {
     TabPanelPage::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        m_placeholderLabel->setText(tr("Please select a clip to edit"));
     if (event->type() == QEvent::LanguageChange || event->type() == QEvent::FontChange)
         updateQuickPlaceholder();
 }

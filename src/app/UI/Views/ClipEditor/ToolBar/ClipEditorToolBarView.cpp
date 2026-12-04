@@ -394,8 +394,10 @@ void ClipEditorToolBarViewPrivate::arrange() {
                               m_layout.value("fullWidth") != plan.value("fullWidth");
     m_layout = plan;
     emit layoutChanged();
-    if (hintsChanged)
+    if (hintsChanged) {
         q_ptr->updateGeometry();
+        emit q_ptr->sizeHintsChanged();
+    }
 }
 
 void ClipEditorToolBarViewPrivate::setClip(Clip *clip) {

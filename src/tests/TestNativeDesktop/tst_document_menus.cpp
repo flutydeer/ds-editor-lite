@@ -5,7 +5,6 @@
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
-#include "UI/Views/Common/SegmentedTabBar.h"
 #include <lite/GUI/Controls/Menu.h>
 #include <QSignalSpy>
 
@@ -22,7 +21,7 @@ void NativeDesktopTests::documentMenusReturnInputToTheVisibleEditor() {
     auto &main = *fixture.window;
     auto *panel = main.controls()->findChild<BottomPanelView *>();
     QVERIFY(panel);
-    auto *tabs = panel->titleBar()->tabBar();
+    auto *tabs = panel->titleBar();
     const auto interaction = beginIsolatedDesktopInteraction();
     const auto exercise = [&](EditorWorkspaceHost &window, MainTitleBar &title) {
         auto *bar = title.menuView();

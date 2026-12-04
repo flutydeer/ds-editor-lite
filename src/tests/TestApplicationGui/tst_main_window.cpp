@@ -31,7 +31,6 @@
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/PianoRoll/NoteView.h"
-#include "UI/Views/Common/SegmentedTabBar.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
@@ -291,9 +290,9 @@ namespace {
     }
 
     void clickPanelTab(BottomPanelView &panel, const QString &name) {
-        auto *tabs = panel.titleBar()->tabBar();
+        auto *tabs = panel.titleBar();
         int index = -1;
-        for (int i = 0; i < tabs->count(); ++i) {
+        for (int i = 0; i < tabs->tabCount(); ++i) {
             if (tabs->tabText(i) == name)
                 index = i;
         }
@@ -2201,7 +2200,7 @@ void ApplicationGuiTests::panelTabsKeepTheApplicationThemeAcrossWindows() {
     auto *panel = window.controls()->findChild<BottomPanelView *>();
     QVERIFY(panel);
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *tabs = panel->titleBar()->tabBar();
+    auto *tabs = panel->titleBar();
     auto *header = tabs->quickContent();
     QVERIFY(header && header->isVisible());
 
@@ -2630,10 +2629,15 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QCOMPARE(bottom->clipEditorView()->viewState().editMode, EditorViewGlobal::DrawPitch);
     auto *mix = bottom->findChild<MixConsoleView *>();
     QVERIFY(mix);
+    QPointer<QQuickItem> mixer = mix->quickContent();
+    QVERIFY(mixer && !mixer->isVisible());
     clickPanelTab(*bottom, mix->tabName());
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
+    QVERIFY(mixer && mixer->isVisible());
+    QCOMPARE(mixer->window(), floatingWorkspace);
+    QVERIFY(!canvas->isVisible());
     QCloseEvent close;
     QApplication::sendEvent(detached, &close);
     QVERIFY(!close.isAccepted());
@@ -2643,6 +2647,8 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QCOMPARE(bottom->quickContent()->window(), &window);
     QCOMPARE(workspace->editor(), bottom);
     QCOMPARE(canvas->window(), workspace);
+    QVERIFY(mixer && mixer->isVisible());
+    QCOMPARE(mixer->window(), workspace);
     QVERIFY(workspace->editorPane()->isAncestorOf(canvas));
     QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
@@ -2650,6 +2656,7 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(bottom->currentPageId(), QStringLiteral("ClipEditor"));
+    QVERIFY(canvas->isVisible() && !mixer->isVisible());
     QVERIFY(bottom->clipEditorView()->hasActiveSingingClip());
     QCOMPARE(appStatus->activeClipId.get(), singingClip->id());
     QCOMPARE(bottom->clipEditorView()->viewState().editMode, EditorViewGlobal::DrawPitch);
@@ -2790,7 +2797,7 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
 
     // Window management lives in the chrome now; the panel toolbar has no
     // system buttons of its own.
-    auto *panelTitle = bottom->titleBar()->tabBar()->quickContent();
+    auto *panelTitle = bottom->titleBar()->quickContent();
     QVERIFY(panelTitle && panelTitle->window() == detached);
     QVERIFY(!panelTitle->findChild<QQuickItem *>("MinimizeButton"));
     QVERIFY(!panelTitle->findChild<QQuickItem *>("MaximizeButton"));

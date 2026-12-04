@@ -4,20 +4,18 @@
 
 class MixConsoleModel;
 class QQuickWidget;
-class QuickWidgetPresentation;
 
 class MixConsoleView final : public TabPanelPage {
     Q_OBJECT
 public:
     explicit MixConsoleView(QWidget *parent = nullptr);
+    ~MixConsoleView() override;
     QString tabId() const override;
     QString tabName() const override;
     AppGlobal::PanelType panelType() const override;
-    QWidget *toolBar() override;
-    QWidget *content() override;
+    QSize sizeHint() const override;
     void attachQuickContent(QQuickItem *slot) override;
-    QQuickItem *quickContent() const;
-    bool isToolBarVisible() const override;
+    QQuickItem *quickContent() const { return m_content; }
 
     MixConsoleModel *mixModel() const {
         return m_model;
@@ -26,12 +24,13 @@ public:
 protected:
     void changeEvent(QEvent *event) override;
     void hideEvent(QHideEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
 private:
+    void createStandalonePresentation();
     void refreshStyle();
-    QQuickWidget *m_scene;
-    QuickWidgetPresentation *m_presentation = nullptr;
+    QQuickWidget *m_standalone = nullptr;
+    QQuickItem *m_content = nullptr;
     MixConsoleModel *m_model;
-    QWidget *m_placeHolder;
 };

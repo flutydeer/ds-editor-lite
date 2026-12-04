@@ -3,13 +3,11 @@
 
 #include <lite/GUI/Animation/IAnimatable.h>
 
+#include <QStringListModel>
 #include <QWidget>
 
-class SegmentedTabBar;
-class QStackedWidget;
 class QQuickItem;
 class ToolTipFilter;
-class QGraphicsOpacityEffect;
 class QVariantAnimation;
 
 class TabPanelTitleBar : public QWidget, public IAnimatable {
@@ -23,23 +21,29 @@ public:
     explicit TabPanelTitleBar(QWidget *parent = nullptr);
     ~TabPanelTitleBar() override;
 
-    [[nodiscard]] SegmentedTabBar *tabBar() const;
-    [[nodiscard]] QStackedWidget *toolBar() const;
+    void addTab(const QString &text);
+    [[nodiscard]] int tabCount() const;
+    [[nodiscard]] QString tabText(int index) const;
+    void setTabText(int index, const QString &text);
+    [[nodiscard]] QRect tabRect(int index) const;
+    [[nodiscard]] int currentIndex() const;
+    void setCurrentIndex(int index);
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
     void setDetached(bool detached);
     void setDetachButtonVisible(bool visible);
     void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickContent() const { return m_header; }
     QQuickItem *toolbarPane() const { return m_toolbarPane; }
+    void setToolbarHints(QSize preferred, QSize minimum);
 
 signals:
     void detachRequested();
+    void currentChanged(int index);
 
 protected:
     void changeEvent(QEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
     void afterSetAnimationEnabled(bool enabled) override;
     void afterSetTimeScale(double scale) override;
 
@@ -48,13 +52,13 @@ private:
     void setActiveStyle(bool active);
     void updateAnimationSettings();
     void updateTheme();
-    void updateToolbarHints();
-    void placeToolbar();
+    void updateActivationWindow();
 
 private slots:
     void toggleMaximized();
     void hidePanel();
-    void showHint(const QString &text);
+    void showHint(const QString &text, QQuickItem *source);
+    void selectionChanged();
 
 private:
     [[nodiscard]] QColor iconColor() const;
@@ -72,14 +76,13 @@ private:
     QColor m_iconOnDisabledColor = {155, 186, 255, 102};
 
     QQuickItem *m_header = nullptr;
+    QQuickItem *m_tabStrip = nullptr;
     QQuickItem *m_toolbarPane = nullptr;
-    SegmentedTabBar *m_tabBar;
-    QStackedWidget *m_toolBar;
     ToolTipFilter *m_hint;
+    QStringListModel m_tabs;
 
     bool m_detached = false;
-    bool m_shared = false;
-    QGraphicsOpacityEffect *m_opacityEffect = nullptr;
+    QMetaObject::Connection m_activationConnection;
     QVariantAnimation *m_animation = nullptr;
     bool m_targetActive = true;
 };

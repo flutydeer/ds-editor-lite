@@ -24,6 +24,7 @@ public:
     [[nodiscard]] SingerMenuActions *singerActions() const;
 signals:
     void editModeChanged(ClipEditorGlobal::PianoRollEditMode mode);
+    void sizeHintsChanged();
 
 protected:
     bool event(QEvent *event) override;

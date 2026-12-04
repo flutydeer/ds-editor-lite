@@ -1,7 +1,6 @@
 #pragma once
 
 #include "UI/Views/BottomPanelView.h"
-#include "UI/Views/Common/SegmentedTabBar.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Views/Common/EditorInputSurface.h"
 
@@ -10,7 +9,7 @@
 
 namespace TestSupport {
     inline QQuickItem *panelButton(BottomPanelView &panel, const char *name) {
-        return panel.titleBar()->tabBar()->quickContent()->findChild<QQuickItem *>(QLatin1String(name));
+        return panel.titleBar()->quickContent()->findChild<QQuickItem *>(QLatin1String(name));
     }
 
     inline void clickPanelButton(BottomPanelView &panel, const char *name) {

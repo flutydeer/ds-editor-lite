@@ -149,11 +149,6 @@ ParamEditorInfoArea>QLabel {
     color: ${control.foreground.disabled};
 }
 
-QLabel#clipEditorPlaceholder {
-    color: ${control.foreground.disabled};
-    font-size: 14px;
-}
-
 PhonemeView {
     qproperty-hintTextColor: ${phoneme.hint};
     qproperty-textColor: ${phoneme.text};

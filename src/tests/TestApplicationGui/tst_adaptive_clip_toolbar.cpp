@@ -395,7 +395,7 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
         QVERIFY(bottom->clipEditorView()->hasActiveSingingClip());
         auto *strip = toolbar->quickContent();
         QVERIFY(strip->isVisible() && strip->window());
-        auto *header = bottom->titleBar()->tabBar()->quickContent();
+        auto *header = bottom->titleBar()->quickContent();
         QVERIFY(header->isAncestorOf(strip));
         QVERIFY(header->boundingRect().contains(strip->mapRectToItem(header, strip->boundingRect())));
         auto *panel = bottom->quickContent();

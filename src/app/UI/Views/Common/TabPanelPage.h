@@ -20,14 +20,13 @@ public:
     virtual QString tabId() const = 0;
     virtual QString tabName() const = 0;
     virtual AppGlobal::PanelType panelType() const = 0;
-    virtual QWidget *toolBar() = 0;
-    virtual QWidget *content() = 0;
+    virtual QWidget *toolBar() const { return nullptr; }
     virtual void attachQuickContent(QQuickItem *slot) = 0;
     virtual void attachQuickToolBar(QQuickItem *) {}
-    virtual bool isToolBarVisible() const = 0;
+    virtual bool isToolBarVisible() const { return false; }
 
 signals:
-    void toolBarVisibilityChanged();
+    void toolBarChanged();
 };
 
 #endif // TABPANELPAGE_H

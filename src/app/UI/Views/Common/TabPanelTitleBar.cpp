@@ -2,34 +2,43 @@
 
 #include "Controller/EditorViewController.h"
 #include "Model/AppStatus/AppStatus.h"
+#include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Utils/QuickIconProvider.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 #include "SegmentedTabBar.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QEvent>
-#include <QGraphicsOpacityEffect>
+#include <QQmlComponent>
 #include <QQuickItem>
-#include <QStackedWidget>
+#include <QQuickWindow>
 #include <QVariantAnimation>
 
 TabPanelTitleBar::TabPanelTitleBar(QWidget *parent)
-    : QWidget(parent), m_tabBar(new SegmentedTabBar(this, SegmentedTabBar::Layout::PanelHeader)),
-      m_toolBar(new QStackedWidget(this)), m_hint(new ToolTipFilter(m_tabBar, 500, false, true)),
+    : QWidget(parent), m_hint(new ToolTipFilter(this, 500, false, true)),
       m_animation(new QVariantAnimation(this)) {
-    setAttribute(Qt::WA_StyledBackground);
-    m_header = m_tabBar->quickContent();
+    auto &engine = sharedEditorQmlEngine();
+    installEditorQuickIcons(engine);
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/PanelHeader.qml")));
+    m_header = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
+        {{"tabs", QVariant::fromValue(&m_tabs)}, {"controlFont", font()}}));
+    if (!m_header)
+        qFatal("%s", qPrintable(component.errorString()));
+    m_header->setParent(this);
+    m_tabStrip = m_header->property("tabStrip").value<QQuickItem *>();
     m_toolbarPane = m_header->property("toolbarPane").value<QQuickItem *>();
-    m_toolBar->installEventFilter(this);
-    for (auto signal : {&QQuickItem::xChanged, &QQuickItem::yChanged, &QQuickItem::widthChanged,
-                        &QQuickItem::heightChanged})
-        connect(m_toolbarPane, signal, this, &TabPanelTitleBar::placeToolbar);
-    connect(m_header, &QQuickItem::implicitWidthChanged, this, &QWidget::updateGeometry);
-    connect(m_header, &QQuickItem::implicitHeightChanged, this, &QWidget::updateGeometry);
+    connect(m_header, &QQuickItem::windowChanged, this, [this] {
+        m_header->setProperty("sceneOffset", quickRenderWindowOffset(*m_header));
+        updateActivationWindow();
+    });
+    connect(m_tabStrip, SIGNAL(currentIndexChanged()), this, SLOT(selectionChanged()));
     // Reparenting the surface replaces its window. Finish delivering the pointer release first.
     connect(m_header, SIGNAL(detachRequested()), this, SIGNAL(detachRequested()), Qt::QueuedConnection);
     connect(m_header, SIGNAL(maximizeRequested()), this, SLOT(toggleMaximized()));
     connect(m_header, SIGNAL(hideRequested()), this, SLOT(hidePanel()));
-    connect(m_header, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
+    connect(m_header, SIGNAL(hintRequested(QString,QQuickItem*)), this,
+            SLOT(showHint(QString,QQuickItem*)));
     connect(appStatus, &AppStatus::trackPanelCollapseStateChanged, this, [this](bool value) {
         m_header->setProperty("maximized", value);
     });
@@ -37,48 +46,66 @@ TabPanelTitleBar::TabPanelTitleBar(QWidget *parent)
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TabPanelTitleBar::updateTheme);
     connect(m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
-        const auto opacity = value.toReal();
-        m_header->setOpacity(opacity);
-        if (m_opacityEffect)
-            m_opacityEffect->setOpacity(opacity);
+        m_header->setOpacity(value.toReal());
     });
     m_animation->setEasingCurve(QEasingCurve::OutCubic);
     retranslateUi();
     updateTheme();
-    updateToolbarHints();
     initializeAnimation();
 }
 
 TabPanelTitleBar::~TabPanelTitleBar() {
     m_animation->stop();
-    m_toolBar->removeEventFilter(this);
-    disconnect(m_toolbarPane, nullptr, this, nullptr);
+    disconnect(m_activationConnection);
+    disconnect(m_tabStrip, nullptr, this, nullptr);
     disconnect(m_header, nullptr, this, nullptr);
+    delete m_header;
 }
 
-SegmentedTabBar *TabPanelTitleBar::tabBar() const { return m_tabBar; }
-QStackedWidget *TabPanelTitleBar::toolBar() const { return m_toolBar; }
+void TabPanelTitleBar::addTab(const QString &text) {
+    const auto row = tabCount();
+    m_tabs.insertRow(row);
+    setTabText(row, text);
+    if (currentIndex() < 0)
+        setCurrentIndex(row);
+}
 
-QSize TabPanelTitleBar::sizeHint() const { return m_tabBar->sizeHint(); }
+int TabPanelTitleBar::tabCount() const { return m_tabs.rowCount(); }
+
+QString TabPanelTitleBar::tabText(int index) const {
+    return m_tabs.data(m_tabs.index(index), Qt::DisplayRole).toString();
+}
+
+void TabPanelTitleBar::setTabText(int index, const QString &text) {
+    m_tabs.setData(m_tabs.index(index), text);
+}
+
+QRect TabPanelTitleBar::tabRect(int index) const {
+    QQuickItem *tab = nullptr;
+    QMetaObject::invokeMethod(m_tabStrip, "tabAt", qReturnArg(tab), index);
+    return tab ? tab->mapRectToItem(m_header, tab->boundingRect()).toRect() : QRect{};
+}
+
+int TabPanelTitleBar::currentIndex() const { return m_tabStrip->property("currentIndex").toInt(); }
+
+void TabPanelTitleBar::setCurrentIndex(int index) {
+    if (index >= 0 && index < tabCount())
+        m_tabStrip->setProperty("currentIndex", index);
+}
+
+void TabPanelTitleBar::selectionChanged() { emit currentChanged(currentIndex()); }
+
+QSize TabPanelTitleBar::sizeHint() const {
+    return {qCeil(m_header->implicitWidth()), qCeil(m_header->implicitHeight())};
+}
 
 QSize TabPanelTitleBar::minimumSizeHint() const {
     return {m_header->property("minimumHeaderWidth").toInt(), sizeHint().height()};
 }
 
-void TabPanelTitleBar::updateToolbarHints() {
-    m_header->setProperty("toolbarHint", m_toolBar->sizeHint().expandedTo({0, 0}));
-    m_header->setProperty("toolbarMinimum", m_toolBar->minimumSizeHint().expandedTo({0, 0}));
-    updateGeometry();
-}
-
-void TabPanelTitleBar::placeToolbar() {
-    m_toolBar->setGeometry(QRect(m_toolbarPane->position().toPoint(),
-                                 m_toolbarPane->size().toSize()));
-}
-
-void TabPanelTitleBar::resizeEvent(QResizeEvent *event) {
-    QWidget::resizeEvent(event);
-    m_tabBar->setGeometry(rect());
+void TabPanelTitleBar::setToolbarHints(QSize preferred, QSize minimum) {
+    m_header->setProperty("toolbarHint", preferred);
+    m_header->setProperty("toolbarMinimum", minimum);
 }
 
 void TabPanelTitleBar::setDetachButtonVisible(bool visible) {
@@ -86,12 +113,7 @@ void TabPanelTitleBar::setDetachButtonVisible(bool visible) {
 }
 
 void TabPanelTitleBar::attachQuickPresentation(QQuickItem *slot) {
-    m_shared = slot != nullptr;
-    m_tabBar->attachQuickPresentation(slot);
-    if (m_shared && m_opacityEffect) {
-        m_toolBar->setGraphicsEffect(nullptr);
-        m_opacityEffect = nullptr;
-    }
+    m_header->setParentItem(slot);
 }
 
 void TabPanelTitleBar::toggleMaximized() {
@@ -100,42 +122,31 @@ void TabPanelTitleBar::toggleMaximized() {
 
 void TabPanelTitleBar::hidePanel() { editorViewController->setPanelVisibility(true, false); }
 
-void TabPanelTitleBar::showHint(const QString &text) {
+void TabPanelTitleBar::showHint(const QString &text, QQuickItem *source) {
     m_hint->setHovered(false);
     if (!text.isEmpty()) {
         m_hint->setTitle(text);
-        m_hint->setHovered(true);
+        m_hint->setHovered(true, source);
     }
 }
 
 void TabPanelTitleBar::setDetached(bool detached) {
     if (m_detached == detached)
         return;
-    if (m_detached && window())
-        window()->removeEventFilter(this);
     m_detached = detached;
     m_header->setProperty("detached", detached);
-    showHint({});
+    showHint({}, nullptr);
     m_animation->stop();
     m_header->setOpacity(1);
-    if (detached) {
-        if (!m_shared) {
-            m_opacityEffect = new QGraphicsOpacityEffect(m_toolBar);
-            m_opacityEffect->setOpacity(1);
-            m_toolBar->setGraphicsEffect(m_opacityEffect);
-        }
-        QMetaObject::invokeMethod(this, [this] {
-            if (m_detached && window())
-                window()->installEventFilter(this);
-        }, Qt::QueuedConnection);
-    } else {
-        m_toolBar->setGraphicsEffect(nullptr);
-        m_opacityEffect = nullptr;
-    }
+    updateActivationWindow();
 }
 
 void TabPanelTitleBar::updateTheme() {
+    if (!m_header)
+        return;
     const auto *theme = ThemeManager::instance();
+    m_header->setProperty("controlFont", font());
+    setSegmentedTabColors(*m_tabStrip, palette(), false);
     m_header->setProperty("hoverFill", theme->semanticColor(QStringLiteral("control.fill.hover")));
     m_header->setProperty("pressedFill", theme->semanticColor(QStringLiteral("control.fill.pressed")));
     m_header->setProperty("checkedFill", theme->semanticColor(QStringLiteral("selection.fill")));
@@ -172,22 +183,22 @@ void TabPanelTitleBar::setIconOnDisabledColor(const QColor &color) {
         m_header->setProperty("disabledCheckedIconColor", color);
 }
 
-bool TabPanelTitleBar::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == m_toolBar && event->type() == QEvent::LayoutRequest)
-        updateToolbarHints();
-    if (m_detached && watched == window()) {
-        if (event->type() == QEvent::WindowActivate)
-            setActiveStyle(true);
-        else if (event->type() == QEvent::WindowDeactivate)
-            setActiveStyle(false);
+void TabPanelTitleBar::updateActivationWindow() {
+    disconnect(m_activationConnection);
+    if (auto *window = m_detached ? m_header->window() : nullptr) {
+        m_activationConnection = connect(window, &QWindow::activeChanged, this, [this, window] {
+            setActiveStyle(window->isActive());
+        });
     }
-    return QWidget::eventFilter(watched, event);
 }
 
 void TabPanelTitleBar::changeEvent(QEvent *event) {
     QWidget::changeEvent(event);
     if (event->type() == QEvent::LanguageChange)
         retranslateUi();
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange ||
+        event->type() == QEvent::StyleChange)
+        updateTheme();
 }
 
 void TabPanelTitleBar::retranslateUi() {

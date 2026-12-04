@@ -3,13 +3,12 @@
 #include <QQuickWidget>
 #include <QStringListModel>
 
-class QuickWidgetPresentation;
+void setSegmentedTabColors(QQuickItem &tabs, const QPalette &palette, bool popup);
 
 class SegmentedTabBar final : public QQuickWidget {
     Q_OBJECT
 public:
-    enum class Layout { Tabs, PanelHeader };
-    explicit SegmentedTabBar(QWidget *parent = nullptr, Layout layout = Layout::Tabs);
+    explicit SegmentedTabBar(QWidget *parent = nullptr);
 
     int addTab(const QString &text);
     int count() const;
@@ -20,7 +19,6 @@ public:
     QRect tabRect(int index) const;
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
-    void attachQuickPresentation(QQuickItem *slot);
     [[nodiscard]] QQuickItem *quickContent() const;
 
 signals:
@@ -38,6 +36,5 @@ private:
     void updateAppearance();
     QQuickItem *tabAt(int index) const;
     QQuickItem *m_strip = nullptr;
-    QuickWidgetPresentation *m_presentation = nullptr;
     QStringListModel m_tabs;
 };

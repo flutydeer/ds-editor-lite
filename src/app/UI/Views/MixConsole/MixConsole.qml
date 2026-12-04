@@ -6,6 +6,8 @@ import "ScreenGeometry.js" as Geometry
 
 Item {
     id: root
+    anchors.fill: parent
+    anchors.margins: 1
     required property MixConsoleModel channels
     required property font controlFont
     required property var colors

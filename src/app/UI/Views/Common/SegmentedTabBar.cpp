@@ -1,8 +1,6 @@
 #include "SegmentedTabBar.h"
 
 #include "UI/Utils/QuickWidgetOrigin.h"
-#include "UI/Utils/QuickWidgetPresentation.h"
-#include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QEvent>
@@ -10,35 +8,19 @@
 #include <QKeyEvent>
 #include <QQuickItem>
 
-SegmentedTabBar::SegmentedTabBar(QWidget *parent, Layout layout) : QQuickWidget(parent) {
+SegmentedTabBar::SegmentedTabBar(QWidget *parent) : QQuickWidget(parent) {
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     setFocusPolicy(Qt::TabFocus);
     setResizeMode(SizeRootObjectToView);
-    const QVariantMap properties{{"tabs", QVariant::fromValue(&m_tabs)}, {"controlFont", font()}};
-    if (layout == Layout::PanelHeader) {
-        installEditorQuickIcons(*engine());
-        m_presentation = new QuickWidgetPresentation(
-            *this, QUrl(QStringLiteral("qrc:/ui/PanelHeader.qml")), properties);
-    } else {
-        setInitialProperties(properties);
-        setSource(QUrl(QStringLiteral("qrc:/ui/SegmentedTabs.qml")));
-    }
+    setInitialProperties({{"tabs", QVariant::fromValue(&m_tabs)}, {"controlFont", font()}});
+    setSource(QUrl(QStringLiteral("qrc:/ui/SegmentedTabs.qml")));
     auto *bar = quickContent();
     if (!bar)
         qFatal("The segmented tab bar could not be loaded");
-    m_strip = layout == Layout::PanelHeader ? bar->property("tabStrip").value<QQuickItem *>() : bar;
-    if (m_presentation) {
-        addEmbeddedQuickWidgetBackground(*this, *bar, [bar](QPointF offset) {
-            bar->setProperty("sceneOffset", offset);
-        });
-        connect(bar, &QQuickItem::windowChanged, bar, [bar] {
-            bar->setProperty("sceneOffset", quickRenderWindowOffset(*bar));
-        });
-    } else {
-        addQuickWidgetBackground(*this, *bar, [bar](QPointF origin) {
-            bar->setProperty("windowOrigin", origin);
-        });
-    }
+    m_strip = bar;
+    addQuickWidgetBackground(*this, *bar, [bar](QPointF origin) {
+        bar->setProperty("windowOrigin", origin);
+    });
     connect(m_strip, SIGNAL(currentIndexChanged()), this, SLOT(selectionChanged()));
     connect(bar, &QQuickItem::implicitWidthChanged, this, &QWidget::updateGeometry);
     connect(bar, &QQuickItem::implicitHeightChanged, this, &QWidget::updateGeometry);
@@ -48,12 +30,7 @@ SegmentedTabBar::SegmentedTabBar(QWidget *parent, Layout layout) : QQuickWidget(
 }
 
 QQuickItem *SegmentedTabBar::quickContent() const {
-    return m_presentation ? m_presentation->content() : rootObject();
-}
-
-void SegmentedTabBar::attachQuickPresentation(QQuickItem *slot) {
-    if (m_presentation)
-        m_presentation->attach(slot);
+    return rootObject();
 }
 
 int SegmentedTabBar::addTab(const QString &text) {
@@ -127,21 +104,23 @@ void SegmentedTabBar::changeEvent(QEvent *event) {
 }
 
 void SegmentedTabBar::updateAppearance() {
-    auto *bar = m_strip;
-    if (!bar)
+    if (!m_strip)
         return;
+    m_strip->setProperty("controlFont", font());
+    setSegmentedTabColors(*m_strip, palette(), window()->windowType() == Qt::Popup);
+}
+
+void setSegmentedTabColors(QQuickItem &tabs, const QPalette &palette, bool popup) {
     const auto color = [&](const QString &token, QPalette::ColorRole fallback) {
         const auto *theme = ThemeManager::instance();
         const auto resolved = theme ? theme->semanticColor(token) : QColor{};
-        return resolved.isValid() ? resolved : palette().color(fallback);
+        return resolved.isValid() ? resolved : palette.color(fallback);
     };
-    quickContent()->setProperty("controlFont", font());
-    bar->setProperty("restFill", color(QStringLiteral("accent.subtle"), QPalette::Button));
-    bar->setProperty("hoverFill", color(QStringLiteral("control.fill.hover"), QPalette::Midlight));
-    bar->setProperty("checkedFill", color(QStringLiteral("selection.fill"), QPalette::Highlight));
-    bar->setProperty("ink", color(QStringLiteral("text.primary"), QPalette::ButtonText));
-    bar->setProperty("checkedInk", color(QStringLiteral("text.accent"), QPalette::HighlightedText));
-    const auto surface = window()->windowType() == Qt::Popup ? QStringLiteral("surface.popup")
-                                                             : QStringLiteral("surface.panel");
-    bar->setProperty("underlyingColor", color(surface, QPalette::Window));
+    tabs.setProperty("restFill", color(QStringLiteral("accent.subtle"), QPalette::Button));
+    tabs.setProperty("hoverFill", color(QStringLiteral("control.fill.hover"), QPalette::Midlight));
+    tabs.setProperty("checkedFill", color(QStringLiteral("selection.fill"), QPalette::Highlight));
+    tabs.setProperty("ink", color(QStringLiteral("text.primary"), QPalette::ButtonText));
+    tabs.setProperty("checkedInk", color(QStringLiteral("text.accent"), QPalette::HighlightedText));
+    const auto surface = popup ? QStringLiteral("surface.popup") : QStringLiteral("surface.panel");
+    tabs.setProperty("underlyingColor", color(surface, QPalette::Window));
 }

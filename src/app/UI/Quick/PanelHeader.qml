@@ -5,6 +5,7 @@ import "ScreenGeometry.js" as Geometry
 
 Item {
     id: header
+    anchors.fill: parent
     required property var tabs
     required property font controlFont
     property point sceneOffset
@@ -35,7 +36,7 @@ Item {
     signal detachRequested()
     signal maximizeRequested()
     signal hideRequested()
-    signal hintRequested(string label)
+    signal hintRequested(string label, Item source)
 
     SegmentedTabs {
         id: segments
@@ -88,8 +89,8 @@ Item {
                 : button.checked ? (button.hovered ? header.checkedHoverFill : header.checkedFill)
                 : button.hovered ? header.hoverFill : "transparent"
         }
-        onHoveredChanged: header.hintRequested(hovered ? text : "")
-        onPressed: header.hintRequested("")
+        onHoveredChanged: header.hintRequested(hovered ? text : "", button)
+        onPressed: header.hintRequested("", button)
     }
     Row {
         id: actions

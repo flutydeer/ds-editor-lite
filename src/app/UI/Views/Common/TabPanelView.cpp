@@ -1,20 +1,16 @@
 #include "TabPanelView.h"
 #include "EditorInputSurface.h"
 
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Views/Common/TabPanelPage.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 
-#include "SegmentedTabBar.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QQmlComponent>
-#include <QQmlEngine>
 #include <QQuickItem>
-#include <QStackedWidget>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
 #include <QEvent>
-#include <QSizePolicy>
+#include <QSignalBlocker>
 
 #include <algorithm>
 
@@ -29,121 +25,74 @@ namespace {
     }
 }
 
-TabPanelView::TabPanelView(AppGlobal::PanelType type, QWidget *parent) : PanelView(type, parent) {
-    setAttribute(Qt::WA_StyledBackground);
+TabPanelView::TabPanelView(AppGlobal::PanelType type, QWidget *parent)
+    : PanelView(type, parent), m_tabPanelTitleBar(new TabPanelTitleBar(this)) {
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    setAttribute(Qt::WA_NoSystemBackground);
+    m_tabPanelTitleBar->hide();
 
-    m_tabPanelTitleBar = new TabPanelTitleBar;
-
-    auto titleBarHost = new QWidget;
-    auto titleBarLayout = new QHBoxLayout;
-    titleBarLayout->addWidget(m_tabPanelTitleBar);
-    titleBarLayout->setContentsMargins(1, 0, 1, 0);
-    titleBarLayout->setSpacing(0);
-    titleBarHost->setLayout(titleBarLayout);
-    titleBarHost->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-
-    m_pageContent = new QStackedWidget;
-    for (auto *container : {titleBarHost, static_cast<QWidget *>(m_pageContent)}) {
-        auto policy = container->sizePolicy();
-        policy.setRetainSizeWhenHidden(true);
-        container->setSizePolicy(policy);
-    }
-
-    auto layout = new QVBoxLayout;
-    layout->addWidget(titleBarHost);
-    layout->addWidget(m_pageContent, 1);
-    layout->setContentsMargins({});
-    layout->setSpacing({});
-    setLayout(layout);
-
-    setContentsMargins({});
-
-    connect(m_tabPanelTitleBar->tabBar(), &SegmentedTabBar::currentChanged, this,
-            &TabPanelView::onSelectionChanged);
-    connect(m_tabPanelTitleBar, &TabPanelTitleBar::detachRequested, this,
-            &TabPanelView::detachRequested);
-}
-
-TabPanelView::~TabPanelView() {
-    disconnect(m_tabPanelTitleBar->tabBar(), nullptr, this, nullptr);
-    disconnect(m_slotDestroyed);
-    if (m_shared) {
-        for (auto *page : std::as_const(m_pages)) {
-            page->attachQuickToolBar(nullptr);
-            page->attachQuickContent(nullptr);
-        }
-        m_tabPanelTitleBar->attachQuickPresentation(nullptr);
-    }
-}
-
-TabPanelTitleBar *TabPanelView::titleBar() const {
-    return m_tabPanelTitleBar;
-}
-
-void TabPanelView::createPresentation() {
-    QQmlComponent component(m_tabPanelTitleBar->tabBar()->engine(),
+    QQmlComponent component(&sharedEditorQmlEngine(),
                             QUrl(QStringLiteral("qrc:/ui/EditorPanel.qml")));
     m_quickContent = qobject_cast<QQuickItem *>(component.create());
     if (!m_quickContent)
         qFatal("%s", qPrintable(component.errorString()));
     m_quickContent->setParent(this);
-    m_headerSlot = m_quickContent->property("headerSlot").value<QQuickItem *>();
+    auto *headerSlot = m_quickContent->property("headerSlot").value<QQuickItem *>();
     m_pageSlot = m_quickContent->property("pageSlot").value<QQuickItem *>();
-    for (auto *page : std::as_const(m_pages))
-        addPageSlots(page);
+    m_tabPanelTitleBar->attachQuickPresentation(headerSlot);
     const auto updateHeader = [this] {
         m_quickContent->setProperty("headerHeight", m_tabPanelTitleBar->sizeHint().height());
+        updateGeometry();
     };
-    connect(m_tabPanelTitleBar->tabBar()->quickContent(), &QQuickItem::implicitHeightChanged,
-            m_quickContent, updateHeader);
+    const auto *header = m_tabPanelTitleBar->quickContent();
+    connect(header, &QQuickItem::implicitHeightChanged, this, updateHeader);
+    connect(header, &QQuickItem::implicitWidthChanged, this, &TabPanelView::updateGeometry);
     updateHeader();
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, &TabPanelView::updateAppearance);
+    connect(m_tabPanelTitleBar, &TabPanelTitleBar::currentChanged, this, &TabPanelView::selectPage);
+    connect(m_tabPanelTitleBar, &TabPanelTitleBar::detachRequested, this,
+            &TabPanelView::detachRequested);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &TabPanelView::updateAppearance);
     updateAppearance();
 }
 
-void TabPanelView::addPageSlots(TabPanelPage *page) {
-    const PageSlots slotsForPage{pageSlot(m_pageSlot), pageSlot(m_tabPanelTitleBar->toolbarPane())};
-    m_pageSlots.append(slotsForPage);
-    if (m_shared) {
-        page->attachQuickContent(slotsForPage.body);
-        page->attachQuickToolBar(slotsForPage.toolbar);
+TabPanelView::~TabPanelView() {
+    disconnect(m_tabPanelTitleBar, nullptr, this, nullptr);
+    disconnect(m_tabPanelTitleBar->quickContent(), nullptr, this, nullptr);
+    for (const auto &page : std::as_const(m_pages)) {
+        disconnect(page.controller, nullptr, this, nullptr);
+        delete page.controller;
     }
 }
 
-void TabPanelView::attachQuickPresentation(QQuickItem *slot) {
-    if (slot == m_hostSlot && m_shared == bool(slot))
-        return;
-    if (!m_quickContent)
-        createPresentation();
-    disconnect(m_slotDestroyed);
-    const bool changedMode = m_shared != bool(slot);
-    m_shared = slot != nullptr;
-    m_hostSlot = slot;
-    m_quickContent->setParentItem(slot);
-    if (slot)
-        m_slotDestroyed = connect(slot, &QObject::destroyed, this,
-                                  [this] { attachQuickPresentation(nullptr); });
-    if (!changedMode)
-        return;
+TabPanelTitleBar *TabPanelView::titleBar() const { return m_tabPanelTitleBar; }
 
-    updatePresentedPages();
-    m_tabPanelTitleBar->attachQuickPresentation(slot ? m_headerSlot : nullptr);
-    for (qsizetype i = 0; i < m_pages.size(); ++i) {
-        m_pages[i]->attachQuickContent(slot ? m_pageSlots[i].body : nullptr);
-        m_pages[i]->attachQuickToolBar(slot ? m_pageSlots[i].toolbar : nullptr);
-    }
-    setAttribute(Qt::WA_TransparentForMouseEvents, m_shared);
-    setAttribute(Qt::WA_NoSystemBackground, m_shared);
-    m_pageContent->setVisible(!m_shared);
-    m_tabPanelTitleBar->parentWidget()->setVisible(!m_shared);
+void TabPanelView::attachQuickPresentation(QQuickItem *slot) {
+    m_quickContent->setParentItem(slot);
 }
 
 bool TabPanelView::panelVisible() const {
-    return m_shared ? EditorInputSurface(m_quickContent).isVisible() : PanelView::panelVisible();
+    return EditorInputSurface(m_quickContent).isVisible();
+}
+
+QSize TabPanelView::sizeHint() const { return layoutSizeHint(false); }
+
+QSize TabPanelView::minimumSizeHint() const { return layoutSizeHint(true); }
+
+QSize TabPanelView::layoutSizeHint(bool minimum) const {
+    auto header = minimum ? m_tabPanelTitleBar->minimumSizeHint() : m_tabPanelTitleBar->sizeHint();
+    header.setHeight(qMin(header.height(), m_tabPanelTitleBar->maximumHeight()));
+    QSize body(0, 0);
+    for (const auto &page : m_pages) {
+        const auto *controller = page.controller;
+        const auto hint = minimum ? controller->minimumSizeHint() : controller->sizeHint();
+        body = body.expandedTo(
+            hint.expandedTo(controller->minimumSize()).boundedTo(controller->maximumSize()));
+    }
+    return {qMax(header.width() + 2, body.width()), header.height() + body.height()};
 }
 
 void TabPanelView::afterSetActive() {
-    PanelView::afterSetActive();
     updateAppearance();
 }
 
@@ -160,94 +109,100 @@ void TabPanelView::updateAppearance() {
 }
 
 void TabPanelView::updatePresentedPages() {
-    for (qsizetype i = 0; i < m_pageSlots.size(); ++i) {
+    for (qsizetype i = 0; i < m_pages.size(); ++i) {
+        const auto &page = m_pages[i];
         const bool selected = i == m_currentIndex;
-        m_pageSlots[i].body->setVisible(selected);
-        m_pageSlots[i].toolbar->setVisible(selected && m_pages[i]->isToolBarVisible());
+        page.body->setVisible(selected);
+        if (page.toolbar)
+            page.toolbar->setVisible(selected && page.controller->isToolBarVisible());
     }
 }
 
-void TabPanelView::registerPage(TabPanelPage *page) {
-    QSignalBlocker blocker(m_tabPanelTitleBar->tabBar());
-
+void TabPanelView::registerPage(TabPanelPage *controller) {
+    QSignalBlocker blocker(m_tabPanelTitleBar);
+    controller->setParent(this);
+    controller->hide();
+    const Page page{controller, pageSlot(m_pageSlot),
+                    controller->toolBar() ? pageSlot(m_tabPanelTitleBar->toolbarPane()) : nullptr};
+    const auto index = m_pages.size();
     m_pages.append(page);
-    m_tabPanelTitleBar->tabBar()->addTab(page->tabName());
-    m_tabPanelTitleBar->toolBar()->addWidget(page->toolBar());
-    m_pageContent->addWidget(page->content());
-    if (m_quickContent)
-        addPageSlots(page);
+    m_tabPanelTitleBar->addTab(controller->tabName());
+    page.body->setVisible(false);
+    controller->attachQuickContent(page.body);
+    if (page.toolbar) {
+        page.toolbar->setVisible(false);
+        controller->attachQuickToolBar(page.toolbar);
+    }
+    connect(controller, &TabPanelPage::toolBarChanged, this, [this] {
+        updateToolbarHints();
+        updatePresentedPages();
+    });
 
-    connect(page, &TabPanelPage::toolBarVisibilityChanged, this,
-            &TabPanelView::onToolBarVisibilityChanged);
-
-    if (m_pages.size() == 1)
-        onSelectionChanged(0);
+    updateToolbarHints();
+    if (index == 0)
+        selectPage(0);
 }
 
 bool TabPanelView::hasPage(const QString &pageId) const {
     return std::any_of(m_pages.cbegin(), m_pages.cend(),
-                       [&pageId](const TabPanelPage *page) { return page->tabId() == pageId; });
+                       [&pageId](const Page &page) { return page.controller->tabId() == pageId; });
 }
 
 QString TabPanelView::currentPageId() const {
     if (m_currentIndex < 0 || m_currentIndex >= m_pages.size())
         return {};
-    return m_pages.at(m_currentIndex)->tabId();
+    return m_pages.at(m_currentIndex).controller->tabId();
 }
 
 QString TabPanelView::currentPageName() const {
     if (m_currentIndex < 0 || m_currentIndex >= m_pages.size())
         return {};
-    return m_pages.at(m_currentIndex)->tabName();
+    return m_pages.at(m_currentIndex).controller->tabName();
 }
 
 AppGlobal::PanelType TabPanelView::currentPagePanelType() const {
     if (m_currentIndex < 0 || m_currentIndex >= m_pages.size())
         return AppGlobal::Generic;
-    return m_pages.at(m_currentIndex)->panelType();
+    return m_pages.at(m_currentIndex).controller->panelType();
 }
 
 bool TabPanelView::setCurrentPageId(const QString &pageId) {
     for (int i = 0; i < m_pages.size(); ++i) {
-        if (m_pages.at(i)->tabId() != pageId)
+        if (m_pages.at(i).controller->tabId() != pageId)
             continue;
-        if (m_tabPanelTitleBar->tabBar()->currentIndex() == i)
-            onSelectionChanged(i);
+        if (m_tabPanelTitleBar->currentIndex() == i)
+            selectPage(i);
         else
-            m_tabPanelTitleBar->tabBar()->setCurrentIndex(i);
+            m_tabPanelTitleBar->setCurrentIndex(i);
         return true;
     }
     return false;
 }
 
-void TabPanelView::onSelectionChanged(int index) {
+void TabPanelView::selectPage(int index) {
     if (index < 0 || index >= m_pages.size()) {
         m_currentIndex = -1;
+        updatePresentedPages();
         return;
     }
 
     m_currentIndex = index;
-    auto *page = m_pages.at(index);
-    m_tabPanelTitleBar->toolBar()->setCurrentWidget(page->toolBar());
-    updateToolBarVisibility(page);
-    m_pageContent->setCurrentIndex(index);
+    updatePresentedPages();
+    const auto *page = m_pages.at(index).controller;
     emit currentPageChanged(page->tabId(), page->panelType());
 }
 
-void TabPanelView::onToolBarVisibilityChanged() {
-    if (m_currentIndex < 0 || m_currentIndex >= m_pages.size())
-        return;
-
-    auto senderPage = qobject_cast<TabPanelPage *>(sender());
-    auto currentPage = m_pages.at(m_currentIndex);
-    if (senderPage == currentPage) {
-        updateToolBarVisibility(currentPage);
+void TabPanelView::updateToolbarHints() {
+    QSize preferred(0, 0);
+    QSize minimum(0, 0);
+    for (const auto &page : m_pages) {
+        if (const auto *toolbar = page.controller->toolBar()) {
+            preferred = preferred.expandedTo(toolbar->sizeHint());
+            minimum = minimum.expandedTo(toolbar->minimumSizeHint());
+        }
     }
-}
-
-void TabPanelView::updateToolBarVisibility(TabPanelPage *page) {
-    page->toolBar()->setVisible(page->isToolBarVisible());
-    updatePresentedPages();
+    m_tabPanelTitleBar->setToolbarHints(preferred, minimum);
+    updateGeometry();
 }
 
 void TabPanelView::changeEvent(QEvent *event) {
@@ -258,5 +213,5 @@ void TabPanelView::changeEvent(QEvent *event) {
 
 void TabPanelView::retranslateUi() {
     for (int i = 0; i < m_pages.size(); ++i)
-        m_tabPanelTitleBar->tabBar()->setTabText(i, m_pages.at(i)->tabName());
+        m_tabPanelTitleBar->setTabText(i, m_pages.at(i).controller->tabName());
 }

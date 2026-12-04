@@ -5,12 +5,9 @@
 #include "Interface/EditorViewState.h"
 #include <lite/History/HistoryFocus.h>
 #include "UI/Views/Common/TabPanelPage.h"
-#include "UI/Views/Common/PanelView.h"
 
 #include <QPointer>
 
-class QLabel;
-class QSplitter;
 class ParamEditorView;
 class PianoRollView;
 class AudioView;
@@ -29,8 +26,7 @@ public:
     [[nodiscard]] QString tabId() const override;
     [[nodiscard]] QString tabName() const override;
     [[nodiscard]] AppGlobal::PanelType panelType() const override;
-    [[nodiscard]] QWidget *toolBar() override;
-    [[nodiscard]] QWidget *content() override;
+    [[nodiscard]] QWidget *toolBar() const override;
     void attachQuickContent(QQuickItem *slot) override;
     void attachQuickToolBar(QQuickItem *slot) override;
     [[nodiscard]] bool isToolBarVisible() const override;
@@ -86,15 +82,13 @@ private:
     ClipEditorToolBarView *m_toolbarView;
     PianoRollEditorView *m_pianoRollEditorView;
     AudioView *m_audioView;
-    QLabel *m_placeholderLabel;
     EditorMode m_editorMode = EditorMode::None;
     bool m_hasActiveClip = false;
     QMetaObject::Connection m_trackColorConnection;
     QMetaObject::Connection m_clipPropertyConnection;
     QPointer<Track> m_presentationTrack;
     QQuickItem *m_quickContent = nullptr;
-    QPointer<QQuickItem> m_quickSlot;
-    QMetaObject::Connection m_slotDestroyed;
+    QQuickItem *m_editorSlot = nullptr;
 
     void reset();
     void applyTrackColor(int colorIndex) const;
