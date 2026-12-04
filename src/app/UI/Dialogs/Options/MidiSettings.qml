@@ -7,11 +7,13 @@ import "qrc:/ui" as Controls
 OptionsForm {
     id: midiForm
     readonly property int valueWidth: 92
+    readonly property int minimumParameterWidth: 158
     readonly property int parameterSpacing: 14
     minimumPageWidth: 52 + (parameters.length - 1) * parameterSpacing
-        + parameters.reduce((width, parameter) => width + valueWidth + 10
-            + Math.ceil(parameterMetrics.advanceWidth(parameter.label))
-            + Math.ceil(parameterMetrics.advanceWidth(parameter.unit)), 0)
+        + Math.max(parameters.length * minimumParameterWidth,
+                   parameters.reduce((width, parameter) => width + valueWidth + 10
+                       + Math.ceil(parameterMetrics.advanceWidth(parameter.label))
+                       + Math.ceil(parameterMetrics.advanceWidth(parameter.unit)), 0))
     sections: [
         {title: qsTranslate("MidiPage", "MIDI Input"), rows: [
             {name: "midiDevice", key: "device", kind: "choice", label: qsTranslate("MidiPage", "&Device").replace("&", "")}

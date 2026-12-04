@@ -101,7 +101,7 @@ FocusScope {
                     Item {
                         visible: !!section.modelData.title
                         width: parent.width
-                        implicitHeight: Math.max(heading.implicitHeight + 1, sectionHeader.height)
+                        implicitHeight: Math.max(heading.implicitHeight, sectionHeader.height)
                         Controls.ScreenLabel {
                             id: heading
                             x: 10
@@ -166,14 +166,14 @@ FocusScope {
                                             id: descriptions
                                             visible: !row.modelData.fullWidth
                                             width: visible ? Math.max(0, control.x - 6) : 0
-                                            readonly property real naturalHeight: title.implicitHeight + 1
-                                                + (description.visible ? spacing + description.height : 0)
+                                            readonly property real naturalHeight: title.implicitHeight
+                                                + (description.visible ? spacing + description.implicitHeight : 0)
                                             y: !description.visible || row.modelData.topAligned ? 3 : Math.round((parent.height - naturalHeight) / 2)
                                             spacing: 2
                                             Controls.ScreenLabel {
                                                 id: title
                                                 width: parent.width
-                                                height: description.visible ? implicitHeight + 1 : entry.height - 6
+                                                height: description.visible ? implicitHeight : entry.height - 6
                                                 objectName: row.modelData.name + "Label"
                                                 text: row.modelData.label
                                                 font: form.labelFont(13)
@@ -187,7 +187,6 @@ FocusScope {
                                                 visible: !!row.help
                                                 width: parent.width
                                                 height: implicitHeight
-                                                    + Math.max(1, Math.round(implicitHeight / descriptionMetrics.lineSpacing))
                                                 objectName: row.modelData.name + "Description"
                                                 text: row.help
                                                 wrap: true
@@ -196,10 +195,6 @@ FocusScope {
                                                 backgroundColor: form.colors["surface.panel"]
                                                 originRoot: form
                                                 rootOrigin: form.screenOrigin
-                                            }
-                                            FontMetrics {
-                                                id: descriptionMetrics
-                                                font: form.labelFont(12)
                                             }
                                         }
                                         Loader {

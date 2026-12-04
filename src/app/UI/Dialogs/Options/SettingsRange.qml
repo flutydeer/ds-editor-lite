@@ -130,7 +130,7 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: range.spinEndMargin
         width: implicitWidth
-        implicitWidth: range.setting.spinWidth || Math.ceil(93 + Math.max(
+        implicitWidth: range.setting.spinWidth || Math.ceil(96 + Math.max(
             spinMetrics.advanceWidth(range.formatNumber(range.setting.min, locale)),
             spinMetrics.advanceWidth(range.formatNumber(range.setting.max, locale)),
             spinMetrics.advanceWidth(range.setting.special || "")))
