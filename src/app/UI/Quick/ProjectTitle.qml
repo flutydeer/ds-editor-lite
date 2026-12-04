@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "ScreenGeometry.js" as Geometry
 
 Item {
     id: root
@@ -52,12 +53,14 @@ Item {
                 x: root.textInset
                 width: Math.max(0, parent.width - root.textInset - root.arrowAreaWidth)
                 height: parent.height
-                originRoot: root
-                rootOrigin: root.windowOrigin
+                originRoot: root.Window.contentItem || root
+                rootOrigin: Geometry.renderOffset(root, root.windowOrigin)
                 text: root.title
                 font: root.labelFont
                 color: root.colors.ink
-                backgroundColor: Qt.tint(root.colors.surface, button.fill)
+                backgroundColor: "transparent"
+                screenMaskOnAlpha: true
+                alignToScenePixelCenters: true
             }
             PixelAlignedImage {
                 width: 16

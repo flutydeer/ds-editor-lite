@@ -8,7 +8,7 @@
 struct TitleBarSections;
 class QQuickItem;
 
-class WindowTitleLayout final : public QQuickWidget {
+class WindowTitleLayout final : public QObject {
 public:
     enum Section {
         Traffic,
@@ -25,11 +25,12 @@ public:
 
     using Widgets = std::array<QWidget *, SectionCount>;
     using QuickViews = std::array<QQuickWidget *, SectionCount>;
-    WindowTitleLayout(QWidget &host, const TitleBarSections &plan, const Widgets &widgets);
+    WindowTitleLayout(QWidget &host, const TitleBarSections &plan, const Widgets &widgets,
+                      const QuickViews &views);
     ~WindowTitleLayout() override;
     void setMenuShown(bool shown);
-    void attachQuickPresentation(QQuickItem *parent, const QuickViews &views);
-    [[nodiscard]] bool isQuickPresentationAttached() const { return m_attached; }
+    void attachQuickPresentation(QQuickItem *parent);
+    [[nodiscard]] QQuickItem *rootObject() const { return m_root; }
     [[nodiscard]] QQuickItem *slot(Section section) const { return m_slots[section]; }
     [[nodiscard]] QQuickItem *quickControl(Section section) const;
     void sync();
@@ -38,29 +39,16 @@ public:
     QList<QRect> dividerRects() const;
 
 private:
-    struct Attachment {
-        QPointer<QQuickWidget> view;
-        QPointer<QQuickItem> widgetParent;
-        QPointF widgetPosition;
-        QSizePolicy widgetSizePolicy;
-        bool widgetWasHidden = false;
-        QQuickWidget::ResizeMode resizeMode = SizeRootObjectToView;
-        void moveTo(QQuickWidget &source, QQuickItem &parent);
-        void restore();
-    };
-
     bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeQuickPresentation();
-    void restoreWidgetPresentation();
-    void attachQuickViews(const QuickViews &views);
+    QWidget &m_host;
+    QQuickItem *m_root;
     std::array<QPointer<QWidget>, SectionCount> m_widgets;
     std::array<QQuickItem *, SectionCount> m_slots{};
-    std::array<Attachment, SectionCount> m_controls;
-    Attachment m_barAttachment;
+    std::array<QPointer<QQuickItem>, SectionCount> m_controls;
     QPointer<QQuickItem> m_quickParent;
     QList<QMetaObject::Connection> m_connections;
     QVariantMap m_hints;
     bool m_menuShown;
-    bool m_attached = false;
     bool m_updating = false;
 };

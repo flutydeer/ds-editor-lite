@@ -260,6 +260,50 @@ void ApplicationGuiTests::quickTitleBarResizesAndDeliversInputToNativeSections()
     QTRY_VERIFY(selector->property("checked").toBool());
 }
 
+void ApplicationGuiTests::titleTextPreservesNeutralEdgesOverTheWindow() {
+    TestSupport::MainWindowFixture host;
+    host.show();
+    auto &window = *host.window;
+    auto *bar = window.controls()->findChild<MainTitleBar *>();
+    QVERIFY(bar && bar->menuView()->quickStrip() && bar->titleComboBox());
+    auto *menu = bar->menuView();
+    auto *strip = menu->quickStrip();
+    auto *project = bar->titleComboBox()->rootObject();
+    const QColor paper(Qt::black), ink(Qt::white);
+    window.setColor(paper);
+    strip->setProperty("surface", paper);
+    strip->setProperty("activeFill", paper);
+    strip->setProperty("ink", ink);
+    auto colors = project->property("colors").toMap();
+    for (const auto *key : {"surface", "hover", "pressed", "focus"})
+        colors.insert(QString::fromLatin1(key), paper);
+    colors.insert(QStringLiteral("ink"), ink);
+    project->setProperty("colors", colors);
+    const auto actions = menu->topLevelMenuActions();
+    QVERIFY(!actions.isEmpty());
+    const auto menuText = strip->mapRectToScene(menu->actionGeometry(actions.front())
+                                                    .adjusted(6, 4, -6, -4));
+    const auto projectText = project->mapRectToScene(project->boundingRect().adjusted(
+        project->property("textInset").toInt(), 3, -project->property("arrowAreaWidth").toInt(), -3));
+    const auto frame = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    QVERIFY(!frame.isNull());
+    const auto scale = window.effectiveDevicePixelRatio();
+    for (const QRectF bounds : {menuText, projectText}) {
+        const auto area = QRectF(bounds.topLeft() * scale, bounds.size() * scale).toRect();
+        QVERIFY(!area.isEmpty() && frame.rect().contains(area));
+        bool hasText = false;
+        for (int y = area.top(); y <= area.bottom(); ++y) {
+            for (int x = area.left(); x <= area.right(); ++x) {
+                const auto pixel = frame.pixel(x, y);
+                QVERIFY2(qRed(pixel) == qGreen(pixel) && qGreen(pixel) == qBlue(pixel),
+                         qPrintable(QDebug::toString(QPoint(x, y))));
+                hasText = hasText || qRed(pixel) > 64;
+            }
+        }
+        QVERIFY(hasText);
+    }
+}
+
 void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow_data() {
     QTest::addColumn<bool>("detached");
     QTest::newRow("main") << false;
@@ -288,11 +332,8 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
     QVERIFY(workspaceHost->titlePane());
     QCOMPARE(bar->parentItem(), workspaceHost->titlePane());
     QCOMPARE(bar->window(), workspaceHost);
-    chrome->attachQuickPresentation(nullptr);
-    const auto embeddedWindow = bar->window();
-    const auto embeddedParent = bar->parentItem();
     const auto objectOwner = bar->parent();
-    QVERIFY(embeddedWindow && embeddedParent);
+    chrome->attachQuickPresentation(nullptr);
 
     QQuickView window;
     const QColor background("#688932");
@@ -411,16 +452,17 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
         QCOMPARE(chrome->systemButtonAt(point), chrome->closeButton());
     }
 
-    chrome->attachQuickPresentation(nullptr);
-    QCOMPARE(bar->window(), embeddedWindow);
-    QCOMPARE(bar->parentItem(), embeddedParent);
+    chrome->attachQuickPresentation(workspaceHost->titlePane());
+    QCOMPARE(bar->window(), workspaceHost);
+    QCOMPARE(bar->parentItem(), workspaceHost->titlePane());
     auto temporarySlot = std::make_unique<QQuickItem>(workspace);
     temporarySlot->setSize(slot->size());
     chrome->attachQuickPresentation(temporarySlot.get());
     QCOMPARE(bar->window(), &window);
     temporarySlot.reset();
-    QCOMPARE(bar->window(), embeddedWindow);
-    QCOMPARE(bar->parentItem(), embeddedParent);
+    chrome->attachQuickPresentation(workspaceHost->titlePane());
+    QCOMPARE(bar->window(), workspaceHost);
+    QCOMPARE(bar->parent(), objectOwner);
 }
 
 void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {

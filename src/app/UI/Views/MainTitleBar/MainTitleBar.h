@@ -12,7 +12,6 @@
 class QQuickItem;
 class QQuickWindow;
 class QVariantAnimation;
-class QGraphicsOpacityEffect;
 class WindowTitleLayout;
 class WindowCaptionHost;
 class TitleBarComboBox;
@@ -89,10 +88,8 @@ private:
     SystemWindowButton *m_btnClose = nullptr;
     TitleBarComboBox *m_titleComboBox = nullptr;
     WindowCaptionHost *m_windowCaption = nullptr;
-    QPointer<QQuickItem> m_quickSlot;
     QPointer<QQuickWindow> m_presentationWindow;
     QList<QMetaObject::Connection> m_presentationConnections;
-    QGraphicsOpacityEffect *m_opacityEffect;
     QVariantAnimation *m_animation;
     qreal m_presentationOpacity = 1;
     bool m_targetActive = true;

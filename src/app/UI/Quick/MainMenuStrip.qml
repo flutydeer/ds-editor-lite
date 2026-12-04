@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "ScreenGeometry.js" as Geometry
 
 Item {
     id: strip
@@ -108,10 +109,11 @@ Item {
                     font: strip.menuFont
                     color: entry.enabled ? strip.ink : strip.disabledInk
                     horizontalAlignment: Qt.AlignHCenter
-                    originRoot: strip
-                    rootOrigin: strip.windowOrigin
-                    backgroundColor: entry.highlighted ? Qt.tint(strip.surface, strip.activeFill) : strip.surface
-                    translucentSurface: true
+                    originRoot: strip.Window.contentItem || strip
+                    rootOrigin: Geometry.renderOffset(strip, strip.windowOrigin)
+                    backgroundColor: "transparent"
+                    screenMaskOnAlpha: true
+                    alignToScenePixelCenters: true
                 }
                 PixelAlignedImage {
                     visible: entry.modelData.overflow

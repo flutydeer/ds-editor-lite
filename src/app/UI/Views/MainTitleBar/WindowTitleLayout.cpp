@@ -1,5 +1,6 @@
 #include "WindowTitleLayout.h"
-#include "TitleBarQuickView.h"
+#include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
 #include "TitleBarSections.h"
 #include "MainMenuView.h"
 #include "UI/Utils/QuickIconProvider.h"
@@ -7,6 +8,7 @@
 #include <QEvent>
 #include <QCoreApplication>
 #include <QQmlListReference>
+#include <QQmlComponent>
 #include <QQuickItem>
 #include <QResizeEvent>
 #include <QScopedValueRollback>
@@ -20,15 +22,16 @@ namespace {
 }
 
 WindowTitleLayout::WindowTitleLayout(QWidget &host, const TitleBarSections &plan,
-                                     const Widgets &widgets)
-    : QQuickWidget(&host), m_menuShown(plan.mainMenu) {
-    setObjectName(QStringLiteral("windowTitleLayout"));
-    setResizeMode(SizeRootObjectToView);
-    setFocusPolicy(Qt::NoFocus);
-    setSource(QUrl(QStringLiteral("qrc:/ui/WindowTitleLayout.qml")));
-    auto *bar = rootObject();
+                                     const Widgets &widgets, const QuickViews &views)
+    : QObject(&host), m_host(host), m_menuShown(plan.mainMenu), m_updating(true) {
+    QQmlComponent component(&sharedEditorQmlEngine(),
+                            QUrl(QStringLiteral("qrc:/ui/WindowTitleLayout.qml")));
+    m_root = qobject_cast<QQuickItem *>(component.create());
+    auto *bar = m_root;
     if (!bar)
-        qFatal("The window title layout could not be loaded");
+        qFatal("The window title layout could not be loaded: %s", qPrintable(component.errorString()));
+    bar->setParent(this);
+    bar->setSize(host.size());
     bar->setProperty("leadingMargin", plan.leftMargin);
     bar->setProperty("reserveTrafficLights", plan.trafficLightArea);
     bar->setProperty("iconInset", plan.appIconInset ? 32 : 0);
@@ -44,6 +47,18 @@ WindowTitleLayout::WindowTitleLayout(QWidget &host, const TitleBarSections &plan
             }
             widget->installEventFilter(this);
         }
+        if (auto *view = views[i]) {
+            auto *item = view->rootObject();
+            auto policy = view->sizePolicy();
+            policy.setRetainSizeWhenHidden(true);
+            view->setSizePolicy(policy);
+            view->setResizeMode(QQuickWidget::SizeViewToRootObject);
+            item->setParentItem(m_slots[i]);
+            item->setPosition({});
+            view->hide();
+            m_controls[i] = item;
+            QMetaObject::invokeMethod(bar, "followSceneOrigin", Q_ARG(QQuickItem *, item));
+        }
     }
     const auto themeChanged = [bar] {
         bar->setProperty("dividerColor",
@@ -51,100 +66,44 @@ WindowTitleLayout::WindowTitleLayout(QWidget &host, const TitleBarSections &plan
     };
     themeChanged();
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, bar, themeChanged);
-    TitleBarQuickView::addWidgetBackground(*this, *bar);
-    setGeometry(host.rect());
-    lower();
     host.installEventFilter(this);
+    m_updating = false;
     setMenuShown(plan.mainMenu);
 }
 
 WindowTitleLayout::~WindowTitleLayout() {
     m_updating = true;
-    restoreWidgetPresentation();
-    if (auto *host = parentWidget())
-        host->removeEventFilter(this);
+    m_host.removeEventFilter(this);
     for (const auto &widget : m_widgets)
         if (widget)
             widget->removeEventFilter(this);
+    for (const auto &item : m_controls)
+        if (item)
+            item->setParentItem(nullptr);
 }
 
-void WindowTitleLayout::Attachment::moveTo(QQuickWidget &source, QQuickItem &parent) {
-    view = &source;
-    auto *item = source.rootObject();
-    widgetParent = item->parentItem();
-    widgetPosition = item->position();
-    resizeMode = source.resizeMode();
-    widgetSizePolicy = source.sizePolicy();
-    widgetWasHidden = source.isHidden();
-    auto parkedPolicy = widgetSizePolicy;
-    parkedPolicy.setRetainSizeWhenHidden(true);
-    source.setSizePolicy(parkedPolicy);
-    source.setResizeMode(SizeViewToRootObject);
-    item->setParentItem(&parent);
-    item->setPosition({});
-    source.hide();
-}
-
-void WindowTitleLayout::Attachment::restore() {
-    if (view && view->rootObject()) {
-        view->rootObject()->setParentItem(widgetParent);
-        view->rootObject()->setPosition(widgetPosition);
-        view->setResizeMode(resizeMode);
-        view->setSizePolicy(widgetSizePolicy);
-        view->setVisible(!widgetWasHidden);
-    }
-    view.clear();
-    widgetParent.clear();
-}
-
-void WindowTitleLayout::attachQuickPresentation(QQuickItem *parent, const QuickViews &views) {
-    {
-        const QScopedValueRollback guard(m_updating, true);
-        if (!m_attached || m_quickParent != parent) {
-            restoreWidgetPresentation();
-            if (parent) {
-                m_attached = true;
-                m_quickParent = parent;
-                rootObject()->setProperty("attached", true);
-                m_barAttachment.moveTo(*this, *parent);
-                m_connections.append(connect(parent, &QQuickItem::widthChanged, this,
-                                             &WindowTitleLayout::resizeQuickPresentation));
-                m_connections.append(connect(parent, &QQuickItem::heightChanged, this,
-                                             &WindowTitleLayout::resizeQuickPresentation));
-                m_connections.append(connect(parent, &QQuickItem::windowChanged, this,
-                                             &WindowTitleLayout::resizeQuickPresentation));
-                m_connections.append(connect(parent, &QObject::destroyed, this,
-                                             &WindowTitleLayout::restoreWidgetPresentation));
-            }
-        }
-        if (m_attached) {
-            attachQuickViews(views);
-            resizeQuickPresentation();
-        }
+void WindowTitleLayout::attachQuickPresentation(QQuickItem *parent) {
+    if (m_quickParent == parent)
+        return;
+    for (const auto &connection : std::as_const(m_connections))
+        disconnect(connection);
+    m_connections.clear();
+    m_quickParent = parent;
+    m_root->setParentItem(parent);
+    if (parent) {
+        m_connections.append(connect(parent, &QQuickItem::widthChanged, this,
+                                     &WindowTitleLayout::resizeQuickPresentation));
+        m_connections.append(connect(parent, &QQuickItem::heightChanged, this,
+                                     &WindowTitleLayout::resizeQuickPresentation));
+        m_connections.append(connect(parent, &QQuickItem::windowChanged, this,
+                                     &WindowTitleLayout::resizeQuickPresentation));
+        resizeQuickPresentation();
     }
     sync();
 }
 
-void WindowTitleLayout::attachQuickViews(const QuickViews &views) {
-    auto *bar = rootObject();
-    for (size_t i = 0; i < views.size(); ++i) {
-        auto &control = m_controls[i];
-        if (control.view == views[i])
-            continue;
-        if (auto *item = quickControl(Section(i)))
-            QMetaObject::invokeMethod(bar, "releaseSceneOrigin", Q_ARG(QQuickItem *, item));
-        control.restore();
-        if (!views[i] || !views[i]->rootObject())
-            continue;
-        control.moveTo(*views[i], *m_slots[i]);
-        QMetaObject::invokeMethod(bar, "followSceneOrigin",
-                                  Q_ARG(QQuickItem *, views[i]->rootObject()));
-    }
-}
-
 QQuickItem *WindowTitleLayout::quickControl(Section section) const {
-    const auto *view = m_controls[section].view.data();
-    return view ? view->rootObject() : nullptr;
+    return m_controls[section];
 }
 
 void WindowTitleLayout::resizeQuickPresentation() {
@@ -155,33 +114,16 @@ void WindowTitleLayout::resizeQuickPresentation() {
     sync();
 }
 
-void WindowTitleLayout::restoreWidgetPresentation() {
-    if (!m_attached)
-        return;
-    const QScopedValueRollback guard(m_updating, true);
-    for (const auto &connection : std::as_const(m_connections))
-        disconnect(connection);
-    m_connections.clear();
-    m_attached = false;
-    m_quickParent.clear();
-    attachQuickViews({});
-    rootObject()->setOpacity(1);
-    rootObject()->setProperty("attached", false);
-    m_barAttachment.restore();
-    if (auto *host = parentWidget())
-        setGeometry(host->rect());
-}
-
 void WindowTitleLayout::setMenuShown(bool shown) {
     m_menuShown = shown;
     auto *menu = qobject_cast<MainMenuView *>(m_widgets[Menu].data());
     if (shown && menu) {
-        if (menu->parentWidget() != parentWidget()) {
-            menu->setParent(parentWidget());
+        if (menu->parentWidget() != &m_host) {
+            menu->setParent(&m_host);
             menu->show();
         }
         if (!menu->quickStrip()) {
-            installEditorQuickIcons(*engine());
+            installEditorQuickIcons(sharedEditorQmlEngine());
             QQuickItem *strip = nullptr;
             QMetaObject::invokeMethod(rootObject(), "createMenuStrip", Q_RETURN_ARG(QQuickItem *, strip));
             if (!strip)
@@ -198,18 +140,15 @@ void WindowTitleLayout::sync() {
     const QScopedValueRollback guard(m_updating, true);
     auto *bar = rootObject();
     QVariantMap hints;
-    bar->setProperty("mirrored", parentWidget()->layoutDirection() == Qt::RightToLeft);
+    bar->setProperty("mirrored", m_host.layoutDirection() == Qt::RightToLeft);
     for (size_t i = 0; i < m_widgets.size(); ++i) {
         auto *widget = m_widgets[i].data();
         if (!widget)
             continue;
         QWidgetItem item(widget);
-        const auto &control = m_controls[i];
-        const bool shown = control.view.data() == widget ? !control.widgetWasHidden
-                                                        : !widget->isHidden();
         hints.insert(QString::fromLatin1(names[i]),
                      QVariantMap{
-                         {"shown",         (i != Menu || m_menuShown) && shown},
+                         {"shown",         i != Menu || m_menuShown},
                          {"minimum",       item.minimumSize().width()                       },
                          {"preferred",     item.sizeHint().width()                          },
                          {"maximumHeight", item.maximumSize().height()                      }
@@ -230,7 +169,7 @@ void WindowTitleLayout::sync() {
         QWidgetItem item(widget);
         item.setGeometry(QRect(qRound(slot->x()), qRound(slot->y()), qRound(slot->width()),
                                qRound(slot->height())));
-        if (i == Menu && m_attached && !widget->isVisible() && widget->size() != oldSize) {
+        if (i == Menu && m_quickParent && !widget->isVisible() && widget->size() != oldSize) {
             // The menu still uses QMenuBar's style metrics while its contents are in Quick.
             QResizeEvent resized(widget->size(), oldSize);
             QCoreApplication::sendEvent(widget, &resized);
@@ -239,14 +178,14 @@ void WindowTitleLayout::sync() {
             control->setSize(slot->size());
     }
     if (changed)
-        parentWidget()->updateGeometry();
+        m_host.updateGeometry();
 }
 
 bool WindowTitleLayout::eventFilter(QObject *watched, QEvent *event) {
     if (!m_updating && rootObject()) {
-        if (watched == parentWidget() && event->type() == QEvent::Resize) {
-            if (!m_attached)
-                setGeometry(parentWidget()->rect());
+        if (watched == &m_host && event->type() == QEvent::Resize) {
+            if (!m_quickParent)
+                m_root->setSize(m_host.size());
             sync();
         } else if (event->type() == QEvent::LayoutRequest || event->type() == QEvent::Show ||
                    event->type() == QEvent::Hide || event->type() == QEvent::StyleChange ||
@@ -255,7 +194,7 @@ bool WindowTitleLayout::eventFilter(QObject *watched, QEvent *event) {
             sync();
         }
     }
-    return QQuickWidget::eventFilter(watched, event);
+    return QObject::eventFilter(watched, event);
 }
 
 QSize WindowTitleLayout::preferredSize() const {

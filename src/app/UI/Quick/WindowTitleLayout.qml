@@ -10,12 +10,8 @@ Item {
     property bool reserveTrafficLights: false
     property int iconInset: 0
     property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
-    property bool attached: false
-    property point windowOrigin: Qt.point(0, 0)
     property point renderOffset: Qt.point(0, 0)
-    readonly property point sceneOrigin: attached
-        ? Geometry.screenOrigin(bar, bar.Window.contentItem || bar, renderOffset)
-        : windowOrigin
+    readonly property point sceneOrigin: Geometry.screenOrigin(bar, bar.Window.contentItem || bar, renderOffset)
     property color dividerColor
     property real lineWidth: 1
     property real lineMargin: 12
@@ -45,7 +41,7 @@ Item {
     signal backgroundDoubleClicked()
 
     TapHandler {
-        enabled: bar.attached
+        enabled: !!bar.Window.window
         acceptedButtons: Qt.LeftButton
         gesturePolicy: TapHandler.DragThreshold
         onDoubleTapped: (eventPoint) => {
@@ -59,10 +55,6 @@ Item {
         control.windowOrigin = Qt.binding(function() {
             return Geometry.screenOrigin(control, bar, bar.sceneOrigin)
         })
-    }
-
-    function releaseSceneOrigin(control: Item) {
-        control.windowOrigin = Qt.point(0, 0)
     }
 
     Component {

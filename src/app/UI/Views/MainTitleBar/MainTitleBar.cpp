@@ -9,7 +9,6 @@
 #include "WindowTitleLayout.h"
 
 #include <QEvent>
-#include <QGraphicsOpacityEffect>
 #include <QMouseEvent>
 #include <QVariantAnimation>
 
@@ -46,14 +45,15 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
     m_layout = new WindowTitleLayout(*this, m_sections,
                                      {nullptr, m_menuView, m_titleComboBox,
                                       m_windowCaption, m_actionButtonsView, m_playbackView,
+                                      m_btnMin, m_btnMax, m_btnClose},
+                                     {nullptr, nullptr, m_titleComboBox, m_windowCaption,
+                                      m_actionButtonsView,
+                                      m_playbackView ? m_playbackView->quickTransportWidget() : nullptr,
                                       m_btnMin, m_btnMax, m_btnClose});
     connect(m_layout->rootObject(), &QQuickItem::windowChanged, this,
             &MainTitleBar::updatePresentationWindow, Qt::QueuedConnection);
     connect(m_layout->rootObject(), SIGNAL(backgroundDoubleClicked()), this, SIGNAL(doubleClicked()));
 
-    m_opacityEffect = new QGraphicsOpacityEffect(this);
-    setGraphicsEffect(m_opacityEffect);
-    m_presentationOpacity = m_opacityEffect->opacity();
     m_animation = new QVariantAnimation(this);
     m_animation->setEasingCurve(QEasingCurve::OutCubic);
     connect(m_animation, &QVariantAnimation::valueChanged, this,
@@ -94,8 +94,6 @@ void MainTitleBar::setInWindowMenu(const bool inWindow) {
     m_menuView->setInWindowMenu(inWindow);
 
     m_layout->setMenuShown(inWindow);
-    if (m_quickSlot)
-        attachQuickPresentation(m_quickSlot);
     updateGeometry();
 }
 
@@ -116,12 +114,7 @@ QSize MainTitleBar::minimumSizeHint() const {
 }
 
 void MainTitleBar::attachQuickPresentation(QQuickItem *slot) {
-    m_quickSlot = slot;
-    m_layout->attachQuickPresentation(
-        slot, {nullptr, nullptr,
-               m_titleComboBox, m_windowCaption, m_actionButtonsView,
-               m_playbackView ? m_playbackView->quickTransportWidget() : nullptr,
-               m_btnMin, m_btnMax, m_btnClose});
+    m_layout->attachQuickPresentation(slot);
     updatePresentationWindow();
 }
 
@@ -164,10 +157,7 @@ void MainTitleBar::updatePresentationWindow() {
     if (!m_layout)
         return;
     auto *bar = quickTitleBarItem();
-    const bool attached = m_layout->isQuickPresentationAttached();
-    setAttribute(Qt::WA_TransparentForMouseEvents, attached);
-    setPresentationOpacity(m_presentationOpacity);
-    auto *scene = attached ? bar->window() : nullptr;
+    auto *scene = bar->window();
     auto *surface = scene && TitleBarQuickView::visualWindow(*bar) == scene ? scene : nullptr;
     if (m_menuView)
         m_menuView->setMnemonicWindow(surface);
@@ -247,16 +237,14 @@ SystemWindowButton *MainTitleBar::systemButtonAt(const QPointF &windowPos) const
     // Check from the rightmost button so that positions beyond the close
     // button's left edge (the window's last logical pixel column) still
     // resolve to the close button.
-    const bool attached = m_layout->isQuickPresentationAttached();
     for (const auto btn : {m_btnClose, m_btnMax, m_btnMin}) {
-        if (!btn || (attached ? !btn->rootObject()->isVisible() : btn->isHidden()))
+        if (!btn)
             continue;
         const auto *item = btn->rootObject();
-        const QRectF geo(attached ? quickItemWindowOrigin(*item)
-                                  : btn->mapTo(m_window, QPointF()),
-                         attached ? item->size() : QSizeF(btn->size()));
-        const auto windowWidth = m_presentationWindow ? m_presentationWindow->width()
-                                                       : m_window->width();
+        if (!item->window() || !item->isVisible())
+            continue;
+        const QRectF geo(quickItemWindowOrigin(*item), item->size());
+        const auto windowWidth = item->window()->width();
         if (windowPos.y() >= geo.top() && windowPos.y() < geo.bottom() &&
             windowPos.x() >= geo.left() &&
             (windowPos.x() < geo.right() || geo.right() >= windowWidth))
@@ -319,9 +307,7 @@ void MainTitleBar::setActiveStyle(bool active) {
 
 void MainTitleBar::setPresentationOpacity(qreal opacity) {
     m_presentationOpacity = opacity;
-    const bool attached = m_layout && m_layout->isQuickPresentationAttached();
-    m_opacityEffect->setOpacity(attached ? 0.0 : opacity);
-    if (attached)
+    if (m_layout)
         quickTitleBarItem()->setOpacity(opacity);
 }
 
