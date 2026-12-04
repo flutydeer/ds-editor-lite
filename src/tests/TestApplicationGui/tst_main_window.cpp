@@ -3,7 +3,6 @@
 #include "../TestSupport/QuickClipToolbar.h"
 #include "../TestSupport/OptionsPanelFixture.h"
 #include "../TestSupport/PanelControls.h"
-#include "../TestSupport/PointerInput.h"
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/MainWindowFixture.h"
 
@@ -2271,9 +2270,9 @@ void ApplicationGuiTests::panelTabsKeepTheApplicationThemeAcrossWindows() {
     QTRY_VERIFY(mixTab->hasActiveFocus());
     QTest::keyClick(renderWindow(), Qt::Key_Left);
     QTRY_COMPARE(panel->currentPageId(), QStringLiteral("ClipEditor"));
-    const auto cursor = QCursor::pos();
-    const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(cursor); });
-    TestSupport::hoverWindowAtGlobal(*renderWindow(), renderWindow()->mapToGlobal(tabCenter(1)));
+    // Qt filters moves that repeat the last global position, including the earlier click.
+    QTest::mouseMove(renderWindow(), tabCenter(0));
+    QTest::mouseMove(renderWindow(), tabCenter(1));
     QTRY_COMPARE(tabFill(1), themeFill(QStringLiteral("control.fill.hover")));
 
     QVERIFY(theme->applyTheme(ThemeIds::lightThemeId()));
@@ -2282,7 +2281,7 @@ void ApplicationGuiTests::panelTabsKeepTheApplicationThemeAcrossWindows() {
     detached->close();
     QTRY_COMPARE(renderWindow(), &window);
     const QPoint center(window.width() / 2, window.height() / 2);
-    TestSupport::hoverWindowAtGlobal(*renderWindow(), window.mapToGlobal(center));
+    QTest::mouseMove(&window, center);
     verifySelection(0, "ClipEditor");
 }
 
@@ -3119,6 +3118,10 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     QCOMPARE(canvas->window(), workspace);
     QTRY_COMPARE(QGuiApplication::focusWindow(), workspace);
     QTRY_VERIFY(canvas->hasActiveFocus());
+    const auto *note = singingClip->findNoteById(noteId);
+    QVERIFY(note);
+    QVERIFY(window.centerPianoRollAt(
+        singingClip->start() + note->localStart() + note->length() * 0.5, note->keyIndex()));
     auto *menu = window.controls()->findChild<MainMenuView *>();
     QVERIFY(menu);
     QAction *undo = nullptr;
@@ -3172,7 +3175,11 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     }
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(historyManager->nextUndoEntry(), historyEntry);
-    QTest::keySequence((&window), undo->shortcut());
+    // A shortcut first reveals a history target outside the viewport.
+    const auto &focus = historyEntry->focusTransition();
+    QVERIFY(focus);
+    QTRY_COMPARE(window.focusVisibility(focus->after), HistoryFocusVisibility::Visible);
+    QTest::keySequence(&window, undo->shortcut());
     QCOMPARE(undoRequested.count(), 1);
     QVERIFY(!singingClip->findNoteById(noteId));
 }

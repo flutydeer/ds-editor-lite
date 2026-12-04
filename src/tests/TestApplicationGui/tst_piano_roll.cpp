@@ -3,6 +3,7 @@
 #include "../TestSupport/QuickItems.h"
 #include "../TestSupport/EditorContextMenus.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
+#include "../TestSupport/MainWindowFixture.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/ClipController.h"
@@ -290,11 +291,13 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     QFETCH(bool, backward);
     QFETCH(bool, rectangle);
     QFETCH(bool, compact);
-    MainWindow window;
-    window.resize(1200, 800);
-    window.show();
-    QTRY_VERIFY(window.isActive());
-    createPianoRoll();
+    TestSupport::MainWindowFixture host(
+        TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault);
+    host.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto &window = *host.window;
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -324,12 +327,9 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     QCOMPARE(notes.size(), 3);
     const auto preserved = notes.last()->serialize();
     const auto outsideKeyRange = notes.at(1)->serialize();
-    view->hide();
-    window.requestActivate();
-    QTRY_VERIFY(window.isActive());
+    // Keep the drag clear of the vertical auto-scroll edges while its preview frame is captured.
+    QVERIFY(window.setEditorPanelVisibility(false, true));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    QVERIFY(window.setPianoRollScale(compact ? 0.2 : 1.0, 1.0));
-    QVERIFY(window.centerPianoRollAt(1920, rectangle ? 61 : 66));
     auto *controller = window.controls()->findChild<PianoRollRhiWidget *>();
     auto *toolbar = window.controls()->findChild<ClipEditorToolBarView *>();
     QVERIFY(controller);
@@ -338,8 +338,6 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     QTRY_VERIFY(canvas && canvas->isVisible());
     auto *input = TestSupport::quickInputWindow(controller, canvas);
     QVERIFY(input && input->isVisible());
-    if (compact)
-        QVERIFY(NoteLyricPresentation::usesCompactRendering(canvas->scaleX()));
     auto *tool = TestSupport::ClipBar::control(*toolbar, rectangle ? QStringLiteral("btnArrow")
                                                                    : QStringLiteral("btnBeam"));
     QVERIFY(tool);
@@ -347,7 +345,10 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     TestSupport::ClipBar::click(*toolbar, tool);
     QCOMPARE(toolbar->editMode(),
              rectangle ? ClipEditorGlobal::Select : ClipEditorGlobal::IntervalSelect);
-    QVERIFY(canvas->centerAt((canvas->endTick() - canvas->startTick()) * 0.5, canvas->centerKeyIndex()));
+    QVERIFY(window.setPianoRollScale(compact ? 0.2 : 1.0, 1.0));
+    QVERIFY(window.centerPianoRollAt(singingClip->start(), rectangle ? 60.5 : 66.0));
+    if (compact)
+        QVERIFY(NoteLyricPresentation::usesCompactRendering(canvas->scaleX()));
     const auto pointAt = [&](const int tick, const int key) {
         return TestSupport::pianoPoint(*canvas, tick, key);
     };
@@ -382,7 +383,8 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     if (compact) {
         const auto position = pointAt(600, 60);
         const auto blank = pointAt(1800, 60);
-        QVERIFY(canvas->contains(position) && canvas->contains(blank));
+        QVERIFY(canvas->contains(position));
+        QVERIFY(canvas->contains(blank));
         QTest::mouseClick(input, Qt::LeftButton, Qt::NoModifier,
                           canvas->mapToScene(blank).toPoint());
         QVERIFY(appStatus->selectedNotes.get().isEmpty());
