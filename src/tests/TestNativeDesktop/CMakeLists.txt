@@ -26,7 +26,7 @@ if(APPLE)
 endif()
 # Native partitions take the same desktop lock, including their isolated child processes.
 if(WIN32)
-    lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 300 PARTITIONS 2)
+    lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 300 PARTITIONS 4)
 else()
     lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 300)
 endif()
