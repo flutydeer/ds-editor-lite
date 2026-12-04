@@ -261,7 +261,8 @@ void ApplicationGuiTests::quickTitleBarResizesAndDeliversInputToNativeSections()
 }
 
 void ApplicationGuiTests::titleTextPreservesNeutralEdgesOverTheWindow() {
-    TestSupport::MainWindowFixture host;
+    TestSupport::MainWindowFixture host(TestSupport::MainWindowFixture::MenuPlacement::InWindow,
+                                        false);
     host.show();
     auto &window = *host.window;
     auto *bar = window.controls()->findChild<MainTitleBar *>();
@@ -285,15 +286,13 @@ void ApplicationGuiTests::titleTextPreservesNeutralEdgesOverTheWindow() {
                                                     .adjusted(6, 4, -6, -4));
     const auto projectText = project->mapRectToScene(project->boundingRect().adjusted(
         project->property("textInset").toInt(), 3, -project->property("arrowAreaWidth").toInt(), -3));
-    const auto frame = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-    QVERIFY(!frame.isNull());
-    const auto scale = window.effectiveDevicePixelRatio();
-    for (const QRectF bounds : {menuText, projectText}) {
-        const auto area = QRectF(bounds.topLeft() * scale, bounds.size() * scale).toRect();
-        QVERIFY(!area.isEmpty() && frame.rect().contains(area));
+    const auto verifyNeutralText = [](QQuickWindow &surface, const QRectF &bounds) {
+        const auto frame =
+            TestSupport::grabQuickRect(surface, bounds).convertToFormat(QImage::Format_RGB32);
+        QVERIFY(!frame.isNull());
         bool hasText = false;
-        for (int y = area.top(); y <= area.bottom(); ++y) {
-            for (int x = area.left(); x <= area.right(); ++x) {
+        for (int y = 0; y < frame.height(); ++y) {
+            for (int x = 0; x < frame.width(); ++x) {
                 const auto pixel = frame.pixel(x, y);
                 QVERIFY2(qRed(pixel) == qGreen(pixel) && qGreen(pixel) == qBlue(pixel),
                          qPrintable(QDebug::toString(QPoint(x, y))));
@@ -301,7 +300,25 @@ void ApplicationGuiTests::titleTextPreservesNeutralEdgesOverTheWindow() {
             }
         }
         QVERIFY(hasText);
-    }
+    };
+    verifyNeutralText(window, menuText);
+    verifyNeutralText(window, projectText);
+
+    QVERIFY(QMetaObject::invokeMethod(&window, "detachBottomPanel"));
+    auto *panel = window.detachedPanelWindow();
+    QVERIFY(panel && QTest::qWaitForWindowExposed(panel));
+    auto *slot =
+        panel->titleBar()->quickTitleBarItem()->property("captionSlot").value<QQuickItem *>();
+    QVERIFY(slot);
+    auto *caption = slot->property("control").value<QQuickItem *>();
+    QVERIFY(caption && caption->isVisible());
+    panel->setColor(paper);
+    caption->setProperty("surface", paper);
+    caption->setProperty("ink", ink);
+    const auto captionText = caption->boundingRect().adjusted(
+        caption->property("leadingInset").toInt(), 3,
+        -caption->property("trailingInset").toInt(), -3);
+    verifyNeutralText(*panel, caption->mapRectToScene(captionText));
 }
 
 void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow_data() {

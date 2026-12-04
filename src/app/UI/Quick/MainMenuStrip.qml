@@ -119,7 +119,8 @@ Item {
                     visible: entry.modelData.overflow
                     width: 16
                     height: 16
-                    anchors.centerIn: parent
+                    x: Math.floor((parent.width - width) / 2)
+                    y: Math.floor((parent.height - height) / 2)
                     source: visible ? "image://editor-icons/more_horizontal_24_regular/16/"
                         + strip.iconColor.toString().slice(1) + "/" + Screen.devicePixelRatio : ""
                 }

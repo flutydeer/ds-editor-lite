@@ -23,6 +23,7 @@ WindowCaptionHost::WindowCaptionHost(Role role, QWidget *parent)
     auto *caption = rootObject();
     if (!caption)
         qFatal("The window caption could not be loaded");
+    caption->setProperty("documentCaption", panel);
     caption->setProperty("leadingInset", panel ? TitleBarSections::titleTextInset : 0);
     caption->setProperty("trailingInset", panel ? 6 : 0);
     caption->setProperty("elide", panel ? Qt::ElideRight : Qt::ElideNone);

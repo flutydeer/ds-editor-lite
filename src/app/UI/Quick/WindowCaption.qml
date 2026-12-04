@@ -1,4 +1,5 @@
 import QtQuick
+import "ScreenGeometry.js" as Geometry
 
 Item {
     id: caption
@@ -9,6 +10,7 @@ Item {
     property font titleFont
     property color ink
     property color surface
+    property bool documentCaption: false
     property point windowOrigin: Qt.point(0, 0)
     Accessible.role: Accessible.StaticText
     Accessible.name: title
@@ -19,10 +21,13 @@ Item {
         text: caption.title
         font: caption.titleFont
         color: caption.ink
-        backgroundColor: caption.surface
-        translucentSurface: true
-        originRoot: caption
-        rootOrigin: caption.windowOrigin
+        backgroundColor: caption.documentCaption ? "transparent" : caption.surface
+        translucentSurface: !caption.documentCaption
+        screenMaskOnAlpha: caption.documentCaption
+        alignToScenePixelCenters: caption.documentCaption
+        originRoot: caption.documentCaption ? (caption.Window.contentItem || caption) : caption
+        rootOrigin: caption.documentCaption ? Geometry.renderOffset(caption, caption.windowOrigin)
+                                            : caption.windowOrigin
         elide: caption.elide
         clipGlyphs: caption.elide === Qt.ElideNone
     }
