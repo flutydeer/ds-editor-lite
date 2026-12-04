@@ -9,6 +9,7 @@ add_library(EditorGuiCore STATIC
     Dialogs/Base/DialogTitleBar.cpp
     Quick/ScreenControlRaster.cpp
     Utils/EditorQmlEngine.cpp
+    Utils/QuickMenu.cpp
     Utils/WaveformRenderUtils.cpp
     Views/ClipEditor/PianoRoll/PianoRollCoord.cpp
     Views/Common/AudioLoadHint.cpp
@@ -67,6 +68,7 @@ qt6_wrap_cpp(EditorGuiCore
     Dialogs/Base/DialogTitleBar.h
     Quick/ScreenControlRaster.h
     Utils/EditorQmlEngine.h
+    Utils/QuickMenu.h
     Views/MainTitleBar/SystemWindowButton.h
     Views/Common/EdgeAutoScroller.h
     Views/Common/EditorScrollBars.h
