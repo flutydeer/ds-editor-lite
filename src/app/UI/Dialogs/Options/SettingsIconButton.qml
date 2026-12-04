@@ -6,6 +6,7 @@ SettingsButton {
     id: button
     required property string glyph
     required property string label
+    flat: true
     width: 28
     height: 28
     Accessible.name: label

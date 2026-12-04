@@ -18,7 +18,7 @@ OptionsForm {
             {name: "audioPlayheadBehavior", key: "playhead", kind: "choice", label: qsTranslate("AudioPage", "Playhead behavior")}
         ]},
         {title: qsTranslate("AudioPage", "File Caching"), rows: [
-            {name: "audioFileReadAhead", key: "readAhead", kind: "range", spinOnly: true, min: 0, max: 2147483647, step: 1, spinWidth: 116,
+            {name: "audioFileReadAhead", key: "readAhead", kind: "range", spinOnly: true, min: 0, max: 2147483647, step: 1,
              label: audioLabel(qsTranslate("AudioPage", "&File reading buffer size (samples)"))}
         ]}
     ]

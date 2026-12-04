@@ -8,17 +8,20 @@ Basic.Button {
     readonly property bool settingsTabStop: true
     required property Item form
     implicitHeight: 28
-    implicitWidth: Math.max(56, label.implicitWidth + 24)
+    implicitWidth: Math.max(50, label.implicitWidth + 26)
     padding: 0
     hoverEnabled: true
     font: form.panel.controlFont
-    readonly property color surface: form.colors[!enabled ? "control.fill.disabled" :
-                                                             down ? "control.fill.pressed" :
-                                                             hovered ? "control.fill.hover" : "control.fill.default"]
+    readonly property color surface: flat && (!enabled || (!down && !hovered))
+        ? "transparent"
+        : form.colors[!enabled ? "control.fill.disabled" :
+                      down ? "control.fill.pressed" :
+                      hovered ? (flat ? "accent.subtle" : "control.fill.hover") : "control.fill.default"]
     background: Controls.ScreenControlShape {
         radius: 4
         fill: button.surface
-        stroke: button.form.colors[button.visualFocus ? "accent.default" : "control.border.default"]
+        stroke: button.visualFocus ? button.form.colors["control.border.focus"]
+                                    : button.flat ? "transparent" : button.form.colors["control.border.default"]
         originRoot: button.form
         rootOrigin: button.form.screenOrigin
     }

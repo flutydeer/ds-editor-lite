@@ -125,7 +125,7 @@ FocusScope {
             CopyAction { objectName: "automationRandomizePort"; operation: "randomize"; text: qsTranslate("AutomationPage", "Randomize") }
             SettingsRange {
                 form: access
-                setting: ({name: "automationControlPort", key: "port", label: qsTranslate("AutomationPage", "Control Port"), min: 1, max: 65535, step: 1, spinOnly: true, spinWidth: 76})
+                setting: ({name: "automationControlPort", key: "port", label: qsTranslate("AutomationPage", "Control Port"), min: 1, max: 65535, step: 1, spinOnly: true})
             }
         }
     }

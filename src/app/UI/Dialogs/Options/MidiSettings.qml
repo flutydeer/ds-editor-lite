@@ -6,6 +6,12 @@ import "qrc:/ui" as Controls
 
 OptionsForm {
     id: midiForm
+    readonly property int valueWidth: 92
+    readonly property int parameterSpacing: 14
+    minimumPageWidth: 52 + (parameters.length - 1) * parameterSpacing
+        + parameters.reduce((width, parameter) => width + valueWidth + 10
+            + Math.ceil(parameterMetrics.advanceWidth(parameter.label))
+            + Math.ceil(parameterMetrics.advanceWidth(parameter.unit)), 0)
     sections: [
         {title: qsTranslate("MidiPage", "MIDI Input"), rows: [
             {name: "midiDevice", key: "device", kind: "choice", label: qsTranslate("MidiPage", "&Device").replace("&", "")}
@@ -23,6 +29,7 @@ OptionsForm {
         {name: "midiSustain", key: "sustain", min: 0, max: 100, step: 1, defaultValue: 50, label: qsTranslate("MidiPage", "Sustain"), unit: "%"},
         {name: "midiRelease", key: "release", min: 0, max: 100, step: 1, defaultValue: 50, label: qsTranslate("MidiPage", "Release"), unit: "ms"}
     ]
+    FontMetrics { id: parameterMetrics; font: midiForm.labelFont(12) }
     Component {
         id: synthHeader
         Row {
@@ -41,7 +48,7 @@ OptionsForm {
                 form: midiForm
                 setting: ({key: "amplitude", name: "midiAmplitude", label: qsTranslate("MidiPage", "Amplitude"),
                            min: -96, max: 0, step: 1, decimals: 1, defaultValue: -9, activeStart: -96,
-                           special: "-INF", decibels: true, live: true, sliderWidth: 150, spinWidth: 92})
+                           special: "-INF", decibels: true, live: true, sliderWidth: 150, spinWidth: midiForm.valueWidth})
             }
             Controls.ScreenLabel {
                 height: parent.height
@@ -53,24 +60,14 @@ OptionsForm {
                 originRoot: midiForm
                 rootOrigin: midiForm.screenOrigin
             }
-            SettingsButton {
-                id: reset
+            SettingsIconButton {
                 form: midiForm
                 objectName: "midiSynthReset"
-                Accessible.name: qsTranslate("MidiPage", "Restore defaults")
-                Basic.ToolTip.text: Accessible.name
-                Basic.ToolTip.visible: hovered
+                label: qsTranslate("MidiPage", "Restore defaults")
+                glyph: "arrow_undo_16_regular"
                 width: 26
                 height: 26
                 onClicked: midiForm.controller.resetSynthesizer()
-                contentItem: Item {
-                    Image {
-                        anchors.centerIn: parent
-                        width: 16
-                        height: 16
-                        source: "image://editor-icons/arrow_undo_16_regular/16/" + midiForm.colors["text.primary"].toString().slice(1) + "/" + Screen.devicePixelRatio
-                    }
-                }
             }
         }
     }
@@ -95,8 +92,9 @@ OptionsForm {
                         readonly property bool settingsTabStop: true
                         required property var modelData
                         required property int index
-                        width: (waves.width - 3 * waves.spacing) / 4
-                        height: 58
+                        readonly property real share: (waves.width - 3 * waves.spacing) / 4
+                        width: Math.round((index + 1) * share) - Math.round(index * share)
+                        height: 61
                         objectName: modelData.name
                         text: modelData.text
                         checkable: true
@@ -128,8 +126,9 @@ OptionsForm {
                                 width: parent.width; height: implicitHeight
                                 text: wave.text; font: midiForm.labelFont(12)
                                 horizontalAlignment: Qt.AlignHCenter
-                                color: midiForm.colors[wave.checked ? "text.emphasis" : "text.secondary"]
+                                color: midiForm.colors["text.secondary"]
                                 backgroundColor: Qt.tint(midiForm.colors["surface.panel"], wave.fill)
+                                translucentSurface: wave.fill.a < 1
                                 originRoot: midiForm; rootOrigin: midiForm.screenOrigin
                             }
                         }
@@ -159,7 +158,7 @@ OptionsForm {
             Row {
                 id: values
                 width: parent.width
-                spacing: 14
+                spacing: midiForm.parameterSpacing
                 Repeater {
                     model: midiForm.parameters
                     delegate: Item {
@@ -171,15 +170,20 @@ OptionsForm {
                             id: field
                             width: parent.width
                             form: midiForm
-                            setting: Object.assign({}, column.modelData, {stacked: true, spinWidth: 92, live: true})
+                            spinEndMargin: unit.implicitWidth + 6
+                            setting: Object.assign({}, column.modelData, {
+                                stacked: true, spinWidth: midiForm.valueWidth, live: true
+                            })
                         }
                         Controls.ScreenLabel {
-                            width: Math.max(0, parent.width - 116); height: 28
+                            width: Math.max(0, parent.width - field.spinEndMargin - midiForm.valueWidth + 2)
+                            height: 28
                             text: column.modelData.label; font: midiForm.labelFont(12)
                             color: midiForm.colors["text.primary"]; backgroundColor: midiForm.colors["surface.panel"]
                             originRoot: midiForm; rootOrigin: midiForm.screenOrigin
                         }
                         Controls.ScreenLabel {
+                            id: unit
                             anchors.right: parent.right
                             width: implicitWidth; height: 28
                             text: column.modelData.unit; font: midiForm.labelFont(12)
@@ -193,25 +197,32 @@ OptionsForm {
     }
     Component {
         id: preview
-        Flickable {
-            id: keyboardArea
-            objectName: "midiPreviewKeyboardScroll"
-            implicitHeight: bed.height + (contentWidth > width ? horizontal.implicitHeight : 0)
-            contentWidth: bed.width
-            contentHeight: height
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            flickableDirection: Flickable.HorizontalFlick
-            Item {
-                id: bed
-                x: Math.max(0, (keyboardArea.width - width) / 2)
-                width: implicitWidth
+        Item {
+            implicitHeight: keyboardArea.implicitHeight
+            Flickable {
+                id: keyboardArea
+                objectName: "midiPreviewKeyboardScroll"
+                width: Math.min(parent.width, Math.max(0, midiForm.viewportWidth - 52))
                 height: implicitHeight
-                Component.onCompleted: midiForm.controller.attachKeyboard(bed)
-            }
-            Basic.ScrollBar.horizontal: Basic.ScrollBar {
-                id: horizontal
-                policy: keyboardArea.contentWidth > keyboardArea.width ? Basic.ScrollBar.AlwaysOn : Basic.ScrollBar.AlwaysOff
+                implicitHeight: bed.height + (contentWidth > width ? horizontal.height : 0)
+                contentWidth: bed.width
+                contentHeight: height
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                flickableDirection: Flickable.HorizontalFlick
+                Item {
+                    id: bed
+                    x: Math.max(0, (keyboardArea.width - width) / 2)
+                    width: implicitWidth
+                    height: implicitHeight
+                    Component.onCompleted: midiForm.controller.attachKeyboard(bed)
+                }
+                Basic.ScrollBar.horizontal: SettingsHorizontalScrollBar {
+                    id: horizontal
+                    colors: midiForm.colors
+                    policy: keyboardArea.contentWidth > keyboardArea.width ? Basic.ScrollBar.AlwaysOn
+                                                                          : Basic.ScrollBar.AlwaysOff
+                }
             }
         }
     }

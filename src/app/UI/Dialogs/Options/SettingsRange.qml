@@ -8,12 +8,17 @@ Item {
     id: range
     required property Item form
     required property var setting
+    property real spinEndMargin: 0
     readonly property real factor: Math.pow(10, setting.decimals || 0)
     readonly property real saved: Number(form.settingValues[setting.key])
     readonly property real current: slider.pointerDown ? slider.displayValue : saved
     readonly property bool logarithmic: !!setting.decibels
     function sliderPosition(value) { return logarithmic ? form.controller.decibelsToSlider(value) : value }
     function sliderReading(value) { return logarithmic ? form.controller.sliderToDecibels(value) : value }
+    function formatNumber(value, locale) {
+        const number = Number(value).toLocaleString(locale, "f", setting.decimals || 0)
+        return locale.groupSeparator ? number.split(locale.groupSeparator).join("") : number
+    }
     implicitWidth: (setting.spinOnly ? 0 : (setting.sliderWidth || 256) + 6) + spin.implicitWidth
     implicitHeight: setting.stacked ? 52 : 28
     function save(value) {
@@ -123,23 +128,29 @@ Item {
         objectName: range.setting.name
         readonly property real numericValue: value / range.factor
         anchors.right: parent.right
-        anchors.rightMargin: range.setting.stacked ? 18 : 0
+        anchors.rightMargin: range.spinEndMargin
         width: implicitWidth
-        implicitWidth: range.setting.spinWidth || 76
+        implicitWidth: range.setting.spinWidth || Math.ceil(93 + Math.max(
+            spinMetrics.advanceWidth(range.formatNumber(range.setting.min, locale)),
+            spinMetrics.advanceWidth(range.formatNumber(range.setting.max, locale)),
+            spinMetrics.advanceWidth(range.setting.special || "")))
         implicitHeight: 28
         editable: true
         wheelEnabled: false
+        hoverEnabled: true
         from: Math.round(range.setting.min * range.factor)
         to: Math.round(range.setting.max * range.factor)
         stepSize: Math.max(1, Math.round(range.setting.step * range.factor))
         value: Math.round(range.current * range.factor)
         font: range.form.panel.controlFont
         Accessible.name: range.setting.label
-        leftPadding: 8
-        rightPadding: 20
+        leftPadding: range.setting.spinWidth ? 8 : 10
+        rightPadding: 52
         topPadding: 0
         bottomPadding: 0
-        textFromValue: (value, locale) => range.setting.special && value === from ? range.setting.special : Number(value / range.factor).toLocaleString(locale, "f", range.setting.decimals || 0)
+        textFromValue: (value, locale) => range.setting.special && value === from
+                                         ? range.setting.special
+                                         : range.formatNumber(value / range.factor, locale)
         valueFromText: function(text, locale) {
             const value = range.form.controller.evaluateExpression(text)
             return Number.isFinite(value) ? Math.round(value * range.factor) : spin.value
@@ -161,22 +172,45 @@ Item {
             validator: spin.validator
             readOnly: !spin.editable
         }
-        component StepArrow: Image {
+        FontMetrics { id: spinMetrics; font: spin.font }
+        component StepArrow: Item {
             required property string icon
-            x: spin.width - width - 2
-            width: 16
-            height: spin.height / 2
-            source: "image://editor-icons/" + icon + "/16/" + range.form.colors["control.foreground.default"].toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg"
-            fillMode: Image.PreserveAspectFit
+            required property bool increase
+            readonly property var step: increase ? spin.up : spin.down
+            width: 24
+            height: 24
+            x: spin.width - width - (increase ? 28 : 4)
+            y: Math.floor((spin.height - height) / 2)
+            Rectangle {
+                anchors.fill: parent
+                radius: 4
+                color: parent.step.pressed ? range.form.colors["control.fill.pressed"]
+                       : parent.step.hovered ? range.form.colors["control.fill.hover"] : "transparent"
+            }
+            Image {
+                anchors.centerIn: parent
+                width: 16
+                height: 16
+                source: "image://editor-icons/" + parent.icon + "/16/"
+                        + range.form.colors[spin.enabled ? "control.foreground.default" : "control.foreground.disabled"].toString().slice(1)
+                        + "/" + Screen.devicePixelRatio + "/svg"
+            }
         }
-        up.indicator: StepArrow { y: 0; icon: "chevron_up_16_regular" }
-        down.indicator: StepArrow { y: spin.height / 2; icon: "chevron_down_16_regular" }
+        up.indicator: StepArrow { increase: true; icon: "chevron_up_16_regular" }
+        down.indicator: StepArrow { increase: false; icon: "chevron_down_16_regular" }
         background: Controls.ScreenControlShape {
             radius: 4
-            fill: range.form.colors["control.fill.default"]
-            stroke: range.form.colors[spin.activeFocus ? "control.border.focus" : "control.border.default"]
+            fill: range.form.colors[spin.activeFocus ? "surface.input" : "control.fill.default"]
+            stroke: range.form.colors["control.border.default"]
             originRoot: range.form
             rootOrigin: range.form.screenOrigin
+            Rectangle {
+                anchors.bottom: parent.bottom
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width - 6
+                height: 1
+                color: range.form.colors[spin.activeFocus ? "control.border.focus" : "border.strong"]
+            }
         }
     }
 }

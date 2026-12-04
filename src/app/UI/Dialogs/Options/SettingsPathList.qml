@@ -161,7 +161,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - 6
                     text: control.paths[row.index] || ""
-                    elide: Text.ElideMiddle
+                    clip: true
                     color: control.form.colors[row.selected ? "text.accent" : "text.primary"]
                     font: control.form.panel.controlFont
                     renderType: Text.NativeRendering
@@ -248,7 +248,7 @@ Item {
         id: buttons
         anchors.right: parent.right
         width: 100
-        spacing: 6
+        spacing: 10
         SettingsButton { objectName: control.setting.name + "Add"; width: parent.width; form: control.form; text: qsTranslate("PathEditor", "&Add"); onClicked: control.form.controller.browse(control.setting.key) }
         SettingsButton { objectName: control.setting.name + "Remove"; width: parent.width; form: control.form; text: qsTranslate("PathEditor", "&Delete"); onClicked: control.removeSelection() }
         SettingsButton { objectName: control.setting.name + "Up"; width: parent.width; form: control.form; text: qsTranslate("PathEditor", "Move &Up"); onClicked: control.moveBy(-1) }

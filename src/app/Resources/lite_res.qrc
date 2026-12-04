@@ -24,6 +24,7 @@
         <file alias="ui/ExpressionField.qml">../UI/Quick/ExpressionField.qml</file>
         <file alias="ui/options/SettingsSwitch.qml">../UI/Dialogs/Options/SettingsSwitch.qml</file>
         <file alias="ui/options/SettingsIconButton.qml">../UI/Dialogs/Options/SettingsIconButton.qml</file>
+        <file alias="ui/options/SettingsHorizontalScrollBar.qml">../UI/Dialogs/Options/SettingsHorizontalScrollBar.qml</file>
         <file alias="ui/options/AutomationSettings.qml">../UI/Dialogs/Options/AutomationSettings.qml</file>
         <file alias="ui/options/AutomationToolset.qml">../UI/Dialogs/Options/AutomationToolset.qml</file>
         <file alias="ui/options/MidiSettings.qml">../UI/Dialogs/Options/MidiSettings.qml</file>

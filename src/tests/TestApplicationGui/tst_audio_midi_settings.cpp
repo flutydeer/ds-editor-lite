@@ -596,6 +596,16 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         QCOMPARE(envelope->sustain(), 0.35);
         QCOMPARE(envelope->release(), 25);
 
+        // The left and right step buttons still control the same envelope.
+        const auto clickStep = [&](int rightInset) {
+            const auto at = attack->mapToScene({attack->width() - rightInset, attack->height() / 2});
+            QTest::mouseClick(&panel, Qt::LeftButton, {}, at.toPoint());
+        };
+        clickStep(40);
+        QTRY_COMPARE(envelope->attack(), 16);
+        clickStep(16);
+        QTRY_COMPARE(envelope->attack(), 15);
+
         // Dragging the sustain node edits the same value as the box.
         QVERIFY(QMetaObject::invokeMethod(panel.rootObject(), "revealControl", Q_ARG(QQuickItem *, envelope)));
         QTRY_VERIFY(!panel.grabFramebuffer().isNull());

@@ -9,6 +9,8 @@ FocusScope {
     required property QtObject panel
     required property QtObject controller
     required property var sections
+    property real minimumPageWidth: 0
+    readonly property real viewportWidth: scroller.width
     property point screenOrigin: Qt.point(0, 0)
     readonly property var colors: panel.colors
     readonly property var settingValues: controller.values
@@ -30,12 +32,20 @@ FocusScope {
     function revealControl(control) {
         if (!control)
             return
-        const y = control.mapToItem(scroller.contentItem, 0, 0).y
+        const position = control.mapToItem(scroller.contentItem, 0, 0)
+        const y = position.y
         if (y < scroller.contentY + 6)
             scroller.contentY = Math.max(0, y - 6)
         else if (y + control.height > scroller.contentY + scroller.height - 6)
             scroller.contentY = Math.min(Math.max(0, scroller.contentHeight - scroller.height),
                                         y + control.height - scroller.height + 6)
+        if (scroller.contentWidth > scroller.width) {
+            if (position.x < scroller.contentX + 6)
+                scroller.contentX = Math.max(0, position.x - 6)
+            else if (position.x + control.width > scroller.contentX + scroller.width - 6)
+                scroller.contentX = Math.min(scroller.contentWidth - scroller.width,
+                                             position.x + control.width - scroller.width + 6)
+        }
     }
     Connections {
         target: form.controller
@@ -55,15 +65,22 @@ FocusScope {
         objectName: "optionsPageViewport"
         anchors.fill: parent
         clip: true
-        contentWidth: width
+        contentWidth: Math.max(width, form.minimumPageWidth)
         contentHeight: sectionsColumn.implicitHeight + 32
+                       + (contentWidth > width ? horizontal.height : 0)
         boundsBehavior: Flickable.StopAtBounds
-        flickableDirection: Flickable.VerticalFlick
+        flickableDirection: Flickable.AutoFlickIfNeeded
+        Basic.ScrollBar.horizontal: SettingsHorizontalScrollBar {
+            id: horizontal
+            colors: form.colors
+            policy: scroller.contentWidth > scroller.width ? Basic.ScrollBar.AlwaysOn
+                                                          : Basic.ScrollBar.AlwaysOff
+        }
         Column {
             id: sectionsColumn
             x: 16
             y: 16
-            width: Math.max(0, scroller.width - 32)
+            width: Math.max(0, scroller.contentWidth - 32)
             spacing: 12
             Basic.Label {
                 objectName: "settingsWriteError"
@@ -84,7 +101,7 @@ FocusScope {
                     Item {
                         visible: !!section.modelData.title
                         width: parent.width
-                        implicitHeight: Math.max(heading.implicitHeight, sectionHeader.height)
+                        implicitHeight: Math.max(heading.implicitHeight + 1, sectionHeader.height)
                         Controls.ScreenLabel {
                             id: heading
                             x: 10
@@ -143,18 +160,20 @@ FocusScope {
                                     Item {
                                         width: parent.width
                                         id: entry
-                                        implicitHeight: Math.max(descriptions.naturalHeight, control.height) + 6
+                                        implicitHeight: row.modelData.fullWidth ? control.height + 10
+                                                        : Math.max(descriptions.naturalHeight, control.height) + 6
                                         Column {
                                             id: descriptions
                                             visible: !row.modelData.fullWidth
                                             width: visible ? Math.max(0, control.x - 6) : 0
-                                            readonly property real naturalHeight: title.implicitHeight + (description.visible ? spacing + description.implicitHeight : 0)
+                                            readonly property real naturalHeight: title.implicitHeight + 1
+                                                + (description.visible ? spacing + description.height : 0)
                                             y: !description.visible || row.modelData.topAligned ? 3 : Math.round((parent.height - naturalHeight) / 2)
                                             spacing: 2
                                             Controls.ScreenLabel {
                                                 id: title
                                                 width: parent.width
-                                                height: description.visible ? implicitHeight : entry.height - 6
+                                                height: description.visible ? implicitHeight + 1 : entry.height - 6
                                                 objectName: row.modelData.name + "Label"
                                                 text: row.modelData.label
                                                 font: form.labelFont(13)
@@ -168,6 +187,7 @@ FocusScope {
                                                 visible: !!row.help
                                                 width: parent.width
                                                 height: implicitHeight
+                                                    + Math.max(1, Math.round(implicitHeight / descriptionMetrics.lineSpacing))
                                                 objectName: row.modelData.name + "Description"
                                                 text: row.help
                                                 wrap: true
@@ -176,6 +196,10 @@ FocusScope {
                                                 backgroundColor: form.colors["surface.panel"]
                                                 originRoot: form
                                                 rootOrigin: form.screenOrigin
+                                            }
+                                            FontMetrics {
+                                                id: descriptionMetrics
+                                                font: form.labelFont(12)
                                             }
                                         }
                                         Loader {
