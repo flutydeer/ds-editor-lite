@@ -314,6 +314,13 @@ void ParamEditorToolBarView::bindPopupWindow(QQuickItem *content) {
     auto *popup = content ? content->window() : nullptr;
     if (!popup || !m_strip || popup == m_strip->window())
         return;
+    if (!popup->handle()) {
+        auto flags = popup->flags() | Qt::WindowDoesNotAcceptFocus;
+        // The offscreen backend activates every newly shown window except tooltips.
+        if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+            flags = (flags & ~Qt::WindowType_Mask) | Qt::ToolTip;
+        popup->setFlags(flags);
+    }
 #ifdef Q_OS_WIN
     const auto surface = ThemeManager::instance()->semanticColor(QStringLiteral("surface.popup"));
     if (!popup->handle() && surface.alpha() == 255 && usesNativePopupBorder()) {
