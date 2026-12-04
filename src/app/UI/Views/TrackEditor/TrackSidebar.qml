@@ -126,18 +126,34 @@ Item {
         model: sidebar.tracks
         boundsBehavior: Flickable.StopAtBounds
         currentIndex: -1
-        function alignScroll() {
-            if (!dragging && !flicking && Math.abs(contentY - sidebar.tracks.scrollOffset) > 0.001)
-                contentY = sidebar.tracks.scrollOffset
+
+        function modelScrollOrigin() {
+            // ListView can reposition its origin when keeping a visible row in place.
+            const first = itemAt(width / 2, contentY)
+            if (!first)
+                return originY
+            const modelTop = sidebar.tracks.rowRect(first.index).y + sidebar.tracks.scrollOffset
+            return first.y - modelTop
         }
-        onContentYChanged: if (dragging || flicking) sidebar.tracks.scrollOffset = contentY
+
+        function syncScrollFromTracks() {
+            const position = modelScrollOrigin() + sidebar.tracks.scrollOffset
+            if (Math.abs(contentY - position) > 0.001)
+                contentY = position
+        }
+
+        function alignScroll() {
+            if (!dragging && !flicking)
+                syncScrollFromTracks()
+        }
+        onContentYChanged: if (dragging || flicking)
+            sidebar.tracks.scrollOffset = contentY - modelScrollOrigin()
         onContentHeightChanged: Qt.callLater(alignScroll)
+        onOriginYChanged: Qt.callLater(alignScroll)
+        onMovementEnded: alignScroll()
         Connections {
             target: sidebar.tracks
-            function onScrollOffsetChanged(value) {
-                if (Math.abs(rows.contentY - value) > 0.001)
-                    rows.contentY = value
-            }
+            function onScrollOffsetChanged() { rows.syncScrollFromTracks() }
         }
         delegate: Item {
             id: row

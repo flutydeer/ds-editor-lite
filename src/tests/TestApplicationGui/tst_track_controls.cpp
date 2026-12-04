@@ -506,7 +506,9 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
                 return false;
             const auto *singer =
                 TestSupport::sidebarControl(headers, index, QStringLiteral("cbSinger"));
-            return singer && singer->isVisible() == visible;
+            const auto top = row->mapToItem(viewport, QPointF()).y();
+            return singer && singer->isVisible() == visible &&
+                   qAbs(top - headers->rowRect(index).top()) < 0.5;
         };
         // ListView can lay out the new center row after the canvas has updated its scale.
         QTRY_VERIFY(singerHasVisibility(true));
