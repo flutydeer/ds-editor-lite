@@ -175,7 +175,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     window.show();
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
-    auto *mainTitle = window.findChild<MainTitleBar *>();
+    auto *mainTitle = window.titleBar();
     QVERIFY(mainTitle);
     exerciseButtons(window, *mainTitle);
     if (QTest::currentTestFailed())

@@ -1,24 +1,24 @@
 #pragma once
 
 #include "UI/Views/Common/PopupInlineEditLabel.h"
+#include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "../TestSupport/QuickItems.h"
-#include <QQuickWidget>
 #include <QtTest/QTest>
 
 namespace TransportInput {
-    inline QQuickWidget *view(const PopupInlineEditLabel *control) {
-        return control->parent()->findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
+    inline QQuickItem *view(const PopupInlineEditLabel *control) {
+        const auto *controller = qobject_cast<PlaybackView *>(control->parent());
+        return controller ? controller->quickTransportItem() : nullptr;
     }
 
     inline QQuickWindow *host(const PopupInlineEditLabel *control) {
-        return TestSupport::quickInputWindow(view(control));
+        auto *item = view(control);
+        return item ? item->window() : nullptr;
     }
 
     inline QQuickItem *readout(const PopupInlineEditLabel *control) {
         auto *owner = view(control);
-        return owner && owner->rootObject()
-                   ? owner->rootObject()->findChild<QQuickItem *>(control->objectName())
-                   : nullptr;
+        return owner ? owner->findChild<QQuickItem *>(control->objectName()) : nullptr;
     }
 
     inline QQuickItem *editor(const PopupInlineEditLabel *control) {

@@ -1,26 +1,21 @@
 #pragma once
 
 #include "UI/Views/MainTitleBar/MainMenuView.h"
+#include "UI/Utils/QuickMenu.h"
 #include "QuickItems.h"
 
 #include <QAction>
-#include <QMenu>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QResizeEvent>
 #include <QSignalSpy>
 #include <QTest>
 
 namespace TestSupport {
     inline void resizeInlineMenu(MainMenuView &menu, int width) {
-        const auto previous = menu.size();
-        menu.setFixedWidth(width);
-        if (!menu.isVisible() && menu.size() != previous) {
-            // The controller stays hidden while the inline menu renders in the Quick scene.
-            QResizeEvent resized(menu.size(), previous);
-            QCoreApplication::sendEvent(&menu, &resized);
-        }
+        auto *strip = menu.quickStrip();
+        QVERIFY(strip);
+        strip->setWidth(width);
     }
 
     inline QQuickItem *menuRow(QQuickItem &parent, const QAction *action) {
@@ -33,7 +28,7 @@ namespace TestSupport {
         return nullptr;
     }
 
-    inline void openMainMenu(MainMenuView &bar, QMenu &menu) {
+    inline void openMainMenu(MainMenuView &bar, QuickMenu &menu) {
         auto *strip = bar.quickStrip();
         QVERIFY(strip && strip->isVisible() && strip->window());
         const auto position = bar.actionGeometry(menu.menuAction()).center();
@@ -42,7 +37,7 @@ namespace TestSupport {
         QTRY_VERIFY(bar.menuSurface(&menu));
     }
 
-    inline void clickMenuRow(MainMenuView &bar, QMenu &menu, QAction &action) {
+    inline void clickMenuRow(MainMenuView &bar, QuickMenu &menu, QAction &action) {
         const QPointer<QQuickItem> surface(bar.menuSurface(&menu));
         QVERIFY(surface);
         QQuickItem *item = nullptr;
@@ -50,7 +45,7 @@ namespace TestSupport {
                     item->isVisible() && item->isEnabled());
         const QPointer<QAction> guard(&action);
         const QSignalSpy invoked(&action, &QAction::triggered);
-        auto *submenu = action.menu();
+        auto *submenu = QuickMenu::fromAction(&action);
         QTest::mouseClick(item->window(), Qt::LeftButton, Qt::NoModifier,
                           item->mapToScene(item->boundingRect().center()).toPoint());
         if (submenu)

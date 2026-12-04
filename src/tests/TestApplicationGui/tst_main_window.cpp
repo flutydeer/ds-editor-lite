@@ -86,7 +86,6 @@
 #include <QCursor>
 #include <QToolButton>
 #include <QVBoxLayout>
-#include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
@@ -246,21 +245,21 @@ namespace {
     using TestSupport::openMainMenu;
 
     void clickMainMenuAction(MainWindow &window, const char *text, const char *submenu = nullptr) {
-        auto *bar = window.findChild<MainMenuView *>();
+        auto *bar = window.menuView();
         QVERIFY(bar);
-        QMenu *owner = nullptr;
-        QMenu *parentMenu = nullptr;
+        QuickMenu *owner = nullptr;
+        QuickMenu *parentMenu = nullptr;
         QAction *choice = nullptr;
         for (auto *menuAction : bar->actions()) {
-            if (auto *menu = menuAction->menu()) {
+            if (auto *menu = QuickMenu::fromAction(menuAction)) {
                 auto *actionsMenu = menu;
                 if (submenu) {
                     actionsMenu = nullptr;
                     for (auto *action : menu->actions()) {
-                        if (action->menu() && action->text() ==
+                        if (QuickMenu::fromAction(action) && action->text() ==
                                                   QCoreApplication::translate(
                                                       "MainMenuViewPrivate", submenu))
-                            actionsMenu = action->menu();
+                            actionsMenu = QuickMenu::fromAction(action);
                     }
                     if (!actionsMenu)
                         continue;
@@ -1203,11 +1202,11 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
     QVERIFY(!historyManager->canUndo());
-    auto *bar = window.findChild<MainMenuView *>();
+    auto *bar = window.menuView();
     QVERIFY(bar);
     QAction *remove = nullptr;
     for (auto *entry : bar->actions()) {
-        if (auto *menu = entry->menu()) {
+        if (auto *menu = QuickMenu::fromAction(entry)) {
             for (auto *action : menu->actions()) {
                 if (action->shortcut() == QKeySequence(QKeySequence::Delete))
                     remove = action;
@@ -1315,11 +1314,11 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
                              : HistoryFocusVisibility::ScrollRequired);
     const auto beforeUndo = runtime.documentVersion();
     QVERIFY(runtime.windowId());
-    auto *menuBar = window.findChild<MainMenuView *>();
+    auto *menuBar = window.menuView();
     QVERIFY(menuBar);
     QAction *undoAction = nullptr;
     for (auto *menuAction : menuBar->actions()) {
-        if (auto *menu = menuAction->menu()) {
+        if (auto *menu = QuickMenu::fromAction(menuAction)) {
             for (auto *action : menu->actions()) {
                 if (action->shortcut() == QKeySequence(QStringLiteral("Ctrl+Z")))
                     undoAction = action;
@@ -1511,19 +1510,20 @@ void ApplicationGuiTests::recentProjectsMenuRemovesMissingFilesAndClearsTheList(
     host.show();
     if (QTest::currentTestFailed())
         return;
-    auto *bar = host.window->findChild<MainMenuView *>();
+    auto *bar = host.window->menuView();
     QVERIFY(bar);
-    QMenu *file = nullptr;
-    QMenu *recent = nullptr;
+    QuickMenu *file = nullptr;
+    QuickMenu *recent = nullptr;
     for (auto *action : bar->actions()) {
-        if (!action->menu())
+        auto *parent = QuickMenu::fromAction(action);
+        if (!parent)
             continue;
-        for (auto *entry : action->menu()->actions()) {
-            if (entry->menu() &&
-                entry->menu()->title() ==
+        for (auto *entry : parent->actions()) {
+            if (auto *submenu = QuickMenu::fromAction(entry); submenu &&
+                submenu->title() ==
                     QCoreApplication::translate("MainMenuViewPrivate", "Recent Projects")) {
-                file = action->menu();
-                recent = entry->menu();
+                file = parent;
+                recent = submenu;
             }
         }
     }
@@ -1616,7 +1616,7 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
     host.show();
     if (QTest::currentTestFailed())
         return;
-    auto *combo = host.window->findChild<TitleBarComboBox *>();
+    auto *combo = host.window->titleBar()->titleComboBox();
     QVERIFY(combo);
     auto *popup = combo->popupWindow();
     QVERIFY(popup);
@@ -2716,7 +2716,7 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
     auto &window = *host.window;
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
-    auto *mainChrome = window.findChild<MainTitleBar *>();
+    auto *mainChrome = window.titleBar();
     QVERIFY(mainChrome);
     QVERIFY(mainChrome->menuView() && mainChrome->playbackView());
     QVERIFY(mainChrome->titleComboBox() && mainChrome->actionButtonsView());
@@ -2782,7 +2782,7 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
                          theme->semanticColor(QStringLiteral("text.primary")));
             QCOMPARE(bar->property("dividerColor").value<QColor>(),
                      theme->semanticColor(QStringLiteral("border.subtle")));
-            if (auto *button = chrome->quickSystemButton(SystemWindowButton::Role::Close))
+            if (auto *button = chrome->quickSystemButton(WindowControl::Close))
                 QCOMPARE(button->property("ink").value<QColor>(),
                          theme->semanticColor(QStringLiteral("control.foreground.default")));
         }
@@ -2797,14 +2797,13 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
     }
     const auto expected = TitleBarSections::forDetachedPanel(useNativeFrame);
     QCOMPARE(chrome->quickTrafficLightArea() != nullptr, expected.trafficLightArea);
-    for (auto role : {SystemWindowButton::Role::Minimize, SystemWindowButton::Role::Maximize,
-                      SystemWindowButton::Role::Close})
+    for (auto role : {WindowControl::Minimize, WindowControl::Maximize, WindowControl::Close})
         QCOMPARE(chrome->quickSystemButton(role) != nullptr, expected.systemButtons);
     if (!expected.systemButtons) {
         // Removing the custom buttons leaves the existing stretch to align
         // transport controls at the right edge, with the usual six-pixel gap.
         auto *bar = chrome->quickTitleBarItem();
-        auto *transport = chrome->playbackView()->quickTransportWidget()->rootObject();
+        auto *transport = chrome->playbackView()->quickTransportItem();
         QVERIFY(bar && transport && transport->window() == detached);
         QTRY_COMPARE(transport->mapRectToItem(bar, transport->boundingRect()).right(),
                      bar->width() - 6);
@@ -3081,7 +3080,7 @@ void ApplicationGuiTests::detachedMenuSaveActionsReachDocumentWorkflow() {
         return;
     auto &window = *host.window;
     // Only the primary menu exists before the panel is detached.
-    auto *primaryMenu = window.findChild<MainMenuView *>();
+    auto *primaryMenu = window.menuView();
     QVERIFY(primaryMenu);
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
@@ -3152,7 +3151,7 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
 
     const auto findCommand = [menu](const QString &label) -> QAction * {
         for (auto *entry : menu->topLevelMenuActions()) {
-            auto *submenu = entry->menu();
+            auto *submenu = QuickMenu::fromAction(entry);
             if (!submenu)
                 continue;
             for (auto *action : submenu->actions()) {
@@ -3213,11 +3212,11 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     QVERIFY(note);
     QVERIFY(window.centerPianoRollAt(
         singingClip->start() + note->localStart() + note->length() * 0.5, note->keyIndex()));
-    auto *menu = window.findChild<MainMenuView *>();
+    auto *menu = window.menuView();
     QVERIFY(menu);
     QAction *undo = nullptr;
     for (auto *entry : menu->actions()) {
-        if (auto *submenu = entry->menu()) {
+        if (auto *submenu = QuickMenu::fromAction(entry)) {
             for (auto *action : submenu->actions()) {
                 if (action->shortcut() == QKeySequence("Ctrl+Z"))
                     undo = action;

@@ -41,7 +41,7 @@
 #include <QLineEdit>
 #include <QMimeData>
 #include <QJsonDocument>
-#include <QMenu>
+#include "UI/Utils/QuickMenu.h"
 
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/ComboBox.h>
@@ -95,7 +95,7 @@ namespace {
     QAction *fileMenuAction(MainMenuView &bar, const char *label) {
         const auto text = QCoreApplication::translate("MainMenuViewPrivate", label);
         for (auto *top : bar.topLevelMenuActions()) {
-            auto *menu = top->menu();
+            auto *menu = QuickMenu::fromAction(top);
             if (!menu || !menu->actions().contains(bar.actionNew()))
                 continue;
             for (auto *action : menu->actions()) {
@@ -376,9 +376,9 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     QVERIFY(!windows.terminating());
     const auto interaction = beginIsolatedDesktopInteraction();
 
-    auto *title = last.window->findChild<MainTitleBar *>();
+    auto *title = last.window->titleBar();
     QVERIFY(title);
-    auto *button = title->quickSystemButton(SystemWindowButton::Role::Close);
+    auto *button = title->quickSystemButton(WindowControl::Close);
 #ifdef Q_OS_WIN
     QVERIFY(button && button->isVisible());
 #endif
@@ -393,7 +393,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     };
     QFETCH(bool, dirty);
     auto &runtime = *last.context->m_coreRuntime;
-    auto *bar = last.window->findChild<MainMenuView *>();
+    auto *bar = last.window->menuView();
     QVERIFY(bar);
     auto *closeProject = fileMenuAction(*bar, "Close");
     QVERIFY(closeProject);
@@ -502,7 +502,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
             const SingletonRegistry::Scope scope(reopened->context->services());
             QVERIFY(model.documents().saveDocument({.expected = model.documentVersion()}, path));
         }
-        auto *reopenedMenu = reopened->window->findChild<MainMenuView *>();
+        auto *reopenedMenu = reopened->window->menuView();
         QVERIFY(reopenedMenu);
         triggerFileCommand(*reopenedMenu, "Close", 'w');
         QTRY_VERIFY(services.windowStatus().isEmpty());
@@ -704,7 +704,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
         QCOMPARE(windows.terminate(TerminationMode::Restart, TerminationSavePolicy::Prompt),
                  TerminationRequestResult::Busy);
     } else {
-        auto *bar = b.window->findChild<MainMenuView *>();
+        auto *bar = b.window->menuView();
         QVERIFY(bar);
         auto *exit = fileMenuAction(*bar, "E&xit");
         QVERIFY(exit && exit->isEnabled());
@@ -751,7 +751,7 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
     QVERIFY(QMetaObject::invokeMethod(source.window.get(), "detachBottomPanel"));
     auto *detached = source.window->detachedPanelWindow();
     QVERIFY(detached);
-    auto *menu = detached->findChild<MainMenuView *>();
+    auto *menu = detached->menuView();
     QVERIFY(menu);
 
     const auto invoke = [&](const QString &button, bool remember, auto command) {
@@ -860,7 +860,7 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
         QCOMPARE(runtime.documentVersion(), edited);
         QCOMPARE(AppOptions().general()->projectWindowMode, mode);
     };
-    auto *mainMenu = source.window->findChild<MainMenuView *>();
+    auto *mainMenu = source.window->menuView();
     QVERIFY(mainMenu);
     newWindow(*mainMenu, ProjectWindowMode::Ask);
     newWindow(*menu, ProjectWindowMode::CurrentWindow);

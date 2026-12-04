@@ -4,18 +4,15 @@
 #include "../TestSupport/MainMenuControls.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 
-#include <lite/GUI/Controls/Menu.h>
-
 #include <QAction>
+#include <QApplication>
 #include <QCoreApplication>
 #include <QDir>
 #include <QEvent>
 #include <QKeySequence>
-#include <QMenu>
 #include <QPixmap>
 #include <QProxyStyle>
 #include <QScopeGuard>
-#include <QSizePolicy>
 #include <QStyle>
 
 namespace {
@@ -65,7 +62,7 @@ namespace {
 
         MenuBarProbe() {
             fixture.show();
-            menuBar = fixture.window->findChild<MainMenuView *>();
+            menuBar = fixture.window->menuView();
             overflowAction = menuBar ? menuBar->overflowAction() : nullptr;
         }
 
@@ -84,8 +81,8 @@ void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands(
     const auto commands = bar.topLevelMenuActions();
     QVERIFY(commands.size() >= 2);
     probe.setWidth(bar.sizeHint().width());
-    auto *file = commands.front()->menu();
-    auto *edit = commands.at(1)->menu();
+    auto *file = QuickMenu::fromAction(commands.front());
+    auto *edit = QuickMenu::fromAction(commands.at(1));
     QVERIFY(file && edit);
     auto *owner = probe.fixture.window.get();
     const auto mnemonic = QKeySequence::mnemonic(file->title());
@@ -139,15 +136,6 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     QVERIFY(probe.overflowAction);
     QVERIFY(probe.menuBar->overflowMenu());
 
-    // The title bar must be allowed to shrink the menu bar. A fixed policy
-    // would keep the full sizeHint and the overflow mechanism would never run.
-    QVERIFY(probe.menuBar->sizePolicy().horizontalPolicy() != QSizePolicy::Fixed);
-    const auto restoreWidth = qScopeGuard([&probe] {
-        probe.menuBar->setMinimumWidth(0);
-        probe.menuBar->setMaximumWidth(QWIDGETSIZE_MAX);
-        settleMenuBar();
-    });
-
     const auto menus = probe.menuBar->topLevelMenuActions();
     const auto allTitles = titles(menus);
     QVERIFY(allTitles.size() > 1);
@@ -178,13 +166,12 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     bool sawOverflow = false;
     for (int width = fullWidth - 4; width >= minWidth; width -= 4) {
         probe.setWidth(width);
-        QCOMPARE(probe.menuBar->width(), width);
+        QCOMPARE(probe.menuBar->quickStrip()->width(), qreal(width));
 
         const auto overflowed = probe.menuBar->overflowedMenuActions();
-        // Every collapsed entry is the original menu action, not a proxy: it
-        // still carries its QMenu, so the ellipsis popup shows real submenus.
+        // Every collapsed entry keeps the same submenu in the overflow popup.
         for (auto *action : overflowed)
-            QVERIFY(action->menu() != nullptr);
+            QVERIFY(QuickMenu::fromAction(action));
 
         const auto current = titles(overflowed);
         // Collapse from the right. The popup keeps the original left-to-right
@@ -235,12 +222,6 @@ void ApplicationGuiTests::mainMenuOverflowRestoresWithoutHysteresis() {
     MenuBarProbe probe;
     QVERIFY(probe.menuBar);
     QVERIFY(probe.overflowAction);
-    const auto restoreWidth = qScopeGuard([&probe] {
-        probe.menuBar->setMinimumWidth(0);
-        probe.menuBar->setMaximumWidth(QWIDGETSIZE_MAX);
-        settleMenuBar();
-    });
-
     const int fullWidth = probe.menuBar->sizeHint().width();
     const int minWidth = probe.menuBar->minimumSizeHint().width();
     probe.setWidth(fullWidth);
@@ -345,15 +326,14 @@ void ApplicationGuiTests::mainMenuFitsAtSizeHintWithNativeMetrics() {
         }
     };
 
-    probe.menuBar->setStyle(new NativeMetricsStyle);
-    const auto restore = qScopeGuard([&probe] {
-        probe.menuBar->setMinimumWidth(0);
-        probe.menuBar->setMaximumWidth(QWIDGETSIZE_MAX);
-        probe.menuBar->setStyle(nullptr);
+    const auto previousStyle = QApplication::style()->name();
+    QApplication::setStyle(new NativeMetricsStyle(previousStyle));
+    const auto restore = qScopeGuard([&] {
+        QApplication::setStyle(previousStyle);
         settleMenuBar();
     });
     settleMenuBar();
-    QCOMPARE(probe.menuBar->style()->pixelMetric(QStyle::PM_MenuBarItemSpacing), 0);
+    QCOMPARE(QApplication::style()->pixelMetric(QStyle::PM_MenuBarItemSpacing), 0);
 
     const auto menus = probe.menuBar->topLevelMenuActions();
     const auto allTitles = titles(menus);

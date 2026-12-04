@@ -141,22 +141,21 @@
 
 namespace {
     void captureTransport(MainWindow &window, const QDir &output) {
-        auto *playback = window.findChild<PlaybackView *>();
+        auto *playback = window.titleBar()->playbackView();
         QVERIFY(playback);
         window.raise();
         window.requestActivate();
         QTRY_VERIFY(window.isActive());
-        auto *chrome = window.findChild<MainTitleBar *>();
+        auto *chrome = window.titleBar();
         QVERIFY(chrome && chrome->quickTitleBarItem());
         QTRY_COMPARE(chrome->quickTitleBarItem()->opacity(), 1.0);
         auto *time = playback->findChild<TimeComboBox *>(QStringLiteral("elTime"));
         QVERIFY(time);
         auto *readout = TransportInput::readout(time);
-        auto *view = playback->quickTransportWidget();
-        auto *input = TestSupport::quickInputWindow(view);
+        const auto *bar = playback->quickTransportItem();
+        auto *input = bar->window();
         QVERIFY(readout && readout->isVisible());
         QCOMPARE(input, &window);
-        const auto *bar = view->rootObject();
         const auto timePos = readout->mapToItem(bar, QPointF());
         const auto start = bar->mapToScene(QPointF(0, timePos.y()));
         const QRectF controls(start, QSizeF(timePos.x() - 1, readout->height()));
@@ -1338,7 +1337,7 @@ namespace {
     }
 
     void captureApplicationMenus(Gallery &gallery, MainWindow &window) {
-        auto *bar = window.findChild<MainMenuView *>();
+        auto *bar = window.menuView();
         QVERIFY(bar);
         if (!bar->isInWindowMenu())
             return;
@@ -1348,8 +1347,9 @@ namespace {
             const auto match = std::find_if(actions.cbegin(), actions.cend(), [&](QAction *action) {
                 return action->text() == title;
             });
-            QVERIFY(match != actions.cend() && (*match)->menu());
-            auto *menu = (*match)->menu();
+            QVERIFY(match != actions.cend());
+            auto *menu = QuickMenu::fromAction(*match);
+            QVERIFY(menu);
             const bool collapsed = bar->overflowedMenuActions().contains(*match);
             if (collapsed) {
                 TestSupport::openMainMenu(*bar, *bar->overflowMenu());
@@ -1399,13 +1399,13 @@ namespace {
     }
 
     void captureTransportReadouts(Gallery &gallery, MainWindow &window) {
-        auto *view = window.findChild<PlaybackView *>();
+        auto *view = window.titleBar()->playbackView();
         auto *time = window.findChild<TimeComboBox *>(QStringLiteral("elTime"));
         auto *tempo = window.findChild<TempoComboBox *>(QStringLiteral("elTempo"));
         auto *meter = window.findChild<TimeSignatureComboBox *>(QStringLiteral("elTimeSignature"));
         requireCapture(view && time && tempo && meter,
                        QStringLiteral("Missing transport readouts"));
-        auto *strip = view->quickTransportWidget()->rootObject();
+        auto *strip = view->quickTransportItem();
         requireCapture(strip && strip->window() == &window && strip->isVisible(),
                        QStringLiteral("Transport controls were not shown in the editor window"));
 #ifdef Q_OS_WIN
@@ -1483,7 +1483,7 @@ namespace {
         };
         auto &lead = createProject(QStringLiteral("Moonlight"));
         auto &window = *lead.window;
-        auto *menuBar = window.findChild<MainMenuView *>();
+        auto *menuBar = window.menuView();
         requireCapture(menuBar, QStringLiteral("Project menu bar is missing"));
 
         captureProjectPrompt(gallery, window, QStringLiteral("New project - choose a window"),
@@ -1740,10 +1740,10 @@ void ApplicationGuiTests::captureProjectTitleStates() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *title = window.findChild<TitleBarComboBox *>();
+    auto *title = window.titleBar()->titleComboBox();
     auto *surface = TestSupport::quickInputWindow(title);
     QVERIFY(surface && title->rootObject()->isVisible());
-    auto *chrome = window.findChild<MainTitleBar *>();
+    auto *chrome = window.titleBar();
     QVERIFY(chrome);
     window.raise();
     window.requestActivate();
@@ -2498,7 +2498,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(editorState.clearTrackPanelSelection(workspaceContext, true, true, false));
     QVERIFY(editorState.setSelectedNotes(workspaceContext, clipId, {}));
 
-    auto *projectTitle = window.findChild<TitleBarComboBox *>();
+    auto *projectTitle = window.titleBar()->titleComboBox();
     QVERIFY(projectTitle && projectTitle->popupWindow());
     projectTitle->showPopup();
     auto *projectPopup = projectTitle->popupWindow();

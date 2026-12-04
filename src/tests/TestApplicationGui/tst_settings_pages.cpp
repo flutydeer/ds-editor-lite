@@ -54,7 +54,7 @@
 #include <QKeySequence>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QMenu>
+#include "UI/Utils/QuickMenu.h"
 #include <QMessageBox>
 #include <QLocale>
 #include <QPointer>
@@ -346,7 +346,7 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     languageManager.setPreference(general.uiLanguage);
     MainWindow window;
     window.resize(1200, 800);
-    auto *menuBar = window.findChild<MainMenuView *>();
+    auto *menuBar = window.menuView();
     QVERIFY(menuBar);
     menuBar->setNativeMenuBar(false);
     window.show();
@@ -366,7 +366,7 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     QVERIFY(beforeUndo);
     QAction *undo = nullptr;
     for (auto *entry : menuBar->actions()) {
-        if (auto *menu = entry->menu()) {
+        if (auto *menu = QuickMenu::fromAction(entry)) {
             for (auto *action : menu->actions()) {
                 if (action->shortcut() == QKeySequence(QStringLiteral("Ctrl+Z")))
                     undo = action;

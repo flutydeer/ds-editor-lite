@@ -36,7 +36,7 @@ void NativeDesktopTests::documentMenusReturnInputToTheVisibleEditor() {
         const auto commands = bar->topLevelMenuActions();
         QVERIFY(!commands.isEmpty());
         for (auto *entry : commands) {
-            auto *menu = entry->menu();
+            auto *menu = QuickMenu::fromAction(entry);
             QVERIFY(menu);
             if (bar->overflowedMenuActions().contains(entry)) {
                 TestSupport::openMainMenu(*bar, *bar->overflowMenu());
@@ -72,7 +72,7 @@ void NativeDesktopTests::documentMenusReturnInputToTheVisibleEditor() {
         window.update();
         QTRY_VERIFY(!frames.isEmpty());
     };
-    auto *mainTitle = main.findChild<MainTitleBar *>();
+    auto *mainTitle = main.titleBar();
     QVERIFY(mainTitle);
     exercise(main, *mainTitle);
     if (QTest::currentTestFailed())

@@ -11,6 +11,7 @@
 #include "UI/Views/Common/SegmentedTabBar.h"
 #include "UI/Views/Common/TempoEditWidget.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
+#include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/TempoComboBox.h"
 #include "UI/Views/MainTitleBar/TempoPopupWidget.h"
 #include "UI/Views/MainTitleBar/TimeComboBox.h"
@@ -39,13 +40,28 @@
 #include <QSignalSpy>
 #include <QtTest/QTest>
 
+namespace {
+    struct TransportSurface {
+        QQuickWindow window;
+        MainTitleBar title{nullptr, &window, {.mainMenu = false}};
+        PlaybackView &controls = *title.playbackView();
+
+        void show() {
+            window.resize(720, title.height());
+            title.attachQuickPresentation(window.contentItem());
+            window.show();
+            window.requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(&window));
+        }
+    };
+}
+
 void ApplicationGuiTests::playbackTextInputsValidateCommitAndCancel() {
     auto &runtime = *context->m_coreRuntime;
     playbackController->setPosition(0);
-    PlaybackView controls;
-    controls.show();
-    controls.activateWindow();
-    QTRY_VERIFY(controls.isActiveWindow());
+    TransportSurface surface;
+    surface.show();
+    auto &controls = surface.controls;
     auto *tempo = controls.findChild<TempoComboBox *>();
     auto *signature = controls.findChild<TimeSignatureComboBox *>();
     auto *position = controls.findChild<TimeComboBox *>("elTime");
@@ -187,10 +203,9 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QVERIFY(runtime.timeline().setTempo(commandContext(), 1920, 90));
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 2, 3, 4));
     playbackController->setPosition(0);
-    PlaybackView controls;
-    controls.show();
-    controls.activateWindow();
-    QTRY_VERIFY(controls.isActiveWindow());
+    TransportSurface surface;
+    surface.show();
+    auto &controls = surface.controls;
     auto *tempo = controls.findChild<TempoComboBox *>();
     auto *signature = controls.findChild<TimeSignatureComboBox *>();
     QVERIFY(tempo && signature);
@@ -295,10 +310,9 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     appearance->timecodeFormat = AppearanceOption::TimecodeFormat::BarBeatTick;
     appOptions->notifyOptionsChanged(AppOptionsGlobal::Appearance);
 
-    PlaybackView controls;
-    controls.show();
-    controls.activateWindow();
-    QTRY_VERIFY(controls.isActiveWindow());
+    TransportSurface surface;
+    surface.show();
+    auto &controls = surface.controls;
     auto *combo = controls.findChild<TimeComboBox *>(QStringLiteral("elTime"));
     QVERIFY(combo);
     const auto &timeline = context->m_appModel->timeline();
@@ -419,15 +433,14 @@ void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange_data() {
 void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange() {
     QFETCH(bool, shortcut);
     auto &runtime = *context->m_coreRuntime;
-    PlaybackView controls;
-    controls.show();
-    controls.activateWindow();
-    QTRY_VERIFY(controls.isActiveWindow());
+    TransportSurface surface;
+    surface.show();
+    auto &controls = surface.controls;
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 0, 3, 4));
     QVERIFY(runtime.playback().clearLoop(commandContext()));
-    auto *strip = controls.findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
-    QVERIFY(strip && strip->rootObject());
-    auto *loop = strip->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnLoop"));
+    auto *strip = controls.quickTransportItem();
+    QVERIFY(strip && strip->window());
+    auto *loop = strip->findChild<QQuickItem *>(QStringLiteral("btnLoop"));
     QVERIFY(loop && !loop->property("checked").toBool());
     QVERIFY(runtime.playback().seek(commandContext(), 1920));
     historyManager->reset();
@@ -436,9 +449,9 @@ void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange() {
     const auto snapshot = [&] { return runtime.playback().getPlayback(before.documentId); };
     const auto toggle = [&] {
         if (shortcut)
-            QTest::keyClick(&controls, Qt::Key_L, Qt::AltModifier);
+            QTest::keyClick(&surface.window, Qt::Key_L, Qt::AltModifier);
         else
-            QTest::mouseClick(strip, Qt::LeftButton, {},
+            QTest::mouseClick(&surface.window, Qt::LeftButton, {},
                               loop->mapToScene(loop->boundingRect().center()).toPoint());
     };
 
@@ -476,16 +489,16 @@ void ApplicationGuiTests::nativeTransportSupportsAccessibleKeyboardAndPointerAct
     const auto restoreFocus = qScopeGuard([&] { style->setTabFocusBehavior(previousTabFocus); });
     style->setTabFocusBehavior(Qt::TabFocusAllControls);
     PlaybackView host;
-    auto *embedded = host.findChild<QQuickWidget *>(QStringLiteral("playbackButtons"));
-    QVERIFY(embedded && embedded->rootObject());
+    auto *embedded = host.quickTransportItem();
+    QVERIFY(embedded);
     QQmlEngine engine;
     installEditorQuickIcons(engine);
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/TransportButtons.qml")));
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     QQuickWindow window;
     std::unique_ptr<QObject> owner(component.createWithInitialProperties({
-        {"colors", embedded->rootObject()->property("colors")},
-        {"labels", embedded->rootObject()->property("labels")}
+        {"colors", embedded->property("colors")},
+        {"labels", embedded->property("labels")}
     }));
     auto *buttons = qobject_cast<QQuickItem *>(owner.get());
     QVERIFY2(buttons, qPrintable(component.errorString()));

@@ -46,7 +46,6 @@
 #include <QClipboard>
 #include <QKeySequence>
 #include <QLineEdit>
-#include <QMenu>
 #include <QPointer>
 #include <QPushButton>
 #include <QMimeData>
@@ -249,20 +248,20 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
         trackController->setParentWidget(nullptr);
         Dialog::setGlobalContext(nullptr);
     });
-    auto *menuBar = window.findChild<MainMenuView *>();
+    auto *menuBar = window.menuView();
     QVERIFY(menuBar);
     menuBar->setNativeMenuBar(false);
-    auto *titleBar = window.findChild<MainTitleBar *>();
+    auto *titleBar = window.titleBar();
     QVERIFY(titleBar);
     titleBar->setInWindowMenu(true);
-    QMenu *fileMenu = nullptr;
-    QMenu *importMenu = nullptr;
+    QuickMenu *fileMenu = nullptr;
+    QuickMenu *importMenu = nullptr;
     for (auto *entry : menuBar->topLevelMenuActions()) {
-        for (auto *action : entry->menu()->actions()) {
-            if (action->menu() &&
+        for (auto *action : QuickMenu::fromAction(entry)->actions()) {
+            if (auto *submenu = QuickMenu::fromAction(action); submenu &&
                 action->text() == QCoreApplication::translate("MainMenuViewPrivate", "Import")) {
-                fileMenu = entry->menu();
-                importMenu = action->menu();
+                fileMenu = QuickMenu::fromAction(entry);
+                importMenu = submenu;
             }
         }
     }

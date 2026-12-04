@@ -64,18 +64,21 @@ namespace {
 
 void ApplicationGuiTests::documentButtonsSaveAndNavigateHistory() {
     historyManager->reset();
-    ActionButtonsView actions;
-    actions.resize(actions.width(), 40);
-    actions.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&actions));
+    QQuickWindow host;
+    ActionButtonsView actions(&host);
     auto *strip = actions.rootObject();
     QVERIFY(strip);
+    strip->setParentItem(host.contentItem());
+    strip->setSize({strip->implicitWidth(), 40});
+    host.resize(qCeil(strip->width()), 40);
+    host.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&host));
     const auto save = strip->findChild<QQuickItem *>("btnSave");
     const auto undo = strip->findChild<QQuickItem *>("btnUndo");
     const auto redo = strip->findChild<QQuickItem *>("btnRedo");
     QVERIFY(save && undo && redo);
     const auto click = [&](QQuickItem *button) {
-        QTest::mouseClick(&actions, Qt::LeftButton, {},
+        QTest::mouseClick(&host, Qt::LeftButton, {},
                           button->mapToScene(button->boundingRect().center()).toPoint());
     };
     QSignalSpy saved(&actions, &ActionButtonsView::saveTriggered);
@@ -91,7 +94,7 @@ void ApplicationGuiTests::documentButtonsSaveAndNavigateHistory() {
     QTRY_COMPARE(context->m_appModel->timeline().tempoAt(0), original);
     QVERIFY(!undo->isEnabled() && redo->isEnabled());
     redo->forceActiveFocus(Qt::TabFocusReason);
-    QTest::keyClick(&actions, Qt::Key_Space);
+    QTest::keyClick(&host, Qt::Key_Space);
     QTRY_COMPARE(context->m_appModel->timeline().tempoAt(0), edited);
     QVERIFY(undo->isEnabled() && !redo->isEnabled());
 }
@@ -265,7 +268,7 @@ void ApplicationGuiTests::titleTextPreservesNeutralEdgesOverTheWindow() {
                                         false);
     host.show();
     auto &window = *host.window;
-    auto *bar = window.findChild<MainTitleBar *>();
+    auto *bar = window.titleBar();
     QVERIFY(bar && bar->menuView()->quickStrip() && bar->titleComboBox());
     auto *menu = bar->menuView();
     auto *strip = menu->quickStrip();
@@ -335,7 +338,7 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
     if (QTest::currentTestFailed())
         return;
     EditorWorkspaceHost *workspaceHost = fixture.window.get();
-    auto *chrome = workspaceHost->findChild<MainTitleBar *>();
+    auto *chrome = workspaceHost->titleBar();
     if (detached) {
         QVERIFY(QMetaObject::invokeMethod(fixture.window.get(), "detachBottomPanel"));
         auto *window = fixture.window->detachedPanelWindow();
@@ -392,7 +395,7 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
         QTest::mouseClick(&window, button, Qt::NoModifier,
                           item->mapToScene(item->boundingRect().center()).toPoint());
     };
-    auto *transport = chrome->playbackView()->quickTransportWidget()->rootObject();
+    auto *transport = chrome->playbackView()->quickTransportItem();
     QVERIFY(transport && chrome->quickInteractiveItems().contains(transport));
     QCOMPARE(transport->window(), &window);
     QCOMPARE(transport->property("windowOrigin").toPointF(), transport->mapToScene(QPointF()));
@@ -438,7 +441,7 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
     if (menuBar->isInWindowMenu()) {
         const auto commands = menuBar->topLevelMenuActions();
         QVERIFY(!commands.isEmpty());
-        const auto *fileMenu = commands.front()->menu();
+        const auto *fileMenu = QuickMenu::fromAction(commands.front());
         QVERIFY(fileMenu);
         tempo->forceActiveFocus(Qt::TabFocusReason);
         QTRY_COMPARE(window.activeFocusItem(), tempo);
@@ -464,7 +467,7 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
     QTest::keyClick(&window, Qt::Key_Z, Qt::ControlModifier);
     QTRY_COMPARE(context->m_appModel->timeline().tempoAt(0), baseTempo);
 
-    if (auto *close = chrome->quickSystemButton(SystemWindowButton::Role::Close)) {
+    if (auto *close = chrome->quickSystemButton(WindowControl::Close)) {
         auto edge = close->mapToScene(QPointF(close->width() - 1, close->height() / 2)).toPoint();
         edge.setX(qMin(edge.x(), window.width() - 1));
         QTest::mousePress(&window, Qt::LeftButton, {}, edge);
@@ -494,8 +497,8 @@ void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {
         TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault);
     fixture.show();
 
-    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->titleBar();
+    auto *menu = fixture.window->menuView();
     QVERIFY(titleBar);
     QVERIFY(menu);
     settleLayout();
@@ -512,7 +515,7 @@ void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {
 
     if (!inWindow) {
         // A global menu must retain every top-level action, regardless of widget width.
-        menu->setFixedWidth(0);
+        TestSupport::resizeInlineMenu(*menu, 0);
         settleLayout();
         QVERIFY(!menu->isOverflowing());
         QVERIFY(menu->overflowedMenuActions().isEmpty());
@@ -524,8 +527,8 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
     TestSupport::MainWindowFixture fixture;
     fixture.show();
 
-    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->titleBar();
+    auto *menu = fixture.window->menuView();
     QVERIFY(titleBar);
     QVERIFY(menu);
     auto *combo = titleBar->titleComboBox();
@@ -573,14 +576,14 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
 }
 
 void ApplicationGuiTests::titleBarComboBoxCapsAndSqueezesTheProjectTitle() {
-    // Native caption buttons can impose a minimum width larger than the selector.
-    QWidget host(nullptr, Qt::FramelessWindowHint);
-    auto *layout = new QHBoxLayout(&host);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    auto *combo = new TitleBarComboBox(&host);
-    layout->addWidget(combo);
-    layout->addStretch();
+    QQuickWindow host;
+    MainTitleBar title(nullptr, &host, {.mainMenu = false, .projectSelector = true,
+                                       .playback = false, .leftMargin = 0});
+    title.attachQuickPresentation(host.contentItem());
+    auto *combo = title.titleComboBox();
+    auto *selector = combo->rootObject();
+    const auto minimumWidth = combo->minimumSizeHint().width();
+    constexpr int maximumWidth = 360;
 
     // Qt falls back to three dots when the font cannot render the single
     // ellipsis glyph, and the offscreen test font cannot.
@@ -596,21 +599,22 @@ void ApplicationGuiTests::titleBarComboBoxCapsAndSqueezesTheProjectTitle() {
     const auto shortTitle = QStringLiteral("Demo project");
     combo->setTitle(shortTitle);
     settleLayout();
-    QCOMPARE(combo->width(), combo->sizeHint().width());
-    QVERIFY(combo->width() < combo->maximumWidth());
+    QCOMPARE(selector->width(), combo->sizeHint().width());
+    QVERIFY(selector->width() < maximumWidth);
     QCOMPARE(combo->visibleTitle(), shortTitle);
 
     // A long project name stops growing at the cap, and the selector no longer
     // pins the layout to its own text width.
     const auto longTitle = QString(120, QChar(u'W'));
     combo->setTitle(longTitle);
-    QCOMPARE(combo->maximumWidth(), 360);
-    QCOMPARE(combo->minimumWidth(), 80);
-    QCOMPARE(combo->sizeHint().width(), combo->maximumWidth());
-    // The visible text elides, so the complete name stays in the tooltip.
-    QCOMPARE(combo->toolTip(), longTitle);
+    QCOMPARE(minimumWidth, 80);
+    QCOMPARE(combo->sizeHint().width(), maximumWidth);
+    auto *button = selector->findChild<QQuickItem *>(QStringLiteral("projectTitleButton"));
+    auto *accessible = button ? QAccessible::queryAccessibleInterface(button) : nullptr;
+    QVERIFY(accessible);
+    QCOMPARE(accessible->text(QAccessible::Name), longTitle);
     settleLayout();
-    QCOMPARE(combo->width(), combo->maximumWidth());
+    QCOMPARE(selector->width(), maximumWidth);
     QVERIFY(isElided(combo->visibleTitle()));
     QVERIFY(combo->visibleTitle().size() < longTitle.size());
 
@@ -618,23 +622,23 @@ void ApplicationGuiTests::titleBarComboBoxCapsAndSqueezesTheProjectTitle() {
     // minimum the layout is allowed to use, and the visible text shrinks with it.
     host.resize(200, 40);
     settleLayout();
-    QVERIFY(combo->width() < combo->maximumWidth());
-    QVERIFY(combo->width() >= combo->minimumWidth());
+    QVERIFY(selector->width() < maximumWidth);
+    QVERIFY(selector->width() >= minimumWidth);
     const auto squeezedTitle = combo->visibleTitle();
     QVERIFY(isElided(squeezedTitle));
     QVERIFY(squeezedTitle.size() < longTitle.size());
     // The elided text fits what the left padding and the arrow leave over.
-    QVERIFY(QFontMetrics(combo->font()).horizontalAdvance(squeezedTitle) <= combo->width() - 40);
+    QVERIFY(QFontMetrics(combo->font()).horizontalAdvance(squeezedTitle) <= selector->width() - 40);
 
     // The smallest allowed width still leaves room for a few characters and the
     // ellipsis, so the selector never turns into an empty pill.
-    host.resize(combo->minimumWidth(), 40);
+    host.resize(title.minimumSizeHint().width(), 40);
     settleLayout();
-    QCOMPARE(combo->width(), combo->minimumWidth());
+    QCOMPARE(selector->width(), minimumWidth);
     QVERIFY(isElided(combo->visibleTitle()));
     QVERIFY(!combo->visibleTitle().isEmpty());
     QVERIFY(QFontMetrics(combo->font()).horizontalAdvance(combo->visibleTitle()) <=
-            combo->minimumWidth() - 40);
+            minimumWidth - 40);
 }
 
 void ApplicationGuiTests::titleBarSelectorYieldsBeforeTheMenuBar_data() {
@@ -648,13 +652,15 @@ void ApplicationGuiTests::titleBarSelectorYieldsBeforeTheMenuBar() {
     TestSupport::MainWindowFixture fixture(TestSupport::MainWindowFixture::MenuPlacement::InWindow,
                                            nativeFrame);
     fixture.show();
-    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->titleBar();
+    auto *menu = fixture.window->menuView();
     QVERIFY(titleBar && menu);
     auto *combo = titleBar->titleComboBox();
     QVERIFY(combo);
 
     // A title wide enough to ask for the whole selector cap.
+    auto *selector = combo->rootObject();
+    const auto minimumWidth = combo->minimumSizeHint().width();
     combo->setTitle(QString(120, QChar(u'W')));
     settleLayout();
 
@@ -670,17 +676,17 @@ void ApplicationGuiTests::titleBarSelectorYieldsBeforeTheMenuBar() {
     settleLayout();
     QVERIFY(!menu->isOverflowing());
     QVERIFY(menu->overflowedMenuActions().isEmpty());
-    QVERIFY(combo->width() < combo->sizeHint().width());
-    QVERIFY(combo->width() > combo->minimumWidth());
+    QVERIFY(selector->width() < combo->sizeHint().width());
+    QVERIFY(selector->width() > minimumWidth);
 
     // The narrowest the window allows: the menu bar starts collapsing, and by
     // then the selector is already at its minimum. This is the priority rule:
     // the selector always gives way before the menu bar does.
     fixture.window->resize(fixture.window->minimumSizeHint().width(), fixture.window->height());
     settleLayout();
-    QVERIFY(combo->width() >= combo->minimumWidth());
+    QVERIFY(selector->width() >= minimumWidth);
     if (menu->isOverflowing())
-        QCOMPARE(combo->width(), combo->minimumWidth());
+        QCOMPARE(selector->width(), minimumWidth);
 }
 
 void ApplicationGuiTests::titleBarResizeWalkKeepsTheMenuBarWhole_data() {
@@ -694,8 +700,8 @@ void ApplicationGuiTests::titleBarResizeWalkKeepsTheMenuBarWhole() {
     TestSupport::MainWindowFixture fixture(TestSupport::MainWindowFixture::MenuPlacement::InWindow,
                                            nativeFrame);
     fixture.show();
-    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->titleBar();
+    auto *menu = fixture.window->menuView();
     QVERIFY(titleBar && menu);
     auto *combo = titleBar->titleComboBox();
     QVERIFY(combo);
@@ -705,20 +711,15 @@ void ApplicationGuiTests::titleBarResizeWalkKeepsTheMenuBarWhole() {
     // than its full inline width in this range, not even for one intermediate
     // layout pass. A single-pass budget keeps it from flickering in and out of
     // the overflow menu while the window is dragged.
-    class WidthRecorder final : public QObject {
-    public:
-        explicit WidthRecorder(MainMenuView *menuBar) : m_menuBar(menuBar) {}
-        bool eventFilter(QObject *watched, QEvent *event) override {
-            Q_UNUSED(watched)
-            if (event->type() == QEvent::Resize &&
-                m_menuBar->width() < m_menuBar->sizeHint().width())
-                ++squeezedPasses;
-            return false;
-        }
-        MainMenuView *m_menuBar;
-        int squeezedPasses = 0;
-    } recorder(menu);
-    menu->installEventFilter(&recorder);
+    auto *selector = combo->rootObject();
+    auto *strip = menu->quickStrip();
+    QVERIFY(strip);
+    int squeezedPasses = 0;
+    const auto recorder = connect(strip, &QQuickItem::widthChanged, this, [&] {
+        if (strip->width() < menu->sizeHint().width())
+            ++squeezedPasses;
+    });
+    const auto disconnectRecorder = qScopeGuard([&] { disconnect(recorder); });
 
     combo->setTitle(QString(120, QChar(u'W')));
     settleLayout();
@@ -736,12 +737,10 @@ void ApplicationGuiTests::titleBarResizeWalkKeepsTheMenuBarWhole() {
     for (int step = 1; step <= 60; ++step) {
         fixture.window->resize(start - step, fixture.window->height());
         settleLayout();
-        if (combo->width() <= combo->minimumWidth() + 20)
+        if (selector->width() <= combo->minimumSizeHint().width() + 20)
             break;
     }
-    menu->removeEventFilter(&recorder);
-
-    QCOMPARE(recorder.squeezedPasses, 0);
+    QCOMPARE(squeezedPasses, 0);
     QVERIFY(!menu->isOverflowing());
 }
 
@@ -749,7 +748,7 @@ void ApplicationGuiTests::hiddenMenuBarKeepsEveryTopLevelMenuInline() {
     TestSupport::MainWindowFixture fixture;
     fixture.show();
 
-    auto *menu = fixture.window->findChild<MainMenuView *>();
+    auto *menu = fixture.window->menuView();
     QVERIFY(menu);
     settleLayout();
 
@@ -778,7 +777,7 @@ void ApplicationGuiTests::titleBarDoubleClickOnTheEmptyBackgroundZoomsTheWindow(
     TestSupport::MainWindowFixture fixture;
     fixture.show();
 
-    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
+    auto *titleBar = fixture.window->titleBar();
     QVERIFY(titleBar);
     settleLayout();
 

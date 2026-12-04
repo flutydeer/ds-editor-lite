@@ -18,7 +18,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QMenu>
+#include "UI/Utils/QuickMenu.h"
 #include <QScopeGuard>
 #include <QtTest/QTest>
 
@@ -58,7 +58,7 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     auto *timeline = host.window->findChild<TimelineItem *>("pianoRollTimelineView");
     QVERIFY(timeline);
     const auto initialTimelineColor = timeline->barTickColor();
-    auto *menuBar = host.window->findChild<MainMenuView *>();
+    auto *menuBar = host.window->menuView();
     QVERIFY(menuBar);
     QAction *undoAction = nullptr;
     for (auto *entry : menuBar->actions()) {

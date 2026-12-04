@@ -196,13 +196,13 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     if (QTest::currentTestFailed())
         return;
     const auto before = context->m_coreRuntime->documentVersion();
-    auto *bar = fixture.window->findChild<MainMenuView *>();
+    auto *bar = fixture.window->menuView();
     QVERIFY(bar);
-    QMenu *file = nullptr;
+    QuickMenu *file = nullptr;
     QAction *manage = nullptr;
     const auto command = QCoreApplication::translate("MainMenuViewPrivate", "Manage packages");
     for (auto *menuAction : bar->actions()) {
-        if (auto *menu = menuAction->menu()) {
+        if (auto *menu = QuickMenu::fromAction(menuAction)) {
             for (auto *action : menu->actions()) {
                 if (action->text() == command) {
                     manage = action;
