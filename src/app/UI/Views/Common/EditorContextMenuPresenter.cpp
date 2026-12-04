@@ -5,18 +5,15 @@
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickMenu.h"
 
-#include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/ObjectContext.h>
 #include <lite/Support/SystemUtils.h>
 #include <QAction>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
-#include <QQuickRenderControl>
-#include <QQuickWidget>
 #include <QQuickWindow>
 
 namespace {
@@ -25,33 +22,13 @@ namespace {
             if (auto *engine = qmlEngine(item))
                 return *engine;
         }
-        if (QQuickRenderControl::renderWindowFor(anchor.window())) {
-            for (auto *widget : QApplication::allWidgets()) {
-                if (auto *host = qobject_cast<QQuickWidget *>(widget);
-                    host && host->quickWindow() == anchor.window()) {
-                    return *host->engine();
-                }
-            }
-        }
         return sharedEditorQmlEngine();
     }
 }
 
-void EditorContextMenuPresenter::popup(std::unique_ptr<Menu> menu, QQuickItem *anchor,
-                                       QPointF globalPosition) {
-    if (menu && !menu->isEmpty())
-        popupModel(std::move(menu), anchor, globalPosition);
-}
-
 void EditorContextMenuPresenter::popup(std::unique_ptr<QuickMenu> menu, QQuickItem *anchor,
                                        QPointF globalPosition) {
-    if (menu && !menu->isEmpty())
-        popupModel(std::move(menu), anchor, globalPosition);
-}
-
-void EditorContextMenuPresenter::popupModel(std::unique_ptr<QObject> menu, QQuickItem *anchor,
-                                            QPointF globalPosition) {
-    if (!anchor || !EditorInputSurface(anchor).isVisible())
+    if (!menu || menu->isEmpty() || !anchor || !EditorInputSurface(anchor).isVisible())
         return;
     for (auto *existing : anchor->findChildren<EditorContextMenuPresenter *>(
              QString(), Qt::FindDirectChildrenOnly)) {
@@ -63,11 +40,11 @@ void EditorContextMenuPresenter::popupModel(std::unique_ptr<QObject> menu, QQuic
 }
 
 EditorContextMenuPresenter::EditorContextMenuPresenter(QQuickItem &anchor,
-                                                       std::unique_ptr<QObject> menu)
+                                                       std::unique_ptr<QuickMenu> menu)
     : QObject(&anchor), m_context(SingletonRegistry::current()), m_menu(menu.release()),
-      m_anchor(&anchor), m_scene(anchor.window()), m_owner(EditorInputSurface(&anchor).renderWindow()),
-      m_previousWidget(m_owner != m_scene ? QApplication::focusWidget() : nullptr),
+      m_anchor(&anchor), m_scene(anchor.window()),
       m_previousQuickFocus(m_scene ? m_scene->activeFocusItem() : nullptr) {
+    m_menu->setParent(this);
     connect(&anchor, &QQuickItem::windowChanged, this, &EditorContextMenuPresenter::close);
     connect(&anchor, &QQuickItem::visibleChanged, this, [this] {
         if (!m_anchor || !m_anchor->isVisible())
@@ -88,11 +65,10 @@ bool EditorContextMenuPresenter::open(QPointF globalPosition) {
     installEditorQuickIcons(engine);
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/EditorContextMenu.qml")));
     const auto &theme = *ThemeManager::instance();
-    const auto *widgetMenu = qobject_cast<Menu *>(m_menu.data());
     QVariantMap properties{
         {"presenter", QVariant::fromValue(this)},
         {"sourceMenu", QVariant::fromValue(m_menu.data())},
-        {"menuFont", widgetMenu ? widgetMenu->font() : QGuiApplication::font()},
+        {"menuFont", QGuiApplication::font()},
         {"ink", theme.semanticColor(QStringLiteral("text.primary"))},
         {"disabledInk", theme.semanticColor(QStringLiteral("control.foreground.disabled"))},
         {"popupSurface", theme.semanticColor(QStringLiteral("surface.popup"))},
@@ -121,12 +97,8 @@ QVariantMap EditorContextMenuPresenter::prepare(QObject *source) {
     const SingletonRegistry::Scope scope(m_context);
     if (auto *menu = qobject_cast<QuickMenu *>(source)) {
         emit menu->aboutToShow();
-        const auto ratio = m_owner ? m_owner->devicePixelRatio() : 1.0;
+        const auto ratio = m_scene ? m_scene->effectiveDevicePixelRatio() : 1.0;
         return applicationMenuSpec(*menu, ratio, QGuiApplication::font());
-    }
-    if (auto *menu = qobject_cast<Menu *>(source)) {
-        emit menu->aboutToShow();
-        return applicationMenuSpec(*menu);
     }
     return {};
 }
@@ -156,9 +128,7 @@ void EditorContextMenuPresenter::presented(QObject *source, QQuickItem *content)
 
 void EditorContextMenuPresenter::dismissed(QObject *source, QQuickItem *) {
     const SingletonRegistry::Scope scope(m_context);
-    if (auto *menu = qobject_cast<Menu *>(source))
-        emit menu->aboutToHide();
-    else if (auto *menu = qobject_cast<QuickMenu *>(source))
+    if (auto *menu = qobject_cast<QuickMenu *>(source))
         emit menu->aboutToHide();
     if (source == m_menu && !m_finishing) {
         m_finishing = true;
@@ -170,9 +140,7 @@ void EditorContextMenuPresenter::dismissed(QObject *source, QQuickItem *) {
 void EditorContextMenuPresenter::currentActionChanged(QObject *source, QObject *object) {
     const SingletonRegistry::Scope scope(m_context);
     auto *action = qobject_cast<QAction *>(object);
-    if (auto *menu = qobject_cast<Menu *>(source))
-        emit menu->hovered(action);
-    else if (auto *menu = qobject_cast<QuickMenu *>(source); menu && (!action || !action->isEnabled()))
+    if (auto *menu = qobject_cast<QuickMenu *>(source); menu && (!action || !action->isEnabled()))
         emit menu->hovered(action);
     if (action && action->isEnabled())
         action->hover();
@@ -212,17 +180,13 @@ void EditorContextMenuPresenter::finish() {
 }
 
 void EditorContextMenuPresenter::restoreFocus() {
-    if (!m_owner || QGuiApplication::modalWindow())
+    if (!m_scene || QGuiApplication::modalWindow())
         return;
     const auto *active = QGuiApplication::focusWindow();
-    if (active && active != m_owner && (active->type() != Qt::Popup || active->isVisible()))
+    if (active && active != m_scene && (active->type() != Qt::Popup || active->isVisible()))
         return;
     if (QGuiApplication::applicationState() == Qt::ApplicationActive)
-        m_owner->requestActivate();
-    if (m_previousWidget && m_previousWidget->isVisible() && m_previousWidget->isEnabled() &&
-        EditorInputSurface(m_previousWidget).renderWindow() == m_owner) {
-        m_previousWidget->setFocus(Qt::PopupFocusReason);
-    }
+        m_scene->requestActivate();
     if (m_previousQuickFocus && m_previousQuickFocus->window() == m_scene &&
         m_previousQuickFocus->isVisible() && m_previousQuickFocus->isEnabled()) {
         m_previousQuickFocus->forceActiveFocus(Qt::PopupFocusReason);
