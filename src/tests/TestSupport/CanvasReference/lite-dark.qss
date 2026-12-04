@@ -1,3 +1,18 @@
+TimeGraphicsView {
+    background: transparent;
+    border: none;
+}
+
+TimeGraphicsView {
+    qproperty-barLineColor: ${editor.grid.bar};
+    qproperty-beatLineColor: ${editor.grid.beat};
+    qproperty-commonLineColor: ${editor.grid.subdivision};
+    qproperty-playPosIndicatorColor: ${editor.playhead};
+    qproperty-lastPlayPosIndicatorColor: ${editor.lastPlayhead};
+    qproperty-rubberBandBorderColor: ${editor.selection.border};
+    qproperty-rubberBandFillColor: ${editor.selection.fill};
+}
+
 QLineEdit#inlineEditLineEdit[editRole="Lyric"] {
     background: ${surface.input};
     border: 1px solid ${border.focus};

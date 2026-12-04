@@ -15,7 +15,7 @@
 - **多声道分道显示**：单声道一条车道，立体声上下两条（左/右），超过两条按序号。车道数 = `max(1, audioInfo.channels)`，车道高度 = 画布高度 / 车道数，始终铺满视口，没有纵向缩放和纵向滚动。
 - 左右声道各自独立采样，不复用轨道剪辑的**下混**峰值缓存。下混缓存在轨道编辑器继续使用，行为不变。
 - 左侧固定宽度列显示 **dB 标尺**（`audioChannelAxisWidth = 64`，与钢琴卷帘的键盘列同宽，切换 clip 类型时画布不横向跳动）。标尺按车道分带，每带画自己的刻度与声道标记（`L` / `R` / `1` / `2`…）。
-- 时间标尺（`TimelineView`）与钢琴卷帘共用同一份实现，横向缩放/滚动由波形画布驱动。
+- 时间标尺（`TimelineItem`）与钢琴卷帘共用同一份实现，横向缩放/滚动由波形画布驱动。
 - 第一次显示剪辑时，视口从第一个可听 tick 开始，滚动条位于最左端。拖动同一剪辑、修改属性或完成解码时，画布恢复素材内的滚动偏移。切换剪辑后回到新素材的左端。
 - 播放位置指示线跟着 `playbackController` 走，与钢琴卷帘、轨道列表同一路信号（`visualPositionChanged` / `lastPositionChanged`）。进入音频视图时还会补推一次 `position()` / `lastPosition()`，否则播放停止状态下切过来的视图会停在上一帧的旧位置。
 - 画布根据 `AudioDecodingController::loadState` 在可见区域中央显示一份提示。解码中显示转圈和「正在加载…」，文件缺失时显示半透明的「文件缺失」。状态发生变化时通过 `loadStateChanged` 刷新波形。
@@ -61,11 +61,10 @@ distanceFromCenter = pow(10, V / 20) * halfLaneHeight
 |----|----|
 | 车道几何（唯一来源） | `src/app/UI/Views/ClipEditor/AudioView/AudioLaneGeometry.h` |
 | dB 标尺 | `AudioDbAxis.{h,cpp}` |
-| 左侧标尺控件 | `AudioChannelAxisView.{h,cpp}` |
+| 左侧标尺控件 | `AudioChannelAxisItem.{h,cpp}` |
 | 视图数据快照 | `AudioViewContent.h` |
 | 波形画布 | `AudioCanvasItem.{h,cpp}` |
-| 窗口宿主 | `AudioViewRhiWidget.{h,cpp}` |
-| 页面布局 | `AudioView.{h,cpp}` |
+| 页面布局 | `AudioEditorPane.qml` 与 `AudioView.{h,cpp}` |
 | 接线 | `ClipEditorView.{h,cpp}` / `ToolBar/ClipEditorToolBarView.{h,cpp}` |
 
 新增文件无需改 CMake（`src/app/CMakeLists.txt` 用 `GLOB_RECURSE CONFIGURE_DEPENDS`）。
@@ -105,12 +104,12 @@ distanceFromCenter = pow(10, V / 20) * halfLaneHeight
 
 ## 主题
 
-颜色全部走 QSS token（`lite-dark` / `lite-light` 的 `clip-editor.qss`），QSS 改动需重新构建（资源编译进 `lite_res.qrc`）：
+波形画布和分贝标尺从主题的 `colors.json` 读取下列语义色，切换主题后刷新当前画面。
 
 | 属性 | token |
 |----|----|
 | `laneBackgroundColor`（所有车道同色，不交替） | `${editor.canvasAlternate}` |
-| `AudioChannelAxisView` 的 `laneBackgroundColor` / 左上角占位 | `${surface.panel}` |
+| `AudioChannelAxisItem` 的 `laneBackgroundColor` / 左上角占位 | `${surface.panel}` |
 | `laneSeparatorColor` | `${border.subtle}` |
 | `waveformCenterLineColor` | `${piano.roll.octaveDivider}` |
 | `clipRangeOverlayColor` | `${piano.roll.overlay}` |

@@ -295,7 +295,6 @@
         <file>theme/lite-dark/base.qss</file>
         <file>theme/lite-dark/controls.qss</file>
         <file>theme/lite-dark/clip-editor.qss</file>
-        <file>theme/lite-dark/mix-console.qss</file>
         <file>theme/lite-dark/dialogs.qss</file>
 
         <file>theme/lite-dark/lyricwrapview.qss</file>
@@ -306,7 +305,6 @@
         <file>theme/lite-light/base.qss</file>
         <file>theme/lite-light/controls.qss</file>
         <file>theme/lite-light/clip-editor.qss</file>
-        <file>theme/lite-light/mix-console.qss</file>
         <file>theme/lite-light/dialogs.qss</file>
         <file>theme/lite-light/lyricwrapview.qss</file>
 

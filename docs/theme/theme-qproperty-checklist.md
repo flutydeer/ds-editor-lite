@@ -12,10 +12,8 @@
 - 新增 qproperty 时须同步更新本清单；
 - **组合选择器里的每个类都必须声明该属性**。Qt 在 `QStyleSheetStyle::polish()` 阶段对每条
   `qproperty-*` 调用 `metaObject->indexOfProperty()`，找不到就打印
-  `does not have a property named ...` 警告，而且每次 polish 都会重复。后端独有的属性必须
-  另起单类规则，不能塞进共用的组合选择器。自动校验见
-  `GuiComponentTests::themeQssPropertiesResolveForAllTargets`（静态扫描全部主题 QSS 与 C++ 头文件）
-  和 `ApplicationGuiTests::themeQssDoesNotWarnOnAudioBackends`（两主题 × 两后端的运行时 polish 检查）。
+  `does not have a property named ...` 警告，而且每次 polish 都会重复。各类专用的属性应单独声明。
+  `GuiComponentTests::themeQssPropertiesResolveForAllTargets` 检查主题 QSS 与 C++ 属性是否匹配。
 
 值列为 lite-dark 当前值，供新主题参考。标注（非颜色）的属性为尺寸/开关类，通常各主题取相同值，但同样必须显式写出。
 
@@ -28,17 +26,6 @@
 | trackActiveColor | #9BBAFF |
 | thumbFillColor | #9BBAFF |
 | thumbBorderColor | #454545 |
-
-### TimeGraphicsView
-| 属性 | lite-dark 值 |
-|---|---|
-| barLineColor | `${editor.grid.bar}` |
-| beatLineColor | `${editor.grid.beat}` |
-| commonLineColor | `${editor.grid.subdivision}` |
-| playPosIndicatorColor | `${editor.playhead}` |
-| lastPlayPosIndicatorColor | `${editor.lastPlayhead}` |
-| rubberBandBorderColor | `${editor.selection.border}` |
-| rubberBandFillColor | `${editor.selection.fill}` |
 
 ### DividerLine
 | 属性 | lite-dark 值 |
@@ -112,31 +99,6 @@
 | peakHoldColor | `${meter.peakHold}` |
 | valueBackColor | `${meter.readoutBack}` |
 
-### TimelineView
-| 属性 | lite-dark 值 |
-|---|---|
-| playheadColor | `${editor.playhead}` |
-| barScaleColor | `${editor.playhead}` |
-| barTickColor | `${timeline.ruler.barTick}` |
-| beatScaleColor | `${timeline.ruler.beatScale}` |
-| beatTickColor | `${timeline.ruler.beatTick}` |
-| subdivisionFromColor | `${timeline.ruler.subdivisionFrom}` |
-| subdivisionToColor | `${timeline.ruler.subdivisionTo}` |
-| loopMarkerColor | `${editor.loop}` |
-| loopMarkerDisabledColor | `${editor.loopDisabled}` |
-| piecePendingColor | `${timeline.task.pending}` |
-| pieceRunningColor | `${timeline.task.runningLow}` |
-| pieceSuccessColor | `${timeline.task.success}` |
-| pieceFailedColor | `${timeline.task.failed}` |
-
-### TabPanelTitleBar
-| 属性 | lite-dark 值 |
-|---|---|
-| iconColor | rgb(240, 240, 240) |
-| iconDisabledColor | rgba(240, 240, 240, 102) |
-| iconOnColor | #9BBAFF |
-| iconOnDisabledColor | rgba(155, 186, 255, 102) |
-
 ## lyricwrapview.qss
 
 ### FillLyric--LyricWrapView
@@ -169,141 +131,19 @@
 
 主菜单图标使用 `icon.primary` 和 `icon.disabled`。播放和暂停图标分别使用 `accent.default` 和 `status.warning`，对应的选中背景使用 `playback.control.playingFill` 和 `playback.control.pausedFill`。
 
-## track-editor.qss
+## Qt Quick 工作区
 
-### TrackControlView>LevelMeter
-| 属性 | lite-dark 值 |
-|---|---|
-| padding（非颜色） | 0 |
-| spacing（非颜色） | 1 |
-| clipIndicatorLength（非颜色） | 6 |
-| showValueWhenHover（非颜色） | false |
-| dimmedColor | transparent |
-| clippedColor | `${meter.clipped}` |
-| safeColor | `${meter.safe}` |
-| warnColor | `${meter.warning}` |
-| criticalColor | `${meter.critical}` |
-| currentValueColor | `${meter.readout}` |
-
-### TracksGraphicsView
-| 属性 | lite-dark 值 |
-|---|---|
-| selectedTrackColor | `${surface.raised}` |
-| clipSelectedBorderColor ※ | `${text.emphasis}` |
-
-### InfoLaneView（含子类 TimeSignatureLaneView）
-| 属性 | lite-dark 值 |
-|---|---|
-| textColor | `${text.secondary}` |
-| markerColor | `${text.secondary}` |
-| hoverFillColor | `${control.fill.hover}` |
-| barLineColor | `${editor.grid.bar}` |
-| beatLineColor | `${editor.grid.beat}` |
-| commonLineColor | `${editor.grid.subdivision}` |
-| playheadColor | `${editor.playhead}` |
-| lastPlayheadColor | `${editor.lastPlayhead}` |
-
-### TrackListHeaderView
-| 属性 | lite-dark 值 |
-|---|---|
-| iconCheckedColor | `${accent.default}` |
+轨道、混音、钢琴卷帘、音素和参数编辑器从主题的 `colors.json` 读取语义色。主题切换时，同一编辑器无论停靠在主窗还是独立显示，都会重新绘制。时间网格使用 `editor.grid.*`，播放线使用 `editor.playhead`，参数曲线使用 `curve.*`。音频波形与分贝刻度的颜色映射见[音频视图设计](../design/audio-view.md#主题)。
 
 ## clip-editor.qss
 
-### PianoKeyboardView
-| 属性 | lite-dark 值 |
+### HorizontalPianoKeyboardView
+
+| 属性 | 语义色 |
 |---|---|
-| whiteKeyColor | `${piano.key.white}` |
-| blackKeyColor | `${piano.key.black}` |
-| dividerColor | `${piano.key.divider}` |
-
-### PianoRollGraphicsView
-| 属性 | lite-dark 值 |
-|---|---|
-| noteFontPixelSize（非颜色） | 13 |
-| whiteKeyColor | `${editor.canvasAlternate}` |
-| blackKeyColor | `${piano.roll.blackRow}` |
-| octaveDividerColor | `${piano.roll.octaveDivider}` |
-| noteSelectedBorderColor ※ | `${piano.roll.noteSelectedBorder}` |
-| noteHandleFillColor | `${piano.roll.noteHandle.fill}` |
-| noteHandleBorderColor | `${piano.roll.noteHandle.border}` |
-| noteHandleGripColor | `${piano.roll.noteHandle.grip}` |
-| pronunciationTextColor | `${piano.roll.pronunciation}` |
-| anchorColor | `${curve.anchor}` |
-| anchorSelectedColor | `${curve.anchorSelected}` |
-| anchorCurveColor | `${curve.anchor}` |
-| anchorPreviewColor | `${curve.anchorSelected}` |
-| clipRangeOverlayColor | `${piano.roll.overlay}` |
-| splitLineColor | `${editor.splitLine}` |
-| paramGraduateColor | `${curve.guide}` |
-| paramOriginalCurveColor | `${curve.original}` |
-| paramEditedCurveColor | `${curve.edited}` |
-| paramBackgroundLayerColor | `${editor.canvasAlternate}` |
-
-### ParamEditorGraphicsView
-| 属性 | lite-dark 值 |
-|---|---|
-| paramGraduateColor | `${curve.guide}` |
-| paramOriginalCurveColor | `${curve.original}` |
-| paramEditedCurveColor | `${curve.edited}` |
-| paramBackgroundLayerColor | `${editor.canvasAlternate}` |
-
-> Speaker Mix 绘图区颜色已迁移为主题 token `speakerMix.plot.*`（绘制代码直接读
-> `ThemeManager::semanticColor`），不再经 qproperty 桥，见 theme-token-map.md。
-
-### PhonemeView
-| 属性 | lite-dark 值 |
-|---|---|
-| hintTextColor | `${phoneme.hint}` |
-| textColor | `${phoneme.text}` |
-| positionLineColor | `${phoneme.positionLine}` |
-| noteBoundaryColor | `${phoneme.noteBoundary}` |
-| waveformColor | `${phoneme.waveform}` |
-
-### AudioViewGraphicsView 与 AudioViewRhiWidget 共用
-| 属性 | lite-dark 值 |
-|---|---|
-| laneBackgroundColor | `${editor.canvasAlternate}` |
-| laneSeparatorColor | `${border.subtle}` |
-| waveformCenterLineColor | `${piano.roll.octaveDivider}` |
-| clipRangeOverlayColor | `${piano.roll.overlay}` |
-| barLineColor | `${editor.grid.bar}` |
-| beatLineColor | `${editor.grid.beat}` |
-| commonLineColor | `${editor.grid.subdivision}` |
-| playPosIndicatorColor | `${editor.playhead}` |
-| lastPlayPosIndicatorColor | `${editor.lastPlayhead}` |
-
-### AudioViewRhiWidget 独有
-| 属性 | lite-dark 值 |
-|---|---|
-| emptyViewBackgroundColor | `${editor.canvasAlternate}` |
-
-`AudioViewGraphicsView` 是 `QGraphicsView`，空画布由 QSS 的 `background:` 绘制，没有
-`emptyViewBackgroundColor` 属性。RHI 后端自行清屏，才需要这个属性。两者历史上一度被写进
-同一条组合选择器，导致启动时反复出现属性缺失警告。共用块与后端独有块现在分开，
-新增后端独有属性时也必须分开写。
-
-### ClipEditorToolBarView
-| 属性 | lite-dark 值 |
-|---|---|
-| iconColor | rgb(240, 240, 240) |
-| iconDisabledColor | rgba(240, 240, 240, 102) |
-| iconOnColor | #9BBAFF |
-| iconOnDisabledColor | rgba(155, 186, 255, 102) |
-
-## mix-console.qss
-
-### Fader
-| 属性 | lite-dark 值 |
-|---|---|
-| trackInactiveColor | `${mix.fader.trackInactive}` |
-| thumbFillColor | `${mix.fader.thumbFill}` |
-| thumbBorderColor | `${mix.fader.thumbBorder}` |
-
-### PanSlider
-| 属性 | lite-dark 值 |
-|---|---|
-| centerGraduateColor | `${mix.pan.centerGraduate}` |
+| whiteKeyColor | `piano.key.white` |
+| blackKeyColor | `piano.key.black` |
+| dividerColor | `piano.key.divider` |
 
 ## dialogs.qss
 

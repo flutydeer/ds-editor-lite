@@ -7,7 +7,6 @@
         "base.qss",
         "controls.qss",
         "clip-editor.qss",
-        "mix-console.qss",
         "dialogs.qss"
     ],
     "appColorPalette": "app-color-palette.json",
