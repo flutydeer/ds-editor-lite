@@ -882,16 +882,17 @@ namespace {
             const QFileInfo sourceInfo(m_output.filePath(name));
             QFile report(sourceInfo.dir().filePath(sourceInfo.completeBaseName() + ".json"));
             QString method = QStringLiteral("reference-image");
+            QJsonObject client;
             if (report.open(QIODevice::ReadOnly)) {
-                method = QJsonDocument::fromJson(report.readAll())
-                             .object()
-                             .value(QStringLiteral("captureMethod"))
-                             .toString(method);
+                const auto metadata = QJsonDocument::fromJson(report.readAll()).object();
+                method = metadata.value(QStringLiteral("captureMethod")).toString(method);
+                for (const auto key : {"clientFile", "clientCaptureMethod", "clientSize"})
+                    client.insert(key, metadata.value(key));
             }
             const auto moduleDirectory = QStringLiteral("modules/%1").arg(moduleId(module));
             if (QDir::cleanPath(sourceInfo.absolutePath()) ==
                 QDir::cleanPath(QDir(m_output.filePath(moduleDirectory)).absolutePath())) {
-                addImage(module, title, sourceInfo.filePath(), method);
+                addImage(module, title, sourceInfo.filePath(), method, client);
                 return;
             }
             const auto path = imagePath(module, title);
@@ -907,7 +908,7 @@ namespace {
             requireCapture(source.error() == QFileDevice::NoError, source.errorString());
             requireCapture(destination.write(bytes) == bytes.size(), destination.errorString());
             requireCapture(destination.commit(), destination.errorString());
-            addImage(module, title, path, method);
+            addImage(module, title, path, method, client);
         }
 
         void take(QWidget &widget, const Module module, const QString &title,
@@ -948,7 +949,8 @@ namespace {
                     QStringLiteral("Screenshot operation failed: %1").arg(title));
             }
             qInfo().noquote() << "Captured" << title << "using" << method << "to" << path;
-            addImage(module, title, path, method);
+            const auto client = capture == Capture::WidgetContent ? QJsonObject{} : captureClient(widget, path);
+            addImage(module, title, path, method, client);
         }
 
         void show(QWidget &window, const Module module, const QString &title) {
@@ -985,7 +987,7 @@ namespace {
                                     : WindowFrameUtils::CaptureBounds::Default;
             requireCapture(WindowFrameUtils::captureWindowChrome(window, path, &method, bounds),
                            QStringLiteral("Screenshot operation failed: %1").arg(title));
-            addImage(module, title, path, method);
+            addImage(module, title, path, method, captureClient(window, path));
         }
 
         void addQuickFrame(const QImage &frame, Module module, const QString &title) {
@@ -1150,7 +1152,7 @@ namespace {
                     painter.drawText(placement.caption,
                                      Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
                                      entry.title);
-                    imageReports.append(QJsonObject{
+                    QJsonObject shot{
                         {"caption",       entry.title                                   },
                         {"file",          m_output.relativeFilePath(entry.path)         },
                         {"captureMethod", entry.captureMethod                           },
@@ -1159,7 +1161,10 @@ namespace {
                         {"imageRect",     rectJson(placement.image)                     },
                         {"captionRect",   rectJson(placement.caption)                   },
                         {"row",           placement.row                                 }
-                    });
+                    };
+                    for (auto it = entry.client.begin(); it != entry.client.end(); ++it)
+                        shot.insert(it.key(), it.value());
+                    imageReports.append(shot);
                 }
                 sectionReports.append(QJsonObject{
                     {"id",          moduleId(section.module)                                             },
@@ -1255,6 +1260,28 @@ namespace {
             requireCapture(file.write(json) == json.size() && file.commit(), file.errorString());
         }
 
+        template <typename Window>
+        QJsonObject captureClient(Window &window, const QString &path) const {
+            QJsonObject details;
+            auto frame = presentedClientFrame(window, details);
+            auto method = details.value(QStringLiteral("method")).toString();
+            if (frame.isNull()) {
+                if constexpr (std::is_base_of_v<QWidget, Window>) {
+                    frame = window.grab().toImage();
+                    method = QStringLiteral("qt-widget-client");
+                } else {
+                    frame = window.grabWindow();
+                    method = QStringLiteral("qt-quick-client");
+                }
+            }
+            const auto relative = QStringLiteral("clients/") + m_output.relativeFilePath(path);
+            requireCapture(!frame.isNull() && m_output.mkpath(QFileInfo(relative).path()) &&
+                               frame.save(m_output.filePath(relative)),
+                           QStringLiteral("Could not save window client for %1").arg(path));
+            return {{"clientFile", relative}, {"clientCaptureMethod", method},
+                    {"clientSize", QJsonArray{frame.width(), frame.height()}}};
+        }
+
         QString imagePath(const Module module, const QString &title) const {
             auto slug = title.toLower();
             slug.replace(QRegularExpression(QStringLiteral("[^a-z0-9]+")), "-");
@@ -1271,7 +1298,7 @@ namespace {
         }
 
         void addImage(const Module module, const QString &title, const QString &path,
-                      const QString &captureMethod) {
+                      const QString &captureMethod, QJsonObject client = {}) {
             QImage image(path);
             requireCapture(!image.isNull(),
                            QStringLiteral("Screenshot operation failed: %1").arg(path));
@@ -1281,7 +1308,8 @@ namespace {
             if (image.width() > maximumSize.width() || image.height() > maximumSize.height())
                 image = image.scaled(maximumSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
             image.setDevicePixelRatio(1);
-            m_entries.append({module, title, path, captureMethod, sourceSize, std::move(image)});
+            m_entries.append({module, title, path, captureMethod, sourceSize, std::move(image),
+                              std::move(client)});
         }
 
         struct Entry {
@@ -1291,6 +1319,7 @@ namespace {
             QString captureMethod;
             QSize sourceSize;
             QImage image;
+            QJsonObject client;
         };
 
         QDir m_output;
@@ -2565,6 +2594,9 @@ void ApplicationGuiTests::captureUiGallery() try {
         const auto savedCursor = QCursor::pos();
         const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(savedCursor); });
         // The popup's native hide handler checks the current cursor against the readout.
+        window.raise();
+        window.requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
         TestSupport::hoverWindowAtGlobal(window, readoutGlobal);
         QTRY_VERIFY(readout->contains(readout->mapFromGlobal(QCursor::pos())));
         const auto position = playbackController->position();
@@ -2572,6 +2604,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         TransportInput::click(timecode, Qt::LeftButton);
         QTRY_VERIFY(popup->isVisible());
         QVERIFY(QTest::qWaitForWindowExposed(popup));
+        QTRY_COMPARE(QGuiApplication::focusWindow(), popup);
         gallery.addQuickFrame(popup->grabWindow(), Module::Workspace,
                               QStringLiteral("Timecode popup"));
         TransportInput::click(timecode, Qt::LeftButton);
