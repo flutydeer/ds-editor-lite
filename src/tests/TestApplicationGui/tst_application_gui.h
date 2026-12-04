@@ -35,6 +35,8 @@ private slots:
     void dialogButtonRolesFollowPlatformLayout_data();
     void dialogButtonRolesFollowPlatformLayout();
     void dialogButtonResetPreservesOwnershipAndCallbacks();
+    void dialogSurfacesKeepTheActiveEditorTheme_data();
+    void dialogSurfacesKeepTheActiveEditorTheme();
     void nativeQuickWindowCanActivateTheSameDialogCommands();
     void messageDialogRolesPreserveResultAndDefault_data();
     void messageDialogRolesPreserveResultAndDefault();

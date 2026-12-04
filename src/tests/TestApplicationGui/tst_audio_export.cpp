@@ -10,6 +10,7 @@
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "../TestSupport/QuickItems.h"
 
+#include <lite/GUI/Theme/ThemeIds.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
@@ -584,9 +585,26 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
         }
         QTRY_VERIFY(!runtime.documentBusy(before.documentId));
     };
-    saveAs(false, QMessageBox::Yes);
+    clickControl(save);
+    {
+        QPointer<QQuickWindow> prompt;
+        QTRY_VERIFY((prompt = activePrompt(true)));
+        auto *theme = ThemeManager::instance();
+        const auto previousTheme = theme->currentThemeId();
+        const auto restoreTheme = qScopeGuard([&] { theme->applyThemePreference(previousTheme); });
+        const auto previousColor = prompt->color();
+        const auto alternateTheme = previousTheme == ThemeIds::defaultThemeId()
+                                        ? ThemeIds::lightThemeId()
+                                        : ThemeIds::defaultThemeId();
+        QVERIFY(theme->applyTheme(alternateTheme));
+        QTRY_COMPARE(prompt->color(), dialog.palette().color(dialog.backgroundRole()));
+        QVERIFY(prompt->color() != previousColor);
+        QVERIFY(prompt->isVisible());
+    }
+    enterName(false);
     if (QTest::currentTestFailed())
         return;
+    QTRY_VERIFY(!runtime.documentBusy(before.documentId));
     QVERIFY(!AudioExporter::presets().contains(name));
     saveAs(true, QMessageBox::Yes);
     if (QTest::currentTestFailed())

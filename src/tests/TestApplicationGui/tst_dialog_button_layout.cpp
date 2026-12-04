@@ -5,12 +5,17 @@
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Base/OKCancelDialog.h"
 #include "UI/Dialogs/Base/ProgressDialog.h"
+#include "UI/Views/BottomPanelView.h"
+#include "UI/Window/DetachedPanelWindow.h"
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/PlatformDialogButtonBox.h>
+#include <lite/GUI/Theme/ThemeIds.h>
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Utils/WindowDialogs.h>
 
 #include <QApplication>
+#include <QInputDialog>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -128,6 +133,77 @@ void ApplicationGuiTests::dialogButtonResetPreservesOwnershipAndCallbacks() {
     QCOMPARE(box->buttons().size(), 3);
     QTest::keyClick(&dialog, Qt::Key_Escape);
     QVERIFY(!dialog.isVisible());
+}
+
+void ApplicationGuiTests::dialogSurfacesKeepTheActiveEditorTheme_data() {
+    QTest::addColumn<bool>("detached");
+    QTest::newRow("main-window") << false;
+    QTest::newRow("detached-editor") << true;
+}
+
+void ApplicationGuiTests::dialogSurfacesKeepTheActiveEditorTheme() {
+    QFETCH(bool, detached);
+    auto *theme = ThemeManager::instance();
+    const auto previousTheme = theme->currentThemeId();
+    const auto restoreTheme = qScopeGuard([&] { theme->applyThemePreference(previousTheme); });
+    QVERIFY(theme->applyTheme(ThemeIds::defaultThemeId()));
+    TestSupport::MainWindowFixture host(
+        TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
+    host.show();
+    if (QTest::currentTestFailed())
+        return;
+
+    QWindow *owner = host.window.get();
+    if (detached) {
+        auto *bottom = host.window->findChild<BottomPanelView *>();
+        QVERIFY(bottom);
+        emit bottom->detachRequested();
+        owner = host.window->detachedPanelWindow();
+        QVERIFY(owner && QTest::qWaitForWindowExposed(owner));
+    }
+
+    MessageDialog dialog(QStringLiteral("Save changes"), QStringLiteral("Save this project?"),
+                         owner);
+    dialog.addAccentButton(QStringLiteral("Save"), 1, QDialogButtonBox::AcceptRole);
+    dialog.addButton(QStringLiteral("Cancel"), 2, QDialogButtonBox::RejectRole);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QCOMPARE(dialog.windowHandle()->transientParent(), owner);
+
+    QInputDialog input(&dialog);
+    input.setLabelText(QStringLiteral("Name"));
+    input.setWindowModality(Qt::WindowModal);
+    input.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&input));
+    QCOMPARE(input.windowHandle()->transientParent(), dialog.windowHandle());
+    auto *label = input.findChild<QLabel *>();
+    QVERIFY(label && label->isVisible());
+
+    const auto pixelAt = [](QWidget &widget, QPoint logical) {
+        const auto image = widget.grab().toImage();
+        const auto pixel = (QPointF(logical) * image.devicePixelRatio()).toPoint();
+        return image.valid(pixel) ? image.pixelColor(pixel) : QColor();
+    };
+    auto *footer = dialog.buttonBar();
+    QVERIFY(footer->contentItem()->window());
+    const auto themePixel = [theme](const QString &name) {
+        return QColor::fromRgba(theme->semanticColor(name).rgba());
+    };
+    const auto checkColors = [&](const QColor &expectedFooter) {
+        const auto dialogBackground = themePixel(QStringLiteral("surface.window"));
+        const QPoint bodyMargin(4, dialog.body()->geometry().center().y());
+        QTRY_COMPARE(pixelAt(dialog, bodyMargin), dialogBackground);
+        const QPoint footerMargin(4, footer->geometry().center().y());
+        QTRY_COMPARE(pixelAt(dialog, footerMargin), expectedFooter);
+        QTRY_COMPARE(pixelAt(input, QPoint(4, input.height() / 2)), dialogBackground);
+        QTRY_COMPARE(label->palette().color(label->foregroundRole()),
+                     themePixel(QStringLiteral("text.primary")));
+    };
+    checkColors(QColor(18, 20, 25));
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(theme->applyTheme(ThemeIds::lightThemeId()));
+    checkColors(QColor(243, 245, 249));
 }
 
 void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault_data() {

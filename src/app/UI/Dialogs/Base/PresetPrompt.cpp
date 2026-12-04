@@ -2,6 +2,7 @@
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/Support/ObjectContext.h>
 #include <QDialogButtonBox>
+#include <QMetaProperty>
 #include <QTimer>
 #include <QPointer>
 #include <QQmlComponent>
@@ -61,8 +62,11 @@ namespace PresetPrompt {
                        std::function<void(std::optional<QString>)> finished) {
         installIcons(*form.engine(), owner);
         QQmlComponent component(form.engine(), QUrl(QStringLiteral("qrc:/ui/PresetPrompt.qml")));
+        auto *formRoot = form.rootObject();
+        const auto *formType = formRoot->metaObject();
+        const auto formColors = formType->property(formType->indexOfProperty("colors"));
         const QVariantMap properties{{"controlFont", form.font()},
-                                     {"colors", form.rootObject()->property("colors")},
+                                     {"colors", formColors.read(formRoot)},
                                      {"metrics", layout(owner)},
                                      {"naming", kind == Kind::Name},
                                      {"message", message}, {"initialText", initialText}};
@@ -73,6 +77,10 @@ namespace PresetPrompt {
         window->QObject::setParent(&owner);
         window->setTransientParent(owner.windowHandle());
         QObject::connect(&owner, &QDialog::finished, window, &QWindow::close);
+        QMetaObject::connect(formRoot, formColors.notifySignal(), window,
+                             [formRoot, formColors, window] {
+            window->setProperty("colors", formColors.read(formRoot));
+        });
         const auto ownerContext = ObjectContext::of(&owner);
         const auto context = ownerContext ? ownerContext : SingletonRegistry::current();
         auto busy = std::make_shared<WindowDialogs::DialogExecution>(&owner);

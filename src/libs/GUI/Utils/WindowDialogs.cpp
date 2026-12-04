@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QScreen>
 #include <QWindow>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 
 namespace WindowDialogs {
@@ -21,6 +22,12 @@ namespace WindowDialogs {
 
     namespace {
         constexpr auto presentationProperty = "dsPresentationWindow";
+
+        void registerDialogStyleRoot(QDialog &dialog) {
+            // A transient QWindow owner does not provide a QWidget stylesheet ancestor.
+            if (!dialog.parentWidget())
+                ThemeManager::instance()->addStyleRoot(&dialog);
+        }
 
         QWindow *bindOwner(QDialog *dialog) {
             auto *owner = dialog->property(presentationProperty).value<QPointer<QWindow>>().data();
@@ -125,13 +132,16 @@ namespace WindowDialogs {
             return;
         }
         auto *window = requester.window();
-        if (!window)
+        if (!window) {
+            registerDialogStyleRoot(dialog);
             return;
+        }
         const auto context = ObjectContext::of(window);
         const SingletonRegistry::Scope scope(context ? context : SingletonRegistry::current());
         ObjectContext::bind(&dialog);
         if (dialog.parentWidget())
             dialog.setParent(nullptr, dialog.windowFlags());
+        registerDialogStyleRoot(dialog);
         if (dialog.property(presentationProperty).value<QPointer<QWindow>>() == window)
             return;
         dialog.setProperty(presentationProperty, QVariant::fromValue(QPointer<QWindow>(window)));
@@ -229,6 +239,7 @@ namespace WindowDialogs {
     }
 
     int exec(QDialog &dialog) {
+        registerDialogStyleRoot(dialog);
         bindOwner(&dialog);
         const DialogExecution execution(&dialog);
         return dialog.exec();

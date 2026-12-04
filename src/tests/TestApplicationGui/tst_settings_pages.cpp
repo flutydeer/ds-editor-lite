@@ -520,6 +520,12 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QVERIFY(!errorPrompt->property("title").toString().isEmpty());
         auto *errorLabel = errorPrompt->property("contentItem").value<QQuickItem *>();
         QVERIFY(errorLabel && !errorLabel->property("text").toString().isEmpty());
+        auto *errorFooter = errorPrompt->property("footer").value<QQuickItem *>();
+        QVERIFY(errorFooter && errorFooter->isVisible());
+        auto *footerBackground = errorFooter->property("background").value<QQuickItem *>();
+        QVERIFY(footerBackground);
+        QCOMPARE(footerBackground->property("color").value<QColor>().rgba(),
+                 ThemeManager::instance()->semanticColor(QStringLiteral("surface.popup")).rgba());
         QTest::keyClick(&panel, Qt::Key_Escape);
         QTRY_VERIFY(!errorPrompt->property("visible").toBool());
         const auto afterFailure = runtime.settings().getSettings();

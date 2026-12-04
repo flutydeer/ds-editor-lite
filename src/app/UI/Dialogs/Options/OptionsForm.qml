@@ -251,6 +251,12 @@ FocusScope {
         modal: true
         focus: true
         standardButtons: Basic.Dialog.Ok
+        palette.window: form.colors["surface.popup"]
+        palette.windowText: form.colors["text.primary"]
+        palette.button: form.colors["control.fill.default"]
+        palette.buttonText: form.colors["control.foreground.default"]
+        palette.mid: form.colors["control.fill.pressed"]
+        palette.dark: form.colors["control.border.default"]
         contentItem: Basic.Label {
             text: form.errorText
             wrapMode: Text.Wrap
