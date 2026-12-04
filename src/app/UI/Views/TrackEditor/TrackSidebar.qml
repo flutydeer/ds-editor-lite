@@ -340,6 +340,7 @@ Item {
         snapshot: sidebar.dragPreview?.image ?? null
     }
     DragImage {
+        objectName: "trackDragPreviewItem"
         readonly property point localOrigin: sidebar.mapFromGlobal(sidebar.dragPreviewOrigin)
         visible: !sidebar.dragPreviewUsesWindow && sidebar.dragPreviewReady
         x: localOrigin.x

@@ -46,6 +46,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QQuickItemGrabResult>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QScreen>
@@ -554,7 +555,8 @@ void ApplicationGuiTests::mountedTrackPresentationKeepsInputAndViewport() {
     auto *native = &scene;
     QCOMPARE(context->m_appModel->tracks().first(), track);
     auto *preview = sidebar->findChild<QQuickWindow *>(QStringLiteral("trackDragPreview"));
-    QVERIFY(preview);
+    auto *previewItem = sidebar->findChild<QQuickItem *>(QStringLiteral("trackDragPreviewItem"));
+    QVERIFY(preview && previewItem);
     bool dragging = true;
     const auto finishDrag = qScopeGuard([&] {
         if (dragging)
@@ -562,11 +564,22 @@ void ApplicationGuiTests::mountedTrackPresentationKeepsInputAndViewport() {
     });
     QTest::mousePress(native, Qt::LeftButton, Qt::NoModifier, start);
     QTest::mouseMove(native, stop);
-    QTRY_VERIFY(preview->isVisible() && preview->isExposed());
-    QCOMPARE(preview->transientParent(), native);
-    QCOMPARE(preview->width(), qRound(sidebar->width()));
+    QTRY_VERIFY(preview->isVisible() || previewItem->isVisible());
     QCOMPARE(QGuiApplication::focusWindow(), native);
-    const auto thumbnail = preview->grabWindow();
+    QImage thumbnail;
+    if (preview->isVisible()) {
+        QTRY_VERIFY(preview->isExposed());
+        QCOMPARE(preview->transientParent(), native);
+        QCOMPARE(preview->width(), qRound(sidebar->width()));
+        thumbnail = preview->grabWindow();
+    } else {
+        QCOMPARE(previewItem->window(), native);
+        QCOMPARE(previewItem->width(), sidebar->width());
+        const auto rendered = previewItem->grabToImage();
+        QVERIFY(rendered);
+        QTRY_VERIFY(!rendered->image().isNull());
+        thumbnail = rendered->image();
+    }
     QVERIFY(!thumbnail.isNull());
     const QPoint center(thumbnail.width() / 2, thumbnail.height() / 2);
     for (const int y : {thumbnail.height() / 4, center.y(), thumbnail.height() * 3 / 4}) {
@@ -578,7 +591,7 @@ void ApplicationGuiTests::mountedTrackPresentationKeepsInputAndViewport() {
             thumbnail.pixelColor(center));
     QTest::mouseRelease(native, Qt::LeftButton, Qt::NoModifier, stop);
     dragging = false;
-    QTRY_VERIFY(!preview->isVisible());
+    QTRY_VERIFY(!preview->isVisible() && !previewItem->isVisible());
     QTRY_COMPARE(context->m_appModel->tracks().at(2), track);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(context->m_appModel->tracks().first(), track);
@@ -638,6 +651,7 @@ void ApplicationGuiTests::trackHeaderLaneMenuTogglesBothLanes() {
     auto *menuButton = header->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnLaneOptions"));
     auto *menu = header->rootObject()->findChild<QObject *>(QStringLiteral("laneVisibilityMenu"));
     QVERIFY(menuButton && menu);
+    QTRY_VERIFY(!header->rootObject()->size().isEmpty());
     const auto buttonPoint = menuButton->mapToScene(menuButton->boundingRect().center()).toPoint();
     QTest::mouseClick(header->rootObject()->window(), Qt::LeftButton, Qt::NoModifier, buttonPoint);
     QTRY_VERIFY(menu->property("opened").toBool());
@@ -898,6 +912,7 @@ void ApplicationGuiTests::trackAppendSlotRemainsTheLastRow() {
 
     auto *list = editor.findChild<TrackListView *>();
     QVERIFY(list);
+    QTRY_VERIFY(!list->rootObject()->size().isEmpty());
     const auto assertAppendRowLast = [list] {
         const auto slot = list->rowRect(list->trackCount());
         QVERIFY(slot.isValid());
