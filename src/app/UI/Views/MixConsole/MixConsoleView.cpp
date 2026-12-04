@@ -12,6 +12,7 @@
 #include <QQuickWidget>
 #include <QQmlEngine>
 #include <QStyle>
+#include <QVBoxLayout>
 #include <qqml.h>
 
 namespace {
@@ -80,10 +81,13 @@ AppGlobal::PanelType MixConsoleView::panelType() const {
     return AppGlobal::Generic;
 }
 
-MixConsoleView::MixConsoleView(QWidget *parent)
+MixConsoleView::MixConsoleView(QWidget *parent, Presentation presentation)
     : TabPanelPage(parent), m_model(new MixConsoleModel(this)) {
-    QQmlComponent component(&sharedEditorQmlEngine(),
-                            QUrl(QStringLiteral("qrc:/ui/MixConsole.qml")));
+    // The widget must be in the layout for the window's initial show and pointer routing.
+    if (presentation == Presentation::Widget)
+        createStandalonePresentation();
+    auto *engine = m_standalone ? m_standalone->engine() : &sharedEditorQmlEngine();
+    QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/ui/MixConsole.qml")));
     m_content = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {"channels", QVariant::fromValue(m_model)},
         {"controlFont", font()},
@@ -100,6 +104,13 @@ MixConsoleView::MixConsoleView(QWidget *parent)
         if (!m_content->isVisible())
             m_model->finishEditing();
     });
+    if (m_standalone) {
+        observeQuickWidgetOrigin(*m_standalone, *m_content, [this](QPointF offset) {
+            if (m_content->window() == m_standalone->quickWindow())
+                m_content->setProperty("sceneOffset", offset);
+        });
+        attachQuickContent(nullptr);
+    }
     setMinimumHeight(sizeHint().height());
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &MixConsoleView::refreshStyle);
@@ -114,7 +125,7 @@ QSize MixConsoleView::sizeHint() const {
 }
 
 void MixConsoleView::createStandalonePresentation() {
-    m_standalone = new QQuickWidget(&sharedEditorQmlEngine(), this);
+    m_standalone = new QQuickWidget(this);
     m_standalone->setObjectName(QStringLiteral("mixConsoleScene"));
     m_standalone->setResizeMode(QQuickWidget::SizeRootObjectToView);
     m_standalone->setFocusPolicy(Qt::StrongFocus);
@@ -126,11 +137,9 @@ void MixConsoleView::createStandalonePresentation() {
     auto *root = new QQuickItem;
     root->setParent(m_standalone);
     m_standalone->setContent({}, nullptr, root);
-    observeQuickWidgetOrigin(*m_standalone, *m_content, [this](QPointF offset) {
-        if (m_content->window() == m_standalone->quickWindow())
-            m_content->setProperty("sceneOffset", offset);
-    });
-    m_standalone->setGeometry(rect());
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(1, 1, 1, 1);
+    layout->addWidget(m_standalone);
     setFocusProxy(m_standalone);
 }
 
@@ -143,18 +152,19 @@ void MixConsoleView::refreshStyle() {
 
 void MixConsoleView::attachQuickContent(QQuickItem *slot) {
     const bool standalone = !slot && m_standalone;
+    m_content->setProperty("contentInset", standalone ? 0 : 1);
     m_content->setParentItem(standalone ? m_standalone->rootObject() : slot);
-    const bool visible = slot || isVisible();
-    m_content->setVisible(visible);
+    m_content->setVisible(slot || isVisible());
     if (m_standalone)
-        m_standalone->setVisible(standalone && visible);
+        m_standalone->setVisible(standalone);
 }
 
 void MixConsoleView::changeEvent(QEvent *event) {
     TabPanelPage::changeEvent(event);
     if (event->type() == QEvent::LanguageChange) {
         m_model->retranslate();
-        sharedEditorQmlEngine().retranslate();
+        if (auto *engine = m_content ? qmlEngine(m_content) : nullptr)
+            engine->retranslate();
     } else if (event->type() == QEvent::FontChange) {
         refreshStyle();
     }
@@ -166,18 +176,8 @@ void MixConsoleView::hideEvent(QHideEvent *event) {
     TabPanelPage::hideEvent(event);
 }
 
-void MixConsoleView::resizeEvent(QResizeEvent *event) {
-    TabPanelPage::resizeEvent(event);
-    if (m_standalone)
-        m_standalone->setGeometry(rect());
-}
-
 void MixConsoleView::showEvent(QShowEvent *event) {
     TabPanelPage::showEvent(event);
-    const auto *slot = m_content->parentItem();
-    if (slot && (!m_standalone || slot != m_standalone->rootObject()))
-        return;
-    if (!m_standalone)
-        createStandalonePresentation();
-    attachQuickContent(nullptr);
+    if (m_standalone && m_content->parentItem() == m_standalone->rootObject())
+        m_content->setVisible(true);
 }

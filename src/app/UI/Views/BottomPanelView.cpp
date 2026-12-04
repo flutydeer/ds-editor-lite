@@ -9,7 +9,7 @@
 BottomPanelView::BottomPanelView(QWidget *parent) : TabPanelView(AppGlobal::ClipEditor, parent) {
     m_clipEditorView = new ClipEditorView(this);
     registerPage(m_clipEditorView);
-    registerPage(new MixConsoleView(this));
+    registerPage(new MixConsoleView(this, MixConsoleView::Presentation::Quick));
 
     setPanelType(currentPagePanelType());
     auto *header = titleBar()->quickContent();

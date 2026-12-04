@@ -7,10 +7,11 @@ import "ScreenGeometry.js" as Geometry
 Item {
     id: root
     anchors.fill: parent
-    anchors.margins: 1
+    anchors.margins: contentInset
     required property MixConsoleModel channels
     required property font controlFont
     required property var colors
+    property int contentInset: 1
     property point sceneOffset
     readonly property point windowOrigin: Geometry.screenOrigin(root, null, sceneOffset)
     property int masterBottomSpace: 16

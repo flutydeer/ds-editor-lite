@@ -249,8 +249,14 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
         const auto global = scene->mapToGlobal(scenePoint);
         QVERIFY(console.screen()->availableGeometry().contains(global));
         TestSupport::hoverWidget(*scene, scenePoint);
-        QTRY_VERIFY2(pointer.position && QLineF(*pointer.position, position).length() <= 2,
-                     "The pointer must reach the visible meter in its native window");
+        QTRY_VERIFY2(
+            pointer.position && QLineF(*pointer.position, position).length() <= 2,
+            qPrintable(QStringLiteral(
+                "Expected hover at meter %1 (scene %2, screen %3). Received %4.")
+                           .arg(QDebug::toString(position), QDebug::toString(scenePoint),
+                                QDebug::toString(global),
+                                pointer.position ? QDebug::toString(*pointer.position)
+                                                 : QStringLiteral("no meter event"))));
     };
     const QPoint outsideMeter(1, 1);
     TestSupport::hoverWidget(*scene, outsideMeter);

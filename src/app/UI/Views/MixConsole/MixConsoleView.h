@@ -8,7 +8,10 @@ class QQuickWidget;
 class MixConsoleView final : public TabPanelPage {
     Q_OBJECT
 public:
-    explicit MixConsoleView(QWidget *parent = nullptr);
+    enum class Presentation { Widget, Quick };
+
+    explicit MixConsoleView(QWidget *parent = nullptr,
+                            Presentation presentation = Presentation::Widget);
     ~MixConsoleView() override;
     QString tabId() const override;
     QString tabName() const override;
@@ -24,7 +27,6 @@ public:
 protected:
     void changeEvent(QEvent *event) override;
     void hideEvent(QHideEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
 private:
