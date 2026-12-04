@@ -31,6 +31,7 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/PianoRoll/NoteView.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
+#include "UI/Views/Common/TransportPopupWindow.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
@@ -2764,10 +2765,24 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
         QCOMPARE(captionItem->width(), captionWidth);
         QCOMPARE(chrome->minimumSizeHint().width(), minimumWidth);
 
-        auto italicFont = chrome->font();
-        italicFont.setItalic(!italicFont.italic());
-        chrome->setFont(italicFont);
-        QTRY_COMPARE(captionItem->property("titleFont").value<QFont>(), italicFont);
+        {
+            const auto originalFont = QApplication::font();
+            const auto restoreFont = qScopeGuard([&] { QApplication::setFont(originalFont); });
+            auto *transportPopup = chrome->playbackView()->findChild<TransportPopupWindow *>();
+            QVERIFY(transportPopup);
+            const QSignalSpy transportFontChanged(transportPopup,
+                                                  &TransportPopupWindow::appearanceChanged);
+            auto changedFont = originalFont;
+            changedFont.setItalic(!changedFont.italic());
+            QApplication::setFont(changedFont);
+            QTRY_COMPARE(captionItem->property("titleFont").value<QFont>(), changedFont);
+            QCOMPARE(chrome->menuView()->font(), changedFont);
+            QCOMPARE(mainChrome->titleComboBox()->popupWindow()->property("controlFont")
+                         .value<QFont>(),
+                     changedFont);
+            QTRY_VERIFY(!transportFontChanged.isEmpty());
+            QCOMPARE(transportPopup->controlFont(), changedFont);
+        }
 
         auto *theme = ThemeManager::instance();
         const auto previousTheme = theme->currentThemeId();
