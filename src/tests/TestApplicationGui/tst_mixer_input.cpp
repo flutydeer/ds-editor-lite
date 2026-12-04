@@ -13,7 +13,6 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <TalcsDspx/DspxTrackContext.h>
-#include <QQuickWidget>
 #include <QAccessible>
 #include <QQuickWindow>
 #include <QScopeGuard>

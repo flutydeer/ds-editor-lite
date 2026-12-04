@@ -24,11 +24,13 @@ namespace TestSupport {
 
     inline void clickSidebarItem(TrackListView *host, QQuickItem *item, bool doubleClick = false) {
         QVERIFY(item);
+        auto *window = item->window();
+        QVERIFY(window && window == host->rootObject()->window());
         if (doubleClick) {
-            QTest::mouseDClick(host, Qt::LeftButton, Qt::NoModifier, quickCenter(item));
-            QTest::mouseRelease(host, Qt::LeftButton, Qt::NoModifier, quickCenter(item));
+            QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, quickCenter(item));
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, quickCenter(item));
         } else
-            QTest::mouseClick(host, Qt::LeftButton, Qt::NoModifier, quickCenter(item));
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, quickCenter(item));
     }
 
     inline QQuickItem *popupControl(const QString &name, const QString &text = {},

@@ -61,9 +61,9 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
         if (QTest::currentTestFailed())
             files.setAutoRemove(false);
     });
-    TrackEditorView editor;
-    const auto clearParent = qScopeGuard([] { trackController->setParentWidget(nullptr); });
-    auto *canvas = editor.findChild<TracksRhiWidget *>();
+    TestSupport::TrackEditorWindow editor;
+    const auto clearParent = qScopeGuard([] { trackController->setPresentationWindow(nullptr); });
+    auto *canvas = editor.findChild<TrackCanvasItem *>();
     QVERIFY(canvas);
     const auto clearInteraction = qScopeGuard([&] {
         TestSupport::cancelTrackGesture(canvas);
@@ -118,8 +118,8 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     editor.resize(1200, 500);
 
     editor.show();
-    editor.activateWindow();
-    canvas->setFocus();
+    editor.requestActivate();
+    canvas->forceActiveFocus();
     QTRY_VERIFY(editor.isVisible() && canvas->width() > 600);
     QVERIFY(canvas->setViewScale(2, 1));
     TestSupport::setTrackStart(canvas, 0);
@@ -128,21 +128,22 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     const auto before = runtime.documentVersion();
     const auto beforeContents = TestSupport::projectSnapshot(*context->m_appModel);
     const auto sourcePosition = TestSupport::trackScenePoint(canvas, sourceItem->sceneBounds().center());
-    QVERIFY(canvas->rect().contains(sourcePosition));
-    QTest::mouseClick(canvas, Qt::LeftButton, Qt::NoModifier, sourcePosition);
+    QVERIFY(canvas->boundingRect().toRect().contains(sourcePosition));
+    TestSupport::trackMouseClick(canvas, Qt::LeftButton, Qt::NoModifier, sourcePosition);
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{source->id()});
     const auto runMenu = [&](const QPoint &position, const auto &interact) {
-        const auto globalPosition = canvas->mapToGlobal(position);
+        const auto globalPosition = canvas->mapToGlobal(position).toPoint();
+        const auto scenePosition = canvas->mapToScene(position).toPoint();
         QCursor::setPos(globalPosition);
         // Cursor warping can be a no-op after a synthetic popup move; also update Qt's input
         // position.
-        QTest::mouseMove(editor.windowHandle(), editor.mapFromGlobal(globalPosition));
-        QContextMenuEvent event(QContextMenuEvent::Mouse, position, globalPosition);
-        QApplication::sendEvent(canvas, &event);
+        QTest::mouseMove(&editor, scenePosition);
+        QContextMenuEvent event(QContextMenuEvent::Mouse, scenePosition, globalPosition);
+        QApplication::sendEvent(&editor, &event);
         const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *menu = nullptr;
         QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
-        QCOMPARE(TestSupport::editorContextOwner(*menu), editor.windowHandle());
+        QCOMPARE(TestSupport::editorContextOwner(*menu), &editor);
         interact(*menu);
         QTRY_VERIFY(!TestSupport::editorContextMenu());
     };
@@ -159,7 +160,7 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     const auto targetPosition = TestSupport::trackScenePoint(canvas, QPointF(
         TestSupport::trackSceneX(canvas, 2180), sourceItem->sceneBounds().center().y() +
                                          TracksEditorGlobal::trackHeight * canvas->scaleY()));
-    QVERIFY(canvas->rect().contains(targetPosition));
+    QVERIFY(canvas->boundingRect().toRect().contains(targetPosition));
     const auto previewItems = [&] { return TestSupport::trackItem(canvas)->pastePreviewPresentations(); };
     int previewStart = -1;
     QRectF previewRect;

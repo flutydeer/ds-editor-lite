@@ -318,8 +318,8 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
     };
     QVERIFY(runtime.documents().commitNewDocument(
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
-    TrackEditorView editor;
-    const auto clearParent = qScopeGuard([] { trackController->setParentWidget(nullptr); });
+    TestSupport::TrackEditorWindow editor;
+    const auto clearParent = qScopeGuard([] { trackController->setPresentationWindow(nullptr); });
     QStringList names{QStringLiteral("First"), QStringLiteral("Second"), QStringLiteral("Third")};
     if (scrollToEdge) {
         for (int index = 3; index < 12; ++index)
@@ -340,8 +340,8 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
     QVERIFY(list);
     editor.resize(1200, 550);
     editor.show();
-    editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow() && list->isVisible());
+    editor.requestActivate();
+    QTRY_VERIFY(editor.isActive() && list->rootObject()->isVisible());
     const auto trackIds = [&] {
         QList<int> ids;
         for (const auto *track : context->m_appModel->tracks())
@@ -356,11 +356,11 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
     const auto before = runtime.documentVersion();
     const auto originalProject = TestSupport::projectSnapshot(*context->m_appModel);
     const auto source = QPoint(12, qRound(list->rowRect(from).center().y()));
-    QVERIFY(list->rect().contains(source));
+    QVERIFY(list->rootObject()->boundingRect().contains(source));
     QCOMPARE(list->rowAt(source), from);
     const int to = scrollToEdge ? static_cast<int>(names.size()) - 1 : (from == 0 ? 2 : 0);
     const auto targetRect = list->rowRect(to).toAlignedRect();
-    const QPoint destination(source.x(), scrollToEdge ? list->height() - 2
+    const QPoint destination(source.x(), scrollToEdge ? qRound(list->rootObject()->height()) - 2
                                          : from == 0  ? targetRect.bottom() - 2
                                                       : targetRect.top() + 2);
     const auto verifyPreview = [&] {
@@ -375,34 +375,33 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
     auto *touchDevice = touch ? QTest::createTouchDevice() : nullptr;
     int nextTouchId = 0;
     const auto drag = [&](bool cancelGesture) {
+        auto *root = list->rootObject();
+        const auto start = root->mapToScene(source).toPoint();
+        const auto finish = root->mapToScene(destination).toPoint();
+        auto *window = &editor;
         if (!touch) {
-            dragSurface(
-                *list, *list, source, destination, cancelGesture,
-                [&] { QTRY_COMPARE(list->currentRow(), from); },
-                [&] {
-                    QVERIFY(runtime.documentBusy(before.documentId));
-                    if (scrollToEdge) {
-                        QTRY_COMPARE(list->scrollOffset(), list->maximumScrollOffset());
-                        verifyPreview();
-                        auto *window = editor.windowHandle();
-                        const auto pointInWindow = [&](QPoint p) {
-                            return window->mapFromGlobal(list->mapToGlobal(p));
-                        };
-                        QTest::mouseMove(window, pointInWindow({list->width() + 16, destination.y()}));
-                        auto *indicator = list->rootObject()->findChild<QQuickItem *>(
-                            QStringLiteral("trackDropIndicator"));
-                        QVERIFY(indicator);
-                        QTRY_VERIFY(!indicator->isVisible());
-                        QTest::mouseMove(window, pointInWindow(destination));
-                    }
-                    verifyPreview();
-                });
+            auto release = qScopeGuard([&] {
+                if (cancelGesture || QTest::currentTestFailed())
+                    QTest::keyClick(window, Qt::Key_Escape);
+                QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, finish);
+            });
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+            QTRY_COMPARE(list->currentRow(), from);
+            QTest::mouseMove(window, finish);
+            QTRY_VERIFY(runtime.documentBusy(before.documentId));
+            if (scrollToEdge) {
+                QTRY_COMPARE(list->scrollOffset(), list->maximumScrollOffset());
+                verifyPreview();
+                QTest::mouseMove(window,
+                                 root->mapToScene({root->width() + 16, qreal(destination.y())}).toPoint());
+                auto *indicator = root->findChild<QQuickItem *>(QStringLiteral("trackDropIndicator"));
+                QVERIFY(indicator);
+                QTRY_VERIFY(!indicator->isVisible());
+                QTest::mouseMove(window, finish);
+            }
+            verifyPreview();
             return;
         }
-        auto *window = editor.windowHandle();
-        QVERIFY(window);
-        const auto start = window->mapFromGlobal(list->mapToGlobal(source));
-        const auto finish = window->mapFromGlobal(list->mapToGlobal(destination));
         const auto touchId = nextTouchId++;
         auto sequence = QTest::touchEvent(window, touchDevice, false);
         bool pressed = false;
@@ -428,7 +427,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
                 sequence.move(touchId, finish - QPoint(0, 2)).commit(false);
             } else {
                 QTouchEvent canceled(QEvent::TouchCancel, touchDevice);
-                QApplication::sendEvent(list, &canceled);
+                QApplication::sendEvent(window, &canceled);
             }
             QVERIFY(!list->rootObject()
                          ->findChild<QQuickItem *>(QStringLiteral("trackDropIndicator"))
@@ -449,8 +448,8 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
     QCOMPARE(trackIds(), expected);
     const auto verifyPresentation = [&] {
         QCOMPARE(list->trackCount(), context->m_appModel->tracks().size());
-        const auto initialViewport = editor.viewState();
-        const auto restoreViewport = qScopeGuard([&] { editor.setViewport(initialViewport); });
+        const auto initialViewport = editor.editor().viewState();
+        const auto restoreViewport = qScopeGuard([&] { editor.editor().setViewport(initialViewport); });
         for (int index = 0; index < list->trackCount(); ++index) {
             const auto *track = context->m_appModel->tracks().at(index);
             auto *control = list->trackAt(index);
@@ -458,7 +457,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
             QCOMPARE(control->id(), track->id());
             QCOMPARE(control->name(), track->name());
             if (scrollToEdge)
-                QVERIFY(editor.centerAt(960, index));
+                QVERIFY(editor.editor().centerAt(960, index));
             QTRY_VERIFY(TestSupport::sidebarControl(list, index, QStringLiteral("trackIndex")));
             const auto *label = TestSupport::sidebarControl(list, index, QStringLiteral("trackIndex"));
             QCOMPARE(label->property("text").toString(), QLocale().toString(index + 1));
@@ -517,22 +516,22 @@ void EditorInteractionTests::trackSidebarTouchScrollsOutsideTheReorderGrip() {
     }
     const Automation::CommandContext command{.expected = runtime.documentVersion(),
                                               .source = Automation::InvocationSource::Test};
-    TrackEditorView editor;
-    const auto clearParent = qScopeGuard([] { trackController->setParentWidget(nullptr); });
+    TestSupport::TrackEditorWindow editor;
+    const auto clearParent = qScopeGuard([] { trackController->setPresentationWindow(nullptr); });
     QVERIFY(runtime.documents().commitNewDocument(command, project));
     editor.resize(1000, 500);
     editor.show();
     QVERIFY(QTest::qWaitForWindowExposed(&editor));
     auto *sidebar = editor.findChild<TrackListView *>();
-    auto *canvas = editor.findChild<TracksRhiWidget *>();
+    auto *canvas = editor.findChild<TrackCanvasItem *>();
     QVERIFY(sidebar && canvas && sidebar->maximumScrollOffset() > 150);
     sidebar->setScrollOffset(0);
     historyManager->reset();
     const auto version = runtime.documentVersion();
     const auto contents = TestSupport::projectSnapshot(*fixture.context->m_appModel);
-    auto *window = editor.windowHandle();
+    auto *window = &editor;
     auto touch = QTest::touchEvent(window, QTest::createTouchDevice(), false);
-    const auto start = window->mapFromGlobal(sidebar->mapToGlobal(QPoint(120, sidebar->height() - 55)));
+    const auto start = sidebar->rootObject()->mapToScene({120, sidebar->rootObject()->height() - 55}).toPoint();
     touch.press(0, start).commit();
     touch.move(0, start - QPoint(0, 32)).commit();
     touch.move(0, start - QPoint(0, 120)).commit();

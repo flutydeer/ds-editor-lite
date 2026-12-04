@@ -3,6 +3,7 @@
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/PointerInput.h"
 #include "../TestSupport/QuickItems.h"
+#include "../TestSupport/QuickTrackCanvas.h"
 #include "../TestSupport/EditorContextMenus.h"
 
 #include "Automation/CoreRuntime.h"
@@ -14,10 +15,9 @@
 #include "Modules/Inference/EditSessionManager.h"
 #include "UI/Dialogs/Base/Dialog.h"
 #include <lite/GUI/Controls/Toast.h>
-#include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TrackListView.h"
-#include "UI/Views/Common/TimelineView.h"
+#include "UI/Views/Common/TimelineItem.h"
 #include "UI/Views/Common/EditorTouchGesture.h"
 #include "UI/Views/Common/EditorPointerUtils.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
@@ -63,23 +63,24 @@ namespace {
     struct TrackFixture {
         GuiDocumentFixture application;
         QPoint originalCursorPosition = QCursor::pos();
-        std::unique_ptr<QWidget> host;
-        QPointer<TracksRhiWidget> canvas;
+        std::unique_ptr<QQuickWindow> host;
+        TrackEditorView *editor = nullptr;
+        QPointer<TrackCanvasItem> canvas;
         int clipId = -1;
         int firstTrackId = -1;
         int secondTrackId = -1;
 
         ~TrackFixture() {
             if (canvas) {
-                QTest::keyClick(canvas.data(), Qt::Key_Escape);
-                QTest::mouseRelease(canvas.data(), Qt::LeftButton, Qt::NoModifier,
-                                    canvas->rect().center());
+                QTest::keyClick(host.get(), Qt::Key_Escape);
+                TestSupport::trackMouseRelease(canvas, Qt::LeftButton, Qt::NoModifier,
+                                               canvas->boundingRect().center());
             }
             host.reset();
             QCursor::setPos(originalCursorPosition);
             if (application.context) {
                 clipController->setClip(nullptr);
-                trackController->setParentWidget(nullptr);
+                trackController->setPresentationWindow(nullptr);
             }
         }
 
@@ -96,11 +97,14 @@ namespace {
             if (!application.initialize())
                 return false;
             if (withEditor) {
-                host = std::make_unique<TrackEditorView>();
-                canvas = host->findChild<TracksRhiWidget *>();
+                auto workspace = std::make_unique<TestSupport::TrackEditorWindow>();
+                editor = &workspace->editor();
+                canvas = editor->canvas();
+                host = std::move(workspace);
             } else {
-                canvas = new TracksRhiWidget;
-                host.reset(canvas.data());
+                auto canvasWindow = std::make_unique<TestSupport::TrackCanvasWindow>();
+                canvas = &canvasWindow->canvas();
+                host = std::move(canvasWindow);
             }
             if (!canvas) {
                 application.error = QStringLiteral("The RHI track canvas was not created");
@@ -144,8 +148,8 @@ namespace {
             clipId = (*tracks[0]->clips().begin())->id();
             host->resize(withEditor ? QSize(1200, 500) : QSize(1000, 400));
             host->show();
-            host->activateWindow();
-            canvas->setFocus();
+            host->requestActivate();
+            canvas->forceActiveFocus();
             canvas->setViewScale(2.0, 1.0);
             canvas->centerAt(1920, 0.5);
             historyManager->reset();
@@ -170,22 +174,21 @@ namespace {
         }
     };
 
-    void moveWithButton(TracksRhiWidget &canvas, QPoint point,
+    void moveWithButton(TrackCanvasItem &canvas, QPoint point,
                         Qt::KeyboardModifiers modifiers = {}) {
         // Native cursor events and auto-scroll must observe the synthetic drag position.
-        QCursor::setPos(canvas.mapToGlobal(point));
+        QCursor::setPos(canvas.mapToGlobal(point).toPoint());
         QCoreApplication::processEvents();
-        QMouseEvent move(QEvent::MouseMove, QPointF(point), QPointF(canvas.mapToGlobal(point)),
+        QMouseEvent move(QEvent::MouseMove, canvas.mapToScene(point), canvas.mapToGlobal(point),
                          Qt::NoButton, Qt::LeftButton, modifiers);
-        QApplication::sendEvent(&canvas, &move);
+        QApplication::sendEvent(canvas.window(), &move);
     }
 
-    void reevaluateHover(TracksRhiWidget &canvas) {
+    void reevaluateHover(TrackCanvasItem &canvas) {
         // Layout and frame updates can re-evaluate hover while a button owns the drag.
-        auto *item = canvas.rootObject();
-        const auto idle = item->boundingRect().center();
-        QHoverEvent hover(QEvent::HoverMove, idle, item->mapToGlobal(idle), idle);
-        QCoreApplication::sendEvent(item, &hover);
+        const auto idle = canvas.boundingRect().center();
+        QHoverEvent hover(QEvent::HoverMove, idle, canvas.mapToGlobal(idle), idle);
+        QCoreApplication::sendEvent(&canvas, &hover);
     }
 }
 
@@ -284,24 +287,24 @@ void NativeDesktopTests::coincidentClipsSelectTheVisibleClip() {
     QVERIFY(added);
     const int upperId = added.get().affectedObjects.first().value;
     const auto point = fixture.point(720, 0);
-    QVERIFY(fixture.canvas->rect().contains(point));
-    QTest::mouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, point);
+    QVERIFY(fixture.canvas->boundingRect().contains(point));
+    TestSupport::trackMouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, point);
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{upperId});
     historyManager->undo();
-    QTest::mouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, point);
+    TestSupport::trackMouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, point);
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
 }
 
 void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     GuiDocumentFixture application;
     QVERIFY2(application.initialize(), qPrintable(application.error));
     auto &runtime = *application.context->m_coreRuntime;
     MainWindow window;
     const auto reset = qScopeGuard([] {
         clipController->setClip(nullptr);
-        trackController->setParentWidget(nullptr);
+        trackController->setPresentationWindow(nullptr);
         Dialog::setGlobalContext(nullptr);
         Toast::setGlobalContext(nullptr);
     });
@@ -313,30 +316,29 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     }
     QVERIFY(runtime.documents().commitNewDocument({.expected = runtime.documentVersion()}, document));
     historyManager->reset();
-    auto *canvas = window.findChild<TracksRhiWidget *>();
-    auto *timeline = window.findChild<TimelineView *>("tracksTimelineView");
+    auto *canvas = window.findChild<TrackCanvasItem *>();
+    auto *timeline = window.findChild<TimelineItem *>(QStringLiteral("tracksTimelineView"));
     auto *tracks = window.findChild<TrackListView *>();
     auto *workspace = &window;
     QVERIFY(canvas && timeline && tracks && workspace);
-    auto *item = canvas->rootObject();
-    QVERIFY(item);
+    auto *item = canvas;
     TestSupport::placeWindowOnScreen(window, {1200, 500});
     window.show();
     window.requestActivate();
     QVERIFY(window.setEditorPanelVisibility(true, false));
     QTRY_VERIFY(window.isActive());
-    QCOMPARE(TestSupport::quickInputWindow(canvas), workspace);
+    QCOMPARE(canvas->window(), workspace);
     QVERIFY(canvas->setViewScale(2.0, 2.0));
     QVERIFY(canvas->centerAt(1920, 3));
-    QSignalSpy frames(canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(canvas, &EditorCanvasItem::backendFailed);
     canvas->requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     const auto before = runtime.documentVersion();
     const auto model = TestSupport::projectSnapshot(*application.context->m_appModel);
-    const auto wheel = [workspace](QQuickWidget &target, int delta,
+    const auto wheel = [workspace](QQuickItem &target, int delta,
                                   Qt::KeyboardModifiers modifiers = {}) {
-        const auto point = TestSupport::quickCenter(target.rootObject());
+        const auto point = TestSupport::quickCenter(&target);
         QWheelEvent event(point, workspace->mapToGlobal(point), {}, {0, delta}, Qt::NoButton,
                           modifiers, Qt::NoScrollPhase, false);
         event.setAccepted(false);
@@ -353,11 +355,11 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
 
     const auto verticalScale = canvas->scaleY();
     const auto rowHeight = tracks->rowRect(3).height();
-    QVERIFY(wheel(*tracks, 120, Qt::AltModifier));
+    QVERIFY(wheel(*tracks->rootObject(), 120, Qt::AltModifier));
     QTRY_VERIFY(canvas->scaleY() > verticalScale);
     QTRY_VERIFY(tracks->rowRect(3).height() > rowHeight);
     const auto offset = canvas->logicalVisibleRect().top();
-    QVERIFY(wheel(*tracks, -120));
+    QVERIFY(wheel(*tracks->rootObject(), -120));
     QTRY_VERIFY(canvas->logicalVisibleRect().top() > offset);
     QTRY_COMPARE(qRound(tracks->scrollOffset()), qRound(canvas->logicalVisibleRect().top()));
     const auto scrolled = canvas->logicalVisibleRect().top();
@@ -438,16 +440,15 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
     QVERIFY2(application.initialize(), qPrintable(application.error));
     const auto originalCursor = QCursor::pos();
     const auto restore = qScopeGuard([&] {
-        trackController->setParentWidget(nullptr);
+        trackController->setPresentationWindow(nullptr);
         QCursor::setPos(originalCursor);
     });
-    TrackEditorView editor;
-    auto *rhi = editor.findChild<TracksRhiWidget *>();
+    TestSupport::TrackEditorWindow editor;
+    auto *rhi = editor.editor().canvas();
     auto *list = editor.findChild<TrackListView *>();
     QVERIFY(list && rhi);
-    QWidget *surface = rhi;
-    const EditorTouchTarget *hitTarget = qobject_cast<TrackCanvasItem *>(rhi->rootObject());
-    QVERIFY(hitTarget);
+    auto *surface = rhi;
+    const EditorTouchTarget *hitTarget = rhi;
 
     Automation::ClipDraftDto clip;
     clip.properties.length = clip.properties.clipLen = 7680;
@@ -461,24 +462,24 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
         document));
     TestSupport::placeWindowOnScreen(editor, {1000, 480});
     editor.show();
-    editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow());
+    editor.requestActivate();
+    QTRY_VERIFY(editor.isActive());
     trackController->setSelectedTrackIndex(0);
-    QVERIFY(editor.setViewScale(2.0, 2.0));
-    QVERIFY(editor.centerAt(clip.properties.clipLen, 6));
+    QVERIFY(editor.editor().setViewScale(2.0, 2.0));
+    QVERIFY(editor.editor().centerAt(clip.properties.clipLen, 6));
     // Leave half a row visible. Extending the rectangle into it must not reveal the whole row.
     constexpr int firstVisibleRow = 5;
     const auto rowHeight = qRound(list->rowRect(firstVisibleRow).height());
     const int initialOffset = firstVisibleRow * rowHeight + rowHeight / 2;
     list->setScrollOffset(initialOffset);
     QCOMPARE(qRound(list->scrollOffset()), initialOffset);
-    auto *window = editor.windowHandle();
-    const auto clipEnd = surface->width() / 2;
-    const QPoint start(clipEnd + 35, surface->height() - 28);
+    auto *window = &editor;
+    const auto clipEnd = qRound(surface->width() / 2);
+    const QPoint start(clipEnd + 35, qRound(surface->height()) - 28);
     const auto pressRow = list->rowAt({1., double(start.y())});
-    const auto press = surface->mapTo(&editor, start);
-    const auto inside = surface->mapTo(&editor, QPoint(clipEnd - 35, rowHeight / 2 - 5));
-    const auto edge = surface->mapTo(&editor, QPoint(clipEnd - 35, 24));
+    const auto press = surface->mapToScene(start).toPoint();
+    const auto inside = surface->mapToScene(QPoint(clipEnd - 35, rowHeight / 2 - 5)).toPoint();
+    const auto edge = surface->mapToScene(QPoint(clipEnd - 35, 24)).toPoint();
     QSignalSpy trackChanges(appStatus, &AppStatus::selectedTrackIndexChanged);
     QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, press);
     const auto release = qScopeGuard([&] {
@@ -512,7 +513,7 @@ void NativeDesktopTests::rhiClipDragScrollsAtTheEdgeAndStopsOnCancel_data() {
 void NativeDesktopTests::rhiClipDragScrollsAtTheEdgeAndStopsOnCancel() {
     QFETCH(bool, atProjectTail);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     TrackFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
@@ -528,24 +529,23 @@ void NativeDesktopTests::rhiClipDragScrollsAtTheEdgeAndStopsOnCancel() {
         QVERIFY(canvas.centerAt(projectTail, 0.5));
         historyManager->reset();
     }
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
-    QTRY_VERIFY(canvas.isActiveWindow());
+    QTRY_VERIFY(canvas.window()->isActive());
     const auto oldCursor = QCursor::pos();
     const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(oldCursor); });
     const auto before = fixture.runtime().documentVersion();
     const auto model = TestSupport::projectSnapshot(*fixture.application.context->m_appModel);
     const auto press = fixture.point(fixture.clip()->start() + 480, 0);
-    const auto edge = QPoint(canvas.width() - 2, press.y());
-    QVERIFY(canvas.rect().contains(press));
-    QVERIFY(canvas.windowHandle());
+    const auto edge = QPoint(qRound(canvas.width()) - 2, press.y());
+    QVERIFY(canvas.boundingRect().contains(press));
     const auto release = qScopeGuard(
-        [&] { QTest::mouseRelease(canvas.windowHandle(), Qt::LeftButton, Qt::NoModifier, edge); });
-    QTest::mousePress(canvas.windowHandle(), Qt::LeftButton, Qt::NoModifier, press);
-    QCursor::setPos(canvas.mapToGlobal(edge));
-    QTest::mouseMove(canvas.windowHandle(), edge);
+        [&] { TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, edge); });
+    TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    QCursor::setPos(canvas.mapToGlobal(edge).toPoint());
+    TestSupport::trackMouseMove(&canvas, edge);
     QVERIFY(editSessionManager->hasActiveTransaction());
     reevaluateHover(canvas);
     const auto afterMove = canvas.startTick();
@@ -556,8 +556,8 @@ void NativeDesktopTests::rhiClipDragScrollsAtTheEdgeAndStopsOnCancel() {
     QTRY_VERIFY(frames.size() > previewFrame);
     QCOMPARE(fixture.runtime().documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), model);
-    QTest::keyClick(&canvas, Qt::Key_Escape);
-    QTest::mouseRelease(canvas.windowHandle(), Qt::LeftButton, Qt::NoModifier, edge);
+    QTest::keyClick(canvas.window(), Qt::Key_Escape);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, edge);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     if (atProjectTail)
         QVERIFY(canvas.endTick() <= projectTail + 1.0);
@@ -578,28 +578,28 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView_data(
 
 void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     QFETCH(bool, useTouch);
     QString backendError;
     TrackFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
-    connect(&canvas, &EditorRhiWidget::backendFailed, &canvas,
+    connect(&canvas, &EditorCanvasItem::backendFailed, &canvas,
             [&](const QString &reason) { backendError = reason; });
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty() || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
-    QTRY_VERIFY(canvas.isActiveWindow());
+    QTRY_VERIFY(canvas.window()->isActive());
     QVERIFY(failed.isEmpty());
     const auto before = fixture.runtime().documentVersion();
     const auto press = fixture.point(960, 0);
     const auto release = fixture.point(1440, 1);
-    QVERIFY(canvas.rect().contains(press));
-    QVERIFY(canvas.rect().contains(release));
+    QVERIFY(canvas.boundingRect().contains(press));
+    QVERIFY(canvas.boundingRect().contains(release));
     auto *device = QTest::createTouchDevice();
-    auto touch = QTest::touchEvent(&canvas, device, false);
+    TestSupport::TrackTouchSequence touch(canvas, device);
     bool touchPressed = false;
     QPoint lastTouchPoint = press;
     const auto cancelTouch = [&] {
@@ -620,7 +620,7 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
             touch.press(0, press).commit();
             touchPressed = true;
         } else {
-            QTest::mousePress(&canvas, Qt::LeftButton, Qt::AltModifier, press);
+            TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::AltModifier, press);
         }
     };
     const auto movePointer = [&] {
@@ -636,7 +636,7 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
             touch.release(0, release).commit();
             touchPressed = false;
         } else {
-            QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, release);
+            TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, release);
         }
     };
     if (useTouch) {
@@ -644,7 +644,7 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
             TestSupport::projectSnapshot(*fixture.application.context->m_appModel);
         const auto startTick = canvas.startTick();
         const auto panEnd = press - QPoint(40, 0);
-        QVERIFY(canvas.rect().contains(panEnd));
+        QVERIFY(canvas.boundingRect().contains(panEnd));
         pressPointer();
         lastTouchPoint = panEnd;
         touch.move(0, panEnd).commit();
@@ -700,7 +700,7 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
     const auto originalSize = canvas.size();
     const auto originalView = canvas.viewState();
     auto fitFrame = frames.size();
-    canvas.resize(originalSize.width(), 200);
+    fixture.host->resize(qRound(originalSize.width()), 200);
     QVERIFY(canvas.setViewScale(32.0, 8.0));
     QVERIFY(canvas.centerAt(1440, 1));
     QTRY_VERIFY(frames.size() > fitFrame || !backendError.isEmpty());
@@ -718,7 +718,7 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
     QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), editedModel);
     QCOMPARE(historyManager->nextUndoEntry(), entry);
     fitFrame = frames.size();
-    canvas.resize(originalSize);
+    fixture.host->resize(originalSize.toSize());
     QVERIFY(canvas.setViewScale(originalView.horizontalScale, originalView.verticalScale));
     QVERIFY(canvas.centerAt(originalView.centerTick, originalView.centerTrackIndex));
     QTRY_VERIFY(frames.size() > fitFrame || !backendError.isEmpty());
@@ -730,7 +730,7 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
     QVERIFY(!historyManager->canUndo());
     QTRY_VERIFY(frames.size() > frameCount || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
 
     frameCount = frames.size();
@@ -739,7 +739,7 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
     QCOMPARE(fixture.clip()->start(), 960);
     QTRY_VERIFY(frames.size() > frameCount || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(1440, 1));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(1440, 1));
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
     QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + 3);
     frameCount = frames.size();
@@ -749,7 +749,7 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
     QTRY_VERIFY(frames.size() > frameCount || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
     appStatus->selectedClips = {};
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(1440, 0));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(1440, 0));
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
     frameCount = frames.size();
     QVERIFY(fixture.runtime().history().undo(fixture.command()));
@@ -759,7 +759,7 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
     QTRY_VERIFY(frames.size() > frameCount || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
     appStatus->selectedClips = {};
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(1440, 1));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(1440, 1));
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
     QVERIFY(failed.isEmpty());
     const auto afterEditing = fixture.runtime().documentVersion();
@@ -774,15 +774,15 @@ void NativeDesktopTests::rhiClipDragCommitsAcrossTracksAndUndoRestoresView() {
 
 void NativeDesktopTests::rhiCtrlDragCopiesTheClipAndSelectsTheCopy() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     TrackFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
-    QTRY_VERIFY(canvas.isActiveWindow());
+    QTRY_VERIFY(canvas.window()->isActive());
     QVERIFY(failed.isEmpty());
     const auto before = fixture.runtime().documentVersion();
     const auto original = TestSupport::projectSnapshot(*fixture.application.context->m_appModel);
@@ -791,29 +791,29 @@ void NativeDesktopTests::rhiCtrlDragCopiesTheClipAndSelectsTheCopy() {
     const auto originalStart = clip->start();
     const auto press = fixture.point(720, 0);
     const auto release = fixture.point(1200, 1);
-    QVERIFY(canvas.rect().contains(press));
-    QVERIFY(canvas.rect().contains(release));
+    QVERIFY(canvas.boundingRect().contains(press));
+    QVERIFY(canvas.boundingRect().contains(release));
 
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, press);
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
     // A Ctrl click that never moves still deselects, and only on release.
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::ControlModifier, press);
+    TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::ControlModifier, press);
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::ControlModifier, press);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::ControlModifier, press);
     QVERIFY(appStatus->selectedClips.get().isEmpty());
     QCOMPARE(fixture.runtime().documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), original);
 
     // Ctrl held before the press copies as well, the way the other DAWs do it.
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, press);
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::ControlModifier, press);
+    TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::ControlModifier, press);
     moveWithButton(canvas, release, Qt::ControlModifier);
     QCOMPARE(clip->start(), originalStart);
     QCOMPARE(fixture.trackOfClip(), 0);
     QCOMPARE(fixture.runtime().documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), original);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::ControlModifier, release);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::ControlModifier, release);
     QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + 1);
     QCOMPARE(clip->start(), originalStart);
     QCOMPARE(fixture.trackOfClip(), 0);
@@ -831,15 +831,15 @@ void NativeDesktopTests::rhiCtrlDragCopiesTheClipAndSelectsTheCopy() {
 
     // Ctrl pressed mid-drag reaches the preview without any pointer event.
     const auto afterUndo = fixture.runtime().documentVersion();
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
     moveWithButton(canvas, release);
-    QTest::keyPress(&canvas, Qt::Key_Control);
+    QTest::keyPress(canvas.window(), Qt::Key_Control);
     QCOMPARE(clip->start(), originalStart);
     QCOMPARE(fixture.trackOfClip(), 0);
     QCOMPARE(fixture.runtime().documentVersion(), afterUndo);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), original);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
-    QTest::keyRelease(&canvas, Qt::Key_Control);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+    QTest::keyRelease(canvas.window(), Qt::Key_Control);
     QCOMPARE(clip->start(), originalStart);
     QCOMPARE(fixture.trackOfClip(), 0);
     QCOMPARE(tracks[1]->clips().count(), 1);
@@ -861,26 +861,26 @@ void NativeDesktopTests::rhiClipResizeCommitsOrCancels_data() {
 
 void NativeDesktopTests::rhiClipResizeCommitsOrCancels() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     QFETCH(bool, leftEdge);
     QString backendError;
     TrackFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
-    connect(&canvas, &EditorRhiWidget::backendFailed, &canvas,
+    connect(&canvas, &EditorCanvasItem::backendFailed, &canvas,
             [&](const QString &reason) { backendError = reason; });
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty() || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
-    QTRY_VERIFY(canvas.isActiveWindow());
+    QTRY_VERIFY(canvas.window()->isActive());
     const auto before = fixture.runtime().documentVersion();
     const auto press = fixture.point(leftEdge ? 481 : 1439, 0);
     const auto release = fixture.point(leftEdge ? 721 : 1679, 0);
-    QVERIFY(canvas.rect().contains(press));
-    QVERIFY(canvas.rect().contains(release));
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::AltModifier, press);
+    QVERIFY(canvas.boundingRect().contains(press));
+    QVERIFY(canvas.boundingRect().contains(release));
+    TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::AltModifier, press);
     moveWithButton(canvas, release, Qt::AltModifier);
     QVERIFY(editSessionManager->hasActiveTransaction());
     QCOMPARE(fixture.clip()->clipStart(), 0);
@@ -888,12 +888,12 @@ void NativeDesktopTests::rhiClipResizeCommitsOrCancels() {
     QCOMPARE(fixture.runtime().documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
     if (leftEdge) {
-        QTest::keyClick(&canvas, Qt::Key_Escape);
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, release);
+        QTest::keyClick(canvas.window(), Qt::Key_Escape);
+        TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, release);
         QCOMPARE(fixture.runtime().documentVersion(), before);
         QVERIFY(!historyManager->canUndo());
     } else {
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, release);
+        TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, release);
         QCOMPARE(fixture.clip()->clipLen(), 1200);
         QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + 1);
         QVERIFY(fixture.runtime().history().undo(fixture.command()));
@@ -924,7 +924,7 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     QFETCH(bool, edgeScroll);
     QFETCH(bool, touchSelection);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     TrackFixture fixture;
     QString audioPath;
     if (audioSource) {
@@ -952,12 +952,12 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
         appOptions->developer()->logTouchEvents = true;
     const auto restoreTouchLogging =
         qScopeGuard([&] { appOptions->developer()->logTouchEvents = previousTouchLogging; });
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     QVERIFY(failed.isEmpty());
-    QTRY_VERIFY(fixture.host->isActiveWindow());
+    QTRY_VERIFY(fixture.host->isActive());
     int offscreenClipId = -1;
     if (edgeScroll) {
         Automation::ClipDraftDto draft;
@@ -978,27 +978,23 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     const auto before = fixture.runtime().documentVersion();
     auto *destination = fixture.application.context->m_appModel->tracks().last();
     TrackEditorMenuContext requested;
-    connect(&canvas, &TracksRhiWidget::contextMenuRequested, &canvas,
+    connect(&canvas, &TrackCanvasItem::contextMenuRequested, &canvas,
             [&](const TrackEditorMenuContext &context) { requested = context; });
     const auto menu = [&](QPoint position, const QString &text, bool commit, bool preview) {
-        TestSupport::hoverWidget(canvas, position);
-        const auto global = canvas.mapToGlobal(position);
-        QMouseEvent press(QEvent::MouseButtonPress, QPointF(position), QPointF(global),
-                          Qt::RightButton, Qt::RightButton, Qt::NoModifier);
-        QApplication::sendEvent(&canvas, &press);
-        QMouseEvent release(QEvent::MouseButtonRelease, QPointF(position), QPointF(global),
-                            Qt::RightButton, Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(&canvas, &release);
+        const auto global = canvas.mapToGlobal(position).toPoint();
+        TestSupport::hoverWindowAtGlobal(*canvas.window(), global);
+        TestSupport::trackMouseClick(&canvas, Qt::RightButton, Qt::NoModifier, position);
         QCOMPARE(appStatus->selectedClips.get(),
                  preview ? QList<int>{} : QList<int>{fixture.clipId});
         QCOMPARE(fixture.runtime().documentVersion(), before);
         QVERIFY(!historyManager->canUndo());
-        QContextMenuEvent event(QContextMenuEvent::Mouse, position, global);
-        QApplication::sendEvent(&canvas, &event);
+        QContextMenuEvent event(QContextMenuEvent::Mouse, canvas.mapToScene(position).toPoint(),
+                                global);
+        QApplication::sendEvent(canvas.window(), &event);
         const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *popup = nullptr;
         QTRY_VERIFY((popup = TestSupport::editorContextMenu()));
-        QCOMPARE(TestSupport::editorContextOwner(*popup), fixture.host->windowHandle());
+        QCOMPARE(TestSupport::editorContextOwner(*popup), fixture.host.get());
         auto *action = TestSupport::editorContextAction(*popup, text);
         QVERIFY(action && action->isEnabled());
         if (preview) {
@@ -1063,18 +1059,18 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     QCOMPARE(canvas.focusVisibility(focus), HistoryFocusVisibility::Visible);
     QVERIFY(canvas.centerAt(1920, 0.5));
     const auto selectFrom = fixture.point(240, 0);
-    const auto selectTo = edgeScroll ? QPoint(canvas.width() - 2, fixture.point(3300, 1).y())
+    const auto selectTo = edgeScroll ? QPoint(qRound(canvas.width()) - 2, fixture.point(3300, 1).y())
                                      : fixture.point(3300, 1);
     const auto beforeSelection = fixture.runtime().documentVersion();
     const auto selectionContent =
         TestSupport::projectSnapshot(*fixture.application.context->m_appModel);
-    auto *inputWindow = canvas.window()->windowHandle();
+    auto *inputWindow = canvas.window();
     QVERIFY(inputWindow);
     const auto inputPosition = [&](const QPoint &position) {
-        return inputWindow->mapFromGlobal(canvas.mapToGlobal(position));
+        return canvas.mapToScene(position).toPoint();
     };
-    fixture.host->activateWindow();
-    QTRY_VERIFY(fixture.host->isActiveWindow());
+    fixture.host->requestActivate();
+    QTRY_VERIFY(fixture.host->isActive());
     auto *touchDevice = QTest::createTouchDevice();
     auto sequence = QTest::touchEvent(inputWindow, touchDevice, false);
     bool selecting = false;
@@ -1099,7 +1095,7 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     } else if (edgeScroll) {
         QTest::mousePress(inputWindow, Qt::LeftButton, Qt::NoModifier, inputPosition(selectFrom));
     } else {
-        QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, selectFrom);
+        TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::NoModifier, selectFrom);
     }
     selecting = true;
     if (touchSelection)
@@ -1111,12 +1107,10 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
         const auto *offscreenClip = appModel->findClipById(offscreenClipId);
         QVERIFY(offscreenClip);
         const auto targetTick = offscreenClip->start() + offscreenClip->clipLen() / 2;
-        const auto *trackCanvas = qobject_cast<TrackCanvasItem *>(canvas.rootObject());
-        QVERIFY(trackCanvas);
-        const EditorTouchTarget &hitTarget = *trackCanvas;
+        const EditorTouchTarget &hitTarget = canvas;
         const auto previewIncludesClip = [&] {
             const auto point = fixture.point(targetTick, 0);
-            return canvas.rect().contains(point) &&
+            return canvas.boundingRect().contains(point) &&
                    hitTarget.touchContentAt(point) == EditorTouchTarget::ContentHit::Selected;
         };
         QTRY_VERIFY2_WITH_TIMEOUT(
@@ -1124,7 +1118,7 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
             qPrintable(QStringLiteral("Edge selection stalled: touch=%1, active=%2, ticks=%3..%4, "
                                       "target=%5")
                            .arg(EditorPointer::isTouchStreamActive())
-                           .arg(fixture.host->isActiveWindow())
+                           .arg(fixture.host->isActive())
                            .arg(canvas.startTick())
                            .arg(canvas.endTick())
                            .arg(targetTick)),
@@ -1144,7 +1138,7 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     } else if (edgeScroll) {
         QTest::mouseRelease(inputWindow, Qt::LeftButton, Qt::NoModifier, inputPosition(selectTo));
     } else {
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, selectTo);
+        TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, selectTo);
     }
     selecting = false;
     const auto selection = appStatus->selectedClips.get();
@@ -1184,8 +1178,8 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     QVERIFY(!historyManager->canUndo());
     QVERIFY(canvas.centerAt(1920, 0.5));
     const auto newPosition = fixture.point(2400, 1);
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, newPosition);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, newPosition);
+    TestSupport::trackMouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, newPosition);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, newPosition);
     QCOMPARE(destination->clips().count(), 1);
     const auto *created = dynamic_cast<SingingClip *>(*destination->clips().begin());
     QVERIFY(created);
@@ -1196,7 +1190,7 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     QVERIFY(!historyManager->canUndo());
     QVERIFY(failed.isEmpty());
 
-    auto *editor = qobject_cast<TrackEditorView *>(fixture.host.get());
+    auto *editor = fixture.editor;
     QVERIFY(editor);
     QVERIFY(editor->setViewScale(2, 4));
     QVERIFY(editor->centerAt(1920, 0.5));
@@ -1211,25 +1205,25 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
             .at(0);
     };
     const auto sourceTrack = sourceContent();
-    QSignalSpy failures(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy failures(&canvas, &EditorCanvasItem::backendFailed);
     const auto reason = QStringLiteral("graphics context unavailable");
     QTest::ignoreMessage(QtCriticalMsg, "[TracksRhi] graphics context unavailable");
-    canvas.sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
-    canvas.sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
+    canvas.window()->sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
+    canvas.window()->sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
     QCOMPARE(failures.size(), 0);
     QTRY_COMPARE(failures.size(), 1);
     QCOMPARE(failures.first().first().toString(), reason);
     auto *list = editor->findChild<TrackListView *>();
     QVERIFY(list);
-    QCOMPARE(editor->findChild<TracksRhiWidget *>(), &canvas);
+    QCOMPARE(editor->canvas(), &canvas);
     QTRY_COMPARE(editor->viewState().horizontalScale, viewport.horizontalScale);
     QCOMPARE(editor->viewState().verticalScale, viewport.verticalScale);
     QTRY_VERIFY(list->maximumScrollOffset() > 0);
     const auto initialScroll = list->scrollOffset();
-    const auto point = list->rect().center();
-    QWheelEvent scroll(point, list->mapToGlobal(point), {}, {0, -120}, Qt::NoButton, Qt::NoModifier,
-                       Qt::NoScrollPhase, false);
-    QApplication::sendEvent(list, &scroll);
+    const auto point = TestSupport::quickCenter(list->rootObject());
+    QWheelEvent scroll(point, canvas.window()->mapToGlobal(point), {}, {0, -120}, Qt::NoButton,
+                       Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(canvas.window(), &scroll);
     QTRY_VERIFY(list->scrollOffset() > initialScroll);
     QCOMPARE(qRound(canvas.logicalVisibleRect().top()), qRound(list->scrollOffset()));
     QCOMPARE(fixture.runtime().documentVersion(), beforeError);
@@ -1238,9 +1232,9 @@ void NativeDesktopTests::rhiTrackMenuPasteAndSelectionUseTheFullEditor() {
     QVERIFY(editor->centerAt(1920, 0.5));
     QCoreApplication::processEvents();
     const auto insertPosition = fixture.point(2400, 1);
-    QVERIFY(canvas.rect().contains(insertPosition));
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, insertPosition);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, insertPosition);
+    QVERIFY(canvas.boundingRect().contains(insertPosition));
+    TestSupport::trackMouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, insertPosition);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, insertPosition);
     QCOMPARE(destination->clips().count(), 1);
     QCOMPARE((*destination->clips().begin())->start(), 2400);
     QCOMPARE(sourceContent(), sourceTrack);
@@ -1260,7 +1254,7 @@ void NativeDesktopTests::rhiTrackFileDropImportsAtTheChosenSlot_data() {
 
 void NativeDesktopTests::rhiTrackFileDropImportsAtTheChosenSlot() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     QFETCH(bool, append);
     QFETCH(bool, belowContent);
     TrackFixture fixture;
@@ -1268,40 +1262,41 @@ void NativeDesktopTests::rhiTrackFileDropImportsAtTheChosenSlot() {
     auto &canvas = *fixture.canvas;
     const auto path = fixture.application.directory.filePath(QStringLiteral("drop.wav"));
     QVERIFY(TestSupport::writeWave(path, QVector<float>(4800, 0.125f)));
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
-    QTRY_VERIFY(fixture.host->isActiveWindow());
+    QTRY_VERIFY(fixture.host->isActive());
     auto *list = fixture.host->findChild<TrackListView *>();
     QVERIFY(list);
     QCOMPARE(list->trackCount(), 2);
     auto *model = fixture.application.context->m_appModel;
     const auto tracksBefore = model->tracks();
     const auto before = fixture.runtime().documentVersion();
-    const auto position = fixture.point(960, append ? (belowContent ? 3 : 2) : 1);
-    QVERIFY(canvas.rect().contains(position));
+    const auto local = fixture.point(960, append ? (belowContent ? 3 : 2) : 1);
+    QVERIFY(canvas.boundingRect().contains(local));
+    const auto position = canvas.mapToScene(local).toPoint();
     QMimeData mime;
     mime.setUrls({QUrl::fromLocalFile(path)});
     QDragEnterEvent preview(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&canvas, &preview);
+    QApplication::sendEvent(canvas.window(), &preview);
     QVERIFY(preview.isAccepted());
     const auto previewFrame = frames.size();
     QTRY_VERIFY(frames.size() > previewFrame);
     QCOMPARE(model->tracks(), tracksBefore);
     QCOMPARE(fixture.runtime().documentVersion(), before);
     QDragLeaveEvent leave;
-    QApplication::sendEvent(&canvas, &leave);
+    QApplication::sendEvent(canvas.window(), &leave);
     QVERIFY(leave.isAccepted());
     QVERIFY(!historyManager->canUndo());
     QDragEnterEvent enter(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&canvas, &enter);
+    QApplication::sendEvent(canvas.window(), &enter);
     QVERIFY(enter.isAccepted());
     QDragMoveEvent move(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&canvas, &move);
+    QApplication::sendEvent(canvas.window(), &move);
     QVERIFY(move.isAccepted());
     QDropEvent drop(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&canvas, &drop);
+    QApplication::sendEvent(canvas.window(), &drop);
     QVERIFY(drop.isAccepted());
     QTRY_COMPARE(model->tracks().size(), append ? 3 : 2);
     QTRY_COMPARE(model->tracks().last()->clips().count(), 1);
@@ -1324,15 +1319,15 @@ void NativeDesktopTests::rhiTrackFileDropImportsAtTheChosenSlot() {
 
 void NativeDesktopTests::rhiTrackClipDropOnAppendRowCreatesTrack() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     TrackFixture fixture;
     QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
-    QTRY_VERIFY(fixture.host->isActiveWindow());
+    QTRY_VERIFY(fixture.host->isActive());
     auto *model = fixture.application.context->m_appModel;
     QCOMPARE(model->tracks().size(), 2);
     auto *source = model->tracks().first();
@@ -1342,13 +1337,13 @@ void NativeDesktopTests::rhiTrackClipDropOnAppendRowCreatesTrack() {
     // Two real tracks, so row 2 is the virtual append row.
     const auto press = fixture.point(960, 0);
     const auto release = fixture.point(960, 2);
-    QVERIFY(canvas.rect().contains(press));
-    QVERIFY(canvas.rect().contains(release));
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    QVERIFY(canvas.boundingRect().contains(press));
+    QVERIFY(canvas.boundingRect().contains(release));
+    TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
     const auto cancelOnFailure = qScopeGuard([&] {
         if (editSessionManager->hasActiveTransaction()) {
-            QTest::keyClick(&canvas, Qt::Key_Escape);
-            QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+            QTest::keyClick(canvas.window(), Qt::Key_Escape);
+            TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
         }
     });
     moveWithButton(canvas, release);
@@ -1357,7 +1352,7 @@ void NativeDesktopTests::rhiTrackClipDropOnAppendRowCreatesTrack() {
     QCOMPARE(model->tracks().size(), 2);
     QCOMPARE(TestSupport::projectSnapshot(*model), modelBefore);
     const auto previewFrame = frames.size();
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
     QVERIFY(!editSessionManager->hasActiveTransaction());
 
     QCOMPARE(model->tracks().size(), 3);
@@ -1380,21 +1375,21 @@ void NativeDesktopTests::rhiTrackClipDropOnAppendRowCreatesTrack() {
 
 void NativeDesktopTests::rhiAppendRowDoubleClickCreatesTrack() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     TrackFixture fixture;
     QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
-    QTRY_VERIFY(fixture.host->isActiveWindow());
+    QTRY_VERIFY(fixture.host->isActive());
     auto *model = fixture.application.context->m_appModel;
     QCOMPARE(model->tracks().size(), 2);
     const auto before = fixture.runtime().documentVersion();
     const auto appendRow = fixture.point(960, 2);
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, appendRow);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, appendRow);
+    TestSupport::trackMouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, appendRow);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, appendRow);
     QCOMPARE(model->tracks().size(), 3);
     QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + 1);
     QCOMPARE(model->tracks().last()->name(), TrackController::tr("New Track"));
@@ -1406,14 +1401,14 @@ void NativeDesktopTests::rhiAppendRowDoubleClickCreatesTrack() {
 
 void NativeDesktopTests::rhiFileDropScrollsUntilTheDragLeaves() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     TrackFixture fixture;
     QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
     TestSupport::placeWindowOnScreen(*fixture.host, {1200, 500});
-    QTRY_VERIFY(fixture.host->isActiveWindow());
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QTRY_VERIFY(fixture.host->isActive());
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     QVERIFY(canvas.setViewScale(2, 4));
     QVERIFY(canvas.centerAt(1920, 1));
     canvas.requestFrame();
@@ -1422,36 +1417,36 @@ void NativeDesktopTests::rhiFileDropScrollsUntilTheDragLeaves() {
     QVERIFY(TestSupport::writeWave(path, QVector<float>(4800, 0.125f)));
     QMimeData mime;
     mime.setUrls({QUrl::fromLocalFile(path)});
-    const auto start = fixture.point(960, 1);
-    const auto edge = QPoint(start.x(), canvas.height() - 2);
-    QVERIFY(canvas.rect().contains(start));
-    auto *window = fixture.host->windowHandle();
+    const auto localStart = fixture.point(960, 1);
+    const auto localEdge = QPoint(localStart.x(), qRound(canvas.height()) - 2);
+    QVERIFY(canvas.boundingRect().contains(localStart));
+    const auto start = canvas.mapToScene(localStart).toPoint();
+    const auto edge = canvas.mapToScene(localEdge).toPoint();
+    auto *window = fixture.host.get();
     QVERIFY(window);
     const auto oldCursor = QCursor::pos();
     const auto release = qScopeGuard([&] {
-        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier,
-                            window->mapFromGlobal(canvas.mapToGlobal(edge)));
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, edge);
         QCursor::setPos(oldCursor);
     });
-    QCursor::setPos(canvas.mapToGlobal(edge));
+    QCursor::setPos(window->mapToGlobal(edge));
     QCoreApplication::processEvents();
-    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier,
-                      window->mapFromGlobal(canvas.mapToGlobal(start)));
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
     QVERIFY(QGuiApplication::mouseButtons().testFlag(Qt::LeftButton));
     const auto model = TestSupport::projectSnapshot(*fixture.application.context->m_appModel);
     const auto before = fixture.runtime().documentVersion();
     QDragEnterEvent enter(start, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&canvas, &enter);
+    QApplication::sendEvent(window, &enter);
     QVERIFY(enter.isAccepted());
     QDragMoveEvent move(edge, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&canvas, &move);
+    QApplication::sendEvent(window, &move);
     QVERIFY(move.isAccepted());
     const auto initialOffset = canvas.logicalVisibleRect().top();
     QTRY_VERIFY_WITH_TIMEOUT(canvas.logicalVisibleRect().top() > initialOffset + 4, 3000);
     QCOMPARE(fixture.runtime().documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel), model);
     QDragLeaveEvent leave;
-    QApplication::sendEvent(&canvas, &leave);
+    QApplication::sendEvent(window, &leave);
     QVERIFY(leave.isAccepted());
     const auto stoppedOffset = canvas.logicalVisibleRect().top();
     QTest::qWait(80);
@@ -1462,7 +1457,7 @@ void NativeDesktopTests::rhiFileDropScrollsUntilTheDragLeaves() {
 
 void NativeDesktopTests::rhiAudioClipTrimAndMovePreserveTimeAnchors() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     TrackFixture fixture;
     QVERIFY(fixture.application.directory.isValid());
     const auto path = fixture.application.directory.filePath(QStringLiteral("stereo.wav"));
@@ -1487,14 +1482,14 @@ void NativeDesktopTests::rhiAudioClipTrimAndMovePreserveTimeAnchors() {
     QCOMPARE(audio->start() + audio->clipStart(), 480);
     QCOMPARE(audio->clipLen(), 960);
     QString backendError;
-    connect(&canvas, &EditorRhiWidget::backendFailed, &canvas,
+    connect(&canvas, &EditorCanvasItem::backendFailed, &canvas,
             [&](const QString &reason) { backendError = reason; });
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty() || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
-    QTRY_VERIFY(canvas.isActiveWindow());
+    QTRY_VERIFY(canvas.window()->isActive());
     historyManager->reset();
     const auto beforeTempo = fixture.runtime().documentVersion();
     const auto modelBeforeTempo =
@@ -1509,9 +1504,9 @@ void NativeDesktopTests::rhiAudioClipTrimAndMovePreserveTimeAnchors() {
     QCOMPARE(audio->materialLengthMs(), 1000.0);
     QCOMPARE(fixture.runtime().documentVersion().revision, beforeTempo.revision + 1);
     appStatus->selectedClips = {};
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(1200, 0));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(1200, 0));
     QVERIFY(appStatus->selectedClips.get().isEmpty());
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(720, 0));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(720, 0));
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
     tempoFrame = frames.size();
     QVERIFY(fixture.runtime().history().undo(fixture.command()));
@@ -1533,7 +1528,7 @@ void NativeDesktopTests::rhiAudioClipTrimAndMovePreserveTimeAnchors() {
         QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
         QVERIFY(canvas.startTick() < 960 && canvas.endTick() > 960);
         appStatus->selectedClips = {};
-        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
+        TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
         QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
         QCOMPARE(TestSupport::projectSnapshot(*fixture.application.context->m_appModel),
                  modelBeforeZoom);
@@ -1547,13 +1542,13 @@ void NativeDesktopTests::rhiAudioClipTrimAndMovePreserveTimeAnchors() {
     const auto before = fixture.runtime().documentVersion();
     const auto press = fixture.point(481, 0);
     const auto release = fixture.point(721, 0);
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::AltModifier, press);
+    TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::AltModifier, press);
     moveWithButton(canvas, release, Qt::AltModifier);
     QVERIFY(editSessionManager->hasActiveTransaction());
     QCOMPARE(audio->trimStartMs(), 0.0);
     QCOMPARE(audio->playLengthMs(), 1000.0);
     QCOMPARE(fixture.runtime().documentVersion(), before);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, release);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, release);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(audio->trimStartMs(), 250.0);
     QCOMPARE(audio->playLengthMs(), 750.0);
@@ -1571,10 +1566,10 @@ void NativeDesktopTests::rhiAudioClipTrimAndMovePreserveTimeAnchors() {
 
     const auto moveFrom = fixture.point(960, 0);
     const auto moveTo = fixture.point(1440, 1);
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, moveFrom);
+    TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::NoModifier, moveFrom);
     moveWithButton(canvas, moveTo);
     const auto beforeMoveFrame = frames.size();
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, moveTo);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, moveTo);
     QCOMPARE(fixture.trackOfClip(), 1);
     audio = dynamic_cast<AudioClip *>(fixture.clip());
     QVERIFY(audio);
@@ -1592,7 +1587,7 @@ void NativeDesktopTests::rhiAudioClipTrimAndMovePreserveTimeAnchors() {
     QVERIFY(!historyManager->canUndo());
     QTRY_VERIFY(frames.size() > beforeUndoFrame || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
     QVERIFY(failed.isEmpty());
 }
@@ -1605,7 +1600,7 @@ void NativeDesktopTests::rhiClipGroupDragCommitsAtomically_data() {
 
 void NativeDesktopTests::rhiClipGroupDragCommitsAtomically() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     QFETCH(bool, useTouch);
     TrackFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.application.error));
@@ -1638,18 +1633,18 @@ void NativeDesktopTests::rhiClipGroupDragCommitsAtomically() {
     const auto secondClipId = secondClip->id();
     historyManager->reset();
 
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
-    QTRY_VERIFY(canvas.isActiveWindow());
+    QTRY_VERIFY(canvas.window()->isActive());
     QVERIFY(failed.isEmpty());
     const auto before = fixture.runtime().documentVersion();
     const auto originalFirstStart = firstClip->start() + firstClip->clipStart();
     const auto originalSecondStart = secondClip->start() + secondClip->clipStart();
 
     auto *device = QTest::createTouchDevice();
-    auto touch = QTest::touchEvent(&canvas, device, false);
+    TestSupport::TrackTouchSequence touch(canvas, device);
     bool touchPressed = false;
     QPoint lastTouchPoint;
     const auto releaseTouch = qScopeGuard([&] {
@@ -1666,7 +1661,7 @@ void NativeDesktopTests::rhiClipGroupDragCommitsAtomically() {
             touch.press(0, point).commit();
             touchPressed = true;
         } else {
-            QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, point);
+            TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::NoModifier, point);
         }
     };
     const auto movePointer = [&](const QPoint &point) {
@@ -1683,7 +1678,7 @@ void NativeDesktopTests::rhiClipGroupDragCommitsAtomically() {
             touch.release(0, point).commit();
             touchPressed = false;
         } else {
-            QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, point);
+            TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, point);
         }
     };
 
@@ -1692,9 +1687,9 @@ void NativeDesktopTests::rhiClipGroupDragCommitsAtomically() {
     // edges belong to the resize handles.
     const auto secondPoint = fixture.point(1440, 1);
     const auto target = fixture.point(1920, 2);
-    QVERIFY(canvas.rect().contains(firstPoint));
-    QVERIFY(canvas.rect().contains(secondPoint));
-    QVERIFY(canvas.rect().contains(target));
+    QVERIFY(canvas.boundingRect().contains(firstPoint));
+    QVERIFY(canvas.boundingRect().contains(secondPoint));
+    QVERIFY(canvas.boundingRect().contains(target));
 
     if (useTouch) {
         // A finger has no modifier keys, so the block is built through the selection API; the press
@@ -1706,8 +1701,8 @@ void NativeDesktopTests::rhiClipGroupDragCommitsAtomically() {
         canvas.requestFrame();
         QTRY_VERIFY(frames.size() > selectedFrame);
     } else {
-        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, firstPoint);
-        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, secondPoint);
+        TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, firstPoint);
+        TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, secondPoint);
     }
     QCOMPARE(appStatus->selectedClips.get().size(), 2);
     QVERIFY(appStatus->selectedClips.get().contains(fixture.clipId));
@@ -1760,7 +1755,7 @@ void NativeDesktopTests::rhiClipGroupDragCommitsAtomically() {
 
 void NativeDesktopTests::rhiClipGroupTrimAndNudgeCommitAtomically() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     TrackFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
@@ -1782,16 +1777,16 @@ void NativeDesktopTests::rhiClipGroupTrimAndNudgeCommitAtomically() {
     const auto originalSecondLen = secondClip->clipLen();
     historyManager->reset();
 
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
-    QTRY_VERIFY(canvas.isActiveWindow());
+    QTRY_VERIFY(canvas.window()->isActive());
     QVERIFY(failed.isEmpty());
     const auto before = fixture.runtime().documentVersion();
 
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, fixture.point(2400, 1));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, fixture.point(2400, 1));
     QCOMPARE(appStatus->selectedClips.get().size(), 2);
 
     // Drag the right edge of the peer: the whole block is trimmed by the same delta. The peer
@@ -1799,16 +1794,16 @@ void NativeDesktopTests::rhiClipGroupTrimAndNudgeCommitAtomically() {
     const auto rightEdge = fixture.point(1920 + 960, 1);
     const auto edge = rightEdge - QPoint(1, 0);
     const auto target = fixture.point(1920 + 960 + 240, 1);
-    QVERIFY(canvas.rect().contains(edge));
-    QVERIFY(canvas.rect().contains(target));
+    QVERIFY(canvas.boundingRect().contains(edge));
+    QVERIFY(canvas.boundingRect().contains(target));
     const auto previewFrame = frames.size();
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, edge);
+    TestSupport::trackMousePress(&canvas, Qt::LeftButton, Qt::NoModifier, edge);
     QCOMPARE(appStatus->selectedClips.get().size(), 2);
     moveWithButton(canvas, target, Qt::AltModifier);
     QTRY_VERIFY(frames.size() > previewFrame);
     QCOMPARE(secondClip->clipLen(), originalSecondLen);
     QCOMPARE(fixture.runtime().documentVersion(), before);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, target);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::AltModifier, target);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     // The synthetic pointer position is quantized to whole pixels, so the applied delta may differ
     // from the requested one by a couple of pixels' worth of ticks.
@@ -1827,16 +1822,16 @@ void NativeDesktopTests::rhiClipGroupTrimAndNudgeCommitAtomically() {
     QCOMPARE(secondClip->clipLen(), originalSecondLen);
 
     // Arrow keys nudge the same block by one WYSIWYG grid step.
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, fixture.point(2400, 1));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, fixture.point(2400, 1));
     QCOMPARE(appStatus->selectedClips.get().size(), 2);
     const auto originalFirstStart = firstClip->start() + firstClip->clipStart();
     const auto originalSecondStart = secondClip->start() + secondClip->clipStart();
     const auto step = canvas.snapStep(originalFirstStart);
     QVERIFY(step > 1);
-    canvas.setFocus();
+    canvas.forceActiveFocus();
     const auto beforeNudge = fixture.runtime().documentVersion();
-    QTest::keyClick(&canvas, Qt::Key_Right);
+    QTest::keyClick(canvas.window(), Qt::Key_Right);
     QCOMPARE(fixture.runtime().documentVersion().revision, beforeNudge.revision + 1);
     QCOMPARE(firstClip->start() + firstClip->clipStart(), originalFirstStart + step);
     QCOMPARE(secondClip->start() + secondClip->clipStart(), originalSecondStart + step);
@@ -1848,7 +1843,7 @@ void NativeDesktopTests::rhiClipGroupTrimAndNudgeCommitAtomically() {
 
 void NativeDesktopTests::rhiClipRangeAnchorClearsWithTheSelection() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     TrackFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
@@ -1875,32 +1870,32 @@ void NativeDesktopTests::rhiClipRangeAnchorClearsWithTheSelection() {
     const auto secondClipId = secondClip->id();
     historyManager->reset();
 
-    QSignalSpy frames(&canvas, &EditorRhiWidget::frameSubmitted);
-    QSignalSpy failed(&canvas, &EditorRhiWidget::backendFailed);
+    QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
-    QTRY_VERIFY(canvas.isActiveWindow());
+    QTRY_VERIFY(canvas.window()->isActive());
     QVERIFY(failed.isEmpty());
     const auto before = fixture.runtime().documentVersion();
 
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
 
     // Clicking the empty lane clears the selection, and the range anchor has to go with it.
     const auto blank = fixture.point(480, 1);
-    QVERIFY(canvas.rect().contains(blank));
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, blank);
+    QVERIFY(canvas.boundingRect().contains(blank));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, blank);
     QVERIFY(appStatus->selectedClips.get().isEmpty());
 
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::ShiftModifier, fixture.point(2400 + 480, 0));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::ShiftModifier, fixture.point(2400 + 480, 0));
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{secondClipId});
 
     // A right press keeps the group whatever modifiers come with it: the menu decides what to act
     // on, so Ctrl must not toggle the clip away.
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, fixture.point(960, 0));
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, fixture.point(960, 0));
     QCOMPARE(appStatus->selectedClips.get().size(), 2);
     for (const auto modifier : {Qt::ControlModifier, Qt::ShiftModifier}) {
-        QTest::mouseClick(&canvas, Qt::RightButton, modifier, fixture.point(960, 0));
+        TestSupport::trackMouseClick(&canvas, Qt::RightButton, modifier, fixture.point(960, 0));
         QCOMPARE(appStatus->selectedClips.get().size(), 2);
         QVERIFY(appStatus->selectedClips.get().contains(fixture.clipId));
         QVERIFY(appStatus->selectedClips.get().contains(secondClipId));
@@ -1911,12 +1906,12 @@ void NativeDesktopTests::rhiClipRangeAnchorClearsWithTheSelection() {
 
 void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     TrackFixture fixture;
     QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
     const auto editor = [&] {
-        return canvas.rootObject()->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+        return TestSupport::trackTitleField(&canvas);
     };
     QVERIFY(QTest::qWaitForWindowActive(fixture.host.get()));
 
@@ -1934,18 +1929,18 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
 
     // The clip body keeps opening the clip editor: no rename opens there.
     const auto bodyPoint = fixture.point(960, 0);
-    QVERIFY(canvas.rect().contains(bodyPoint));
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, bodyPoint);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, bodyPoint);
+    QVERIFY(canvas.boundingRect().contains(bodyPoint));
+    TestSupport::trackMouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, bodyPoint);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, bodyPoint);
     auto *overlay = editor();
     QVERIFY(!overlay || !overlay->isVisible());
     QCOMPARE(fixture.clip()->name(), originalName);
     QCOMPARE(fixture.runtime().documentVersion(), before);
 
     // Double clicking the band opens the editor anchored to it.
-    QVERIFY(canvas.rect().contains(titleBandPoint()));
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    QVERIFY(canvas.boundingRect().contains(titleBandPoint()));
+    TestSupport::trackMouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTRY_VERIFY(editor() && editor()->hasActiveFocus());
     QCOMPARE(editor()->property("text").toString(), originalName);
     QCOMPARE(editor()->property("selectedText").toString(), originalName);
@@ -1961,8 +1956,8 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     QVERIFY(QRectF(overlay->position(), overlay->size()).width() <= ClipTitleInlineEdit::maximumEditorWidth);
 
     // Esc drops the text and leaves no action behind.
-    QTest::keyClicks(&canvas, QStringLiteral("Discarded"));
-    QTest::keyClick(&canvas, Qt::Key_Escape);
+    TestSupport::typeTrackText(canvas, QStringLiteral("Discarded"));
+    QTest::keyClick(canvas.window(), Qt::Key_Escape);
     QTRY_VERIFY(!overlay->isVisible());
     QCOMPARE(fixture.clip()->name(), originalName);
     QCOMPARE(fixture.runtime().documentVersion(), before);
@@ -1970,15 +1965,15 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     // A pure host resize keeps the session alive: Windows resizes the foreground
     // window to make room for the touch keyboard, and that must not close the
     // rename before anything can be typed.
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    TestSupport::trackMouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTRY_VERIFY(editor() && editor()->hasActiveFocus());
     const auto hostSize = fixture.host->size();
     fixture.host->resize(hostSize.width(), hostSize.height() - 60);
     QCoreApplication::processEvents();
     QVERIFY(overlay->isVisible());
-    QTest::keyClicks(&canvas, QStringLiteral("Resized phrase"));
-    QTest::keyClick(&canvas, Qt::Key_Return);
+    TestSupport::typeTrackText(canvas, QStringLiteral("Resized phrase"));
+    QTest::keyClick(canvas.window(), Qt::Key_Return);
     QTRY_COMPARE(fixture.clip()->name(), QStringLiteral("Resized phrase"));
     historyManager->undo();
     QTRY_COMPARE(fixture.clip()->name(), originalName);
@@ -1987,11 +1982,11 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
 
     // Enter commits exactly one undoable rename.
     const auto beforeEnter = fixture.runtime().documentVersion();
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    TestSupport::trackMouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTRY_VERIFY(editor() && editor()->hasActiveFocus());
-    QTest::keyClicks(&canvas, QStringLiteral("Renamed phrase"));
-    QTest::keyClick(&canvas, Qt::Key_Return);
+    TestSupport::typeTrackText(canvas, QStringLiteral("Renamed phrase"));
+    QTest::keyClick(canvas.window(), Qt::Key_Return);
     QTRY_COMPARE(fixture.clip()->name(), QStringLiteral("Renamed phrase"));
     QCOMPARE(fixture.runtime().documentVersion().revision, beforeEnter.revision + 1);
     QTRY_VERIFY(!overlay->isVisible());
@@ -2000,10 +1995,10 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
     QTRY_COMPARE(fixture.clip()->name(), originalName);
 
     // Zooming is an external event: the open edit commits instead of drifting.
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    TestSupport::trackMouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTRY_VERIFY(editor() && editor()->hasActiveFocus());
-    QTest::keyClicks(&canvas, QStringLiteral("Zoomed phrase"));
+    TestSupport::typeTrackText(canvas, QStringLiteral("Zoomed phrase"));
     QVERIFY(canvas.setViewScale(2.5, 1.0));
     QTRY_COMPARE(fixture.clip()->name(), QStringLiteral("Zoomed phrase"));
     QTRY_VERIFY(!overlay->isVisible());
@@ -2023,18 +2018,18 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
                    qRound(EditorItemGeometry::clipTitleHeight * 0.5));
         return point;
     }();
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, shortClipPoint);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, shortClipPoint);
+    TestSupport::trackMouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, shortClipPoint);
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, shortClipPoint);
     QVERIFY(!overlay->isVisible());
     QVERIFY(canvas.setViewScale(2.0, 1.0));
     QVERIFY(canvas.centerAt(1920, 0.5));
     QCoreApplication::processEvents();
 
     // Deleting the target under an open editor closes it without writing.
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    TestSupport::trackMouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTRY_VERIFY(editor() && editor()->hasActiveFocus());
-    QTest::keyClicks(&canvas, QStringLiteral("Removed phrase"));
+    TestSupport::typeTrackText(canvas, QStringLiteral("Removed phrase"));
     trackController->onRemoveClips({fixture.clipId});
     QTRY_VERIFY(!overlay->isVisible());
     QVERIFY(!fixture.application.context->m_appModel->findClipById(fixture.clipId));
@@ -2042,12 +2037,12 @@ void NativeDesktopTests::rhiTrackClipTitleRenamesInline() {
 
 void NativeDesktopTests::rhiTrackClipTitleSurvivesDocumentReplacement() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("The track canvas requires a native window backend");
     TrackFixture fixture;
     QVERIFY2(fixture.initialize({}, true), qPrintable(fixture.application.error));
     auto &canvas = *fixture.canvas;
     const auto editor = [&] {
-        return canvas.rootObject()->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+        return TestSupport::trackTitleField(&canvas);
     };
     QVERIFY(QTest::qWaitForWindowActive(fixture.host.get()));
 
@@ -2061,13 +2056,13 @@ void NativeDesktopTests::rhiTrackClipTitleSurvivesDocumentReplacement() {
     // Input can arrive at the new scale before the next frame.
     QVERIFY(canvas.setViewScale(4.0, 1.0));
     QVERIFY(canvas.centerAt(960, 0.5));
-    QVERIFY(canvas.rect().contains(titleBandPoint()));
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    QVERIFY(canvas.boundingRect().contains(titleBandPoint()));
+    TestSupport::trackMouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
+    TestSupport::trackMouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, titleBandPoint());
     QTRY_VERIFY(editor() && editor()->hasActiveFocus());
     auto *overlay = editor();
     QVERIFY(overlay && overlay->isVisible());
-    QTest::keyClicks(&canvas, QStringLiteral("Stale phrase"));
+    TestSupport::typeTrackText(canvas, QStringLiteral("Stale phrase"));
 
     const auto staleClipId = fixture.clipId;
     auto replacement = Automation::DocumentAutomationFacade::newDocumentDraft(false);
