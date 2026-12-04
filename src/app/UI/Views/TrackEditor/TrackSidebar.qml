@@ -104,6 +104,7 @@ Item {
 
     component TrackToggle: ChannelToggle {
         required property TrackControl track
+        alignToScenePixelCenters: true
         originRoot: sidebar
         rootOrigin: sidebar.windowOrigin
         colors: sidebar.colors
@@ -199,6 +200,7 @@ Item {
                 Accessible.role: Accessible.EditableText
                 Accessible.onPressAction: sidebar.tracks.editName(row.index, sidebar, label)
                 ScreenLabel {
+                    alignToScenePixelCenters: true
                     x: 8
                     width: Math.max(0, parent.width - x)
                     height: parent.height
@@ -258,6 +260,7 @@ Item {
                 onClicked: sidebar.openSingers(row.track, singer)
                 contentItem: Item {
                     ScreenLabel {
+                        alignToScenePixelCenters: true
                         x: 8
                         width: Math.max(0, parent.width - 36)
                         height: parent.height

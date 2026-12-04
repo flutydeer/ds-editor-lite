@@ -9,6 +9,7 @@ Basic.Button {
     required property Item originRoot
     required property point rootOrigin
     required property bool active
+    property bool alignToScenePixelCenters: false
     function color(key) { return colors[key] ?? "transparent" }
     required property color rowFill
     width: 24
@@ -25,6 +26,7 @@ Basic.Button {
     Accessible.checked: active
     Accessible.name: muteButton ? qsTranslate("ChannelView", "Mute") : qsTranslate("ChannelView", "Solo")
     contentItem: ScreenLabel {
+        alignToScenePixelCenters: control.alignToScenePixelCenters
         originRoot: control.originRoot
         rootOrigin: control.rootOrigin
         text: control.text
