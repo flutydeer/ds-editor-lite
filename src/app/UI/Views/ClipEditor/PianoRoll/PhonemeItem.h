@@ -20,6 +20,7 @@
 class AudioWaveformSampler;
 class DecodeAudioTask;
 class InferPiece;
+class ToolTip;
 
 class PhonemeItem final : public QQuickPaintedItem {
     Q_OBJECT
@@ -162,6 +163,7 @@ private:
     QColor m_noteBoundaryColor{49, 53, 63};
     QColor m_waveformColor{49, 53, 63};
     Playhead *m_playhead;
+    ToolTip *m_tooltip = nullptr;
     QPointF m_viewportOrigin;
     QMetaObject::Connection m_windowVisibility;
 

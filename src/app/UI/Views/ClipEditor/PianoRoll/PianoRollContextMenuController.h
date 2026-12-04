@@ -9,9 +9,9 @@
 #include <QVector>
 
 class SingingClip;
-class QWidget;
+class QWindow;
 class QQuickItem;
-class Menu;
+class QuickMenu;
 
 enum class PianoRollAnchorMode { None, Linear, Hermite, Mixed };
 
@@ -67,8 +67,7 @@ public:
 class PianoRollContextMenuController final : public QObject {
     Q_OBJECT
 public:
-    explicit PianoRollContextMenuController(QWidget *owner);
-    void setOwner(QWidget *owner);
+    explicit PianoRollContextMenuController(QObject *parent);
 
     void showMenu(const PianoRollMenuContext &context, SingingClip *clip,
                   QQuickItem *menuAnchor, IPianoRollPreviewHost *previewHost,
@@ -80,14 +79,13 @@ public:
     void selectAll() const;
 
 private:
-    bool appendPronunciationCandidateActions(Menu &menu, SingingClip *clip, int noteId) const;
+    bool appendPronunciationCandidateActions(QuickMenu &menu, SingingClip *clip, int noteId) const;
     void showPronunciationOnlyMenu(const PianoRollMenuContext &context, SingingClip *clip,
                                   QQuickItem *menuAnchor) const;
-    void openPhonemeEditor(SingingClip *clip, int noteId) const;
+    void openPhonemeEditor(SingingClip *clip, int noteId, QWindow *owner) const;
     static bool canResetPhonemeDurations(const SingingClip *clip,
                                          const QList<int> &selectedNoteIds);
 
-    QPointer<QWidget> m_owner;
 };
 
 #endif // PIANOROLLCONTEXTMENUCONTROLLER_H

@@ -10,9 +10,9 @@
 #include <QQmlComponent>
 #include <QQuickItem>
 
-PianoRollEditorView::PianoRollEditorView(QWidget *parent)
-    : QWidget(parent),
-      m_pianoRollView(new PianoRollView(this, PianoRollView::Presentation::Quick)),
+PianoRollEditorView::PianoRollEditorView(QObject *parent)
+    : QObject(parent),
+      m_pianoRollView(new PianoRollView(this)),
       m_paramEditorView(new ParamEditorView(this)) {
 
     const auto paramGraphicsView = m_paramEditorView->graphicsView();

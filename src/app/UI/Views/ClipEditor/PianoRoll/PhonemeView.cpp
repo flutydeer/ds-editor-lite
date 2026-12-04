@@ -4,8 +4,6 @@
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include "UI/Utils/QuickWidgetPresentation.h"
 
-#include <lite/GUI/Controls/ToolTip.h>
-
 #include <QMouseEvent>
 
 PhonemeView::PhonemeView(QWidget *parent) : QQuickWidget(parent), m_item(new PhonemeItem) {
@@ -24,25 +22,6 @@ PhonemeView::PhonemeView(QWidget *parent) : QQuickWidget(parent), m_item(new Pho
     connect(m_item, &PhonemeItem::wheelHorScale, this, &PhonemeView::wheelHorScale);
     connect(m_item, &PhonemeItem::wheelHorScroll, this, &PhonemeView::wheelHorScroll);
     connect(m_item, &PhonemeItem::waveformReady, this, &PhonemeView::waveformReady);
-    connect(m_item, &PhonemeItem::durationHintChanged, this,
-            [this](int ms, const QPoint &position) {
-                const auto text = QStringLiteral("%1 ms").arg(ms);
-                if (!m_tooltip) {
-                    m_tooltip = new ToolTip(text, this);
-                    m_tooltip->setAnimationEnabled(false);
-                    m_tooltip->showAbovePointer(position);
-                } else {
-                    m_tooltip->setTitle(text);
-                    m_tooltip->moveAbovePointer(position);
-                }
-            });
-    connect(m_item, &PhonemeItem::durationHintHidden, this, [this] {
-        if (m_tooltip) {
-            m_tooltip->hideImmediately();
-            m_tooltip->deleteLater();
-            m_tooltip = nullptr;
-        }
-    });
 }
 
 PhonemeView::~PhonemeView() {

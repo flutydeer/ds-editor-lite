@@ -364,7 +364,7 @@ void ClipController::onAdjustPhonemeOffset(const int noteId, const QList<int> &o
                                        Automation::NoteId(noteId), offsets);
 }
 
-void ClipController::onResetPhonemeOffsets(QWidget *parent) const {
+void ClipController::onResetPhonemeOffsets(WindowDialogs::Owner parent) const {
     Q_D(const ClipController);
     auto *runtime = automationRuntime();
     if (!runtime || !d->m_clip || d->m_clip->clipType() != Clip::Singing)

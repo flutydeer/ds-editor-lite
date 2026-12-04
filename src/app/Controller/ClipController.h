@@ -62,7 +62,7 @@ public slots:
     void onResizeNotesSharedBoundary(int leftNoteId, int rightNoteId, int deltaTick,
                                      int minimumLength) const;
     void onAdjustPhonemeOffset(int noteId, const QList<int> &offsets) const;
-    void onResetPhonemeOffsets(QWidget *parent) const;
+    void onResetPhonemeOffsets(WindowDialogs::Owner parent) const;
     void selectNotes(const QList<int> &notesId, bool unselectOther);
     void unselectNotes(const QList<int> &notesId);
     void onParamEdited(ParamInfo::Name name, const QList<Curve *> &curves) const;

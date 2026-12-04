@@ -18,6 +18,7 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QEvent>
 #include <QFont>
+#include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QRectF>
@@ -36,21 +37,35 @@ AppGlobal::PanelType ClipEditorView::panelType() const {
     return AppGlobal::PanelType::ClipEditor;
 }
 
-QWidget *ClipEditorView::toolBar() const {
+bool ClipEditorView::hasToolBar() const {
+    return true;
+}
+
+QSize ClipEditorView::toolBarSizeHint() const {
+    return m_toolbarView->sizeHint();
+}
+
+QSize ClipEditorView::toolBarMinimumSizeHint() const {
+    return m_toolbarView->minimumSizeHint();
+}
+
+ClipEditorToolBarView *ClipEditorView::toolbarView() const {
     return m_toolbarView;
+}
+
+QQuickItem *ClipEditorView::quickContent() const {
+    return m_quickContent;
 }
 
 bool ClipEditorView::isToolBarVisible() const {
     return m_hasActiveClip;
 }
 
-ClipEditorView::ClipEditorView(QWidget *parent) : TabPanelPage(parent) {
+ClipEditorView::ClipEditorView(QObject *parent) : TabPanelPage(parent) {
     setObjectName("ClipEditorView");
 
     m_toolbarView = new ClipEditorToolBarView(this);
-    m_toolbarView->hide();
     m_pianoRollEditorView = new PianoRollEditorView(this);
-    m_pianoRollEditorView->hide();
     m_audioView = new AudioView(this);
 
     // The audio view is a read-only twin of the timeline, so it follows the same
@@ -74,6 +89,9 @@ ClipEditorView::ClipEditorView(QWidget *parent) : TabPanelPage(parent) {
     connect(m_quickContent, &QQuickItem::parentChanged, this, &ClipEditorView::refreshPresentation);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &ClipEditorView::updateQuickPlaceholder);
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this,
+            &ClipEditorView::updateQuickPlaceholder);
+    qGuiApp->installEventFilter(this);
     updateQuickPlaceholder();
 
     connect(m_toolbarView, &ClipEditorToolBarView::editModeChanged,
@@ -119,7 +137,7 @@ void ClipEditorView::updateQuickPlaceholder() const {
     if (!m_quickContent)
         return;
     const auto *theme = ThemeManager::instance();
-    auto placeholderFont = font();
+    auto placeholderFont = QGuiApplication::font();
     placeholderFont.setPixelSize(14);
     m_quickContent->setProperty("placeholderText", tr("Please select a clip to edit"));
     m_quickContent->setProperty("placeholderFont", placeholderFont);
@@ -354,14 +372,13 @@ void ClipEditorView::resetDocumentScopedViewState() {
 
 void ClipEditorView::applyTrackColor(const int colorIndex) const {
     m_pianoRollEditorView->pianoRollView()->setTrackColorIndex(colorIndex);
-    m_pianoRollEditorView->pianoRollView()->update();
     m_pianoRollEditorView->paramEditorView()->setTrackColorIndex(colorIndex);
     // The audio view colours its waveforms from the same track palette
     m_audioView->setTrackColorIndex(colorIndex);
 }
 
-void ClipEditorView::changeEvent(QEvent *event) {
-    TabPanelPage::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange || event->type() == QEvent::FontChange)
+bool ClipEditorView::eventFilter(QObject *watched, QEvent *event) {
+    if (event->type() == QEvent::ApplicationFontChange)
         updateQuickPlaceholder();
+    return QObject::eventFilter(watched, event);
 }

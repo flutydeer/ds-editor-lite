@@ -3,17 +3,17 @@
 
 #include "Interface/EditorViewState.h"
 
-#include <QWidget>
+#include <QObject>
 
 class SingingClip;
 class ParamEditorView;
 class PianoRollView;
 class QQuickItem;
 
-class PianoRollEditorView : public QWidget {
+class PianoRollEditorView : public QObject {
     Q_OBJECT
 public:
-    explicit PianoRollEditorView(QWidget *parent = nullptr);
+    explicit PianoRollEditorView(QObject *parent = nullptr);
     ~PianoRollEditorView() override;
     [[nodiscard]] PianoRollView *pianoRollView() const;
     [[nodiscard]] ParamEditorView *paramEditorView() const;

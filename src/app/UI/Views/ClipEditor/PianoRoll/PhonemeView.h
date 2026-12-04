@@ -5,7 +5,6 @@
 
 class PhonemeItem;
 class SingingClip;
-class ToolTip;
 class QuickWidgetPresentation;
 
 class PhonemeView final : public QQuickWidget {
@@ -54,7 +53,6 @@ private:
 
     PhonemeItem *m_item;
     QuickWidgetPresentation *m_presentation = nullptr;
-    ToolTip *m_tooltip = nullptr;
 };
 
 #endif // PHONEMEVIEW_H

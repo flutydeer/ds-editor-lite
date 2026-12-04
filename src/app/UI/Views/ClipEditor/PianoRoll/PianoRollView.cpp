@@ -2,34 +2,29 @@
 #include <lite/Support/ObjectContext.h>
 
 #include "PianoKeyboardView.h"
+#include "PianoRollCanvasItem.h"
 #include "PianoRollContextMenuController.h"
-#include "PianoRollRhiWidget.h"
-#include "PhonemeView.h"
+#include "PhonemeItem.h"
 #include "Controller/ClipController.h"
 #include "Controller/EditorViewController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Quick/ScreenControlRaster.h"
-#include "UI/Views/Common/TimelineView.h"
-#include "UI/Views/TrackEditor/InfoLane/InfoLaneHeaderView.h"
-#include "UI/Views/TrackEditor/InfoLane/TempoLaneView.h"
-#include "UI/Views/TrackEditor/InfoLane/TimeAxisLaneView.h"
-#include "UI/Views/TrackEditor/InfoLane/TimeSignatureLaneView.h"
+#include "UI/Utils/AppColorPalette.h"
+#include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Views/Common/EditorCanvasDiagnostics.h"
+#include "UI/Views/Common/TimelineItem.h"
+#include "UI/Views/TrackEditor/InfoLane/InfoLaneActions.h"
 
-#include <lite/GUI/Controls/DividerLine.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 
 #include <QGuiApplication>
-#include <QLabel>
 #include <QEvent>
-#include <QHideEvent>
-#include <QQuickRenderControl>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QRectF>
 #include <QSGSimpleRectNode>
-#include <QShowEvent>
-#include <QVBoxLayout>
 #include <QWheelEvent>
 
 #include <cmath>
@@ -67,251 +62,146 @@ namespace {
 
 struct PianoRollView::QuickPresentation {
     ColorItem *content = new ColorItem;
-    QQuickItem *timeline = new QQuickItem(content);
-    QQuickItem *keyboard = new QQuickItem(content);
-    QQuickItem *canvas = new QQuickItem(content);
-    QQuickItem *phonemes = new QQuickItem(content);
-    QQuickItem *time = new QQuickItem(content);
-    QQuickItem *tempo = new QQuickItem(content);
-    QQuickItem *signature = new QQuickItem(content);
-    QQuickItem *timeHeader = new QQuickItem(content);
-    QQuickItem *tempoHeader = new QQuickItem(content);
-    QQuickItem *signatureHeader = new QQuickItem(content);
     ColorItem *divider = new ColorItem(content);
     ScreenLabelRaster *hint = new ScreenLabelRaster(content);
     QPointer<QQuickItem> slot;
-    QMetaObject::Connection slotWidth;
-    QMetaObject::Connection slotHeight;
-    QMetaObject::Connection slotDestroyed;
+    QMetaObject::Connection slotWidth, slotHeight, slotDestroyed;
     bool attached = false;
 };
 
-PianoRollView::PianoRollView(QWidget *parent, Presentation presentation) : QWidget(parent) {
-    setAttribute(Qt::WA_StyledBackground);
-    setMinimumHeight(128);
-    editorViewController->registerInteractionArea(this, AppGlobal::ClipEditor,
-                                                  EditorInteraction::Target::PianoRoll);
-    m_contextMenuController = new PianoRollContextMenuController(this);
-
-    m_canvas = new PianoRollRhiWidget(this);
-
-    m_timelineView = new TimelineView(this, true);
-    m_timelineView->setObjectName("pianoRollTimelineView");
-    m_timelineView->setTimeRange(startTick(), endTick());
-    m_timelineView->setPixelsPerQuarterNote(pixelsPerQuarterNote);
-    m_timelineView->setQuantize(appStatus->pianoRollQuantize);
-    connect(appStatus, &AppStatus::pianoRollQuantizeChanged, m_timelineView,
-            &TimelineView::setQuantize);
-    m_timelineView->setFixedHeight(timelineViewHeight);
-
-    m_tempoLane = new TempoLaneView(this, true);
-    m_tempoLane->setFixedHeight(infoLaneHeight);
-    m_tempoLane->setPixelsPerQuarterNote(pixelsPerQuarterNote);
-    m_tempoLane->setQuantize(appStatus->pianoRollQuantize);
-    m_tempoLane->setTimeRange(startTick(), endTick());
-    m_timeSignatureLane = new TimeSignatureLaneView(this, true);
-    m_timeSignatureLane->setFixedHeight(infoLaneHeight);
-    m_timeSignatureLane->setPixelsPerQuarterNote(pixelsPerQuarterNote);
-    m_timeSignatureLane->setQuantize(appStatus->pianoRollQuantize);
-    m_timeSignatureLane->setTimeRange(startTick(), endTick());
-    m_timeLane = new TimeAxisLaneView(this, true);
-    m_timeLane->setFixedHeight(infoLaneHeight);
-    m_timeLane->setPixelsPerQuarterNote(pixelsPerQuarterNote);
-    m_timeLane->setQuantize(appStatus->pianoRollQuantize);
-    m_timeLane->setTimeRange(startTick(), endTick());
-    // setQuantize lives on ITimelinePainter, so Qt cannot connect it with a
-    // lane receiver directly; route both lanes through one lambda instead
-    connect(appStatus, &AppStatus::pianoRollQuantizeChanged, this, [this](const int quantize) {
-        m_tempoLane->setQuantize(quantize);
-        m_timeSignatureLane->setQuantize(quantize);
-        m_timeLane->setQuantize(quantize);
-    });
-
-    m_keyboardView = new PianoKeyboardView(this);
-    m_keyboardView->setKeyRange(topKeyIndex(), bottomKeyIndex());
-
-    m_phonemeView = new PhonemeView(this);
-    m_phonemeView->setTimeRange(startTick(), endTick());
-    m_phonemeView->setFixedHeight(phonemeLaneHeight);
-    connect(m_phonemeView, &PhonemeView::wheelHorScale, this, &PianoRollView::onWheelHorScale);
-    connect(m_phonemeView, &PhonemeView::wheelHorScroll, this, &PianoRollView::onWheelHorScroll);
-
-    // Keyboard-column cells mirroring the info lane rows; the border-top comes
-    // from the shared InfoLaneHeaderView rule so the lane separators keep
-    // running across the full width like the track editor
-    m_tempoLaneHeader = new InfoLaneHeaderView(this, true);
-    m_tempoLaneHeader->setObjectName("pianoRollTempoLaneHeader");
-    m_tempoLaneHeader->setTitle(tr("Tempo"));
-    m_tempoLaneHeader->setTitleMargins(6, 2);
-    m_tempoLaneHeader->setFixedHeight(infoLaneHeight);
-    m_timeSignatureLaneHeader = new InfoLaneHeaderView(this, true);
-    m_timeSignatureLaneHeader->setObjectName("pianoRollTimeSignatureLaneHeader");
-    m_timeSignatureLaneHeader->setTitle(tr("Time Sig."));
-    m_timeSignatureLaneHeader->setTitleMargins(6, 2);
-    m_timeSignatureLaneHeader->setFixedHeight(infoLaneHeight);
-    m_timeLaneHeader = new InfoLaneHeaderView(this, true);
-    m_timeLaneHeader->setObjectName("pianoRollTimeLaneHeader");
-    m_timeLaneHeader->setTitle(tr("Time (s)"));
-    m_timeLaneHeader->setTitleMargins(6, 2);
-    m_timeLaneHeader->setFixedHeight(infoLaneHeight);
-
-    m_quick = std::make_unique<QuickPresentation>();
+PianoRollView::PianoRollView(QObject *parent)
+    : QObject(parent), m_quick(std::make_unique<QuickPresentation>()),
+      m_canvas(new PianoRollCanvasItem(m_quick->content)),
+      m_contextMenuController(new PianoRollContextMenuController(this)),
+      m_keyboardView(new PianoRollKeyboardItem(m_quick->content)),
+      m_timelineView(new TimelineItem(m_quick->content)),
+      m_phonemeView(new PhonemeItem(m_quick->content)),
+      m_tempoLane(new InfoLaneItem(InfoLaneItem::Kind::Tempo, m_quick->content)),
+      m_timeSignatureLane(new InfoLaneItem(InfoLaneItem::Kind::TimeSignature, m_quick->content)),
+      m_timeLane(new InfoLaneItem(InfoLaneItem::Kind::Seconds, m_quick->content)),
+      m_tempoLaneHeader(new InfoLaneItem(InfoLaneItem::Kind::Header, m_quick->content)),
+      m_timeSignatureLaneHeader(new InfoLaneItem(InfoLaneItem::Kind::Header, m_quick->content)),
+      m_timeLaneHeader(new InfoLaneItem(InfoLaneItem::Kind::Header, m_quick->content)) {
     m_quick->content->setParent(this);
     m_quick->content->setObjectName(QStringLiteral("pianoRollScene"));
     m_quick->content->setFlag(QQuickItem::ItemIsFocusScope);
     m_quick->content->setClip(true);
     m_quick->content->setImplicitHeight(minimumHeight());
-    m_quick->timeline->setObjectName(QStringLiteral("pianoRollTimelineSlot"));
-    m_quick->keyboard->setObjectName(QStringLiteral("pianoRollKeyboardSlot"));
-    m_quick->canvas->setObjectName(QStringLiteral("pianoRollCanvasSlot"));
-    m_quick->phonemes->setObjectName(QStringLiteral("pianoRollPhonemeSlot"));
-    m_quick->hint->setProperty("horizontalAlignment", QVariant::fromValue(Qt::Alignment(Qt::AlignHCenter)));
-    connect(m_quick->content, &QQuickItem::windowChanged, this, &PianoRollView::refreshQuickMenuOwner);
+    m_quick->hint->setProperty("horizontalAlignment",
+                               QVariant::fromValue(Qt::Alignment(Qt::AlignHCenter)));
+    editorViewController->registerInteractionArea(m_quick->content, AppGlobal::ClipEditor,
+                                                  EditorInteraction::Target::PianoRoll);
+    bindEditorCanvasDiagnostics(*m_canvas, QStringLiteral("PianoRollRhi"));
+    m_canvas->setObjectName(QStringLiteral("pianoRollCanvas"));
+    m_canvas->setFocus(true);
+    m_canvas->setPresentationEnabled(false);
+    m_timelineView->setObjectName(QStringLiteral("pianoRollTimelineView"));
+    m_timelineView->setTimeRange(startTick(), endTick());
+    m_timelineView->setPixelsPerQuarterNote(pixelsPerQuarterNote);
+    m_timelineView->setQuantize(appStatus->pianoRollQuantize);
+    connect(appStatus, &AppStatus::pianoRollQuantizeChanged, m_timelineView,
+            &TimelineItem::setQuantize);
+    connect(m_timelineView, &TimelineItem::wheelHorScale, this, &PianoRollView::onWheelHorScale);
+
+    m_tempoLane->setObjectName(QStringLiteral("pianoRollTempoLane"));
+    m_timeSignatureLane->setObjectName(QStringLiteral("pianoRollTimeSignatureLane"));
+    m_timeLane->setObjectName(QStringLiteral("pianoRollTimeLane"));
+    bindInfoLaneActions(*m_tempoLane, InfoLaneItem::Kind::Tempo);
+    bindInfoLaneActions(*m_timeSignatureLane, InfoLaneItem::Kind::TimeSignature);
+    for (auto *lane : {m_tempoLane, m_timeSignatureLane, m_timeLane}) {
+        lane->setPixelsPerQuarterNote(pixelsPerQuarterNote);
+        lane->setQuantize(appStatus->pianoRollQuantize);
+        lane->setTimeRange(startTick(), endTick());
+        connect(lane, &InfoLaneItem::wheelHorScale, this, &PianoRollView::onWheelHorScale);
+        connect(lane, &InfoLaneItem::wheelHorScroll, this, &PianoRollView::onWheelHorScroll);
+        connect(lane, &InfoLaneItem::wheelVerScale, m_canvas, &PianoRollCanvasItem::onWheelVerScale);
+        connect(lane, &InfoLaneItem::wheelVerScroll, m_canvas, &PianoRollCanvasItem::onWheelVerScroll);
+        connect(appStatus, &AppStatus::pianoRollQuantizeChanged, lane,
+                [lane](int quantize) { lane->setQuantize(quantize); });
+    }
+    m_tempoLaneHeader->setObjectName(QStringLiteral("pianoRollTempoLaneHeader"));
+    m_timeSignatureLaneHeader->setObjectName(QStringLiteral("pianoRollTimeSignatureLaneHeader"));
+    m_timeLaneHeader->setObjectName(QStringLiteral("pianoRollTimeLaneHeader"));
+    for (auto *header : {m_tempoLaneHeader, m_timeSignatureLaneHeader, m_timeLaneHeader})
+        header->setTitleMargins(6, 2);
+
+    m_keyboardView->setObjectName(QStringLiteral("pianoRollKeyView"));
+    m_keyboardView->setKeyRange(topKeyIndex(), bottomKeyIndex());
+    connect(m_keyboardView, &PianoKeyboardItem::wheelScroll, m_canvas, [this](QWheelEvent *event) {
+        event->accept();
+        m_canvas->onWheelVerScale(event);
+    });
+
+    m_phonemeView->setObjectName(QStringLiteral("pianoRollPhonemeLane"));
+    m_phonemeView->setTimeRange(startTick(), endTick());
+    connect(m_phonemeView, &PhonemeItem::wheelHorScale, this, &PianoRollView::onWheelHorScale);
+    connect(m_phonemeView, &PhonemeItem::wheelHorScroll, this, &PianoRollView::onWheelHorScroll);
+
     connect(m_quick->content, &QQuickItem::visibleChanged, this, [this] {
-        if (m_quick->attached) {
-            layoutQuickPresentation();
-            updatePianoRollVisibleRect();
-        }
+        layoutQuickPresentation();
+        updatePianoRollVisibleRect();
+    });
+    connect(m_quick->content, &QQuickItem::windowChanged, this, [this] {
+        updatePianoRollVisibleRect();
     });
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &PianoRollView::refreshQuickAppearance);
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this,
+            &PianoRollView::refreshQuickAppearance);
+    qGuiApp->installEventFilter(this);
     refreshQuickAppearance();
 
-    connect(m_timelineView, &TimelineView::wheelHorScale, this, &PianoRollView::onWheelHorScale);
-    const auto connectInfoLaneWheel = [this](InfoLaneView *lane) {
-        connect(lane, &InfoLaneView::wheelHorScale, this, &PianoRollView::onWheelHorScale);
-        connect(lane, &InfoLaneView::wheelHorScroll, this, &PianoRollView::onWheelHorScroll);
-        connect(lane, &InfoLaneView::wheelVerScale, m_canvas, &PianoRollRhiWidget::onWheelVerScale);
-        connect(lane, &InfoLaneView::wheelVerScroll, m_canvas, &PianoRollRhiWidget::onWheelVerScroll);
-    };
-    connectInfoLaneWheel(m_tempoLane);
-    connectInfoLaneWheel(m_timeSignatureLane);
-    connectInfoLaneWheel(m_timeLane);
-    connect(m_keyboardView, &PianoKeyboardView::wheelScroll, m_canvas,
-            &PianoRollRhiWidget::onWheelVerScale);
     connectCanvas();
     connect(appStatus, &AppStatus::pianoRollAutoPageTurnEnabledChanged, m_canvas,
-            &PianoRollRhiWidget::setAutoPageTurn);
+            &PianoRollCanvasItem::setAutoPageTurn);
     connect(
         editorViewController, &EditorViewController::editCommandRequested, this,
-        [this](const EditorInteraction::Target target, const EditorInteraction::Command command) {
+        [this](EditorInteraction::Target target, EditorInteraction::Command command) {
             if (target == EditorInteraction::Target::PianoRoll)
                 executeEditCommand(command);
         });
-    // 底部面板折叠（docked 模式为 splitter 高度归零，不触发 hideEvent）时
-    // 使轨道侧叠加层失效；展开且本视图可见时恢复
     connect(appStatus, &AppStatus::bottomPanelCollapseStateChanged, this,
-            [this](const bool collapsed) {
-                if (collapsed)
-                    appStatus->pianoRollVisibleRect = QRectF();
-                else if (m_quick->attached || isVisible())
-                    updatePianoRollVisibleRect();
-            });
+            [this] { updatePianoRollVisibleRect(); });
     ObjectContext::connect(appOptions, &AppOptions::optionsChanged, this,
-                           [this](const AppOptionsGlobal::Option option) {
+                           [this](AppOptionsGlobal::Option option) {
                                if (option == AppOptionsGlobal::All ||
                                    option == AppOptionsGlobal::Appearance)
                                    updateInfoLanesVisibility();
                            });
-    // The initial widget layout must size the viewport before the editor is shown.
-    if (presentation == Presentation::Widget)
-        createStandaloneLayout();
     updatePresentationVisibility();
 }
 
 PianoRollView::~PianoRollView() {
     attachQuickPresentation(nullptr);
-    editorViewController->unregisterInteractionArea(this);
-}
-
-void PianoRollView::createStandaloneLayout() {
-    m_lbTip = new QLabel(tr("Select a singing clip to edit"), this);
-    m_lbTip->setObjectName("lbNullClipTip");
-    m_lbTip->setAlignment(Qt::AlignCenter);
-
-    auto *topLeftSpacing = new QWidget(this);
-    topLeftSpacing->setObjectName("pianoRollTopLeftSpacing");
-    topLeftSpacing->setFixedHeight(timelineViewHeight);
-    auto *bottomLeftSpacing = new QWidget(this);
-    bottomLeftSpacing->setObjectName("pianoRollBottomLeftSpacing");
-    bottomLeftSpacing->setFixedHeight(phonemeLaneHeight);
-
-    const auto makeDivider = [this] {
-        auto *divider = new DividerLine(Qt::Horizontal, this);
-        divider->setObjectName("pianoRollLaneBottomDivider");
-        divider->setAttribute(Qt::WA_TransparentForMouseEvents);
-        divider->setLineMargin(0);
-        divider->setFixedHeight(1);
-        return divider;
-    };
-    m_laneBottomDivider = makeDivider();
-    m_laneBottomDividerLeft = makeDivider();
-
-    auto *keyboardLayout = new QVBoxLayout;
-    keyboardLayout->setContentsMargins(0, 0, 0, 0);
-    keyboardLayout->setSpacing(0);
-    keyboardLayout->addWidget(topLeftSpacing);
-    keyboardLayout->addWidget(m_timeLaneHeader);
-    keyboardLayout->addWidget(m_tempoLaneHeader);
-    keyboardLayout->addWidget(m_timeSignatureLaneHeader);
-    keyboardLayout->addWidget(m_laneBottomDividerLeft);
-    keyboardLayout->addWidget(m_keyboardView);
-    keyboardLayout->addWidget(bottomLeftSpacing);
-
-    auto *rightLayout = new QVBoxLayout;
-    rightLayout->setContentsMargins(0, 0, 0, 0);
-    rightLayout->setSpacing(0);
-    rightLayout->addWidget(m_timelineView);
-    rightLayout->addWidget(m_timeLane);
-    rightLayout->addWidget(m_tempoLane);
-    rightLayout->addWidget(m_timeSignatureLane);
-    rightLayout->addWidget(m_laneBottomDivider);
-    rightLayout->addWidget(m_canvas);
-    rightLayout->addWidget(m_phonemeView);
-
-    auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addLayout(keyboardLayout);
-    layout->addLayout(rightLayout, 1);
-    layout->addWidget(m_lbTip, 1);
+    editorViewController->unregisterInteractionArea(m_quick->content);
+    disconnect(m_quick->content, nullptr, this, nullptr);
+    delete m_quick->content;
 }
 
 void PianoRollView::attachQuickPresentation(QQuickItem *slot) {
-    if (m_quick->attached == (slot != nullptr) && m_quick->slot == slot)
+    auto &quick = *m_quick;
+    if (quick.attached == bool(slot) && quick.slot == slot)
         return;
-
-    disconnect(m_quick->slotWidth);
-    disconnect(m_quick->slotHeight);
-    disconnect(m_quick->slotDestroyed);
-    const bool wasAttached = m_quick->attached;
-    m_quick->attached = slot != nullptr;
-    m_quick->slot = slot;
+    disconnect(quick.slotWidth);
+    disconnect(quick.slotHeight);
+    disconnect(quick.slotDestroyed);
+    m_phonemeView->cancelDrag();
+    m_phonemeView->clearHover();
+    m_keyboardView->cancelPointer();
+    quick.attached = slot != nullptr;
+    quick.slot = slot;
     if (slot) {
-        m_quick->slotWidth = connect(slot, &QQuickItem::widthChanged, this,
-                                     &PianoRollView::layoutQuickPresentation);
-        m_quick->slotHeight = connect(slot, &QQuickItem::heightChanged, this,
-                                      &PianoRollView::layoutQuickPresentation);
-        m_quick->slotDestroyed =
+        quick.slotWidth = connect(slot, &QQuickItem::widthChanged, this,
+                                  &PianoRollView::layoutQuickPresentation);
+        quick.slotHeight = connect(slot, &QQuickItem::heightChanged, this,
+                                   &PianoRollView::layoutQuickPresentation);
+        quick.slotDestroyed =
             connect(slot, &QObject::destroyed, this, [this] { attachQuickPresentation(nullptr); });
         layoutQuickPresentation();
     }
-    m_quick->content->setParentItem(slot);
-    if (wasAttached != m_quick->attached) {
-        m_canvas->attachQuickPresentation(slot ? m_quick->canvas : nullptr);
-        m_keyboardView->attachQuickPresentation(slot ? m_quick->keyboard : nullptr);
-        m_timelineView->attachQuickPresentation(slot ? m_quick->timeline : nullptr);
-        m_phonemeView->attachQuickPresentation(slot ? m_quick->phonemes : nullptr);
-        m_timeLane->attachQuickPresentation(slot ? m_quick->time : nullptr);
-        m_tempoLane->attachQuickPresentation(slot ? m_quick->tempo : nullptr);
-        m_timeSignatureLane->attachQuickPresentation(slot ? m_quick->signature : nullptr);
-        m_timeLaneHeader->attachQuickPresentation(slot ? m_quick->timeHeader : nullptr);
-        m_tempoLaneHeader->attachQuickPresentation(slot ? m_quick->tempoHeader : nullptr);
-        m_timeSignatureLaneHeader->attachQuickPresentation(slot ? m_quick->signatureHeader : nullptr);
-    }
-
+    quick.content->setParentItem(slot);
+    m_canvas->setPresentationEnabled(quick.attached);
     updatePresentationVisibility();
-    refreshQuickMenuOwner();
     updatePianoRollVisibleRect();
 }
 
@@ -332,7 +222,7 @@ void PianoRollView::layoutQuickPresentation() const {
         item->setPosition({x, y});
         item->setSize({w, h});
     };
-    setGeometry(quick.timeline, keyboardWidth, 0, canvasWidth, timelineViewHeight);
+    setGeometry(m_timelineView, keyboardWidth, 0, canvasWidth, timelineViewHeight);
     qreal top = timelineViewHeight;
     const auto layoutLane = [&](QQuickItem *lane, QQuickItem *header) {
         if (lane->isVisible()) {
@@ -341,17 +231,17 @@ void PianoRollView::layoutQuickPresentation() const {
             top += infoLaneHeight;
         }
     };
-    layoutLane(quick.time, quick.timeHeader);
-    layoutLane(quick.tempo, quick.tempoHeader);
-    layoutLane(quick.signature, quick.signatureHeader);
+    layoutLane(m_timeLane, m_timeLaneHeader);
+    layoutLane(m_tempoLane, m_tempoLaneHeader);
+    layoutLane(m_timeSignatureLane, m_timeSignatureLaneHeader);
     if (quick.divider->isVisible()) {
         setGeometry(quick.divider, 0, top, width, 1);
         ++top;
     }
     const auto canvasHeight = qMax<qreal>(0, height - top - phonemeLaneHeight);
-    setGeometry(quick.keyboard, 0, top, keyboardWidth, canvasHeight);
-    setGeometry(quick.canvas, keyboardWidth, top, canvasWidth, canvasHeight);
-    setGeometry(quick.phonemes, keyboardWidth, top + canvasHeight, canvasWidth, phonemeLaneHeight);
+    setGeometry(m_keyboardView, 0, top, keyboardWidth, canvasHeight);
+    setGeometry(m_canvas, keyboardWidth, top, canvasWidth, canvasHeight);
+    setGeometry(m_phonemeView, keyboardWidth, top + canvasHeight, canvasWidth, phonemeLaneHeight);
     const auto hintHeight = quick.hint->implicitHeight();
     setGeometry(quick.hint, 0, (height - hintHeight) / 2, width, hintHeight);
 }
@@ -359,22 +249,23 @@ void PianoRollView::layoutQuickPresentation() const {
 void PianoRollView::refreshQuickAppearance() const {
     const auto *theme = ThemeManager::instance();
     const auto background = theme->semanticColor(QStringLiteral("piano.roll.background"));
-    m_quick->content->setColor(background.isValid() ? background : palette().window().color());
+    m_quick->content->setColor(background.isValid() ? background
+                                                   : QGuiApplication::palette().window().color());
     m_quick->divider->setColor(theme->semanticColor(QStringLiteral("border.subtle")));
     m_quick->hint->setProperty("text", tr("Select a singing clip to edit"));
-    m_quick->hint->setProperty("labelFont", font());
-    m_quick->hint->setProperty("color",
-                               theme->semanticColor(QStringLiteral("control.foreground.disabled")));
+    m_quick->hint->setProperty("labelFont", QGuiApplication::font());
+    m_quick->hint->setProperty(
+        "color", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
+    m_keyboardView->setWhiteKeyColor(theme->semanticColor(QStringLiteral("piano.key.white")));
+    m_keyboardView->setBlackKeyColor(theme->semanticColor(QStringLiteral("piano.key.black")));
+    m_keyboardView->setDividerColor(theme->semanticColor(QStringLiteral("piano.key.divider")));
+    m_keyboardView->setHighlightColor(AppColorPalette::instance()->keyHighlight(m_trackColorIndex));
+    m_keyboardView->setKeyboardFont(QGuiApplication::font());
+    m_phonemeView->setLaneFont(QGuiApplication::font());
+    m_tempoLaneHeader->setTitle(tr("Tempo"));
+    m_timeSignatureLaneHeader->setTitle(tr("Time Sig."));
+    m_timeLaneHeader->setTitle(tr("Time (s)"));
     layoutQuickPresentation();
-}
-
-void PianoRollView::refreshQuickMenuOwner() {
-    auto *scene = m_quick->attached ? m_quick->content->window() : nullptr;
-    auto *display = scene ? QQuickRenderControl::renderWindowFor(scene) : nullptr;
-    if (auto *owner = display && display->handle() ? QWidget::find(display->winId()) : nullptr)
-        m_contextMenuController->setOwner(owner);
-    else
-        m_contextMenuController->setOwner(this);
 }
 
 void PianoRollView::executeEditCommand(const EditorInteraction::Command command) const {
@@ -402,35 +293,34 @@ void PianoRollView::executeEditCommand(const EditorInteraction::Command command)
 }
 
 void PianoRollView::connectCanvas() {
-    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, m_timelineView,
-            &TimelineView::setTimeRange);
-    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, m_phonemeView,
-            &PhonemeView::setTimeRange);
-    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, m_tempoLane,
-            &InfoLaneView::setTimeRange);
-    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, m_timeSignatureLane,
-            &InfoLaneView::setTimeRange);
-    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, m_timeLane,
-            &InfoLaneView::setTimeRange);
-    connect(m_canvas, &PianoRollRhiWidget::keyRangeChanged, m_keyboardView,
-            &PianoKeyboardView::setKeyRange);
-    connect(m_canvas, &PianoRollRhiWidget::keyHovered, m_keyboardView,
-            &PianoKeyboardView::setHoveredKeyIndex);
-    connect(m_canvas, &PianoRollRhiWidget::keyHoverCleared, m_keyboardView,
+    connect(m_canvas, &PianoRollCanvasItem::timeRangeChanged, m_timelineView,
+            &TimelineItem::setTimeRange);
+    connect(m_canvas, &PianoRollCanvasItem::timeRangeChanged, m_phonemeView,
+            &PhonemeItem::setTimeRange);
+    connect(m_canvas, &PianoRollCanvasItem::timeRangeChanged, m_tempoLane,
+            &InfoLaneItem::setTimeRange);
+    connect(m_canvas, &PianoRollCanvasItem::timeRangeChanged, m_timeSignatureLane,
+            &InfoLaneItem::setTimeRange);
+    connect(m_canvas, &PianoRollCanvasItem::timeRangeChanged, m_timeLane,
+            &InfoLaneItem::setTimeRange);
+    connect(m_canvas, &PianoRollCanvasItem::keyRangeChanged, m_keyboardView,
+            &PianoKeyboardItem::setKeyRange);
+    connect(m_canvas, &PianoRollCanvasItem::keyHovered, m_keyboardView,
+            &PianoKeyboardItem::setHoveredKeyIndex);
+    connect(m_canvas, &PianoRollCanvasItem::keyHoverCleared, m_keyboardView,
             [this] { m_keyboardView->setHoveredKeyIndex(-1); });
-    connect(m_canvas, &PianoRollRhiWidget::scaleChanged, this, &PianoRollView::scaleChanged);
-    connect(m_canvas, &PianoRollRhiWidget::horizontalBarValueChanged, this,
+    connect(m_canvas, &PianoRollCanvasItem::scaleChanged, this, &PianoRollView::scaleChanged);
+    connect(m_canvas, &PianoRollCanvasItem::horizontalBarValueChanged, this,
             &PianoRollView::horizontalBarValueChanged);
-    connect(m_canvas, &PianoRollRhiWidget::contextMenuRequested, this,
+    connect(m_canvas, &PianoRollCanvasItem::contextMenuRequested, this,
             [this](const PianoRollMenuContext &context) {
-                m_contextMenuController->showMenu(context, m_clip, m_canvas->quickCanvas(),
-                                                  m_canvas, m_canvas);
+                m_contextMenuController->showMenu(context, m_clip, m_canvas, m_canvas, m_canvas);
             });
-    connect(m_canvas, &PianoRollRhiWidget::autoPageTurnAvailabilityChanged, this,
+    connect(m_canvas, &PianoRollCanvasItem::autoPageTurnAvailabilityChanged, this,
             &PianoRollView::updateAutoPageTurnButtonView);
-    connect(m_canvas, &PianoRollRhiWidget::timeRangeChanged, this,
+    connect(m_canvas, &PianoRollCanvasItem::timeRangeChanged, this,
             [this](double, double) { updatePianoRollVisibleRect(); });
-    connect(m_canvas, &PianoRollRhiWidget::keyRangeChanged, this,
+    connect(m_canvas, &PianoRollCanvasItem::keyRangeChanged, this,
             [this](double, double) { updatePianoRollVisibleRect(); });
     m_canvas->setAutoPageTurn(appStatus->pianoRollAutoPageTurnEnabled);
 }
@@ -440,27 +330,17 @@ void PianoRollView::setDataContext(SingingClip *clip) const {
     m_canvas->setDataContext(clip);
     m_phonemeView->setDataContext(clip);
     m_timelineView->setDataContext(clip);
-
     updatePresentationVisibility();
-
-    if (clip)
-        updatePianoRollVisibleRect();
+    updatePianoRollVisibleRect();
 }
 
 void PianoRollView::updatePresentationVisibility() const {
-    const bool widgetClip = layout() && m_clip && !m_quick->attached;
-    m_timelineView->setVisible(widgetClip);
-    m_canvas->setVisible(widgetClip);
-    m_phonemeView->setVisible(widgetClip);
-    m_keyboardView->setVisible(widgetClip);
-    if (m_lbTip)
-        m_lbTip->setVisible(!m_clip && !m_quick->attached);
-    const bool quickClip = m_clip && m_quick->attached;
-    m_quick->timeline->setVisible(quickClip);
-    m_quick->canvas->setVisible(quickClip);
-    m_quick->phonemes->setVisible(quickClip);
-    m_quick->keyboard->setVisible(quickClip);
-    m_quick->hint->setVisible(!quickClip);
+    const bool hasClip = m_clip != nullptr;
+    m_timelineView->setVisible(hasClip);
+    m_canvas->setVisible(hasClip);
+    m_phonemeView->setVisible(hasClip);
+    m_keyboardView->setVisible(hasClip);
+    m_quick->hint->setVisible(!hasClip);
     updateInfoLanesVisibility();
 }
 
@@ -473,7 +353,8 @@ void PianoRollView::onEditModeChanged(const PianoRollEditMode mode) const {
 }
 
 void PianoRollView::setTrackColorIndex(int index) const {
-    m_keyboardView->setTrackColorIndex(index);
+    m_trackColorIndex = index;
+    m_keyboardView->setHighlightColor(AppColorPalette::instance()->keyHighlight(index));
     m_phonemeView->setTrackColorIndex(index);
     m_canvas->setTrackColorIndex(index);
 }
@@ -522,30 +403,16 @@ bool PianoRollView::setPitchViewport(const double centerKeyIndex,
 }
 
 bool PianoRollView::focusEditor() {
-    if (m_quick->attached) {
-        auto *canvas = m_canvas->quickCanvas();
-        if (!m_clip || !canvas->window() || !canvas->isVisible())
-            return false;
-        canvas->forceActiveFocus(Qt::OtherFocusReason);
-        return hasEditorFocus();
-    }
-    if (!m_clip || !m_canvas->isVisibleTo(window()))
+    if (!m_clip || !m_canvas->window() || !m_canvas->isVisible())
         return false;
-    m_canvas->setFocus(Qt::OtherFocusReason);
-    // A closing Quick popup can leave the application's widget focus stale.
-    const auto *focused = qobject_cast<QWidget *>(QGuiApplication::focusObject());
-    return focused == m_canvas || m_canvas->isAncestorOf(focused);
+    m_canvas->forceActiveFocus(Qt::OtherFocusReason);
+    return hasEditorFocus();
 }
 
 bool PianoRollView::hasEditorFocus() const {
-    if (m_quick->attached) {
-        const auto *canvas = m_canvas->quickCanvas();
-        const auto *window = canvas->window();
-        auto *focus = window ? window->activeFocusItem() : nullptr;
-        return focus && (focus == canvas || canvas->isAncestorOf(focus));
-    }
-    const auto *focused = qobject_cast<QWidget *>(QGuiApplication::focusObject());
-    return focused && (focused == this || isAncestorOf(focused));
+    auto *window = m_canvas->window();
+    auto *focus = window ? window->activeFocusItem() : nullptr;
+    return focus && (focus == m_canvas || m_canvas->isAncestorOf(focus));
 }
 
 HistoryFocusVisibility PianoRollView::focusVisibility(const HistoryFocus &focus) const {
@@ -601,9 +468,8 @@ double PianoRollView::bottomKeyIndex() const {
 }
 
 void PianoRollView::updatePianoRollVisibleRect() const {
-    if (!m_clip || (m_quick->attached && (!m_quick->content->window() ||
-                                         !m_quick->content->isVisible() ||
-                                         m_quick->canvas->size().isEmpty()))) {
+    if (!m_clip || appStatus->bottomPanelCollapsed || !m_canvas->window() ||
+        !m_canvas->isVisible() || m_canvas->size().isEmpty()) {
         appStatus->pianoRollVisibleRect = QRectF();
         return;
     }
@@ -611,71 +477,32 @@ void PianoRollView::updatePianoRollVisibleRect() const {
     const double end = endTick();
     const double top = topKeyIndex();
     const double bottom = bottomKeyIndex();
-    // x 轴存相对 active clip 的局部 tick；轨道侧叠加层用 clip 当前 start() 平移，
-    // 拖动 clip（view start 实时变化、model start 未提交）时叠加层随之跟随
+    // Use clip-local ticks so the arrangement overlay follows a moving clip.
     appStatus->pianoRollVisibleRect =
         QRectF(start - m_clip->start(), bottom, end - start, top - bottom);
 }
 
-void PianoRollView::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange) {
-        if (m_lbTip)
-            m_lbTip->setText(tr("Select a singing clip to edit"));
-        m_tempoLaneHeader->setTitle(tr("Tempo"));
-        m_timeSignatureLaneHeader->setTitle(tr("Time Sig."));
-        m_timeLaneHeader->setTitle(tr("Time (s)"));
-    }
-    if (m_quick && (event->type() == QEvent::LanguageChange || event->type() == QEvent::FontChange))
+bool PianoRollView::eventFilter(QObject *watched, QEvent *event) {
+    if (event->type() == QEvent::ApplicationFontChange)
         refreshQuickAppearance();
+    return QObject::eventFilter(watched, event);
 }
 
-void PianoRollView::hideEvent(QHideEvent *event) {
-    // 钢琴卷帘不可见（底部面板折叠 / 切换页面）时，轨道侧叠加层随之失效
-    if (!m_quick->attached)
-        appStatus->pianoRollVisibleRect = QRectF();
-    QWidget::hideEvent(event);
-}
-
-void PianoRollView::showEvent(QShowEvent *event) {
-    QWidget::showEvent(event);
-    if (appStatus->bottomPanelCollapsed) {
-        appStatus->pianoRollVisibleRect = QRectF();
-        return;
-    }
-    updatePianoRollVisibleRect();
-}
-
-void PianoRollView::updateAutoPageTurnButtonView(const bool available) {
+void PianoRollView::updateAutoPageTurnButtonView(bool available) {
     appStatus->pianoRollAutoPageTurnAvailable = available;
 }
 
 void PianoRollView::updateInfoLanesVisibility() const {
     const auto *option = appOptions->appearance();
-    const bool tempoVisible = m_clip != nullptr && option->showTempoLane;
-    const bool timeSignatureVisible = m_clip != nullptr && option->showTimeSignatureLane;
-    const bool timeVisible = m_clip != nullptr && option->showTimeLane;
-    auto &quick = *m_quick;
-    const bool standalone = layout() && !quick.attached;
-    m_tempoLane->setVisible(tempoVisible && standalone);
-    m_timeSignatureLane->setVisible(timeSignatureVisible && standalone);
-    m_timeLane->setVisible(timeVisible && standalone);
-    m_tempoLaneHeader->setVisible(tempoVisible && standalone);
-    m_timeSignatureLaneHeader->setVisible(timeSignatureVisible && standalone);
-    m_timeLaneHeader->setVisible(timeVisible && standalone);
-    quick.tempo->setVisible(tempoVisible);
-    quick.signature->setVisible(timeSignatureVisible);
-    quick.time->setVisible(timeVisible);
-    quick.tempoHeader->setVisible(tempoVisible);
-    quick.signatureHeader->setVisible(timeSignatureVisible);
-    quick.timeHeader->setVisible(timeVisible);
-    // The divider separates the lane region from the canvas, so it follows the
-    // lanes instead of staying visible while all of them are hidden
-    const bool anyLaneVisible = tempoVisible || timeSignatureVisible || timeVisible;
-    if (m_laneBottomDivider) {
-        m_laneBottomDivider->setVisible(anyLaneVisible && standalone);
-        m_laneBottomDividerLeft->setVisible(anyLaneVisible && standalone);
-    }
-    quick.divider->setVisible(anyLaneVisible);
+    const bool tempoVisible = m_clip && option->showTempoLane;
+    const bool timeSignatureVisible = m_clip && option->showTimeSignatureLane;
+    const bool timeVisible = m_clip && option->showTimeLane;
+    m_tempoLane->setVisible(tempoVisible);
+    m_timeSignatureLane->setVisible(timeSignatureVisible);
+    m_timeLane->setVisible(timeVisible);
+    m_tempoLaneHeader->setVisible(tempoVisible);
+    m_timeSignatureLaneHeader->setVisible(timeSignatureVisible);
+    m_timeLaneHeader->setVisible(timeVisible);
+    m_quick->divider->setVisible(tempoVisible || timeSignatureVisible || timeVisible);
     layoutQuickPresentation();
 }

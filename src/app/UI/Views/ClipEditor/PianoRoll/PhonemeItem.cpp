@@ -11,6 +11,7 @@
 #include "UI/Views/Common/EditorRhiGeometry.h"
 #include "UI/Views/TrackEditor/AudioWaveformSampler.h"
 
+#include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/TextPixmapCache.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -163,6 +164,25 @@ PhonemeItem::PhonemeItem(QQuickItem *parent)
     ObjectContext::connect(playbackController, &PlaybackController::lastPositionChanged, this,
                            &PhonemeItem::setLastPosition);
     m_lastPosition = playbackController->lastPosition();
+    connect(this, &PhonemeItem::durationHintChanged, this, [this](int ms, const QPoint &position) {
+        const auto text = QStringLiteral("%1 ms").arg(ms);
+        const auto *screen = window() ? window()->screen() : nullptr;
+        if (m_tooltip) {
+            m_tooltip->setTitle(text);
+            m_tooltip->moveAbovePointer(position, screen);
+            return;
+        }
+        m_tooltip = new ToolTip(text, this);
+        m_tooltip->setAnimationEnabled(false);
+        m_tooltip->showAbovePointer(position, screen);
+    });
+    connect(this, &PhonemeItem::durationHintHidden, this, [this] {
+        if (m_tooltip) {
+            m_tooltip->hideImmediately();
+            m_tooltip->deleteLater();
+            m_tooltip = nullptr;
+        }
+    });
 }
 
 PhonemeItem::~PhonemeItem() {

@@ -22,6 +22,14 @@ namespace {
 
 PianoRollKeyboardItem::PianoRollKeyboardItem(QQuickItem *parent) : PianoKeyboardItem(parent) {
     setImplicitWidth(ClipEditorGlobal::pianoKeyboardWidth);
+    connect(this, &PianoKeyboardItem::noteOn, this, [](int key) {
+        if (auto *integrator = AudioSystem::midiSystem()->integrator())
+            integrator->messageCallback(talcs::MidiMessage::noteOn(1, key, 0.8f));
+    });
+    connect(this, &PianoKeyboardItem::noteOff, this, [](int key) {
+        if (auto *integrator = AudioSystem::midiSystem()->integrator())
+            integrator->messageCallback(talcs::MidiMessage::noteOff(1, key));
+    });
 }
 
 double PianoRollKeyboardItem::pixelsPerBlackKey() const {
@@ -182,12 +190,4 @@ int PianoRollKeyboardItem::keyAtPosition(const QPointF &pos) const {
 PianoKeyboardView::PianoKeyboardView(QWidget *parent)
     : PianoKeyboardBase(new PianoRollKeyboardItem, parent, true) {
     setFixedWidth(ClipEditorGlobal::pianoKeyboardWidth);
-    connect(m_item, &PianoKeyboardItem::noteOn, this, [](int key) {
-        if (auto *integrator = AudioSystem::midiSystem()->integrator())
-            integrator->messageCallback(talcs::MidiMessage::noteOn(1, key, 0.8f));
-    });
-    connect(m_item, &PianoKeyboardItem::noteOff, this, [](int key) {
-        if (auto *integrator = AudioSystem::midiSystem()->integrator())
-            integrator->messageCallback(talcs::MidiMessage::noteOff(1, key));
-    });
 }

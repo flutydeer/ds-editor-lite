@@ -26,12 +26,16 @@ public:
     [[nodiscard]] QString tabId() const override;
     [[nodiscard]] QString tabName() const override;
     [[nodiscard]] AppGlobal::PanelType panelType() const override;
-    [[nodiscard]] QWidget *toolBar() const override;
+    [[nodiscard]] bool hasToolBar() const override;
+    [[nodiscard]] QSize toolBarSizeHint() const override;
+    [[nodiscard]] QSize toolBarMinimumSizeHint() const override;
+    [[nodiscard]] ClipEditorToolBarView *toolbarView() const;
+    [[nodiscard]] QQuickItem *quickContent() const;
     void attachQuickContent(QQuickItem *slot) override;
     void attachQuickToolBar(QQuickItem *slot) override;
     [[nodiscard]] bool isToolBarVisible() const override;
 
-    explicit ClipEditorView(QWidget *parent = nullptr);
+    explicit ClipEditorView(QObject *parent = nullptr);
     ~ClipEditorView() override;
 
     [[nodiscard]] PianoRollViewState viewState() const;
@@ -70,7 +74,7 @@ private:
     // are mutually exclusive, and a few queries have no meaning in audio mode.
     enum class EditorMode { None, Singing, Audio };
 
-    void changeEvent(QEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void moveToSingingClipState(SingingClip *clip);
     void moveToAudioClipState(AudioClip *clip);
     void moveToNullClipState();

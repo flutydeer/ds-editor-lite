@@ -7,37 +7,29 @@
 
 #include <lite/History/HistoryFocus.h>
 
-#include <QWidget>
+#include <QObject>
 
 #include <memory>
 
-class PhonemeView;
-class QLabel;
+class PhonemeItem;
 class SingingClip;
-class PianoRollRhiWidget;
+class PianoRollCanvasItem;
 class PianoRollContextMenuController;
-class PianoKeyboardView;
-class TempoLaneView;
-class TimeSignatureLaneView;
-class TimeAxisLaneView;
-class InfoLaneHeaderView;
-class DividerLine;
+class PianoRollKeyboardItem;
+class InfoLaneItem;
 class QWheelEvent;
-class QHideEvent;
-class QShowEvent;
 class QQuickItem;
-class TimelineView;
+class TimelineItem;
 
-class PianoRollView final : public QWidget {
+class PianoRollView final : public QObject {
     Q_OBJECT
 
 public:
-    enum class Presentation { Widget, Quick };
-    explicit PianoRollView(QWidget *parent = nullptr,
-                           Presentation presentation = Presentation::Widget);
+    explicit PianoRollView(QObject *parent = nullptr);
     ~PianoRollView() override;
     void attachQuickPresentation(QQuickItem *slot);
     [[nodiscard]] QQuickItem *quickContent() const;
+    static constexpr int minimumHeight() { return 128; }
     [[nodiscard]] bool hasEditorFocus() const;
     void setDataContext(SingingClip *clip) const;
     void setTrackColorIndex(int index) const;
@@ -65,17 +57,13 @@ signals:
     void horizontalBarValueChanged(int value);
 
 protected:
-    void changeEvent(QEvent *event) override;
-    void hideEvent(QHideEvent *event) override;
-    void showEvent(QShowEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
     void connectCanvas();
-    void createStandaloneLayout();
     void updatePresentationVisibility() const;
     void layoutQuickPresentation() const;
     void refreshQuickAppearance() const;
-    void refreshQuickMenuOwner();
     void executeEditCommand(EditorInteraction::Command command) const;
     void updateAutoPageTurnButtonView(bool available);
     void updateInfoLanesVisibility() const;
@@ -87,21 +75,19 @@ private:
 
     struct QuickPresentation;
     std::unique_ptr<QuickPresentation> m_quick;
-    PianoRollRhiWidget *m_canvas;
+    PianoRollCanvasItem *m_canvas;
     PianoRollContextMenuController *m_contextMenuController = nullptr;
-    PianoKeyboardView *m_keyboardView = nullptr;
-    TimelineView *m_timelineView = nullptr;
-    PhonemeView *m_phonemeView = nullptr;
-    TempoLaneView *m_tempoLane = nullptr;
-    TimeSignatureLaneView *m_timeSignatureLane = nullptr;
-    TimeAxisLaneView *m_timeLane = nullptr;
-    InfoLaneHeaderView *m_tempoLaneHeader = nullptr;
-    InfoLaneHeaderView *m_timeSignatureLaneHeader = nullptr;
-    InfoLaneHeaderView *m_timeLaneHeader = nullptr;
-    DividerLine *m_laneBottomDivider = nullptr;
-    DividerLine *m_laneBottomDividerLeft = nullptr;
-    QLabel *m_lbTip = nullptr;
+    PianoRollKeyboardItem *m_keyboardView = nullptr;
+    TimelineItem *m_timelineView = nullptr;
+    PhonemeItem *m_phonemeView = nullptr;
+    InfoLaneItem *m_tempoLane = nullptr;
+    InfoLaneItem *m_timeSignatureLane = nullptr;
+    InfoLaneItem *m_timeLane = nullptr;
+    InfoLaneItem *m_tempoLaneHeader = nullptr;
+    InfoLaneItem *m_timeSignatureLaneHeader = nullptr;
+    InfoLaneItem *m_timeLaneHeader = nullptr;
     mutable SingingClip *m_clip = nullptr;
+    mutable int m_trackColorIndex = 0;
     mutable ClipEditorGlobal::PianoRollEditMode m_editMode = ClipEditorGlobal::Select;
 };
 

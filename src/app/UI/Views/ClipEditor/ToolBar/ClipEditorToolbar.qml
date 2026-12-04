@@ -6,11 +6,10 @@ import "ScreenGeometry.js" as Geometry
 
 Item {
     id: strip
+    anchors.fill: parent
     required property var commands
     required property var colors
     required property font controlFont
-    property bool plainWindow: false
-    property color windowFill: "transparent"
     property point sceneOffset
     readonly property point windowOrigin: Geometry.screenOrigin(strip, null, sceneOffset)
     property bool mirrored: false
@@ -19,12 +18,6 @@ Item {
     readonly property var specs: commands.controls
     property int openedGroup: -1
 
-    Rectangle {
-        anchors.fill: parent
-        z: -1
-        visible: strip.plainWindow
-        color: strip.windowFill
-    }
     function itemAt(index) {
         return controls.itemAt(index);
     }
