@@ -66,6 +66,7 @@ qt6_wrap_cpp(EditorGuiCore
     Controls/SingerMenuActions.h
     Dialogs/Base/DialogTitleBar.h
     Quick/ScreenControlRaster.h
+    Utils/EditorQmlEngine.h
     Views/MainTitleBar/SystemWindowButton.h
     Views/Common/EdgeAutoScroller.h
     Views/Common/EditorScrollBars.h

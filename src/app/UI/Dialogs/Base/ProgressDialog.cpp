@@ -7,7 +7,7 @@
 #include <QHBoxLayout>
 #include <QQuickItem>
 
-ProgressDialog::ProgressDialog(const bool cancellable, const bool canHide, QWidget *parent)
+ProgressDialog::ProgressDialog(const bool cancellable, const bool canHide, WindowDialogs::Owner parent)
     : Dialog(parent), m_canHide(canHide), m_cancellable(cancellable) {
     setAttribute(Qt::WA_ShowWithoutActivating);
     setMinimumWidth(360);

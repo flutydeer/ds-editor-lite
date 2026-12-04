@@ -9,7 +9,7 @@ class ResourceCheckDialog final : public Dialog {
 
 public:
     explicit ResourceCheckDialog(const QList<int> &missingClipIds,
-                                 const QList<int> &unconfirmedClipIds, QWidget *parent = nullptr);
+                                 const QList<int> &unconfirmedClipIds, WindowDialogs::Owner parent = nullptr);
 };
 
 #endif // RESOURCECHECKDIALOG_H

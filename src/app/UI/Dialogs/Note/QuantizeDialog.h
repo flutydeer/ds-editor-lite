@@ -10,7 +10,7 @@ class QuantizeDialog : public OKCancelDialog {
     Q_PROPERTY(bool quantizeLength MEMBER m_quantizeLength NOTIFY optionsChanged)
 
 public:
-    explicit QuantizeDialog(QWidget *parent = nullptr);
+    explicit QuantizeDialog(WindowDialogs::Owner parent = nullptr);
 
     void setQuantize(int quantize);
     [[nodiscard]] int quantize() const;

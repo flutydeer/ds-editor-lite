@@ -13,7 +13,7 @@
 #include <QtGlobal>
 #include <QMCore/qmsystem.h>
 
-AboutDialog::AboutDialog(QWidget *parent) : Dialog(parent) {
+AboutDialog::AboutDialog(WindowDialogs::Owner parent) : Dialog(parent) {
     setWindowModality(Qt::ApplicationModal);
     const QString appName = qApp->applicationName();
 

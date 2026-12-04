@@ -2,6 +2,7 @@
 #define APPOPTIONSDIALOG_H
 
 #include "Global/AppOptionsGlobal.h"
+#include <lite/GUI/Utils/WindowOwner.h>
 #include <QQuickWidget>
 #include <QStringList>
 #include <QVariantMap>
@@ -25,7 +26,7 @@ public:
     ~AppOptionsDialog() override;
     void selectOption(AppOptionsGlobal::Option option);
     void setAutomationCustomPermissionOperationIds(QStringList operationIds);
-    static void showStandaloneDialog(AppOptionsGlobal::Option option, QWidget *parent = nullptr);
+    static void showStandaloneDialog(AppOptionsGlobal::Option option, WindowDialogs::Owner parent = {});
 
     int currentPage() const {
         return m_currentPage;

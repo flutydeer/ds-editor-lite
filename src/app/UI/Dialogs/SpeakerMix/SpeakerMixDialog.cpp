@@ -21,7 +21,7 @@
 using namespace SpeakerMixModel;
 
 SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMixData &mixData,
-                                   QWidget *parent)
+                                   WindowDialogs::Owner parent)
     : OKCancelDialog(parent), m_singerInfo(singerInfo) {
     setWindowTitle(tr("Speaker Mix"));
     setTitle(tr("Speaker Mix"));

@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QDialogButtonBox>
 #include <QVariantMap>
+#include <lite/GUI/Utils/WindowOwner.h>
 #include <memory>
 #include <vector>
 
@@ -51,7 +52,7 @@ class Dialog : public QDialog {
     Q_PROPERTY(QVariantMap dialogColors READ dialogColors NOTIFY dialogColorsChanged)
 
 public:
-    explicit Dialog(QWidget *parent = nullptr, Qt::WindowFlags f = Qt::WindowFlags());
+    explicit Dialog(WindowDialogs::Owner parent = {}, Qt::WindowFlags f = Qt::WindowFlags());
     ~Dialog() override;
     int exec() override;
 
@@ -71,8 +72,8 @@ public:
 
     [[nodiscard]] QWK::WidgetWindowAgent *windowAgent() const;
 
-    [[nodiscard]] static QWidget *globalParent();
-    static void setGlobalContext(QWidget *parent);
+    [[nodiscard]] static WindowDialogs::Owner globalParent();
+    static void setGlobalContext(WindowDialogs::Owner parent);
     void setProjectModal(bool enabled = true);
 
 signals:
@@ -86,7 +87,7 @@ protected:
 private:
     using QDialog::setLayout;
 
-    static QPointer<QWidget> m_globalParent;
+    static WindowDialogs::Owner m_globalParent;
     bool m_projectModal = false;
     class BlockedPeer;
     std::vector<std::unique_ptr<BlockedPeer>> m_blockedPeers;

@@ -9,7 +9,7 @@ class SearchDialog final : public Dialog {
     Q_PROPERTY(QString resultCountText READ resultCountText NOTIFY resultsChanged)
     Q_PROPERTY(int currentRow READ currentRow NOTIFY currentRowChanged)
 public:
-    explicit SearchDialog(SingingClip *clip, QWidget *parent = nullptr);
+    explicit SearchDialog(SingingClip *clip, WindowDialogs::Owner parent = nullptr);
     [[nodiscard]] const QStringList &matches() const { return m_matches; }
     [[nodiscard]] QString resultCountText() const;
     [[nodiscard]] int currentRow() const { return m_currentRow; }

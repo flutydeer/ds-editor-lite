@@ -14,7 +14,7 @@ class ProjectImportConfigDialog : public Dialog {
     Q_OBJECT
     Q_DECLARE_PRIVATE(ProjectImportConfigDialog)
 public:
-    explicit ProjectImportConfigDialog(QWidget *parent = nullptr);
+    explicit ProjectImportConfigDialog(WindowDialogs::Owner parent = nullptr);
     ~ProjectImportConfigDialog() override;
 
     void setPage(QWidget *page);

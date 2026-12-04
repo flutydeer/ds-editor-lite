@@ -15,7 +15,7 @@ class MessageDialog : public Dialog {
 
 public:
     explicit MessageDialog(const QString &title = "", const QString &message = "",
-                           QWidget *parent = nullptr);
+                           WindowDialogs::Owner parent = nullptr);
 
     void addButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role);
     void addAccentButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role);

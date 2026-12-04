@@ -31,7 +31,7 @@ class LyricDialog final : public Dialog {
 public:
     explicit LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier singer,
                          FillLyric::LyricLanguageContextPtr languageContext = {},
-                         QWidget *parent = nullptr);
+                         WindowDialogs::Owner parent = nullptr);
     ~LyricDialog() override;
 
     void setLangNotes() const;

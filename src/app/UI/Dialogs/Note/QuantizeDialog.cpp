@@ -10,7 +10,7 @@
 #include <QStyle>
 #include <QVBoxLayout>
 
-QuantizeDialog::QuantizeDialog(QWidget *parent) : OKCancelDialog(parent) {
+QuantizeDialog::QuantizeDialog(WindowDialogs::Owner parent) : OKCancelDialog(parent) {
     setWindowTitle(tr("Quantize"));
     setTitle(tr("Quantize"));
 

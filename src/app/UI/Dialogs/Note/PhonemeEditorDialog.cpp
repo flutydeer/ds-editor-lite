@@ -13,7 +13,7 @@
 #include <QQuickWidget>
 #include <QVBoxLayout>
 
-PhonemeEditorDialog::PhonemeEditorDialog(const Note *note, QWidget *parent)
+PhonemeEditorDialog::PhonemeEditorDialog(const Note *note, WindowDialogs::Owner parent)
     : OKCancelDialog(parent), m_phoneModelEdited(new PhonemeNameListModel(this)) {
     setWindowTitle(tr("Edit Phonemes - %1").arg(note->lyric()));
     setFocusPolicy(Qt::ClickFocus);

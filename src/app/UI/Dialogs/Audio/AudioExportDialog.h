@@ -29,20 +29,20 @@ namespace Audio::Internal {
     public:
         enum class Variant { Simple, Advanced };
 
-        explicit AudioExportDialog(QWidget *parent = nullptr)
+        explicit AudioExportDialog(WindowDialogs::Owner parent = nullptr)
             : AudioExportDialog(Variant::Simple, nullptr, parent) {
         }
 
-        explicit AudioExportDialog(Variant variant, QWidget *parent = nullptr)
+        explicit AudioExportDialog(Variant variant, WindowDialogs::Owner parent = nullptr)
             : AudioExportDialog(variant, nullptr, parent) {
         }
 
-        explicit AudioExportDialog(Core::IProjectWindow *windowHandle, QWidget *parent = nullptr)
+        explicit AudioExportDialog(Core::IProjectWindow *windowHandle, WindowDialogs::Owner parent = nullptr)
             : AudioExportDialog(Variant::Simple, windowHandle, parent) {
         }
 
         explicit AudioExportDialog(Variant variant, Core::IProjectWindow *windowHandle,
-                                   QWidget *parent = nullptr);
+                                   WindowDialogs::Owner parent = nullptr);
         ~AudioExportDialog() override;
 
         void setConfiguration(const AudioExporterConfig &config);

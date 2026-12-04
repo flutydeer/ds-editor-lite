@@ -15,7 +15,7 @@ class MidiBatchImportDialog final : public Dialog {
     Q_OBJECT
     Q_DECLARE_PRIVATE(MidiBatchImportDialog)
 public:
-    explicit MidiBatchImportDialog(const QByteArray &defaultCodec, QWidget *parent = nullptr);
+    explicit MidiBatchImportDialog(const QByteArray &defaultCodec, WindowDialogs::Owner parent = nullptr);
     ~MidiBatchImportDialog() override;
 
     QByteArray selectedCodec() const;

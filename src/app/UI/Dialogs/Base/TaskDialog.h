@@ -14,7 +14,7 @@ class TaskDialog : public ProgressDialog {
 
 public:
     explicit TaskDialog(Task *task = nullptr, bool cancellable = true, bool canHide = true,
-                        QWidget *parent = nullptr);
+                        WindowDialogs::Owner parent = nullptr);
 
     void setCancelCallback(std::function<void()> callback);
 

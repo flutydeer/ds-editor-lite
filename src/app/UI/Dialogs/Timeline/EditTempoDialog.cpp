@@ -7,7 +7,7 @@
 
 #include <QVBoxLayout>
 
-EditTempoDialog::EditTempoDialog(const int tick, const double tempo, QWidget *parent)
+EditTempoDialog::EditTempoDialog(const int tick, const double tempo, WindowDialogs::Owner parent)
     : OKCancelDialog(parent) {
     setWindowTitle(tr("Tempo"));
     setTitle(tr("Tempo"));

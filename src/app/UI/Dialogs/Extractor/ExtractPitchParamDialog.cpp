@@ -5,7 +5,7 @@
 #include <QQuickWidget>
 #include <QVBoxLayout>
 
-ExtractPitchParamDialog::ExtractPitchParamDialog(const QList<AudioClip *> &clips, QWidget *parent)
+ExtractPitchParamDialog::ExtractPitchParamDialog(const QList<AudioClip *> &clips, WindowDialogs::Owner parent)
     : OKCancelDialog(parent) {
     setWindowTitle(tr("Extract Pitch Parameter"));
     setTitle(tr("Select an audio clip"));

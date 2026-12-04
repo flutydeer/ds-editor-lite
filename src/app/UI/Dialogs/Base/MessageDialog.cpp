@@ -5,7 +5,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-MessageDialog::MessageDialog(const QString &title, const QString &message, QWidget *parent)
+MessageDialog::MessageDialog(const QString &title, const QString &message, WindowDialogs::Owner parent)
     : Dialog(parent) {
     setWindowTitle(title);
     setModal(true);

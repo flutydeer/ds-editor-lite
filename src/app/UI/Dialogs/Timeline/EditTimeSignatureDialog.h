@@ -13,7 +13,7 @@ class EditTimeSignatureDialog final : public OKCancelDialog {
 
 public:
     explicit EditTimeSignatureDialog(int barIndex, int numerator, int denominator,
-                                     QWidget *parent = nullptr);
+                                     WindowDialogs::Owner parent = nullptr);
 
     [[nodiscard]] int numerator() const;
     [[nodiscard]] int denominator() const;

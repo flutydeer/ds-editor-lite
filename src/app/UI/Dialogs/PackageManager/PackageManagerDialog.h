@@ -21,7 +21,7 @@ class PackageManagerDialog : public Dialog {
     Q_PROPERTY(QVariantMap packageColors READ packageColors NOTIFY dialogColorsChanged)
 
 public:
-    explicit PackageManagerDialog(QWidget *parent = nullptr);
+    explicit PackageManagerDialog(WindowDialogs::Owner parent = nullptr);
     ~PackageManagerDialog() override;
 
     QAbstractItemModel *packages() const;

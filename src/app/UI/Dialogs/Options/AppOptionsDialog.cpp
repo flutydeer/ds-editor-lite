@@ -32,7 +32,7 @@ namespace {
 
     class OptionsWindow final : public Dialog {
     public:
-        explicit OptionsWindow(QWidget *parent)
+        explicit OptionsWindow(WindowDialogs::Owner parent)
             : Dialog(parent), panel(new AppOptionsDialog(this)) {
         }
 
@@ -174,7 +174,7 @@ QVariantMap AppOptionsDialog::colors() const {
 }
 
 void AppOptionsDialog::showStandaloneDialog(const AppOptionsGlobal::Option option,
-                                            QWidget *parent) {
+                                            WindowDialogs::Owner parent) {
     auto *dialog = new OptionsWindow(parent);
     auto *panel = dialog->panel;
     panel->selectOption(option);

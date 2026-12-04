@@ -16,11 +16,11 @@ class MidiConfigPage;
 class MidiConverterDialog : public Dialog {
     Q_OBJECT
 public:
-    explicit MidiConverterDialog(QWidget *parent = nullptr) : MidiConverterDialog({}, parent) {
+    explicit MidiConverterDialog(WindowDialogs::Owner parent = nullptr) : MidiConverterDialog({}, parent) {
     }
 
     explicit MidiConverterDialog(const QList<MidiImportTrackInfo> &trackInfoList,
-                                 QWidget *parent = nullptr);
+                                 WindowDialogs::Owner parent = nullptr);
     ~MidiConverterDialog() override;
 
     void setTrackInfoList(const QList<MidiImportTrackInfo> &trackInfoList);

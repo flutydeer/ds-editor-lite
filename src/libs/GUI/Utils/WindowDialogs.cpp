@@ -22,15 +22,8 @@ namespace WindowDialogs {
     namespace {
         constexpr auto presentationProperty = "dsPresentationWindow";
 
-        QWindow *documentSurface(const QWidget *widget) {
-            return widget ? widget->window()->property(presentationProperty).value<QWindow *>()
-                          : nullptr;
-        }
-
-        QWindow *bindOwner(QWidget *dialog) {
-            if (!dialog->isWindow())
-                return nullptr;
-            auto *owner = documentSurface(dialog->parentWidget());
+        QWindow *bindOwner(QDialog *dialog) {
+            auto *owner = dialog->property(presentationProperty).value<QPointer<QWindow>>().data();
             if (owner) {
                 if (!dialog->testAttribute(Qt::WA_Moved) && dialog->screen() != owner->screen())
                     dialog->setScreen(owner->screen());
@@ -107,13 +100,12 @@ namespace WindowDialogs {
                 if (event->type() != QEvent::Show || event->spontaneous() ||
                     !watched->isWidgetType())
                     return false;
-                auto *widget = static_cast<QWidget *>(watched);
-                if (!widget->isWindow())
+                auto *dialog = qobject_cast<QDialog *>(watched);
+                if (!dialog)
                     return false;
-                const bool positioned = widget->testAttribute(Qt::WA_Moved);
-                auto *owner = bindOwner(widget);
-                auto *dialog = qobject_cast<QDialog *>(widget);
-                if (owner && owner->isVisible() && dialog && !positioned &&
+                const bool positioned = dialog->testAttribute(Qt::WA_Moved);
+                auto *owner = bindOwner(dialog);
+                if (owner && owner->isVisible() && !positioned &&
                     !dialog->testAttribute(Qt::WA_DontShowOnScreen)) {
                     const bool sheet = QGuiApplication::platformName() == QStringLiteral("cocoa") &&
                                        (dialog->windowModality() == Qt::WindowModal ||
@@ -126,36 +118,52 @@ namespace WindowDialogs {
         };
     }
 
-    void setPresentationWindow(QWidget &controls, QWindow &window) {
-        controls.setProperty(presentationProperty, QVariant::fromValue(&window));
-        static QPointer<DialogOwnerFilter> filter;
-        if (!filter) {
-            filter = new DialogOwnerFilter(qApp);
-            qApp->installEventFilter(filter);
+    void setOwner(QDialog &dialog, Owner requester) {
+        if (auto *widget = requester.widget()) {
+            if (dialog.parentWidget() != widget)
+                dialog.setParent(widget, dialog.windowFlags());
+            return;
         }
+        auto *window = requester.window();
+        if (!window)
+            return;
+        const auto context = ObjectContext::of(window);
+        const SingletonRegistry::Scope scope(context ? context : SingletonRegistry::current());
+        ObjectContext::bind(&dialog);
+        if (dialog.parentWidget())
+            dialog.setParent(nullptr, dialog.windowFlags());
+        if (dialog.property(presentationProperty).value<QPointer<QWindow>>() == window)
+            return;
+        dialog.setProperty(presentationProperty, QVariant::fromValue(QPointer<QWindow>(window)));
+        bindOwner(&dialog);
+        QObject::connect(window, &QObject::destroyed, &dialog, [&dialog] {
+            if (dialog.property(presentationProperty).value<QPointer<QWindow>>().isNull())
+                dialog.reject();
+        });
+        static QPointer<DialogOwnerFilter> filter;
+        if (!filter)
+            filter = new DialogOwnerFilter(qApp);
+        dialog.installEventFilter(filter);
     }
 
     QWindow *presentationWindow(const QWidget *widget) {
         if (!widget)
             return nullptr;
-        if (auto *window = documentSurface(widget))
-            return window;
         return widget->window()->windowHandle();
     }
 
     void centerOnOwner(QDialog &dialog) {
-        auto *owner = documentSurface(dialog.parentWidget());
+        auto *owner = bindOwner(&dialog);
         if (!owner || !owner->isVisible())
             return;
         dialog.setScreen(owner->screen());
         dialog.ensurePolished();
         dialog.adjustSize();
-        bindOwner(&dialog);
         new InitialDialogPlacement(dialog, *owner);
     }
 
-    DialogExecution::DialogExecution(const QWidget *dialog) {
-        const auto owner = ObjectContext::of(dialog);
+    DialogExecution::DialogExecution(const QObject *requester) {
+        const auto owner = ObjectContext::of(requester);
         m_context = owner ? owner : SingletonRegistry::current();
         executingDialogs.append(m_context);
     }
@@ -176,6 +184,15 @@ namespace WindowDialogs {
         for (auto *parent = window; parent; parent = parent->parent(QWindow::IncludeTransients))
             if (owns(parent, dialog))
                 return true;
+        const auto project = window->property("dsProjectWindow");
+        if (project.isValid()) {
+            for (auto *modal = dialog; modal; modal = modal->transientParent()) {
+                auto *owner = modal->transientParent();
+                if (modal->property("dsProjectModal").toBool() && owner &&
+                    owner->property("dsProjectWindow") == project)
+                    return true;
+            }
+        }
         return false;
     }
 
@@ -217,27 +234,16 @@ namespace WindowDialogs {
         return dialog.exec();
     }
 
-    static int execPlatformDialog(QDialog &dialog, QWidget *requester, QWindow *owner) {
-        if (owner) {
-            // Qt's native dialog helper prefers nativeParentWidget() to the transient window.
-            // A dialog requested by a Quick document therefore has only a QWindow owner.
-            const auto context = ObjectContext::of(requester);
-            const SingletonRegistry::Scope scope(context ? context : SingletonRegistry::current());
-            ObjectContext::bind(&dialog);
-            dialog.setScreen(owner->screen());
-            dialog.winId();
-            dialog.windowHandle()->setTransientParent(owner);
-            QObject::connect(owner, &QObject::destroyed, &dialog, &QDialog::reject);
-        }
+    static int execPlatformDialog(QDialog &dialog, Owner requester) {
+        setOwner(dialog, requester);
         return exec(dialog);
     }
 
-    static QStringList choose(QWidget *parent, const QString &caption, const QString &dir,
+    static QStringList choose(Owner parent, const QString &caption, const QString &dir,
                               const QString &filter, QFileDialog::FileMode mode,
                               QFileDialog::AcceptMode accept, QString *selectedFilter = nullptr,
                               Qt::WindowModality modality = Qt::WindowModal) {
-        auto *owner = documentSurface(parent);
-        QFileDialog dialog(owner ? nullptr : parent, caption, dir, filter);
+        QFileDialog dialog(parent.widget(), caption, dir, filter);
         dialog.setFileMode(mode);
         dialog.setAcceptMode(accept);
         if (mode == QFileDialog::Directory)
@@ -245,28 +251,28 @@ namespace WindowDialogs {
         if (selectedFilter)
             dialog.selectNameFilter(*selectedFilter);
         dialog.setWindowModality(modality);
-        if (execPlatformDialog(dialog, parent, owner) != QDialog::Accepted)
+        if (execPlatformDialog(dialog, parent) != QDialog::Accepted)
             return {};
         if (selectedFilter)
             *selectedFilter = dialog.selectedNameFilter();
         return dialog.selectedFiles();
     }
 
-    QString getOpenFileName(QWidget *parent, const QString &caption, const QString &dir,
+    QString getOpenFileName(Owner parent, const QString &caption, const QString &dir,
                             const QString &filter) {
         return choose(parent, caption, dir, filter, QFileDialog::ExistingFile,
                       QFileDialog::AcceptOpen)
             .value(0);
     }
 
-    QStringList getOpenFileNames(QWidget *parent, const QString &caption, const QString &dir,
+    QStringList getOpenFileNames(Owner parent, const QString &caption, const QString &dir,
                                  const QString &filter) {
         return choose(parent, caption, dir, filter, QFileDialog::ExistingFiles,
                       QFileDialog::AcceptOpen, nullptr,
                       parent ? Qt::WindowModal : Qt::ApplicationModal);
     }
 
-    QString getSaveFileName(QWidget *parent, const QString &caption, const QString &dir,
+    QString getSaveFileName(Owner parent, const QString &caption, const QString &dir,
                             const QString &filter, QString *selectedFilter,
                             Qt::WindowModality modality) {
         return choose(parent, caption, dir, filter, QFileDialog::AnyFile, QFileDialog::AcceptSave,
@@ -274,53 +280,51 @@ namespace WindowDialogs {
             .value(0);
     }
 
-    QString getExistingDirectory(QWidget *parent, const QString &caption, const QString &dir) {
+    QString getExistingDirectory(Owner parent, const QString &caption, const QString &dir) {
         return choose(parent, caption, dir, {}, QFileDialog::Directory, QFileDialog::AcceptOpen)
             .value(0);
     }
 
-    QString getText(QWidget *parent, const QString &title, const QString &label,
+    QString getText(Owner parent, const QString &title, const QString &label,
                     QLineEdit::EchoMode mode, const QString &text, bool *ok) {
-        auto *owner = documentSurface(parent);
-        QInputDialog dialog(owner ? nullptr : parent);
+        QInputDialog dialog(parent.widget());
         dialog.setWindowTitle(title);
         dialog.setLabelText(label);
         dialog.setTextEchoMode(mode);
         dialog.setTextValue(text);
         dialog.setWindowModality(Qt::WindowModal);
-        const bool accepted = execPlatformDialog(dialog, parent, owner) == QDialog::Accepted;
+        const bool accepted = execPlatformDialog(dialog, parent) == QDialog::Accepted;
         if (ok)
             *ok = accepted;
         return accepted ? dialog.textValue() : QString();
     }
 
     static QMessageBox::StandardButton
-        message(QWidget *parent, QMessageBox::Icon icon, const QString &title, const QString &text,
+        message(Owner parent, QMessageBox::Icon icon, const QString &title, const QString &text,
                 QMessageBox::StandardButtons buttons,
                 QMessageBox::StandardButton defaultButton = QMessageBox::NoButton) {
-        auto *owner = documentSurface(parent);
-        QMessageBox dialog(icon, title, text, buttons, owner ? nullptr : parent);
+        QMessageBox dialog(icon, title, text, buttons, parent.widget());
         dialog.setDefaultButton(defaultButton);
         dialog.setWindowModality(Qt::WindowModal);
-        execPlatformDialog(dialog, parent, owner);
+        execPlatformDialog(dialog, parent);
         return dialog.standardButton(dialog.clickedButton());
     }
 
-    QMessageBox::StandardButton question(QWidget *parent, const QString &title, const QString &text,
+    QMessageBox::StandardButton question(Owner parent, const QString &title, const QString &text,
                                          QMessageBox::StandardButtons buttons,
                                          QMessageBox::StandardButton defaultButton) {
         return message(parent, QMessageBox::Question, title, text, buttons, defaultButton);
     }
 
-    void warning(QWidget *parent, const QString &title, const QString &text) {
+    void warning(Owner parent, const QString &title, const QString &text) {
         message(parent, QMessageBox::Warning, title, text, QMessageBox::Ok);
     }
 
-    void critical(QWidget *parent, const QString &title, const QString &text) {
+    void critical(Owner parent, const QString &title, const QString &text) {
         message(parent, QMessageBox::Critical, title, text, QMessageBox::Ok);
     }
 
-    void information(QWidget *parent, const QString &title, const QString &text) {
+    void information(Owner parent, const QString &title, const QString &text) {
         message(parent, QMessageBox::Information, title, text, QMessageBox::Ok);
     }
 }

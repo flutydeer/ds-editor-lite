@@ -6,7 +6,7 @@
 
 #include <QApplication>
 
-RestartDialog::RestartDialog(const QString &message, const bool canRestartLater, QWidget *parent)
+RestartDialog::RestartDialog(const QString &message, const bool canRestartLater, WindowDialogs::Owner parent)
     : Dialog(parent), m_canRestartLater(canRestartLater) {
     setModal(true);
     setMinimumWidth(360);

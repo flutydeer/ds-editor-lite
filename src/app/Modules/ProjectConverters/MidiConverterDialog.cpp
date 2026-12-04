@@ -5,7 +5,7 @@
 #include <QVBoxLayout>
 
 MidiConverterDialog::MidiConverterDialog(const QList<MidiImportTrackInfo> &trackInfoList,
-                                         QWidget *parent)
+                                         WindowDialogs::Owner parent)
     : Dialog(parent), m_page(new MidiConfigPage(trackInfoList, this)) {
     setWindowTitle(tr("Configure MIDI Import"));
     auto *layout = new QVBoxLayout(body());

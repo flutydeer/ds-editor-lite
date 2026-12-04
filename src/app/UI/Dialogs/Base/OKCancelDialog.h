@@ -9,7 +9,7 @@ class OKCancelDialog : public Dialog {
     Q_OBJECT
 
 public:
-    explicit OKCancelDialog(QWidget *parent = nullptr);
+    explicit OKCancelDialog(WindowDialogs::Owner parent = nullptr);
 
     [[nodiscard]] AccentButton *okButton() const;
     [[nodiscard]] Button *cancelButton() const;

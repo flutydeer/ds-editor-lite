@@ -9,7 +9,7 @@ class ExtractPitchParamDialog : public OKCancelDialog {
     Q_OBJECT
 
 public:
-    explicit ExtractPitchParamDialog(const QList<AudioClip *> &clips, QWidget *parent = nullptr);
+    explicit ExtractPitchParamDialog(const QList<AudioClip *> &clips, WindowDialogs::Owner parent = nullptr);
     int selectedClipId = -1;
     Q_INVOKABLE void selectSource(int row);
 

@@ -51,7 +51,7 @@ namespace {
     };
 }
 
-SearchDialog::SearchDialog(SingingClip *clip, QWidget *parent) : Dialog(parent), m_clip(clip) {
+SearchDialog::SearchDialog(SingingClip *clip, WindowDialogs::Owner parent) : Dialog(parent), m_clip(clip) {
     setProjectModal();
     if (clip)
         connect(clip, &QObject::destroyed, this, &QDialog::reject);

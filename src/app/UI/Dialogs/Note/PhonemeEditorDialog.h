@@ -16,7 +16,7 @@ class PhonemeEditorDialog final : public OKCancelDialog {
     Q_PROPERTY(QStringList languageLabels READ languageLabels NOTIFY languageLabelsChanged)
 
 public:
-    explicit PhonemeEditorDialog(const Note *note, QWidget *parent = nullptr);
+    explicit PhonemeEditorDialog(const Note *note, WindowDialogs::Owner parent = nullptr);
     [[nodiscard]] QList<PhonemeName> phonemeNames() const;
     [[nodiscard]] PhonemeNameListModel *phones() const { return m_phoneModelEdited; }
     [[nodiscard]] bool edited() const { return m_isPhoneEdited; }

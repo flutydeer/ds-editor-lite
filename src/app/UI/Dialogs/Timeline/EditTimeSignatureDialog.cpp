@@ -7,7 +7,7 @@
 #include <QVBoxLayout>
 
 EditTimeSignatureDialog::EditTimeSignatureDialog(const int barIndex, const int numerator,
-                                                 const int denominator, QWidget *parent)
+                                                 const int denominator, WindowDialogs::Owner parent)
     : OKCancelDialog(parent) {
     setWindowTitle(tr("Time Signature"));
     setTitle(tr("Time Signature"));

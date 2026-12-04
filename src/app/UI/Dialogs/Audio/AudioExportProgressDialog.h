@@ -27,7 +27,7 @@ namespace Audio::Internal {
         Q_PROPERTY(QString warningCountText READ warningCountText NOTIFY warningsChanged)
 
     public:
-        explicit AudioExportProgressDialog(AudioExporter *exporter, QWidget *parent = nullptr);
+        explicit AudioExportProgressDialog(AudioExporter *exporter, WindowDialogs::Owner parent = nullptr);
         ~AudioExportProgressDialog() override;
 
         QString phase() const { return m_phase; }

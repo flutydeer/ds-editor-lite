@@ -3,7 +3,7 @@
 #include <lite/Tasking/Task.h>
 #include <lite/Tasking/TaskManager.h>
 
-TaskDialog::TaskDialog(Task *task, const bool cancellable, const bool canHide, QWidget *parent)
+TaskDialog::TaskDialog(Task *task, const bool cancellable, const bool canHide, WindowDialogs::Owner parent)
     : ProgressDialog(cancellable, canHide, parent), m_task(task) {
     if (!m_task)
         return;

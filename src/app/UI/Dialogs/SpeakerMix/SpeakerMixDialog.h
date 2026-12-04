@@ -20,7 +20,7 @@ class SpeakerMixDialog : public OKCancelDialog {
 
 public:
     explicit SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMixData &mixData,
-                              QWidget *parent = nullptr);
+                              WindowDialogs::Owner parent = nullptr);
     ~SpeakerMixDialog() override;
     void reject() override;
     SpeakerMixData speakerMixData() const;

@@ -11,7 +11,7 @@ class AboutDialog final : public Dialog {
     Q_OBJECT
 
 public:
-    explicit AboutDialog(QWidget *parent = nullptr);
+    explicit AboutDialog(WindowDialogs::Owner parent = nullptr);
 
 private:
     [[nodiscard]] QString buildHtml() const;

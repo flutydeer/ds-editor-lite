@@ -17,7 +17,7 @@
 
 namespace Audio::Internal {
 
-    AudioExportProgressDialog::AudioExportProgressDialog(AudioExporter *exporter, QWidget *parent)
+    AudioExportProgressDialog::AudioExportProgressDialog(AudioExporter *exporter, WindowDialogs::Owner parent)
         : Dialog(parent), m_phase(tr("Preparing...")),
           m_sourceCount(qMax(1, exporter->config().source().size())) {
         m_projectName = documentWorkflowController->projectName();

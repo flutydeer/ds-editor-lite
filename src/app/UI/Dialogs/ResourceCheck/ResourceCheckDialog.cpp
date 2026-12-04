@@ -11,7 +11,7 @@
 #include <QVBoxLayout>
 
 ResourceCheckDialog::ResourceCheckDialog(const QList<int> &missingClipIds,
-                                         const QList<int> &unconfirmedClipIds, QWidget *parent)
+                                         const QList<int> &unconfirmedClipIds, WindowDialogs::Owner parent)
     : Dialog(parent) {
     setWindowTitle(tr("Check Project Resources"));
     setTitle(tr("Some resources are missing"));

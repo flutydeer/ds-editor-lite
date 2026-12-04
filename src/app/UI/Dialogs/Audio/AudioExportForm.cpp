@@ -44,7 +44,7 @@ namespace Audio::Internal {
     }
 
     AudioExportDialog::AudioExportDialog(Variant variant, Core::IProjectWindow *windowHandle,
-                                         QWidget *parent)
+                                         WindowDialogs::Owner parent)
         : Dialog(parent), m_variant(variant),
           m_audioExporter(new AudioExporter(windowHandle, this)) {
         QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);

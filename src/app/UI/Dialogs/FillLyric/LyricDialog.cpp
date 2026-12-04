@@ -33,7 +33,7 @@ namespace {
 }
 
 LyricDialog::LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier singer,
-                         FillLyric::LyricLanguageContextPtr languageContext, QWidget *parent)
+                         FillLyric::LyricLanguageContextPtr languageContext, WindowDialogs::Owner parent)
     : Dialog(parent), m_clip(clip), m_notes(std::move(note)) {
     setProjectModal();
     setMinimumSize(720, 450);

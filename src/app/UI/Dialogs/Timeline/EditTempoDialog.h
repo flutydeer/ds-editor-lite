@@ -11,7 +11,7 @@ class EditTempoDialog final : public OKCancelDialog {
     Q_OBJECT
 
 public:
-    explicit EditTempoDialog(int tick, double tempo, QWidget *parent = nullptr);
+    explicit EditTempoDialog(int tick, double tempo, WindowDialogs::Owner parent = nullptr);
 
     [[nodiscard]] double tempo() const;
 

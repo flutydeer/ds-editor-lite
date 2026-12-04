@@ -10,7 +10,7 @@ class RestartDialog : public Dialog {
 
 public:
     explicit RestartDialog(const QString &message, bool canRestartLater = true,
-                           QWidget *parent = nullptr);
+                           WindowDialogs::Owner parent = nullptr);
 
 private:
     bool m_canRestartLater;

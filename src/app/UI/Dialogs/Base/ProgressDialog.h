@@ -13,7 +13,7 @@ class ProgressDialog : public Dialog {
 
 public:
     explicit ProgressDialog(bool cancellable = true, bool canHide = true,
-                            QWidget *parent = nullptr);
+                            WindowDialogs::Owner parent = nullptr);
 
     void forceClose();
     void setProgressRange(double minimum, double maximum) const;

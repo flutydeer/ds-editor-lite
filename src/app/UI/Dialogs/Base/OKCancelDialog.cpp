@@ -3,7 +3,7 @@
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Button.h>
 
-OKCancelDialog::OKCancelDialog(QWidget *parent) : Dialog(parent) {
+OKCancelDialog::OKCancelDialog(WindowDialogs::Owner parent) : Dialog(parent) {
     m_btnOk = new AccentButton(tr("&OK"), this);
     m_btnCancel = new Button(tr("&Cancel"), this);
 
