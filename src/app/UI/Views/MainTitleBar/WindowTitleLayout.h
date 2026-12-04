@@ -1,10 +1,13 @@
 #pragma once
 
+#include <QList>
+#include <QObject>
 #include <QPointer>
 #include <QRect>
 #include <array>
 
 struct TitleBarSections;
+class QFont;
 class QQuickItem;
 
 class WindowTitleLayout final : public QObject {
