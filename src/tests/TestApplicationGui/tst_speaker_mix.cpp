@@ -10,6 +10,7 @@
 #include "UI/Dialogs/SpeakerMix/SpeakerMixList.h"
 #include "UI/Controls/SingerMenuActions.h"
 #include "../TestSupport/QuickTrackSidebar.h"
+#include "../TestSupport/QuickEditorWindow.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "Controller/TrackController.h"
@@ -124,16 +125,16 @@ void ApplicationGuiTests::clipToolbarNameEditingKeepsTheOriginalTarget() {
             second = clip;
     }
     QVERIFY(first && second);
+    QQuickWindow toolbarWindow;
     ClipEditorToolBarView toolbar;
+    toolbar.attachQuickPresentation(toolbarWindow.contentItem());
     toolbar.setDataContext(first);
     // The editing checks require every control to remain inline.
-    toolbar.resize(qMax(1100, toolbar.sizeHint().width()), 48);
-    toolbar.show();
-    toolbar.activateWindow();
+    TestSupport::showQuickEditorWindow(toolbarWindow, {qMax(1100, toolbar.sizeHint().width()), 48});
     auto *label = TestSupport::ClipBar::control(toolbar, "leClipName");
     auto *noteTool = TestSupport::ClipBar::control(toolbar, "btnNotePencil");
     QVERIFY(label && noteTool);
-    QTRY_VERIFY(toolbar.isActiveWindow() && label->isVisible() && label->isEnabled());
+    QTRY_VERIFY(toolbarWindow.isActive() && label->isVisible() && label->isEnabled());
     QVERIFY(noteTool->isVisible() && noteTool->isEnabled());
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     historyManager->reset();
@@ -211,10 +212,13 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     const auto first = singer.speakers().first();
     const auto second = singer.speakers().at(1);
     auto &runtime = *context->m_coreRuntime;
-    std::unique_ptr<QWidget> host;
-    const auto clearParent = qScopeGuard([] { trackController->setParentWidget(nullptr); });
-    if (!clipTarget)
-        host = std::make_unique<TrackEditorView>();
+    QQuickWindow host;
+    std::unique_ptr<TrackEditorView> tracks;
+    std::unique_ptr<ClipEditorToolBarView> toolbar;
+    if (!clipTarget) {
+        tracks = std::make_unique<TrackEditorView>();
+        tracks->attachQuickPresentation(host.contentItem());
+    }
     auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
     Automation::ClipDraftDto clip;
     clip.properties.name = QStringLiteral("Voice menu target");
@@ -242,21 +246,15 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     const auto cleanup =
         qScopeGuard([&] { QVERIFY(SpeakerMixPresetStore::deletePreset(saved->id)); });
     if (clipTarget) {
-        auto toolbar = std::make_unique<ClipEditorToolBarView>();
+        toolbar = std::make_unique<ClipEditorToolBarView>();
         toolbar->setDataContext(modelClip);
-        toolbar->resize(1100, 48);
-        host = std::move(toolbar);
-    } else {
-        TestSupport::placeWindowOnScreen(*host, {1100, 400});
+        toolbar->attachQuickPresentation(host.contentItem());
     }
-    auto *toolbar = qobject_cast<ClipEditorToolBarView *>(host.get());
     auto *combo = toolbar ? TestSupport::ClipBar::control(*toolbar, "cbClipSinger") : nullptr;
-    auto *sidebar = host->findChild<TrackListView *>();
+    auto *sidebar = tracks ? tracks->trackList() : nullptr;
     QVERIFY(clipTarget ? combo != nullptr : sidebar && sidebar->trackAt(0));
     auto *commands = clipTarget ? toolbar->singerActions() : sidebar->trackAt(0)->singerActions();
-    host->show();
-    host->activateWindow();
-    QTRY_VERIFY(host->isActiveWindow());
+    TestSupport::showQuickEditorWindow(host, {1100, clipTarget ? 48 : 400});
     QTRY_VERIFY(clipTarget ? combo->isVisible() && combo->isEnabled()
                            : TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger")) != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
@@ -269,14 +267,14 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         QVERIFY(field && hint && menu);
         const auto before = runtime.documentVersion();
         const auto fieldPoint = TestSupport::quickCenter(field);
-        QVERIFY(sidebar->rect().contains(fieldPoint));
-        QVERIFY(QGuiApplication::screenAt(sidebar->mapToGlobal(fieldPoint)));
-        TestSupport::hoverWidget(*sidebar, {1, 1});
-        TestSupport::hoverWidget(*sidebar, fieldPoint);
+        QVERIFY(sidebar->rootObject()->contains(sidebar->rootObject()->mapFromScene(fieldPoint)));
+        QVERIFY(QGuiApplication::screenAt(host.mapToGlobal(fieldPoint)));
+        TestSupport::hoverWindowAtGlobal(host, sidebar->rootObject()->mapToGlobal(QPointF(1, 1)).toPoint());
+        TestSupport::hoverWindowAtGlobal(host, host.mapToGlobal(fieldPoint));
         QTRY_VERIFY(hint->property("opened").toBool());
         QCOMPARE(hint->property("text").toString(), commands->currentText());
-        QVERIFY(host->isActiveWindow());
-        TestSupport::clickWidget(*sidebar, fieldPoint);
+        QVERIFY(host.isActive());
+        QTest::mouseClick(&host, Qt::LeftButton, {}, fieldPoint);
         QQuickWindow *menuWindow = nullptr;
         QTRY_VERIFY((menuWindow = TestSupport::openedPopupWindow(menu)));
         QVERIFY(!hint->property("visible").toBool());
@@ -298,17 +296,18 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         QTRY_COMPARE(TestSupport::openedPopupWindow(menu), menuWindow);
         QTest::keyClick(menuWindow, Qt::Key_Escape);
         QTRY_VERIFY(!menu->property("visible").toBool());
-        QTRY_VERIFY(host->isActiveWindow() && sidebar->hasFocus());
-        TestSupport::hoverWidget(*sidebar, {1, 1});
+        QTRY_VERIFY(host.isActive() && (host.activeFocusItem() == sidebar->rootObject() ||
+                                       sidebar->rootObject()->isAncestorOf(host.activeFocusItem())));
+        TestSupport::hoverWindowAtGlobal(host, sidebar->rootObject()->mapToGlobal(QPointF(1, 1)).toPoint());
         QTRY_VERIFY(!hint->property("visible").toBool());
 
         field->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(field->hasActiveFocus());
-        QTest::keyClick(sidebar, Qt::Key_Space);
+        QTest::keyClick(&host, Qt::Key_Space);
         QTRY_VERIFY((menuWindow = TestSupport::openedPopupWindow(menu)));
         QTest::keyClick(menuWindow, Qt::Key_Escape);
         QTRY_VERIFY(!menu->property("visible").toBool());
-        QTRY_VERIFY(host->isActiveWindow() && field->hasActiveFocus());
+        QTRY_VERIFY(host.isActive() && field->hasActiveFocus());
         QCOMPARE(runtime.documentVersion(), before);
         QVERIFY(!historyManager->canUndo());
     }
@@ -318,7 +317,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         else {
             auto *field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"));
             QVERIFY(field && field->isEnabled());
-            TestSupport::clickWidget(*sidebar, TestSupport::quickCenter(field));
+            QTest::mouseClick(&host, Qt::LeftButton, {}, TestSupport::quickCenter(field));
         }
         if (!followTrack) {
             TestSupport::choosePopupSubmenuAction(title, text);
@@ -351,7 +350,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         bool inspected = false;
         QTimer answer;
         answer.setInterval(10);
-        connect(&answer, &QTimer::timeout, host.get(), [&] {
+        connect(&answer, &QTimer::timeout, &host, [&] {
             auto *dialog = qobject_cast<SpeakerMixDialog *>(QApplication::activeModalWidget());
             if (!dialog)
                 return;
@@ -509,16 +508,16 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
     const auto cleanup =
         qScopeGuard([&] { QVERIFY(SpeakerMixPresetStore::deletePreset(saved->id)); });
 
+    QQuickWindow toolbarWindow;
     ClipEditorToolBarView toolbar;
+    toolbar.attachQuickPresentation(toolbarWindow.contentItem());
     toolbar.setDataContext(modelClip);
     // The adaptive toolbar must lay the singer menu out inline, otherwise the
     // preset entries are unreachable.
-    toolbar.resize(qMax(1100, toolbar.sizeHint().width()), 48);
-    toolbar.show();
-    toolbar.activateWindow();
+    TestSupport::showQuickEditorWindow(toolbarWindow, {qMax(1100, toolbar.sizeHint().width()), 48});
     auto *combo = TestSupport::ClipBar::control(toolbar, "cbClipSinger");
     QVERIFY(combo);
-    QTRY_VERIFY(toolbar.isActiveWindow() && combo->isVisible() && combo->isEnabled());
+    QTRY_VERIFY(toolbarWindow.isActive() && combo->isVisible() && combo->isEnabled());
 
     const auto drain = [&] {
         QCoreApplication::processEvents();
