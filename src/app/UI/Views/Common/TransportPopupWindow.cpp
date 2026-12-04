@@ -123,7 +123,12 @@ bool TransportPopupWindow::event(QEvent *event) {
 
 void TransportPopupWindow::mousePressEvent(QMouseEvent *event) {
     if (!QRectF(QPointF(), size()).contains(event->position())) {
+        const bool onAnchor = m_presentationAnchor &&
+                              m_presentationAnchor->contains(
+                                  m_presentationAnchor->mapFromGlobal(event->globalPosition()));
         close();
+        if (onAnchor)
+            restoreOwnerFocus();
         event->accept();
         return;
     }
