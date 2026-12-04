@@ -22,7 +22,6 @@
 #include "UI/Dialogs/Search/SearchDialog.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PhonemeView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PhonemeItem.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Window/MainWindow.h"
@@ -705,15 +704,15 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
     const auto notes = singingClip->notes().toList();
     QCOMPARE(notes.size(), 3);
     auto &runtime = *context->m_coreRuntime;
-    PhonemeView phonemes;
-    phonemes.resize(960, 100);
+    QQuickWindow window;
+    PhonemeItem phonemes(window.contentItem());
+    phonemes.setSize({960, 100});
     phonemes.setDataContext(singingClip);
     constexpr int viewStart = 0;
     constexpr int viewEnd = 2400;
     phonemes.setTimeRange(viewStart, viewEnd);
     const auto detach = qScopeGuard([&] { phonemes.setDataContext(nullptr); });
-    phonemes.show();
-    phonemes.activateWindow();
+    TestSupport::showQuickEditorWindow(window, {960, 100});
     QTRY_VERIFY(phonemes.isVisible());
     const auto phonemeTick = [&](const Note *note, const qsizetype index) {
         return qRound(appModel->msToTick(appModel->tickToMs(note->globalStart()) +
@@ -726,11 +725,11 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
     phonemes.setTimeRange(0, 19200);
     const auto blockedPosition =
         QPoint(qRound(phonemeTick(zoomedOutNote, 0) * phonemes.width() / 19200.0), 50);
-    QVERIFY(phonemes.rect().contains(blockedPosition));
-    QTest::mousePress(&phonemes, Qt::LeftButton, Qt::NoModifier, blockedPosition);
+    QVERIFY(phonemes.contains(blockedPosition));
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, blockedPosition);
     const bool startedTransaction = editSessionManager->hasActiveTransaction();
-    QTest::mouseMove(&phonemes, blockedPosition + QPoint(20, 0));
-    QTest::mouseRelease(&phonemes, Qt::LeftButton, Qt::NoModifier, blockedPosition + QPoint(20, 0));
+    QTest::mouseMove(&window, blockedPosition + QPoint(20, 0));
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, blockedPosition + QPoint(20, 0));
     QVERIFY(!startedTransaction);
     QCOMPARE(runtime.documentVersion(), beforeZoomedOutInput);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), beforeZoomedOutModel);
@@ -746,24 +745,24 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
         QVERIFY(!original.isEdited());
         const auto press = positionAtTick(phonemeTick(note, index));
         const auto release = positionAtTick(requestedTick);
-        QVERIFY(phonemes.rect().contains(press));
-        QVERIFY(phonemes.rect().contains(release));
+        QVERIFY(phonemes.contains(press));
+        QVERIFY(phonemes.contains(release));
         const auto before = runtime.documentVersion();
         const auto releaseOnFailure = qScopeGuard([&] {
             if (editSessionManager->hasActiveTransaction())
-                QTest::mouseRelease(&phonemes, Qt::LeftButton, Qt::NoModifier, press);
+                QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, press);
         });
-        QTest::mousePress(&phonemes, Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, press);
         QVERIFY(editSessionManager->hasActiveTransaction());
         QCOMPARE(appStatus->currentEditObject.get(), AppStatus::EditObjectType::Phoneme);
         QMouseEvent move(QEvent::MouseMove, QPointF(release),
                          QPointF(phonemes.mapToGlobal(release)), Qt::NoButton, Qt::LeftButton,
                          Qt::NoModifier);
-        QApplication::sendEvent(&phonemes, &move);
+        QApplication::sendEvent(&window, &move);
         QCOMPARE(note->phonemeOffsetSeq().result(), original.result());
         QCOMPARE(runtime.documentVersion(), before);
         QVERIFY(!historyManager->canUndo());
-        QTest::mouseRelease(&phonemes, Qt::LeftButton, Qt::NoModifier, release);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, release);
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QCOMPARE(appStatus->currentEditObject.get(), AppStatus::EditObjectType::None);
         const auto changed = note->phonemeOffsetSeq().edited;
@@ -941,14 +940,15 @@ void ApplicationGuiTests::phonemeWaveformsLoadAndDiscardResultsAfterChangingClip
     auto &runtime = *context->m_coreRuntime;
     const auto initialVersion = runtime.documentVersion();
     const auto originalModel = TestSupport::projectSnapshot(*context->m_appModel);
-    PhonemeView phonemes;
-    phonemes.resize(960, 100);
+    QQuickWindow window;
+    PhonemeItem phonemes(window.contentItem());
+    phonemes.setSize({960, 100});
     phonemes.setTimeRange(0, 1920);
-    phonemes.setStyleSheet(QStringLiteral("PhonemeView { qproperty-waveformColor: #0ee76b; }"));
-    QSignalSpy loaded(&phonemes, &PhonemeView::waveformReady);
+    phonemes.setWaveformColor(QColor(14, 231, 107));
+    QSignalSpy loaded(&phonemes, &PhonemeItem::waveformReady);
     phonemes.setDataContext(singingClip);
     const auto detach = qScopeGuard([&] { phonemes.setDataContext(nullptr); });
-    phonemes.show();
+    TestSupport::showQuickEditorWindow(window, {960, 100});
     QTRY_VERIFY_WITH_TIMEOUT(std::any_of(loaded.cbegin(), loaded.cend(),
                                          [pieceId](const auto &arguments) {
                                              return arguments.first().toInt() == pieceId;
@@ -958,7 +958,7 @@ void ApplicationGuiTests::phonemeWaveformsLoadAndDiscardResultsAfterChangingClip
     QVERIFY(pool->waitForDone(5000));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
     const auto waveformVisible = [&] {
-        const auto image = phonemes.grabFramebuffer();
+        const auto image = TestSupport::grabQuickItem(window, phonemes);
         const QColor waveformColor(14, 231, 107);
         for (int y = 0; y < image.height(); ++y) {
             for (int x = 0; x < image.width(); ++x) {
