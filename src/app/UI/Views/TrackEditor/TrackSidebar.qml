@@ -9,6 +9,7 @@ Item {
     implicitWidth: 256
     implicitHeight: 192
     required property TrackListModel tracks
+    required property QtObject presentation
     required property font controlFont
     property var colors: ({})
     property var trackColors: []
@@ -46,6 +47,7 @@ Item {
         // Withdraw the higher native tooltip before exposing the menu window.
         hintedSinger = null
         popupTrack = track
+        singers.opener = button
         singers.setEntries(track.singerMenu())
         singers.popup(button, 0, button.height)
     }
@@ -389,8 +391,13 @@ Item {
     QuickActionMenu {
         id: singers
         objectName: "trackSingerMenu"
+        property Item opener
         colors: sidebar.colors
         controlFont: sidebar.controlFont
+        onClosed: {
+            sidebar.presentation.restoreSingerFocus(opener)
+            opener = null
+        }
     }
     QuickActionMenu {
         id: trackMenu

@@ -27,6 +27,7 @@ public:
     void setScrollOffset(qreal offset);
     void setRowHeight(qreal height);
     bool moveTrackRow(int from, int to);
+    Q_INVOKABLE void restoreSingerFocus(QQuickItem *opener);
 signals:
     void currentRowChanged(int row);
     void scrollOffsetChanged(qreal value);

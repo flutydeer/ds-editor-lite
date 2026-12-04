@@ -35,6 +35,7 @@ TrackListView::TrackListView(QObject *parent)
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/TrackSidebar.qml")));
     m_root = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {"tracks",      QVariant::fromValue(m_model)},
+        {"presentation", QVariant::fromValue(this)},
         {"controlFont", QGuiApplication::font()},
         {"colors",      colors()},
         {"hasHostBackdrop", true}
@@ -144,6 +145,26 @@ bool TrackListView::openContextMenu(bool keyboard, const QPointF &position) {
     QMetaObject::invokeMethod(root, "openTrackMenu", Q_ARG(QVariant, QVariant::fromValue(track)),
                               Q_ARG(QVariant, QVariant::fromValue(point)));
     return true;
+}
+
+void TrackListView::restoreSingerFocus(QQuickItem *opener) {
+    const auto source = m_presentationWindow;
+    const QPointer<QQuickItem> returnTo(opener);
+    QMetaObject::invokeMethod(this, [this, source, returnTo] {
+        if (!source || source != m_presentationWindow || !source->isVisible() ||
+            !m_root->isVisible() || QGuiApplication::modalWindow())
+            return;
+        const auto *active = QGuiApplication::focusWindow();
+        if (active && active != source && active->isVisible())
+            return;
+        auto *target = returnTo && returnTo->window() == source && returnTo->isVisible() &&
+                                     returnTo->isEnabled()
+                           ? returnTo.data()
+                           : m_root;
+        target->forceActiveFocus(Qt::PopupFocusReason);
+        if (QGuiApplication::applicationState() == Qt::ApplicationActive)
+            source->requestActivate();
+    }, Qt::QueuedConnection);
 }
 
 void TrackListView::watchQuickPresentation(QQuickWindow *window) {
