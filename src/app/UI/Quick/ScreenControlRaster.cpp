@@ -201,6 +201,16 @@ void ScreenShapeRaster::paint(QPainter *painter) {
     constexpr auto topRight = Qt::TopEdge | Qt::RightEdge;
     constexpr auto bottomLeft = Qt::BottomEdge | Qt::LeftEdge;
     constexpr auto bottomRight = Qt::BottomEdge | Qt::RightEdge;
+    // Square fills occupy whole device pixels, including the last column before a button gap.
+    if (!outlined && cornerRadius(topLeft) <= 0 && cornerRadius(topRight) <= 0 &&
+        cornerRadius(bottomLeft) <= 0 && cornerRadius(bottomRight) <= 0) {
+        painter->setRenderHint(QPainter::Antialiasing, false);
+        if (m_underlay.isValid() && m_underlay.alpha())
+            painter->fillRect(shapeBounds, m_underlay);
+        if (m_fill.isValid() && m_fill.alpha())
+            painter->fillRect(shapeBounds, m_fill);
+        return;
+    }
     if (right == m_radius && !m_squareEdges) {
         shape.addRoundedRect(inner, radius, radius);
     } else {

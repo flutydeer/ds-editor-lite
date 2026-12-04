@@ -295,7 +295,7 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     QVERIFY(!tip->grabWindow().isNull());
 }
 
-void ApplicationGuiTests::clipToolIconsKeepTheirShapeAtFractionalPositions() {
+void ApplicationGuiTests::clipToolsKeepTheirShapeAtFractionalPositions() {
     QVERIFY(context->m_coreRuntime->documents().commitNewDocument(commandContext(),
                                                                   toolbarDocument()));
     QQuickWindow window;
@@ -321,6 +321,13 @@ void ApplicationGuiTests::clipToolIconsKeepTheirShapeAtFractionalPositions() {
         for (const auto &name : {QStringLiteral("btnArrow"), QStringLiteral("btnNoteSplit")}) {
             auto *button = Bar::control(toolbar, name);
             QVERIFY(button && button->isVisible());
+            if (name == QStringLiteral("btnNoteSplit")) {
+                // A square button fills the whole last column before the group separator.
+                const auto bounds = button->mapRectToScene(button->boundingRect());
+                const int right = qRound(bounds.right() * dpr) - 1;
+                const int y = qRound((bounds.top() + 5) * dpr);
+                QCOMPARE(frame.pixelColor(right, y), frame.pixelColor(right - 3, y));
+            }
             const auto *image = TestSupport::findQuickItem(button, [](const QQuickItem *item) {
                 return item->property("source").toUrl().scheme() == QStringLiteral("image") &&
                        item->property("fillMode").isValid();
