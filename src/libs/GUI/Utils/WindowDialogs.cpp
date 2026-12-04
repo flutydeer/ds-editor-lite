@@ -8,6 +8,15 @@
 #include <lite/Support/ObjectContext.h>
 
 namespace WindowDialogs {
+    Owner::Owner(QWidget *widget) : m_object(widget) {}
+    Owner::Owner(QWindow *window) : m_object(window) {}
+    QWidget *Owner::widget() const { return qobject_cast<QWidget *>(object()); }
+    QWindow *Owner::window() const {
+        if (auto *control = widget())
+            return control->window()->windowHandle();
+        return qobject_cast<QWindow *>(object());
+    }
+
     static thread_local QList<SingletonRegistry::Context> executingDialogs;
 
     namespace {

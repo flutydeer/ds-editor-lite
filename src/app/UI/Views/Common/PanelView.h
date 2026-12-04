@@ -4,27 +4,20 @@
 #include "Global/AppGlobal.h"
 #include "Interface/IPanel.h"
 
-#include <QStyle>
-#include <QWidget>
+#include <QObject>
+#include <QSize>
 
-class PanelView : public QWidget, public IPanel {
+class PanelView : public QObject, public IPanel {
     Q_OBJECT
 public:
-    explicit PanelView(AppGlobal::PanelType type = AppGlobal::Generic, QWidget *parent = nullptr)
-        : QWidget(parent), IPanel(type) {
-        setAcceptDrops(true);
-    }
+    explicit PanelView(AppGlobal::PanelType type, QObject *parent = nullptr)
+        : QObject(parent), IPanel(type) {}
 
-    [[nodiscard]] bool panelVisible() const override {
-        return isVisible();
-    }
+    virtual QSize sizeHint() const = 0;
+    virtual QSize minimumSizeHint() const = 0;
 
-protected:
-    void afterSetActive() override {
-        setProperty("activePanel", panelActive());
-        style()->unpolish(this);
-        style()->polish(this);
-    }
+signals:
+    void layoutHintsChanged();
 };
 
 #endif // PANELVIEW_H

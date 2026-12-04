@@ -1,6 +1,7 @@
 #ifndef LITE_GUI_WINDOWDIALOGS_H
 #define LITE_GUI_WINDOWDIALOGS_H
 
+#include "WindowOwner.h"
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QMessageBox>
@@ -18,7 +19,7 @@ namespace WindowDialogs {
         SingletonRegistry::Context m_context;
     };
 
-    void setPresentationWindow(QWidget &controls, QWindow &window);
+    void setOwner(QDialog &dialog, Owner owner);
     QWindow *presentationWindow(const QWidget *widget);
     void centerOnOwner(QDialog &dialog);
     QWindow *blockingWindow(const QWidget *window);
