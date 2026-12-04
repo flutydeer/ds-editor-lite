@@ -1245,25 +1245,6 @@ LevelMeter {
     qproperty-valueBackColor: ${meter.readoutBack};
 }
 
-/* TimelineView */
-TimelineView {
-    background: ${timeline.background};
-    qproperty-playheadColor: ${editor.playhead};
-    qproperty-barScaleColor: ${editor.playhead};
-    qproperty-barTickColor: ${timeline.ruler.barTick};
-    qproperty-beatScaleColor: ${timeline.ruler.beatScale};
-    qproperty-beatTickColor: ${timeline.ruler.beatTick};
-    qproperty-subdivisionFromColor: ${timeline.ruler.subdivisionFrom};
-    qproperty-subdivisionToColor: ${timeline.ruler.subdivisionTo};
-    qproperty-loopMarkerColor: ${editor.loop};
-    qproperty-loopMarkerDisabledColor: ${editor.loopDisabled};
-    qproperty-piecePendingColor: ${timeline.task.pending};
-    qproperty-pieceRunningColor: ${timeline.task.runningLow};
-    qproperty-pieceRunningColorHigh: ${timeline.task.runningHigh};
-    qproperty-pieceSuccessColor: ${timeline.task.success};
-    qproperty-pieceFailedColor: ${timeline.task.failed};
-}
-
 /* MIDI synthesizer settings page */
 EnvelopeCurveView {
     qproperty-panelColor: ${surface.sunken};

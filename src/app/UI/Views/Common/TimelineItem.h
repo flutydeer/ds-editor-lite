@@ -37,9 +37,7 @@ class TimelineItem : public QQuickItem, public ITimelinePainter {
     Q_PROPERTY(QColor pieceFailedColor READ pieceFailedColor WRITE setPieceFailedColor)
 
 public:
-    enum class ThemeSource { ApplicationPalette, HostProperties };
-    explicit TimelineItem(QQuickItem *parent = nullptr,
-                          ThemeSource theme = ThemeSource::ApplicationPalette);
+    explicit TimelineItem(QQuickItem *parent = nullptr);
     ~TimelineItem() override;
 
     void setCanEditLoop(bool canEdit);

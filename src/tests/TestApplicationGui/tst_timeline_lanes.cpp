@@ -43,8 +43,6 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
     lane->setPosition({10, 8});
     lane->setSize({800, 32});
     lane->setTimeRange(0, 9600);
-    lane->setTimeline(model->timeline());
-    connect(model, &AppModel::timelineChanged, lane, [=] { lane->setTimeline(model->timeline()); });
     bindInfoLaneActions(*lane, kind);
     window.show();
     window.requestActivate();

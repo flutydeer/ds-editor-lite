@@ -1,6 +1,4 @@
 #include "InfoLaneActions.h"
-#include "TempoLaneView.h"
-#include "TimeSignatureLaneView.h"
 
 #include "Controller/AppController.h"
 #include "UI/Dialogs/Timeline/EditTempoDialog.h"
@@ -76,16 +74,4 @@ void bindInfoLaneActions(InfoLaneItem &lane, InfoLaneItem::Kind kind) {
                      [&lane, tempo](int location, const QPoint &global) {
                          openMarkerMenu(lane, tempo, location, global);
                      });
-}
-
-TempoLaneView::TempoLaneView(QWidget *parent, bool detachable)
-    : InfoLaneView(InfoLaneItem::Kind::Tempo, parent, detachable) {
-    setObjectName(QStringLiteral("tempoLaneView"));
-    bindInfoLaneActions(*m_item, InfoLaneItem::Kind::Tempo);
-}
-
-TimeSignatureLaneView::TimeSignatureLaneView(QWidget *parent, bool detachable)
-    : InfoLaneView(InfoLaneItem::Kind::TimeSignature, parent, detachable) {
-    setObjectName(QStringLiteral("timeSignatureLaneView"));
-    bindInfoLaneActions(*m_item, InfoLaneItem::Kind::TimeSignature);
 }

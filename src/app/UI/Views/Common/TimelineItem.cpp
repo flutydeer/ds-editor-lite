@@ -131,7 +131,7 @@ namespace {
     };
 } // namespace
 
-TimelineItem::TimelineItem(QQuickItem *parent, ThemeSource theme)
+TimelineItem::TimelineItem(QQuickItem *parent)
     : QQuickItem(parent), m_context(SingletonRegistry::current()) {
     ObjectContext::bind(this);
     setFlag(ItemHasContents);
@@ -143,11 +143,9 @@ TimelineItem::TimelineItem(QQuickItem *parent, ThemeSource theme)
         requestRuler();
     };
     applyTimeline();
-    if (theme == ThemeSource::ApplicationPalette) {
-        applyTheme();
-        ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                               &TimelineItem::applyTheme);
-    }
+    applyTheme();
+    ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+                           &TimelineItem::applyTheme);
 
     m_pieceUpdateThrottle.setSingleShot(true);
     m_pieceUpdateThrottle.setInterval(16);

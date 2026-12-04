@@ -7,7 +7,6 @@
 #include <QFont>
 #include <QImage>
 #include <QQuickItem>
-#include <functional>
 
 class InfoLaneItem final : public QQuickItem, public ITimelinePainter {
     Q_OBJECT
@@ -23,7 +22,6 @@ class InfoLaneItem final : public QQuickItem, public ITimelinePainter {
     Q_PROPERTY(QColor separatorColor READ separatorColor WRITE setSeparatorColor)
 public:
     enum class Kind { Header, Seconds, Tempo, TimeSignature };
-    enum class ThemeSource { ApplicationPalette, HostProperties };
 
     struct Division {
         double milliseconds = 0;
@@ -32,8 +30,7 @@ public:
         bool labeled = false;
     };
 
-    explicit InfoLaneItem(Kind kind, QQuickItem *parent = nullptr,
-                          ThemeSource theme = ThemeSource::ApplicationPalette);
+    explicit InfoLaneItem(Kind kind, QQuickItem *parent = nullptr);
 
     void setTimeRange(double startTick, double endTick);
     void setTimeline(const Timeline &timeline);
@@ -42,7 +39,6 @@ public:
     void setTitleMargins(int left, int right);
     void setLaneFont(const QFont &font);
     void setRasterOrigin(const QPointF &origin);
-    void setBackgroundProvider(std::function<QImage()> provider);
     void setBackdropColor(const QColor &color);
     void setSeparatorColor(const QColor &color);
 
@@ -164,7 +160,6 @@ private:
     int m_titleLeft = 12, m_titleRight = 4;
     QFont m_font;
     QImage m_snapshot;
-    std::function<QImage()> m_background;
     QPointF m_origin, m_phase, m_textureOffset;
     QColor m_backdrop, m_separatorColor;
     QColor m_textColor{200, 201, 204};

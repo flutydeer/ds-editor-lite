@@ -90,9 +90,8 @@ namespace {
 
 }
 
-TrackCanvasItem::TrackCanvasItem(QQuickItem *parent, ThemeSource theme)
-    : EditorCanvasItem(parent), m_context(SingletonRegistry::current()),
-      m_applicationAppearance(theme == ThemeSource::ApplicationPalette), m_viewport(nullptr),
+TrackCanvasItem::TrackCanvasItem(QQuickItem *parent)
+    : EditorCanvasItem(parent), m_context(SingletonRegistry::current()), m_viewport(nullptr),
       m_glyphAtlas(QSize(1024, 1024), 4) {
     ObjectContext::bind(this);
     setAcceptHoverEvents(true);
@@ -165,14 +164,9 @@ TrackCanvasItem::TrackCanvasItem(QQuickItem *parent, ThemeSource theme)
             onDragAutoScrollFrame(dtMs);
     });
 
-    if (m_applicationAppearance) {
-        applyTheme();
-        ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                               &TrackCanvasItem::applyTheme);
-    } else {
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                &TrackCanvasItem::scheduleSnapshot);
-    }
+    applyTheme();
+    ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+                           &TrackCanvasItem::applyTheme);
     ObjectContext::connect(appModel, &AppModel::modelChanged, this, [this] {
         rebuildModelConnections();
         m_viewport.setVerticalContent(appModel->tracks().size() + 1, trackHeight);
@@ -564,7 +558,7 @@ void TrackCanvasItem::watchWindow(QQuickWindow *quick) {
 
 bool TrackCanvasItem::eventFilter(QObject *watched, QEvent *event) {
     if (watched == m_watched && m_penController) {
-        if (event->type() == QEvent::ApplicationFontChange && m_applicationAppearance)
+        if (event->type() == QEvent::ApplicationFontChange)
             setCanvasFont(QGuiApplication::font());
         if (event->type() == QEvent::LanguageChange)
             scheduleSnapshot();

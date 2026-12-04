@@ -6,7 +6,6 @@
     "styleSheets": [
         "base.qss",
         "controls.qss",
-        "track-editor.qss",
         "clip-editor.qss",
         "mix-console.qss",
         "dialogs.qss"

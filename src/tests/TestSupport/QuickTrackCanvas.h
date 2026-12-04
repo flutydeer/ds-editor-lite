@@ -1,7 +1,7 @@
 #pragma once
 
 #include "UI/Views/TrackEditor/TrackEditorView.h"
-#include "UI/Views/TrackEditor/TracksRhiWidget.h"
+#include "UI/Views/TrackEditor/TrackCanvasItem.h"
 #include "UI/Views/Common/EditorCanvasDiagnostics.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "QuickItems.h"
@@ -41,10 +41,6 @@ namespace TestSupport {
     private:
         TrackEditorView m_editor;
     };
-
-    inline TrackCanvasItem *trackItem(TracksRhiWidget *host) {
-        return qobject_cast<TrackCanvasItem *>(host->rootObject());
-    }
 
     inline TrackCanvasItem *trackItem(TrackCanvasItem *item) { return item; }
 

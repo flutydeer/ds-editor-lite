@@ -100,7 +100,7 @@ namespace {
     };
 }
 
-InfoLaneItem::InfoLaneItem(Kind kind, QQuickItem *parent, ThemeSource theme)
+InfoLaneItem::InfoLaneItem(Kind kind, QQuickItem *parent)
     : QQuickItem(parent), m_kind(kind), m_document(SingletonRegistry::current()),
       m_font(QGuiApplication::font()), m_backdrop(QGuiApplication::palette().window().color()) {
     ObjectContext::bind(this);
@@ -112,10 +112,8 @@ InfoLaneItem::InfoLaneItem(Kind kind, QQuickItem *parent, ThemeSource theme)
         setAcceptHoverEvents(true);
     }
     applyTheme();
-    if (theme == ThemeSource::ApplicationPalette) {
-        ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                               &InfoLaneItem::applyTheme);
-    }
+    ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+                           &InfoLaneItem::applyTheme);
     if (kind != Kind::Header) {
         const auto bindTimeline = [this] { setTimeline(appModel->timeline()); };
         bindTimeline();
@@ -167,11 +165,6 @@ void InfoLaneItem::applyTheme() {
 void InfoLaneItem::refresh() {
     polish();
     update();
-}
-
-void InfoLaneItem::setBackgroundProvider(std::function<QImage()> provider) {
-    m_background = std::move(provider);
-    refresh();
 }
 
 void InfoLaneItem::setRasterOrigin(const QPointF &origin) {
@@ -541,7 +534,7 @@ void InfoLaneItem::paintSurface(QPainter &painter) {
     painter.setRenderHint(QPainter::Antialiasing);
     painter.translate(m_phase / painter.device()->devicePixelRatioF());
     painter.setFont(m_font);
-    if (!m_background && m_separatorColor.isValid())
+    if (m_separatorColor.isValid())
         painter.fillRect(QRectF(0, 0, width(), 1), m_separatorColor);
     if (m_kind == Kind::Header) {
         const auto textArea = boundingRect().adjusted(m_titleLeft, 0, -m_titleRight, 0);
@@ -577,15 +570,10 @@ void InfoLaneItem::updatePolish() {
     const SingletonRegistry::Scope scope(m_document);
     const auto format =
         m_backdrop.alpha() == 255 ? QImage::Format_RGB32 : QImage::Format_ARGB32_Premultiplied;
-    const auto background = m_background ? m_background() : QImage{};
-    if (!background.isNull() && background.size() == pixels)
-        m_snapshot = background;
-    else {
-        if (m_snapshot.size() != pixels || m_snapshot.format() != format)
-            m_snapshot = QImage(pixels, format);
-        m_snapshot.setDevicePixelRatio(dpr);
-        m_snapshot.fill(m_backdrop);
-    }
+    if (m_snapshot.size() != pixels || m_snapshot.format() != format)
+        m_snapshot = QImage(pixels, format);
+    m_snapshot.setDevicePixelRatio(dpr);
+    m_snapshot.fill(m_backdrop);
     if (m_snapshot.format() == QImage::Format_RGB32) {
         ScreenTextImage screen(std::move(m_snapshot));
         QPainter painter(&screen);

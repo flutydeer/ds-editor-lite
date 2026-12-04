@@ -71,9 +71,7 @@ class TrackCanvasItem final : public EditorCanvasItem,
     Q_PROPERTY(QColor dropIndicatorColor READ dropIndicatorColor WRITE setDropIndicatorColor)
 
 public:
-    enum class ThemeSource { ApplicationPalette, HostProperties };
-    explicit TrackCanvasItem(QQuickItem *parent = nullptr,
-                             ThemeSource theme = ThemeSource::ApplicationPalette);
+    explicit TrackCanvasItem(QQuickItem *parent = nullptr);
     ~TrackCanvasItem() override;
 
     [[nodiscard]] TrackPanelViewState viewState() const;
@@ -348,7 +346,6 @@ public:
 
 private:
     const SingletonRegistry::Context m_context;
-    const bool m_applicationAppearance;
     QPointer<QQuickWindow> m_watched;
     QMetaObject::Connection m_visibility, m_active;
     bool m_presentationEnabled = true;
