@@ -34,7 +34,7 @@ DetachedPanelWindow::DetachedPanelWindow(MainWindow *mainWindow, const bool useN
     : m_mainWindow(mainWindow) {
     setProperty("dsProjectWindow", QVariant::fromValue<QObject *>(mainWindow));
     controls()->setProperty("dsProjectWindow", QVariant::fromValue<QObject *>(mainWindow));
-    m_menuView = new MainMenuView(mainWindow);
+    m_menuView = new MainMenuView(mainWindow, controls());
     auto sections = TitleBarSections::forDetachedPanel(useNativeFrame);
     sections.mainMenu = !m_menuView->isNativeMenuBar();
     m_titleBar = new MainTitleBar(m_menuView, controls(), sections);

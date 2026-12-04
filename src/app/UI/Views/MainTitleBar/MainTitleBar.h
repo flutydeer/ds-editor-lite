@@ -44,7 +44,6 @@ public:
     [[nodiscard]] QList<QQuickItem *> quickInteractiveItems() const;
 
     [[nodiscard]] MainMenuView *menuView() const;
-    [[nodiscard]] QWidget *trafficLightArea() const;
     [[nodiscard]] ActionButtonsView *actionButtonsView() const;
     [[nodiscard]] PlaybackView *playbackView() const;
     [[nodiscard]] SystemWindowButton *minimizeButton() const;
@@ -83,7 +82,6 @@ private:
     MainMenuView *m_menuView;
     TitleBarSections m_sections;
     WindowTitleLayout *m_layout = nullptr;
-    QWidget *m_trafficLightArea = nullptr;
     ActionButtonsView *m_actionButtonsView = nullptr;
     PlaybackView *m_playbackView = nullptr;
     SystemWindowButton *m_btnMin = nullptr;

@@ -1,9 +1,7 @@
 #include "MainMenuView.h"
 #include "MainMenuPopupPresenter.h"
-#include "TitleBarQuickView.h"
 #include "AppContext.h"
 #include "UI/Window/DocumentWindowManager.h"
-#include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/SystemUtils.h>
@@ -58,7 +56,7 @@
 #include <QStyle>
 #include <QStyleOptionMenuItem>
 #include <QQuickItem>
-#include <QQuickWidget>
+#include <QQuickWindow>
 #include <QScopedValueRollback>
 
 #include <algorithm>
@@ -78,8 +76,8 @@ namespace {
 
 } // namespace
 
-MainMenuView::MainMenuView(MainWindow *mainWindow)
-    : QMenuBar(mainWindow ? mainWindow->controls() : nullptr), d_ptr(new MainMenuViewPrivate(mainWindow)) {
+MainMenuView::MainMenuView(MainWindow *mainWindow, QWidget *owner)
+    : QMenuBar(owner), d_ptr(new MainMenuViewPrivate(mainWindow)) {
     Q_D(MainMenuView);
     d->q_ptr = this;
     ObjectContext::bind(d);
@@ -162,7 +160,6 @@ MainMenuView::~MainMenuView() {
     setMnemonicWindow(nullptr);
     setPresentationWindow(nullptr);
     m_updatingQuickStrip = true;
-    delete std::exchange(m_quickStrip, nullptr);
     // These QActions are owned by the private helper and by the QMenu children.
     // Detach them before QMenuBar's destructor walks its action list.
     const auto barActions = actions();
@@ -325,7 +322,7 @@ void MainMenuView::paintEvent(QPaintEvent *event) {
 }
 
 bool MainMenuView::hoverQuickMenu(QPointF globalPosition) {
-    const auto *strip = m_quickStrip ? m_quickStrip->rootObject() : nullptr;
+    const auto *strip = m_quickStrip.data();
     if (!strip || !strip->isVisible())
         return false;
     const auto local = strip->mapFromGlobal(globalPosition);
@@ -333,14 +330,14 @@ bool MainMenuView::hoverQuickMenu(QPointF globalPosition) {
         return false;
     const auto position = local.toPoint();
     const int index = m_quickActions.indexOf(actionAt(position));
-    if (index < 0 || index == m_quickStrip->rootObject()->property("activeIndex").toInt())
+    if (index < 0 || index == strip->property("activeIndex").toInt())
         return false;
     showQuickMenu(index, false);
     return true;
 }
 
 void MainMenuView::openQuickMenu(int index, bool whileOpen) {
-    if (whileOpen && !m_quickStrip->rootObject()->property("menuOpen").toBool())
+    if (whileOpen && (!m_quickStrip || !m_quickStrip->property("menuOpen").toBool()))
         return;
     showQuickMenu(index, false);
 }
@@ -349,11 +346,21 @@ QQuickItem *MainMenuView::menuSurface(const QMenu *menu) const {
     return m_popupPresenter ? m_popupPresenter->contentFor(menu) : nullptr;
 }
 
-QQuickWidget *MainMenuView::quickStripWidget() {
-    if (!isInWindowMenu())
-        return nullptr;
-    updateQuickStrip(true);
+QQuickItem *MainMenuView::quickStrip() const {
     return m_quickStrip;
+}
+
+void MainMenuView::bindQuickStrip(QQuickItem &strip) {
+    m_quickStrip = &strip;
+    m_popupPresenter = new MainMenuPopupPresenter(*this);
+    strip.setProperty("presenter", QVariant::fromValue(m_popupPresenter));
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    connect(&strip, &QQuickItem::windowChanged, this, [&strip](QQuickWindow *) {
+        QMetaObject::invokeMethod(&strip, "dismissMenu");
+    });
+    connect(&strip, SIGNAL(menuRequested(int, bool)), this, SLOT(openQuickMenu(int, bool)));
+    connect(&strip, SIGNAL(keyboardMenuRequested(int)), this, SLOT(openKeyboardMenu(int)));
+    updateQuickStrip();
 }
 
 void MainMenuView::setPresentationWindow(QWindow *surface) {
@@ -413,56 +420,36 @@ void MainMenuView::openKeyboardMenu(int index) {
 }
 
 void MainMenuView::showQuickMenu(int index, bool keyboard) {
-    if (index < 0 || index >= m_quickActions.size() || QApplication::activeModalWidget())
+    if (!m_quickStrip || !isEnabled() || index < 0 || index >= m_quickActions.size())
+        return;
+    if (auto *blocker = WindowDialogs::blockingWindow(this);
+        blocker && !m_popupPresenter->ownsPopup(blocker))
         return;
     auto *action = m_quickActions.at(index);
     if (action->isEnabled() && action->isVisible() && action->menu())
-        QMetaObject::invokeMethod(m_quickStrip->rootObject(), "showMenu", Q_ARG(int, index),
+        QMetaObject::invokeMethod(m_quickStrip, "showMenu", Q_ARG(int, index),
                                   Q_ARG(QObject *, action->menu()), Q_ARG(bool, keyboard));
 }
 
 void MainMenuView::updateQuickSelection() {
     if (!m_quickStrip)
         return;
-    auto *strip = m_quickStrip->rootObject();
+    auto *strip = m_quickStrip.data();
     if (!strip->property("menuOpen").toBool())
         strip->setProperty("activeIndex", m_quickActions.indexOf(activeAction()));
     strip->setProperty("showMnemonics",
                        style()->styleHint(QStyle::SH_UnderlineShortcut, nullptr, this));
 }
 
-void MainMenuView::updateQuickStrip(bool createHidden) {
-    if (m_updatingQuickStrip || !d_ptr || d_ptr->m_updatingOverflow)
-        return;
-    if (!d_ptr->m_mainWindow || !isInWindowMenu()) {
-        if (m_quickStrip) {
-            QMetaObject::invokeMethod(m_quickStrip->rootObject(), "dismissMenu");
-            m_quickStrip->hide();
-        }
-        return;
-    }
-    if (!isVisible() && !m_quickStrip && !createHidden)
+void MainMenuView::updateQuickStrip() {
+    if (!m_quickStrip || m_updatingQuickStrip || !d_ptr || d_ptr->m_updatingOverflow)
         return;
     const QScopedValueRollback guard(m_updatingQuickStrip, true);
-    if (!m_quickStrip) {
-        m_quickStrip = new QQuickWidget(this);
-        m_quickStrip->setObjectName(QStringLiteral("mainMenuStrip"));
-        m_quickStrip->setResizeMode(QQuickWidget::SizeRootObjectToView);
-        m_quickStrip->setFocusPolicy(Qt::NoFocus);
-        installEditorQuickIcons(*m_quickStrip->engine());
-        m_quickStrip->setSource(QUrl(QStringLiteral("qrc:/ui/MainMenuStrip.qml")));
-        auto *strip = m_quickStrip->rootObject();
-        if (!strip)
-            qFatal("The main menu strip could not be loaded");
-        m_popupPresenter = new MainMenuPopupPresenter(*this);
-        strip->setProperty("presenter", QVariant::fromValue(m_popupPresenter));
-        TitleBarQuickView::addWidgetBackground(*m_quickStrip, *strip);
-        connect(strip, &QQuickItem::windowChanged, this, [this, strip](QQuickWindow *window) {
-            if (window && !m_updatingQuickStrip)
-                QMetaObject::invokeMethod(strip, "dismissMenu");
-        });
-        connect(strip, SIGNAL(menuRequested(int, bool)), this, SLOT(openQuickMenu(int, bool)));
-        connect(strip, SIGNAL(keyboardMenuRequested(int)), this, SLOT(openKeyboardMenu(int)));
+    auto *strip = m_quickStrip.data();
+    strip->setVisible(isInWindowMenu());
+    if (!isInWindowMenu()) {
+        QMetaObject::invokeMethod(strip, "dismissMenu");
+        return;
     }
     QVariantList entries;
     m_quickActions.clear();
@@ -481,7 +468,6 @@ void MainMenuView::updateQuickStrip(bool createHidden) {
         });
         m_quickActions.append(action);
     }
-    auto *strip = m_quickStrip->rootObject();
     if (m_quickEntries != entries) {
         m_quickEntries = entries;
         strip->setProperty("entries", entries);
@@ -505,9 +491,6 @@ void MainMenuView::updateQuickStrip(bool createHidden) {
                            QGuiApplication::platformName() == QStringLiteral("windows"));
 #endif
     strip->setProperty("iconColor", iconColor());
-    m_quickStrip->setGeometry(rect());
-    if (m_quickStrip->isHidden() && strip->window() == m_quickStrip->quickWindow())
-        m_quickStrip->show();
     updateQuickSelection();
 }
 

@@ -77,7 +77,7 @@ MainWindow::MainWindow() {
     controls()->setProperty("dsProjectWindow", QVariant::fromValue<QObject *>(this));
     m_useNativeFrame = appOptions->appearance()->effectiveUseNativeFrame();
     setProperty(EditorShortcutUtils::kEditorWindowProperty, true);
-    m_mainMenu = new MainMenuView(this);
+    m_mainMenu = new MainMenuView(this, controls());
     auto sections = TitleBarSections::forMainWindow(m_useNativeFrame);
     sections.mainMenu = mainMenuInWindow();
     m_titleBar = new MainTitleBar(m_mainMenu, controls(), sections);

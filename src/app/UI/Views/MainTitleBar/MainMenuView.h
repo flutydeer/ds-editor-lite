@@ -14,7 +14,6 @@ class MainMenuPopupPresenter;
 class MainWindow;
 class QString;
 class Menu;
-class QQuickWidget;
 class QQuickItem;
 class QWindow;
 class QShortcut;
@@ -26,7 +25,7 @@ class MainMenuView : public QMenuBar {
 
 public:
     // A parentless bar provides the application menu when there is no project window.
-    explicit MainMenuView(MainWindow *mainWindow);
+    MainMenuView(MainWindow *document, QWidget *owner);
     ~MainMenuView() override;
 
     [[nodiscard]] QAction *actionNew();
@@ -52,7 +51,8 @@ public:
     // platform menu bar drops them on ActionRemoved.
     [[nodiscard]] bool isInWindowMenu() const;
     [[nodiscard]] QQuickItem *menuSurface(const QMenu *menu) const;
-    QQuickWidget *quickStripWidget();
+    void bindQuickStrip(QQuickItem &strip);
+    [[nodiscard]] QQuickItem *quickStrip() const;
     void setPresentationWindow(QWindow *surface);
     void setMnemonicWindow(QWindow *surface);
     void setInWindowMenu(bool inWindow);
@@ -78,12 +78,12 @@ private:
     QScopedPointer<MainMenuViewPrivate> d_ptr;
 
     [[nodiscard]] int menuItemWidth(const QAction *action) const;
-    void updateQuickStrip(bool createHidden = false);
+    void updateQuickStrip();
     void updateQuickSelection();
     [[nodiscard]] int mnemonicIndex(const QKeySequence &shortcut) const;
     void showQuickMenu(int index, bool keyboard);
     bool hoverQuickMenu(QPointF globalPosition);
-    QQuickWidget *m_quickStrip = nullptr;
+    QPointer<QQuickItem> m_quickStrip;
     MainMenuPopupPresenter *m_popupPresenter = nullptr;
     QPointer<QWindow> m_presentationWindow;
     QPointer<QWindow> m_mnemonicWindow;

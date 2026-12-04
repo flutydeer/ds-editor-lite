@@ -20,6 +20,7 @@ public:
     Q_INVOKABLE void dismissed(QObject *source, QQuickItem *content, bool closing = true);
     Q_INVOKABLE void trigger(QObject *action);
     QQuickItem *contentFor(const QMenu *source) const;
+    bool ownsPopup(const QWindow *window) const;
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;

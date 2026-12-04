@@ -17,7 +17,6 @@
 
 namespace {
     constexpr int kTitleBarHeight = 40;
-    constexpr int kTrafficLightAreaWidth = 74;
 
 }
 
@@ -26,11 +25,6 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
     : QWidget(parent), m_window(parent), m_menuView(menuView), m_sections(sections) {
     setAttribute(Qt::WA_StyledBackground);
 
-    if (sections.trafficLightArea) {
-        // QWindowKit centres the native buttons within this placeholder.
-        m_trafficLightArea = new QWidget(this);
-        m_trafficLightArea->setFixedSize(kTrafficLightAreaWidth, kTitleBarHeight);
-    }
     if (sections.playback)
         m_playbackView = new PlaybackView(this);
     if (sections.projectSelector)
@@ -50,7 +44,7 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
         m_menuView->setInWindowMenu(m_sections.mainMenu);
     setFixedHeight(kTitleBarHeight);
     m_layout = new WindowTitleLayout(*this, m_sections,
-                                     {m_trafficLightArea, m_menuView, m_titleComboBox,
+                                     {nullptr, m_menuView, m_titleComboBox,
                                       m_windowCaption, m_actionButtonsView, m_playbackView,
                                       m_btnMin, m_btnMax, m_btnClose});
     connect(m_layout->rootObject(), &QQuickItem::windowChanged, this,
@@ -124,7 +118,7 @@ QSize MainTitleBar::minimumSizeHint() const {
 void MainTitleBar::attachQuickPresentation(QQuickItem *slot) {
     m_quickSlot = slot;
     m_layout->attachQuickPresentation(
-        slot, {nullptr, slot && m_menuView ? m_menuView->quickStripWidget() : nullptr,
+        slot, {nullptr, nullptr,
                m_titleComboBox, m_windowCaption, m_actionButtonsView,
                m_playbackView ? m_playbackView->quickTransportWidget() : nullptr,
                m_btnMin, m_btnMax, m_btnClose});
@@ -136,7 +130,7 @@ QQuickItem *MainTitleBar::quickTitleBarItem() const {
 }
 
 QQuickItem *MainTitleBar::quickTrafficLightArea() const {
-    return m_trafficLightArea ? m_layout->slot(WindowTitleLayout::Traffic) : nullptr;
+    return m_sections.trafficLightArea ? m_layout->slot(WindowTitleLayout::Traffic) : nullptr;
 }
 
 QQuickItem *MainTitleBar::quickSystemButton(SystemWindowButton::Role role) const {
@@ -155,11 +149,13 @@ QList<QQuickItem *> MainTitleBar::quickInteractiveItems() const {
     QList<QQuickItem *> result;
     for (const auto section : {WindowTitleLayout::Menu, WindowTitleLayout::Selector,
                                WindowTitleLayout::Actions, WindowTitleLayout::Playback}) {
-        if (auto *item = m_layout->quickControl(section))
+        if (section == WindowTitleLayout::Menu) {
+            // The menu may be enabled after the window agent has registered its hit regions.
+            auto *strip = m_menuView ? m_menuView->quickStrip() : nullptr;
+            result.append(strip ? strip : m_layout->slot(section));
+        } else if (auto *item = m_layout->quickControl(section)) {
             result.append(item);
-        else if (section == WindowTitleLayout::Menu)
-            // The menu can be enabled after the window agent has registered its hit regions.
-            result.append(m_layout->slot(section));
+        }
     }
     return result;
 }
@@ -212,10 +208,6 @@ void MainTitleBar::updatePresentationWindow() {
 
 MainMenuView *MainTitleBar::menuView() const {
     return m_menuView;
-}
-
-QWidget *MainTitleBar::trafficLightArea() const {
-    return m_trafficLightArea;
 }
 
 ActionButtonsView *MainTitleBar::actionButtonsView() const {

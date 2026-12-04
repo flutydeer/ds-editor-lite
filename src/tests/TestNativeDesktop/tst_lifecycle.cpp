@@ -695,7 +695,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
         });
         const auto *owner = decisions == 1 ? firstPromptOwner : b.window.get();
         QCOMPARE(prompt->windowHandle()->transientParent(), owner);
-        const auto bounds = prompt->frameGeometry();
+        const auto bounds = prompt->windowHandle()->frameGeometry();
         QVERIFY2(bounds.contains(owner->geometry().center()),
                  qPrintable(QDebug::toString(std::make_pair(bounds, owner->geometry()))));
     });

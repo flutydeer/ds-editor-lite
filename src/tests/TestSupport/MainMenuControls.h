@@ -7,7 +7,6 @@
 #include <QMenu>
 #include <QPointer>
 #include <QQuickItem>
-#include <QQuickWidget>
 #include <QQuickWindow>
 #include <QResizeEvent>
 #include <QSignalSpy>
@@ -35,12 +34,11 @@ namespace TestSupport {
     }
 
     inline void openMainMenu(MainMenuView &bar, QMenu &menu) {
-        auto *strip = bar.findChild<QQuickWidget *>(QStringLiteral("mainMenuStrip"));
-        auto *input = quickInputWindow(strip);
-        QVERIFY(input && strip->rootObject()->isVisible());
+        auto *strip = bar.quickStrip();
+        QVERIFY(strip && strip->isVisible() && strip->window());
         const auto position = bar.actionGeometry(menu.menuAction()).center();
-        QTest::mouseClick(input, Qt::LeftButton, Qt::NoModifier,
-                          strip->rootObject()->mapToScene(position).toPoint());
+        QTest::mouseClick(strip->window(), Qt::LeftButton, Qt::NoModifier,
+                          strip->mapToScene(position).toPoint());
         QTRY_VERIFY(bar.menuSurface(&menu));
     }
 

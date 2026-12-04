@@ -7,6 +7,7 @@ Item {
     id: bar
     property var hints: ({})
     property int leadingMargin: 6
+    property bool reserveTrafficLights: false
     property int iconInset: 0
     property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
     property bool attached: false
@@ -64,6 +65,15 @@ Item {
         control.windowOrigin = Qt.point(0, 0)
     }
 
+    Component {
+        id: inlineMenu
+        MainMenuStrip {
+            anchors.fill: parent
+            windowOrigin: Geometry.screenOrigin(menu, bar, bar.sceneOrigin)
+        }
+    }
+    function createMenuStrip(): Item { return inlineMenu.createObject(menu) }
+
     component Slot: Item {
         required property string key
         required property real leading
@@ -98,7 +108,13 @@ Item {
         }
     }
 
-    Slot { id: traffic; key: "traffic"; leading: bar.leadingMargin }
+    Item {
+        id: traffic
+        visible: bar.reserveTrafficLights
+        width: visible ? 74 : 0
+        height: bar.height
+        x: bar.mirrored ? bar.width - bar.leadingMargin - width : bar.leadingMargin
+    }
     Slot {
         id: menu
         key: "menu"

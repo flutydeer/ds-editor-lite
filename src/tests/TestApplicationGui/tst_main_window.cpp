@@ -2763,7 +2763,7 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
         }
     }
     const auto expected = TitleBarSections::forDetachedPanel(useNativeFrame);
-    QCOMPARE(chrome->trafficLightArea() != nullptr, expected.trafficLightArea);
+    QCOMPARE(chrome->quickTrafficLightArea() != nullptr, expected.trafficLightArea);
     QCOMPARE(chrome->minimizeButton() != nullptr, expected.systemButtons);
     QCOMPARE(chrome->maximizeButton() != nullptr, expected.systemButtons);
     QCOMPARE(chrome->closeButton() != nullptr, expected.systemButtons);
@@ -3008,17 +3008,18 @@ void ApplicationGuiTests::detachedMenuSaveActionsReachDocumentWorkflow() {
         [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDisabled); });
     for (auto *menu : {primaryMenu, secondaryMenu}) {
         for (auto *action : {menu->actionSave(), menu->actionSaveAs()}) {
-            QPointer<QWidget> origin;
+            QPointer<QWindow> origin;
             QTimer cancel;
             connect(&cancel, &QTimer::timeout, &window, [&] {
                 if (auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
-                    origin = picker->parentWidget()->window();
+                    origin = picker->windowHandle()->transientParent();
                     picker->reject();
                 }
             });
             cancel.start(10);
             action->trigger();
-            QTRY_COMPARE(origin.data(), menu->window());
+            QTRY_COMPARE(origin.data(), menu == primaryMenu ? static_cast<QWindow *>(&window)
+                                                            : static_cast<QWindow *>(detached));
             QTRY_VERIFY(!documentWorkflowController->busy());
         }
     }

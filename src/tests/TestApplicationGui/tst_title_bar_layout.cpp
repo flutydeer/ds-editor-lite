@@ -386,7 +386,7 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
         QTRY_COMPARE(window.activeFocusItem(), tempo);
         const auto mnemonic = QKeySequence::mnemonic(commands.front()->text());
         if (mnemonic.isEmpty()) {
-            const auto *strip = menuBar->quickStripWidget()->rootObject();
+            const auto *strip = menuBar->quickStrip();
             const auto button = menuBar->actionGeometry(commands.front()).center();
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                               strip->mapToScene(button).toPoint());
@@ -440,7 +440,7 @@ void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {
     QCOMPARE(titleBar->sections().mainMenu, inWindow);
     QCOMPARE(titleBar->dividerRects().size(), inWindow ? 2 : 1);
     QCOMPARE(firstSection(*titleBar),
-             inWindow ? menu->quickStripWidget()->rootObject()
+             inWindow ? menu->quickStrip()
                       : titleBar->titleComboBox()->rootObject());
     QVERIFY(!menu->topLevelMenuActions().isEmpty());
 
@@ -464,7 +464,7 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
     QVERIFY(menu);
     auto *combo = titleBar->titleComboBox();
     QVERIFY(combo);
-    auto *strip = menu->quickStripWidget()->rootObject();
+    auto *strip = menu->quickStrip();
     auto *bar = titleBar->quickTitleBarItem();
     QVERIFY(strip && bar && combo->rootObject());
     settleLayout();
@@ -472,7 +472,7 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
     // The fixture keeps the menu bar in the window: the leading cluster is
     // menu | combo | actions, separated by two dividers.
     QVERIFY(titleBar->sections().mainMenu);
-    QVERIFY(!titleBar->trafficLightArea());
+    QVERIFY(!titleBar->quickTrafficLightArea());
     QCOMPARE(titleBar->dividerRects().size(), 2);
     for (const auto &divider : titleBar->dividerRects())
         QVERIFY(!divider.isEmpty());
@@ -488,7 +488,7 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
     settleLayout();
 
     QVERIFY(!titleBar->sections().mainMenu);
-    QVERIFY(strip->window() != bar->window());
+    QVERIFY(!strip->isVisible());
     QCOMPARE(titleBar->dividerRects().size(), 1);
     QCOMPARE(firstSection(*titleBar), combo->rootObject());
     const auto selectorX = combo->rootObject()->mapToItem(bar, QPointF()).x();

@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QEvent>
 #include <QPointer>
+#include <QScreen>
 #include <QWindow>
 #include <lite/Support/ObjectContext.h>
 
@@ -12,31 +13,88 @@ namespace WindowDialogs {
     namespace {
         constexpr auto presentationProperty = "dsPresentationWindow";
 
-        void bindOwner(QWidget *dialog) {
-            auto *parent = dialog->parentWidget();
-            if (!parent || !dialog->isWindow())
-                return;
-            auto *controls = parent->window();
-            auto *owner = controls->property(presentationProperty).value<QWindow *>();
+        QWindow *documentSurface(const QWidget *widget) {
+            return widget ? widget->window()->property(presentationProperty).value<QWindow *>()
+                          : nullptr;
+        }
+
+        QWindow *bindOwner(QWidget *dialog) {
+            if (!dialog->isWindow())
+                return nullptr;
+            auto *owner = documentSurface(dialog->parentWidget());
             if (owner) {
-                // QDialog maps its widget parent's client rectangle to the screen. Hidden
-                // widgets cache geometry changes without moving their native window.
-                controls->setScreen(owner->screen());
-                controls->setGeometry(owner->geometry());
                 dialog->winId();
-                if (auto *handle = controls->windowHandle())
-                    handle->setGeometry(owner->geometry());
                 if (auto *handle = dialog->windowHandle(); handle && handle->transientParent() != owner)
                     handle->setTransientParent(owner);
             }
+            return owner;
         }
+
+        QPoint centeredFramePosition(const QWindow &owner, QSize size) {
+            QRect frame({}, size);
+            frame.moveCenter(owner.geometry().center());
+            if (auto *screen = owner.screen()) {
+                const QRect area = screen->availableGeometry();
+                frame.moveLeft(qMax(area.left(), qMin(frame.left(), area.right() - size.width() + 1)));
+                frame.moveTop(qMax(area.top(), qMin(frame.top(), area.bottom() - size.height() + 1)));
+            }
+            return frame.topLeft();
+        }
+
+        class InitialDialogPlacement final : public QObject {
+        public:
+            InitialDialogPlacement(QDialog &dialog, QWindow &owner)
+                : QObject(dialog.windowHandle()), m_owner(&owner) {
+                auto *handle = dialog.windowHandle();
+                const auto frameSize =
+                    QRect({}, dialog.size()).marginsAdded(handle->frameMargins()).size();
+                // Keep WA_Moved set through QWidget's native show, which otherwise only resizes.
+                dialog.move(centeredFramePosition(owner, frameSize));
+                handle->installEventFilter(this);
+            }
+
+            bool eventFilter(QObject *watched, QEvent *event) override {
+                auto *handle = static_cast<QWindow *>(watched);
+                const bool exposed = event->type() == QEvent::Expose && handle->isExposed();
+                if (exposed || event->type() == QEvent::Hide) {
+                    handle->removeEventFilter(this);
+                    if (exposed && m_owner) {
+                        // Creating a native modal panel can replace the frame and its initial position.
+                        const auto frame = handle->frameGeometry();
+                        const auto pos = centeredFramePosition(*m_owner, frame.size());
+                        if (frame.topLeft() != pos)
+                            handle->setFramePosition(pos);
+                    }
+                    deleteLater();
+                }
+                return false;
+            }
+
+        private:
+            QPointer<QWindow> m_owner;
+        };
 
         class DialogOwnerFilter final : public QObject {
         public:
             using QObject::QObject;
             bool eventFilter(QObject *watched, QEvent *event) override {
-                if (event->type() == QEvent::Show && watched->isWidgetType())
-                    bindOwner(static_cast<QWidget *>(watched));
+                if (event->type() != QEvent::Show || event->spontaneous() ||
+                    !watched->isWidgetType())
+                    return false;
+                auto *widget = static_cast<QWidget *>(watched);
+                if (!widget->isWindow())
+                    return false;
+                const bool positioned = widget->testAttribute(Qt::WA_Moved);
+                auto *owner = bindOwner(widget);
+                auto *dialog = qobject_cast<QDialog *>(widget);
+                if (owner && owner->isVisible() && dialog && !positioned &&
+                    !dialog->testAttribute(Qt::WA_DontShowOnScreen)) {
+                    const bool sheet = QGuiApplication::platformName() == QStringLiteral("cocoa") &&
+                                       (dialog->windowModality() == Qt::WindowModal ||
+                                        dialog->windowType() == Qt::Sheet);
+                    if (!sheet)
+                        new InitialDialogPlacement(*dialog, *owner);
+                }
                 return false;
             }
         };
@@ -54,10 +112,9 @@ namespace WindowDialogs {
     QWindow *presentationWindow(const QWidget *widget) {
         if (!widget)
             return nullptr;
-        auto *root = widget->window();
-        if (auto *window = root->property(presentationProperty).value<QWindow *>())
+        if (auto *window = documentSurface(widget))
             return window;
-        return root->windowHandle();
+        return widget->window()->windowHandle();
     }
 
     DialogExecution::DialogExecution(const QWidget *dialog) {
@@ -123,11 +180,27 @@ namespace WindowDialogs {
         return dialog.exec();
     }
 
+    static int execPlatformDialog(QDialog &dialog, QWidget *requester, QWindow *owner) {
+        if (owner) {
+            // Qt's native dialog helper prefers nativeParentWidget() to the transient window.
+            // A dialog requested by a Quick document therefore has only a QWindow owner.
+            const auto context = ObjectContext::of(requester);
+            const SingletonRegistry::Scope scope(context ? context : SingletonRegistry::current());
+            ObjectContext::bind(&dialog);
+            dialog.setScreen(owner->screen());
+            dialog.winId();
+            dialog.windowHandle()->setTransientParent(owner);
+            QObject::connect(owner, &QObject::destroyed, &dialog, &QDialog::reject);
+        }
+        return exec(dialog);
+    }
+
     static QStringList choose(QWidget *parent, const QString &caption, const QString &dir,
                               const QString &filter, QFileDialog::FileMode mode,
                               QFileDialog::AcceptMode accept, QString *selectedFilter = nullptr,
                               Qt::WindowModality modality = Qt::WindowModal) {
-        QFileDialog dialog(parent, caption, dir, filter);
+        auto *owner = documentSurface(parent);
+        QFileDialog dialog(owner ? nullptr : parent, caption, dir, filter);
         dialog.setFileMode(mode);
         dialog.setAcceptMode(accept);
         if (mode == QFileDialog::Directory)
@@ -135,7 +208,7 @@ namespace WindowDialogs {
         if (selectedFilter)
             dialog.selectNameFilter(*selectedFilter);
         dialog.setWindowModality(modality);
-        if (exec(dialog) != QDialog::Accepted)
+        if (execPlatformDialog(dialog, parent, owner) != QDialog::Accepted)
             return {};
         if (selectedFilter)
             *selectedFilter = dialog.selectedNameFilter();
@@ -171,13 +244,14 @@ namespace WindowDialogs {
 
     QString getText(QWidget *parent, const QString &title, const QString &label,
                     QLineEdit::EchoMode mode, const QString &text, bool *ok) {
-        QInputDialog dialog(parent);
+        auto *owner = documentSurface(parent);
+        QInputDialog dialog(owner ? nullptr : parent);
         dialog.setWindowTitle(title);
         dialog.setLabelText(label);
         dialog.setTextEchoMode(mode);
         dialog.setTextValue(text);
         dialog.setWindowModality(Qt::WindowModal);
-        const bool accepted = exec(dialog) == QDialog::Accepted;
+        const bool accepted = execPlatformDialog(dialog, parent, owner) == QDialog::Accepted;
         if (ok)
             *ok = accepted;
         return accepted ? dialog.textValue() : QString();
@@ -187,10 +261,11 @@ namespace WindowDialogs {
         message(QWidget *parent, QMessageBox::Icon icon, const QString &title, const QString &text,
                 QMessageBox::StandardButtons buttons,
                 QMessageBox::StandardButton defaultButton = QMessageBox::NoButton) {
-        QMessageBox dialog(icon, title, text, buttons, parent);
+        auto *owner = documentSurface(parent);
+        QMessageBox dialog(icon, title, text, buttons, owner ? nullptr : parent);
         dialog.setDefaultButton(defaultButton);
         dialog.setWindowModality(Qt::WindowModal);
-        exec(dialog);
+        execPlatformDialog(dialog, parent, owner);
         return dialog.standardButton(dialog.clickedButton());
     }
 

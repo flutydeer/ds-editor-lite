@@ -5,6 +5,7 @@
 
 #include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/Support/ObjectContext.h>
 #include <QAction>
 #include <QApplication>
@@ -28,13 +29,11 @@ QVariantMap MainMenuPopupPresenter::prepare(QObject *source) {
         auto *focused = m_bar.window()->focusWidget();
         if (focused && focused != &m_bar && !m_bar.isAncestorOf(focused))
             m_previousFocus = focused;
-        auto *strip = m_bar.m_quickStrip->rootObject();
-        auto *scene = strip->window();
-        if (scene && scene != m_bar.m_quickStrip->quickWindow()) {
-            const auto *widget = qobject_cast<QQuickWidget *>(focused);
-            if (scene == m_bar.m_presentationWindow || (widget && widget->quickWindow() == scene))
-                m_previousQuickFocus = scene->activeFocusItem();
-        }
+        auto *scene = m_bar.quickStrip() ? m_bar.quickStrip()->window() : nullptr;
+        const auto *widget = qobject_cast<QQuickWidget *>(focused);
+        if (scene && (scene == m_bar.m_presentationWindow ||
+                      (widget && widget->quickWindow() == scene)))
+            m_previousQuickFocus = scene->activeFocusItem();
     }
     emit menu->aboutToShow();
     return applicationMenuSpec(*menu);
@@ -85,10 +84,10 @@ void MainMenuPopupPresenter::restoreEditorFocus() {
     if (m_previousQuickFocus) {
         const auto target = m_previousQuickFocus;
         m_previousQuickFocus.clear();
-        const auto *strip = m_bar.m_quickStrip->rootObject();
+        const auto *strip = m_bar.quickStrip();
         auto *surface = TitleBarQuickView::visualWindow(*target);
-        if (!surface || target->window() != strip->window() || !target->isVisible() ||
-            !target->isEnabled() || QApplication::activeModalWidget())
+        if (!surface || !strip || target->window() != strip->window() || !target->isVisible() ||
+            !target->isEnabled() || WindowDialogs::blocks(*surface))
             return;
         if (active && active != surface && (active->type() != Qt::Popup || active->isVisible()))
             return;
@@ -107,7 +106,7 @@ void MainMenuPopupPresenter::restoreEditorFocus() {
     auto *owner = m_bar.window();
     auto *surface = owner->windowHandle();
     if (!surface || target->window() != owner || !target->isVisible() || !target->isEnabled() ||
-        QApplication::activeModalWidget())
+        WindowDialogs::blocks(*surface))
         return;
     if (active && active != surface && (active->type() != Qt::Popup || active->isVisible()))
         return;
@@ -137,6 +136,14 @@ void MainMenuPopupPresenter::trigger(QObject *object) {
 
 QQuickItem *MainMenuPopupPresenter::contentFor(const QMenu *source) const {
     return m_open.value(source);
+}
+
+bool MainMenuPopupPresenter::ownsPopup(const QWindow *window) const {
+    for (const auto &item : m_open) {
+        if (item && item->window() == window)
+            return true;
+    }
+    return false;
 }
 
 bool MainMenuPopupPresenter::eventFilter(QObject *watched, QEvent *event) {

@@ -1,6 +1,8 @@
 #include "WindowTitleLayout.h"
 #include "TitleBarQuickView.h"
 #include "TitleBarSections.h"
+#include "MainMenuView.h"
+#include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QEvent>
 #include <QCoreApplication>
@@ -22,13 +24,13 @@ WindowTitleLayout::WindowTitleLayout(QWidget &host, const TitleBarSections &plan
     : QQuickWidget(&host), m_menuShown(plan.mainMenu) {
     setObjectName(QStringLiteral("windowTitleLayout"));
     setResizeMode(SizeRootObjectToView);
-    setAttribute(Qt::WA_TransparentForMouseEvents);
     setFocusPolicy(Qt::NoFocus);
     setSource(QUrl(QStringLiteral("qrc:/ui/WindowTitleLayout.qml")));
     auto *bar = rootObject();
     if (!bar)
         qFatal("The window title layout could not be loaded");
     bar->setProperty("leadingMargin", plan.leftMargin);
+    bar->setProperty("reserveTrafficLights", plan.trafficLightArea);
     bar->setProperty("iconInset", plan.appIconInset ? 32 : 0);
     for (size_t i = 0; i < widgets.size(); ++i) {
         const auto slot = QByteArray(names[i]) + "Slot";
@@ -53,7 +55,7 @@ WindowTitleLayout::WindowTitleLayout(QWidget &host, const TitleBarSections &plan
     setGeometry(host.rect());
     lower();
     host.installEventFilter(this);
-    sync();
+    setMenuShown(plan.mainMenu);
 }
 
 WindowTitleLayout::~WindowTitleLayout() {
@@ -172,9 +174,20 @@ void WindowTitleLayout::restoreWidgetPresentation() {
 
 void WindowTitleLayout::setMenuShown(bool shown) {
     m_menuShown = shown;
-    if (shown && m_widgets[Menu] && m_widgets[Menu]->parentWidget() != parentWidget()) {
-        m_widgets[Menu]->setParent(parentWidget());
-        m_widgets[Menu]->show();
+    auto *menu = qobject_cast<MainMenuView *>(m_widgets[Menu].data());
+    if (shown && menu) {
+        if (menu->parentWidget() != parentWidget()) {
+            menu->setParent(parentWidget());
+            menu->show();
+        }
+        if (!menu->quickStrip()) {
+            installEditorQuickIcons(*engine());
+            QQuickItem *strip = nullptr;
+            QMetaObject::invokeMethod(rootObject(), "createMenuStrip", Q_RETURN_ARG(QQuickItem *, strip));
+            if (!strip)
+                qFatal("The title bar could not create its menu strip");
+            menu->bindQuickStrip(*strip);
+        }
     }
     sync();
 }

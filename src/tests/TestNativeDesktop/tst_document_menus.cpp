@@ -31,9 +31,9 @@ void NativeDesktopTests::documentMenusReturnInputToTheVisibleEditor() {
         window.raise();
         window.requestActivate();
         QVERIFY(QTest::qWaitForWindowFocused(&window));
-        auto *stripWidget = bar->quickStripWidget();
-        QVERIFY(stripWidget && stripWidget->rootObject());
-        QTRY_COMPARE(stripWidget->rootObject()->window(), &window);
+        auto *strip = bar->quickStrip();
+        QVERIFY(strip);
+        QTRY_COMPARE(strip->window(), &window);
         const auto commands = bar->topLevelMenuActions();
         QVERIFY(!commands.isEmpty());
         for (auto *entry : commands) {

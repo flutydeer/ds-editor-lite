@@ -39,7 +39,7 @@ namespace {
         if (directory.isEmpty())
             return;
         const QDir output(directory);
-        auto *strip = menuBar.quickStripWidget()->rootObject();
+        auto *strip = menuBar.quickStrip();
         if (strip && strip->window() && output.mkpath(QStringLiteral("."))) {
             const auto frame = TestSupport::grabQuickItem(*strip->window(), *strip);
             QVERIFY(frame.save(output.filePath(QStringLiteral("main-menu-%1.png").arg(stage))));
@@ -47,8 +47,7 @@ namespace {
     }
 
     QList<QQuickItem *> presentedMenuButtons(MainMenuView &menuBar) {
-        auto *widget = menuBar.quickStripWidget();
-        auto *strip = widget ? widget->rootObject() : nullptr;
+        auto *strip = menuBar.quickStrip();
         if (!strip || !strip->isVisible() || !strip->window())
             return {};
         QList<QQuickItem *> buttons;
@@ -125,7 +124,7 @@ void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands(
     if (QTest::currentTestFailed())
         return;
     auto *grabber = bar.menuSurface(file)->window();
-    auto *strip = bar.quickStripWidget()->rootObject();
+    auto *strip = bar.quickStrip();
     QVERIFY(strip && strip->window() == owner);
     const auto next = strip->mapToGlobal(bar.actionGeometry(edit->menuAction()).center());
     QTest::mouseMove(grabber, grabber->mapFromGlobal(next).toPoint());
@@ -281,7 +280,7 @@ void ApplicationGuiTests::mainMenuOverflowRecalculatesAfterTitleChange() {
 
     auto &window = *probe.fixture.window;
     const auto wide = window.size();
-    auto *strip = probe.menuBar->quickStripWidget()->rootObject();
+    auto *strip = probe.menuBar->quickStrip();
     QVERIFY(strip && strip->window() == &window && strip->parentItem());
     auto *title = strip->parentItem()->parentItem();
     QVERIFY(title);
