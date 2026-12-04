@@ -426,7 +426,7 @@ void MainMenuView::updateQuickStrip() {
             for (auto *action : collapsed)
                 overflow->addAction(action);
         }
-        visible.truncate(count);
+        visible.resize(count);
         if (!collapsed.isEmpty())
             visible.append(overflowAction());
     }
