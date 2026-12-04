@@ -19,6 +19,7 @@
 #include "Model/AppOptions/AppOptions.h"
 #include <lite/History/HistoryFocus.h>
 #include <lite/GUI/Controls/Toast.h>
+#include <lite/Support/ObjectContext.h>
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
 #include "UI/Dialogs/Search/SearchDialog.h"
@@ -125,6 +126,8 @@ namespace {
 
 ClipController::ClipController(QObject *parent)
     : QObject(parent), d_ptr(new ClipControllerPrivate(this)) {
+    ObjectContext::connect(appStatus, &AppStatus::noteSelectionChanged, this,
+                           [this] { emit hasSelectedNotesChanged(hasSelectedNotes()); });
 }
 
 ClipController::~ClipController() {
@@ -199,7 +202,6 @@ void ClipController::pasteNotesWithParams(const NotesParamsInfo &info, int tick)
                                     pastePlan.localAnchor, payload);
     if (result && result.get().changed)
         revealInsertedNotes(singingClip, result.get());
-    emit hasSelectedNotesChanged(hasSelectedNotes());
 }
 
 bool ClipController::canSelectAll() const {
@@ -310,7 +312,6 @@ QList<int> ClipController::onDuplicateNotes(const QList<int> &noteIds, const int
             createdIds.append(object.value);
     }
     revealInsertedNotes(singingClip, result.get());
-    emit hasSelectedNotesChanged(hasSelectedNotes());
     return createdIds;
 }
 
@@ -434,10 +435,8 @@ void ClipController::selectNotes(const QList<int> &notesId, const bool unselectO
     ids.reserve(selectedNotes.size());
     for (const auto id : selectedNotes)
         ids.append(Automation::NoteId(id));
-    const auto result = runtime->facade().setSelectedNotes(
+    runtime->facade().setSelectedNotes(
         guiDocumentContext(*runtime), Automation::ClipId(d->m_clip->id()), ids);
-    if (result)
-        emit hasSelectedNotesChanged(hasSelectedNotes());
 }
 
 void ClipController::unselectNotes(const QList<int> &notesId) {
@@ -452,10 +451,8 @@ void ClipController::unselectNotes(const QList<int> &notesId) {
     ids.reserve(selectedNotes.size());
     for (const auto id : selectedNotes)
         ids.append(Automation::NoteId(id));
-    const auto result = runtime->facade().setSelectedNotes(
+    runtime->facade().setSelectedNotes(
         guiDocumentContext(*runtime), Automation::ClipId(d->m_clip->id()), ids);
-    if (result)
-        emit hasSelectedNotesChanged(hasSelectedNotes());
 }
 
 void ClipController::onParamEdited(const ParamInfo::Name name, const QList<Curve *> &curves) const {
@@ -643,10 +640,8 @@ void ClipController::onSelectAllNotes() {
     QList<Automation::NoteId> noteIds;
     for (const auto note : singingClip->notes())
         noteIds.append(Automation::NoteId(note->id()));
-    const auto result = runtime->facade().setSelectedNotes(
+    runtime->facade().setSelectedNotes(
         guiDocumentContext(*runtime), Automation::ClipId(singingClip->id()), noteIds);
-    if (result)
-        emit hasSelectedNotesChanged(!noteIds.isEmpty());
 }
 
 void ClipController::onFillLyric(WindowDialogs::Owner parent) {

@@ -60,7 +60,8 @@ Basic.MenuItem {
         }
         ScreenLabel {
             id: textEnd
-            x: visible && item.entry ? item.entry.shortcutLeft : parent.width - 6
+            x: visible && item.entry ? item.entry.shortcutLeft - (item.enabled ? 0 : 1)
+                                     : parent.width - 6
             width: Math.max(0, parent.width - x)
             height: parent.height
             visible: text.length > 0
