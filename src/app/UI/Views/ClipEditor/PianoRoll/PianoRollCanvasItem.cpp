@@ -4005,9 +4005,10 @@ void PianoRollCanvasItem::updatePolish() {
 }
 
 void PianoRollCanvasItem::mouseUngrabEvent() {
+    // Quick also releases the grab after an ordinary click. An anchor curve
+    // can span several clicks, so a completed click leaves its preview open.
     if (d && (d->primaryPointerDown || d->interaction != Private::Interaction::None ||
-              d->pitchEditing || d->pitchTransformMouseDown || d->noteErasing ||
-              d->anchorEditSessionId != 0))
+              d->pitchEditing || d->pitchTransformMouseDown || d->noteErasing))
         d->abortPointerInteractions();
     EditorCanvasItem::mouseUngrabEvent();
 }
