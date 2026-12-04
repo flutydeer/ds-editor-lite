@@ -2941,24 +2941,31 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
     const auto maximized = legacy.saveGeometry();
     legacy.close();
 
-    for (const bool restoreMaximized : {false, true}) {
-        appOptions->window()->setDetachedPanelGeometry(restoreMaximized ? maximized : normal);
-        MainWindowFixture fixture;
-        fixture.show();
-        if (QTest::currentTestFailed())
-            return;
-        auto *bottom = fixture.window->controls()->findChild<BottomPanelView *>();
-        QVERIFY(bottom);
-        clickPanelButton(*bottom, "btnPanelDetach");
-        if (QTest::currentTestFailed())
-            return;
-        auto *detached = fixture.window->detachedPanelWindow();
-        QVERIFY(detached && detached->isVisible());
-        QTRY_COMPARE(detached->windowState(),
-                     restoreMaximized ? Qt::WindowMaximized : Qt::WindowNoState);
-        if (restoreMaximized)
-            detached->showNormal();
-        QTRY_COMPARE(detached->size(), legacySize);
+#ifdef Q_OS_WIN
+    const bool frameStyles[] = {true, false};
+#else
+    const bool frameStyles[] = {true};
+#endif
+    for (const bool useNativeFrame : frameStyles) {
+        for (const bool restoreMaximized : {false, true}) {
+            appOptions->window()->setDetachedPanelGeometry(restoreMaximized ? maximized : normal);
+            MainWindowFixture fixture(MainWindowFixture::MenuPlacement::InWindow, useNativeFrame);
+            fixture.show();
+            if (QTest::currentTestFailed())
+                return;
+            auto *bottom = fixture.window->controls()->findChild<BottomPanelView *>();
+            QVERIFY(bottom);
+            clickPanelButton(*bottom, "btnPanelDetach");
+            if (QTest::currentTestFailed())
+                return;
+            auto *detached = fixture.window->detachedPanelWindow();
+            QVERIFY(detached && detached->isVisible());
+            QTRY_COMPARE(detached->windowState(),
+                         restoreMaximized ? Qt::WindowMaximized : Qt::WindowNoState);
+            if (restoreMaximized)
+                detached->showNormal();
+            QTRY_COMPARE(detached->size(), legacySize);
+        }
     }
 }
 

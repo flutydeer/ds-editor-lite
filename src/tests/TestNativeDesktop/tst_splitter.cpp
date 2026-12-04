@@ -169,12 +169,15 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
     const auto nativeFrame = appOptions->appearance()->useNativeFrame;
     const auto detachEnabled = appOptions->developer()->enablePanelDetach;
+    const auto detachedGeometrySetting = appOptions->window()->detachedPanelGeometry();
     const auto restoreOptions = qScopeGuard([&] {
         appOptions->appearance()->useNativeFrame = nativeFrame;
         appOptions->developer()->enablePanelDetach = detachEnabled;
+        appOptions->window()->setDetachedPanelGeometry(detachedGeometrySetting);
     });
     appOptions->appearance()->useNativeFrame = false;
     appOptions->developer()->enablePanelDetach = true;
+    appOptions->window()->setDetachedPanelGeometry({});
     MainWindow window;
     TestSupport::placeWindowOnScreen(window, {1200, 800});
     window.show();
@@ -219,6 +222,10 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QVERIFY(detachedHandle);
     QVERIFY(GetWindow(detachedHandle, GW_OWNER) == nullptr);
     QVERIFY((GetWindowLongPtrW(detachedHandle, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) == 0);
+    QVERIFY(QTest::qWaitForWindowExposed(detached));
+    const auto initialClientHeight =
+        qMin(qMax(sizes.last(), 480), detached->screen()->availableGeometry().height());
+    QCOMPARE(detached->height(), initialClientHeight);
 #endif
     TestSupport::placeWindowOnScreen(*detached, {960, 400});
     detached->requestActivate();

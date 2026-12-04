@@ -37,6 +37,12 @@ DetachedPanelWindow::DetachedPanelWindow(MainWindow *mainWindow, const bool useN
         maximize ? showMaximized() : showNormal();
     });
     connect(m_titleBar, &MainTitleBar::closeTriggered, this, &DetachedPanelWindow::reattachRequested);
+#ifdef Q_OS_WIN
+    // The custom frame removes the native caption when the HWND is created.
+    // Finish that change before WindowPlacement sets the client rectangle.
+    if (!useNativeFrame)
+        create();
+#endif
 }
 
 void DetachedPanelWindow::moveContentFrom(EditorWorkspaceHost &source) {
