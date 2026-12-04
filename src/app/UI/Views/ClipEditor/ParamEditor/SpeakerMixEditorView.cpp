@@ -9,6 +9,7 @@
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "Utils/UiLanguageManager.h"
 
+#include <QAction>
 #include <QHoverEvent>
 #include <QMouseEvent>
 #include <QQuickWindow>
