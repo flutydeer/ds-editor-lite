@@ -12,6 +12,7 @@ class PianoRollKeyboardItem final : public PianoKeyboardItem {
 
 public:
     explicit PianoRollKeyboardItem(QQuickItem *parent = nullptr);
+    ~PianoRollKeyboardItem() override;
     void setTrackColorIndex(int index);
 
 protected:

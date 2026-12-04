@@ -28,6 +28,8 @@ ParamEditorGraphicsView::ParamEditorGraphicsView(const ParamProperties &foregrou
 }
 
 ParamEditorGraphicsView::~ParamEditorGraphicsView() {
+    // The Quick base emits scene notifications while detaching from its window.
+    disconnect(this, nullptr, this, nullptr);
     disconnect(m_nativeActivation);
     if (m_nativeWindow)
         m_nativeWindow->removeEventFilter(this);

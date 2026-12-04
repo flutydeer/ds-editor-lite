@@ -187,6 +187,8 @@ PhonemeItem::PhonemeItem(QQuickItem *parent)
 
 PhonemeItem::~PhonemeItem() {
     cancelDrag();
+    disconnect(this, nullptr, this, nullptr);
+    disconnect(m_windowVisibility);
     for (auto *task : std::as_const(m_loads))
         task->terminate();
 }

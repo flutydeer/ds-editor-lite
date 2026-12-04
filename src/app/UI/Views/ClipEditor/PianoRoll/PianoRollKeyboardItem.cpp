@@ -46,6 +46,11 @@ PianoRollKeyboardItem::PianoRollKeyboardItem(QQuickItem *parent) : PianoKeyboard
     updateAppearance();
 }
 
+PianoRollKeyboardItem::~PianoRollKeyboardItem() {
+    disconnect(this, &QQuickItem::windowChanged, this, &PianoRollKeyboardItem::bindWindow);
+    bindWindow(nullptr);
+}
+
 void PianoRollKeyboardItem::setTrackColorIndex(int index) {
     m_trackColorIndex = index;
     setHighlightColor(AppColorPalette::instance()->keyHighlight(index));
