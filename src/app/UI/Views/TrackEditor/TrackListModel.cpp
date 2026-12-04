@@ -237,7 +237,7 @@ void TrackListModel::beginReorder(int index, QPointF position) {
 }
 
 int TrackListModel::insertionAt(QPointF position) const {
-    if (!m_dragTarget || m_rows.isEmpty())
+    if (!m_dragTarget || m_rows.isEmpty() || !QRectF({}, m_viewport).contains(position))
         return -1;
     const int row = rowAt(position);
     if (row < 0)
@@ -261,11 +261,15 @@ void TrackListModel::updateDropBoundary(QPointF position) {
 void TrackListModel::moveReorder(QPointF position) {
     if (!m_dragTarget)
         return;
+    m_pointer = position;
+    const QRectF target({}, m_viewport);
+    if (!target.contains(position)) {
+        leaveDropArea();
+        return;
+    }
     if (!m_edgeScroll.isDragArmed())
         m_edgeScroll.prepareDrag(position, Qt::Vertical);
-    m_pointer = position;
-    m_edgeScroll.updateDragState(position, QRectF({}, m_viewport),
-                                 QApplication::startDragDistance());
+    m_edgeScroll.updateDragState(position, target, QApplication::startDragDistance());
     updateDropBoundary(position);
 }
 
