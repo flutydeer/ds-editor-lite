@@ -16,6 +16,7 @@
 #include <QGuiApplication>
 #include <QPainter>
 #include <QQuickWindow>
+#include <QSGTransformNode>
 
 namespace {
     // Rounded corner of the key bed; the rects overhang the item edges by this
@@ -29,6 +30,8 @@ PianoRollKeyboardItem::PianoRollKeyboardItem(QQuickItem *parent) : PianoKeyboard
     setImplicitWidth(ClipEditorGlobal::pianoKeyboardWidth);
     setAcceptTouchEvents(true);
     setKeepTouchGrab(true);
+    setSmooth(false);
+    setFlag(ItemObservesViewport);
     connect(this, &PianoKeyboardItem::noteOn, this, [](int key) {
         if (auto *integrator = AudioSystem::midiSystem()->integrator())
             integrator->messageCallback(talcs::MidiMessage::noteOn(1, key, 0.8f));
@@ -113,9 +116,42 @@ QRectF PianoRollKeyboardItem::keyBounds(int key) const {
     return {-keyRadius, blackKeyY(key), width() * 0.6 + keyRadius, pixelsPerBlackKey()};
 }
 
+void PianoRollKeyboardItem::itemChange(ItemChange change, const ItemChangeData &data) {
+    PianoKeyboardItem::itemChange(change, data);
+    if (change == ItemDevicePixelRatioHasChanged || change == ItemTransformHasChanged)
+        update();
+}
+
+QSGNode *PianoRollKeyboardItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) {
+    auto *root = static_cast<QSGTransformNode *>(oldNode);
+    auto *keys = QQuickPaintedItem::updatePaintNode(root ? root->firstChild() : nullptr, data);
+    if (!keys) {
+        delete root;
+        return nullptr;
+    }
+    if (!root) {
+        root = new QSGTransformNode;
+        root->appendChildNode(keys);
+    }
+    // Snap the texture to device pixels. Painting with the inverse offset preserves the
+    // coverage of key edges at their logical positions.
+    const auto offset = textureOffset();
+    QMatrix4x4 alignment;
+    alignment.translate(offset.x(), offset.y());
+    root->setMatrix(alignment);
+    return root;
+}
+
+QPointF PianoRollKeyboardItem::textureOffset() const {
+    const auto dpr = window()->effectiveDevicePixelRatio();
+    const auto origin = mapToScene({}) * dpr;
+    return (QPointF(origin.toPoint()) - origin) / dpr;
+}
+
 void PianoRollKeyboardItem::paintKeyboard(QPainter &painter) const {
     if (m_top <= m_bottom || height() <= 0)
         return;
+    painter.translate(-textureOffset());
     const auto prevKeyIndex = static_cast<int>(m_top) + 1;
     const auto prevWhiteKeyIndex =
         PianoPaintUtils::isWhiteKey(prevKeyIndex) ? prevKeyIndex : prevKeyIndex + 1;

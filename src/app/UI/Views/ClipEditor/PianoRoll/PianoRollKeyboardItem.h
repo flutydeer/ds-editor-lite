@@ -19,9 +19,12 @@ protected:
     int keyAtPosition(const QPointF &pos) const override;
     QRectF keyBounds(int key) const override;
     void paintKeyboard(QPainter &painter) const override;
+    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override;
+    void itemChange(ItemChange change, const ItemChangeData &data) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    [[nodiscard]] QPointF textureOffset() const;
     void updateAppearance();
     void bindWindow(QQuickWindow *window);
     [[nodiscard]] double pixelsPerBlackKey() const;
