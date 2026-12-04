@@ -1012,7 +1012,6 @@ namespace {
                     : QStringLiteral("Hold query: DefWindowProc answers (Q)"));
         }
 
-#if defined(Q_OS_WIN)
         // Raymond Chen's answer to "how do I disable the press-and-hold gesture
         // for my window": block every gesture on the window's HWND. The window
         // has to be registered for touch for the call to be meaningful (Qt
@@ -1020,6 +1019,7 @@ namespace {
         // be repeated whenever the native window is recreated, which is why both
         // facts are logged rather than assumed.
         void applyGestureConfig(const bool block) {
+#if defined(Q_OS_WIN)
             const HWND hwnd = reinterpret_cast<HWND>(winId());
             ULONG touchFlags = 0;
             const bool touchWindow = IsTouchWindow(hwnd, &touchFlags) != FALSE;
@@ -1042,8 +1042,16 @@ namespace {
                     .arg(ok ? QString() : QStringLiteral(" err=%1").arg(error)));
             logGestureConfig(hwnd);
             m_canvas->setFocus();
+#else
+            // SetGestureConfig has no non-Windows equivalent, so toggling the
+            // switch only records that it was tried.
+            Q_UNUSED(block)
+            m_canvas->logRaw(QStringLiteral("api      SetGestureConfig is only available on "
+                                            "Windows; the gesture switch has no effect here"));
+#endif
         }
 
+#if defined(Q_OS_WIN)
         // Reading the configuration back separates "the call was accepted" from
         // "the call did nothing", which is the difference between a mechanism
         // that is wrong and one that is merely ignored.
