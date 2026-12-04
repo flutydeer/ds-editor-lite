@@ -284,6 +284,7 @@ private slots:
     void detachedPanelUsesReducedMainTitleBar();
     void detachedPanelIsAnIndependentTopLevelWindow();
     void detachedPanelRestoresSavedGeometry();
+    void documentWindowsPresentTheirControlsWithoutWidgets();
     void detachedPanelWindowIsRegisteredForFrameEffects();
     void detachButtonUsesRegularFluentIcon();
     void detachedMenuSaveActionsReachDocumentWorkflow();

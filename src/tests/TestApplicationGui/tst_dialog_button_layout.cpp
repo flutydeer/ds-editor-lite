@@ -81,7 +81,7 @@ void ApplicationGuiTests::dialogButtonResetPreservesOwnershipAndCallbacks() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    Dialog dialog(host.window->controls());
+    Dialog dialog(host.window.get());
     auto *ok = new AccentButton(QStringLiteral("&Save"));
     auto *discard = new Button(QStringLiteral("Don't save"));
     auto *cancel = new Button(QStringLiteral("Cancel"));

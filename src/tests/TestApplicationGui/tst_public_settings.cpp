@@ -1,4 +1,6 @@
 #include "tst_application_gui.h"
+#include "UI/Utils/QuickMenu.h"
+#include "UI/Views/Common/TimelineItem.h"
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/FileWriteBlocker.h"
 
@@ -52,15 +54,15 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     const auto *undo = historyManager->nextUndoEntry();
     const auto before = runtime.settings().getSettings();
     QVERIFY(before);
-    const auto initialStyle = host.window->controls()->styleSheet();
-    auto *timeline = host.window->findChild<QWidget *>("pianoRollTimelineView");
+    const auto initialStyle = host.window->color();
+    auto *timeline = host.window->findChild<TimelineItem *>("pianoRollTimelineView");
     QVERIFY(timeline);
-    const auto initialTimelineColor = timeline->palette().color(QPalette::Window);
+    const auto initialTimelineColor = timeline->barTickColor();
     auto *menuBar = host.window->findChild<MainMenuView *>();
     QVERIFY(menuBar);
     QAction *undoAction = nullptr;
     for (auto *entry : menuBar->actions()) {
-        if (auto *menu = entry->menu()) {
+        if (auto *menu = QuickMenu::fromAction(entry)) {
             for (auto *action : menu->actions()) {
                 if (action->shortcut() == QKeySequence(QStringLiteral("Ctrl+Z")))
                     undoAction = action;
@@ -99,8 +101,8 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     QTRY_COMPARE(themes->currentThemeId(),
                  ThemeIds::themeIdForPreference(ThemeIds::darkThemePreferenceId()));
     QTRY_COMPARE(languageManager.effectiveLanguageId(), UiLanguageManager::English);
-    QCOMPARE(host.window->controls()->styleSheet(), initialStyle);
-    QCOMPARE(timeline->palette().color(QPalette::Window), initialTimelineColor);
+    QCOMPARE(host.window->color(), initialStyle);
+    QCOMPARE(timeline->barTickColor(), initialTimelineColor);
     QCOMPARE(undoAction->text(), initialUndoText);
     QCOMPARE(runtime.documentVersion(), version);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
@@ -113,10 +115,10 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     if (theme) {
         QCOMPARE(stored.appearance()->themeId, target);
         QTRY_COMPARE(themes->currentThemeId(), ThemeIds::themeIdForPreference(target));
-        QTRY_COMPARE(host.window->controls()->styleSheet(), themes->styleSheet());
-        QTRY_COMPARE(timeline->palette().color(QPalette::Window).rgba(),
-                     themes->semanticColor(QStringLiteral("timeline.background")).rgba());
-        QVERIFY(host.window->controls()->styleSheet() != initialStyle);
+        QTRY_COMPARE(host.window->color(), themes->semanticColor(QStringLiteral("surface.window")));
+        QTRY_COMPARE(timeline->barTickColor().rgba(),
+                     themes->semanticColor(QStringLiteral("timeline.ruler.barTick")).rgba());
+        QVERIFY(host.window->color() != initialStyle);
     } else {
         QCOMPARE(stored.general()->uiLanguage, target);
         QTRY_COMPARE(languageManager.effectiveLanguageId(), target);

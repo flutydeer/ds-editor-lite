@@ -95,24 +95,16 @@ void NativeDesktopTests::reparentAndDestructionKeepGripOwnership() {
 }
 
 void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument_data() {
-    QTest::addColumn<bool>("nativeChildSurfaces");
-    QTest::newRow("window-surface") << false;
-#ifdef Q_OS_WIN
-    QTest::newRow("native-child-surfaces") << true;
-#endif
+    QTest::addColumn<bool>("useWindowClose");
+    QTest::newRow("title-button") << false;
+    QTest::newRow("system-close") << true;
 }
 
 void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("Custom window frames require a native window backend");
+    QFETCH(bool, useWindowClose);
 #ifdef Q_OS_WIN
-    QFETCH(bool, nativeChildSurfaces);
-    const auto siblings = Qt::AA_DontCreateNativeWidgetSiblings;
-    const auto previous = QCoreApplication::testAttribute(siblings);
-    const auto restoreSurfaces =
-        qScopeGuard([=] { QCoreApplication::setAttribute(siblings, previous); });
-    if (nativeChildSurfaces)
-        QCoreApplication::setAttribute(siblings, false);
     QTest::failOnWarning(QRegularExpression(QStringLiteral("Failed to create .*swapchain.*")));
     QTest::failOnWarning(QRegularExpression(QStringLiteral("Texture .* belongs to QRhi .*")));
 #endif
@@ -133,7 +125,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     };
 #endif
     const auto exerciseButtons = [&](QWindow &host, MainTitleBar &chrome) {
-        using Role = SystemWindowButton::Role;
+        using Role = WindowControl;
         if (TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
             auto *traffic = chrome.quickTrafficLightArea();
             QVERIFY(traffic && traffic->isVisible() && !traffic->size().isEmpty());
@@ -191,11 +183,6 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
-#ifdef Q_OS_WIN
-    // A native integration can request a child HWND after the workspace is visible.
-    if (nativeChildSurfaces)
-        QVERIFY(bottom->winId());
-#endif
     auto *workspace = &window;
     QVERIFY(workspace);
     QCoreApplication::processEvents();
@@ -235,12 +222,12 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     if (QTest::currentTestFailed())
         return;
     const auto closeDetached = [&](DetachedPanelWindow &host) {
-        if (TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
+        if (useWindowClose || TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
             // AppKit buttons are not QWidgets. Exercise the close-event path
             // they use rather than looking for a custom Qt close button.
             host.close();
         } else {
-            auto *close = host.titleBar()->quickSystemButton(SystemWindowButton::Role::Close);
+            auto *close = host.titleBar()->quickSystemButton(WindowControl::Close);
             QVERIFY(close);
 #ifdef Q_OS_WIN
             QCOMPARE(nativeHit(host, *close), LRESULT(HTCLOSE));
@@ -285,7 +272,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
             Qt::DirectConnection);
     closeDetached(*detached);
     QTRY_VERIFY(!detached->isVisible() && bottom->panelVisible());
-    QCOMPARE(detached->contentWidget(), nullptr);
+    QCOMPARE(detached->editor(), nullptr);
     QCOMPARE(workspace->editor(), bottom);
     QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));

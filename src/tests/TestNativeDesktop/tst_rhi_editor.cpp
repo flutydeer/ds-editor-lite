@@ -707,7 +707,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         const auto restoreThemeRoot = qScopeGuard(restoreRoot);
         QVERIFY(ThemeLoader::load(themeId));
         QVERIFY(ThemeLoader::lastError().isEmpty());
-        const auto originalStyle = window.controls()->styleSheet();
+        const auto originalStyle = window.color();
         const auto originalWhiteKey = piano->property("whiteKeyColor").value<QColor>();
         const auto originalBackground = tracks->property("backgroundColor").value<QColor>();
         QSignalSpy changed(themes, &ThemeManager::themeChanged);
@@ -716,7 +716,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         QTRY_VERIFY(ThemeLoader::lastError().contains(themeDirectory));
         QCOMPARE(changed.size(), 0);
         QCOMPARE(themes->currentThemeId(), themeId);
-        QCOMPARE(window.controls()->styleSheet(), originalStyle);
+        QCOMPARE(window.color(), originalStyle);
         QCOMPARE(piano->property("whiteKeyColor").value<QColor>(), originalWhiteKey);
         QCOMPARE(tracks->property("backgroundColor").value<QColor>(), originalBackground);
         verifyTimelines();
@@ -734,7 +734,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         QTRY_VERIFY(pianoFrames.size() > pianoBeforeReload &&
                     trackFrames.size() > tracksBeforeReload);
         QCOMPARE(themes->currentThemeId(), themeId);
-        QCOMPARE(window.controls()->styleSheet(), originalStyle);
+        QCOMPARE(window.color(), originalStyle);
         QCOMPARE(piano->property("whiteKeyColor").value<QColor>(), originalWhiteKey);
         QCOMPARE(tracks->property("backgroundColor").value<QColor>(), originalBackground);
         verifyTimelines();

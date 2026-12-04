@@ -504,7 +504,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         TestSupport::FileWriteBlocker writeFailure(configPath);
         QVERIFY(writeFailure.block());
         const auto retainedTheme = ThemeManager::instance()->currentThemeId();
-        const auto retainedStyle = window.controls()->styleSheet();
+        const auto retainedStyle = window.color();
         const auto rejectedTheme =
             retainedTheme == ThemeIds::themeIdForPreference(ThemeIds::lightThemePreferenceId())
                 ? ThemeIds::darkThemePreferenceId()
@@ -527,13 +527,13 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QCOMPARE(afterFailure.get().appearance, original);
         QCOMPARE(theme->property("selectedValue").toString(), original.themeId);
         QCOMPARE(ThemeManager::instance()->currentThemeId(), retainedTheme);
-        QCOMPARE(window.controls()->styleSheet(), retainedStyle);
+        QCOMPARE(window.color(), retainedStyle);
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QCOMPARE(appStatus->selectedNotes.get(), selectedNotes);
         QCOMPARE(appStatus->activeClipId.get(), activeClip);
         QVERIFY(writeFailure.restore());
-        QString darkStyle;
+        QColor darkWindowColor;
         for (const auto &preference :
              {ThemeIds::darkThemePreferenceId(), ThemeIds::lightThemePreferenceId()}) {
             TestSupport::chooseSetting(panel, theme, TestSupport::settingIndex(theme, preference));
@@ -541,12 +541,12 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
                 return;
             QCOMPARE(ThemeManager::instance()->currentThemeId(),
                      ThemeIds::themeIdForPreference(preference));
-            QCOMPARE(window.controls()->styleSheet(), ThemeManager::instance()->styleSheet());
-            QVERIFY(!window.controls()->styleSheet().isEmpty());
+            QCOMPARE(window.color(), ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
+            QVERIFY(window.color().isValid());
             if (preference == ThemeIds::darkThemePreferenceId())
-                darkStyle = window.controls()->styleSheet();
+                darkWindowColor = window.color();
             else
-                QVERIFY(window.controls()->styleSheet() != darkStyle);
+                QVERIFY(window.color() != darkWindowColor);
         }
         int fontIndex = -1;
         for (int index = 1; index < font->property("count").toInt(); ++index) {
@@ -587,7 +587,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
 
         const auto retainedAppearance = runtime.settings().getSettings();
         QVERIFY(retainedAppearance);
-        const auto retainedStyleForOptions = window.controls()->styleSheet();
+        const auto retainedStyleForOptions = window.color();
         QVERIFY(writeFailure.block());
         auto *nativeFrame =
             TestSupport::settingsItem(panel.rootObject(), QStringLiteral("appearanceNativeFrame"));
@@ -602,7 +602,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QCOMPARE(afterOptionsFailure.get().appearance, retainedAppearance.get().appearance);
         QCOMPARE(animation->property("checked").toBool(),
                  retainedAppearance.get().appearance.animationEnabled);
-        QCOMPARE(window.controls()->styleSheet(), retainedStyleForOptions);
+        QCOMPARE(window.color(), retainedStyleForOptions);
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QCOMPARE(appStatus->selectedNotes.get(), selectedNotes);

@@ -277,7 +277,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     });
     answer.start();
     if (restart) {
-        RestartDialog prompt(QStringLiteral("Apply changed settings"), true, window.controls());
+        RestartDialog prompt(QStringLiteral("Apply changed settings"), true, &window);
         prompt.show();
         QTRY_VERIFY(prompt.isVisible());
         Button *now = nullptr;
@@ -360,7 +360,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
             QVERIFY(!last.context->m_coreRuntime->documentBusy(kept.documentId));
             checked = true;
         });
-        WindowDialogs::getText(first.window->controls(), "Track", "Name", QLineEdit::Normal, {});
+        WindowDialogs::getText(first.window.get(), "Track", "Name", QLineEdit::Normal, {});
         QVERIFY(checked);
         const auto audio = fixture.directory.filePath("import.wav");
         QVERIFY(TestSupport::writeWave(audio, QVector<float>(4800, 0.25f)));
@@ -636,7 +636,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     EditorWorkspaceHost *editors[] = {a.window.get(), detached};
     for (auto *origin : editors) {
         auto *peer = origin == editors[0] ? editors[1] : editors[0];
-        a.window->setWorkflowWindow(origin->controls());
+        a.window->setWorkflowWindow(origin);
         QTimer::singleShot(0, this, [&] {
             const auto cancel = qScopeGuard([] { clickDialogButton(MainWindow::tr("Cancel")); });
             auto *prompt = QApplication::activeModalWidget();
@@ -645,9 +645,9 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
             QVERIFY2(origin->geometry().contains(prompt->frameGeometry().center()),
                      qPrintable(QDebug::toString(std::make_pair(prompt->frameGeometry(),
                                                                  origin->geometry()))));
-            QVERIFY(WindowDialogs::blocks(a.window->controls()));
-            QVERIFY(WindowDialogs::blocks(detached->controls()));
-            QVERIFY(!WindowDialogs::blocks(b.window->controls()));
+            QVERIFY(WindowDialogs::blocks(*a.window));
+            QVERIFY(WindowDialogs::blocks(*detached));
+            QVERIFY(!WindowDialogs::blocks(*b.window));
             const auto clickPeerFromOtherProject = [&](QWidget *expected) {
                 windows.activate(b);
                 QVERIFY(QTest::qWaitForWindowActive(b.window.get()));
@@ -673,7 +673,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
         QVERIFY(!windows.close(a, TerminationSavePolicy::Prompt));
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(!WindowDialogs::blocks(peer->controls()));
+        QVERIFY(!WindowDialogs::blocks(*peer));
     }
     QVERIFY(detached->isVisible());
     if (!restart)
@@ -794,7 +794,7 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
     const auto otherId = other->context->m_coreRuntime->documentVersion().documentId;
 
     invoke(MainWindow::tr("Current Window"), true, [&] {
-        source.window->newOrOpenProject(detached->controls(), {original, first, second});
+        source.window->newOrOpenProject(detached, {original, first, second});
     });
     QTRY_COMPARE(runtime.documentPath(), first);
     QTRY_VERIFY(windows.findPath(second) &&

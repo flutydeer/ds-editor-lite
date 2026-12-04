@@ -40,7 +40,7 @@ namespace TestSupport {
             window->updatePanelDetachEnabled();
             window->setEditorPanelVisibility(trackVisible, bottomVisible);
             documentWorkflowController->setUi(nullptr);
-            trackController->setParentWidget(nullptr);
+            trackController->setPresentationWindow(nullptr);
             Dialog::setGlobalContext(nullptr);
             Toast::setGlobalContext(nullptr);
             window.reset();
