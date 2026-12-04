@@ -74,7 +74,6 @@ private:
     // are mutually exclusive, and a few queries have no meaning in audio mode.
     enum class EditorMode { None, Singing, Audio };
 
-    bool eventFilter(QObject *watched, QEvent *event) override;
     void moveToSingingClipState(SingingClip *clip);
     void moveToAudioClipState(AudioClip *clip);
     void moveToNullClipState();

@@ -112,7 +112,12 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
         qWarning() << notice.errors();
     }
 
-    qGuiApp->installEventFilter(this);
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, [this] {
+        const auto font = QGuiApplication::font();
+        if (m_emptyState)
+            m_emptyState->setProperty("controlFont", font);
+        m_graphicsView->setCanvasFont(font);
+    });
     connect(&engine, &EditorQmlEngine::languageChanged, this,
             &ParamEditorView::refreshParameterSupportState);
     connect(m_toolBar, &ParamEditorToolBarView::foregroundChanged, this,
@@ -252,15 +257,6 @@ bool ParamEditorView::hasEditorFocus() const {
     auto *surface = m_quickContent->window();
     auto *focus = surface ? surface->activeFocusItem() : nullptr;
     return focus && (focus == m_quickContent || m_quickContent->isAncestorOf(focus));
-}
-
-bool ParamEditorView::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::ApplicationFontChange) {
-        if (m_emptyState)
-            m_emptyState->setProperty("controlFont", QGuiApplication::font());
-        m_graphicsView->setCanvasFont(QGuiApplication::font());
-    }
-    return QObject::eventFilter(watched, event);
 }
 
 void ParamEditorView::onForegroundChanged(const ParamInfo::Name name) {

@@ -16,7 +16,6 @@
 #include "UI/Utils/QuickWidgetOrigin.h"
 
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <QEvent>
 #include <QFont>
 #include <QGuiApplication>
 #include <QQmlComponent>
@@ -91,7 +90,8 @@ ClipEditorView::ClipEditorView(QObject *parent) : TabPanelPage(parent) {
             &ClipEditorView::updateQuickPlaceholder);
     connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this,
             &ClipEditorView::updateQuickPlaceholder);
-    qGuiApp->installEventFilter(this);
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this,
+            &ClipEditorView::updateQuickPlaceholder);
     updateQuickPlaceholder();
 
     connect(m_toolbarView, &ClipEditorToolBarView::editModeChanged,
@@ -375,10 +375,4 @@ void ClipEditorView::applyTrackColor(const int colorIndex) const {
     m_pianoRollEditorView->paramEditorView()->setTrackColorIndex(colorIndex);
     // The audio view colours its waveforms from the same track palette
     m_audioView->setTrackColorIndex(colorIndex);
-}
-
-bool ClipEditorView::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::ApplicationFontChange)
-        updateQuickPlaceholder();
-    return QObject::eventFilter(watched, event);
 }

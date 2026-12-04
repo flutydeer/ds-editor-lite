@@ -3502,6 +3502,13 @@ PianoRollCanvasItem::PianoRollCanvasItem(QQuickItem *parent)
     applyTheme();
     ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
                            &PianoRollCanvasItem::applyTheme);
+    auto &engine = sharedEditorQmlEngine();
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this,
+            [this] { setCanvasFont(QGuiApplication::font()); });
+    connect(&engine, &EditorQmlEngine::languageChanged, this, [this] {
+        emit accessibleContentChanged();
+        requestSnapshot();
+    });
     watchWindow(window());
 
     ObjectContext::connect(appStatus, &AppStatus::pianoRollQuantizeChanged, this,
@@ -3936,12 +3943,6 @@ void PianoRollCanvasItem::watchWindow(QQuickWindow *quick) {
 
 bool PianoRollCanvasItem::eventFilter(QObject *watched, QEvent *event) {
     if (watched == m_watchedWindow && d && d->penController) {
-        if (event->type() == QEvent::ApplicationFontChange)
-            setCanvasFont(QGuiApplication::font());
-        if (event->type() == QEvent::LanguageChange) {
-            emit accessibleContentChanged();
-            requestSnapshot();
-        }
         if (m_presentationEnabled &&
             (handleScrollBarEvent(event) || d->penController->handleWindowTablet(*this, event)))
             return true;

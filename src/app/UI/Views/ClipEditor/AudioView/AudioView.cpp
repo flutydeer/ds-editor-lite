@@ -17,7 +17,6 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
 
-#include <QEvent>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -42,7 +41,8 @@ AudioView::AudioView(QObject *parent)
             &TimelineItem::setQuantize);
 
     registerScreenControls();
-    QQmlComponent component(&sharedEditorQmlEngine(),
+    auto &engine = sharedEditorQmlEngine();
+    QQmlComponent component(&engine,
                             QUrl(QStringLiteral("qrc:/ui/AudioEditorPane.qml")));
     m_quickContent = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
         {{"axisWidth", audioChannelAxisWidth}, {"rulerHeight", timelineViewHeight}}));
@@ -59,7 +59,9 @@ AudioView::AudioView(QObject *parent)
     });
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &AudioView::updateQuickAppearance);
-    qGuiApp->installEventFilter(this);
+    connect(&engine, &EditorQmlEngine::languageChanged, this, &AudioView::updateQuickAppearance);
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this,
+            &AudioView::updateQuickAppearance);
     updateQuickAppearance();
 
     connect(m_timelineView, &TimelineItem::wheelHorScale, this, &AudioView::onWheelHorScale);
@@ -206,10 +208,4 @@ void AudioView::setPlaybackPosition(const double tick) const {
 
 void AudioView::setLastPlaybackPosition(const double tick) const {
     m_canvas->setLastPlaybackPosition(tick);
-}
-
-bool AudioView::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::LanguageChange || event->type() == QEvent::ApplicationFontChange)
-        updateQuickAppearance();
-    return QObject::eventFilter(watched, event);
 }

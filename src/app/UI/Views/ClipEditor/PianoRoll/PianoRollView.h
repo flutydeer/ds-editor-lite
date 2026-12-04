@@ -56,9 +56,6 @@ signals:
     void scaleChanged(double horizontal, double vertical);
     void horizontalBarValueChanged(int value);
 
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-
 private:
     void connectCanvas();
     void updatePresentationVisibility() const;

@@ -89,7 +89,6 @@ signals:
 
 protected:
     bool event(QEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void updatePolish() override;
     void rebuildSnapshot(EditorRhiFrameData &frame) override;

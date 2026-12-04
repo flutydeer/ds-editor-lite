@@ -113,6 +113,8 @@ ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
     qGuiApp->installEventFilter(this);
     connect(&engine, &EditorQmlEngine::languageChanged, this,
             &ParamEditorToolBarView::updateMetrics);
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this,
+            &ParamEditorToolBarView::updateMetrics);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &ParamEditorToolBarView::updateTheme);
     updateTheme();
@@ -425,8 +427,7 @@ void ParamEditorToolBarView::popupVisibilityChanged(bool visible) {
 }
 
 bool ParamEditorToolBarView::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::ApplicationFontChange ||
-        event->type() == QEvent::ApplicationPaletteChange)
+    if (watched == qGuiApp && event->type() == QEvent::ApplicationPaletteChange)
         updateMetrics();
     return QObject::eventFilter(watched, event);
 }

@@ -7,7 +7,6 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/ParamProperties.h>
 #include <QCoreApplication>
-#include <QEvent>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQuickItem>
@@ -31,7 +30,9 @@ ParamEditorInfoArea::ParamEditorInfoArea(QObject *parent) : QObject(parent) {
     if (!m_axis)
         qFatal("%s", qPrintable(component.errorString()));
     m_axis->setParent(this);
-    qGuiApp->installEventFilter(this);
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this, [this] {
+        m_axis->setProperty("labelFont", QGuiApplication::font());
+    });
     connect(theme, &ThemeManager::themeChanged, this, &ParamEditorInfoArea::updateTheme);
 }
 
@@ -63,12 +64,6 @@ void ParamEditorInfoArea::clearParamProperties() {
         axis->setProperty("upperValue", QString());
         axis->setProperty("lowerValue", QString());
     }
-}
-
-bool ParamEditorInfoArea::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::ApplicationFontChange)
-        m_axis->setProperty("labelFont", QGuiApplication::font());
-    return QObject::eventFilter(watched, event);
 }
 
 void ParamEditorInfoArea::updateTheme() {

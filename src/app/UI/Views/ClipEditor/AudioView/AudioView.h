@@ -47,7 +47,6 @@ signals:
     void horizontalBarValueChanged(int value);
 
 private:
-    bool eventFilter(QObject *watched, QEvent *event) override;
     void connectCanvas();
     void applyContent();
     void refreshContent();

@@ -20,7 +20,6 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 
 #include <QGuiApplication>
-#include <QEvent>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QRectF>
@@ -148,7 +147,8 @@ PianoRollView::PianoRollView(QObject *parent)
             &PianoRollView::refreshQuickAppearance);
     connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this,
             &PianoRollView::refreshQuickAppearance);
-    qGuiApp->installEventFilter(this);
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this,
+            &PianoRollView::refreshQuickAppearance);
     refreshQuickAppearance();
 
     connectCanvas();
@@ -253,15 +253,19 @@ void PianoRollView::refreshQuickAppearance() const {
                                                    : QGuiApplication::palette().window().color());
     m_quick->divider->setColor(theme->semanticColor(QStringLiteral("border.subtle")));
     m_quick->hint->setProperty("text", tr("Select a singing clip to edit"));
-    m_quick->hint->setProperty("labelFont", QGuiApplication::font());
+    const auto font = QGuiApplication::font();
+    m_quick->hint->setProperty("labelFont", font);
     m_quick->hint->setProperty(
         "color", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
     m_keyboardView->setWhiteKeyColor(theme->semanticColor(QStringLiteral("piano.key.white")));
     m_keyboardView->setBlackKeyColor(theme->semanticColor(QStringLiteral("piano.key.black")));
     m_keyboardView->setDividerColor(theme->semanticColor(QStringLiteral("piano.key.divider")));
     m_keyboardView->setHighlightColor(AppColorPalette::instance()->keyHighlight(m_trackColorIndex));
-    m_keyboardView->setKeyboardFont(QGuiApplication::font());
-    m_phonemeView->setLaneFont(QGuiApplication::font());
+    m_keyboardView->setKeyboardFont(font);
+    m_phonemeView->setLaneFont(font);
+    for (auto *lane : {m_timeLane, m_tempoLane, m_timeSignatureLane, m_timeLaneHeader,
+                       m_tempoLaneHeader, m_timeSignatureLaneHeader})
+        lane->setLaneFont(font);
     m_tempoLaneHeader->setTitle(tr("Tempo"));
     m_timeSignatureLaneHeader->setTitle(tr("Time Sig."));
     m_timeLaneHeader->setTitle(tr("Time (s)"));
@@ -480,12 +484,6 @@ void PianoRollView::updatePianoRollVisibleRect() const {
     // Use clip-local ticks so the arrangement overlay follows a moving clip.
     appStatus->pianoRollVisibleRect =
         QRectF(start - m_clip->start(), bottom, end - start, top - bottom);
-}
-
-bool PianoRollView::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::ApplicationFontChange)
-        refreshQuickAppearance();
-    return QObject::eventFilter(watched, event);
 }
 
 void PianoRollView::updateAutoPageTurnButtonView(bool available) {

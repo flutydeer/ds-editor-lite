@@ -27,9 +27,6 @@ signals:
     void editModeChanged(ClipEditorGlobal::PianoRollEditMode mode);
     void sizeHintsChanged();
 
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-
 private:
     ClipEditorToolBarViewPrivate *d = nullptr;
     QQuickItem *m_content = nullptr;

@@ -61,7 +61,6 @@ private slots:
     void syncQuickOrigins();
 
 private:
-    bool eventFilter(QObject *watched, QEvent *event) override;
     enum class EmptyStateKind { None, SpeakerMix, UnsupportedParameter };
     enum class EmptyStateAction { None, EnableDynamicMix, EditUnsupportedParameter };
 

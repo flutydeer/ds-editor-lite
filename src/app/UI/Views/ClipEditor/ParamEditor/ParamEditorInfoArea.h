@@ -19,7 +19,6 @@ public:
     void syncQuickOrigin();
 
 private:
-    bool eventFilter(QObject *watched, QEvent *event) override;
     void updateTheme();
     void setOrigin(QPointF origin);
     ParamValueAxis *m_axis = nullptr;

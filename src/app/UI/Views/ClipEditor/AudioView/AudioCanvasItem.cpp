@@ -1,4 +1,5 @@
 #include "AudioCanvasItem.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Views/Common/EditorScrollBars.h"
 
 #include "AudioLaneGeometry.h"
@@ -350,7 +351,10 @@ AudioCanvasItem::AudioCanvasItem(QQuickItem *parent)
     applyTheme();
     ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
                            &AudioCanvasItem::applyTheme);
-    qGuiApp->installEventFilter(this);
+    auto &engine = sharedEditorQmlEngine();
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this,
+            [this] { setCanvasFont(QGuiApplication::font()); });
+    connect(&engine, &EditorQmlEngine::languageChanged, this, &AudioCanvasItem::requestSnapshot);
     connect(appModel, &AppModel::timelineChanged, this, &AudioCanvasItem::requestSnapshot);
     connect(appStatus, &AppStatus::pianoRollQuantizeChanged, this, &AudioCanvasItem::requestSnapshot);
     watchWindow(window());
@@ -530,16 +534,6 @@ bool AudioCanvasItem::event(QEvent *event) {
         }
     }
     return EditorCanvasItem::event(event);
-}
-
-bool AudioCanvasItem::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == qGuiApp) {
-        if (event->type() == QEvent::ApplicationFontChange)
-            setCanvasFont(QGuiApplication::font());
-        if (event->type() == QEvent::LanguageChange)
-            requestSnapshot();
-    }
-    return EditorCanvasItem::eventFilter(watched, event);
 }
 
 void AudioCanvasItem::wheelEvent(QWheelEvent *event) {

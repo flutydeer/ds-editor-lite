@@ -139,7 +139,10 @@ ClipEditorToolBarView::ClipEditorToolBarView(QObject *parent) : QObject(parent) 
         d->updateTheme();
         d->arrange();
     });
-    qGuiApp->installEventFilter(this);
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, [this] {
+        d->updateTheme();
+        d->arrange();
+    });
     connect(d, &ClipEditorToolBarViewPrivate::modeChanged, this,
             [this] { emit editModeChanged(editMode()); });
     d->updateTheme();
@@ -197,14 +200,6 @@ bool ClipEditorToolBarView::setEditMode(PianoRollEditMode mode) {
         return false;
     d->setMode(mode);
     return true;
-}
-
-bool ClipEditorToolBarView::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::ApplicationFontChange) {
-        d->updateTheme();
-        d->arrange();
-    }
-    return QObject::eventFilter(watched, event);
 }
 
 ClipEditorToolBarViewPrivate::ClipEditorToolBarViewPrivate(ClipEditorToolBarView *owner)
