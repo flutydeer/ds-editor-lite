@@ -259,15 +259,30 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
     const auto detachedGeometry = detached->geometry();
+    auto *panelHeader = bottom->titleBar()->quickContent();
+    QCOMPARE(panelHeader->window(), static_cast<QQuickWindow *>(detached));
+    bool awaitingSwap = false;
+    bool presented = false;
+    QObject presentationObserver;
+    // Scene synchronization blocks the GUI thread, so it can identify the frame
+    // that contains the docked panel. The swap result is delivered to the test thread.
+    connect(&window, &QQuickWindow::afterSynchronizing, &presentationObserver,
+            [&] {
+                if (!awaitingSwap && panelHeader->window() == &window && panelHeader->isVisible()) {
+                    awaitingSwap = true;
+                    connect(&window, &QQuickWindow::frameSwapped, &presentationObserver,
+                            [&] { presented = true; },
+                            Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+                }
+            },
+            Qt::DirectConnection);
     closeDetached(*detached);
     QTRY_VERIFY(!detached->isVisible() && bottom->panelVisible());
     QCOMPARE(detached->contentWidget(), nullptr);
     QCOMPARE(workspace->editor(), bottom);
     QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
-    QSignalSpy presented(&window, &QQuickWindow::frameSwapped);
-    window.update();
-    QTRY_VERIFY(!presented.isEmpty());
+    QTRY_VERIFY2(presented, "The main window did not present the docked panel");
     // Docking restores the panel's own dock controls.
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     detached = window.detachedPanelWindow();
