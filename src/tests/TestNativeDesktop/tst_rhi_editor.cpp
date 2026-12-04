@@ -3626,18 +3626,27 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     QCOMPARE(runtime.documentVersion(), beforeError);
     editor.activateWindow();
     QVERIFY(QTest::qWaitForWindowFocused(editorWindow));
-    QTRY_VERIFY(editor.focusEditor());
+    QTRY_VERIFY2(editor.focusEditor(), qPrintable(windowInputState(editor, *canvas)));
+    QVERIFY(editor.hasEditorFocus());
     const auto press = point(1440, 64);
     const auto release = point(1680, 64);
     QVERIFY(canvas->rect().contains(press));
     QVERIFY(canvas->rect().contains(release));
-    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
-    QMouseEvent drag(QEvent::MouseMove, QPointF(release),
-                     QPointF(canvas->mapToGlobal(release)), Qt::NoButton,
-                     Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(canvas, &drag);
-    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
-    QCOMPARE(clip->notes().count(), 2);
+    for (const bool cancel : {true, false}) {
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
+        QMouseEvent drag(QEvent::MouseMove, QPointF(release),
+                         QPointF(canvas->mapToGlobal(release)), Qt::NoButton,
+                         Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(canvas, &drag);
+        QVERIFY(editSessionManager->hasActiveTransaction());
+        if (cancel) {
+            QTest::keyClick(editorWindow, Qt::Key_Escape);
+            QVERIFY(!editSessionManager->hasActiveTransaction());
+            QCOMPARE(runtime.documentVersion(), beforeError);
+        }
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
+        QCOMPARE(clip->notes().count(), cancel ? 1 : 2);
+    }
     for (const auto *created : clip->notes()) {
         if (created->id() == sourceId)
             QCOMPARE(created->serialize(), sourceNote);

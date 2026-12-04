@@ -5,7 +5,6 @@
 #include "Controller/TrackController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "UI/Controls/LevelMeterManager.h"
-#include "UI/Controls/TrackColorSwatchWidget.h"
 #include "UI/Views/TrackEditor/TrackControlView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TrackListHeaderView.h"

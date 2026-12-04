@@ -50,15 +50,6 @@ TrackListHeaderView {
     border-top-left-radius: 6px;
 }
 
-/* QPushButton paints a drop-down arrow once setMenu() is used.
-   The lane options button is an icon-only overflow trigger. */
-TrackListHeaderView>ToolButton#btnLaneOptions::menu-indicator {
-    image: none;
-    width: 0px;
-}
-
-
-
 /* TrackAreaView */
 TrackAreaView>DividerLine#trackAreaDivider {
     qproperty-lineMargin: 0px;

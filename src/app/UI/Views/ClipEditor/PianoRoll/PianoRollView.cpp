@@ -20,7 +20,7 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QEvent>
 #include <QHideEvent>
@@ -533,7 +533,8 @@ bool PianoRollView::focusEditor() {
     if (!m_clip || !m_canvas->isVisibleTo(window()))
         return false;
     m_canvas->setFocus(Qt::OtherFocusReason);
-    auto *focused = QApplication::focusWidget();
+    // A closing Quick popup can leave the application's widget focus stale.
+    const auto *focused = qobject_cast<QWidget *>(QGuiApplication::focusObject());
     return focused == m_canvas || m_canvas->isAncestorOf(focused);
 }
 
@@ -544,7 +545,7 @@ bool PianoRollView::hasEditorFocus() const {
         auto *focus = window ? window->activeFocusItem() : nullptr;
         return focus && (focus == canvas || canvas->isAncestorOf(focus));
     }
-    const auto *focused = QApplication::focusWidget();
+    const auto *focused = qobject_cast<QWidget *>(QGuiApplication::focusObject());
     return focused && (focused == this || isAncestorOf(focused));
 }
 

@@ -1256,12 +1256,6 @@ SplitterOverlayGrip {
     qproperty-highlightColor: ${selection.border};
 }
 
-/* TrackColorSwatchWidget */
-TrackColorSwatchWidget {
-    qproperty-selectedBorderColor: ${text.emphasis};
-    qproperty-hoverBorderColor: ${control.foreground.disabled};
-}
-
 /* LevelMeter */
 LevelMeter {
     qproperty-dimmedColor: ${meter.dimmed};
