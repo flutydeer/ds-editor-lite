@@ -15,6 +15,7 @@ class EditorCanvasItem : public QQuickItem {
     Q_OBJECT
 public:
     explicit EditorCanvasItem(QQuickItem *parent = nullptr);
+    ~EditorCanvasItem() override;
     void requestSnapshot();
     void ensureSnapshot();
     void requestFrame();

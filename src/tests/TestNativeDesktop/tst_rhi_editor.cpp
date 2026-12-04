@@ -23,7 +23,7 @@
 #include "UI/Views/ClipEditor/AudioView/AudioCanvasItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollKeyboardItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"

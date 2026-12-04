@@ -414,9 +414,13 @@ EditorCanvasItem::EditorCanvasItem(QQuickItem *parent)
     : QQuickItem(parent), m_font(QGuiApplication::font()) {
     setFlag(ItemHasContents);
     setClip(true);
-    connect(this, &QQuickItem::windowChanged, this, &EditorCanvasItem::watchRenderWindow);
     watchRenderWindow(window());
     requestFrame();
+}
+
+EditorCanvasItem::~EditorCanvasItem() {
+    disconnect(m_frameConnection);
+    disconnect(m_errorConnection);
 }
 
 void EditorCanvasItem::setDiagnosticsTag(QString tag) {
@@ -655,6 +659,8 @@ QSGNode *EditorCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData
 
 void EditorCanvasItem::itemChange(ItemChange change, const ItemChangeData &data) {
     QQuickItem::itemChange(change, data);
+    if (change == ItemSceneChange)
+        watchRenderWindow(data.window);
     if (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged ||
         change == ItemTransformHasChanged)
         requestSnapshot();

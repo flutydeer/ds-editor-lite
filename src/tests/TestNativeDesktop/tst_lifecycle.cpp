@@ -298,9 +298,16 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     QVERIFY(completed.isEmpty());
     QVERIFY(!pending.stopped());
     QVERIFY(!qApp->property("restart").toBool());
-    auto *progress = window.findChild<TaskDialog *>();
-    QVERIFY(progress);
-    QTRY_VERIFY(progress->isVisible());
+    QPointer<TaskDialog> progress;
+    const auto progressForDocument = [&]() -> TaskDialog * {
+        for (auto *widget : QApplication::topLevelWidgets())
+            if (auto *dialog = qobject_cast<TaskDialog *>(widget);
+                dialog && dialog->isVisible() && dialog->windowHandle() &&
+                dialog->windowHandle()->transientParent() == &window)
+                return dialog;
+        return nullptr;
+    };
+    QTRY_VERIFY((progress = progressForDocument()));
     QVERIFY(!window.close());
     QCOMPARE(approved.count(), 1);
     QCOMPARE(runtime.documentVersion(), version);
@@ -308,7 +315,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
 
     pending.release.release();
     QTRY_VERIFY(pending.stopped() && !completed.isEmpty());
-    QTRY_VERIFY(!window.isVisible() && !progress->isVisible());
+    QTRY_VERIFY(!window.isVisible() && (!progress || !progress->isVisible()));
     QCOMPARE(qApp->property("restart").toBool(), restart);
     QVERIFY(taskManager->tasks().isEmpty());
 }
