@@ -27,10 +27,10 @@ namespace TestSupport {
             appOptions->developer()->enablePanelDetach = true;
             window = std::make_unique<MainWindow>();
             if (menuPlacement == MenuPlacement::InWindow) {
-                window->controls()->findChild<MainMenuView *>()->setNativeMenuBar(false);
+                window->findChild<MainMenuView *>()->setNativeMenuBar(false);
                 // MainWindow chose its plan before the fixture disabled the platform menu.
                 // Keep the title-bar section and its overflow policy in sync with Qt.
-                auto *titleBar = window->controls()->findChild<MainTitleBar *>();
+                auto *titleBar = window->findChild<MainTitleBar *>();
                 titleBar->setInWindowMenu(true);
             }
         }

@@ -346,7 +346,7 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     languageManager.setPreference(general.uiLanguage);
     MainWindow window;
     window.resize(1200, 800);
-    auto *menuBar = window.controls()->findChild<MainMenuView *>();
+    auto *menuBar = window.findChild<MainMenuView *>();
     QVERIFY(menuBar);
     menuBar->setNativeMenuBar(false);
     window.show();

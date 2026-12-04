@@ -19,7 +19,7 @@ void NativeDesktopTests::documentMenusReturnInputToTheVisibleEditor() {
                                            false);
     fixture.show();
     auto &main = *fixture.window;
-    auto *panel = main.controls()->findChild<BottomPanelView *>();
+    auto *panel = main.findChild<BottomPanelView *>();
     QVERIFY(panel);
     auto *tabs = panel->titleBar();
     const auto interaction = beginIsolatedDesktopInteraction();
@@ -72,7 +72,7 @@ void NativeDesktopTests::documentMenusReturnInputToTheVisibleEditor() {
         window.update();
         QTRY_VERIFY(!frames.isEmpty());
     };
-    auto *mainTitle = main.controls()->findChild<MainTitleBar *>();
+    auto *mainTitle = main.findChild<MainTitleBar *>();
     QVERIFY(mainTitle);
     exercise(main, *mainTitle);
     if (QTest::currentTestFailed())

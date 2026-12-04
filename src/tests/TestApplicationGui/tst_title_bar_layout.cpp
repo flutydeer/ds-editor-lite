@@ -265,7 +265,7 @@ void ApplicationGuiTests::titleTextPreservesNeutralEdgesOverTheWindow() {
                                         false);
     host.show();
     auto &window = *host.window;
-    auto *bar = window.controls()->findChild<MainTitleBar *>();
+    auto *bar = window.findChild<MainTitleBar *>();
     QVERIFY(bar && bar->menuView()->quickStrip() && bar->titleComboBox());
     auto *menu = bar->menuView();
     auto *strip = menu->quickStrip();
@@ -335,7 +335,7 @@ void ApplicationGuiTests::editorTitleBarFollowsItsQuickWindow() {
     if (QTest::currentTestFailed())
         return;
     EditorWorkspaceHost *workspaceHost = fixture.window.get();
-    auto *chrome = workspaceHost->controls()->findChild<MainTitleBar *>();
+    auto *chrome = workspaceHost->findChild<MainTitleBar *>();
     if (detached) {
         QVERIFY(QMetaObject::invokeMethod(fixture.window.get(), "detachBottomPanel"));
         auto *window = fixture.window->detachedPanelWindow();
@@ -494,8 +494,8 @@ void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {
         TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault);
     fixture.show();
 
-    auto *titleBar = fixture.window->controls()->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->controls()->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
+    auto *menu = fixture.window->findChild<MainMenuView *>();
     QVERIFY(titleBar);
     QVERIFY(menu);
     settleLayout();
@@ -524,8 +524,8 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
     TestSupport::MainWindowFixture fixture;
     fixture.show();
 
-    auto *titleBar = fixture.window->controls()->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->controls()->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
+    auto *menu = fixture.window->findChild<MainMenuView *>();
     QVERIFY(titleBar);
     QVERIFY(menu);
     auto *combo = titleBar->titleComboBox();
@@ -648,8 +648,8 @@ void ApplicationGuiTests::titleBarSelectorYieldsBeforeTheMenuBar() {
     TestSupport::MainWindowFixture fixture(TestSupport::MainWindowFixture::MenuPlacement::InWindow,
                                            nativeFrame);
     fixture.show();
-    auto *titleBar = fixture.window->controls()->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->controls()->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
+    auto *menu = fixture.window->findChild<MainMenuView *>();
     QVERIFY(titleBar && menu);
     auto *combo = titleBar->titleComboBox();
     QVERIFY(combo);
@@ -694,8 +694,8 @@ void ApplicationGuiTests::titleBarResizeWalkKeepsTheMenuBarWhole() {
     TestSupport::MainWindowFixture fixture(TestSupport::MainWindowFixture::MenuPlacement::InWindow,
                                            nativeFrame);
     fixture.show();
-    auto *titleBar = fixture.window->controls()->findChild<MainTitleBar *>();
-    auto *menu = fixture.window->controls()->findChild<MainMenuView *>();
+    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
+    auto *menu = fixture.window->findChild<MainMenuView *>();
     QVERIFY(titleBar && menu);
     auto *combo = titleBar->titleComboBox();
     QVERIFY(combo);
@@ -749,7 +749,7 @@ void ApplicationGuiTests::hiddenMenuBarKeepsEveryTopLevelMenuInline() {
     TestSupport::MainWindowFixture fixture;
     fixture.show();
 
-    auto *menu = fixture.window->controls()->findChild<MainMenuView *>();
+    auto *menu = fixture.window->findChild<MainMenuView *>();
     QVERIFY(menu);
     settleLayout();
 
@@ -778,7 +778,7 @@ void ApplicationGuiTests::titleBarDoubleClickOnTheEmptyBackgroundZoomsTheWindow(
     TestSupport::MainWindowFixture fixture;
     fixture.show();
 
-    auto *titleBar = fixture.window->controls()->findChild<MainTitleBar *>();
+    auto *titleBar = fixture.window->findChild<MainTitleBar *>();
     QVERIFY(titleBar);
     settleLayout();
 

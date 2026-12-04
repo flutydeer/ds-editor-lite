@@ -556,11 +556,11 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         Dialog::setGlobalContext(nullptr);
         Toast::setGlobalContext(nullptr);
     });
-    auto *tracks = window.controls()->findChild<TracksRhiWidget *>();
-    auto *piano = window.controls()->findChild<PianoRollRhiWidget *>();
-    auto *editor = window.controls()->findChild<ClipEditorView *>();
-    auto *pianoTimeline = window.controls()->findChild<TimelineView *>("pianoRollTimelineView");
-    auto *tracksTimeline = window.controls()->findChild<TimelineView *>("tracksTimelineView");
+    auto *tracks = window.findChild<TracksRhiWidget *>();
+    auto *piano = window.findChild<PianoRollRhiWidget *>();
+    auto *editor = window.findChild<ClipEditorView *>();
+    auto *pianoTimeline = window.findChild<TimelineView *>("pianoRollTimelineView");
+    auto *tracksTimeline = window.findChild<TimelineView *>("tracksTimelineView");
     QVERIFY(tracks && piano && editor && pianoTimeline && tracksTimeline);
     QSignalSpy trackFrames(tracks, &EditorRhiWidget::frameSubmitted);
     QSignalSpy pianoFrames(piano, &EditorRhiWidget::frameSubmitted);
@@ -609,7 +609,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         QVERIFY(window.setParameterForeground(ParamInfo::MouthOpening));
         QVERIFY(window.setPianoRollScale(2, 1));
         QVERIFY(window.centerPianoRollAt(1920, 60));
-        auto *panel = window.controls()->findChild<ParamEditorView *>();
+        auto *panel = window.findChild<ParamEditorView *>();
         QVERIFY(panel);
         auto *parameters = panel->graphicsView();
         QVERIFY(parameters);
@@ -820,7 +820,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     if (QTest::currentTestFailed())
         return;
 
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     const auto reattach = qScopeGuard([&] {
         if (auto *detached = window.detachedPanelWindow();

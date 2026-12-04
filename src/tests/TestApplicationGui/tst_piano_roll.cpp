@@ -330,8 +330,8 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     // Keep the drag clear of the vertical auto-scroll edges while its preview frame is captured.
     QVERIFY(window.setEditorPanelVisibility(false, true));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *controller = window.controls()->findChild<PianoRollRhiWidget *>();
-    auto *toolbar = window.controls()->findChild<ClipEditorToolBarView *>();
+    auto *controller = window.findChild<PianoRollRhiWidget *>();
+    auto *toolbar = window.findChild<ClipEditorToolBarView *>();
     QVERIFY(controller);
     QVERIFY(toolbar);
     auto *canvas = controller->quickCanvas();

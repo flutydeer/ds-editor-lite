@@ -128,8 +128,8 @@ void ApplicationGuiTests::transportEditsStayWithTheirProjectAndMarker() {
     const auto otherVersion = otherRuntime.documentVersion();
     first.window->requestActivate();
     QTRY_VERIFY(QGuiApplication::focusWindow() == first.window.get());
-    auto *tempo = first.window->controls()->findChild<TempoComboBox *>();
-    auto *other = second.window->controls()->findChild<TimeComboBox *>();
+    auto *tempo = first.window->findChild<TempoComboBox *>();
+    auto *other = second.window->findChild<TimeComboBox *>();
     QVERIFY(tempo && other);
     TransportInput::click(tempo, Qt::LeftButton, true);
     auto *input = TransportInput::editor(tempo);
@@ -146,7 +146,7 @@ void ApplicationGuiTests::transportEditsStayWithTheirProjectAndMarker() {
     second.window->setGeometry(first.window->geometry());
     second.window->requestActivate();
     QTRY_VERIFY(QGuiApplication::focusWindow() == second.window.get());
-    auto *otherTempo = second.window->controls()->findChild<TempoComboBox *>();
+    auto *otherTempo = second.window->findChild<TempoComboBox *>();
     QVERIFY(otherTempo);
     TransportInput::click(otherTempo, Qt::RightButton);
     auto *tempoPopup = otherTempo->findChild<TempoPopupWidget *>();

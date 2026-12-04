@@ -53,10 +53,10 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     const auto before = runtime.settings().getSettings();
     QVERIFY(before);
     const auto initialStyle = host.window->controls()->styleSheet();
-    auto *timeline = host.window->controls()->findChild<QWidget *>("pianoRollTimelineView");
+    auto *timeline = host.window->findChild<QWidget *>("pianoRollTimelineView");
     QVERIFY(timeline);
     const auto initialTimelineColor = timeline->palette().color(QPalette::Window);
-    auto *menuBar = host.window->controls()->findChild<MainMenuView *>();
+    auto *menuBar = host.window->findChild<MainMenuView *>();
     QVERIFY(menuBar);
     QAction *undoAction = nullptr;
     for (auto *entry : menuBar->actions()) {

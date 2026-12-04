@@ -363,7 +363,7 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), modelBeforeSettings);
     QCOMPARE(historyManager->nextUndoEntry(), settingsUndo);
 
-    auto *controls = mainWindow.window->controls()->findChild<PlaybackView *>();
+    auto *controls = mainWindow.window->findChild<PlaybackView *>();
     QVERIFY(controls);
     auto *transportWidget = controls->quickTransportWidget();
     QVERIFY(transportWidget && transportWidget->rootObject());

@@ -760,9 +760,9 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    auto *editor = host.window->controls()->findChild<TrackEditorView *>();
-    auto *canvas = host.window->controls()->findChild<TracksRhiWidget *>();
-    auto *keyboard = host.window->controls()->findChild<PianoKeyboardView *>();
+    auto *editor = host.window->findChild<TrackEditorView *>();
+    auto *canvas = host.window->findChild<TracksRhiWidget *>();
+    auto *keyboard = host.window->findChild<PianoKeyboardView *>();
     QVERIFY(editor && canvas && keyboard);
     auto *trackItem = TestSupport::trackItem(canvas);
     auto *trackInput = TestSupport::quickInputWindow(canvas);

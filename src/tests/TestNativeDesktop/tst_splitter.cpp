@@ -183,13 +183,13 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     window.show();
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
-    auto *mainTitle = window.controls()->findChild<MainTitleBar *>();
+    auto *mainTitle = window.findChild<MainTitleBar *>();
     QVERIFY(mainTitle);
     exerciseButtons(window, *mainTitle);
     if (QTest::currentTestFailed())
         return;
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
 #ifdef Q_OS_WIN
     // A native integration can request a child HWND after the workspace is visible.
@@ -206,7 +206,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     });
     const auto before = fixture.context->m_coreRuntime->documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*fixture.context->m_appModel);
-    auto *trackPanel = window.controls()->findChild<TrackEditorView *>();
+    auto *trackPanel = window.findChild<TrackEditorView *>();
     QVERIFY(trackPanel && trackPanel->panelVisible());
     const auto sizes = workspace->panelSizes();
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
@@ -314,10 +314,10 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     auto *workspace = &window;
-    auto *tracks = window.controls()->findChild<TrackEditorView *>();
+    auto *tracks = window.findChild<TrackEditorView *>();
     QVERIFY(workspace && tracks);
     // Leave a small amount of movable space above the panes' minimum heights.
     window.resize(window.width(), window.minimumSizeHint().height() + 32);

@@ -258,7 +258,7 @@ void ApplicationGuiTests::audioViewDrawsThePlaybackPosition() {
     trackController->setSelectedClips({clip->id()});
     TrackController::setActiveClip(clip->id());
 
-    auto *audioView = host.window->controls()->findChild<AudioView *>();
+    auto *audioView = host.window->findChild<AudioView *>();
     QVERIFY(audioView);
     auto *surface = host.window.get();
     auto *canvas = audioView->findChild<AudioCanvasItem *>();

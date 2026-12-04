@@ -227,7 +227,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     const auto model = TestSupport::projectSnapshot(*fixture.context->m_appModel);
     QVERIFY(!historyManager->isOnSavePoint());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
@@ -299,7 +299,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     QVERIFY(completed.isEmpty());
     QVERIFY(!pending.stopped());
     QVERIFY(!qApp->property("restart").toBool());
-    auto *progress = window.controls()->findChild<TaskDialog *>();
+    auto *progress = window.findChild<TaskDialog *>();
     QVERIFY(progress);
     QTRY_VERIFY(progress->isVisible());
     QVERIFY(!window.close());
@@ -376,7 +376,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     QVERIFY(!windows.terminating());
     const auto interaction = beginIsolatedDesktopInteraction();
 
-    auto *title = last.window->controls()->findChild<MainTitleBar *>();
+    auto *title = last.window->findChild<MainTitleBar *>();
     QVERIFY(title);
     auto *button = title->quickSystemButton(SystemWindowButton::Role::Close);
 #ifdef Q_OS_WIN
@@ -393,7 +393,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     };
     QFETCH(bool, dirty);
     auto &runtime = *last.context->m_coreRuntime;
-    auto *bar = last.window->controls()->findChild<MainMenuView *>();
+    auto *bar = last.window->findChild<MainMenuView *>();
     QVERIFY(bar);
     auto *closeProject = fileMenuAction(*bar, "Close");
     QVERIFY(closeProject);
@@ -502,7 +502,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
             const SingletonRegistry::Scope scope(reopened->context->services());
             QVERIFY(model.documents().saveDocument({.expected = model.documentVersion()}, path));
         }
-        auto *reopenedMenu = reopened->window->controls()->findChild<MainMenuView *>();
+        auto *reopenedMenu = reopened->window->findChild<MainMenuView *>();
         QVERIFY(reopenedMenu);
         triggerFileCommand(*reopenedMenu, "Close", 'w');
         QTRY_VERIFY(services.windowStatus().isEmpty());
@@ -562,7 +562,7 @@ void NativeDesktopTests::detachedPanelDiesWithItsMainWindow() {
     TestSupport::placeWindowOnScreen(*window, {1100, 800});
     window->show();
     QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-    QPointer<BottomPanelView> bottom = window->controls()->findChild<BottomPanelView *>();
+    QPointer<BottomPanelView> bottom = window->findChild<BottomPanelView *>();
     QVERIFY(bottom);
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     QPointer<DetachedPanelWindow> detached = window->detachedPanelWindow();
@@ -704,7 +704,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
         QCOMPARE(windows.terminate(TerminationMode::Restart, TerminationSavePolicy::Prompt),
                  TerminationRequestResult::Busy);
     } else {
-        auto *bar = b.window->controls()->findChild<MainMenuView *>();
+        auto *bar = b.window->findChild<MainMenuView *>();
         QVERIFY(bar);
         auto *exit = fileMenuAction(*bar, "E&xit");
         QVERIFY(exit && exit->isEnabled());
@@ -751,7 +751,7 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
     QVERIFY(QMetaObject::invokeMethod(source.window.get(), "detachBottomPanel"));
     auto *detached = source.window->detachedPanelWindow();
     QVERIFY(detached);
-    auto *menu = detached->controls()->findChild<MainMenuView *>();
+    auto *menu = detached->findChild<MainMenuView *>();
     QVERIFY(menu);
 
     const auto invoke = [&](const QString &button, bool remember, auto command) {
@@ -860,7 +860,7 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
         QCOMPARE(runtime.documentVersion(), edited);
         QCOMPARE(AppOptions().general()->projectWindowMode, mode);
     };
-    auto *mainMenu = source.window->controls()->findChild<MainMenuView *>();
+    auto *mainMenu = source.window->findChild<MainMenuView *>();
     QVERIFY(mainMenu);
     newWindow(*mainMenu, ProjectWindowMode::Ask);
     newWindow(*menu, ProjectWindowMode::CurrentWindow);

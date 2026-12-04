@@ -369,7 +369,7 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
     view->hide();
     auto &window = *host.window;
     window.requestActivate();
-    const QPointer<BottomPanelView> bottom = window.controls()->findChild<BottomPanelView *>();
+    const QPointer<BottomPanelView> bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     auto *attachedParent = bottom->parentWidget();
     QVERIFY(attachedParent);

@@ -65,7 +65,7 @@ namespace {
 
         MenuBarProbe() {
             fixture.show();
-            menuBar = fixture.window->controls()->findChild<MainMenuView *>();
+            menuBar = fixture.window->findChild<MainMenuView *>();
             overflowAction = menuBar ? menuBar->overflowAction() : nullptr;
         }
 

@@ -123,8 +123,8 @@ void ApplicationGuiTests::newProjectKeepsTheArrangementMarginBeforeTheWindowIsSh
     main.show();
     if (QTest::currentTestFailed())
         return;
-    auto *trackPanel = main.window->controls()->findChild<TrackEditorView *>();
-    auto *canvas = main.window->controls()->findChild<TracksRhiWidget *>();
+    auto *trackPanel = main.window->findChild<TrackEditorView *>();
+    auto *canvas = main.window->findChild<TracksRhiWidget *>();
     QVERIFY(trackPanel && canvas && trackPanel->panelVisible());
     QCOMPARE(trackPanel->viewState().horizontalScale, 1.0);
     QVERIFY(canvas->startTick() < 0.0 && canvas->endTick() > 0.0);
@@ -164,7 +164,7 @@ void ApplicationGuiTests::openingZeroLengthSingingClipPreservesTheNextProjectVie
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
-    auto *pianoView = main.window->controls()->findChild<PianoRollRhiWidget *>();
+    auto *pianoView = main.window->findChild<PianoRollRhiWidget *>();
     QVERIFY(pianoView);
     auto *piano = pianoView->quickCanvas();
     QVERIFY(piano);
@@ -246,7 +246,7 @@ namespace {
     using TestSupport::openMainMenu;
 
     void clickMainMenuAction(MainWindow &window, const char *text, const char *submenu = nullptr) {
-        auto *bar = window.controls()->findChild<MainMenuView *>();
+        auto *bar = window.findChild<MainMenuView *>();
         QVERIFY(bar);
         QMenu *owner = nullptr;
         QMenu *parentMenu = nullptr;
@@ -429,7 +429,7 @@ void ApplicationGuiTests::mainMenuQuantizationUsesTheChosenScopeAndOptions() {
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *editor = window.controls()->findChild<ClipEditorView *>();
+    auto *editor = window.findChild<ClipEditorView *>();
     QVERIFY(editor);
     editor->onActiveClipChanged(singingClip->id());
     auto *pianoView = editor->findChild<PianoRollRhiWidget *>();
@@ -618,7 +618,7 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *editor = window.controls()->findChild<ClipEditorView *>();
+    auto *editor = window.findChild<ClipEditorView *>();
     QVERIFY(editor);
     editor->onActiveClipChanged(singingClip->id());
     auto *pianoView = editor->findChild<PianoRollRhiWidget *>();
@@ -885,7 +885,7 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
              std::optional(Automation::ClipId(singingClip->id())));
     auto *canvas = TestSupport::pianoCanvas(window);
     QTRY_VERIFY(canvas && canvas->isVisible());
-    auto *parameterPanel = window.controls()->findChild<ParamEditorView *>();
+    auto *parameterPanel = window.findChild<ParamEditorView *>();
     QVERIFY(parameterPanel);
     auto *parameterView = parameterPanel->graphicsView();
     auto *parameterCanvas = parameterView->canvasItem();
@@ -1150,7 +1150,7 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
     QVERIFY(editor.setParameterEditMode(document, EditorViewGlobal::ParameterEditMode::Draw));
     QVERIFY(editor.setParameterValueViewport(document, {.centerRatio = 0.5, .verticalScale = 1}));
     QVERIFY(editor.setClipEditorTimeViewport(gui, {.centerTick = 1440, .horizontalScale = 1}));
-    auto *panel = window.controls()->findChild<ParamEditorView *>();
+    auto *panel = window.findChild<ParamEditorView *>();
     QVERIFY(panel);
     auto *graphics = panel->graphicsView();
     auto *parameterCanvas = graphics->canvasItem();
@@ -1203,7 +1203,7 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
     QVERIFY(!historyManager->canUndo());
-    auto *bar = window.controls()->findChild<MainMenuView *>();
+    auto *bar = window.findChild<MainMenuView *>();
     QVERIFY(bar);
     QAction *remove = nullptr;
     for (auto *entry : bar->actions()) {
@@ -1274,9 +1274,9 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
     auto &window = *host.window;
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
-    auto *tracks = window.controls()->findChild<TrackEditorView *>();
-    auto *canvas = window.controls()->findChild<TracksRhiWidget *>();
-    auto *editor = window.controls()->findChild<ClipEditorView *>();
+    auto *tracks = window.findChild<TrackEditorView *>();
+    auto *canvas = window.findChild<TracksRhiWidget *>();
+    auto *editor = window.findChild<ClipEditorView *>();
     QVERIFY(tracks && canvas && editor);
     editor->onActiveClipChanged(singingClip->id());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
@@ -1315,7 +1315,7 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
                              : HistoryFocusVisibility::ScrollRequired);
     const auto beforeUndo = runtime.documentVersion();
     QVERIFY(runtime.windowId());
-    auto *menuBar = window.controls()->findChild<MainMenuView *>();
+    auto *menuBar = window.findChild<MainMenuView *>();
     QVERIFY(menuBar);
     QAction *undoAction = nullptr;
     for (auto *menuAction : menuBar->actions()) {
@@ -1421,7 +1421,7 @@ void ApplicationGuiTests::undoShortcutRevealsThePianoEditBeforeChangingIt() {
     auto &window = *host.window;
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
-    auto *editor = window.controls()->findChild<ClipEditorView *>();
+    auto *editor = window.findChild<ClipEditorView *>();
     QVERIFY(editor);
     editor->onActiveClipChanged(singingClip->id());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
@@ -1511,7 +1511,7 @@ void ApplicationGuiTests::recentProjectsMenuRemovesMissingFilesAndClearsTheList(
     host.show();
     if (QTest::currentTestFailed())
         return;
-    auto *bar = host.window->controls()->findChild<MainMenuView *>();
+    auto *bar = host.window->findChild<MainMenuView *>();
     QVERIFY(bar);
     QMenu *file = nullptr;
     QMenu *recent = nullptr;
@@ -1616,7 +1616,7 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
     host.show();
     if (QTest::currentTestFailed())
         return;
-    auto *combo = host.window->controls()->findChild<TitleBarComboBox *>();
+    auto *combo = host.window->findChild<TitleBarComboBox *>();
     QVERIFY(combo);
     auto *popup = combo->popupWindow();
     QVERIFY(popup);
@@ -2114,8 +2114,8 @@ void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
     auto &window = *host.window;
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
-    auto *tracks = window.controls()->findChild<TracksRhiWidget *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *tracks = window.findChild<TracksRhiWidget *>();
     QVERIFY(bottom);
     QVERIFY(tracks);
     auto *workspace = &window;
@@ -2199,7 +2199,7 @@ void ApplicationGuiTests::panelTabsKeepTheApplicationThemeAcrossWindows() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *panel = window.controls()->findChild<BottomPanelView *>();
+    auto *panel = window.findChild<BottomPanelView *>();
     QVERIFY(panel);
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     auto *tabs = panel->titleBar();
@@ -2297,8 +2297,8 @@ void ApplicationGuiTests::clipDoubleClickRestoresAndActivatesTheDetachedEditor()
     auto &window = *host.window;
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
-    auto *tracks = window.controls()->findChild<TracksRhiWidget *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *tracks = window.findChild<TracksRhiWidget *>();
     QVERIFY(bottom && tracks);
     bottom->clipEditorView()->onActiveClipChanged(singingClip->id());
     QTRY_VERIFY(bottom->clipEditorView()->hasActiveSingingClip());
@@ -2380,7 +2380,7 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
         QWindow *receiver = detached;
         QPoint dropPosition(20, 20);
         if (discard) {
-            auto *tracks = host.window->controls()->findChild<TracksRhiWidget *>();
+            auto *tracks = host.window->findChild<TracksRhiWidget *>();
             QVERIFY(tracks);
             auto *item = TestSupport::trackItem(tracks);
             receiver = TestSupport::quickInputWindow(tracks);
@@ -2445,7 +2445,7 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
         QCOMPARE(windows.documents().size(), 3U);
         QCOMPARE(context->m_appModel->tracks().size(), 1);
         QCOMPARE(context->m_appModel->tracks().first()->name(), QStringLiteral("Dropped track"));
-        auto *list = host.window->controls()->findChild<TrackListView *>();
+        auto *list = host.window->findChild<TrackListView *>();
         QVERIFY(list);
         QTRY_COMPARE(list->trackCount(), 1);
         auto *control = list->trackAt(0);
@@ -2535,7 +2535,7 @@ void ApplicationGuiTests::mixedFileDropRejectsAtomicallyAndAllowsTheNextImport()
     QCOMPARE(audio->start() + audio->clipStart(), 7200);
     QCOMPARE(audio->audioInfo().frames, 4800);
     QCOMPARE(audio->playLengthMs(), 100.0);
-    auto *list = host.window->controls()->findChild<TrackListView *>();
+    auto *list = host.window->findChild<TrackListView *>();
     QVERIFY(list);
     QTRY_COMPARE(list->trackCount(), tracksBefore.size() + 1);
     auto *control = list->trackAt(list->trackCount() - 1);
@@ -2547,7 +2547,7 @@ void ApplicationGuiTests::mixedFileDropRejectsAtomicallyAndAllowsTheNextImport()
     QTRY_COMPARE(list->trackCount(), tracksBefore.size());
     QVERIFY(!historyManager->canUndo());
 
-    auto *canvas = host.window->controls()->findChild<TracksRhiWidget *>();
+    auto *canvas = host.window->findChild<TracksRhiWidget *>();
     QVERIFY(canvas);
     auto *item = TestSupport::trackItem(canvas);
     auto *input = TestSupport::quickInputWindow(canvas);
@@ -2601,7 +2601,7 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
         return;
     auto &window = *host.window;
     window.requestActivate();
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     auto *workspace = &window;
     QVERIFY(workspace);
@@ -2715,9 +2715,9 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
-    auto *mainChrome = window.controls()->findChild<MainTitleBar *>();
+    auto *mainChrome = window.findChild<MainTitleBar *>();
     QVERIFY(mainChrome);
     QVERIFY(mainChrome->menuView() && mainChrome->playbackView());
     QVERIFY(mainChrome->titleComboBox() && mainChrome->actionButtonsView());
@@ -2846,7 +2846,7 @@ void ApplicationGuiTests::detachedPanelIsAnIndependentTopLevelWindow() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     clickPanelButton(*bottom, "btnPanelDetach");
     if (QTest::currentTestFailed())
@@ -2891,7 +2891,7 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
         first.show();
         if (QTest::currentTestFailed())
             return;
-        auto *bottom = first.window->controls()->findChild<BottomPanelView *>();
+        auto *bottom = first.window->findChild<BottomPanelView *>();
         QVERIFY(bottom);
         clickPanelButton(*bottom, "btnPanelDetach");
         if (QTest::currentTestFailed())
@@ -2917,7 +2917,7 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
         second.show();
         if (QTest::currentTestFailed())
             return;
-        auto *bottom = second.window->controls()->findChild<BottomPanelView *>();
+        auto *bottom = second.window->findChild<BottomPanelView *>();
         QVERIFY(bottom);
         clickPanelButton(*bottom, "btnPanelDetach");
         if (QTest::currentTestFailed())
@@ -2953,7 +2953,7 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
             fixture.show();
             if (QTest::currentTestFailed())
                 return;
-            auto *bottom = fixture.window->controls()->findChild<BottomPanelView *>();
+            auto *bottom = fixture.window->findChild<BottomPanelView *>();
             QVERIFY(bottom);
             clickPanelButton(*bottom, "btnPanelDetach");
             if (QTest::currentTestFailed())
@@ -2977,7 +2977,7 @@ void ApplicationGuiTests::detachedPanelWindowIsRegisteredForFrameEffects() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     clickPanelButton(*bottom, "btnPanelDetach");
     if (QTest::currentTestFailed())
@@ -3012,7 +3012,7 @@ void ApplicationGuiTests::detachButtonUsesRegularFluentIcon() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    auto *bottom = host.window->controls()->findChild<BottomPanelView *>();
+    auto *bottom = host.window->findChild<BottomPanelView *>();
     QVERIFY(bottom);
     auto *detach = TestSupport::panelButton(*bottom, "btnPanelDetach");
     QVERIFY(detach && detach->isVisible());
@@ -3031,9 +3031,9 @@ void ApplicationGuiTests::detachedMenuSaveActionsReachDocumentWorkflow() {
         return;
     auto &window = *host.window;
     // Only the primary menu exists before the panel is detached.
-    auto *primaryMenu = window.controls()->findChild<MainMenuView *>();
+    auto *primaryMenu = window.findChild<MainMenuView *>();
     QVERIFY(primaryMenu);
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     clickPanelButton(*bottom, "btnPanelDetach");
     if (QTest::currentTestFailed())
@@ -3083,7 +3083,7 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
     window.requestActivate();
     QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
     QVERIFY(window.setEditorPanelVisibility(true, true));
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     clickPanelButton(*bottom, "btnPanelDetach");
     if (QTest::currentTestFailed())
@@ -3150,7 +3150,7 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     auto &window = *host.window;
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     auto *workspace = &window;
     auto *piano = bottom ? bottom->findChild<PianoRollRhiWidget *>() : nullptr;
     QVERIFY(bottom && workspace && piano);
@@ -3164,7 +3164,7 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     QVERIFY(note);
     QVERIFY(window.centerPianoRollAt(
         singingClip->start() + note->localStart() + note->length() * 0.5, note->keyIndex()));
-    auto *menu = window.controls()->findChild<MainMenuView *>();
+    auto *menu = window.findChild<MainMenuView *>();
     QVERIFY(menu);
     QAction *undo = nullptr;
     for (auto *entry : menu->actions()) {

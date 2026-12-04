@@ -249,10 +249,10 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
         trackController->setParentWidget(nullptr);
         Dialog::setGlobalContext(nullptr);
     });
-    auto *menuBar = window.controls()->findChild<MainMenuView *>();
+    auto *menuBar = window.findChild<MainMenuView *>();
     QVERIFY(menuBar);
     menuBar->setNativeMenuBar(false);
-    auto *titleBar = window.controls()->findChild<MainTitleBar *>();
+    auto *titleBar = window.findChild<MainTitleBar *>();
     QVERIFY(titleBar);
     titleBar->setInWindowMenu(true);
     QMenu *fileMenu = nullptr;

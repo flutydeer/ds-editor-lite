@@ -313,9 +313,9 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     }
     QVERIFY(runtime.documents().commitNewDocument({.expected = runtime.documentVersion()}, document));
     historyManager->reset();
-    auto *canvas = window.controls()->findChild<TracksRhiWidget *>();
-    auto *timeline = window.controls()->findChild<TimelineView *>("tracksTimelineView");
-    auto *tracks = window.controls()->findChild<TrackListView *>();
+    auto *canvas = window.findChild<TracksRhiWidget *>();
+    auto *timeline = window.findChild<TimelineView *>("tracksTimelineView");
+    auto *tracks = window.findChild<TrackListView *>();
     auto *workspace = &window;
     QVERIFY(canvas && timeline && tracks && workspace);
     auto *item = canvas->rootObject();

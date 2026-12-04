@@ -141,12 +141,12 @@
 
 namespace {
     void captureTransport(MainWindow &window, const QDir &output) {
-        auto *playback = window.controls()->findChild<PlaybackView *>();
+        auto *playback = window.findChild<PlaybackView *>();
         QVERIFY(playback);
         window.raise();
         window.requestActivate();
         QTRY_VERIFY(window.isActive());
-        auto *chrome = window.controls()->findChild<MainTitleBar *>();
+        auto *chrome = window.findChild<MainTitleBar *>();
         QVERIFY(chrome && chrome->quickTitleBarItem());
         QTRY_COMPARE(chrome->quickTitleBarItem()->opacity(), 1.0);
         auto *time = playback->findChild<TimeComboBox *>(QStringLiteral("elTime"));
@@ -798,7 +798,7 @@ namespace {
                 comparePixels(reference.copy(bounds), presented.copy(bounds), region);
                 regions.append(region);
             };
-            for (auto *view : window.controls()->findChildren<QQuickWidget *>()) {
+            for (auto *view : window.findChildren<QQuickWidget *>()) {
                 auto *root = view->rootObject();
                 recordRegion(*view, root);
                 for (auto *child : view->children()) {
@@ -1347,7 +1347,7 @@ namespace {
     }
 
     void captureApplicationMenus(Gallery &gallery, MainWindow &window) {
-        auto *bar = window.controls()->findChild<MainMenuView *>();
+        auto *bar = window.findChild<MainMenuView *>();
         QVERIFY(bar);
         if (!bar->isInWindowMenu())
             return;
@@ -1402,16 +1402,16 @@ namespace {
             gallery.addQuickFrame(popup->grabWindow(), Module::Tracks, title);
             popup->close();
         };
-        capturePopup(window.controls()->findChild<TempoComboBox *>(), QStringLiteral("Tempo popup"));
-        capturePopup(window.controls()->findChild<TimeSignatureComboBox *>(),
+        capturePopup(window.findChild<TempoComboBox *>(), QStringLiteral("Tempo popup"));
+        capturePopup(window.findChild<TimeSignatureComboBox *>(),
                      QStringLiteral("Time signature popup"));
     }
 
     void captureTransportReadouts(Gallery &gallery, MainWindow &window) {
-        auto *view = window.controls()->findChild<PlaybackView *>();
-        auto *time = window.controls()->findChild<TimeComboBox *>(QStringLiteral("elTime"));
-        auto *tempo = window.controls()->findChild<TempoComboBox *>(QStringLiteral("elTempo"));
-        auto *meter = window.controls()->findChild<TimeSignatureComboBox *>(QStringLiteral("elTimeSignature"));
+        auto *view = window.findChild<PlaybackView *>();
+        auto *time = window.findChild<TimeComboBox *>(QStringLiteral("elTime"));
+        auto *tempo = window.findChild<TempoComboBox *>(QStringLiteral("elTempo"));
+        auto *meter = window.findChild<TimeSignatureComboBox *>(QStringLiteral("elTimeSignature"));
         requireCapture(view && time && tempo && meter,
                        QStringLiteral("Missing transport readouts"));
         auto *strip = view->quickTransportWidget()->rootObject();
@@ -1492,7 +1492,7 @@ namespace {
         };
         auto &lead = createProject(QStringLiteral("Moonlight"));
         auto &window = *lead.window;
-        auto *menuBar = window.controls()->findChild<MainMenuView *>();
+        auto *menuBar = window.findChild<MainMenuView *>();
         requireCapture(menuBar, QStringLiteral("Project menu bar is missing"));
 
         captureProjectPrompt(gallery, window, QStringLiteral("New project - choose a window"),
@@ -1749,10 +1749,10 @@ void ApplicationGuiTests::captureProjectTitleStates() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *title = window.controls()->findChild<TitleBarComboBox *>();
+    auto *title = window.findChild<TitleBarComboBox *>();
     auto *surface = TestSupport::quickInputWindow(title);
     QVERIFY(surface && title->rootObject()->isVisible());
-    auto *chrome = window.controls()->findChild<MainTitleBar *>();
+    auto *chrome = window.findChild<MainTitleBar *>();
     QVERIFY(chrome);
     window.raise();
     window.requestActivate();
@@ -2125,9 +2125,9 @@ void ApplicationGuiTests::captureUiGallery() try {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *trackEditor = window.controls()->findChild<TrackEditorView *>();
+    auto *trackEditor = window.findChild<TrackEditorView *>();
     QVERIFY(trackEditor);
-    auto *bottom = window.controls()->findChild<BottomPanelView *>();
+    auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     auto *editor = bottom->clipEditorView();
 
@@ -2343,7 +2343,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         captureCanvas<AudioViewRhiWidget>(
             *editor, directory, QStringLiteral("waveform"), report, true);
         {
-            auto *toggle = window.controls()->findChild<QAction *>(QStringLiteral("actionTimeLane"));
+            auto *toggle = window.findChild<QAction *>(QStringLiteral("actionTimeLane"));
             auto *timeLane = trackEditor->findChild<TimeAxisLaneView *>();
             QVERIFY(toggle && timeLane);
             const auto originallyChecked = toggle->isChecked();
@@ -2469,7 +2469,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(window.setEditorPanelVisibility(true, false));
     const auto laneActions = {"actionTimeLane", "actionTempoLane", "actionTimeSignatureLane"};
     for (const auto *name : laneActions) {
-        auto *action = window.controls()->findChild<QAction *>(name);
+        auto *action = window.findChild<QAction *>(name);
         QVERIFY(action);
         if (action->isChecked())
             action->trigger();
@@ -2509,7 +2509,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(editorState.clearTrackPanelSelection(workspaceContext, true, true, false));
     QVERIFY(editorState.setSelectedNotes(workspaceContext, clipId, {}));
 
-    auto *projectTitle = window.controls()->findChild<TitleBarComboBox *>();
+    auto *projectTitle = window.findChild<TitleBarComboBox *>();
     QVERIFY(projectTitle && projectTitle->popupWindow());
     projectTitle->showPopup();
     auto *projectPopup = projectTitle->popupWindow();
@@ -2518,7 +2518,7 @@ void ApplicationGuiTests::captureUiGallery() try {
                           QStringLiteral("Project switcher"));
     projectTitle->hidePopup();
     for (const auto *name : laneActions) {
-        auto *action = window.controls()->findChild<QAction *>(name);
+        auto *action = window.findChild<QAction *>(name);
         QVERIFY(action);
         if (!action->isChecked())
             action->trigger();
@@ -2571,7 +2571,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     gallery.take(window, Module::Workspace, QStringLiteral("Editing workspace"),
                  Gallery::Capture::WindowsVisibleFrame);
     captureApplicationMenus(gallery, window);
-    auto *timecode = window.controls()->findChild<TimeComboBox *>(QStringLiteral("elTime"));
+    auto *timecode = window.findChild<TimeComboBox *>(QStringLiteral("elTime"));
     QVERIFY(timecode);
     QSignalSpy timecodeOpened(timecode, &TimeComboBox::popupAboutToShow);
     {

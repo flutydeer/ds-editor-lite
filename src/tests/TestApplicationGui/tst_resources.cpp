@@ -196,7 +196,7 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     if (QTest::currentTestFailed())
         return;
     const auto before = context->m_coreRuntime->documentVersion();
-    auto *bar = fixture.window->controls()->findChild<MainMenuView *>();
+    auto *bar = fixture.window->findChild<MainMenuView *>();
     QVERIFY(bar);
     QMenu *file = nullptr;
     QAction *manage = nullptr;
@@ -218,7 +218,7 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     TestSupport::clickMenuRow(*bar, *file, *manage);
     if (QTest::currentTestFailed())
         return;
-    auto *dialog = fixture.window->controls()->findChild<PackageManagerDialog *>();
+    auto *dialog = fixture.window->findChild<PackageManagerDialog *>();
     QTRY_VERIFY(dialog && dialog->isActiveWindow());
     QCOMPARE(dialog->windowModality(), Qt::ApplicationModal);
     auto *view = dialog->findChild<QQuickWidget *>(QStringLiteral("packageManagerView"));
@@ -569,7 +569,7 @@ void ApplicationGuiTests::missingAudioResourceRelinkCanBeCanceledAndCommitted() 
     const auto restoreDialogs = qScopeGuard(
         [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
     QPointer<ResourceCheckDialog> dialog;
-    QTRY_VERIFY((dialog = host.window->controls()->findChild<ResourceCheckDialog *>()) && dialog->isVisible());
+    QTRY_VERIFY((dialog = host.window->findChild<ResourceCheckDialog *>()) && dialog->isVisible());
     auto *page = dialog->findChild<AudioResourcePage *>();
     auto *view = dialog->findChild<QQuickWidget *>(QStringLiteral("audioResourceView"));
     QVERIFY(page && view && view->rootObject());

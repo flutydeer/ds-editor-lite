@@ -47,7 +47,7 @@ void ApplicationGuiTests::mixingFromTheWorkspacePreviewsCommitsAndCancels() {
     }
     QVERIFY(runtime.documents().commitNewDocument(commandContext(), document));
     QVERIFY(host.window->showBottomPanelPage(QStringLiteral("MixConsole")));
-    auto *mix = host.window->controls()->findChild<MixConsoleView *>();
+    auto *mix = host.window->findChild<MixConsoleView *>();
     QVERIFY(mix);
     auto *scene = host.window.get();
     QVERIFY(scene && mix->quickContent());
