@@ -3763,8 +3763,12 @@ void NativeDesktopTests::rhiInferenceErrorBadgesExplainOverlapsAndFollowUndo() {
              QStringLiteral("This note overlaps another note and is ignored"));
     fixture.hoverAt(fixture.pointFor(1800, 66));
     QTRY_VERIFY(!errorToolTip());
-    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, badgeCenter(second));
-    QTRY_VERIFY(errorToolTip());
+    const auto secondBadge = badgeCenter(second);
+    fixture.hoverAt(secondBadge);
+    QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, secondBadge);
+    QVERIFY(errorToolTip());
+    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, secondBadge);
+    QVERIFY(errorToolTip());
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(appStatus->selectedNotes.get(), selected);
     QCOMPARE(runtime.documentVersion(), overlappingVersion);
