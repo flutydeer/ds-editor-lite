@@ -14,6 +14,7 @@
 #include <QScreen>
 #include <QStyle>
 #include <QStyleOptionButton>
+#include <QStyleOptionViewItem>
 #include <QVBoxLayout>
 
 namespace {
@@ -63,9 +64,24 @@ SearchDialog::SearchDialog(SingingClip *clip, WindowDialogs::Owner parent) : Dia
     setFocusProxy(view);
     auto *layout = new QVBoxLayout(body());
     layout->addWidget(view);
-    view->setInitialProperties({{"controller", QVariant::fromValue(this)}, {"controlFont", font()},
-                                {"rowSpacing", layout->spacing()},
-                                {"radioSize", style()->pixelMetric(QStyle::PM_ExclusiveIndicatorWidth)}});
+    QStyleOptionButton radio;
+    radio.initFrom(this);
+    radio.text = QStringLiteral("M");
+    const auto label = fontMetrics().size(Qt::TextShowMnemonic, radio.text);
+    const auto button = QApplication::style()->sizeFromContents(QStyle::CT_RadioButton, &radio, label);
+    QStyleOptionViewItem row;
+    row.initFrom(this);
+    row.features = QStyleOptionViewItem::HasDisplay;
+    row.text = radio.text;
+    const auto item = QApplication::style()->sizeFromContents(QStyle::CT_ItemViewItem, &row, {});
+    view->setInitialProperties({
+        {"controller", QVariant::fromValue(this)}, {"controlFont", font()},
+        {"rowSpacing", layout->spacing()},
+        {"radioSize", style()->pixelMetric(QStyle::PM_ExclusiveIndicatorWidth)},
+        {"radioSpacing", style()->pixelMetric(QStyle::PM_RadioButtonLabelSpacing)},
+        {"radioTextMargin", button.width() - label.width()}, {"radioHeight", button.height()},
+        {"resultHeight", item.height() + 8}
+    });
     view->setSource(QUrl(QStringLiteral("qrc:/ui/SearchLyrics.qml")));
     if (parent) {
         const auto bounds = QApplication::primaryScreen()->geometry();

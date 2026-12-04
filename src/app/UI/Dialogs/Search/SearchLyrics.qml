@@ -9,6 +9,10 @@ FocusScope {
     required property font controlFont
     required property int rowSpacing
     required property int radioSize
+    required property int radioSpacing
+    required property int radioTextMargin
+    required property int radioHeight
+    required property int resultHeight
     property bool ready: false
     readonly property var colors: controller.dialogColors
     readonly property color ink: colors["control.foreground.default"]
@@ -24,7 +28,7 @@ FocusScope {
         font: root.controlFont
         color: root.ink
         elide: Qt.ElideNone
-        backgroundColor: root.colors["surface.input"]
+        backgroundColor: root.colors["surface.window"]
         originRoot: root
         rootOrigin: root.itemOrigin
     }
@@ -32,10 +36,13 @@ FocusScope {
         id: choice
         required property string hint
         hoverEnabled: true
-        spacing: 4
+        spacing: root.radioSpacing - 1
         padding: 0
-        implicitWidth: indicator.width + spacing + contentItem.implicitWidth
-        implicitHeight: Math.max(indicator.height, contentItem.implicitHeight)
+        implicitWidth: root.radioTextMargin + contentItem.implicitWidth
+        implicitHeight: root.radioHeight
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.maximumWidth: implicitWidth
         Basic.ToolTip.visible: hovered
         Basic.ToolTip.delay: Qt.styleHints.mousePressAndHoldInterval
         Basic.ToolTip.text: hint
@@ -43,7 +50,7 @@ FocusScope {
         indicator: PixelAlignedImage {
             width: root.radioSize
             height: width
-            y: Math.round((choice.height - height) / 2)
+            y: Math.floor((choice.height - height) / 2)
             source: "image://lyric-search-radio/" + width + "/" + Screen.devicePixelRatio + "/"
                     + choice.checked + "/" + choice.hovered + "/" + choice.down + "/"
                     + root.ink.toString().slice(1)
@@ -51,7 +58,7 @@ FocusScope {
         contentItem: Item {
             implicitWidth: label.implicitWidth
             implicitHeight: label.implicitHeight
-            Caption { id: label; anchors.fill: parent; text: choice.text }
+            Caption { id: label; anchors.fill: parent; text: choice.text; clipGlyphs: true }
         }
         leftPadding: root.radioSize + spacing
         onToggled: if (checked) root.refresh()
@@ -78,7 +85,7 @@ FocusScope {
             text: stepper.text
             horizontalAlignment: Qt.AlignHCenter
             color: root.colors[stepper.enabled ? "control.foreground.default" : "control.foreground.disabled"]
-            backgroundColor: stepper.background.color
+            backgroundColor: Qt.tint(root.colors["surface.window"], stepper.background.color)
         }
         background: Rectangle {
             radius: 4
@@ -99,7 +106,7 @@ FocusScope {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 28
                 font: root.controlFont
-                leftPadding: 9
+                leftPadding: 11
                 rightPadding: 9
                 topPadding: 0
                 bottomPadding: 0
@@ -107,17 +114,19 @@ FocusScope {
                 selectionColor: root.colors["selection.textFill"]
                 selectedTextColor: root.colors["selection.text"]
                 selectByMouse: true
+                renderType: Text.NativeRendering
                 focus: true
                 Accessible.name: qsTranslate("SearchDialog", "Search Lyrics")
                 background: Rectangle {
                     radius: 4
-                    color: root.colors["control.fill.default"]
+                    color: root.colors[query.activeFocus ? "surface.input" : "control.fill.default"]
                     border.color: root.colors["control.border.default"]
                     Rectangle {
-                        x: 2; width: parent.width - 4
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width - 6
                         anchors.bottom: parent.bottom
-                        height: query.activeFocus ? 2 : 1
-                        color: root.colors[query.activeFocus ? "accent.default" : "border.strong"]
+                        height: 1
+                        color: root.colors[query.activeFocus ? "control.border.focus" : "border.strong"]
                     }
                 }
                 onTextChanged: root.refresh()
@@ -129,7 +138,6 @@ FocusScope {
             Layout.fillWidth: true
             spacing: root.rowSpacing
             Choice {
-                Layout.fillWidth: true
                 checked: true
                 text: qsTranslate("SearchDialog", "Starts With")
                 hint: qsTranslate("SearchDialog", "Search from the beginning of the input text")
@@ -137,14 +145,12 @@ FocusScope {
             Choice {
                 id: exact
                 objectName: "exact"
-                Layout.fillWidth: true
                 text: qsTranslate("SearchDialog", "Exact Match")
                 hint: qsTranslate("SearchDialog", "Exact match")
             }
             Choice {
                 id: part
                 objectName: "contains"
-                Layout.fillWidth: true
                 text: qsTranslate("SearchDialog", "Contains")
                 hint: qsTranslate("SearchDialog", "Contains the text")
             }
@@ -183,8 +189,8 @@ FocusScope {
                 required property int index
                 required property string modelData
                 width: ListView.view.width
-                height: 28
-                leftPadding: 10
+                height: root.resultHeight
+                leftPadding: 11
                 rightPadding: 8
                 topPadding: 0
                 bottomPadding: 0
@@ -194,8 +200,7 @@ FocusScope {
                 contentItem: Caption {
                     text: result.modelData
                     elide: Qt.ElideRight
-                    backgroundColor: result.ListView.isCurrentItem || result.hovered
-                                     ? result.background.color : root.colors["surface.input"]
+                    backgroundColor: Qt.tint(root.colors["surface.window"], result.background.color)
                 }
                 background: Rectangle {
                     radius: 6

@@ -106,8 +106,11 @@ public:
 
 private:
     void paint(QPainter *painter) override {
-        painter->setPen(QPen(m_border, 1));
+        painter->setPen(Qt::NoPen);
         painter->setBrush(m_panel);
+        painter->drawRoundedRect(boundingRect(), 6, 6);
+        painter->setPen(QPen(m_border, 1));
+        painter->setBrush(Qt::NoBrush);
         painter->drawRoundedRect(boundingRect().adjusted(0.5, 0.5, -0.5, -0.5), 5.5, 5.5);
     }
 

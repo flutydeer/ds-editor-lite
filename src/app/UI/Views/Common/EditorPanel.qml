@@ -5,14 +5,19 @@ Rectangle {
     anchors.fill: parent
     clip: true
     radius: 6
-    border.width: 1
-    border.color: outlineColor
     property int headerHeight
     property color dividerColor
     property color outlineColor
     readonly property alias headerSlot: header
     readonly property alias pageSlot: page
 
+    Rectangle {
+        anchors.fill: parent
+        radius: panel.radius
+        color: "transparent"
+        border.color: panel.outlineColor
+        border.width: 1
+    }
     Item {
         id: header
         x: 1
