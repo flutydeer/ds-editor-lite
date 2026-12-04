@@ -439,7 +439,7 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
     appStatus->activeClipId = clip->id();
     ParameterEditorFixture editor(clip);
     QVERIFY(editor.foreground);
-    QTRY_VERIFY(editor.view.isActiveWindow() && editor.view.canvasItem()->height() > 200);
+    QTRY_VERIFY(editor.window.isActive() && editor.view.height() > 200);
     QVERIFY(editor.view.setViewportScale(2.0, 1.0));
     editor.view.setViewportStartTick(0);
     editor.view.setEditMode(ParamEditorEditMode::Anchor);
@@ -762,7 +762,7 @@ void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView() {
     if (useTouch) {
         const auto beforeNavigation = runtime.documentVersion();
         const auto initialScroll = editor.view.horizontalBarValue();
-        QSignalSpy panRequested(&editor.window, &ParamEditorGraphicsView::horizontalPanRequested);
+        QSignalSpy panRequested(&editor.view, &ParamEditorGraphicsView::horizontalPanRequested);
         touch.press(0, press).commit();
         touchPressed = true;
         touch.release(0, press).commit();
@@ -1106,7 +1106,7 @@ void ApplicationGuiTests::parameterTransformHandlesControlTheTransitionRange() {
                                                   ParamInfo::MouthOpening, Param::Edited, {draft}));
     ParameterEditorFixture editor(clip);
     QVERIFY(editor.foreground);
-    QTRY_VERIFY(editor.view.isActiveWindow() && editor.view.canvasItem()->height() > 200);
+    QTRY_VERIFY(editor.window.isActive() && editor.view.height() > 200);
     QVERIFY(editor.view.setViewportScale(1.0, 1.0));
     editor.view.setViewportStartTick(0);
     editor.view.setEditMode(ParamEditorEditMode::Scale);
