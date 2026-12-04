@@ -219,6 +219,19 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     QCOMPARE(firstOverflow.last(), allTitles.last());
     QVERIFY(probe.menuBar->isOverflowing());
     QVERIFY(!probe.menuBar->overflowedMenuActions().isEmpty());
+
+    probe.setWidth(minWidth - 1);
+    QCOMPARE(probe.menuBar->actions(), QList<QAction *>{probe.overflowAction});
+    QCOMPARE(probe.menuBar->overflowedMenuActions(), menus);
+    auto *more = probe.menuBar->overflowMenu();
+    TestSupport::openMainMenu(*probe.menuBar, *more);
+    if (QTest::currentTestFailed())
+        return;
+    auto *surface = probe.menuBar->menuSurface(more);
+    for (auto *menu : menus)
+        QTRY_VERIFY(TestSupport::menuRow(*surface, menu));
+    QTest::keyClick(surface->window(), Qt::Key_Escape);
+    QTRY_VERIFY(!probe.menuBar->menuSurface(more));
 }
 
 void ApplicationGuiTests::mainMenuOverflowRestoresWithoutHysteresis() {

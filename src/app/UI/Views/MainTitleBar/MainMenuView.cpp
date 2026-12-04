@@ -412,14 +412,14 @@ void MainMenuView::updateQuickStrip() {
     if (auto *overflow = overflowMenu()) {
         const MenuMetrics metrics;
         qsizetype count = visible.size();
-        if (strip->width() < preferred.width() && count > 1) {
+        if (strip->width() < preferred.width() && count > 0) {
             const int budget = qFloor(strip->width()) - 2 * metrics.lead() -
                                overflowSafetyMargin - menuItemSize(overflowAction()).width();
             int occupied = 0;
             count = 0;
             for (const auto *action : visible) {
                 occupied += menuItemSize(action).width() + metrics.spacing;
-                if (occupied > budget && count > 0)
+                if (occupied > budget)
                     break;
                 ++count;
             }
