@@ -4,9 +4,26 @@
 #include <QPainter>
 #include <QStyleOptionToolButton>
 
+namespace {
+    void populateMenu(Menu &target, const QuickMenu &source) {
+        for (auto *action : source.actions()) {
+            if (auto *subMenu = QuickMenu::fromAction(action)) {
+                auto *branch = new Menu(subMenu->title(), &target);
+                branch->setProperty("quickMenu", QVariant::fromValue(subMenu));
+                branch->menuAction()->setProperty("singerIdentifier",
+                                                 action->property("singerIdentifier"));
+                populateMenu(*branch, *subMenu);
+                target.addMenu(branch);
+            } else {
+                target.addAction(action);
+            }
+        }
+    }
+}
+
 TwoLevelComboBox::TwoLevelComboBox(QWidget *parent)
-    : QToolButton(parent), m_actions(new SingerMenuActions(this, this)) {
-    setMenu(m_actions->mainMenu());
+    : QToolButton(parent), m_actions(new SingerMenuActions(this)), m_menu(new Menu(this)) {
+    setMenu(m_menu);
     setPopupMode(InstantPopup);
     setMinimumHeight(24);
     connect(m_actions, &SingerMenuActions::currentDataChanged, this, &TwoLevelComboBox::currentDataChanged);
@@ -97,11 +114,24 @@ bool TwoLevelComboBox::isInheritSelected() const {
 }
 
 Menu *TwoLevelComboBox::mainMenu() const {
-    return m_actions->mainMenu();
+    return m_menu;
 }
 
 Menu *TwoLevelComboBox::groupMenuForSinger(const SingerInfo &singer) const {
-    return m_actions->groupMenuForSinger(singer);
+    const auto *group = m_actions->groupMenuForSinger(singer);
+    if (!group)
+        return nullptr;
+    for (auto *branch : m_menu->findChildren<Menu *>(QString(), Qt::FindDirectChildrenOnly)) {
+        if (branch->property("quickMenu").value<QuickMenu *>() == group)
+            return branch;
+    }
+    return nullptr;
+}
+
+void TwoLevelComboBox::rebuildMenu() const {
+    m_menu->clear();
+    qDeleteAll(m_menu->findChildren<Menu *>(QString(), Qt::FindDirectChildrenOnly));
+    populateMenu(*m_menu, *m_actions->mainMenu());
 }
 
 void TwoLevelComboBox::setCurrentData(const SingerInfo &singer, const SpeakerInfo &speaker, bool preferInherit) {
@@ -126,30 +156,39 @@ void TwoLevelComboBox::setShowInheritItem(bool show) {
 
 void TwoLevelComboBox::addItem(const QString &text, const SingerInfo &singer, const SpeakerInfo &speaker) {
     m_actions->addItem(text, singer, speaker);
+    rebuildMenu();
 }
 
 void TwoLevelComboBox::addGroup(const QString &name) const {
     m_actions->addGroup(name);
+    rebuildMenu();
 }
 
 void TwoLevelComboBox::addItemToGroup(const QString &group, const QString &text, const SingerInfo &singer, const SpeakerInfo &speaker) {
     m_actions->addItemToGroup(group, text, singer, speaker);
+    rebuildMenu();
 }
 
 void TwoLevelComboBox::clearInjectedActions() const {
     m_actions->clearInjectedActions();
+    rebuildMenu();
 }
 
 QAction *TwoLevelComboBox::addInjectedActionToSinger(const SingerInfo &singer, const QString &text) const {
-    return m_actions->addInjectedActionToSinger(singer, text);
+    auto *action = m_actions->addInjectedActionToSinger(singer, text);
+    rebuildMenu();
+    return action;
 }
 
 QAction *TwoLevelComboBox::addInjectedSeparatorToSinger(const SingerInfo &singer) const {
-    return m_actions->addInjectedSeparatorToSinger(singer);
+    auto *action = m_actions->addInjectedSeparatorToSinger(singer);
+    rebuildMenu();
+    return action;
 }
 
 void TwoLevelComboBox::clear() {
     m_actions->clear();
+    rebuildMenu();
 }
 
 void TwoLevelComboBox::setLoadingText(const QString &text) {
@@ -158,4 +197,5 @@ void TwoLevelComboBox::setLoadingText(const QString &text) {
 
 void TwoLevelComboBox::setItems(const QList<PackageInfo> &packages) {
     m_actions->setItems(packages);
+    rebuildMenu();
 }

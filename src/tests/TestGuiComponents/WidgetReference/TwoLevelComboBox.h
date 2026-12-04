@@ -61,7 +61,9 @@ protected:
     void wheelEvent(QWheelEvent *event) override;
 
 private:
+    void rebuildMenu() const;
     SingerMenuActions *m_actions;
+    Menu *m_menu;
 };
 
 #endif // TWOLEVELCOMBOBOX_H

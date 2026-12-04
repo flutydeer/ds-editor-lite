@@ -2,7 +2,7 @@
 
 #include <lite/PackageManager/Models/PackageInfo.h>
 #include <lite/ProjectModel/Voice/SingerInfo.h>
-#include <lite/GUI/Controls/Menu.h>
+#include "UI/Utils/QuickMenu.h"
 #include <QPointer>
 
 struct ComboBoxItemData {
@@ -18,7 +18,7 @@ class SingerMenuActions : public QObject {
     Q_OBJECT
 
 public:
-    explicit SingerMenuActions(QWidget *menuOwner, QObject *parent);
+    explicit SingerMenuActions(QObject *parent = nullptr);
     ~SingerMenuActions() override;
     QString currentText() const;
     SingerInfo currentSinger() const;
@@ -38,8 +38,8 @@ public:
     void addItemToGroup(const QString &groupName, const QString &itemText, const SingerInfo &singer,
                         const SpeakerInfo &spk);
 
-    Menu *mainMenu() const;
-    Menu *groupMenuForSinger(const SingerInfo &singer) const;
+    QuickMenu *mainMenu() const;
+    QuickMenu *groupMenuForSinger(const SingerInfo &singer) const;
     void clearInjectedActions() const;
     QAction *addInjectedActionToSinger(const SingerInfo &singer, const QString &text) const;
     QAction *addInjectedSeparatorToSinger(const SingerInfo &singer) const;
@@ -62,12 +62,12 @@ private slots:
 private:
     void updateDisplayText();
     void updateActionCheckStates() const;
-    Menu *createGroupMenu(const QString &groupName) const;
-    Menu *createGroupMenu(const QString &groupName, const SingerIdentifier &identifier) const;
+    QuickMenu *createGroupMenu(const QString &groupName) const;
+    QuickMenu *createGroupMenu(const QString &groupName, const SingerIdentifier &identifier) const;
     void addItemInternal(const QString &itemText, const SingerInfo &singer, const SpeakerInfo &spk,
-                         QMenu *parentMenu);
+                         QuickMenu *parentMenu);
 
-    QPointer<Menu> m_mainMenu;
+    QPointer<QuickMenu> m_mainMenu;
     QList<ComboBoxItemData> m_itemDataList;
     ComboBoxItemData m_currentItem;
     QString m_propertyName = "itemData";

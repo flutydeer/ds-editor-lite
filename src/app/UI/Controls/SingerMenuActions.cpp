@@ -2,10 +2,11 @@
 #include "Utils/UiLanguageManager.h"
 
 #include <QCoreApplication>
+#include <QAction>
 #include <utility>
 
-SingerMenuActions::SingerMenuActions(QWidget *menuOwner, QObject *parent)
-    : QObject(parent), m_mainMenu(new Menu(menuOwner)) {
+SingerMenuActions::SingerMenuActions(QObject *parent)
+    : QObject(parent), m_mainMenu(new QuickMenu(this)) {
 }
 
 SingerMenuActions::~SingerMenuActions() {
@@ -13,8 +14,7 @@ SingerMenuActions::~SingerMenuActions() {
 }
 
 void SingerMenuActions::addGroup(const QString &groupName) const {
-    const auto groupMenu = new Menu(groupName, m_mainMenu);
-    m_mainMenu->addMenu(groupMenu);
+    m_mainMenu->addMenu(groupName);
 }
 
 void SingerMenuActions::addItem(const QString &itemText, const SingerInfo &singer,
@@ -24,7 +24,7 @@ void SingerMenuActions::addItem(const QString &itemText, const SingerInfo &singe
 
 void SingerMenuActions::addItemToGroup(const QString &groupName, const QString &itemText,
                                       const SingerInfo &singer, const SpeakerInfo &spk) {
-    Menu *targetMenu = createGroupMenu(groupName);
+    auto *targetMenu = createGroupMenu(groupName);
     if (!targetMenu)
         return;
 
@@ -35,7 +35,7 @@ void SingerMenuActions::addItemToGroup(const QString &groupName, const QString &
 }
 
 void SingerMenuActions::addItemInternal(const QString &itemText, const SingerInfo &singer,
-                                       const SpeakerInfo &spk, QMenu *parentMenu) {
+                                       const SpeakerInfo &spk, QuickMenu *parentMenu) {
     auto action = new QAction(itemText, this);
     action->setCheckable(true);
 
@@ -65,8 +65,6 @@ void SingerMenuActions::clear() {
     for (const auto &item : std::as_const(m_itemDataList))
         if (item.action)
             item.action->deleteLater();
-    for (auto *group : m_mainMenu->findChildren<Menu *>(QString{}, Qt::FindDirectChildrenOnly))
-        group->deleteLater();
     m_mainMenu->clear();
     m_itemDataList.clear();
     m_currentItem = ComboBoxItemData();
@@ -273,9 +271,10 @@ void SingerMenuActions::updateActionCheckStates() const {
     }
 
     for (const auto action : m_mainMenu->actions()) {
-        if (!action->menu())
+        const auto *group = QuickMenu::fromAction(action);
+        if (!group)
             continue;
-        for (const auto menuAction : action->menu()->actions()) {
+        for (const auto menuAction : group->actions()) {
             if (!menuAction->property(m_injectedPropertyName.toUtf8()).toBool())
                 continue;
             menuAction->setCheckable(true);
@@ -289,19 +288,20 @@ void SingerMenuActions::setLoadingText(const QString &text) {
     updateDisplayText();
 }
 
-Menu *SingerMenuActions::mainMenu() const {
+QuickMenu *SingerMenuActions::mainMenu() const {
     return m_mainMenu;
 }
 
-Menu *SingerMenuActions::groupMenuForSinger(const SingerInfo &singer) const {
+QuickMenu *SingerMenuActions::groupMenuForSinger(const SingerInfo &singer) const {
     const auto identifier = singer.identifier();
     for (const auto action : m_mainMenu->actions()) {
-        if (!action->menu())
+        auto *group = QuickMenu::fromAction(action);
+        if (!group)
             continue;
         const auto variant = action->property(m_singerIdentifierPropertyName.toUtf8());
         if (variant.canConvert<SingerIdentifier>() &&
             variant.value<SingerIdentifier>() == identifier) {
-            return qobject_cast<Menu *>(action->menu());
+            return group;
         }
     }
     return nullptr;
@@ -311,12 +311,13 @@ void SingerMenuActions::clearInjectedActions() const {
     const_cast<SingerMenuActions *>(this)->m_checkedInjectedAction = nullptr;
     const auto actions = m_mainMenu->actions();
     for (const auto action : actions) {
-        if (!action->menu())
+        auto *group = QuickMenu::fromAction(action);
+        if (!group)
             continue;
-        const auto menuActions = action->menu()->actions();
+        const auto menuActions = group->actions();
         for (const auto menuAction : menuActions) {
             if (menuAction->property(m_injectedPropertyName.toUtf8()).toBool()) {
-                action->menu()->removeAction(menuAction);
+                group->removeAction(menuAction);
                 menuAction->deleteLater();
             }
         }
@@ -347,27 +348,27 @@ QAction *SingerMenuActions::addInjectedSeparatorToSinger(const SingerInfo &singe
     return action;
 }
 
-Menu *SingerMenuActions::createGroupMenu(const QString &groupName) const {
+QuickMenu *SingerMenuActions::createGroupMenu(const QString &groupName) const {
     return createGroupMenu(groupName, {});
 }
 
-Menu *SingerMenuActions::createGroupMenu(const QString &groupName,
+QuickMenu *SingerMenuActions::createGroupMenu(const QString &groupName,
                                         const SingerIdentifier &identifier) const {
     QList<QAction *> actions = m_mainMenu->actions();
     for (const QAction *action : actions) {
-        if (!action->menu())
+        auto *group = QuickMenu::fromAction(action);
+        if (!group)
             continue;
         const auto variant = action->property(m_singerIdentifierPropertyName.toUtf8());
         if (!identifier.isEmpty() && variant.canConvert<SingerIdentifier>() &&
             variant.value<SingerIdentifier>() == identifier) {
-            return qobject_cast<Menu *>(action->menu());
+            return group;
         }
         if (identifier.isEmpty() && action->text() == groupName) {
-            return qobject_cast<Menu *>(action->menu());
+            return group;
         }
     }
-    const auto groupMenu = new Menu(groupName, m_mainMenu);
-    m_mainMenu->addMenu(groupMenu);
+    const auto groupMenu = m_mainMenu->addMenu(groupName);
     if (!identifier.isEmpty())
         groupMenu->menuAction()->setProperty(m_singerIdentifierPropertyName.toUtf8(),
                                              QVariant::fromValue(identifier));
