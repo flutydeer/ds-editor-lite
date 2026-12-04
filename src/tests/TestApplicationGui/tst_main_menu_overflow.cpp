@@ -2,6 +2,7 @@
 
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/MainMenuControls.h"
+#include "UI/Utils/ApplicationMenuSpec.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 
 #include <QAction>
@@ -73,6 +74,37 @@ namespace {
     };
 
 } // namespace
+
+void ApplicationGuiTests::menuPresentationCollapsesEmptySeparators() {
+    const auto setupMenu = [](QuickMenu &menu, bool redundantSeparators) {
+        if (redundantSeparators)
+            menu.addSeparator();
+        menu.addAction(QStringLiteral("First command"));
+        menu.addSeparator();
+        if (redundantSeparators) {
+            menu.addAction(QStringLiteral("Hidden command"))->setVisible(false);
+            menu.addSeparator();
+        }
+        auto *last = menu.addAction(QStringLiteral("Second command"));
+        last->setCheckable(true);
+        last->setEnabled(false);
+        if (redundantSeparators)
+            menu.addSeparator();
+    };
+
+    QuickMenu clean, redundant;
+    setupMenu(clean, false);
+    setupMenu(redundant, true);
+    const auto plain = applicationMenuSpec(clean, 1, QGuiApplication::font());
+    const auto measured = applicationMenuSpec(redundant, 1, QGuiApplication::font());
+    QCOMPARE(measured.value("height"), plain.value("height"));
+    QCOMPARE(measured.value("width"), plain.value("width"));
+    const auto rows = measured.value("rows").toList();
+    QCOMPARE(rows.size(), 3);
+    QCOMPARE(rows.at(0).toMap().value("label").toString(), QStringLiteral("First command"));
+    QVERIFY(rows.at(1).toMap().value("separator").toBool());
+    QCOMPARE(rows.at(2).toMap().value("label").toString(), QStringLiteral("Second command"));
+}
 
 void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands() {
     MenuBarProbe probe;

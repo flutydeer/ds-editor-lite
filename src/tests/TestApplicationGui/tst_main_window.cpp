@@ -1704,8 +1704,9 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
         QVERIFY(pathLabel);
         QCOMPARE(pathLabel->property("text").toString(), path);
         if (path == secondPath) {
-            QCOMPARE(pathLabel->property("elide").toInt(), int(Qt::ElideMiddle));
-            QTRY_VERIFY(pathLabel->property("truncated").toBool());
+            QTRY_VERIFY(pathLabel->implicitWidth() > pathLabel->width());
+            QVERIFY(pathLabel->clip());
+            QCOMPARE(pathLabel->property("elide").toInt(), int(Qt::ElideNone));
         }
         auto *more = item->findChild<QQuickItem *>("filePopupMoreButton");
         QVERIFY(more);

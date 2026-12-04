@@ -227,7 +227,7 @@ FocusScope {
                                     renderType: Text.NativeRendering
                                     color: popup.colors[row.current ? "text.accent" : "text.secondary"]
                                     textFormat: Text.PlainText
-                                    elide: Text.ElideMiddle
+                                    clip: true
                                 }
                             }
                         }

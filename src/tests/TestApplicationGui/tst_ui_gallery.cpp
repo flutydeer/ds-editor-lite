@@ -1395,6 +1395,29 @@ namespace {
             }
         };
         take("&File", QStringLiteral("File menu"));
+        if (QTest::currentTestFailed())
+            return;
+        auto *runtime = AppContext::instance<Automation::CoreRuntime>();
+        QVERIFY(runtime && runtime->windowId());
+        const Automation::GuiDocumentCommandContext commandContext{
+            .documentId = runtime->documentVersion().documentId, .windowId = *runtime->windowId()};
+        const auto activeClip = appStatus->activeClipId.get();
+        const auto *clip = qobject_cast<SingingClip *>(appModel->findClipById(activeClip));
+        QVERIFY(clip && clip->notes().begin() != clip->notes().end());
+        const auto selectedNote = Automation::NoteId((*clip->notes().begin())->id());
+        const QPointer<QQuickItem> previousFocus(window.activeFocusItem());
+        QList<Automation::NoteId> previousSelection;
+        for (const int id : appStatus->selectedNotes.get())
+            previousSelection.append(Automation::NoteId(id));
+        const auto restore = qScopeGuard([&] {
+            runtime->facade().setSelectedNotes(commandContext, Automation::ClipId(activeClip),
+                                               previousSelection);
+            if (previousFocus)
+                previousFocus->forceActiveFocus(Qt::OtherFocusReason);
+        });
+        QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
+        QVERIFY(runtime->facade().setSelectedNotes(commandContext, Automation::ClipId(activeClip),
+                                                   {selectedNote}));
         take("&Edit", QStringLiteral("Edit menu"));
     }
 
