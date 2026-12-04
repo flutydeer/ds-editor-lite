@@ -107,8 +107,10 @@ EditorWheelController::EditorWheelController(EditorViewportController *viewport,
 }
 
 EditorWheelController::EditorWheelController(EditorTouchTarget *touchTarget,
-                                             WheelInputController &viewInput, QWidget *widget)
-    : m_viewport(nullptr), m_touchTarget(touchTarget), m_surface(widget), m_input(&viewInput) {
+                                             WheelInputController &viewInput,
+                                             EditorInputSurface surface)
+    : m_viewport(nullptr), m_touchTarget(touchTarget), m_surface(std::move(surface)),
+      m_input(&viewInput) {
     initializeGlide();
 }
 

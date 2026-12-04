@@ -15,7 +15,6 @@ class EditorViewportController;
 class QEvent;
 class QNativeGestureEvent;
 class QPointingDevice;
-class QWidget;
 class QWheelEvent;
 
 // Wheel and precision-touchpad input for the editor views.
@@ -39,11 +38,10 @@ public:
     // touchpad pan and pinch strokes.
     EditorWheelController(EditorViewportController *viewport, EditorTouchTarget *touchTarget,
                           EditorInputSurface surface);
-    // Legacy TimeGraphicsView family: the view owns its WheelInputController
-    // and its wheel routing; this controller adds the precision-touchpad
-    // behavior on top of that input.
+    // For editors that own their wheel targets, coordinate the existing wheel
+    // routing with precision-touchpad gestures on the same input surface.
     EditorWheelController(EditorTouchTarget *touchTarget, WheelInputController &viewInput,
-                          QWidget *widget);
+                          EditorInputSurface surface);
 
     bool handleWheel(QWheelEvent *event);
     bool handleNativeGesture(QNativeGestureEvent *event);
