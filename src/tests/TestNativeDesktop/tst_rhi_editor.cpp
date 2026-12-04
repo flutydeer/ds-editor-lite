@@ -1501,8 +1501,9 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QTest::qWait(20);
         sendNative(Qt::ZoomNativeGesture, 0.25);
-        QCOMPARE(canvas.scaleX(), axes.testFlag(Qt::Horizontal) ? 1.25 : 1.0);
-        QCOMPARE(canvas.scaleY(), axes.testFlag(Qt::Vertical) ? 1.25 : 1.0);
+        // Quick can deliver the contacts that identify the pinch axis on the next frame.
+        QTRY_COMPARE(canvas.scaleX(), axes.testFlag(Qt::Horizontal) ? 1.25 : 1.0);
+        QTRY_COMPARE(canvas.scaleY(), axes.testFlag(Qt::Vertical) ? 1.25 : 1.0);
         QVERIFY(qAbs(tickAtPosition() - anchorTick) <= ticksPerPixel);
         touch.stationary(0).release(1, second + delta).commit();
         touch.release(0, first - delta).commit();
