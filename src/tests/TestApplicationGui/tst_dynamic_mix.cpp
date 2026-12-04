@@ -101,6 +101,9 @@ void ApplicationGuiTests::dynamicSpeakerMixGesturesPreserveIdentityAndUndo() {
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.parameters().applyClipSpeakerMix(
         commandContext(), Automation::ClipId(singingClip->id()), singer, bright, fixed));
+    const auto savedMix = singingClip->speakerMixData();
+    QVERIFY(runtime.packages().resolveDocumentVoices(commandContext()));
+    QCOMPARE(singingClip->speakerMixData(), savedMix);
     QQuickWindow window;
     ParamEditorView panel;
     const auto detach = qScopeGuard([&] { panel.setDataContext(nullptr); });
