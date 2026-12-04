@@ -97,6 +97,7 @@ FocusScope {
     component CopyAction: SettingsButton {
         required property string operation
         form: access
+        outlined: false
         onClicked: automation.controller.trigger(operation)
     }
     component StatusValue: TextEdit {

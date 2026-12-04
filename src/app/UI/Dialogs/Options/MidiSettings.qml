@@ -13,7 +13,7 @@ OptionsForm {
         + Math.max(parameters.length * minimumParameterWidth,
                    parameters.reduce((width, parameter) => width + valueWidth + 10
                        + Math.ceil(parameterMetrics.advanceWidth(parameter.label))
-                       + Math.ceil(parameterMetrics.advanceWidth(parameter.unit)), 0))
+                       + Math.ceil(unitMetrics.advanceWidth(parameter.unit)), 0))
     sections: [
         {title: qsTranslate("MidiPage", "MIDI Input"), rows: [
             {name: "midiDevice", key: "device", kind: "choice", label: qsTranslate("MidiPage", "&Device").replace("&", "")}
@@ -32,6 +32,7 @@ OptionsForm {
         {name: "midiRelease", key: "release", min: 0, max: 100, step: 1, defaultValue: 50, label: qsTranslate("MidiPage", "Release"), unit: "ms"}
     ]
     FontMetrics { id: parameterMetrics; font: midiForm.labelFont(12) }
+    FontMetrics { id: unitMetrics; font: midiForm.labelFont(11) }
     Component {
         id: synthHeader
         Row {
@@ -56,7 +57,7 @@ OptionsForm {
                 height: parent.height
                 width: implicitWidth
                 text: "dB"
-                font: midiForm.labelFont(12)
+                font: unitMetrics.font
                 color: midiForm.colors["text.secondary"]
                 backgroundColor: midiForm.colors["surface.window"]
                 originRoot: midiForm
@@ -181,14 +182,14 @@ OptionsForm {
                             width: Math.max(0, parent.width - field.spinEndMargin - midiForm.valueWidth + 2)
                             height: 28
                             text: column.modelData.label; font: midiForm.labelFont(12)
-                            color: midiForm.colors["text.primary"]; backgroundColor: midiForm.colors["surface.panel"]
+                            color: midiForm.colors["text.secondary"]; backgroundColor: midiForm.colors["surface.panel"]
                             originRoot: midiForm; rootOrigin: midiForm.screenOrigin
                         }
                         Controls.ScreenLabel {
                             id: unit
                             anchors.right: parent.right
                             width: implicitWidth; height: 28
-                            text: column.modelData.unit; font: midiForm.labelFont(12)
+                            text: column.modelData.unit; font: unitMetrics.font
                             color: midiForm.colors["text.secondary"]; backgroundColor: midiForm.colors["surface.panel"]
                             originRoot: midiForm; rootOrigin: midiForm.screenOrigin
                         }

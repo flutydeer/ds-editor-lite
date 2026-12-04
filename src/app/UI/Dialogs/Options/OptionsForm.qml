@@ -219,6 +219,7 @@ FocusScope {
                                                 id: action
                                                 SettingsButton {
                                                     form: control.formOwner
+                                                    outlined: false
                                                     objectName: control.setting.name
                                                     text: control.setting.text
                                                     onClicked: form.controller.trigger(control.setting.key)

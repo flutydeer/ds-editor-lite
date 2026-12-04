@@ -72,8 +72,12 @@ EnvelopeCurveView::EnvelopeCurveView(QQuickItem *parent) : QQuickPaintedItem(par
     const auto applyTheme = [this, theme] {
         m_panelColor = theme->semanticColor(QStringLiteral("surface.sunken"));
         m_curveColor = theme->semanticColor(QStringLiteral("accent.default"));
-        m_gridColor = theme->semanticColor(QStringLiteral("timeline.ruler.subdivisionTo"));
-        m_gridMajorColor = theme->semanticColor(QStringLiteral("timeline.ruler.beatTick"));
+        m_gridColor = theme->semanticColor(QStringLiteral("midi.envelope.grid"));
+        if (!m_gridColor.isValid())
+            m_gridColor = theme->semanticColor(QStringLiteral("timeline.ruler.subdivisionTo"));
+        m_gridMajorColor = theme->semanticColor(QStringLiteral("midi.envelope.majorGrid"));
+        if (!m_gridMajorColor.isValid())
+            m_gridMajorColor = theme->semanticColor(QStringLiteral("timeline.ruler.beatTick"));
         m_labelColor = theme->semanticColor(QStringLiteral("text.secondary"));
         m_handleFillColor = theme->semanticColor(QStringLiteral("surface.panel"));
         m_handleActiveColor = theme->semanticColor(QStringLiteral("text.emphasis"));

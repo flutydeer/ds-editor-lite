@@ -7,21 +7,25 @@ Basic.Button {
     id: button
     readonly property bool settingsTabStop: true
     required property Item form
+    property bool outlined: true
     implicitHeight: 28
-    implicitWidth: Math.max(50, label.implicitWidth + 26)
+    implicitWidth: Math.max(50, label.implicitWidth + (outlined ? 26 : 24))
     padding: 0
     hoverEnabled: true
     font: form.panel.controlFont
-    readonly property color surface: flat && (!enabled || (!down && !hovered))
+    readonly property color fill: flat && (!enabled || (!down && !hovered))
         ? "transparent"
         : form.colors[!enabled ? "control.fill.disabled" :
                       down ? "control.fill.pressed" :
                       hovered ? (flat ? "accent.subtle" : "control.fill.hover") : "control.fill.default"]
+    // Combine the two translucent layers of the filled button in one shape.
+    readonly property color surface: outlined || flat ? fill : Qt.tint(fill, fill)
     background: Controls.ScreenControlShape {
         radius: 4
         fill: button.surface
         stroke: button.visualFocus ? button.form.colors["control.border.focus"]
-                                    : button.flat ? "transparent" : button.form.colors["control.border.default"]
+              : button.outlined && !button.flat ? button.form.colors["control.border.default"]
+              : "transparent"
         originRoot: button.form
         rootOrigin: button.form.screenOrigin
     }
@@ -30,7 +34,8 @@ Basic.Button {
         text: button.text.replace(/&([^&])/g, "$1")
         font: button.font
         horizontalAlignment: Qt.AlignHCenter
-        color: button.form.colors[button.enabled ? "control.foreground.default" : "control.foreground.disabled"]
+        color: button.form.colors[!button.enabled ? "control.foreground.disabled"
+                                  : button.down ? "control.foreground.pressed" : "control.foreground.default"]
         backgroundColor: Qt.tint(button.form.colors["surface.panel"], button.surface)
         originRoot: button.form
         rootOrigin: button.form.screenOrigin

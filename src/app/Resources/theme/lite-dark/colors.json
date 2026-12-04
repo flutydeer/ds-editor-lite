@@ -234,6 +234,9 @@
         "timeline.ruler.subdivisionFrom": "#4C4F53",
         "timeline.ruler.subdivisionTo": "#393B3D",
 
+        "midi.envelope.grid": "{timeline.ruler.subdivisionTo}",
+        "midi.envelope.majorGrid": "{timeline.ruler.beatTick}",
+
         "piano.roll.blackRow": "oklch(27% 0.0135 265)",
         "piano.roll.octaveDivider": "{neutral.850}",
         "piano.roll.noteSelectedBorder": "{editor.selectedBorder}",

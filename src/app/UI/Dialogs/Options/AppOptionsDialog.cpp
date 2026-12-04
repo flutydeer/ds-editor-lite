@@ -158,6 +158,7 @@ QVariantMap AppOptionsDialog::colors() const {
                            "control.foreground.disabled",
                            "control.border.default",
                            "control.foreground.default",
+                           "control.foreground.pressed",
                            "switch.trackOn.disabled",
                            "switch.trackOff.disabled",
                            "switch.thumbOn.disabled",

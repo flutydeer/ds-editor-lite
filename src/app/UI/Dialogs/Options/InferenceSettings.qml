@@ -54,6 +54,7 @@ OptionsForm {
             SettingsButton {
                 objectName: "inferenceScanCache"
                 form: inferenceForm
+                outlined: false
                 enabled: inferenceForm.controller.values.canScan
                 text: qsTranslate("InferencePage", "Refresh")
                 onClicked: inferenceForm.controller.trigger("cacheScan")
@@ -61,6 +62,7 @@ OptionsForm {
             SettingsButton {
                 objectName: "inferenceCleanCache"
                 form: inferenceForm
+                outlined: false
                 enabled: inferenceForm.controller.values.canClean
                 text: qsTranslate("InferencePage", "Clean Up...")
                 onClicked: inferenceForm.controller.trigger("cacheClean")
