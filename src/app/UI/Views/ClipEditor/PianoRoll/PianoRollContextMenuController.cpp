@@ -337,7 +337,8 @@ bool PianoRollContextMenuController::appendPronunciationCandidateActions(QuickMe
     auto *pronGroup = new QActionGroup(&menu);
     pronGroup->setExclusive(true);
     for (const auto &candidate : candidates) {
-        auto *action = menu.addAction(candidate, this, [this, noteId, candidate] {
+        auto *action = menu.addAction(candidate);
+        connect(action, &QAction::triggered, this, [this, noteId, candidate] {
             clipController->onNotePronunciationEdited(noteId, candidate);
         });
         action->setCheckable(true);

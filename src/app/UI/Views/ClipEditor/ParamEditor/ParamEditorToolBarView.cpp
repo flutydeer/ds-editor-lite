@@ -336,7 +336,7 @@ void ParamEditorToolBarView::openSelectorPopup(QQuickItem *selector) {
 
 void ParamEditorToolBarView::placeSelectorPopup(QQuickItem *selector) {
     auto *popup = selector->property("popup").value<QObject *>();
-    const auto field = selector->mapToGlobal({}).toPoint();
+    const auto field = selector->mapToGlobal(QPointF()).toPoint();
     const auto center = selector->mapToGlobal(selector->boundingRect().center()).toPoint();
     const auto *display = QGuiApplication::screenAt(center);
     if (!display) {
