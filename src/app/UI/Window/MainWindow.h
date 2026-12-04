@@ -65,18 +65,17 @@ public:
     void updateLogWindowVisible();
     [[nodiscard]] LogWindow *logWindow() const;
     void updatePanelDetachEnabled();
-    // The detached editor panel is lazily created and reused across detach
-    // cycles. It has no QWidget parent, so this is the only way to reach it.
     [[nodiscard]] DetachedPanelWindow *detachedPanelWindow() const;
-    QWidget *documentWorkflowParentWidget() override;
+    [[nodiscard]] MainMenuView *menuView() const { return m_mainMenu; }
+    WindowDialogs::Owner documentWorkflowOwner() override;
     SaveDecision askDocumentSaveDecision() override;
     SaveDecision askCloseDecision(const QString &progress, bool applicationModal);
     void dockPanel();
     QByteArray detachedGeometry() const;
     void finishApplicationExit(TerminationMode mode);
-    void setWorkflowWindow(QWidget *origin);
+    void setWorkflowWindow(QWindow *origin);
     // An empty file selection creates a project. Menu commands use the configured window mode.
-    void newOrOpenProject(QWidget *origin, const QStringList &paths = {},
+    void newOrOpenProject(QWindow *origin, const QStringList &paths = {},
                           std::optional<AppOptionsGlobal::ProjectWindowMode> windowMode = {});
     QString chooseDocumentSavePath(const QString &suggestedPath) override;
     bool confirmOpenWithoutPackageMetadata() override;
@@ -88,7 +87,7 @@ public slots:
 
     // Opens the standalone options dialog parented to the window whose menu
     // triggered the action (a detached panel window owns its own menu bar).
-    void openAppOptions(AppOptionsGlobal::Option option, QWidget *requestingWindow = nullptr);
+    void openAppOptions(AppOptionsGlobal::Option option, QWindow *requestingWindow = nullptr);
 
 protected:
     bool event(QEvent *event) override;
@@ -106,7 +105,6 @@ private:
     [[nodiscard]] EditorViewGlobal::Region focusedEditorRegion() const;
     void updatePanelVisibilityState(bool trackPanelVisible, bool bottomPanelVisible);
     void closeEvent(QCloseEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
     bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
     static void restartApp();
     void updateShutdownBlockReason();
@@ -116,7 +114,7 @@ private:
     bool m_isCloseRequested = false;
     bool m_isAllDone = false;
     bool m_documentCloseApproved = false;
-    QPointer<QWidget> m_workflowWindow;
+    QPointer<QWindow> m_workflowWindow;
     QByteArray m_detachedGeometry;
 
     MainTitleBar *m_titleBar;
@@ -125,7 +123,7 @@ private:
     BottomPanelView *m_bottomPanelView;
 
     QTimer m_waitDoneDialogDelayTimer;
-    TaskDialog *m_waitDoneDialog = nullptr;
+    std::unique_ptr<TaskDialog> m_waitDoneDialog;
 
     bool m_bottomPanelDetached = false;
     bool m_useNativeFrame = false;

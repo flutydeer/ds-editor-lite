@@ -6,10 +6,10 @@
 #include <QQuickItem>
 #include "UI/Views/MixConsole/MixConsoleView.h"
 
-BottomPanelView::BottomPanelView(QWidget *parent) : TabPanelView(AppGlobal::ClipEditor, parent) {
+BottomPanelView::BottomPanelView(QObject *parent) : TabPanelView(AppGlobal::ClipEditor, parent) {
     m_clipEditorView = new ClipEditorView(this);
     registerPage(m_clipEditorView);
-    registerPage(new MixConsoleView(this, MixConsoleView::Presentation::Quick));
+    registerPage(new MixConsoleView(this));
 
     setPanelType(currentPagePanelType());
     auto *header = titleBar()->quickContent();

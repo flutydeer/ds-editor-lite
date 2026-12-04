@@ -218,15 +218,14 @@ bool LogFilterProxyModel::filterAcceptsRow(const int sourceRow,
     return true;
 }
 
-LogWindow::LogWindow(QWidget *owner)
+LogWindow::LogWindow(QWindow *owner)
     : m_model(new LogWindowModel(this)), m_proxyModel(new LogFilterProxyModel(this)),
-      m_selection(new QItemSelectionModel(m_proxyModel, this)), m_owner(owner) {
+      m_selection(new QItemSelectionModel(m_proxyModel, this)) {
     ObjectContext::bind(this);
     setFlags(Qt::Window);
     if (owner) {
-        setIcon(owner->windowIcon());
-        owner->installEventFilter(this);
-        updateOwner();
+        setIcon(owner->icon());
+        setTransientParent(owner);
     }
     m_proxyModel->setSourceModel(m_model);
     QFont logFont;
@@ -281,18 +280,6 @@ LogWindow::LogWindow(QWidget *owner)
             Qt::QueuedConnection);
     connect(m_model, &LogWindowModel::tagAdded, this, &LogWindow::updateTags);
     updateTags();
-}
-
-void LogWindow::updateOwner() {
-    if (auto *owner = WindowDialogs::presentationWindow(m_owner); owner && owner != transientParent())
-        setTransientParent(owner);
-}
-
-bool LogWindow::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == m_owner &&
-        (event->type() == QEvent::Show || event->type() == QEvent::WinIdChange))
-        updateOwner();
-    return QQuickView::eventFilter(watched, event);
 }
 
 bool LogWindow::event(QEvent *event) {

@@ -4,32 +4,30 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
 #include "SegmentedTabBar.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 
-#include <QEvent>
+#include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QVariantAnimation>
 
-TabPanelTitleBar::TabPanelTitleBar(QWidget *parent)
-    : QWidget(parent), m_hint(new ToolTipFilter(this, 500, false, true)),
+TabPanelTitleBar::TabPanelTitleBar(QObject *parent)
+    : QObject(parent), m_hint(new ToolTipFilter(this, 500, false, true)),
       m_animation(new QVariantAnimation(this)) {
     auto &engine = sharedEditorQmlEngine();
     installEditorQuickIcons(engine);
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/PanelHeader.qml")));
     m_header = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
-        {{"tabs", QVariant::fromValue(&m_tabs)}, {"controlFont", font()}}));
+        {{"tabs", QVariant::fromValue(&m_tabs)}, {"controlFont", QGuiApplication::font()}}));
     if (!m_header)
         qFatal("%s", qPrintable(component.errorString()));
     m_header->setParent(this);
     m_tabStrip = m_header->property("tabStrip").value<QQuickItem *>();
     m_toolbarPane = m_header->property("toolbarPane").value<QQuickItem *>();
     connect(m_header, &QQuickItem::windowChanged, this, [this] {
-        m_header->setProperty("sceneOffset", quickRenderWindowOffset(*m_header));
         updateActivationWindow();
     });
     connect(m_tabStrip, SIGNAL(currentIndexChanged()), this, SLOT(selectionChanged()));
@@ -45,6 +43,8 @@ TabPanelTitleBar::TabPanelTitleBar(QWidget *parent)
     m_header->setProperty("maximized", static_cast<bool>(appStatus->trackPanelCollapsed));
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TabPanelTitleBar::updateTheme);
+    connect(qGuiApp, &QGuiApplication::fontChanged, this, &TabPanelTitleBar::updateTheme);
+    connect(&engine, &EditorQmlEngine::languageChanged, this, &TabPanelTitleBar::retranslateUi);
     connect(m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         m_header->setOpacity(value.toReal());
     });
@@ -145,42 +145,18 @@ void TabPanelTitleBar::updateTheme() {
     if (!m_header)
         return;
     const auto *theme = ThemeManager::instance();
-    m_header->setProperty("controlFont", font());
-    setSegmentedTabColors(*m_tabStrip, palette(), false);
+    m_header->setProperty("controlFont", QGuiApplication::font());
+    setSegmentedTabColors(*m_tabStrip, QGuiApplication::palette(), false);
     m_header->setProperty("hoverFill", theme->semanticColor(QStringLiteral("control.fill.hover")));
     m_header->setProperty("pressedFill", theme->semanticColor(QStringLiteral("control.fill.pressed")));
     m_header->setProperty("checkedFill", theme->semanticColor(QStringLiteral("selection.fill")));
     m_header->setProperty("checkedHoverFill",
                           theme->semanticColor(QStringLiteral("selection.hoverFill")));
-    m_header->setProperty("iconColor", m_iconColor);
-    m_header->setProperty("disabledIconColor", m_iconDisabledColor);
-    m_header->setProperty("checkedIconColor", m_iconOnColor);
-    m_header->setProperty("disabledCheckedIconColor", m_iconOnDisabledColor);
-}
-
-QColor TabPanelTitleBar::iconColor() const { return m_iconColor; }
-void TabPanelTitleBar::setIconColor(const QColor &color) {
-    m_iconColor = color;
-    if (m_header)
-        m_header->setProperty("iconColor", color);
-}
-QColor TabPanelTitleBar::iconDisabledColor() const { return m_iconDisabledColor; }
-void TabPanelTitleBar::setIconDisabledColor(const QColor &color) {
-    m_iconDisabledColor = color;
-    if (m_header)
-        m_header->setProperty("disabledIconColor", color);
-}
-QColor TabPanelTitleBar::iconOnColor() const { return m_iconOnColor; }
-void TabPanelTitleBar::setIconOnColor(const QColor &color) {
-    m_iconOnColor = color;
-    if (m_header)
-        m_header->setProperty("checkedIconColor", color);
-}
-QColor TabPanelTitleBar::iconOnDisabledColor() const { return m_iconOnDisabledColor; }
-void TabPanelTitleBar::setIconOnDisabledColor(const QColor &color) {
-    m_iconOnDisabledColor = color;
-    if (m_header)
-        m_header->setProperty("disabledCheckedIconColor", color);
+    m_header->setProperty("iconColor", theme->semanticColor(QStringLiteral("icon.primary")));
+    const auto disabled = theme->semanticColor(QStringLiteral("icon.disabled"));
+    m_header->setProperty("disabledIconColor", disabled);
+    m_header->setProperty("checkedIconColor", theme->semanticColor(QStringLiteral("accent.default")));
+    m_header->setProperty("disabledCheckedIconColor", disabled);
 }
 
 void TabPanelTitleBar::updateActivationWindow() {
@@ -190,15 +166,6 @@ void TabPanelTitleBar::updateActivationWindow() {
             setActiveStyle(window->isActive());
         });
     }
-}
-
-void TabPanelTitleBar::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        retranslateUi();
-    if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange ||
-        event->type() == QEvent::StyleChange)
-        updateTheme();
 }
 
 void TabPanelTitleBar::retranslateUi() {

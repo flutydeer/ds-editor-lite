@@ -616,7 +616,7 @@ void DocumentWorkflowController::createSession() {
         ProjectLoadRequest request{m_pending.filePath, purpose, m_pending.requestId};
         m_session = handler->createSession(request, m_ui, this);
         if (m_session && m_ui)
-            m_session->setDialogParent(m_ui->documentWorkflowParentWidget());
+            m_session->setDialogParent(m_ui->documentWorkflowOwner());
     }
     if (!m_session) {
         m_error = {tr("Unsupported file"), tr("This operation is not supported.")};
@@ -728,7 +728,7 @@ void DocumentWorkflowController::cleanSession() {
 void DocumentWorkflowController::ensureProgressDialog(const ProjectLoadProgress &progress) {
     if (!m_progressDialog) {
         m_progressDialog =
-            new ProgressDialog(true, false, m_ui ? m_ui->documentWorkflowParentWidget() : nullptr);
+            new ProgressDialog(true, false, m_ui ? m_ui->documentWorkflowOwner() : nullptr);
         connect(m_progressDialog, &ProgressDialog::canceled, this,
                 &DocumentWorkflowController::cancelCurrentOperation);
         m_progressDialog->show();

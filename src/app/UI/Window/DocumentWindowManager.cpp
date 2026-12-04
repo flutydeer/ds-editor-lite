@@ -223,8 +223,6 @@ void DocumentWindowManager::activate(Document &document) const {
     if (window->windowStates().testFlag(Qt::WindowMinimized))
         window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
     auto *dialog = WindowDialogs::blockingWindow(*window);
-    if (!dialog && !window->controls()->isEnabled() && window->detachedPanelWindow())
-        dialog = WindowDialogs::blockingWindow(*window->detachedPanelWindow());
     if (dialog) {
         dialog->raise();
         dialog->requestActivate();

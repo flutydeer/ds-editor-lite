@@ -26,7 +26,6 @@
 #include <lite/Tasking/TaskManager.h>
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Button.h>
-#include "UI/Views/MainTitleBar/SystemWindowButton.h"
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Theme/ThemeLoader.h>
@@ -36,7 +35,7 @@
 #include "UI/Dialogs/ResourceCheck/ResourceCheckDialog.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
-#include "UI/Views/Common/EditorShortcutUtils.h"
+#include <QQuickItem>
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
@@ -70,17 +69,13 @@
 #include <utility>
 
 MainWindow::MainWindow() {
-    ObjectContext::bind(this);
     setProperty("dsMainWindow", true);
     setProperty("dsProjectWindow", QVariant::fromValue<QObject *>(this));
-    controls()->setProperty("dsMainWindow", true);
-    controls()->setProperty("dsProjectWindow", QVariant::fromValue<QObject *>(this));
     m_useNativeFrame = appOptions->appearance()->effectiveUseNativeFrame();
-    setProperty(EditorShortcutUtils::kEditorWindowProperty, true);
-    m_mainMenu = new MainMenuView(this, controls());
+    m_mainMenu = new MainMenuView(this, this);
     auto sections = TitleBarSections::forMainWindow(m_useNativeFrame);
     sections.mainMenu = mainMenuInWindow();
-    m_titleBar = new MainTitleBar(m_mainMenu, controls(), sections);
+    m_titleBar = new MainTitleBar(m_mainMenu, this, sections);
 
     auto *filePopup = m_titleBar->titleComboBox()->popupWindow();
     connect(filePopup, &ProjectPopupWindow::newProjectRequested, m_mainMenu->actionNew(),
@@ -101,7 +96,7 @@ MainWindow::MainWindow() {
         }
     });
 
-    Dialog::setGlobalContext(controls());
+    Dialog::setGlobalContext(this);
     Toast::setPresentationWindow(this);
     // The inference engine may reset an unusable execution provider during
     // startup; the notice can arrive before or after this window is built, so
@@ -156,13 +151,13 @@ MainWindow::MainWindow() {
             [this](const QList<int> &missingClipIds, const QList<int> &unconfirmedClipIds, int) {
                 if (missingClipIds.isEmpty() && unconfirmedClipIds.isEmpty())
                     return;
-                const auto dialog = new ResourceCheckDialog(missingClipIds, unconfirmedClipIds, controls());
+                const auto dialog = new ResourceCheckDialog(missingClipIds, unconfirmedClipIds, this);
                 dialog->setAttribute(Qt::WA_DeleteOnClose);
                 dialog->show();
             });
 
-    m_trackEditorView = new TrackEditorView;
-    m_bottomPanelView = new BottomPanelView(controls());
+    m_trackEditorView = new TrackEditorView(this);
+    m_bottomPanelView = new BottomPanelView(this);
     connect(m_bottomPanelView, &BottomPanelView::detachRequested, this,
             &MainWindow::detachBottomPanel);
     connect(m_bottomPanelView, &BottomPanelView::currentPageChanged, this, [this] {
@@ -198,10 +193,8 @@ MainWindow::MainWindow() {
 
 MainWindow::~MainWindow() {
     m_titleBar->attachQuickPresentation(nullptr);
-    if (m_bottomPanelDetached) {
-        m_bottomPanelView->removeEventFilter(this);
+    if (m_bottomPanelDetached)
         editorViewController->clearPanelWindows();
-    }
     editorViewController->setView(nullptr);
     documentWorkflowController->setUi(nullptr);
     // The editor is destroyed with its current rendering surface.
@@ -229,7 +222,7 @@ void MainWindow::updateLogWindowVisible() {
     if (enabled) {
         // Create lazily on first use; keep instance (and its history) when hidden
         if (!m_logWindow)
-            m_logWindow = std::make_unique<LogWindow>(controls());
+            m_logWindow = std::make_unique<LogWindow>(this);
         m_logWindow->show();
         m_logWindow->raise();
     } else if (m_logWindow) {
@@ -277,23 +270,16 @@ bool MainWindow::event(QEvent *event) {
 }
 
 void MainWindow::openAppOptions(const AppOptionsGlobal::Option option,
-                                QWidget *requestingWindow) {
-    // A detached panel window owns the menu that triggered this action. Parent
-    // the modal to that top-level window so it sits above it in the native
-    // z-order and follows its activation state.
-    auto *hostWindow = requestingWindow ? requestingWindow->window() : controls();
-    AppOptionsDialog::showStandaloneDialog(option, hostWindow);
+                                QWindow *requestingWindow) {
+    AppOptionsDialog::showStandaloneDialog(option, requestingWindow ? requestingWindow : this);
 }
 
-QWidget *MainWindow::documentWorkflowParentWidget() {
-    if (auto *owner = WindowDialogs::presentationWindow(m_workflowWindow);
-        owner && owner->isVisible())
-        return m_workflowWindow;
-    return controls();
+WindowDialogs::Owner MainWindow::documentWorkflowOwner() {
+    return m_workflowWindow && m_workflowWindow->isVisible() ? m_workflowWindow.data() : this;
 }
 
-void MainWindow::setWorkflowWindow(QWidget *origin) {
-    m_workflowWindow = origin ? origin->window() : controls();
+void MainWindow::setWorkflowWindow(QWindow *origin) {
+    m_workflowWindow = origin ? origin : this;
 }
 
 std::optional<AppOptionsGlobal::ProjectWindowMode>
@@ -309,7 +295,7 @@ std::optional<AppOptionsGlobal::ProjectWindowMode>
     else
         message = tr("Where would you like to open %1?").arg(QFileInfo(path).fileName());
     MessageDialog dialog(path.isEmpty() ? tr("New Project") : tr("Open Project"), message,
-                         documentWorkflowParentWidget());
+                         documentWorkflowOwner());
     dialog.setProjectModal();
     dialog.addCheckBox(tr("Remember my choice"));
     dialog.addAccentButton(tr("New Window"), static_cast<int>(ProjectWindowMode::NewWindow),
@@ -339,7 +325,7 @@ std::optional<AppOptionsGlobal::ProjectWindowMode>
     return selected;
 }
 
-void MainWindow::newOrOpenProject(QWidget *origin, const QStringList &paths,
+void MainWindow::newOrOpenProject(QWindow *origin, const QStringList &paths,
                                   std::optional<AppOptionsGlobal::ProjectWindowMode> windowMode) {
     const SingletonRegistry::Scope scope(ObjectContext::of(this));
     auto *manager = DocumentWindowManager::instance();
@@ -396,7 +382,7 @@ SaveDecision MainWindow::askDocumentSaveDecision() {
 
 SaveDecision MainWindow::askCloseDecision(const QString &progress, bool applicationModal) {
     SaveDecision decision = SaveDecision::Cancel;
-    Dialog dialog(documentWorkflowParentWidget());
+    Dialog dialog(documentWorkflowOwner());
     dialog.setWindowTitle(tr("Warning"));
     const auto name = documentWorkflowController->projectName();
     const auto title = tr("Save changes to %1?").arg(name.isEmpty() ? this->title() : name);
@@ -435,7 +421,7 @@ SaveDecision MainWindow::askCloseDecision(const QString &progress, bool applicat
 QString MainWindow::chooseDocumentSavePath(const QString &suggestedPath) {
     const auto *manager = DocumentWindowManager::instance();
     return WindowDialogs::getSaveFileName(
-        documentWorkflowParentWidget(), tr("Save project"), suggestedPath,
+        documentWorkflowOwner(), tr("Save project"), suggestedPath,
         tr("DiffScope Project File (*.dspx)"), nullptr,
         manager && manager->terminating() ? Qt::ApplicationModal : Qt::WindowModal);
 }
@@ -443,7 +429,7 @@ QString MainWindow::chooseDocumentSavePath(const QString &suggestedPath) {
 bool MainWindow::confirmOpenWithoutPackageMetadata() {
     MessageDialog dialog(tr("Package scan failed"),
                          tr("Singer package metadata is not available. Open the project anyway?"),
-                         documentWorkflowParentWidget());
+                         documentWorkflowOwner());
     dialog.setProjectModal();
     dialog.setTitle(tr("Package scan failed"));
     dialog.addAccentButton(tr("Open Anyway"), 1, QDialogButtonBox::AcceptRole);
@@ -452,7 +438,7 @@ bool MainWindow::confirmOpenWithoutPackageMetadata() {
 }
 
 void MainWindow::showDocumentWorkflowError(const ProjectOperationError &error) {
-    MessageDialog dialog({}, {}, documentWorkflowParentWidget());
+    MessageDialog dialog({}, {}, documentWorkflowOwner());
     dialog.setProjectModal();
     dialog.setWindowTitle(tr("Error"));
     dialog.setTitle(error.title);
@@ -581,14 +567,8 @@ bool MainWindow::setEditorPanelVisibility(const bool trackPanelVisible,
 
     if (m_bottomPanelDetached) {
         setPanelsVisible(trackPanelVisible, false);
-        m_trackEditorView->setVisible(trackPanelVisible);
-        // Hide the whole window, not just its content, so no empty frame is
-        // left behind when the detached panel is collapsed.
         m_detachedWindow->setVisible(bottomPanelVisible);
-        m_bottomPanelView->setVisible(bottomPanelVisible);
     } else {
-        m_trackEditorView->setVisible(true);
-        m_bottomPanelView->setVisible(true);
         setPanelsVisible(trackPanelVisible, bottomPanelVisible);
     }
 
@@ -608,8 +588,9 @@ bool MainWindow::showBottomPanelPage(const QString &pageId) {
 }
 
 bool MainWindow::showEditorRegion(const EditorViewGlobal::Region region) {
-    if (WindowDialogs::blocks(
-            region == EditorViewGlobal::Region::TrackPanel ? controls() : m_bottomPanelView->window()))
+    const auto *window = m_bottomPanelDetached && region != EditorViewGlobal::Region::TrackPanel
+                             ? static_cast<QWindow *>(m_detachedWindow.get()) : this;
+    if (WindowDialogs::blocks(*window))
         return false;
     if (region == EditorViewGlobal::Region::TrackPanel) {
         if (appStatus->trackPanelCollapsed &&
@@ -801,10 +782,7 @@ void MainWindow::detachBottomPanel() {
 
     m_bottomPanelDetached = true;
 
-    // The chrome window is created lazily and kept across detach/attach cycles,
-    // just like the log window. It is a true top-level window without a QWidget
-    // parent, so MainWindow owns it explicitly. Keeping it alive also means a
-    // close request can never delete the object that emitted it.
+    // Keep the top-level surface alive across docking and subsequent detachment.
     if (!m_detachedWindow) {
         m_detachedWindow = std::make_unique<DetachedPanelWindow>(this, m_useNativeFrame);
         connect(m_detachedWindow.get(), &DetachedPanelWindow::reattachRequested, this,
@@ -813,7 +791,7 @@ void MainWindow::detachBottomPanel() {
         m_detachedPlacement = std::make_unique<WindowPlacement>(*m_detachedWindow);
         m_detachedPlacement->restoreOrPlace(
             appOptions->window()->detachedPanelGeometry(),
-            QSize(960, qMax(m_bottomPanelView->height(), 480)));
+            QSize(960, qMax(qRound(editorPane()->height()), 480)));
     }
     m_detachedWindow->moveContentFrom(*this);
     m_bottomPanelView->titleBar()->setDetached(true);
@@ -826,7 +804,6 @@ void MainWindow::detachBottomPanel() {
     editorViewController->setPanelWindow(m_bottomPanelView, m_detachedWindow.get());
     editorViewController->activateWindowPanel(m_detachedWindow.get());
 
-    m_bottomPanelView->installEventFilter(this);
 }
 
 void MainWindow::attachBottomPanel() {
@@ -840,30 +817,24 @@ void MainWindow::attachBottomPanel() {
     // left it. A failure here must not block docking the panel back.
     m_detachedGeometry = m_detachedPlacement->saveGeometry();
 
-    m_bottomPanelView->removeEventFilter(this);
+    const bool returnActivation = m_detachedWindow->isActive();
     m_bottomPanelView->titleBar()->setDetached(false);
     m_detachedWindow->moveContentTo(*this);
     m_detachedWindow->hide();
     Toast::setPresentationWindow(this);
 
     setEditorPanelVisibility(!appStatus->trackPanelCollapsed, !appStatus->bottomPanelCollapsed);
-}
-
-bool MainWindow::eventFilter(QObject *watched, QEvent *event) {
-    // A close request can arrive at the panel itself (automation, keyboard
-    // shortcuts, tests) as well as at its window. Both mean "dock it back".
-    if (watched == m_bottomPanelView && event->type() == QEvent::Close && m_detachedWindow) {
-        event->ignore();
-        m_detachedWindow->close();
-        return true;
+    if (returnActivation && isVisible()) {
+        raise();
+        requestActivate();
     }
-    return EditorWorkspaceHost::eventFilter(watched, event);
+    update();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
     if (!m_documentCloseApproved) {
         event->ignore();
-        setWorkflowWindow(controls());
+        setWorkflowWindow(this);
         if (auto *manager = DocumentWindowManager::instance()) {
             if (auto *entry = manager->find(AppContext::instance<AppContext>()))
                 manager->close(*entry, TerminationSavePolicy::Prompt,
@@ -899,16 +870,16 @@ void MainWindow::closeEvent(QCloseEvent *event) {
         ShutdownMonitor::instance().commit();
         ShutdownMonitor::instance().setStage(ShutdownMonitor::Stage::CloseRequested);
         qDebug() << "Terminating background tasks...";
-        m_waitDoneDialog = new TaskDialog(nullptr, false, false, controls());
-        m_waitDoneDialog->setWindowModality(Qt::ApplicationModal);
-        m_waitDoneDialog->setTitle(tr("%1 is exiting...").arg(qApp->applicationDisplayName()));
-        m_waitDoneDialog->setMessage(tr("Terminating background tasks..."));
-
         m_waitDoneDialogDelayTimer.setSingleShot(true);
         m_waitDoneDialogDelayTimer.setInterval(500);
         connect(&m_waitDoneDialogDelayTimer, &QTimer::timeout, this, [this] {
-            if (m_waitDoneDialog)
-                m_waitDoneDialog->show();
+            if (m_isAllDone)
+                return;
+            m_waitDoneDialog = std::make_unique<TaskDialog>(nullptr, false, false, this);
+            m_waitDoneDialog->setWindowModality(Qt::ApplicationModal);
+            m_waitDoneDialog->setTitle(tr("%1 is exiting...").arg(qApp->applicationDisplayName()));
+            m_waitDoneDialog->setMessage(tr("Terminating background tasks..."));
+            m_waitDoneDialog->show();
         });
         m_waitDoneDialogDelayTimer.start();
 
@@ -947,7 +918,7 @@ void MainWindow::finishApplicationExit(TerminationMode mode) {
 void MainWindow::dockPanel() {
     if (m_bottomPanelDetached)
         attachBottomPanel();
-    m_workflowWindow = controls();
+    m_workflowWindow = this;
 }
 
 QByteArray MainWindow::detachedGeometry() const {
@@ -992,7 +963,7 @@ void MainWindow::dropEvent(QDropEvent *event) {
     auto files = ExternalFileClassifier::classifyDrop(event->mimeData()->urls());
     if (files.projectsOnly() && (files.projects.size() == 1 || DocumentWindowManager::instance())) {
         event->acceptProposedAction();
-        newOrOpenProject(controls(), files.projects, AppOptionsGlobal::ProjectWindowMode::CurrentWindow);
+        newOrOpenProject(this, files.projects, AppOptionsGlobal::ProjectWindowMode::CurrentWindow);
         return;
     }
     // The import controller handles mixed batches and media dropped outside the canvas.

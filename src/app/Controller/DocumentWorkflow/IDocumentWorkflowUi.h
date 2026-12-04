@@ -4,8 +4,7 @@
 #include "ProjectLoadTypes.h"
 
 #include <QString>
-
-class QWidget;
+#include <lite/GUI/Utils/WindowOwner.h>
 
 enum class SaveDecision { Save, Discard, Cancel };
 
@@ -13,7 +12,7 @@ class IDocumentWorkflowUi {
 public:
     virtual ~IDocumentWorkflowUi() = default;
 
-    [[nodiscard]] virtual QWidget *documentWorkflowParentWidget() = 0;
+    [[nodiscard]] virtual WindowDialogs::Owner documentWorkflowOwner() = 0;
     [[nodiscard]] virtual SaveDecision askDocumentSaveDecision() = 0;
     [[nodiscard]] virtual QString chooseDocumentSavePath(const QString &suggestedPath) = 0;
     [[nodiscard]] virtual bool confirmOpenWithoutPackageMetadata() = 0;

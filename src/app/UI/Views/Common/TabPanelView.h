@@ -12,7 +12,7 @@ class TabPanelView : public PanelView {
 
 public:
     explicit TabPanelView(AppGlobal::PanelType type = AppGlobal::Generic,
-                          QWidget *parent = nullptr);
+                          QObject *parent = nullptr);
     ~TabPanelView() override;
 
     void registerPage(TabPanelPage *page);
@@ -36,7 +36,6 @@ signals:
     void currentPageChanged(const QString &pageId, AppGlobal::PanelType panelType);
 
 protected:
-    void changeEvent(QEvent *event) override;
     void afterSetActive() override;
 
 private:

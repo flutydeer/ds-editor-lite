@@ -1,42 +1,31 @@
 #include "EditorWorkspaceHost.h"
 
 #include "UI/Views/BottomPanelView.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Views/Common/EditorShortcutUtils.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Controls/Toast.h>
-#include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/ObjectContext.h>
-#include <QApplication>
 #include <QDragEnterEvent>
 #include <QDropEvent>
-#include <QLayout>
 #include <QQuickItem>
 #include <QWKQuick/quickwindowagent.h>
 
 namespace {
-    QSize paneHint(QWidget *widget, bool minimum) {
-        if (!widget)
+    template <class Pane> QSize paneHint(Pane *pane, bool minimum) {
+        if (!pane)
             return {0, 0};
-        const auto hint = minimum ? widget->minimumSizeHint() : widget->sizeHint();
-        return hint.expandedTo(widget->minimumSize()).boundedTo(widget->maximumSize());
+        return minimum ? pane->minimumSizeHint() : pane->sizeHint();
     }
 }
 
-EditorWorkspaceHost::EditorWorkspaceHost() : m_controls(std::make_unique<QWidget>()) {
+EditorWorkspaceHost::EditorWorkspaceHost() : QQuickView(&sharedEditorQmlEngine(), nullptr) {
     ObjectContext::bind(this);
-    ObjectContext::bind(controls());
     setObjectName(QStringLiteral("editorWorkspaceScene"));
-    controls()->setAttribute(Qt::WA_DontShowOnScreen);
-    controls()->setAttribute(Qt::WA_QuitOnClose, false);
-    controls()->setProperty(EditorShortcutUtils::kEditorWindowProperty, true);
     setProperty(EditorShortcutUtils::kEditorWindowProperty, true);
-    WindowDialogs::setPresentationWindow(*controls(), *this);
-    connect(this, &QWindow::windowTitleChanged, controls(), &QWidget::setWindowTitle);
-    connect(this, &QWindow::screenChanged, controls(), &QWidget::setScreen);
-    ThemeManager::instance()->addStyleRoot(controls());
     setResizeMode(QQuickView::SizeRootObjectToView);
     setSource(QUrl(QStringLiteral("qrc:/ui/EditorWorkspace.qml")));
     m_root = rootObject();
@@ -45,32 +34,22 @@ EditorWorkspaceHost::EditorWorkspaceHost() : m_controls(std::make_unique<QWidget
     m_slots = {m_root->property("titlePane").value<QQuickItem *>(),
                m_root->property("trackPane").value<QQuickItem *>(),
                m_root->property("editorPane").value<QQuickItem *>()};
-    for (auto slot : {Title, Tracks, Editor}) {
-        auto *item = m_slots[slot];
-        const auto apply = [this, slot] { updatePane(slot); };
-        connect(item, &QQuickItem::xChanged, this, apply);
-        connect(item, &QQuickItem::yChanged, this, apply);
-        connect(item, &QQuickItem::widthChanged, this, apply);
-        connect(item, &QQuickItem::heightChanged, this, apply);
-    }
     connect(m_root, SIGNAL(panelsDragged(bool,bool)), this, SIGNAL(panelsDragged(bool,bool)));
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &EditorWorkspaceHost::updateBackdrop);
-    controls()->installEventFilter(this);
     updateBackdrop();
 }
 
 EditorWorkspaceHost::~EditorWorkspaceHost() {
-    for (auto *slot : m_slots)
-        disconnect(slot, nullptr, this, nullptr);
-    controls()->removeEventFilter(this);
-    if (auto *bar = qobject_cast<MainTitleBar *>(m_widgets[Title].data()))
-        bar->attachQuickPresentation(nullptr);
-    // Release the controls while the scene and its rendering resources still exist.
-    delete qobject_cast<BottomPanelView *>(editor());
-    if (auto *tracks = qobject_cast<TrackEditorView *>(m_widgets[Tracks].data()))
-        tracks->attachQuickPresentation(nullptr);
-    ThemeManager::instance()->removeStyleRoot(controls());
+    // Controllers release their items while the owning scene is still alive.
+    disconnect(m_editorHints);
+    if (m_titleBar)
+        disconnect(m_titleBar, nullptr, this, nullptr);
+    if (m_tracks)
+        disconnect(m_tracks, nullptr, this, nullptr);
+    delete m_editor;
+    delete m_tracks;
+    delete m_titleBar;
 }
 
 void EditorWorkspaceHost::setTitleBar(MainTitleBar *bar, bool nativeFrame) {
@@ -79,14 +58,16 @@ void EditorWorkspaceHost::setTitleBar(MainTitleBar *bar, bool nativeFrame) {
     if (!nativeFrame)
         setFlags(flags() | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
 #endif
-    setWidget(Title, bar);
+    m_titleBar = bar;
+    connect(bar, &MainTitleBar::layoutHintsChanged, this, &EditorWorkspaceHost::updateHints);
     bar->attachQuickPresentation(titlePane());
+    updateHints();
     if (nativeFrame)
         return;
     auto *agent = new QWK::QuickWindowAgent(this);
     agent->setup(this);
     agent->setTitleBar(bar->quickTitleBarItem());
-    using Role = SystemWindowButton::Role;
+    using Role = WindowControl;
     if (bar->quickSystemButton(Role::Close)) {
         agent->setSystemButton(QWK::WindowAgentBase::Minimize, bar->quickSystemButton(Role::Minimize));
         agent->setSystemButton(QWK::WindowAgentBase::Maximize, bar->quickSystemButton(Role::Maximize));
@@ -100,12 +81,28 @@ void EditorWorkspaceHost::setTitleBar(MainTitleBar *bar, bool nativeFrame) {
         agent->setHitTestVisible(item);
 }
 
-void EditorWorkspaceHost::setTracks(TrackEditorView *tracks) { setWidget(Tracks, tracks); }
-void EditorWorkspaceHost::setEditor(BottomPanelView *panel) { setWidget(Editor, panel); }
-QWidget *EditorWorkspaceHost::editor() const { return m_widgets[Editor]; }
+void EditorWorkspaceHost::setTracks(TrackEditorView *tracks) {
+    Q_ASSERT(!m_tracks);
+    m_tracks = tracks;
+    m_tracks->setParent(this);
+    m_tracks->attachQuickPresentation(m_slots[Tracks]);
+    connect(m_tracks, &PanelView::layoutHintsChanged, this, &EditorWorkspaceHost::updateHints);
+    m_root->setProperty("hasTracks", true);
+    updateHints();
+}
+
+void EditorWorkspaceHost::setEditor(BottomPanelView *panel) {
+    Q_ASSERT(!m_editor);
+    m_editor = panel;
+    panel->setParent(this);
+    panel->attachQuickPresentation(editorPane());
+    m_editorHints = connect(panel, &PanelView::layoutHintsChanged, this, &EditorWorkspaceHost::updateHints);
+    m_root->setProperty("hasEditor", true);
+    updateHints();
+}
 
 bool EditorWorkspaceHost::tracksHaveFocus() const {
-    const auto *track = qobject_cast<TrackEditorView *>(m_widgets[Tracks].data());
+    const auto *track = m_tracks;
     if (!track || !track->panelVisible() || !isActive())
         return false;
     const auto *item = track->quickContent();
@@ -113,34 +110,16 @@ bool EditorWorkspaceHost::tracksHaveFocus() const {
     return focused && (focused == item || item->isAncestorOf(focused));
 }
 
-void EditorWorkspaceHost::setWidget(Slot slot, QWidget *widget) {
-    if (m_widgets[slot] == widget)
-        return;
-    Q_ASSERT(!m_widgets[slot]);
-    m_widgets[slot] = widget;
-    widget->setParent(controls());
-    widget->ensurePolished();
-    widget->show();
-    if (slot == Tracks) {
-        qobject_cast<TrackEditorView *>(widget)->attachQuickPresentation(m_slots[Tracks]);
-        m_root->setProperty("hasTracks", true);
-    } else if (slot == Editor) {
-        qobject_cast<BottomPanelView *>(widget)->attachQuickPresentation(editorPane());
-        m_root->setProperty("hasEditor", true);
-    }
-    updateHints();
-    updatePane(slot);
-}
-
 void EditorWorkspaceHost::moveEditorTo(EditorWorkspaceHost &destination) {
-    auto *panel = qobject_cast<BottomPanelView *>(editor());
+    auto *panel = m_editor;
     if (!panel || &destination == this)
         return;
     Q_ASSERT(!destination.editor());
     QPointer<QQuickItem> focus = activeFocusItem();
     if (!focus || !editorPane()->isAncestorOf(focus))
         focus.clear();
-    m_widgets[Editor] = nullptr;
+    disconnect(m_editorHints);
+    m_editor = nullptr;
     destination.setEditor(panel);
     m_root->setProperty("hasEditor", false);
     updateHints();
@@ -163,16 +142,16 @@ QList<int> EditorWorkspaceHost::panelSizes() const {
 }
 
 void EditorWorkspaceHost::updateHints() {
-    m_root->setProperty("titleHeight", paneHint(m_widgets[Title], false).height());
-    m_root->setProperty("minimumTrackHeight", paneHint(m_widgets[Tracks], true).height());
-    m_root->setProperty("minimumEditorHeight", paneHint(m_widgets[Editor], true).height());
-    m_root->setProperty("preferredTrackHeight", paneHint(m_widgets[Tracks], false).height());
+    m_root->setProperty("titleHeight", paneHint(m_titleBar, false).height());
+    m_root->setProperty("minimumTrackHeight", paneHint(m_tracks, true).height());
+    m_root->setProperty("minimumEditorHeight", paneHint(m_editor, true).height());
+    m_root->setProperty("preferredTrackHeight", paneHint(m_tracks, false).height());
 }
 
 QSize EditorWorkspaceHost::combinedHint(bool minimum) const {
-    const auto title = paneHint(m_widgets[Title], minimum);
-    const auto top = paneHint(m_widgets[Tracks], minimum);
-    const auto bottom = paneHint(m_widgets[Editor], minimum);
+    const auto title = paneHint(m_titleBar, minimum);
+    const auto top = paneHint(m_tracks, minimum);
+    const auto bottom = paneHint(m_editor, minimum);
     const auto inset = m_root->property("inset").toInt();
     const auto gap = m_root->property("split").toBool() ? m_root->property("dividerHeight").toInt() : 0;
     return {qMax(title.width(), qMax(top.width(), bottom.width()) + 2 * inset),
@@ -181,15 +160,6 @@ QSize EditorWorkspaceHost::combinedHint(bool minimum) const {
 
 QSize EditorWorkspaceHost::sizeHint() const { return combinedHint(false); }
 QSize EditorWorkspaceHost::minimumSizeHint() const { return combinedHint(true); }
-
-void EditorWorkspaceHost::updatePane(Slot slot) {
-    if (auto *widget = m_widgets[slot].data()) {
-        auto *item = m_slots[slot];
-        widget->setGeometry(QRect(item->position().toPoint(), item->size().toSize()));
-        if (auto *layout = widget->layout())
-            layout->activate();
-    }
-}
 
 void EditorWorkspaceHost::updateBackdrop() {
     setColor(ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
@@ -219,18 +189,8 @@ bool EditorWorkspaceHost::event(QEvent *event) {
             if (!m_nativeFrame)
                 WindowFrameUtils::mergeTitleBarIntoContent(*this);
             break;
-        case QEvent::Resize:
-            if (m_controls)
-                controls()->resize(size());
-            break;
         default:
             break;
     }
     return QQuickView::event(event);
-}
-
-bool EditorWorkspaceHost::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == controls() && event->type() == QEvent::LayoutRequest && m_root)
-        updateHints();
-    return QQuickView::eventFilter(watched, event);
 }

@@ -1,5 +1,4 @@
 #include "TabPanelView.h"
-#include "EditorInputSurface.h"
 
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Views/Common/TabPanelPage.h"
@@ -9,6 +8,7 @@
 
 #include <QQmlComponent>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QEvent>
 #include <QSignalBlocker>
 
@@ -25,12 +25,8 @@ namespace {
     }
 }
 
-TabPanelView::TabPanelView(AppGlobal::PanelType type, QWidget *parent)
+TabPanelView::TabPanelView(AppGlobal::PanelType type, QObject *parent)
     : PanelView(type, parent), m_tabPanelTitleBar(new TabPanelTitleBar(this)) {
-    setAttribute(Qt::WA_TransparentForMouseEvents);
-    setAttribute(Qt::WA_NoSystemBackground);
-    m_tabPanelTitleBar->hide();
-
     QQmlComponent component(&sharedEditorQmlEngine(),
                             QUrl(QStringLiteral("qrc:/ui/EditorPanel.qml")));
     m_quickContent = qobject_cast<QQuickItem *>(component.create());
@@ -42,11 +38,12 @@ TabPanelView::TabPanelView(AppGlobal::PanelType type, QWidget *parent)
     m_tabPanelTitleBar->attachQuickPresentation(headerSlot);
     const auto updateHeader = [this] {
         m_quickContent->setProperty("headerHeight", m_tabPanelTitleBar->sizeHint().height());
-        updateGeometry();
+        emit layoutHintsChanged();
     };
     const auto *header = m_tabPanelTitleBar->quickContent();
     connect(header, &QQuickItem::implicitHeightChanged, this, updateHeader);
-    connect(header, &QQuickItem::implicitWidthChanged, this, &TabPanelView::updateGeometry);
+    connect(header, &QQuickItem::implicitWidthChanged, this, &TabPanelView::layoutHintsChanged);
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this, &TabPanelView::retranslateUi);
     updateHeader();
     connect(m_tabPanelTitleBar, &TabPanelTitleBar::currentChanged, this, &TabPanelView::selectPage);
     connect(m_tabPanelTitleBar, &TabPanelTitleBar::detachRequested, this,
@@ -72,7 +69,8 @@ void TabPanelView::attachQuickPresentation(QQuickItem *slot) {
 }
 
 bool TabPanelView::panelVisible() const {
-    return EditorInputSurface(m_quickContent).isVisible();
+    return m_quickContent->isVisible() && m_quickContent->window() &&
+           m_quickContent->window()->isVisible();
 }
 
 QSize TabPanelView::sizeHint() const { return layoutSizeHint(false); }
@@ -81,13 +79,11 @@ QSize TabPanelView::minimumSizeHint() const { return layoutSizeHint(true); }
 
 QSize TabPanelView::layoutSizeHint(bool minimum) const {
     auto header = minimum ? m_tabPanelTitleBar->minimumSizeHint() : m_tabPanelTitleBar->sizeHint();
-    header.setHeight(qMin(header.height(), m_tabPanelTitleBar->maximumHeight()));
     QSize body(0, 0);
     for (const auto &page : m_pages) {
         const auto *controller = page.controller;
         const auto hint = minimum ? controller->minimumSizeHint() : controller->sizeHint();
-        body = body.expandedTo(
-            hint.expandedTo(controller->minimumSize()).boundedTo(controller->maximumSize()));
+        body = body.expandedTo(hint);
     }
     return {qMax(header.width() + 2, body.width()), header.height() + body.height()};
 }
@@ -121,9 +117,8 @@ void TabPanelView::updatePresentedPages() {
 void TabPanelView::registerPage(TabPanelPage *controller) {
     QSignalBlocker blocker(m_tabPanelTitleBar);
     controller->setParent(this);
-    controller->hide();
     const Page page{controller, pageSlot(m_pageSlot),
-                    controller->toolBar() ? pageSlot(m_tabPanelTitleBar->toolbarPane()) : nullptr};
+                    controller->hasToolBar() ? pageSlot(m_tabPanelTitleBar->toolbarPane()) : nullptr};
     const auto index = m_pages.size();
     m_pages.append(page);
     m_tabPanelTitleBar->addTab(controller->tabName());
@@ -196,19 +191,11 @@ void TabPanelView::updateToolbarHints() {
     QSize preferred(0, 0);
     QSize minimum(0, 0);
     for (const auto &page : m_pages) {
-        if (const auto *toolbar = page.controller->toolBar()) {
-            preferred = preferred.expandedTo(toolbar->sizeHint());
-            minimum = minimum.expandedTo(toolbar->minimumSizeHint());
-        }
+        preferred = preferred.expandedTo(page.controller->toolBarSizeHint());
+        minimum = minimum.expandedTo(page.controller->toolBarMinimumSizeHint());
     }
     m_tabPanelTitleBar->setToolbarHints(preferred, minimum);
-    updateGeometry();
-}
-
-void TabPanelView::changeEvent(QEvent *event) {
-    PanelView::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        retranslateUi();
+    emit layoutHintsChanged();
 }
 
 void TabPanelView::retranslateUi() {

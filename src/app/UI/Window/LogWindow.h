@@ -74,21 +74,19 @@ class LogWindow final : public QQuickView {
     Q_OBJECT
 
 public:
-    explicit LogWindow(QWidget *owner = nullptr);
+    explicit LogWindow(QWindow *owner = nullptr);
 
 public slots:
     bool close();
 
 protected:
     bool event(QEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
 
 private:
     void retranslateUi();
     void updateTheme();
-    void updateOwner();
     void updateTags();
 
 private slots:
@@ -102,7 +100,6 @@ private:
     LogFilterProxyModel *m_proxyModel;
     QItemSelectionModel *m_selection;
     QPersistentModelIndex m_anchor;
-    QPointer<QWidget> m_owner;
     bool m_closingFromApplication = false;
 };
 

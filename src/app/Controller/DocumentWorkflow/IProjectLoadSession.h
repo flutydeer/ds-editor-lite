@@ -5,7 +5,7 @@
 
 #include <QObject>
 #include <QPointer>
-#include <QWidget>
+#include <lite/GUI/Utils/WindowOwner.h>
 
 class IProjectLoadSession : public QObject {
     Q_OBJECT
@@ -23,13 +23,13 @@ public:
         m_sourcePath = path;
     }
 
-    void setDialogParent(QWidget *widget) {
-        m_dialogParent = widget;
+    void setDialogParent(WindowDialogs::Owner owner) {
+        m_dialogParent = owner;
     }
 
 protected:
     QString m_sourcePath;
-    QPointer<QWidget> m_dialogParent;
+    WindowDialogs::Owner m_dialogParent;
 
 signals:
     void progressChanged(const ProjectLoadProgress &progress);

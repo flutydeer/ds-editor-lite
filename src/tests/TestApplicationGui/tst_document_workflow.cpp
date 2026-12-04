@@ -40,7 +40,7 @@
 namespace {
     class WorkflowPrompt final : public IDocumentWorkflowUi {
     public:
-        QWidget *documentWorkflowParentWidget() override {
+        WindowDialogs::Owner documentWorkflowOwner() override {
             return nullptr;
         }
 

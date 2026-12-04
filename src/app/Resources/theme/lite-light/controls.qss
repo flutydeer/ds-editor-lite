@@ -1180,17 +1180,6 @@ QToolTip {
 }
 
 
-/* PanelView */
-PanelView {
-    background: ${surface.panel};
-    border: 1px solid ${border.subtle};
-    border-radius: 6px;
-}
-
-PanelView[activePanel="true"] {
-    border: 1px solid ${border.strong};
-}
-
 /* TimeGraphicsView */
 TimeGraphicsView {
     qproperty-barLineColor: ${editor.grid.bar};
@@ -1200,12 +1189,6 @@ TimeGraphicsView {
     qproperty-lastPlayPosIndicatorColor: ${editor.lastPlayhead};
     qproperty-rubberBandBorderColor: ${editor.selection.border};
     qproperty-rubberBandFillColor: ${editor.selection.fill};
-}
-
-TabPanelTitleBar {
-    border-bottom: 1px solid ${border.subtle};
-    min-width: 12px;
-    max-height: 40px;
 }
 
 DividerLine {
@@ -1285,14 +1268,6 @@ TimelineView {
     qproperty-pieceRunningColorHigh: ${timeline.task.runningHigh};
     qproperty-pieceSuccessColor: ${timeline.task.success};
     qproperty-pieceFailedColor: ${timeline.task.failed};
-}
-
-/* TabPanelTitleBar icon colors */
-TabPanelTitleBar {
-    qproperty-iconColor: ${icon.primary};
-    qproperty-iconDisabledColor: ${icon.disabled};
-    qproperty-iconOnColor: ${accent.default};
-    qproperty-iconOnDisabledColor: ${icon.disabled};
 }
 
 /* MIDI synthesizer settings page */

@@ -22,11 +22,10 @@ namespace {
 DetachedPanelWindow::DetachedPanelWindow(MainWindow *mainWindow, const bool useNativeFrame)
     : m_mainWindow(mainWindow) {
     setProperty("dsProjectWindow", QVariant::fromValue<QObject *>(mainWindow));
-    controls()->setProperty("dsProjectWindow", QVariant::fromValue<QObject *>(mainWindow));
-    m_menuView = new MainMenuView(mainWindow, controls());
+    m_menuView = new MainMenuView(mainWindow, this);
     auto sections = TitleBarSections::forDetachedPanel(useNativeFrame);
     sections.mainMenu = !m_menuView->isNativeMenuBar();
-    m_titleBar = new MainTitleBar(m_menuView, controls(), sections);
+    m_titleBar = new MainTitleBar(m_menuView, this, sections);
     setTitleBar(m_titleBar, useNativeFrame);
     setMinimumWidth(kMinimumWindowWidth);
     refreshWindowTitle();
@@ -51,10 +50,6 @@ void DetachedPanelWindow::moveContentFrom(EditorWorkspaceHost &source) {
 
 void DetachedPanelWindow::moveContentTo(EditorWorkspaceHost &destination) {
     moveEditorTo(destination);
-}
-
-QWidget *DetachedPanelWindow::contentWidget() const {
-    return editor();
 }
 
 MainTitleBar *DetachedPanelWindow::titleBar() const {
@@ -91,7 +86,7 @@ void DetachedPanelWindow::dropEvent(QDropEvent *event) {
     const auto files = ExternalFileClassifier::classifyDrop(event->mimeData()->urls());
     if (m_mainWindow && files.projectsOnly()) {
         event->acceptProposedAction();
-        m_mainWindow->newOrOpenProject(controls(), files.projects,
+        m_mainWindow->newOrOpenProject(this, files.projects,
                                        AppOptionsGlobal::ProjectWindowMode::CurrentWindow);
     }
 }

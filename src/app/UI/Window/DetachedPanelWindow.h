@@ -20,7 +20,6 @@ public:
     // Transfer the live editor directly between the two window hierarchies.
     void moveContentFrom(EditorWorkspaceHost &source);
     void moveContentTo(EditorWorkspaceHost &destination);
-    [[nodiscard]] QWidget *contentWidget() const;
     [[nodiscard]] MainTitleBar *titleBar() const;
     [[nodiscard]] MainMenuView *menuView() const;
 
