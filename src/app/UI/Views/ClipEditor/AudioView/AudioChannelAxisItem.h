@@ -4,7 +4,6 @@
 #include <QQuickItem>
 #include <QFont>
 #include <QImage>
-#include <functional>
 
 // Decibel ruler for the audio channel lanes.
 class AudioChannelAxisItem final : public QQuickItem {
@@ -19,13 +18,10 @@ class AudioChannelAxisItem final : public QQuickItem {
     Q_PROPERTY(QColor laneBackgroundColor READ laneBackgroundColor WRITE setLaneBackgroundColor)
 
 public:
-    enum class ThemeSource { ApplicationPalette, HostProperties };
-    explicit AudioChannelAxisItem(QQuickItem *parent = nullptr,
-                                  ThemeSource theme = ThemeSource::ApplicationPalette);
+    explicit AudioChannelAxisItem(QQuickItem *parent = nullptr);
     void setAxisFont(const QFont &font);
     const QFont &axisFont() const { return m_font; }
     void setHostOrigin(const QPointF &origin);
-    void setHostBackground(std::function<QImage()> source);
 
     void setChannelCount(int count);
     [[nodiscard]] int channelCount() const;
@@ -55,7 +51,6 @@ private:
     void paintAxis(QImage &image, qreal dpr, const QPointF &phase);
     QFont m_font;
     QPointF m_hostOrigin;
-    std::function<QImage()> m_background;
     QImage m_image;
     QRectF m_target;
     int m_channelCount = 1;

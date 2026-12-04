@@ -477,11 +477,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
         QVERIFY(!windows.terminating());
         QCOMPARE(appOptions->window()->mainWindowGeometry(), geometry);
         QTRY_VERIFY(!closedWindow);
-        MainMenuView *appMenu = nullptr;
-        for (auto *widget : QApplication::topLevelWidgets()) {
-            if (auto *menu = qobject_cast<MainMenuView *>(widget); menu && !menu->parentWidget())
-                appMenu = menu;
-        }
+        auto *appMenu = windows.findChild<MainMenuView *>();
         QVERIFY(appMenu);
         if (dirty)
             dockReopen(windows);

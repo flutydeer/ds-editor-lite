@@ -341,21 +341,16 @@ public:
     QColor emptyViewBackgroundColor = {24, 26, 32};
 };
 
-AudioCanvasItem::AudioCanvasItem(QQuickItem *parent, ThemeSource theme)
+AudioCanvasItem::AudioCanvasItem(QQuickItem *parent)
     : EditorCanvasItem(parent), m_document(SingletonRegistry::current()),
       d(std::make_unique<Private>(this)) {
     ObjectContext::bind(this);
     setAcceptTouchEvents(true);
     d->touchController = new EditorTouchController(this, this);
-    if (theme == ThemeSource::ApplicationPalette) {
-        applyTheme();
-        ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                               &AudioCanvasItem::applyTheme);
-        qGuiApp->installEventFilter(this);
-    } else {
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                &AudioCanvasItem::requestSnapshot);
-    }
+    applyTheme();
+    ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+                           &AudioCanvasItem::applyTheme);
+    qGuiApp->installEventFilter(this);
     connect(appModel, &AppModel::timelineChanged, this, &AudioCanvasItem::requestSnapshot);
     connect(appStatus, &AppStatus::pianoRollQuantizeChanged, this, &AudioCanvasItem::requestSnapshot);
     watchWindow(window());

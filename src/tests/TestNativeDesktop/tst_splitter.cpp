@@ -326,8 +326,8 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     const auto document = fixture.context->m_coreRuntime->documentVersion();
     const auto initial = workspace->panelSizes();
     const auto shrinkable = [&](int index) {
-        QWidget *pane = index == 0 ? static_cast<QWidget *>(tracks) : bottom;
-        const auto minimum = pane->minimumSizeHint().expandedTo(pane->minimumSize()).height();
+        const PanelView *pane = index == 0 ? static_cast<PanelView *>(tracks) : bottom;
+        const auto minimum = pane->minimumSizeHint().height();
         return initial.at(index) - minimum;
     };
     const auto topRoom = shrinkable(0);

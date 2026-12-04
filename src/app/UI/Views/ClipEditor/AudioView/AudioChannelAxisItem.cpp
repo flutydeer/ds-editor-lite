@@ -28,16 +28,14 @@ namespace {
     };
 }
 
-AudioChannelAxisItem::AudioChannelAxisItem(QQuickItem *parent, ThemeSource theme)
+AudioChannelAxisItem::AudioChannelAxisItem(QQuickItem *parent)
     : QQuickItem(parent), m_font(QGuiApplication::font()) {
     setFlag(ItemHasContents);
     setClip(true);
     setImplicitWidth(audioChannelAxisWidth);
-    if (theme == ThemeSource::ApplicationPalette) {
-        applyTheme();
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                &AudioChannelAxisItem::applyTheme);
-    }
+    applyTheme();
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &AudioChannelAxisItem::applyTheme);
     requestAxis();
 }
 
@@ -60,11 +58,6 @@ void AudioChannelAxisItem::applyTheme() {
 void AudioChannelAxisItem::requestAxis() {
     polish();
     update();
-}
-
-void AudioChannelAxisItem::setHostBackground(std::function<QImage()> source) {
-    m_background = std::move(source);
-    requestAxis();
 }
 
 void AudioChannelAxisItem::setHostOrigin(const QPointF &origin) {
@@ -104,14 +97,9 @@ void AudioChannelAxisItem::updatePolish() {
     const auto phase = absolute - absolute.toPoint();
     const auto pixels = (size() * dpr).toSize();
     m_target = QRectF((scene.toPoint() - scene) / dpr, QSizeF(pixels) / dpr);
-    QImage surface;
-    if (m_background && m_laneBackgroundColor.alpha() < 255)
-        surface = m_background();
-    if (surface.size() != pixels || surface.isNull()) {
-        const bool opaque = m_laneBackgroundColor.alpha() == 255;
-        surface = QImage(pixels, opaque ? QImage::Format_RGB32 : QImage::Format_ARGB32_Premultiplied);
-        surface.fill(opaque ? m_laneBackgroundColor : Qt::transparent);
-    }
+    const bool opaque = m_laneBackgroundColor.alpha() == 255;
+    QImage surface(pixels, opaque ? QImage::Format_RGB32 : QImage::Format_ARGB32_Premultiplied);
+    surface.fill(opaque ? m_laneBackgroundColor : Qt::transparent);
     if (surface.format() == QImage::Format_RGB32) {
         ScreenTextImage raster(std::move(surface));
         paintAxis(raster, dpr, phase);

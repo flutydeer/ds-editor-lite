@@ -39,6 +39,7 @@ DocumentWindowManager::DocumentWindowManager(AppContext &process, LastWindowBeha
     if (keepsRunningWithoutWindows()) {
         const SingletonRegistry::Scope scope(m_process.services());
         m_applicationMenu = std::make_unique<MainMenuView>(nullptr, nullptr);
+        m_applicationMenu->setParent(this);
     }
     if (process.hasGui())
         qApp->installEventFilter(this);

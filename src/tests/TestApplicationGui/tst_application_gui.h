@@ -385,8 +385,8 @@ private slots:
     void adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPanel();
     void clipToolsKeepTheirShapeAtFractionalPositions();
     void clipToolbarHintsFollowTheHoveredTool();
-    void themeQssDoesNotWarnOnAudioBackends_data();
-    void themeQssDoesNotWarnOnAudioBackends();
+    void audioCanvasFollowsTheWindowTheme_data();
+    void audioCanvasFollowsTheWindowTheme();
     void cleanup();
     void cleanupTestCase();
 

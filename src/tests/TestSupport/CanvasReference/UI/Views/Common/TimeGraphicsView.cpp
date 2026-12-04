@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QCursor>
 #include <QHideEvent>
+#include <QFile>
 #include <QNativeGestureEvent>
 #include <QPainter>
 #include <QScrollBar>
@@ -28,11 +29,28 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/GUI/Animation/AnimationUtils.h>
 #include <lite/GUI/Controls/OverlayScrollBar.h>
+#include <lite/GUI/Theme/ThemeColorResolver.h>
+#include <lite/GUI/Theme/ThemeLoader.h>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 
 TimeGraphicsView::TimeGraphicsView(TimeGraphicsScene *scene, bool showLastPlaybackPosition,
                                    QWidget *parent)
     : QGraphicsView(parent), m_scene(scene), m_wheelController(this, m_wheelInput, this) {
+    const auto styleReference = [this](const QString &themeId) {
+        QFile style(QStringLiteral(":/canvas-reference/%1.qss").arg(themeId));
+        if (!style.open(QIODevice::ReadOnly))
+            return;
+        if (const auto theme = ThemeLoader::load(themeId)) {
+            const auto sheet = ThemeColorResolver::applyToStyleSheet(
+                QString::fromUtf8(style.readAll()), {.tokens = theme->semanticColors});
+            if (sheet)
+                setStyleSheet(*sheet);
+        }
+    };
+    auto *themes = ThemeManager::instance();
+    connect(themes, &ThemeManager::themeChanged, this, styleReference);
+    styleReference(themes->currentThemeId());
     setRenderHint(QPainter::Antialiasing);
     setViewportUpdateMode(QGraphicsView::MinimalViewportUpdate);
     setAttribute(Qt::WA_AcceptTouchEvents);

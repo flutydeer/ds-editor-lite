@@ -1,4 +1,5 @@
 #include "TrackSidebarGrip.h"
+#include <QCursor>
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QTouchEvent>

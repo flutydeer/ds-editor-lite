@@ -43,7 +43,7 @@ TabPanelTitleBar::TabPanelTitleBar(QObject *parent)
     m_header->setProperty("maximized", static_cast<bool>(appStatus->trackPanelCollapsed));
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TabPanelTitleBar::updateTheme);
-    connect(qGuiApp, &QGuiApplication::fontChanged, this, &TabPanelTitleBar::updateTheme);
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, &TabPanelTitleBar::updateTheme);
     connect(&engine, &EditorQmlEngine::languageChanged, this, &TabPanelTitleBar::retranslateUi);
     connect(m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         m_header->setOpacity(value.toReal());

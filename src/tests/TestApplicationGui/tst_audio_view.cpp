@@ -4,7 +4,6 @@
 #include "UI/Views/ClipEditor/AudioView/AudioChannelAxisItem.h"
 #include "UI/Views/ClipEditor/AudioView/AudioViewGraphicsScene.h"
 #include "UI/Views/ClipEditor/AudioView/AudioViewGraphicsView.h"
-#include "UI/Views/ClipEditor/AudioView/AudioViewRhiWidget.h"
 #include "UI/Views/ClipEditor/AudioView/AudioCanvasItem.h"
 #include "UI/Views/Common/AudioLoadHint.h"
 #include "UI/Views/ClipEditor/AudioView/AudioView.h"
@@ -18,6 +17,7 @@
 #include "Model/AppStatus/AppStatus.h"
 
 #include <lite/GUI/Theme/ThemeLoader.h>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/MusicBase/Timeline.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -37,13 +37,11 @@
 #include <QScrollBar>
 #include <QScopeGuard>
 #include <QSignalSpy>
-#include <QStyle>
 #include <QTemporaryDir>
 #include <QWidget>
 #include <QtTest/QTest>
 
 #include <cmath>
-#include <cstdio>
 #include <numbers>
 
 namespace {
@@ -392,10 +390,12 @@ void ApplicationGuiTests::audioViewStartsAtTheLeftEnd() {
 // The RHI canvas is view-only, but a finger still has to pan and pinch it, the same
 // way it moves the piano roll and the arrangement
 void ApplicationGuiTests::audioViewRhiTakesTouchGestures() {
-    AudioViewRhiWidget view;
-    view.resize(600, 200);
-    view.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QQuickWindow window;
+    window.resize(600, 200);
+    AudioCanvasItem view(window.contentItem());
+    view.setSize(window.size());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
 
     AudioViewContent content;
     content.clipId = 1;
@@ -413,7 +413,7 @@ void ApplicationGuiTests::audioViewRhiTakesTouchGestures() {
 
     // One finger travelling left drags the material along, so the bar leaves the left end
     auto *device = QTest::createTouchDevice();
-    auto pan = QTest::touchEvent(&view, device, false);
+    auto pan = QTest::touchEvent(&window, device, false);
     pan.press(0, QPoint(500, 100)).commit(false);
     pan.move(0, QPoint(400, 100)).commit(false);
     pan.move(0, QPoint(300, 100)).commit(false);
@@ -424,7 +424,7 @@ void ApplicationGuiTests::audioViewRhiTakesTouchGestures() {
 
     // Two fingers spreading apart widen the time axis
     const auto before = view.scaleX();
-    auto pinch = QTest::touchEvent(&view, device, false);
+    auto pinch = QTest::touchEvent(&window, device, false);
     pinch.press(0, QPoint(250, 100)).commit(false);
     pinch.press(1, QPoint(350, 100)).commit(false);
     pinch.move(0, QPoint(150, 100)).commit(false);
@@ -527,10 +527,12 @@ void ApplicationGuiTests::audioViewKeepsItsLocalScrollWhenTheClipMoves() {
     QVERIFY(legacyBar > 0);
     const auto legacyLocalTick = legacyView.startTick() - content.contentStartTick();
 
-    AudioViewRhiWidget rhiView;
-    rhiView.resize(600, 200);
-    rhiView.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&rhiView));
+    QQuickWindow window;
+    window.resize(600, 200);
+    AudioCanvasItem rhiView(window.contentItem());
+    rhiView.setSize(window.size());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
     rhiView.setContent(content);
     QTest::qWait(150);
     rhiView.setHorizontalBarValue(150);
@@ -558,71 +560,26 @@ void ApplicationGuiTests::audioViewKeepsItsLocalScrollWhenTheClipMoves() {
                             .arg(rhiLocalTick)));
 }
 
-namespace {
-    QStringList *s_propertyWarnings = nullptr;
-    QtMessageHandler s_previousMessageHandler = nullptr;
-
-    void collectPropertyWarnings(const QtMsgType type, const QMessageLogContext &context,
-                                 const QString &message) {
-        if (s_propertyWarnings && type == QtWarningMsg &&
-            (message.contains(QStringLiteral("does not have a property named")) ||
-             message.contains(QStringLiteral("cannot design property named"))))
-            s_propertyWarnings->append(message);
-        if (s_previousMessageHandler) {
-            s_previousMessageHandler(type, context, message);
-        } else {
-            const auto bytes = message.toLocal8Bit();
-            std::fprintf(stderr, "%s\n", bytes.constData());
-        }
-    }
-} // namespace
-
-// Qt checks every qproperty-* declaration against the widget meta object while
-// polishing. A selector shared by the two audio backends must therefore only
-// name properties both of them declare, or the log fills up on every startup.
-void ApplicationGuiTests::themeQssDoesNotWarnOnAudioBackends_data() {
+void ApplicationGuiTests::audioCanvasFollowsTheWindowTheme_data() {
     QTest::addColumn<QString>("themeId");
     QTest::newRow("dark") << QStringLiteral("lite-dark");
     QTest::newRow("light") << QStringLiteral("lite-light");
 }
 
-void ApplicationGuiTests::themeQssDoesNotWarnOnAudioBackends() {
+void ApplicationGuiTests::audioCanvasFollowsTheWindowTheme() {
     QFETCH(QString, themeId);
-
-    const auto theme = ThemeLoader::load(themeId);
-    QVERIFY2(theme.has_value(), qPrintable(ThemeLoader::lastError()));
-    QVERIFY(!theme->styleSheet.isEmpty());
-
-    QWidget host;
-    AudioViewGraphicsScene scene;
-    auto *legacyView = new AudioViewGraphicsView(&scene, &host);
-    auto *rhiView = new AudioViewRhiWidget(&host);
-    QVERIFY(legacyView);
-    QVERIFY(rhiView);
-
-    QStringList warnings;
-    s_propertyWarnings = &warnings;
-    s_previousMessageHandler = qInstallMessageHandler(&collectPropertyWarnings);
-    const auto restoreHandler = qScopeGuard([] {
-        qInstallMessageHandler(s_previousMessageHandler);
-        s_previousMessageHandler = nullptr;
-        s_propertyWarnings = nullptr;
-    });
-
-    host.setStyleSheet(theme->styleSheet);
-    // QStyleSheetStyle::polish() is where the property names are resolved, so
-    // drive it explicitly rather than relying on a show event.
-    for (auto *widget : {static_cast<QWidget *>(legacyView), static_cast<QWidget *>(rhiView)}) {
-        widget->style()->unpolish(widget);
-        widget->style()->polish(widget);
-    }
-
-    // Guard against a vacuous pass: prove that setProperties() really ran on
-    // both backends with the stylesheet we just installed.
-    const auto expectedLane =
-        theme->semanticColors.value(QStringLiteral("editor.canvasAlternate")).name(QColor::HexRgb);
-    QCOMPARE(legacyView->laneBackgroundColor().name(QColor::HexRgb), expectedLane);
-    QCOMPARE(rhiView->laneBackgroundColor().name(QColor::HexRgb), expectedLane);
-    QVERIFY2(warnings.isEmpty(), qPrintable(QStringLiteral("%1 produced qproperty warnings:\n%2")
-                                                .arg(themeId, warnings.join(QLatin1Char('\n')))));
+    auto *themes = ThemeManager::instance();
+    const auto previous = themes->currentThemeId();
+    const auto restore = qScopeGuard([&] { themes->applyTheme(previous); });
+    QQuickWindow window;
+    window.resize(200, 120);
+    AudioCanvasItem canvas(window.contentItem());
+    canvas.setSize(window.size());
+    QVERIFY2(themes->applyTheme(themeId), qPrintable(ThemeLoader::lastError()));
+    const auto background = themes->semanticColor(QStringLiteral("editor.canvasAlternate"));
+    QCOMPARE(canvas.emptyViewBackgroundColor(), background);
+    window.create();
+    const auto frame = window.grabWindow();
+    QVERIFY(!frame.isNull());
+    QCOMPARE(frame.pixelColor(frame.rect().center()).rgba(), background.rgba());
 }

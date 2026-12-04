@@ -3486,9 +3486,8 @@ public:
     int inlineEditingNoteId = -1;
 };
 
-PianoRollCanvasItem::PianoRollCanvasItem(QQuickItem *parent, ThemeSource theme)
-    : EditorCanvasItem(parent), m_context(SingletonRegistry::current()),
-      m_applicationAppearance(theme == ThemeSource::ApplicationPalette) {
+PianoRollCanvasItem::PianoRollCanvasItem(QQuickItem *parent)
+    : EditorCanvasItem(parent), m_context(SingletonRegistry::current()) {
     ObjectContext::bind(this);
     d = std::make_unique<Private>(this);
     setAcceptedMouseButtons(Qt::AllButtons);
@@ -3500,11 +3499,9 @@ PianoRollCanvasItem::PianoRollCanvasItem(QQuickItem *parent, ThemeSource theme)
 
     d->initializeInlineEditor();
     d->initializeLyricToolTip();
-    if (m_applicationAppearance) {
-        applyTheme();
-        ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                               &PianoRollCanvasItem::applyTheme);
-    }
+    applyTheme();
+    ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+                           &PianoRollCanvasItem::applyTheme);
     watchWindow(window());
 
     ObjectContext::connect(appStatus, &AppStatus::pianoRollQuantizeChanged, this,
@@ -3939,7 +3936,7 @@ void PianoRollCanvasItem::watchWindow(QQuickWindow *quick) {
 
 bool PianoRollCanvasItem::eventFilter(QObject *watched, QEvent *event) {
     if (watched == m_watchedWindow && d && d->penController) {
-        if (event->type() == QEvent::ApplicationFontChange && m_applicationAppearance)
+        if (event->type() == QEvent::ApplicationFontChange)
             setCanvasFont(QGuiApplication::font());
         if (event->type() == QEvent::LanguageChange) {
             emit accessibleContentChanged();

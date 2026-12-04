@@ -67,9 +67,7 @@ class PianoRollCanvasItem final : public EditorCanvasItem,
     Q_PROPERTY(QColor rubberBandFillColor READ rubberBandFillColor WRITE setRubberBandFillColor)
 
 public:
-    enum class ThemeSource { ApplicationPalette, HostProperties };
-    explicit PianoRollCanvasItem(QQuickItem *parent = nullptr,
-                                 ThemeSource theme = ThemeSource::ApplicationPalette);
+    explicit PianoRollCanvasItem(QQuickItem *parent = nullptr);
     ~PianoRollCanvasItem() override;
 
     void setDataContext(SingingClip *clip);
@@ -175,7 +173,6 @@ protected:
 private:
     class Private;
     const SingletonRegistry::Context m_context;
-    const bool m_applicationAppearance;
     std::unique_ptr<Private> d;
     QPointer<QObject> m_accessibility;
     void accessibilityActiveChanged(bool active) override;

@@ -29,9 +29,7 @@ class AudioCanvasItem final : public EditorCanvasItem, public EditorTouchTarget 
                    setEmptyViewBackgroundColor)
 
 public:
-    enum class ThemeSource { ApplicationPalette, HostProperties };
-    explicit AudioCanvasItem(QQuickItem *parent = nullptr,
-                             ThemeSource theme = ThemeSource::ApplicationPalette);
+    explicit AudioCanvasItem(QQuickItem *parent = nullptr);
     ~AudioCanvasItem() override;
 
     void setContent(const AudioViewContent &content);

@@ -3,6 +3,7 @@
 #include "../TestSupport/PointerInput.h"
 #include "TransportInput.h"
 #include "UI/Views/TrackEditor/TrackCanvasItem.h"
+#include "UI/Views/TrackEditor/InfoLane/InfoLaneItem.h"
 #include "../TestSupport/OptionsPanelFixture.h"
 #include <QStyleHints>
 #ifdef Q_OS_WIN
@@ -1736,7 +1737,7 @@ void ApplicationGuiTests::captureProjectTitleStates() {
         return;
     auto &window = *host.window;
     auto *title = window.titleBar()->titleComboBox();
-    auto *surface = TestSupport::quickInputWindow(title);
+    auto *surface = title->rootObject()->window();
     QVERIFY(surface && title->rootObject()->isVisible());
     auto *chrome = window.titleBar();
     QVERIFY(chrome);
@@ -1771,7 +1772,7 @@ void ApplicationGuiTests::captureProjectTitleStates() {
         states.insert(state, details);
     };
     window.setTitle(QStringLiteral("Nocturne & Piano"));
-    QTest::mouseMove(&window, QPoint(2, title->height() + 45));
+    QTest::mouseMove(&window, QPoint(2, qRound(title->rootObject()->height()) + 45));
     capture(QStringLiteral("idle"));
     const auto center = title->rootObject()->boundingRect().center();
     const auto hoverPosition = title->rootObject()->mapToScene(center).toPoint();
@@ -1781,10 +1782,10 @@ void ApplicationGuiTests::captureProjectTitleStates() {
     QTRY_VERIFY(title->popupWindow()->isVisible());
     capture(QStringLiteral("expanded"));
     title->hidePopup();
-    QTest::mouseMove(&window, QPoint(2, title->height() + 45));
-    title->setEnabled(false);
+    QTest::mouseMove(&window, QPoint(2, qRound(title->rootObject()->height()) + 45));
+    title->rootObject()->setEnabled(false);
     capture(QStringLiteral("disabled"));
-    title->setEnabled(true);
+    title->rootObject()->setEnabled(true);
     window.setTitle(QStringLiteral("Nocturne - %1").arg(QStringLiteral("Piano ").repeated(24)));
     QTRY_VERIFY(title->visibleTitle() != window.title());
     capture(QStringLiteral("elided"));
@@ -2460,7 +2461,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(!action->isChecked());
     }
     auto *trackCanvas = trackEditor->canvas();
-    auto *trackSurface = TestSupport::quickInputWindow(trackCanvas);
+    auto *trackSurface = trackCanvas->window();
     QVERIFY(trackCanvas && trackSurface && trackEditor->panelVisible());
     const auto takeTracks = [&](const QString &title) {
         QSignalSpy submitted(trackCanvas, &EditorCanvasItem::frameSubmitted);
