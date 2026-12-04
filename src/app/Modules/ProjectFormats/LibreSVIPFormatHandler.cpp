@@ -51,7 +51,7 @@ IProjectLoadSession *LibreSVIPFormatHandler::createSession(const ProjectLoadRequ
                                     request.importTimeSignature, parent);
 }
 
-IProjectConfigPage *LibreSVIPFormatHandler::createConfigPage(QWidget *parent) {
+ProjectImportConfigPage *LibreSVIPFormatHandler::createConfigPage(QObject *parent) {
     return new DspxConfigPage({}, parent);
 }
 

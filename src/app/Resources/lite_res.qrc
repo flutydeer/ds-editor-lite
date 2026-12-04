@@ -80,6 +80,9 @@
         <file alias="ui/QuantizeForm.qml">../UI/Dialogs/Note/QuantizeForm.qml</file>
         <file alias="ui/PitchSourceList.qml">../UI/Dialogs/Extractor/PitchSourceList.qml</file>
         <file alias="ui/AudioResourceTable.qml">../UI/Dialogs/ResourceCheck/AudioResourceTable.qml</file>
+        <file alias="ui/ProjectImportForm.qml">../UI/Dialogs/Import/ProjectImportForm.qml</file>
+        <file alias="ui/ProjectImportTrackList.qml">../UI/Dialogs/Import/ProjectImportTrackList.qml</file>
+        <file alias="ui/AboutForm.qml">../UI/Dialogs/Help/AboutForm.qml</file>
         <file alias="ui/PhonemeForm.qml">../UI/Dialogs/Note/PhonemeForm.qml</file>
         <file alias="ui/DialogHeader.qml">../UI/Quick/DialogHeader.qml</file>
         <file alias="ui/DialogFooter.qml">../UI/Quick/DialogFooter.qml</file>

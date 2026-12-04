@@ -26,6 +26,6 @@ IProjectLoadSession *MidiFormatHandler::createSession(const ProjectLoadRequest &
                                request.importTimeSignature, parent);
 }
 
-IProjectConfigPage *MidiFormatHandler::createConfigPage(QWidget *parent) {
+ProjectImportConfigPage *MidiFormatHandler::createConfigPage(QObject *parent) {
     return new MidiConfigPage({}, parent);
 }

@@ -130,7 +130,7 @@ GAME/RMVPE 实际模型、主观听感和硬件组合不在本期扩展范围。
 | 固定数值的界面边距和间距设置 | 只声明布局尺寸，没有计算或业务副作用 | 条件选择、计算几何、可见性、事件接线和设置持久化 |
 | EventDiagFilter 与 RHI 的性能统计输出 | 开发者性能采样、聚合与日志格式，不影响工程、编辑或任务结果 | 事件传递、过滤器生命周期与开关持久化，RHI 帧生成、重绘、资源及失败处理 |
 | GAME/RMVPE 模型执行 | 本期约定不执行实际模型 | 通用准备、文件快照、来源校验、准入、取消及失败恢复 |
-| SeekBar、TaskWindow、G2pListWidget、G2pInfoWidget、GraphicsLayerManager、DirSelector、AcrylicBrush 的旧实现 | 已确认没有当前产品创建或调用路径，暂时保留 | 当前实际使用的控件、歌词和发音界面、图层与绘制逻辑 |
+| SeekBar、TaskWindow、GraphicsLayerManager、DirSelector、AcrylicBrush 的旧实现 | 已确认没有当前产品创建或调用路径，暂时保留 | 当前实际使用的控件、歌词和发音界面、图层与绘制逻辑 |
 | PianoKeyboardView 的 Uniform 专属分支及未调用绘制、坐标助手 | 当前键盘固定为 Classic，没有样式修改入口，sceneYToKeyIndex 仅由 Uniform 输入分支调用 | Classic 绘制与 posToKeyIndex 输入、主题属性、滑奏及音符释放 |
 | ProgressIndicator 的 Ring 专属绘制和尺寸分支 | 产品导出窗口使用 HorizontalBar，没有 Ring 选择入口 | 导出进度、横向绘制、动画、状态与主题 |
 | Registry 的旧富草稿解码、未调用私有解码及 Editor 旧能力查询包装 | 封闭草稿 Schema 拒绝旧字段，其他旧包装经调用点检查确认没有当前入口，暂时保留 | 当前草稿默认值、音频导入、公开编辑与能力查询、声线及混合解析，运行时校验 |

@@ -867,7 +867,6 @@ Qt Widgets 没有拦截协议：触摸流（→viewport→QScroller）与子控�
 | `PathEditor`（通用设置页的包扫描路径、自动化页的访问根目录） | 启用 | 把手由 `PathItemDelegate` 画在行左 28px 槽位，认领装在列表 **viewport** 上、以同一命中测试为门槛；行体拖动滚**外层选项页**（未给列表自身挂 scroller） |
 | `RuleListWidget`（FillLyric 规则列表） | 启用 | 行内把手为 `DragHandle`，`InternalMove` → `orderChanged` → `rebuildItemWidgets` 重建后由控制器经 `ChildAdded` 自动重新挂接 |
 | `SpeakerMixList` | 启用 | 把手为 `DragHandle` 并自带认领；列表保留自己的 `eventFilter` 与自绘 drop 指示器，`m_dragActive` 防重入（触摸转译的 move 会在 `QDrag` 模态循环内重入，嵌套 `startDrag`） |
-| `G2pListWidget`（`GListWidget`） | 豁免 | 内置 `InternalMove` 拖拽排序与单指拖动冲突；如需启用，加 `DragHandle` 即可解除 |
 | `LyricWrapView` | 豁免 | 左键拖动是框选扫选，不能被滚动抢走 |
 | `AppOptionsDialog` 侧栏 | 启用 | 滑块经自动认领 |
 | `TrackListView`（轨道头） | 启用 | 把手为轨道序号标签，认领装在列表 **viewport** 上、以 `isInDragArea` 为门槛；触摸重排**绕开 QDrag**，详见下文「轨道头的触摸重排」 |

@@ -4,7 +4,6 @@
 #include "Controller/Tasks/MidiReprocessTask.h"
 #include "Model/AppModel/SingingClipPhonemeNormalizer.h"
 #include "Modules/ProjectConverters/MidiConfigPage.h"
-#include "Modules/ProjectFormats/IProjectConfigPage.h"
 #include "Modules/ProjectFormats/IProjectFormatHandler.h"
 #include "Modules/ProjectFormats/ProjectImportConfigDialog.h"
 #include <lite/ProjectConverters/MidiTextCodecConverter.h>
@@ -57,10 +56,8 @@ void MidiLoadSession::startConfiguration() {
     }
     auto *dialog = new ProjectImportConfigDialog(m_dialogParent);
     dialog->setWindowTitle(tr("Configure MIDI Import"));
-    auto *page = m_formatHandler->createConfigPage(dialog);
-    auto *midiPage = qobject_cast<MidiConfigPage *>(page ? page->widget() : nullptr);
-    m_configPage = page;
-    dialog->setPage(midiPage);
+    auto *midiPage = qobject_cast<MidiConfigPage *>(m_formatHandler->createConfigPage(dialog));
+    m_configPage = midiPage;
     midiPage->setTrackInfoList(m_parseData.trackInfos);
     // Tempo / time signature default to enabled for both Open and Import:
     // imports usually merge parts of the same song, where adopting the
@@ -68,15 +65,16 @@ void MidiLoadSession::startConfiguration() {
     midiPage->setImportTempo(true);
     midiPage->setImportTimeSignature(true);
     midiPage->detectCodec();
+    dialog->setPage(midiPage);
     connect(midiPage, &MidiConfigPage::separateMidiChannelsChanged, this,
             [this](const bool enabled) { requestReprocess(enabled); });
     dialog->resize(720, 480);
 
     const auto accepted = dialog->exec() == QDialog::Accepted;
     MidiUserInput input;
-    if (accepted && midiPage)
-        input = midiPage->collectInput();
-    m_configPage = nullptr;
+    if (accepted && m_configPage)
+        input = m_configPage->collectInput();
+    m_configPage.clear();
     dialog->deleteLater();
     if (isTerminal())
         return;
@@ -113,10 +111,8 @@ void MidiLoadSession::handleReprocessResult(Task *task) {
     if (result.errorMessage.isEmpty()) {
         m_parseData.mediate = std::move(result.mediate);
         if (m_configPage) {
-            if (auto *page = qobject_cast<MidiConfigPage *>(m_configPage->widget())) {
-                page->setTrackInfoList(result.trackInfos);
-                page->detectCodec();
-            }
+            m_configPage->setTrackInfoList(result.trackInfos);
+            m_configPage->detectCodec();
         }
     }
     // On re-parse errors keep the previous track list; the user can still

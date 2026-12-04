@@ -1,5 +1,6 @@
 #include "MidiConverterUi.h"
 
+#include "MidiConfigPage.h"
 #include "MidiConverterDialog.h"
 
 #include "UI/Dialogs/Base/Dialog.h"
@@ -13,23 +14,24 @@ bool MidiConverterUi::chooseImportOptions(const QList<MidiImportTrackInfo> &init
                                           const bool defaultImportTimeSignature,
                                           MidiImportOptions &out) {
     MidiConverterDialog dlg(initialTracks, Dialog::globalParent());
-    dlg.setImportTempo(defaultImportTempo);
-    dlg.setImportTimeSignature(defaultImportTimeSignature);
-    dlg.detectCodec();
+    auto &options = dlg.options();
+    options.setImportTempo(defaultImportTempo);
+    options.setImportTimeSignature(defaultImportTimeSignature);
+    options.detectCodec();
 
-    QObject::connect(&dlg, &MidiConverterDialog::separateMidiChannelsChanged, &dlg,
+    QObject::connect(&options, &MidiConfigPage::separateMidiChannelsChanged, &dlg,
                      [&](bool enabled) {
-                         dlg.setTrackInfoList(reconverter.reconvert(enabled));
-                         dlg.detectCodec();
+                         options.setTrackInfoList(reconverter.reconvert(enabled));
+                         options.detectCodec();
                      });
 
     if (dlg.exec() != QDialog::Accepted)
         return false;
 
-    out.codec = dlg.selectedCodec();
-    out.selectedTrackIndices = dlg.selectedTracks();
-    out.importTempo = dlg.importTempo();
-    out.importTimeSignature = dlg.importTimeSignature();
+    out.codec = options.selectedCodec();
+    out.selectedTrackIndices = options.selectedTracks();
+    out.importTempo = options.importTempo();
+    out.importTimeSignature = options.importTimeSignature();
     return true;
 }
 

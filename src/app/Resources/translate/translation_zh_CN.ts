@@ -4,7 +4,7 @@
 <context>
     <name>AboutDialog</name>
     <message>
-        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="46"/>
+        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="93"/>
         <source>OK</source>
         <translation>确定</translation>
     </message>
@@ -220,32 +220,32 @@
 <context>
     <name>Application</name>
     <message>
-        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="55"/>
+        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="102"/>
         <source>&lt;p&gt;Based on Qt version %1.&lt;br&gt;%2&lt;/p&gt;</source>
         <translation>&lt;p&gt;基于 Qt version %1。&lt;br&gt;%2&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="58"/>
+        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="105"/>
         <source>&lt;h3&gt;Build Information&lt;/h3&gt;&lt;p&gt;Version: %1&lt;br&gt;Branch: %2&lt;br&gt;Commit: %3&lt;br&gt;Build date: %4&lt;br&gt;Toolchain: %5 %6 %7&lt;/p&gt;</source>
         <translation>&lt;h3&gt;构建信息&lt;/h3&gt;&lt;p&gt;版本：%1&lt;br&gt;分支：%2&lt;br&gt;提交：%3&lt;br&gt;构建日期：%4&lt;br&gt;工具链：%5 %6 %7&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="75"/>
+        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="122"/>
         <source>&lt;h3&gt;About Application&lt;/h3&gt;&lt;p&gt;%1 is a cross-platform SVS editing application powered by DiffSinger for virtual singer producers to make song compositions.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;关于&lt;/h3&gt;&lt;p&gt;%1 是跨平台的 SVS 编辑软件，由 DiffSinger 提供支持，用于制作基于虚拟歌手的音乐作品。&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="82"/>
+        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="129"/>
         <source>&lt;h3&gt;License&lt;/h3&gt;&lt;p&gt;Licensed under the Apache License, Version 2.0.&lt;br&gt;You may obtain a copy of the License at %1.&lt;/p&gt;&lt;p&gt;This application is distributed &lt;b&gt;AS IS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND&lt;/b&gt;, either express or implied.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;许可&lt;/h3&gt;&lt;p&gt;本程序根据 Apache 协议版本 2.0 授权。&lt;br&gt;你可以在%1中得到协议的一份副本。&lt;/p&gt;&lt;p&gt;本程序&lt;b&gt;以&quot;按原样&quot;为基础提供，不作任何形式的担保&lt;/b&gt;，无论担保是明示的还是暗示的。&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="20"/>
+        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="29"/>
         <source>About %1</source>
         <translation>关于 %1</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="93"/>
+        <location filename="../../UI/Dialogs/Help/AboutDialog.cpp" line="140"/>
         <source>&lt;h2&gt;%1&lt;/h2&gt;%2%3%4%5</source>
         <translation>&lt;h2&gt;%1&lt;/h2&gt;%2%3%4%5</translation>
     </message>
@@ -2191,42 +2191,43 @@ Right drag: Erase</source>
 <context>
     <name>DspxConfigPage</name>
     <message>
-        <location filename="../../Modules/ProjectConverters/DspxConfigPage.cpp" line="41"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="148"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="95"/>
         <source>Track Selector</source>
         <translation>轨道选择器</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/DspxConfigPage.cpp" line="45"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="154"/>
         <source>Select All</source>
         <translation>全选</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/DspxConfigPage.cpp" line="60"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="241"/>
         <source>Options</source>
         <translation>选项</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/DspxConfigPage.cpp" line="63"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="257"/>
         <source>Import tempo</source>
         <translation>导入曲速</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/DspxConfigPage.cpp" line="68"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="266"/>
         <source>Import time signature</source>
         <translation>导入拍号</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/DspxConfigPage.cpp" line="111"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="12"/>
         <source>Name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/DspxConfigPage.cpp" line="111"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="14"/>
         <source>Type</source>
         <translation>类型</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/DspxConfigPage.cpp" line="112"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="16"/>
         <source>Note Count</source>
         <translation>音符数量</translation>
     </message>
@@ -3546,69 +3547,6 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     </message>
 </context>
 <context>
-    <name>LangSetting::G2pInfoWidget</name>
-    <message>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="21"/>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="62"/>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="109"/>
-        <source>G2P Config</source>
-        <translation>G2p设置</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="23"/>
-        <source>Language: </source>
-        <translation>语种： </translation>
-    </message>
-    <message>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="24"/>
-        <source>Author: </source>
-        <translation>作者： </translation>
-    </message>
-    <message>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="30"/>
-        <source>Description </source>
-        <translation>简介 </translation>
-    </message>
-    <message>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="63"/>
-        <source>(no G2P preset selected)</source>
-        <translation>（未选择 G2P 预设）</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="91"/>
-        <source>(official)</source>
-        <translation>（官方）</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="93"/>
-        <source>N/A</source>
-        <translation>不适用</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="98"/>
-        <source>G2P Config (Load Failed)</source>
-        <translation>G2P 配置（加载失败）</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="99"/>
-        <source>Failed to load g2p &apos;%1&apos; in context &apos;%2&apos; (version %3). Check voicebank G2P package installation.</source>
-        <translation>无法加载上下文“%2”中的 G2P“%1”（版本 %3）。请检查歌手库 G2P 包的安装。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Controls/G2pInfoWidget.cpp" line="110"/>
-        <source>G2P &apos;%1&apos; loaded.</source>
-        <translation>G2P“%1”已加载。</translation>
-    </message>
-</context>
-<context>
-    <name>LangSetting::G2pListWidget</name>
-    <message>
-        <location filename="../../UI/Controls/G2pListWidget.cpp" line="68"/>
-        <source>G2p Presets</source>
-        <translation>G2p 预设</translation>
-    </message>
-</context>
-<context>
     <name>LanguageComboBox</name>
     <message>
         <location filename="../../UI/Views/Common/LanguageComboBox.cpp" line="15"/>
@@ -4524,27 +4462,27 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>MidiBatchImportDialog</name>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiBatchImportDialog.cpp" line="26"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="19"/>
         <source>Encoding:</source>
         <translation>编码：</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiBatchImportDialog.cpp" line="39"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="255"/>
         <source>Import tempo</source>
         <translation>导入曲速</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiBatchImportDialog.cpp" line="44"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="264"/>
         <source>Import time signature</source>
         <translation>导入拍号</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiBatchImportDialog.cpp" line="48"/>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="34"/>
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiBatchImportDialog.cpp" line="50"/>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="36"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
@@ -4552,72 +4490,74 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>MidiConfigPage</name>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="48"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="20"/>
         <source>Encoding:</source>
         <translation>编码：</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="67"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="147"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="94"/>
         <source>Track Selector</source>
         <translation>轨道选择器</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="71"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="153"/>
         <source>Select All</source>
         <translation>全选</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="86"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="187"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="205"/>
         <source>Lyrics Preview</source>
         <translation>歌词预览</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="94"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="240"/>
         <source>Options</source>
         <translation>选项</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="98"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="248"/>
         <source>Separate MIDI channels</source>
         <translation>分离 MIDI 通道</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="102"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="256"/>
         <source>Import tempo</source>
         <translation>导入曲速</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="107"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="265"/>
         <source>Import time signature</source>
         <translation>导入拍号</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="159"/>
+        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="21"/>
         <source>%1 (auto detected)</source>
         <translation>%1（自动检测）</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="170"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="11"/>
         <source>Name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="171"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="13"/>
         <source>Range</source>
         <translation>范围</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="172"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="15"/>
         <source>Note Count</source>
         <translation>音符数量</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="253"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="214"/>
         <source>Select a track to preview its lyrics</source>
         <translation>选择轨道以预览其歌词</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="260"/>
+        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="215"/>
         <source>No lyrics in current track</source>
         <translation>当前轨道无歌词</translation>
     </message>
@@ -4698,7 +4638,7 @@ error: %2</source>
 <context>
     <name>MidiConverterDialog</name>
     <message>
-        <location filename="../../Modules/ProjectConverters/MidiConverterDialog.cpp" line="10"/>
+        <location filename="../../Modules/ProjectConverters/MidiConverterDialog.cpp" line="9"/>
         <source>Configure MIDI Import</source>
         <translation>配置 MIDI 导入</translation>
     </message>
@@ -5939,12 +5879,12 @@ type: %L1</source>
 <context>
     <name>ProjectImportConfigDialog</name>
     <message>
-        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="19"/>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="35"/>
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="21"/>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="37"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>

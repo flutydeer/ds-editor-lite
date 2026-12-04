@@ -1,0 +1,105 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls.Basic as Basic
+
+FocusScope {
+    id: form
+    focus: true
+    required property string html
+    required property var links
+    required property url iconSource
+    required property size iconSize
+    required property int naturalWidth
+    required property int naturalHeight
+    required property font controlFont
+    required property var colors
+    property point rootOrigin
+    implicitWidth: naturalWidth
+    implicitHeight: scroll.y + Math.max(naturalHeight, Math.ceil(description.contentHeight))
+
+    PixelAlignedImage {
+        id: icon
+        visible: form.iconSize.width > 0
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: form.iconSize.width
+        height: visible ? form.iconSize.height : 0
+        source: form.iconSource
+        originRoot: form
+        rootOrigin: form.rootOrigin
+    }
+
+    Basic.ScrollView {
+        id: scroll
+        anchors.top: icon.bottom
+        anchors.topMargin: icon.visible ? 12 : 0
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        contentWidth: availableWidth
+        clip: true
+        Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
+
+        Basic.TextArea {
+            id: description
+            focus: true
+            objectName: "aboutDescription"
+            width: scroll.availableWidth
+            padding: 0
+            leftPadding: 0
+            background: null
+            text: form.html
+            font: form.controlFont
+            color: form.colors["text.primary"]
+            selectionColor: form.colors["selection.textFill"]
+            selectedTextColor: form.colors["selection.text"]
+            renderType: Text.NativeRendering
+            textFormat: TextEdit.RichText
+            wrapMode: TextEdit.WordWrap
+            readOnly: true
+            selectByMouse: true
+            activeFocusOnTab: true
+            onLinkActivated: link => Qt.openUrlExternally(link)
+
+            property int keyboardLink: -1
+            function currentLink() {
+                const link = form.links[keyboardLink]
+                return link && selectionStart === link.start && selectionEnd === link.end ? link : null
+            }
+            function clearKeyboardLink() {
+                if (currentLink())
+                    deselect()
+                keyboardLink = -1
+            }
+            onActiveFocusChanged: {
+                if (!activeFocus)
+                    clearKeyboardLink()
+            }
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                    const backward = event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier)
+                    const next = currentLink() ? keyboardLink + (backward ? -1 : 1)
+                                               : backward ? form.links.length - 1 : 0
+                    const link = form.links[next]
+                    if (link) {
+                        keyboardLink = next
+                        select(link.start, link.end)
+                        event.accepted = true
+                    } else {
+                        clearKeyboardLink()
+                    }
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    const link = currentLink()
+                    if (link) {
+                        Qt.openUrlExternally(link.href)
+                        event.accepted = true
+                    }
+                }
+            }
+            HoverHandler {
+                cursorShape: description.hoveredLink.length > 0 ? Qt.PointingHandCursor
+                                                               : Qt.IBeamCursor
+            }
+        }
+    }
+}

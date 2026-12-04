@@ -106,15 +106,14 @@ void OpendspxImportLoadSession::startConfiguration() {
     }
     auto *dialog = new ProjectImportConfigDialog(m_dialogParent);
     dialog->setWindowTitle(tr("Configure Import"));
-    auto *page = m_formatHandler->createConfigPage(dialog);
-    auto *dspxPage = qobject_cast<DspxConfigPage *>(page ? page->widget() : nullptr);
-    dialog->setPage(dspxPage);
+    auto *dspxPage = qobject_cast<DspxConfigPage *>(m_formatHandler->createConfigPage(dialog));
     dspxPage->setTrackInfoList(buildDspxTrackInfos(*m_model));
     // Tempo / time signature default to enabled: imports usually merge
     // parts of the same song, where adopting the source timeline is
     // harmless (and desired on a fresh project). Loop stays untouched.
     dspxPage->setImportTempo(true);
     dspxPage->setImportTimeSignature(true);
+    dialog->setPage(dspxPage);
     dialog->resize(720, 480);
 
     const auto accepted = dialog->exec() == QDialog::Accepted;

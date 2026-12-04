@@ -5,12 +5,21 @@
 
 #include <lite/GUI/Controls/Button.h>
 
+#include "UI/Utils/QuickWidgetDirectTouch.h"
+#include "UI/Utils/QuickWidgetOrigin.h"
+
 #include <QApplication>
+#include <QBuffer>
 #include <QIcon>
-#include <QLabel>
+#include <QQuickItem>
+#include <QQuickWidget>
 #include <QScreen>
+#include <QTextBlock>
+#include <QTextDocument>
+#include <QTextOption>
 #include <QVBoxLayout>
 #include <QtGlobal>
+#include <QtMath>
 #include <QMCore/qmsystem.h>
 
 AboutDialog::AboutDialog(WindowDialogs::Owner parent) : Dialog(parent) {
@@ -20,28 +29,66 @@ AboutDialog::AboutDialog(WindowDialogs::Owner parent) : Dialog(parent) {
     setWindowTitle(QApplication::translate("Application", "About %1").arg(appName));
     setMinimumWidth(460);
 
-    m_textLabel = new QLabel;
-    m_textLabel->setTextFormat(Qt::RichText);
-    m_textLabel->setWordWrap(true);
-    m_textLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-    m_textLabel->setTextInteractionFlags(Qt::TextBrowserInteraction);
-    m_textLabel->setOpenExternalLinks(true);
-    m_textLabel->setText(buildHtml());
+    const auto html = QStringLiteral("<style>a { color: %1; }</style>")
+                          .arg(palette().link().color().name()) + buildHtml();
+    QTextDocument document;
+    document.setDefaultFont(font());
+    document.setDocumentMargin(0);
+    auto textOptions = document.defaultTextOption();
+    textOptions.setWrapMode(QTextOption::WordWrap);
+    document.setDefaultTextOption(textOptions);
+    document.setHtml(html);
+    document.adjustSize();
 
-    const auto icon = qApp->windowIcon();
-    const double ratio = screen()->logicalDotsPerInch() / QM::unitDpi();
-    if (!icon.isNull()) {
-        m_iconLabel = new QLabel;
-        m_iconLabel->setPixmap(icon.pixmap(QSize(40, 40) * ratio));
-        m_iconLabel->setAlignment(Qt::AlignHCenter);
+    QVariantList links;
+    for (auto block = document.begin(); block.isValid(); block = block.next()) {
+        for (auto part = block.begin(); !part.atEnd(); ++part) {
+            const auto fragment = part.fragment();
+            const auto href = fragment.charFormat().anchorHref();
+            if (!href.isEmpty()) {
+                links.append(QVariantMap{{"start", fragment.position()},
+                                         {"end", fragment.position() + fragment.length()},
+                                         {"href", href}});
+            }
+        }
     }
 
-    const auto mainLayout = new QVBoxLayout(body());
-    mainLayout->setContentsMargins({});
-    mainLayout->setSpacing(12);
-    if (m_iconLabel)
-        mainLayout->addWidget(m_iconLabel);
-    mainLayout->addWidget(m_textLabel);
+    const auto icon = qApp->windowIcon();
+    QUrl iconSource;
+    QSizeF iconSize(0, 0);
+    if (!icon.isNull()) {
+        const double ratio = screen()->logicalDotsPerInch() / QM::unitDpi();
+        const auto pixmap = icon.pixmap(QSize(40, 40) * ratio);
+        QByteArray png;
+        QBuffer buffer(&png);
+        buffer.open(QIODevice::WriteOnly);
+        if (pixmap.save(&buffer, "PNG")) {
+            iconSource = QUrl(QStringLiteral("data:image/png;base64,") +
+                              QString::fromLatin1(png.toBase64()));
+            iconSize = pixmap.deviceIndependentSize();
+        }
+    }
+
+    auto *view = createBodyView();
+    enableQuickWidgetDirectTouch(*view);
+    auto *layout = new QVBoxLayout(body());
+    layout->setContentsMargins({});
+    layout->addWidget(view);
+    view->setInitialProperties({{"html", html},
+                                {"links", links},
+                                {"iconSource", iconSource},
+                                {"iconSize", iconSize},
+                                {"naturalWidth", qCeil(document.size().width())},
+                                {"naturalHeight", qCeil(document.size().height())},
+                                {"controlFont", font()},
+                                {"colors", dialogColors()}});
+    view->setSource(QUrl(QStringLiteral("qrc:/ui/AboutForm.qml")));
+    if (auto *root = view->rootObject()) {
+        observeQuickWidgetOrigin(
+            *view, *root, [root](QPointF origin) { root->setProperty("rootOrigin", origin); });
+        connect(this, &Dialog::dialogColorsChanged, root,
+                [this, root] { root->setProperty("colors", dialogColors()); });
+    }
 
     auto *okButton = new Button(tr("OK"));
     setPositiveButton(okButton);
