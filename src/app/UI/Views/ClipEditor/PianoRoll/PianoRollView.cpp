@@ -86,7 +86,7 @@ struct PianoRollView::QuickPresentation {
     bool attached = false;
 };
 
-PianoRollView::PianoRollView(QWidget *parent) : QWidget(parent) {
+PianoRollView::PianoRollView(QWidget *parent, Presentation presentation) : QWidget(parent) {
     setAttribute(Qt::WA_StyledBackground);
     setMinimumHeight(128);
     editorViewController->registerInteractionArea(this, AppGlobal::ClipEditor,
@@ -213,6 +213,9 @@ PianoRollView::PianoRollView(QWidget *parent) : QWidget(parent) {
                                    option == AppOptionsGlobal::Appearance)
                                    updateInfoLanesVisibility();
                            });
+    // The initial widget layout must size the viewport before the editor is shown.
+    if (presentation == Presentation::Widget)
+        createStandaloneLayout();
     updatePresentationVisibility();
 }
 
@@ -307,8 +310,6 @@ void PianoRollView::attachQuickPresentation(QQuickItem *slot) {
         m_timeSignatureLaneHeader->attachQuickPresentation(slot ? m_quick->signatureHeader : nullptr);
     }
 
-    if (!slot && isVisible() && !layout())
-        createStandaloneLayout();
     updatePresentationVisibility();
     refreshQuickMenuOwner();
     updatePianoRollVisibleRect();
@@ -637,10 +638,6 @@ void PianoRollView::hideEvent(QHideEvent *event) {
 }
 
 void PianoRollView::showEvent(QShowEvent *event) {
-    if (!m_quick->attached && !layout()) {
-        createStandaloneLayout();
-        updatePresentationVisibility();
-    }
     QWidget::showEvent(event);
     if (appStatus->bottomPanelCollapsed) {
         appStatus->pianoRollVisibleRect = QRectF();

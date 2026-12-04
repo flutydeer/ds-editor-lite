@@ -32,7 +32,9 @@ class PianoRollView final : public QWidget {
     Q_OBJECT
 
 public:
-    explicit PianoRollView(QWidget *parent = nullptr);
+    enum class Presentation { Widget, Quick };
+    explicit PianoRollView(QWidget *parent = nullptr,
+                           Presentation presentation = Presentation::Widget);
     ~PianoRollView() override;
     void attachQuickPresentation(QQuickItem *slot);
     [[nodiscard]] QQuickItem *quickContent() const;

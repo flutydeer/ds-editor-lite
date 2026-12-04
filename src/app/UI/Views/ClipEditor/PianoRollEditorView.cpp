@@ -11,7 +11,8 @@
 #include <QQuickItem>
 
 PianoRollEditorView::PianoRollEditorView(QWidget *parent)
-    : QWidget(parent), m_pianoRollView(new PianoRollView(this)),
+    : QWidget(parent),
+      m_pianoRollView(new PianoRollView(this, PianoRollView::Presentation::Quick)),
       m_paramEditorView(new ParamEditorView(this)) {
 
     const auto paramGraphicsView = m_paramEditorView->graphicsView();
