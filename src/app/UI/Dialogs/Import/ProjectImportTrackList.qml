@@ -7,7 +7,6 @@ Item {
     required property var importForm
     readonly property int headerHeight: 32
     readonly property int rowHeight: Math.ceil(metrics.height) + 8
-    readonly property int preferredViewportHeight: Math.max(rowHeight, 58)
     readonly property string nameHeading: importForm.midi ? qsTranslate("MidiConfigPage", "Name")
                                                    : qsTranslate("DspxConfigPage", "Name")
     readonly property string detailHeading: importForm.midi ? qsTranslate("MidiConfigPage", "Range")

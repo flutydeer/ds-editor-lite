@@ -35,6 +35,8 @@ FocusScope {
     readonly property int sectionTop: 17 + sectionInset
     readonly property int sectionPadding: sectionTop + sectionInset
     readonly property int previewMinimumHeight: Math.ceil(controlMetrics.height) + 14
+    // The track view and lyrics preview use the standard scroll area size hint.
+    readonly property int scrollAreaPreferredHeight: 192
     readonly property real minimumWidth: Math.max(244,
         Math.max(tempo.implicitWidth, signature.implicitWidth) + 2 * (inset + options.inset))
     readonly property real minimumHeight: 2 * inset + options.height
@@ -44,9 +46,9 @@ FocusScope {
     implicitWidth: Math.max(minimumWidth, batch ? 318 : 422, showPreview
         ? codecWidth + Math.ceil(controlMetrics.advanceWidth(encodingText)) + controlSpacing + 2 * inset
         : 0)
-    implicitHeight: minimumHeight + (showPreview ? 66 - previewMinimumHeight
-                                                    + trackList.preferredViewportHeight - trackList.rowHeight
-                                                 : batch ? 8 : 142)
+    implicitHeight: minimumHeight + (batch ? 8
+        : Math.max(0, scrollAreaPreferredHeight - trackList.headerHeight - trackList.rowHeight)
+          + (showPreview ? Math.max(0, scrollAreaPreferredHeight - previewMinimumHeight) : 0))
 
     FontMetrics { id: controlMetrics; font: form.controlFont }
     FontMetrics {
@@ -178,11 +180,13 @@ FocusScope {
         anchors.bottomMargin: form.controlSpacing
         height: active ? form.sectionPadding + textHeight : 0
         active: form.showPreview
-        readonly property real available: options.y - tracks.y - 2 * form.controlSpacing
-            - 2 * form.sectionPadding - form.checkHeight - form.controlSpacing - trackList.headerHeight
+        // The 2:1 split includes each section's heading and margins.
+        readonly property real availableSectionsHeight: options.y - tracks.y - 2 * form.controlSpacing
+        readonly property real availableTextHeight: availableSectionsHeight - tracks.minimumHeight
+            - form.sectionPadding
         readonly property real textHeight: Math.min(
-            Math.max(form.previewMinimumHeight, available - trackList.rowHeight),
-            Math.max(66, Math.round(available / 3)))
+            Math.max(form.previewMinimumHeight, availableTextHeight),
+            Math.max(66, Math.round(availableSectionsHeight / 3) - form.sectionPadding))
         sourceComponent: Section {
             title: qsTranslate("MidiConfigPage", "Lyrics Preview")
             ScreenControlShape {
