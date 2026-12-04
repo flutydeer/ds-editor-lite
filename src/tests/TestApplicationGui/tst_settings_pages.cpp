@@ -20,7 +20,6 @@
 #include "UI/Dialogs/Base/RestartDialog.h"
 #include "UI/Views/Common/LanguageComboBox.h"
 #include "UI/Window/MainWindow.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "Utils/UiLanguageManager.h"
 
@@ -37,6 +36,7 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Theme/ThemeIds.h>
 #include <lite/AutomationWire/McpProtocol.h>
+#include <lite/Support/JsonUtils.h>
 
 #include <QApplication>
 #include <QAbstractItemModel>
@@ -148,17 +148,11 @@ void ApplicationGuiTests::developerSettingsRollBackFailedWritesAndPersistSuccess
     initial.hideMainMenuInWindow = false;
     QVERIFY(runtime.settings().updateDeveloper({}, initial));
     const auto before = runtime.documentVersion();
-    QPointer<QAbstractItemModel> engineStateModel;
     {
         AppOptionsDialog panel;
         openOptionsPage(panel, AppOptionsGlobal::DeveloperOptions);
         if (QTest::currentTestFailed())
             return;
-        auto *engineState =
-            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("developerEngineState"));
-        QVERIFY(engineState);
-        engineStateModel = engineState->property("model").value<QAbstractItemModel *>();
-        QVERIFY(engineStateModel);
         auto *toggle = TestSupport::settingsItem(panel.rootObject(),
                                                  QStringLiteral("developerHideMainMenuInWindow"));
         QVERIFY(toggle);
@@ -180,9 +174,20 @@ void ApplicationGuiTests::developerSettingsRollBackFailedWritesAndPersistSuccess
         QVERIFY(appOptions->developer()->hideMainMenuInWindow);
         panel.close();
     }
-    QVERIFY(engineStateModel.isNull());
+    QJsonObject previousConfig;
+    readSavedOptions(previousConfig);
+    if (QTest::currentTestFailed())
+        return;
+    const auto developerKey = appOptions->developer()->key();
+    auto previousDeveloper = previousConfig.value(developerKey).toObject();
+    previousDeveloper.insert(QStringLiteral("editorRenderBackend"), QStringLiteral("rhi-experimental"));
+    previousDeveloper.insert(QStringLiteral("logTouchEvents"), true);
+    previousConfig.insert(developerKey, previousDeveloper);
+    QVERIFY(JsonUtils::save(appOptions->configPath(), previousConfig));
     AppOptions persisted;
     QVERIFY(persisted.developer()->hideMainMenuInWindow);
+    QVERIFY(persisted.developer()->logTouchEvents);
+    QVERIFY(AppOptions().developer()->logTouchEvents);
     AppOptionsDialog reopened;
     openOptionsPage(reopened, AppOptionsGlobal::DeveloperOptions);
     if (QTest::currentTestFailed())
@@ -354,7 +359,6 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     QVERIFY(runtime.project().renameTrack(
         commandContext(), Automation::TrackId(context->m_appModel->tracks().first()->id()),
@@ -378,8 +382,25 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     const auto englishQtCancel = QCoreApplication::translate("QPlatformTheme", "Cancel");
 
     AppOptionsDialog panel;
-    for (const auto option : {AppOptionsGlobal::Audio, AppOptionsGlobal::Midi,
-                              AppOptionsGlobal::Inference, AppOptionsGlobal::General}) {
+    openOptionsPage(panel, AppOptionsGlobal::General);
+    if (QTest::currentTestFailed())
+        return;
+    QTest::keyClick(&panel, Qt::Key_Down);
+    QTRY_COMPARE(panel.currentPage(), int(AppOptionsGlobal::Audio) - 1);
+    auto *search = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("optionsSearch"));
+    QVERIFY(search);
+    QTest::keySequence(&panel, QKeySequence::Find);
+    QTRY_VERIFY(search->hasActiveFocus());
+    QTest::keyClicks(&panel, QStringLiteral("MIDI"));
+    QTest::keyClick(&panel, Qt::Key_Return);
+    QTRY_COMPARE(panel.currentPage(), int(AppOptionsGlobal::Midi) - 1);
+    QTRY_VERIFY(!search->isVisible());
+    QTest::keySequence(&panel, QKeySequence::Find);
+    QTRY_VERIFY(search->hasActiveFocus());
+    QTest::keyClick(&panel, Qt::Key_Escape);
+    QTRY_VERIFY(!search->isVisible());
+    QCOMPARE(panel.currentPage(), int(AppOptionsGlobal::Midi) - 1);
+    for (const auto option : {AppOptionsGlobal::Inference, AppOptionsGlobal::General}) {
         openOptionsPage(panel, option);
         if (QTest::currentTestFailed())
             return;
@@ -435,28 +456,6 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     }
 }
 
-void ApplicationGuiTests::settingsNavigationFindsCategoriesFromTheKeyboard() {
-    AppOptionsDialog panel;
-    openOptionsPage(panel, AppOptionsGlobal::General);
-    if (QTest::currentTestFailed())
-        return;
-    QTest::keyClick(&panel, Qt::Key_Down);
-    QTRY_COMPARE(panel.currentPage(), int(AppOptionsGlobal::Audio) - 1);
-    QTest::keySequence(&panel, QKeySequence::Find);
-    auto *search = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("optionsSearch"));
-    QVERIFY(search);
-    QTRY_VERIFY(search->hasActiveFocus());
-    QTest::keyClicks(&panel, QStringLiteral("MIDI"));
-    QTest::keyClick(&panel, Qt::Key_Return);
-    QTRY_COMPARE(panel.currentPage(), int(AppOptionsGlobal::Midi) - 1);
-    QVERIFY(!search->isVisible());
-    QTest::keySequence(&panel, QKeySequence::Find);
-    QTRY_VERIFY(search->hasActiveFocus());
-    QTest::keyClick(&panel, Qt::Key_Escape);
-    QTRY_VERIFY(!search->isVisible());
-    QCOMPARE(panel.currentPage(), int(AppOptionsGlobal::Midi) - 1);
-}
-
 void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     MainWindow window;
     window.resize(1200, 800);
@@ -465,7 +464,6 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     auto &runtime = *context->m_coreRuntime;
     const auto before = runtime.documentVersion();

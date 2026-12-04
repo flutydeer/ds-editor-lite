@@ -131,7 +131,7 @@
 | HeadlessProcessIntegration、McpProcessIntegration、跨 Host 进程场景 | ProcessIntegration | 共用进程与数据隔离设施，按入口及平台条件保留行为 |
 | HeadlessResources | ModelResources | 默认内置声库和 CPU 模型执行，可显式覆盖资源 |
 | Theme（原 ThemeColors/ThemeIcons）、TwoLevelComboBox、ElasticAnimation | GuiComponents | 主题、菜单和组件动画。SingerMenuDisplay 的有效行为继续保留 |
-| OverlaySplitter、AnimationSettings | NativeDesktop | 需要原生窗口系统的布局与动画设置 |
+| 工作区面板分隔条、动画设置 | NativeDesktop | 原生窗口中的面板拖动、折叠和恢复，以及动画设置 |
 | EditorControllers（原 EditorViewController/UndoRedoController）、EditorViewportController、EdgeAutoScroll、PianoRollInteractions、TrackEditorInteractions、ScrollBarInterplay、EditorShortcuts | EditorInteraction | 控制器、视口、输入、焦点与滚动按组件分文件 |
 | DocumentScopedStateReset | EditorInteraction | 文档状态重置、保留布局偏好、实际通知和重复重置。文档提交顺序归入 DocumentIO 的现有生命周期场景 |
 | EditorGlyphAtlas、EditorRhiGeometry、WaveformRenderUtils | EditorRendering | 字形、几何及波形组件，保留实验后端范围说明 |

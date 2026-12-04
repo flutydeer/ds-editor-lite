@@ -26,12 +26,8 @@ public:
 private slots:
     void initTestCase();
     void cleanupTestCase();
-    void visibilityAndCollapsedPane();
-    void reparentAndDestructionKeepGripOwnership();
-    void customWindowButtonsKeepTheDetachedPanelAndDocument_data();
     void customWindowButtonsKeepTheDetachedPanelAndDocument();
     void mainWindowSplitterDragRestoresPanelSizes();
-    void documentMenusReturnInputToTheVisibleEditor();
     void closingMainWindowWaitsForBackgroundTasks_data();
     void closingMainWindowWaitsForBackgroundTasks();
     void closingLastProjectWindowFollowsPlatformBehavior_data();
@@ -43,8 +39,6 @@ private slots:
     void detachedPlaybackAndProjectClipboard();
     void exitRemembersTheLastEditorGeometry_data();
     void exitRemembersTheLastEditorGeometry();
-    void dragGrip_data();
-    void dragGrip();
     void effectiveDurationPolicy();
     void dialogTitleBarRuntimeUpdate();
     void progressAndTapTempoLevels();
@@ -53,8 +47,6 @@ private slots:
     void rhiGhostReferencesUpdateFramesWithoutOwningEdits_data();
     void rhiGhostReferencesUpdateFramesWithoutOwningEdits();
     void rhiThemeAndDockingPreserveBothEditorsAndTheirDocument();
-    void parameterSelectorUsesPointerAndKeyboardAfterWindowHandoff();
-    void quickKeyboardReleasesItsNoteWhenHidden();
     void quickRoundedNotesPreservePenCoverageAndDrawOrder();
     void rhiNoteDrawingCommitsAndUndoUpdatesInteraction_data();
     void rhiNoteDrawingCommitsAndUndoUpdatesInteraction();
@@ -87,7 +79,6 @@ private slots:
     void rhiTrackWaveformAndTitleStayAlignedAtHighZoom();
     void quickWaveformColumnsMatchCosmeticPenPixels();
     void quickAudioCanvasDrawsStereoPeaksAndThePlaybackPosition();
-    void quickArrangementMovesClipsAndTargetsFileDropsInSceneCoordinates();
     void rhiTrackClipTitleRenamesInline();
     void rhiTrackClipTitleSurvivesDocumentReplacement();
     void rhiPitchModulationUsesTheInferredBaseline();

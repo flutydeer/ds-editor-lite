@@ -1,6 +1,9 @@
 #include "PlatformDialogButtonBox.h"
 
 #include <QLayout>
+#include <QEvent>
+#include <QPointer>
+#include <QPushButton>
 
 PlatformDialogButtonBox::PlatformDialogButtonBox(QWidget *parent)
     : PlatformDialogButtonBox(platformLayout(), parent) {
@@ -31,4 +34,29 @@ QDialogButtonBox::ButtonLayout PlatformDialogButtonBox::platformLayout() {
 #else
     return WinLayout;
 #endif
+}
+
+void PlatformDialogButtonBox::changeEvent(QEvent *event) {
+    if (event->type() != QEvent::StyleChange || !isVisible()) {
+        QDialogButtonBox::changeEvent(event);
+        return;
+    }
+
+    // Relayout hides every button. On Cocoa this moves focus and can make
+    // Return activate a different command after a theme change.
+    QPointer<QPushButton> command;
+    for (auto *entry : buttons()) {
+        if (auto *button = qobject_cast<QPushButton *>(entry); button && button->isDefault()) {
+            command = button;
+            break;
+        }
+    }
+    QPointer<QWidget> focus = window()->focusWidget();
+    if (!focus || !isAncestorOf(focus))
+        focus.clear();
+    QDialogButtonBox::changeEvent(event);
+    if (focus && focus != window()->focusWidget() && focus->isVisible() && focus->isEnabled())
+        focus->setFocus(Qt::OtherFocusReason);
+    if (command && !command->isDefault())
+        command->setDefault(true);
 }

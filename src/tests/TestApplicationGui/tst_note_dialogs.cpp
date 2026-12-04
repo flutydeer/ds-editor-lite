@@ -4,7 +4,6 @@
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/EditorContextMenus.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 
 #include "AppContext.h"
 #include "Utils/LanguageDisplayUtils.h"
@@ -115,7 +114,6 @@ void ApplicationGuiTests::noteLanguageMenuChangesOnlyTheSelectedWords() {
     const auto untouched = notes.last()->serialize();
     const auto firstLyric = notes.first()->lyric();
     const auto secondLyric = notes.at(1)->lyric();
-    view->hide();
     TestSupport::PianoRollWindow pianoWindow;
     auto &piano = pianoWindow.view();
     piano.setDataContext(singingClip);
@@ -189,7 +187,7 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges_data() {
 void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
     QFETCH(bool, accept);
     QFETCH(bool, selectBoth);
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -229,7 +227,6 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
     QVERIFY(runtime.notes().setPhonemes(commandContext(), clipId,
                                         Automation::NoteId(notes.last()->id()), secondPhones));
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
-    view->hide();
     TestSupport::PianoRollWindow pianoWindow;
     auto &piano = pianoWindow.view();
     piano.setDataContext(singingClip);
@@ -307,7 +304,7 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
 }
 
 void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMenu() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     Automation::NoteDraftDto draft;
@@ -331,7 +328,6 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QCOMPARE(singingClip->notes().count(), 1);
     auto *note = *singingClip->notes().begin();
     appStatus->selectedNotes = QList<int>{note->id()};
-    view->hide();
     TestSupport::PianoRollWindow pianoWindow;
     auto &pianoRoll = pianoWindow.view();
     pianoRoll.setDataContext(singingClip);
@@ -567,10 +563,9 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     window.resize(1100, 800);
     window.show();
     window.requestActivate();
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.project().patchClipProperties(
         commandContext(), {.id = Automation::ClipId(singingClip->id()), .length = 14000,
@@ -1095,7 +1090,7 @@ void ApplicationGuiTests::movingLyricsBackwardUsesTheSelectedWordRange_data() {
 
 void ApplicationGuiTests::movingLyricsBackwardUsesTheSelectedWordRange() {
     QFETCH(bool, contiguous);
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     QList<Automation::NoteDraftDto> drafts;
@@ -1128,7 +1123,6 @@ void ApplicationGuiTests::movingLyricsBackwardUsesTheSelectedWordRange() {
                                         drafts));
     const auto notes = singingClip->notes().toList();
     QCOMPARE(notes.size(), 5);
-    view->hide();
     TestSupport::PianoRollWindow pianoWindow;
     auto &pianoRoll = pianoWindow.view();
     pianoRoll.setDataContext(singingClip);

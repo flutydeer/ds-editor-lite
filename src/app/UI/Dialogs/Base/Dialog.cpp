@@ -151,12 +151,6 @@ DialogButtonBar::DialogButtonBar(QWidget *parent) : QWidget(parent) {
     m_surface->setSource(QUrl(QStringLiteral("qrc:/ui/DialogFooter.qml")));
     if (!m_surface->rootObject())
         qFatal("The dialog footer could not be loaded");
-    auto *root = m_surface->rootObject();
-    const auto updateInput = [view = m_surface, root] {
-        root->setProperty("widgetHandlesKeys", root->window() == view->quickWindow());
-    };
-    connect(root, &QQuickItem::windowChanged, m_surface, updateInput);
-    updateInput();
     m_footer = new DialogFooterItem(*m_buttonBox, *m_surface->rootObject());
     m_footer->setBackdrop(observeQuickWidgetBackground(
         *m_surface, *m_footer, [this](QPointF origin) { m_footer->setWindowOrigin(origin); }));
@@ -182,14 +176,6 @@ void DialogButtonBar::addButton(Button *button, QDialogButtonBox::ButtonRole rol
         return;
     m_buttonBox->addButton(button, role);
     m_footer->addButton(*button);
-}
-
-QQuickItem *DialogButtonBar::contentItem() const {
-    return m_surface->rootObject();
-}
-
-QQuickItem *DialogButtonBar::control(const Button &button) const {
-    return m_footer->control(button);
 }
 
 void DialogButtonBar::resizeEvent(QResizeEvent *event) {

@@ -9,8 +9,7 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/OutputSystem.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/RuntimeResourcesFixture.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/ClipboardSnapshot.h"
@@ -134,11 +133,10 @@ void ApplicationGuiTests::publicPlaybackDeviceFailureDoesNotOpenAModalDialog() {
 }
 
 void ApplicationGuiTests::cleanup() {
-    if (view) {
-        view->setDataContext(nullptr);
-        view.reset();
+    if (pianoWindow) {
+        pianoWindow->view().setDataContext(nullptr);
+        pianoWindow.reset();
     }
-    scene.reset();
     clipController->setClip(nullptr);
     singingClip = nullptr;
 }

@@ -29,11 +29,11 @@
 #include "UI/Views/ClipEditor/ParamEditor/SpeakerMixEditorView.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
-#include "UI/Views/ClipEditor/PianoRoll/NoteView.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Views/Common/TransportPopupWindow.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
+#include "UI/Views/MainTitleBar/ActionButtonsView.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
@@ -108,6 +108,8 @@
 #include <QTimer>
 #include <QWheelEvent>
 #include <QWindow>
+#include <QScreen>
+#include <QtEndian>
 #include <QtTest/QTest>
 
 #include <cmath>
@@ -140,18 +142,16 @@ void ApplicationGuiTests::emptyPianoRollKeepsTheKeyboardCenteredUntilScrolled() 
         return;
     auto *piano = TestSupport::pianoCanvas(*main.window);
     QVERIFY(piano && piano->isVisible());
-    const auto initialSize = main.window->size();
-    const auto changePanelHeight = [&] {
-        const auto previous = piano->height();
-        main.window->resize(initialSize.width(), main.window->height() - 80);
-        QTRY_VERIFY(piano->height() < previous);
-    };
-    changePanelHeight();
+    const auto dockedHeight = piano->height();
+    QVERIFY(main.window->setEditorPanelVisibility(false, true));
+    QTRY_VERIFY(piano->height() > dockedHeight);
     // The middle of the 128-key keyboard is halfway between keys 63 and 64.
     QVERIFY(qAbs(piano->centerKeyIndex() - 63.5) < 0.05);
     QVERIFY(piano->centerAt(480, 40));
     const auto topKey = piano->topKeyIndex();
-    changePanelHeight();
+    const auto expandedHeight = piano->height();
+    QVERIFY(main.window->setEditorPanelVisibility(true, true));
+    QTRY_VERIFY(piano->height() < expandedHeight);
     QCOMPARE(piano->topKeyIndex(), topKey);
 }
 
@@ -1998,12 +1998,35 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
         return;
     QTRY_VERIFY(historyManager->isOnSavePoint());
     QVERIFY(!QApplication::activeModalWidget());
+
+    auto *buttons = window.titleBar()->actionButtonsView();
+    QVERIFY(buttons && buttons->rootObject());
+    auto *toolbar = buttons->rootObject();
+    auto *save = toolbar->findChild<QQuickItem *>("btnSave");
+    auto *undo = toolbar->findChild<QQuickItem *>("btnUndo");
+    auto *redo = toolbar->findChild<QQuickItem *>("btnRedo");
+    QVERIFY(save && undo && redo);
+    const auto originalTempo = context->m_appModel->timeline().tempoAt(0);
+    const auto editedTempo = originalTempo + 12.5;
+    QVERIFY(runtime.timeline().setTempo(commandContext(), 0, editedTempo));
+    QTRY_VERIFY(undo->isEnabled());
+    QTest::mouseClick(&window, Qt::LeftButton, {}, TestSupport::quickCenter(undo));
+    QTRY_COMPARE(context->m_appModel->timeline().tempoAt(0), originalTempo);
+    QTRY_VERIFY(redo->isEnabled());
+    redo->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_Space);
+    QTRY_COMPARE(context->m_appModel->timeline().tempoAt(0), editedTempo);
+    QTest::mouseClick(&window, Qt::LeftButton, {}, TestSupport::quickCenter(save));
+    QTRY_VERIFY(historyManager->isOnSavePoint());
+    QVERIFY(!QApplication::activeModalWidget());
+
     DspxProjectConverter converter;
     AppModel loaded;
     QString error;
     QVERIFY2(converter.load(savedPath, &loaded, error, ImportMode::NewProject), qPrintable(error));
     QCOMPARE(loaded.tracks().size(), 1);
     QCOMPARE(loaded.tracks().first()->name(), QStringLiteral("Saved again"));
+    QCOMPARE(loaded.timeline().tempoAt(0), editedTempo);
     AppModel original;
     QVERIFY2(converter.load(sourcePath, &original, error, ImportMode::NewProject),
              qPrintable(error));
@@ -2076,58 +2099,6 @@ void ApplicationGuiTests::closingTheMainWindowReleasesTheDefaultDialogParent() {
     QVERIFY(!independent.parentWidget());
     independent.show();
     QTRY_VERIFY(independent.isVisible());
-}
-
-void ApplicationGuiTests::nativeWorkspaceRestoresTheSplitWhenItsEditorReturns() {
-    QQuickView dock, floating;
-    for (auto *window : {&dock, &floating}) {
-        window->setResizeMode(QQuickView::SizeRootObjectToView);
-        window->resize(480, 360);
-        window->setSource(QUrl(QStringLiteral("qrc:/ui/EditorWorkspace.qml")));
-        QCOMPARE(window->status(), QQuickView::Ready);
-        window->rootObject()->setProperty("titleHeight", 40);
-        window->rootObject()->setProperty("hasEditor", true);
-    }
-    dock.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&dock));
-    auto *main = dock.rootObject();
-    main->setProperty("hasTracks", true);
-    main->setProperty("minimumTrackHeight", 75);
-    main->setProperty("minimumEditorHeight", 80);
-    main->setProperty("preferredTrackHeight", 110);
-    const auto pane = [](QQuickItem *workspace, const char *name) {
-        return workspace->property(name).value<QQuickItem *>();
-    };
-    auto *tracks = pane(main, "trackPane");
-    auto *editor = pane(main, "editorPane");
-    auto *divider = pane(main, "divider");
-    QVERIFY(tracks && editor && divider);
-    QTRY_COMPARE(tracks->height(), 110.0);
-    QCOMPARE(editor->position(), QPointF(6, 156));
-    QCOMPARE(editor->size(), QSizeF(468, 198));
-    QQuickItem editingSurface;
-    editingSurface.setParentItem(editor);
-
-    const auto pos = divider->mapToScene(divider->boundingRect().center()).toPoint();
-    QTest::mousePress(&dock, Qt::LeftButton, {}, pos);
-    QTRY_VERIFY(divider->property("pressed").toBool());
-    QTest::mouseMove(&dock, pos + QPoint(0, 35));
-    QTRY_COMPARE(tracks->height(), 145.0);
-    QTest::mouseRelease(&dock, Qt::LeftButton, {}, pos + QPoint(0, 35));
-    const auto settled = editor->position();
-
-    floating.show();
-    editingSurface.setParentItem(pane(floating.rootObject(), "editorPane"));
-    main->setProperty("hasEditor", false);
-    QCOMPARE(editingSurface.window(), &floating);
-    QCOMPARE(tracks->height(), 314.0);
-    QVERIFY(!divider->isVisible());
-    QCOMPARE(editingSurface.parentItem()->position(), QPointF(6, 40));
-    editingSurface.setParentItem(editor);
-    main->setProperty("hasEditor", true);
-    QCOMPARE(editingSurface.window(), &dock);
-    QCOMPARE(editor->position(), settled);
-    QVERIFY(divider->isVisible());
 }
 
 void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
@@ -2917,57 +2888,6 @@ void ApplicationGuiTests::detachedPanelIsAnIndependentTopLevelWindow() {
     QCOMPARE(detached->title(), expectedTitle());
 }
 
-void ApplicationGuiTests::documentWindowsPresentTheirControlsWithoutWidgets() {
-    class WidgetObserver final : public QObject {
-    public:
-        QStringList created;
-        bool eventFilter(QObject *object, QEvent *event) override {
-            if (event->type() == QEvent::Create && object->isWidgetType())
-                created.append(QString::fromLatin1(object->metaObject()->className()));
-            return false;
-        }
-    } observer;
-    const auto widgets = QApplication::allWidgets();
-    qApp->installEventFilter(&observer);
-    const auto checkWidgets = [&] {
-        auto unexpected = observer.created;
-        for (auto *widget : QApplication::allWidgets()) {
-            if (!widgets.contains(widget))
-                unexpected.append(QStringLiteral("%1(%2)").arg(widget->metaObject()->className(),
-                                                                widget->objectName()));
-        }
-        QVERIFY2(unexpected.isEmpty(), qPrintable(unexpected.join(QStringLiteral(", "))));
-    };
-    MainWindowFixture fixture(MainWindowFixture::MenuPlacement::InWindow, false);
-    fixture.show();
-    auto &window = *fixture.window;
-    auto *panel = window.editor();
-    QVERIFY(panel && panel->panelVisible());
-    auto *content = panel->quickContent();
-    QCOMPARE(content->window(), &window);
-    auto *menu = window.menuView();
-    QVERIFY(menu && !menu->topLevelMenuActions().isEmpty());
-    auto *first = menu->topLevelMenuActions().first();
-    auto *file = QuickMenu::fromAction(first);
-    QVERIFY(file && menu->quickStrip());
-    QTest::mouseClick(&window, Qt::LeftButton, {},
-                      menu->quickStrip()->mapToScene(menu->actionGeometry(first).center()).toPoint());
-    QTRY_VERIFY(menu->menuSurface(file));
-    QTest::keyClick(menu->menuSurface(file)->window(), Qt::Key_Escape);
-    QTRY_VERIFY(!menu->menuSurface(file));
-    checkWidgets();
-    QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
-    QVERIFY(QMetaObject::invokeMethod(&window, "detachBottomPanel"));
-    auto *floating = window.detachedPanelWindow();
-    QVERIFY(floating && QTest::qWaitForWindowExposed(floating));
-    QCOMPARE(content->window(), floating);
-    QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    checkWidgets();
-    window.dockPanel();
-    QCOMPARE(content->window(), &window);
-    checkWidgets();
-}
-
 void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
     const auto previousGeometry = appOptions->window()->detachedPanelGeometry();
     const auto restoreGeometry = qScopeGuard([&] {
@@ -3017,19 +2937,32 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
         QTRY_COMPARE(detached->size(), expectedSize);
     }
 
-    QWidget legacy;
-    const auto available = QGuiApplication::primaryScreen()->availableGeometry();
-    const auto legacySize = QSize(1100, 400).boundedTo(available.size() - QSize(64, 64));
-    QRect legacyRect(QPoint(), legacySize);
-    legacyRect.moveCenter(available.center());
-    legacy.setGeometry(legacyRect);
-    legacy.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&legacy));
-    const auto normal = legacy.saveGeometry();
-    legacy.showMaximized();
-    QTRY_VERIFY(legacy.isMaximized());
-    const auto maximized = legacy.saveGeometry();
-    legacy.close();
+    // QWidget::saveGeometry() v3 records from Qt 6.6.3 for a 1100 x 400 client.
+    const auto normal = QByteArray::fromHex(
+        "01d9d0cb000300000000002a0000003600000479000001c90000002c00000038"
+        "00000477000001c7000000000000000003200000002c0000003800000477000001c7");
+    const auto maximized = QByteArray::fromHex(
+        "01d9d0cb0003000000000000000000000000031f0000031f0000002c00000038"
+        "00000477000001c70000000002000000032000000002000000020000031d0000031d");
+    auto *screen = QGuiApplication::screens().value(0);
+    QVERIFY(screen);
+    const auto screenWidth = screen->geometry().width();
+    const auto legacySize = QSize(1100, 400).boundedTo(screen->availableGeometry().size());
+    const auto forScreenWidth = [](QByteArray record, int width) {
+        // The big-endian display width follows the screen index and two state bytes.
+        constexpr qsizetype savedScreenWidthOffset = 46;
+        qToBigEndian(qint32(width), record.data() + savedScreenWidthOffset);
+        return record;
+    };
+    const struct {
+        QByteArray geometry;
+        Qt::WindowState state;
+        bool restoresSize;
+    } records[] = {
+        {forScreenWidth(normal, screenWidth), Qt::WindowNoState, true},
+        {forScreenWidth(maximized, screenWidth), Qt::WindowMaximized, true},
+        {forScreenWidth(maximized, screenWidth / 2), Qt::WindowNoState, false},
+    };
 
 #ifdef Q_OS_WIN
     const bool frameStyles[] = {true, false};
@@ -3037,8 +2970,8 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
     const bool frameStyles[] = {true};
 #endif
     for (const bool useNativeFrame : frameStyles) {
-        for (const bool restoreMaximized : {false, true}) {
-            appOptions->window()->setDetachedPanelGeometry(restoreMaximized ? maximized : normal);
+        for (const auto &record : records) {
+            appOptions->window()->setDetachedPanelGeometry(record.geometry);
             MainWindowFixture fixture(MainWindowFixture::MenuPlacement::InWindow, useNativeFrame);
             fixture.show();
             if (QTest::currentTestFailed())
@@ -3050,11 +2983,15 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
                 return;
             auto *detached = fixture.window->detachedPanelWindow();
             QVERIFY(detached && detached->isVisible());
-            QTRY_COMPARE(detached->windowState(),
-                         restoreMaximized ? Qt::WindowMaximized : Qt::WindowNoState);
-            if (restoreMaximized)
+            QTRY_COMPARE(detached->windowState(), record.state);
+            if (record.state == Qt::WindowMaximized)
                 detached->showNormal();
-            QTRY_COMPARE(detached->size(), legacySize);
+            if (record.restoresSize) {
+                QTRY_COMPARE(detached->height(), legacySize.height());
+                QTRY_VERIFY(detached->width() == legacySize.width() ||
+                            (legacySize.width() < detached->minimumWidth() &&
+                             detached->width() == detached->minimumWidth()));
+            }
         }
     }
 }

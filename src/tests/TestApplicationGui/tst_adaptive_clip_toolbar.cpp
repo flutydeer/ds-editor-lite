@@ -12,7 +12,6 @@
 #include "UI/Window/MainWindow.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 
 #include "../TestSupport/QuickClipToolbar.h"
 #include "../TestSupport/QuickEditorWindow.h"
@@ -380,10 +379,9 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
     host.show();
     if (QTest::currentTestFailed())
         return;
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto &window = *host.window;
     window.requestActivate();
     const QPointer<BottomPanelView> bottom = window.findChild<BottomPanelView *>();

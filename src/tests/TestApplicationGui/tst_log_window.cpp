@@ -81,13 +81,28 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     auto *view = window.rootObject();
     auto *search = view->findChild<QQuickItem *>("logSearch");
     auto *table = view->findChild<QQuickItem *>("logTableView");
+    auto *follow = view->findChild<QQuickItem *>("logFollow");
     auto *clear = view->findChild<QQuickItem *>("logClear");
     auto *level = view->findChild<QQuickItem *>("logLevel");
     auto *tag = view->findChild<QQuickItem *>("logTag");
     auto *model = view->property("messages").value<QAbstractItemModel *>();
     auto *selection = view->property("selection").value<QItemSelectionModel *>();
-    QVERIFY(search && table && clear && level && tag && model && selection);
+    QVERIFY(search && table && follow && clear && level && tag && model && selection);
     QTRY_VERIFY(table->property("topRow").toInt() > 0);
+    searchText(window, *search, "LogHistory");
+    QTRY_COMPARE(model->rowCount(), 80);
+    QTRY_COMPARE(table->property("bottomRow").toInt(), 79);
+    QTest::wheelEvent(&window, center(*table), {0, 480});
+    QTRY_VERIFY(table->property("bottomRow").toInt() < 79);
+    QTRY_VERIFY(!follow->property("checked").toBool());
+    const auto firstVisible = table->property("topRow").toInt();
+    LogBus::instance()->append({"09:00:01", Log::Info, "LogHistory", "Latest"});
+    QTRY_COMPARE(model->rowCount(), 81);
+    QCOMPARE(table->property("topRow").toInt(), firstVisible);
+    QTest::mouseClick(&window, Qt::LeftButton, {}, center(*follow));
+    QTRY_COMPARE(table->property("bottomRow").toInt(), 80);
+    QVERIFY(follow->property("checked").toBool());
+
     const auto tagIndex = [&](const QString &name) {
         return view->property("tagNames").toStringList().indexOf(name);
     };
@@ -190,33 +205,4 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     QCOMPARE(HistoryManager::instance()->nextUndoEntry(), beforeUndo);
     window.close();
     QVERIFY(runtime.settings().getSettings().get().developer.showLogWindow);
-}
-
-void ApplicationGuiTests::logViewerKeepsTheReadersPositionWhenMessagesArrive() {
-    LogWindow window;
-    window.resize(760, 360);
-    window.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-    auto *viewer = window.rootObject();
-    auto *table = viewer->findChild<QQuickItem *>("logTableView");
-    auto *follow = viewer->findChild<QQuickItem *>("logFollow");
-    auto *search = viewer->findChild<QQuickItem *>("logSearch");
-    auto *model = window.findChild<LogWindowModel *>();
-    QVERIFY(table && follow && search && model);
-    searchText(window, *search, "ReaderPosition");
-    for (int row = 0; row < 65; ++row)
-        model->appendMessage({"12:00:00", Log::Info, "ReaderPosition", QString::number(row)});
-    QTRY_COMPARE(table->property("rows").toInt(), 65);
-    QTRY_COMPARE(table->property("bottomRow").toInt(), 64);
-    const auto position = center(*table);
-    QTest::wheelEvent(&window, position, {0, 480});
-    QTRY_VERIFY(table->property("bottomRow").toInt() < 64);
-    QTRY_VERIFY(!follow->property("checked").toBool());
-    const auto firstVisible = table->property("topRow").toInt();
-    model->appendMessage({"12:00:01", Log::Info, "ReaderPosition", "Latest"});
-    QTRY_COMPARE(table->property("rows").toInt(), 66);
-    QCOMPARE(table->property("topRow").toInt(), firstVisible);
-    QTest::mouseClick(&window, Qt::LeftButton, {}, center(*follow));
-    QTRY_COMPARE(table->property("bottomRow").toInt(), 65);
-    QVERIFY(follow->property("checked").toBool());
 }

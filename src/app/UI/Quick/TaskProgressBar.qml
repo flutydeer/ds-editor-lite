@@ -15,7 +15,7 @@ Basic.ProgressBar {
                                                  : taskStatus === 1 ? "status.warning"
                                                                     : "accent.default"]
     readonly property var colors: appearance.colors
-    readonly property point rootOrigin: appearance.origin
+    property point rootOrigin: Qt.point(0, 0)
     property real paintedPosition: position
     property real busyTime: 0
 

@@ -51,19 +51,4 @@ TextField {
             navigateRequested(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) !== 0)
         }
     }
-
-    TapHandler {
-        id: touchMenu
-        acceptedDevices: PointerDevice.TouchScreen
-        property bool pending: false
-        onLongPressed: pending = true
-        onCanceled: pending = false
-        onPressedChanged: {
-            if (!pressed && pending) {
-                pending = false
-                field.popupAt(point.position)
-            }
-        }
-    }
-
 }

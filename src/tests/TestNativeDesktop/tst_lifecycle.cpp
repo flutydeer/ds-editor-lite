@@ -36,7 +36,6 @@
 #include "Modules/ProjectConverters/DspxProjectConverterUi.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <QClipboard>
-#include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QLineEdit>
 #include <QMimeData>
@@ -764,10 +763,14 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
             });
             QVERIFY(qobject_cast<MessageDialog *>(dialog));
             QCOMPARE(dialog->windowHandle()->transientParent(), detached);
-            auto *check = dialog->findChild<QCheckBox *>();
-            QVERIFY(check && !check->isChecked());
-            if (remember)
-                check->click();
+            auto *check = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(dialog),
+                                                      QAccessible::CheckBox);
+            QVERIFY(check && !check->state().checked);
+            if (remember) {
+                QTest::mouseClick(dialog->windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                                  dialog->mapFromGlobal(check->rect().center()));
+                QVERIFY(check->state().checked);
+            }
             if (!button.isEmpty())
                 QVERIFY(clickDialogButton(button));
         });

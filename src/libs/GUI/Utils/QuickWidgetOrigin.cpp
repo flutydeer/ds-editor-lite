@@ -108,6 +108,13 @@ namespace {
 
         void updateOrigin() {
             const auto point = host.mapTo(host.window(), QPointF());
+            // Accessibility uses the render window's screen position. Moving a
+            // dialog moves its children without sending them their own move event.
+            if (host.isVisible() && host.quickWindow()) {
+                const auto global = host.mapToGlobal(QPoint());
+                if (host.quickWindow()->position() != global)
+                    host.quickWindow()->setPosition(global);
+            }
             const auto scale = host.devicePixelRatioF();
             if (point != origin || scale != dpr) {
                 origin = point;

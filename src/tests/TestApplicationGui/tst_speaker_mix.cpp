@@ -259,7 +259,10 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
                            : TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger")) != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
+    const auto followTrackLabel = QCoreApplication::translate("TwoLevelComboBox", "Follow Track");
     historyManager->reset();
+    if (clipTarget)
+        QTRY_VERIFY(combo->property("text").toString().startsWith(followTrackLabel + " ("));
     if (!clipTarget) {
         auto *field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"));
         auto *hint = sidebar->rootObject()->findChild<QObject *>(QStringLiteral("trackSingerHint"));
@@ -339,10 +342,13 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     QCOMPARE(mix().sourcePresetId, saved->id);
     QVERIFY(commands->currentText().contains(saved->name));
     QCOMPARE(modelClip->usesTrackVoiceContext(), !clipTarget);
-    if (clipTarget)
+    if (clipTarget) {
         QCOMPARE(modelTrack->speakerMixData().mode, SpeakerMixModel::SingerSourceMode::Single);
-    else
+        QTRY_VERIFY(combo->property("text").toString().contains(saved->name));
+        QVERIFY(!combo->property("text").toString().startsWith(followTrackLabel));
+    } else {
         QCOMPARE(modelClip->speakerMixData().fixedWeights, QVector<double>{0.3});
+    }
 
     const auto presetVersion = runtime.documentVersion();
     const auto *presetEdit = historyManager->nextUndoEntry();
@@ -389,11 +395,11 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     QCOMPARE(mix().mode, SpeakerMixModel::SingerSourceMode::Single);
     if (clipTarget) {
         QCOMPARE(modelTrack->speakerInfo().id(), first.id());
-        choose(QCoreApplication::translate("TwoLevelComboBox", "Follow Track"), true);
+        choose(followTrackLabel, true);
         if (QTest::currentTestFailed())
             return;
         QVERIFY(modelClip->usesTrackVoiceContext());
-        QVERIFY(commands->isInheritSelected());
+        QTRY_VERIFY(combo->property("text").toString().startsWith(followTrackLabel + " ("));
         QCOMPARE(modelClip->speakerInfo().id(), first.id());
         QVERIFY(runtime.history().undo(commandContext()));
         QVERIFY(!modelClip->usesTrackVoiceContext());
@@ -407,6 +413,23 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     QVERIFY(modelClip->usesTrackVoiceContext());
     QCOMPARE(mix().mode, SpeakerMixModel::SingerSourceMode::Single);
     QVERIFY(!historyManager->canUndo());
+
+    if (clipTarget) {
+        auto onlySpeaker = singer;
+        onlySpeaker.setSpeakers({first});
+        const PackageInfo package(singer.packageId(), singer.packageVersion(), {}, {}, {}, {}, {},
+                                  {}, {onlySpeaker});
+        commands->setItems({package});
+        TestSupport::ClipBar::click(*toolbar, combo);
+        QQuickItem *entry = nullptr;
+        QTRY_VERIFY(entry = TestSupport::popupControl(QStringLiteral("quickMenuAction"), title));
+        TestSupport::clickPopupControl(entry);
+        QTRY_VERIFY(!modelClip->usesTrackVoiceContext());
+        QCOMPARE(modelClip->singerInfo().identifier(), singer.identifier());
+        QCOMPARE(modelClip->speakerInfo().id(), first.id());
+        QVERIFY(runtime.history().undo(commandContext()));
+        QVERIFY(modelClip->usesTrackVoiceContext());
+    }
 }
 
 void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair_data() {

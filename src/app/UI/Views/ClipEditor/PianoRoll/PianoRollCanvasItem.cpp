@@ -1094,6 +1094,12 @@ public:
         return nullptr;
     }
 
+    Note *noteForSelectionAt(const QPointF &viewportPosition) const {
+        if (auto *note = noteAt(viewportPosition))
+            return note;
+        return pronunciationAt(viewportPosition);
+    }
+
     struct NoteContextTarget {
         Note *note = nullptr;
         bool pronunciation = false;
@@ -1964,7 +1970,8 @@ public:
             beginPitchEdit(event->position());
             return;
         }
-        auto *note = noteAt(event->position());
+        auto *note = editMode == Select ? noteForSelectionAt(event->position())
+                                        : noteAt(event->position());
         if (editMode == EraseNote) {
             noteErasing = true;
             eraseNoteAt(event->position());
@@ -3715,9 +3722,7 @@ EditorTouchTarget::ContentHit
         framed &&
         NoteHandleGeometry::sideBandContains(d->noteViewportRect(framed), viewportPosition))
         return ContentHit::Selected;
-    const auto *note = d->pronunciationAt(viewportPosition);
-    if (!note)
-        note = d->noteAt(viewportPosition);
+    const auto *note = d->noteForSelectionAt(viewportPosition);
     if (!note)
         return ContentHit::None;
     // An explicitly picked tool owns every note it can reach, the same way it

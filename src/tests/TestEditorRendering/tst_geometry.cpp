@@ -4,13 +4,14 @@
 #include "UI/Views/Common/AudioLoadHint.h"
 #include "UI/Views/Common/EditorRhiGeometry.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
+#include "UI/Views/Common/EditorCanvasFrame.h"
+#include "UI/Views/Common/EditorCanvasRaster.h"
 #include "UI/Views/TrackEditor/TrackClipPaintCache.h"
 #include "UI/Views/Common/EditorStrokeRasterizer.h"
 
 #include <QCoreApplication>
 #include <QImage>
 #include <QPainter>
-#include <QPainterPath>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QTextStream>
@@ -34,8 +35,7 @@ namespace {
     }
 }
 
-// The title band is shared by both arrangement backends: the legacy item, the
-// RHI glyph layout and the inline rename all read these numbers.
+// The title band determines the painted strip and the inline rename target.
 void EditorRenderingTests::clipTitleBandGeometry() {
     using namespace EditorItemGeometry;
 
@@ -66,39 +66,27 @@ void EditorRenderingTests::clipTitleBandGeometry() {
     // cannot express (it has no division operator).
     QCOMPARE(scaledRect(QRectF(10.0, 20.0, 100.0, 50.0), 0.5), QRectF(5.0, 10.0, 50.0, 25.0));
     QVERIFY(scaledRect(tall, 0.0).isEmpty());
-}
 
-void EditorRenderingTests::stretchedClipEdgesKeepPainterCoverage() {
+    const QImage references(QStringLiteral(":/rendering-references/clip-edges.png"));
+    const QSize viewport(190, 110);
+    QCOMPARE(references.size(), viewport * 2);
     TrackClipPaintCache cache;
     const QColor background(36, 38, 44), body(170, 120, 210, 64), border(230, 220, 255);
-    for (const auto &size : {QSizeF(48.8, 36.6), QSizeF(172.8, 93.6)}) {
-        const QRectF bounds(QPointF(7.6, 4.2), size);
-        for (const auto &camera : {QPointF(), QPointF(0.5, 0.5)}) {
-            QImage expected(190, 110, QImage::Format_RGB32);
-            expected.fill(background);
-            auto result = expected.copy();
-            QPainter reference(&expected);
-            reference.setRenderHint(QPainter::Antialiasing);
-            reference.translate(-camera);
-            reference.setBrush(body);
-            reference.setPen(QPen(border, 1.8));
-            reference.drawRoundedRect(bounds, 6.0, 6.0);
-            reference.end();
-
-            QVector<EditorRhiSolidVertex> vertices;
-            cache.append(vertices, bounds, camera, result.rect(),
+    const QSizeF sizes[]{QSizeF(48.8, 36.6), QSizeF(172.8, 93.6)};
+    for (int row = 0; row < 2; ++row) {
+        const QRectF bounds(QPointF(7.6, 4.2), sizes[row]);
+        for (int column = 0; column < 2; ++column) {
+            const QPointF camera(column * 0.5, column * 0.5);
+            EditorRhiFrameData frame;
+            frame.clearColor = background;
+            frame.physicalCameraOffset = camera;
+            cache.append(frame.solidVertices, bounds, camera, QRectF(QPointF(), viewport),
                          {body, {}, border, 6.0, 0.0, 1.8});
-            QPainter output(&result);
-            output.translate(-camera);
-            output.setPen(Qt::NoPen);
-            for (qsizetype i = 0; i < vertices.size(); i += 3) {
-                const auto &a = vertices.at(i);
-                const auto &b = vertices.at(i + 1);
-                const auto &c = vertices.at(i + 2);
-                output.setBrush(QColor::fromRgbF(a.r / a.a, a.g / a.a, a.b / a.a, a.a));
-                output.drawPolygon(QPolygonF{{a.x, a.y}, {b.x, b.y}, {c.x, c.y}});
-            }
-            output.end();
+            frame.drawList.finish(frame.solidVertices.size());
+            const auto result = rasterizeEditorCanvas(frame, viewport);
+            QCOMPARE(result.size(), viewport);
+            const auto expected = references.copy(column * viewport.width(), row * viewport.height(),
+                                                   viewport.width(), viewport.height());
             for (int y = 0; y < result.height(); ++y) {
                 for (int x = 0; x < result.width(); ++x) {
                     const auto actual = result.pixelColor(x, y);
@@ -146,28 +134,15 @@ void EditorRenderingTests::croppedPitchDashesRemainContinuous() {
     const qreal dpr = 1.5;
     const QPointF camera(13907.25, 74.625);
     QVector<QPointF> points;
-    QPainterPath path;
     for (int x = -12; x < size.width() + 12; x += 4) {
         const QPointF pixel(x + 0.25, 48.125 + 13.0 * std::sin(x / 41.0));
         points.append(camera + pixel);
-        if (points.size() == 1)
-            path.moveTo(pixel / dpr);
-        else
-            path.lineTo(pixel / dpr);
     }
     QPen pen(Qt::white, 1.5, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin);
     pen.setDashPattern({4, 3});
     pen.setDashOffset(0.375);
-    QImage reference(size, QImage::Format_RGBA8888_Premultiplied);
-    reference.fill(Qt::transparent);
-    reference.setDevicePixelRatio(dpr);
-    {
-        QPainter painter(&reference);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(pen);
-        painter.setBrush(Qt::NoBrush);
-        painter.drawPath(path);
-    }
+    const QImage reference(QStringLiteral(":/rendering-references/pitch-dashes.png"));
+    QCOMPARE(reference.size(), size);
 
     QVector<quint8> coverage(size.width(), 255);
     std::fill(coverage.begin() + 431, coverage.begin() + 477, 0);
@@ -250,27 +225,24 @@ void EditorRenderingTests::minimumItemGeometry() {
                      [](const EditorRhiSolidVertex &value) { return value.coverage == 0.0f; })),
         "a narrow rounded item must retain antialiased corner coverage");
 
-    QImage legacyClipImage(32, 80, QImage::Format_ARGB32_Premultiplied);
-    legacyClipImage.fill(Qt::transparent);
-    const auto legacyClipRect = EditorItemGeometry::clipPaintRect(QRectF(14.0, 4.0, 0.25, 72.0));
-    const auto legacyClipRadius = EditorItemGeometry::adaptiveCornerRadius(
-        legacyClipRect, EditorItemGeometry::clipCornerRadius);
-    {
-        QPainter painter(&legacyClipImage);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(Qt::white, EditorItemGeometry::clipBorderWidth));
-        painter.setBrush(Qt::white);
-        painter.drawRoundedRect(legacyClipRect, legacyClipRadius, legacyClipRadius);
-    }
-    QRect legacyClipPixels;
-    for (auto y = 0; y < legacyClipImage.height(); ++y) {
-        for (auto x = 0; x < legacyClipImage.width(); ++x) {
-            if (qAlpha(legacyClipImage.pixel(x, y)) != 0)
-                legacyClipPixels |= QRect(x, y, 1, 1);
-        }
-    }
-    QVERIFY2((legacyClipPixels.width() >= 2 && legacyClipPixels.width() <= 4),
-             "the Legacy narrow clip must remain visible without overlapping corner flares");
+    TrackClipPaintCache cache;
+    EditorRhiFrameData frame;
+    frame.clearColor = Qt::black;
+    const QSize viewport(32, 80);
+    const auto narrow = EditorItemGeometry::clipPaintRect(QRectF(14, 4, 0.25, 72));
+    cache.append(frame.solidVertices, narrow, {}, QRectF(QPointF(), viewport),
+                 {Qt::white, {}, Qt::white,
+                  EditorItemGeometry::adaptiveCornerRadius(narrow, EditorItemGeometry::clipCornerRadius),
+                  0, EditorItemGeometry::clipBorderWidth});
+    frame.drawList.finish(frame.solidVertices.size());
+    const auto narrowClip = rasterizeEditorCanvas(frame, viewport);
+    QRect ink;
+    for (int y = 0; y < narrowClip.height(); ++y)
+        for (int x = 0; x < narrowClip.width(); ++x)
+            if (qRed(narrowClip.pixel(x, y)) > 0)
+                ink |= QRect(x, y, 1, 1);
+    QVERIFY2(ink.width() >= 2 && ink.width() <= 4,
+             "a one-tick clip must remain visible without flaring at the corners");
 
     QVector<EditorRhiSolidVertex> minimumRoundedNote;
     EditorRhiGeometry::appendRoundedRect(minimumRoundedNote, minimumNoteRect,

@@ -2,12 +2,13 @@
 
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/MainMenuControls.h"
-#include "UI/Utils/ApplicationMenuSpec.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
+#include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QAction>
 #include <QApplication>
 #include <QCoreApplication>
+#include <QCursor>
 #include <QDir>
 #include <QEvent>
 #include <QKeySequence>
@@ -15,6 +16,7 @@
 #include <QProxyStyle>
 #include <QScopeGuard>
 #include <QStyle>
+#include <algorithm>
 
 namespace {
 
@@ -73,42 +75,16 @@ namespace {
         }
     };
 
+    QQuickItem *menuLabel(QQuickItem *row, const QString &text) {
+        return TestSupport::findQuickItem(row, [&text](const QQuickItem *item) {
+            return item->isVisible() && item->property("color").isValid() &&
+                   item->property("text").toString() == text;
+        });
+    }
 } // namespace
 
-void ApplicationGuiTests::menuPresentationCollapsesEmptySeparators() {
-    const auto setupMenu = [](QuickMenu &menu, bool redundantSeparators) {
-        if (redundantSeparators)
-            menu.addSeparator();
-        menu.addAction(QStringLiteral("First command"));
-        menu.addSeparator();
-        if (redundantSeparators) {
-            menu.addAction(QStringLiteral("Hidden command"))->setVisible(false);
-            menu.addSeparator();
-        }
-        auto *last = menu.addAction(QStringLiteral("Second command"));
-        last->setCheckable(true);
-        last->setEnabled(false);
-        if (redundantSeparators)
-            menu.addSeparator();
-    };
-
-    QuickMenu clean, redundant;
-    setupMenu(clean, false);
-    setupMenu(redundant, true);
-    const auto plain = applicationMenuSpec(clean, 1, QGuiApplication::font());
-    const auto measured = applicationMenuSpec(redundant, 1, QGuiApplication::font());
-    QCOMPARE(measured.value("height"), plain.value("height"));
-    QCOMPARE(measured.value("width"), plain.value("width"));
-    const auto rows = measured.value("rows").toList();
-    QCOMPARE(rows.size(), 3);
-    QCOMPARE(rows.at(0).toMap().value("label").toString(), QStringLiteral("First command"));
-    QVERIFY(rows.at(1).toMap().value("separator").toBool());
-    QCOMPARE(rows.at(2).toMap().value("label").toString(), QStringLiteral("Second command"));
-}
-
-void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands() {
-    MenuBarProbe probe;
-    QVERIFY(probe.menuBar);
+static void verifyMenuNavigation(MenuBarProbe &probe) {
+    const auto restoreCursor = qScopeGuard([position = QCursor::pos()] { QCursor::setPos(position); });
     auto &bar = *probe.menuBar;
     const auto commands = bar.topLevelMenuActions();
     QVERIFY(commands.size() >= 2);
@@ -163,6 +139,77 @@ void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands(
     QTRY_VERIFY(bar.menuSurface(edit));
     QTest::keyClick(bar.menuSurface(edit)->window(), Qt::Key_Escape);
     QTRY_VERIFY(!bar.menuSurface(edit));
+
+    TestSupport::openMainMenu(bar, *file);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(fileIsExposed());
+    const auto contentHeight = surface->height();
+    auto *open = bar.actionOpen();
+    auto *save = bar.actionSave();
+    const auto shortcut = [&](QAction *action) {
+        return menuLabel(TestSupport::menuRow(*surface, action),
+                         action->shortcut().toString(QKeySequence::NativeText));
+    };
+    QQuickItem *openShortcut = nullptr;
+    QQuickItem *saveShortcut = nullptr;
+    QTRY_VERIFY((openShortcut = shortcut(open)) && (saveShortcut = shortcut(save)));
+    const auto right = [](const QQuickItem &label) {
+        return label.mapToScene({label.implicitWidth(), 0}).x();
+    };
+    QVERIFY(qAbs(right(*openShortcut) - right(*saveShortcut)) <= 2);
+    const auto *theme = ThemeManager::instance();
+    QCOMPARE(openShortcut->property("color").value<QColor>(),
+             theme->semanticColor(QStringLiteral("text.secondary")));
+    auto *openRow = TestSupport::menuRow(*surface, open);
+    QVERIFY(openRow);
+    const auto openPoint = TestSupport::quickCenter(openRow);
+    if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
+        TestSupport::hoverWindowAtGlobal(*surface->window(), surface->window()->mapToGlobal(openPoint));
+    else
+        QTest::mouseMove(surface->window(), openPoint);
+    QTRY_COMPARE(openShortcut->property("color").value<QColor>(),
+                 theme->semanticColor(QStringLiteral("text.primary")));
+    QTest::keyClick(surface->window(), Qt::Key_Escape);
+    QTRY_VERIFY(!bar.menuSurface(file));
+
+    const auto entries = file->actions();
+    const auto nested = std::ranges::find_if(entries, [](const QAction *action) {
+        return QuickMenu::fromAction(action);
+    });
+    QVERIFY(nested != entries.end());
+    auto *submenu = *nested;
+    const auto oldLabel = submenu->text();
+    auto *separator = file->addSeparator();
+    auto *hidden = file->addAction(QStringLiteral("Hidden menu command"));
+    hidden->setVisible(false);
+    const auto restoreMenu = qScopeGuard([&] {
+        delete hidden;
+        delete separator;
+        submenu->setText(oldLabel);
+    });
+    const auto labelText = QStringLiteral("A long name for a menu of recent projects");
+    submenu->setText(labelText + QStringLiteral("\tR"));
+    TestSupport::openMainMenu(bar, *file);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(fileIsExposed());
+    QCOMPARE(surface->height(), contentHeight);
+    QQuickItem *row = nullptr;
+    QTRY_VERIFY(row = TestSupport::menuRow(*surface, submenu));
+    auto *label = menuLabel(row, labelText);
+    auto *keys = menuLabel(row, QStringLiteral("R"));
+    auto *chevron = TestSupport::findQuickItem(row, [](const QQuickItem *item) {
+        return item->isVisible() &&
+               item->property("source").toUrl().path().contains("chevron_right");
+    });
+    QVERIFY(label && keys && chevron);
+    QVERIFY(right(*label) + 8 <= keys->mapToScene(QPointF()).x());
+    QVERIFY(right(*keys) + 8 <= chevron->mapToScene(QPointF()).x());
+    QCOMPARE(keys->property("color").value<QColor>(),
+             theme->semanticColor(QStringLiteral("text.secondary")));
+    QTest::keyClick(surface->window(), Qt::Key_Escape);
+    QTRY_VERIFY(!bar.menuSurface(file));
 }
 
 void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
@@ -170,6 +217,9 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     QVERIFY(probe.menuBar);
     QVERIFY(probe.overflowAction);
     QVERIFY(probe.menuBar->overflowMenu());
+    verifyMenuNavigation(probe);
+    if (QTest::currentTestFailed())
+        return;
 
     const auto menus = probe.menuBar->topLevelMenuActions();
     const auto allTitles = titles(menus);

@@ -35,8 +35,6 @@ public:
     void addButton(Button *button, QDialogButtonBox::ButtonRole role);
     void reset();
     [[nodiscard]] QDialogButtonBox *buttonBox() const;
-    [[nodiscard]] QQuickItem *contentItem() const;
-    [[nodiscard]] QQuickItem *control(const Button &button) const;
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

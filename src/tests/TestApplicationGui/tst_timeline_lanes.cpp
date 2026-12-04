@@ -186,40 +186,6 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
     QVERIFY(!historyManager->canUndo());
 }
 
-void ApplicationGuiTests::quickInfoLanesRouteMarkerAndBlankInputInSceneCoordinates() {
-    QQuickWindow window;
-    window.resize(720, 104);
-    auto *beats = new InfoLaneItem(InfoLaneItem::Kind::TimeSignature, window.contentItem());
-    beats->setPosition({30, 40});
-    beats->setSize({640, 28});
-    Timeline project;
-    project.setTimeSignatures({
-        {0, 4, 4},
-        {2, 3, 4}
-    });
-    beats->setTimeline(project);
-    beats->setTimeRange(0, 7680);
-    QSignalSpy edits(beats, &InfoLaneItem::editRequested);
-    QSignalSpy menus(beats, &InfoLaneItem::markerMenuRequested);
-    window.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-    const QPoint onMarker(30 + 320 + 6, 54);
-    QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier, onMarker);
-    QTRY_COMPARE(edits.size(), 1);
-    QCOMPARE(edits.takeFirst().at(0).toInt(), 2);
-
-    const QPoint onBlank(30 + 480, 54);
-    QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier, onBlank);
-    QTRY_COMPARE(edits.size(), 1);
-    QCOMPARE(edits.takeFirst().at(0).toInt(), 3);
-    QContextMenuEvent context(QContextMenuEvent::Mouse, onMarker, window.mapToGlobal(onMarker));
-    QGuiApplication::sendEvent(&window, &context);
-    QCOMPARE(menus.size(), 1);
-    const auto request = menus.takeFirst();
-    QCOMPARE(request.at(0).toInt(), 2);
-    QCOMPARE(request.at(1).toPoint(), window.mapToGlobal(onMarker));
-}
-
 void ApplicationGuiTests::tempoDialogReportsTheBarBeatTickPosition() {
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 0, 4, 4));

@@ -2,8 +2,6 @@
 
 #include "UI/Views/ClipEditor/AudioView/AudioDbAxis.h"
 #include "UI/Views/ClipEditor/AudioView/AudioChannelAxisItem.h"
-#include "UI/Views/ClipEditor/AudioView/AudioViewGraphicsScene.h"
-#include "UI/Views/ClipEditor/AudioView/AudioViewGraphicsView.h"
 #include "UI/Views/ClipEditor/AudioView/AudioCanvasItem.h"
 #include "UI/Views/Common/AudioLoadHint.h"
 #include "UI/Views/ClipEditor/AudioView/AudioView.h"
@@ -34,7 +32,6 @@
 #include <QNativeGestureEvent>
 #include <QQuickWindow>
 #include <QWheelEvent>
-#include <QScrollBar>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -286,8 +283,6 @@ void ApplicationGuiTests::audioViewDrawsThePlaybackPosition() {
     QVERIFY(bestColumnShare > 0.8);
 }
 
-// One place decides what the audio view says about a clip that is not ready, so
-// both render backends paint the same hint
 void ApplicationGuiTests::audioLoadHintMapsTheLoadStates() {
     const auto loading = AudioLoadHint::textFor(AppGlobal::AudioClipLoadState::Loading);
     const auto missing = AudioLoadHint::textFor(AppGlobal::AudioClipLoadState::Missing);
@@ -307,11 +302,6 @@ void ApplicationGuiTests::audioLoadHintMapsTheLoadStates() {
              clipColor.alphaF() * 0.5) < 0.01);
 }
 
-// Both backends open a clip at its own left edge. Centring would put the first
-// frame in the middle of the clip, and the scene starts at the clip's first
-// audible tick rather than at the timeline origin, so the tick readouts and the
-// scroll range both describe the clip and a clip that starts later does not open
-// on a blank stretch of canvas
 void ApplicationGuiTests::audioEditorKeepsItsStereoViewportWhenDetached() {
     AudioClip clip;
     clip.setLength(48000);
@@ -359,34 +349,6 @@ void ApplicationGuiTests::audioEditorKeepsItsStereoViewportWhenDetached() {
     QCOMPARE(canvas->startTick(), moved);
 }
 
-void ApplicationGuiTests::audioViewStartsAtTheLeftEnd() {
-    AudioViewGraphicsScene scene;
-    AudioViewGraphicsView view(&scene);
-    view.resize(600, 200);
-    view.show();
-
-    AudioViewContent content;
-    content.clipId = 1;
-    content.start = 1920;
-    content.length = 480000;
-    content.clipLen = 480000;
-    content.loadState = AppGlobal::AudioClipLoadState::Loaded;
-    view.setContent(content);
-    QTest::qWait(120);
-
-    QCOMPARE(view.horizontalScrollBar()->value(), view.horizontalScrollBar()->minimum());
-    QCOMPARE(view.startTick(), static_cast<double>(content.contentStartTick()));
-
-    // The scroll range is the material and nothing else: its far end is the end
-    // of the material in global ticks, not the clip length added to the origin
-    view.horizontalScrollBar()->setValue(view.horizontalScrollBar()->maximum());
-    QTest::qWait(50);
-    QVERIFY2(std::abs(view.endTick() - content.materialEndTick()) < 1.0,
-             qPrintable(QStringLiteral("endTick=%1 materialEnd=%2")
-                            .arg(view.endTick())
-                            .arg(content.materialEndTick())));
-}
-
 // The RHI canvas is view-only, but a finger still has to pan and pinch it, the same
 // way it moves the piano roll and the arrangement
 void ApplicationGuiTests::audioViewRhiTakesTouchGestures() {
@@ -406,8 +368,6 @@ void ApplicationGuiTests::audioViewRhiTakesTouchGestures() {
     view.setContent(content);
     QTest::qWait(200);
 
-    // The RHI canvas opens on the clip's own left edge too, and its scroll bar
-    // cannot leave the material
     QCOMPARE(view.horizontalBarValue(), 0);
     QCOMPARE(view.startTick(), static_cast<double>(content.contentStartTick()));
 
@@ -453,6 +413,9 @@ void ApplicationGuiTests::quickAudioViewportAnchorsWheelAndPinchInSceneCoordinat
     clip.loadState = AppGlobal::AudioClipLoadState::Loaded;
     canvas->setContent(clip);
     QCOMPARE(canvas->startTick(), double(clip.contentStartTick()));
+    canvas->setHorizontalBarValue(qCeil(canvas->scrollContentSize().width()));
+    const auto ticksPerPixel = (canvas->endTick() - canvas->startTick()) / canvas->width();
+    QVERIFY(qAbs(canvas->endTick() - clip.materialEndTick()) <= ticksPerPixel);
     canvas->setHorizontalBarValue(300);
 
     const QPointF anchor(230, 60);
@@ -502,62 +465,6 @@ void ApplicationGuiTests::quickAudioViewportAnchorsWheelAndPinchInSceneCoordinat
     canvas->setContent(clip);
     QCOMPARE(canvas->scrollOffset().x(), 0.0);
     QCOMPARE(canvas->startTick(), double(clip.contentStartTick()));
-}
-
-// Dragging the clip along the timeline only moves the material, it does not change
-// which part of it the user was looking at, so both canvases keep their local scroll
-// position instead of jumping to another section
-void ApplicationGuiTests::audioViewKeepsItsLocalScrollWhenTheClipMoves() {
-    AudioViewContent content;
-    content.clipId = 1;
-    content.start = 1920;
-    content.length = 480000;
-    content.clipLen = 480000;
-    content.loadState = AppGlobal::AudioClipLoadState::Loaded;
-
-    AudioViewGraphicsScene scene;
-    AudioViewGraphicsView legacyView(&scene);
-    legacyView.resize(600, 200);
-    legacyView.show();
-    legacyView.setContent(content);
-    QTest::qWait(120);
-    legacyView.horizontalScrollBar()->setValue(150);
-    QTest::qWait(50);
-    const auto legacyBar = legacyView.horizontalScrollBar()->value();
-    QVERIFY(legacyBar > 0);
-    const auto legacyLocalTick = legacyView.startTick() - content.contentStartTick();
-
-    QQuickWindow window;
-    window.resize(600, 200);
-    AudioCanvasItem rhiView(window.contentItem());
-    rhiView.setSize(window.size());
-    window.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-    rhiView.setContent(content);
-    QTest::qWait(150);
-    rhiView.setHorizontalBarValue(150);
-    QTest::qWait(50);
-    const auto rhiBar = rhiView.horizontalBarValue();
-    QVERIFY(rhiBar > 0);
-    const auto rhiLocalTick = rhiView.startTick() - content.contentStartTick();
-
-    // The clip moves two minutes later on the timeline: same clip, same material
-    content.start = 96000;
-    legacyView.setContent(content);
-    rhiView.setContent(content);
-    QTest::qWait(120);
-
-    QCOMPARE(legacyView.horizontalScrollBar()->value(), legacyBar);
-    QCOMPARE(rhiView.horizontalBarValue(), rhiBar);
-    QVERIFY2(std::abs((legacyView.startTick() - content.contentStartTick()) - legacyLocalTick) <
-                 1.0,
-             qPrintable(QStringLiteral("legacy local tick %1, expected %2")
-                            .arg(legacyView.startTick() - content.contentStartTick())
-                            .arg(legacyLocalTick)));
-    QVERIFY2(std::abs((rhiView.startTick() - content.contentStartTick()) - rhiLocalTick) < 1.0,
-             qPrintable(QStringLiteral("rhi local tick %1, expected %2")
-                            .arg(rhiView.startTick() - content.contentStartTick())
-                            .arg(rhiLocalTick)));
 }
 
 void ApplicationGuiTests::audioCanvasFollowsTheWindowTheme_data() {

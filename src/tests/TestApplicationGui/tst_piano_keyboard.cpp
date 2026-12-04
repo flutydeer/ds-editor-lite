@@ -8,7 +8,6 @@
 #include "UI/Controls/HorizontalPianoKeyboardView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollKeyboardItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PhonemeItem.h"
 #include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
@@ -166,6 +165,15 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
         {60, false}
     };
     QCOMPARE(receipt.events, playedAfterReopening);
+    receipt.events.clear();
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, blackCSharp);
+    keyboard.setVisible(false);
+    QCOMPARE(receipt.events, hiddenWhilePressed);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, blackCSharp);
+    QCOMPARE(receipt.events, hiddenWhilePressed);
+    QVERIFY(window.isExposed());
+    keyboard.setVisible(true);
+
     receipt.events.clear();
     QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, whiteC);
     QEvent leave(QEvent::Leave);
@@ -353,10 +361,9 @@ void ApplicationGuiTests::midiInputNoteMonitorTracksHeldNotes() {
 }
 
 void ApplicationGuiTests::pianoAuxiliaryViewsNavigateWithoutChangingTheDocument() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto *integrator = AudioSystem::midiSystem()->integrator();
     QVERIFY(integrator);
     KeyboardMidiReceipt receipt(*integrator);

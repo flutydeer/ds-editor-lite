@@ -12,7 +12,7 @@ Item {
         anchors.fill: parent
         anchors.bottomMargin: 16
         originRoot: surface
-        rootOrigin: surface.appearance.origin
+        rootOrigin: Qt.point(0, 0)
         fill: "transparent"
         radius: 0
         strokeEdges: Qt.TopEdge | Qt.RightEdge
@@ -81,7 +81,7 @@ Item {
 
             background: ScreenControlShape {
                 originRoot: surface
-                rootOrigin: surface.appearance.origin
+                rootOrigin: Qt.point(0, 0)
                 radius: 6
                 fill: row.rowTint
             }
@@ -97,7 +97,7 @@ Item {
                     color: surface.colors["text.primary"]
                     backgroundColor: row.rowColor
                     originRoot: surface
-                    rootOrigin: surface.appearance.origin
+                    rootOrigin: Qt.point(0, 0)
                 }
                 TaskProgressBar {
                     objectName: "taskRowProgress"
@@ -120,7 +120,7 @@ Item {
                     color: surface.colors["text.primary"]
                     backgroundColor: row.rowColor
                     originRoot: surface
-                    rootOrigin: surface.appearance.origin
+                    rootOrigin: Qt.point(0, 0)
                 }
             }
         }

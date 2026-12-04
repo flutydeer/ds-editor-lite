@@ -1,13 +1,12 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/QuickItems.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Global/ControllerGlobal.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Inference/EditSessionManager.h"
-#include "UI/Views/ClipEditor/PianoRoll/NoteView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.h"
 #include "UI/Views/Common/TimelineItem.h"
 
 #include <lite/GUI/Controls/ToolTip.h>
@@ -41,6 +40,7 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo_data(
 void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     QFETCH(bool, allNotesOverlap);
     createLyricSelection(480);
+    openPianoRoll();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -49,16 +49,15 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     const auto *first = notes.at(0);
     const auto *second = notes.at(1);
     const auto *third = notes.at(2);
-    const auto *firstItem = sceneNote(first->id());
-    QVERIFY(firstItem);
     QVERIFY(singingClip->noteInferenceErrors().isEmpty());
-    QVERIFY(!firstItem->hasInferenceError());
-    const auto badgeRect =
-        view->mapFromScene(firstItem->mapRectToScene(
-                               PianoRollGraphicsViewHelper::noteErrorBadgeRect(firstItem->rect())))
-            .boundingRect();
-    QVERIFY(view->viewport()->rect().contains(badgeRect));
-    const auto cleanBadge = view->viewport()->grab(badgeRect).toImage();
+    auto &window = *pianoWindow;
+    auto &canvas = *pianoCanvas();
+    const auto badgeCenter = pointFor(first->localStart(), 60.5) + QPoint(10, -9);
+    const QRect badgeRect(badgeCenter - QPoint(4, 4), QSize(9, 9));
+    QVERIFY(canvas.mapRectToScene(canvas.boundingRect()).contains(badgeRect));
+    const auto captureBadge = [&] { return TestSupport::grabQuickRect(window, badgeRect); };
+    const auto cleanBadge = captureBadge();
+    QVERIFY(!cleanBadge.isNull());
     QQuickWindow feedback;
     feedback.resize(900, 40);
     feedback.create();
@@ -102,10 +101,7 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     QCOMPARE(singingClip->noteInferenceErrors().value(first->id()).reason,
              NoteInferenceIssueReason::Overlapped);
     QCOMPARE(singingClip->noteInferenceErrors().contains(third->id()), allNotesOverlap);
-    QVERIFY(firstItem->hasInferenceError());
-    QVERIFY(sceneNote(second->id())->hasInferenceError());
-    QCOMPARE(sceneNote(third->id())->hasInferenceError(), allNotesOverlap);
-    QVERIFY(view->viewport()->grab(badgeRect).toImage() != cleanBadge);
+    QTRY_VERIFY(captureBadge() != cleanBadge);
     if (allNotesOverlap) {
         QVERIFY(singingClip->pieces().isEmpty());
         QVERIFY(!singingClip->skippedPhraseRanges().isEmpty());
@@ -117,21 +113,20 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     const auto *undoEntry = historyManager->nextUndoEntry();
     const auto selected = appStatus->selectedNotes.get();
     const auto visibleErrorToolTip = [&]() -> ToolTip * {
-        for (auto *tip : view->findChildren<ToolTip *>())
+        for (auto *tip : canvas.findChildren<ToolTip *>())
             if (tip->isVisible() && plainText(tip->title()) == QStringLiteral("Overlapping note"))
                 return tip;
         return nullptr;
     };
-    const auto badgeCenter = badgeRect.center();
-    QTest::mouseMove(view->viewport(), pointFor(1800, 66));
-    QTest::mouseMove(view->viewport(), badgeCenter);
+    QTest::mouseMove(&window, pointFor(1800, 66));
+    QTest::mouseMove(&window, badgeCenter);
     QTRY_VERIFY(visibleErrorToolTip());
     auto *tip = visibleErrorToolTip();
     QCOMPARE(plainText(tip->message().value(0)),
              QStringLiteral("This note overlaps another note and is ignored"));
-    QTest::mouseMove(view->viewport(), pointFor(1800, 66));
+    QTest::mouseMove(&window, pointFor(1800, 66));
     QTRY_VERIFY(!visibleErrorToolTip());
-    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, badgeCenter);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, badgeCenter);
     QTRY_VERIFY(visibleErrorToolTip());
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(appStatus->selectedNotes.get(), selected);
@@ -142,8 +137,7 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     QVERIFY(runtime.history().undo(commandContext()));
     QTRY_VERIFY_WITH_TIMEOUT(singingClip->noteInferenceErrors().isEmpty() && inferenceSettled(),
                              15000);
-    QVERIFY(!firstItem->hasInferenceError());
-    QVERIFY(!sceneNote(second->id())->hasInferenceError());
+    QTRY_COMPARE(captureBadge(), cleanBadge);
     QTRY_VERIFY(!visibleErrorToolTip());
     if (allNotesOverlap) {
         QVERIFY(singingClip->skippedPhraseRanges().isEmpty());
@@ -154,7 +148,7 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     QVERIFY(runtime.history().redo(commandContext()));
     QTRY_VERIFY_WITH_TIMEOUT(
         singingClip->noteInferenceErrors().contains(first->id()) && inferenceSettled(), 15000);
-    QVERIFY(firstItem->hasInferenceError());
+    QTRY_VERIFY(captureBadge() != cleanBadge);
     if (allNotesOverlap) {
         QVERIFY(singingClip->pieces().isEmpty());
         QVERIFY(!singingClip->skippedPhraseRanges().isEmpty());

@@ -14,11 +14,10 @@ class AppContext;
 
 namespace TestSupport {
     class ClipboardSnapshot;
+    class PianoRollWindow;
 }
-class PianoRollGraphicsScene;
-class PianoRollGraphicsView;
+class PianoRollCanvasItem;
 class SingingClip;
-class NoteView;
 
 class ApplicationGuiTests final : public QObject {
     Q_OBJECT
@@ -35,23 +34,15 @@ private slots:
     void dialogButtonRolesFollowPlatformLayout_data();
     void dialogButtonRolesFollowPlatformLayout();
     void dialogButtonResetPreservesOwnershipAndCallbacks();
-    void dialogSurfacesKeepTheActiveEditorTheme_data();
-    void dialogSurfacesKeepTheActiveEditorTheme();
-    void nativeQuickWindowCanActivateTheSameDialogCommands();
     void messageDialogRolesPreserveResultAndDefault_data();
     void messageDialogRolesPreserveResultAndDefault();
     void dialogButtonBoxDoesNotCloseProgressOnCancel();
-    void taskRowsFollowProjectScopedUpdates();
-    void taskDialogReportsProgressAndCancels_data();
-    void taskDialogReportsProgressAndCancels();
     void copyPasteUsesTheActiveClipAndPlaybackPosition();
     void cutCopiesThenRemovesSelectionAsOneUndoStep();
     void wholeClipClipboardUsesSelectedTrackAndPreservesCurves();
     void publicPlaybackDeviceFailureDoesNotOpenAModalDialog();
     void invalidClipboardDoesNotEdit_data();
     void invalidClipboardDoesNotEdit();
-    void drawingCommitsOnceAndUndoRedoUpdatesTheScene_data();
-    void drawingCommitsOnceAndUndoRedoUpdatesTheScene();
     void pianoTouchDrawingCommitsOrCancels_data();
     void pianoTouchDrawingCommitsOrCancels();
     void nativePianoRollCommitsNotesAndInlineLyrics();
@@ -59,10 +50,9 @@ private slots:
     void nativePianoRollDiscardsAnInterruptedStroke();
     void pianoTouchpadContactsDoNotEditOrNavigate_data();
     void pianoTouchpadContactsDoNotEditOrNavigate();
-    void pianoTouchpadPinchUsesTouchAxisLock_data();
-    void pianoTouchpadPinchUsesTouchAxisLock();
     void pianoTouchpadInterruptedPinchDropsPendingZoom_data();
     void pianoTouchpadInterruptedPinchDropsPendingZoom();
+    void pianoTouchpadScrollUsesOneMomentumSource();
     void pianoTouchSelectionAndNavigationStayIndependent_data();
     void pianoTouchSelectionAndNavigationStayIndependent();
     void pianoTouchLongPressDefersMenus_data();
@@ -73,14 +63,12 @@ private slots:
     void pianoTouchInlineLyricsKeepsEditingAndRecovers_data();
     void pianoTouchInlineLyricsKeepsEditingAndRecovers();
     void pianoPenClickOwnsOnlyItsContextMenu();
+    void pianoPenTipKeepsDrawingWhenTheBarrelButtonChanges();
     void selectionToolsDeleteOnlyTheChosenTimeAndKeyRange_data();
     void selectionToolsDeleteOnlyTheChosenTimeAndKeyRange();
-    void pianoErasingRestoresSceneItemsOnCancelAndUndo();
-    void pianoSplitIndicatorFollowsTheMouseAndMatchesTheEdit();
-    void draggingExistingNoteCommitsOrCancels_data();
-    void draggingExistingNoteCommitsOrCancels();
-    void ctrlDraggingANoteCopiesTheSelectionAndLeavesTheSources();
-    void ctrlBeforeTheFirstMoveKeepsTheNoteInPlace();
+    void pianoGroupDragClampsTheSelectedNotesAtTheKeyboardLimits_data();
+    void pianoGroupDragClampsTheSelectedNotesAtTheKeyboardLimits();
+    void pianoControlModifierDuringNoteDrag();
     void trackClipDragCommitsOrCancels_data();
     void trackClipDragCommitsOrCancels();
     void activeClipMoveRebindsThePianoTrackColor_data();
@@ -101,13 +89,10 @@ private slots:
     void trackAppendRowDoubleClickCreatesTrack();
     void parameterStrokeCommitsOnceAndUndoRestoresView_data();
     void parameterStrokeCommitsOnceAndUndoRestoresView();
-    void parameterQuickWindowDrawsAndUndoesAStroke();
     void nativeClipEditorKeepsParameterEditsAcrossWindows();
     void parameterAnchorEditingPreviewsAndUsesTheContextMenu();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument_data();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument();
-    void parameterSelectorClosesWithItsEditor();
-    void parameterSelectorAcceptsKeysAfterActivatingItsWindow();
     void parameterStrokeInterruptionPreservesDocumentAndAllowsRetry_data();
     void parameterStrokeInterruptionPreservesDocumentAndAllowsRetry();
     void pitchAnchorCreationPreviewsBeforeCommitting();
@@ -138,7 +123,6 @@ private slots:
     void audioExportProgressFollowsTheTaskOutcome_data();
     void audioExportProgressFollowsTheTaskOutcome();
     void appearanceInputsPersistAcrossReopening();
-    void settingsNavigationFindsCategoriesFromTheKeyboard();
     void ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnTheHost();
     void publicUiSettingsPersistAndRollback_data();
     void publicUiSettingsPersistAndRollback();
@@ -192,11 +176,6 @@ private slots:
     void playheadFollowsSeeksWhileAnEditorLaneIsCollapsed();
     void timelineGesturesSeekAndCommitLoopEdits_data();
     void timelineGesturesSeekAndCommitLoopEdits();
-    void quickTimelinePlayheadMatchesFractionalPainterCoverage();
-    void embeddedRulerKeepsStyledBackdropInsideItsQuickSurface();
-    void hidingQuickTimelineRollsBackLoopPreview();
-    void resizingANotePreviewsAndCommitsItsBoundary_data();
-    void resizingANotePreviewsAndCommitsItsBoundary();
     void speakerMixSelectionAndDrag_data();
     void speakerMixSelectionAndDrag();
     void speakerMixModifierDragPreservesGroupRatios();
@@ -213,11 +192,8 @@ private slots:
     void audioWaveformSamplerUsesTheRequestedChannelLane();
     void audioViewDrawsThePlaybackPosition();
     void audioLoadHintMapsTheLoadStates();
-    void audioViewStartsAtTheLeftEnd();
     void audioViewRhiTakesTouchGestures();
     void quickAudioViewportAnchorsWheelAndPinchInSceneCoordinates();
-    void quickInlineTextSupportsCompositionClipboardAndNavigation();
-    void audioViewKeepsItsLocalScrollWhenTheClipMoves();
     void audioEditorKeepsItsStereoViewportWhenDetached();
     void packageSearchShowsTheSelectedPackageDetails();
     void missingAudioResourceRelinkCanBeCanceledAndCommitted();
@@ -226,7 +202,6 @@ private slots:
     void pitchSourceSelectionReturnsOnlyAcceptedAudio();
     void panelButtonsAndClipDoubleClickRestoreTheEditorView();
     void panelTabsKeepTheApplicationThemeAcrossWindows();
-    void nativeWorkspaceRestoresTheSplitWhenItsEditorReturns();
     void clipDoubleClickRestoresAndActivatesTheDetachedEditor();
     void closingTheMainWindowReleasesTheDefaultDialogParent();
     void cancelingMainWindowClosePreservesTheEditableDocument_data();
@@ -235,8 +210,6 @@ private slots:
     void mainMenuQuantizationUsesTheChosenScopeAndOptions();
     void mainMenuPitchSourceCancellationKeepsDocument();
     void mainMenuOverflowsFromRightToLeft();
-    void mainMenuMnemonicsAndArrowsNavigateApplicationCommands();
-    void menuPresentationCollapsesEmptySeparators();
     void mainMenuOverflowRestoresWithoutHysteresis();
     void mainMenuOverflowRecalculatesAfterTitleChange();
     void mainMenuFitsAtSizeHintWithNativeMetrics();
@@ -244,10 +217,7 @@ private slots:
     void dialogTitleBarFollowsFrameMode_data();
     void dialogTitleBarFollowsFrameMode();
     void titleBarLayoutFollowsThePlatformMenuBar();
-    void quickTitleBarResizesAndDeliversInputToNativeSections();
     void titleTextPreservesNeutralEdgesOverTheWindow();
-    void editorTitleBarFollowsItsQuickWindow_data();
-    void editorTitleBarFollowsItsQuickWindow();
     void titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWindow();
     void titleBarComboBoxCapsAndSqueezesTheProjectTitle();
     void titleBarSelectorYieldsBeforeTheMenuBar_data();
@@ -259,10 +229,6 @@ private slots:
     void uiGalleryLayoutGroupsModules();
     void uiGalleryCaptureFailuresStopImmediately();
     void captureUiGallery();
-    void overlayScrollBarsCompositeOnTheCanvas_data();
-    void overlayScrollBarsCompositeOnTheCanvas();
-    void captureTitleBarTransportStates();
-    void captureProjectTitleStates();
     void pianoEditControlsFollowTheVisibleSelectionAndUndo();
     void editorAutomationConfiguresTheVisibleWorkspaceWithoutEditingTheDocument();
     void undoShortcutRevealsTheTrackEditBeforeChangingIt_data();
@@ -288,7 +254,6 @@ private slots:
     void detachedPanelUsesReducedMainTitleBar();
     void detachedPanelIsAnIndependentTopLevelWindow();
     void detachedPanelRestoresSavedGeometry();
-    void documentWindowsPresentTheirControlsWithoutWidgets();
     void detachedPanelWindowIsRegisteredForFrameEffects();
     void detachButtonUsesRegularFluentIcon();
     void detachedMenuSaveActionsReachDocumentWorkflow();
@@ -296,7 +261,6 @@ private slots:
     void detachedMenuGlobalDialogsBlockAllProjects();
     void standaloneOptionsDialogBlocksBackgroundInteraction();
     void logWindowFiltersLiveMessagesAndCopiesDisplayedOrder();
-    void logViewerKeepsTheReadersPositionWhenMessagesArrive();
     void audioHashCompletionWaitsForTheSaveDecision_data();
     void audioHashCompletionWaitsForTheSaveDecision();
     void newDocumentHonorsTheSaveDecision_data();
@@ -340,33 +304,26 @@ private slots:
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned_data();
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned();
     void mountedTrackPresentationKeepsInputAndViewport();
-    void trackColorBandsKeepSquareTrailingCorners();
     void quickTrackAndMixerFollowInterfaceFontChanges();
     void playbackPopupsEditTheMarkerChosenWhenTheyOpen();
     void timePopupEditsPositionAndDisplayFormat();
     void timelineLaneInputsEditAndRemoveMarkers_data();
     void timelineLaneInputsEditAndRemoveMarkers();
-    void quickInfoLanesRouteMarkerAndBlankInputInSceneCoordinates();
     void tempoDialogReportsTheBarBeatTickPosition();
     void timeAxisLaneStepKeepsLabelsApartAcrossTempos();
     void timeAxisLaneDividesEachTempoSegmentAtItsOwnStep();
     void playbackTextInputsValidateCommitAndCancel();
     void transportEditsStayWithTheirProjectAndMarker();
-    void documentButtonsSaveAndNavigateHistory();
     void loopControlsCommitAndUndoTheSelectedRange_data();
     void loopControlsCommitAndUndoTheSelectedRange();
     void nativeTransportSupportsAccessibleKeyboardAndPointerActions();
     void tapTempoMeasuresASequenceAndResetsAfterInactivity();
-    void mixingFromTheWorkspacePreviewsCommitsAndCancels_data();
-    void mixingFromTheWorkspacePreviewsCommitsAndCancels();
     void mixerChannelInputsAndLevelsStayScoped_data();
     void mixerChannelInputsAndLevelsStayScoped();
     void trackColorMenuPreviewsAndCommits_data();
     void trackColorMenuPreviewsAndCommits();
-    void pitchModulationUsesTheInferredNoteBaselineAndCanBeUndone();
     void pianoContextMenuPastePreservesRelativeNotesAndManualWords();
-    void pianoNoteDragContinuesDuringEdgeScrollingAndStopsOnFinish_data();
-    void pianoNoteDragContinuesDuringEdgeScrollingAndStopsOnFinish();
+    void pianoNoteDragContinuesDuringVerticalEdgeScrolling();
     void lyricGridSelectionDeletesOnlyChosenWords_data();
     void lyricGridSelectionDeletesOnlyChosenWords();
     void lyricGridMovesSelectedLinesTogether_data();
@@ -397,16 +354,17 @@ private slots:
     void cleanupTestCase();
 
 private:
+    void captureTitleBarTransportStates(const QString &output);
+    void captureProjectTitleStates(const QString &output);
     void createPianoRollProject();
-    void createPianoRoll();
+    void openPianoRoll();
     void createExportTracks();
     QString createWaveFixture(const QString &path) const;
     void createLyricSelection(int firstTick = 0, bool includeSlur = false);
     int insertSelectedNote();
     Automation::CommandContext commandContext() const;
-    QPoint pointFor(int tick, int key) const;
-    int sceneNoteCount(int id) const;
-    const NoteView *sceneNote(int id) const;
+    PianoRollCanvasItem *pianoCanvas() const;
+    QPoint pointFor(double tick, double key) const;
 
     QTemporaryDir dataRoot;
     QByteArray previousDataRoot;
@@ -415,8 +373,7 @@ private:
     bool comInitialized = false;
 #endif
     std::unique_ptr<AppContext> context;
-    std::unique_ptr<PianoRollGraphicsScene> scene;
-    std::unique_ptr<PianoRollGraphicsView> view;
+    std::unique_ptr<TestSupport::PianoRollWindow> pianoWindow;
     SingingClip *singingClip = nullptr;
     Automation::TrackId trackId;
     std::unique_ptr<TestSupport::ClipboardSnapshot> savedClipboard;

@@ -1,22 +1,31 @@
 #include "ProgressDialog.h"
-#include "UI/Quick/TaskView.h"
+#include "UI/Quick/TaskAppearance.h"
 
 #include <lite/GUI/Controls/Button.h>
+#include <lite/GUI/Utils/QuickWidgetOrigin.h>
 
 #include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QQuickItem>
+#include <QQuickWidget>
 
 ProgressDialog::ProgressDialog(const bool cancellable, const bool canHide, WindowDialogs::Owner parent)
     : Dialog(parent), m_canHide(canHide), m_cancellable(cancellable) {
     setAttribute(Qt::WA_ShowWithoutActivating);
     setMinimumWidth(360);
 
-    auto *progressView = new TaskView(QUrl(QStringLiteral("qrc:/ui/TaskProgressBar.qml")),
-                                      {{"indeterminate", true}, {"objectName", "taskProgressBar"}},
-                                      body());
+    auto *progressView = createBodyView();
+    auto *appearance = new TaskAppearance(*progressView);
+    progressView->setInitialProperties({{"appearance", QVariant::fromValue(appearance)},
+                                        {"indeterminate", true}, {"objectName", "taskProgressBar"}});
+    progressView->setSource(QUrl(QStringLiteral("qrc:/ui/TaskProgressBar.qml")));
     progressView->setFocusPolicy(Qt::NoFocus);
     m_progressBar = progressView->rootObject();
+    if (!m_progressBar)
+        qFatal("The task progress bar could not be loaded");
+    observeQuickWidgetOrigin(*progressView, *m_progressBar, [item = m_progressBar](QPointF pos) {
+        item->setProperty("rootOrigin", pos);
+    });
     progressView->setFixedHeight(qRound(m_progressBar->implicitHeight()));
 
     if (cancellable) {

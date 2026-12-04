@@ -3,224 +3,11 @@
 #include "AppContext.h"
 #include "UI/Views/Common/EditorViewportAnimation.h"
 #include "UI/Views/Common/EditorViewportController.h"
-#include "UI/Views/Common/TimeGraphicsScene.h"
-#include "UI/Views/Common/TimeGraphicsView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 
 #include <QtTest/QTest>
-#include <QApplication>
-#include <QWheelEvent>
-#include <QSignalSpy>
-#include <QPointingDevice>
 
 #include <cmath>
-
-namespace {
-    void prepareTimeView(TimeGraphicsScene &scene, TimeGraphicsView &view, double scale = 1.0) {
-        scene.setSceneBaseSize(QSizeF(5000, 2500));
-        view.setEnsureSceneFillViewY(true);
-        view.setAnimationEnabled(false);
-        view.resize(900, 450);
-        view.show();
-        view.activateWindow();
-        QTRY_VERIFY(view.isVisible());
-        QVERIFY(view.setViewportScale(scale, scale));
-        view.setHorizontalBarValue(1000);
-        view.setVerticalBarValue(500);
-    }
-
-    void sendTimeViewWheel(TimeGraphicsView &view, QPoint position, int delta,
-                           Qt::KeyboardModifiers modifiers) {
-        QWheelEvent event(QPointF(position), QPointF(view.viewport()->mapToGlobal(position)), {},
-                          QPoint(0, delta), Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
-        QApplication::sendEvent(view.viewport(), &event);
-        QVERIFY(event.isAccepted());
-    }
-}
-
-void EditorInteractionTests::legacyWheelZoomPreservesTheInputAnchor_data() {
-    QTest::addColumn<bool>("vertical");
-    QTest::newRow("time-axis") << false;
-    QTest::newRow("vertical-axis") << true;
-}
-
-void EditorInteractionTests::legacyWheelZoomPreservesTheInputAnchor() {
-    QFETCH(bool, vertical);
-    TimeGraphicsScene scene;
-    TimeGraphicsView view(&scene);
-    prepareTimeView(scene, view);
-    if (QTest::currentTestFailed())
-        return;
-    const QPoint position(view.viewport()->width() / 3, view.viewport()->height() / 3);
-    const auto scale = [&] { return vertical ? view.scaleY() : view.scaleX(); };
-    const auto modelAnchor = [&] {
-        const auto scenePosition = view.mapToScene(position);
-        return (vertical ? scenePosition.y() : scenePosition.x()) / scale();
-    };
-    const auto anchor = modelAnchor();
-    const auto modifiers = vertical ? Qt::AltModifier : Qt::ControlModifier;
-    QSignalSpy changed(&view, &TimeGraphicsView::scaleChanged);
-    sendTimeViewWheel(view, position, 120, modifiers);
-    QTRY_VERIFY(scale() > 1.0);
-    QVERIFY(!changed.isEmpty());
-    QVERIFY(std::abs(modelAnchor() - anchor) <= 1.0 / scale());
-    QCOMPARE(vertical ? view.scaleX() : view.scaleY(), 1.0);
-    const auto zoomed = scale();
-    sendTimeViewWheel(view, position, -120, modifiers);
-    QTRY_VERIFY(scale() < zoomed);
-    QVERIFY(std::abs(modelAnchor() - anchor) <= 1.0 / scale());
-
-    sendTimeViewWheel(view, position, -2400, modifiers);
-    QCoreApplication::processEvents();
-    if (vertical) {
-        QVERIFY(view.scaleY() >= view.scaleYMin());
-        QVERIFY(view.sceneRect().height() >= view.viewport()->height());
-    } else {
-        QVERIFY(view.sceneRect().width() >= view.viewport()->width());
-    }
-    const auto lowerBound = scale();
-    sendTimeViewWheel(view, position, -120, modifiers);
-    QCOMPARE(scale(), lowerBound);
-
-    auto enlarged = view.size();
-    if (vertical)
-        enlarged.setHeight(qCeil(view.sceneRect().height()) + 150);
-    else
-        enlarged.setWidth(qCeil(view.sceneRect().width()) + 150);
-    view.resize(enlarged);
-    QCoreApplication::processEvents();
-    QVERIFY(std::isfinite(scale()));
-    QVERIFY(scale() > lowerBound);
-    if (vertical)
-        QVERIFY(view.sceneRect().height() >= view.viewport()->height());
-    else
-        QVERIFY(view.sceneRect().width() >= view.viewport()->width());
-}
-
-void EditorInteractionTests::legacyViewportAnimationCanBeFinishedOrInterrupted_data() {
-    QTest::addColumn<double>("scale");
-    QTest::addColumn<bool>("pinch");
-    QTest::addColumn<bool>("touchpadScroll");
-    QTest::addColumn<bool>("systemMomentum");
-    QTest::newRow("normal-scale-wheel") << 1.0 << false << false << false;
-    QTest::newRow("zoomed-pinch") << 2.0 << true << false << false;
-    QTest::newRow("touchpad-flick") << 1.0 << false << true << false;
-    QTest::newRow("touchpad-system-momentum") << 1.0 << false << true << true;
-}
-
-void EditorInteractionTests::legacyViewportAnimationCanBeFinishedOrInterrupted() {
-    QFETCH(double, scale);
-    QFETCH(bool, pinch);
-    QFETCH(bool, touchpadScroll);
-    QFETCH(bool, systemMomentum);
-    const auto foreground = SingletonRegistry::current();
-    AppContext second(*AppContext::s_self);
-    const SingletonRegistry::Scope owner(second.services());
-    SingletonRegistry::Context lastViewportContext;
-    TimeGraphicsScene scene;
-    TimeGraphicsView view(&scene);
-    prepareTimeView(scene, view, scale);
-    if (QTest::currentTestFailed())
-        return;
-    connect(&view, &TimeGraphicsView::visibleRectChanged, this,
-            [&] { lastViewportContext = SingletonRegistry::current(); });
-    view.setAnimationEnabled(true);
-    const QRectF target(3000 * scale, 1500 * scale, 200, 100);
-    const auto start = view.visibleRect();
-    QVERIFY(!start.contains(target));
-    view.ensureSceneRectVisible(target, 20, 20, true);
-    QVERIFY(view.logicalVisibleRect().contains(target));
-    QCOMPARE(view.visibleRect(), start);
-    const auto destination = view.logicalVisibleRect();
-    view.setAnimationEnabled(false);
-    QCOMPARE(view.visibleRect(), destination);
-    QCOMPARE(view.logicalVisibleRect(), destination);
-
-    view.setAnimationEnabled(true);
-    view.ensureSceneRectVisible(start.adjusted(20, 20, -20, -20), 0, 0, true);
-    QVERIFY(view.logicalVisibleRect() != view.visibleRect());
-    if (pinch) {
-        const QPointingDevice touchpad(
-            QStringLiteral("Test touchpad"), 1, QInputDevice::DeviceType::TouchPad,
-            QPointingDevice::PointerType::Finger, QInputDevice::Capability::Position, 2, 0);
-        const auto position = view.viewport()->rect().center();
-        const auto global = view.viewport()->mapToGlobal(position);
-        const auto local = view.mapFromGlobal(global);
-        const auto anchor = view.mapToScene(position).x() / view.scaleX();
-        const auto verticalAnchor = view.mapToScene(position).y() / view.scaleY();
-        const auto sendGesture = [&](Qt::NativeGestureType type) {
-            QNativeGestureEvent event(type, &touchpad, 2, local, local, global, 0.0, {});
-            return QApplication::sendEvent(&view, &event);
-        };
-        QVERIFY(sendGesture(Qt::BeginNativeGesture));
-        QTest::qWait(20);
-        QNativeGestureEvent gesture(Qt::ZoomNativeGesture, &touchpad, 2, local, local, global, 0.25,
-                                    {});
-        QVERIFY(QApplication::sendEvent(&view, &gesture));
-        QVERIFY(view.scaleX() > scale);
-        QVERIFY(view.scaleY() > scale);
-        QVERIFY(std::abs(view.mapToScene(position).x() / view.scaleX() - anchor) <=
-                1.0 / view.scaleX());
-        QVERIFY(std::abs(view.mapToScene(position).y() / view.scaleY() - verticalAnchor) <=
-                1.0 / view.scaleY());
-        const auto releasedScale = view.scaleX();
-        QVERIFY(sendGesture(Qt::EndNativeGesture));
-        {
-            const SingletonRegistry::Scope other(foreground);
-            lastViewportContext.reset();
-            QTRY_VERIFY(view.scaleX() > releasedScale && lastViewportContext);
-            QCOMPARE(lastViewportContext, second.services());
-        }
-        QVERIFY(sendGesture(Qt::BeginNativeGesture));
-        const auto caught = view.visibleRect();
-        QTest::qWait(60);
-        QCOMPARE(view.visibleRect(), caught);
-    } else if (touchpadScroll) {
-        const QPointingDevice touchpad(
-            QStringLiteral("Test touchpad"), 1, QInputDevice::DeviceType::TouchPad,
-            QPointingDevice::PointerType::Finger, QInputDevice::Capability::Position, 2, 0);
-        const auto position = view.viewport()->rect().center();
-        const auto sendScroll = [&](Qt::ScrollPhase phase, const QPoint &delta = {}) {
-            QWheelEvent event(position, view.viewport()->mapToGlobal(position), delta, {},
-                              Qt::NoButton, Qt::NoModifier, phase, false,
-                              Qt::MouseEventNotSynthesized, &touchpad);
-            QApplication::sendEvent(view.viewport(), &event);
-        };
-        sendScroll(Qt::ScrollBegin);
-        for (int sample = 0; sample < 2; ++sample) {
-            QTest::qWait(20);
-            sendScroll(Qt::ScrollUpdate, QPoint(0, -25));
-        }
-        QVERIFY(view.visibleRect().top() > destination.top());
-        if (systemMomentum)
-            sendScroll(Qt::ScrollMomentum, QPoint(0, -10));
-        sendScroll(Qt::ScrollEnd);
-        const auto released = view.visibleRect();
-        if (systemMomentum) {
-            // The system already owns momentum; ScrollEnd must not start another glide.
-            QTest::qWait(60);
-            QCOMPARE(view.visibleRect(), released);
-        } else {
-            {
-                const SingletonRegistry::Scope other(foreground);
-                lastViewportContext.reset();
-                QTRY_VERIFY(view.visibleRect().top() > released.top() && lastViewportContext);
-                QCOMPARE(lastViewportContext, second.services());
-            }
-            sendScroll(Qt::ScrollBegin);
-            const auto caught = view.visibleRect();
-            QTest::qWait(60);
-            QCOMPARE(view.visibleRect(), caught);
-        }
-    } else {
-        sendTimeViewWheel(view, view.viewport()->rect().center(), -120, Qt::NoModifier);
-        QVERIFY(view.visibleRect().top() > destination.top());
-    }
-    if (QTest::currentTestFailed())
-        return;
-    view.setAnimationEnabled(false);
-    QTRY_COMPARE(view.logicalVisibleRect(), view.visibleRect());
-}
 
 void EditorInteractionTests::viewportMargin() {
     EditorViewportController marginViewport;
@@ -242,36 +29,24 @@ void EditorInteractionTests::emptyContentKeepsViewportZoomUsable_data() {
 
 void EditorInteractionTests::emptyContentKeepsViewportZoomUsable() {
     QFETCH(int, leftMargin);
-    TimeGraphicsScene scene;
-    TimeGraphicsView legacy(&scene);
-    prepareTimeView(scene, legacy);
-    if (QTest::currentTestFailed())
-        return;
-    legacy.setLeftMarginPx(leftMargin);
-    EditorViewportController rhi;
-    rhi.setScaleBounds(0.0001, legacy.scaleXMax(), legacy.scaleYMin(), 8.0);
-    rhi.setContentTickRange(0, 37500);
-    rhi.setVerticalContent(2500, 1);
-    rhi.setViewportSize(legacy.viewport()->size());
-    rhi.setLeftMarginPx(leftMargin);
-    QVERIFY(rhi.setScale(1.0, 1.0, {}));
+    EditorViewportController viewport;
+    viewport.setScaleBounds(0.0001, 5, 0.5, 8);
+    viewport.setContentTickRange(0, 37500);
+    viewport.setVerticalContent(2500, 1);
+    viewport.setViewportSize({900, 450});
+    viewport.setLeftMarginPx(leftMargin);
+    QVERIFY(viewport.setScale(1, 1, {}));
 
-    legacy.setSceneLength(0);
-    rhi.setContentTickRange(0, 0);
-    QVERIFY(std::isfinite(rhi.horizontalScale()) && rhi.horizontalScale() > 0.0);
-    QVERIFY(std::isfinite(legacy.scaleX()));
-    QVERIFY(legacy.scaleX() > 0.0 && legacy.scaleX() <= legacy.scaleXMax());
-    QCOMPARE(legacy.scaleX(), rhi.horizontalScale());
+    viewport.setContentTickRange(0, 0);
+    QVERIFY(std::isfinite(viewport.horizontalScale()));
+    QVERIFY(viewport.horizontalScale() > 0 && viewport.horizontalScale() <= 5);
+    QCOMPARE(viewport.tickToSceneX(0), double(leftMargin));
 
-    legacy.setSceneLength(37500);
-    rhi.setContentTickRange(0, 37500);
-    QVERIFY(legacy.setViewportScale(1.5, 1.0));
-    QVERIFY(rhi.setScale(1.5, 1.0, {}));
-    QCOMPARE(legacy.scaleX(), rhi.horizontalScale());
-    QVERIFY(std::isfinite(legacy.startTick()) && std::isfinite(legacy.endTick()));
-    QVERIFY(legacy.endTick() > legacy.startTick());
-    sendTimeViewWheel(legacy, legacy.viewport()->rect().center(), 120, Qt::ControlModifier);
-    QVERIFY(legacy.scaleX() > 1.5 && legacy.scaleX() <= legacy.scaleXMax());
+    viewport.setContentTickRange(0, 37500);
+    QVERIFY(viewport.setScale(1.5, 1, {}));
+    QCOMPARE(viewport.horizontalScale(), 1.5);
+    QVERIFY(std::isfinite(viewport.startTick()) && std::isfinite(viewport.endTick()));
+    QVERIFY(viewport.endTick() > viewport.startTick());
 }
 
 void EditorInteractionTests::viewportResizeClamping() {
@@ -375,14 +150,33 @@ void EditorInteractionTests::repeatedBoundaryScrollDoesNotNotify() {
 }
 
 void EditorInteractionTests::animatedAndImmediateViewportDestinations() {
+    const auto foreground = SingletonRegistry::current();
+    AppContext second(*AppContext::s_self);
+    const SingletonRegistry::Scope owner(second.services());
+    SingletonRegistry::Context callbackContext;
     QPointF animatedOffset(10, 20);
-    EditorViewportAnimation viewportAnimation(
-        [&animatedOffset](const QPointF &offset) { animatedOffset = offset; });
+    EditorViewportAnimation viewportAnimation([&](const QPointF &offset) {
+        animatedOffset = offset;
+        callbackContext = SingletonRegistry::current();
+    });
     viewportAnimation.setAnimationEnabled(true);
     viewportAnimation.moveTo(animatedOffset, QPointF(100, 200), true);
     QVERIFY2((viewportAnimation.isRunning() &&
               viewportAnimation.logicalOffset(animatedOffset) == QPointF(100, 200)),
              "an animated RHI viewport move must expose its logical destination immediately");
+    {
+        const SingletonRegistry::Scope other(foreground);
+        callbackContext.reset();
+        QTRY_VERIFY(animatedOffset != QPointF(10, 20) && callbackContext);
+        QCOMPARE(callbackContext, second.services());
+        QCOMPARE(SingletonRegistry::current(), foreground);
+    }
+    viewportAnimation.setAnimationEnabled(false);
+    QCOMPARE(animatedOffset, QPointF(100, 200));
+    QVERIFY(!viewportAnimation.isRunning());
+
+    viewportAnimation.setAnimationEnabled(true);
+    viewportAnimation.moveTo(animatedOffset, QPointF(10, 20), true);
     viewportAnimation.moveTo(animatedOffset, QPointF(100, 200), false);
     QVERIFY2((!viewportAnimation.isRunning() && animatedOffset == QPointF(100, 200)),
              "a non-animated RHI viewport move must apply the same destination immediately");

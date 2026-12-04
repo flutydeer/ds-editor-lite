@@ -74,10 +74,10 @@ namespace {
 
     void clickFooter(QPushButton *button) {
         QVERIFY(button);
-        auto *dialog = qobject_cast<Dialog *>(button->window());
-        auto *command = qobject_cast<Button *>(button);
-        QVERIFY(dialog && command);
-        clickControl(dialog->buttonBar()->control(*command));
+        auto *window = button->window()->windowHandle();
+        QVERIFY(window);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          window->mapFromGlobal(button->mapToGlobal(button->rect().center())), 0);
     }
 
     struct ExportControls {

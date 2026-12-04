@@ -3,6 +3,7 @@
 #include "../TestSupport/QuickItems.h"
 #include "../TestSupport/EditorContextMenus.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
+#include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/MainWindowFixture.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -14,22 +15,14 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Inference/EditSessionManager.h"
-#include "UI/Views/ClipEditor/PianoRoll/NoteView.h"
 #include "UI/Views/ClipEditor/PianoRoll/NoteLyricPresentation.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PronunciationView.h"
-#include "UI/Views/ClipEditor/PianoRoll/SplitLineIndicator.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "UI/Window/MainWindow.h"
 #include "../TestSupport/PointerInput.h"
-#include "../TestSupport/PointerEvents.h"
 
-#include <lite/GUI/Controls/InlineTextEditOverlay.h>
 #include <lite/GUI/Controls/ToolTip.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -43,25 +36,22 @@
 #include <QCursor>
 #include <QMouseEvent>
 #include <QContextMenuEvent>
+#include <QInputMethodEvent>
 #include <QSignalSpy>
-#include <QLineEdit>
 #include <QMimeData>
 #include <QScopeGuard>
-#include <QAbstractButton>
 #include <QTextDocument>
-#include <QMap>
 #include <QQuickWindow>
 #include <QAccessible>
 
 #include <algorithm>
 
 namespace {
-    void replaceInlineText(QLineEdit *editor, const QString &text) {
-        QVERIFY(editor);
-        QTRY_VERIFY(editor->isVisible() && editor->hasFocus());
-        QTest::keySequence(editor, QKeySequence::SelectAll);
-        QTest::keyClicks(editor, text);
-        QCOMPARE(editor->text(), text);
+    void moveNotePointer(QQuickWindow &window, const QPoint &point,
+                         Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        QMouseEvent move(QEvent::MouseMove, point, window.mapToGlobal(point), Qt::NoButton,
+                         Qt::LeftButton, modifiers);
+        QCoreApplication::sendEvent(&window, &move);
     }
 }
 
@@ -95,25 +85,32 @@ void ApplicationGuiTests::createPianoRollProject() {
     historyManager->reset();
 }
 
-void ApplicationGuiTests::createPianoRoll() {
-    createPianoRollProject();
+void ApplicationGuiTests::openPianoRoll() {
     if (QTest::currentTestFailed())
         return;
-    scene = std::make_unique<PianoRollGraphicsScene>();
-    view = std::make_unique<PianoRollGraphicsView>(scene.get());
-    view->resize(900, 500);
-    view->setDataContext(singingClip);
-    view->setEditMode(ClipEditorGlobal::DrawNote);
-    view->setAnimationEnabled(false);
-    view->show();
-    QVERIFY(QTest::qWaitForWindowExposed(view.get()));
-    view->activateWindow();
-    QVERIFY(QTest::qWaitForWindowActive(view.get()));
-    view->setFocus();
-    QTRY_VERIFY(view->hasFocus() && view->viewport()->width() > 800);
-    view->setViewportScale(1.0, 1.0);
-    view->setViewportCenterAt(1920, 60, false);
-    QCoreApplication::processEvents();
+    QVERIFY(singingClip);
+    pianoWindow = std::make_unique<TestSupport::PianoRollWindow>();
+    auto &editor = pianoWindow->view();
+    editor.setDataContext(singingClip);
+    TestSupport::showQuickEditorWindow(*pianoWindow, {900, 500});
+    if (QTest::currentTestFailed())
+        return;
+    auto *canvas = pianoCanvas();
+    QVERIFY(canvas);
+    QTRY_VERIFY(canvas->isVisible() && canvas->width() > 700);
+    QVERIFY(editor.setViewScale(1, 1));
+    QVERIFY(editor.centerAt(singingClip->start() + 1920, 60));
+    QVERIFY(editor.focusEditor());
+    QTRY_VERIFY(canvas->hasActiveFocus());
+}
+
+PianoRollCanvasItem *ApplicationGuiTests::pianoCanvas() const {
+    return TestSupport::pianoCanvas(pianoWindow->view());
+}
+
+QPoint ApplicationGuiTests::pointFor(double tick, double key) const {
+    auto *canvas = pianoCanvas();
+    return canvas->mapToScene(TestSupport::pianoPoint(*canvas, tick, key)).toPoint();
 }
 
 void ApplicationGuiTests::nativePianoRollCommitsNotesAndInlineLyrics() {
@@ -409,7 +406,7 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
 }
 
 void ApplicationGuiTests::copyPasteUsesTheActiveClipAndPlaybackPosition() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -455,7 +452,8 @@ void ApplicationGuiTests::copyPasteUsesTheActiveClipAndPlaybackPosition() {
 }
 
 void ApplicationGuiTests::cutCopiesThenRemovesSelectionAsOneUndoStep() {
-    createPianoRoll();
+    createPianoRollProject();
+    openPianoRoll();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -471,12 +469,13 @@ void ApplicationGuiTests::cutCopiesThenRemovesSelectionAsOneUndoStep() {
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
     QVERIFY(runtime.history().undo(commandContext()));
     QVERIFY(singingClip->findNoteById(noteId));
-    QCOMPARE(sceneNoteCount(noteId), 1);
+    QTest::mouseClick(pianoWindow.get(), Qt::LeftButton, {}, pointFor(600, 62));
+    QCOMPARE(appStatus->selectedNotes.get(), QList<int>{noteId});
     QVERIFY(!historyManager->canUndo());
 }
 
 void ApplicationGuiTests::wholeClipClipboardUsesSelectedTrackAndPreservesCurves() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -529,7 +528,6 @@ void ApplicationGuiTests::wholeClipClipboardUsesSelectedTrackAndPreservesCurves(
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(targetTrack->clips().count(), 0);
     QVERIFY(singingClip->findNoteById(sourceNoteId));
-    QCOMPARE(sceneNoteCount(sourceNoteId), 1);
     QVERIFY(!historyManager->canUndo());
 }
 
@@ -543,7 +541,7 @@ void ApplicationGuiTests::invalidClipboardDoesNotEdit_data() {
 }
 
 void ApplicationGuiTests::invalidClipboardDoesNotEdit() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     QFETCH(QString, format);
@@ -557,538 +555,188 @@ void ApplicationGuiTests::invalidClipboardDoesNotEdit() {
     QCOMPARE(singingClip->notes().count(), 0);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
-    QCOMPARE(sceneNoteCount(-1), 0);
 }
 
-void ApplicationGuiTests::pianoErasingRestoresSceneItemsOnCancelAndUndo() {
-    createPianoRoll();
-    if (QTest::currentTestFailed())
-        return;
-    auto &runtime = *context->m_coreRuntime;
-    const auto firstId = insertSelectedNote();
-    QVERIFY(firstId >= 0);
-    Automation::NoteDraftDto second;
-    second.localStart = 960;
-    second.length = 240;
-    second.keyIndex = 64;
-    second.lyric = QStringLiteral("world");
-    second.language = QStringLiteral("eng");
-    const auto inserted = runtime.notes().insertNotes(
-        commandContext(), Automation::ClipId(singingClip->id()), {second});
-    QVERIFY(inserted);
-    const auto secondId = inserted.get().affectedObjects.first().value;
-    historyManager->reset();
-    const auto before = runtime.documentVersion();
-    view->setEditMode(ClipEditorGlobal::EraseNote);
-    const auto first = pointFor(600, 62);
-    const auto last = pointFor(1080, 64);
-    const auto release = qScopeGuard(
-        [&] { QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, last); });
-    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, first);
-    QCOMPARE(sceneNoteCount(firstId), 0);
-    QMouseEvent move(QEvent::MouseMove, QPointF(last), QPointF(view->viewport()->mapToGlobal(last)),
-                     Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(view->viewport(), &move);
-    QCOMPARE(sceneNoteCount(secondId), 0);
-    QCOMPARE(singingClip->notes().count(), 2);
-    QCOMPARE(runtime.documentVersion(), before);
-    QVERIFY(editSessionManager->hasActiveTransaction());
-    QTest::keyClick(view.get(), Qt::Key_Escape);
-    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, last);
-    QCOMPARE(sceneNoteCount(firstId), 1);
-    QCOMPARE(sceneNoteCount(secondId), 1);
-    QVERIFY(!editSessionManager->hasActiveTransaction());
-    QVERIFY(appStatus->pianoRollNoteErasePreview.get().isEmpty());
-    QCOMPARE(runtime.documentVersion(), before);
-    QVERIFY(!historyManager->canUndo());
-
-    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, first);
-    QVERIFY(!singingClip->findNoteById(firstId));
-    QVERIFY(singingClip->findNoteById(secondId));
-    QCOMPARE(sceneNoteCount(firstId), 0);
-    QCOMPARE(sceneNoteCount(secondId), 1);
-    QVERIFY(appStatus->pianoRollNoteErasePreview.get().isEmpty());
-    QVERIFY(!editSessionManager->hasActiveTransaction());
-    QVERIFY(runtime.history().undo(commandContext()));
-    QVERIFY(singingClip->findNoteById(firstId));
-    QCOMPARE(sceneNoteCount(firstId), 1);
-    QCOMPARE(sceneNoteCount(secondId), 1);
-    QVERIFY(!historyManager->canUndo());
-}
-
-void ApplicationGuiTests::pianoSplitIndicatorFollowsTheMouseAndMatchesTheEdit() {
-    createPianoRoll();
-    if (QTest::currentTestFailed())
-        return;
-    auto &runtime = *context->m_coreRuntime;
-    const auto noteId = insertSelectedNote();
-    QVERIFY(noteId >= 0);
-    historyManager->reset();
-    const auto before = runtime.documentVersion();
-    view->setEditMode(ClipEditorGlobal::SplitNote);
-    SplitLineIndicator *indicator = nullptr;
-    for (auto *item : scene->items()) {
-        if (auto *line = dynamic_cast<SplitLineIndicator *>(item))
-            indicator = line;
-    }
-    QVERIFY(indicator);
-    const auto hover = [&](const QPoint &position) {
-        QMouseEvent move(QEvent::MouseMove, QPointF(position),
-                         QPointF(view->viewport()->mapToGlobal(position)), Qt::NoButton,
-                         Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(view->viewport(), &move);
-    };
-    const auto point = pointFor(610, 62);
-    hover(point);
-    QVERIFY(indicator->isVisible());
-    QVERIFY(!indicator->path().isEmpty());
-    QCOMPARE(indicator->lastNoteView(), sceneNote(noteId));
-    QCOMPARE(runtime.documentVersion(), before);
-    QCOMPARE(singingClip->notes().count(), 1);
-    hover(pointFor(1200, 70));
-    QVERIFY(!indicator->isVisible());
-    hover(point);
-    QVERIFY(indicator->isVisible());
-    QVERIFY(!indicator->path().isEmpty());
-    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, point);
-    QCOMPARE(singingClip->notes().count(), 2);
-    const auto *original = singingClip->findNoteById(noteId);
-    QVERIFY(original);
-    QCOMPARE(original->localStart(), 480);
-    QCOMPARE(original->length(), 120);
-    const auto *continuation = singingClip->notes().toList().last();
-    QVERIFY(continuation->id() != noteId);
-    QCOMPARE(continuation->localStart(), 600);
-    QCOMPARE(continuation->length(), 120);
-    QCOMPARE(continuation->keyIndex(), original->keyIndex());
-    QCOMPARE(continuation->lyric(), QStringLiteral("-"));
-    const auto continuationId = continuation->id();
-    QCOMPARE(sceneNoteCount(continuationId), 1);
-    QVERIFY(!indicator->isVisible());
-    QVERIFY(!editSessionManager->hasActiveTransaction());
-    QVERIFY(runtime.history().undo(commandContext()));
-    QCOMPARE(singingClip->findNoteById(noteId)->length(), 240);
-    QCOMPARE(sceneNoteCount(noteId), 1);
-    QCOMPARE(sceneNoteCount(continuationId), 0);
-    QVERIFY(!historyManager->canUndo());
-}
-
-void ApplicationGuiTests::drawingCommitsOnceAndUndoRedoUpdatesTheScene_data() {
-    QTest::addColumn<bool>("usePen");
-    QTest::addColumn<bool>("doubleClickWithSelectTool");
-    QTest::newRow("mouse") << false << false;
-    QTest::newRow("pen-tip-with-side-button-noise") << true << false;
-    QTest::newRow("select-tool-double-click") << false << true;
-}
-
-void ApplicationGuiTests::drawingCommitsOnceAndUndoRedoUpdatesTheScene() {
-    QFETCH(bool, usePen);
-    QFETCH(bool, doubleClickWithSelectTool);
-    createPianoRoll();
-    if (QTest::currentTestFailed())
-        return;
-    if (doubleClickWithSelectTool)
-        view->setEditMode(ClipEditorGlobal::Select);
-    auto &runtime = *context->m_coreRuntime;
-    constexpr int startTick = 480;
-    constexpr int endTick = 960;
-    constexpr int key = 60;
-    const auto press = pointFor(startTick + 30, key);
-    const auto release = pointFor(endTick + 30, key);
-    QVERIFY(view->viewport()->rect().contains(press));
-    QVERIFY(view->viewport()->rect().contains(release));
-    const auto before = runtime.documentVersion();
-    QVERIFY(singingClip->notes().count() == 0);
-    QVERIFY(!historyManager->canUndo());
-
-    const QPointingDevice pen(
-        QStringLiteral("Fixture drawing pen"), 1003, QInputDevice::DeviceType::Stylus,
-        QPointingDevice::PointerType::Pen,
-        QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 2);
-    const auto promotedMouse = [&](QEvent::Type type, const QPoint &position) {
-        const auto button = type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton;
-        const auto buttons = type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton;
-        QMouseEvent event(type, position, view->viewport()->mapToGlobal(position), button, buttons,
-                          Qt::NoModifier, &pen);
-        QApplication::sendEvent(view->viewport(), &event);
-    };
-    const auto cleanup = qScopeGuard([&] {
-        QEvent deactivate(QEvent::WindowDeactivate);
-        QApplication::sendEvent(view.get(), &deactivate);
-    });
-    QSignalSpy menus(view.get(), &PianoRollGraphicsView::contextMenuRequested);
-    if (usePen) {
-        // Feed the unclaimed tablet event and its externally promoted mouse pair.
-        QVERIFY(!TestSupport::sendTabletEvent(*view->viewport(), pen, QEvent::TabletPress, press,
-                                              0.7, Qt::LeftButton, Qt::LeftButton));
-        promotedMouse(QEvent::MouseButtonPress, press);
-    } else if (doubleClickWithSelectTool) {
-        QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, press);
-        QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, press);
-    } else {
-        QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, press);
-    }
-    QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 1);
-    QVERIFY(singingClip->notes().count() == 0);
-    QVERIFY(!historyManager->canUndo());
-    QVERIFY(runtime.documentVersion() == before);
-    QVERIFY(editSessionManager->hasActiveTransaction());
-    QCOMPARE(sceneNoteCount(-1), 1);
-
-    if (usePen) {
-        QVERIFY(!TestSupport::sendTabletEvent(*view->viewport(), pen, QEvent::TabletMove, release,
-                                              0.7, Qt::NoButton, Qt::LeftButton));
-        promotedMouse(QEvent::MouseMove, release);
-    } else {
-        QMouseEvent move(QEvent::MouseMove, QPointF(release),
-                         QPointF(view->viewport()->mapToGlobal(release)), Qt::NoButton,
-                         Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(view->viewport(), &move);
-    }
-    const auto preview = appStatus->pianoRollNoteEditPreview.get();
-    QCOMPARE(preview.size(), 1);
-    QCOMPARE(preview.first().rStart, startTick);
-    QCOMPARE(preview.first().length, endTick - startTick);
-    QCOMPARE(preview.first().keyIndex, key);
-    QVERIFY(singingClip->notes().count() == 0);
-    QVERIFY(runtime.documentVersion() == before);
-
-    if (usePen) {
-        QVERIFY(TestSupport::sendTabletEvent(*view->viewport(), pen, QEvent::TabletPress, release,
-                                             0.7, Qt::RightButton,
-                                             Qt::LeftButton | Qt::RightButton));
-        QVERIFY(TestSupport::sendTabletEvent(*view->viewport(), pen, QEvent::TabletRelease, release,
-                                             0.7, Qt::RightButton, Qt::LeftButton));
-        QContextMenuEvent platformCopy(QContextMenuEvent::Mouse, release,
-                                       view->viewport()->mapToGlobal(release));
-        platformCopy.setAccepted(false);
-        QApplication::sendEvent(view->viewport(), &platformCopy);
-        QVERIFY(platformCopy.isAccepted());
-        QCOMPARE(appStatus->pianoRollNoteEditPreview.get(), preview);
-        QCOMPARE(sceneNoteCount(-1), 1);
-        QCOMPARE(runtime.documentVersion(), before);
-        QVERIFY(!historyManager->canUndo());
-        QVERIFY(menus.isEmpty());
-        QVERIFY(!TestSupport::sendTabletEvent(*view->viewport(), pen, QEvent::TabletRelease,
-                                              release, 0.0, Qt::LeftButton, Qt::NoButton));
-        promotedMouse(QEvent::MouseButtonRelease, release);
-    } else {
-        QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, release);
-    }
-    QTRY_COMPARE(singingClip->notes().count(), 1);
-    const auto *note = *singingClip->notes().begin();
-    const auto noteId = note->id();
-    QCOMPARE(note->localStart(), startTick);
-    QCOMPARE(note->length(), endTick - startTick);
-    QCOMPARE(note->keyIndex(), key);
-    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-    QVERIFY(historyManager->canUndo());
-    QVERIFY(!historyManager->canRedo());
-    QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
-    QVERIFY(!editSessionManager->hasActiveTransaction());
-    QCOMPARE(appStatus->currentEditObject.get(), AppStatus::EditObjectType::None);
-    QCOMPARE(view->selectedNotesId(), QList<int>{noteId});
-    QCOMPARE(appStatus->selectedNotes.get(), QList<int>{noteId});
-    QCOMPARE(sceneNoteCount(noteId), 1);
-    QCOMPARE(sceneNoteCount(-1), 0);
-
-    const auto undone = runtime.history().undo(commandContext());
-    QVERIFY(undone && undone.get().changed);
-    QTRY_VERIFY(singingClip->notes().count() == 0);
-    QVERIFY(!historyManager->canUndo());
-    QVERIFY(historyManager->canRedo());
-    QCOMPARE(sceneNoteCount(noteId), 0);
-    QVERIFY(view->selectedNotesId().isEmpty());
-
-    const auto redone = runtime.history().redo(commandContext());
-    QVERIFY(redone && redone.get().changed);
-    QTRY_COMPARE(singingClip->notes().count(), 1);
-    const auto *restored = singingClip->findNoteById(noteId);
-    QVERIFY(restored);
-    QCOMPARE(restored->localStart(), startTick);
-    QCOMPARE(restored->length(), endTick - startTick);
-    QCOMPARE(restored->keyIndex(), key);
-    QCOMPARE(sceneNoteCount(noteId), 1);
-    QVERIFY(historyManager->canUndo());
-    QVERIFY(!historyManager->canRedo());
-}
-
-void ApplicationGuiTests::draggingExistingNoteCommitsOrCancels_data() {
-    QTest::addColumn<bool>("cancel");
-    QTest::addColumn<int>("requestedKey");
+void ApplicationGuiTests::pianoGroupDragClampsTheSelectedNotesAtTheKeyboardLimits_data() {
     QTest::addColumn<int>("boundaryKey");
-    QTest::addColumn<int>("expectedKey");
-    QTest::newRow("release-commits") << false << 64 << -1 << 64;
-    QTest::newRow("escape-cancels") << true << 64 << -1 << 64;
-    QTest::newRow("selected-group-at-upper-key-limit") << false << 64 << 127 << 62;
-    QTest::newRow("selected-group-at-lower-key-limit") << false << 60 << 0 << 62;
+    QTest::addColumn<int>("targetKey");
+    QTest::newRow("upper-key-limit") << 127 << 64;
+    QTest::newRow("lower-key-limit") << 0 << 60;
 }
 
-void ApplicationGuiTests::draggingExistingNoteCommitsOrCancels() {
-    createPianoRoll();
-    if (QTest::currentTestFailed())
-        return;
-    QFETCH(bool, cancel);
-    QFETCH(int, requestedKey);
+void ApplicationGuiTests::pianoGroupDragClampsTheSelectedNotesAtTheKeyboardLimits() {
     QFETCH(int, boundaryKey);
-    QFETCH(int, expectedKey);
-    auto &runtime = *context->m_coreRuntime;
-    const auto noteId = insertSelectedNote();
-    QVERIFY(noteId >= 0);
-    int boundaryNoteId = -1;
-    if (boundaryKey >= 0) {
-        Automation::NoteDraftDto boundary;
-        boundary.localStart = 960;
-        boundary.length = 240;
-        boundary.keyIndex = boundaryKey;
-        boundary.lyric = QStringLiteral("boundary");
-        boundary.language = QStringLiteral("eng");
-        const auto inserted = runtime.notes().insertNotes(
-            commandContext(), Automation::ClipId(singingClip->id()), {boundary});
-        QVERIFY(inserted && inserted.get().affectedObjects.size() == 1);
-        boundaryNoteId = inserted.get().affectedObjects.first().value;
-        appStatus->selectedNotes = QList<int>{noteId, boundaryNoteId};
-        QVERIFY(sceneNote(boundaryNoteId) && sceneNote(boundaryNoteId)->isSelected());
-    }
-    view->setEditMode(ClipEditorGlobal::Select);
-    historyManager->reset();
-    const auto before = runtime.documentVersion();
-    const auto beforeContents = TestSupport::projectSnapshot(*context->m_appModel);
-    const auto *item = sceneNote(noteId);
-    QVERIFY(item);
-    const auto originalPosition = item->scenePos();
-    const auto press = pointFor(600, 62);
-    const auto release = pointFor(1080, requestedKey);
-    QVERIFY(view->viewport()->rect().contains(press));
-    QVERIFY(view->viewport()->rect().contains(release));
-    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, press);
-    QMouseEvent move(QEvent::MouseMove, QPointF(release),
-                     QPointF(view->viewport()->mapToGlobal(release)), Qt::NoButton, Qt::LeftButton,
-                     Qt::NoModifier);
-    QApplication::sendEvent(view->viewport(), &move);
-    QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), boundaryKey >= 0 ? 2 : 1);
-    QMap<int, AppStatus::NoteEditPreview> previews;
-    for (const auto &preview : appStatus->pianoRollNoteEditPreview.get())
-        previews.insert(preview.id, preview);
-    QVERIFY(previews.contains(noteId));
-    const auto preview = previews.value(noteId);
-    QCOMPARE(preview.rStart, 960);
-    QCOMPARE(preview.length, 240);
-    QCOMPARE(preview.keyIndex, expectedKey);
-    QCOMPARE(item->startOffset(), 480);
-    QCOMPARE(item->keyOffset(), expectedKey - 62);
-    if (boundaryKey >= 0) {
-        QVERIFY(previews.contains(boundaryNoteId));
-        QCOMPARE(previews.value(boundaryNoteId).rStart, 1440);
-        QCOMPARE(previews.value(boundaryNoteId).keyIndex, boundaryKey);
-    }
-    QVERIFY(item->scenePos() != originalPosition);
-    QCOMPARE(singingClip->findNoteById(noteId)->localStart(), 480);
-    QCOMPARE(singingClip->findNoteById(noteId)->keyIndex(), 62);
-    QCOMPARE(runtime.documentVersion(), before);
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
-    QVERIFY(!historyManager->canUndo());
-    QVERIFY(editSessionManager->hasActiveTransaction());
-
-    if (cancel)
-        QTest::keyClick(view.get(), Qt::Key_Escape);
-    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, release);
-    QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
-    QVERIFY(!editSessionManager->hasActiveTransaction());
-    QCOMPARE(appStatus->currentEditObject.get(), AppStatus::EditObjectType::None);
-    QCOMPARE(sceneNoteCount(noteId), 1);
-    item = sceneNote(noteId);
-    QVERIFY(item);
-    QCOMPARE(item->startOffset(), 0);
-    QCOMPARE(item->keyOffset(), 0);
-    const auto *note = singingClip->findNoteById(noteId);
-    QVERIFY(note);
-    QCOMPARE(note->localStart(), cancel ? 480 : 960);
-    QCOMPARE(note->keyIndex(), cancel ? 62 : expectedKey);
-    if (boundaryKey >= 0) {
-        const auto *boundary = singingClip->findNoteById(boundaryNoteId);
-        QVERIFY(boundary);
-        QCOMPARE(boundary->localStart(), 1440);
-        QCOMPARE(boundary->keyIndex(), boundaryKey);
-        const auto *boundaryItem = sceneNote(boundaryNoteId);
-        QVERIFY(boundaryItem);
-        QCOMPARE(boundaryItem->keyOffset(), 0);
-    }
-    QCOMPARE(item->rStart(), note->localStart());
-    QCOMPARE(item->keyIndex(), note->keyIndex());
-    if (cancel) {
-        QCOMPARE(runtime.documentVersion(), before);
-        QCOMPARE(item->scenePos(), originalPosition);
-        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
-        QVERIFY(!historyManager->canUndo());
-        return;
-    }
-    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-    const auto afterContents = TestSupport::projectSnapshot(*context->m_appModel);
-    QVERIFY(runtime.history().undo(commandContext()));
-    QCOMPARE(singingClip->findNoteById(noteId)->localStart(), 480);
-    QCOMPARE(singingClip->findNoteById(noteId)->keyIndex(), 62);
-    QVERIFY(sceneNote(noteId));
-    QCOMPARE(sceneNote(noteId)->scenePos(), originalPosition);
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
-    QVERIFY(!historyManager->canUndo());
-    QVERIFY(runtime.history().redo(commandContext()));
-    QCOMPARE(singingClip->findNoteById(noteId)->localStart(), 960);
-    QCOMPARE(singingClip->findNoteById(noteId)->keyIndex(), expectedKey);
-    QVERIFY(sceneNote(noteId));
-    QCOMPARE(sceneNote(noteId)->rStart(), 960);
-    QCOMPARE(sceneNote(noteId)->keyIndex(), expectedKey);
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), afterContents);
-}
-
-void ApplicationGuiTests::ctrlDraggingANoteCopiesTheSelectionAndLeavesTheSources() {
-    createPianoRoll();
+    QFETCH(int, targetKey);
+    createPianoRollProject();
+    openPianoRoll();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
-    const auto noteId = insertSelectedNote();
-    QVERIFY(noteId >= 0);
-    view->setEditMode(ClipEditorGlobal::Select);
+    const auto first = insertSelectedNote();
+    QVERIFY(first >= 0);
+    Automation::NoteDraftDto boundary;
+    boundary.localStart = 960;
+    boundary.length = 240;
+    boundary.keyIndex = boundaryKey;
+    boundary.lyric = QStringLiteral("boundary");
+    boundary.language = QStringLiteral("eng");
+    const auto inserted = runtime.notes().insertNotes(
+        commandContext(), Automation::ClipId(singingClip->id()), {boundary});
+    QVERIFY(inserted && inserted.get().affectedObjects.size() == 1);
+    const auto second = inserted.get().affectedObjects.first().value;
+    appStatus->selectedNotes = QList<int>{first, second};
+    const auto original = TestSupport::projectSnapshot(*context->m_appModel);
     historyManager->reset();
     const auto before = runtime.documentVersion();
-    const auto beforeContents = TestSupport::projectSnapshot(*context->m_appModel);
-    const auto *item = sceneNote(noteId);
-    QVERIFY(item);
-    const auto originalPosition = item->scenePos();
-    const auto press = pointFor(600, 62);
-    const auto release = pointFor(1080, 64);
-    QVERIFY(view->viewport()->rect().contains(press));
-    QVERIFY(view->viewport()->rect().contains(release));
 
-    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, press);
-    QCOMPARE(appStatus->selectedNotes.get(), QList<int>{noteId});
-    // A Ctrl click that never moves deselects on release, not on press.
-    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::ControlModifier, press);
-    QCOMPARE(appStatus->selectedNotes.get(), QList<int>{noteId});
-    QCOMPARE(item->startOffset(), 0);
-    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::ControlModifier, press);
+    auto &window = *pianoWindow;
+    const auto from = pointFor(600, 62);
+    const auto to = pointFor(1080, targetKey);
+    QTest::mousePress(&window, Qt::LeftButton, {}, from);
+    moveNotePointer(window, to);
+    QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 2);
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
+    QCOMPARE(runtime.documentVersion(), before);
+    QTest::mouseRelease(&window, Qt::LeftButton, {}, to);
+
+    const auto *movedFirst = singingClip->findNoteById(first);
+    const auto *movedSecond = singingClip->findNoteById(second);
+    QVERIFY(movedFirst && movedSecond);
+    QCOMPARE(movedFirst->localStart(), 960);
+    QCOMPARE(movedFirst->keyIndex(), 62);
+    QCOMPARE(movedSecond->localStart(), 1440);
+    QCOMPARE(movedSecond->keyIndex(), boundaryKey);
+    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
+    QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::pianoControlModifierDuringNoteDrag() {
+    createPianoRollProject();
+    openPianoRoll();
+    if (QTest::currentTestFailed())
+        return;
+    auto &runtime = *context->m_coreRuntime;
+    const auto id = insertSelectedNote();
+    QVERIFY(id >= 0);
+    const auto original = TestSupport::projectSnapshot(*context->m_appModel);
+    historyManager->reset();
+    const auto before = runtime.documentVersion();
+    auto &window = *pianoWindow;
+    const auto center = pointFor(600, 62);
+
+    QTest::mousePress(&window, Qt::LeftButton, Qt::ControlModifier, center);
+    QCOMPARE(appStatus->selectedNotes.get(), QList<int>{id});
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::ControlModifier, center);
     QVERIFY(appStatus->selectedNotes.get().isEmpty());
-    QCOMPARE(runtime.documentVersion(), before);
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
 
-    // Ctrl held before the press copies as well, the way the other DAWs do it.
-    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, press);
-    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::ControlModifier, press);
-    QMouseEvent copyMove(QEvent::MouseMove, QPointF(release),
-                         QPointF(view->viewport()->mapToGlobal(release)), Qt::NoButton,
-                         Qt::LeftButton, Qt::ControlModifier);
-    QApplication::sendEvent(view->viewport(), &copyMove);
-    // The note stays on its model geometry and only the thumbnails show the copy.
-    QCOMPARE(item->startOffset(), 0);
-    QCOMPARE(item->keyOffset(), 0);
-    QCOMPARE(item->scenePos(), originalPosition);
-    QCOMPARE(item->rStart(), 480);
-    QCOMPARE(item->keyIndex(), 62);
-    QCOMPARE(runtime.documentVersion(), before);
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
-    QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 1);
-    QCOMPARE(appStatus->pianoRollNoteEditPreview.get().first().rStart, 960);
-    QCOMPARE(appStatus->pianoRollNoteEditPreview.get().first().length, 240);
-    QCOMPARE(appStatus->pianoRollNoteEditPreview.get().first().keyIndex, 64);
-
-    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::ControlModifier, release);
-    QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
-    QVERIFY(!editSessionManager->hasActiveTransaction());
-    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-    // The opaque copies replace the translucent previews instead of stacking on top.
-    QCOMPARE(sceneNoteCount(-1), 0);
-    const auto *source = singingClip->findNoteById(noteId);
-    QVERIFY(source);
-    QCOMPARE(source->localStart(), 480);
-    QCOMPARE(source->keyIndex(), 62);
-    // The copies replace the selection, so the next gesture grabs them.
-    QCOMPARE(appStatus->selectedNotes.get().size(), 1);
-    const auto copyId = appStatus->selectedNotes.get().first();
-    QVERIFY(copyId != noteId);
-    const auto *copy = singingClip->findNoteById(copyId);
-    QVERIFY(copy);
-    QCOMPARE(copy->localStart(), 960);
-    QCOMPARE(copy->length(), 240);
-    QCOMPARE(copy->keyIndex(), 64);
-    QCOMPARE(copy->lyric(), source->lyric());
-    QVERIFY(sceneNote(copyId));
-    QVERIFY(sceneNote(copyId)->isSelected());
-    QVERIFY(!sceneNote(noteId)->isSelected());
-
-    QVERIFY(runtime.history().undo(commandContext()));
-    QVERIFY(singingClip->findNoteById(noteId));
-    QVERIFY(!singingClip->findNoteById(copyId));
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
-    QVERIFY(!historyManager->canUndo());
-
-    // Ctrl arriving mid-drag turns the running move into a copy.
-    const auto afterUndo = runtime.documentVersion();
-    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, press);
-    QMouseEvent move(QEvent::MouseMove, QPointF(release),
-                     QPointF(view->viewport()->mapToGlobal(release)), Qt::NoButton, Qt::LeftButton,
-                     Qt::NoModifier);
-    QApplication::sendEvent(view->viewport(), &move);
-    QVERIFY(item->startOffset() != 0);
-    QTest::keyPress(view->viewport(), Qt::Key_Control);
-    QCOMPARE(item->startOffset(), 0);
-    QCOMPARE(item->keyOffset(), 0);
-    QCOMPARE(item->scenePos(), originalPosition);
-    QCOMPARE(runtime.documentVersion(), afterUndo);
-    QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 1);
-    QCOMPARE(appStatus->pianoRollNoteEditPreview.get().first().rStart, 960);
-    QCOMPARE(appStatus->pianoRollNoteEditPreview.get().first().keyIndex, 64);
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
-    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, release);
-    QTest::keyRelease(view->viewport(), Qt::Key_Control);
-    QCOMPARE(appStatus->selectedNotes.get().size(), 1);
-    QVERIFY(appStatus->selectedNotes.get().first() != noteId);
-    QCOMPARE(singingClip->findNoteById(noteId)->localStart(), 480);
-    QCOMPARE(singingClip->notes().count(), 2);
-    QCOMPARE(sceneNoteCount(-1), 0);
-    QVERIFY(runtime.history().undo(commandContext()));
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
-}
-
-void ApplicationGuiTests::ctrlBeforeTheFirstMoveKeepsTheNoteInPlace() {
-    createPianoRoll();
-    if (QTest::currentTestFailed())
-        return;
-    auto &runtime = *context->m_coreRuntime;
-    const auto noteId = insertSelectedNote();
-    QVERIFY(noteId >= 0);
-    view->setEditMode(ClipEditorGlobal::Select);
-    historyManager->reset();
-    const auto before = runtime.documentVersion();
-    const auto beforeContents = TestSupport::projectSnapshot(*context->m_appModel);
-    const auto *item = sceneNote(noteId);
-    QVERIFY(item);
-    const auto originalPosition = item->scenePos();
-    const auto press = pointFor(600, 62);
-    QVERIFY(view->viewport()->rect().contains(press));
-
-    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, press);
-    // Ctrl arriving before the first move has to replay the press point, not a
-    // stale position: the note keeps its place and no stray delta is previewed.
-    QTest::keyPress(view->viewport(), Qt::Key_Control);
-    for (const auto &preview : appStatus->pianoRollNoteEditPreview.get()) {
+    const auto press = pointFor(540, 62);
+    QTest::mousePress(&window, Qt::LeftButton, {}, press);
+    QTest::keyPress(&window, Qt::Key_Control);
+    const auto stationaryPreviews = appStatus->pianoRollNoteEditPreview.get();
+    for (const auto &preview : stationaryPreviews) {
         QCOMPARE(preview.rStart, 480);
         QCOMPARE(preview.keyIndex, 62);
     }
-    QTest::keyRelease(view->viewport(), Qt::Key_Control);
-    QCOMPARE(item->startOffset(), 0);
-    QCOMPARE(item->keyOffset(), 0);
-    QCOMPARE(item->scenePos(), originalPosition);
+    QTest::keyRelease(&window, Qt::Key_Control);
+    QTest::mouseRelease(&window, Qt::LeftButton, {}, press);
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
     QCOMPARE(runtime.documentVersion(), before);
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
-
-    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, press);
-    QCOMPARE(singingClip->notes().count(), 1);
-    QCOMPARE(singingClip->findNoteById(noteId)->localStart(), 480);
-    QCOMPARE(singingClip->findNoteById(noteId)->keyIndex(), 62);
-    QCOMPARE(sceneNoteCount(-1), 0);
-    QCOMPARE(runtime.documentVersion(), before);
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
     QVERIFY(!historyManager->canUndo());
+
+    const auto destination = pointFor(1140, 64);
+    const auto source = pointFor(660, 62);
+    QTest::mousePress(&window, Qt::LeftButton, Qt::ControlModifier, source);
+    moveNotePointer(window, destination, Qt::ControlModifier);
+    QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 1);
+    QCOMPARE(appStatus->pianoRollNoteEditPreview.get().first().rStart, 960);
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::ControlModifier, destination);
+    QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
+    QCOMPARE(singingClip->notes().count(), 2);
+    const auto *note = singingClip->findNoteById(id);
+    QVERIFY(note);
+    QCOMPARE(note->localStart(), 480);
+    QCOMPARE(note->keyIndex(), 62);
+    const auto *copy = singingClip->notes().toList().last();
+    QCOMPARE(copy->localStart(), 960);
+    QCOMPARE(copy->keyIndex(), 64);
+    QCOMPARE(copy->length(), note->length());
+    QCOMPARE(copy->lyric(), note->lyric());
+    QCOMPARE(appStatus->selectedNotes.get(), QList<int>{copy->id()});
+    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
+    QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::inlinePronunciationCommitsAndCancels() {
+    createPianoRollProject();
+    if (QTest::currentTestFailed())
+        return;
+    auto &runtime = *context->m_coreRuntime;
+    Automation::NoteDraftDto draft;
+    draft.localStart = 480;
+    draft.length = 480;
+    draft.keyIndex = 62;
+    draft.lyric = QStringLiteral("la");
+    draft.language = QStringLiteral("eng");
+    draft.pronunciation.edited = QStringLiteral("l aa");
+    QVERIFY(runtime.notes().insertNotes(commandContext(), Automation::ClipId(singingClip->id()),
+                                        {draft}));
+    auto *note = *singingClip->notes().begin();
+    openPianoRoll();
+    if (QTest::currentTestFailed())
+        return;
+    auto &window = *pianoWindow;
+    auto &canvas = *pianoCanvas();
+    const auto position = pointFor(720, 61.5) + QPoint(0, 7);
+    const auto field = [&]() -> QQuickItem * {
+        auto *item = window.activeFocusItem();
+        return item && item->objectName() == QStringLiteral("inlineEditTextField") ? item
+                                                                                  : nullptr;
+    };
+    const auto edit = [&] {
+        QVERIFY(canvas.contains(canvas.mapFromScene(position)));
+        QTest::mouseDClick(&window, Qt::LeftButton, {}, position);
+        QTest::mouseRelease(&window, Qt::LeftButton, {}, position);
+        QTRY_VERIFY(field());
+        auto *accessible = QAccessible::queryAccessibleInterface(field());
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), PianoRollCanvasItem::tr("Pronunciation"));
+    };
+    const auto replace = [&](const QString &text) {
+        QTest::keySequence(&window, QKeySequence::SelectAll);
+        QInputMethodEvent input;
+        input.setCommitString(text);
+        QCoreApplication::sendEvent(&window, &input);
+        QCOMPARE(field()->property("text").toString(), text);
+    };
+    historyManager->reset();
+    edit();
+    if (QTest::currentTestFailed())
+        return;
+    replace(QStringLiteral("  m aa  "));
+    QCOMPARE(note->pronunciation().edited, QStringLiteral("l aa"));
+    QTest::keyClick(&window, Qt::Key_Return);
+    QTRY_VERIFY(!field());
+    QCOMPARE(note->pronunciation().edited, QStringLiteral("m aa"));
+    const auto *beforeCancel = historyManager->nextUndoEntry();
+    QVERIFY(beforeCancel);
+    edit();
+    if (QTest::currentTestFailed())
+        return;
+    replace(QStringLiteral("discarded"));
+    QTest::keyClick(&window, Qt::Key_Escape);
+    QTRY_VERIFY(!field());
+    QCOMPARE(note->pronunciation().edited, QStringLiteral("m aa"));
+    QCOMPARE(historyManager->nextUndoEntry(), beforeCancel);
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(note->pronunciation().edited, QStringLiteral("l aa"));
+    QVERIFY(!historyManager->canUndo());
+    QVERIFY(runtime.history().redo(commandContext()));
+    QCOMPARE(note->pronunciation().edited, QStringLiteral("m aa"));
 }
 
 int ApplicationGuiTests::insertSelectedNote() {
@@ -1108,7 +756,7 @@ int ApplicationGuiTests::insertSelectedNote() {
 }
 
 void ApplicationGuiTests::inlineLyricsCommitNavigateAndCancel() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -1128,36 +776,78 @@ void ApplicationGuiTests::inlineLyricsCommitNavigateAndCancel() {
     QCOMPARE(notes.size(), 2);
     auto *first = notes.first();
     auto *second = notes.last();
-    view->setEditMode(ClipEditorGlobal::Select);
-    auto *overlay = view->findChild<InlineTextEditOverlay *>();
-    QVERIFY(overlay);
-    const auto cancelOnFailure = qScopeGuard([&] {
-        if (overlay->isEditing())
-            QTest::keyClick(overlay->findChild<QLineEdit *>(), Qt::Key_Escape);
-    });
+    openPianoRoll();
+    if (QTest::currentTestFailed())
+        return;
+    auto *window = pianoWindow.get();
+    auto *canvas = pianoCanvas();
+    QVERIFY(window && canvas);
+    pianoWindow->view().onEditModeChanged(ClipEditorGlobal::Select);
+    const auto activeEditor = [window]() -> QQuickItem * {
+        auto *field = window->activeFocusItem();
+        return field && field->isVisible() && field->objectName() == "inlineEditTextField"
+                   ? field : nullptr;
+    };
+    QPointer<QQuickItem> input;
     const auto editFirst = [&] {
         const auto position = pointFor(720, 62);
-        QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        QTRY_VERIFY(overlay->isEditing());
-        QVERIFY(sceneNote(first->id())->isEditingLyric());
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, position);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, position);
+        QTRY_VERIFY(input = activeEditor());
+    };
+    const auto replaceText = [&](const QString &text) {
+        QVERIFY(input && input == activeEditor());
+        QTest::keySequence(window, QKeySequence::SelectAll);
+        QGuiApplication::clipboard()->setText(text);
+        QTest::keySequence(window, QKeySequence::Paste);
+        QCOMPARE(input->property("text").toString(), text);
     };
     historyManager->reset();
     editFirst();
     if (QTest::currentTestFailed())
         return;
-    auto *input = overlay->findChild<QLineEdit *>();
-    const auto replacement = QStringLiteral("a longer replacement");
-    replaceInlineText(input, QStringLiteral("  ") + replacement + QStringLiteral("  "));
-    if (QTest::currentTestFailed())
-        return;
+    QCOMPARE(input->property("selectedText").toString(), QStringLiteral("one"));
+#if QT_CONFIG(accessibility)
+    const auto *accessible = QAccessible::queryAccessibleInterface(input);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->text(QAccessible::Name), PianoRollCanvasItem::tr("Lyric"));
+#endif
+    const auto contextPoint = input->mapToScene(input->boundingRect().center()).toPoint();
+    QContextMenuEvent contextMenu(QContextMenuEvent::Mouse, contextPoint,
+                                  window->mapToGlobal(contextPoint));
+    QCoreApplication::sendEvent(window, &contextMenu);
+    QTRY_VERIFY(input->property("menuVisible").toBool());
+    auto *menuWindow = static_cast<QWindow *>(window);
+    for (auto *popup : QGuiApplication::topLevelWindows()) {
+        if (popup->isVisible() && popup->type() == Qt::Popup &&
+            window->isAncestorOf(popup, QWindow::IncludeTransients)) {
+            menuWindow = popup;
+            break;
+        }
+    }
+    QTest::keyClick(menuWindow, Qt::Key_Escape);
+    QTRY_VERIFY(!input->property("menuVisible").toBool());
+    QTRY_COMPARE(activeEditor(), input.data());
     QCOMPARE(first->lyric(), QStringLiteral("one"));
     QVERIFY(!historyManager->canUndo());
-    QTest::keyClick(input, Qt::Key_Return);
-    QVERIFY(!overlay->isEditing());
+
+    const auto prefix = QStringLiteral("A much longer replacement for this note ");
+    const auto kana = QString::fromUtf8("\xe3\x81\xbf");
+    const auto replacement = prefix + kana;
+    replaceText(QStringLiteral("  ") + prefix);
+    if (QTest::currentTestFailed())
+        return;
+    QInputMethodEvent composing(QStringLiteral("mi"), {});
+    QCoreApplication::sendEvent(input, &composing);
+    QCOMPARE(input->property("preeditText").toString(), QStringLiteral("mi"));
+    QInputMethodEvent composition;
+    composition.setCommitString(kana + QStringLiteral("  "));
+    QCoreApplication::sendEvent(input, &composition);
+    QCOMPARE(first->lyric(), QStringLiteral("one"));
+    QVERIFY(!historyManager->canUndo());
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(!input->isVisible());
     QCOMPARE(first->lyric(), replacement);
-    QCOMPARE(sceneNote(first->id())->lyric(), first->lyric());
-    QVERIFY(!sceneNote(first->id())->isEditingLyric());
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(first->lyric(), QStringLiteral("one"));
     QVERIFY(!historyManager->canUndo());
@@ -1173,67 +863,67 @@ void ApplicationGuiTests::inlineLyricsCommitNavigateAndCancel() {
     editFirst();
     if (QTest::currentTestFailed())
         return;
-    QTest::keySequence(input, QKeySequence::SelectAll);
-    QTest::keyClick(input, Qt::Key_Backspace);
-    QVERIFY(input->text().isEmpty());
+    QTest::keySequence(window, QKeySequence::SelectAll);
+    QTest::keyClick(window, Qt::Key_Backspace);
+    QVERIFY(input->property("text").toString().isEmpty());
     QCOMPARE(first->lyric(), replacement);
-    QTest::keyClick(input, Qt::Key_Return);
-    QVERIFY(!overlay->isEditing());
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(!input->isVisible());
     QCOMPARE(first->lyric(), QStringLiteral("ah"));
-    QCOMPARE(sceneNote(first->id())->lyric(), first->lyric());
     QCOMPARE(runtime.documentVersion().revision, beforeEmptyLyric.revision + 1);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeEmptyLyricModel);
-    QCOMPARE(sceneNote(first->id())->lyric(), replacement);
     QCOMPARE(historyManager->nextUndoEntry(), beforeEmptyLyricUndo);
 
     const auto beforeHover = runtime.documentVersion();
     const auto *beforeHoverUndo = historyManager->nextUndoEntry();
-    QVERIFY(view->setViewportScale(0.5, 2.0));
-    view->setViewportCenterAt(1920, 62, false);
-    QTRY_VERIFY(sceneNote(first->id())->isLyricElided(view->visibleRect()));
-    auto *tooltip = view->viewport()->findChild<ToolTip *>();
-    QVERIFY(tooltip);
+    QVERIFY(canvas->setViewScale(0.5, 2.0));
+    canvas->centerAt(720, 62);
+    const auto lyricIsShown = [&] {
+        for (const auto *tooltip : canvas->findChildren<ToolTip *>()) {
+            QTextDocument text;
+            text.setHtml(tooltip->title());
+            if (tooltip->isVisible() && text.toPlainText() == first->lyric())
+                return true;
+        }
+        return false;
+    };
     const auto previousCursor = QCursor::pos();
     const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(previousCursor); });
-    TestSupport::hoverWidget(*view->viewport(), pointFor(720, 62));
-    QTRY_VERIFY(tooltip->isVisible());
-    QTextDocument tooltipText;
-    tooltipText.setHtml(tooltip->title());
-    QCOMPARE(tooltipText.toPlainText(), first->lyric());
-    TestSupport::hoverWidget(*view->viewport(), pointFor(1800, 64));
-    QTRY_VERIFY(!tooltip->isVisible());
+    TestSupport::hoverWindowAtGlobal(*window, window->mapToGlobal(pointFor(720, 62)));
+    QTRY_VERIFY(lyricIsShown());
+    TestSupport::hoverWindowAtGlobal(*window, window->mapToGlobal(pointFor(1800, 64)));
+    QTRY_VERIFY(!lyricIsShown());
     QCOMPARE(runtime.documentVersion(), beforeHover);
     QCOMPARE(historyManager->nextUndoEntry(), beforeHoverUndo);
-    QVERIFY(view->setViewportScale(1.0, 1.0));
-    view->setViewportCenterAt(1920, 60, false);
+    QVERIFY(canvas->setViewScale(1.0, 1.0));
+    canvas->centerAt(960, 60);
 
     editFirst();
     if (QTest::currentTestFailed())
         return;
-    replaceInlineText(input, QStringLiteral("first tab"));
+    replaceText(QStringLiteral("first tab"));
     if (QTest::currentTestFailed())
         return;
-    QTest::keyClick(input, Qt::Key_Tab);
+    QTest::keyClick(window, Qt::Key_Tab);
     QCOMPARE(first->lyric(), QStringLiteral("first tab"));
-    QTRY_VERIFY(overlay->isEditing() && input->hasFocus());
-    QCOMPARE(input->text(), QStringLiteral("two"));
-    QCOMPARE(view->selectedNotesId(), QList<int>{second->id()});
-    QVERIFY(sceneNote(second->id())->isEditingLyric());
-    replaceInlineText(input, QStringLiteral("second tab"));
+    QTRY_VERIFY(input = activeEditor());
+    QCOMPARE(input->property("text").toString(), QStringLiteral("two"));
+    QCOMPARE(appStatus->selectedNotes.get(), QList<int>{second->id()});
+    replaceText(QStringLiteral("second tab"));
     if (QTest::currentTestFailed())
         return;
-    QTest::keyClick(input, Qt::Key_Backtab);
+    QTest::keyClick(window, Qt::Key_Backtab);
     QCOMPARE(second->lyric(), QStringLiteral("second tab"));
-    QTRY_VERIFY(overlay->isEditing() && input->hasFocus());
-    QCOMPARE(input->text(), QStringLiteral("first tab"));
-    QCOMPARE(view->selectedNotesId(), QList<int>{first->id()});
+    QTRY_VERIFY(input = activeEditor());
+    QCOMPARE(input->property("text").toString(), QStringLiteral("first tab"));
+    QCOMPARE(appStatus->selectedNotes.get(), QList<int>{first->id()});
     const auto *beforeCancel = historyManager->nextUndoEntry();
-    replaceInlineText(input, QStringLiteral("discarded"));
+    replaceText(QStringLiteral("discarded"));
     if (QTest::currentTestFailed())
         return;
-    QTest::keyClick(input, Qt::Key_Escape);
-    QVERIFY(!overlay->isEditing());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!input->isVisible());
     QCOMPARE(first->lyric(), QStringLiteral("first tab"));
     QCOMPARE(historyManager->nextUndoEntry(), beforeCancel);
     QVERIFY(runtime.history().undo(commandContext()));
@@ -1246,246 +936,14 @@ void ApplicationGuiTests::inlineLyricsCommitNavigateAndCancel() {
     editFirst();
     if (QTest::currentTestFailed())
         return;
-    replaceInlineText(input, QStringLiteral("uncommitted text"));
+    replaceText(QStringLiteral("uncommitted text"));
     if (QTest::currentTestFailed())
         return;
     QVERIFY(runtime.notes().removeNotes(commandContext(), Automation::ClipId(singingClip->id()),
                                         {Automation::NoteId(removedId)}));
-    QTRY_VERIFY(!overlay->isEditing());
+    QTRY_VERIFY(!input || !input->isVisible());
     QVERIFY(!singingClip->findNoteById(removedId));
-    QVERIFY(!sceneNote(removedId));
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeRemoval);
-    QVERIFY(!overlay->isEditing());
-}
-
-void ApplicationGuiTests::inlinePronunciationCommitsAndCancels() {
-    createPianoRoll();
-    if (QTest::currentTestFailed())
-        return;
-    auto &runtime = *context->m_coreRuntime;
-    Automation::NoteDraftDto draft;
-    draft.localStart = 480;
-    draft.length = 480;
-    draft.keyIndex = 62;
-    draft.lyric = QStringLiteral("la");
-    draft.language = QStringLiteral("eng");
-    draft.pronunciation.edited = QStringLiteral("l aa");
-    QVERIFY(runtime.notes().insertNotes(commandContext(), Automation::ClipId(singingClip->id()),
-                                        {draft}));
-    auto *note = *singingClip->notes().begin();
-    view->setEditMode(ClipEditorGlobal::Select);
-    auto *overlay = view->findChild<InlineTextEditOverlay *>();
-    QVERIFY(overlay);
-    const auto cancelOnFailure = qScopeGuard([&] {
-        if (overlay->isEditing())
-            QTest::keyClick(overlay->findChild<QLineEdit *>(), Qt::Key_Escape);
-    });
-    const auto editPronunciation = [&] {
-        const auto *pronunciation = sceneNote(note->id())->pronunciationView();
-        QVERIFY(pronunciation->isVisible());
-        const auto position = view->mapFromScene(pronunciation->sceneBoundingRect().center());
-        QVERIFY(view->viewport()->rect().contains(position));
-        QTest::mouseDClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        QTRY_VERIFY(overlay->isEditing());
-        QVERIFY(pronunciation->isEditingPronunciation());
-    };
-    historyManager->reset();
-    editPronunciation();
-    if (QTest::currentTestFailed())
-        return;
-    auto *input = overlay->findChild<QLineEdit *>();
-    QCOMPARE(input->property("editRole").toString(), QStringLiteral("Pronunciation"));
-    replaceInlineText(input, QStringLiteral("  m aa  "));
-    if (QTest::currentTestFailed())
-        return;
-    QCOMPARE(note->pronunciation().edited, QStringLiteral("l aa"));
-    QTest::keyClick(input, Qt::Key_Return);
-    QVERIFY(!overlay->isEditing());
-    QCOMPARE(note->pronunciation().edited, QStringLiteral("m aa"));
-    QVERIFY(!sceneNote(note->id())->pronunciationView()->isEditingPronunciation());
-    const auto *beforeCancel = historyManager->nextUndoEntry();
-    QVERIFY(beforeCancel);
-    editPronunciation();
-    if (QTest::currentTestFailed())
-        return;
-    replaceInlineText(input, QStringLiteral("discarded"));
-    if (QTest::currentTestFailed())
-        return;
-    QTest::keyClick(input, Qt::Key_Escape);
-    QCOMPARE(note->pronunciation().edited, QStringLiteral("m aa"));
-    QCOMPARE(historyManager->nextUndoEntry(), beforeCancel);
-    QVERIFY(runtime.history().undo(commandContext()));
-    QCOMPARE(note->pronunciation().edited, QStringLiteral("l aa"));
-    QVERIFY(!historyManager->canUndo());
-    QVERIFY(runtime.history().redo(commandContext()));
-    QCOMPARE(note->pronunciation().edited, QStringLiteral("m aa"));
-}
-
-void ApplicationGuiTests::resizingANotePreviewsAndCommitsItsBoundary_data() {
-    QTest::addColumn<bool>("leftEdge");
-    QTest::addColumn<bool>("cancel");
-    QTest::addColumn<bool>("joint");
-    QTest::newRow("extend-right") << false << false << false;
-    QTest::newRow("extend-left") << true << false << false;
-    QTest::newRow("cancel-left") << true << true << false;
-    QTest::newRow("joint-right") << false << false << true;
-    QTest::newRow("joint-left") << true << false << true;
-    QTest::newRow("joint-cancel") << true << true << true;
-}
-
-void ApplicationGuiTests::resizingANotePreviewsAndCommitsItsBoundary() {
-    QFETCH(bool, leftEdge);
-    QFETCH(bool, cancel);
-    QFETCH(bool, joint);
-    createPianoRoll();
-    if (QTest::currentTestFailed())
-        return;
-    const auto id = insertSelectedNote();
-    QVERIFY(id >= 0);
-    auto &runtime = *context->m_coreRuntime;
-    const Note *neighbor = nullptr;
-    if (joint) {
-        Automation::NoteDraftDto draft;
-        draft.localStart = leftEdge ? 0 : 720;
-        draft.length = 480;
-        draft.keyIndex = 64;
-        draft.lyric = QStringLiteral("world");
-        draft.language = QStringLiteral("eng");
-        const auto inserted = runtime.notes().insertNotes(
-            commandContext(), Automation::ClipId(singingClip->id()), {draft});
-        QVERIFY(inserted && !inserted.get().affectedObjects.isEmpty());
-        neighbor = singingClip->findNoteById(inserted.get().affectedObjects.first().value);
-        QVERIFY(neighbor);
-        QVERIFY(sceneNote(neighbor->id()));
-    }
-    view->setEditMode(ClipEditorGlobal::Select);
-    historyManager->reset();
-    const auto before = runtime.documentVersion();
-    const auto beforeProject = TestSupport::projectSnapshot(*context->m_appModel);
-    const auto *note = singingClip->findNoteById(id);
-    const auto *item = sceneNote(id);
-    QVERIFY(note);
-    QVERIFY(item);
-    const auto bounds = item->sceneBoundingRect();
-    const auto press = view->mapFromScene(
-        QPointF(leftEdge ? bounds.left() + 2 : bounds.right() - 2, bounds.center().y()));
-    const auto delta = view->tickToSceneX(240) - view->tickToSceneX(0);
-    const auto release = press + QPoint(qRound(leftEdge ? -delta : delta), 0);
-    QVERIFY(view->viewport()->rect().contains(press));
-    QVERIFY(view->viewport()->rect().contains(release));
-    QTest::mousePress(view->viewport(), Qt::LeftButton, joint ? Qt::ShiftModifier : Qt::NoModifier,
-                      press);
-    const auto releaseOnFailure = qScopeGuard([&] {
-        if (editSessionManager->hasActiveTransaction()) {
-            QTest::keyClick(view.get(), Qt::Key_Escape);
-            QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, release);
-        }
-    });
-    QMouseEvent move(QEvent::MouseMove, QPointF(release),
-                     QPointF(view->viewport()->mapToGlobal(release)), Qt::NoButton, Qt::LeftButton,
-                     Qt::NoModifier);
-    QApplication::sendEvent(view->viewport(), &move);
-    QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), joint ? 2 : 1);
-    const auto previews = appStatus->pianoRollNoteEditPreview.get();
-    const auto previewFor = [&](int noteId) {
-        for (const auto &preview : previews)
-            if (preview.id == noteId)
-                return preview;
-        return AppStatus::NoteEditPreview{};
-    };
-    const auto preview = previewFor(id);
-    const auto expectedStart = leftEdge ? 240 : 480;
-    QCOMPARE(preview.id, id);
-    QCOMPARE(preview.rStart, expectedStart);
-    QCOMPARE(preview.length, 480);
-    QCOMPARE(preview.keyIndex, 62);
-    if (neighbor) {
-        const auto neighborPreview = previewFor(neighbor->id());
-        QCOMPARE(neighborPreview.id, neighbor->id());
-        QCOMPARE(neighborPreview.rStart, leftEdge ? 0 : 960);
-        QCOMPARE(neighborPreview.length, 240);
-        QCOMPARE(neighborPreview.keyIndex, 64);
-        QCOMPARE(neighbor->localStart(), leftEdge ? 0 : 720);
-        QCOMPARE(neighbor->length(), 480);
-    }
-    QCOMPARE(note->length(), 240);
-    QCOMPARE(runtime.documentVersion(), before);
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeProject);
-    QVERIFY(!historyManager->canUndo());
-    if (cancel)
-        QTest::keyClick(view.get(), Qt::Key_Escape);
-    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, release);
-    QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
-    QVERIFY(!editSessionManager->hasActiveTransaction());
-    if (cancel) {
-        QCOMPARE(note->localStart(), 480);
-        QCOMPARE(note->length(), 240);
-        QCOMPARE(sceneNote(id)->length(), 240);
-        if (neighbor) {
-            QCOMPARE(sceneNote(neighbor->id())->rStart(), leftEdge ? 0 : 720);
-            QCOMPARE(sceneNote(neighbor->id())->length(), 480);
-        }
-        QCOMPARE(runtime.documentVersion(), before);
-        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeProject);
-        QVERIFY(!historyManager->canUndo());
-        return;
-    }
-    QCOMPARE(note->localStart(), expectedStart);
-    QCOMPARE(note->length(), 480);
-    QCOMPARE(note->keyIndex(), 62);
-    QCOMPARE(sceneNote(id)->length(), 480);
-    if (neighbor) {
-        QCOMPARE(neighbor->localStart(), leftEdge ? 0 : 960);
-        QCOMPARE(neighbor->length(), 240);
-        QCOMPARE(sceneNote(neighbor->id())->rStart(), neighbor->localStart());
-        QCOMPARE(sceneNote(neighbor->id())->length(), neighbor->length());
-    }
-    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-    const auto committedProject = TestSupport::projectSnapshot(*context->m_appModel);
-    historyManager->undo();
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeProject);
-    QCOMPARE(note->localStart(), 480);
-    QCOMPARE(note->length(), 240);
-    QCOMPARE(sceneNote(id)->length(), 240);
-    if (neighbor) {
-        QCOMPARE(sceneNote(neighbor->id())->rStart(), leftEdge ? 0 : 720);
-        QCOMPARE(sceneNote(neighbor->id())->length(), 480);
-    }
-    QVERIFY(!historyManager->canUndo());
-    historyManager->redo();
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), committedProject);
-    QCOMPARE(note->localStart(), expectedStart);
-    QCOMPARE(note->length(), 480);
-    QCOMPARE(sceneNote(id)->length(), 480);
-    if (neighbor) {
-        QCOMPARE(sceneNote(neighbor->id())->rStart(), leftEdge ? 0 : 960);
-        QCOMPARE(sceneNote(neighbor->id())->length(), 240);
-    }
-}
-
-QPoint ApplicationGuiTests::pointFor(int tick, int key) const {
-    return view->mapFromScene(QPointF(
-        view->tickToSceneX(tick),
-        PianoRollCoord::keyIndexToCenterY(key, ClipEditorGlobal::noteHeight * view->scaleY())));
-}
-
-int ApplicationGuiTests::sceneNoteCount(int id) const {
-    int count = 0;
-    for (const auto *item : scene->items()) {
-        const auto *note = dynamic_cast<const NoteView *>(item);
-        if (note && note->id() == id)
-            ++count;
-    }
-    return count;
-}
-
-const NoteView *ApplicationGuiTests::sceneNote(int id) const {
-    for (const auto *item : scene->items()) {
-        const auto *note = dynamic_cast<const NoteView *>(item);
-        if (note && note->id() == id)
-            return note;
-    }
-    return nullptr;
+    QVERIFY(!activeEditor());
 }

@@ -1,5 +1,6 @@
 #include "tst_native_desktop.h"
 #include "../TestSupport/GuiAppFixture.h"
+#include "../TestSupport/MainMenuControls.h"
 #include "../TestSupport/PanelControls.h"
 #include "../TestSupport/PresentationMarker.h"
 #include "Automation/CoreRuntime.h"
@@ -10,10 +11,8 @@
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
-#include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 
-#include <lite/GUI/Controls/OverlaySplitter.h>
 #include <lite/GUI/Controls/Button.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -23,9 +22,7 @@
 #include <QPointer>
 #include <QQuickItem>
 #include <QRegularExpression>
-#include <QResizeEvent>
 #include <QScopeGuard>
-#include <QSplitterHandle>
 #include <QSignalSpy>
 #include <QWindow>
 
@@ -33,77 +30,13 @@
 #  include <Windows.h>
 #endif
 
-namespace {
-    class ResizeProbe final : public QWidget {
-    public:
-        int zeroHeightResizeCount = 0;
-
-    protected:
-        void resizeEvent(QResizeEvent *event) override {
-            QWidget::resizeEvent(event);
-            if (event->size().height() == 0)
-                ++zeroHeightResizeCount;
-        }
-    };
-
-
-}
-
-void NativeDesktopTests::visibilityAndCollapsedPane() {
-    QWidget host;
-    host.resize(640, 480);
-    auto *splitter = new OverlaySplitter(Qt::Vertical, &host);
-    splitter->setGeometry(host.rect());
-    splitter->addWidget(new QWidget);
-    auto *pane = new ResizeProbe;
-    splitter->addWidget(pane);
-    host.show();
-    QTRY_VERIFY(host.findChild<SplitterOverlayGrip *>());
-    auto *grip = host.findChild<SplitterOverlayGrip *>();
-    QTRY_VERIFY(grip->isVisible());
-    splitter->setSizes({1, 0});
-    QTRY_COMPARE(pane->height(), 0);
-    QVERIFY(pane->zeroHeightResizeCount > 0);
-    splitter->hide();
-    QTRY_VERIFY(!grip->isVisible());
-    splitter->show();
-    QTRY_VERIFY(grip->isVisible());
-}
-
-void NativeDesktopTests::reparentAndDestructionKeepGripOwnership() {
-    QWidget firstHost;
-    firstHost.resize(640, 480);
-    auto *splitter = new OverlaySplitter(Qt::Vertical, &firstHost);
-    splitter->setGeometry(firstHost.rect());
-    splitter->addWidget(new QWidget);
-    splitter->addWidget(new QWidget);
-    firstHost.show();
-    QTRY_VERIFY(firstHost.findChild<SplitterOverlayGrip *>());
-    QPointer<SplitterOverlayGrip> grip = firstHost.findChild<SplitterOverlayGrip *>();
-
-    QWidget secondHost;
-    secondHost.resize(640, 480);
-    secondHost.show();
-    splitter->setParent(&secondHost);
-    splitter->setGeometry(secondHost.rect());
-    splitter->show();
-    QTRY_VERIFY(grip && grip->isVisible());
-    QVERIFY(!firstHost.findChild<SplitterOverlayGrip *>());
-    QCOMPARE(secondHost.findChild<SplitterOverlayGrip *>(), grip.data());
-    delete splitter;
-    QVERIFY(grip.isNull());
-}
-
-void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument_data() {
-    QTest::addColumn<bool>("useWindowClose");
-    QTest::newRow("title-button") << false;
-    QTest::newRow("system-close") << true;
-}
-
 void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("Custom window frames require a native window backend");
-    QFETCH(bool, useWindowClose);
+    if (!qEnvironmentVariableIsSet("DSEL_TEST_GUI_LIFECYCLE")) {
+        runIsolatedDesktopCase(std::chrono::seconds(45));
+        return;
+    }
 #ifdef Q_OS_WIN
     QTest::failOnWarning(QRegularExpression(QStringLiteral("Failed to create .*swapchain.*")));
     QTest::failOnWarning(QRegularExpression(QStringLiteral("Texture .* belongs to QRhi .*")));
@@ -157,7 +90,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
         host.requestActivate();
         QTRY_VERIFY(!host.windowStates().testFlag(Qt::WindowMinimized) && host.isActive());
     };
-    GuiDocumentFixture fixture;
+    GuiAppFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
     const auto nativeFrame = appOptions->appearance()->useNativeFrame;
     const auto detachEnabled = appOptions->developer()->enablePanelDetach;
@@ -172,11 +105,11 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     appOptions->window()->setDetachedPanelGeometry({});
     MainWindow window;
     TestSupport::placeWindowOnScreen(window, {1200, 800});
-    window.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.showNormal();
     window.raise();
     window.requestActivate();
-    QTRY_VERIFY(window.isActive());
+    QTRY_VERIFY(window.isExposed() && window.isActive());
+    const auto interaction = beginIsolatedDesktopInteraction();
     auto *mainTitle = window.titleBar();
     QVERIFY(mainTitle);
     exerciseButtons(window, *mainTitle);
@@ -185,8 +118,51 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
-    auto *workspace = &window;
-    QVERIFY(workspace);
+    const auto dismissMenuAndSwitchPages = [&](EditorWorkspaceHost &host, MainTitleBar &title) {
+        auto *bar = title.menuView();
+        QVERIFY(bar);
+        bar->setNativeMenuBar(false);
+        title.setInWindowMenu(true);
+        host.raise();
+        host.requestActivate();
+        QVERIFY(QTest::qWaitForWindowFocused(&host));
+        auto *file = QuickMenu::fromAction(bar->topLevelMenuActions().value(0));
+        QVERIFY(file);
+        TestSupport::openMainMenu(*bar, *file);
+        if (QTest::currentTestFailed())
+            return;
+        QQuickWindow *popup = nullptr;
+        const auto isPopupFocused = [&] {
+            auto *surface = bar->menuSurface(file);
+            popup = surface ? surface->window() : nullptr;
+            return popup && popup->isExposed() && popup->activeFocusItem();
+        };
+        QTRY_VERIFY(isPopupFocused());
+        QVERIFY(host.isAncestorOf(popup, QWindow::IncludeTransients));
+        // Some window systems keep the parent as the native focus window for a popup.
+        const auto keyboardWindow = [&]() -> QWindow * {
+            auto *focused = QGuiApplication::focusWindow();
+            return focused == &host || focused == popup ? focused : nullptr;
+        };
+        QTRY_VERIFY(keyboardWindow());
+        QTest::keyClick(keyboardWindow(), Qt::Key_Escape);
+        QTRY_VERIFY2(!bar->menuSurface(file), qPrintable(host.title()));
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &host);
+
+        auto *tabs = bottom->titleBar();
+        auto *selector = tabs->quickContent();
+        QVERIFY(selector && selector->window() == &host);
+        const int original = tabs->currentIndex();
+        const int other = original == 0 ? 1 : 0;
+        for (const int page : {other, original}) {
+            const auto position = selector->mapToScene(tabs->tabRect(page).center()).toPoint();
+            QTest::mouseClick(&host, Qt::LeftButton, Qt::NoModifier, position);
+            QTRY_COMPARE(tabs->currentIndex(), page);
+        }
+    };
+    dismissMenuAndSwitchPages(window, *mainTitle);
+    if (QTest::currentTestFailed())
+        return;
     QCoreApplication::processEvents();
     const auto reattach = qScopeGuard([&] {
         if (auto *detached = window.detachedPanelWindow();
@@ -197,7 +173,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     const auto beforeModel = TestSupport::projectSnapshot(*fixture.context->m_appModel);
     auto *trackPanel = window.findChild<TrackEditorView *>();
     QVERIFY(trackPanel && trackPanel->panelVisible());
-    const auto sizes = workspace->panelSizes();
+    const auto sizes = window.panelSizes();
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isTopLevel() && detached->isVisible());
@@ -223,13 +199,15 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     exerciseButtons(*detached, *chrome);
     if (QTest::currentTestFailed())
         return;
-    const auto closeDetached = [&](DetachedPanelWindow &host) {
+    dismissMenuAndSwitchPages(*detached, *chrome);
+    if (QTest::currentTestFailed())
+        return;
+    const auto closeDetached = [&](DetachedPanelWindow &host, bool useWindowClose) {
         host.raise();
         host.requestActivate();
         QVERIFY(QTest::qWaitForWindowFocused(&host));
         if (useWindowClose || TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
-            // AppKit buttons are not QWidgets. Exercise the close-event path
-            // they use rather than looking for a custom Qt close button.
+            // AppKit sends the close event for the native traffic light.
             host.close();
         } else {
             auto *close = host.titleBar()->quickSystemButton(WindowControl::Close);
@@ -237,6 +215,12 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
 #ifdef Q_OS_WIN
             QCOMPARE(nativeHit(host, *close), LRESULT(HTCLOSE));
 #endif
+            const auto center = buttonPosition(host, *close);
+            const auto below = center + QPoint(0, host.titleBar()->height());
+            QTest::mousePress(&host, Qt::LeftButton, {}, center);
+            QTest::mouseMove(&host, below);
+            QTest::mouseRelease(&host, Qt::LeftButton, {}, below);
+            QVERIFY(host.isVisible());
             clickButton(host, *close);
         }
     };
@@ -280,11 +264,11 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
                 }
             },
             Qt::DirectConnection);
-    closeDetached(*detached);
+    closeDetached(*detached, false);
     QTRY_VERIFY(!detached->isVisible() && bottom->panelVisible());
     QCOMPARE(detached->editor(), nullptr);
-    QCOMPARE(workspace->editor(), bottom);
-    QTRY_COMPARE(workspace->panelSizes(), sizes);
+    QCOMPARE(window.editor(), bottom);
+    QTRY_COMPARE(window.panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
 #ifdef Q_OS_WIN
     if (desktopCapture) {
@@ -300,9 +284,9 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isTopLevel() && detached->isVisible());
     QTRY_COMPARE(detached->geometry(), detachedGeometry);
-    closeDetached(*detached);
+    closeDetached(*detached, true);
     QTRY_VERIFY(!detached->isVisible() && bottom->panelVisible());
-    QTRY_COMPARE(workspace->panelSizes(), sizes);
+    QTRY_COMPARE(window.panelSizes(), sizes);
     QCOMPARE(fixture.context->m_coreRuntime->documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
@@ -313,6 +297,10 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
         QSKIP("Splitter dragging requires a native window backend");
     GuiDocumentFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    const auto detachEnabled = appOptions->developer()->enablePanelDetach;
+    const auto restoreDetach =
+        qScopeGuard([&] { appOptions->developer()->enablePanelDetach = detachEnabled; });
+    appOptions->developer()->enablePanelDetach = true;
     MainWindow window;
     TestSupport::placeWindowOnScreen(window, {1200, 800});
     window.show();
@@ -358,6 +346,8 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     QTRY_VERIFY(workspace->panelSizes() != initial);
     const auto resized = workspace->panelSizes();
     QVERIFY(resized.first() > 0 && resized.last() > 0);
+    QTest::mouseMove(&window, window.contentItem()->boundingRect().center().toPoint());
+    QCOMPARE(workspace->panelSizes(), resized);
 
     dragTo(0);
     QTRY_COMPARE(workspace->panelSizes().first(), 0);
@@ -377,41 +367,16 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     state = window.captureEditorViewState();
     QVERIFY(state.layout.trackPanelVisible && state.layout.bottomPanelVisible);
     QCOMPARE(state.layout.bottomPanelPageId, QStringLiteral("MixConsole"));
+
+    TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
+    auto *detached = window.detachedPanelWindow();
+    QVERIFY(detached && detached->isVisible());
+    QTRY_VERIFY(!handle->isVisible());
+    QTRY_VERIFY(tracks->quickContent()->height() > resized.first());
+    detached->close();
+    QTRY_VERIFY(!detached->isVisible() && handle->isVisible());
+    QTRY_COMPARE(workspace->panelSizes(), resized);
+
     QCOMPARE(fixture.context->m_coreRuntime->documentVersion(), document);
     QVERIFY(!historyManager->canUndo());
-}
-
-void NativeDesktopTests::dragGrip_data() {
-    QTest::addColumn<int>("orientation");
-    QTest::newRow("horizontal") << int(Qt::Horizontal);
-    QTest::newRow("vertical") << int(Qt::Vertical);
-}
-
-void NativeDesktopTests::dragGrip() {
-    QFETCH(int, orientation);
-    QWidget host;
-    host.resize(640, 480);
-    auto *splitter = new OverlaySplitter(Qt::Orientation(orientation), &host);
-    splitter->setGeometry(host.rect());
-    splitter->addWidget(new QWidget);
-    splitter->addWidget(new QWidget);
-    host.show();
-    QTRY_VERIFY(host.findChild<SplitterOverlayGrip *>());
-    auto *grip = host.findChild<SplitterOverlayGrip *>();
-    QTRY_VERIFY(grip->isVisible());
-    const auto before = splitter->sizes();
-    QCOMPARE(before.size(), 2);
-    const auto press = grip->rect().center();
-    const auto global = grip->mapToGlobal(press);
-    const auto movement = orientation == Qt::Horizontal ? QPoint(40, 0) : QPoint(0, 40);
-    QTest::mousePress(grip, Qt::LeftButton, Qt::NoModifier, press);
-    QMouseEvent move(QEvent::MouseMove, QPointF(press + movement), QPointF(global + movement),
-                     Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(grip, &move);
-    QTest::mouseRelease(grip, Qt::LeftButton);
-    QTRY_VERIFY(splitter->sizes().first() > before.first());
-    QVERIFY(splitter->sizes().last() < before.last());
-    const auto released = splitter->sizes();
-    QApplication::sendEvent(grip, &move);
-    QCOMPARE(splitter->sizes(), released);
 }

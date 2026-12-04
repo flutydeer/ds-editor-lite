@@ -16,7 +16,7 @@
 #include "Modules/FillLyric/Widgets/RuleTestTab.h"
 #include "Modules/FillLyric/Widgets/SplitterConfigTab.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
@@ -64,15 +64,11 @@ namespace {
         return nullptr;
     }
 
-    template <typename Editor>
-    void typeText(Editor *editor, const QString &text) {
+    void typeText(QLineEdit *editor, const QString &text) {
         QVERIFY(editor);
         QTRY_VERIFY2(editor->isVisible(), qPrintable(editor->objectName()));
         QVERIFY2(editor->isEnabled(), qPrintable(editor->objectName()));
-        QWidget *clickTarget = editor;
-        if (auto *scrollArea = qobject_cast<QAbstractScrollArea *>(editor))
-            clickTarget = scrollArea->viewport();
-        QTest::mouseClick(clickTarget, Qt::LeftButton);
+        QTest::mouseClick(editor, Qt::LeftButton);
         QTRY_VERIFY(editor->hasFocus());
         QApplication::clipboard()->setText(text);
         QTest::keySequence(editor, QKeySequence::SelectAll);
@@ -219,7 +215,7 @@ void ApplicationGuiTests::createLyricSelection(const int firstTick, const bool i
     }
     QVERIFY2(!singer.isEmpty(), "The configured fixture singer must be installed");
     QVERIFY(!singer.speakers().isEmpty());
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -279,6 +275,9 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
     QFETCH(int, splitMode);
     QFETCH(bool, preserveSlurs);
     createLyricSelection(0, preserveSlurs);
+    if (QTest::currentTestFailed())
+        return;
+    openPianoRoll();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -473,7 +472,7 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
         interacted = true;
     });
     operateDialog.start();
-    clipController->onFillLyric(view.get());
+    clipController->onFillLyric(pianoWindow.get());
     operateDialog.stop();
     QVERIFY(interacted);
     if (QTest::currentTestFailed())
@@ -720,6 +719,9 @@ void ApplicationGuiTests::fillLyricDerivesLanguageFromSlurFreeNotes() {
     createLyricSelection(0, true);
     if (QTest::currentTestFailed())
         return;
+    openPianoRoll();
+    if (QTest::currentTestFailed())
+        return;
     auto &runtime = *context->m_coreRuntime;
     const auto snapshot = runtime.settings().getSettings();
     QVERIFY(snapshot);
@@ -760,7 +762,7 @@ void ApplicationGuiTests::fillLyricDerivesLanguageFromSlurFreeNotes() {
             dialog->reject();
         });
         operateDialog.start();
-        clipController->onFillLyric(view.get());
+        clipController->onFillLyric(pianoWindow.get());
         operateDialog.stop();
         return choice;
     };
@@ -803,7 +805,7 @@ void ApplicationGuiTests::fillLyricDerivesLanguageFromSlurFreeNotes() {
         dialog->reject();
     });
     operateToggle.start();
-    clipController->onFillLyric(view.get());
+    clipController->onFillLyric(pianoWindow.get());
     operateToggle.stop();
     QVERIFY(toggled);
     QVERIFY2(beforeToggle.isEmpty(), "the saved skip state still lets the slur vote");

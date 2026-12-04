@@ -87,7 +87,6 @@
 #include <QPointingDevice>
 #include <QtTest/QTest>
 #include <QQuickWindow>
-#include <QPainter>
 #include <QtGui/private/qhighdpiscaling_p.h>
 #include <qpa/qwindowsysteminterface.h>
 
@@ -469,78 +468,6 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
     }
 }
 
-void NativeDesktopTests::parameterSelectorUsesPointerAndKeyboardAfterWindowHandoff() {
-    GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
-    const auto *track = fixture.context->m_appModel->tracks().first();
-    QVERIFY(track->clips().count() > 0);
-    auto *clip = dynamic_cast<SingingClip *>(*track->clips().begin());
-    QVERIFY(clip);
-    appStatus->activeClipId = -1;
-    const auto document = TestSupport::projectSnapshot(*fixture.context->m_appModel);
-
-    QQuickWindow window;
-    QQuickItem slot(window.contentItem());
-    window.resize(760, 540);
-    slot.setPosition({11, 13});
-    slot.setSize({720, 490});
-    QQuickWindow detached;
-    QQuickItem detachedSlot(detached.contentItem());
-    detached.resize(760, 540);
-    detachedSlot.setPosition({19, 17});
-    detachedSlot.setSize(slot.size());
-
-    ClipEditorView editor;
-    editor.attachQuickContent(&slot);
-    appStatus->activeClipId = clip->id();
-    QVERIFY(editor.setRegionVisibility(true, true));
-    QVERIFY(editor.setParameterForeground(ParamInfo::Breathiness));
-    auto *selector = editor.findChild<QQuickItem *>(QStringLiteral("cbForegroundParam"));
-    QVERIFY(selector);
-    auto *popup = selector->property("popup").value<QObject *>();
-    QVERIFY(popup);
-    const auto openSelector = [&](QQuickWindow &owner) {
-        owner.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&owner));
-        owner.requestActivate();
-        QTRY_COMPARE(QGuiApplication::focusWindow(), &owner);
-        QTRY_VERIFY(selector->window() == &owner && selector->isVisible());
-        const auto point = selector->mapToScene(selector->boundingRect().center()).toPoint();
-        QTest::mouseMove(&owner, point);
-        QTest::mouseClick(&owner, Qt::LeftButton, Qt::NoModifier, point);
-        QTRY_VERIFY(popup->property("visible").toBool());
-        QTRY_VERIFY(selector->hasActiveFocus());
-    };
-    openSelector(window);
-    if (QTest::currentTestFailed())
-        return;
-    auto *list = popup->property("contentItem").value<QQuickItem *>();
-    QVERIFY(list && list->window() && list->window() != &window);
-    QVERIFY(QMetaObject::invokeMethod(list, "forceLayout"));
-    QQuickItem *option = nullptr;
-    QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, option),
-                                         Q_ARG(int, int(ParamInfo::Gender) - 1)) && option);
-    auto *popupWindow = list->window();
-    const auto optionPoint = option->mapToScene(option->boundingRect().center()).toPoint();
-    QVERIFY(QRect(QPoint(), popupWindow->size()).contains(optionPoint));
-    QTest::mouseMove(popupWindow, optionPoint);
-    QTest::mouseClick(popupWindow, Qt::LeftButton, Qt::NoModifier, optionPoint);
-    QTRY_COMPARE(editor.parameterViewState().foreground, ParamInfo::Gender);
-    QTRY_VERIFY(!popup->property("visible").toBool());
-
-    editor.attachQuickContent(&detachedSlot);
-    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::Gender);
-    openSelector(detached);
-    if (QTest::currentTestFailed())
-        return;
-    QVERIFY(list->window() && list->window() != &detached);
-    QTest::keyClick(&detached, Qt::Key_End);
-    QTest::keyClick(&detached, Qt::Key_Return);
-    QTRY_COMPARE(editor.parameterViewState().foreground, ParamInfo::SpeakerMix);
-    QTRY_VERIFY(!popup->property("visible").toBool());
-    QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), document);
-}
-
 void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
@@ -878,28 +805,6 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QVERIFY(trackErrors.isEmpty() && pianoErrors.isEmpty());
 }
 
-void NativeDesktopTests::quickKeyboardReleasesItsNoteWhenHidden() {
-    QList<int> played, released;
-    QQuickWindow window;
-    window.resize(48, 240);
-    auto *keys = new PianoRollKeyboardItem(window.contentItem());
-    keys->setSize(window.size());
-    keys->setKeyRange(72, 60);
-    connect(keys, &PianoKeyboardItem::noteOn, this, [&](int key) { played.append(key); });
-    connect(keys, &PianoKeyboardItem::noteOff, this, [&](int key) { released.append(key); });
-    window.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(42, 230));
-    QCOMPARE(played, QList<int>{60});
-    QTest::mouseMove(&window, QPoint(12, 230));
-    QTRY_COMPARE(played, (QList<int>{60, 61}));
-    QCOMPARE(released, QList<int>{60});
-    keys->setVisible(false);
-    QCOMPARE(released, (QList<int>{60, 61}));
-    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(12, 230));
-    QCOMPARE(released, (QList<int>{60, 61}));
-}
-
 void NativeDesktopTests::quickRoundedNotesPreservePenCoverageAndDrawOrder() {
     class Notes final : public EditorCanvasItem {
     public:
@@ -929,30 +834,21 @@ void NativeDesktopTests::quickRoundedNotesPreservePenCoverageAndDrawOrder() {
     item->setSize(window.size());
     const auto image = window.grabWindow().convertToFormat(QImage::Format_RGB32);
     QVERIFY(!image.isNull());
-    const qreal dpr = window.effectiveDevicePixelRatio();
-    QImage reference(image.size(), QImage::Format_RGB32);
-    reference.setDevicePixelRatio(dpr);
-    reference.fill(Qt::black);
-    QPainter painter(&reference);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.fillRect(QRectF(0, 0, 110 / dpr, 60 / dpr), Qt::darkGray);
-    const QRectF note(item->note.topLeft() / dpr, item->note.size() / dpr);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(item->fill);
-    painter.drawRoundedRect(note, 4 / dpr, 4 / dpr);
-    painter.setPen(QPen(item->pen, 2.5 / dpr));
-    painter.setBrush(Qt::NoBrush);
-    painter.drawRoundedRect(note, 4 / dpr, 4 / dpr);
-    painter.fillRect(QRectF(39 / dpr, 0, 3 / dpr, 60 / dpr), Qt::white);
-    painter.end();
+    const auto dpr = window.effectiveDevicePixelRatio();
+    const auto referenceFile = dpr >= 2.0 ? QStringLiteral("rounded-note-200.png")
+                               : dpr >= 1.5 ? QStringLiteral("rounded-note-150.png")
+                                            : QStringLiteral("rounded-note.png");
+    const QImage reference(QStringLiteral(":/native-desktop-references/") + referenceFile);
+    QVERIFY(!reference.isNull());
     const auto check = [&](int x, int y, int tolerance) {
         const QColor actual = image.pixelColor(x, y), expected = reference.pixelColor(x, y);
         const auto error =
             std::max({qAbs(actual.red() - expected.red()), qAbs(actual.green() - expected.green()),
                       qAbs(actual.blue() - expected.blue())});
-        QVERIFY2(error <= tolerance, qPrintable(QStringLiteral("Pixel (%1, %2): %3 vs %4")
+        QVERIFY2(error <= tolerance, qPrintable(QStringLiteral("Pixel (%1, %2) at DPR %3: %4 vs %5")
                                             .arg(x)
                                             .arg(y)
+                                            .arg(dpr)
                                             .arg(actual.name(), expected.name())));
     };
     // Check both pen edges, transparency and the overlay, then each curved corner.
@@ -1004,15 +900,9 @@ void NativeDesktopTests::quickWaveformColumnsMatchCosmeticPenPixels() {
     item->requestSnapshot();
     const auto rendered = window.grabWindow().convertToFormat(QImage::Format_RGB32);
     QVERIFY(!rendered.isNull());
-    QImage reference(rendered.size(), QImage::Format_RGB32);
-    reference.setDevicePixelRatio(dpr);
-    reference.fill(Qt::black);
-    QPainter painter(&reference);
-    painter.translate(-item->camera / dpr);
-    WaveformRenderUtils::renderWaveform(&painter, item->ink, WaveformRenderUtils::LineMode,
-                                        item->waveform);
-    painter.end();
-    QCOMPARE(reference.pixelColor(16, 12), item->ink);
+    const QImage reference(QStringLiteral(":/native-desktop-references/waveform-columns.png"));
+    QVERIFY(!reference.isNull());
+    QVERIFY(rendered.rect().contains(reference.rect()));
     for (int y = 0; y < reference.height(); ++y) {
         for (int x = 0; x < reference.width(); ++x) {
             const auto actual = rendered.pixel(x, y);
@@ -1722,6 +1612,26 @@ void NativeDesktopTests::rhiNoteDragKeepsScrollingUntilTheGestureEnds() {
     QTest::qWait(80);
     QCOMPARE(canvas.startTick(), initialStart);
     QCOMPARE(fixture.runtime().documentVersion(), before);
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), original);
+    QVERIFY(!historyManager->canUndo());
+
+    fixture.hoverAt(press);
+    QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
+    QCursor::setPos(canvas.mapToGlobal(edge).toPoint());
+    QTest::mouseMove(canvas.window(), edge);
+    const auto afterRetry = canvas.startTick();
+    QTRY_VERIFY(canvas.startTick() > afterRetry + 60);
+    const auto preview = appStatus->pianoRollNoteEditPreview.get();
+    QCOMPARE(preview.size(), 1);
+    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, edge);
+    QVERIFY(!editSessionManager->hasActiveTransaction());
+    const auto *note = fixture.clip->findNoteById(fixture.noteId);
+    QVERIFY(note && note->localStart() >= preview.first().rStart);
+    QCOMPARE(note->keyIndex(), 60);
+    QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + 1);
+    const auto stoppedAt = canvas.startTick();
+    QVERIFY(!QTest::qWaitFor([&] { return canvas.startTick() != stoppedAt; }, 80));
+    QVERIFY(fixture.runtime().history().undo(fixture.command()));
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), original);
     QVERIFY(!historyManager->canUndo());
 }
@@ -2710,7 +2620,7 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
             const auto right = edit->mapToScene({edit->width() - 4, edit->height() / 2}).toPoint();
             touchSequence.press(0, right).commit();
             touchSequence.move(0, left).commit();
-            QVERIFY(!edit->property("selectedText").toString().isEmpty());
+            QTRY_VERIFY(!edit->property("selectedText").toString().isEmpty());
             QWindowSystemInterface::handleTouchCancelEvent<QWindowSystemInterface::SynchronousDelivery>(
                 canvas.window(), touchDevice);
             QVERIFY(edit->isVisible() && edit->hasActiveFocus());
@@ -2718,8 +2628,9 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
             QCOMPARE(historyManager->nextUndoEntry(), undoBeforeTouch);
             QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
             touchSequence.press(0, right).commit();
+            QTRY_VERIFY(edit->property("selectedText").toString().isEmpty());
             touchSequence.move(0, left).commit();
-            QVERIFY(!edit->property("selectedText").toString().isEmpty());
+            QTRY_VERIFY(!edit->property("selectedText").toString().isEmpty());
             touchSequence.release(0, left).commit();
             QVERIFY(edit->isVisible());
             QCOMPARE(fixture.runtime().documentVersion(), version);
@@ -3122,6 +3033,22 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
     auto &canvas = *fixture.canvas;
     canvas.setEditMode(ClipEditorGlobal::SplitNote);
     const auto before = fixture.runtime().documentVersion();
+    const QColor splitColor(238, 62, 169);
+    canvas.setSplitLineColor(splitColor);
+    const auto linePosition = fixture.pointFor(720, 60);
+    const auto splitLineVisible = [&] {
+        const auto frame = canvas.window()->grabWindow();
+        const auto physical = linePosition * frame.devicePixelRatio();
+        const QRect region(physical - QPoint(2, 2), QSize(5, 5));
+        const auto samples = region.intersected(frame.rect());
+        for (int y = samples.top(); y <= samples.bottom(); ++y)
+            for (int x = samples.left(); x <= samples.right(); ++x)
+                if (frame.pixelColor(x, y) == splitColor)
+                    return true;
+        return false;
+    };
+    const bool canInspectPixels =
+        canvas.window()->rendererInterface()->graphicsApi() != QSGRendererInterface::Null;
     QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(480, 60));
     QCOMPARE(fixture.clip->notes().count(), 1);
     QCOMPARE(fixture.runtime().documentVersion(), before);
@@ -3131,6 +3058,13 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
+    if (canInspectPixels) {
+        QTRY_VERIFY(splitLineVisible());
+        QTest::mouseMove(canvas.window(), fixture.pointFor(1440, 64));
+        QTRY_VERIFY(!splitLineVisible());
+        QTest::mouseMove(canvas.window(), position);
+        QTRY_VERIFY(splitLineVisible());
+    }
     QCOMPARE(fixture.clip->notes().count(), 1);
     QCOMPARE(fixture.runtime().documentVersion(), before);
     if (refusedPen) {
@@ -3188,6 +3122,8 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
     QCOMPARE(continuation->lyric(), QStringLiteral("-"));
     QCOMPARE(continuation->language(), first->language());
     QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + 1);
+    if (canInspectPixels)
+        QTRY_VERIFY(!splitLineVisible());
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;

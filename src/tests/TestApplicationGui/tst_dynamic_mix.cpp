@@ -82,7 +82,7 @@ void ApplicationGuiTests::dynamicSpeakerMixGesturesPreserveIdentityAndUndo_data(
 
 void ApplicationGuiTests::dynamicSpeakerMixGesturesPreserveIdentityAndUndo() {
     QFETCH(bool, proportionalDrag);
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     const SpeakerInfo bright(QStringLiteral("bright"), QStringLiteral("Bright"));
@@ -221,7 +221,7 @@ void ApplicationGuiTests::dynamicSpeakerMixGesturesPreserveIdentityAndUndo() {
 }
 
 void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -352,7 +352,7 @@ void ApplicationGuiTests::dynamicSpeakerMixNavigationUsesProjectTime_data() {
 }
 
 void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -443,7 +443,7 @@ void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
 
 void ApplicationGuiTests::dynamicSpeakerMixNavigationUsesProjectTime() {
     QFETCH(int, clipStart);
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     singingClip->setStart(clipStart);

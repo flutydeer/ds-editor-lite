@@ -14,6 +14,7 @@
 #include <QQmlProperty>
 #include <QPalette>
 #include <QTimer>
+#include <QTouchEvent>
 
 QuickInlineTextEdit::QuickInlineTextEdit(QQuickItem *host) : QObject(host), m_host(host) {
     m_longPress.setSingleShot(true);
@@ -54,6 +55,9 @@ bool QuickInlineTextEdit::ensureField() {
     QQmlEngine::setObjectOwnership(m_field, QQmlEngine::CppOwnership);
     m_field->setParent(this);
     m_field->setParentItem(m_host);
+    // Keep touch text selection inside the field even when its host is a pannable canvas.
+    m_field->setAcceptTouchEvents(true);
+    m_field->setKeepTouchGrab(true);
     m_visual = new QuickInlineTextVisual(m_host, m_field);
     m_visual->setParent(this);
     m_field->installEventFilter(this);
@@ -216,23 +220,62 @@ void QuickInlineTextEdit::relayTouchEnd(const QPointF &globalPosition) {
 void QuickInlineTextEdit::relayTouchCancel() {
     m_longPress.stop();
     m_menuPending = false;
+    m_fieldTouchId = -1;
     if (m_touching) {
         m_touching = false;
         sendTouchMouse(QEvent::MouseButtonRelease, m_touchPosition, Qt::LeftButton, Qt::NoButton);
     }
 }
 
+bool QuickInlineTextEdit::handleFieldTouch(QTouchEvent *event) {
+    if (event->deviceType() != QInputDevice::DeviceType::TouchScreen)
+        return false;
+    if (event->type() == QEvent::TouchBegin) {
+        if (event->points().isEmpty())
+            return false;
+        const auto &point = event->points().first();
+        if (!relayTouchBegin(point.globalPosition()))
+            return false;
+        m_fieldTouchId = point.id();
+    } else if (m_fieldTouchId < 0) {
+        return false;
+    } else if (event->type() == QEvent::TouchCancel) {
+        relayTouchCancel();
+    } else if (const auto *point = event->pointById(m_fieldTouchId)) {
+        if (point->state() == QEventPoint::State::Released)
+            relayTouchEnd(point->globalPosition());
+        else if (point->state() == QEventPoint::State::Updated)
+            relayTouchMove(point->globalPosition());
+    }
+    event->accept();
+    return true;
+}
+
 bool QuickInlineTextEdit::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == m_field && m_editing && event->type() == QEvent::InputMethod)
-        m_visual->setComposition(*static_cast<QInputMethodEvent *>(event));
-    if (watched == m_field && m_editing && event->type() == QEvent::FocusOut) {
-        const auto reason = static_cast<QFocusEvent *>(event)->reason();
-        if (reason != Qt::ActiveWindowFocusReason && reason != Qt::PopupFocusReason) {
-            QTimer::singleShot(0, this, [this, session = m_session] {
-                if (session == m_session && m_editing && !m_menuOwnsFocus && !m_field->hasActiveFocus() &&
-                    !m_field->property("menuVisible").toBool())
-                    submit();
-            });
+    if (watched == m_field && m_editing) {
+        switch (event->type()) {
+            case QEvent::TouchBegin:
+            case QEvent::TouchUpdate:
+            case QEvent::TouchEnd:
+            case QEvent::TouchCancel:
+                return handleFieldTouch(static_cast<QTouchEvent *>(event));
+            case QEvent::InputMethod:
+                m_visual->setComposition(*static_cast<QInputMethodEvent *>(event));
+                break;
+            case QEvent::FocusOut: {
+                const auto reason = static_cast<QFocusEvent *>(event)->reason();
+                if (reason != Qt::ActiveWindowFocusReason && reason != Qt::PopupFocusReason) {
+                    QTimer::singleShot(0, this, [this, session = m_session] {
+                        if (session == m_session && m_editing && !m_menuOwnsFocus &&
+                            !m_field->hasActiveFocus() &&
+                            !m_field->property("menuVisible").toBool())
+                            submit();
+                    });
+                }
+                break;
+            }
+            default:
+                break;
         }
     }
     return QObject::eventFilter(watched, event);

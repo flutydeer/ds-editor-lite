@@ -13,6 +13,9 @@ public:
     explicit PlatformDialogButtonBox(QWidget *parent = nullptr);
     explicit PlatformDialogButtonBox(ButtonLayout layout, QWidget *parent = nullptr);
     [[nodiscard]] static ButtonLayout platformLayout();
+
+protected:
+    void changeEvent(QEvent *event) override;
 };
 
 #endif // PLATFORMDIALOGBUTTONBOX_H

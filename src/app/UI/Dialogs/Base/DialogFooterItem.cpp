@@ -3,7 +3,6 @@
 #include "UI/Utils/ScreenTextImage.h"
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/PlatformDialogButtonBox.h>
-#include <QDialog>
 #include <QPainter>
 #include <QQuickWindow>
 #include <QSGImageNode>
@@ -23,8 +22,6 @@ DialogFooterItem::DialogFooterItem(PlatformDialogButtonBox &box, QQuickItem &roo
     connect(&root, &QQuickItem::heightChanged, this, resize);
     connect(&root, SIGNAL(appearanceChanged()), this, SLOT(invalidate()));
     connect(&root, SIGNAL(pressedCommand(QObject*)), this, SLOT(pressCommand(QObject*)));
-    connect(&root, SIGNAL(activateDefault()), this, SLOT(activateDefault()));
-    connect(&root, SIGNAL(cancelRequested()), this, SLOT(cancel()));
     box.installEventFilter(this);
     resize();
 }
@@ -89,29 +86,6 @@ void DialogFooterItem::pressCommand(QObject *object) {
         command->setFocus(Qt::MouseFocusReason);
 }
 
-void DialogFooterItem::activateDefault() {
-    Button *mainDefault = nullptr;
-    for (auto *entry : m_box.buttons()) {
-        auto *command = qobject_cast<Button *>(entry);
-        auto *item = command ? control(*command) : nullptr;
-        if (!item || !item->isVisible())
-            continue;
-        if (item->hasActiveFocus() && command->autoDefault()) {
-            command->click();
-            return;
-        }
-        if (command->isDefault())
-            mainDefault = command;
-    }
-    if (mainDefault)
-        mainDefault->click();
-}
-
-void DialogFooterItem::cancel() {
-    if (auto *dialog = qobject_cast<QDialog *>(m_box.window()))
-        dialog->reject();
-}
-
 void DialogFooterItem::invalidate() {
     polish();
     update();
@@ -158,7 +132,6 @@ void DialogFooterItem::synchronizeControl(const Button &button, QQuickItem &item
     item.setPosition(boxOffset + button.mapTo(&m_box, QPoint()));
     item.setSize(button.size());
     item.setEnabled(button.isEnabled());
-    item.setProperty("commandText", button.text());
     item.setProperty("hint", button.toolTip());
 }
 
@@ -197,8 +170,6 @@ void DialogFooterItem::updatePolish() {
         auto opt = button->styleOption();
         const bool hovered = item->property("hovered").toBool();
         opt.state.setFlag(QStyle::State_MouseOver, hovered);
-        if (!parentItem()->property("widgetHandlesKeys").toBool())
-            opt.state.setFlag(QStyle::State_HasFocus, item->hasActiveFocus());
         if (item->property("down").toBool()) {
             opt.state.setFlag(QStyle::State_Sunken);
             opt.state.setFlag(QStyle::State_Raised, false);

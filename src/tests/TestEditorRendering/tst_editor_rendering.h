@@ -8,7 +8,6 @@ class EditorRenderingTests final : public QObject {
 
 private slots:
     void coverageAndAtlasRows();
-    void opaqueLabelsMatchTheDisplayRasterizer();
     void imageIconsPreserveCoverageAndReuseTexturesAcrossThemeColors();
     void fractionalDprAndTextureReplacement();
     void subpixelPhaseCache();
@@ -19,7 +18,6 @@ private slots:
     void currentFramePagesAreNotEvicted();
     void minimumItemGeometry();
     void clipTitleBandGeometry();
-    void stretchedClipEdgesKeepPainterCoverage();
     void triangleClipping();
     void roundedStrokeClipping();
     void croppedPitchDashesRemainContinuous_data();
@@ -27,6 +25,9 @@ private slots:
     void hairlineDeduplication();
     void shortStrokeEndCaps();
     void subpixelOverlayCoverage();
+    void presentsGeometryTextAndPlaybackInDrawOrder();
+    void largeCanvasRetainsLayerCoverageAcrossAllRows_data();
+    void largeCanvasRetainsLayerCoverageAcrossAllRows();
     void antialiasedCircle();
     void audioLoadHintRing();
     void amplitudeMapping();

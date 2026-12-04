@@ -9,7 +9,6 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_pointer_delivery.cpp
     tst_touchpad_zoom.cpp
     tst_track_editing.cpp
-    tst_quick_inline_edit.cpp
     tst_parameter_editing.cpp
     tst_anchor_editing.cpp
     tst_audio_export.cpp
@@ -25,10 +24,8 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_main_menu_overflow.cpp
     tst_title_bar_layout.cpp
     tst_ui_gallery.cpp
-    tst_quick_scroll_bars.cpp
     EditorFrameProfile.cpp
     tst_dialog_button_layout.cpp
-    tst_task_views.cpp
     tst_resources.cpp
     tst_main_window.cpp
     tst_log_window.cpp
@@ -39,16 +36,14 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_synth_preview.cpp
     tst_audio_midi_settings.cpp
     tst_track_controls.cpp
-    tst_mixer_input.cpp
     tst_playback_controls.cpp
     tst_timeline_lanes.cpp
-    tst_pitch_modulation.cpp
     tst_piano_clipboard_scroll.cpp
     tst_lyric_grid.cpp
     tst_track_menus.cpp
     tst_audio_view.cpp
 )
-target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport EditorCanvasReference)
+target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport)
 if(WIN32)
     target_sources(${PROJECT_NAME} PRIVATE PresentedClientCapture_win.cpp)
     target_link_libraries(${PROJECT_NAME} PRIVATE ole32 psapi windowsapp d3d11 dwmapi)

@@ -135,7 +135,7 @@ def capture_reference_keyboards(gallery, directory, env, cwd, reference, client_
     capture_canvas_images(gallery, directory / "diagnostics/keyboards.log", keyboard_env, cwd)
 
 
-def capture(build, output, qt):
+def capture(build, output, qt, *, profile_editors=False):
     system = platform.system()
     platform_id = {"Windows": "windows", "Darwin": "macos", "Linux": "linux"}[system]
     root = output / platform_id
@@ -150,7 +150,7 @@ def capture(build, output, qt):
             raise FileNotFoundError(binary)
     base_env = runtime_environment(build, qt)
     references = Path(__file__).resolve().parents[2] / "src/tests/TestApplicationGui/references"
-    original = root / "widget-reference"
+    original = root / "reference"
     with zipfile.ZipFile(references / "workspace" / (platform_id + ".zip")) as archive:
         archive.extractall(original)
     report = {"platform": platform_id, "system": platform.platform(), "themes": [],
@@ -165,6 +165,8 @@ def capture(build, output, qt):
             diagnostics = directory / "diagnostics"
             diagnostics.mkdir(parents=True, exist_ok=True)
             env = base_env | {"LITE_CAPTURE_THEME": theme, "DS_EDITOR_THEME": f"lite-{theme}"}
+            if profile_editors:
+                env["LITE_CAPTURE_GALLERY_CLIENTS"] = "1"
             with ExitStack() as stack:
                 if system == "Linux":
                     stack.enter_context(linux_desktop(theme, diagnostics, env))
@@ -172,24 +174,29 @@ def capture(build, output, qt):
                     capture_env = env | {"LITE_CHROME_CAPTURE": str(directory),
                                          "LITE_FORCE_NATIVE_FRAME": mode}
                     run([str(app)], diagnostics / f"main-{mode}.log", capture_env, binaries, 180)
-                run([str(gallery), "captureUiGallery", "captureTitleBarTransportStates",
-                     "captureProjectTitleStates", "-v1"],
+                run([str(gallery), "captureUiGallery", "-v1"],
                     diagnostics / "gallery.log",
                     env | {"LITE_UI_GALLERY": str(directory),
-                           "LITE_UI_GALLERY_REFERENCE": str(original / theme),
-                           "LITE_TRANSPORT_REFERENCE": str(references / "transport" / theme)},
+                           "LITE_UI_GALLERY_REFERENCE": str(original / theme)},
                     binaries, 360)
-                canvases = directory / "editor-canvases" / "quick"
-                canvas_env = env | {"LITE_UI_GALLERY": str(canvases),
-                                    "LITE_CAPTURE_EDITOR_CANVASES": "quick"}
-                if theme == "dark":
-                    canvas_env["LITE_EDITOR_FRAME_PROFILE"] = str(directory / "editor-frame-profile.json")
-                    canvas_env["LITE_EDITOR_PITCH_FRAME_PROFILE"] = str(directory / "pitch-frame-profile.json")
-                capture_canvas_images(gallery, diagnostics / "canvases-quick.log", canvas_env, binaries)
-
-                capture_reference_keyboards(gallery, directory, env, binaries,
-                                            references / "keyboards" / platform_id / theme,
-                                            KEYBOARD_REFERENCE_CLIENT_SIZE[platform_id])
+                if profile_editors:
+                    run([str(gallery), "captureUiGallery", "-v1"],
+                        diagnostics / "transport.log",
+                        env | {"LITE_UI_GALLERY": str(directory),
+                               "LITE_CAPTURE_TITLE_CONTROLS": "1",
+                               "LITE_TRANSPORT_REFERENCE": str(references / "transport" / theme)},
+                        binaries, 180)
+                    canvases = directory / "editor-canvases" / "quick"
+                    canvas_env = env | {"LITE_UI_GALLERY": str(canvases),
+                                        "LITE_CAPTURE_EDITOR_CANVASES": "quick"}
+                    if theme == "dark":
+                        canvas_env["LITE_EDITOR_FRAME_PROFILE"] = str(directory / "editor-frame-profile.json")
+                        canvas_env["LITE_EDITOR_PITCH_FRAME_PROFILE"] = str(directory / "pitch-frame-profile.json")
+                    capture_canvas_images(gallery, diagnostics / "canvases-quick.log", canvas_env,
+                                          binaries)
+                    capture_reference_keyboards(gallery, directory, env, binaries,
+                                                references / "keyboards" / platform_id / theme,
+                                                KEYBOARD_REFERENCE_CLIENT_SIZE[platform_id])
             try:
                 run([sys.executable, str(Path(__file__).with_name("verify-ui-gallery.py")),
                      str(directory), "--theme", theme, "--reference", str(original / theme),
@@ -212,7 +219,10 @@ if __name__ == "__main__":
     parser.add_argument("--build-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--qt-dir", type=Path, default=os.environ.get("QT_ROOT_DIR"))
+    parser.add_argument("--profile-editors", action="store_true",
+                        help="Capture focused control comparisons and editor frame workloads")
     args = parser.parse_args()
     if not args.qt_dir:
         parser.error("--qt-dir or QT_ROOT_DIR is required")
-    capture(args.build_dir.resolve(), args.output.resolve(), args.qt_dir.resolve())
+    capture(args.build_dir.resolve(), args.output.resolve(), args.qt_dir.resolve(),
+            profile_editors=args.profile_editors)

@@ -85,17 +85,21 @@ void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window) {
             QCoreApplication::exit(2);
             return;
         }
-        const auto clientFile = QStringLiteral("clients/modules/01-workspace/title-bar-%1.png").arg(mode);
-        const auto clientPath = QDir(directory).filePath(clientFile);
-        const auto clientImage = window.grabWindow();
-        if (!QDir().mkpath(QFileInfo(clientPath).absolutePath()) || !clientImage.save(clientPath)) {
-            qCritical("Could not save the editor client: %s", qPrintable(clientPath));
-            QCoreApplication::exit(2);
-            return;
+        if (qEnvironmentVariableIntValue("LITE_CAPTURE_GALLERY_CLIENTS")) {
+            const auto clientFile =
+                QStringLiteral("clients/modules/01-workspace/title-bar-%1.png").arg(mode);
+            const auto clientPath = QDir(directory).filePath(clientFile);
+            const auto clientImage = window.grabWindow();
+            if (!QDir().mkpath(QFileInfo(clientPath).absolutePath()) || !clientImage.save(clientPath)) {
+                qCritical("Could not save the editor client: %s", qPrintable(clientPath));
+                QCoreApplication::exit(2);
+                return;
+            }
+            geometry.insert(QStringLiteral("clientFile"), clientFile);
+            geometry.insert(QStringLiteral("clientCaptureMethod"), QStringLiteral("qt-quick-client"));
+            geometry.insert(QStringLiteral("clientSize"),
+                            QJsonArray{clientImage.width(), clientImage.height()});
         }
-        geometry.insert(QStringLiteral("clientFile"), clientFile);
-        geometry.insert(QStringLiteral("clientCaptureMethod"), QStringLiteral("qt-quick-client"));
-        geometry.insert(QStringLiteral("clientSize"), QJsonArray{clientImage.width(), clientImage.height()});
         geometry.insert(QStringLiteral("captureMethod"), captureMethod);
         const auto json = QJsonDocument(geometry).toJson();
         qInfo().noquote() << "Chrome Qt geometry:"

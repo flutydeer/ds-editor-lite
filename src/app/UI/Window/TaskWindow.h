@@ -1,16 +1,17 @@
 #ifndef TASKWINDOW_H
 #define TASKWINDOW_H
 
-#include "Base/Window.h"
+#include <QQuickView>
 
-class TaskWindow : public Window {
+class TaskWindow final : public QQuickView {
     Q_OBJECT
 
 public:
-    explicit TaskWindow(QWidget *parent = nullptr);
+    explicit TaskWindow(QWindow *owner = nullptr);
 
 protected:
-    void changeEvent(QEvent *event) override;
+    bool event(QEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
     void retranslateUi();

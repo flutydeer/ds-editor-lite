@@ -5,7 +5,15 @@ find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 lite_add_test(${PROJECT_NAME} SOURCES
     test_main.cpp tst_native_desktop.h tst_splitter.cpp tst_animation_settings.cpp tst_rhi_editor.cpp
     ../TestSupport/GuiAppFixture.h tst_rhi_tracks.cpp tst_devices.cpp tst_lifecycle.cpp
-    tst_document_menus.cpp
+)
+qt_add_resources(${PROJECT_NAME} native_raster_references
+    PREFIX "/native-desktop-references"
+    BASE "references"
+    FILES
+        references/rounded-note.png
+        references/rounded-note-150.png
+        references/rounded-note-200.png
+        references/waveform-columns.png
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE
     EditorRuntime AutomationTestSupport RtMidi::rtmidi Qt6::GuiPrivate)

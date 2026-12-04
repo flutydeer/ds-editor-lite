@@ -5,7 +5,7 @@ import QtQuick.Controls.Basic as Basic
 Basic.CheckBox {
     id: box
     required property var colors
-    required property Item originRoot
+    property Item originRoot: box
     property color underlyingColor: colors["surface.window"]
     property point rootOrigin: Qt.point(0, 0)
     focusPolicy: Qt.StrongFocus
@@ -16,6 +16,7 @@ Basic.CheckBox {
     implicitWidth: leftPadding + contentItem.implicitWidth
     implicitHeight: Math.max(indicator.height, contentItem.implicitHeight)
     indicator: ScreenControlShape {
+        readonly property bool marked: box.checkState !== Qt.Unchecked
         width: 16
         height: width
         y: Math.floor((box.height - height) / 2)
@@ -23,19 +24,27 @@ Basic.CheckBox {
         originRoot: box.originRoot
         rootOrigin: box.rootOrigin
         fill: {
-            if (box.checked)
+            if (marked)
                 return box.colors[!box.enabled ? "control.fill.checkedDisabled"
                                   : box.down ? "control.fill.checkedPressed"
                                   : box.hovered ? "control.fill.checkedHover" : "control.fill.checked"]
             return box.colors[box.down ? "checkBox.fill.uncheckedPressed"
                               : box.hovered ? "checkBox.fill.uncheckedHover" : "checkBox.fill.unchecked"]
         }
-        stroke: !box.enabled && !box.checked ? box.colors["control.border.disabled"] : "transparent"
+        stroke: !box.enabled && !marked ? box.colors["control.border.disabled"] : "transparent"
         Image {
             anchors.fill: parent
-            visible: box.checked
+            visible: box.checkState === Qt.Checked
             source: "qrc:/svg/checkbox/check-line-padded.svg"
             sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+        }
+        Rectangle {
+            anchors.centerIn: parent
+            width: 8
+            height: 2
+            radius: 1
+            visible: box.checkState === Qt.PartiallyChecked
+            color: box.colors["selection.text"]
         }
     }
     contentItem: ScreenLabel {

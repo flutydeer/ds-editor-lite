@@ -16,15 +16,13 @@ public:
     void setWindowOrigin(QPointF origin);
     void addButton(Button &command);
     void removeButton(Button &command);
-    QQuickItem *control(const Button &command) const;
 
 private slots:
     void invalidate();
     void pressCommand(QObject *command);
-    void activateDefault();
-    void cancel();
 
 private:
+    QQuickItem *control(const Button &command) const;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void updatePolish() override;
     void itemChange(ItemChange change, const ItemChangeData &data) override;

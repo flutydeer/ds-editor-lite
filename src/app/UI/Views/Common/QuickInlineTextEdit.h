@@ -11,6 +11,7 @@
 
 class QQuickItem;
 class QQmlEngine;
+class QTouchEvent;
 class QuickInlineTextVisual;
 
 // Single-line editing inside the owning Quick scene. Its caller decides which
@@ -64,6 +65,7 @@ private slots:
 private:
     bool ensureField();
     bool finish(bool commitInputMethod);
+    bool handleFieldTouch(QTouchEvent *event);
     void sendTouchMouse(QEvent::Type type, const QPointF &globalPosition, Qt::MouseButton button,
                         Qt::MouseButtons buttons);
     QQuickItem *const m_host;
@@ -75,5 +77,6 @@ private:
     bool m_menuOwnsFocus = false;
     QTimer m_longPress;
     QPointF m_touchStart, m_touchPosition;
+    int m_fieldTouchId = -1;
     bool m_touching = false, m_menuPending = false;
 };

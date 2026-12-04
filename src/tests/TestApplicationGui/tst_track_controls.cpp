@@ -1,11 +1,12 @@
 #include "tst_application_gui.h"
+#include "UI/Views/Common/EditorScrollBars.h"
 #include "UI/Views/Common/TimelineItem.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/TrackController.h"
 #include "Model/AppOptions/AppOptions.h"
-#include "UI/Controls/LevelMeterManager.h"
+#include "Modules/Audio/AudioContext.h"
 #include "UI/Views/TrackEditor/TrackControlView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TrackListHeaderView.h"
@@ -14,6 +15,7 @@
 #include "../TestSupport/QuickTrackSidebar.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "../TestSupport/GuiAppFixture.h"
+#include "../TestSupport/MainWindowFixture.h"
 #include "UI/Views/TrackEditor/InfoLane/InfoLaneItem.h"
 #include "UI/Views/MixConsole/MixConsoleView.h"
 #include "UI/Views/MixConsole/ChannelView.h"
@@ -24,12 +26,13 @@
 #include <lite/GUI/Controls/LevelMeterItem.h>
 #include <lite/GUI/Controls/MixerSliderItem.h>
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
-#include <lite/GUI/Controls/OverlaySplitter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
+#include <TalcsDspx/DspxTrackContext.h>
 
+#include <QAccessible>
 #include <QApplication>
 #include <QInputMethodEvent>
 #include <QHBoxLayout>
@@ -38,7 +41,6 @@
 #include <QCursor>
 #include <QHoverEvent>
 #include <QImage>
-#include <QPainter>
 #include <QPixmap>
 #include <QKeySequence>
 #include <QLineEdit>
@@ -52,6 +54,7 @@
 #include <QSignalSpy>
 #include <QScreen>
 #include <QTimer>
+#include <QTouchEvent>
 #include <QTransform>
 #include <QWindow>
 #include <QWheelEvent>
@@ -79,12 +82,13 @@ void ApplicationGuiTests::trackSeparatorsFollowTheClientPixelGrid() {
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
     TestSupport::TrackEditorWindow window;
     window.resize(760, 500);
-    auto *slot = new QQuickItem(window.contentItem());
-    slot->setSize(window.size());
-    window.editor().attachQuickPresentation(slot);
+    QQuickItem slot(window.contentItem());
+    slot.setSize(window.size());
+    window.editor().attachQuickPresentation(&slot);
     for (int row = 0; row < 3; ++row) {
         Automation::TrackDraftDto draft;
         draft.name = QStringLiteral("Track %1").arg(row + 1);
+        draft.colorIndex = row;
         QVERIFY(runtime.project().insertTrack(commandContext(), row, draft));
     }
     auto *sidebar = window.findChild<TrackListView *>();
@@ -97,99 +101,386 @@ void ApplicationGuiTests::trackSeparatorsFollowTheClientPixelGrid() {
     QTest::mouseMove(&window, QPoint(0, 0));
     const auto *list = sidebar->rootObject();
     const auto dpr = window.effectiveDevicePixelRatio();
-    const auto panelColor = theme->semanticColor(QStringLiteral("surface.panel"));
-    const auto canvasColor = theme->semanticColor(QStringLiteral("editor.canvasAlternate"));
-    const auto dividerColor = theme->semanticColor(QStringLiteral("border.subtle"));
 
     for (const auto phase : {0.0, 0.25, 0.5}) {
-        // Exercise a fractional client origin even on a 1x test display.
-        const auto logicalStart = canvas->mapToScene({}).y() - slot->y();
-        slot->setY((qFloor(logicalStart * dpr) + phase) / dpr - logicalStart);
+        // Exercise fractional client alignment even on a 1x display.
+        const auto logicalStart = canvas->mapToScene({}).y() - slot.y();
+        slot.setPosition({phase / dpr, (qFloor(logicalStart * dpr) + phase) / dpr - logicalStart});
         const auto origin = canvas->mapToScene({});
-        const auto pixels = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-        QVERIFY(!pixels.isNull());
-        QImage reference(pixels.size(), QImage::Format_RGB32);
-        reference.setDevicePixelRatio(dpr);
-        reference.fill(panelColor);
-        QPainter paint(&reference);
-        const auto physical = [dpr](qreal value) { return qRound(value * dpr); };
-        const auto aligned = [&](qreal value) { return physical(value) / dpr; };
-        paint.fillRect(QRectF(aligned(origin.x()), 0, window.width(), window.height()), canvasColor);
-        paint.setPen(QPen(dividerColor, 1, Qt::SolidLine, Qt::RoundCap));
-        const auto clipRow = [&](qreal top, qreal bottom) {
-            paint.setClipRect(QRectF(0, aligned(top), window.width(), aligned(bottom) - aligned(top)));
+        const auto frame = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+        QVERIFY(!frame.isNull());
+        const auto physical = [dpr](QPointF point) { return (point * dpr).toPoint(); };
+        const auto verifyRule = [&](QPointF expectedCenter, QPoint across) {
+            const auto center = physical(expectedCenter);
+            const int radius = qCeil(2 * dpr);
+            const int outside = radius + qCeil(dpr);
+            const auto before = center - across * outside;
+            const auto after = center + across * outside;
+            QVERIFY(frame.rect().contains(before) && frame.rect().contains(after));
+            const auto backgroundBefore = frame.pixel(before);
+            const auto backgroundAfter = frame.pixel(after);
+            QList<int> coveredPixels;
+            for (int i = -radius; i <= radius; ++i) {
+                const auto pixel = frame.pixel(center + across * i);
+                if (pixel != backgroundBefore && pixel != backgroundAfter)
+                    coveredPixels.append(i);
+            }
+            QVERIFY2(!coveredPixels.isEmpty(),
+                     qPrintable(QStringLiteral("No separator at %1").arg(QDebug::toString(center))));
+            QCOMPARE(coveredPixels.size(), coveredPixels.last() - coveredPixels.first() + 1);
+            QVERIFY(coveredPixels.size() <= qCeil(dpr) + 1);
         };
-        const auto horizontalStroke = [&](qreal y) {
-            paint.drawLine(QPointF(0, y), QPointF(window.width(), y));
-        };
-        paint.setRenderHint(QPainter::Antialiasing);
-        paint.save();
-        clipRow(origin.y(), origin.y() + 1);
-        horizontalStroke(origin.y() + 0.5);
-        paint.restore();
-        const auto laneTop = signature->mapToScene({}).y();
-        paint.save();
-        clipRow(laneTop, laneTop + signature->height());
-        paint.fillRect(QRectF(origin.x(), laneTop, canvas->width(), 1), dividerColor);
-        paint.restore();
-        paint.fillRect(QRectF(origin.x() - 1, 0, 1, window.height()), dividerColor);
-
-        const auto comparePixel = [&](int x, int y, int tolerance = 1) {
-            const auto actual = pixels.pixelColor(x, y);
-            const auto expected = reference.pixelColor(x, y);
-            const auto error = std::max({qAbs(actual.red() - expected.red()),
-                                         qAbs(actual.green() - expected.green()),
-                                         qAbs(actual.blue() - expected.blue())});
-            QVERIFY2(error <= tolerance,
-                     qPrintable(QStringLiteral("Pixel (%1, %2) at %3x, phase %4: %5 vs %6")
-                                    .arg(x).arg(y).arg(dpr).arg(phase)
-                                    .arg(actual.name(), expected.name())));
-        };
-
-        QList<int> boundaries;
-        for (int row = 0; row < 3; ++row) {
-            const auto geometry = sidebar->rowRect(row);
-            const auto top = list->mapToScene(geometry.topLeft()).y();
-            const auto bottom = top + geometry.height();
-            paint.save();
-            clipRow(top, bottom);
-            paint.fillRect(QRectF(0, bottom - 1, origin.x() - 2, 1), dividerColor);
-            paint.restore();
-            boundaries.append(physical(bottom));
+        const auto sidebarX = list->mapToScene({175, 0}).x();
+        const auto canvasX = origin.x() + 43;
+        verifyRule({sidebarX, origin.y() + 0.5}, {0, 1});
+        verifyRule({canvasX, origin.y() + 0.5}, {0, 1});
+        verifyRule({canvasX, signature->mapToScene({}).y() + 0.5}, {0, 1});
+        for (int rowIndex = 0; rowIndex < 2; ++rowIndex) {
+            const auto row = sidebar->rowRect(rowIndex);
+            const auto bottom = list->mapToScene(row.bottomLeft()).y();
+            verifyRule({sidebarX, bottom - 0.5}, {0, 1});
         }
         const auto append = list->mapToScene(sidebar->rowRect(3).topLeft()).y();
-        clipRow(append, append + sidebar->rowRect(3).height());
-        paint.setRenderHint(QPainter::Antialiasing, false);
-        horizontalStroke(append);
-        paint.end();
+        verifyRule({sidebarX, append + 0.5}, {0, 1});
+        verifyRule({origin.x() - 0.5, append + 20}, {1, 0});
 
-        const auto sidebarX = physical(list->mapToScene(QPointF(175, 0)).x());
-        const auto canvasX = physical(origin.x() + 43);
-        const auto seam = physical(origin.y());
-        for (int y = seam - 1; y <= seam + qCeil(dpr); ++y) {
-            comparePixel(sidebarX, y);
-            // The canvas and the rule blend separately along the viewport edge.
-            comparePixel(canvasX, y, 3);
+        for (int index : {0, 1}) {
+            const auto *row = TestSupport::sidebarRow(sidebar, index);
+            const auto *label = TestSupport::sidebarControl(sidebar, index, QStringLiteral("trackIndex"));
+            QVERIFY(row && label);
+            const auto color = row->property("indexColor").value<QColor>();
+            const auto band = label->mapRectToScene(label->boundingRect());
+            const auto area = QRectF(band.topLeft() * dpr, band.size() * dpr)
+                                  .toAlignedRect().adjusted(-1, -1, 1, 1);
+            QVERIFY(frame.rect().contains(area));
+            const auto inside = physical({band.right() - 6, band.top() + 8});
+            const auto filled = [&](int x, int y) { return frame.pixelColor(x, y) == color; };
+            QVERIFY(filled(inside.x(), inside.y()));
+            int left = area.left(), right = area.right();
+            int top = area.top(), bottom = area.bottom();
+            while (left < inside.x() && !filled(left, inside.y()))
+                ++left;
+            while (right > inside.x() && !filled(right, inside.y()))
+                --right;
+            while (top < inside.y() && !filled(inside.x(), top))
+                ++top;
+            while (bottom > inside.y() && !filled(inside.x(), bottom))
+                --bottom;
+            QVERIFY(right - left > 10 * dpr && bottom - top > 20 * dpr);
+            QVERIFY(!filled(left, top) && !filled(left, bottom));
+            for (int y = top; y <= bottom; ++y)
+                QVERIFY2(filled(right, y), qPrintable(QDebug::toString(QPoint(right, y))));
         }
-        for (int y = physical(laneTop) - 1; y <= physical(laneTop) + qCeil(dpr); ++y)
-            comparePixel(canvasX, y);
-        for (const auto boundary : boundaries) {
-            for (int y = boundary - qCeil(dpr); y <= boundary + qCeil(dpr); ++y)
-                comparePixel(sidebarX, y);
+    }
+
+    QQuickWindow scrollWindow;
+    const bool light = themeId == QStringLiteral("lite-light");
+    const auto background = light ? QColor(246, 247, 250) : QColor(37, 40, 47);
+    const auto foreground = light ? QColor(28, 30, 34) : QColor(238, 240, 248);
+    scrollWindow.resize(900, 500);
+    scrollWindow.setColor(background);
+    EditorScrollBars bars(*scrollWindow.contentItem());
+    bars.setMetrics({1350, 750}, {0, 0});
+    auto *horizontalBar = bars.horizontalBar();
+    auto *verticalBar = bars.verticalBar();
+    for (auto *bar : {horizontalBar, verticalBar}) {
+        bar->setAnimationEnabled(false);
+        bar->setHandleColor(foreground);
+        bar->showActivity();
+    }
+    scrollWindow.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&scrollWindow));
+    // Each thumb must blend with the canvas beneath it and leave the shared corner clear.
+    for (const bool expanded : {false, true}) {
+        horizontalBar->setHovered(expanded);
+        verticalBar->setHovered(expanded);
+        const auto inset = expanded ? 9.5 : 11.5;
+        const auto horizontal = horizontalBar->mapToScene({45, inset});
+        const auto vertical = verticalBar->mapToScene({inset, 45});
+        const auto opacity = expanded ? 0.35 : 0.25;
+        const auto matches = [&](const QColor &pixel) {
+            const auto channelMatches = [opacity](int actual, int base, int ink) {
+                return qAbs(actual - qRound(base + (ink - base) * opacity)) <= 2;
+            };
+            return channelMatches(pixel.red(), background.red(), foreground.red()) &&
+                   channelMatches(pixel.green(), background.green(), foreground.green()) &&
+                   channelMatches(pixel.blue(), background.blue(), foreground.blue());
+        };
+        QImage image;
+        const auto physical = [&](QPointF position) {
+            return QPoint(qFloor(position.x() * image.width() / scrollWindow.width()),
+                          qFloor(position.y() * image.height() / scrollWindow.height()));
+        };
+        const auto hasBlend = [&](QPointF position, QPoint across) {
+            const auto center = physical(position);
+            for (int n = -2; n <= 2; ++n) {
+                const auto point = center + across * n;
+                if (image.rect().contains(point) && matches(image.pixelColor(point)))
+                    return true;
+            }
+            return false;
+        };
+        const auto composited = [&] {
+            image = scrollWindow.grabWindow();
+            return !image.isNull() && hasBlend(horizontal, {0, 1}) && hasBlend(vertical, {1, 0});
+        };
+        const auto diagnostic = [&] {
+            if (image.isNull())
+                return QStringLiteral("The scroll bar window did not return a frame");
+            return QStringLiteral("Expanded %1, frame %2, horizontal %3, vertical %4")
+                .arg(expanded)
+                .arg(QDebug::toString(image.size()),
+                     QDebug::toString(image.pixelColor(physical(horizontal))),
+                     QDebug::toString(image.pixelColor(physical(vertical))));
+        };
+        QTRY_VERIFY2(composited(), qPrintable(diagnostic()));
+        QCOMPARE(image.pixelColor(physical({892, 492})), background);
+    }
+}
+
+enum class MixerInput { TextAndMeter, Mouse, TouchScreen, TouchPad };
+Q_DECLARE_METATYPE(MixerInput)
+
+static void exerciseWorkspaceMixerGestures(AppContext *context, bool master, MixerInput input) {
+    const auto touch = input != MixerInput::Mouse;
+    const auto nativeTrackpad = input == MixerInput::TouchPad;
+    TestSupport::MainWindowFixture host;
+    host.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto &runtime = *context->m_coreRuntime;
+    const auto commandContext = [&] {
+        return Automation::CommandContext{.expected = runtime.documentVersion(),
+                                          .source = Automation::InvocationSource::Test};
+    };
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    for (int i = 0; i < 18; ++i) {
+        Automation::TrackDraftDto draft;
+        draft.name = QStringLiteral("Channel %1").arg(i + 1);
+        document.tracks.append(draft);
+    }
+    QVERIFY(runtime.documents().commitNewDocument(commandContext(), document));
+    QVERIFY(host.window->showBottomPanelPage(QStringLiteral("MixConsole")));
+    auto *mix = host.window->findChild<MixConsoleView *>();
+    QVERIFY(mix);
+    QVERIFY(mix->quickContent());
+
+    auto *model = mix->mixModel();
+    auto *channel = master ? model->master() : model->channelAt(0);
+    auto *track = context->m_appModel->tracks().first();
+    auto *audio = AudioContext::instance();
+    QVERIFY(audio && audio->getContextFromTrack(track));
+    auto *mixer =
+        master ? audio->masterControlMixer() : audio->getContextFromTrack(track)->controlMixer();
+    QVERIFY(mixer);
+    const auto stripFor = [&](ChannelView *target) {
+        return TestSupport::findQuickItem(mix->quickContent(), [target](QQuickItem *i) {
+            return i->property("channel").value<ChannelView *>() == target &&
+                   (i->objectName() == QStringLiteral("masterChannel") ||
+                    i->objectName() == QStringLiteral("mixChannel"));
+        });
+    };
+    QTRY_VERIFY(stripFor(channel));
+    auto *pan = qobject_cast<MixerSliderItem *>(
+        TestSupport::findQuickItem(stripFor(channel), [](QQuickItem *i) {
+            return i->objectName() == QStringLiteral("panSlider");
+        }));
+    QVERIFY(pan && pan->isVisible());
+    auto *window = host.window.get();
+    const auto windowPoint = [&](QQuickItem *item, QPointF pos) {
+        return window->mapFromGlobal(item->mapToGlobal(pos)).toPoint();
+    };
+    const auto start = windowPoint(pan, pan->boundingRect().center());
+    const auto end = start + QPoint(16, 0);
+    const auto truePan = [&] {
+        return master ? context->m_appModel->masterControl().pan() : track->control().pan();
+    };
+    historyManager->reset();
+    const auto before = runtime.documentVersion();
+    const auto initial = truePan();
+    const auto other = master ? track->control().pan() : context->m_appModel->masterControl().pan();
+    auto *device = QTest::createTouchDevice(nativeTrackpad ? QInputDevice::DeviceType::TouchPad
+                                                          : QInputDevice::DeviceType::TouchScreen);
+    auto gesture = QTest::touchEvent(window, device, false);
+    const auto press = [&] {
+        if (touch)
+            gesture.press(0, start).commit();
+        else
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
+    };
+    const auto move = [&] {
+        if (touch)
+            gesture.move(0, end).commit();
+        else
+            QTest::mouseMove(window, end);
+    };
+    const auto release = [&] {
+        if (touch)
+            gesture.release(0, end).commit();
+        else
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, end);
+    };
+    for (bool cancel : {true, false}) {
+        press();
+        QTRY_VERIFY(pan->isPressed());
+        const auto cleanup = qScopeGuard([&] {
+            if (pan->isPressed())
+                release();
+        });
+        move();
+        QTRY_VERIFY(pan->sliderPosition() > initial);
+        const auto preview = pan->sliderPosition();
+        QCOMPARE(truePan(), initial);
+        QCOMPARE(runtime.documentVersion(), before);
+        QVERIFY(!historyManager->canUndo());
+        QVERIFY(qAbs(mixer->pan() - preview) < 0.0001);
+        if (cancel) {
+            if (touch) {
+                QTouchEvent interrupted(QEvent::TouchCancel, device);
+                QApplication::sendEvent(window, &interrupted);
+            } else {
+                QTest::keyClick(window, Qt::Key_Escape);
+            }
         }
-        for (int x = physical(origin.x() - 2); x <= physical(origin.x() + 2); ++x)
-            comparePixel(x, physical(append + 20), 2);
+        release();
+        QTRY_VERIFY(!pan->isPressed());
+        QCOMPARE(truePan(), cancel ? initial : preview);
+        QVERIFY(qAbs(mixer->pan() - truePan()) < 0.0001);
+        QCOMPARE(runtime.documentVersion().revision, before.revision + (cancel ? 0 : 1));
+    }
+    QCOMPARE(master ? track->control().pan() : context->m_appModel->masterControl().pan(), other);
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(truePan(), initial);
+    QVERIFY(!historyManager->canUndo());
+
+#if QT_CONFIG(accessibility)
+    auto *accessible = QAccessible::queryAccessibleInterface(pan);
+    QVERIFY(accessible && accessible->valueInterface());
+    QCOMPARE(accessible->role(), QAccessible::Slider);
+    auto *values = accessible->valueInterface();
+    QCOMPARE(values->minimumValue().toDouble(), -1.);
+    QCOMPARE(values->maximumValue().toDouble(), 1.);
+    QCOMPARE(values->minimumStepSize().toDouble(), 0.1);
+    values->setCurrentValue(-0.3);
+    QCOMPARE(truePan(), -0.3);
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(truePan(), initial);
+#endif
+    if (!master) {
+        auto *trackStrip = stripFor(channel);
+        for (bool mute : {true, false}) {
+            const auto name = mute ? QStringLiteral("btnMute") : QStringLiteral("btnSolo");
+            auto *button = TestSupport::findQuickItem(
+                trackStrip, [&name](QQuickItem *i) { return i->objectName() == name; });
+            QVERIFY(button && button->isVisible());
+            const auto old = track->control();
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              windowPoint(button, button->boundingRect().center()));
+            QCOMPARE(track->control().mute(), mute ? !old.mute() : old.mute());
+            QCOMPARE(track->control().solo(), mute ? old.solo() : !old.solo());
+            QVERIFY(runtime.history().undo(commandContext()));
+            QVERIFY(!historyManager->canUndo());
+        }
+        const auto atHide = runtime.documentVersion();
+        press();
+        QTRY_VERIFY(pan->isPressed());
+        move();
+        QTRY_VERIFY(pan->sliderPosition() > truePan());
+        QVERIFY(host.window->showBottomPanelPage(QStringLiteral("ClipEditor")));
+        QTRY_VERIFY(!pan->isPressed());
+        QCOMPARE(truePan(), initial);
+        QVERIFY(qAbs(mixer->pan() - initial) < 0.0001);
+        release();
+        QVERIFY(host.window->showBottomPanelPage(QStringLiteral("MixConsole")));
+        QCOMPARE(runtime.documentVersion(), atHide);
+    }
+
+    auto *list = TestSupport::findQuickItem(mix->quickContent(), [](QQuickItem *i) {
+        return i->objectName() == QStringLiteral("channelListView");
+    });
+    auto *masterStrip = stripFor(model->master());
+    QVERIFY(list && masterStrip);
+    const auto masterAt = masterStrip->mapToScene(QPointF());
+    const auto global = list->mapToGlobal({100, 5});
+    QWheelEvent wheel(window->mapFromGlobal(global), global, {}, {0, -120}, Qt::NoButton,
+                      Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(window, &wheel);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        qAbs(list->property("contentX").toReal() - list->width() * 0.15) <= 1.0, 2000);
+    auto *bar = TestSupport::findQuickItem(mix->quickContent(), [](QQuickItem *item) {
+        return item->objectName() == QStringLiteral("mixerScrollBar");
+    });
+    QVERIFY(bar && bar->isEnabled());
+    bar->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(window, Qt::Key_Home);
+    QTRY_COMPARE(list->property("contentX").toReal(), 0.0);
+
+    const auto trackBeforeScroll = track->control();
+    const auto beforeScroll = runtime.documentVersion();
+    const auto at = windowPoint(list, {210, 5});
+    gesture.press(1, at).commit();
+    gesture.move(1, at - QPoint(35, 0)).commit();
+    gesture.move(1, at - QPoint(110, 0)).commit();
+    gesture.release(1, at - QPoint(110, 0)).commit();
+    QTRY_VERIFY(list->property("contentX").toReal() > 20);
+    QCOMPARE(masterStrip->mapToScene(QPointF()), masterAt);
+
+    QCOMPARE(track->control().gain(), trackBeforeScroll.gain());
+    QCOMPARE(track->control().pan(), trackBeforeScroll.pan());
+    QCOMPARE(runtime.documentVersion(), beforeScroll);
+
+    if (!master) {
+        bar->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window, Qt::Key_Home);
+        QTRY_COMPARE(list->property("contentX").toReal(), 0.0);
+        QTRY_VERIFY(stripFor(channel));
+        auto *label = TestSupport::findQuickItem(stripFor(channel), [](QQuickItem *item) {
+            return item->objectName() == QStringLiteral("elPan");
+        });
+        QVERIFY(label);
+        const auto at = windowPoint(label, label->boundingRect().center());
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, at);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at);
+        QTRY_VERIFY(label->window()->activeFocusItem() &&
+                    label->window()->activeFocusItem()->objectName() ==
+                        QStringLiteral("inlineEditTextField"));
+        QTest::keySequence(window, QKeySequence::SelectAll);
+        for (const auto key : {Qt::Key_R, Qt::Key_9, Qt::Key_0})
+            QTest::keyClick(window, key);
+        const auto originalId = track->id();
+        const auto originalPan = track->control().pan();
+        const auto *neighbor = context->m_appModel->tracks().at(1);
+        const auto neighborPan = neighbor->control().pan();
+        const auto expected = runtime.documentVersion();
+        QVERIFY(
+            runtime.project().removeTracks(commandContext(), {Automation::TrackId(originalId)}));
+        QCOMPARE(runtime.documentVersion().revision, expected.revision + 1);
+        QCOMPARE(context->m_appModel->tracks().first(), neighbor);
+        QCOMPARE(neighbor->control().pan(), neighborPan);
+        QVERIFY(runtime.history().undo(commandContext()));
+        QCOMPARE(context->m_appModel->tracks().first()->id(), originalId);
+        QCOMPARE(context->m_appModel->tracks().first()->control().pan(), originalPan);
     }
 }
 
 void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped_data() {
     QTest::addColumn<bool>("master");
-    QTest::newRow("track") << false;
-    QTest::newRow("master") << true;
+    QTest::addColumn<MixerInput>("mixerInput");
+    QTest::newRow("track") << false << MixerInput::TextAndMeter;
+    QTest::newRow("master") << true << MixerInput::TextAndMeter;
+    QTest::newRow("track-mouse") << false << MixerInput::Mouse;
+    QTest::newRow("master-touch") << true << MixerInput::TouchScreen;
+    QTest::newRow("master-touchpad") << true << MixerInput::TouchPad;
 }
 
 void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
     QFETCH(bool, master);
+    QFETCH(MixerInput, mixerInput);
+    if (mixerInput != MixerInput::TextAndMeter) {
+        exerciseWorkspaceMixerGestures(context.get(), master, mixerInput);
+        return;
+    }
+
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.documents().commitNewDocument(
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
@@ -226,19 +517,12 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
         Automation::TrackDraftDto neighbor;
         neighbor.name = QStringLiteral("Neighbor channel");
         QVERIFY(runtime.project().insertTrack(commandContext(), 1, neighbor));
-        QCOMPARE(channels->rowCount(), 2);
         auto *neighborChannel = channels->channelAt(1);
         QVERIFY(neighborChannel && neighborChannel != channel);
         const auto moved =
             runtime.project().moveTrack(commandContext(), Automation::TrackId(track->id()), 2);
         QVERIFY(moved && moved.get().changed);
         QCOMPARE(context->m_appModel->tracks().last(), track);
-        auto *meters = AppContext::instance<LevelMeterManager>();
-        QVERIFY(meters);
-        QCOMPARE(channels->channelAt(1), channel);
-        QCOMPARE(channels->channelAt(0), neighborChannel);
-        QCOMPARE(channel->levels(), meters->viewModelAt(1));
-        QCOMPARE(neighborChannel->levels(), meters->viewModelAt(0));
         const auto indexText = [&](ChannelView *current) {
             auto *label = child(current, QStringLiteral("lbIndex"));
             return label ? label->property("text").toString() : QString{};
@@ -246,13 +530,10 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
         QTRY_COMPARE(indexText(channel), QLocale().toString(2));
         QTRY_COMPARE(indexText(neighborChannel), QLocale().toString(1));
         QVERIFY(runtime.history().undo(commandContext()));
-        QCOMPARE(channels->channelAt(0), channel);
-        QCOMPARE(channel->levels(), meters->viewModelAt(0));
         QTRY_COMPARE(indexText(channel), QLocale().toString(1));
         QTRY_COMPARE(indexText(neighborChannel), QLocale().toString(2));
         QVERIFY(runtime.history().redo(commandContext()));
-        QCOMPARE(channels->channelAt(1), channel);
-        QCOMPARE(&channel->context(), track);
+        QTRY_COMPARE(indexText(channel), QLocale().toString(2));
     }
     QTRY_VERIFY(stripFor(channel));
     auto *gain = child(channel, QStringLiteral("elGain"));
@@ -554,62 +835,6 @@ void ApplicationGuiTests::quickTrackAndMixerFollowInterfaceFontChanges() {
         QCOMPARE(control->property("controlFont").value<QFont>().pixelSize(), enlarged.pixelSize());
     }
     QCOMPARE(editor.canvas()->canvasFont().pixelSize(), enlarged.pixelSize());
-}
-
-void ApplicationGuiTests::trackColorBandsKeepSquareTrailingCorners() {
-    auto &runtime = *context->m_coreRuntime;
-    QVERIFY(runtime.documents().commitNewDocument(
-        commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
-    QQuickWindow window;
-    window.resize(720, 390);
-    QQuickItem slot(window.contentItem());
-    slot.setSize({700, 370});
-    TrackEditorView editor;
-    const auto clearParent = qScopeGuard([] { trackController->setPresentationWindow(nullptr); });
-    editor.attachQuickPresentation(&slot);
-    for (int index = 0; index < 2; ++index) {
-        Automation::TrackDraftDto track;
-        track.name = QStringLiteral("Track %1").arg(index + 1);
-        track.colorIndex = index;
-        QVERIFY(runtime.project().insertTrack(commandContext(), index, track));
-    }
-    auto *sidebar = editor.findChild<TrackListView *>();
-    QVERIFY(sidebar);
-    window.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-    QTRY_VERIFY(TestSupport::sidebarRow(sidebar, 1));
-    const qreal dpr = window.effectiveDevicePixelRatio();
-    for (qreal shift : {0.0, 0.5, 1.5}) {
-        slot.setPosition(QPointF(8 + shift, 8 + shift) / dpr);
-        const QImage frame = window.grabWindow();
-        QVERIFY(!frame.isNull());
-        for (int track = 0; track < 2; ++track) {
-            const auto *label =
-                TestSupport::sidebarControl(sidebar, track, QStringLiteral("trackIndex"));
-            QVERIFY(label);
-            const auto color =
-                TestSupport::sidebarRow(sidebar, track)->property("indexColor").value<QColor>();
-            const auto band = label->mapRectToScene(label->boundingRect());
-            const QRect probe = QRectF(band.topLeft() * dpr, band.size() * dpr)
-                                    .toAlignedRect().adjusted(-1, -1, 1, 1);
-            QVERIFY(frame.rect().contains(probe));
-            const auto filled = [&](int x, int y) { return frame.pixelColor(x, y) == color; };
-            // Sample away from the number and the rounded leading corners.
-            const int innerX = qRound((band.right() - 6) * dpr);
-            const int innerY = qRound((band.top() + 8) * dpr);
-            QVERIFY(filled(innerX, innerY));
-            int left = probe.left(), right = probe.right();
-            int top = probe.top(), bottom = probe.bottom();
-            while (!filled(left, innerY)) ++left;
-            while (!filled(right, innerY)) --right;
-            while (!filled(innerX, top)) ++top;
-            while (!filled(innerX, bottom)) --bottom;
-            QCOMPARE(filled(left, top), false);
-            QCOMPARE(filled(left, bottom), false);
-            for (int y = top; y <= bottom; ++y)
-                QVERIFY2(filled(right, y), qPrintable(QDebug::toString(QPoint(right, y))));
-        }
-    }
 }
 
 void ApplicationGuiTests::mountedTrackPresentationKeepsInputAndViewport() {

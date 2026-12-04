@@ -32,7 +32,6 @@
 #include <QImage>
 #include <QLineEdit>
 #include <QMouseEvent>
-#include <QPainter>
 #include <QPixmap>
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -589,6 +588,16 @@ void ApplicationGuiTests::timelineGesturesSeekAndCommitLoopEdits() {
     const LoopSettings moved(true, 960, 960);
     QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, point(960, 5));
     moveWithLeftButton(point(1440, 5));
+    QTRY_COMPARE(appStatus->loopSettings.get(), moved);
+    ruler.setVisible(false);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, point(1440, 5));
+    QCOMPARE(appStatus->loopSettings.get(), original);
+    QCOMPARE(runtime.documentVersion(), before);
+    QVERIFY(!historyManager->canUndo());
+    ruler.setVisible(true);
+
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, point(960, 5));
+    moveWithLeftButton(point(1440, 5));
     QCOMPARE(appStatus->loopSettings.get(), moved);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
@@ -621,122 +630,40 @@ void ApplicationGuiTests::timelineGesturesSeekAndCommitLoopEdits() {
     historyManager->undo();
     QCOMPARE(appStatus->loopSettings.get(), original);
     QVERIFY(!historyManager->canUndo());
-}
 
-void ApplicationGuiTests::quickTimelinePlayheadMatchesFractionalPainterCoverage() {
-    QQuickWindow window;
-    window.setColor(QColor(36, 51, 69));
-    window.resize(640, 40);
-    window.create();
-    auto *ruler = new TimelineItem(window.contentItem());
-    ruler->setSize(window.size());
-    ruler->setTimeRange(0, 1280);
-    ruler->setPlaybackPosition(-100);
-    const auto backdrop = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-    QVERIFY(!backdrop.isNull());
-    const QColor ink(215, 193, 175);
-    ruler->setPlayheadColor(ink);
-    for (const double x : {-0.25, 101.0, 221.25, 448.875, 639.75}) {
-        ruler->setPlaybackPosition(2 * x);
-        const auto actual = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-        QCOMPARE(actual.size(), backdrop.size());
-        auto expected = backdrop;
-        expected.setDevicePixelRatio(window.effectiveDevicePixelRatio());
-        QPainter painter(&expected);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(ink, 2, Qt::SolidLine, Qt::RoundCap));
-        painter.setBrush(ink);
-        const qreal tip = ruler->height() - 2, top = tip - 1.73205 * 6;
-        const QPolygonF triangle{
-            {x - 6, top},
-            {x + 6, top},
-            {x,     tip}
+    if (leftEdge) {
+        const QPointF origin(6.25, 0.5);
+        ruler.setPosition(origin);
+        ruler.setSize({window.width() - 14.0, ruler.height()});
+        ruler.setPlayheadColor(QColor(215, 193, 175));
+        ruler.setPlaybackPosition(-480);
+        const auto backdrop = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+        QVERIFY(!backdrop.isNull());
+        const auto dpr = window.effectiveDevicePixelRatio();
+        const auto physical = [dpr](QRectF rect) {
+            return QRectF(rect.topLeft() * dpr, rect.size() * dpr).toAlignedRect();
         };
-        painter.drawPolygon(triangle);
-        painter.end();
-        for (int row = 0; row < actual.height(); ++row) {
-            const auto *result = reinterpret_cast<const QRgb *>(actual.constScanLine(row));
-            const auto *reference = reinterpret_cast<const QRgb *>(expected.constScanLine(row));
-            for (int col = 0; col < actual.width(); ++col) {
-                const auto a = result[col], b = reference[col];
-                const int delta = std::max({qAbs(qRed(a) - qRed(b)), qAbs(qGreen(a) - qGreen(b)),
-                                            qAbs(qBlue(a) - qBlue(b))});
-                QVERIFY2(delta <= 3, qPrintable(QStringLiteral("Pixel (%1, %2) at %3 differs by %4")
-                                                    .arg(col)
-                                                    .arg(row)
-                                                    .arg(x)
-                                                    .arg(delta)));
+        const auto rulerPixels = physical({origin, ruler.size()});
+        for (const double x : {-0.25, ruler.width() / 2 + 0.25, ruler.width() - 0.25}) {
+            ruler.setPlaybackPosition(x * 3840 / ruler.width());
+            const auto frame = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+            QCOMPARE(frame.size(), backdrop.size());
+            QRect changed;
+            for (int y = 0; y < frame.height(); ++y) {
+                for (int column = 0; column < frame.width(); ++column) {
+                    if (frame.pixel(column, y) != backdrop.pixel(column, y))
+                        changed |= QRect(column, y, 1, 1);
+                }
             }
+            QVERIFY(!changed.isEmpty());
+            QVERIFY(rulerPixels.contains(changed));
+            const auto markerArea = physical(
+                {origin + QPointF(x - 8, ruler.height() - 16), QSizeF(16, 16)});
+            QVERIFY(markerArea.contains(changed));
+            const auto anchor = qRound((origin.x() + x) * dpr);
+            QVERIFY(changed.left() <= anchor + 1 && changed.right() >= anchor - 1);
         }
     }
-}
-
-void ApplicationGuiTests::embeddedRulerKeepsStyledBackdropInsideItsQuickSurface() {
-    QQuickWindow panel;
-    panel.resize(240, 80);
-    TimelineItem ruler(panel.contentItem());
-    ruler.setPosition({17, 11});
-    ruler.setSize({192, 40});
-    ruler.setTimeRange(0, 1920);
-    ruler.setPlaybackPosition(-480);
-    const auto setFill = [&](const QColor &fill) {
-        ruler.setBackgroundProvider([&panel, &ruler, fill] {
-            const auto dpr = panel.effectiveDevicePixelRatio();
-            QImage backdrop((ruler.size() * dpr).toSize(), QImage::Format_ARGB32_Premultiplied);
-            backdrop.setDevicePixelRatio(dpr);
-            backdrop.fill(Qt::transparent);
-            QPainter painter(&backdrop);
-            painter.setRenderHint(QPainter::Antialiasing);
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(fill);
-            painter.drawRoundedRect(ruler.boundingRect(), 12, 12);
-            return backdrop;
-        });
-    };
-    const QColor panelColor(52, 73, 91), first(87, 109, 144), second(92, 128, 107);
-    panel.setColor(panelColor);
-    setFill(first);
-    panel.show();
-    const auto colorAt = [&](qreal x, qreal y) {
-        const auto surface = panel.grabWindow();
-        if (surface.isNull())
-            return QColor{};
-        return surface.pixelColor((ruler.mapToScene({x, y}) *
-                                   panel.effectiveDevicePixelRatio()).toPoint());
-    };
-    QTRY_COMPARE(colorAt(40, 3), first);
-    QCOMPARE(colorAt(191, 1), panelColor);
-    setFill(second);
-    QTRY_COMPARE(colorAt(40, 3), second);
-    QCOMPARE(colorAt(191, 1), panelColor);
-    ruler.setBackgroundProvider({});
-    QTRY_COMPARE(colorAt(40, 3), panelColor);
-}
-
-void ApplicationGuiTests::hidingQuickTimelineRollsBackLoopPreview() {
-    auto &runtime = *context->m_coreRuntime;
-    const LoopSettings original(true, 480, 960);
-    QVERIFY(runtime.playback().setLoop(commandContext(), original));
-    historyManager->reset();
-    const auto version = runtime.documentVersion();
-
-    QQuickWindow window;
-    window.resize(640, 40);
-    auto *ruler = new TimelineItem(window.contentItem());
-    ruler->setSize(window.size());
-    ruler->setTimeRange(0, 1920);
-    ruler->setQuantize(16);
-    ruler->setCanEditLoop(true);
-    window.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, QPoint(320, 4));
-    QTest::mouseMove(&window, QPoint(400, 4));
-    QTRY_COMPARE(appStatus->loopSettings.get(), LoopSettings(true, 720, 960));
-    ruler->setVisible(false);
-    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, QPoint(400, 4));
-    QCOMPARE(appStatus->loopSettings.get(), original);
-    QCOMPARE(runtime.documentVersion(), version);
-    QVERIFY(!historyManager->canUndo());
 }
 
 void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor_data() {

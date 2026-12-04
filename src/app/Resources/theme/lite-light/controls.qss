@@ -383,15 +383,6 @@ QSplitter::handle:horizontal {
     background-color: transparent;
 }
 
-/* OverlaySplitter and subclasses: zero-width invisible handle */
-OverlaySplitter::handle:vertical {
-    height: 0px;
-}
-
-OverlaySplitter::handle:horizontal{
-    width: 0px;
-}
-
 
 /* ListWidget */
 QListWidget {
@@ -1210,11 +1201,6 @@ ProgressIndicator {
 /* OverlayScrollBar */
 OverlayScrollBar {
     qproperty-handleColor: ${scrollbar.handleEmphasis};
-}
-
-/* SplitterOverlayGrip */
-SplitterOverlayGrip {
-    qproperty-highlightColor: ${selection.border};
 }
 
 /* LevelMeter */

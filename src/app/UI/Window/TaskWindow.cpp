@@ -1,15 +1,15 @@
 #include "TaskWindow.h"
 #include "AppContext.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
-#include "UI/Quick/TaskView.h"
+#include "UI/Quick/TaskAppearance.h"
 
+#include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Tasking/Task.h>
 #include <lite/Tasking/TaskManager.h>
 
 #include <QAbstractListModel>
 #include <QEvent>
 #include <QGuiApplication>
-#include <QVBoxLayout>
 
 namespace {
     class TaskListModel final : public QAbstractListModel {
@@ -109,28 +109,43 @@ namespace {
     };
 }
 
-TaskWindow::TaskWindow(QWidget *parent) : Window(parent) {
+TaskWindow::TaskWindow(QWindow *owner) {
+    ObjectContext::bind(this);
+    setFlags(Qt::Tool);
+    setTransientParent(owner);
+    if (owner)
+        setIcon(owner->icon());
     retranslateUi();
     auto *model = new TaskListModel(this);
-    auto *view = new TaskView(QUrl(QStringLiteral("qrc:/ui/TaskList.qml")),
-                              {{"taskModel", QVariant::fromValue<QAbstractItemModel *>(model)}},
-                              this);
-    view->setFocusPolicy(Qt::StrongFocus);
-
-    setWindowFlags(Qt::Tool);
-    auto mainLayout = new QVBoxLayout;
-    mainLayout->setContentsMargins({});
-    mainLayout->addWidget(view);
-    setLayout(mainLayout);
+    auto *appearance = new TaskAppearance(*this);
+    const auto updateColors = [this, appearance] {
+        setColor(appearance->colors().value(QStringLiteral("surface.window")).value<QColor>());
+        if (isVisible())
+            WindowFrameUtils::applyFrameEffects(*this);
+    };
+    updateColors();
+    connect(appearance, &TaskAppearance::appearanceChanged, this, updateColors);
+    setResizeMode(SizeRootObjectToView);
+    setInitialProperties({{"taskModel", QVariant::fromValue<QAbstractItemModel *>(model)},
+                          {"appearance", QVariant::fromValue(appearance)}});
+    setSource(QUrl(QStringLiteral("qrc:/ui/TaskList.qml")));
+    if (!rootObject())
+        qFatal("The background task list could not be loaded");
     resize(360, 480);
 }
 
-void TaskWindow::changeEvent(QEvent *event) {
-    Window::changeEvent(event);
+bool TaskWindow::event(QEvent *event) {
+    const bool handled = QQuickView::event(event);
     if (event->type() == QEvent::LanguageChange)
         retranslateUi();
+    return handled;
+}
+
+void TaskWindow::showEvent(QShowEvent *event) {
+    QQuickView::showEvent(event);
+    WindowFrameUtils::applyFrameEffects(*this);
 }
 
 void TaskWindow::retranslateUi() {
-    setWindowTitle(tr("Background Tasks - %1").arg(QGuiApplication::applicationDisplayName()));
+    setTitle(tr("Background Tasks - %1").arg(QGuiApplication::applicationDisplayName()));
 }

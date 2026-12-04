@@ -1,8 +1,8 @@
 #include "MessageDialog.h"
-#include <QCheckBox>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QPushButton>
+#include "UI/Quick/ScreenControlRaster.h"
+#include <lite/GUI/Utils/QuickWidgetOrigin.h>
+#include <QQuickItem>
+#include <QQuickWidget>
 #include <QVBoxLayout>
 
 MessageDialog::MessageDialog(const QString &title, const QString &message, WindowDialogs::Owner parent)
@@ -11,8 +11,6 @@ MessageDialog::MessageDialog(const QString &title, const QString &message, Windo
     setModal(true);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
-    // The Dialog base does not install a layout on body(); icon rows and the
-    // optional checkbox land here. The body itself already carries 12px margins.
     const auto bodyLayout = new QVBoxLayout(body());
     bodyLayout->setContentsMargins(0, 0, 0, 0);
     bodyLayout->setSpacing(12);
@@ -31,17 +29,33 @@ void MessageDialog::showEvent(QShowEvent *event) {
         resize(width(), requiredHeight);
 }
 
-QCheckBox *MessageDialog::addCheckBox(const QString &text) {
+void MessageDialog::addCheckBox(const QString &text) {
     if (m_checkBox)
-        return nullptr;
-    m_checkBox = new QCheckBox(text, this);
-    if (const auto bodyLayout = qobject_cast<QVBoxLayout *>(body()->layout()))
-        bodyLayout->addWidget(m_checkBox);
-    return m_checkBox;
+        return;
+    registerScreenControls();
+    auto *view = createBodyView();
+    view->setInitialProperties({{"text", text}, {"colors", dialogColors()}, {"font", font()}});
+    view->setSource(QUrl(QStringLiteral("qrc:/ui/DialogCheckBox.qml")));
+    m_checkBox = view->rootObject();
+    if (!m_checkBox)
+        qFatal("The message checkbox could not be loaded");
+    const auto resize = [this, view] {
+        view->setMinimumWidth(qCeil(m_checkBox->implicitWidth()));
+        view->setFixedHeight(qCeil(m_checkBox->implicitHeight()));
+    };
+    connect(m_checkBox, &QQuickItem::implicitHeightChanged, view, resize);
+    connect(m_checkBox, &QQuickItem::implicitWidthChanged, view, resize);
+    connect(this, &Dialog::dialogColorsChanged, view,
+            [this] { m_checkBox->setProperty("colors", dialogColors()); });
+    observeQuickWidgetOrigin(*view, *m_checkBox, [this](QPointF pos) {
+        m_checkBox->setProperty("rootOrigin", pos);
+    });
+    resize();
+    body()->layout()->addWidget(view);
 }
 
 bool MessageDialog::isCheckBoxChecked() const {
-    return m_checkBox && m_checkBox->isChecked();
+    return m_checkBox && m_checkBox->property("checked").toBool();
 }
 
 void MessageDialog::addButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role) {

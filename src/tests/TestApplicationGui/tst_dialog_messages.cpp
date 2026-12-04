@@ -1,10 +1,9 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/WindowDialogs.h"
 
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Base/DialogHeader.h"
 
-#include <QCheckBox>
-#include <QLabel>
 #include <QLayout>
 #include <QScreen>
 #include <QQuickItem>
@@ -33,8 +32,7 @@ void ApplicationGuiTests::dialogMessagesWrap() {
     MessageDialog dialog(QStringLiteral("Clear cache"), message);
     dialog.addButton(QStringLiteral("Cancel"), 0, QDialogButtonBox::RejectRole);
     dialog.addAccentButton(QStringLiteral("OK"), 1, QDialogButtonBox::AcceptRole);
-    auto *checkBox = dialog.addCheckBox(QStringLiteral("Remember my choice"));
-    QVERIFY(checkBox);
+    dialog.addCheckBox(QStringLiteral("Remember my choice"));
     if (dialogWidth)
         dialog.setFixedWidth(dialogWidth);
     dialog.show();
@@ -49,14 +47,19 @@ void ApplicationGuiTests::dialogMessagesWrap() {
     if (dialogWidth)
         QVERIFY(label->height() > dialog.fontMetrics().height());
     const auto lastPixel = label->mapToScene(QPointF(label->width() - 1, label->height() - 1));
-    const auto bottom = header->mapTo(&dialog, lastPixel.toPoint());
-    QVERIFY(dialog.rect().contains(bottom));
-    QVERIFY(bottom.y() < checkBox->mapTo(&dialog, QPoint()).y());
+    const auto bottom = header->mapToGlobal(lastPixel.toPoint());
+    QVERIFY(dialog.rect().contains(dialog.mapFromGlobal(bottom)));
+    auto *choice = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(&dialog),
+                                               QAccessible::CheckBox);
+    QVERIFY(choice);
+    QCOMPARE_LT(bottom.y(), choice->rect().top());
     QVERIFY(dialog.width() <= dialog.screen()->availableGeometry().width());
     QVERIFY(dialog.height() <= dialog.screen()->availableGeometry().height());
-    checkBox->setFocus();
-    QTest::keyClick(checkBox, Qt::Key_Space);
+    QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                      dialog.mapFromGlobal(choice->rect().center()));
     QVERIFY(dialog.isCheckBoxChecked());
+    QTest::keyClick(dialog.windowHandle(), Qt::Key_Space);
+    QVERIFY(!dialog.isCheckBoxChecked());
     QSignalSpy rejected(&dialog, &QDialog::rejected);
     QTest::keyClick(&dialog, Qt::Key_Escape);
     QCOMPARE(rejected.count(), 1);

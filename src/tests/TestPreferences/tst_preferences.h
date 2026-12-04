@@ -9,7 +9,6 @@ private slots:
     void appearanceNativeFrameOverride_data();
     void appearanceNativeFrameOverride();
     void appearanceTimecodeFormatAndTimeLane();
-    void developerSettingsLoadEarlierRendererPreferences();
     void inferenceSingerSessionCacheSettings();
     void inferencePlaybackLookaheadPersistence();
     void automationOptionDefaults();

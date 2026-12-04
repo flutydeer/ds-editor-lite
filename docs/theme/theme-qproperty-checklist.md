@@ -76,11 +76,6 @@
 |---|---|
 | handleColor | #FFFFFF |
 
-### SplitterOverlayGrip
-| 属性 | lite-dark 值 |
-|---|---|
-| highlightColor | rgba(255, 255, 255, 80) |
-
 ### TrackColorSwatchWidget
 | 属性 | lite-dark 值 |
 |---|---|
