@@ -35,17 +35,22 @@ Tests 工作流沿用测试诊断产物的命名风格，上传 `<triplet>-ui-sc
 - modules/01-workspace/title-bar-*.json：主窗主题、边框和几何报告。
 - diagnostics/：运行、画册验证及 Linux 窗管日志。
 
+`comparison.json` 与 `differences/` 保留 Widgets 基准到当前截图的原始配对和差图。`pixel-review/review.md` 将尺寸变化、采集来源变化和可直接对照的像素差异列在前面。配对保留两张原图的像素尺寸。同尺寸、同采集范围的截图按连片像素统计，报告附原图坐标及标注差图。少量孤立差异保留统计，供人工判断。新增场景列出当前原图。
+
+四个代表性 Dialog 的正文必须保留对应主题的基准背景色，分别为「About」「Unsaved project confirmation」「Edit tempo」和「Restart prompt」。验证从该主题的「About」原图取正文主色，并对各图的正文内区核验颜色覆盖。窗口边框来源或尺寸改变时仍检查正文颜色。其他配对的视觉差异可在报告中审阅，漏图、错配或损坏会使验证失败。
+
 每个主题的 `editor-canvases/quick/` 目录保存实际桌面缩放和窗口尺寸下绘制的原始画布，包含轨道、音符、音高锚点、键盘和音频波形。`viewports.json` 记录视口的实际时间范围、设备像素比、图像尺寸和图形 API。
 
 键盘的逐像素比较使用独立进程，按平台基准的主窗客户区尺寸和 100% 缩放实际绘制。`editor-canvases/keyboard-reference/` 保存原始基准，`editor-canvases/keyboard-comparison/` 保存同尺寸的本次原图、差异图及统计。尺寸不符时采集失败。差异图将每个像素的最大 RGB 通道差放大四倍显示为灰度，统计同时记录通道差超过 8 的像素数。
 
-截图步骤失败也会上传已产生的文件和诊断。capture.json 的 complete=false 或缺少主题表示产物不完整。
+截图步骤失败也会上传已产生的文件和诊断。`capture.json` 的 `complete=false` 表示捕获或验证未成功，`failedVerification` 记录未通过验证的主题。
 
 ## 本地复现
 
-先完成项目的标准构建和单元测试，再在独立桌面执行：
+先完成项目的标准构建和单元测试，并安装截图对照依赖。实际采集在独立桌面执行。
 
 ```bash
+python -m pip install -r scripts/ci/ui-gallery-requirements.txt
 python scripts/ci/capture-ui-gallery.py --build-dir build/Tests --output build/ui-screenshots --qt-dir /path/to/Qt
 ```
 
@@ -65,4 +70,12 @@ xvfb-run -a -s '-screen 0 2560x1600x24' python scripts/ci/capture-ui-gallery.py 
 python scripts/ci/verify-ui-gallery.py build/ui-screenshots/macos/light --theme light
 ```
 
-截图、文件写入或合成失败时立即终止本次捕获，进程返回失败；不会继续截图或用不完整内容生成成功清单。分类与合成只处理本次实际添加的截图，不维护预期张数、图注清单或分类顺序断言。通用验证只检查实际产物的 PNG、主题、分类归档、独占行标题、居中流式布局、图注位置和图块不重叠；新增、移除、改名或调整截图顺序不需要同步修改验证器。仍需目检真实产物，确认系统效果、状态及文字可读性。macOS 无边框主窗的 contentsRect、titleBarRect 和 frameMargins 顶边为 0，系统截图中的透明像素或真实阴影不属于额外布局留白。
+同一环境采集的 Widget 和 Quick 画册可直接配对，无需重新运行 GUI。
+
+```bash
+python scripts/ci/verify-ui-gallery.py build/quick/windows/light --compare-gallery build/widget/windows/light --pixel-review-dir build/pixel-review/light
+```
+
+如果两套画册都记录了客户区原图，`clients/review.md` 还按实际客户区采集方式提供独立对照。
+
+截图、文件写入或合成失败时停止捕获。像素验证失败时保留该主题的报告，并继续采集另一主题。通用布局验证依据实际产物检查 PNG、主题、分类归档、独占行标题、居中流式布局、图注位置和图块重叠。真实性、状态及文字可读性仍需要结合原图审阅。macOS 无边框主窗的 contentsRect、titleBarRect 和 frameMargins 顶边为 0，系统截图中的透明像素或真实阴影不属于额外布局留白。

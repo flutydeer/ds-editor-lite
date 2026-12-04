@@ -26,10 +26,12 @@ def intersects(a, b):
             and a[1] < b[1] + b[3] and b[1] < a[1] + a[3])
 
 
-def verify_reference(directory, reference, report):
+def verify_reference(directory, reference, report, platform=None):
     catalog = json.loads((reference / "catalog.json").read_text(encoding="utf-8"))
     result = json.loads((directory / "comparison.json").read_text(encoding="utf-8"))
     assert catalog["theme"] == report["theme"] and result["referenceRevision"] == catalog["revision"]
+    if platform:
+        assert catalog["platform"] == platform, "Wrong platform for the gallery reference"
     originals = {(module, caption): image for module, entries in catalog["modules"].items()
                  for caption, image in entries.items()}
     captures = {(section["id"], item["caption"]): item for section in report["sections"]
@@ -55,9 +57,17 @@ def verify_reference(directory, reference, report):
     assert not result["missing"], result["missing"]
     assert {(row["module"], row["caption"]) for row in result["added"]} == captures.keys() - compared
     print(f"Verified pixel comparisons for {len(compared)} original scenes")
+    return originals, {(row["module"], row["caption"]): row["difference"]
+                       for row in result["compared"]}
 
 
-def verify(directory, theme=None, reference=None):
+def captured_platform(directory):
+    path = directory.parent / "capture.json"
+    return json.loads(path.read_text(encoding="utf-8")).get("platform") if path.is_file() else None
+
+
+def verify(directory, theme=None, reference=None, *, compare_gallery=None,
+           pixel_review_dir=None, platform=None):
     report = json.loads((directory / "ui-review.json").read_text(encoding="utf-8"))
     assert report["complete"], "Gallery capture did not finish successfully"
     assert report["layout"] == "flow", "Wrong gallery layout"
@@ -84,6 +94,10 @@ def verify(directory, theme=None, reference=None):
             assert item["caption"].strip()
             assert Path(item["file"]).parent == module_directory, "Screenshot is not classified"
             assert png_size(directory / item["file"]) == item["sourceSize"]
+            if {"clientFile", "clientSize", "clientCaptureMethod"} & item.keys():
+                assert Path(item["clientFile"]) == Path("clients") / item["file"]
+                assert png_size(directory / item["clientFile"]) == item["clientSize"], item["caption"]
+                assert item["clientCaptureMethod"].strip(), item["caption"]
             image, caption = item["imageRect"], item["captionRect"]
             rows[item["row"]].append(image)
             content_right = max(content_right, image[0] + image[2], caption[0] + caption[2])
@@ -114,8 +128,25 @@ def verify(directory, theme=None, reference=None):
     fallback_count = methods["appkit-frame-fallback"] + methods["qt-client-fallback"]
     if fallback_count:
         print(f"::warning::{fallback_count} windows used a fallback without system shadow/corner guarantees")
-    if reference is not None:
-        verify_reference(directory, reference, report)
+    if reference is not None or compare_gallery is not None:
+        from ui_gallery_pixels import review_pixels, scene_index
+
+        actual_platform = captured_platform(directory)
+        if platform and actual_platform:
+            assert platform == actual_platform, "Wrong platform for the captured gallery"
+        platform = platform or actual_platform
+        if reference is not None:
+            originals, differences = verify_reference(directory, reference, report, platform)
+        else:
+            reference = compare_gallery
+            reference_platform = captured_platform(reference)
+            if platform and reference_platform:
+                assert platform == reference_platform, "The comparison galleries use different platforms"
+            originals = scene_index(verify(reference, report["theme"]))
+            differences = None
+        review_pixels(directory, report, reference, originals,
+                      pixel_review_dir or directory / "pixel-review", differences=differences,
+                      review_clients=compare_gallery is not None)
     return report
 
 
@@ -123,6 +154,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--theme", choices=("light", "dark"))
-    parser.add_argument("--reference", type=Path)
+    baseline = parser.add_mutually_exclusive_group()
+    baseline.add_argument("--reference", type=Path, help="Baseline catalog paired during capture")
+    baseline.add_argument("--compare-gallery", type=Path, help="Another gallery with ui-review.json")
+    parser.add_argument("--platform", choices=("linux", "macos", "windows"))
+    parser.add_argument("--pixel-review-dir", type=Path, help="Output for annotated pixel evidence")
     args = parser.parse_args()
-    verify(args.directory, args.theme, args.reference)
+    verify(args.directory, args.theme, args.reference, compare_gallery=args.compare_gallery,
+           pixel_review_dir=args.pixel_review_dir, platform=args.platform)

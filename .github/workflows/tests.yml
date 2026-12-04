@@ -176,15 +176,22 @@ jobs:
         if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build_windows.outcome == 'success') }}
         timeout-minutes: 15
         run: |
-          python scripts/ci/test-verify-ui-gallery.py
+          python -m venv build/ci/gallery-env
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            gallery_python="$PWD/build/ci/gallery-env/Scripts/python.exe"
+          else
+            gallery_python="$PWD/build/ci/gallery-env/bin/python"
+          fi
+          "$gallery_python" -m pip install --only-binary=:all: -r scripts/ci/ui-gallery-requirements.txt
+          "$gallery_python" scripts/ci/test-verify-ui-gallery.py
           build_dir=build/Tests
           if [[ "$RUNNER_OS" == Linux ]]; then
             build_dir=build/Coverage
             xvfb-run -a -s '-screen 0 2560x1600x24' \
-              python scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
+              "$gallery_python" scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
                 --output "$PWD/build/ui-screenshots"
           else
-            python scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
+            "$gallery_python" scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
               --output "$PWD/build/ui-screenshots"
           fi
       - name: Upload UI screenshot package

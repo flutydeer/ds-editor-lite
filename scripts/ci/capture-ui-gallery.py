@@ -158,6 +158,7 @@ def capture(build, output, qt):
     if system == "Linux":
         report["desktop"] = "Xvfb with Openbox; no compositor or system shadows"
     manifest = root / "capture.json"
+    verification_failures = []
     try:
         for theme in ("light", "dark"):
             directory = root / theme
@@ -189,11 +190,18 @@ def capture(build, output, qt):
                 capture_reference_keyboards(gallery, directory, env, binaries,
                                             references / "keyboards" / platform_id / theme,
                                             KEYBOARD_REFERENCE_CLIENT_SIZE[platform_id])
-            run([sys.executable, str(Path(__file__).with_name("verify-ui-gallery.py")),
-                 str(directory), "--theme", theme, "--reference", str(original / theme)],
-                diagnostics / "verify.log", env, binaries)
-            print((diagnostics / "verify.log").read_text(encoding="utf-8"), flush=True)
-            report["themes"].append(theme)
+            try:
+                run([sys.executable, str(Path(__file__).with_name("verify-ui-gallery.py")),
+                     str(directory), "--theme", theme, "--reference", str(original / theme),
+                     "--platform", platform_id], diagnostics / "verify.log", env, binaries)
+            except subprocess.CalledProcessError:
+                verification_failures.append(theme)
+            else:
+                print((diagnostics / "verify.log").read_text(encoding="utf-8"), flush=True)
+                report["themes"].append(theme)
+        if verification_failures:
+            report["failedVerification"] = verification_failures
+            raise RuntimeError(f"Gallery verification failed for {', '.join(verification_failures)}")
         report["complete"] = True
     finally:
         manifest.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
