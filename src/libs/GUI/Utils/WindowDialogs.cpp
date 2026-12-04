@@ -48,10 +48,12 @@ namespace WindowDialogs {
             InitialDialogPlacement(QDialog &dialog, QWindow &owner)
                 : QObject(dialog.windowHandle()), m_owner(&owner) {
                 auto *handle = dialog.windowHandle();
-                const auto frameSize =
-                    QRect({}, dialog.size()).marginsAdded(handle->frameMargins()).size();
-                // Keep WA_Moved set through QWidget's native show, which otherwise only resizes.
-                dialog.move(centeredFramePosition(owner, frameSize));
+                const auto margins = handle->frameMargins();
+                const auto frameSize = QRect({}, dialog.size()).marginsAdded(margins).size();
+                const auto origin = centeredFramePosition(owner, frameSize);
+                // The widget and the platform window can acquire their first geometry separately.
+                dialog.move(origin);
+                handle->setGeometry(QRect(origin, frameSize).marginsRemoved(margins));
                 handle->installEventFilter(this);
             }
 
@@ -61,11 +63,17 @@ namespace WindowDialogs {
                 if (exposed || event->type() == QEvent::Hide) {
                     handle->removeEventFilter(this);
                     if (exposed && m_owner) {
-                        // Creating a native modal panel can replace the frame and its initial position.
-                        const auto frame = handle->frameGeometry();
-                        const auto pos = centeredFramePosition(*m_owner, frame.size());
-                        if (frame.topLeft() != pos)
-                            handle->setFramePosition(pos);
+                        centerNativeFrame(*handle);
+                        if (handle->modality() == Qt::ApplicationModal &&
+                            QGuiApplication::platformName() == QStringLiteral("cocoa")) {
+                            // AppKit restores the modal session's frame after delivering initial events.
+                            QMetaObject::invokeMethod(this, [this, handle] {
+                                if (m_owner && handle->isVisible())
+                                    centerNativeFrame(*handle);
+                                deleteLater();
+                            }, Qt::QueuedConnection);
+                            return false;
+                        }
                     }
                     deleteLater();
                 }
@@ -73,6 +81,13 @@ namespace WindowDialogs {
             }
 
         private:
+            void centerNativeFrame(QWindow &handle) const {
+                const auto frame = handle.frameGeometry();
+                const auto pos = centeredFramePosition(*m_owner, frame.size());
+                if (frame.topLeft() != pos)
+                    handle.setFramePosition(pos);
+            }
+
             QPointer<QWindow> m_owner;
         };
 
@@ -117,6 +132,17 @@ namespace WindowDialogs {
         if (auto *window = documentSurface(widget))
             return window;
         return widget->window()->windowHandle();
+    }
+
+    void centerOnOwner(QDialog &dialog) {
+        auto *owner = documentSurface(dialog.parentWidget());
+        if (!owner || !owner->isVisible())
+            return;
+        dialog.setScreen(owner->screen());
+        dialog.ensurePolished();
+        dialog.adjustSize();
+        bindOwner(&dialog);
+        new InitialDialogPlacement(dialog, *owner);
     }
 
     DialogExecution::DialogExecution(const QWidget *dialog) {

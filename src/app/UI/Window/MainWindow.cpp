@@ -426,6 +426,8 @@ SaveDecision MainWindow::askCloseDecision(const QString &progress, bool applicat
         dialog.reject();
     });
     dialog.setNeutralButton(btnCancel, QDialogButtonBox::RejectRole);
+    if (applicationModal)
+        WindowDialogs::centerOnOwner(dialog);
     dialog.exec();
     return decision;
 }

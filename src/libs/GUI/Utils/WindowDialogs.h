@@ -20,6 +20,7 @@ namespace WindowDialogs {
 
     void setPresentationWindow(QWidget &controls, QWindow &window);
     QWindow *presentationWindow(const QWidget *widget);
+    void centerOnOwner(QDialog &dialog);
     QWindow *blockingWindow(const QWidget *window);
     QWindow *blockingWindow(const QWindow &window);
     bool blocks(const QWidget *window);
