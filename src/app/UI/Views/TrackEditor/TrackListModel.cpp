@@ -225,18 +225,6 @@ void TrackListModel::cancelEditing() {
     m_editedTrack.clear();
 }
 
-bool TrackListModel::usesNativeDrag() const {
-    return m_nativeDragEnabled;
-}
-
-void TrackListModel::setNativeDragEnabled(bool enabled) {
-    m_nativeDragEnabled = enabled;
-}
-
-void TrackListModel::nativeMouseDrag(int index, QPointF pressPosition) {
-    emit nativeDragRequested(index, pressPosition);
-}
-
 void TrackListModel::beginReorder(int index, QPointF position) {
     cancelReorder();
     m_dragTarget = trackAt(index);

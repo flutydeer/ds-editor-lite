@@ -2,18 +2,13 @@
 
 #include "TrackSidebarGrip.h"
 #include "UI/Utils/AppColorPalette.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <lite/GUI/Utils/WindowDialogs.h>
 #include <QContextMenuEvent>
-#include <QDrag>
-#include <QDragLeaveEvent>
-#include <QDropEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
-#include <QMimeData>
-#include <QPainter>
+#include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -31,44 +26,43 @@ namespace {
 }
 Q_COREAPP_STARTUP_FUNCTION(registerTrackItems)
 
-TrackListView::TrackListView(QWidget *parent)
-    : QQuickWidget(parent), m_model(new TrackListModel(this)),
+TrackListView::TrackListView(QObject *parent)
+    : QObject(parent), m_model(new TrackListModel(this)),
       m_context(SingletonRegistry::current()) {
     setObjectName(QStringLiteral("TrackListWidget"));
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    setResizeMode(QQuickWidget::SizeRootObjectToView);
-    setClearColor(Qt::transparent);
-    setAcceptDrops(true);
-    setAttribute(Qt::WA_AcceptTouchEvents);
-    setFocusPolicy(Qt::StrongFocus);
-    installEditorQuickIcons(*engine());
-    setInitialProperties({
+    auto &engine = sharedEditorQmlEngine();
+    installEditorQuickIcons(engine);
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/TrackSidebar.qml")));
+    m_root = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {"tracks",      QVariant::fromValue(m_model)},
-        {"controlFont", font()                      },
-        {"colors",      colors()                    }
+        {"controlFont", QGuiApplication::font()},
+        {"colors",      colors()},
+        {"hasHostBackdrop", true}
+    }));
+    if (!m_root)
+        qFatal("%s", qPrintable(component.errorString()));
+    m_root->setParent(this);
+    connect(m_root, &QQuickItem::windowChanged, this, &TrackListView::watchQuickPresentation);
+    connect(m_root, &QQuickItem::visibleChanged, this, [this] {
+        if (m_root->isVisible())
+            return;
+        m_model->cancelReorder();
+        m_model->finishEditing();
     });
-    setSource(QUrl(QStringLiteral("qrc:/ui/TrackSidebar.qml")));
-    if (auto *root = rootObject()) {
-        root->setProperty("hasHostBackdrop", true);
-        addEmbeddedQuickWidgetBackground(*this, *root,
-                                         [root](QPointF p) { root->setProperty("windowOrigin", p); });
-        connect(root, &QQuickItem::windowChanged, this, &TrackListView::watchQuickPresentation);
-    }
-    m_model->setNativeDragEnabled(true);
     connect(m_model, &TrackListModel::currentRowChanged, this, &TrackListView::currentRowChanged);
     connect(m_model, &TrackListModel::scrollOffsetChanged, this,
             &TrackListView::scrollOffsetChanged);
-    connect(m_model, &TrackListModel::nativeDragRequested, this, &TrackListView::startDrag);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TrackListView::updateStyle);
+    connect(&engine, &EditorQmlEngine::languageChanged, this, &TrackListView::retranslate);
     updateStyle();
 }
 
 TrackListView::~TrackListView() {
-    if (auto *root = rootObject())
-        disconnect(root, &QQuickItem::windowChanged, this, &TrackListView::watchQuickPresentation);
     if (m_presentationWindow)
         m_presentationWindow->removeEventFilter(this);
+    disconnect(m_root, nullptr, this, nullptr);
+    delete m_root;
 }
 
 QVariantMap TrackListView::colors() const {
@@ -114,41 +108,18 @@ QVariantMap TrackListView::colors() const {
 
 void TrackListView::updateStyle() {
     const SingletonRegistry::Scope scope(m_context);
-    const auto palette = colors();
-    setClearColor(palette.value(QStringLiteral("surface.panel")).value<QColor>());
-    if (auto *root = rootObject()) {
-        root->setProperty("colors", palette);
-        QVariantList tracks;
-        for (int index = 0; index < 12; ++index)
-            tracks.append(AppColorPalette::instance()->baseColor(index));
-        root->setProperty("trackColors", tracks);
-    }
+    m_root->setProperty("colors", colors());
+    m_root->setProperty("controlFont", QGuiApplication::font());
+    QVariantList tracks;
+    for (int index = 0; index < 12; ++index)
+        tracks.append(AppColorPalette::instance()->baseColor(index));
+    m_root->setProperty("trackColors", tracks);
 }
 
-void TrackListView::changeEvent(QEvent *event) {
-    QQuickWidget::changeEvent(event);
-    if (event->type() == QEvent::FontChange && rootObject())
-        rootObject()->setProperty("controlFont", font());
-    if (event->type() == QEvent::LanguageChange && m_model) {
-        engine()->retranslate();
-        for (int index = 0; index < m_model->trackCount(); ++index)
-            m_model->trackAt(index)->refreshSingerComboPresentation();
-    }
-    if (event->type() == QEvent::ActivationChange && !isActiveWindow() && m_model)
-        m_model->cancelReorder();
-}
-
-void TrackListView::hideEvent(QHideEvent *event) {
-    if (m_nativeDrag)
-        QDrag::cancel();
-    m_model->cancelReorder();
-    m_model->finishEditing();
-    QQuickWidget::hideEvent(event);
-}
-
-void TrackListView::wheelEvent(QWheelEvent *event) {
-    if (!routeWheel(event))
-        QQuickWidget::wheelEvent(event);
+void TrackListView::retranslate() {
+    const SingletonRegistry::Scope scope(m_context);
+    for (int index = 0; index < m_model->trackCount(); ++index)
+        m_model->trackAt(index)->refreshSingerComboPresentation();
 }
 
 bool TrackListView::routeWheel(QWheelEvent *event) {
@@ -160,16 +131,6 @@ bool TrackListView::routeWheel(QWheelEvent *event) {
         return false;
     event->accept();
     return true;
-}
-
-bool TrackListView::event(QEvent *event) {
-    if (event->type() == QEvent::TouchCancel && m_model)
-        m_model->cancelReorder();
-    return QQuickWidget::event(event);
-}
-
-void TrackListView::contextMenuEvent(QContextMenuEvent *event) {
-    event->setAccepted(openContextMenu(event->reason() == QContextMenuEvent::Keyboard, event->pos()));
 }
 
 bool TrackListView::openContextMenu(bool keyboard, const QPointF &position) {
@@ -184,24 +145,18 @@ bool TrackListView::openContextMenu(bool keyboard, const QPointF &position) {
     return true;
 }
 
-void TrackListView::setQuickPresentationAttached(bool attached) {
-    m_quickAttached = attached;
-    m_model->cancelReorder();
-    m_model->setNativeDragEnabled(!attached);
-    watchQuickPresentation(rootObject() ? rootObject()->window() : nullptr);
-}
-
 void TrackListView::watchQuickPresentation(QQuickWindow *window) {
     if (m_presentationWindow)
         m_presentationWindow->removeEventFilter(this);
-    m_presentationWindow = m_quickAttached && window != quickWindow() ? window : nullptr;
+    m_model->cancelReorder();
+    m_presentationWindow = window;
     if (m_presentationWindow)
         m_presentationWindow->installEventFilter(this);
 }
 
 bool TrackListView::eventFilter(QObject *watched, QEvent *event) {
     if (watched != m_presentationWindow || !rootObject() || !rootObject()->isVisible())
-        return QQuickWidget::eventFilter(watched, event);
+        return QObject::eventFilter(watched, event);
 
     auto *root = rootObject();
     switch (event->type()) {
@@ -248,87 +203,7 @@ bool TrackListView::eventFilter(QObject *watched, QEvent *event) {
         default:
             break;
     }
-    return QQuickWidget::eventFilter(watched, event);
-}
-
-void TrackListView::keyPressEvent(QKeyEvent *event) {
-    if (event->key() == Qt::Key_Escape && m_model->dragRow() >= 0) {
-        if (m_nativeDrag)
-            QDrag::cancel();
-        m_model->cancelReorder();
-        event->accept();
-        return;
-    }
-    QQuickWidget::keyPressEvent(event);
-}
-
-void TrackListView::startDrag(int row, const QPointF &pressPosition) {
-    if (m_nativeDrag || row < 0 || row >= trackCount())
-        return;
-    const SingletonRegistry::Scope scope(m_context);
-    QPointer<QDrag> drag = new QDrag(this);
-    m_nativeDrag = drag;
-    auto *mime = new QMimeData;
-    mime->setData(QStringLiteral("application/x-ds-editor-track-row"), QByteArray::number(row));
-    drag->setMimeData(mime);
-    const auto rect = rowRect(row);
-    const auto frame = grabFramebuffer();
-    if (!frame.isNull()) {
-        const qreal dpr = frame.devicePixelRatio();
-        const auto pixels = QRectF(rect.topLeft() * dpr, rect.size() * dpr).toAlignedRect();
-        QPixmap image(pixels.size());
-        image.setDevicePixelRatio(dpr);
-        image.fill(Qt::transparent);
-        {
-            QPainter painter(&image);
-            painter.setOpacity(0.65);
-            painter.drawImage(QPointF{}, frame.copy(pixels));
-        }
-        drag->setPixmap(image);
-        drag->setHotSpot((pressPosition - rect.topLeft()).toPoint());
-    }
-    const QPointer<TrackListView> guard(this);
-    const WindowDialogs::DialogExecution execution(this);
-    drag->exec(Qt::MoveAction);
-    if (!guard)
-        return;
-    m_nativeDrag.clear();
-    m_model->cancelReorder();
-    if (drag)
-        drag->deleteLater();
-}
-
-void TrackListView::dragEnterEvent(QDragEnterEvent *event) {
-    if (m_nativeDrag && event->source() == this) {
-        event->setDropAction(Qt::MoveAction);
-        event->accept();
-    } else
-        event->ignore();
-}
-
-void TrackListView::dragMoveEvent(QDragMoveEvent *event) {
-    if (!m_nativeDrag || event->source() != this) {
-        event->ignore();
-        return;
-    }
-    m_model->moveReorder(event->position());
-    event->setDropAction(Qt::MoveAction);
-    event->setAccepted(m_model->dropIndicatorY() >= 0);
-}
-
-void TrackListView::dragLeaveEvent(QDragLeaveEvent *event) {
-    m_model->leaveDropArea();
-    event->accept();
-}
-
-void TrackListView::dropEvent(QDropEvent *event) {
-    if (!m_nativeDrag || event->source() != this || m_model->dropIndicatorY() < 0) {
-        event->ignore();
-        return;
-    }
-    m_model->endReorder(event->position());
-    event->setDropAction(Qt::MoveAction);
-    event->accept();
+    return QObject::eventFilter(watched, event);
 }
 
 TrackListModel *TrackListView::trackModel() const {

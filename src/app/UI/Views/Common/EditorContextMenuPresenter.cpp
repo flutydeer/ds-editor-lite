@@ -172,7 +172,7 @@ void EditorContextMenuPresenter::currentActionChanged(QObject *source, QObject *
     auto *action = qobject_cast<QAction *>(object);
     if (auto *menu = qobject_cast<Menu *>(source))
         emit menu->hovered(action);
-    else if (auto *menu = qobject_cast<QuickMenu *>(source))
+    else if (auto *menu = qobject_cast<QuickMenu *>(source); menu && (!action || !action->isEnabled()))
         emit menu->hovered(action);
     if (action && action->isEnabled())
         action->hover();

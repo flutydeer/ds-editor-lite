@@ -1,16 +1,20 @@
 #pragma once
 
 #include "TrackListModel.h"
-#include <QQuickWidget>
+#include <QPointer>
+#include <QSize>
 
-class QDrag;
+class QQuickItem;
+class QQuickWindow;
+class QWheelEvent;
 
-class TrackListView final : public QQuickWidget {
+class TrackListView final : public QObject {
     Q_OBJECT
 public:
-    explicit TrackListView(QWidget *parent = nullptr);
+    explicit TrackListView(QObject *parent = nullptr);
     ~TrackListView() override;
-    QSize sizeHint() const override;
+    [[nodiscard]] QSize sizeHint() const;
+    [[nodiscard]] QQuickItem *rootObject() const { return m_root; }
     TrackListModel *trackModel() const;
     int trackCount() const;
     TrackControlView *trackAt(int index) const;
@@ -23,7 +27,6 @@ public:
     void setScrollOffset(qreal offset);
     void setRowHeight(qreal height);
     bool moveTrackRow(int from, int to);
-    void setQuickPresentationAttached(bool attached);
 signals:
     void currentRowChanged(int row);
     void scrollOffsetChanged(qreal value);
@@ -31,28 +34,17 @@ signals:
     void wheelVerScroll(QWheelEvent *event);
 
 protected:
-    bool event(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
-    void contextMenuEvent(QContextMenuEvent *event) override;
-    void wheelEvent(QWheelEvent *event) override;
-    void hideEvent(QHideEvent *event) override;
-    void changeEvent(QEvent *event) override;
-    void dragEnterEvent(QDragEnterEvent *event) override;
-    void dragMoveEvent(QDragMoveEvent *event) override;
-    void dragLeaveEvent(QDragLeaveEvent *event) override;
-    void dropEvent(QDropEvent *event) override;
-    void keyPressEvent(QKeyEvent *event) override;
 
 private:
-    void startDrag(int row, const QPointF &pressPosition);
     bool routeWheel(QWheelEvent *event);
     bool openContextMenu(bool keyboard, const QPointF &position);
     void watchQuickPresentation(QQuickWindow *window);
     void updateStyle();
+    void retranslate();
     QVariantMap colors() const;
     TrackListModel *m_model;
-    QPointer<QDrag> m_nativeDrag;
+    QQuickItem *m_root = nullptr;
     QPointer<QQuickWindow> m_presentationWindow;
-    bool m_quickAttached = false;
     SingletonRegistry::Context m_context;
 };

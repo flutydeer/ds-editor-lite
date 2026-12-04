@@ -43,9 +43,6 @@ public:
     Q_INVOKABLE void editName(int index, QQuickItem *viewport, QQuickItem *label);
     Q_INVOKABLE void finishEditing();
     Q_INVOKABLE void cancelEditing();
-    void nativeMouseDrag(int index, QPointF pressPosition);
-    bool usesNativeDrag() const;
-    void setNativeDragEnabled(bool enabled);
     void beginReorder(int index, QPointF position);
     void moveReorder(QPointF position);
     void leaveDropArea();
@@ -57,7 +54,6 @@ signals:
     void rowHeightChanged();
     void scrollOffsetChanged(qreal offset);
     void dragChanged();
-    void nativeDragRequested(int index, QPointF pressPosition);
 
 private:
     int insertionAt(QPointF position) const;
@@ -72,7 +68,6 @@ private:
     QPointer<TrackControlView> m_dragTarget;
     QPointF m_pointer;
     int m_dropIndex = -1;
-    bool m_nativeDragEnabled = false;
     QPointer<TrackControlView> m_editedTrack;
     QPointer<QuickInlineTextEdit> m_editor;
 };

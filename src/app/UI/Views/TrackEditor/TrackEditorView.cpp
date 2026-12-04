@@ -1,42 +1,34 @@
 #include "TrackEditorView.h"
 
-#include "TrackAreaView.h"
+#include "TrackCanvasItem.h"
 #include "TrackControlView.h"
 #include "TrackEditorContextMenuController.h"
 #include "TrackListHeaderView.h"
 #include "TrackListView.h"
-#include "TracksRhiWidget.h"
 #include "Controller/EditorViewController.h"
 #include "Controller/PlaybackController.h"
 #include "Controller/TrackController.h"
 #include "Global/TracksEditorGlobal.h"
-#include "InfoLane/InfoLaneHeaderView.h"
-#include "InfoLane/TempoLaneView.h"
-#include "InfoLane/TimeAxisLaneView.h"
-#include "InfoLane/TimeSignatureLaneView.h"
+#include "InfoLane/InfoLaneActions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Import/DocumentImportController.h"
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
 #include "UI/Controls/LevelMeterManager.h"
 #include "AppContext.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Views/Common/EditorCanvasDiagnostics.h"
 #include "UI/Views/Common/EditorInputSurface.h"
-#include "UI/Views/Common/TimelineView.h"
+#include "UI/Views/Common/TimelineItem.h"
 
-#include <QApplication>
-#include <QDynamicPropertyChangeEvent>
-#include <QHBoxLayout>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QQuickPaintedItem>
 #include <QQuickWindow>
 #include <QSGSimpleRectNode>
 #include <QSignalBlocker>
-#include <lite/GUI/Controls/OverlaySplitter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
-
-#include <QSplitter>
-#include <QVBoxLayout>
 
 #include <cmath>
 #include <functional>
@@ -147,65 +139,75 @@ private:
     QColor m_border;
 };
 
-TrackEditorView::TrackEditorView(QWidget *parent)
+TrackEditorView::TrackEditorView(QObject *parent)
     : PanelView(AppGlobal::TracksEditor, parent), m_quickContent(new TrackEditorPresentation(this)),
       m_quickSidebarWidth(TracksEditorGlobal::trackListWidth) {
-    trackController->setParentWidget(this);
-    setAttribute(Qt::WA_StyledBackground);
     setObjectName("TracksView");
+    connect(m_quickContent, &QQuickItem::windowChanged, trackController,
+            &TrackController::setPresentationWindow);
     m_contextMenuController = new TrackEditorContextMenuController(this);
 
     m_trackListView = new TrackListView(this);
 
-    m_canvas = new TracksRhiWidget(this);
+    m_canvas = new TrackCanvasItem(m_quickContent);
+    m_canvas->setObjectName(QStringLiteral("tracksCanvas"));
+    bindEditorCanvasDiagnostics(*m_canvas, QStringLiteral("TracksRhi"));
     m_canvas->setLeftMarginPx(TracksEditorGlobal::trackViewLeftMargin);
     m_canvas->setSceneLength(appStatus->projectEditableLength);
     const auto initialStartTick = m_canvas->startTick();
     const auto initialEndTick = m_canvas->endTick();
 
-    m_timeline = new TimelineView(this);
+    m_timeline = new TimelineItem(m_quickContent);
     m_timeline->setObjectName("tracksTimelineView");
     m_timeline->setTimeRange(initialStartTick, initialEndTick);
     m_timeline->setPixelsPerQuarterNote(TracksEditorGlobal::pixelsPerQuarterNote);
     m_timeline->setQuantize(128);
-    m_timeline->setFixedHeight(TracksEditorGlobal::trackViewHeaderHeight);
     m_timeline->setCanEditLoop(true); // Enable loop editing in track editor
+    m_timeline->setBackgroundProvider([ruler = m_timeline] {
+        const auto dpr = ruler->window()->effectiveDevicePixelRatio();
+        QImage image((ruler->size() * dpr).toSize(), QImage::Format_ARGB32_Premultiplied);
+        image.setDevicePixelRatio(dpr);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const auto w = ruler->width();
+        const auto r = qMin<qreal>(6, qMin(w, ruler->height()));
+        QPainterPath path;
+        path.moveTo(0, 0);
+        path.lineTo(w - r, 0);
+        path.arcTo(w - 2 * r, 0, 2 * r, 2 * r, 90, -90);
+        path.lineTo(w, ruler->height());
+        path.lineTo(0, ruler->height());
+        path.closeSubpath();
+        painter.fillPath(path, ThemeManager::instance()->semanticColor(QStringLiteral("timeline.background")));
+        return image;
+    });
 
-    m_tempoLane = new TempoLaneView(this);
-    m_tempoLane->setFixedHeight(TracksEditorGlobal::infoLaneHeight);
-    m_tempoLane->setPixelsPerQuarterNote(TracksEditorGlobal::pixelsPerQuarterNote);
-    m_tempoLane->setQuantize(128);
-    m_tempoLane->setTimeRange(initialStartTick, initialEndTick);
-
-    m_tempoLaneHeader = new InfoLaneHeaderView(this);
-    m_tempoLaneHeader->setObjectName("tempoLaneHeaderView");
-    m_tempoLaneHeader->setTitle(tr("Tempo"));
-    m_tempoLaneHeader->setFixedHeight(TracksEditorGlobal::infoLaneHeight);
-
-    m_timeSignatureLane = new TimeSignatureLaneView(this);
-    m_timeSignatureLane->setFixedHeight(TracksEditorGlobal::infoLaneHeight);
-    m_timeSignatureLane->setPixelsPerQuarterNote(TracksEditorGlobal::pixelsPerQuarterNote);
-    m_timeSignatureLane->setQuantize(128);
-    m_timeSignatureLane->setTimeRange(initialStartTick, initialEndTick);
-
-    m_timeSignatureLaneHeader = new InfoLaneHeaderView(this);
-    m_timeSignatureLaneHeader->setObjectName("timeSignatureLaneHeaderView");
-    m_timeSignatureLaneHeader->setTitle(tr("Time Signature"));
-    m_timeSignatureLaneHeader->setFixedHeight(TracksEditorGlobal::infoLaneHeight);
-
-    m_timeLane = new TimeAxisLaneView(this);
-    m_timeLane->setFixedHeight(TracksEditorGlobal::infoLaneHeight);
-    m_timeLane->setPixelsPerQuarterNote(TracksEditorGlobal::pixelsPerQuarterNote);
-    m_timeLane->setQuantize(128);
-    m_timeLane->setTimeRange(initialStartTick, initialEndTick);
-
-    m_timeLaneHeader = new InfoLaneHeaderView(this);
-    m_timeLaneHeader->setObjectName("timeLaneHeaderView");
-    m_timeLaneHeader->setTitle(tr("Time (s)"));
-    m_timeLaneHeader->setFixedHeight(TracksEditorGlobal::infoLaneHeight);
+    const auto createLane = [&](InfoLaneItem::Kind kind, const QString &name) {
+        auto *lane = new InfoLaneItem(kind, m_quickContent);
+        lane->setObjectName(name);
+        if (kind != InfoLaneItem::Kind::Header) {
+            lane->setPixelsPerQuarterNote(TracksEditorGlobal::pixelsPerQuarterNote);
+            lane->setQuantize(128);
+            lane->setTimeRange(initialStartTick, initialEndTick);
+            bindInfoLaneActions(*lane, kind);
+        }
+        return lane;
+    };
+    m_tempoLane = createLane(InfoLaneItem::Kind::Tempo, QStringLiteral("tempoLaneView"));
+    m_timeSignatureLane =
+        createLane(InfoLaneItem::Kind::TimeSignature, QStringLiteral("timeSignatureLaneView"));
+    m_timeLane = createLane(InfoLaneItem::Kind::Seconds, QStringLiteral("timeAxisLaneView"));
+    m_tempoLaneHeader = createLane(InfoLaneItem::Kind::Header, QStringLiteral("tempoLaneHeaderView"));
+    m_timeSignatureLaneHeader =
+        createLane(InfoLaneItem::Kind::Header, QStringLiteral("timeSignatureLaneHeaderView"));
+    m_timeLaneHeader = createLane(InfoLaneItem::Kind::Header, QStringLiteral("timeLaneHeaderView"));
+    retranslateHeaders();
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this,
+            &TrackEditorView::retranslateHeaders);
     m_trackListHeader = new TrackListHeaderView(this);
-    for (auto *view : quickViews())
-        view->hide();
+    m_trackListHeader->rootObject()->setParentItem(m_quickContent);
+    m_trackListView->rootObject()->setParentItem(m_quickContent);
     setPanelActive(true);
     editorViewController->registerPanel(this);
     editorViewController->registerInteractionArea(this, AppGlobal::TracksEditor,
@@ -217,7 +219,7 @@ TrackEditorView::TrackEditorView(QWidget *parent)
             &TrackEditorView::syncSelectedTrackToList);
     connectCanvas();
     connect(appStatus, &AppStatus::trackAutoPageTurnEnabledChanged, m_canvas,
-            &TracksRhiWidget::setAutoPageTurn);
+            &TrackCanvasItem::setAutoPageTurn);
     connect(
         editorViewController, &EditorViewController::editCommandRequested, this,
         [this](const EditorInteraction::Target target, const EditorInteraction::Command command) {
@@ -225,11 +227,11 @@ TrackEditorView::TrackEditorView(QWidget *parent)
                 executeEditCommand(command);
         });
     connect(m_trackListHeader, &TrackListHeaderView::tempoLaneToggled, this,
-            &TrackEditorView::updateLaneVisibility);
+            &TrackEditorView::layoutQuickPresentation);
     connect(m_trackListHeader, &TrackListHeaderView::timeSignatureLaneToggled, this,
-            &TrackEditorView::updateLaneVisibility);
+            &TrackEditorView::layoutQuickPresentation);
     connect(m_trackListHeader, &TrackListHeaderView::timeLaneToggled, this,
-            &TrackEditorView::updateLaneVisibility);
+            &TrackEditorView::layoutQuickPresentation);
     connect(playbackController, &PlaybackController::visualPositionChanged, this,
             &TrackEditorView::onPositionChanged);
     connect(playbackController, &PlaybackController::lastPositionChanged, this,
@@ -251,7 +253,7 @@ QQuickItem *TrackEditorView::quickContent() const {
 }
 
 std::array<TrackEditorView::HeaderRow, 4> TrackEditorView::headerRows() const {
-    return {{{m_trackListHeader, m_timeline, TracksEditorGlobal::trackViewHeaderHeight, true},
+    return {{{m_trackListHeader->rootObject(), m_timeline, TracksEditorGlobal::trackViewHeaderHeight, true},
              {m_timeLaneHeader, m_timeLane, TracksEditorGlobal::infoLaneHeight,
               m_trackListHeader->timeLaneVisible()},
              {m_tempoLaneHeader, m_tempoLane, TracksEditorGlobal::infoLaneHeight,
@@ -260,179 +262,54 @@ std::array<TrackEditorView::HeaderRow, 4> TrackEditorView::headerRows() const {
               m_trackListHeader->timeSignatureLaneVisible()}}};
 }
 
-QList<QQuickWidget *> TrackEditorView::quickViews() const {
-    return {m_trackListHeader, m_trackListView,       m_timeline,
-            m_timeLaneHeader,  m_tempoLaneHeader,    m_timeSignatureLaneHeader,
-            m_timeLane,        m_tempoLane,          m_timeSignatureLane,
-            m_canvas};
-}
-
-void TrackEditorView::showEvent(QShowEvent *event) {
-    PanelView::showEvent(event);
-    if (!m_quickAttached && (!m_splitter || m_splitter->isHidden()))
-        showStandalonePresentation();
-}
-
-void TrackEditorView::showStandalonePresentation() {
-    if (!isVisible() || window()->testAttribute(Qt::WA_DontShowOnScreen))
-        return;
-    if (!m_splitter) {
-        auto *sidebar = new QWidget;
-        sidebar->setObjectName(QStringLiteral("trackListPanel"));
-        sidebar->setMinimumWidth(sidebarMinimumWidth);
-        sidebar->setMaximumWidth(sidebarMaximumWidth);
-        auto *arrangement = new QWidget;
-        auto *sidebarLayout = new QVBoxLayout(sidebar);
-        auto *arrangementLayout = new QVBoxLayout(arrangement);
-        for (auto *layout : {sidebarLayout, arrangementLayout}) {
-            layout->setContentsMargins({});
-            layout->setSpacing(0);
-        }
-        for (const auto &row : headerRows()) {
-            sidebarLayout->addWidget(row.sidebar);
-            arrangementLayout->addWidget(row.timeline);
-        }
-        sidebarLayout->addWidget(new TrackAreaView(m_trackListView));
-        arrangementLayout->addWidget(new TrackAreaView(m_canvas));
-
-        m_splitter = new OverlaySplitter(Qt::Horizontal);
-        m_splitter->setObjectName(QStringLiteral("trackSplitter"));
-        m_splitter->setChildrenCollapsible(false);
-        m_splitter->addWidget(sidebar);
-        m_splitter->addWidget(arrangement);
-        m_splitter->setStretchFactor(0, 0);
-        m_splitter->setStretchFactor(1, 1);
-        connect(m_splitter, &QSplitter::splitterMoved, this, [this](int, int) {
-            m_quickSidebarWidth = m_splitter->sizes().first();
-        });
-
-        auto *outerLayout = new QHBoxLayout(this);
-        outerLayout->setSpacing(0);
-        outerLayout->setContentsMargins(panelInset, panelInset, panelInset, panelInset);
-        outerLayout->addWidget(m_splitter);
-    }
-
-    updateLaneVisibility();
-    m_splitter->show();
-    layout()->activate();
-    const auto sidebarWidth = qRound(m_quickSidebarWidth);
-    m_splitter->setSizes({sidebarWidth, qMax(1, m_splitter->width() - sidebarWidth)});
-}
-
-void TrackEditorView::updateLaneVisibility() {
-    if (m_quickAttached) {
-        layoutQuickPresentation();
-    } else if (m_splitter) {
-        for (const auto &row : headerRows()) {
-            row.sidebar->setVisible(row.visible);
-            row.timeline->setVisible(row.visible);
-        }
-    }
-}
-
 void TrackEditorView::attachQuickPresentation(QQuickItem *slot) {
-    if (slot == m_quickSlot && m_quickAttached == bool(slot))
+    if (slot == m_quickContent->parentItem())
         return;
 
     for (const auto &connection : std::as_const(m_quickSlotConnections))
         disconnect(connection);
     m_quickSlotConnections.clear();
-    m_quickSlot = slot;
-    const bool wasAttached = m_quickAttached;
-    m_quickAttached = slot;
     m_quickContent->setParentItem(slot);
-    if (slot) {
-        const auto resize = [this, slot] {
-            m_quickContent->setSize(slot->size());
-            layoutQuickPresentation();
-        };
-        m_quickSlotConnections = {connect(slot, &QQuickItem::widthChanged, this, resize),
-                                  connect(slot, &QQuickItem::heightChanged, this, resize),
-                                  connect(slot, &QQuickItem::xChanged, this, resize),
-                                  connect(slot, &QQuickItem::yChanged, this, resize),
-                                  connect(slot, &QObject::destroyed, this, [this] {
-                                      attachQuickPresentation(nullptr);
-                                  })};
-        m_quickContent->setSize(slot->size());
-    }
-    if (wasAttached == m_quickAttached) {
-        layoutQuickPresentation();
+    if (!slot)
         return;
-    }
 
-    setAttribute(Qt::WA_TransparentForMouseEvents, m_quickAttached);
-    setAttribute(Qt::WA_StyledBackground, !m_quickAttached);
-    if (m_quickAttached) {
-        if (m_splitter && !m_splitter->isHidden()) {
-            m_quickSidebarWidth = m_splitter->sizes().first();
-            m_splitter->hide();
-        }
-        m_trackListView->setQuickPresentationAttached(true);
-    }
-
-    for (auto *view : quickViews()) {
-        auto *item = view->rootObject();
-        if (!item)
-            continue;
-        if (m_quickAttached) {
-            view->ensurePolished();
-            view->setResizeMode(QQuickWidget::SizeViewToRootObject);
-            item->setParentItem(m_quickContent);
-            editorViewController->registerInteractionArea(item, AppGlobal::TracksEditor,
-                                                          EditorInteraction::Target::Tracks);
-        } else {
-            editorViewController->unregisterInteractionArea(item);
-            item->setParentItem(view->quickWindow()->contentItem());
-            item->setPosition({});
-            item->setVisible(true);
-            view->setResizeMode(QQuickWidget::SizeRootObjectToView);
-        }
-    }
-    for (auto *lane : {static_cast<InfoLaneView *>(m_tempoLane),
-                       static_cast<InfoLaneView *>(m_timeSignatureLane)})
-        lane->rootObject()->setAcceptHoverEvents(m_quickAttached);
-    if (m_quickAttached) {
+    const auto resize = [this, slot] {
+        m_quickContent->setSize(slot->size());
         layoutQuickPresentation();
-    } else {
-        m_trackListView->setQuickPresentationAttached(false);
-        showStandalonePresentation();
-    }
-    m_canvas->setQuickPresentationAttached(m_quickAttached);
+    };
+    m_quickSlotConnections = {connect(slot, &QQuickItem::widthChanged, this, resize),
+                              connect(slot, &QQuickItem::heightChanged, this, resize),
+                              connect(slot, &QQuickItem::xChanged, this, resize),
+                              connect(slot, &QQuickItem::yChanged, this, resize)};
+    resize();
 }
 
 bool TrackEditorView::panelVisible() const {
-    return m_quickAttached ? EditorInputSurface(m_quickContent).isVisible()
-                           : PanelView::panelVisible();
+    return EditorInputSurface(m_quickContent).isVisible();
 }
 
 QSize TrackEditorView::sizeHint() const {
-    if (m_splitter && !m_splitter->isHidden())
-        return PanelView::sizeHint();
     // Keep the workspace allocation independent of the current lane toggles.
     return m_trackListView->sizeHint() +
            QSize(2 * panelInset, defaultHeaderHeight + 2 * panelInset);
 }
 
 QSize TrackEditorView::minimumSizeHint() const {
-    if (m_splitter && !m_splitter->isHidden())
-        return PanelView::minimumSizeHint();
     return {sidebarMinimumWidth + 2 * panelInset, defaultHeaderHeight + 2 * panelInset};
 }
 
 void TrackEditorView::layoutQuickPresentation() {
-    if (!m_quickAttached)
+    if (!m_quickContent->parentItem())
         return;
     const auto width = qMax<qreal>(0, m_quickContent->width() - 2 * panelInset);
     const auto height = qMax<qreal>(0, m_quickContent->height() - 2 * panelInset);
     const auto leftWidth = qMin(m_quickSidebarWidth, width);
     const auto rightWidth = width - leftWidth;
     const auto right = panelInset + leftWidth;
-    const auto place = [](QQuickWidget *view, qreal x, qreal y, qreal w, qreal h, bool visible) {
-        if (auto *item = view->rootObject()) {
-            item->setPosition({x, y});
-            item->setSize({w, h});
-            item->setVisible(visible);
-        }
+    const auto place = [](QQuickItem *item, qreal x, qreal y, qreal w, qreal h, bool visible) {
+        item->setPosition({x, y});
+        item->setSize({w, h});
+        item->setVisible(visible);
     };
     qreal row = panelInset;
     for (const auto &header : headerRows()) {
@@ -442,14 +319,18 @@ void TrackEditorView::layoutQuickPresentation() {
             row += header.height;
     }
     const auto bodyHeight = qMax<qreal>(0, height - (row - panelInset));
-    place(m_trackListView, panelInset, row, leftWidth, bodyHeight, true);
+    place(m_trackListView->rootObject(), panelInset, row, leftWidth, bodyHeight, true);
     place(m_canvas, right, row, rightWidth, bodyHeight, true);
     for (auto *item : {m_trackListView->rootObject(), m_trackListHeader->rootObject()}) {
-        if (item)
-            item->setProperty("windowOrigin", quickItemWindowOrigin(*item));
+        item->setProperty("windowOrigin", quickItemWindowOrigin(*item));
     }
     const auto renderOffset = quickRenderWindowOffset(*m_quickContent);
-    static_cast<TrackCanvasItem *>(m_canvas->rootObject())->setRasterOrigin(renderOffset);
+    m_canvas->setRasterOrigin(renderOffset);
+    m_timeline->setRasterOrigin(renderOffset);
+    for (auto *lane : {m_timeLane, m_tempoLane, m_timeSignatureLane, m_timeLaneHeader,
+                       m_tempoLaneHeader, m_timeSignatureLaneHeader}) {
+        lane->setRasterOrigin(renderOffset);
+    }
     m_quickContent->setLayout(right, row, panelActive(), *ThemeManager::instance());
 }
 
@@ -474,58 +355,35 @@ void TrackEditorView::executeEditCommand(const EditorInteraction::Command comman
 }
 
 TrackEditorView::~TrackEditorView() {
-    hide();
+    m_quickContent->setVisible(false);
     attachQuickPresentation(nullptr);
     editorViewController->unregisterInteractionArea(this);
     editorViewController->unregisterPanel(this);
 }
 
 void TrackEditorView::connectCanvas() {
-    connect(m_canvas, &TracksRhiWidget::contextMenuRequested, this,
+    connect(m_canvas, &TrackCanvasItem::contextMenuRequested, this,
             [this](const TrackEditorMenuContext &context) {
-                m_contextMenuController->showMenu(context, m_canvas->rootObject(), m_canvas);
+                m_contextMenuController->showMenu(context, m_canvas, m_canvas);
             });
     auto *rows = m_trackListView->trackModel();
-    connect(m_canvas, &TracksRhiWidget::visibleRectChanged, rows, &TrackListModel::finishEditing);
-    connect(m_canvas, &TracksRhiWidget::sizeChanged, rows, &TrackListModel::finishEditing);
-    connect(m_canvas, &TracksRhiWidget::scaleChanged, this, &TrackEditorView::onViewScaleChanged);
-    connect(m_canvas, &TracksRhiWidget::timeRangeChanged, m_timeline, &TimelineView::setTimeRange);
-    connect(m_canvas, &TracksRhiWidget::timeRangeChanged, m_tempoLane,
-            &InfoLaneView::setTimeRange);
-    connect(m_canvas, &TracksRhiWidget::timeRangeChanged, m_timeSignatureLane,
-            &InfoLaneView::setTimeRange);
-    connect(m_canvas, &TracksRhiWidget::timeRangeChanged, m_timeLane,
-            &InfoLaneView::setTimeRange);
-    connect(m_timeline, &TimelineView::wheelHorScale, m_canvas, &TracksRhiWidget::onWheelHorScale);
-    connect(m_tempoLane, &InfoLaneView::wheelHorScale, m_canvas,
-            &TracksRhiWidget::onWheelHorScale);
-    connect(m_tempoLane, &InfoLaneView::wheelVerScale, m_canvas,
-            &TracksRhiWidget::onWheelVerScale);
-    connect(m_tempoLane, &InfoLaneView::wheelHorScroll, m_canvas,
-            &TracksRhiWidget::onWheelHorScroll);
-    connect(m_tempoLane, &InfoLaneView::wheelVerScroll, m_canvas,
-            &TracksRhiWidget::onWheelVerScroll);
-    connect(m_timeSignatureLane, &InfoLaneView::wheelHorScale, m_canvas,
-            &TracksRhiWidget::onWheelHorScale);
-    connect(m_timeSignatureLane, &InfoLaneView::wheelVerScale, m_canvas,
-            &TracksRhiWidget::onWheelVerScale);
-    connect(m_timeSignatureLane, &InfoLaneView::wheelHorScroll, m_canvas,
-            &TracksRhiWidget::onWheelHorScroll);
-    connect(m_timeSignatureLane, &InfoLaneView::wheelVerScroll, m_canvas,
-            &TracksRhiWidget::onWheelVerScroll);
-    connect(m_timeLane, &InfoLaneView::wheelHorScale, m_canvas,
-            &TracksRhiWidget::onWheelHorScale);
-    connect(m_timeLane, &InfoLaneView::wheelVerScale, m_canvas,
-            &TracksRhiWidget::onWheelVerScale);
-    connect(m_timeLane, &InfoLaneView::wheelHorScroll, m_canvas,
-            &TracksRhiWidget::onWheelHorScroll);
-    connect(m_timeLane, &InfoLaneView::wheelVerScroll, m_canvas,
-            &TracksRhiWidget::onWheelVerScroll);
+    connect(m_canvas, &TrackCanvasItem::visibleRectChanged, rows, &TrackListModel::finishEditing);
+    connect(m_canvas, &TrackCanvasItem::sizeChanged, rows, &TrackListModel::finishEditing);
+    connect(m_canvas, &TrackCanvasItem::scaleChanged, this, &TrackEditorView::onViewScaleChanged);
+    connect(m_canvas, &TrackCanvasItem::timeRangeChanged, m_timeline, &TimelineItem::setTimeRange);
+    connect(m_timeline, &TimelineItem::wheelHorScale, m_canvas, &TrackCanvasItem::onWheelHorScale);
+    for (auto *lane : {m_tempoLane, m_timeSignatureLane, m_timeLane}) {
+        connect(m_canvas, &TrackCanvasItem::timeRangeChanged, lane, &InfoLaneItem::setTimeRange);
+        connect(lane, &InfoLaneItem::wheelHorScale, m_canvas, &TrackCanvasItem::onWheelHorScale);
+        connect(lane, &InfoLaneItem::wheelVerScale, m_canvas, &TrackCanvasItem::onWheelVerScale);
+        connect(lane, &InfoLaneItem::wheelHorScroll, m_canvas, &TrackCanvasItem::onWheelHorScroll);
+        connect(lane, &InfoLaneItem::wheelVerScroll, m_canvas, &TrackCanvasItem::onWheelVerScroll);
+    }
     connect(m_trackListView, &TrackListView::wheelVerScale, m_canvas,
-            &TracksRhiWidget::onWheelVerScale);
+            &TrackCanvasItem::onWheelVerScale);
     connect(m_trackListView, &TrackListView::wheelVerScroll, m_canvas,
-            &TracksRhiWidget::onWheelVerScroll);
-    connect(m_canvas, &TracksRhiWidget::verticalOffsetChanged, this, [this](const double value) {
+            &TrackCanvasItem::onWheelVerScroll);
+    connect(m_canvas, &TrackCanvasItem::verticalOffsetChanged, this, [this](const double value) {
         if (m_syncingVerticalScroll)
             return;
         m_syncingVerticalScroll = true;
@@ -541,12 +399,12 @@ void TrackEditorView::connectCanvas() {
                 m_syncingVerticalScroll = false;
             });
     connect(appStatus, &AppStatus::projectEditableLengthChanged, m_canvas,
-            &TracksRhiWidget::setSceneLength);
-    connect(m_canvas, &TracksRhiWidget::autoPageTurnAvailabilityChanged, this,
+            &TrackCanvasItem::setSceneLength);
+    connect(m_canvas, &TrackCanvasItem::autoPageTurnAvailabilityChanged, this,
             &TrackEditorView::updateAutoPageTurnButtonView);
     // Canvas drag-and-drop: resolve the drop target and hand the batch over
     // to the shared import controller.
-    connect(m_canvas, &TracksRhiWidget::externalDropRequested, this,
+    connect(m_canvas, &TrackCanvasItem::externalDropRequested, this,
             &TrackEditorView::handleExternalDrop);
     m_canvas->setAutoPageTurn(appStatus->trackAutoPageTurnEnabled);
 }
@@ -569,20 +427,14 @@ void TrackEditorView::handleExternalDrop(const TrackDropSlot &slot, const QList<
     documentImportController->requestImport(paths, target);
 }
 
-bool TrackEditorView::event(QEvent *event) {
-    if (event->type() == QEvent::DynamicPropertyChange &&
-        static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == "activePanel")
-        layoutQuickPresentation();
-    return PanelView::event(event);
+void TrackEditorView::afterSetActive() {
+    layoutQuickPresentation();
 }
 
-void TrackEditorView::changeEvent(QEvent *event) {
-    PanelView::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange) {
-        m_tempoLaneHeader->setTitle(tr("Tempo"));
-        m_timeSignatureLaneHeader->setTitle(tr("Time Signature"));
-        m_timeLaneHeader->setTitle(tr("Time (s)"));
-    }
+void TrackEditorView::retranslateHeaders() {
+    m_tempoLaneHeader->setTitle(tr("Tempo"));
+    m_timeSignatureLaneHeader->setTitle(tr("Time Signature"));
+    m_timeLaneHeader->setTitle(tr("Time (s)"));
 }
 
 TrackPanelViewState TrackEditorView::viewState() const {
@@ -615,24 +467,10 @@ bool TrackEditorView::setViewport(const TrackPanelViewState &state) const {
 }
 
 bool TrackEditorView::focusEditor() {
-    if (m_quickAttached) {
-        auto *item = m_canvas->rootObject();
-        if (!item || !EditorInputSurface(item).isVisible())
-            return false;
-        for (auto *widget : window()->findChildren<QQuickWidget *>()) {
-            if (widget->quickWindow() == item->window()) {
-                widget->setFocus(Qt::OtherFocusReason);
-                break;
-            }
-        }
-        item->forceActiveFocus(Qt::OtherFocusReason);
-        return item->hasActiveFocus();
-    }
-    if (!m_canvas->isVisibleTo(window()))
+    if (!EditorInputSurface(m_canvas).isVisible())
         return false;
-    m_canvas->setFocus(Qt::OtherFocusReason);
-    auto *focused = QApplication::focusWidget();
-    return focused == m_canvas || m_canvas->isAncestorOf(focused);
+    m_canvas->forceActiveFocus(Qt::OtherFocusReason);
+    return m_canvas->hasActiveFocus();
 }
 
 int TrackEditorView::currentGridStep(int atTick) const {
@@ -757,7 +595,7 @@ void TrackEditorView::onTrackInserted(Track *dsTrack, const qsizetype trackIndex
     connect(dsTrack, &Track::propertyChanged, this, [this] { m_canvas->scheduleSnapshot(); });
     connect(dsTrack, &Track::clipChanged, this, &TrackEditorView::onClipChanged);
     auto *model = m_trackListView->trackModel();
-    auto *control = new TrackControlView(dsTrack, m_trackListView, model);
+    auto *control = new TrackControlView(dsTrack, m_trackListView->rootObject(), model);
     auto *meters = AppContext::instance<LevelMeterManager>();
     control->setLevels(meters ? meters->viewModelAt(trackIndex) : nullptr);
     connect(control, &TrackControlView::insertNewTrackTriggered, this, [this, control] {
@@ -782,7 +620,7 @@ void TrackEditorView::onTrackRemoved(const Track *dsTrack, const qsizetype index
     // A removed track takes its clips with it, and the per-clip removal signal
     // never fires for them: close any rename in flight first.
     m_canvas->finishClipTitleEditing();
-    // Ignore QListWidget's transient current-row changes while rows are being removed.
+    // Ignore transient current-row changes while rows are being removed.
     const auto previousSelectedTrackIndex = static_cast<int>(appStatus->selectedTrackIndex);
     const QSignalBlocker listBlocker(m_trackListView);
 

@@ -7,7 +7,8 @@
 #include <QPointer>
 
 class SingerMenuActions;
-class QWidget;
+class QQuickItem;
+class QWindow;
 
 class TrackControlView final : public QObject, public ITrack {
     Q_OBJECT
@@ -21,7 +22,7 @@ class TrackControlView final : public QObject, public ITrack {
     Q_PROPERTY(bool singerAvailable READ singerAvailable NOTIFY singerChanged)
     Q_PROPERTY(LevelMeterViewModel *levels READ levels NOTIFY levelsChanged)
 public:
-    explicit TrackControlView(Track *track, QWidget *owner, QObject *parent);
+    explicit TrackControlView(Track *track, QQuickItem *owner, QObject *parent);
     [[nodiscard]] Track *track() const;
     [[nodiscard]] QString name() const override;
     void setName(const QString &name) override;
@@ -67,9 +68,10 @@ private:
     void onPresetApplied(const QString &presetId);
     void onManagePresetsAction(const SingerInfo &singer);
     bool confirmVoiceLanguageChange(const SingerInfo &singer) const;
+    [[nodiscard]] QWindow *presentationWindow() const;
 
     QPointer<Track> m_track;
-    QPointer<QWidget> m_owner;
+    QPointer<QQuickItem> m_owner;
     SingletonRegistry::Context m_context;
     SingerMenuActions *m_singers = nullptr;
     QPointer<LevelMeterViewModel> m_levels;

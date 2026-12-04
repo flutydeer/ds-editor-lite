@@ -2,17 +2,14 @@
 #include "MixConsoleModel.h"
 #include "MixerWheelInput.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include "UI/Utils/QuickWidgetDirectTouch.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Controls/MixerSliderItem.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QApplication>
-#include <QEvent>
 #include <QQmlComponent>
-#include <QQuickWidget>
+#include <QQuickItem>
 #include <QQmlEngine>
 #include <QStyle>
-#include <QVBoxLayout>
 #include <qqml.h>
 
 namespace {
@@ -81,16 +78,12 @@ AppGlobal::PanelType MixConsoleView::panelType() const {
     return AppGlobal::Generic;
 }
 
-MixConsoleView::MixConsoleView(QWidget *parent, Presentation presentation)
+MixConsoleView::MixConsoleView(QObject *parent)
     : TabPanelPage(parent), m_model(new MixConsoleModel(this)) {
-    // The widget must be in the layout for the window's initial show and pointer routing.
-    if (presentation == Presentation::Widget)
-        createStandalonePresentation();
-    auto *engine = m_standalone ? m_standalone->engine() : &sharedEditorQmlEngine();
-    QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/ui/MixConsole.qml")));
+    QQmlComponent component(&sharedEditorQmlEngine(), QUrl(QStringLiteral("qrc:/ui/MixConsole.qml")));
     m_content = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {"channels", QVariant::fromValue(m_model)},
-        {"controlFont", font()},
+        {"controlFont", QGuiApplication::font()},
         {"masterBottomSpace", QApplication::style()->pixelMetric(QStyle::PM_ScrollBarExtent)},
         {"colors", mixerColors()},
     }));
@@ -104,14 +97,8 @@ MixConsoleView::MixConsoleView(QWidget *parent, Presentation presentation)
         if (!m_content->isVisible())
             m_model->finishEditing();
     });
-    if (m_standalone) {
-        observeQuickWidgetOrigin(*m_standalone, *m_content, [this](QPointF offset) {
-            if (m_content->window() == m_standalone->quickWindow())
-                m_content->setProperty("sceneOffset", offset);
-        });
-        attachQuickContent(nullptr);
-    }
-    setMinimumHeight(sizeHint().height());
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, m_model,
+            &MixConsoleModel::retranslate);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &MixConsoleView::refreshStyle);
 }
@@ -124,60 +111,14 @@ QSize MixConsoleView::sizeHint() const {
     return {qCeil(m_content->implicitWidth()) + 2, qCeil(m_content->implicitHeight()) + 2};
 }
 
-void MixConsoleView::createStandalonePresentation() {
-    m_standalone = new QQuickWidget(this);
-    m_standalone->setObjectName(QStringLiteral("mixConsoleScene"));
-    m_standalone->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    m_standalone->setFocusPolicy(Qt::StrongFocus);
-    // Cocoa delivers indirect trackpad gestures as wheel and native gesture events.
-    if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
-        m_standalone->setAttribute(Qt::WA_AcceptTouchEvents);
-    enableQuickWidgetDirectTouch(*m_standalone);
-    m_standalone->setClearColor(Qt::transparent);
-    auto *root = new QQuickItem;
-    root->setParent(m_standalone);
-    m_standalone->setContent({}, nullptr, root);
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(1, 1, 1, 1);
-    layout->addWidget(m_standalone);
-    setFocusProxy(m_standalone);
-}
-
 void MixConsoleView::refreshStyle() {
     if (m_content) {
         m_content->setProperty("colors", mixerColors());
-        m_content->setProperty("controlFont", font());
+        m_content->setProperty("controlFont", QGuiApplication::font());
     }
 }
 
 void MixConsoleView::attachQuickContent(QQuickItem *slot) {
-    const bool standalone = !slot && m_standalone;
-    m_content->setProperty("contentInset", standalone ? 0 : 1);
-    m_content->setParentItem(standalone ? m_standalone->rootObject() : slot);
-    m_content->setVisible(slot || isVisible());
-    if (m_standalone)
-        m_standalone->setVisible(standalone);
-}
-
-void MixConsoleView::changeEvent(QEvent *event) {
-    TabPanelPage::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange) {
-        m_model->retranslate();
-        if (auto *engine = m_content ? qmlEngine(m_content) : nullptr)
-            engine->retranslate();
-    } else if (event->type() == QEvent::FontChange) {
-        refreshStyle();
-    }
-}
-
-void MixConsoleView::hideEvent(QHideEvent *event) {
-    if (m_standalone && m_content->parentItem() == m_standalone->rootObject())
-        m_content->setVisible(false);
-    TabPanelPage::hideEvent(event);
-}
-
-void MixConsoleView::showEvent(QShowEvent *event) {
-    TabPanelPage::showEvent(event);
-    if (m_standalone && m_content->parentItem() == m_standalone->rootObject())
-        m_content->setVisible(true);
+    m_content->setParentItem(slot);
+    m_content->setVisible(slot != nullptr);
 }

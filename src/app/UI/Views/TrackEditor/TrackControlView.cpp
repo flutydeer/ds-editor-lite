@@ -12,6 +12,7 @@
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Utils/QuickMenuActions.h"
+#include "UI/Views/Common/EditorInputSurface.h"
 #include "Utils/LanguageDisplayUtils.h"
 #include "Utils/UiLanguageManager.h"
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
@@ -24,7 +25,8 @@
 #include <lite/Support/ObjectContext.h>
 
 #include <QAction>
-#include <QWidget>
+#include <QQuickItem>
+#include <QWindow>
 #include <utility>
 #include <optional>
 
@@ -37,7 +39,7 @@ namespace {
     }
 }
 
-TrackControlView::TrackControlView(Track *track, QWidget *owner, QObject *parent)
+TrackControlView::TrackControlView(Track *track, QQuickItem *owner, QObject *parent)
     : QObject(parent), ITrack(track->id()), m_track(track), m_owner(owner),
       m_context(SingletonRegistry::current()), m_name(track->name()), m_control(track->control()) {
     ObjectContext::bind(this);
@@ -235,7 +237,7 @@ QString TrackControlView::singerLabel() const {
 SingerMenuActions *TrackControlView::singerActions() {
     const SingletonRegistry::Scope scope(m_context);
     if (!m_singers) {
-        m_singers = new SingerMenuActions(m_owner, this);
+        m_singers = new SingerMenuActions(this);
         ObjectContext::connect(m_singers, &SingerMenuActions::currentTextChanged, this,
                                [this] { selectSinger(); });
         ObjectContext::connect(m_singers, &SingerMenuActions::itemsPopulated, this,
@@ -372,6 +374,10 @@ void TrackControlView::onPresetApplied(const QString &presetId) {
     refreshSingerComboPresentation();
 }
 
+QWindow *TrackControlView::presentationWindow() const {
+    return EditorInputSurface(m_owner.data()).renderWindow();
+}
+
 bool TrackControlView::confirmVoiceLanguageChange(const SingerInfo &targetSinger) const {
     if (!m_track)
         return true;
@@ -407,7 +413,7 @@ bool TrackControlView::confirmVoiceLanguageChange(const SingerInfo &targetSinger
     }
 
     QPointer<MessageDialog> dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'),
-                                                       m_owner ? m_owner->window() : nullptr);
+                                                       presentationWindow());
     dialog->setProjectModal();
     dialog->addButton(tr("Cancel"), 0, QDialogButtonBox::RejectRole);
     dialog->addAccentButton(tr("Continue"), 1, QDialogButtonBox::AcceptRole);
@@ -428,7 +434,7 @@ void TrackControlView::onManagePresetsAction(const SingerInfo &singerInfo) {
             : SpeakerMixData();
     const QPointer<TrackControlView> guard(this);
     QPointer<SpeakerMixDialog> dialog =
-        new SpeakerMixDialog(singerInfo, initialData, m_owner ? m_owner->window() : nullptr);
+        new SpeakerMixDialog(singerInfo, initialData, presentationWindow());
     dialog->setProjectModal();
     connect(this, &QObject::destroyed, dialog, &QDialog::reject);
     const auto result = dialog->exec();

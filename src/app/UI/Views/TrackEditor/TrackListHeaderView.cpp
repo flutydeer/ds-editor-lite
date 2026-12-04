@@ -1,27 +1,22 @@
 #include "TrackListHeaderView.h"
 
 #include "Controller/TrackController.h"
-#include "Global/TracksEditorGlobal.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
-#include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/IconUtils.h>
 
 #include <QAction>
-#include <QEvent>
+#include <QGuiApplication>
+#include <QQmlComponent>
 #include <QQuickItem>
 
-TrackListHeaderView::TrackListHeaderView(QWidget *parent)
-    : QQuickWidget(parent), m_add(new QAction(this)), m_options(new QAction(this)),
-      m_time(new QAction(this)), m_tempo(new QAction(this)), m_signature(new QAction(this)),
-      m_hint(new ToolTipFilter(this)) {
+TrackListHeaderView::TrackListHeaderView(QObject *parent)
+    : QObject(parent), m_add(new QAction(this)), m_options(new QAction(this)),
+      m_time(new QAction(this)), m_tempo(new QAction(this)), m_signature(new QAction(this)) {
     setObjectName(QStringLiteral("trackListHeaderView"));
-    setFixedHeight(TracksEditorGlobal::trackViewHeaderHeight);
-    setFocusPolicy(Qt::StrongFocus);
-    setResizeMode(QQuickWidget::SizeRootObjectToView);
-    setClearColor(Qt::transparent);
-    installEditorQuickIcons(*engine());
+    auto &engine = sharedEditorQmlEngine();
+    installEditorQuickIcons(engine);
 
     m_time->setObjectName(QStringLiteral("actionTimeLane"));
     m_tempo->setObjectName(QStringLiteral("actionTempoLane"));
@@ -36,30 +31,31 @@ TrackListHeaderView::TrackListHeaderView(QWidget *parent)
     connect(m_signature, &QAction::toggled, this, &TrackListHeaderView::timeSignatureLaneToggled);
     updateLabels();
 
-    setInitialProperties({
-        {"colors", colors()}, {"controlFont", font()},
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/TrackListHeader.qml")));
+    m_root = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
+        {"colors", colors()}, {"controlFont", QGuiApplication::font()},
         {"newTrack", QVariant::fromValue(m_add)}, {"options", QVariant::fromValue(m_options)},
         {"timeLane", QVariant::fromValue(m_time)}, {"tempoLane", QVariant::fromValue(m_tempo)},
         {"signatureLane", QVariant::fromValue(m_signature)}
-    });
-    setSource(QUrl(QStringLiteral("qrc:/ui/TrackListHeader.qml")));
-    if (auto *strip = rootObject()) {
-        addEmbeddedQuickWidgetBackground(*this, *strip, [strip](QPointF p) {
-            strip->setProperty("windowOrigin", p);
-        });
-        connect(strip, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
-    }
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
-        if (auto *strip = rootObject())
-            strip->setProperty("colors", colors());
-    });
+    }));
+    if (!m_root)
+        qFatal("%s", qPrintable(component.errorString()));
+    m_root->setParent(this);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &TrackListHeaderView::refreshStyle);
+    connect(&engine, &EditorQmlEngine::languageChanged, this, &TrackListHeaderView::updateLabels);
+}
+
+TrackListHeaderView::~TrackListHeaderView() {
+    delete m_root;
 }
 
 QVariantMap TrackListHeaderView::colors() const {
     const auto *theme = ThemeManager::instance();
     QVariantMap result;
     for (const auto *key : {"editor.trackListHeader", "accent.subtle", "accent.muted", "surface.popup",
-                            "control.border.default", "control.fill.hover", "text.primary"})
+                            "control.border.default", "control.fill.hover", "text.primary",
+                            "tooltip.background", "tooltip.border", "tooltip.text"})
         result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
     result.insert(QStringLiteral("icon"), IconUtils::defaultActionPalette().normal);
     return result;
@@ -77,23 +73,7 @@ bool TrackListHeaderView::tempoLaneVisible() const { return m_tempo->isChecked()
 bool TrackListHeaderView::timeSignatureLaneVisible() const { return m_signature->isChecked(); }
 bool TrackListHeaderView::timeLaneVisible() const { return m_time->isChecked(); }
 
-void TrackListHeaderView::changeEvent(QEvent *event) {
-    QQuickWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        updateLabels();
-    if (event->type() == QEvent::FontChange && rootObject())
-        rootObject()->setProperty("controlFont", font());
-}
-
-void TrackListHeaderView::showHint(const QString &text) {
-    m_hint->setHovered(false);
-    if (!text.isEmpty()) {
-        m_hint->setTitle(text);
-        m_hint->setHovered(true);
-    }
-}
-
-void TrackListHeaderView::hideEvent(QHideEvent *event) {
-    m_hint->setHovered(false);
-    QQuickWidget::hideEvent(event);
+void TrackListHeaderView::refreshStyle() {
+    m_root->setProperty("colors", colors());
+    m_root->setProperty("controlFont", QGuiApplication::font());
 }

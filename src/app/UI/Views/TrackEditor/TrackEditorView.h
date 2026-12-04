@@ -15,28 +15,26 @@
 
 class TrackControlView;
 class TrackListView;
-class TracksRhiWidget;
-class TimelineView;
-class TempoLaneView;
-class TimeSignatureLaneView;
-class TimeAxisLaneView;
-class InfoLaneHeaderView;
+class TrackCanvasItem;
+class TimelineItem;
+class InfoLaneItem;
 class TrackListHeaderView;
 class TrackEditorContextMenuController;
 class TrackEditorPresentation;
 class QQuickItem;
-class QQuickWidget;
-class QSplitter;
 class ChannelView;
 
 class TrackEditorView final : public PanelView {
     Q_OBJECT
 
 public:
-    explicit TrackEditorView(QWidget *parent = nullptr);
+    explicit TrackEditorView(QObject *parent = nullptr);
     ~TrackEditorView() override;
 
     [[nodiscard]] QQuickItem *quickContent() const;
+    [[nodiscard]] TrackCanvasItem *canvas() const { return m_canvas; }
+    [[nodiscard]] TrackListView *trackList() const { return m_trackListView; }
+    [[nodiscard]] TrackListHeaderView *trackListHeader() const { return m_trackListHeader; }
     void attachQuickPresentation(QQuickItem *slot);
     [[nodiscard]] bool panelVisible() const override;
     [[nodiscard]] QSize sizeHint() const override;
@@ -70,41 +68,34 @@ private slots:
 
 private:
     struct HeaderRow {
-        QQuickWidget *sidebar;
-        QQuickWidget *timeline;
+        QQuickItem *sidebar;
+        QQuickItem *timeline;
         int height;
         bool visible;
     };
 
-    bool event(QEvent *event) override;
-    void changeEvent(QEvent *event) override;
-    void showEvent(QShowEvent *event) override;
-    void showStandalonePresentation();
-    void updateLaneVisibility();
+    void afterSetActive() override;
+    void retranslateHeaders();
     void layoutQuickPresentation();
     [[nodiscard]] std::array<HeaderRow, 4> headerRows() const;
-    QList<QQuickWidget *> quickViews() const;
     void connectCanvas();
     void executeEditCommand(EditorInteraction::Command command) const;
     void handleExternalDrop(const TrackDropSlot &slot, const QList<QUrl> &urls);
 
     TrackListView *m_trackListView = nullptr;
     TrackListHeaderView *m_trackListHeader;
-    TracksRhiWidget *m_canvas;
-    TimelineView *m_timeline;
-    TempoLaneView *m_tempoLane;
-    InfoLaneHeaderView *m_tempoLaneHeader;
-    TimeSignatureLaneView *m_timeSignatureLane;
-    InfoLaneHeaderView *m_timeSignatureLaneHeader;
-    TimeAxisLaneView *m_timeLane;
-    InfoLaneHeaderView *m_timeLaneHeader;
+    TrackCanvasItem *m_canvas;
+    TimelineItem *m_timeline;
+    InfoLaneItem *m_tempoLane;
+    InfoLaneItem *m_tempoLaneHeader;
+    InfoLaneItem *m_timeSignatureLane;
+    InfoLaneItem *m_timeSignatureLaneHeader;
+    InfoLaneItem *m_timeLane;
+    InfoLaneItem *m_timeLaneHeader;
     TrackEditorContextMenuController *m_contextMenuController = nullptr;
-    QSplitter *m_splitter = nullptr;
     TrackEditorPresentation *m_quickContent;
-    QPointer<QQuickItem> m_quickSlot;
     QList<QMetaObject::Connection> m_quickSlotConnections;
     qreal m_quickSidebarWidth = 0;
-    bool m_quickAttached = false;
     bool m_syncingVerticalScroll = false;
 
     void onTrackInserted(Track *dsTrack, qsizetype trackIndex);

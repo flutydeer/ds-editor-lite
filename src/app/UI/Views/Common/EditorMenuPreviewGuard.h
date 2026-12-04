@@ -3,7 +3,6 @@
 
 #include <QAction>
 #include <QEvent>
-#include <QMenu>
 #include <QObject>
 
 #include <functional>
@@ -11,15 +10,16 @@
 
 class EditorMenuPreviewGuard final : public QObject {
 public:
-    EditorMenuPreviewGuard(QMenu *menu, QAction *previewAction, std::function<void()> clearCallback)
+    template<class Menu>
+    EditorMenuPreviewGuard(Menu *menu, QAction *previewAction, std::function<void()> clearCallback)
         : QObject(menu), m_previewAction(previewAction), m_clearPreview(std::move(clearCallback)) {
         Q_ASSERT(menu);
         menu->installEventFilter(this);
-        connect(menu, &QMenu::hovered, this, [this](QAction *action) {
+        connect(menu, &Menu::hovered, this, [this](QAction *action) {
             if (action != m_previewAction)
                 this->clearPreview();
         });
-        connect(menu, &QMenu::aboutToHide, this, [this] { this->clearPreview(); });
+        connect(menu, &Menu::aboutToHide, this, [this] { this->clearPreview(); });
     }
 
 protected:

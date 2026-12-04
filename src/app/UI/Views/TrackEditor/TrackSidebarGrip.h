@@ -36,7 +36,6 @@ private:
     QPointF m_press;
     QPointF m_previewOffset;
     bool m_moving = false;
-    bool m_nativeDrag = false;
     bool m_showingMousePreview = false;
 };
 

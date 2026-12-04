@@ -1,9 +1,10 @@
 #include "TrackSidebarGrip.h"
 #include "UI/Views/Common/EditorInputSurface.h"
-#include <QApplication>
+#include <QGuiApplication>
 #include <QMouseEvent>
 #include <QTouchEvent>
 #include <QPainter>
+#include <QStyleHints>
 
 TrackSidebarPreview::TrackSidebarPreview(QQuickItem *parent) : QQuickPaintedItem(parent) {
     setSmooth(false);
@@ -45,8 +46,6 @@ QWindow *TrackSidebarGrip::previewOwner() {
 }
 
 void TrackSidebarGrip::press(QPointF position) {
-    if (m_nativeDrag)
-        return;
     cancel();
     if (!m_model)
         return;
@@ -60,25 +59,15 @@ void TrackSidebarGrip::press(QPointF position) {
 }
 
 void TrackSidebarGrip::move(QPointF position, bool touch) {
-    if (!m_model || m_row < 0 || m_nativeDrag)
+    if (!m_model || m_row < 0)
         return;
     if (!m_moving) {
-        if ((position - m_press).manhattanLength() < QApplication::startDragDistance())
+        if ((position - m_press).manhattanLength() < QGuiApplication::styleHints()->startDragDistance())
             return;
         m_moving = true;
         m_model->beginReorder(m_row, m_press);
         if (!m_model || !m_moving)
             return;
-        if (!touch && m_model->usesNativeDrag()) {
-            const QPointer<TrackSidebarGrip> guard(this);
-            m_nativeDrag = true;
-            m_model->nativeMouseDrag(m_row, m_press);
-            if (!guard)
-                return;
-            m_nativeDrag = false;
-            cancel();
-            return;
-        }
         m_showingMousePreview = !touch;
     }
     if (m_showingMousePreview && m_model->dragRow() == m_row)
@@ -87,8 +76,6 @@ void TrackSidebarGrip::move(QPointF position, bool touch) {
 }
 
 void TrackSidebarGrip::release(QPointF position) {
-    if (m_nativeDrag)
-        return;
     if (m_moving && m_model)
         m_model->endReorder(position);
     cancel();
@@ -122,15 +109,10 @@ void TrackSidebarGrip::mouseReleaseEvent(QMouseEvent *event) {
 }
 
 void TrackSidebarGrip::mouseUngrabEvent() {
-    if (!m_nativeDrag)
-        cancel();
+    cancel();
 }
 
 void TrackSidebarGrip::touchEvent(QTouchEvent *event) {
-    if (m_nativeDrag) {
-        event->ignore();
-        return;
-    }
     const auto &points = event->points();
     if (event->type() == QEvent::TouchCancel || points.size() != 1) {
         cancel();
@@ -153,6 +135,5 @@ void TrackSidebarGrip::touchEvent(QTouchEvent *event) {
 }
 
 void TrackSidebarGrip::touchUngrabEvent() {
-    if (!m_nativeDrag)
-        cancel();
+    cancel();
 }

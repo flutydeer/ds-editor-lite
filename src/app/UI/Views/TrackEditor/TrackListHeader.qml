@@ -12,7 +12,6 @@ Item {
     required property var tempoLane
     required property var signatureLane
     property point windowOrigin
-    signal hintRequested(string label)
 
     Rectangle {
         anchors.fill: parent
@@ -29,8 +28,14 @@ Item {
         padding: 0
         hoverEnabled: true
         Accessible.name: text
-        onHoveredChanged: root.hintRequested(hovered ? text : "")
-        onPressed: root.hintRequested("")
+        HoverHandler { id: pointer }
+        ScreenToolTip {
+            parent: button
+            pointerPosition: pointer.point.position
+            colors: root.colors
+            text: button.text
+            visible: root.visible && button.hovered && !button.down && !laneMenu.visible
+        }
         background: ScreenControlShape {
             originRoot: root
             rootOrigin: root.windowOrigin

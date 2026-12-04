@@ -9,10 +9,11 @@
 #include "Modules/Audio/AudioContext.h"
 #include "Modules/Import/AudioFilePreparer.h"
 #include "Modules/Extractors/MidiExtractController.h"
+#include "UI/Utils/QuickMenu.h"
 #include "UI/Views/Common/EditorContextMenuPresenter.h"
+#include "UI/Views/Common/EditorInputSurface.h"
 #include "UI/Views/Common/EditorMenuPreviewGuard.h"
 
-#include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Utils/IconUtils.h>
 #include <lite/MusicBase/TimelineSnapUtils.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -23,12 +24,13 @@
 #include "UI/Utils/AudioFilePicker.h"
 #include <TalcsFormat/AbstractAudioFormatIO.h>
 
+#include <QAction>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QMimeData>
-#include <QWidget>
+#include <QWindow>
 
 #include <memory>
 
@@ -80,7 +82,7 @@ namespace {
 
 } // namespace
 
-TrackEditorContextMenuController::TrackEditorContextMenuController(QWidget *owner)
+TrackEditorContextMenuController::TrackEditorContextMenuController(TrackEditorView *owner)
     : QObject(owner), m_owner(owner) {
 }
 
@@ -91,7 +93,7 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
         context.trackIndex >= appModel->tracks().size())
         return;
 
-    auto actions = std::make_unique<Menu>(m_owner);
+    auto actions = std::make_unique<QuickMenu>();
     auto &menu = *actions;
     const QPointer<QQuickItem> anchor(menuAnchor);
     QAction *previewAction = nullptr;
@@ -245,8 +247,7 @@ void TrackEditorContextMenuController::deleteSelection(const QList<int> &clipIds
 }
 
 int TrackEditorContextMenuController::gridStepAt(int tick) const {
-    const auto *view = qobject_cast<const TrackEditorView *>(m_owner);
-    return view ? view->currentGridStep(tick) : 1;
+    return m_owner ? m_owner->currentGridStep(tick) : 1;
 }
 
 void TrackEditorContextMenuController::selectAll() const {
@@ -265,7 +266,8 @@ void TrackEditorContextMenuController::insertAudioClip(const int trackIndex, con
     QVariant userData;
     QString entryClassName;
     auto io = AudioFilePicker::getOpenAudioFileIO(AudioContext::instance()->formatManager(),
-                                                  fileName, userData, entryClassName, m_owner,
+                                                  fileName, userData, entryClassName,
+                                                  EditorInputSurface(m_owner->quickContent()).renderWindow(),
                                                   tr("Select an Audio File"), QStringLiteral("."));
     if (fileName.isNull() || trackIndex < 0 || trackIndex >= appModel->tracks().size()) {
         // The dialog-probed IO is only used for preparation; drop it when the
@@ -288,7 +290,8 @@ void TrackEditorContextMenuController::relocateAudioClip(const int clipId) const
     QVariant userData;
     QString entryClassName;
     auto io = AudioFilePicker::getOpenAudioFileIO(AudioContext::instance()->formatManager(),
-                                                  fileName, userData, entryClassName, m_owner,
+                                                  fileName, userData, entryClassName,
+                                                  EditorInputSurface(m_owner->quickContent()).renderWindow(),
                                                   tr("Select an Audio File"), QStringLiteral("."));
     if (fileName.isNull())
         return;

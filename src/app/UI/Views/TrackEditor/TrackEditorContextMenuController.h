@@ -8,8 +8,8 @@
 #include <QPoint>
 #include <QVector>
 
-class QWidget;
 class QQuickItem;
+class TrackEditorView;
 
 struct TrackEditorMenuContext {
     enum class Target { Background, SingingClip, AudioClip };
@@ -63,7 +63,7 @@ public:
 class TrackEditorContextMenuController final : public QObject {
     Q_OBJECT
 public:
-    explicit TrackEditorContextMenuController(QWidget *owner);
+    explicit TrackEditorContextMenuController(TrackEditorView *owner);
 
     void showMenu(const TrackEditorMenuContext &context, QQuickItem *menuAnchor,
                   ITrackEditorPreviewHost *previewHost);
@@ -80,7 +80,7 @@ private:
     // the view is unavailable.
     [[nodiscard]] int gridStepAt(int tick) const;
 
-    QWidget *m_owner = nullptr;
+    TrackEditorView *const m_owner;
 };
 
 #endif // TRACKEDITORCONTEXTMENUCONTROLLER_H

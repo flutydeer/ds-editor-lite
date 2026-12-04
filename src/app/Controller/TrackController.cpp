@@ -30,6 +30,7 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QMimeData>
+#include <QWindow>
 
 #include <algorithm>
 #include <limits>
@@ -78,8 +79,8 @@ TrackController::~TrackController() = default;
 
 LITE_SINGLETON_IMPLEMENT_INSTANCE(TrackController)
 
-void TrackController::setParentWidget(QWidget *view) {
-    m_parentWidget = view;
+void TrackController::setPresentationWindow(QWindow *window) {
+    m_presentationWindow = window;
 }
 
 void TrackController::onNewTrack() {
@@ -200,7 +201,7 @@ void TrackController::onAddAudioClip(const QString &path, talcs::AbstractAudioFo
         decodeTask->documentVersion = runtime->documentVersion();
     decodeTask->trackId = id;
     decodeTask->tick = tick;
-    const auto dlg = new TaskDialog(decodeTask, true, true, m_parentWidget);
+    const auto dlg = new TaskDialog(decodeTask, true, true, m_presentationWindow.data());
     dlg->show();
     connect(
         decodeTask, &Task::finished, this,
@@ -540,7 +541,7 @@ void TrackController::handleDecodeAudioTaskFinished(DecodeAudioTask *task) {
         return;
     }
     if (!task->success) {
-        const auto dlg = new Dialog(m_parentWidget);
+        const auto dlg = new Dialog(m_presentationWindow.data());
         dlg->setWindowTitle(tr("Error"));
         dlg->setTitle(tr("Failed to open audio file:"));
         dlg->setMessage(task->path);
