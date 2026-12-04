@@ -5,6 +5,7 @@
 
 #include <QPainter>
 #include <QQuickWindow>
+#include <QDebug>
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QSGGeometryNode>
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <utility>
 
 namespace {
     using BatchType = EditorRhiDrawCommand::Type;
@@ -412,7 +414,85 @@ EditorCanvasItem::EditorCanvasItem(QQuickItem *parent)
     : QQuickItem(parent), m_font(QGuiApplication::font()) {
     setFlag(ItemHasContents);
     setClip(true);
+    connect(this, &QQuickItem::windowChanged, this, &EditorCanvasItem::watchRenderWindow);
+    watchRenderWindow(window());
     requestFrame();
+}
+
+void EditorCanvasItem::setDiagnosticsTag(QString tag) {
+    m_diagnosticsTag = std::move(tag);
+}
+
+void EditorCanvasItem::setDiagnosticsEnabled(bool enabled) {
+    m_diagnosticsEnabled = enabled;
+    setPreparationTimingEnabled(enabled);
+    if (!enabled) {
+        m_lastFrame.invalidate();
+        m_frameIntervals.clear();
+        m_framePreparation.clear();
+    }
+}
+
+void EditorCanvasItem::watchRenderWindow(QQuickWindow *surface) {
+    disconnect(m_frameConnection);
+    disconnect(m_errorConnection);
+    m_lastFrame.invalidate();
+    if (!surface)
+        return;
+    // The software adaptation completes after rendering without starting an RHI frame.
+    const bool software =
+        surface->rendererInterface()->graphicsApi() == QSGRendererInterface::Software;
+    const auto frameEnd = software ? &QQuickWindow::afterRendering : &QQuickWindow::afterFrameEnd;
+    m_frameConnection = connect(surface, frameEnd, this, [this, surface] {
+        if (surface != window())
+            return;
+        if (surface->rendererInterface()->graphicsApi() == QSGRendererInterface::Null) {
+            reportBackendFailure(QStringLiteral("The scene graph has no drawing surface"));
+            return;
+        }
+        recordFrameTiming();
+        emit frameSubmitted();
+    });
+    m_errorConnection = connect(
+        surface, &QQuickWindow::sceneGraphError, this,
+        [this, surface](QQuickWindow::SceneGraphError, const QString &reason) {
+            if (surface == window())
+                reportBackendFailure(reason);
+        });
+}
+
+void EditorCanvasItem::recordFrameTiming() {
+    if (!m_diagnosticsEnabled)
+        return;
+    if (m_lastFrame.isValid()) {
+        const double interval = m_lastFrame.nsecsElapsed() / 1.0e6;
+        if (interval < 500.0) {
+            m_frameIntervals.append(interval);
+            m_framePreparation.append(preparationTimeMs());
+        }
+    }
+    m_lastFrame.start();
+    if (m_frameIntervals.size() < 120)
+        return;
+    std::sort(m_frameIntervals.begin(), m_frameIntervals.end());
+    std::sort(m_framePreparation.begin(), m_framePreparation.end());
+    qInfo().noquote() << QStringLiteral("[%1Stats] intervalMs p50=%2 p95=%3 p99=%4 prepareMs p95=%5")
+                             .arg(m_diagnosticsTag)
+                             .arg(m_frameIntervals.at(59), 0, 'f', 2)
+                             .arg(m_frameIntervals.at(113), 0, 'f', 2)
+                             .arg(m_frameIntervals.at(118), 0, 'f', 2)
+                             .arg(m_framePreparation.at(113), 0, 'f', 2);
+    m_frameIntervals.clear();
+    m_framePreparation.clear();
+}
+
+void EditorCanvasItem::reportBackendFailure(const QString &reason) {
+    if (m_failureRequested)
+        return;
+    m_failureRequested = true;
+    qCritical().noquote() << QStringLiteral("[%1] %2").arg(m_diagnosticsTag, reason);
+    QMetaObject::invokeMethod(this, [this, reason] { emit backendFailed(reason); },
+                              Qt::QueuedConnection);
 }
 
 void EditorCanvasItem::requestSnapshot() {

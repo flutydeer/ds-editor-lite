@@ -61,6 +61,7 @@ qt_add_shaders(EditorGuiCore "editor_rhi_shaders"
 
 # Separate moc objects let component consumers link without the application-bound controllers.
 qt6_wrap_cpp(EditorGuiCore
+    Views/Common/EditorCanvasItem.h
     ../Controller/EditorViewController.h
     ../Controller/UndoRedoController.h
     ../Model/AppStatus/AppStatus.h

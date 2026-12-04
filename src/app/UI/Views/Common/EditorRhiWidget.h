@@ -1,7 +1,6 @@
 #ifndef EDITORRHIWIDGET_H
 #define EDITORRHIWIDGET_H
 
-#include <QElapsedTimer>
 #include <QQuickWidget>
 
 class EditorCanvasItem;
@@ -27,15 +26,8 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    void requestBackendFailure(const QString &reason);
-    void recordFrameTiming();
     EditorCanvasItem *const m_canvas;
     QuickWidgetPresentation *m_presentation = nullptr;
-    const QString m_diagnosticsTag;
-    QMetaObject::Connection m_frameConnection;
-    QElapsedTimer m_lastFrame;
-    QVector<double> m_intervals, m_preparation;
-    bool m_failureRequested = false;
 };
 
 #endif // EDITORRHIWIDGET_H
