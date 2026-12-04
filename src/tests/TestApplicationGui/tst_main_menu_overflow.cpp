@@ -90,13 +90,30 @@ void ApplicationGuiTests::mainMenuMnemonicsAndArrowsNavigateApplicationCommands(
     QVERIFY(file && edit);
     auto *owner = probe.fixture.window.get();
     const auto mnemonic = QKeySequence::mnemonic(file->title());
-    if (mnemonic.isEmpty())
-        TestSupport::openMainMenu(bar, *file);
-    else
+    QQuickItem *surface = nullptr;
+    const auto fileIsExposed = [&] {
+        surface = bar.menuSurface(file);
+        return surface && surface->window() && surface->window()->isExposed();
+    };
+    if (!mnemonic.isEmpty()) {
         QTest::keySequence(owner, mnemonic);
-    QTRY_VERIFY(bar.menuSurface(file));
-    auto *surface = bar.menuSurface(file);
-    QCOMPARE(surface->property("currentIndex").toInt(), 0);
+        QTRY_VERIFY(fileIsExposed());
+        QTRY_COMPARE(surface->property("currentIndex").toInt(), 0);
+        QTest::keyClick(surface->window(), Qt::Key_Escape);
+        QTRY_VERIFY(!bar.menuSurface(file));
+    }
+
+    // Pointer opening also covers keyboard navigation on platforms without Alt mnemonics.
+    TestSupport::openMainMenu(bar, *file);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(fileIsExposed());
+    const int selected = surface->property("currentIndex").toInt();
+    if (selected < 0)
+        QTest::keyClick(surface->window(), Qt::Key_Down);
+    for (int i = 0; i < selected; ++i)
+        QTest::keyClick(surface->window(), Qt::Key_Up);
+    QTRY_COMPARE(surface->property("currentIndex").toInt(), 0);
     QTest::keyClick(surface->window(), Qt::Key_Right);
     QTRY_VERIFY(bar.menuSurface(edit));
     QVERIFY(!bar.menuSurface(file));

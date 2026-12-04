@@ -3444,8 +3444,11 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     QSignalSpy failed(canvas, &EditorRhiWidget::backendFailed);
     editor.resize(1000, 550);
     editor.show();
+    auto *editorWindow = editor.windowHandle();
+    QVERIFY(editorWindow && QTest::qWaitForWindowExposed(editorWindow));
     editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow() && !frames.isEmpty());
+    QVERIFY(QTest::qWaitForWindowFocused(editorWindow));
+    QTRY_VERIFY(!frames.isEmpty());
     QVERIFY(editor.setViewScale(1, 1));
     QVERIFY(editor.centerAt(1920, 60));
     QVERIFY(editor.focusEditor());
@@ -3524,7 +3527,12 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     QVERIFY(!appStatus->pianoRollVisibleRect.get().isEmpty());
     editor.hide();
     QVERIFY(appStatus->pianoRollVisibleRect.get().isEmpty());
+    QTRY_VERIFY(!editorWindow->isExposed());
     editor.show();
+    QVERIFY(QTest::qWaitForWindowExposed(editorWindow));
+    editor.raise();
+    editor.activateWindow();
+    QVERIFY(QTest::qWaitForWindowFocused(editorWindow));
     QTRY_VERIFY(!appStatus->pianoRollVisibleRect.get().isEmpty());
     historyManager->undo();
     QCOMPARE(clip->notes().count(), 1);
@@ -3617,7 +3625,7 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
             1.0 / (ClipEditorGlobal::noteHeight * viewport.verticalScale));
     QCOMPARE(runtime.documentVersion(), beforeError);
     editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow());
+    QVERIFY(QTest::qWaitForWindowFocused(editorWindow));
     QTRY_VERIFY(editor.focusEditor());
     const auto press = point(1440, 64);
     const auto release = point(1680, 64);

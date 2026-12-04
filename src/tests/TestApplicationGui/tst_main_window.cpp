@@ -1626,27 +1626,23 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
     QVERIFY(selector);
     auto *mainWindow = host.window.get();
     QVERIFY(mainWindow);
-    const auto previousCursor = QCursor::pos();
-    const auto cleanupPopup = qScopeGuard([&] {
-        popup->close();
-        QCursor::setPos(previousCursor);
-    });
+    const auto cleanupPopup = qScopeGuard([&] { popup->close(); });
     const auto click = [](QWindow *window, QQuickItem *item) {
         QVERIFY(window && item && item->isVisible() && item->isEnabled());
-        const auto global = item->mapToGlobal(item->boundingRect().center());
-        QCursor::setPos(global.toPoint());
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                          window->mapFromGlobal(global).toPoint());
+        QCOMPARE(item->window(), window);
+        const auto point = TestSupport::quickCenter(item);
+        QVERIFY(QRect(QPoint(), window->size()).contains(point));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
     };
     const auto openPopup = [&] {
         if (popup->isVisible()) {
             click(mainWindow, selector);
-            QTRY_VERIFY(!popup->isVisible());
+            QTRY_VERIFY(!popup->isVisible() && !popup->isExposed());
         }
         host.window->requestActivate();
         QTRY_VERIFY(host.window->isActive());
         click(mainWindow, selector);
-        QTRY_VERIFY(popup->isVisible());
+        QTRY_VERIFY(popup->isVisible() && popup->isExposed());
         QCOMPARE(popup->transientParent(), mainWindow);
     };
     auto *list = content->findChild<QQuickItem *>("filePopupRecentList");
@@ -1686,16 +1682,18 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
             QTRY_VERIFY(pathLabel->property("truncated").toBool());
         }
         auto *more = item->findChild<QQuickItem *>("filePopupMoreButton");
+        QVERIFY(more);
         click(popup, more);
         auto *menu = content->findChild<QObject *>("filePopupMoreMenu");
         QVERIFY(menu);
-        QTRY_VERIFY(menu->property("visible").toBool());
         auto *remove = menu->findChild<QQuickItem *>("removeRecentProject");
         QVERIFY(remove);
-        QCOMPARE(remove->isEnabled(), path != firstPath);
-        auto *menuWindow = remove->window();
-        QVERIFY(menuWindow && menuWindow != popup);
+        QQuickWindow *menuWindow = nullptr;
+        QTRY_VERIFY(menu->property("opened").toBool() && (menuWindow = remove->window()) &&
+                    menuWindow != popup && menuWindow->isExposed());
+        QCOMPARE(menu->property("parent").value<QQuickItem *>(), more);
         QCOMPARE(menuWindow->transientParent(), popup);
+        QTRY_COMPARE(remove->isEnabled(), path != firstPath);
         if (remove->isEnabled()) {
             click(menuWindow, remove);
             QTRY_VERIFY(!recentItem(secondPath));

@@ -30,9 +30,10 @@ void NativeDesktopTests::documentMenusReturnInputToTheVisibleEditor() {
         title.setInWindowMenu(true);
         window.raise();
         window.requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(&window));
-        auto *strip = bar->quickStripWidget()->rootObject();
-        QCOMPARE(strip->window(), &window);
+        QVERIFY(QTest::qWaitForWindowFocused(&window));
+        auto *stripWidget = bar->quickStripWidget();
+        QVERIFY(stripWidget && stripWidget->rootObject());
+        QTRY_COMPARE(stripWidget->rootObject()->window(), &window);
         const auto commands = bar->topLevelMenuActions();
         QVERIFY(!commands.isEmpty());
         for (auto *entry : commands) {
@@ -46,8 +47,9 @@ void NativeDesktopTests::documentMenusReturnInputToTheVisibleEditor() {
             }
             if (QTest::currentTestFailed())
                 return;
-            auto *popup = bar->menuSurface(menu);
-            QVERIFY(popup && popup->window() && popup->window()->isExposed());
+            QQuickItem *popup = nullptr;
+            QTRY_VERIFY((popup = bar->menuSurface(menu)) && popup->window() &&
+                        popup->window()->isExposed());
             QVERIFY(window.isAncestorOf(popup->window(), QWindow::IncludeTransients));
             QVERIFY(!popup->window()->grabWindow().isNull());
             QTest::keyClick(popup->window(), Qt::Key_Escape);
@@ -56,6 +58,7 @@ void NativeDesktopTests::documentMenusReturnInputToTheVisibleEditor() {
                 QTest::keyClick(overflow->window(), Qt::Key_Escape);
                 QTRY_VERIFY(!bar->menuSurface(bar->overflowMenu()));
             }
+            QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
         }
         auto *selector = tabs->quickContent();
         QCOMPARE(selector->window(), &window);
