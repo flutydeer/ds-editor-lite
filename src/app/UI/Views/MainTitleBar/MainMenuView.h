@@ -20,6 +20,9 @@ class QuickMenu;
 class QQuickItem;
 class QShortcut;
 class QWindow;
+#ifdef Q_OS_MACOS
+Q_FORWARD_DECLARE_OBJC_CLASS(NSMenu);
+#endif
 
 class MainMenuView : public QObject {
     Q_OBJECT
@@ -44,6 +47,9 @@ public:
     [[nodiscard]] QAction *actionAt(const QPoint &position) const;
     [[nodiscard]] bool isInWindowMenu() const;
     [[nodiscard]] bool isNativeMenuBar() const;
+#ifdef Q_OS_MACOS
+    [[nodiscard]] NSMenu *nativeMenu() const;
+#endif
     [[nodiscard]] QQuickItem *menuSurface(const QuickMenu *menu) const;
     [[nodiscard]] QQuickItem *quickStrip() const;
     [[nodiscard]] QWindow *commandWindow() const;

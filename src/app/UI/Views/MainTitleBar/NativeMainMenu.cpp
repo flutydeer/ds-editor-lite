@@ -7,6 +7,7 @@
 #include <QWindow>
 #include <private/qguiapplication_p.h>
 #include <qpa/qplatformmenu.h>
+#include <qpa/qplatformmenu_p.h>
 #include <qpa/qplatformtheme.h>
 #include <map>
 
@@ -169,6 +170,14 @@ NativeMainMenu::~NativeMainMenu() {
 }
 
 void NativeMainMenu::attach(QWindow *window) {
-    if ((!window || window->handle()) && m_menuBar->parentWindow() != window)
+    if (!window || (window->handle() && m_menuBar->parentWindow() != window))
         m_menuBar->handleReparent(window);
 }
+
+#ifdef Q_OS_MACOS
+NSMenu *NativeMainMenu::nativeMenu() const {
+    const auto *menu =
+        dynamic_cast<const QNativeInterface::Private::QCocoaMenuBar *>(m_menuBar.get());
+    return menu ? menu->nsMenu() : nullptr;
+}
+#endif

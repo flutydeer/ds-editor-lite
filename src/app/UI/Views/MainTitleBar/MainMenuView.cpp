@@ -157,6 +157,9 @@ QList<QAction *> MainMenuView::overflowedMenuActions() const {
 
 bool MainMenuView::isOverflowing() const { return !overflowedMenuActions().isEmpty(); }
 bool MainMenuView::isNativeMenuBar() const { return bool(m_native); }
+#ifdef Q_OS_MACOS
+NSMenu *MainMenuView::nativeMenu() const { return m_native ? m_native->nativeMenu() : nullptr; }
+#endif
 bool MainMenuView::isInWindowMenu() const { return m_inWindowMenu && !isNativeMenuBar(); }
 
 QRect MainMenuView::actionGeometry(const QAction *action) const { return m_actionRects.value(action); }

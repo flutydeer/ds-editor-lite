@@ -8,6 +8,9 @@
 class QAction;
 class QPlatformMenuBar;
 class QWindow;
+#ifdef Q_OS_MACOS
+Q_FORWARD_DECLARE_OBJC_CLASS(NSMenu);
+#endif
 
 class NativeMainMenu final : public QObject {
 public:
@@ -15,6 +18,9 @@ public:
                                                    const QList<QAction *> &actions);
     ~NativeMainMenu() override;
     void attach(QWindow *window);
+#ifdef Q_OS_MACOS
+    [[nodiscard]] NSMenu *nativeMenu() const;
+#endif
 
 private:
     class Menu;

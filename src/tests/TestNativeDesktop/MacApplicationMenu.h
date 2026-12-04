@@ -1,9 +1,9 @@
 #pragma once
 
-class QMenuBar;
+class MainMenuView;
 
 namespace MacApplicationMenu {
-    bool isCurrent(QMenuBar &bar);
+    bool isCurrent(const MainMenuView &bar);
     bool triggerCommand(char key);
     void reopen(bool hasVisibleWindows);
 }
