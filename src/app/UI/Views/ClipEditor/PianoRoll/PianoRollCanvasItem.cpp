@@ -4281,6 +4281,7 @@ void PianoRollCanvasItem::applyTheme() {
     load(d->clipRangeOverlayColor, QStringLiteral("piano.roll.overlay"));
     load(d->paramOriginalCurveColor, QStringLiteral("curve.original"));
     load(d->paramEditedCurveColor, QStringLiteral("curve.edited"));
+    load(d->paramEditedCurveColor, QStringLiteral("pitch.curveEdited"));
     load(d->barLineColor, QStringLiteral("editor.grid.bar"));
     load(d->beatLineColor, QStringLiteral("editor.grid.beat"));
     load(d->commonLineColor, QStringLiteral("editor.grid.subdivision"));
