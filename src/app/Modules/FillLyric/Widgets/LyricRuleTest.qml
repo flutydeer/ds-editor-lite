@@ -34,9 +34,7 @@ FocusScope {
         required property string resultText
         required property string outputName
         signal editRules()
-        Layout.fillHeight: true
         Layout.minimumHeight: 95
-        Layout.preferredHeight: 95
         Ui.ScreenLabel {
             anchors.left: parent.left; anchors.right: go.left; anchors.rightMargin: 6
             height: go.height
@@ -61,9 +59,11 @@ FocusScope {
         }
     }
     ColumnLayout {
+        id: resultsLayout
         anchors.fill: parent; anchors.margins: 12
         spacing: 8
         Section {
+            id: inputSection
             Layout.preferredHeight: 115
             title: qsTranslate("FillLyric::RuleTestTab", "Input Text")
             Area {
@@ -81,6 +81,10 @@ FocusScope {
             }
         }
         Outputs {
+            // The lower result takes the extra pixel when the remaining height is odd.
+            Layout.preferredHeight: Math.floor((resultsLayout.height
+                                                - inputSection.Layout.preferredHeight
+                                                - 2 * resultsLayout.spacing) / 2)
             title: qsTranslate("FillLyric::RuleTestTab", "Step %L1 - Split Result").arg(1)
             description: qsTranslate("FillLyric::RuleTestTab", "Text is split into tokens by splitter rules (applied in order).")
             buttonText: qsTranslate("FillLyric::RuleTestTab", "Edit Splitter >>")
@@ -91,6 +95,7 @@ FocusScope {
             onEditRules: page.editor.jumpToSplitterRequested()
         }
         Outputs {
+            Layout.fillHeight: true
             title: qsTranslate("FillLyric::RuleTestTab", "Step %L1 - Tag Result").arg(2)
             description: qsTranslate("FillLyric::RuleTestTab", "Each token from step %L1 is tagged with language/tag by tagger rules (first match wins).").arg(1)
             buttonText: qsTranslate("FillLyric::RuleTestTab", "Edit Tagger >>")

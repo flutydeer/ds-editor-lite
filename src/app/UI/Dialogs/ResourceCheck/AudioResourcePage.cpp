@@ -67,7 +67,7 @@ QVariantList AudioResourcePage::columnWidths(const QFont &font) const {
         int width = metrics.horizontalAdvance(m_headers.at(column)) + 10;
         for (int row = 0; row < rowCount(); ++row)
             width = qMax(width, metrics.horizontalAdvance(data(index(row, column)).toString()) + 6);
-        widths.append(width + (column == File ? 1 : 0));
+        widths.append(width);
     }
     return widths;
 }
