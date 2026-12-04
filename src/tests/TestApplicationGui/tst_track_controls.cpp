@@ -38,6 +38,7 @@
 #include <QCursor>
 #include <QHoverEvent>
 #include <QImage>
+#include <QPainter>
 #include <QPixmap>
 #include <QKeySequence>
 #include <QLineEdit>
@@ -55,8 +56,131 @@
 #include <QWindow>
 #include <QWheelEvent>
 #include <QScrollBar>
+#include <QtMath>
+#include <algorithm>
 #include <optional>
 #include <QtTest/QTest>
+
+void ApplicationGuiTests::trackSeparatorsFollowTheClientPixelGrid_data() {
+    QTest::addColumn<QString>("themeId");
+    QTest::newRow("light") << QStringLiteral("lite-light");
+    QTest::newRow("dark") << QStringLiteral("lite-dark");
+}
+
+void ApplicationGuiTests::trackSeparatorsFollowTheClientPixelGrid() {
+    QFETCH(QString, themeId);
+    auto *theme = ThemeManager::instance();
+    const auto previous = theme->currentThemeId();
+    const auto restoreTheme = qScopeGuard([&] { theme->applyThemePreference(previous); });
+    QVERIFY(theme->applyThemePreference(themeId));
+
+    auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.documents().commitNewDocument(
+        commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
+    TestSupport::TrackEditorWindow window;
+    window.resize(760, 500);
+    auto *slot = new QQuickItem(window.contentItem());
+    slot->setSize(window.size());
+    window.editor().attachQuickPresentation(slot);
+    for (int row = 0; row < 3; ++row) {
+        Automation::TrackDraftDto draft;
+        draft.name = QStringLiteral("Track %1").arg(row + 1);
+        QVERIFY(runtime.project().insertTrack(commandContext(), row, draft));
+    }
+    auto *sidebar = window.findChild<TrackListView *>();
+    auto *canvas = window.findChild<TrackCanvasItem *>();
+    auto *signature = window.findChild<InfoLaneItem *>(QStringLiteral("timeSignatureLaneView"));
+    QVERIFY(sidebar && canvas && signature);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QTRY_VERIFY(TestSupport::sidebarRow(sidebar, 2));
+    QTest::mouseMove(&window, QPoint(0, 0));
+    const auto *list = sidebar->rootObject();
+    const auto dpr = window.effectiveDevicePixelRatio();
+    const auto panelColor = theme->semanticColor(QStringLiteral("surface.panel"));
+    const auto canvasColor = theme->semanticColor(QStringLiteral("editor.canvasAlternate"));
+    const auto dividerColor = theme->semanticColor(QStringLiteral("border.subtle"));
+
+    for (const auto phase : {0.0, 0.25, 0.5}) {
+        // Exercise a fractional client origin even on a 1x test display.
+        const auto logicalStart = canvas->mapToScene({}).y() - slot->y();
+        slot->setY((qFloor(logicalStart * dpr) + phase) / dpr - logicalStart);
+        const auto origin = canvas->mapToScene({});
+        const auto pixels = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+        QVERIFY(!pixels.isNull());
+        QImage reference(pixels.size(), QImage::Format_RGB32);
+        reference.setDevicePixelRatio(dpr);
+        reference.fill(panelColor);
+        QPainter paint(&reference);
+        const auto physical = [dpr](qreal value) { return qRound(value * dpr); };
+        const auto aligned = [&](qreal value) { return physical(value) / dpr; };
+        paint.fillRect(QRectF(aligned(origin.x()), 0, window.width(), window.height()), canvasColor);
+        paint.setPen(QPen(dividerColor, 1, Qt::SolidLine, Qt::RoundCap));
+        const auto clipRow = [&](qreal top, qreal bottom) {
+            paint.setClipRect(QRectF(0, aligned(top), window.width(), aligned(bottom) - aligned(top)));
+        };
+        const auto horizontalStroke = [&](qreal y) {
+            paint.drawLine(QPointF(0, y), QPointF(window.width(), y));
+        };
+        paint.setRenderHint(QPainter::Antialiasing);
+        paint.save();
+        clipRow(origin.y(), origin.y() + 1);
+        horizontalStroke(origin.y() + 0.5);
+        paint.restore();
+        const auto laneTop = signature->mapToScene({}).y();
+        paint.save();
+        clipRow(laneTop, laneTop + signature->height());
+        paint.fillRect(QRectF(origin.x(), laneTop, canvas->width(), 1), dividerColor);
+        paint.restore();
+        paint.fillRect(QRectF(origin.x() - 1, 0, 1, window.height()), dividerColor);
+
+        const auto comparePixel = [&](int x, int y, int tolerance = 1) {
+            const auto actual = pixels.pixelColor(x, y);
+            const auto expected = reference.pixelColor(x, y);
+            const auto error = std::max({qAbs(actual.red() - expected.red()),
+                                         qAbs(actual.green() - expected.green()),
+                                         qAbs(actual.blue() - expected.blue())});
+            QVERIFY2(error <= tolerance,
+                     qPrintable(QStringLiteral("Pixel (%1, %2) at %3x, phase %4: %5 vs %6")
+                                    .arg(x).arg(y).arg(dpr).arg(phase)
+                                    .arg(actual.name(), expected.name())));
+        };
+
+        QList<int> boundaries;
+        for (int row = 0; row < 3; ++row) {
+            const auto geometry = sidebar->rowRect(row);
+            const auto top = list->mapToScene(geometry.topLeft()).y();
+            const auto bottom = top + geometry.height();
+            paint.save();
+            clipRow(top, bottom);
+            paint.fillRect(QRectF(0, bottom - 1, origin.x() - 2, 1), dividerColor);
+            paint.restore();
+            boundaries.append(physical(bottom));
+        }
+        const auto append = list->mapToScene(sidebar->rowRect(3).topLeft()).y();
+        clipRow(append, append + sidebar->rowRect(3).height());
+        paint.setRenderHint(QPainter::Antialiasing, false);
+        horizontalStroke(append);
+        paint.end();
+
+        const auto sidebarX = physical(list->mapToScene(QPointF(175, 0)).x());
+        const auto canvasX = physical(origin.x() + 43);
+        const auto seam = physical(origin.y());
+        for (int y = seam - 1; y <= seam + qCeil(dpr); ++y) {
+            comparePixel(sidebarX, y);
+            // The canvas and the rule blend separately along the viewport edge.
+            comparePixel(canvasX, y, 3);
+        }
+        for (int y = physical(laneTop) - 1; y <= physical(laneTop) + qCeil(dpr); ++y)
+            comparePixel(canvasX, y);
+        for (const auto boundary : boundaries) {
+            for (int y = boundary - qCeil(dpr); y <= boundary + qCeil(dpr); ++y)
+                comparePixel(sidebarX, y);
+        }
+        for (int x = physical(origin.x() - 2); x <= physical(origin.x() + 2); ++x)
+            comparePixel(x, physical(append + 20), 2);
+    }
+}
 
 void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped_data() {
     QTest::addColumn<bool>("master");

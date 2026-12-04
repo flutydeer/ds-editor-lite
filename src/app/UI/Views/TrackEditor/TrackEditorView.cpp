@@ -5,6 +5,7 @@
 #include "TrackEditorContextMenuController.h"
 #include "TrackListHeaderView.h"
 #include "TrackListView.h"
+#include "TrackSeparatorItem.h"
 #include "Controller/EditorViewController.h"
 #include "Controller/PlaybackController.h"
 #include "Controller/TrackController.h"
@@ -26,7 +27,6 @@
 #include <QPainterPath>
 #include <QQuickPaintedItem>
 #include <QQuickWindow>
-#include <QSGSimpleRectNode>
 #include <QSignalBlocker>
 #include <lite/GUI/Theme/ThemeManager.h>
 
@@ -67,41 +67,6 @@ namespace {
 
         qreal m_pressOffset = 0;
     };
-
-    class TrackPanelDividers final : public QQuickItem {
-    public:
-        explicit TrackPanelDividers(QQuickItem *parent) : QQuickItem(parent) {
-            setFlag(ItemHasContents);
-            setZ(1);
-        }
-
-        void setLines(qreal split, qreal bodyTop, const QColor &color) {
-            m_split = split;
-            m_bodyTop = bodyTop;
-            m_color = color;
-            update();
-        }
-
-    private:
-        QSGNode *updatePaintNode(QSGNode *node, UpdatePaintNodeData *) override {
-            if (!node) {
-                node = new QSGNode;
-                node->appendChildNode(new QSGSimpleRectNode);
-                node->appendChildNode(new QSGSimpleRectNode);
-            }
-            auto *columns = static_cast<QSGSimpleRectNode *>(node->firstChild());
-            auto *body = static_cast<QSGSimpleRectNode *>(node->lastChild());
-            columns->setRect(m_split, panelInset, 1, qMax<qreal>(0, height() - 2 * panelInset));
-            body->setRect(panelInset, m_bodyTop, qMax<qreal>(0, width() - 2 * panelInset), 1);
-            columns->setColor(m_color);
-            body->setColor(m_color);
-            return node;
-        }
-
-        qreal m_split = 0;
-        qreal m_bodyTop = 0;
-        QColor m_color;
-    };
 }
 
 class TrackEditorPresentation final : public QQuickPaintedItem {
@@ -112,14 +77,26 @@ public:
         setFlag(ItemIsFocusScope);
         setClip(true);
         setAntialiasing(true);
+        m_columnDivider.setPlacement(TrackSeparatorItem::Splitter);
+        m_columnDivider.setZ(1);
+        m_bodyDivider.setZ(1);
     }
 
     void setLayout(qreal split, qreal bodyTop, bool active, const ThemeManager &theme) {
         m_panel = theme.semanticColor(QStringLiteral("surface.panel"));
         m_border = theme.semanticColor(active ? QStringLiteral("border.strong")
                                               : QStringLiteral("border.subtle"));
-        m_dividers.setSize(size());
-        m_dividers.setLines(split, bodyTop, theme.semanticColor(QStringLiteral("border.subtle")));
+        const auto dividerColor = theme.semanticColor(QStringLiteral("border.subtle"));
+        const auto placeDivider = [&](TrackSeparatorItem &divider, const QRectF &geometry) {
+            divider.setPosition(geometry.topLeft());
+            divider.setSize(geometry.size());
+            divider.setRasterOrigin(quickItemWindowOrigin(divider));
+            divider.setColor(dividerColor);
+        };
+        placeDivider(m_columnDivider,
+                     {split - 1, panelInset, 1, qMax<qreal>(0, height() - 2 * panelInset)});
+        placeDivider(m_bodyDivider,
+                     {panelInset, bodyTop, qMax<qreal>(0, width() - 2 * panelInset), 1});
         splitter.setPosition({split - splitterHitWidth / 2, panelInset});
         splitter.setSize({splitterHitWidth, qMax<qreal>(0, height() - 2 * panelInset)});
         update();
@@ -134,7 +111,8 @@ private:
         painter->drawRoundedRect(boundingRect().adjusted(0.5, 0.5, -0.5, -0.5), 5.5, 5.5);
     }
 
-    TrackPanelDividers m_dividers{this};
+    TrackSeparatorItem m_columnDivider{this};
+    TrackSeparatorItem m_bodyDivider{this};
     QColor m_panel;
     QColor m_border;
 };

@@ -105,7 +105,6 @@ InfoLaneItem::InfoLaneItem(Kind kind, QQuickItem *parent)
       m_font(QGuiApplication::font()), m_backdrop(QGuiApplication::palette().window().color()) {
     ObjectContext::bind(this);
     setFlag(ItemHasContents);
-    setClip(true);
     const bool editable = kind == Kind::Tempo || kind == Kind::TimeSignature;
     if (editable) {
         setAcceptedMouseButtons(Qt::LeftButton);
@@ -168,14 +167,16 @@ void InfoLaneItem::refresh() {
 }
 
 void InfoLaneItem::setRasterOrigin(const QPointF &origin) {
-    if (m_origin == origin)
-        return;
-    const auto dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
-    const auto oldPixels = m_origin * dpr;
     m_origin = origin;
-    const auto pixels = origin * dpr;
-    if (pixels - QPointF(pixels.toPoint()) != oldPixels - QPointF(oldPixels.toPoint()))
+    if (!window())
+        return;
+    const auto dpr = window()->effectiveDevicePixelRatio();
+    const auto scenePx = mapToScene(QPointF()) * dpr;
+    const auto windowPx = scenePx + origin * dpr;
+    if ((QPointF(scenePx.toPoint()) - scenePx) / dpr != m_textureOffset ||
+        windowPx - QPointF(windowPx.toPoint()) != m_phase) {
         refresh();
+    }
 }
 
 void InfoLaneItem::setLaneFont(const QFont &font) {
@@ -558,15 +559,19 @@ void InfoLaneItem::updatePolish() {
     if (!window())
         return;
     const auto dpr = window()->effectiveDevicePixelRatio();
-    const auto pixels = (size() * dpr).toSize();
+    const auto scenePx = mapToScene(QPointF()) * dpr;
+    const auto topLeft = scenePx.toPoint();
+    // Adjacent lanes share the rounded boundary, even when their height falls
+    // between two physical pixels.
+    const auto bottomRight = (scenePx + QPointF(width(), height()) * dpr).toPoint();
+    const QSize pixels(bottomRight.x() - topLeft.x(), bottomRight.y() - topLeft.y());
     if (pixels.isEmpty()) {
         m_snapshot = {};
         return;
     }
-    const auto scenePx = mapToScene(QPointF()) * dpr;
     const auto origin = scenePx + m_origin * dpr;
     m_phase = origin - QPointF(origin.toPoint());
-    m_textureOffset = (QPointF(scenePx.toPoint()) - scenePx) / dpr;
+    m_textureOffset = (QPointF(topLeft) - scenePx) / dpr;
     const SingletonRegistry::Scope scope(m_document);
     const auto format =
         m_backdrop.alpha() == 255 ? QImage::Format_RGB32 : QImage::Format_ARGB32_Premultiplied;
@@ -594,7 +599,8 @@ QSGNode *InfoLaneItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
     }
     if (!node)
         node = new LaneNode(window());
-    const auto target = boundingRect().translated(m_textureOffset);
+    const auto dpr = m_snapshot.devicePixelRatio();
+    const QRectF target(m_textureOffset, QSizeF(m_snapshot.size()) / dpr);
     if (m_snapshot.cacheKey() != node->snapshotKey) {
         auto *texture = window()->createTextureFromImage(m_snapshot);
         if (!texture) {
@@ -606,7 +612,7 @@ QSGNode *InfoLaneItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
     }
     node->image->setRect(target);
     QVector<EditorRhiOverlayRect> columns;
-    const auto center = tickToX(m_position), dpr = m_snapshot.devicePixelRatio();
+    const auto center = tickToX(m_position);
     if (m_kind != Kind::Header && center >= 0 && center <= width())
         EditorRhiGeometry::appendAntialiasedVerticalOverlay(
             columns, center * dpr + m_phase.x(), 0, m_snapshot.height(), dpr, m_playheadColor);
@@ -621,10 +627,11 @@ QSGNode *InfoLaneItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
         }
         auto color = column.color;
         color.setAlphaF(color.alphaF() * column.coverage);
-        const auto sx = width() / m_snapshot.width();
         rect->setColor(color);
-        rect->setRect({target.x() + column.physicalViewportRect.x() * sx, target.y(),
-                       column.physicalViewportRect.width() * sx, target.height()});
+        rect->setRect(
+            QRectF(target.x() + column.physicalViewportRect.x() / dpr, target.y(),
+                   column.physicalViewportRect.width() / dpr, target.height())
+                .intersected(target));
     }
     while (child) {
         auto *unused = child;

@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Tracks
 import DsEditor.Controls
+import "ScreenGeometry.js" as Geometry
 
 Item {
     id: sidebar
@@ -309,21 +310,26 @@ Item {
                 peakHoldColor: sidebar.color("meter.peakHold")
                 onClipResetRequested: row.track?.resetClipIndicator()
             }
-            ScreenControlShape {
+            TrackSeparatorItem {
                 width: parent.width
                 height: 1
                 y: parent.height - height
-                originRoot: sidebar
-                rootOrigin: sidebar.windowOrigin
-                radius: 0
-                fill: sidebar.color("border.subtle")
+                placement: TrackSeparatorItem.RowBottom
+                rasterOrigin: Geometry.screenOrigin(this, sidebar, sidebar.windowOrigin)
+                color: sidebar.color("border.subtle")
             }
         }
         footer: Item {
             objectName: "trackAppendSlotView"
             width: rows.width
             height: Math.round(sidebar.tracks.rowHeight)
-            Rectangle { width: parent.width; height: 1; color: sidebar.color("border.subtle") }
+            TrackSeparatorItem {
+                width: parent.width
+                height: 1
+                placement: TrackSeparatorItem.AppendTop
+                rasterOrigin: Geometry.screenOrigin(this, sidebar, sidebar.windowOrigin)
+                color: sidebar.color("border.subtle")
+            }
         }
     }
     TrackSidebarGrip {

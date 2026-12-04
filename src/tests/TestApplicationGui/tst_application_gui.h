@@ -334,6 +334,8 @@ private slots:
     void trackHeaderInputsCommitAndUndo();
     void trackAppendSlotRemainsTheLastRow();
     void trackHeaderLaneMenuTogglesBothLanes();
+    void trackSeparatorsFollowTheClientPixelGrid_data();
+    void trackSeparatorsFollowTheClientPixelGrid();
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned_data();
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned();
     void mountedTrackPresentationKeepsInputAndViewport();
