@@ -1046,7 +1046,7 @@ void ApplicationGuiTests::phonemeWaveformsLoadAndDiscardResultsAfterChangingClip
                              10000);
     QVERIFY(pool->waitForDone(5000));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
-    const auto transientWaveform = phonemes.grabFramebuffer();
+    const auto transientWaveform = TestSupport::grabQuickItem(window, phonemes);
     QRect peakBounds;
     for (int y = 0; y < transientWaveform.height(); ++y) {
         for (int x = 0; x < transientWaveform.width(); ++x) {

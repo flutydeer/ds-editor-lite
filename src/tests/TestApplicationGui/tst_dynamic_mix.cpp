@@ -176,7 +176,7 @@ void ApplicationGuiTests::dynamicSpeakerMixGesturesPreserveIdentityAndUndo() {
     const auto modifiers = proportionalDrag ? Qt::AltModifier : Qt::NoModifier;
     const auto releaseModifier = qScopeGuard([&] {
         if (proportionalDrag)
-            QTest::keyRelease(graphics, Qt::Key_Alt);
+            QTest::keyRelease(graphics->window(), Qt::Key_Alt);
     });
     QTest::mousePress(graphics->window(), Qt::LeftButton, modifiers, split);
     dragTo(changedWeight, modifiers);
