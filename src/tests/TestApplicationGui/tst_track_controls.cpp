@@ -497,19 +497,26 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
     QTRY_COMPARE(qRound(headers->scrollOffset()),
                  qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
     if (origin == QStringLiteral("header")) {
-        const auto visibleSinger = [&] {
-            const int row = headers->rowAt(headers->rootObject()->boundingRect().center());
-            auto *singer = TestSupport::sidebarControl(headers, row, QStringLiteral("cbSinger"));
-            return singer && singer->isVisible();
+        const auto singerHasVisibility = [&](bool visible) {
+            const auto *viewport = headers->rootObject();
+            const auto center = viewport->boundingRect().center();
+            const int index = headers->rowAt(center);
+            const auto *row = TestSupport::sidebarRow(headers, index);
+            if (!row || !row->contains(row->mapFromItem(viewport, center)))
+                return false;
+            const auto *singer =
+                TestSupport::sidebarControl(headers, index, QStringLiteral("cbSinger"));
+            return singer && singer->isVisible() == visible;
         };
-        QVERIFY(visibleSinger());
+        // ListView can lay out the new center row after the canvas has updated its scale.
+        QTRY_VERIFY(singerHasVisibility(true));
         wheel(-240, Qt::AltModifier);
         QTRY_VERIFY(editor.editor().viewState().verticalScale < beforeScale.verticalScale);
-        QTRY_VERIFY(!visibleSinger());
+        QTRY_VERIFY(singerHasVisibility(false));
         QTRY_COMPARE(qRound(headers->scrollOffset()),
                      qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
         wheel(240, Qt::AltModifier);
-        QTRY_VERIFY(visibleSinger());
+        QTRY_VERIFY(singerHasVisibility(true));
         QTRY_COMPARE(qRound(headers->scrollOffset()),
                      qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
     }
