@@ -16,7 +16,7 @@
 #include <QWidget>
 #include <algorithm>
 
-TransportPopupWindow::TransportPopupWindow(QWidget *owner)
+TransportPopupWindow::TransportPopupWindow(QObject *owner)
     : QQuickView(&sharedEditorQmlEngine(), nullptr), m_owner(owner) {
     installEditorQuickIcons(*engine());
     QObject::setParent(owner);
@@ -34,10 +34,14 @@ TransportPopupWindow::TransportPopupWindow(QWidget *owner)
 }
 
 QFont TransportPopupWindow::controlFont() const {
-    return m_owner ? m_owner->font() : QGuiApplication::font();
+    if (auto *widget = qobject_cast<QWidget *>(m_owner))
+        return widget->font();
+    return QGuiApplication::font();
 }
 
 void TransportPopupWindow::setPresentationAnchor(QQuickItem *anchor) {
+    if (m_presentationAnchor == anchor)
+        return;
     if (isVisible())
         close();
     m_presentationAnchor = anchor;
@@ -78,8 +82,12 @@ void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &sourc
         if (!host)
             host = scene;
     }
-    if (!host && m_owner)
-        host = m_owner->window()->windowHandle();
+    if (!host)
+        host = qobject_cast<QWindow *>(m_owner);
+    if (!host) {
+        if (auto *widget = qobject_cast<QWidget *>(m_owner))
+            host = widget->window()->windowHandle();
+    }
     setTransientParent(host);
     const QSize popupSize(qCeil(root->implicitWidth()), qCeil(root->implicitHeight()));
     auto position = globalPos;

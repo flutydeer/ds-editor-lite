@@ -4,6 +4,7 @@
 #include <Qt>
 
 enum class ChromePlatform { Windows, MacOS, Other };
+enum class WindowControl { Minimize, Maximize, Close };
 
 // The window chrome is shared by the main window and the detached panel window.
 // A plan describes which sections a particular window shows; MainTitleBar lays

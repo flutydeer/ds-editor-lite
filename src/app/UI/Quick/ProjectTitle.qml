@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import QtQuick.Layouts
 import "ScreenGeometry.js" as Geometry
 
 Item {
@@ -12,6 +13,8 @@ Item {
     property string title
     property bool expanded: false
     property point windowOrigin
+    Layout.minimumWidth: 80
+    implicitHeight: 28
     signal menuRequested(bool keyboard)
     signal titleHovered(bool hovered)
 

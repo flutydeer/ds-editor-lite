@@ -9,7 +9,7 @@ class TempoComboBox : public PopupInlineEditLabel {
     Q_OBJECT
 
 public:
-    explicit TempoComboBox(QWidget *parent = nullptr);
+    explicit TempoComboBox(QObject *parent = nullptr);
     ~TempoComboBox() override = default;
 
     void setTempo(double tempo);

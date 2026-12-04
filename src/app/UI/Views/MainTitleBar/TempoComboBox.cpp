@@ -7,7 +7,7 @@
 #include <QLocale>
 #include <cmath>
 
-TempoComboBox::TempoComboBox(QWidget *parent) : PopupInlineEditLabel(parent) {
+TempoComboBox::TempoComboBox(QObject *parent) : PopupInlineEditLabel(parent) {
     m_popup = new TempoPopupWidget(parent);
     setPopupWindow(m_popup);
 

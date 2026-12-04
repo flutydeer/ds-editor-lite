@@ -1,23 +1,23 @@
 #include "ProjectPopupWindow.h"
 
-#include "TitleBarQuickView.h"
+#include "TitleBarComboBox.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/Support/ObjectContext.h>
 #include <lite/Support/SystemUtils.h>
 
 #include <QMCore/qmsystem.h>
-#include <QApplication>
 #include <QFileInfo>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QQuickWidget>
+#include <QQuickRenderControl>
 #include <QScreen>
 #include <algorithm>
 
@@ -44,7 +44,7 @@ namespace {
     }
 }
 
-ProjectPopupWindow::ProjectPopupWindow(QWidget &selector)
+ProjectPopupWindow::ProjectPopupWindow(TitleBarComboBox &selector)
     : QQuickView(&sharedEditorQmlEngine(), nullptr), m_selector(selector) {
     QObject::setParent(&selector);
     const SingletonRegistry::Scope scope(ObjectContext::of(&selector));
@@ -67,7 +67,7 @@ ProjectPopupWindow::ProjectPopupWindow(QWidget &selector)
         setColor(popupColor());
         emit appearanceChanged();
     });
-    selector.installEventFilter(this);
+    connect(&selector, &TitleBarComboBox::fontChanged, this, &ProjectPopupWindow::appearanceChanged);
     setInitialProperties({{"controller", QVariant::fromValue(static_cast<QObject *>(this))}});
     setSource(QUrl(QStringLiteral("qrc:/ui/ProjectPopup.qml")));
     if (auto *content = rootObject()) {
@@ -135,21 +135,16 @@ void ProjectPopupWindow::refreshRecentProjects() {
 }
 
 void ProjectPopupWindow::showAt(QQuickItem &anchor, bool keyboard) {
-    auto *owner = TitleBarQuickView::visualWindow(anchor);
+    auto *scene = anchor.window();
+    auto *renderWindow = scene ? QQuickRenderControl::renderWindowFor(scene) : nullptr;
+    auto *owner = renderWindow ? renderWindow : scene;
     auto *content = rootObject();
     if (isVisible() || !owner || !content)
         return;
     m_anchor = &anchor;
     setTransientParent(owner);
     m_restoreFocus = true;
-    auto *focused = QApplication::focusWidget();
-    m_previousWidgetFocus = focused && focused->window()->windowHandle() == owner ? focused : nullptr;
-    auto *quickHost = qobject_cast<QQuickWidget *>(m_previousWidgetFocus.data());
-    auto *scene = anchor.window();
-    if (scene == owner || (quickHost && quickHost->quickWindow() == scene))
-        m_previousQuickFocus = scene->activeFocusItem();
-    else
-        m_previousQuickFocus.clear();
+    m_previousQuickFocus = scene->activeFocusItem();
     refreshRecentProjects();
     syncGeometry();
     show();
@@ -197,12 +192,6 @@ bool ProjectPopupWindow::event(QEvent *event) {
 
 bool ProjectPopupWindow::eventFilter(QObject *receiver, QEvent *event) {
     const auto type = event->type();
-    if (receiver == &m_selector) {
-        if (type == QEvent::FontChange)
-            emit appearanceChanged();
-        else if (type == QEvent::LanguageChange)
-            engine()->retranslate();
-    }
     auto *window = qobject_cast<QWindow *>(receiver);
     if (!window || !isVisible())
         return false;
@@ -247,13 +236,11 @@ void ProjectPopupWindow::keyPressEvent(QKeyEvent *event) {
 void ProjectPopupWindow::restoreEditorFocus() {
     auto *owner = transientParent();
     auto *active = QGuiApplication::focusWindow();
-    if (isVisible() || !owner || !owner->isVisible() || QApplication::activeModalWidget() ||
+    if (isVisible() || !owner || !owner->isVisible() || WindowDialogs::blocks(*owner) ||
         (active && active != owner && (active->type() != Qt::Popup || active->isVisible())))
         return;
     if (QGuiApplication::applicationState() == Qt::ApplicationActive)
         owner->requestActivate();
-    if (auto *widget = m_previousWidgetFocus.data(); widget && widget->isVisible())
-        widget->setFocus(Qt::PopupFocusReason);
     if (auto *item = m_previousQuickFocus.data();
         item && m_anchor && item->isVisible() && item->isEnabled() &&
         item->window() == m_anchor->window())

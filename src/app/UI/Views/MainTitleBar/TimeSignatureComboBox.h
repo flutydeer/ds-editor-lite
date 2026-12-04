@@ -9,7 +9,7 @@ class TimeSignatureComboBox : public PopupInlineEditLabel {
     Q_OBJECT
 
 public:
-    explicit TimeSignatureComboBox(QWidget *parent = nullptr);
+    explicit TimeSignatureComboBox(QObject *parent = nullptr);
     ~TimeSignatureComboBox() override = default;
 
     void setTimeSignature(int numerator, int denominator);

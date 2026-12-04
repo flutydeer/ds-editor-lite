@@ -9,6 +9,7 @@
 #include "Automation/ProjectAutomationDtos.h"
 #include "Model/ClipboardDataModel/NotesParamsInfo.h"
 #include <lite/Core/Singleton.h>
+#include <lite/GUI/Utils/WindowOwner.h>
 
 #include <QObject>
 
@@ -73,8 +74,8 @@ public slots:
     void onNotePhonemesEdited(int noteId, const QList<PhonemeName> &phonemeNames);
     void onDeleteSelectedNotes();
     void onSelectAllNotes();
-    void onFillLyric(QWidget *parent);
-    void onSearchLyric(QWidget *parent);
+    void onFillLyric(WindowDialogs::Owner parent);
+    void onSearchLyric(WindowDialogs::Owner parent);
 
 private:
     Q_DECLARE_PRIVATE(ClipController);

@@ -649,7 +649,7 @@ void ClipController::onSelectAllNotes() {
         emit hasSelectedNotesChanged(!noteIds.isEmpty());
 }
 
-void ClipController::onFillLyric(QWidget *parent) {
+void ClipController::onFillLyric(WindowDialogs::Owner parent) {
     Q_D(const ClipController);
 
     auto *singingClip = qobject_cast<SingingClip *>(d->m_clip.data());
@@ -755,7 +755,7 @@ void ClipController::onFillLyric(QWidget *parent) {
     }
 }
 
-void ClipController::onSearchLyric(QWidget *parent) {
+void ClipController::onSearchLyric(WindowDialogs::Owner parent) {
     Q_D(const ClipController);
     auto *singingClip = qobject_cast<SingingClip *>(d->m_clip.data());
     if (!singingClip)

@@ -1,15 +1,19 @@
 #ifndef ACTIONBUTTONSVIEW_H
 #define ACTIONBUTTONSVIEW_H
 
-#include <QQuickWidget>
+#include <QObject>
+#include <QVariantMap>
 
+class QQuickItem;
 class ToolTipFilter;
 
-class ActionButtonsView final : public QQuickWidget {
+class ActionButtonsView final : public QObject {
     Q_OBJECT
 
 public:
-    explicit ActionButtonsView(QWidget *parent = nullptr);
+    explicit ActionButtonsView(QObject *parent = nullptr);
+    [[nodiscard]] QQuickItem *rootObject() const { return m_item; }
+    void retranslate();
 
 signals:
     void saveTriggered();
@@ -20,10 +24,6 @@ public slots:
     void onUndoRedoChanged(bool canUndo, const QString &undoActionName, bool canRedo,
                            const QString &redoActionName);
 
-protected:
-    void changeEvent(QEvent *event) override;
-    void hideEvent(QHideEvent *event) override;
-
 private slots:
     void showHint(const QString &text);
 
@@ -31,6 +31,7 @@ private:
     QVariantMap labels() const;
     QVariantMap colors() const;
     void updateProperties(const QVariantMap &properties);
+    QQuickItem *m_item;
     ToolTipFilter *m_hint;
     QString m_undoActionName;
     QString m_redoActionName;

@@ -5,14 +5,12 @@
 #include <QQuickView>
 #include <QVariantMap>
 
-class QWidget;
-
 class TransportPopupWindow : public QQuickView {
     Q_OBJECT
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
 public:
-    explicit TransportPopupWindow(QWidget *owner);
+    explicit TransportPopupWindow(QObject *owner);
     void setPresentationAnchor(QQuickItem *anchor);
     void restoreOwnerFocus();
     QFont controlFont() const;
@@ -30,6 +28,6 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
 
 private:
-    QWidget *const m_owner;
+    QObject *const m_owner;
     QPointer<QQuickItem> m_presentationAnchor;
 };

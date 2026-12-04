@@ -2,7 +2,7 @@
 #include "TransportPopupWindow.h"
 #include "UI/Utils/NumericExpression.h"
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <QCoreApplication>
+#include <QApplication>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QLocale>
@@ -25,7 +25,7 @@ namespace {
     }
 }
 
-TimelineMarkerEditor::TimelineMarkerEditor(Kind kind, QWidget *owner, QObject *parent,
+TimelineMarkerEditor::TimelineMarkerEditor(Kind kind, QObject *owner, QObject *parent,
                                            std::function<qint64()> now)
     : QObject(parent), m_kind(kind), m_owner(owner), m_now(std::move(now)) {
     m_clock.start();
@@ -176,12 +176,15 @@ void TimelineMarkerEditor::resetTapTempo() {
 }
 
 QFont TimelineMarkerEditor::controlFont() const {
-    return m_owner ? m_owner->font() : QGuiApplication::font();
+    if (auto *widget = qobject_cast<QWidget *>(m_owner))
+        return widget->font();
+    return QGuiApplication::font();
 }
 
 int TimelineMarkerEditor::stepModifier() const {
-    return m_owner ? m_owner->style()->styleHint(QStyle::SH_SpinBox_StepModifier)
-                   : Qt::ControlModifier;
+    if (auto *widget = qobject_cast<QWidget *>(m_owner))
+        return widget->style()->styleHint(QStyle::SH_SpinBox_StepModifier);
+    return QApplication::style()->styleHint(QStyle::SH_SpinBox_StepModifier);
 }
 
 qreal TimelineMarkerEditor::animationScale() const {

@@ -6,7 +6,7 @@
 #include <functional>
 
 class DocumentWorkflowController;
-class QWidget;
+class TitleBarComboBox;
 
 class ProjectPopupWindow final : public QQuickView {
     Q_OBJECT
@@ -17,7 +17,7 @@ class ProjectPopupWindow final : public QQuickView {
     Q_PROPERTY(bool nativePopupFrame READ nativePopupFrame NOTIFY appearanceChanged)
 
 public:
-    explicit ProjectPopupWindow(QWidget &selector);
+    explicit ProjectPopupWindow(TitleBarComboBox &selector);
     void showAt(QQuickItem &anchor, bool keyboard);
     void dismiss(bool restoreFocus = true);
 
@@ -53,10 +53,9 @@ private:
     void restoreEditorFocus();
     void runAfterClose(std::function<void()> command);
 
-    QWidget &m_selector;
+    TitleBarComboBox &m_selector;
     QPointer<DocumentWorkflowController> m_workflow;
     QPointer<QQuickItem> m_anchor;
-    QPointer<QWidget> m_previousWidgetFocus;
     QPointer<QQuickItem> m_previousQuickFocus;
     QVariantList m_recentProjects;
     bool m_restoreFocus = true;

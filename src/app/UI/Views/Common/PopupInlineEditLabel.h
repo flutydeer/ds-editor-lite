@@ -7,7 +7,6 @@
 #include <QTimer>
 
 class QuickInlineTextEdit;
-class QWidget;
 class TransportPopupWindow;
 
 class PopupInlineEditLabel : public QObject {
@@ -15,7 +14,7 @@ class PopupInlineEditLabel : public QObject {
     Q_PROPERTY(QString text READ text NOTIFY textChanged)
     Q_PROPERTY(bool editing READ editing NOTIFY editingChanged)
 public:
-    explicit PopupInlineEditLabel(QWidget *owner);
+    explicit PopupInlineEditLabel(QObject *owner);
 
     QString text() const {
         return m_text;
@@ -46,7 +45,7 @@ protected:
 private:
     void openPopup();
     void endEditing(const QString &draft, bool submit);
-    QWidget *const m_owner;
+    QObject *const m_owner;
     const SingletonRegistry::Context m_context;
     QPointer<TransportPopupWindow> m_popup;
     QPointer<QQuickItem> m_anchor;

@@ -4,7 +4,7 @@
 
 #include <QLocale>
 
-TimeSignatureComboBox::TimeSignatureComboBox(QWidget *parent) : PopupInlineEditLabel(parent) {
+TimeSignatureComboBox::TimeSignatureComboBox(QObject *parent) : PopupInlineEditLabel(parent) {
     m_popup = new TimeSignaturePopupWidget(parent);
     setPopupWindow(m_popup);
 

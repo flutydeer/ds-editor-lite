@@ -3,15 +3,15 @@
 #include "EditorInputSurface.h"
 #include "TransportPopupWindow.h"
 #include <lite/Support/ObjectContext.h>
-#include <QApplication>
 #include <QCursor>
+#include <QGuiApplication>
 #include <QMouseEvent>
 #include <QScopedValueRollback>
-#include <QWidget>
+#include <QStyleHints>
 #include <QWindow>
 #include <utility>
 
-PopupInlineEditLabel::PopupInlineEditLabel(QWidget *owner)
+PopupInlineEditLabel::PopupInlineEditLabel(QObject *owner)
     : QObject(owner), m_owner(owner), m_context(SingletonRegistry::current()) {
     ObjectContext::bind(this);
     m_clickTimer.setSingleShot(true);
@@ -46,7 +46,7 @@ void PopupInlineEditLabel::press(QQuickItem *anchor, bool immediate) {
     } else if (immediate) {
         openPopup();
     } else {
-        m_clickTimer.start(QApplication::doubleClickInterval());
+        m_clickTimer.start(QGuiApplication::styleHints()->mouseDoubleClickInterval());
     }
 }
 
@@ -54,6 +54,7 @@ void PopupInlineEditLabel::openPopup() {
     if (std::exchange(m_ignoreNextOpen, false) || !m_anchor || popupOpen())
         return;
     const SingletonRegistry::Scope scope(m_context);
+    m_popup->setPresentationAnchor(m_anchor);
     emit popupAboutToShow();
     preparePopup();
     presentPopup(m_anchor->mapToGlobal(QPointF(0, m_anchor->height())).toPoint());
@@ -134,9 +135,7 @@ bool PopupInlineEditLabel::eventFilter(QObject *object, QEvent *event) {
         if (type == QEvent::MouseButtonPress) {
             const auto *mouse = static_cast<QMouseEvent *>(event);
             const auto *surface = qobject_cast<QWindow *>(object);
-            const auto *widget = qobject_cast<QWidget *>(object);
             if ((surface && surface != owner && surface != m_anchor->window()) ||
-                (widget && widget->window() != m_owner->window()) ||
                 !m_editor->contains(mouse->globalPosition()))
                 m_editor->submit();
         } else if (type == QEvent::Wheel || object == m_owner || object == owner) {

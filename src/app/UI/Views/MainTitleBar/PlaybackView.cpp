@@ -1,7 +1,7 @@
 #include "PlaybackView.h"
-#include "TitleBarQuickView.h"
 #include <lite/Support/ObjectContext.h>
 
+#include "TitleBarItem.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Views/Common/TransportPopupWindow.h"
 #include "Controller/AppController.h"
@@ -21,9 +21,9 @@
 
 #include <QColor>
 #include <QEvent>
-#include <QHBoxLayout>
+#include <QCoreApplication>
 #include <QQuickItem>
-#include <QQuickWidget>
+#include <QQuickWindow>
 #include <utility>
 
 
@@ -46,11 +46,9 @@ namespace {
     }
 }
 
-PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent), m_model(appModel) {
-    setAttribute(Qt::WA_StyledBackground);
+PlaybackView::PlaybackView(QObject *parent) : QObject(parent), m_model(appModel) {
     ObjectContext::bind(this);
 
-    m_transport = new QQuickWidget(this);
     const QFont musicFont = FontManager::instance().musicUIFont(13);
     QFont readoutFont(musicFont);
     readoutFont.setPixelSize(14);
@@ -67,13 +65,8 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent), m_model(appModel)
     m_elTime->setFormat(timecodeFormat());
     m_elTime->setPosition(m_tick);
 
-    m_transport->setObjectName(QStringLiteral("playbackButtons"));
-    m_transport->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    m_transport->setFocusPolicy(Qt::StrongFocus);
-    m_transport->setClearColor(Qt::transparent);
-    installEditorQuickIcons(*m_transport->engine());
-    m_hint = new ToolTipFilter(m_transport);
-    m_transport->setInitialProperties({
+    installEditorQuickIcons(sharedEditorQmlEngine());
+    m_transport = createTitleBarItem(QUrl(QStringLiteral("qrc:/ui/TransportBar.qml")), *this, {
         {"colors",      transportColors()                     },
         {"labels",      transportLabels()                     },
         {"fieldColors", TransportPopupWindow::colors()        },
@@ -83,36 +76,29 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent), m_model(appModel)
         {"musicFont",   musicFont                             },
         {"readoutFont", readoutFont                           }
     });
-    m_transport->setSource(QUrl(QStringLiteral("qrc:/ui/TransportBar.qml")));
-    if (auto *bar = m_transport->rootObject()) {
-        const auto resizeBar = [this, bar] {
-            m_transport->setFixedSize(qCeil(bar->implicitWidth()), qCeil(bar->implicitHeight()));
-            updateGeometry();
-        };
-        connect(bar, &QQuickItem::implicitWidthChanged, this, resizeBar);
-        connect(bar, &QQuickItem::implicitHeightChanged, this, resizeBar);
-        resizeBar();
-        TitleBarQuickView::addWidgetBackground(*m_transport, *bar);
-        m_windowChanged = connect(bar, &QQuickItem::windowChanged, this,
-                                  [this, bar](QQuickWindow *window) {
+    m_transport->setObjectName(QStringLiteral("playbackButtons"));
+    m_hint = new ToolTipFilter(m_transport);
+    m_windowChanged = connect(m_transport, &QQuickItem::windowChanged, this,
+                              [this](QQuickWindow *window) {
+        m_hint->setHovered(false);
+        for (auto *popup : findChildren<TransportPopupWindow *>())
+            popup->setPresentationAnchor(window ? m_transport : nullptr);
+    });
+    connect(m_transport, &QQuickItem::visibleChanged, this, [this] {
+        if (!m_transport->isVisible())
             m_hint->setHovered(false);
-            auto *anchor = window && window != m_transport->quickWindow() ? bar : nullptr;
-            for (auto *popup : findChildren<TransportPopupWindow *>())
-                popup->setPresentationAnchor(anchor);
-        });
-        m_buttons = bar->property("buttons").value<QQuickItem *>();
-        connect(m_buttons, SIGNAL(stopRequested()), this, SIGNAL(stopTriggered()));
-        connect(m_buttons, SIGNAL(playRequested()), this, SIGNAL(playTriggered()));
-        connect(m_buttons, SIGNAL(pauseRequested()), this, SIGNAL(pauseTriggered()));
-        connect(m_buttons, SIGNAL(loopRequested()), this, SLOT(toggleLoop()));
-        connect(m_buttons, SIGNAL(autoPageTurnRequested()), this, SLOT(toggleAutoPageTurn()));
-        connect(m_buttons, SIGNAL(hintRequested(QString)), this, SLOT(showTransportHint(QString)));
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, bar, [bar] {
-            bar->setProperty("colors", transportColors());
-            bar->setProperty("fieldColors", TransportPopupWindow::colors());
-        });
-    }
-    installShortcuts();
+    });
+    m_buttons = m_transport->property("buttons").value<QQuickItem *>();
+    connect(m_buttons, SIGNAL(stopRequested()), this, SIGNAL(stopTriggered()));
+    connect(m_buttons, SIGNAL(playRequested()), this, SIGNAL(playTriggered()));
+    connect(m_buttons, SIGNAL(pauseRequested()), this, SIGNAL(pauseTriggered()));
+    connect(m_buttons, SIGNAL(loopRequested()), this, SLOT(toggleLoop()));
+    connect(m_buttons, SIGNAL(autoPageTurnRequested()), this, SLOT(toggleAutoPageTurn()));
+    connect(m_buttons, SIGNAL(hintRequested(QString)), this, SLOT(showTransportHint(QString)));
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, m_transport, [this] {
+        m_transport->setProperty("colors", transportColors());
+        m_transport->setProperty("fieldColors", TransportPopupWindow::colors());
+    });
 
     connect(m_elTempo, &TempoComboBox::popupAboutToShow, this,
             [this] { m_tempoEditTick = playheadTempoTick(); });
@@ -143,12 +129,6 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent), m_model(appModel)
                            [this](const int tick) { emit setPositionTriggered(tick); });
     ObjectContext::connect(m_elTime, &TimeComboBox::formatChanged, this,
                            &PlaybackView::applyTimecodeFormat);
-    auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(m_transport);
-
-    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-
     connect(this, &PlaybackView::setTempoTriggered, appController, &AppController::onSetTempoAt);
     connect(this, &PlaybackView::setTimeSignatureTriggered, appController,
             &AppController::onSetTimeSignatureAt);
@@ -170,8 +150,7 @@ PlaybackView::PlaybackView(QWidget *parent) : QWidget(parent), m_model(appModel)
     connect(playbackController, &PlaybackController::engineBufferingChanged, this,
             [this](const bool buffering) {
                 m_engineBuffering = buffering;
-                if (auto *buttons = m_transport->rootObject())
-                    buttons->setProperty("labels", transportLabels());
+                m_transport->setProperty("labels", transportLabels());
             });
     connect(appModel, &AppModel::modelChanged, this, &PlaybackView::updateView);
     connect(appModel, &AppModel::timelineChanged, this, &PlaybackView::onTimelineChanged);
@@ -290,19 +269,16 @@ PlaybackView::~PlaybackView() {
 }
 
 QList<QShortcut *> PlaybackView::installShortcuts(QWindow *surface) {
-    const auto install = [this](auto *owner) -> QList<QShortcut *> {
-        return {
-            EditorShortcutUtils::addWindow(owner, QKeySequence(Qt::Key_Space), this, [this] {
-                if (m_status == Playing)
-                    emit pauseTriggered();
-                else
-                    emit playTriggered();
-            }),
-            EditorShortcutUtils::addWindow(owner, QKeySequence(Qt::ALT | Qt::Key_L), this,
-                                           &PlaybackView::toggleLoop)
-        };
+    return {
+        EditorShortcutUtils::addWindow(surface, QKeySequence(Qt::Key_Space), this, [this] {
+            if (m_status == Playing)
+                emit pauseTriggered();
+            else
+                emit playTriggered();
+        }),
+        EditorShortcutUtils::addWindow(surface, QKeySequence(Qt::ALT | Qt::Key_L), this,
+                                       &PlaybackView::toggleLoop)
     };
-    return surface ? install(surface) : install(this);
 }
 
 void PlaybackView::setPresentationWindow(QWindow *surface) {
@@ -361,21 +337,12 @@ void PlaybackView::showTransportHint(const QString &text) {
     m_hint->setHovered(false);
     if (!text.isEmpty()) {
         m_hint->setTitle(text);
-        m_hint->setHovered(true);
+        m_hint->setHovered(true, m_transport);
     }
 }
 
-void PlaybackView::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (m_transport && m_transport->rootObject()) {
-        if (event->type() == QEvent::LanguageChange)
-            m_transport->rootObject()->setProperty("labels", transportLabels());
-        else if (event->type() == QEvent::EnabledChange)
-            m_transport->rootObject()->setEnabled(isEnabled());
-    }
-}
-
-void PlaybackView::hideEvent(QHideEvent *event) {
-    m_hint->setHovered(false);
-    QWidget::hideEvent(event);
+void PlaybackView::retranslate() {
+    m_transport->setProperty("labels", transportLabels());
+    QEvent languageChanged(QEvent::LanguageChange);
+    QCoreApplication::sendEvent(this, &languageChanged);
 }

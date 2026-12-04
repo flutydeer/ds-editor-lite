@@ -15,7 +15,7 @@
 #include <QSize>
 
 class QAction;
-class Menu;
+class QuickMenu;
 class MainMenuView;
 class MainWindow;
 class QShortcut;
@@ -31,7 +31,7 @@ public:
 
     MainWindow *m_mainWindow;
 
-    // Theme colors for tinted menu icons (exposed as QSS properties on MainMenuView)
+    // Theme colors for tinted menu icons.
     QColor m_iconColor = {0xE0, 0xE0, 0xE0};
     QColor m_iconDisabledColor = {0x90, 0x90, 0x90};
     // Actions with tinted SVG icons and their source paths/sizes, for re-tinting
@@ -85,37 +85,18 @@ public:
     QAction *actionOpenLogFolder = nullptr;
     QAction *actionOpenDumpFolder = nullptr;
 
-    Menu *menuFile = nullptr;
-    Menu *menuRecentProjects = nullptr;
-    Menu *menuImport = nullptr;
-    Menu *menuExport = nullptr;
-    Menu *menuEdit = nullptr;
-    Menu *menuOptions = nullptr;
-    Menu *menuHelp = nullptr;
-    Menu *menuWindow = nullptr;
+    QuickMenu *menuFile = nullptr;
+    QuickMenu *menuRecentProjects = nullptr;
+    QuickMenu *menuImport = nullptr;
+    QuickMenu *menuExport = nullptr;
+    QuickMenu *menuEdit = nullptr;
+    QuickMenu *menuOptions = nullptr;
+    QuickMenu *menuHelp = nullptr;
+    QuickMenu *menuWindow = nullptr;
+    QuickMenu *m_overflowMenu = nullptr;
+    QList<QAction *> m_topLevelMenus;
 
-    // All geometry decisions are made from the full menu set. Qt's private
-    // extension button is never used or styled.
-    QPointer<QAction> m_overflowAction;
-    QPointer<Menu> m_overflowMenu;
-    QList<QPointer<QAction>> m_topLevelMenus;
-    bool m_updatingOverflow = false;
-    // The menu bar renders its actions inside the window; see
-    // MainMenuView::setInWindowMenu.
-    bool m_inWindowMenu = true;
-    // Number of top-level menus currently inline on the menu bar. -1 forces the
-    // first update to rebuild both action lists.
-    int m_keepCount = -1;
-
-    void initOverflowUi();
-    void refreshOverflowIcon();
     void retranslateOverflowUi();
-    void updateOverflow();
-    void syncOverflowActions(int keepCount);
-    [[nodiscard]] int inlineRightEdge(const QList<QAction *> &items, int start,
-                                      int spacing) const;
-    [[nodiscard]] int fullInlineWidth() const;
-    [[nodiscard]] int minimumInlineWidth() const;
 
     QString m_undoName;
     QString m_redoName;
@@ -165,15 +146,15 @@ public:
     void initApplicationFileActions();
     void initFileActions();
     void initEditActions();
-    QList<QShortcut *> initEditShortcuts(QWindow *surface = nullptr);
+    QList<QShortcut *> initEditShortcuts(QWindow *surface);
     void setActionShortcut(QAction *action, const QKeySequence &key,
                            Qt::ShortcutContext context);
 
-    Menu *buildFileMenu();
-    Menu *buildApplicationFileMenu();
-    Menu *buildEditMenu();
-    Menu *buildOptionsMenu();
-    Menu *buildHelpMenu();
+    QuickMenu *buildFileMenu();
+    QuickMenu *buildApplicationFileMenu();
+    QuickMenu *buildEditMenu();
+    QuickMenu *buildOptionsMenu();
+    QuickMenu *buildHelpMenu();
     void retranslateUi();
 
 private:

@@ -4,7 +4,7 @@
 class TempoPopupWidget final : public TimelineMarkerPopup {
     Q_OBJECT
 public:
-    explicit TempoPopupWidget(QWidget *parent = nullptr);
+    explicit TempoPopupWidget(QObject *parent = nullptr);
 
     void setTempo(double value) {
         m_editor->setTempo(value);

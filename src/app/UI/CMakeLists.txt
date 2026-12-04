@@ -28,6 +28,7 @@ add_library(EditorGuiCore STATIC
     Views/Common/EditorViewportController.cpp
     Views/MainTitleBar/SystemWindowButton.cpp
     Views/MainTitleBar/WindowCaptionHost.cpp
+    Views/MainTitleBar/WindowControlAppearance.cpp
     Views/TrackEditor/SingingClipPreviewLayout.cpp
     Views/TrackEditor/TrackClipPaintCache.cpp
     ../Resources/lite_res.qrc

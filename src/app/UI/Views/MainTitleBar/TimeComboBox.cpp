@@ -5,7 +5,7 @@
 
 #include <lite/ProjectModel/AppModel/AppModel.h>
 
-TimeComboBox::TimeComboBox(QWidget *parent) : PopupInlineEditLabel(parent), m_model(appModel) {
+TimeComboBox::TimeComboBox(QObject *parent) : PopupInlineEditLabel(parent), m_model(appModel) {
     m_popup = new TimePopupWidget(parent);
     setPopupWindow(m_popup);
 

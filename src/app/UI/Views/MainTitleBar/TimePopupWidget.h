@@ -12,7 +12,7 @@ class TimePopupWidget final : public TransportPopupWindow {
     Q_PROPERTY(QString elapsedPosition READ elapsedPosition NOTIFY positionChanged)
     Q_PROPERTY(int formatIndex READ formatIndex NOTIFY formatIndexChanged)
 public:
-    explicit TimePopupWidget(QWidget *owner = nullptr);
+    explicit TimePopupWidget(QObject *owner = nullptr);
     void setPosition(int tick);
     void setFormat(AppearanceOption::TimecodeFormat format);
     void showAt(const QPoint &globalPos);

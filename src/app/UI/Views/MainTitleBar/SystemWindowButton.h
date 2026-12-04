@@ -1,13 +1,14 @@
 #pragma once
 
+#include "TitleBarSections.h"
 #include <lite/GUI/Animation/IAnimatable.h>
 #include <QQuickWidget>
 
-// The document window registers the Quick button with its native window agent.
+// The widget dialog presents this control through its own title bar.
 class SystemWindowButton final : public QQuickWidget, public IAnimatable {
     Q_OBJECT
 public:
-    enum class Role { Minimize, Maximize, Close };
+    using Role = WindowControl;
     explicit SystemWindowButton(Role role, QWidget *parent);
     void setChecked(bool checked);
 signals:

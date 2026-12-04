@@ -14,7 +14,7 @@ class TimeComboBox : public PopupInlineEditLabel {
     Q_OBJECT
 
 public:
-    explicit TimeComboBox(QWidget *parent = nullptr);
+    explicit TimeComboBox(QObject *parent = nullptr);
     ~TimeComboBox() override = default;
 
     void setPosition(int tick);

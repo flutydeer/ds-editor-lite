@@ -1,31 +1,31 @@
-#ifndef MAINMENUVIEW_H
-#define MAINMENUVIEW_H
+#pragma once
 
-#include "TitleBarSections.h"
-
-#include <QMenuBar>
+#include <QFont>
+#include <QHash>
 #include <QList>
+#include <QObject>
 #include <QPointer>
-#include <QVariant>
+#include <QRect>
+#include <QScopedPointer>
+#include <QVariantList>
+#include <memory>
 
 class QAction;
+class QKeySequence;
 class MainMenuViewPrivate;
 class MainMenuPopupPresenter;
 class MainWindow;
-class QString;
-class Menu;
+class NativeMainMenu;
+class QuickMenu;
 class QQuickItem;
-class QWindow;
 class QShortcut;
+class QWindow;
 
-class MainMenuView : public QMenuBar {
+class MainMenuView : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QColor iconColor READ iconColor WRITE setIconColor)
-    Q_PROPERTY(QColor iconDisabledColor READ iconDisabledColor WRITE setIconDisabledColor)
-
 public:
-    // A parentless bar provides the application menu when there is no project window.
-    MainMenuView(MainWindow *document, QWidget *owner);
+    // The application menu stays available when the last document window closes.
+    MainMenuView(MainWindow *document, QWindow *owner);
     ~MainMenuView() override;
 
     [[nodiscard]] QAction *actionNew();
@@ -34,39 +34,31 @@ public:
     [[nodiscard]] QAction *actionSaveAs();
     void openRecentProject(const QString &filePath);
 
-    // A normal QMenuBar action owns the ellipsis button. It participates in the
-    // ordinary action layout, so it always sits right after the last visible
-    // menu instead of being pinned to the far right by QMenuBar's private
-    // extension widget. Collapsed entries are the original menu actions.
     [[nodiscard]] QAction *overflowAction() const;
-    [[nodiscard]] Menu *overflowMenu() const;
+    [[nodiscard]] QuickMenu *overflowMenu() const;
+    [[nodiscard]] QList<QAction *> actions() const;
     [[nodiscard]] QList<QAction *> topLevelMenuActions() const;
     [[nodiscard]] QList<QAction *> overflowedMenuActions() const;
     [[nodiscard]] bool isOverflowing() const;
-
-    // Whether this menu bar renders its actions inside the window. False when
-    // the platform owns the menu bar (macOS global menu bar, Unity's dbusmenu)
-    // or when the title bar hides it. The adaptive overflow split only applies
-    // to an in-window menu bar: collapsing detaches the menu actions, and the
-    // platform menu bar drops them on ActionRemoved.
+    [[nodiscard]] QRect actionGeometry(const QAction *action) const;
+    [[nodiscard]] QAction *actionAt(const QPoint &position) const;
     [[nodiscard]] bool isInWindowMenu() const;
-    [[nodiscard]] QQuickItem *menuSurface(const QMenu *menu) const;
-    void bindQuickStrip(QQuickItem &strip);
+    [[nodiscard]] bool isNativeMenuBar() const;
+    [[nodiscard]] QQuickItem *menuSurface(const QuickMenu *menu) const;
     [[nodiscard]] QQuickItem *quickStrip() const;
-    void setPresentationWindow(QWindow *surface);
-    void setMnemonicWindow(QWindow *surface);
-    void setInWindowMenu(bool inWindow);
+    [[nodiscard]] QWindow *commandWindow() const;
 
-    // Both hints are derived from the full menu set, never from the current
-    // split, so resizing cannot feed back into the enclosing title bar layout.
-    [[nodiscard]] QSize sizeHint() const override;
-    [[nodiscard]] QSize minimumSizeHint() const override;
+    void bindQuickStrip(QQuickItem &strip);
+    void setPresentationWindow(QWindow *surface);
+    void setNativeMenuBar(bool native);
+    void setInWindowMenu(bool shown);
+    void setFont(const QFont &font);
+    [[nodiscard]] const QFont &font() const { return m_font; }
+    [[nodiscard]] QSize sizeHint() const;
+    [[nodiscard]] QSize minimumSizeHint() const;
 
 protected:
-    bool event(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
-    void changeEvent(QEvent *event) override;
-    void paintEvent(QPaintEvent *event) override;
 
 private slots:
     void openQuickMenu(int index, bool whileOpen);
@@ -77,27 +69,24 @@ private:
     Q_DECLARE_PRIVATE(MainMenuView)
     QScopedPointer<MainMenuViewPrivate> d_ptr;
 
-    [[nodiscard]] int menuItemWidth(const QAction *action) const;
+    void addMenu(QuickMenu *menu);
+    void updateAppearance();
     void updateQuickStrip();
-    void updateQuickSelection();
+    [[nodiscard]] int menuItemWidth(const QAction *action) const;
     [[nodiscard]] int mnemonicIndex(const QKeySequence &shortcut) const;
     void showQuickMenu(int index, bool keyboard);
     bool hoverQuickMenu(QPointF globalPosition);
+
+    QFont m_font;
+    QPointer<QWindow> m_owner;
+    QPointer<QWindow> m_presentationWindow;
+    std::unique_ptr<NativeMainMenu> m_native;
     QPointer<QQuickItem> m_quickStrip;
     MainMenuPopupPresenter *m_popupPresenter = nullptr;
-    QPointer<QWindow> m_presentationWindow;
-    QPointer<QWindow> m_mnemonicWindow;
     QList<QPointer<QShortcut>> m_presentationShortcuts;
     QList<QAction *> m_quickActions;
+    QHash<const QAction *, QRect> m_actionRects;
     QVariantList m_quickEntries;
+    bool m_inWindowMenu = true;
     bool m_updatingQuickStrip = false;
-
-    // Theme color accessors (QSS-overridable via qproperty-*); setters
-    // re-tint the already-generated menu icons
-    [[nodiscard]] QColor iconColor() const;
-    void setIconColor(const QColor &color);
-    [[nodiscard]] QColor iconDisabledColor() const;
-    void setIconDisabledColor(const QColor &color);
 };
-
-#endif // MAINMENUVIEW_H

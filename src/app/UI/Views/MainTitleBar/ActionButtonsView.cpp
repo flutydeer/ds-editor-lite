@@ -1,46 +1,34 @@
 #include "ActionButtonsView.h"
-#include "TitleBarQuickView.h"
 
 #include <lite/History/HistoryManager.h>
 #include "Controller/UndoRedoController.h"
-#include "UI/Utils/EditorQmlEngine.h"
+#include "TitleBarItem.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/IconUtils.h>
 
-#include <QEvent>
-#include <QQmlEngine>
 #include <QQuickItem>
 
-ActionButtonsView::ActionButtonsView(QWidget *parent)
-    : QQuickWidget(&sharedEditorQmlEngine(), parent), m_hint(new ToolTipFilter(this)) {
-    setClearColor(Qt::transparent);
-    setResizeMode(QQuickWidget::SizeRootObjectToView);
-    setFocusPolicy(Qt::StrongFocus);
-    installEditorQuickIcons(*engine());
+ActionButtonsView::ActionButtonsView(QObject *parent) : QObject(parent) {
+    installEditorQuickIcons(sharedEditorQmlEngine());
     m_undoActionName = historyManager->undoActionName();
     m_redoActionName = historyManager->redoActionName();
     auto properties = colors();
     properties.insert(labels());
     properties.insert("canUndo", historyManager->canUndo());
     properties.insert("canRedo", historyManager->canRedo());
-    setInitialProperties(properties);
-    setSource(QUrl(QStringLiteral("qrc:/ui/DocumentActions.qml")));
-    if (auto *strip = rootObject()) {
-        TitleBarQuickView::addWidgetBackground(*this, *strip);
-        const auto sizeToButtons = [this, strip] {
-            setFixedWidth(qRound(strip->implicitWidth()));
-            setMinimumHeight(qRound(strip->implicitHeight()));
-        };
-        connect(strip, &QQuickItem::implicitWidthChanged, this, sizeToButtons);
-        connect(strip, &QQuickItem::implicitHeightChanged, this, sizeToButtons);
-        sizeToButtons();
-        connect(strip, SIGNAL(saveRequested()), this, SIGNAL(saveTriggered()));
-        connect(strip, SIGNAL(undoRequested()), this, SIGNAL(undoTriggered()));
-        connect(strip, SIGNAL(redoRequested()), this, SIGNAL(redoTriggered()));
-        connect(strip, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
-    }
+    m_item = createTitleBarItem(QUrl(QStringLiteral("qrc:/ui/DocumentActions.qml")), *this,
+                                   properties);
+    m_hint = new ToolTipFilter(m_item);
+    connect(m_item, SIGNAL(saveRequested()), this, SIGNAL(saveTriggered()));
+    connect(m_item, SIGNAL(undoRequested()), this, SIGNAL(undoTriggered()));
+    connect(m_item, SIGNAL(redoRequested()), this, SIGNAL(redoTriggered()));
+    connect(m_item, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
+    connect(m_item, &QQuickItem::visibleChanged, this, [this] {
+        if (!m_item->isVisible())
+            m_hint->setHovered(false);
+    });
     connect(this, &ActionButtonsView::undoTriggered, undoRedoController,
             &UndoRedoController::requestUndo);
     connect(this, &ActionButtonsView::redoTriggered, undoRedoController,
@@ -90,24 +78,16 @@ void ActionButtonsView::onUndoRedoChanged(bool canUndo, const QString &undoActio
     updateProperties(properties);
 }
 
-void ActionButtonsView::changeEvent(QEvent *event) {
-    QQuickWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange) {
-        m_undoActionName = historyManager->undoActionName();
-        m_redoActionName = historyManager->redoActionName();
-        updateProperties(labels());
-    }
+void ActionButtonsView::retranslate() {
+    m_undoActionName = historyManager->undoActionName();
+    m_redoActionName = historyManager->redoActionName();
+    updateProperties(labels());
 }
 
 void ActionButtonsView::showHint(const QString &text) {
     m_hint->setHovered(false);
     if (!text.isEmpty()) {
         m_hint->setTitle(text);
-        m_hint->setHovered(true);
+        m_hint->setHovered(true, m_item);
     }
-}
-
-void ActionButtonsView::hideEvent(QHideEvent *event) {
-    m_hint->setHovered(false);
-    QQuickWidget::hideEvent(event);
 }

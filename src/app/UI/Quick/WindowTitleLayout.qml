@@ -5,7 +5,7 @@ import "ScreenGeometry.js" as Geometry
 
 Item {
     id: bar
-    property var hints: ({})
+    property bool menuShown: true
     property int leadingMargin: 6
     property bool reserveTrafficLights: false
     property int iconInset: 0
@@ -57,6 +57,12 @@ Item {
         })
     }
 
+    function mountControl(control: Item, section: Item) {
+        control.parent = section
+        control.anchors.fill = section
+        followSceneOrigin(control)
+    }
+
     Component {
         id: inlineMenu
         MainMenuStrip {
@@ -82,18 +88,17 @@ Item {
     }
 
     component Slot: Item {
-        required property string key
         required property real leading
-        readonly property var hint: bar.hints[key]
+        property bool available: true
         readonly property Item control: children.length ? children[0] : null
-        readonly property bool present: hint ? hint.shown : control !== null
-        readonly property real minimum: present ? (hint ? hint.minimum : Math.max(0, control.Layout.minimumWidth)) : 0
-        readonly property real preferred: present ? (hint ? hint.preferred : control.implicitWidth) : 0
+        readonly property bool present: available && control !== null
+        readonly property real minimum: present ? Math.max(0, control.Layout.minimumWidth) : 0
+        readonly property real preferred: present ? control.implicitWidth : 0
         visible: present
         width: preferred
         x: bar.mirrored ? bar.width - leading - width : leading
-        height: Math.min(bar.height, hint ? hint.maximumHeight
-                              : control && !control.Layout.fillHeight && control.implicitHeight > 0 ? control.implicitHeight : bar.height)
+        height: Math.min(bar.height, control && !control.Layout.fillHeight
+                         && control.implicitHeight > 0 ? control.implicitHeight : bar.height)
         y: Math.floor((bar.height - height) / 2)
     }
     component Divider: Item {
@@ -124,7 +129,7 @@ Item {
     }
     Slot {
         id: menu
-        key: "menu"
+        available: bar.menuShown
         leading: bar.firstX
         // Keep the full menu until the project selector reaches its minimum.
         width: Math.min(preferred, Math.max(minimum, bar.flexibleWidth - selector.minimum - caption.minimum))
@@ -132,7 +137,6 @@ Item {
     Divider { id: beforeSelector; leading: menu.leading + menu.width; needed: selector.present && menu.present }
     Slot {
         id: selector
-        key: "selector"
         leading: beforeSelector.leading + beforeSelector.width
         width: Math.min(preferred, Math.max(minimum, bar.flexibleWidth - menu.width - caption.minimum))
     }
@@ -143,7 +147,6 @@ Item {
     }
     Slot {
         id: caption
-        key: "caption"
         leading: beforeCaption.leading + beforeCaption.width
         width: present ? Math.max(minimum, bar.flexibleWidth - menu.width - selector.width) : 0
     }
@@ -152,13 +155,12 @@ Item {
         leading: caption.leading + caption.width
         needed: actions.present && (menu.present || selector.present || caption.present)
     }
-    Slot { id: actions; key: "actions"; leading: beforeActions.leading + beforeActions.width }
+    Slot { id: actions; leading: beforeActions.leading + beforeActions.width }
     Slot {
         id: playback
-        key: "playback"
         leading: Math.max(actions.leading + actions.width, bar.width - bar.trailingWidth)
     }
-    Slot { id: minimize; key: "minimize"; leading: playback.leading + playback.width + bar.trailingGap }
-    Slot { id: maximize; key: "maximize"; leading: minimize.leading + minimize.width }
-    Slot { id: close; key: "close"; leading: maximize.leading + maximize.width }
+    Slot { id: minimize; leading: playback.leading + playback.width + bar.trailingGap }
+    Slot { id: maximize; leading: minimize.leading + minimize.width }
+    Slot { id: close; leading: maximize.leading + maximize.width }
 }

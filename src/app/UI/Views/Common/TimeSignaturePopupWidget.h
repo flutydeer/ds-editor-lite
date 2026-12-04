@@ -4,7 +4,7 @@
 class TimeSignaturePopupWidget final : public TimelineMarkerPopup {
     Q_OBJECT
 public:
-    explicit TimeSignaturePopupWidget(QWidget *parent = nullptr);
+    explicit TimeSignaturePopupWidget(QObject *parent = nullptr);
 
     void setTimeSignature(int numerator, int denominator) {
         m_editor->setSignature(numerator, denominator);

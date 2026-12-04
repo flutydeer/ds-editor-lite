@@ -7,7 +7,7 @@
 
 using Format = AppearanceOption::TimecodeFormat;
 
-TimePopupWidget::TimePopupWidget(QWidget *owner) : TransportPopupWindow(owner), m_model(appModel) {
+TimePopupWidget::TimePopupWidget(QObject *owner) : TransportPopupWindow(owner), m_model(appModel) {
     setObjectName(QStringLiteral("timePopup"));
     retranslate();
     connect(this, &TransportPopupWindow::languageChanged, this, &TimePopupWidget::retranslate);

@@ -70,7 +70,7 @@ QSize TimelineMarkerView::sizeHint() const {
     return QQuickWidget::sizeHint();
 }
 
-TimelineMarkerPopup::TimelineMarkerPopup(TimelineMarkerEditor::Kind kind, QWidget *owner)
+TimelineMarkerPopup::TimelineMarkerPopup(TimelineMarkerEditor::Kind kind, QObject *owner)
     : TransportPopupWindow(owner), m_editor(new TimelineMarkerEditor(kind, owner, this)) {
 }
 

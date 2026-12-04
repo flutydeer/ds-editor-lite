@@ -22,7 +22,7 @@ protected:
 class TimelineMarkerPopup : public TransportPopupWindow {
     Q_OBJECT
 public:
-    TimelineMarkerPopup(TimelineMarkerEditor::Kind kind, QWidget *owner);
+    TimelineMarkerPopup(TimelineMarkerEditor::Kind kind, QObject *owner);
     void showAt(const QPoint &globalPos);
 
 protected:

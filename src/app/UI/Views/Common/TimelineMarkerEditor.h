@@ -9,8 +9,6 @@
 #include <functional>
 #include <optional>
 
-class QWidget;
-
 class TimelineMarkerEditor : public QObject, public IAnimatable {
     Q_OBJECT
     Q_PROPERTY(bool isTempo READ isTempo CONSTANT)
@@ -26,7 +24,7 @@ class TimelineMarkerEditor : public QObject, public IAnimatable {
     Q_PROPERTY(qreal animationScale READ animationScale NOTIFY appearanceChanged)
 public:
     enum class Kind { Tempo, TimeSignature };
-    TimelineMarkerEditor(Kind kind, QWidget *owner, QObject *parent,
+    TimelineMarkerEditor(Kind kind, QObject *owner, QObject *parent,
                          std::function<qint64()> now = {});
 
     bool isTempo() const {
@@ -94,7 +92,7 @@ private:
     void editNumber(double value);
     bool eventFilter(QObject *watched, QEvent *event) override;
     Kind m_kind;
-    QWidget *m_owner;
+    QObject *m_owner;
     double m_tempo = 0.001;
     int m_numerator = 4;
     int m_denominator = 4;

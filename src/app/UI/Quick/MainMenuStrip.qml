@@ -1,11 +1,14 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import QtQuick.Layouts
 import "ScreenGeometry.js" as Geometry
 
 Item {
     id: strip
     property var entries: []
+    property int minimumWidth: 0
+    Layout.minimumWidth: minimumWidth
     property font menuFont
     property point windowOrigin: Qt.point(0, 0)
     property color ink

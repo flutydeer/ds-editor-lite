@@ -3,13 +3,12 @@
 
 #include <QVariantMap>
 #include <QPointer>
-#include <QWidget>
+#include <QObject>
 
 #include "Global/PlaybackGlobal.h"
 #include "Model/AppOptions/Options/AppearanceOption.h"
 #include "TitleBarSections.h"
 
-class QQuickWidget;
 class QQuickItem;
 class QShortcut;
 class QWindow;
@@ -21,13 +20,14 @@ class TimeComboBox;
 
 using namespace PlaybackGlobal;
 
-class PlaybackView final : public QWidget {
+class PlaybackView final : public QObject {
     Q_OBJECT
 public:
-    explicit PlaybackView(QWidget *parent = nullptr);
+    explicit PlaybackView(QObject *parent = nullptr);
     ~PlaybackView() override;
-    [[nodiscard]] QQuickWidget *quickTransportWidget() const { return m_transport; }
+    [[nodiscard]] QQuickItem *quickTransportItem() const { return m_transport; }
     void setPresentationWindow(QWindow *surface);
+    void retranslate();
 
 signals:
     void setTempoTriggered(int tick, double tempo);
@@ -43,20 +43,16 @@ public slots:
     void onPositionChanged(double tick);
     void onPlaybackStatusChanged(PlaybackStatus status);
 
-protected:
-    void changeEvent(QEvent *event) override;
-    void hideEvent(QHideEvent *event) override;
-
 private slots:
     void toggleLoop();
     void toggleAutoPageTurn();
     void showTransportHint(const QString &text);
 
 private:
-    QList<QShortcut *> installShortcuts(QWindow *surface = nullptr);
+    QList<QShortcut *> installShortcuts(QWindow *surface);
     [[nodiscard]] QVariantMap transportLabels() const;
     AppModel *const m_model;
-    QQuickWidget *m_transport = nullptr;
+    QQuickItem *m_transport = nullptr;
     QQuickItem *m_buttons = nullptr;
     ToolTipFilter *m_hint = nullptr;
     TempoComboBox *m_elTempo = nullptr;
