@@ -21,6 +21,10 @@ Item {
     property int narrowHeight: 72
     property point dragPreviewOrigin
     property var dragPreview
+    // Headless window systems may activate every new window, including tooltips.
+    readonly property bool dragPreviewUsesWindow: Qt.platform.pluginName !== "minimal"
+                                                 && Qt.platform.pluginName !== "offscreen"
+    readonly property bool dragPreviewReady: !!dragPreview?.image && tracks.dragRow === dragPreview.row
     clip: true
     focus: true
 
@@ -325,22 +329,32 @@ Item {
         height: Math.max(0, Math.min(parent.height, Math.round(sidebar.tracks.trackCount * sidebar.tracks.rowHeight) - sidebar.tracks.scrollOffset))
         onMousePreviewChanged: (row, globalOrigin) => sidebar.updateMousePreview(row, globalOrigin)
     }
+    component DragImage: TrackSidebarPreview {
+        opacity: 0.65
+        background: Qt.tint(sidebar.color("surface.window"), sidebar.color("surface.panel"))
+        snapshot: sidebar.dragPreview?.image ?? null
+    }
+    DragImage {
+        readonly property point localOrigin: sidebar.mapFromGlobal(sidebar.dragPreviewOrigin)
+        visible: !sidebar.dragPreviewUsesWindow && sidebar.dragPreviewReady
+        x: localOrigin.x
+        y: localOrigin.y
+        width: sidebar.dragPreview?.width ?? 1
+        height: sidebar.dragPreview?.height ?? 1
+    }
     Window {
         objectName: "trackDragPreview"
         flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowTransparentForInput
                | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
-        transientParent: sidebar.dragPreview?.image ? grip.previewOwner() : null
-        visible: !!sidebar.dragPreview?.image && sidebar.tracks.dragRow === sidebar.dragPreview.row
+        transientParent: sidebar.Window.window
+        visible: sidebar.dragPreviewUsesWindow && sidebar.dragPreviewReady
         x: Math.round(sidebar.dragPreviewOrigin.x)
         y: Math.round(sidebar.dragPreviewOrigin.y)
         width: Math.round(sidebar.dragPreview?.width ?? 1)
         height: Math.round(sidebar.dragPreview?.height ?? 1)
         color: "transparent"
-        TrackSidebarPreview {
+        DragImage {
             anchors.fill: parent
-            opacity: 0.65
-            background: Qt.tint(sidebar.color("surface.window"), sidebar.color("surface.panel"))
-            snapshot: sidebar.dragPreview?.image ?? null
         }
     }
     Rectangle {

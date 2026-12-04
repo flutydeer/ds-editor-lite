@@ -3,7 +3,6 @@
 #include "TrackListModel.h"
 #include <QQuickItem>
 #include <QPointer>
-#include <QWindow>
 #include <QQuickItemGrabResult>
 #include <QQuickPaintedItem>
 
@@ -14,7 +13,6 @@ public:
     explicit TrackSidebarGrip(QQuickItem *parent = nullptr);
     TrackListModel *trackList() const;
     void setTrackList(TrackListModel *model);
-    Q_INVOKABLE QWindow *previewOwner();
 
 signals:
     void mousePreviewChanged(int row, QPointF globalOrigin);

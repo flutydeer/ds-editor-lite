@@ -1,5 +1,4 @@
 #include "TrackSidebarGrip.h"
-#include "UI/Views/Common/EditorInputSurface.h"
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QTouchEvent>
@@ -39,10 +38,6 @@ void TrackSidebarGrip::setTrackList(TrackListModel *model) {
         return;
     cancel();
     m_model = model;
-}
-
-QWindow *TrackSidebarGrip::previewOwner() {
-    return EditorInputSurface(this).renderWindow();
 }
 
 void TrackSidebarGrip::press(QPointF position) {

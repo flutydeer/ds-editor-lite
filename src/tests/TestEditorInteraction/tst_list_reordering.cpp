@@ -28,6 +28,7 @@
 #include <lite/GUI/Controls/IconLabel.h>
 
 #include <QApplication>
+#include <QQmlEngine>
 #include <QCursor>
 #include <QComboBox>
 #include <QDrag>
@@ -372,6 +373,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         auto *indicator =
             list->rootObject()->findChild<QQuickItem *>(QStringLiteral("trackDropIndicator"));
         QTRY_VERIFY(indicator && indicator->isVisible());
+        QCOMPARE(QQmlEngine::objectOwnership(&editor), QQmlEngine::CppOwnership);
     };
     auto *touchDevice = touch ? QTest::createTouchDevice() : nullptr;
     int nextTouchId = 0;
