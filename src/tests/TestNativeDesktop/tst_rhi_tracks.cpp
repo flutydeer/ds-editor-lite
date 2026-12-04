@@ -286,11 +286,27 @@ void NativeDesktopTests::coincidentClipsSelectTheVisibleClip() {
         fixture.command(), {{.trackId = Automation::TrackId(fixture.firstTrackId), .clip = overlay}});
     QVERIFY(added);
     const int upperId = added.get().affectedObjects.first().value;
-    const auto point = fixture.point(720, 0);
-    QVERIFY(fixture.canvas->boundingRect().contains(point));
+
+    QVERIFY(QTest::qWaitForWindowExposed(fixture.host.get()));
+    QTRY_VERIFY(!fixture.canvas->size().isEmpty());
+    QVERIFY(fixture.canvas->centerAt(720, 0));
+    const auto visibleOverlap = [&] {
+        const auto lower = fixture.canvas->clipPresentation(fixture.clipId);
+        const auto upper = fixture.canvas->clipPresentation(upperId);
+        if (!lower || !upper)
+            return QRectF{};
+        return lower->viewportRect.intersected(upper->viewportRect)
+            .intersected(fixture.canvas->boundingRect());
+    };
+    QTRY_VERIFY(!visibleOverlap().isEmpty());
+    const auto point = visibleOverlap().center().toPoint();
+    QVERIFY(visibleOverlap().contains(point));
     TestSupport::trackMouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, point);
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{upperId});
     historyManager->undo();
+    QTRY_VERIFY(!fixture.canvas->clipPresentation(upperId));
+    const auto lower = fixture.canvas->clipPresentation(fixture.clipId);
+    QVERIFY(lower && lower->viewportRect.contains(point));
     TestSupport::trackMouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, point);
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
 }
