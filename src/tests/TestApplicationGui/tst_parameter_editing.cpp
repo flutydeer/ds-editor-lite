@@ -266,6 +266,14 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
     editor.attachQuickContent(nullptr);
     QCOMPARE(canvas->window(), graphics->quickWindow());
+
+    QVERIFY(editor.setRegionVisibility(false, true));
+    editor.attachQuickContent(&dockedSlot);
+    QCOMPARE(canvas->window(), &docked);
+    auto *piano = ParameterInputs::find(&dockedSlot, QStringLiteral("pianoRollScene"));
+    QVERIFY(piano && !piano->isVisible());
+    QTRY_VERIFY(canvas->isVisible());
+    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
 }
 
 void ApplicationGuiTests::parameterSelectorClosesWithItsEditor() {

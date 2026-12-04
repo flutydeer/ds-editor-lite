@@ -20,6 +20,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QShowEvent>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -30,7 +31,7 @@ AudioView::AudioView(QWidget *parent) : QWidget(parent) {
 
     m_canvas = new AudioViewRhiWidget(this);
 
-    m_timelineView = new TimelineView(nullptr, true);
+    m_timelineView = new TimelineView(this, true);
     m_timelineView->setObjectName("audioViewTimelineView");
     m_timelineView->setPixelsPerQuarterNote(pixelsPerQuarterNote);
     m_timelineView->setQuantize(appStatus->pianoRollQuantize);
@@ -38,40 +39,7 @@ AudioView::AudioView(QWidget *parent) : QWidget(parent) {
     connect(appStatus, &AppStatus::pianoRollQuantizeChanged, m_timelineView,
             &TimelineView::setQuantize);
 
-    m_axisView = new AudioChannelAxisView;
-
-    const auto topLeftSpacing = new QWidget();
-    topLeftSpacing->setObjectName("audioViewTopLeftSpacing");
-    topLeftSpacing->setFixedHeight(timelineViewHeight);
-    topLeftSpacing->setFixedWidth(audioChannelAxisWidth);
-
-    m_axisColumn = new QWidget;
-    m_axisColumn->setObjectName("audioViewAxisColumn");
-    m_axisColumn->setFixedWidth(audioChannelAxisWidth);
-    const auto axisLayout = new QVBoxLayout;
-    axisLayout->setContentsMargins(0, 0, 0, 0);
-    axisLayout->setSpacing(0);
-    axisLayout->addWidget(topLeftSpacing);
-    axisLayout->addWidget(m_axisView, 1);
-    m_axisColumn->setLayout(axisLayout);
-
-    m_lbTip = new QLabel(tr("Select a clip to edit"));
-    m_lbTip->setObjectName("lbNullClipTip");
-    m_lbTip->setAlignment(Qt::AlignCenter);
-
-    auto *rightLayout = new QVBoxLayout;
-    rightLayout->setContentsMargins(0, 0, 0, 0);
-    rightLayout->setSpacing(0);
-    rightLayout->addWidget(m_timelineView);
-    rightLayout->addWidget(m_canvas);
-
-    const auto layout = new QHBoxLayout;
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(0);
-    layout->addWidget(m_axisColumn);
-    layout->addLayout(rightLayout, 1);
-    layout->addWidget(m_lbTip, 1);
-    setLayout(layout);
+    m_axisView = new AudioChannelAxisView(this);
 
     connect(m_timelineView, &TimelineView::wheelHorScale, this, &AudioView::onWheelHorScale);
     // A decode finishing writes audioInfo without touching the clip's own signals, so the load
@@ -87,6 +55,46 @@ AudioView::AudioView(QWidget *parent) : QWidget(parent) {
 
 AudioView::~AudioView() {
     disconnect(m_slotDestroyed);
+}
+
+void AudioView::createStandaloneLayout() {
+    m_axisColumn = new QWidget(this);
+    m_axisColumn->setObjectName("audioViewAxisColumn");
+    m_axisColumn->setFixedWidth(audioChannelAxisWidth);
+    auto *topLeftSpacing = new QWidget(m_axisColumn);
+    topLeftSpacing->setObjectName("audioViewTopLeftSpacing");
+    topLeftSpacing->setFixedHeight(timelineViewHeight);
+    topLeftSpacing->setFixedWidth(audioChannelAxisWidth);
+    auto *axisLayout = new QVBoxLayout(m_axisColumn);
+    axisLayout->setContentsMargins(0, 0, 0, 0);
+    axisLayout->setSpacing(0);
+    axisLayout->addWidget(topLeftSpacing);
+    axisLayout->addWidget(m_axisView, 1);
+
+    m_lbTip = new QLabel(tr("Select a clip to edit"), this);
+    m_lbTip->setObjectName("lbNullClipTip");
+    m_lbTip->setAlignment(Qt::AlignCenter);
+
+    auto *rightLayout = new QVBoxLayout;
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(0);
+    rightLayout->addWidget(m_timelineView);
+    rightLayout->addWidget(m_canvas);
+
+    auto *layout = new QHBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(m_axisColumn);
+    layout->addLayout(rightLayout, 1);
+    layout->addWidget(m_lbTip, 1);
+}
+
+void AudioView::showEvent(QShowEvent *event) {
+    if (!m_quickSlot && !layout()) {
+        createStandaloneLayout();
+        updateContentVisibility();
+    }
+    QWidget::showEvent(event);
 }
 
 void AudioView::attachQuickPresentation(QQuickItem *slot) {
@@ -119,6 +127,8 @@ void AudioView::attachQuickPresentation(QQuickItem *slot) {
     if (slot)
         m_slotDestroyed = connect(slot, &QObject::destroyed, this,
                                   [this] { attachQuickPresentation(nullptr); });
+    else if (isVisible() && !layout())
+        createStandaloneLayout();
     updateContentVisibility();
 }
 
@@ -130,8 +140,8 @@ void AudioView::updateQuickAppearance() const {
                                 theme->semanticColor(QStringLiteral("surface.panel")));
     m_quickContent->setProperty(
         "hintColor", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
-    m_quickContent->setProperty("hintText", m_lbTip->text());
-    m_quickContent->setProperty("hintFont", m_lbTip->font());
+    m_quickContent->setProperty("hintText", tr("Select a clip to edit"));
+    m_quickContent->setProperty("hintFont", font());
 }
 
 void AudioView::connectCanvas() {
@@ -196,10 +206,14 @@ void AudioView::updateContentVisibility() const {
     const auto hasClip = m_clip != nullptr;
     if (m_quickContent)
         m_quickContent->setProperty("hasClip", hasClip);
-    m_timelineView->setVisible(hasClip && !m_quickSlot);
-    m_canvas->setVisible(hasClip && !m_quickSlot);
-    m_axisColumn->setVisible(hasClip && !m_quickSlot);
-    m_lbTip->setVisible(!hasClip && !m_quickSlot);
+    const bool standalone = layout() && !m_quickSlot;
+    m_timelineView->setVisible(hasClip && standalone);
+    m_canvas->setVisible(hasClip && standalone);
+    m_axisView->setVisible(hasClip && standalone);
+    if (m_axisColumn) {
+        m_axisColumn->setVisible(hasClip && standalone);
+        m_lbTip->setVisible(!hasClip && standalone);
+    }
 }
 
 PianoRollViewState AudioView::viewState() const {
@@ -247,7 +261,7 @@ void AudioView::setLastPlaybackPosition(const double tick) const {
 
 void AudioView::changeEvent(QEvent *event) {
     QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
+    if (event->type() == QEvent::LanguageChange && m_lbTip)
         m_lbTip->setText(tr("Select a clip to edit"));
     if (event->type() == QEvent::LanguageChange || event->type() == QEvent::FontChange)
         updateQuickAppearance();

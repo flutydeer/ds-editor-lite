@@ -49,9 +49,11 @@ signals:
 
 protected:
     void changeEvent(QEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
     void connectCanvas();
+    void createStandaloneLayout();
     void applyContent();
     void refreshContent();
     void updateContentVisibility() const;

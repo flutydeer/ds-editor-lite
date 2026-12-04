@@ -69,6 +69,7 @@ protected:
 
 private:
     void connectCanvas();
+    void createStandaloneLayout();
     void updatePresentationVisibility() const;
     void layoutQuickPresentation() const;
     void refreshQuickAppearance() const;

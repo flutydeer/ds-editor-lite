@@ -350,6 +350,13 @@ void ApplicationGuiTests::audioEditorKeepsItsStereoViewportWhenDetached() {
     QCOMPARE(canvas->startTick(), moved);
     editor.attachQuickPresentation(nullptr);
     QVERIFY(canvas->window() && canvas->window() != &main);
+
+    editor.resize(main.size());
+    editor.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&editor));
+    QTRY_VERIFY(canvas->isVisible() && canvas->width() > 500 && axis->isVisible());
+    QCOMPARE(axis->channelCount(), 2);
+    QCOMPARE(canvas->startTick(), moved);
 }
 
 void ApplicationGuiTests::audioViewStartsAtTheLeftEnd() {

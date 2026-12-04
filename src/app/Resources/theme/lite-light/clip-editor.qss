@@ -130,17 +130,6 @@ QWidget#pianoRollBottomLeftSpacing {
     border-bottom-left-radius: 6px;
 } */
 
-PianoRollEditorView {
-    background: ${piano.roll.background};
-    border-bottom-left-radius: 6px;
-    border-bottom-right-radius: 6px
-}
-
-PianoRollEditorView::handle:vertical {
-    height: 12px;
-    background-color: ${surface.panel};
-}
-
 ParamEditorInfoArea {
     background: ${surface.panel};
     border-bottom-left-radius: 6px;
