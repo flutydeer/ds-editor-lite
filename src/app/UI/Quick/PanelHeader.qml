@@ -46,7 +46,7 @@ Item {
         y: 6
         width: implicitWidth
         implicitHeight: 28
-        height: Math.max(0, header.height - 13)
+        height: Math.max(0, header.height - 2 * y)
         windowOrigin: Qt.point(header.windowOrigin.x + x, header.windowOrigin.y + y)
     }
     Item {
@@ -55,7 +55,7 @@ Item {
         y: segments.y
         width: Math.max(0, Math.min(header.toolbarHint.width,
                                     header.width - x - header.actionsWidth - 8))
-        height: segments.height
+        height: Math.max(0, header.height - 13)
     }
 
     component PanelButton: Basic.Button {

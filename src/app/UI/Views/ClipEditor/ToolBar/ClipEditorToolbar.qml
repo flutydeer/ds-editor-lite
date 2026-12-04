@@ -117,8 +117,9 @@ Item {
                 text: button.caption
                 font: button.font
                 color: strip.colors[button.enabled ? "text.primary" : "control.foreground.disabled"]
-                originRoot: button.rasterRoot
-                rootOrigin: button.origin
+                originRoot: Window.window ? Window.window.contentItem : null
+                rootOrigin: Geometry.renderOffset(button.rasterRoot, button.origin)
+                alignToScenePixelCenters: true
                 backgroundColor: button.backgroundInk
                 elide: Qt.ElideRight
                 clipGlyphs: true
@@ -366,8 +367,9 @@ Item {
                         font: strip.controlFont
                         color: strip.colors["text.primary"]
                         backgroundColor: strip.colors["toolbarFill"]
-                        originRoot: cell.rasterRoot
-                        rootOrigin: cell.origin
+                        originRoot: Window.window ? Window.window.contentItem : null
+                        rootOrigin: Geometry.renderOffset(cell.rasterRoot, cell.origin)
+                        alignToScenePixelCenters: true
                         clipGlyphs: true
                     }
                     indicator: ScreenPixmapIcon {

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
+import "ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: bar
@@ -97,8 +98,9 @@ FocusScope {
                     font: segment.font
                     color: segment.checked ? bar.checkedInk : bar.ink
                     horizontalAlignment: Qt.AlignHCenter
-                    originRoot: bar
-                    rootOrigin: bar.windowOrigin
+                    originRoot: Window.window ? Window.window.contentItem : null
+                    rootOrigin: Geometry.renderOffset(bar, bar.windowOrigin)
+                    alignToScenePixelCenters: true
                     backgroundColor: Qt.tint(bar.underlyingColor, segment.fill)
                     translucentSurface: true
                 }
