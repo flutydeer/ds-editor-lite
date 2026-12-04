@@ -9,11 +9,12 @@
 #include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Controls/ToolTipFilter.h>
 
-ToolTipFilter::ToolTipFilter(QWidget *parent, const int showDelay, const bool followCursor,
+ToolTipFilter::ToolTipFilter(QObject *parent, const int showDelay, const bool followCursor,
                              const bool animation)
     : QObject(parent) {
-    m_parent = parent;
-    parent->setAttribute(Qt::WA_Hover, true);
+    m_widget = qobject_cast<QWidget *>(parent);
+    if (m_widget)
+        m_widget->setAttribute(Qt::WA_Hover, true);
     m_showDelay = showDelay;
     m_followCursor = followCursor;
     m_animationEnabled = animation;
@@ -96,7 +97,7 @@ void ToolTipFilter::showToolTip() {
     if (m_hoverWindow && (!m_hoverItem || !m_hoverItem->isVisible()))
         return;
     if (!m_tooltip) {
-        auto *tip = new ToolTip(m_parent->toolTip(), m_parent);
+        auto *tip = new ToolTip(title(), parent());
         m_tooltip = tip;
         tip->setAnimationEnabled(m_animationEnabled);
         if (!m_shortcutKey.isEmpty())
@@ -108,7 +109,7 @@ void ToolTipFilter::showToolTip() {
             tip->deleteLater();
         });
     }
-    m_tooltip->setTitle(m_parent->toolTip());
+    m_tooltip->setTitle(title());
     m_tooltip->showAt(QCursor::pos(), m_hoverWindow);
 }
 
@@ -145,11 +146,14 @@ void ToolTipFilter::setAnimation(const bool on) {
 }
 
 QString ToolTipFilter::title() const {
-    return m_parent->toolTip();
+    return m_widget ? m_widget->toolTip() : m_title;
 }
 
-void ToolTipFilter::setTitle(const QString &text) const {
-    m_parent->setToolTip(text);
+void ToolTipFilter::setTitle(const QString &text) {
+    if (m_widget)
+        m_widget->setToolTip(text);
+    else
+        m_title = text;
     if (m_tooltip)
         m_tooltip->setTitle(text);
 }

@@ -11,7 +11,7 @@ class QWindow;
 class ToolTipFilter : public QObject {
 
 public:
-    explicit ToolTipFilter(QWidget *parent, int showDelay = 1000, bool followCursor = false,
+    explicit ToolTipFilter(QObject *parent, int showDelay = 1000, bool followCursor = false,
                            bool animation = true);
     ~ToolTipFilter() override;
 
@@ -22,7 +22,7 @@ public:
     [[nodiscard]] bool animation() const;
     void setAnimation(bool on);
     [[nodiscard]] QString title() const;
-    void setTitle(const QString &text) const;
+    void setTitle(const QString &text);
     void setHovered(bool hovered, QQuickItem *source = nullptr);
     [[nodiscard]] QString shortcutKey() const;
     void setShortcutKey(const QString &text);
@@ -34,7 +34,8 @@ public:
 protected:
     QTimer m_timer;
     QPointer<ToolTip> m_tooltip;
-    QWidget *m_parent;
+    QWidget *m_widget = nullptr;
+    QString m_title;
     int m_showDelay;
     bool m_followCursor;
     bool m_animationEnabled;
