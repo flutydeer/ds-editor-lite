@@ -1,6 +1,7 @@
 #include "tst_native_desktop.h"
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/PanelControls.h"
+#include "../TestSupport/PresentationMarker.h"
 #include "Automation/CoreRuntime.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Window/DetachedPanelWindow.h"
@@ -172,6 +173,8 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     MainWindow window;
     TestSupport::placeWindowOnScreen(window, {1200, 800});
     window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.raise();
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
     auto *mainTitle = window.titleBar();
@@ -221,6 +224,9 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     if (QTest::currentTestFailed())
         return;
     const auto closeDetached = [&](DetachedPanelWindow &host) {
+        host.raise();
+        host.requestActivate();
+        QVERIFY(QTest::qWaitForWindowFocused(&host));
         if (useWindowClose || TitleBarSections::currentPlatform() == ChromePlatform::MacOS) {
             // AppKit buttons are not QWidgets. Exercise the close-event path
             // they use rather than looking for a custom Qt close button.
@@ -254,6 +260,11 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     const auto detachedGeometry = detached->geometry();
     auto *panelHeader = bottom->titleBar()->quickContent();
     QCOMPARE(panelHeader->window(), static_cast<QQuickWindow *>(detached));
+#ifdef Q_OS_WIN
+    TestSupport::PresentationMarker marker(*panelHeader);
+    marker.setPosition({18, 6});
+    const bool desktopCapture = QTest::qWaitFor([&] { return marker.presentedOnScreen(); }, 2000);
+#endif
     bool awaitingSwap = false;
     bool presented = false;
     QObject presentationObserver;
@@ -275,7 +286,15 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     QCOMPARE(workspace->editor(), bottom);
     QTRY_COMPARE(workspace->panelSizes(), sizes);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
-    QTRY_VERIFY2(presented, "The main window did not present the docked panel");
+#ifdef Q_OS_WIN
+    if (desktopCapture) {
+        QTRY_VERIFY2(marker.window() == &window && marker.presentedOnScreen(),
+                     "The docked panel was not visible on the desktop");
+    } else
+#endif
+    {
+        QTRY_VERIFY2(presented, "The main window did not present the docked panel");
+    }
     // Docking restores the panel's own dock controls.
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     detached = window.detachedPanelWindow();

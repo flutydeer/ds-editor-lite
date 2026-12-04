@@ -3,6 +3,7 @@
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Utils/QuickMenu.h"
 #include "QuickItems.h"
+#include "PointerInput.h"
 
 #include <QAction>
 #include <QPointer>
@@ -34,6 +35,8 @@ namespace TestSupport {
         auto *strip = bar.quickStrip();
         QVERIFY(strip && strip->isVisible() && strip->window());
         const auto position = bar.actionGeometry(menu.menuAction()).center();
+        if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
+            hoverWindowAtGlobal(*strip->window(), strip->mapToGlobal(position).toPoint());
         QTest::mouseClick(strip->window(), Qt::LeftButton, Qt::NoModifier,
                           strip->mapToScene(position).toPoint());
         QTRY_VERIFY(bar.menuSurface(&menu));

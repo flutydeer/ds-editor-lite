@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/QuickClipToolbar.h"
 #include "../TestSupport/PointerInput.h"
+#include "../TestSupport/PresentationMarker.h"
 #include "TransportInput.h"
 #include "UI/Views/TrackEditor/TrackCanvasItem.h"
 #include "UI/Views/TrackEditor/InfoLane/InfoLaneItem.h"
@@ -121,7 +122,6 @@
 #include <QTemporaryDir>
 #include <QLayout>
 #include <QRegularExpression>
-#include <QQuickPaintedItem>
 #include <QQuickWidget>
 #include <QGraphicsOpacityEffect>
 #include <QStringList>
@@ -698,39 +698,6 @@ namespace {
         return frame;
     }
 
-    // Observing this marker appear and disappear orders captures after the page change.
-    // The measured frame contains only application content, even when a canvas failed to draw.
-    class PresentationMarker final : public QQuickPaintedItem {
-    public:
-        explicit PresentationMarker(QQuickWindow &owner) : QQuickPaintedItem(owner.contentItem()) {
-            setPosition(QPointF(owner.width() / 2, owner.height() / 2));
-            setSize({12, 6});
-            setZ(1000);
-            setVisible(false);
-        }
-
-        bool presentIn(const QImage &frame) const {
-            const auto matches = [&](const QPoint &local, const QColor &mark) {
-                const auto at = (mapToScene(local) * window()->effectiveDevicePixelRatio()).toPoint();
-                if (!frame.rect().contains(at))
-                    return false;
-                const auto observed = frame.pixelColor(at);
-                return std::max({qAbs(observed.red() - mark.red()),
-                                 qAbs(observed.green() - mark.green()),
-                                 qAbs(observed.blue() - mark.blue())}) <= 8;
-            };
-            return matches({3, 3}, first) && matches({9, 3}, second);
-        }
-
-        void paint(QPainter *painter) override {
-            painter->fillRect(0, 0, 6, 6, first);
-            painter->fillRect(6, 0, 6, 6, second);
-        }
-
-    private:
-        const QColor first{247, 9, 129}, second{11, 235, 69};
-    };
-
     void capturePresentedEditor(EditorWorkspaceHost &window, const QDir &output) {
         const QString folder = QStringLiteral("presented-client");
         QVERIFY(output.mkpath(folder));
@@ -742,8 +709,8 @@ namespace {
         QImage frame = presentedClientFrame(window, report);
         bool synchronized = true;
         if (!frame.isNull()) {
-            PresentationMarker marker(window);
-            marker.setVisible(true);
+            TestSupport::PresentationMarker marker(*window.contentItem());
+            marker.setPosition(QPointF(window.width() / 2, window.height() / 2));
             const auto awaitMarker = [&](bool visible) {
                 window.update();
                 QGuiApplication::sync();
@@ -1366,7 +1333,7 @@ namespace {
         QVERIFY(bar);
         if (!bar->isInWindowMenu())
             return;
-        const auto take = [&](const char *label, const QString &caption) {
+        const auto take = [&](const char *label, const QString &caption, bool checkNoteCommands = false) {
             const auto title = QCoreApplication::translate("MainMenuViewPrivate", label);
             const auto actions = bar->topLevelMenuActions();
             const auto match = std::find_if(actions.cbegin(), actions.cend(), [&](QAction *action) {
@@ -1386,6 +1353,13 @@ namespace {
             QVERIFY(surface && surface->window());
             auto *popup = surface->window();
             QVERIFY(popup != &window && QTest::qWaitForWindowExposed(popup));
+            if (checkNoteCommands) {
+                const auto commands = menu->actions();
+                const auto copy = std::find_if(commands.cbegin(), commands.cend(), [](QAction *action) {
+                    return action->shortcut().matches(QKeySequence::Copy) == QKeySequence::ExactMatch;
+                });
+                QVERIFY(copy != commands.cend() && (*copy)->isEnabled());
+            }
             gallery.addQuickFrame(popup->grabWindow(), Module::Workspace, caption);
             QTest::keyClick(popup, Qt::Key_Escape);
             QTRY_VERIFY(!bar->menuSurface(menu));
@@ -1418,7 +1392,7 @@ namespace {
         QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
         QVERIFY(runtime->facade().setSelectedNotes(commandContext, Automation::ClipId(activeClip),
                                                    {selectedNote}));
-        take("&Edit", QStringLiteral("Edit menu"));
+        take("&Edit", QStringLiteral("Edit menu"), true);
     }
 
     void captureMarkerEditors(Gallery &gallery, MainWindow &window) {
@@ -1897,9 +1871,6 @@ void ApplicationGuiTests::captureUiGallery() try {
 
     const auto capturePackages = [&gallery](WindowDialogs::Owner owner) {
         PackageManagerDialog packages(owner);
-        auto *theme = ThemeManager::instance();
-        theme->addStyleRoot(&packages);
-        const auto removeStyle = qScopeGuard([&] { theme->removeStyleRoot(&packages); });
         packages.show();
         packages.activateWindow();
         QCursor::setPos(packages.mapToGlobal(QPoint(10, 10)));
@@ -1944,9 +1915,6 @@ void ApplicationGuiTests::captureUiGallery() try {
         matched->setPathStatus(AudioClip::PathStatus::Unconfirmed);
         const int missing = (*clip)->id();
         ResourceCheckDialog resources({missing}, {matched->id()});
-        auto *theme = ThemeManager::instance();
-        theme->addStyleRoot(&resources);
-        const auto removeStyle = qScopeGuard([&] { theme->removeStyleRoot(&resources); });
         resources.resize(1000, 560);
         resources.show();
         resources.activateWindow();
@@ -1986,9 +1954,6 @@ void ApplicationGuiTests::captureUiGallery() try {
                                std::make_shared<FillLyric::LyricLanguageContext>(
                                    QStringList{TestSupport::fixtureLanguage()},
                                    TestSupport::fixtureLanguage(), QString{}));
-            auto *theme = ThemeManager::instance();
-            theme->addStyleRoot(&dialog);
-            const auto removeStyle = qScopeGuard([&] { theme->removeStyleRoot(&dialog); });
             dialog.resize(960, 640);
             dialog.show();
             dialog.activateWindow();
@@ -2060,9 +2025,6 @@ void ApplicationGuiTests::captureUiGallery() try {
         partial.fixedWeights = {0.37};
         const auto capture = [&](const QString &name, const SpeakerMixModel::SpeakerMixData &mix) {
             SpeakerMixDialog dialog(singer, mix);
-            auto *theme = ThemeManager::instance();
-            theme->addStyleRoot(&dialog);
-            const auto removeStyle = qScopeGuard([&] { theme->removeStyleRoot(&dialog); });
             dialog.resize(552, 436);
             dialog.show();
             dialog.activateWindow();

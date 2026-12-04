@@ -303,16 +303,10 @@ namespace {
             historyManager->reset();
         }
 
-        void moveTo(const QPoint &position) const {
-            // Edge scrolling reads the native cursor while waiting for a frame.
+        void hoverAt(const QPoint &position) const {
             QCursor::setPos(canvas->mapToGlobal(position).toPoint());
-            // Deliver pending platform movement before the synthetic drag position.
             QCoreApplication::processEvents();
             QTest::mouseMove(canvas->window(), position);
-        }
-
-        void hoverAt(const QPoint &position) const {
-            moveTo(position);
         }
 
         void waitForFrame(QEventLoop::ProcessEventsFlags flags = QEventLoop::AllEvents) const {
@@ -443,7 +437,7 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
     fixture.canvas->setEditMode(ClipEditorGlobal::DrawNote);
     const auto position = fixture.pointFor(2040, 60);
     QVERIFY(fixture.canvas->boundingRect().toRect().contains(position));
-    fixture.moveTo(position);
+    fixture.hoverAt(position);
     QTest::mousePress(fixture.canvas->window(), Qt::LeftButton, Qt::NoModifier, position);
     QTest::mouseRelease(fixture.canvas->window(), Qt::LeftButton, Qt::NoModifier, position);
     fixture.waitForFrame();
@@ -1752,7 +1746,7 @@ void NativeDesktopTests::rhiCtrlDraggingANoteCopiesTheSelection() {
     const auto original = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
 
     QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
-    fixture.moveTo(release);
+    QTest::mouseMove(canvas.window(), release);
     // With no pointer event in between, holding Ctrl has to turn the running move
     // into a copy: the note stays put and the preview shows where the copy lands.
     QTest::keyPress(canvas.window(), Qt::Key_Control);
@@ -1815,8 +1809,9 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
     QVERIFY(canvas.boundingRect().toRect().contains(press));
     QVERIFY(canvas.boundingRect().toRect().contains(release));
     auto before = fixture.runtime().documentVersion();
+    fixture.hoverAt(press);
     QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
-    fixture.moveTo(release);
+    QTest::mouseMove(canvas.window(), release);
     QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 1);
     const auto preview = appStatus->pianoRollNoteEditPreview.get().first();
     QCOMPARE(preview.rStart, 960);
@@ -1918,7 +1913,7 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
         before = fixture.runtime().documentVersion();
     }
     QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
-    fixture.moveTo(release);
+    QTest::mouseMove(canvas.window(), release);
     QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, release);
     QCOMPARE(note->localStart(), 960);
     QCOMPARE(note->keyIndex(), 62);
@@ -2055,9 +2050,11 @@ void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion() {
         touchSequence.press(0, press).commit();
         touchSequence.move(0, release).commit();
     } else {
+        fixture.hoverAt(press);
+        QTRY_COMPARE(canvas.cursor().shape(), Qt::SizeHorCursor);
         QTest::mousePress(canvas.window(), Qt::LeftButton, joint ? Qt::ShiftModifier : Qt::NoModifier,
                           press);
-        fixture.moveTo(release);
+        QTest::mouseMove(canvas.window(), release);
     }
     QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), joint ? 2 : 1);
     const auto previews = appStatus->pianoRollNoteEditPreview.get();
@@ -2228,7 +2225,7 @@ void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically() {
         const auto start = fixture.pointFor(360, acrossCurves ? 60.5 : 64);
         const auto end = fixture.pointFor(acrossCurves ? 2040 : 1200, acrossCurves ? 59.5 : 59);
         QVERIFY(canvas.boundingRect().toRect().contains(start) && canvas.boundingRect().toRect().contains(end));
-        fixture.moveTo(start);
+        fixture.hoverAt(start);
         QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, start);
         QTest::mouseMove(canvas.window(), end);
         fixture.waitForFrame(QEventLoop::ExcludeUserInputEvents);
@@ -2259,7 +2256,7 @@ void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically() {
     });
     const auto dragGroup = [&] {
         const auto startTick = canvas.startTick();
-        fixture.moveTo(press);
+        fixture.hoverAt(press);
         if (edgeScroll) {
             QVERIFY(canvas.window());
             // The scroll timer checks Qt's application-wide mouse-button state.
@@ -2420,7 +2417,7 @@ void NativeDesktopTests::rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor(
     const auto targetTick = crossCurve ? 2400 : insertedTick + 240;
     const auto release = fixture.pointFor(targetTick, 61);
     QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
-    fixture.moveTo(release);
+    QTest::mouseMove(canvas.window(), release);
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
@@ -2441,7 +2438,7 @@ void NativeDesktopTests::rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor(
         return;
     if (crossCurve) {
         QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
-        fixture.moveTo(release);
+        QTest::mouseMove(canvas.window(), release);
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
@@ -2582,7 +2579,7 @@ void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically() {
             QVERIFY(TestSupport::sendTabletEvent(*canvas.window(), pen, QEvent::TabletMove, second, 0.7,
                                                  Qt::NoButton, Qt::LeftButton));
         else
-            fixture.moveTo(second);
+            QTest::mouseMove(canvas.window(), second);
     };
     const auto release = [&] {
         if (edgeScroll) {
@@ -2833,7 +2830,7 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
         const auto drawTo = fixture.pointFor(2880, 64);
         QVERIFY(canvas.boundingRect().toRect().contains(drawFrom) && canvas.boundingRect().toRect().contains(drawTo));
         QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, drawFrom);
-        fixture.moveTo(drawTo);
+        QTest::mouseMove(canvas.window(), drawTo);
         QCOMPARE(fixture.clip->notes().count(), 2);
         QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, drawTo);
         QCOMPARE(fixture.clip->notes().count(), 3);
@@ -3024,7 +3021,7 @@ void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit() {
             QVERIFY(TestSupport::sendTabletEvent(*canvas.window(), pen, QEvent::TabletMove, finish, 0.7,
                                                  Qt::NoButton, Qt::LeftButton));
         else
-            fixture.moveTo(finish);
+            QTest::mouseMove(canvas.window(), finish);
     };
     const auto release = [&] {
         if (finger)
@@ -3096,7 +3093,7 @@ void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit() {
     QVERIFY(!historyManager->canUndo());
     if (penEraser) {
         QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, start);
-        fixture.moveTo(finish);
+        QTest::mouseMove(canvas.window(), finish);
         QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, finish);
         checkDrawnSample();
         historyManager->undo();
@@ -3338,7 +3335,7 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
     const auto end = fixture.pointFor(1200, 61);
     for (bool commit : {false, true}) {
         QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, start);
-        fixture.moveTo(end);
+        QTest::mouseMove(canvas.window(), end);
         QVERIFY(editSessionManager->hasActiveTransaction());
         QCOMPARE(first->localStart(), 480);
         QCOMPARE(second->localStart(), 1200);
