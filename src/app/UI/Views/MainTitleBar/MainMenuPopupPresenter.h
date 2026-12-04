@@ -27,4 +27,5 @@ private:
     MainMenuView &m_bar;
     QHash<const QuickMenu *, QPointer<QQuickItem>> m_open;
     QPointer<QQuickItem> m_previousQuickFocus;
+    bool m_hasFocusSnapshot = false;
 };

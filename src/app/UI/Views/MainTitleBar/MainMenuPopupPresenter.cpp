@@ -20,7 +20,8 @@ QVariantMap MainMenuPopupPresenter::prepare(QObject *source) {
     auto *menu = qobject_cast<QuickMenu *>(source);
     if (!menu)
         return {};
-    if (m_open.isEmpty()) {
+    if (!m_hasFocusSnapshot) {
+        m_hasFocusSnapshot = true;
         m_previousQuickFocus.clear();
         auto *scene = m_bar.quickStrip() ? m_bar.quickStrip()->window() : nullptr;
         if (scene)
@@ -74,6 +75,7 @@ void MainMenuPopupPresenter::restoreEditorFocus() {
         return;
     const auto target = m_previousQuickFocus;
     m_previousQuickFocus.clear();
+    m_hasFocusSnapshot = false;
     auto *surface = m_bar.commandWindow();
     const auto *strip = m_bar.quickStrip();
     const auto *active = QGuiApplication::focusWindow();

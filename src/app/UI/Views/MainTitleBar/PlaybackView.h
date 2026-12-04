@@ -27,6 +27,7 @@ public:
     ~PlaybackView() override;
     [[nodiscard]] QQuickItem *quickTransportItem() const { return m_transport; }
     void setPresentationWindow(QWindow *surface);
+    void refreshPopupFont();
     void retranslate();
 
 signals:

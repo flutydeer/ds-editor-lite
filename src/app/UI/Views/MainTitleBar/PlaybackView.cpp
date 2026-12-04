@@ -346,3 +346,8 @@ void PlaybackView::retranslate() {
     QEvent languageChanged(QEvent::LanguageChange);
     QCoreApplication::sendEvent(this, &languageChanged);
 }
+
+void PlaybackView::refreshPopupFont() {
+    QEvent fontChanged(QEvent::FontChange);
+    QCoreApplication::sendEvent(this, &fontChanged);
+}

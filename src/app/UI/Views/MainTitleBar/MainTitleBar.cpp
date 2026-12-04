@@ -139,6 +139,8 @@ void MainTitleBar::setFont(const QFont &font) {
         m_titleComboBox->setFont(font);
     if (m_menuView)
         m_menuView->setFont(font);
+    if (m_playbackView)
+        m_playbackView->refreshPopupFont();
 }
 
 QList<QRect> MainTitleBar::dividerRects() const { return m_layout->dividerRects(); }

@@ -1,11 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import QtQuick.Layouts
 
 Item {
     id: strip
     implicitWidth: buttons.implicitWidth + 6
     implicitHeight: buttons.implicitHeight
+    Layout.fillHeight: true
 
     required property color iconColor
     required property color disabledIconColor
