@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/WindowDialogs.h"
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/QuickEditorWindow.h"
@@ -607,7 +608,7 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     QTimer search;
     search.setInterval(10);
     connect(&search, &QTimer::timeout, &window, [&] {
-        auto *dialog = window.findChild<SearchDialog *>();
+        auto *dialog = TestSupport::visibleDialogForWindow<SearchDialog>(window);
         if (!dialog)
             return;
         search.stop();

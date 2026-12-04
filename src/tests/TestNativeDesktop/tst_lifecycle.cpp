@@ -1,4 +1,5 @@
 #include "tst_native_desktop.h"
+#include "../TestSupport/WindowDialogs.h"
 #include "../TestSupport/PanelControls.h"
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/FixtureAudioDriver.h"
@@ -299,15 +300,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     QVERIFY(!pending.stopped());
     QVERIFY(!qApp->property("restart").toBool());
     QPointer<TaskDialog> progress;
-    const auto progressForDocument = [&]() -> TaskDialog * {
-        for (auto *widget : QApplication::topLevelWidgets())
-            if (auto *dialog = qobject_cast<TaskDialog *>(widget);
-                dialog && dialog->isVisible() && dialog->windowHandle() &&
-                dialog->windowHandle()->transientParent() == &window)
-                return dialog;
-        return nullptr;
-    };
-    QTRY_VERIFY((progress = progressForDocument()));
+    QTRY_VERIFY((progress = TestSupport::visibleDialogForWindow<TaskDialog>(window)));
     QVERIFY(!window.close());
     QCOMPARE(approved.count(), 1);
     QCOMPARE(runtime.documentVersion(), version);

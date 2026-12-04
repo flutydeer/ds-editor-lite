@@ -20,17 +20,6 @@ int ParamValueAxis::labelHeight() const {
         .height();
 }
 
-void ParamValueAxis::setHostBackground(std::function<QImage()> source) {
-    m_backgroundSource = std::move(source);
-    polish();
-    update();
-}
-
-void ParamValueAxis::updatePolish() {
-    if (m_backgroundSource)
-        m_background = m_backgroundSource();
-}
-
 void ParamValueAxis::paint(QPainter *painter) {
     const auto dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
     const auto transform = painter->deviceTransform();
@@ -44,10 +33,7 @@ void ParamValueAxis::paint(QPainter *painter) {
     background.lineTo(radius, height());
     background.arcTo(0, height() - 2 * radius, 2 * radius, 2 * radius, -90, -90);
     background.closeSubpath();
-    if (m_background.isNull())
-        painter->fillPath(background, m_panelColor);
-    else
-        painter->drawImage(QPointF(), m_background);
+    painter->fillPath(background, m_panelColor);
     painter->translate(m_pixelOffset);
     painter->setFont(m_labelFont);
     painter->setPen(m_textColor);

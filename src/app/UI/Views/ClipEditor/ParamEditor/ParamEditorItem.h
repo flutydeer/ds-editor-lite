@@ -78,7 +78,6 @@ public:
     void setTrackColorIndex(int index);
     void setDataContext(SingingClip *clip);
     void setWindowOrigin(const QPointF &position);
-    void setHostBackground(std::function<QImage()> source);
     void discardAction() override;
     void commitAction() override;
     void setEditMode(ParamEditorEditMode mode);
@@ -223,8 +222,6 @@ private:
     double m_lastPlaybackTick = 0.0;
     QFont m_font;
     QPicture m_drawing;
-    std::function<QImage()> m_hostBackgroundSource;
-    QImage m_hostBackground;
     QPicture m_anchors;
     ParamCurveLayer::TransformLabel m_transformLabel;
     QColor m_canvasColor;

@@ -242,15 +242,7 @@ void ParamEditorItem::invalidateAnchors() {
     requestDrawing();
 }
 
-void ParamEditorItem::setHostBackground(std::function<QImage()> source) {
-    m_hostBackgroundSource = std::move(source);
-    polish();
-    update();
-}
-
 void ParamEditorItem::updatePolish() {
-    if (m_hostBackgroundSource)
-        m_hostBackground = m_hostBackgroundSource();
     if (!m_drawingDirty)
         return;
     const SingletonRegistry::Scope scope(m_context);
@@ -300,10 +292,7 @@ void ParamEditorItem::paint(QPainter *painter) {
     backdrop.lineTo(right - radius, bounds.height());
     backdrop.lineTo(0, bounds.height());
     backdrop.closeSubpath();
-    if (m_hostBackground.isNull())
-        painter->fillPath(backdrop, m_canvasColor);
-    else
-        painter->drawImage(QPointF(), m_hostBackground);
+    painter->fillPath(backdrop, m_canvasColor);
     painter->translate(m_pixelPhase / dpr);
     painter->drawPicture(QPointF(), m_drawing);
     if (!m_transformLabel.text.isEmpty()) {
@@ -314,7 +303,7 @@ void ParamEditorItem::paint(QPainter *painter) {
     }
     if (!m_anchors.isNull())
         painter->drawPicture(QPointF(), m_anchors);
-    if (m_hostBackground.isNull() && !m_pixelPhase.isNull()) {
+    if (!m_pixelPhase.isNull()) {
         // A rounded offscreen texture can contain part of the adjacent panel border.
         // Keep that coverage transparent when the two surfaces are composed.
         const QRectF pixels(QPointF(), QSizeF(qRound(width() * dpr), qRound(height() * dpr)) / dpr);
