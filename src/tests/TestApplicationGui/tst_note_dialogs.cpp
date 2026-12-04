@@ -779,13 +779,14 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
         QCOMPARE(note->phonemeNameSeq().result(), names);
         QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
         QVERIFY(runtime.history().undo(commandContext()));
+        QTRY_COMPARE(note->phonemeOffsetSeq().result(), original.result());
         QTRY_VERIFY(taskManager->tasks().isEmpty());
-        QCOMPARE(note->phonemeOffsetSeq().result(), original.result());
         QVERIFY(!note->phonemeOffsetSeq().isEdited());
         QVERIFY(!historyManager->canUndo());
         QVERIFY(runtime.history().redo(commandContext()));
         QCOMPARE(note->phonemeOffsetSeq().edited, changed);
         QVERIFY(runtime.history().undo(commandContext()));
+        QTRY_COMPARE(note->phonemeOffsetSeq().result(), original.result());
         QTRY_VERIFY(taskManager->tasks().isEmpty());
     };
     auto *first = notes.first();
@@ -820,11 +821,30 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
     if (QTest::currentTestFailed())
         return;
 
+    const auto phonemeTimingsReady = [&] {
+        const auto pieces = singingClip->pieces();
+        return !pieces.isEmpty() &&
+               std::all_of(pieces.cbegin(), pieces.cend(), [](const InferPiece *piece) {
+                   return piece->state == QStringLiteral("Acoustic.Awaiting") ||
+                          piece->state == QStringLiteral("Ready");
+               }) &&
+               taskManager->tasks().isEmpty();
+    };
+    // Hold the next word's manually edited onset in milliseconds while the tempo
+    // changes. A fresh duration prediction can keep nearly the same offset in ticks.
+    auto neighborOffsets = last->phonemeOffsetSeq().result();
+    neighborOffsets.first() = qMin(neighborOffsets.first(), -80);
+    QVERIFY(runtime.notes().setPhonemeOffsets(
+        commandContext(), Automation::ClipId(singingClip->id()), Automation::NoteId(last->id()),
+        neighborOffsets));
+    QTRY_VERIFY_WITH_TIMEOUT(phonemeTimingsReady(), 15000);
+    const auto boundaryBeforeTempoChange = qMin(phonemeTick(last, 0), middleEnd);
     QVERIFY(runtime.timeline().setTempo(commandContext(), 0, 180));
-    QTRY_VERIFY(taskManager->tasks().isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(phonemeTimingsReady(), 15000);
+    QCOMPARE(last->phonemeOffsetSeq().edited, neighborOffsets);
     historyManager->reset();
     const auto changedRightBoundary = qMin(phonemeTick(last, 0), middleEnd);
-    QVERIFY(changedRightBoundary != rightBoundary);
+    QVERIFY(changedRightBoundary != boundaryBeforeTempoChange);
     dragAndUndo(middle, vowel, middleEnd + 120, changedRightBoundary);
 }
 
