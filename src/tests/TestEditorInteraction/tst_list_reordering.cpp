@@ -365,6 +365,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
                                                       : targetRect.top() + 2);
     const auto verifyPreview = [&] {
         QCOMPARE(trackIds(), original);
+        QTRY_VERIFY(runtime.documentBusy(before.documentId));
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), originalProject);
         QVERIFY(!historyManager->canUndo());
@@ -388,7 +389,6 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
             QTRY_COMPARE(list->currentRow(), from);
             QTest::mouseMove(window, finish);
-            QTRY_VERIFY(runtime.documentBusy(before.documentId));
             if (scrollToEdge) {
                 QTRY_COMPARE(list->scrollOffset(), list->maximumScrollOffset());
                 verifyPreview();

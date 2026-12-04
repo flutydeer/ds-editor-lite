@@ -4,9 +4,13 @@
 #include "UI/Views/Common/EdgeAutoScroller.h"
 #include <QAbstractListModel>
 #include <QSizeF>
+#include <memory>
 
 class QQuickItem;
 class QuickInlineTextEdit;
+namespace WindowDialogs {
+    class DialogExecution;
+}
 
 class TrackListModel final : public QAbstractListModel {
     Q_OBJECT
@@ -19,6 +23,7 @@ class TrackListModel final : public QAbstractListModel {
     Q_PROPERTY(int dragRow READ dragRow NOTIFY dragChanged)
 public:
     explicit TrackListModel(QObject *parent = nullptr);
+    ~TrackListModel() override;
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
@@ -66,6 +71,7 @@ private:
     QSizeF m_viewport;
     EdgeAutoScroller m_edgeScroll;
     QPointer<TrackControlView> m_dragTarget;
+    std::unique_ptr<WindowDialogs::DialogExecution> m_reorderExecution;
     QPointF m_pointer;
     int m_dropIndex = -1;
     QPointer<TrackControlView> m_editedTrack;

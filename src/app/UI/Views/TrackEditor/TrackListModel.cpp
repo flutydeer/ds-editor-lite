@@ -1,4 +1,6 @@
 #include "TrackListModel.h"
+
+#include <lite/GUI/Utils/WindowDialogs.h>
 #include "Controller/TrackController.h"
 #include "Global/TracksEditorGlobal.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
@@ -20,6 +22,8 @@ TrackListModel::TrackListModel(QObject *parent)
         updateDropBoundary(m_pointer);
     });
 }
+
+TrackListModel::~TrackListModel() = default;
 
 int TrackListModel::rowCount(const QModelIndex &parent) const {
     return parent.isValid() ? 0 : trackCount();
@@ -230,6 +234,8 @@ void TrackListModel::beginReorder(int index, QPointF position) {
     m_dragTarget = trackAt(index);
     if (!m_dragTarget)
         return;
+    const SingletonRegistry::Scope scope(m_context);
+    m_reorderExecution = std::make_unique<WindowDialogs::DialogExecution>(this);
     setCurrentRow(index);
     m_edgeScroll.prepareDrag(position, Qt::Vertical);
     m_pointer = position;
@@ -296,6 +302,7 @@ void TrackListModel::endReorder(QPointF position) {
 
 void TrackListModel::cancelReorder() {
     m_edgeScroll.stopDrag();
+    m_reorderExecution.reset();
     if (m_dragTarget || m_dropIndex >= 0) {
         m_dragTarget.clear();
         m_dropIndex = -1;
