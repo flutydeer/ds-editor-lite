@@ -52,7 +52,6 @@ ClipEditorView::ClipEditorView(QWidget *parent) : TabPanelPage(parent) {
     m_pianoRollEditorView = new PianoRollEditorView(this);
     m_pianoRollEditorView->hide();
     m_audioView = new AudioView(this);
-    m_audioView->hide();
 
     // The audio view is a read-only twin of the timeline, so it follows the same
     // playback position the piano roll and the track editor do

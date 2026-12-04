@@ -67,7 +67,7 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
-#include "UI/Views/ClipEditor/AudioView/AudioViewRhiWidget.h"
+#include "UI/Views/ClipEditor/AudioView/AudioCanvasItem.h"
 #include "UI/Views/TrackEditor/TracksRhiWidget.h"
 #include "../TestSupport/QuickItems.h"
 #include "../TestSupport/EditorContextMenus.h"
@@ -583,18 +583,24 @@ namespace {
     }
 
     template <class Canvas>
-    void captureCanvas(QWidget &owner, const QDir &output, const QString &name,
+    void captureCanvas(QObject &owner, const QDir &output, const QString &name,
                        QJsonObject &report, bool includeClient = false) {
         auto *viewport = owner.findChild<Canvas *>();
         QVERIFY(viewport);
-        auto *item = viewport->rootObject();
-        if constexpr (std::is_same_v<Canvas, PianoRollRhiWidget>)
-            item = viewport->quickCanvas();
-        if constexpr (std::is_same_v<Canvas, AudioViewRhiWidget>)
-            item = viewport->template findChild<AudioCanvasItem *>();
-        auto *surface = TestSupport::quickInputWindow(viewport, item);
+        QQuickItem *item = nullptr;
+        QQuickWindow *surface = nullptr;
+        QSignalSpy submitted(viewport, &Canvas::frameSubmitted);
+        if constexpr (std::is_base_of_v<EditorCanvasItem, Canvas>) {
+            item = viewport;
+            surface = item->window();
+        } else {
+            if constexpr (std::is_same_v<Canvas, PianoRollRhiWidget>)
+                item = viewport->quickCanvas();
+            else
+                item = viewport->rootObject();
+            surface = TestSupport::quickInputWindow(viewport, item);
+        }
         QVERIFY(item && item->isVisible() && surface && surface->isVisible());
-        QSignalSpy submitted(viewport, &EditorRhiWidget::frameSubmitted);
         viewport->requestFrame();
         QTRY_VERIFY(!submitted.isEmpty());
         const auto *device = surface->rhi();
@@ -2340,7 +2346,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         editor->onActiveClipChanged(audioClip->id());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
         QVERIFY(editor->setTimeViewport(960, 2.0));
-        captureCanvas<AudioViewRhiWidget>(
+        captureCanvas<AudioCanvasItem>(
             *editor, directory, QStringLiteral("waveform"), report, true);
         {
             auto *toggle = window.findChild<QAction *>(QStringLiteral("actionTimeLane"));

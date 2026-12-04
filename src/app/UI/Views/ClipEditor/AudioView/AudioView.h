@@ -4,31 +4,30 @@
 #include "AudioViewContent.h"
 #include "Interface/EditorViewState.h"
 
-#include <QWidget>
-#include <QPointer>
+#include <QObject>
 
-class AudioChannelAxisView;
+class AudioChannelAxisItem;
 class AudioClip;
-class AudioViewRhiWidget;
-class QLabel;
+class AudioCanvasItem;
 class QQuickItem;
 class QWheelEvent;
 class QEvent;
-class TimelineView;
+class TimelineItem;
 
 // Read-only view of an audio clip: one waveform lane per channel plus a dB axis
 // on the left, sharing the time ruler with the piano roll. It occupies the same
 // place in the clip editor and switches in by clip type, so a stereo clip shows
 // its two channels instead of an empty piano roll.
-class AudioView final : public QWidget {
+class AudioView final : public QObject {
     Q_OBJECT
 
 public:
-    explicit AudioView(QWidget *parent = nullptr);
+    explicit AudioView(QObject *parent = nullptr);
     ~AudioView() override;
 
     void setDataContext(AudioClip *clip);
     void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickContent() const { return m_quickContent; }
     void setTrackColorIndex(int index);
     [[nodiscard]] PianoRollViewState viewState() const;
     bool centerAt(double tick) const;
@@ -47,29 +46,21 @@ signals:
     void scaleChanged(double horizontal);
     void horizontalBarValueChanged(int value);
 
-protected:
-    void changeEvent(QEvent *event) override;
-    void showEvent(QShowEvent *event) override;
-
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void connectCanvas();
-    void createStandaloneLayout();
     void applyContent();
     void refreshContent();
     void updateContentVisibility() const;
     void updateQuickAppearance() const;
     [[nodiscard]] AudioViewContent buildContent() const;
 
-    AudioViewRhiWidget *m_canvas;
-    TimelineView *m_timelineView = nullptr;
-    AudioChannelAxisView *m_axisView = nullptr;
-    QLabel *m_lbTip = nullptr;
-    QWidget *m_axisColumn = nullptr;
+    AudioCanvasItem *m_canvas;
+    TimelineItem *m_timelineView;
+    AudioChannelAxisItem *m_axisView;
     AudioClip *m_clip = nullptr;
     int m_trackColorIndex = 0;
     QQuickItem *m_quickContent = nullptr;
-    QPointer<QQuickItem> m_quickSlot;
-    QMetaObject::Connection m_slotDestroyed;
 };
 
 #endif // AUDIOVIEW_H

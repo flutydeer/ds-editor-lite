@@ -321,7 +321,7 @@ void ApplicationGuiTests::audioEditorKeepsItsStereoViewportWhenDetached() {
     clip.setAudioInfo(buildStereoInfo());
     AudioView editor;
     editor.setDataContext(&clip);
-    QQuickWindow main, detached;
+    QQuickWindow main, detached, standalone;
     main.resize(680, 250);
     detached.resize(main.size());
     auto *canvas = editor.findChild<AudioCanvasItem *>();
@@ -349,11 +349,13 @@ void ApplicationGuiTests::audioEditorKeepsItsStereoViewportWhenDetached() {
     QCOMPARE(canvas->window(), &main);
     QCOMPARE(canvas->startTick(), moved);
     editor.attachQuickPresentation(nullptr);
-    QVERIFY(canvas->window() && canvas->window() != &main);
+    QVERIFY(!canvas->window());
 
-    editor.resize(main.size());
-    editor.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&editor));
+    standalone.resize(main.size());
+    editor.attachQuickPresentation(standalone.contentItem());
+    standalone.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&standalone));
+    QCOMPARE(canvas->window(), &standalone);
     QTRY_VERIFY(canvas->isVisible() && canvas->width() > 500 && axis->isVisible());
     QCOMPARE(axis->channelCount(), 2);
     QCOMPARE(canvas->startTick(), moved);
