@@ -49,6 +49,7 @@
 #include <QShortcut>
 #include <QSignalSpy>
 #include <QtTest/QTest>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -201,21 +202,32 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     auto &toolbar = window.toolbar();
     toolbar.setDataContext(clip);
     // Keep the tools inline even on a small virtual desktop at a high scale factor.
-    window.setMinimumWidth(toolbar.sizeHint().width() + 2 * toolbarOffset.x());
+    const int minimumWidth = toolbar.sizeHint().width() + 2 * toolbarOffset.x();
+    window.setMinimumWidth(minimumWidth);
     TestSupport::placeWindowOnScreen(window, {1000, 160});
-    TestSupport::showQuickEditorWindow(window, window.size());
-
+    window.setWidth(qMax(window.width(), minimumWidth));
     auto *pencil = Bar::control(toolbar, QStringLiteral("btnNotePencil"));
     auto *eraser = Bar::control(toolbar, QStringLiteral("btnNoteEraser"));
     QVERIFY(pencil && eraser);
+    // Place the tools on screen before exposing the native window.
+    const int toolCenter = (TestSupport::quickCenter(pencil).x()
+                            + TestSupport::quickCenter(eraser).x()) / 2;
+    window.setX(window.screen()->availableGeometry().center().x() - toolCenter);
+    TestSupport::showQuickEditorWindow(window, window.size());
+    if (QTest::currentTestFailed())
+        return;
+
     auto *strip = toolbar.quickContent();
     const auto windowPosition = TestSupport::quickCenter(pencil);
     const auto away = QPoint(windowPosition.x(), 4);
-    // Keep the input region on screen even if the widened fixture extends past its edges.
-    const auto screenArea = window.screen()->availableGeometry();
-    const auto shift = screenArea.center().x() - window.mapToGlobal(windowPosition).x();
-    window.setPosition(window.x() + shift, window.y());
-    QVERIFY(screenArea.contains(window.mapToGlobal(away)));
+    const auto movePointer = [&](QPoint position) {
+        const auto global = window.mapToGlobal(position);
+        QVERIFY(window.screen()->availableGeometry().contains(global));
+        // Cocoa posts cursor moves asynchronously. Wait before delivering the Qt move.
+        QCursor::setPos(global);
+        QTRY_COMPARE(QCursor::pos(), global);
+        QTest::mouseMove(&window, window.mapFromGlobal(global));
+    };
     const auto hoverTool = [&](QQuickItem *tool) {
         QCOMPARE(tool->window(), &window);
         QVERIFY(tool->isVisible() && tool->isEnabled());
@@ -224,29 +236,54 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
         QVERIFY(strip->contains(strip->mapFromScene(position)));
         const auto global = window.mapToGlobal(position);
         QCOMPARE(tool->mapToGlobal(center).toPoint(), global);
-        QVERIFY(window.screen()->availableGeometry().contains(global));
-        TestSupport::hoverWindowAtGlobal(window, global);
+        movePointer(position);
     };
-    TestSupport::hoverWindowAtGlobal(window, window.mapToGlobal(away));
+    const auto visibleTip = [&]() -> ToolTip * {
+        ToolTip *exposed = nullptr;
+        for (auto *tip : toolbar.findChildren<ToolTip *>()) {
+            if (!tip->isExposed())
+                continue;
+            if (exposed)
+                return nullptr;
+            exposed = tip;
+        }
+        return exposed;
+    };
+    const auto hintsAreHidden = [&] {
+        return std::ranges::none_of(toolbar.findChildren<ToolTip *>(),
+                                    [](const ToolTip *tip) { return tip->isVisible(); });
+    };
+    movePointer(away);
     hoverTool(eraser);
     if (QTest::currentTestFailed())
         return;
+    // A native leave can arrive with the pointer still over the tool.
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(&window, &leave);
     ToolTip *tip = nullptr;
-    QTRY_VERIFY((tip = toolbar.findChild<ToolTip *>()) && tip->isExposed());
-    QCOMPARE(tip->title(), eraser->property("spec").toMap().value("title").toString());
+    const auto eraserTitle = eraser->property("spec").toMap().value("title").toString();
+    QTRY_VERIFY((tip = visibleTip()) && tip->title() == eraserTitle);
     hoverTool(pencil);
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY((tip = toolbar.findChild<ToolTip *>()) && tip->isExposed());
+    // Hiding the previous hint can post a window enter with an obsolete position.
+    QEnterEvent enter(away, away, window.mapToGlobal(away));
+    QCoreApplication::sendEvent(&window, &enter);
     const auto spec = pencil->property("spec").toMap();
-    QCOMPARE(tip->title(), spec.value("title").toString());
+    const auto pencilTitle = spec.value("title").toString();
+    QTRY_VERIFY((tip = visibleTip()) && tip->title() == pencilTitle);
     QCOMPARE(tip->shortcutKey(), spec.value("key").toString());
     QCOMPARE(tip->transientParent(), &window);
     QCOMPARE(tip->screen(), window.screen());
     QVERIFY(!tip->message().isEmpty());
     QVERIFY(!tip->grabWindow().isNull());
-    TestSupport::hoverWindowAtGlobal(window, window.mapToGlobal(away));
-    QTRY_VERIFY(!toolbar.findChild<ToolTip *>() || !toolbar.findChild<ToolTip *>()->isVisible());
+    movePointer(away);
+    QTRY_VERIFY(hintsAreHidden());
+    hoverTool(pencil);
+    QTRY_VERIFY((tip = visibleTip()) && tip->title() == pencilTitle);
+    Bar::click(toolbar, pencil);
+    QTRY_VERIFY(hintsAreHidden());
+    movePointer(away);
 
     struct PointerEntry final : QObject {
         int moves = 0;
@@ -258,17 +295,14 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
         }
     } entry;
     strip->setVisible(false);
-    const auto global = window.mapToGlobal(windowPosition);
-    TestSupport::hoverWindowAtGlobal(window, global);
-    QCOMPARE(QCursor::pos(), global);
+    movePointer(windowPosition);
+    if (QTest::currentTestFailed())
+        return;
+    // Seed the current pointer position while the toolbar is still hidden.
+    QEnterEvent currentPosition(windowPosition, windowPosition, window.mapToGlobal(windowPosition));
+    QCoreApplication::sendEvent(&window, &currentPosition);
     window.installEventFilter(&entry);
     strip->setVisible(true);
-    const auto visibleTip = [&]() -> ToolTip * {
-        for (auto *candidate : toolbar.findChildren<ToolTip *>())
-            if (candidate->isExposed())
-                return candidate;
-        return nullptr;
-    };
     const bool exposed = QTest::qWaitFor([&] { return (tip = visibleTip()) != nullptr; });
     QCOMPARE(entry.moves, 0);
     QVERIFY(exposed);
@@ -781,7 +815,15 @@ void ApplicationGuiTests::adaptiveClipToolbarMirrorsGroupsAndKeepsItsPopupOnScre
     QCOMPARE(toolsGroup->x(), window.width() - ltrX - toolsGroup->width());
     QVERIFY(nameGroup->x() > toolsGroup->x());
     const auto available = screen->availableGeometry();
-    window.setPosition(available.left() + 4, available.bottom() - window.height() - 1);
+    const QPoint bottomLeft(available.left() + 4,
+                            available.bottom() - window.frameGeometry().height() - 3);
+    window.setFramePosition(bottomLeft);
+    const auto nearBottomLeft = [&] {
+        const auto frame = window.frameGeometry();
+        return available.contains(frame) && frame.left() - available.left() < toolsGroup->width()
+               && available.bottom() - frame.bottom() < toolsGroup->height();
+    };
+    QTRY_VERIFY(nearBottomLeft());
     Bar::click(toolbar, toolsGroup);
     auto *popup = Bar::popup(toolbar, 1);
     QTRY_VERIFY(popup && popup->property("visible").toBool());
@@ -794,8 +836,31 @@ void ApplicationGuiTests::adaptiveClipToolbarMirrorsGroupsAndKeepsItsPopupOnScre
     auto *names = Bar::popup(toolbar);
     QTRY_VERIFY(names->property("visible").toBool());
     auto *nameContent = nameGroup->property("popupContent").value<QQuickItem *>();
-    QVERIFY(nameContent && nameContent->window());
-    QTRY_COMPARE(QGuiApplication::focusWindow(), nameContent->window());
-    QTest::keyClick(nameContent->window(), Qt::Key_Escape);
+    QTRY_VERIFY(nameContent && nameContent->window() && nameContent->window()->isExposed());
+    auto *nameWindow = nameContent->window();
+    QVERIFY(nameWindow != &window);
+    QTRY_VERIFY(available.contains(nameWindow->geometry()));
+    // Cocoa keeps the owner as the key window and Qt forwards keys to the open popup.
+    const auto keyWindow = [&]() -> QWindow * {
+        auto *focused = QGuiApplication::focusWindow();
+        return focused == &window || focused == nameWindow ? focused : nullptr;
+    };
+    const auto originalName = clip->name();
+    auto *label = Bar::control(toolbar, QStringLiteral("leClipName"));
+    QVERIFY(label && label->window() == nameWindow && label->isVisible());
+    QTRY_VERIFY(keyWindow());
+    QTest::keyClick(keyWindow(), Qt::Key_Return);
+    QPointer<QQuickItem> field;
+    QTRY_VERIFY(field = Bar::field(label));
+    QTRY_VERIFY(keyWindow());
+    QTest::keyClick(keyWindow(), Qt::Key_X);
+    QTRY_VERIFY(field && field->property("text").toString() == QStringLiteral("x"));
+    QTRY_VERIFY(keyWindow());
+    QTest::keyClick(keyWindow(), Qt::Key_Escape);
+    QTRY_VERIFY(!Bar::field(label) && names->property("visible").toBool());
+    QTRY_VERIFY(keyWindow());
+    QTest::keyClick(keyWindow(), Qt::Key_Escape);
     QTRY_VERIFY(!names->property("visible").toBool());
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
+    QCOMPARE(clip->name(), originalName);
 }

@@ -39,9 +39,9 @@ bool ToolTipFilter::eventFilter(QObject *object, QEvent *event) {
     if (object == m_hoverWindow && m_hoverWindow) {
         // A native tooltip can change which surface receives the item's hover leave.
         if (type == QEvent::MouseMove || type == QEvent::Enter || type == QEvent::Leave) {
-            const QPointF global = type == QEvent::Leave
-                                       ? QCursor::pos()
-                                       : static_cast<QSinglePointEvent *>(event)->globalPosition();
+            const QPointF global = type == QEvent::MouseMove
+                                       ? static_cast<QMouseEvent *>(event)->globalPosition()
+                                       : QPointF(QCursor::pos());
             if (!m_hoverItem || !m_hoverItem->contains(m_hoverItem->mapFromGlobal(global)))
                 setHovered(false);
         } else if (type == QEvent::Hide || type == QEvent::WindowDeactivate) {

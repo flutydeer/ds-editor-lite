@@ -99,7 +99,7 @@ Item {
         Accessible.checked: marked
         onHoveredChanged: strip.commands.showHint(button, hovered ? title : "",
                                                    hovered ? detail : "", hovered ? shortcut : "")
-        onPressed: strip.commands.showHint(button, "", "", "")
+        onPressed: strip.commands.cancelHint(button)
         background: Shape {
             surface: button.surface
             underlay: button.backgroundInk.a < 1 ? strip.colors["toolbarFill"] : "transparent"

@@ -33,6 +33,7 @@
 #include <lite/Support/ObjectContext.h>
 #include <lite/Support/SystemUtils.h>
 #include <QGuiApplication>
+#include <QCursor>
 #include <QDialogButtonBox>
 #include <QFontMetrics>
 #include <QQmlComponent>
@@ -455,17 +456,30 @@ QVariantList ClipEditorToolBarViewPrivate::singerEntries() {
 
 void ClipEditorToolBarViewPrivate::showHint(QQuickItem *source, const QString &title,
                                            const QString &description, const QString &key) {
-    // Quick can deliver the new button's enter before the old button's leave.
-    if (title.isEmpty() && source != m_hintSource)
+    if (!source)
         return;
-    m_hintSource = title.isEmpty() ? nullptr : source;
+    if (title.isEmpty()) {
+        // A native leave can clear Quick hover while the pointer is still over the button.
+        if (!source->isVisible() || !source->isEnabled()
+            || !source->contains(source->mapFromGlobal(QCursor::pos()))) {
+            cancelHint(source);
+        }
+        return;
+    }
+    m_hintSource = source;
     m_hint->setHovered(false);
-    if (title.isEmpty())
-        return;
     m_hint->setTitle(title);
     m_hint->setShortcutKey(key);
     m_hint->setMessage(description.isEmpty() ? QStringList{} : QStringList{description});
     m_hint->setHovered(true, source);
+}
+
+void ClipEditorToolBarViewPrivate::cancelHint(QQuickItem *source) {
+    // Quick can deliver the new button's enter before the old button's leave.
+    if (source == m_hintSource) {
+        m_hintSource.clear();
+        m_hint->setHovered(false);
+    }
 }
 
 qreal ClipEditorToolBarViewPrivate::overflowPopupOffset(QQuickItem *anchor, qreal height,

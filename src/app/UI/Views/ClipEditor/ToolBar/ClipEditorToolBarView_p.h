@@ -64,6 +64,7 @@ public:
     Q_INVOKABLE QVariantList singerEntries();
     Q_INVOKABLE void showHint(QQuickItem *source, const QString &title, const QString &description,
                               const QString &key);
+    Q_INVOKABLE void cancelHint(QQuickItem *source);
     Q_INVOKABLE qreal overflowPopupOffset(QQuickItem *anchor, qreal height, qreal margin) const;
     Q_INVOKABLE void ownPopup(QQuickItem *content);
     void finishEditing();
