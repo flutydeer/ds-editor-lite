@@ -40,14 +40,17 @@ Basic.ComboBox {
         currentIndex = Qt.binding(() => storedIndex())
     }
     onActiveFocusChanged: if (activeFocus) form.revealControl(choice)
-    readonly property color surface: form.colors[hovered ? "control.fill.hover" : "control.fill.default"]
+    readonly property color surface: form.colors[!enabled ? "control.fill.disabled"
+                                                 : hovered ? "control.fill.hover" : "control.fill.default"]
+    readonly property color foreground: form.colors[enabled ? "control.foreground.default"
+                                                              : "control.foreground.disabled"]
     contentItem: Item {
         Controls.ScreenLabel {
             anchors.fill: parent
             visible: !choice.setting.editable
             text: choice.displayText
             font: choice.font
-            color: choice.form.colors["control.foreground.default"]
+            color: choice.foreground
             backgroundColor: Qt.tint(choice.form.colors["surface.panel"], choice.surface)
             originRoot: choice.form
             rootOrigin: choice.form.screenOrigin
@@ -61,7 +64,7 @@ Basic.ComboBox {
             selectByMouse: true
             renderType: Text.NativeRendering
             font: choice.font
-            color: choice.form.colors["control.foreground.default"]
+            color: choice.foreground
             selectionColor: choice.form.colors["selection.textFill"]
             selectedTextColor: choice.form.colors["selection.text"]
             Accessible.name: choice.setting.label
@@ -101,7 +104,8 @@ Basic.ComboBox {
         width: 16
         height: 16
         source: "image://editor-icons/chevron_down_16_regular/16/" +
-                choice.form.colors["text.secondary"].toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg"
+                (choice.enabled ? choice.form.colors["text.secondary"] : choice.foreground)
+                    .toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg"
     }
     background: Controls.ScreenControlShape {
         originRoot: choice.form

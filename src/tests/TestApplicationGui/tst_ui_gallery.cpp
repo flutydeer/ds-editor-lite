@@ -744,6 +744,16 @@ namespace {
             throw std::runtime_error(message.toStdString());
     }
 
+    void resizeLyricGalleryDialog(LyricDialog &dialog) {
+        constexpr QSize captureSize(960, 640);
+        dialog.resize(captureSize);
+        requireCapture(QTest::qWaitFor([&] {
+                           const auto *root = dialog.rootObject();
+                           return dialog.size() == captureSize && root &&
+                               root->size() == QSizeF(captureSize);
+                       }), QStringLiteral("The lyric dialog did not lay out its capture size"));
+    }
+
     class Gallery {
     public:
         enum class Capture { NativeWindow, WindowsVisibleFrame };
@@ -1779,7 +1789,7 @@ void ApplicationGuiTests::captureUiGallery() try {
                     if (QTest::currentTestFailed())
                         return;
                     QCOMPARE(dialog.currentTab(), index + 1);
-                    dialog.resize(960, 640);
+                    resizeLyricGalleryDialog(dialog);
                     QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
                     const auto title = QStringLiteral("Fill lyrics - %1").arg(titles.at(index));
                     gallery.take(dialog, Module::Lyrics, title);
@@ -2647,12 +2657,12 @@ void ApplicationGuiTests::captureUiGallery() try {
         auto *base = lyrics.findChild<FillLyric::LyricInputItem *>();
         QVERIFY(base);
         base->setLyricText(QStringLiteral("la la la"));
-        lyrics.resize(960, 640);
+        resizeLyricGalleryDialog(lyrics);
         gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics"));
         auto *toggle = LyricInput::item(base, QStringLiteral("lyricTogglePreview"));
         QVERIFY(toggle);
         LyricInput::click(base, toggle);
-        lyrics.resize(960, 640);
+        resizeLyricGalleryDialog(lyrics);
         gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics - preview"));
         auto *form = lyrics.formItem();
         QVERIFY(form);
@@ -2661,7 +2671,7 @@ void ApplicationGuiTests::captureUiGallery() try {
             TestSupport::selectLyricRuleTab(form, title);
             if (QTest::currentTestFailed())
                 return;
-            lyrics.resize(960, 640);
+            resizeLyricGalleryDialog(lyrics);
             if (title == LyricDialog::tr("Test")) {
                 auto *test = TestSupport::lyricRuleControl(form, QStringLiteral("RuleTestTab"));
                 auto *input = LyricInput::item(test, QStringLiteral("testInputEdit"));

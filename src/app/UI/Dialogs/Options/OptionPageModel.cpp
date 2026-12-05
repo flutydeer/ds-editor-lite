@@ -30,9 +30,11 @@ QVariantMap OptionPageModel::choice(const QString &text, const QVariant &value) 
 }
 
 int OptionPageModel::choiceWidth(const QString &key) const {
+    constexpr int emptyChoiceCharacters = 7;
     const QFontMetrics metrics(m_host->controlFont());
-    int widest = 0;
-    for (const auto &entry : choices().value(key).toList())
+    const auto entries = choices().value(key).toList();
+    int widest = entries.isEmpty() ? emptyChoiceCharacters * metrics.horizontalAdvance(u'x') : 0;
+    for (const auto &entry : entries)
         widest =
             std::max(widest, metrics.boundingRect(entry.toMap().value("text").toString()).width());
     return widest + 48;

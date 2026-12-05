@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import QtQuick.Layouts
 import DsEditor.Options
 import "qrc:/ui" as Controls
 
@@ -9,11 +10,14 @@ OptionsForm {
     readonly property int valueWidth: 92
     readonly property int minimumParameterWidth: 158
     readonly property int parameterSpacing: 14
-    minimumPageWidth: 52 + (parameters.length - 1) * parameterSpacing
-        + Math.max(parameters.length * minimumParameterWidth,
-                   parameters.reduce((width, parameter) => width + valueWidth + 10
-                       + Math.ceil(parameterMetrics.advanceWidth(parameter.label))
-                       + Math.ceil(unitMetrics.advanceWidth(parameter.unit)), 0))
+    readonly property int parameterLabelSpacing: 6
+    function parameterColumnWidth(parameter) {
+        return Math.max(minimumParameterWidth, valueWidth + 2 * parameterLabelSpacing
+                        + Math.ceil(parameterMetrics.advanceWidth(parameter.label))
+                        + Math.ceil(unitMetrics.advanceWidth(parameter.unit)))
+    }
+    minimumPageWidth: horizontalInsets + (parameters.length - 1) * parameterSpacing
+        + parameters.reduce((width, parameter) => width + parameterColumnWidth(parameter), 0)
     sections: [
         {title: qsTranslate("MidiPage", "MIDI Input"), rows: [
             {name: "midiDevice", key: "device", kind: "choice", label: qsTranslate("MidiPage", "&Device").replace("&", "")}
@@ -158,7 +162,7 @@ OptionsForm {
                     function onAllNotesReleased() { curve.allNotesOff() }
                 }
             }
-            Row {
+            RowLayout {
                 id: values
                 width: parent.width
                 spacing: midiForm.parameterSpacing
@@ -167,19 +171,23 @@ OptionsForm {
                     delegate: Item {
                         id: column
                         required property var modelData
-                        width: (values.width - values.spacing * 3) / 4
-                        height: field.height
+                        implicitWidth: midiForm.parameterColumnWidth(modelData)
+                        implicitHeight: field.implicitHeight
+                        Layout.minimumWidth: implicitWidth
+                        Layout.fillWidth: true
+                        Layout.horizontalStretchFactor: 1
                         SettingsRange {
                             id: field
                             width: parent.width
                             form: midiForm
-                            spinEndMargin: unit.implicitWidth + 6
+                            spinEndMargin: unit.implicitWidth + midiForm.parameterLabelSpacing
                             setting: Object.assign({}, column.modelData, {
                                 stacked: true, spinWidth: midiForm.valueWidth, live: true
                             })
                         }
                         Controls.ScreenLabel {
-                            width: Math.max(0, parent.width - field.spinEndMargin - midiForm.valueWidth + 2)
+                            width: Math.max(0, parent.width - field.spinEndMargin - midiForm.valueWidth
+                                            - midiForm.parameterLabelSpacing)
                             height: 28
                             text: column.modelData.label; font: midiForm.labelFont(12)
                             color: midiForm.colors["text.secondary"]; backgroundColor: midiForm.colors["surface.panel"]
@@ -205,7 +213,9 @@ OptionsForm {
             Flickable {
                 id: keyboardArea
                 objectName: "midiPreviewKeyboardScroll"
-                width: Math.min(parent.width, Math.max(0, midiForm.viewportWidth - 52))
+                readonly property real visibleWidth: Math.max(0, midiForm.viewportWidth - midiForm.horizontalInsets)
+                // Center in the card where the bed can still fit inside the visible page.
+                width: visibleWidth < bed.width ? visibleWidth : Math.min(parent.width, 2 * visibleWidth - bed.width)
                 height: implicitHeight
                 implicitHeight: bed.height + (contentWidth > width ? horizontal.height : 0)
                 contentWidth: bed.width

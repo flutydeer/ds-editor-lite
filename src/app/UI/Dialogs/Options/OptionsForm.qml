@@ -10,6 +10,10 @@ FocusScope {
     required property QtObject controller
     required property var sections
     property real minimumPageWidth: 0
+    readonly property int pagePadding: 16
+    readonly property int cardPadding: 10
+    readonly property int horizontalInsets: 2 * (pagePadding + cardPadding)
+    readonly property int labelSpacing: 6
     readonly property real viewportWidth: scroller.width
     property point screenOrigin: Qt.point(0, 0)
     readonly property var colors: panel.colors
@@ -67,7 +71,7 @@ FocusScope {
         anchors.fill: parent
         clip: true
         contentWidth: Math.max(width, form.minimumPageWidth)
-        contentHeight: sectionsColumn.implicitHeight + 32
+        contentHeight: sectionsColumn.implicitHeight + 2 * form.pagePadding
                        + (contentWidth > width ? horizontal.height : 0)
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.AutoFlickIfNeeded
@@ -79,9 +83,9 @@ FocusScope {
         }
         Column {
             id: sectionsColumn
-            x: 16
-            y: 16
-            width: Math.max(0, scroller.contentWidth - 32)
+            x: form.pagePadding
+            y: form.pagePadding
+            width: Math.max(0, scroller.contentWidth - 2 * form.pagePadding)
             spacing: 12
             Basic.Label {
                 objectName: "settingsWriteError"
@@ -105,7 +109,7 @@ FocusScope {
                         implicitHeight: Math.max(heading.implicitHeight, sectionHeader.height)
                         Controls.ScreenLabel {
                             id: heading
-                            x: 10
+                            x: form.cardPadding
                             width: Math.max(0, sectionHeader.x - x)
                             height: parent.height
                             text: section.modelData.title || ""
@@ -118,7 +122,7 @@ FocusScope {
                         Loader {
                             id: sectionHeader
                             anchors.right: parent.right
-                            anchors.rightMargin: 10
+                            anchors.rightMargin: form.cardPadding
                             anchors.verticalCenter: parent.verticalCenter
                             sourceComponent: section.modelData.header || null
                         }
@@ -135,9 +139,9 @@ FocusScope {
                         }
                         Column {
                             id: rows
-                            x: 10
+                            x: form.cardPadding
                             y: 5
-                            width: parent.width - 20
+                            width: parent.width - 2 * form.cardPadding
                             Repeater {
                                 model: section.modelData.rows
                                 delegate: Column {
@@ -166,7 +170,7 @@ FocusScope {
                                         Column {
                                             id: descriptions
                                             visible: !row.modelData.fullWidth
-                                            width: visible ? Math.max(0, control.x - 6) : 0
+                                            width: visible ? Math.max(0, control.x - form.labelSpacing) : 0
                                             readonly property real naturalHeight: title.implicitHeight
                                                 + (description.visible ? spacing + description.implicitHeight : 0)
                                             y: !description.visible || row.modelData.topAligned ? 3 : Math.round((parent.height - naturalHeight) / 2)

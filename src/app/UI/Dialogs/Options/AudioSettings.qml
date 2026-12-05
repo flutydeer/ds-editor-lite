@@ -3,6 +3,10 @@ import QtQuick
 
 OptionsForm {
     id: audioForm
+    readonly property string playheadLabel: qsTranslate("AudioPage", "Playhead behavior")
+    minimumPageWidth: horizontalInsets + labelSpacing + Math.ceil(labelMetrics.advanceWidth(playheadLabel))
+        + (controller.choices.playhead.length ? controller.choiceWidth("playhead") : 0)
+    FontMetrics { id: labelMetrics; font: audioForm.labelFont(13) }
     function audioLabel(text) { return text.replace(/&([^&])/g, "$1") }
     sections: [
         {title: qsTranslate("AudioPage", "Audio Driver and Device"), rows: [
@@ -15,7 +19,7 @@ OptionsForm {
             {name: "audioDevicePan", key: "pan", kind: "range", label: audioLabel(qsTranslate("AudioPage", "Device &Pan")), min: -100, max: 100, step: 1, live: true}
         ]},
         {title: qsTranslate("AudioPage", "Playback"), rows: [
-            {name: "audioPlayheadBehavior", key: "playhead", kind: "choice", label: qsTranslate("AudioPage", "Playhead behavior")}
+            {name: "audioPlayheadBehavior", key: "playhead", kind: "choice", label: playheadLabel}
         ]},
         {title: qsTranslate("AudioPage", "File Caching"), rows: [
             {name: "audioFileReadAhead", key: "readAhead", kind: "range", spinOnly: true, min: 0, max: 2147483647, step: 1,

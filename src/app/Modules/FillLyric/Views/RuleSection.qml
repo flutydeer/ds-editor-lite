@@ -23,7 +23,7 @@ Item {
         x: 2; y: 0
         width: implicitWidth; height: implicitHeight
         text: section.title; color: section.colors["text.primary"]
-        font.family: section.controlFont.family; font.pointSize: 10
+        font: section.controlFont
         backgroundColor: section.colors["surface.window"]
         originRoot: section.originRoot; rootOrigin: section.rootOrigin
     }
