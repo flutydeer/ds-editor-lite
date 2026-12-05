@@ -273,13 +273,14 @@ namespace {
         auto *item = &canvas;
         auto *surface = canvas.window();
         QVERIFY(surface);
+        surface->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), surface);
         QTRY_VERIFY(item->clipPresentation(clip.id()).has_value());
         const auto title =
             item->clipPresentation(clip.id())->titleViewportRect.intersected(item->boundingRect());
         QVERIFY(!title.isEmpty());
         const auto point = item->mapToScene(title.center()).toPoint();
         QTest::mouseDClick(surface, Qt::LeftButton, {}, point);
-        QTest::mouseRelease(surface, Qt::LeftButton, {}, point);
     }
 
     void captureClipTitle(TrackEditorView &owner, const Clip &clip,
@@ -788,29 +789,13 @@ namespace {
         }
 
         void show(QQuickWindow &window, Module module, const QString &title) {
-            window.show();
             const auto hide = qScopeGuard([&] { window.hide(); });
-            window.requestActivate();
-            take(window, module, title);
+            captureWindow(window, module, title, Capture::NativeWindow, true);
         }
 
         void take(QQuickWindow &window, Module module, const QString &title,
                   Capture capture = Capture::NativeWindow) {
-            QSignalSpy frames(&window, &QQuickWindow::frameSwapped);
-            window.update();
-            requireCapture(QTest::qWaitForWindowExposed(&window) &&
-                               QTest::qWaitFor([&] { return !frames.isEmpty(); }),
-                           QStringLiteral("Window did not present a frame: %1").arg(title));
-            requireCapture(m_output.mkpath(QStringLiteral("modules/%1").arg(moduleId(module))),
-                           QStringLiteral("Screenshot directory creation failed"));
-            const auto path = imagePath(module, title);
-            QString method;
-            const auto bounds = capture == Capture::WindowsVisibleFrame
-                                    ? WindowFrameUtils::CaptureBounds::WindowsVisibleFrame
-                                    : WindowFrameUtils::CaptureBounds::Default;
-            requireCapture(WindowFrameUtils::captureWindowChrome(window, path, &method, bounds),
-                           QStringLiteral("Screenshot operation failed: %1").arg(title));
-            addImage(module, title, path, method, captureClient(window, path));
+            captureWindow(window, module, title, capture, false);
         }
 
         void addQuickFrame(const QImage &frame, Module module, const QString &title) {
@@ -1031,6 +1016,35 @@ namespace {
         }
 
     private:
+        void captureWindow(QQuickWindow &window, Module module, const QString &title,
+                           Capture capture, bool showWindow) {
+            bool frameQueued = false;
+            QObject observer;
+            // The software render loop can submit the first frame during exposure.
+            QObject::connect(&window, &QQuickWindow::frameSwapped, &observer,
+                             [&frameQueued] { frameQueued = true; });
+            if (showWindow) {
+                window.show();
+                window.requestActivate();
+            }
+            requireCapture(QTest::qWaitForWindowExposed(&window),
+                           QStringLiteral("Window was not exposed: %1").arg(title));
+            if (!frameQueued)
+                window.update();
+            requireCapture(QTest::qWaitFor([&] { return frameQueued; }),
+                           QStringLiteral("Window did not present a frame: %1").arg(title));
+            requireCapture(m_output.mkpath(QStringLiteral("modules/%1").arg(moduleId(module))),
+                           QStringLiteral("Screenshot directory creation failed"));
+            const auto path = imagePath(module, title);
+            QString method;
+            const auto bounds = capture == Capture::WindowsVisibleFrame
+                                    ? WindowFrameUtils::CaptureBounds::WindowsVisibleFrame
+                                    : WindowFrameUtils::CaptureBounds::Default;
+            requireCapture(WindowFrameUtils::captureWindowChrome(window, path, &method, bounds),
+                           QStringLiteral("Screenshot operation failed: %1").arg(title));
+            addImage(module, title, path, method, captureClient(window, path));
+        }
+
         void compareReference(const QDir &reference) const {
             QFile source(reference.filePath(QStringLiteral("catalog.json")));
             requireCapture(source.open(QIODevice::ReadOnly), source.errorString());
@@ -2286,7 +2300,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         if (QTest::currentTestFailed())
             return;
         auto *field = canvas->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
-        QTRY_VERIFY(field && field->isVisible());
+        QTRY_VERIFY(field && field->isVisible() && field->hasActiveFocus());
         QCOMPARE(field->property("text").toString(), audioClip->name());
         takeTracks(QStringLiteral("Rename a clip in place"));
         QTest::keyClick(trackSurface, Qt::Key_Escape);
@@ -2376,6 +2390,8 @@ void ApplicationGuiTests::captureUiGallery() try {
             playbackController->setPosition(position);
         });
         playbackController->setPosition(1200);
+        window.requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
         TransportInput::click(timecode, Qt::RightButton);
         QTRY_VERIFY(popup->isVisible());
         QVERIFY(QTest::qWaitForWindowExposed(popup));
