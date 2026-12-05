@@ -314,7 +314,14 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     QTRY_VERIFY(std::ranges::all_of(menus, [surface](const auto *action) {
         return TestSupport::menuRow(*surface, action);
     }));
-    QTest::keyClick(surface->window(), Qt::Key_Escape);
+    auto &bar = *probe.menuBar;
+    auto *file = QuickMenu::fromAction(menus.first());
+    TestSupport::clickMenuRow(bar, *more, *menus.first());
+    if (QTest::currentTestFailed())
+        return;
+    const auto heading = bar.quickStrip()->mapToScene(bar.actionGeometry(probe.overflowAction).center());
+    QTest::mouseClick(bar.commandWindow(), Qt::LeftButton, Qt::NoModifier, heading.toPoint());
+    QTRY_VERIFY(!bar.menuSurface(more) && !bar.menuSurface(file));
 }
 
 void ApplicationGuiTests::mainMenuOverflowRestoresWithoutHysteresis() {
