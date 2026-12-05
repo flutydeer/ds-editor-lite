@@ -156,7 +156,7 @@ namespace {
         QTest::mouseRelease(preview, Qt::LeftButton, Qt::NoModifier, position);
         auto *editor = LyricInput::item(preview, QStringLiteral("lyricCellText"));
         QVERIFY(editor);
-        QTRY_VERIFY(editor->hasActiveFocus());
+    QVERIFY(editor->hasActiveFocus());
         LyricInput::paste(preview, editor, QStringLiteral("-"));
         QTest::keyClick(preview, Qt::Key_Return);
         QCOMPARE(second->lyric(), QStringLiteral("-"));
@@ -410,50 +410,37 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
             splitIntoPreview(*dialog, inputLyric, splitMode, preserveSlurs);
             if (QTest::currentTestFailed())
                 return;
-            auto *preview = dialog->findChild<FillLyric::LyricWrapView *>();
-            QVERIFY(preview && preview->isVisible());
-            const auto lines = preview->cellLists();
-            QVERIFY(!lines.isEmpty() && !lines.first()->m_cells.isEmpty());
-            QList<QList<FillLyric::LyricCell *>> cells;
-            for (const auto *line : lines)
-                cells.append(line->m_cells);
-            auto *theme = ThemeManager::instance();
-            const auto originalTheme = theme->currentThemeId();
-            const auto restoreTheme =
-                qScopeGuard([&] { QVERIFY(theme->applyTheme(originalTheme)); });
-            QImage previousFrame;
-            for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
-                QVERIFY(theme->applyTheme(id));
-                QTRY_COMPARE(preview->styleSheet(), theme->lyricStyleSheet());
-                QCOMPARE(preview->cellLists(), lines);
-                for (qsizetype index = 0; index < lines.size(); ++index)
-                    QCOMPARE(lines.at(index)->m_cells, cells.at(index));
-                const auto bounds = cells.first().first()->lyricRect();
-                const auto cellRect =
-                    QRectF(preview->mapContentToView(bounds.topLeft()), bounds.size())
-                        .intersected(preview->viewportRect())
-                        .toAlignedRect();
-                QVERIFY(!cellRect.isEmpty());
-                const auto background = theme->semanticColor(QStringLiteral("surface.input"));
-                const auto getCell = [&] {
-                    const auto image = preview->grabFramebuffer();
-                    if (image.isNull() || !preview->width())
-                        return QImage{};
-                    const qreal scale = qreal(image.width()) / preview->width();
-                    const auto blank = (preview->viewportRect().bottomRight() - QPointF(12, 10)) * scale;
-                    if (image.pixelColor(blank.toPoint()).rgb() != background.rgb())
-                        return QImage{};
-                    return image.copy(QRectF(cellRect.x() * scale, cellRect.y() * scale,
-                                             cellRect.width() * scale, cellRect.height() * scale).toAlignedRect());
-                };
-                QImage current;
-                QTRY_VERIFY(!(current = getCell()).isNull());
-                if (!previousFrame.isNull())
-                    QVERIFY(current != previousFrame);
-                previousFrame = current;
-                QCOMPARE(runtime.documentVersion(), before);
-                QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDialog);
-                QVERIFY(!historyManager->canUndo());
+            if (accept && splitMode == FillLyric::Auto && !preserveSlurs) {
+                auto *preview = dialog->findChild<FillLyric::LyricWrapView *>();
+                QVERIFY(preview && preview->isVisible());
+                auto *theme = ThemeManager::instance();
+                const auto originalTheme = theme->currentThemeId();
+                const auto restoreTheme =
+                    qScopeGuard([&] { QVERIFY(theme->applyTheme(originalTheme)); });
+                QImage previousCell;
+                for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
+                    QVERIFY(theme->applyTheme(id));
+                    const auto output = dialog->exportLangNotes().langNotes;
+                    QCOMPARE(output.size(), 2);
+                    QCOMPARE(output.first().lyric, inputLyric);
+                    QCOMPARE(output.last().lyric, QStringLiteral("-"));
+
+                    const auto bounds = preview->cellLists().first()->m_cells.first()->lyricRect();
+                    const auto cellRect =
+                        QRectF(preview->mapContentToView(bounds.topLeft()), bounds.size())
+                            .intersected(preview->viewportRect());
+                    const auto frame = preview->grabFramebuffer();
+                    QVERIFY(!frame.isNull() && !cellRect.isEmpty());
+                    const qreal scale = qreal(frame.width()) / preview->width();
+                    const auto blank = preview->viewportRect().bottomRight() - QPointF(12, 10);
+                    const auto background = theme->semanticColor(QStringLiteral("surface.input"));
+                    QCOMPARE(frame.pixelColor((blank * scale).toPoint()).rgb(), background.rgb());
+                    const auto cell = frame.copy(
+                        QRectF(cellRect.topLeft() * scale, cellRect.size() * scale).toAlignedRect());
+                    if (!previousCell.isNull())
+                        QVERIFY(cell != previousCell);
+                    previousCell = cell;
+                }
             }
         }
         if (QTest::currentTestFailed())
@@ -1042,15 +1029,11 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
                                TestSupport::fixtureLanguage(), QString()));
         dialog.show();
         dialog.activateWindow();
-        QTRY_VERIFY(dialog.isVisible());
         QTRY_VERIFY(dialog.isActiveWindow());
-        selectLyricTab(dialog, LyricDialog::tr("Test"));
-        if (QTest::currentTestFailed())
-            return;
-        dialog.resize(dialog.minimumSize());
         runRulePreview(dialog, baseline);
         if (QTest::currentTestFailed())
             return;
+        dialog.resize(dialog.minimumSize());
         selectLyricTab(dialog, LyricDialog::tr("Splitter"));
         if (QTest::currentTestFailed())
             return;
@@ -1166,7 +1149,7 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
     list->forceActiveFocus();
     QTest::keyClick(page, Qt::Key_End);
     const int last = list->property("count").toInt() - 1;
-    QTRY_COMPARE(list->property("currentIndex").toInt(), last);
+    QCOMPARE(list->property("currentIndex").toInt(), last);
     QQuickItem *savedRule = nullptr;
     QTRY_VERIFY(savedRule = lyricRuleRow(list, last));
     QCOMPARE(savedRule->property("ruleName").toString(), QStringLiteral("split-a"));

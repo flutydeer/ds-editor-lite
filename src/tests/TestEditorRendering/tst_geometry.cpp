@@ -95,8 +95,8 @@ void EditorRenderingTests::clipTitleBandGeometry() {
                         std::max({std::abs(actual.red() - native.red()),
                                   std::abs(actual.green() - native.green()),
                                   std::abs(actual.blue() - native.blue())});
-                    QVERIFY2(difference <= 3, qPrintable(QStringLiteral("Clip pixel (%1, %2)")
-                                                            .arg(x).arg(y)));
+                    if (difference > 3)
+                        QFAIL(qPrintable(QStringLiteral("Clip pixel (%1, %2)").arg(x).arg(y)));
                 }
             }
         }
@@ -159,9 +159,9 @@ void EditorRenderingTests::croppedPitchDashesRemainContinuous() {
         for (int x = 0; x < size.width(); ++x) {
             const int expected = (qAlpha(reference.pixel(x, y)) * coverage[x] + 127) / 255;
             const int observed = qAlpha(actual.pixel(x, y));
-            QVERIFY2(qAbs(observed - expected) <= 5,
-                     qPrintable(QStringLiteral("Coverage at (%1, %2) was %3, expected %4")
-                                    .arg(x).arg(y).arg(observed).arg(expected)));
+            if (qAbs(observed - expected) > 5)
+                QFAIL(qPrintable(QStringLiteral("Coverage at (%1, %2) was %3, expected %4")
+                                     .arg(x).arg(y).arg(observed).arg(expected)));
         }
     }
 }

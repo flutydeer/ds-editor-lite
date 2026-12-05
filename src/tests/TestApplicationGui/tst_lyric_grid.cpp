@@ -120,8 +120,7 @@ namespace {
         };
         QTRY_VERIFY2(!eligibleArea().isEmpty(), qPrintable(text));
         QTest::mouseMove(window, windowPoint(eligibleArea().center().toPoint()));
-        QTRY_VERIFY2(popup->property("opened").toBool() && !eligibleArea().isEmpty(),
-                     qPrintable(text));
+        QVERIFY2(popup->property("opened").toBool() && !eligibleArea().isEmpty(), qPrintable(text));
         const auto center = windowPoint(eligibleArea().center().toPoint());
         {
             QTest::mousePress(window, Qt::LeftButton, {}, center);
@@ -337,6 +336,34 @@ void ApplicationGuiTests::lyricGridSplitKeepsTheNewLineEditable() {
                               {"one"},
                               {"two", "three"}
     }));
+    const auto editPosition = cellPosition(grid, 1, 0);
+    clickAt(grid, editPosition);
+    QTest::keyClick(&grid, Qt::Key_F2);
+    auto *word = LyricInput::item(&grid, QStringLiteral("lyricCellText"));
+    QVERIFY(word && word->hasActiveFocus());
+    LyricInput::paste(&grid, word, QStringLiteral("replacement"));
+    if (QTest::currentTestFailed())
+        return;
+    QTest::keyClick(&grid, Qt::Key_Escape);
+    QVERIFY(!word->isVisible());
+    auto *cell = grid.cellLists().at(1)->m_cells.first();
+    QCOMPARE(cell->lyric(), QStringLiteral("two"));
+
+    for (const bool accept : {false, true}) {
+        chooseMenu(grid, editPosition, cellMenuText("Custom Syllables"));
+        if (QTest::currentTestFailed())
+            return;
+        auto *field = LyricInput::item(&grid, QStringLiteral("lyricSyllableText"));
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        LyricInput::paste(&grid, field, QStringLiteral("t uw"));
+        if (QTest::currentTestFailed())
+            return;
+        QTest::keyClick(&grid, accept ? Qt::Key_Return : Qt::Key_Escape);
+        QVERIFY(!field->isVisible());
+        QCOMPARE(cell->note()->revised, accept);
+    }
+    QCOMPARE(cell->note()->syllableRevised, QStringLiteral("t uw"));
     clickAt(grid, cellPosition(grid, 1, 0));
     chooseMenu(grid, cellPosition(grid, 1, 0), cellMenuText("delete cell"));
     if (QTest::currentTestFailed())
@@ -416,41 +443,6 @@ void ApplicationGuiTests::lyricGridMenusInsertAndClearWords() {
                               {"three"},
                               {"", ""}
     }));
-    QVERIFY(!historyManager->canUndo());
-}
-
-void ApplicationGuiTests::lyricGridCommitsPronunciationAndDiscardsCanceledWordEdits() {
-    createLyricSelection();
-    if (QTest::currentTestFailed())
-        return;
-    FillLyric::G2pService g2p(singingClip->singerIdentifier(),
-                              SynthrtEngine::instance().languageService());
-    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p);
-    showGrid(grid, {{"old"}});
-    auto *cell = grid.cellLists().first()->m_cells.first();
-    clickAt(grid, cellPosition(grid, 0, 0));
-    QTest::keyClick(&grid, Qt::Key_F2);
-    auto *word = LyricInput::item(&grid, QStringLiteral("lyricCellText"));
-    QVERIFY(word);
-    QTRY_VERIFY(word->hasActiveFocus());
-    LyricInput::paste(&grid, word, QStringLiteral("replacement"));
-    QTest::keyClick(&grid, Qt::Key_Escape);
-    QTRY_VERIFY(!word->isVisible());
-    QCOMPARE(cell->lyric(), QStringLiteral("old"));
-
-    for (const auto accept : {false, true}) {
-        chooseMenu(grid, cellPosition(grid, 0, 0), cellMenuText("Custom Syllables"));
-        if (QTest::currentTestFailed())
-            return;
-        auto *field = LyricInput::item(&grid, QStringLiteral("lyricSyllableText"));
-        QVERIFY(field);
-        QTRY_VERIFY(field->hasActiveFocus());
-        LyricInput::paste(&grid, field, QStringLiteral("ow l d"));
-        QTest::keyClick(&grid, accept ? Qt::Key_Return : Qt::Key_Escape);
-        QTRY_VERIFY(!field->isVisible());
-        QCOMPARE(cell->note()->revised, accept);
-    }
-    QCOMPARE(cell->note()->syllableRevised, QStringLiteral("ow l d"));
     QVERIFY(!historyManager->canUndo());
 }
 

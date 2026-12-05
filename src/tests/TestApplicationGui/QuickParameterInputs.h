@@ -44,15 +44,21 @@ namespace ParameterInputs {
         return item.window() == panel.quickContent()->window() ? item.window() : nullptr;
     }
 
+    inline void polishInputLayout(QQuickItem &item) {
+        if (auto *parent = item.parentItem())
+            polishInputLayout(*parent);
+        item.ensurePolished();
+    }
+
     inline void click(QWidget &panel, QQuickItem &item) {
         auto *host = hostFor(panel, item);
         QVERIFY(host);
-        QTRY_VERIFY(item.isVisible() && !item.size().isEmpty() && host->isVisible());
         auto *owner = host->window();
-        owner->activateWindow();
+        if (!owner->isActiveWindow())
+            owner->activateWindow();
         QTRY_COMPARE(QGuiApplication::focusWindow(), owner->windowHandle());
-        // Rows and columns lay out newly visible children when the frame is polished.
-        QTRY_VERIFY(!host->grabFramebuffer().isNull());
+        polishInputLayout(item);
+        QVERIFY(item.isVisible() && !item.size().isEmpty() && host->isVisible());
         QTest::mouseClick(host, Qt::LeftButton, Qt::NoModifier,
                           item.mapToScene(item.boundingRect().center()).toPoint());
     }
@@ -60,10 +66,11 @@ namespace ParameterInputs {
     inline void click(ParamEditorView &panel, QQuickItem &item) {
         auto *host = hostFor(panel, item);
         QVERIFY(host);
-        QTRY_VERIFY(item.isVisible() && !item.size().isEmpty() && host->isVisible());
-        host->requestActivate();
+        if (!host->isActive())
+            host->requestActivate();
         QTRY_COMPARE(QGuiApplication::focusWindow(), host);
-        QTRY_VERIFY(!host->grabWindow().isNull());
+        polishInputLayout(item);
+        QVERIFY(item.isVisible() && !item.size().isEmpty() && host->isVisible());
         QTest::mouseClick(host, Qt::LeftButton, Qt::NoModifier,
                           item.mapToScene(item.boundingRect().center()).toPoint());
     }
@@ -87,10 +94,10 @@ namespace ParameterInputs {
             auto *list = popup->property("contentItem").value<QQuickItem *>();
             QVERIFY(list && list->window());
             QQuickItem *option = nullptr;
-            QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex",
-                                                  Q_RETURN_ARG(QQuickItem *, option),
-                                                  Q_ARG(int, index)) &&
-                        option);
+            QMetaObject::invokeMethod(list, "forceLayout");
+            QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, option),
+                                             Q_ARG(int, index)) &&
+                    option);
             const auto point = option->mapToScene(option->boundingRect().center()).toPoint();
             QVERIFY(QRect(QPoint(), list->window()->size()).contains(point));
             QTest::mouseClick(list->window(), Qt::LeftButton, Qt::NoModifier, point);

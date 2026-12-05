@@ -13,7 +13,7 @@ function(lite_add_test _target)
 endfunction()
 
 function(lite_register_test _target)
-    cmake_parse_arguments(TEST "GUI;NATIVE_GUI;RESOURCE_TEST" "NAME;CATEGORY;TIMEOUT;RESOURCE_LOCK;PARTITIONS" "ARGS" ${ARGN})
+    cmake_parse_arguments(TEST "GUI;NATIVE_GUI;RESOURCE_TEST" "NAME;CATEGORY;TIMEOUT;RESOURCE_LOCK" "ARGS" ${ARGN})
     if(NOT TEST_CATEGORY)
         message(FATAL_ERROR "${_target}: a test category is required")
     endif()
@@ -23,20 +23,7 @@ function(lite_register_test _target)
     if(NOT TEST_NAME)
         set(TEST_NAME ${_target})
     endif()
-    if(TEST_PARTITIONS GREATER 1)
-        set(_test_names)
-        foreach(_index RANGE 1 ${TEST_PARTITIONS})
-            set(_name "${TEST_NAME}.${_index}")
-            add_test(NAME ${_name} COMMAND "${CMAKE_COMMAND}"
-                "-DTEST_PROGRAM=$<TARGET_FILE:${_target}>" "-DTEST_ARGUMENTS=${TEST_ARGS}"
-                "-DPARTITION=${_index}" "-DPARTITIONS=${TEST_PARTITIONS}"
-                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/RunQtTestPartition.cmake")
-            list(APPEND _test_names "${_name}")
-        endforeach()
-    else()
-        set(_test_names ${TEST_NAME})
-        add_test(NAME ${TEST_NAME} COMMAND $<TARGET_FILE:${_target}> -v1 ${TEST_ARGS})
-    endif()
+    add_test(NAME ${TEST_NAME} COMMAND $<TARGET_FILE:${_target}> -v1 ${TEST_ARGS})
     set(_labels ${TEST_CATEGORY})
     set(_locks ${TEST_RESOURCE_LOCK})
     if(TEST_NATIVE_GUI)
@@ -49,24 +36,24 @@ function(lite_register_test _target)
     endif()
     # Keep Qt Test's watchdog from aborting long resource workflows before their own deadline.
     math(EXPR _function_timeout_ms "${TEST_TIMEOUT} * 1000")
-    set_tests_properties(${_test_names} PROPERTIES
+    set_tests_properties(${TEST_NAME} PROPERTIES
         LABELS "${_labels}"
         TIMEOUT ${TEST_TIMEOUT}
         WORKING_DIRECTORY "$<TARGET_FILE_DIR:${_target}>"
         ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1;QTEST_FUNCTION_TIMEOUT=${_function_timeout_ms}"
     )
     if(_locks)
-        set_tests_properties(${_test_names} PROPERTIES RESOURCE_LOCK "${_locks}")
+        set_tests_properties(${TEST_NAME} PROPERTIES RESOURCE_LOCK "${_locks}")
     endif()
     if(TEST_GUI AND NOT TEST_NATIVE_GUI)
-        set_property(TEST ${_test_names} APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        set_property(TEST ${TEST_NAME} APPEND PROPERTY ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
     if(TEST_GUI OR TEST_NATIVE_GUI)
-        set_property(TEST ${_test_names} APPEND PROPERTY ENVIRONMENT
+        set_property(TEST ${TEST_NAME} APPEND PROPERTY ENVIRONMENT
             "QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>")
     endif()
     if(WIN32)
-        set_property(TEST ${_test_names} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+        set_property(TEST ${TEST_NAME} APPEND PROPERTY ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
             "PATH=path_list_prepend:${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin"
             "PATH=path_list_prepend:${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/$<$<CONFIG:Debug>:debug/>bin")

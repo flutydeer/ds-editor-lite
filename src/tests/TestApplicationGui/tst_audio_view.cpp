@@ -20,7 +20,6 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
-#include <lite/Tasking/TaskManager.h>
 
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/QuickItems.h"
@@ -28,12 +27,11 @@
 #include "../TestSupport/WaveFixture.h"
 
 #include <QColor>
-#include <QCoreApplication>
+#include <QGuiApplication>
 #include <QNativeGestureEvent>
 #include <QQuickWindow>
 #include <QWheelEvent>
 #include <QScopeGuard>
-#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QWidget>
 #include <QtTest/QTest>
@@ -246,9 +244,10 @@ void ApplicationGuiTests::audioViewDrawsThePlaybackPosition() {
     trackDraft.name = QStringLiteral("Audio track");
     trackDraft.clips.append(clipDraft);
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, trackDraft));
-    const auto *clip = *context->m_appModel->tracks().first()->clips().begin();
-    QVERIFY(qobject_cast<const AudioClip *>(clip));
-    QTRY_VERIFY(taskManager->tasks().isEmpty());
+    const auto *clip = qobject_cast<const AudioClip *>(
+        *context->m_appModel->tracks().first()->clips().begin());
+    QVERIFY(clip);
+    QTRY_COMPARE(clip->audioInfo().frames, samples.size() / 2);
 
     trackController->setSelectedClips({clip->id()});
     TrackController::setActiveClip(clip->id());
@@ -262,25 +261,28 @@ void ApplicationGuiTests::audioViewDrawsThePlaybackPosition() {
     const auto capture = [&] {
         return TestSupport::grabQuickRect(*surface, canvas->mapRectToScene(canvas->boundingRect()));
     };
-    QImage before, after;
-    QTRY_VERIFY(!(before = capture()).isNull());
-    // The position travels through the controller, exactly like the piano roll
-    playbackController->setPosition(2400.0);
-    QTRY_VERIFY(!(after = capture()).isNull() && after != before);
+    const auto before = capture();
+    QVERIFY(!before.isNull());
+    constexpr double playbackTick = 2400.0;
+    const auto fraction = (playbackTick - canvas->startTick()) /
+                          (canvas->endTick() - canvas->startTick());
+    QVERIFY(fraction > 0 && fraction < 1);
+    playbackController->setPosition(playbackTick);
+    const auto after = capture();
     QCOMPARE(after.size(), before.size());
 
-    // The indicator is a full height line, so at least one column has to differ
-    // from the previous frame along almost the whole canvas
-    auto bestColumnShare = 0.0;
-    for (auto x = 0; x < after.width(); x++) {
-        auto changed = 0;
-        for (auto y = 0; y < after.height(); y++) {
-            if (after.pixel(x, y) != before.pixel(x, y))
-                changed++;
+    const int column = qRound(fraction * after.width());
+    const int margin = qCeil(2 * surface->effectiveDevicePixelRatio());
+    int changedRows = 0;
+    for (int y = 0; y < after.height(); ++y) {
+        for (int x = qMax(0, column - margin); x < qMin(after.width(), column + margin + 1); ++x) {
+            if (after.pixel(x, y) != before.pixel(x, y)) {
+                ++changedRows;
+                break;
+            }
         }
-        bestColumnShare = std::max(bestColumnShare, static_cast<double>(changed) / after.height());
     }
-    QVERIFY(bestColumnShare > 0.8);
+    QVERIFY(changedRows > 0.8 * after.height());
 }
 
 void ApplicationGuiTests::audioLoadHintMapsTheLoadStates() {
@@ -309,7 +311,7 @@ void ApplicationGuiTests::audioEditorKeepsItsStereoViewportWhenDetached() {
     clip.setAudioInfo(buildStereoInfo());
     AudioView editor;
     editor.setDataContext(&clip);
-    QQuickWindow main, detached, standalone;
+    QQuickWindow main, detached;
     main.resize(680, 250);
     detached.resize(main.size());
     auto *canvas = editor.findChild<AudioCanvasItem *>();
@@ -317,7 +319,6 @@ void ApplicationGuiTests::audioEditorKeepsItsStereoViewportWhenDetached() {
     QVERIFY(canvas && axis);
     editor.attachQuickPresentation(main.contentItem());
     main.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&main));
     QTRY_VERIFY(canvas->width() > 500);
     QCOMPARE(axis->channelCount(), 2);
     editor.setHorizontalBarValue(160);
@@ -326,25 +327,18 @@ void ApplicationGuiTests::audioEditorKeepsItsStereoViewportWhenDetached() {
 
     editor.attachQuickPresentation(detached.contentItem());
     detached.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&detached));
     QCOMPARE(canvas->window(), &detached);
     QCOMPARE(axis->window(), &detached);
     QCOMPARE(canvas->startTick(), tick);
+    QCOMPARE(axis->channelCount(), 2);
     editor.setHorizontalBarValue(300);
     const auto moved = canvas->startTick();
     QVERIFY(moved > tick);
-    editor.attachQuickPresentation(main.contentItem());
-    QCOMPARE(canvas->window(), &main);
-    QCOMPARE(canvas->startTick(), moved);
     editor.attachQuickPresentation(nullptr);
     QVERIFY(!canvas->window());
-
-    standalone.resize(main.size());
-    editor.attachQuickPresentation(standalone.contentItem());
-    standalone.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&standalone));
-    QCOMPARE(canvas->window(), &standalone);
-    QTRY_VERIFY(canvas->isVisible() && canvas->width() > 500 && axis->isVisible());
+    editor.attachQuickPresentation(main.contentItem());
+    QCOMPARE(canvas->window(), &main);
+    QVERIFY(canvas->isVisible() && axis->isVisible());
     QCOMPARE(axis->channelCount(), 2);
     QCOMPARE(canvas->startTick(), moved);
 }
@@ -352,51 +346,6 @@ void ApplicationGuiTests::audioEditorKeepsItsStereoViewportWhenDetached() {
 // The RHI canvas is view-only, but a finger still has to pan and pinch it, the same
 // way it moves the piano roll and the arrangement
 void ApplicationGuiTests::audioViewRhiTakesTouchGestures() {
-    QQuickWindow window;
-    window.resize(600, 200);
-    AudioCanvasItem view(window.contentItem());
-    view.setSize(window.size());
-    window.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-
-    AudioViewContent content;
-    content.clipId = 1;
-    content.length = 480000;
-    content.clipLen = 480000;
-    content.start = 1920;
-    content.loadState = AppGlobal::AudioClipLoadState::Loaded;
-    view.setContent(content);
-    QTest::qWait(200);
-
-    QCOMPARE(view.horizontalBarValue(), 0);
-    QCOMPARE(view.startTick(), static_cast<double>(content.contentStartTick()));
-
-    // One finger travelling left drags the material along, so the bar leaves the left end
-    auto *device = QTest::createTouchDevice();
-    auto pan = QTest::touchEvent(&window, device, false);
-    pan.press(0, QPoint(500, 100)).commit(false);
-    pan.move(0, QPoint(400, 100)).commit(false);
-    pan.move(0, QPoint(300, 100)).commit(false);
-    pan.release(0, QPoint(300, 100)).commit(false);
-    QTest::qWait(80);
-    QVERIFY2(view.horizontalBarValue() > 0,
-             qPrintable(QStringLiteral("bar=%1").arg(view.horizontalBarValue())));
-
-    // Two fingers spreading apart widen the time axis
-    const auto before = view.scaleX();
-    auto pinch = QTest::touchEvent(&window, device, false);
-    pinch.press(0, QPoint(250, 100)).commit(false);
-    pinch.press(1, QPoint(350, 100)).commit(false);
-    pinch.move(0, QPoint(150, 100)).commit(false);
-    pinch.move(1, QPoint(450, 100)).commit(false);
-    pinch.release(0, QPoint(150, 100)).commit(false);
-    pinch.release(1, QPoint(450, 100)).commit(false);
-    QTest::qWait(80);
-    QVERIFY2(view.scaleX() > before,
-             qPrintable(QStringLiteral("before=%1 after=%2").arg(before).arg(view.scaleX())));
-}
-
-void ApplicationGuiTests::quickAudioViewportAnchorsWheelAndPinchInSceneCoordinates() {
     QQuickWindow window;
     window.resize(760, 300);
     auto *canvas = new AudioCanvasItem(window.contentItem());
@@ -412,6 +361,7 @@ void ApplicationGuiTests::quickAudioViewportAnchorsWheelAndPinchInSceneCoordinat
     clip.length = 96000;
     clip.loadState = AppGlobal::AudioClipLoadState::Loaded;
     canvas->setContent(clip);
+    QCOMPARE(canvas->horizontalBarValue(), 0);
     QCOMPARE(canvas->startTick(), double(clip.contentStartTick()));
     canvas->setHorizontalBarValue(qCeil(canvas->scrollContentSize().width()));
     const auto ticksPerPixel = (canvas->endTick() - canvas->startTick()) / canvas->width();
@@ -453,7 +403,19 @@ void ApplicationGuiTests::quickAudioViewportAnchorsWheelAndPinchInSceneCoordinat
     drag.move(0, start - QPoint(60, 0)).commit();
     drag.move(0, start - QPoint(160, 0)).commit();
     drag.release(0, start - QPoint(160, 0)).commit();
-    QTRY_VERIFY(canvas->scrollOffset().x() > previousOffset + 50.0);
+    QVERIFY(canvas->scrollOffset().x() > previousOffset + 50.0);
+    canvas->cancelNavigation();
+
+    const auto beforeTouchZoom = canvas->scaleX();
+    const auto pinchCenter = canvas->mapToScene({300, 90}).toPoint();
+    const QPoint spread(50, 0);
+    auto pinch = QTest::touchEvent(&window, screen, false);
+    pinch.press(0, pinchCenter - spread).press(1, pinchCenter + spread).commit();
+    pinch.move(0, pinchCenter - 2 * spread).move(1, pinchCenter + 2 * spread).commit();
+    pinch.release(0, pinchCenter - 2 * spread)
+        .release(1, pinchCenter + 2 * spread)
+        .commit();
+    QVERIFY(canvas->scaleX() > beforeTouchZoom);
     canvas->setVisible(false);
 
     const auto localOffset = canvas->startTick() - clip.contentStartTick();

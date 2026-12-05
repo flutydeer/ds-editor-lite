@@ -10,7 +10,6 @@
 #include "TestSupport/MainWindowFixture.h"
 #include "TestSupport/PointerInput.h"
 #include "Global/TracksEditorGlobal.h"
-#include "UI/Views/ClipEditor/PianoRoll/PhonemeItem.h"
 #include "UI/Controls/PianoKeyboardItem.h"
 #include "UI/Views/Common/ClipTitleInlineEdit.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
@@ -36,6 +35,7 @@
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QScrollBar>
+#include <QSignalSpy>
 #include <QtTest/QTest>
 
 #include <algorithm>
@@ -70,8 +70,7 @@ void ApplicationGuiTests::trackClipDragContinuesDuringEdgeScrollingAndStopsOnFin
     editor.resize(1000, 500);
     editor.show();
     editor.requestActivate();
-    QTRY_VERIFY(editor.isActive());
-    QTRY_VERIFY(editor.isExposed());
+    QTRY_VERIFY(editor.isActive() && editor.isExposed());
 
     QVERIFY(canvas->setViewScale(atProjectTail ? 1.0 : 3.0, 1.0));
     historyManager->reset();
@@ -134,9 +133,8 @@ void ApplicationGuiTests::trackClipDragContinuesDuringEdgeScrollingAndStopsOnFin
         QVERIFY(finishedItem);
         QCOMPARE(finishedItem->start(), clip->start());
         QCOMPARE(finishedItem->clipLen(), clipDraft.properties.clipLen);
-        const auto stoppedAt = canvas->startTick();
-        QTest::qWait(100);
-        QCOMPARE(canvas->startTick(), stoppedAt);
+        QSignalSpy continuedScrolling(canvas, &TrackCanvasItem::timeRangeChanged);
+        QVERIFY(!continuedScrolling.wait(100));
         QCOMPARE(runtime.documentVersion().revision, before.revision + (cancel ? 0 : 1));
     }
     QVERIFY(runtime.history().undo(commandContext()));
@@ -485,35 +483,6 @@ void ApplicationGuiTests::trackClipDragCommitsOrCancels() {
     QCOMPARE(item->clipLen(), expectedLength);
 }
 
-void ApplicationGuiTests::playheadFollowsSeeksWhileAnEditorLaneIsCollapsed() {
-    const auto check = [](QQuickWindow &window, auto &lane) {
-        lane.setSize(window.size());
-        window.create();
-        lane.setTimeRange(0, 1920);
-        lane.setPlaybackPosition(480);
-        const auto at480 = window.grabWindow();
-        QVERIFY(!at480.isNull());
-        lane.setPlaybackPosition(960);
-        QVERIFY(window.grabWindow() != at480);
-
-        lane.setVisible(false);
-        lane.setTimeRange(480, 480);
-        lane.setPlaybackPosition(480);
-        lane.setTimeRange(0, 1920);
-        lane.setVisible(true);
-        QCOMPARE(window.grabWindow(), at480);
-    };
-    QQuickWindow timelineWindow;
-    timelineWindow.resize(640, 40);
-    TimelineItem ruler(timelineWindow.contentItem());
-    check(timelineWindow, ruler);
-    QQuickWindow phonemeWindow;
-    phonemeWindow.resize(640, 40);
-    PhonemeItem phonemes(phonemeWindow.contentItem());
-    phonemes.setPositionLineColor(Qt::red);
-    check(phonemeWindow, phonemes);
-}
-
 void ApplicationGuiTests::timelineGesturesSeekAndCommitLoopEdits_data() {
     QTest::addColumn<bool>("leftEdge");
     QTest::newRow("resize-left") << true;
@@ -644,7 +613,9 @@ void ApplicationGuiTests::timelineGesturesSeekAndCommitLoopEdits() {
             return QRectF(rect.topLeft() * dpr, rect.size() * dpr).toAlignedRect();
         };
         const auto rulerPixels = physical({origin, ruler.size()});
-        for (const double x : {-0.25, ruler.width() / 2 + 0.25, ruler.width() - 0.25}) {
+        const double centerX = ruler.width() / 2 + 0.25;
+        QImage centeredPlayhead;
+        for (const double x : {-0.25, centerX, ruler.width() - 0.25}) {
             ruler.setPlaybackPosition(x * 3840 / ruler.width());
             const auto frame = window.grabWindow().convertToFormat(QImage::Format_RGB32);
             QCOMPARE(frame.size(), backdrop.size());
@@ -662,7 +633,15 @@ void ApplicationGuiTests::timelineGesturesSeekAndCommitLoopEdits() {
             QVERIFY(markerArea.contains(changed));
             const auto anchor = qRound((origin.x() + x) * dpr);
             QVERIFY(changed.left() <= anchor + 1 && changed.right() >= anchor - 1);
+            if (x == centerX)
+                centeredPlayhead = frame;
         }
+        ruler.setVisible(false);
+        ruler.setTimeRange(480, 480);
+        ruler.setPlaybackPosition(centerX * 3840 / ruler.width());
+        ruler.setTimeRange(0, 3840);
+        ruler.setVisible(true);
+        QCOMPARE(window.grabWindow().convertToFormat(QImage::Format_RGB32), centeredPlayhead);
     }
 }
 
@@ -739,23 +718,28 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     QVERIFY2(trackItem->boundingRect().contains(localRelease), qPrintable(geometryDiagnostic));
     QTest::mouseClick(trackInput, Qt::LeftButton, Qt::NoModifier, press);
     QCOMPARE(appStatus->activeClipId.get(), clip->id());
-    QTRY_VERIFY(keys && keys->isVisible() && !keys->size().isEmpty());
+    QTRY_VERIFY(keys->isVisible() && !keys->size().isEmpty());
     auto *keyboardInput = keys->window();
     QVERIFY(keyboardInput && keyboardInput->isVisible());
     const auto savedCursor = QCursor::pos();
     const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(savedCursor); });
     // Sample the filled portion of the hovered white key, away from labels and black keys.
-    const auto keyboardHighlight = [&] {
-        const QPointF local(keys->width() * 0.7, std::floor(keys->height() * 0.5) + 3.5);
-        const QPoint point = keys->mapToScene(local).toPoint();
-        TestSupport::hoverWindowAtGlobal(*keyboardInput, keyboardInput->mapToGlobal(point - QPoint(0, 4)));
+    const QPointF keySample(keys->width() * 0.7, std::floor(keys->height() * 0.5) + 3.5);
+    const auto hoverKey = [&] {
+        const QPoint point = keys->mapToScene(keySample).toPoint();
+        TestSupport::hoverWindowAtGlobal(*keyboardInput,
+                                         keyboardInput->mapToGlobal(point - QPoint(0, 4)));
         TestSupport::hoverWindowAtGlobal(*keyboardInput, keyboardInput->mapToGlobal(point));
+    };
+    const auto keyboardHighlight = [&] {
         const auto frame = keyboardInput->grabWindow();
-        const auto pixel = (keys->mapToScene(local) * keyboardInput->effectiveDevicePixelRatio()).toPoint();
+        const auto pixel =
+            (keys->mapToScene(keySample) * keyboardInput->effectiveDevicePixelRatio()).toPoint();
         return frame.rect().contains(pixel) ? frame.pixelColor(pixel) : QColor{};
     };
-    QColor originalColor;
-    QTRY_VERIFY((originalColor = keyboardHighlight()).isValid());
+    hoverKey();
+    const auto originalColor = keyboardHighlight();
+    QVERIFY(originalColor.isValid());
     historyManager->reset();
     const auto before = TestSupport::projectSnapshot(*context->m_appModel);
     const auto version = runtime.documentVersion();
@@ -778,29 +762,28 @@ void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor() {
     QCOMPARE(target->clips().count(), 1);
     QCOMPARE(*target->clips().begin(), clip);
     QCOMPARE(runtime.documentVersion().revision, version.revision + 1);
+    hoverKey();
     QColor movedColor;
     QTRY_VERIFY((movedColor = keyboardHighlight()).isValid() && movedColor != originalColor);
     QVERIFY(
         runtime.project().setTrackColor(commandContext(), Automation::TrackId(source->id()), 3));
-    QTRY_COMPARE(keyboardHighlight(), movedColor);
+    QCOMPARE(keyboardHighlight(), movedColor);
     QVERIFY(
         runtime.project().setTrackColor(commandContext(), Automation::TrackId(target->id()), 4));
-    QColor changedColor;
-    QTRY_VERIFY((changedColor = keyboardHighlight()).isValid() && changedColor != movedColor);
+    const auto changedColor = keyboardHighlight();
+    QVERIFY(changedColor.isValid() && changedColor != movedColor);
     QVERIFY(runtime.history().undo(commandContext()));
-    QTRY_COMPARE(keyboardHighlight(), movedColor);
+    QCOMPARE(keyboardHighlight(), movedColor);
     QVERIFY(runtime.history().undo(commandContext()));
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
-    QTRY_COMPARE(keyboardHighlight(), originalColor);
+    QCOMPARE(keyboardHighlight(), originalColor);
     QVERIFY(runtime.history().redo(commandContext()));
-    QTRY_COMPARE(keyboardHighlight(), movedColor);
     QCOMPARE(target->clips().count(), 1);
     QCOMPARE(*target->clips().begin(), clip);
     QVERIFY(runtime.history().redo(commandContext()));
-    QTRY_COMPARE(keyboardHighlight(), movedColor);
     QVERIFY(runtime.history().redo(commandContext()));
-    QTRY_COMPARE(keyboardHighlight(), changedColor);
+    QCOMPARE(keyboardHighlight(), changedColor);
 }
 
 namespace {
@@ -950,7 +933,7 @@ void ApplicationGuiTests::trackCtrlDragDuplicatesTheSelection() {
     QCOMPARE(item->start(), originalStart + moveTicks);
     QCOMPARE(item->trackIndex(), 1);
     QTest::keyPress(canvas->window(), Qt::Key_Control);
-    QTRY_COMPARE(item->start(), originalStart);
+    QCOMPARE(item->start(), originalStart);
     QCOMPARE(item->trackIndex(), 0);
     QCOMPARE(clip->start(), originalStart);
     QCOMPARE(runtime.documentVersion(), afterUndo);
@@ -1295,12 +1278,11 @@ void ApplicationGuiTests::trackClipSelectionModifiersAndNudge() {
     editor.show();
     editor.requestActivate();
     canvas->forceActiveFocus();
-    QTRY_VERIFY(editor.isVisible() && canvas->isVisible());
     // Native window systems may constrain the requested window size to the screen.
     // Fit the fixture's clips to the actual canvas instead of requiring a desktop width.
     constexpr int visibleTicks = 5760;
     constexpr int horizontalInsets = TracksEditorGlobal::trackViewLeftMargin + 20;
-    QTRY_VERIFY(canvas->width() > horizontalInsets);
+    QTRY_VERIFY(canvas->isVisible() && canvas->width() > horizontalInsets);
     const auto availableWidth = canvas->width() - horizontalInsets;
     const auto scale = availableWidth * static_cast<double>(AppGlobal::ticksPerQuarterNote) /
                        (visibleTicks * TracksEditorGlobal::pixelsPerQuarterNote);
@@ -1422,12 +1404,11 @@ void ApplicationGuiTests::trackClipRangeAnchorClearsWithTheSelection() {
     editor.show();
     editor.requestActivate();
     canvas->forceActiveFocus();
-    QTRY_VERIFY(editor.isVisible() && canvas->isVisible());
     // Native window systems may constrain the requested window size to the screen.
     // Fit the fixture's clips to the actual canvas instead of requiring a desktop width.
     constexpr int visibleTicks = 5760;
     constexpr int horizontalInsets = TracksEditorGlobal::trackViewLeftMargin + 20;
-    QTRY_VERIFY(canvas->width() > horizontalInsets);
+    QTRY_VERIFY(canvas->isVisible() && canvas->width() > horizontalInsets);
     const auto availableWidth = canvas->width() - horizontalInsets;
     const auto scale = availableWidth * static_cast<double>(AppGlobal::ticksPerQuarterNote) /
                        (visibleTicks * TracksEditorGlobal::pixelsPerQuarterNote);

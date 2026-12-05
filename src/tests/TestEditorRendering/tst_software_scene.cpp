@@ -5,7 +5,6 @@
 
 #include <QQuickWindow>
 #include <QScopeGuard>
-#include <QSignalSpy>
 #include <QThreadPool>
 #include <QtTest/QTest>
 #include <algorithm>
@@ -79,8 +78,7 @@ void EditorRenderingTests::presentsGeometryTextAndPlaybackInDrawOrder() {
     window.resize(100, 64);
     Surface canvas(window.contentItem());
     canvas.setSize(window.size());
-    window.show();
-    QTRY_VERIFY(window.isExposed());
+    window.create();
     auto image = window.grabWindow();
     QVERIFY(!image.isNull());
     const auto pixel = [&](int x, int y) {
@@ -97,15 +95,12 @@ void EditorRenderingTests::presentsGeometryTextAndPlaybackInDrawOrder() {
     QVERIFY(feather.blue() > 35 && feather.blue() < 90);
     QCOMPARE(pixel(86, 28), QColor(Qt::yellow));
     canvas.movePlayhead();
-    QTRY_VERIFY([&] {
-        image = window.grabWindow();
-        return !image.isNull() && pixel(91, 28) == QColor(Qt::yellow);
-    }());
+    image = window.grabWindow();
+    QVERIFY(!image.isNull());
+    QCOMPARE(pixel(91, 28), QColor(Qt::yellow));
     QCOMPARE(pixel(86, 28), QColor(10, 20, 150));
     QCOMPARE(pixel(22, 12), QColor(225, 25, 60));
-    QSignalSpy rendered(&window, &QQuickWindow::afterRendering);
     canvas.setPreviousPlayhead(96.25);
-    QTRY_VERIFY(!rendered.isEmpty());
     image = window.grabWindow();
     QVERIFY(!image.isNull());
     int dashStarts = 0;

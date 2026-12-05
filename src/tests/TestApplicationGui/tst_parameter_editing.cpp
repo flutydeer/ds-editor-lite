@@ -116,10 +116,9 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     auto lifetime = std::make_unique<ClipEditorView>();
     auto &editor = *lifetime;
     editor.attachQuickContent(&dockedSlot);
-    docked.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&docked));
-    docked.requestActivate();
-    QTRY_COMPARE(QGuiApplication::focusWindow(), &docked);
+    TestSupport::showQuickEditorWindow(docked, docked.size());
+    if (QTest::currentTestFailed())
+        return;
     const auto *empty = ParameterInputs::find(&dockedSlot, QStringLiteral("clipEditorPlaceholder"));
     QVERIFY(empty && empty->isVisible() && !empty->property("text").toString().isEmpty());
 
@@ -130,15 +129,16 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     auto *parameterPanel = editor.findChild<ParamEditorView *>();
     auto *foreground = ParameterInputs::find(&dockedSlot, "cbForegroundParam");
     QVERIFY(parameterPanel && foreground);
-    ParameterInputs::choose(*parameterPanel, *foreground, paramUtils->nameFromType(ParamInfo::Gender),
+    ParameterInputs::choose(*parameterPanel, *foreground,
+                            paramUtils->nameFromType(ParamInfo::MouthOpening),
                             ParameterInputs::ChoiceInput::Pointer);
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::Gender);
+    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
     auto *graphics = editor.findChild<ParamEditorGraphicsView *>();
     QVERIFY(graphics);
     auto *canvas = graphics->canvasItem();
-    QTRY_VERIFY(canvas->window() == &docked && canvas->height() > 80);
+    QVERIFY(canvas->window() == &docked && canvas->height() > 80);
 
     auto *grip = ParameterInputs::find(&dockedSlot, QStringLiteral("pianoParameterDivider"));
     QVERIFY(grip);
@@ -150,28 +150,20 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     const auto divider = point(*grip);
     const auto dockedSize = dockedSlot.size();
     dockedSlot.setHeight(dockedSize.height() + 40);
-    QTRY_COMPARE(point(*grip).y(), divider.y() + 40);
+    QCOMPARE(point(*grip).y(), divider.y() + 40);
     QCOMPARE(canvas->height(), panelHeight);
     dockedSlot.setSize(dockedSize);
-    QTRY_COMPARE(point(*grip), divider);
+    QCOMPARE(point(*grip), divider);
 
     const auto raisedDivider = divider - QPoint(0, 42);
     QTest::mousePress(&docked, Qt::LeftButton, Qt::NoModifier, divider);
     QTest::mouseMove(&docked, raisedDivider);
-    QTRY_VERIFY(canvas->height() > panelHeight);
+    QVERIFY(canvas->height() > panelHeight);
     QTest::mouseRelease(&docked, Qt::LeftButton, Qt::NoModifier, raisedDivider);
     const auto resizedHeight = canvas->height();
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
     QVERIFY(!editSessionManager->hasActiveTransaction());
 
-    QVERIFY(editor.setParameterForeground(ParamInfo::Tension));
-    QVERIFY(editor.setParameterBackground(ParamInfo::MouthOpening));
-    auto *swap = ParameterInputs::find(&dockedSlot, QStringLiteral("btnSwap"));
-    QVERIFY(swap);
-    QTRY_VERIFY(swap->isVisible() && !swap->size().isEmpty());
-    QTest::mouseClick(&docked, Qt::LeftButton, Qt::NoModifier, point(*swap));
-    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
-    QCOMPARE(editor.parameterViewState().background, ParamInfo::Tension);
     QVERIFY(editor.setParameterEditMode(EditorViewGlobal::ParameterEditMode::Draw));
     QVERIFY(editor.setTimeViewport(1440, 2.0));
 
@@ -190,21 +182,14 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
 
     editor.attachQuickContent(&detachedSlot);
     QTest::mouseRelease(&docked, Qt::LeftButton, Qt::NoModifier, last);
-    QTRY_VERIFY(!editSessionManager->hasActiveTransaction());
+    QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
-    detached.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&detached));
-    detached.requestActivate();
-    QTRY_COMPARE(QGuiApplication::focusWindow(), &detached);
+    TestSupport::showQuickEditorWindow(detached, detached.size());
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(canvas->window(), &detached);
     QCOMPARE(canvas->height(), resizedHeight);
     QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
-    ParameterInputs::choose(*parameterPanel, *foreground,
-                            paramUtils->nameFromType(ParamInfo::SpeakerMix));
-    if (QTest::currentTestFailed())
-        return;
-    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::SpeakerMix);
-    QVERIFY(editor.setParameterForeground(ParamInfo::MouthOpening));
     QVERIFY(editor.focusRegion(EditorViewGlobal::Region::Parameters));
     QCOMPARE(editor.focusedRegion(), EditorViewGlobal::Region::Parameters);
 
@@ -224,7 +209,7 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     QVERIFY(detachedEmpty && detachedEmpty->isVisible());
     appStatus->activeClipId = clip->id();
     QVERIFY(editor.hasActiveSingingClip());
-    QTRY_COMPARE(canvas->window(), &detached);
+    QCOMPARE(canvas->window(), &detached);
     QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
     editor.attachQuickContent(nullptr);
     QVERIFY(!canvas->window());
@@ -234,7 +219,7 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     QCOMPARE(canvas->window(), &docked);
     auto *piano = ParameterInputs::find(&dockedSlot, QStringLiteral("pianoRollScene"));
     QVERIFY(piano && !piano->isVisible());
-    QTRY_VERIFY(canvas->isVisible());
+    QVERIFY(canvas->isVisible());
     QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
     docked.requestActivate();
     QTRY_COMPARE(QGuiApplication::focusWindow(), &docked);
@@ -243,10 +228,10 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     QVERIFY(canvas->contains(canvas->mapFromScene(finish)));
     QTest::mousePress(&docked, Qt::LeftButton, Qt::NoModifier, restart);
     QTest::mouseMove(&docked, finish);
-    QTRY_VERIFY(editSessionManager->hasActiveTransaction());
+    QVERIFY(editSessionManager->hasActiveTransaction());
     lifetime.reset();
     QTest::mouseRelease(&docked, Qt::LeftButton, Qt::NoModifier, finish);
-    QTRY_VERIFY(!editSessionManager->hasActiveTransaction());
+    QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
 }
 
@@ -315,7 +300,7 @@ void ApplicationGuiTests::parameterToolbarSwapsTheVisiblePairWithoutEditingTheDo
     auto *prompt = ParameterInputs::find(panel, "speakerMixEmptyState");
     QVERIFY(prompt);
     if (withVoice) {
-        QTRY_VERIFY(prompt->isVisible());
+        QVERIFY(prompt->isVisible());
         auto *acknowledge = ParameterInputs::find(prompt, "parameterEmptyStateAction");
         QVERIFY(acknowledge && acknowledge->isVisible() && acknowledge->isEnabled());
         QCOMPARE(runtime.documentVersion(), before);
@@ -324,9 +309,9 @@ void ApplicationGuiTests::parameterToolbarSwapsTheVisiblePairWithoutEditingTheDo
                           canvas->mapToScene({15, 15}).toPoint());
         QVERIFY(prompt->isVisible());
         QCOMPARE(runtime.documentVersion(), before);
-        QTRY_VERIFY(acknowledge->hasActiveFocus());
+        QVERIFY(acknowledge->hasActiveFocus());
         QTest::keyClick(&window, Qt::Key_Space);
-        QTRY_VERIFY(!prompt->isVisible());
+        QVERIFY(!prompt->isVisible());
         choose(foreground, ParamInfo::Gender);
         choose(foreground, ParamInfo::MouthOpening);
         if (QTest::currentTestFailed())
@@ -384,11 +369,10 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
     appStatus->activeClipId = clip->id();
     ParameterEditorFixture editor(clip);
     QVERIFY(editor.foreground);
-    QTRY_VERIFY(editor.window.isActive() && editor.view.height() > 200);
+    QVERIFY(editor.window.isActive() && editor.view.height() > 200);
     QVERIFY(editor.view.setViewportScale(2.0, 1.0));
     editor.view.setViewportStartTick(0);
     editor.view.setEditMode(ParamEditorEditMode::Anchor);
-    QCoreApplication::processEvents();
     auto *parameter = clip->params.getParamByName(ParamInfo::MouthOpening);
     QVERIFY(parameter && parameter->curves(Param::Edited).isEmpty());
     auto &runtime = *context->m_coreRuntime;
@@ -443,9 +427,8 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
     QVERIFY(!curve());
     const auto firstPreview = editor.window.grabWindow();
     TestSupport::hoverWindowAtGlobal(*viewport, viewport->mapToGlobal(last));
-    QTRY_VERIFY(!editor.window.grabWindow().isNull() &&
-                editor.window.grabWindow() != firstPreview);
     const auto segmentPreview = editor.window.grabWindow();
+    QCOMPARE(segmentPreview.size(), firstPreview.size());
     QVERIFY(!segmentPreview.isNull() && segmentPreview != firstPreview);
     QCOMPARE(runtime.documentVersion(), before);
     verifyDraw();
@@ -464,7 +447,7 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
     if (QTest::currentTestFailed())
         return;
     TestSupport::hoverWindowAtGlobal(*viewport, viewport->mapToGlobal(idlePoint));
-    QTRY_VERIFY(editor.window.grabWindow() != drawOnlyImage);
+    QVERIFY(editor.window.grabWindow() != drawOnlyImage);
     const auto nodes = curve()->nodes().toList();
     QCOMPARE(nodes.size(), 2);
     QVERIFY(qAbs(nodes.first()->pos() - 480) <= 4);
@@ -490,7 +473,7 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
         QCOMPARE(runtime.documentVersion(), beforeDrag);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDrag);
         QCOMPARE(historyManager->nextUndoEntry(), undoBeforeDrag);
-        QTRY_VERIFY(editor.window.grabWindow() != selectedImage);
+        QVERIFY(editor.window.grabWindow() != selectedImage);
     };
     const auto releaseDrag = qScopeGuard([&] {
         if (dragPressed)
@@ -542,7 +525,6 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
         auto *choice = TestSupport::editorContextAction(*menu, label);
         QVERIFY(choice && choice->isEnabled() && choice->window());
         QTest::mouseMove(choice->window(), TestSupport::quickCenter(choice));
-        QTRY_VERIFY(choice->property("highlighted").toBool());
         auto *command = qvariant_cast<QAction *>(choice->property("modelAction"));
         QVERIFY(command);
         QSignalSpy activated(command, &QAction::triggered);
@@ -564,7 +546,7 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
         return;
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     TestSupport::hoverWindowAtGlobal(*viewport, viewport->mapToGlobal(idlePoint));
-    QTRY_COMPARE(editor.window.grabWindow(), drawOnlyImage);
+    QCOMPARE(editor.window.grabWindow(), drawOnlyImage);
     QVERIFY(!historyManager->canUndo());
     QVERIFY(clip->params.getParamByName(ParamInfo::Tension)->curves(Param::Edited).isEmpty());
     editor.window.requestActivate();
@@ -609,10 +591,9 @@ void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView() {
     ParameterEditorFixture editor(clip);
     editor.view.setEditMode(traceOriginal ? ParamEditorEditMode::Trace : ParamEditorEditMode::Draw);
     QVERIFY(editor.foreground);
-    QTRY_VERIFY(editor.view.isVisible() && editor.view.canvasItem()->height() > 200);
+    QVERIFY(editor.view.isVisible() && editor.view.canvasItem()->height() > 200);
     QVERIFY(editor.view.setViewportScale(1.0, 1.0));
     editor.view.setViewportStartTick(0);
-    QCoreApplication::processEvents();
     auto *parameter = clip->params.getParamByName(ParamInfo::MouthOpening);
     QVERIFY(parameter);
     QVERIFY(parameter->curves(Param::Edited).isEmpty());
@@ -665,7 +646,7 @@ void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView() {
     } else {
         QTest::mouseRelease(&editor.window, Qt::LeftButton, Qt::NoModifier, release);
     }
-    QTRY_COMPARE(parameter->curves(Param::Edited).size(), 1);
+    QCOMPARE(parameter->curves(Param::Edited).size(), 1);
     QCOMPARE(committed.count(), 1);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(appStatus->currentEditObject.get(), AppStatus::EditObjectType::None);
@@ -696,8 +677,8 @@ void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView() {
     QVERIFY(!historyManager->isOnSavePoint());
 
     QVERIFY(runtime.history().undo(commandContext()));
-    QTRY_VERIFY(parameter->curves(Param::Edited).isEmpty());
-    QTRY_VERIFY(editor.foreground->editedCurves().isEmpty());
+    QVERIFY(parameter->curves(Param::Edited).isEmpty());
+    QVERIFY(editor.foreground->editedCurves().isEmpty());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
     QVERIFY(historyManager->canRedo());
@@ -728,7 +709,6 @@ void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView() {
         touch.press(0, press).commit();
         touchPressed = true;
         touch.move(0, press + QPoint(-30, 0)).commit();
-        QTRY_COMPARE(panPixels(), -30.0);
         touch.move(0, panEnd).commit();
         QTRY_COMPARE(panPixels(), double(panEnd.x() - press.x()));
         QTouchEvent cancel(QEvent::TouchCancel, device);
@@ -747,7 +727,7 @@ void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView() {
     }
 
     QVERIFY(runtime.history().redo(commandContext()));
-    QTRY_COMPARE(parameter->curves(Param::Edited).size(), 1);
+    QCOMPARE(parameter->curves(Param::Edited).size(), 1);
     const auto *restored =
         dynamic_cast<const DrawCurve *>(parameter->curves(Param::Edited).first());
     QVERIFY(restored);

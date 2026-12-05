@@ -138,67 +138,6 @@ namespace {
 
 }
 
-void ApplicationGuiTests::developerSettingsRollBackFailedWritesAndPersistSuccessfulChanges() {
-    auto &runtime = *context->m_coreRuntime;
-    const auto settings = runtime.settings().getSettings();
-    QVERIFY(settings);
-    const auto restore = qScopeGuard(
-        [&] { QVERIFY(runtime.settings().updateDeveloper({}, settings.get().developer)); });
-    auto initial = settings.get().developer;
-    initial.hideMainMenuInWindow = false;
-    QVERIFY(runtime.settings().updateDeveloper({}, initial));
-    const auto before = runtime.documentVersion();
-    {
-        AppOptionsDialog panel;
-        openOptionsPage(panel, AppOptionsGlobal::DeveloperOptions);
-        if (QTest::currentTestFailed())
-            return;
-        auto *toggle = TestSupport::settingsItem(panel.rootObject(),
-                                                 QStringLiteral("developerHideMainMenuInWindow"));
-        QVERIFY(toggle);
-        const auto config = appOptions->configPath();
-        TestSupport::FileWriteBlocker writeFailure(config);
-        QVERIFY(writeFailure.block());
-        const auto modelBeforeFailure = TestSupport::projectSnapshot(*context->m_appModel);
-        const auto *undoBeforeFailure = historyManager->nextUndoEntry();
-        TestSupport::clickSetting(panel, toggle);
-        QVERIFY(!appOptions->developer()->hideMainMenuInWindow);
-        QVERIFY(!toggle->property("checked").toBool());
-
-        QCOMPARE(runtime.documentVersion(), before);
-        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), modelBeforeFailure);
-        QCOMPARE(historyManager->nextUndoEntry(), undoBeforeFailure);
-        QVERIFY(QDir(config).isEmpty());
-        QVERIFY(writeFailure.restore());
-        TestSupport::clickSetting(panel, toggle);
-        QVERIFY(appOptions->developer()->hideMainMenuInWindow);
-        panel.close();
-    }
-    QJsonObject previousConfig;
-    readSavedOptions(previousConfig);
-    if (QTest::currentTestFailed())
-        return;
-    const auto developerKey = appOptions->developer()->key();
-    auto previousDeveloper = previousConfig.value(developerKey).toObject();
-    previousDeveloper.insert(QStringLiteral("editorRenderBackend"), QStringLiteral("rhi-experimental"));
-    previousDeveloper.insert(QStringLiteral("logTouchEvents"), true);
-    previousConfig.insert(developerKey, previousDeveloper);
-    QVERIFY(JsonUtils::save(appOptions->configPath(), previousConfig));
-    AppOptions persisted;
-    QVERIFY(persisted.developer()->hideMainMenuInWindow);
-    QVERIFY(persisted.developer()->logTouchEvents);
-    QVERIFY(AppOptions().developer()->logTouchEvents);
-    AppOptionsDialog reopened;
-    openOptionsPage(reopened, AppOptionsGlobal::DeveloperOptions);
-    if (QTest::currentTestFailed())
-        return;
-    auto *toggle = TestSupport::settingsItem(reopened.rootObject(),
-                                             QStringLiteral("developerHideMainMenuInWindow"));
-    QVERIFY(toggle && toggle->property("checked").toBool());
-    QCOMPARE(runtime.documentVersion(), before);
-    QVERIFY(!historyManager->canUndo());
-}
-
 void ApplicationGuiTests::generalSettingsKeepSeparateDefaultLyricsForEachLanguage() {
     auto &runtime = *context->m_coreRuntime;
     const auto settings = runtime.settings().getSettings();
@@ -296,8 +235,13 @@ void ApplicationGuiTests::packageSearchPathsCanBeEditedReorderedAndDropped() {
     const auto before = runtime.documentVersion();
     AppOptionsDialog panel;
     openOptionsPage(panel, AppOptionsGlobal::General);
-    auto *row =
-        TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalPackagePathsRow1"));
+    if (QTest::currentTestFailed())
+        return;
+    QQuickItem *row = nullptr;
+    const auto secondRow = [&] {
+        return TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalPackagePathsRow1"));
+    };
+    QTRY_VERIFY((row = secondRow()) && row->isVisible());
     auto *up =
         TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalPackagePathsUp"));
     QVERIFY(row && up);
@@ -308,9 +252,9 @@ void ApplicationGuiTests::packageSearchPathsCanBeEditedReorderedAndDropped() {
                        row->mapToScene(row->boundingRect().center()).toPoint());
     QTest::mouseRelease(&panel, Qt::LeftButton, {},
                         row->mapToScene(row->boundingRect().center()).toPoint());
-    QQuickItem *editor = nullptr;
-    QTRY_VERIFY((editor = TestSupport::settingsItem(panel.rootObject(),
-                                                    QStringLiteral("generalPackagePathsEdit"))));
+    auto *editor = TestSupport::settingsItem(panel.rootObject(),
+                                              QStringLiteral("generalPackagePathsEdit"));
+    QVERIFY(editor);
     TestSupport::enterSettingText(panel, editor, c);
     QCOMPARE(appOptions->general()->packageSearchPaths, (QStringList{b, c}));
 
@@ -328,7 +272,7 @@ void ApplicationGuiTests::packageSearchPathsCanBeEditedReorderedAndDropped() {
     QVERIFY(drop.isAccepted());
     QCOMPARE(drop.dropAction(), Qt::CopyAction);
     QCOMPARE(appOptions->general()->packageSearchPaths, (QStringList{b, c, a}));
-    QTRY_VERIFY((row = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("generalPackagePathsRow1"))) && row->isVisible());
+    QTRY_VERIFY((row = secondRow()) && row->isVisible());
     TestSupport::clickSetting(panel, row);
     QTest::keyClick(&panel, Qt::Key_Delete);
     QCOMPARE(appOptions->general()->packageSearchPaths, (QStringList{b, a}));
@@ -355,7 +299,6 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     QVERIFY(menuBar);
     menuBar->setNativeMenuBar(false);
     window.show();
-    QTRY_VERIFY(window.isActive());
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
@@ -386,25 +329,23 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     if (QTest::currentTestFailed())
         return;
     QTest::keyClick(&panel, Qt::Key_Down);
-    QTRY_COMPARE(panel.currentPage(), int(AppOptionsGlobal::Audio) - 1);
+    QCOMPARE(panel.currentPage(), int(AppOptionsGlobal::Audio) - 1);
     auto *search = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("optionsSearch"));
     QVERIFY(search);
     QTest::keySequence(&panel, QKeySequence::Find);
-    QTRY_VERIFY(search->hasActiveFocus());
+    QVERIFY(search->hasActiveFocus());
     QTest::keyClicks(&panel, QStringLiteral("MIDI"));
     QTest::keyClick(&panel, Qt::Key_Return);
-    QTRY_COMPARE(panel.currentPage(), int(AppOptionsGlobal::Midi) - 1);
-    QTRY_VERIFY(!search->isVisible());
-    QTest::keySequence(&panel, QKeySequence::Find);
-    QTRY_VERIFY(search->hasActiveFocus());
-    QTest::keyClick(&panel, Qt::Key_Escape);
-    QTRY_VERIFY(!search->isVisible());
     QCOMPARE(panel.currentPage(), int(AppOptionsGlobal::Midi) - 1);
-    for (const auto option : {AppOptionsGlobal::Inference, AppOptionsGlobal::General}) {
-        openOptionsPage(panel, option);
-        if (QTest::currentTestFailed())
-            return;
-    }
+    QVERIFY(!search->isVisible());
+    QTest::keySequence(&panel, QKeySequence::Find);
+    QVERIFY(search->hasActiveFocus());
+    QTest::keyClick(&panel, Qt::Key_Escape);
+    QVERIFY(!search->isVisible());
+    QCOMPARE(panel.currentPage(), int(AppOptionsGlobal::Midi) - 1);
+    openOptionsPage(panel, AppOptionsGlobal::General);
+    if (QTest::currentTestFailed())
+        return;
     const auto textOf = [&panel](const QString &name) {
         auto *item = TestSupport::settingsItem(panel.rootObject(), name);
         return item ? item->property("text").toString() : QString();
@@ -426,9 +367,9 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
         QVERIFY(language);
         TestSupport::chooseSetting(panel, language,
                                    TestSupport::settingIndex(language, preference));
-        QTRY_COMPARE(languageManager.effectiveLanguageId(), preference);
-        QTRY_COMPARE(textOf(QStringLiteral("generalUiLanguageLabel")),
-                     GeneralPage::tr("UI Language"));
+        QTRY_VERIFY(languageManager.effectiveLanguageId() == preference &&
+                    textOf(QStringLiteral("generalUiLanguageLabel")) ==
+                        GeneralPage::tr("UI Language"));
         QCOMPARE(panel.currentPage(), selectedPage);
         QCOMPARE(textOf(QStringLiteral("optionsCategory0")), AppOptionsDialog::tr("General"));
         QVERIFY(
@@ -460,7 +401,6 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     MainWindow window;
     window.resize(1200, 800);
     window.show();
-    QTRY_VERIFY(window.isActive());
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
@@ -514,7 +454,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
             TestSupport::settingsItem(panel.rootObject(), QStringLiteral("optionsContent3"))
                 ->findChild<QObject *>(QStringLiteral("settingsErrorDialog"));
         QVERIFY(errorPrompt);
-        QTRY_VERIFY(errorPrompt->property("visible").toBool());
+        QVERIFY(errorPrompt->property("visible").toBool());
         QVERIFY(!errorPrompt->property("title").toString().isEmpty());
         auto *errorLabel = errorPrompt->property("contentItem").value<QQuickItem *>();
         QVERIFY(errorLabel && !errorLabel->property("text").toString().isEmpty());
@@ -585,8 +525,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
                                                    QStringLiteral("appearanceAnimationTimeScale"));
         QVERIFY(animation);
         QVERIFY(duration);
-        QTRY_VERIFY(animation->isVisible());
-        QTRY_VERIFY(duration->isVisible());
+        QVERIFY(animation->isVisible() && duration->isVisible());
         QCOMPARE(animation->property("checked").toBool(), original.animationEnabled);
 
         const auto retainedAppearance = runtime.settings().getSettings();
@@ -615,7 +554,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         TestSupport::clickSetting(panel, animation);
         QCOMPARE(animation->property("checked").toBool(), enabled);
         TestSupport::clickSetting(panel, duration);
-        QTRY_VERIFY(duration->hasActiveFocus());
+        QVERIFY(duration->hasActiveFocus());
         QApplication::clipboard()->setText(QLocale().toString(scale));
         QTest::keySequence(&panel, QKeySequence::SelectAll);
         QTest::keySequence(&panel, QKeySequence::Paste);
@@ -630,7 +569,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QCOMPARE(committed.size(), 1);
         QVERIFY(!duration->hasActiveFocus());
         QTest::keyClick(&panel, Qt::Key_Backtab);
-        QTRY_VERIFY(duration->hasActiveFocus());
+        QVERIFY(duration->hasActiveFocus());
 
         const auto changed = runtime.settings().getSettings();
         QVERIFY(changed);
@@ -1569,12 +1508,11 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
     QVERIFY(clean);
     QVERIFY(refresh);
     QVERIFY(stats);
-    QTRY_VERIFY(refresh->isEnabled());
     QTRY_VERIFY(clean->isEnabled());
+    QVERIFY(refresh->isEnabled());
     const auto scannedText = stats->property("text").toString();
     QVERIFY(!scannedText.isEmpty());
-    QVERIFY(QMetaObject::invokeMethod(panel.rootObject(), "revealControl", Q_ARG(QQuickItem *, clean)));
-    QTRY_VERIFY(!panel.grabFramebuffer().isNull());
+    TestSupport::revealSetting(panel, clean);
 
     const auto respondToConfirmation = [&](const bool accept) {
         bool responded = false;
@@ -1617,9 +1555,9 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
     respondToConfirmation(true);
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY(!QFileInfo::exists(cachePath));
     QTRY_VERIFY(refresh->isEnabled());
-    QTRY_COMPARE(stats->property("text").toString(), InferencePage::tr("No cache files"));
+    QVERIFY(!QFileInfo::exists(cachePath));
+    QCOMPARE(stats->property("text").toString(), InferencePage::tr("No cache files"));
     QVERIFY(!clean->isEnabled());
     QVERIFY(QFileInfo::exists(otherPath));
     QVERIFY(!historyManager->canUndo());

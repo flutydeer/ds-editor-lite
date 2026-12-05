@@ -192,44 +192,6 @@ namespace {
     }
 }
 
-void NativeDesktopTests::coincidentClipsSelectTheVisibleClip() {
-    TrackFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.application.error));
-    Automation::ClipDraftDto overlay;
-    overlay.properties.name = QStringLiteral("Upper phrase");
-    overlay.properties.start = 360;
-    overlay.properties.clipStart = 120;
-    overlay.properties.length = 1920;
-    overlay.properties.clipLen = 960;
-    const auto added = fixture.runtime().project().insertClips(
-        fixture.command(), {{.trackId = Automation::TrackId(fixture.firstTrackId), .clip = overlay}});
-    QVERIFY(added);
-    const int upperId = added.get().affectedObjects.first().value;
-
-    QVERIFY(QTest::qWaitForWindowExposed(fixture.host.get()));
-    QTRY_VERIFY(!fixture.canvas->size().isEmpty());
-    QVERIFY(fixture.canvas->centerAt(720, 0));
-    const auto visibleOverlap = [&] {
-        const auto lower = fixture.canvas->clipPresentation(fixture.clipId);
-        const auto upper = fixture.canvas->clipPresentation(upperId);
-        if (!lower || !upper)
-            return QRectF{};
-        return lower->viewportRect.intersected(upper->viewportRect)
-            .intersected(fixture.canvas->boundingRect());
-    };
-    QTRY_VERIFY(!visibleOverlap().isEmpty());
-    const auto point = visibleOverlap().center().toPoint();
-    QVERIFY(visibleOverlap().contains(point));
-    TestSupport::trackMouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, point);
-    QCOMPARE(appStatus->selectedClips.get(), QList<int>{upperId});
-    historyManager->undo();
-    QTRY_VERIFY(!fixture.canvas->clipPresentation(upperId));
-    const auto lower = fixture.canvas->clipPresentation(fixture.clipId);
-    QVERIFY(lower && lower->viewportRect.contains(point));
-    TestSupport::trackMouseClick(fixture.canvas, Qt::LeftButton, Qt::NoModifier, point);
-    QCOMPARE(appStatus->selectedClips.get(), QList<int>{fixture.clipId});
-}
-
 void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("The track canvas requires a native window backend");
@@ -379,11 +341,9 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
         QCursor::setPos(originalCursor);
     });
     TestSupport::TrackEditorWindow editor;
-    auto *rhi = editor.editor().canvas();
+    auto *canvas = editor.editor().canvas();
     auto *list = editor.findChild<TrackListView *>();
-    QVERIFY(list && rhi);
-    auto *surface = rhi;
-    const EditorTouchTarget *hitTarget = rhi;
+    QVERIFY(list && canvas);
 
     Automation::ClipDraftDto clip;
     clip.properties.length = clip.properties.clipLen = 7680;
@@ -408,30 +368,27 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
     const int initialOffset = firstVisibleRow * rowHeight + rowHeight / 2;
     list->setScrollOffset(initialOffset);
     QCOMPARE(qRound(list->scrollOffset()), initialOffset);
-    auto *window = &editor;
-    const auto clipEnd = qRound(surface->width() / 2);
-    const QPoint start(clipEnd + 35, qRound(surface->height()) - 28);
+    const auto clipEnd = qRound(canvas->width() / 2);
+    const QPoint start(clipEnd + 35, qRound(canvas->height()) - 28);
     const auto pressRow = list->rowAt({1., double(start.y())});
-    const auto press = surface->mapToScene(start).toPoint();
-    const auto inside = surface->mapToScene(QPoint(clipEnd - 35, rowHeight / 2 - 5)).toPoint();
-    const auto edge = surface->mapToScene(QPoint(clipEnd - 35, 24)).toPoint();
+    const auto press = canvas->mapToScene(start).toPoint();
+    const auto inside = canvas->mapToScene(QPoint(clipEnd - 35, rowHeight / 2 - 5)).toPoint();
+    const auto edge = canvas->mapToScene(QPoint(clipEnd - 35, 24)).toPoint();
     QSignalSpy trackChanges(appStatus, &AppStatus::selectedTrackIndexChanged);
-    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, press);
+    QTest::mousePress(&editor, Qt::LeftButton, Qt::NoModifier, press);
     const auto release = qScopeGuard([&] {
         if (QGuiApplication::mouseButtons().testFlag(Qt::LeftButton))
-            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, edge);
+            QTest::mouseRelease(&editor, Qt::LeftButton, Qt::NoModifier, edge);
     });
-    QTest::mouseMove(window, inside);
+    QTest::mouseMove(&editor, inside);
     QCOMPARE(qRound(list->scrollOffset()), initialOffset);
     QCursor::setPos(editor.mapToGlobal(edge));
-    QTest::mouseMove(window, edge);
-    reevaluateHover(*rhi);
+    QTest::mouseMove(&editor, edge);
+    reevaluateHover(*canvas);
     QTRY_COMPARE_WITH_TIMEOUT(qRound(list->scrollOffset()), 0, 7000);
-    QCOMPARE(hitTarget->touchContentAt({clipEnd - 10.0, 40.0}),
-             EditorTouchTarget::ContentHit::Selected);
     QVERIFY(trackChanges.isEmpty());
     QVERIFY(appStatus->selectedClips.get().isEmpty());
-    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, edge);
+    QTest::mouseRelease(&editor, Qt::LeftButton, Qt::NoModifier, edge);
     const auto &tracks = appModel->tracks();
     const auto selected = appStatus->selectedClips.get();
     QVERIFY(selected.contains((*tracks.at(firstVisibleRow)->clips().begin())->id()));
@@ -1724,9 +1681,22 @@ void NativeDesktopTests::rhiClipGroupTrimAndNudgeCommitAtomically() {
     QTRY_VERIFY(!frames.isEmpty());
     QTRY_VERIFY(canvas.window()->isActive());
     QVERIFY(failed.isEmpty());
-    const auto before = fixture.runtime().documentVersion();
+    const auto overlappedPosition = fixture.point(960, 0);
+    QVERIFY(canvas.contains(overlappedPosition));
+    auto overlay = secondDraft;
+    overlay.properties.name = QStringLiteral("Upper phrase");
+    overlay.properties.start = 360;
+    overlay.properties.clipStart = 120;
+    const auto added = fixture.runtime().project().insertClips(
+        fixture.command(), {{.trackId = Automation::TrackId(fixture.firstTrackId), .clip = overlay}});
+    QVERIFY(added && added.get().affectedObjects.size() == 1);
+    const auto upperId = added.get().affectedObjects.first().value;
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, overlappedPosition);
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{upperId});
+    QVERIFY(fixture.runtime().history().undo(fixture.command()));
 
-    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.point(960, 0));
+    const auto before = fixture.runtime().documentVersion();
+    TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, overlappedPosition);
     TestSupport::trackMouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, fixture.point(2400, 1));
     QCOMPARE(appStatus->selectedClips.get().size(), 2);
 

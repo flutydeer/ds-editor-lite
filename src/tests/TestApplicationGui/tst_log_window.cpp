@@ -1,5 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/OptionsPanelFixture.h"
+#include "../TestSupport/FileWriteBlocker.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -31,14 +33,17 @@ namespace {
         QCOMPARE(combo.property("currentIndex").toInt(), index);
     }
 
-    void searchText(LogWindow &window, QQuickItem &search, const QByteArray &text) {
+    void searchText(LogWindow &window, QQuickItem &search, const QString &text) {
         QTest::mouseClick(&window, Qt::LeftButton, {}, center(search));
-        QTRY_VERIFY(search.hasActiveFocus());
+        QVERIFY(search.hasActiveFocus());
         QTest::keySequence(&window, QKeySequence::SelectAll);
-        if (text.isEmpty())
+        if (text.isEmpty()) {
             QTest::keyClick(&window, Qt::Key_Backspace);
-        for (const auto ch : text)
-            QTest::keyClick(&window, ch);
+        } else {
+            QApplication::clipboard()->setText(text);
+            QTest::keySequence(&window, QKeySequence::Paste);
+        }
+        QCOMPARE(search.property("text").toString(), text);
     }
 }
 
@@ -69,8 +74,26 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     LogBus::instance()->append(error);
     const auto before = runtime.documentVersion();
     const auto *beforeUndo = HistoryManager::instance()->nextUndoEntry();
+    {
+        AppOptionsDialog panel;
+        TestSupport::openOptionsPage(panel, AppOptionsGlobal::DeveloperOptions);
+        if (QTest::currentTestFailed())
+            return;
+        auto *toggle = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("developerLogWindow"));
+        QVERIFY(toggle && !toggle->property("checked").toBool());
+        TestSupport::FileWriteBlocker writeFailure(appOptions->configPath());
+        QVERIFY(writeFailure.block());
+        TestSupport::clickSetting(panel, toggle);
+        QVERIFY(!toggle->property("checked").toBool());
+        QVERIFY(!appOptions->developer()->showLogWindow);
+        auto *log = mainWindow.window->logWindow();
+        QVERIFY(!log || !log->isVisible());
+        QVERIFY(writeFailure.restore());
+        TestSupport::clickSetting(panel, toggle);
+        QVERIFY(toggle->property("checked").toBool());
+        QVERIFY(AppOptions().developer()->showLogWindow);
+    }
     developer.showLogWindow = true;
-    QVERIFY(runtime.settings().updateDeveloper({}, developer));
     QPointer<LogWindow> ownedWindow = mainWindow.window->logWindow();
     QVERIFY(ownedWindow);
     auto &window = *ownedWindow;
@@ -90,11 +113,11 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     QVERIFY(search && table && follow && clear && level && tag && model && selection);
     QTRY_VERIFY(table->property("topRow").toInt() > 0);
     searchText(window, *search, "LogHistory");
-    QTRY_COMPARE(model->rowCount(), 80);
+    QCOMPARE(model->rowCount(), 80);
     QTRY_COMPARE(table->property("bottomRow").toInt(), 79);
     QTest::wheelEvent(&window, center(*table), {0, 480});
     QTRY_VERIFY(table->property("bottomRow").toInt() < 79);
-    QTRY_VERIFY(!follow->property("checked").toBool());
+    QVERIFY(!follow->property("checked").toBool());
     const auto firstVisible = table->property("topRow").toInt();
     LogBus::instance()->append({"09:00:01", Log::Info, "LogHistory", "Latest"});
     QTRY_COMPARE(model->rowCount(), 81);
@@ -107,7 +130,7 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
         return view->property("tagNames").toStringList().indexOf(name);
     };
     searchText(window, *search, "fixturelog-");
-    QTRY_COMPARE(model->rowCount(), 3);
+    QCOMPARE(model->rowCount(), 3);
     std::thread producer([&] { LogBus::instance()->append(recovered); });
     producer.join();
     QTRY_COMPARE(model->rowCount(), 4);
@@ -134,14 +157,13 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
 
     developer.showLogWindow = false;
     QVERIFY(runtime.settings().updateDeveloper({}, developer));
-    QTRY_VERIFY(!window.isVisible());
+    QVERIFY(ownedWindow && !window.isVisible());
     mainWindow.window->requestActivate();
     QTRY_VERIFY(mainWindow.window->isActive());
     developer.showLogWindow = true;
     QVERIFY(runtime.settings().updateDeveloper({}, developer));
-    QTRY_VERIFY(window.isExposed());
     window.requestActivate();
-    QTRY_VERIFY(window.isActive());
+    QTRY_VERIFY(window.isExposed() && window.isActive());
     QCOMPARE(mainWindow.window->logWindow(), ownedWindow.data());
     QCOMPARE(search->property("text").toString(), QStringLiteral("OUTPUT"));
     QCOMPARE(tag->property("currentText").toString(), secondTag);
@@ -177,8 +199,8 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     QTest::mouseClick(&window, Qt::LeftButton, Qt::ControlModifier, center(*cell(0)));
     QCOMPARE(selection->selectedRows().size(), 2);
     QTest::keySequence(&window, QKeySequence::Copy);
-    QTRY_COMPARE(QApplication::clipboard()->text(),
-                 error.toPlainText() + QLatin1Char('\n') + recovered.toPlainText());
+    QCOMPARE(QApplication::clipboard()->text(),
+             error.toPlainText() + QLatin1Char('\n') + recovered.toPlainText());
     const auto position = center(*cell(1));
     QContextMenuEvent menuEvent(QContextMenuEvent::Mouse, position, window.mapToGlobal(position));
     QCoreApplication::sendEvent(&window, &menuEvent);
@@ -187,8 +209,7 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     QVERIFY(menu && messagesOnly);
     QTRY_VERIFY(menu->property("visible").toBool() && messagesOnly->isVisible());
     QTest::mouseClick(&window, Qt::LeftButton, {}, center(*messagesOnly));
-    QTRY_COMPARE(QApplication::clipboard()->text(),
-                 error.text + QLatin1Char('\n') + recovered.text);
+    QCOMPARE(QApplication::clipboard()->text(), error.text + QLatin1Char('\n') + recovered.text);
     table->forceActiveFocus(Qt::TabFocusReason);
     QTest::keyClick(&window, Qt::Key_Home);
     QCOMPARE(selection->selectedRows().size(), 1);

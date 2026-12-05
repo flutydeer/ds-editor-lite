@@ -288,10 +288,9 @@ void ApplicationGuiTests::pitchAnchorMergePreviewCommitsAndUndoes() {
     QVERIFY(selected.rect().contains(pixels) && !pixels.isEmpty());
     const auto beforeHover = selected.copy(pixels);
     fixture.moveTo(to);
-    QTRY_VERIFY([&] {
-        const auto hovered = fixture.image();
-        return hovered.size() == selected.size() && hovered.copy(pixels) != beforeHover;
-    }());
+    const auto hovered = fixture.image();
+    QCOMPARE(hovered.size(), selected.size());
+    QVERIFY(hovered.copy(pixels) != beforeHover);
     fixture.window.requestUpdate();
     const auto stationaryPreview = fixture.image();
     QCOMPARE(stationaryPreview.size(), selected.size());

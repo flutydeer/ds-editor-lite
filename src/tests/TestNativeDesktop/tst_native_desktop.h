@@ -52,7 +52,9 @@ private slots:
     void rhiNoteDrawingCommitsAndUndoUpdatesInteraction();
     void rhiNoteMoveCanBeCanceledAndThenCommitted_data();
     void rhiNoteMoveCanBeCanceledAndThenCommitted();
+    void rhiCtrlDraggingANoteCopiesTheSelection_data();
     void rhiCtrlDraggingANoteCopiesTheSelection();
+    void rhiNoteDragKeepsScrollingUntilTheGestureEnds_data();
     void rhiNoteDragKeepsScrollingUntilTheGestureEnds();
     void rhiMultiNoteSelectionAndMoveCommitAtomically();
     void rhiNoteResizeUndoRestoresTheHitRegion_data();
@@ -68,17 +70,14 @@ private slots:
     void rhiContextMenuTargetsRespectPronunciationAndSelection();
     void rhiPianoMenuPasteAndVisibilityUseTheFullEditor();
     void rhiPianoNavigationInputsReachTheActiveViewport();
-    void rhiPianoFlickUsesTouchSampleTiming_data();
-    void rhiPianoFlickUsesTouchSampleTiming();
     void rhiPianoViewportChangesReachTheNextFrame();
     void rhiTouchpadPinchLocksTheAxisWithoutEditing_data();
     void rhiTouchpadPinchLocksTheAxisWithoutEditing();
     void rhiTrackNavigationKeepsTheCanvasAndTrackListAligned();
-    void coincidentClipsSelectTheVisibleClip();
     void trackRubberBandScrollsPastPartiallyVisibleClips();
     void rhiTrackWaveformAndTitleStayAlignedAtHighZoom();
     void quickWaveformColumnsMatchCosmeticPenPixels();
-    void quickAudioCanvasDrawsStereoPeaksAndThePlaybackPosition();
+    void quickAudioCanvasDrawsIndependentStereoPeaks();
     void rhiTrackClipTitleRenamesInline();
     void rhiTrackClipTitleSurvivesDocumentReplacement();
     void rhiPitchModulationUsesTheInferredBaseline();

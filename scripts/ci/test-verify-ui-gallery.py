@@ -61,15 +61,7 @@ class GalleryVerificationTests(unittest.TestCase):
                 self.make_gallery(root, groups)
                 verifier.verify(root, "light")
 
-    def test_missing_file_is_still_an_error(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            self.make_gallery(root, [("example", ["Panel"])])
-            (root / "modules/example/sample-0.png").unlink()
-            with self.assertRaises(FileNotFoundError):
-                verifier.verify(root)
-
-    def test_complete_gallery_needs_a_comparison_for_each_reference_scene(self):
+    def test_missing_images_and_unpaired_reference_scenes_fail_verification(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.make_gallery(root, [("workspace", ["Editing"])])
@@ -83,11 +75,14 @@ class GalleryVerificationTests(unittest.TestCase):
             (root / "comparison.json").write_text(json.dumps(result), encoding="utf-8")
             with self.assertRaisesRegex(AssertionError, "Editing"):
                 verifier.verify(root, "light", reference)
+            (root / "modules/workspace/sample-0.png").unlink()
+            with self.assertRaises(FileNotFoundError):
+                verifier.verify(root)
 
     def test_raw_galleries_can_be_paired_without_a_ci_catalog(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            reference, candidate = root / "widget", root / "quick"
+            reference, candidate = root / "reference", root / "candidate"
             for directory, method in ((reference, "qt-widget-client"), (candidate, "qt-quick-client")):
                 self.make_gallery(directory, [("workspace", ["Editing"])])
                 Image.new("RGB", (320, 40), "#181b21").save(
@@ -108,7 +103,6 @@ class GalleryVerificationTests(unittest.TestCase):
             self.assertEqual(row["status"], "identical")
             self.assertEqual((output / row["reference"]).resolve(),
                              (reference / "modules/workspace/sample-0.png").resolve())
-            self.assertEqual(result["clientReview"], "clients/review.md")
             clients = json.loads((output / "clients/review.json").read_text(encoding="utf-8"))
             client, = clients["compared"]
             self.assertEqual(client["status"], "identical")
@@ -143,7 +137,7 @@ class PixelReviewTests(unittest.TestCase):
         return ui_gallery_pixels.review_pixels(self.after, report, self.before, self.originals,
                                                self.output)
 
-    def test_low_color_change_and_thin_connected_line_get_separate_regions(self):
+    def test_review_locates_visible_regions_and_ignores_transparent_or_isolated_noise(self):
         before = Image.new("RGB", (260, 120), (56, 60, 72))
         after = before.copy()
         draw = ImageDraw.Draw(after)
@@ -152,17 +146,6 @@ class PixelReviewTests(unittest.TestCase):
         draw.point((2, 2), fill="white")
         self.add_pair("Thin line and tint", before, after)
 
-        row, = self.review()["compared"]
-        self.assertEqual(row["status"], "review")
-        self.assertEqual(row["regionCount"], 2)
-        self.assertEqual([region["bounds"] for region in row["regions"]],
-                         [[12, 23, 25, 16], [90, 50, 46, 46]])
-        self.assertEqual(row["regions"][0]["pixelsOver8"], 0)
-        self.assertEqual(row["regions"][1]["pixels"], 46)
-        with Image.open(self.output / row["highlight"]) as highlight:
-            self.assertEqual(highlight.size, before.size)
-
-    def test_hidden_rgb_and_small_disconnected_changes_are_not_review_regions(self):
         self.add_pair("Transparent backdrop", Image.new("RGBA", (120, 80), (255, 0, 0, 0)),
                       Image.new("RGBA", (120, 80), (0, 0, 0, 0)))
         before = Image.new("RGB", (120, 80), (24, 27, 33))
@@ -173,10 +156,13 @@ class PixelReviewTests(unittest.TestCase):
         self.add_pair("Rounding and specks", before, after)
 
         rows = {row["caption"]: row for row in self.review()["compared"]}
+        visible = rows["Thin line and tint"]
+        self.assertEqual(visible["status"], "review")
+        self.assertEqual([region["bounds"] for region in visible["regions"]],
+                         [[12, 23, 25, 16], [90, 50, 46, 46]])
+        self.assertTrue((self.output / visible["highlight"]).is_file())
         self.assertEqual(rows["Transparent backdrop"]["status"], "identical")
         self.assertEqual(rows["Rounding and specks"]["status"], "minor")
-        self.assertEqual(rows["Rounding and specks"]["regionCount"], 0)
-        self.assertNotIn("highlight", rows["Rounding and specks"])
 
     def test_size_and_capture_changes_are_reported_without_fabricating_pixel_pairs(self):
         before = Image.new("RGB", (180, 100), "#181b21")

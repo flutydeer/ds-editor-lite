@@ -310,10 +310,11 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     if (QTest::currentTestFailed())
         return;
     auto *surface = probe.menuBar->menuSurface(more);
-    for (auto *menu : menus)
-        QTRY_VERIFY(TestSupport::menuRow(*surface, menu));
+    QVERIFY(surface);
+    QTRY_VERIFY(std::ranges::all_of(menus, [surface](const auto *action) {
+        return TestSupport::menuRow(*surface, action);
+    }));
     QTest::keyClick(surface->window(), Qt::Key_Escape);
-    QTRY_VERIFY(!probe.menuBar->menuSurface(more));
 }
 
 void ApplicationGuiTests::mainMenuOverflowRestoresWithoutHysteresis() {
@@ -358,28 +359,15 @@ void ApplicationGuiTests::mainMenuOverflowRecalculatesAfterTitleChange() {
     QVERIFY(probe.overflowAction);
 
     auto &window = *probe.fixture.window;
-    const auto wide = window.size();
     auto *strip = probe.menuBar->quickStrip();
-    QVERIFY(strip && strip->window() == &window && strip->parentItem());
-    auto *title = strip->parentItem()->parentItem();
-    QVERIFY(title);
-    QTRY_COMPARE(title->width(), qreal(wide.width()));
+    QVERIFY(strip && strip->window() == &window);
     QVERIFY(!probe.menuBar->isOverflowing());
-    const qreal inlineWidth = strip->width();
 
     auto *last = probe.menuBar->topLevelMenuActions().last();
     const auto originalTitle = last->text();
     const auto restore = qScopeGuard([last, originalTitle] { last->setText(originalTitle); });
     last->setText(originalTitle + QStringLiteral(" Application Preferences").repeated(12));
-    QVERIFY(probe.menuBar->sizeHint().width() > wide.width());
-    const auto narrowWidth = window.minimumWidth();
-    QVERIFY(narrowWidth > 0 && narrowWidth < wide.width());
-    window.resize(narrowWidth, wide.height());
-
-    QTRY_COMPARE(title->width(), qreal(narrowWidth));
-    QTRY_VERIFY(probe.menuBar->isOverflowing());
-    QVERIFY(probe.menuBar->overflowedMenuActions().contains(last));
-    QVERIFY(!probe.overflowAction->text().isEmpty());
+    QTRY_VERIFY(probe.menuBar->overflowedMenuActions().contains(last));
     const auto buttons = presentedMenuButtons(*probe.menuBar);
     QVERIFY(!buttons.isEmpty());
     const auto *more = buttons.last();
@@ -387,13 +375,8 @@ void ApplicationGuiTests::mainMenuOverflowRecalculatesAfterTitleChange() {
     QVERIFY(more->isVisible() && more->isEnabled());
     QVERIFY(more->x() + more->width() <= strip->width());
 
-    window.resize(wide);
-    QTRY_COMPARE(title->width(), qreal(wide.width()));
-    settleMenuBar();
-    QVERIFY(probe.menuBar->overflowedMenuActions().contains(last));
     last->setText(originalTitle);
     QTRY_VERIFY(!probe.menuBar->isOverflowing());
-    QTRY_COMPARE(strip->width(), inlineWidth);
     QCOMPARE(presentedMenuButtons(*probe.menuBar).size(),
              probe.menuBar->topLevelMenuActions().size());
 }

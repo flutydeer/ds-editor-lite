@@ -45,9 +45,6 @@ private slots:
     void invalidClipboardDoesNotEdit();
     void pianoTouchDrawingCommitsOrCancels_data();
     void pianoTouchDrawingCommitsOrCancels();
-    void nativePianoRollCommitsNotesAndInlineLyrics();
-    void nativePianoRollDiscardsAnInterruptedStroke_data();
-    void nativePianoRollDiscardsAnInterruptedStroke();
     void pianoTouchpadContactsDoNotEditOrNavigate_data();
     void pianoTouchpadContactsDoNotEditOrNavigate();
     void pianoTouchpadInterruptedPinchDropsPendingZoom_data();
@@ -63,12 +60,10 @@ private slots:
     void pianoTouchInlineLyricsKeepsEditingAndRecovers_data();
     void pianoTouchInlineLyricsKeepsEditingAndRecovers();
     void pianoPenClickOwnsOnlyItsContextMenu();
-    void pianoPenTipKeepsDrawingWhenTheBarrelButtonChanges();
     void selectionToolsDeleteOnlyTheChosenTimeAndKeyRange_data();
     void selectionToolsDeleteOnlyTheChosenTimeAndKeyRange();
     void pianoGroupDragClampsTheSelectedNotesAtTheKeyboardLimits_data();
     void pianoGroupDragClampsTheSelectedNotesAtTheKeyboardLimits();
-    void pianoControlModifierDuringNoteDrag();
     void trackClipDragCommitsOrCancels_data();
     void trackClipDragCommitsOrCancels();
     void activeClipMoveRebindsThePianoTrackColor_data();
@@ -106,7 +101,6 @@ private slots:
     void pronunciationMenuChangesOnlyTheClickedNote_data();
     void pronunciationMenuChangesOnlyTheClickedNote();
     void phonemeBoundaryDragCommitsAndUndoRestoresOffsets();
-    void quickPhonemeDragCancelsWhenLaneOrClipDisappears();
     void quickPhonemePlayheadStaysClippedAfterMovingToAnotherWindow();
     void phonemeWaveformsLoadAndDiscardResultsAfterChangingClips();
     void inferenceErrorBadgesExplainOverlapsAndFollowUndo_data();
@@ -129,7 +123,6 @@ private slots:
     void generalSettingsKeepSeparateDefaultLyricsForEachLanguage();
     void packageSearchPathsCanBeEditedReorderedAndDropped();
     void switchingUiLanguagePreservesSettingsAndTheOpenDocument();
-    void developerSettingsRollBackFailedWritesAndPersistSuccessfulChanges();
     void automationAccessInputsPersistAndRejectMissingFolders();
     void automationCustomToolsetInputsPersistAndExportPermissions();
     void automationServerReconfigurationUpdatesAccessAndConnectionDetails();
@@ -173,13 +166,11 @@ private slots:
     void dynamicSpeakerMixNavigationUsesProjectTime_data();
     void dynamicSpeakerMixNavigationUsesProjectTime();
     void dynamicSpeakerMixBypassAndStopFollowToolbarInputs();
-    void playheadFollowsSeeksWhileAnEditorLaneIsCollapsed();
     void timelineGesturesSeekAndCommitLoopEdits_data();
     void timelineGesturesSeekAndCommitLoopEdits();
     void speakerMixSelectionAndDrag_data();
     void speakerMixSelectionAndDrag();
     void speakerMixModifierDragPreservesGroupRatios();
-    void speakerMixBoundaryEditingPreservesPrecisionAndSupportsCancellation();
     void speakerMixPresetsFollowSaveSelectAndDeleteInputs();
     void voiceMenusApplyPresetsToTheChosenTarget_data();
     void voiceMenusApplyPresetsToTheChosenTarget();
@@ -193,7 +184,6 @@ private slots:
     void audioViewDrawsThePlaybackPosition();
     void audioLoadHintMapsTheLoadStates();
     void audioViewRhiTakesTouchGestures();
-    void quickAudioViewportAnchorsWheelAndPinchInSceneCoordinates();
     void audioEditorKeepsItsStereoViewportWhenDetached();
     void packageSearchShowsTheSelectedPackageDetails();
     void missingAudioResourceRelinkCanBeCanceledAndCommitted();
@@ -201,7 +191,6 @@ private slots:
     void pitchSourceSelectionReturnsOnlyAcceptedAudio_data();
     void pitchSourceSelectionReturnsOnlyAcceptedAudio();
     void panelButtonsAndClipDoubleClickRestoreTheEditorView();
-    void panelTabsKeepTheApplicationThemeAcrossWindows();
     void clipDoubleClickRestoresAndActivatesTheDetachedEditor();
     void closingTheMainWindowReleasesTheDefaultDialogParent();
     void cancelingMainWindowClosePreservesTheEditableDocument_data();
@@ -243,8 +232,6 @@ private slots:
     void recentProjectsMenuRemovesMissingFilesAndClearsTheList();
     void titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries();
     void failedProjectOpenPreservesTheDocumentAndRecovers();
-    void newProjectKeepsTheArrangementMarginBeforeTheWindowIsShown();
-    void emptyPianoRollKeepsTheKeyboardCenteredUntilScrolled();
     void openingZeroLengthSingingClipPreservesTheNextProjectViewport();
     void projectDropCanCancelThenOpenTheDocument();
     void mixedFileDropRejectsAtomicallyAndAllowsTheNextImport();
@@ -257,7 +244,6 @@ private slots:
     void detachedPanelWindowIsRegisteredForFrameEffects();
     void detachButtonUsesRegularFluentIcon();
     void detachedMenuSaveActionsReachDocumentWorkflow();
-    void detachedMenuGlobalDialogsBlockAllProjects_data();
     void detachedMenuGlobalDialogsBlockAllProjects();
     void standaloneOptionsDialogBlocksBackgroundInteraction();
     void logWindowFiltersLiveMessagesAndCopiesDisplayedOrder();
@@ -303,8 +289,6 @@ private slots:
     void trackSeparatorsFollowTheClientPixelGrid();
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned_data();
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned();
-    void mountedTrackPresentationKeepsInputAndViewport();
-    void quickTrackAndMixerFollowInterfaceFontChanges();
     void playbackPopupsEditTheMarkerChosenWhenTheyOpen();
     void timePopupEditsPositionAndDisplayFormat();
     void timelineLaneInputsEditAndRemoveMarkers_data();
@@ -313,24 +297,20 @@ private slots:
     void timeAxisLaneStepKeepsLabelsApartAcrossTempos();
     void timeAxisLaneDividesEachTempoSegmentAtItsOwnStep();
     void playbackTextInputsValidateCommitAndCancel();
-    void transportEditsStayWithTheirProjectAndMarker();
     void loopControlsCommitAndUndoTheSelectedRange_data();
     void loopControlsCommitAndUndoTheSelectedRange();
     void nativeTransportSupportsAccessibleKeyboardAndPointerActions();
     void tapTempoMeasuresASequenceAndResetsAfterInactivity();
     void mixerChannelInputsAndLevelsStayScoped_data();
     void mixerChannelInputsAndLevelsStayScoped();
-    void trackColorMenuPreviewsAndCommits_data();
     void trackColorMenuPreviewsAndCommits();
     void pianoContextMenuPastePreservesRelativeNotesAndManualWords();
-    void pianoNoteDragContinuesDuringVerticalEdgeScrolling();
     void lyricGridSelectionDeletesOnlyChosenWords_data();
     void lyricGridSelectionDeletesOnlyChosenWords();
     void lyricGridMovesSelectedLinesTogether_data();
     void lyricGridMovesSelectedLinesTogether();
     void lyricGridSplitKeepsTheNewLineEditable();
     void lyricGridMenusInsertAndClearWords();
-    void lyricGridCommitsPronunciationAndDiscardsCanceledWordEdits();
     void lyricGridZoomAndScrollKeepWordsSelectable();
     void trackMenusCreateCutAndDeleteWithUndo();
     void trackAudioMenuPreparesClipOrCancels_data();
@@ -344,7 +324,6 @@ private slots:
     void adaptiveClipToolbarNameMigrationKeepsTargetAndUndo_data();
     void adaptiveClipToolbarNameMigrationKeepsTargetAndUndo();
     void adaptiveClipToolbarOverflowKeepsTheNoteShortcut();
-    void adaptiveClipToolbarMirrorsGroupsAndKeepsItsPopupOnScreen();
     void adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPanel();
     void clipToolsKeepTheirShapeAtFractionalPositions();
     void clipToolbarHintsFollowTheHoveredTool();

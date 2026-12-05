@@ -103,8 +103,8 @@ namespace {
         page.setFocus();
         list->forceActiveFocus();
         QTest::keyClick(&page, key);
-        QTRY_COMPARE(list->property("currentIndex").toInt(),
-                     key == Qt::Key_Home ? 0 : list->property("count").toInt() - 1);
+        QCOMPARE(list->property("currentIndex").toInt(),
+                 key == Qt::Key_Home ? 0 : list->property("count").toInt() - 1);
     }
 
     void editRule(QQuickWidget &page, const QString &language,
@@ -130,10 +130,10 @@ namespace {
         LyricInput::click(&page, indicator);
         auto *popup = choice->property("popup").value<QObject *>();
         QVERIFY(popup);
-        QTRY_VERIFY(popup->property("opened").toBool());
         auto *list = popup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(list);
         QQuickItem *option = nullptr;
-        QTRY_VERIFY(option = lyricRuleRow(list, index));
+        QTRY_VERIFY(popup->property("opened").toBool() && (option = lyricRuleRow(list, index)));
         auto *window = page.window()->windowHandle();
         QVERIFY(window);
         const auto pointer = [&] {
@@ -233,7 +233,7 @@ void ApplicationGuiTests::taggerRuleInputsApplyPersistAndReopen() {
         };
         LyricInput::click(page, addEntry);
         auto *secondValues = lyricRuleControl(page, QStringLiteral("taggerEntryValues1"));
-        QTRY_VERIFY(viewport->property("atYEnd").toBool() && isInViewport(secondValues));
+        QTRY_VERIFY(isInViewport(secondValues));
         chooseTaggerOption(*page, QStringLiteral("taggerEntryType1"), 1);
         LyricInput::typeKeys(page, lyricRuleControl(page, QStringLiteral("taggerEntryTag1")),
                              QStringLiteral("filler"));

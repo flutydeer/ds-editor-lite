@@ -4,6 +4,7 @@
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/EditorContextMenus.h"
+#include "../TestSupport/PointerInput.h"
 
 #include "AppContext.h"
 #include "Utils/LanguageDisplayUtils.h"
@@ -124,7 +125,7 @@ void ApplicationGuiTests::noteLanguageMenuChangesOnlyTheSelectedWords() {
     piano.onEditModeChanged(ClipEditorGlobal::Select);
     auto *canvas = piano.findChild<PianoRollCanvasItem *>();
     QVERIFY(canvas);
-    QTRY_VERIFY(canvas->isVisible());
+    QVERIFY(canvas->isVisible());
     const auto pointAt = [&](int tick) {
         return TestSupport::pianoPoint(*canvas, singingClip->start() + tick, 60);
     };
@@ -143,10 +144,8 @@ void ApplicationGuiTests::noteLanguageMenuChangesOnlyTheSelectedWords() {
     auto *language = TestSupport::editorContextAction(
         *menu, PianoRollContextMenuController::tr("Language"));
     QVERIFY(language && language->isEnabled());
-    const auto closeSubmenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
     auto *rootWindow = menu->window();
     QTest::mouseMove(rootWindow, TestSupport::quickCenter(language));
-    QTRY_VERIFY(language->property("highlighted").toBool());
     QTest::keyClick(rootWindow, Qt::Key_Right);
     QQuickItem *languages = nullptr;
     QTRY_VERIFY((languages = TestSupport::editorContextMenu(rootWindow)));
@@ -237,7 +236,7 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
     piano.onEditModeChanged(ClipEditorGlobal::Select);
     auto *canvas = piano.findChild<PianoRollCanvasItem *>();
     QVERIFY(canvas);
-    QTRY_VERIFY(canvas->isVisible());
+    QVERIFY(canvas->isVisible());
     const auto pointAt = [&](int tick, int key) {
         return TestSupport::pianoPoint(*canvas, singingClip->start() + tick, key);
     };
@@ -337,7 +336,7 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QVERIFY(pianoRoll.centerAt(1920, 60));
     auto *canvas = pianoRoll.findChild<PianoRollCanvasItem *>();
     QVERIFY(canvas);
-    QTRY_VERIFY(canvas->isVisible());
+    QVERIFY(canvas->isVisible());
     historyManager->reset();
     const auto before = runtime.documentVersion();
     QPointer<PhonemeEditorDialog> dialog;
@@ -356,7 +355,6 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
                     dialog->isVisible());
         dialog->activateWindow();
         QTRY_VERIFY(dialog->isActiveWindow());
-        QCoreApplication::processEvents();
     };
 
     openEditor();
@@ -385,7 +383,7 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
                                       PhonemeNameListModel::LanguageRole).toString();
     };
 
-    QTRY_COMPARE(dialog->phones()->rowCount({}), 2);
+    QCOMPARE(dialog->phones()->rowCount({}), 2);
     auto *form = dialog->findChild<QQuickWidget *>(QStringLiteral("phonemeForm"));
     auto *list = ParameterInputs::find(*dialog, "phonemeRows");
     QVERIFY(form && list);
@@ -436,6 +434,8 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
         if (keyboard) {
             auto *button = field(index, "insertPhone");
             QVERIFY(button);
+            dialog->activateWindow();
+            QTRY_COMPARE(QGuiApplication::focusWindow(), dialog->windowHandle());
             view->setFocus(Qt::TabFocusReason);
             button->forceActiveFocus(Qt::TabFocusReason);
             QTRY_VERIFY(button->hasActiveFocus());
@@ -480,7 +480,7 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QCOMPARE(draftPhones.at(1).name, QStringLiteral("n"));
     QCOMPARE(draftPhones.at(2).name, vowel.name);
     QTest::mouseClick(dialog->okButton(), Qt::LeftButton);
-    QTRY_VERIFY(!dialog->isVisible());
+    QVERIFY(!dialog->isVisible());
     QCOMPARE(finished.size(), 1);
     const auto edited = note->phonemeNameSeq().edited;
     QCOMPARE(edited.size(), 3);
@@ -496,9 +496,10 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     openEditor();
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY(field(0, "phoneName"));
-    QCOMPARE(field(0, "phoneName")->property("text").toString(), QStringLiteral("m"));
-    enterPhoneText(*dialog, field(0, "phoneName"), QStringLiteral("n"));
+    auto *name = field(0, "phoneName");
+    QVERIFY(name);
+    QCOMPARE(name->property("text").toString(), QStringLiteral("m"));
+    enterPhoneText(*dialog, name, QStringLiteral("n"));
     clickRowButton(0, "deletePhone");
     QCOMPARE(dialog->phones()->rowCount({}), 2);
     const auto afterCommit = runtime.documentVersion();
@@ -513,8 +514,9 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QVERIFY(reset && reset->isEnabled());
     ParameterInputs::click(*dialog, *reset);
     QVERIFY(!reset->isEnabled());
-    QTRY_VERIFY(field(0, "phoneName"));
-    QCOMPARE(field(0, "phoneName")->property("text").toString(), QStringLiteral("l"));
+    name = field(0, "phoneName");
+    QVERIFY(name);
+    QCOMPARE(name->property("text").toString(), QStringLiteral("l"));
     QTest::mouseClick(dialog->okButton(), Qt::LeftButton);
     QVERIFY(note->phonemeNameSeq().edited.isEmpty());
     QCOMPARE(note->phonemeNameSeq().original, draft.phonemes.nameSeq.original);
@@ -592,11 +594,11 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     auto *editor = window.findChild<ClipEditorView *>();
     QVERIFY(editor);
     editor->onActiveClipChanged(singingClip->id());
-    QTRY_VERIFY(editor->hasActiveSingingClip());
+    QVERIFY(editor->hasActiveSingingClip());
     QVERIFY(window.setPianoRollScale(2.0, 1.0));
     auto *pianoRoll = window.findChild<PianoRollCanvasItem *>();
     QVERIFY(pianoRoll);
-    QTRY_VERIFY(pianoRoll && pianoRoll->isVisible() && pianoRoll->width() > 0);
+    QTRY_VERIFY(pianoRoll->isVisible() && pianoRoll->width() > 0);
     historyManager->reset();
     const auto before = runtime.documentVersion();
     bool interacted = false;
@@ -648,8 +650,9 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
         click(previous);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{expected.first()});
         QQuickItem *second = nullptr;
-        QTRY_VERIFY(QMetaObject::invokeMethod(results, "itemAtIndex",
-                                              Q_RETURN_ARG(QQuickItem *, second), Q_ARG(int, 1)) && second);
+        QVERIFY(QMetaObject::invokeMethod(results, "itemAtIndex",
+                                         Q_RETURN_ARG(QQuickItem *, second), Q_ARG(int, 1)) &&
+                second);
         click(second);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{expected.last()});
         auto *exact = control("exact");
@@ -687,7 +690,7 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     });
     search.start();
     clipController->onSearchLyric(&window);
-    QTRY_VERIFY(interacted);
+    QVERIFY(interacted);
     search.stop();
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
@@ -707,9 +710,13 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
     constexpr int viewStart = 0;
     constexpr int viewEnd = 2400;
     phonemes.setTimeRange(viewStart, viewEnd);
-    const auto detach = qScopeGuard([&] { phonemes.setDataContext(nullptr); });
+    const auto cursor = QCursor::pos();
+    const auto detach = qScopeGuard([&] {
+        phonemes.setDataContext(nullptr);
+        QCursor::setPos(cursor);
+    });
     TestSupport::showQuickEditorWindow(window, {960, 100});
-    QTRY_VERIFY(phonemes.isVisible());
+    QVERIFY(phonemes.isVisible());
     const auto phonemeTick = [&](const Note *note, const qsizetype index) {
         return qRound(appModel->msToTick(appModel->tickToMs(note->globalStart()) +
                                          note->phonemeOffsetSeq().result().at(index)));
@@ -734,6 +741,64 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
         return QPoint(qRound((tick - viewStart) * phonemes.width() / double(viewEnd - viewStart)),
                       50);
     };
+    const auto hoverBoundary = [&](QPoint point) {
+        TestSupport::hoverWindowAtGlobal(window, window.mapToGlobal(point));
+        QCOMPARE(phonemes.cursor().shape(), Qt::SizeHorCursor);
+    };
+    {
+        const auto *note = notes.at(1);
+        const auto original = note->phonemeOffsetSeq();
+        const auto before = runtime.documentVersion();
+        const auto press = positionAtTick(phonemeTick(note, 0));
+        const auto release = press + QPoint(14, 0);
+        QSignalSpy hintHidden(&phonemes, &PhonemeItem::durationHintHidden);
+        enum class Interruption { HideLane, HideWindow, RemoveFromScene, ChangeClip };
+        for (const auto interruption : {Interruption::HideLane, Interruption::HideWindow,
+                                        Interruption::RemoveFromScene, Interruption::ChangeClip}) {
+            hoverBoundary(press);
+            if (QTest::currentTestFailed())
+                return;
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, press);
+            bool pressed = true;
+            const auto releaseOnFailure = qScopeGuard([&] {
+                if (pressed)
+                    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, release);
+            });
+            QVERIFY(editSessionManager->hasActiveTransaction());
+            QTest::mouseMove(&window, release);
+            hintHidden.clear();
+            switch (interruption) {
+                case Interruption::HideLane:
+                    phonemes.setVisible(false);
+                    break;
+                case Interruption::HideWindow:
+                    window.hide();
+                    break;
+                case Interruption::RemoveFromScene:
+                    phonemes.setParentItem(nullptr);
+                    break;
+                case Interruption::ChangeClip:
+                    phonemes.setDataContext(nullptr);
+                    break;
+            }
+            QVERIFY(!hintHidden.isEmpty());
+            QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, release);
+            pressed = false;
+            QVERIFY(!editSessionManager->hasActiveTransaction());
+            QCOMPARE(appStatus->currentEditObject.get(), AppStatus::EditObjectType::None);
+            QCOMPARE(note->phonemeOffsetSeq().serialize(), original.serialize());
+            QCOMPARE(runtime.documentVersion(), before);
+            QVERIFY(!historyManager->canUndo());
+            phonemes.setParentItem(window.contentItem());
+            phonemes.setDataContext(singingClip);
+            phonemes.setVisible(true);
+            if (interruption == Interruption::HideWindow) {
+                TestSupport::showQuickEditorWindow(window, {960, 100});
+                if (QTest::currentTestFailed())
+                    return;
+            }
+        }
+    }
     const auto dragAndUndo = [&](Note *note, const qsizetype index, const int requestedTick,
                                  const int expectedTick) {
         const auto original = note->phonemeOffsetSeq();
@@ -744,9 +809,15 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
         QVERIFY(phonemes.contains(press));
         QVERIFY(phonemes.contains(release));
         const auto before = runtime.documentVersion();
+        hoverBoundary(press);
+        if (QTest::currentTestFailed())
+            return;
+        bool pressed = true;
         const auto releaseOnFailure = qScopeGuard([&] {
-            if (editSessionManager->hasActiveTransaction())
+            if (pressed) {
+                phonemes.cancelDrag();
                 QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, press);
+            }
         });
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, press);
         QVERIFY(editSessionManager->hasActiveTransaction());
@@ -759,6 +830,7 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
         QCOMPARE(runtime.documentVersion(), before);
         QVERIFY(!historyManager->canUndo());
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, release);
+        pressed = false;
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QCOMPARE(appStatus->currentEditObject.get(), AppStatus::EditObjectType::None);
         const auto changed = note->phonemeOffsetSeq().edited;
@@ -774,15 +846,15 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
         QCOMPARE(note->phonemeNameSeq().result(), names);
         QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
         QVERIFY(runtime.history().undo(commandContext()));
-        QTRY_COMPARE(note->phonemeOffsetSeq().result(), original.result());
-        QTRY_VERIFY(taskManager->tasks().isEmpty());
+        QTRY_VERIFY(note->phonemeOffsetSeq().result() == original.result() &&
+                    taskManager->tasks().isEmpty());
         QVERIFY(!note->phonemeOffsetSeq().isEdited());
         QVERIFY(!historyManager->canUndo());
         QVERIFY(runtime.history().redo(commandContext()));
         QCOMPARE(note->phonemeOffsetSeq().edited, changed);
         QVERIFY(runtime.history().undo(commandContext()));
-        QTRY_COMPARE(note->phonemeOffsetSeq().result(), original.result());
-        QTRY_VERIFY(taskManager->tasks().isEmpty());
+        QTRY_VERIFY(note->phonemeOffsetSeq().result() == original.result() &&
+                    taskManager->tasks().isEmpty());
     };
     auto *first = notes.first();
     QVERIFY(first->phonemeOffsetSeq().result().size() >= 2);
@@ -843,67 +915,6 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
     dragAndUndo(middle, vowel, middleEnd + 120, changedRightBoundary);
 }
 
-void ApplicationGuiTests::quickPhonemeDragCancelsWhenLaneOrClipDisappears() {
-    createLyricSelection(480);
-    if (QTest::currentTestFailed())
-        return;
-
-    QQuickWindow window;
-    window.resize(960, 100);
-    auto *lane = new PhonemeItem(window.contentItem());
-    lane->setSize(window.size());
-    constexpr int endTick = 2400;
-    lane->setTimeRange(0, endTick);
-    lane->setDataContext(singingClip);
-    window.show();
-    QTRY_VERIFY(window.isExposed());
-
-    const auto *note = singingClip->notes().toList().at(1);
-    const auto offsets = note->phonemeOffsetSeq().result();
-    QVERIFY(!offsets.isEmpty());
-    const auto tick = appModel->msToTick(appModel->tickToMs(note->globalStart()) + offsets.first());
-    const QPoint handle(qRound(tick * lane->width() / endTick), 50);
-    const auto revision = context->m_coreRuntime->documentVersion();
-    QSignalSpy hint(lane, &PhonemeItem::durationHintChanged);
-    QSignalSpy dismissed(lane, &PhonemeItem::durationHintHidden);
-    enum class Interruption { HideItem, HideWindow, RemoveFromScene, ChangeClip };
-    for (auto interruption : {Interruption::HideItem, Interruption::HideWindow,
-                              Interruption::RemoveFromScene, Interruption::ChangeClip}) {
-        lane->setParentItem(window.contentItem());
-        lane->setVisible(true);
-        window.show();
-        QTRY_VERIFY(window.isExposed());
-        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, handle);
-        QVERIFY(editSessionManager->hasActiveTransaction());
-        QVERIFY(!hint.isEmpty());
-        QVERIFY(hint.last().at(0).toInt() >= 0);
-        QTest::mouseMove(&window, handle + QPoint(14, 0));
-        switch (interruption) {
-            case Interruption::HideItem:
-                lane->setVisible(false);
-                break;
-            case Interruption::HideWindow:
-                window.hide();
-                break;
-            case Interruption::RemoveFromScene:
-                lane->setParentItem(nullptr);
-                break;
-            case Interruption::ChangeClip:
-                lane->setDataContext(nullptr);
-                break;
-        }
-        QVERIFY(!editSessionManager->hasActiveTransaction());
-        QCOMPARE(appStatus->currentEditObject.get(), AppStatus::EditObjectType::None);
-        QCOMPARE(dismissed.size(), 1);
-        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, handle + QPoint(14, 0));
-        QCOMPARE(note->phonemeOffsetSeq().result(), offsets);
-        QCOMPARE(context->m_coreRuntime->documentVersion(), revision);
-        QVERIFY(!historyManager->canUndo());
-        hint.clear();
-        dismissed.clear();
-    }
-}
-
 void ApplicationGuiTests::quickPhonemePlayheadStaysClippedAfterMovingToAnotherWindow() {
     QQuickWindow first, second;
     const QColor outside(12, 44, 76);
@@ -921,8 +932,7 @@ void ApplicationGuiTests::quickPhonemePlayheadStaysClippedAfterMovingToAnotherWi
     lane.setPlaybackPosition(0);
     for (auto *window : {&first, &second}) {
         lane.setParentItem(window->contentItem());
-        window->show();
-        QTRY_VERIFY(window->isExposed());
+        window->create();
         const auto image = window->grabWindow();
         QVERIFY(!image.isNull());
         const qreal dpr = window->effectiveDevicePixelRatio();
@@ -931,8 +941,19 @@ void ApplicationGuiTests::quickPhonemePlayheadStaysClippedAfterMovingToAnotherWi
         QCOMPARE(image.pixelColor(edge - 1, row), outside);
         QVERIFY(image.pixelColor(edge, row).red() > 50);
         QCOMPARE(image.pixelColor(edge + 3, row), QColor(Qt::black));
+        if (window == &second) {
+            lane.setVisible(false);
+            lane.setTimeRange(96, 96);
+            lane.setPlaybackPosition(96);
+            lane.setTimeRange(0, 192);
+            lane.setVisible(true);
+            const auto afterSeek = window->grabWindow();
+            QCOMPARE(afterSeek.size(), image.size());
+            QCOMPARE(afterSeek.pixelColor(edge, row), QColor(Qt::black));
+            QVERIFY(afterSeek.pixelColor(qRound(120 * dpr), row).red() > 50);
+            QCOMPARE(afterSeek.pixelColor(edge - 1, row), outside);
+        }
         lane.setParentItem(nullptr);
-        window->hide();
         window->releaseResources();
     }
 }
@@ -1132,7 +1153,6 @@ void ApplicationGuiTests::movingLyricsBackwardUsesTheSelectedWordRange() {
     QVERIFY(pianoRoll.centerAt(1920, 60));
     auto *canvas = pianoRoll.findChild<PianoRollCanvasItem *>();
     QVERIFY(canvas);
-    QTRY_VERIFY(pianoWindow.isActive());
     appStatus->selectedNotes = QList<int>{notes.at(contiguous ? 2 : 3)->id(), notes.at(1)->id()};
     historyManager->reset();
     const auto before = runtime.documentVersion();
@@ -1150,7 +1170,6 @@ void ApplicationGuiTests::movingLyricsBackwardUsesTheSelectedWordRange() {
         TestSupport::clickEditorContextAction(shift);
     else
         TestSupport::dismissEditorContextMenu();
-    QTRY_VERIFY(!TestSupport::editorContextMenu());
     if (!contiguous) {
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);

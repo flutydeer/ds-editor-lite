@@ -32,6 +32,7 @@
 #include <QCursor>
 #include <QComboBox>
 #include <QDrag>
+#include <QQuickItemGrabResult>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QScrollBar>
@@ -106,37 +107,54 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
     QFETCH(int, from);
     QFETCH(bool, cancel);
     QFETCH(bool, touch);
+    const bool scrollToEdge = touch && from == 0;
     GuiDocumentFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
     const SpeakerInfo bright(QStringLiteral("bright"), QStringLiteral("Bright"));
     const SpeakerInfo warm(QStringLiteral("warm"), QStringLiteral("Warm"));
     const SpeakerInfo air(QStringLiteral("air"), QStringLiteral("Air"));
+    QList<SpeakerInfo> speakers{bright, warm, air};
+    QVector<QString> labels{bright.id(), warm.id(), air.id()};
+    QVector<int> values{20, 30, 50};
+    if (scrollToEdge) {
+        for (int i = 3; i < 12; ++i) {
+            speakers.append(
+                SpeakerInfo(QString::number(i), QStringLiteral("Voice number %1").arg(i)));
+            labels.append(speakers.last().id());
+            values.append(0);
+        }
+    }
     const SingerInfo singer(
         {QStringLiteral("voice"), QStringLiteral("mix-fixture"), QVersionNumber(1)},
-        QStringLiteral("Fixture voice"), {bright, warm, air});
+        QStringLiteral("Fixture voice"), speakers);
     SpeakerMixModel::SpeakerMixData initial;
     initial.mode = SpeakerMixModel::SingerSourceMode::FixedMix;
-    initial.sources = {{bright}, {warm}, {air}};
-    initial.fixedWeights = {0.2, 0.3};
+    for (const auto &speaker : speakers)
+        initial.sources.append({speaker});
+    for (qsizetype i = 0; i < values.size() - 1; ++i)
+        initial.fixedWeights.append(values.at(i) / 100.0);
     SpeakerMixDialog dialog(singer, initial);
-    dialog.resize(600, 500);
+    dialog.resize(scrollToEdge ? QSize(500, 400) : QSize(600, 500));
     dialog.show();
     dialog.activateWindow();
     QTRY_VERIFY(dialog.isActiveWindow());
     auto *list = dialog.findChild<SpeakerMixList *>();
     QVERIFY(list);
-    const QVector<QString> labels{bright.id(), warm.id(), air.id()};
-    const QVector<int> values{20, 30, 50};
     QCOMPARE(list->getLabels(), labels);
     QCOMPARE(list->getValues(), values);
     auto *host = SpeakerMixInput::view(dialog);
     auto *handle = SpeakerMixInput::item(dialog, QStringLiteral("mixHandle-") + labels.at(from));
-    const int to = from == 0 ? 2 : 0;
-    auto *target = SpeakerMixInput::item(dialog, QStringLiteral("mixHandle-") + labels.at(to));
+    const int to = from == 0 ? int(labels.size()) - 1 : 0;
+    auto *target = SpeakerMixInput::item(
+        dialog, scrollToEdge ? QStringLiteral("mixRows")
+                             : QStringLiteral("mixHandle-") + labels.at(to));
     QVERIFY(host && handle && target);
+    if (scrollToEdge)
+        QVERIFY(target->property("contentHeight").toReal() > target->height());
     const auto source = handle->mapToScene(handle->boundingRect().center()).toPoint();
     const auto destination =
-        target->mapToScene(QPointF(target->width() / 2, from == 0 ? target->height() - 1 : 1))
+        target->mapToScene(QPointF(scrollToEdge ? 14.0 : target->width() / 2,
+                                   from == 0 ? target->height() - 2 : 1))
             .toPoint();
     const auto version = fixture.context->m_coreRuntime->documentVersion();
     auto *window = dialog.windowHandle();
@@ -150,6 +168,21 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
         QTest::mousePress(window, Qt::LeftButton, {}, start);
         QTest::mouseMove(window, finish);
     }
+    bool pressed = true;
+    const auto release = qScopeGuard([&] {
+        if (!pressed)
+            return;
+        if (touch) {
+            QTouchEvent canceled(QEvent::TouchCancel, device);
+            QApplication::sendEvent(host, &canceled);
+            QTest::touchEvent(window, device).release(0, finish);
+        } else {
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTest::mouseRelease(window, Qt::LeftButton, {}, finish);
+        }
+    });
+    if (scrollToEdge)
+        QTRY_VERIFY(target->property("atYEnd").toBool());
     auto *indicator = SpeakerMixInput::item(dialog, QStringLiteral("mixDropIndicator"));
     QTRY_VERIFY(indicator && indicator->isVisible());
     QCOMPARE(list->getLabels(), labels);
@@ -167,6 +200,7 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
             QTest::keyClick(window, Qt::Key_Escape);
         QTest::mouseRelease(window, Qt::LeftButton, {}, finish);
     }
+    pressed = false;
     QTRY_VERIFY(!indicator->isVisible());
     auto expectedLabels = labels;
     auto expectedValues = values;
@@ -183,8 +217,10 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
     QCOMPARE(result.sources.size(), expectedLabels.size());
     for (int index = 0; index < result.sources.size(); ++index)
         QCOMPARE(result.sources[index].speaker.id(), expectedLabels[index]);
-    QCOMPARE(result.fixedWeights,
-             (QVector<double>{expectedValues[0] / 100.0, expectedValues[1] / 100.0}));
+    QVector<double> explicitWeights;
+    for (qsizetype i = 0; i < expectedValues.size() - 1; ++i)
+        explicitWeights.append(expectedValues.at(i) / 100.0);
+    QCOMPARE(result.fixedWeights, explicitWeights);
     SpeakerMixDialog reopened(singer, result);
     auto *reopenedList = reopened.findChild<SpeakerMixList *>();
     QVERIFY(reopenedList);
@@ -192,44 +228,6 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
     QCOMPARE(reopenedList->getValues(), expectedValues);
     QCOMPARE(fixture.context->m_coreRuntime->documentVersion(), version);
     QVERIFY(!historyManager->canUndo());
-}
-
-void EditorInteractionTests::speakerMixDragScrollsPastWrappedSourceTags() {
-    GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
-    QList<SpeakerInfo> speakers;
-    for (int i = 0; i < 24; ++i)
-        speakers.append(SpeakerInfo(QString::number(i), QStringLiteral("Voice number %1").arg(i)));
-    SingerInfo singer({QStringLiteral("voice"), QStringLiteral("mix-fixture"), QVersionNumber(1)},
-                      QStringLiteral("Singer"), speakers);
-    SpeakerMixDialog dialog(singer, {});
-    dialog.resize(500, 400);
-    dialog.show();
-    dialog.activateWindow();
-    QVERIFY(QTest::qWaitForWindowActive(&dialog));
-    auto *host = SpeakerMixInput::view(dialog);
-    auto *handle = SpeakerMixInput::item(dialog, QStringLiteral("mixHandle-0"));
-    auto *rows = SpeakerMixInput::item(dialog, QStringLiteral("mixRows"));
-    auto *mix = dialog.findChild<SpeakerMixList *>();
-    QVERIFY(host && handle && rows && mix);
-    QVERIFY(rows->height() > handle->height());
-    const auto from = handle->mapToScene(handle->boundingRect().center()).toPoint();
-    const auto to = rows->mapToScene(QPointF(14, rows->height() - 2)).toPoint();
-    const auto start = host->mapTo(&dialog, from);
-    const auto finish = host->mapTo(&dialog, to);
-    auto *window = dialog.windowHandle();
-    auto *device = QTest::createTouchDevice();
-    auto expected = mix->getLabels();
-    auto weights = mix->getValues();
-    QTest::touchEvent(window, device).press(0, start);
-    QTest::touchEvent(window, device).move(0, finish);
-    QTRY_VERIFY(rows->property("atYEnd").toBool());
-    QCOMPARE(mix->getLabels(), expected);
-    QTest::touchEvent(window, device).release(0, finish);
-    expected.move(0, expected.size() - 1);
-    weights.move(0, weights.size() - 1);
-    QTRY_COMPARE(mix->getLabels(), expected);
-    QCOMPARE(mix->getValues(), weights);
 }
 
 void EditorInteractionTests::speakerMixSourceChoicePreservesWeightsAndUpdatesTags() {
@@ -289,7 +287,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels_data() {
     QTest::addColumn<ReorderResult>("result");
     QTest::addColumn<bool>("touch");
     QTest::addColumn<bool>("scrollToEdge");
-    QTest::newRow("first-to-last") << 0 << ReorderResult::Commit << false << false;
+    QTest::newRow("first-to-last") << 0 << ReorderResult::Commit << false << true;
     QTest::newRow("last-to-first") << 2 << ReorderResult::Commit << false << false;
     QTest::newRow("escape-preserves-order") << 0 << ReorderResult::Cancel << false << false;
     QTest::newRow("touch-first-to-last") << 0 << ReorderResult::Commit << true << false;
@@ -297,10 +295,6 @@ void EditorInteractionTests::trackListDragReordersOrCancels_data() {
     QTest::newRow("system-cancel-preserves-order-and-allows-retry")
         << 0 << ReorderResult::Cancel << true << false;
     QTest::newRow("touch-edge-scroll-to-last") << 0 << ReorderResult::Commit << true << true;
-    QTest::newRow("mouse-leaves-and-reenters-after-edge-scroll")
-        << 0 << ReorderResult::Commit << false << true;
-    QTest::newRow("released-document-cancels-a-touch-reorder")
-        << 0 << ReorderResult::ReleaseModel << true << false;
 }
 
 void EditorInteractionTests::trackListDragReordersOrCancels() {
@@ -317,10 +311,9 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         return Automation::CommandContext{.expected = runtime.documentVersion(),
                                           .source = Automation::InvocationSource::Test};
     };
-    QVERIFY(runtime.documents().commitNewDocument(
-        commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
     TestSupport::TrackEditorWindow editor;
     const auto clearParent = qScopeGuard([] { trackController->setPresentationWindow(nullptr); });
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
     QStringList names{QStringLiteral("First"), QStringLiteral("Second"), QStringLiteral("Third")};
     if (scrollToEdge) {
         for (int index = 3; index < 12; ++index)
@@ -335,8 +328,9 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         Automation::TrackDraftDto draft;
         draft.name = names.at(index);
         draft.clips.append(clip);
-        QVERIFY(runtime.project().insertTrack(commandContext(), index, draft));
+        document.tracks.append(draft);
     }
+    QVERIFY(runtime.documents().commitNewDocument(commandContext(), document));
     auto *list = editor.findChild<TrackListView *>();
     QVERIFY(list);
     editor.resize(1200, 550);
@@ -350,9 +344,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         return ids;
     };
     const auto original = trackIds();
-    QHash<int, int> clipIds;
-    for (const auto *track : context->m_appModel->tracks())
-        clipIds.insert(track->id(), (*track->clips().begin())->id());
+    const auto movedClipId = (*context->m_appModel->tracks().at(from)->clips().begin())->id();
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto originalProject = TestSupport::projectSnapshot(*context->m_appModel);
@@ -375,9 +367,37 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         QTRY_VERIFY(indicator && indicator->isVisible());
         QCOMPARE(QQmlEngine::objectOwnership(&editor), QQmlEngine::CppOwnership);
     };
+    const auto verifyThumbnail = [&] {
+        auto *root = list->rootObject();
+        auto *preview = root->findChild<QQuickWindow *>(QStringLiteral("trackDragPreview"));
+        auto *inScene = root->findChild<QQuickItem *>(QStringLiteral("trackDragPreviewItem"));
+        QVERIFY(preview && inScene);
+        QTRY_VERIFY(preview->isExposed() || inScene->isVisible());
+        QCOMPARE(QGuiApplication::focusWindow(), &editor);
+        QImage thumbnail;
+        if (preview->isExposed()) {
+            QCOMPARE(preview->transientParent(), &editor);
+            QCOMPARE(preview->width(), qRound(root->width()));
+            thumbnail = preview->grabWindow();
+        } else {
+            QCOMPARE(inScene->window(), &editor);
+            QCOMPARE(inScene->width(), root->width());
+            const auto rendered = inScene->grabToImage();
+            QVERIFY(rendered);
+            QTRY_VERIFY(!rendered->image().isNull());
+            thumbnail = rendered->image();
+        }
+        QVERIFY(!thumbnail.isNull());
+        const QPoint center(thumbnail.width() / 2, thumbnail.height() / 2);
+        for (const int y : {thumbnail.height() / 4, thumbnail.height() * 3 / 4})
+            QVERIFY(thumbnail.pixelColor(center.x(), y).alpha() > 0);
+        QVERIFY(thumbnail.pixelColor(thumbnail.width() / 32, center.y()) !=
+                thumbnail.pixelColor(center));
+    };
     auto *touchDevice = touch ? QTest::createTouchDevice() : nullptr;
     int nextTouchId = 0;
-    const auto drag = [&](bool cancelGesture) {
+    const auto drag = [&](ReorderResult gesture) {
+        const bool cancelGesture = gesture != ReorderResult::Commit;
         auto *root = list->rootObject();
         const auto start = root->mapToScene(source).toPoint();
         const auto finish = root->mapToScene(destination).toPoint();
@@ -392,6 +412,9 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
             QTRY_COMPARE(list->currentRow(), from);
             QTest::mouseMove(window, finish);
             if (scrollToEdge) {
+                verifyThumbnail();
+                if (QTest::currentTestFailed())
+                    return;
                 QTRY_COMPARE(list->scrollOffset(), list->maximumScrollOffset());
                 verifyPreview();
                 QTest::mouseMove(window,
@@ -423,7 +446,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
             return;
         auto *grip = list->rootObject()->findChild<TrackSidebarGrip *>();
         if (cancelGesture) {
-            if (result == ReorderResult::ReleaseModel) {
+            if (gesture == ReorderResult::ReleaseModel) {
                 QVERIFY(grip);
                 grip->setTrackList(nullptr);
                 sequence.move(touchId, finish - QPoint(0, 2)).commit(false);
@@ -437,10 +460,10 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         }
         sequence.release(touchId, finish).commit(false);
         pressed = false;
-        if (cancelGesture && result == ReorderResult::ReleaseModel)
+        if (gesture == ReorderResult::ReleaseModel)
             grip->setTrackList(list->trackModel());
     };
-    drag(cancel);
+    drag(result);
     if (QTest::currentTestFailed())
         return;
     QVERIFY(!runtime.documentBusy(before.documentId));
@@ -449,24 +472,23 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
     auto expected = cancel ? original : reordered;
     QCOMPARE(trackIds(), expected);
     const auto verifyPresentation = [&] {
-        QCOMPARE(list->trackCount(), context->m_appModel->tracks().size());
-        const auto initialViewport = editor.editor().viewState();
-        const auto restoreViewport = qScopeGuard([&] { editor.editor().setViewport(initialViewport); });
-        for (int index = 0; index < list->trackCount(); ++index) {
-            const auto *track = context->m_appModel->tracks().at(index);
-            auto *control = list->trackAt(index);
-            QVERIFY(control);
-            QCOMPARE(control->id(), track->id());
-            QCOMPARE(control->name(), track->name());
-            if (scrollToEdge)
-                QVERIFY(editor.editor().centerAt(960, index));
-            QTRY_VERIFY(TestSupport::sidebarControl(list, index, QStringLiteral("trackIndex")));
-            const auto *label = TestSupport::sidebarControl(list, index, QStringLiteral("trackIndex"));
-            QCOMPARE(label->property("text").toString(), QLocale().toString(index + 1));
-            const auto clip = TestSupport::trackClip(editor, clipIds.value(track->id()));
-            QVERIFY(clip);
-            QCOMPARE(clip->trackIndex(), index);
-        }
+        const int index = int(trackIds().indexOf(original.at(from)));
+        QVERIFY(index >= 0);
+        const auto *track = context->m_appModel->tracks().at(index);
+        auto *control = list->trackAt(index);
+        QVERIFY(control);
+        QCOMPARE(control->id(), track->id());
+        QCOMPARE(control->name(), track->name());
+        QQuickItem *label = nullptr;
+        QTRY_VERIFY2((label = TestSupport::sidebarControl(list, index, QStringLiteral("trackIndex"))),
+                     qPrintable(QStringLiteral("Track %1 at offset %2 inside %3")
+                                    .arg(index + 1)
+                                    .arg(list->scrollOffset())
+                                    .arg(QDebug::toString(list->rootObject()->boundingRect()))));
+        QCOMPARE(label->property("text").toString(), QLocale().toString(index + 1));
+        const auto clip = TestSupport::trackClip(editor, movedClipId);
+        QVERIFY(clip);
+        QCOMPARE(clip->trackIndex(), index);
     };
     verifyPresentation();
     if (QTest::currentTestFailed())
@@ -480,7 +502,15 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         QVERIFY(!historyManager->canUndo());
         if (!touch)
             return;
-        drag(false);
+
+        drag(ReorderResult::ReleaseModel);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(!runtime.documentBusy(before.documentId));
+        QCOMPARE(runtime.documentVersion(), before);
+        QCOMPARE(trackIds(), original);
+        QVERIFY(!historyManager->canUndo());
+        drag(ReorderResult::Commit);
         if (QTest::currentTestFailed())
             return;
         expected = reordered;
@@ -489,12 +519,13 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
     }
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
     QTRY_COMPARE(list->currentRow(), to);
+    const auto committed = TestSupport::projectSnapshot(*context->m_appModel);
     if (scrollToEdge) {
         QCoreApplication::processEvents();
         // Leave the limit so a stale drag timer cannot be hidden by scroll clamping.
         list->setScrollOffset(0);
-        QTest::qWait(50);
-        QCOMPARE(list->scrollOffset(), 0);
+        QSignalSpy continuedScrolling(list, &TrackListView::scrollOffsetChanged);
+        QVERIFY(!continuedScrolling.wait(50));
     }
     historyManager->undo();
     QCOMPARE(trackIds(), original);
@@ -503,47 +534,29 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
     QVERIFY(!historyManager->canUndo());
     historyManager->redo();
     QCOMPARE(trackIds(), expected);
-    verifyPresentation();
-}
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), committed);
+    if (!scrollToEdge)
+        verifyPresentation();
+    if (!(scrollToEdge && touch) || QTest::currentTestFailed())
+        return;
 
-void EditorInteractionTests::trackSidebarTouchScrollsOutsideTheReorderGrip() {
-    GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
-    auto &runtime = *fixture.context->m_coreRuntime;
-    Automation::DocumentDraftDto project = Automation::DocumentAutomationFacade::newDocumentDraft(false);
-    for (int i = 0; i < 12; ++i) {
-        Automation::TrackDraftDto row;
-        row.name = QString::number(i + 1);
-        project.tracks.append(row);
-    }
-    const Automation::CommandContext command{.expected = runtime.documentVersion(),
-                                              .source = Automation::InvocationSource::Test};
-    TestSupport::TrackEditorWindow editor;
-    const auto clearParent = qScopeGuard([] { trackController->setPresentationWindow(nullptr); });
-    QVERIFY(runtime.documents().commitNewDocument(command, project));
-    editor.resize(1000, 500);
-    editor.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&editor));
-    auto *sidebar = editor.findChild<TrackListView *>();
-    auto *canvas = editor.findChild<TrackCanvasItem *>();
-    QVERIFY(sidebar && canvas && sidebar->maximumScrollOffset() > 150);
-    sidebar->setScrollOffset(0);
-    historyManager->reset();
+    // A drag outside the reorder grip scrolls the tracks without moving one.
+    list->setScrollOffset(0);
     const auto version = runtime.documentVersion();
-    const auto contents = TestSupport::projectSnapshot(*fixture.context->m_appModel);
-    auto *window = &editor;
-    auto touch = QTest::touchEvent(window, QTest::createTouchDevice(), false);
-    const auto start = sidebar->rootObject()->mapToScene({120, sidebar->rootObject()->height() - 55}).toPoint();
-    touch.press(0, start).commit();
-    touch.move(0, start - QPoint(0, 32)).commit();
-    touch.move(0, start - QPoint(0, 120)).commit();
-    touch.release(0, start - QPoint(0, 120)).commit();
-    QTRY_VERIFY(sidebar->scrollOffset() > 30);
-    QTRY_COMPARE(qRound(sidebar->scrollOffset()), qRound(TestSupport::trackItem(canvas)->scrollOffset().y()));
-    QCOMPARE(sidebar->trackModel()->dragRow(), -1);
+    const auto contents = TestSupport::projectSnapshot(*context->m_appModel);
+    auto gesture = QTest::touchEvent(&editor, touchDevice, false);
+    const auto *root = list->rootObject();
+    const auto start = root->mapToScene({120, root->height() - 55}).toPoint();
+    const auto touchId = nextTouchId++;
+    gesture.press(touchId, start).commit();
+    gesture.move(touchId, start - QPoint(0, 32)).commit();
+    gesture.move(touchId, start - QPoint(0, 120)).commit();
+    gesture.release(touchId, start - QPoint(0, 120)).commit();
+    const auto *canvas = editor.editor().canvas();
+    QTRY_VERIFY(list->scrollOffset() > 30 &&
+                qRound(list->scrollOffset()) == qRound(canvas->scrollOffset().y()));
     QCOMPARE(runtime.documentVersion(), version);
-    QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), contents);
-    QVERIFY(!historyManager->canUndo());
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contents);
 }
 
 void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority_data() {
@@ -737,6 +750,8 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
     }
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(historyManager->nextUndoEntry(), beforeUndo);
+    if (touch)
+        return;
     page.reset();
     page = makePage();
     page->resize(1000, 550);

@@ -16,12 +16,12 @@
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "../TestSupport/QuickItems.h"
+#include "../TestSupport/WindowDialogs.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "../TestSupport/MainMenuControls.h"
 #include "UI/Window/MainWindow.h"
 
-#include <lite/GUI/Controls/Button.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectConverters/DspxProjectConverter.h>
 #include <lite/ProjectConverters/MidiConverter.h>
@@ -42,29 +42,13 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QFileDialog>
-#include <QDialogButtonBox>
-#include <QClipboard>
-#include <QKeySequence>
-#include <QLineEdit>
-#include <QPointer>
-#include <QPushButton>
 #include <QMimeData>
 #include <QScopeGuard>
-#include <QTimer>
 #include <QtTest/QTest>
 
 #include <algorithm>
 
 namespace {
-    template <typename Widget>
-    Widget *withText(QWidget *parent, const QString &text) {
-        for (auto *widget : parent->findChildren<Widget *>()) {
-            if (widget->text() == text)
-                return widget;
-        }
-        return nullptr;
-    }
-
     void createImportFile(const QString &path, const bool midi, double tempo = 87.0) {
         AppModel source;
         source.setTimeline(Timeline(
@@ -114,13 +98,6 @@ namespace {
     void clickImportControl(QQuickWidget &view, QQuickItem *item) {
         QVERIFY(item && item->isVisible() && item->isEnabled());
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier, TestSupport::quickCenter(item));
-    }
-
-    void clickImportFooter(ProjectImportConfigDialog &dialog, const QString &text) {
-        auto *button = withText<Button>(&dialog, text);
-        QVERIFY(button);
-        QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier,
-                          button->mapTo(&dialog, button->rect().center()));
     }
 
     template <typename Page>
@@ -176,26 +153,11 @@ namespace {
             }
         }
         QVERIFY(selectedIndex >= 0);
-        if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
-            view.setFocus();
-            encoding->forceActiveFocus(Qt::TabFocusReason);
-            QTest::keyClick(&view, Qt::Key_Home);
-            for (int index = 0; index < selectedIndex; ++index)
-                QTest::keyClick(&view, Qt::Key_Down);
-        } else {
-            clickImportControl(view, encoding);
-            auto *popup = encoding->property("popup").value<QObject *>();
-            QVERIFY(popup);
-            auto *contents = popup->property("contentItem").value<QQuickItem *>();
-            QVERIFY(contents);
-            QTRY_VERIFY(popup->property("visible").toBool() && contents->window());
-            auto *window = contents->window();
-            QTest::keyClick(window, Qt::Key_Home);
-            for (int index = 0; index < selectedIndex; ++index)
-                QTest::keyClick(window, Qt::Key_Down);
-            QTest::keyClick(window, Qt::Key_Return);
-            QTRY_VERIFY(!popup->property("visible").toBool());
-        }
+        view.setFocus(Qt::TabFocusReason);
+        encoding->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(&view, Qt::Key_Home);
+        for (int index = 0; index < selectedIndex; ++index)
+            QTest::keyClick(&view, Qt::Key_Down);
         QCOMPARE(encoding->property("currentIndex").toInt(), selectedIndex);
     }
 
@@ -309,40 +271,13 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
     const auto importWithConfirmation = [&](const bool accept) {
         bool configured = false;
         bool fileChosen = false;
-        QTimer configureDialog;
-        configureDialog.setInterval(10);
-        connect(&configureDialog, &QTimer::timeout, this, [&] {
-            if (QPointer<QFileDialog> picker =
-                    qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
-                if (fileChosen)
-                    return;
-                const auto closeOnFailure = qScopeGuard([&] {
-                    if (!fileChosen && picker)
-                        picker->reject();
-                });
-                auto *name = picker->findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
-                auto *buttons = picker->findChild<QDialogButtonBox *>();
-                QVERIFY(name && buttons);
-                QTest::mouseClick(name, Qt::LeftButton);
-                QTest::keySequence(name, QKeySequence::SelectAll);
-                QApplication::clipboard()->setText(QDir::toNativeSeparators(path));
-                QTest::keySequence(name, QKeySequence::Paste);
-                auto *open = buttons->button(QDialogButtonBox::Open);
-                QVERIFY(open);
-                QTRY_VERIFY(open->isEnabled());
-                fileChosen = true;
-                QTest::mouseClick(open, Qt::LeftButton);
-                return;
-            }
-            auto *dialog =
-                qobject_cast<ProjectImportConfigDialog *>(QApplication::activeModalWidget());
-            if (!dialog)
-                return;
-            configureDialog.stop();
-            const auto cancelOnFailure = qScopeGuard([&] {
-                if (!configured)
-                    dialog->reject();
-            });
+        TestSupport::ModalDialogResponse<QFileDialog> fileResponse([&](QFileDialog &picker) {
+            QVERIFY(!fileChosen);
+            fileChosen = true;
+            TestSupport::acceptFile(picker, path);
+        });
+        TestSupport::ModalDialogResponse<ProjectImportConfigDialog> response([&](ProjectImportConfigDialog &shown) {
+            auto *dialog = &shown;
             auto *view = importView(*dialog);
             QVERIFY(view && view->rootObject());
             if (midi) {
@@ -356,15 +291,16 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
             }
             if (QTest::currentTestFailed())
                 return;
-            clickImportFooter(*dialog, ProjectImportConfigDialog::tr(accept ? "OK" : "Cancel"));
-            configured = !QTest::currentTestFailed();
+            configured = true;
+            if (accept)
+                dialog->accept();
+            else
+                dialog->reject();
         });
         const auto cancelPending = qScopeGuard([&] {
-            configureDialog.stop();
             if (documentWorkflowController->busy())
                 documentWorkflowController->cancelCurrentOperation();
         });
-        configureDialog.start();
         TestSupport::openMainMenu(*menuBar, *fileMenu);
         if (QTest::currentTestFailed())
             return;
@@ -453,17 +389,8 @@ void ApplicationGuiTests::midiChannelSelectionRebuildsTracksBeforeImport() {
     const auto originalTracks = appModel->tracks();
     historyManager->reset();
     bool configured = false;
-    QTimer configureDialog;
-    configureDialog.setInterval(10);
-    connect(&configureDialog, &QTimer::timeout, this, [&] {
-        auto *dialog = qobject_cast<ProjectImportConfigDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return;
-        configureDialog.stop();
-        const auto cancelOnFailure = qScopeGuard([&] {
-            if (!configured)
-                dialog->reject();
-        });
+    TestSupport::ModalDialogResponse<ProjectImportConfigDialog> response([&](ProjectImportConfigDialog &shown) {
+        auto *dialog = &shown;
         auto *page = qobject_cast<MidiConfigPage *>(dialog->page());
         auto *view = importView(*dialog);
         QVERIFY(page && view && view->rootObject());
@@ -482,15 +409,13 @@ void ApplicationGuiTests::midiChannelSelectionRebuildsTracksBeforeImport() {
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(appModel->tracks(), originalTracks);
         QVERIFY(!historyManager->canUndo());
-        clickImportFooter(*dialog, ProjectImportConfigDialog::tr("OK"));
-        configured = !QTest::currentTestFailed();
+        configured = true;
+        dialog->accept();
     });
     const auto cancelPending = qScopeGuard([&] {
-        configureDialog.stop();
         if (documentWorkflowController->busy())
             documentWorkflowController->cancelCurrentOperation();
     });
-    configureDialog.start();
     documentWorkflowController->requestImport(path);
     QTRY_VERIFY(!documentWorkflowController->busy());
     QVERIFY(configured);
@@ -721,18 +646,8 @@ void ApplicationGuiTests::droppingMidiAndAudioFilesUsesOneBatchDecision() {
     const auto beforeModel = TestSupport::projectSnapshot(*appModel);
     const auto originalTimeline = appModel->timeline();
     int decisions = 0;
-    QTimer answer;
-    answer.setInterval(10);
-    connect(&answer, &QTimer::timeout, &editor, [&] {
-        const QPointer<MidiBatchImportDialog> dialog =
-            qobject_cast<MidiBatchImportDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return;
-        answer.stop();
-        const auto close = qScopeGuard([&] {
-            if (dialog && dialog->isVisible())
-                dialog->reject();
-        });
+    TestSupport::ModalDialogResponse<MidiBatchImportDialog> response([&](MidiBatchImportDialog &shown) {
+        auto *dialog = &shown;
         ++decisions;
         QCOMPARE(decisions, 1);
         QCOMPARE(runtime.documentVersion(), before);
@@ -752,7 +667,10 @@ void ApplicationGuiTests::droppingMidiAndAudioFilesUsesOneBatchDecision() {
         QTest::keyClick(view, Qt::Key_Space);
         QCOMPARE(tempo->property("checked").toBool(), importTempo);
         QCOMPARE(meter->property("checked").toBool(), !importTempo);
-        clickImportFooter(*dialog, MidiBatchImportDialog::tr(accept ? "OK" : "Cancel"));
+        if (accept)
+            dialog->accept();
+        else
+            dialog->reject();
     });
     constexpr int dropTick = 960;
     const auto position = TestSupport::trackScenePoint(canvas,
@@ -765,13 +683,11 @@ void ApplicationGuiTests::droppingMidiAndAudioFilesUsesOneBatchDecision() {
     QDragEnterEvent enter(scenePosition, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(&editor, &enter);
     QVERIFY(enter.isAccepted());
-    answer.start();
     QDropEvent drop(scenePosition, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(&editor, &drop);
     QVERIFY(drop.isAccepted());
     QTRY_VERIFY_WITH_TIMEOUT(decisions > 0, 10000);
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
-    answer.stop();
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(decisions, 1);

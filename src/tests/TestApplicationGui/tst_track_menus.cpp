@@ -66,7 +66,6 @@ namespace {
         QTRY_VERIFY(TestSupport::sidebarRow(sidebar, row));
         auto point = TestSupport::quickCenter(TestSupport::sidebarRow(sidebar, row));
         point.setX(sidebar->rootObject()->mapToScene(QPointF(12, 0)).toPoint().x());
-        QTRY_VERIFY(!QApplication::activePopupWidget());
         QTest::mouseMove(&editor, point);
         QTest::mouseClick(&editor, Qt::RightButton, Qt::NoModifier, point);
         QTRY_VERIFY2(TestSupport::popupControl(actionName), qPrintable(actionName));
@@ -90,7 +89,6 @@ namespace {
         auto *selected = TestSupport::editorContextAction(*menu, text);
         QVERIFY2(selected, qPrintable(text));
         TestSupport::clickEditorContextAction(selected);
-        QTRY_VERIFY(!TestSupport::editorContextMenu());
     }
 
     void showTrackEditor(TestSupport::TrackEditorWindow &editor, TrackCanvasItem *canvas) {

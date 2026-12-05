@@ -58,6 +58,10 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     const auto captureBadge = [&] { return TestSupport::grabQuickRect(window, badgeRect); };
     const auto cleanBadge = captureBadge();
     QVERIFY(!cleanBadge.isNull());
+    const auto badgeChanged = [&] {
+        const auto badge = captureBadge();
+        return badge.size() == cleanBadge.size() && badge != cleanBadge;
+    };
     QQuickWindow feedback;
     feedback.resize(900, 40);
     feedback.create();
@@ -101,11 +105,11 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     QCOMPARE(singingClip->noteInferenceErrors().value(first->id()).reason,
              NoteInferenceIssueReason::Overlapped);
     QCOMPARE(singingClip->noteInferenceErrors().contains(third->id()), allNotesOverlap);
-    QTRY_VERIFY(captureBadge() != cleanBadge);
+    QVERIFY(badgeChanged());
     if (allNotesOverlap) {
         QVERIFY(singingClip->pieces().isEmpty());
         QVERIFY(!singingClip->skippedPhraseRanges().isEmpty());
-        QTRY_COMPARE(indicatorColor(), failedIndicator);
+        QCOMPARE(indicatorColor(), failedIndicator);
     }
     QCOMPARE(historyManager->nextUndoEntry(), editEntry);
     const auto overlappingVersion = runtime.documentVersion();
@@ -137,7 +141,7 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     QVERIFY(runtime.history().undo(commandContext()));
     QTRY_VERIFY_WITH_TIMEOUT(singingClip->noteInferenceErrors().isEmpty() && inferenceSettled(),
                              15000);
-    QTRY_COMPARE(captureBadge(), cleanBadge);
+    QCOMPARE(captureBadge(), cleanBadge);
     QTRY_VERIFY(!visibleErrorToolTip());
     if (allNotesOverlap) {
         QVERIFY(singingClip->skippedPhraseRanges().isEmpty());
@@ -148,11 +152,11 @@ void ApplicationGuiTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     QVERIFY(runtime.history().redo(commandContext()));
     QTRY_VERIFY_WITH_TIMEOUT(
         singingClip->noteInferenceErrors().contains(first->id()) && inferenceSettled(), 15000);
-    QTRY_VERIFY(captureBadge() != cleanBadge);
+    QVERIFY(badgeChanged());
     if (allNotesOverlap) {
         QVERIFY(singingClip->pieces().isEmpty());
         QVERIFY(!singingClip->skippedPhraseRanges().isEmpty());
-        QTRY_COMPARE(indicatorColor(), failedIndicator);
+        QCOMPARE(indicatorColor(), failedIndicator);
     }
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), overlappingProject);
 }
@@ -194,8 +198,7 @@ void ApplicationGuiTests::timelineContextSwitchKeepsCurrentInferenceFeedback() {
     timeline->setPlaybackPosition(-480);
     const QColor markerColor(214, 73, 161);
     timeline->setPlayheadColor(markerColor);
-    window.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.create();
 
     const auto xAt = [](const QImage &frame, int tick) {
         return qRound(double(tick) * frame.width() / visibleTicks);
@@ -217,9 +220,9 @@ void ApplicationGuiTests::timelineContextSwitchKeepsCurrentInferenceFeedback() {
     QVERIFY(failed != blank.first && pending != blank.second && success != blank.second);
 
     timeline->setDataContext(previous.get());
-    QTRY_COMPARE(readFeedback(), std::pair(failed, blank.second));
+    QCOMPARE(readFeedback(), std::pair(failed, blank.second));
     timeline->setDataContext(current.get());
-    QTRY_COMPARE(readFeedback(), std::pair(blank.first, pending));
+    QCOMPARE(readFeedback(), std::pair(blank.first, pending));
 
     oldPiece->acousticInferStatus = Success;
     previous->removeAllPieces();
@@ -240,11 +243,9 @@ void ApplicationGuiTests::timelineContextSwitchKeepsCurrentInferenceFeedback() {
     };
     QVERIFY(!hasPlayhead(window.grabWindow()));
     timeline->setPlaybackPosition(playheadTick);
-    const auto showsFrameWithCurrentFeedback = [&] {
-        const auto frame = window.grabWindow();
-        return hasPlayhead(frame) && feedback(frame) == currentFeedback;
-    };
-    QTRY_VERIFY(showsFrameWithCurrentFeedback());
+    const auto playing = window.grabWindow();
+    QVERIFY(hasPlayhead(playing));
+    QCOMPARE(feedback(playing), currentFeedback);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), document);
     QCOMPARE(context->m_coreRuntime->documentVersion(), version);
     QCOMPARE(historyManager->nextUndoEntry(), undo);

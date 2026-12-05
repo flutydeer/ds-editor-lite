@@ -555,7 +555,6 @@ void NativeDesktopTests::detachedPanelDiesWithItsMainWindow() {
     auto window = std::make_unique<MainWindow>();
     TestSupport::placeWindowOnScreen(*window, {1100, 800});
     window->show();
-    QVERIFY(QTest::qWaitForWindowExposed(window.get()));
     QPointer<BottomPanelView> bottom = window->findChild<BottomPanelView *>();
     QVERIFY(bottom);
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
@@ -750,23 +749,15 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
 
     const auto invoke = [&](const QString &button, bool remember, auto command) {
         bool asked = false;
-        QTimer response;
-        connect(&response, &QTimer::timeout, this, [&] {
-            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (!dialog)
-                return;
-            response.stop();
+        TestSupport::ModalDialogResponse<MessageDialog> response([&](MessageDialog &shown) {
+            auto *dialog = &shown;
             asked = true;
-            const auto dismiss = qScopeGuard([&] {
-                if (dialog->isVisible())
-                    dialog->reject();
-            });
-            QVERIFY(qobject_cast<MessageDialog *>(dialog));
             QCOMPARE(dialog->windowHandle()->transientParent(), detached);
             auto *check = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(dialog),
                                                       QAccessible::CheckBox);
             QVERIFY(check && !check->state().checked);
             if (remember) {
+                QTRY_VERIFY(dialog->rect().contains(dialog->mapFromGlobal(check->rect().center())));
                 QTest::mouseClick(dialog->windowHandle(), Qt::LeftButton, Qt::NoModifier,
                                   dialog->mapFromGlobal(check->rect().center()));
                 QVERIFY(check->state().checked);
@@ -774,7 +765,6 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
             if (!button.isEmpty())
                 QVERIFY(clickDialogButton(button));
         });
-        response.start(5);
         command();
         QCOMPARE(asked, !button.isEmpty());
     };

@@ -20,17 +20,28 @@ namespace TestSupport {
         return nullptr;
     }
 
-    inline void clickSetting(AppOptionsDialog &panel, QQuickItem *control) {
+    inline void revealSetting(AppOptionsDialog &panel, QQuickItem *control) {
         QVERIFY(control);
-        QTRY_VERIFY(control->isVisible() && control->isEnabled());
-        QMetaObject::invokeMethod(panel.rootObject(), "revealControl",
-                                  Q_ARG(QQuickItem *, control));
+        QVERIFY(control->isVisible());
+        for (auto *item = control; item; item = item->parentItem())
+            item->ensurePolished();
+        QVERIFY(QMetaObject::invokeMethod(panel.rootObject(), "revealControl",
+                                          Q_ARG(QQuickItem *, control)));
+    }
+
+    inline void clickSetting(AppOptionsDialog &panel, QQuickItem *control) {
+        QVERIFY(control && control->isEnabled());
         auto *owner = panel.window();
-        owner->activateWindow();
-        QTRY_COMPARE(QGuiApplication::focusWindow(), owner->windowHandle());
-        QTRY_VERIFY(!panel.grabFramebuffer().isNull());
-        QTest::mouseClick(&panel, Qt::LeftButton, {},
-                          control->mapToScene(control->boundingRect().center()).toPoint());
+        if (QGuiApplication::focusWindow() != owner->windowHandle()) {
+            owner->activateWindow();
+            QTRY_COMPARE(QGuiApplication::focusWindow(), owner->windowHandle());
+        }
+        revealSetting(panel, control);
+        if (QTest::currentTestFailed())
+            return;
+        const auto position = control->mapToScene(control->boundingRect().center()).toPoint();
+        QVERIFY2(panel.rect().contains(position), qPrintable(control->objectName()));
+        QTest::mouseClick(&panel, Qt::LeftButton, {}, position);
     }
 
     inline QVariant settingValueAt(QQuickItem *choice, int index) {
@@ -51,12 +62,12 @@ namespace TestSupport {
     inline void chooseSetting(AppOptionsDialog &panel, QQuickItem *control, int row) {
         QVERIFY(row >= 0);
         clickSetting(panel, control);
+        if (QTest::currentTestFailed())
+            return;
         QPointer<QObject> popup = control->property("popup").value<QObject *>();
         QVERIFY(popup);
-        QTRY_VERIFY(popup->property("opened").toBool());
-        auto *content = popup->property("contentItem").value<QQuickItem *>();
-        QVERIFY(content && content->window());
-        QTRY_VERIFY(panel.window()->isActiveWindow() && control->hasActiveFocus());
+        QTRY_VERIFY(popup->property("opened").toBool() && panel.window()->isActiveWindow() &&
+                    control->hasActiveFocus());
         QTest::keyClick(&panel, Qt::Key_Home);
         for (int i = 0; i < row; ++i)
             QTest::keyClick(&panel, Qt::Key_Down);
@@ -66,7 +77,9 @@ namespace TestSupport {
 
     inline void enterSettingText(AppOptionsDialog &panel, QQuickItem *editor, const QString &text) {
         clickSetting(panel, editor);
-        QTRY_VERIFY(editor->hasActiveFocus());
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(editor->hasActiveFocus());
         QTest::keySequence(&panel, QKeySequence::SelectAll);
         QInputMethodEvent edit;
         edit.setCommitString(text);
@@ -87,6 +100,6 @@ namespace TestSupport {
         QVERIFY(tab && tab->isVisible());
         QTest::mouseClick(&panel, Qt::LeftButton, {},
                           tab->mapToScene(tab->boundingRect().center()).toPoint());
-        QTRY_COMPARE(panel.currentPage(), index);
+        QCOMPARE(panel.currentPage(), index);
     }
 }

@@ -1,5 +1,4 @@
 #include "tst_application_gui.h"
-#include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/WindowDialogs.h"
 
 #include "UI/Dialogs/Base/Dialog.h"
@@ -82,12 +81,7 @@ void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout() {
 }
 
 void ApplicationGuiTests::dialogButtonResetPreservesOwnershipAndCallbacks() {
-    TestSupport::MainWindowFixture host(
-        TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
-    host.show();
-    if (QTest::currentTestFailed())
-        return;
-    Dialog dialog(host.window.get());
+    Dialog dialog;
     auto *ok = new AccentButton(QStringLiteral("&Save"));
     auto *discard = new Button(QStringLiteral("Don't save"));
     auto *cancel = new Button(QStringLiteral("Cancel"));
@@ -116,7 +110,7 @@ void ApplicationGuiTests::dialogButtonResetPreservesOwnershipAndCallbacks() {
     QCOMPARE(saves, 1);
     const QPoint location = ok->mapTo(&dialog, ok->rect().center());
     QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, location);
-    QTRY_COMPARE(saves, 2);
+    QCOMPARE(saves, 2);
     if (!QKeySequence::mnemonic(ok->text()).isEmpty()) {
         QTest::keyClick(dialog.windowHandle(), Qt::Key_S, Qt::AltModifier);
         QTRY_COMPARE(saves, 3);
@@ -201,9 +195,9 @@ void ApplicationGuiTests::dialogButtonBoxDoesNotCloseProgressOnCancel() {
     TaskDialog dialog(&task, true, true);
     QSignalSpy canceled(&dialog, &ProgressDialog::canceled);
     dialog.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
     taskManager->startTask(&task);
-    QTRY_COMPARE(dialog.message(), QStringLiteral("Decoding vocals"));
+    QTRY_VERIFY(dialog.windowHandle()->isExposed() &&
+                dialog.message() == QStringLiteral("Decoding vocals"));
     auto *progress = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(&dialog),
                                                  QAccessible::ProgressBar);
     QVERIFY(progress && progress->valueInterface());

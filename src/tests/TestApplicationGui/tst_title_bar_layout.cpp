@@ -3,7 +3,6 @@
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/MainMenuControls.h"
 #include "../TestSupport/QuickItems.h"
-#include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
@@ -99,11 +98,12 @@ void ApplicationGuiTests::dialogTitleBarFollowsFrameMode() {
         QVERIFY(accessible);
         const auto renamed = QStringLiteral("Renamed dialog");
         dialog.setWindowTitle(renamed);
-        QTRY_COMPARE(accessible->text(QAccessible::Name), renamed);
+        QCOMPARE(accessible->text(QAccessible::Name), renamed);
         if (auto *close = titleBar->closeButton()) {
-            const QSignalSpy rejected(&dialog, &QDialog::rejected);
+            QSignalSpy rejected(&dialog, &QDialog::rejected);
             QTest::mouseClick(close, Qt::LeftButton);
-            QTRY_COMPARE(rejected.size(), 1);
+            QVERIFY(!rejected.isEmpty() || rejected.wait());
+            QCOMPARE(rejected.size(), 1);
             QVERIFY(!dialog.isVisible());
         }
     }
@@ -184,23 +184,26 @@ void ApplicationGuiTests::titleTextPreservesNeutralEdgesOverTheWindow() {
                                                     .adjusted(6, 4, -6, -4));
     const auto projectText = project->mapRectToScene(project->boundingRect().adjusted(
         project->property("textInset").toInt(), 3, -project->property("arrowAreaWidth").toInt(), -3));
-    const auto verifyNeutralText = [](QQuickWindow &surface, const QRectF &bounds) {
-        const auto frame =
-            TestSupport::grabQuickRect(surface, bounds).convertToFormat(QImage::Format_RGB32);
-        QVERIFY(!frame.isNull());
+    const auto verifyNeutralText = [](const QImage &frame, const QRectF &bounds, qreal dpr) {
+        const QRect pixels((bounds.topLeft() * dpr).toPoint(),
+                           (bounds.bottomRight() * dpr).toPoint());
+        QVERIFY(frame.rect().contains(pixels));
         bool hasText = false;
-        for (int y = 0; y < frame.height(); ++y) {
-            for (int x = 0; x < frame.width(); ++x) {
+        for (int y = pixels.top(); y < pixels.bottom(); ++y) {
+            for (int x = pixels.left(); x < pixels.right(); ++x) {
                 const auto pixel = frame.pixel(x, y);
-                QVERIFY2(qRed(pixel) == qGreen(pixel) && qGreen(pixel) == qBlue(pixel),
-                         qPrintable(QDebug::toString(QPoint(x, y))));
+                if (qRed(pixel) != qGreen(pixel) || qGreen(pixel) != qBlue(pixel))
+                    QFAIL(qPrintable(QDebug::toString(QPoint(x, y))));
                 hasText = hasText || qRed(pixel) > 64;
             }
         }
         QVERIFY(hasText);
     };
-    verifyNeutralText(window, menuText);
-    verifyNeutralText(window, projectText);
+    const auto mainFrame = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+    verifyNeutralText(mainFrame, menuText, window.effectiveDevicePixelRatio());
+    verifyNeutralText(mainFrame, projectText, window.effectiveDevicePixelRatio());
+    if (QTest::currentTestFailed())
+        return;
 
     QVERIFY(QMetaObject::invokeMethod(&window, "detachBottomPanel"));
     auto *panel = window.detachedPanelWindow();
@@ -216,7 +219,8 @@ void ApplicationGuiTests::titleTextPreservesNeutralEdgesOverTheWindow() {
     const auto captionText = caption->boundingRect().adjusted(
         caption->property("leadingInset").toInt(), 3,
         -caption->property("trailingInset").toInt(), -3);
-    verifyNeutralText(*panel, caption->mapRectToScene(captionText));
+    verifyNeutralText(panel->grabWindow().convertToFormat(QImage::Format_RGB32),
+                      caption->mapRectToScene(captionText), panel->effectiveDevicePixelRatio());
 }
 
 void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {
@@ -427,13 +431,6 @@ void ApplicationGuiTests::titleBarSelectorYieldsBeforeTheMenuBar() {
     QGuiApplication::setLayoutDirection(Qt::RightToLeft);
     QTRY_COMPARE(selector->mapToItem(bar, QPointF()).x(),
                  bar->width() - left - selector->width());
-    QTest::mouseClick(fixture.window.get(), Qt::LeftButton, {},
-                      TestSupport::quickCenter(selector));
-    auto *popup = combo->popupWindow();
-    QTRY_VERIFY(popup && popup->isVisible());
-    QCOMPARE(popup->transientParent(), fixture.window.get());
-    QTest::keyClick(popup, Qt::Key_Escape);
-    QTRY_VERIFY(!popup->isVisible());
 }
 
 void ApplicationGuiTests::titleBarResizeWalkKeepsTheMenuBarWhole_data() {

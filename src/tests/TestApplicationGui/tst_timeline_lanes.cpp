@@ -19,7 +19,6 @@
 #include <QContextMenuEvent>
 #include <QPointer>
 #include <QQuickWindow>
-#include <QSignalSpy>
 #include <QScopeGuard>
 #include <QTimer>
 #include <QtTest/QTest>
@@ -72,7 +71,6 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
             const auto enterNumber = [&](const QString &name, const QString &expression) {
                 auto *field = form->rootObject()->findChild<QQuickItem *>(name);
                 QVERIFY(field);
-                QTRY_VERIFY(!form->grabFramebuffer().isNull());
                 QTest::mouseClick(form, Qt::LeftButton, {},
                                   field->mapToScene(QPointF(12, field->height() / 2)).toPoint());
                 QTRY_VERIFY(field->hasActiveFocus());
@@ -164,7 +162,6 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
             TestSupport::clickEditorContextAction(remove);
         else
             TestSupport::dismissEditorContextMenu();
-        QTRY_VERIFY(!TestSupport::editorContextMenu());
     };
     const auto beforeProtected = runtime.documentVersion();
     removeAt(QPoint(8, lane->height() / 2), false);

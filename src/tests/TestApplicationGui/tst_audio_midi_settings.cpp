@@ -431,11 +431,10 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
         QCOMPARE(gain->property("numericValue").toDouble(), -6.0);
         QVERIFY(std::abs(gainSlider->property("displayValue").toDouble() + 6.0) < 1e-4);
         QVERIFY(std::abs(mixer->gain() - 0.50118723f) < 1e-6f);
-        QVERIFY(QMetaObject::invokeMethod(panel.rootObject(), "revealControl", Q_ARG(QQuickItem *, gainSlider)));
         gainSlider->forceActiveFocus();
-        QTRY_VERIFY(gainSlider->hasActiveFocus());
+        QVERIFY(gainSlider->hasActiveFocus());
         QTest::keyClick(&panel, Qt::Key_End);
-        QTRY_COMPARE(gain->property("numericValue").toDouble(), 6.0);
+        QCOMPARE(gain->property("numericValue").toDouble(), 6.0);
         QVERIFY(std::abs(gainSlider->property("displayValue").toDouble() - 6.0) < 1e-4);
         QVERIFY(std::abs(mixer->gain() - 1.9952623f) < 1e-6f);
         QCOMPARE(runtime.documentVersion(), before);
@@ -458,19 +457,20 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
             for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
                 QVERIFY(theme->applyTheme(id));
                 // QSS serializes theme colors to 8-bit RGBA.
-                QTRY_COMPARE(gainSlider->property("trackInactiveColor").value<QColor>().rgba(),
-                             theme->semanticColor(QStringLiteral("slider.track.inactive")).rgba());
+                QCOMPARE(gainSlider->property("trackInactiveColor").value<QColor>().rgba(),
+                         theme->semanticColor(QStringLiteral("slider.track.inactive")).rgba());
                 QCOMPARE(gain->property("numericValue").toDouble(), -6.0);
                 QCOMPARE(panSlider->property("value").toDouble(), 25.0);
                 QCOMPARE(mixer->pan(), 0.25f);
                 QCOMPARE(runtime.documentVersion(), before);
             }
         }
-        QVERIFY(QMetaObject::invokeMethod(panel.rootObject(), "revealControl", Q_ARG(QQuickItem *, panSlider)));
-        QTRY_VERIFY(!panel.grabFramebuffer().isNull());
-        QTest::mouseClick(&panel, Qt::LeftButton, {}, panSlider->mapToScene(QPointF(panSlider->width() * 5 / 8, panSlider->height() / 2)).toPoint());
+        TestSupport::revealSetting(panel, panSlider);
+        QTest::mouseClick(&panel, Qt::LeftButton, {},
+                          panSlider->mapToScene({panSlider->width() * 5 / 8,
+                                                panSlider->height() / 2}).toPoint());
         panSlider->forceActiveFocus();
-        QTRY_VERIFY(panSlider->hasActiveFocus());
+        QVERIFY(panSlider->hasActiveFocus());
         QTest::keyClick(&panel, Qt::Key_Right);
         QCOMPARE(pan->property("numericValue").toInt(), 26);
         QCOMPARE(mixer->pan(), 0.26f);
@@ -602,13 +602,12 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
             QTest::mouseClick(&panel, Qt::LeftButton, {}, at.toPoint());
         };
         clickStep(40);
-        QTRY_COMPARE(envelope->attack(), 16);
+        QCOMPARE(envelope->attack(), 16);
         clickStep(16);
-        QTRY_COMPARE(envelope->attack(), 15);
+        QCOMPARE(envelope->attack(), 15);
 
         // Dragging the sustain node edits the same value as the box.
-        QVERIFY(QMetaObject::invokeMethod(panel.rootObject(), "revealControl", Q_ARG(QQuickItem *, envelope)));
-        QTRY_VERIFY(!panel.grabFramebuffer().isNull());
+        TestSupport::revealSetting(panel, envelope);
         const auto sustainNode = envelope->handlePosition(EnvelopeCurveView::Handle::DecaySustain);
         QVERIFY(!sustainNode.isNull());
         const auto raisedNode = sustainNode - QPointF(0, 20);
@@ -634,8 +633,7 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         QVERIFY(keyboardScroll);
         QVERIFY(keyboardScroll->isAncestorOf(keyboard));
         QCOMPARE(keyboard->size(), QSizeF(580, 64));
-        QVERIFY(QMetaObject::invokeMethod(panel.rootObject(), "revealControl", Q_ARG(QQuickItem *, keyboard)));
-        QTRY_VERIFY(!panel.grabFramebuffer().isNull());
+        TestSupport::revealSetting(panel, keyboard);
         PreviewNoteReceipt receipt(helper->m_previewMidiIntegrator);
         // C4 is white key 14 of the bed.
         QTest::mouseClick(&panel, Qt::LeftButton, {}, keyboard->mapToScene(QPointF(14 * 20 + 10, 48)).toPoint());
@@ -646,9 +644,7 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         // A glissando that starts on a key must not scroll a narrow keyboard.
         panel.resize(700, panel.height());
         QTRY_VERIFY(keyboardScroll->width() < keyboard->width());
-        QVERIFY(QMetaObject::invokeMethod(panel.rootObject(), "revealControl",
-                                          Q_ARG(QQuickItem *, keyboard)));
-        QTRY_VERIFY(!panel.grabFramebuffer().isNull());
+        TestSupport::revealSetting(panel, keyboard);
         const auto contentX = keyboardScroll->property("contentX").toReal();
         const auto c4 = keyboard->mapToScene(QPointF(290, 48)).toPoint();
         const auto b3 = keyboard->mapToScene(QPointF(270, 48)).toPoint();
@@ -665,24 +661,25 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
             auto gesture = QTest::touchEvent(window, touch, false);
             gesture.press(0, c4).commit();
             auto releaseTouch = qScopeGuard([&] { gesture.release(0, c4).commit(); });
-            QTRY_COMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}}));
+            QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}}));
+            // Quick can coalesce touch moves until the next frame.
             gesture.move(0, b3).commit();
             QTRY_COMPARE(receipt.events.size(), 3);
             gesture.move(0, a3).commit();
             QTRY_COMPARE(receipt.events.size(), 5);
             gesture.release(0, a3).commit();
             releaseTouch.dismiss();
-            QTRY_COMPARE(receipt.events, (QList<PreviewNoteEvent>{
+            QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{
                 {60, true}, {60, false}, {59, true}, {59, false}, {57, true}, {57, false}
             }));
 
             receipt.events.clear();
             gesture.press(1, c4).commit();
             auto releaseCancelledTouch = qScopeGuard([&] { gesture.release(1, c4).commit(); });
-            QTRY_COMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}}));
+            QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}}));
             QTouchEvent cancel(QEvent::TouchCancel, touch);
             QApplication::sendEvent(window, &cancel);
-            QTRY_COMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}, {60, false}}));
+            QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}, {60, false}}));
             gesture.release(1, c4).commit();
             releaseCancelledTouch.dismiss();
             QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}, {60, false}}));
@@ -706,9 +703,9 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         auto *midiIntegrator = AudioSystem::midiSystem()->integrator();
         QVERIFY(midiIntegrator);
         midiIntegrator->messageCallback(talcs::MidiMessage::noteOn(1, 64, 0.8f));
-        QTRY_VERIFY(keyboard->isKeyHeld(64));
+        QVERIFY(keyboard->isKeyHeld(64));
         midiIntegrator->messageCallback(talcs::MidiMessage::allNotesOff(1));
-        QTRY_VERIFY(!keyboard->isKeyHeld(64));
+        QVERIFY(!keyboard->isKeyHeld(64));
 
         // An attached keyboard plays through the input synthesizer, so the page
         // mirrors the unsaved values there while it is open.

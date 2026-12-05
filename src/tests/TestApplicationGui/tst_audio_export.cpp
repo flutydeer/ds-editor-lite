@@ -517,12 +517,8 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
     auto &runtime = *context->m_coreRuntime;
     const auto settings = runtime.settings().getSettings();
     QVERIFY(settings);
-    const auto nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
-    const auto restore = qScopeGuard([&] {
-        QVERIFY(runtime.settings().updateAudio({}, settings.get().audio));
-        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled);
-    });
+    const auto restore =
+        qScopeGuard([&] { QVERIFY(runtime.settings().updateAudio({}, settings.get().audio)); });
     const auto before = runtime.documentVersion();
     AudioExportDialog dialog(AudioExportDialog::Variant::Advanced);
     ExportControls controls(dialog);
@@ -547,14 +543,27 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
                        prompt->objectName() == QStringLiteral("dialogPrompt") &&
                        prompt->property("naming").toBool() == naming ? prompt : nullptr;
     };
-    const auto enterName = [&](bool accept) {
+    const auto enterName = [&](bool accept, bool checkTheme = false) {
         QPointer<QQuickWindow> prompt;
-        QTRY_VERIFY((prompt = activePrompt(true)));
-        auto *field = prompt->findChild<QQuickItem *>("dialogPresetName");
-        QVERIFY(field);
-        QTRY_VERIFY(field->hasActiveFocus());
+        QTRY_VERIFY((prompt = activePrompt(true)) && prompt->activeFocusItem() &&
+                    prompt->activeFocusItem()->objectName() == QStringLiteral("dialogPresetName"));
         QVERIFY(runtime.documentBusy(before.documentId));
+        if (checkTheme) {
+            auto *theme = ThemeManager::instance();
+            const auto previousTheme = theme->currentThemeId();
+            const auto restoreTheme = qScopeGuard([&] { theme->applyThemePreference(previousTheme); });
+            const auto previousColor = prompt->color();
+            const auto alternateTheme = previousTheme == ThemeIds::defaultThemeId()
+                                            ? ThemeIds::lightThemeId()
+                                            : ThemeIds::defaultThemeId();
+            QVERIFY(theme->applyTheme(alternateTheme));
+            QCOMPARE(prompt->color(), dialog.palette().color(dialog.backgroundRole()));
+            QVERIFY(prompt->color() != previousColor);
+            QVERIFY(prompt->isVisible());
+        }
         if (accept) {
+            auto *field = prompt->activeFocusItem();
+            QVERIFY(field);
             QApplication::clipboard()->setText(name);
             QTest::keySequence(prompt, QKeySequence::SelectAll);
             QTest::keySequence(prompt, QKeySequence::Paste);
@@ -563,7 +572,7 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
         } else {
             QTest::keyClick(prompt, Qt::Key_Escape);
         }
-        QTRY_VERIFY(!prompt || !prompt->isVisible());
+        QVERIFY(!prompt || !prompt->isVisible());
     };
     const auto saveAs = [&](bool acceptName, QMessageBox::StandardButton overwrite) {
         const bool existing = AudioExporter::presets().contains(name);
@@ -579,29 +588,14 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
                 overwrite == QMessageBox::Yes ? "dialogPromptAccept" : "dialogPromptCancel");
             QVERIFY(choice);
             QTest::mouseClick(prompt, Qt::LeftButton, {}, TestSupport::quickCenter(choice));
-            QTRY_VERIFY(!prompt || !prompt->isVisible());
+            QVERIFY(!prompt || !prompt->isVisible());
             if (overwrite != QMessageBox::Yes)
                 enterName(false);
         }
         QTRY_VERIFY(!runtime.documentBusy(before.documentId));
     };
     clickControl(save);
-    {
-        QPointer<QQuickWindow> prompt;
-        QTRY_VERIFY((prompt = activePrompt(true)));
-        auto *theme = ThemeManager::instance();
-        const auto previousTheme = theme->currentThemeId();
-        const auto restoreTheme = qScopeGuard([&] { theme->applyThemePreference(previousTheme); });
-        const auto previousColor = prompt->color();
-        const auto alternateTheme = previousTheme == ThemeIds::defaultThemeId()
-                                        ? ThemeIds::lightThemeId()
-                                        : ThemeIds::defaultThemeId();
-        QVERIFY(theme->applyTheme(alternateTheme));
-        QTRY_COMPARE(prompt->color(), dialog.palette().color(dialog.backgroundRole()));
-        QVERIFY(prompt->color() != previousColor);
-        QVERIFY(prompt->isVisible());
-    }
-    enterName(false);
+    enterName(false, true);
     if (QTest::currentTestFailed())
         return;
     QTRY_VERIFY(!runtime.documentBusy(before.documentId));
@@ -638,8 +632,7 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
     }
     const WindowDialogs::DialogExecution otherPrompt(&otherOwner);
     dialog.reject();
-    QTRY_VERIFY(!pending || !pending->isVisible());
-    QTRY_VERIFY(!runtime.documentBusy(before.documentId));
+    QTRY_VERIFY((!pending || !pending->isVisible()) && !runtime.documentBusy(before.documentId));
     QVERIFY(WindowDialogs::DialogExecution::activeFor(otherContext));
     QVERIFY(started.isEmpty());
     QCOMPARE(runtime.documentVersion(), before);
@@ -962,8 +955,8 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     const Automation::TrackId sourceId(sourceTrack->id());
     auto *audio = qobject_cast<AudioClip *>(*sourceTrack->clips().begin());
     QVERIFY(audio);
-    QTRY_VERIFY(audio->audioInfo().frames > 0 && !audio->audioInfo().peakCache.isEmpty());
-    QTRY_VERIFY(taskManager->tasks().isEmpty());
+    QTRY_VERIFY(audio->audioInfo().frames > 0 && !audio->audioInfo().peakCache.isEmpty() &&
+                taskManager->tasks().isEmpty());
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto contentBefore = TestSupport::projectSnapshot(*context->m_appModel);
@@ -1158,8 +1151,7 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
             QVERIFY(QFileInfo(QDir(outputPath).filePath(QStringLiteral("keep.txt"))).isFile());
             QTest::keyClick(progress, Qt::Key_Escape);
         }
-        QTRY_VERIFY(progress.isNull());
-        QTRY_VERIFY(dialog.isVisible());
+        QTRY_VERIFY(progress.isNull() && dialog.isVisible());
         QCOMPARE(dismissed.size(), 1);
         QVERIFY(accepted.isEmpty());
         QVERIFY(QDir(directory.path())
@@ -1174,11 +1166,9 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
             QTRY_COMPARE_WITH_TIMEOUT(succeeded.size(), 1, 15000);
             QCOMPARE(started.size(), 2);
             QVERIFY(QFileInfo(directory.filePath(QStringLiteral("retry.wav"))).size() > 44);
-            for (auto *window : QApplication::topLevelWidgets()) {
-                if (auto *result = qobject_cast<AudioExportProgressDialog *>(window))
-                    result->close();
-            }
-            QTRY_COMPARE(accepted.size(), 1);
+            QVERIFY(progress);
+            progress->close();
+            QCOMPARE(accepted.size(), 1);
         }
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBefore);
@@ -1214,8 +1204,7 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
         QVERIFY(toggle);
         QVERIFY(!warnings->isVisible());
         QTest::mouseClick(form, Qt::LeftButton, Qt::NoModifier, TestSupport::quickCenter(toggle));
-        QTRY_VERIFY(warnings->isVisible());
-        QVERIFY(!progress->grab().isNull());
+        QVERIFY(warnings->isVisible());
         QTest::mouseClick(form, Qt::LeftButton, Qt::NoModifier, TestSupport::quickCenter(toggle));
         QVERIFY(!warnings->isVisible());
     } else {

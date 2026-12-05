@@ -99,10 +99,10 @@ void ApplicationGuiTests::pianoTouchpadScrollUsesOneMomentumSource() {
     for (const bool platformMomentum : {false, true}) {
         canvas.setScrollOffset(original);
         send(Qt::ScrollBegin);
-        for (int sample = 0; sample < 2; ++sample) {
-            QTest::qWait(20);
-            send(Qt::ScrollUpdate, -30);
-        }
+        send(Qt::ScrollUpdate, -30);
+        // The wheel controller estimates velocity from elapsed time between samples.
+        QTest::qWait(20);
+        send(Qt::ScrollUpdate, -30);
         QCOMPARE(canvas.scrollOffset().y(), original.y() + 60);
         if (platformMomentum) {
             send(Qt::ScrollMomentum, -10);
