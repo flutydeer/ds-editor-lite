@@ -1,13 +1,16 @@
 #include "WindowDialogs.h"
 
 #include <QApplication>
-#include <QDir>
+#include <QEvent>
 #include <QFileInfo>
 #include <QMetaProperty>
+#include <QPalette>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickView>
 #include <QScreen>
+#include <QVariantMap>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 
 #include <optional>
@@ -24,16 +27,67 @@ static void initializeFolderPickerResource() {
 namespace WindowDialogs {
     namespace {
         QUrl initialFolder(const QString &directory) {
-            if (!directory.isEmpty()) {
-                const QFileInfo path(directory);
-                if (path.isDir())
-                    return QUrl::fromLocalFile(path.absoluteFilePath());
-                const auto parent = path.absolutePath();
-                if (QFileInfo(parent).isDir())
-                    return QUrl::fromLocalFile(parent);
-            }
-            return QUrl::fromLocalFile(QDir::currentPath());
+            if (directory.isEmpty())
+                return {};
+            const QFileInfo path(directory);
+            if (path.isDir())
+                return QUrl::fromLocalFile(path.absoluteFilePath());
+            const auto parent = path.absolutePath();
+            return QFileInfo(parent).isDir() ? QUrl::fromLocalFile(parent) : QUrl{};
         }
+
+        QVariantMap folderPickerColors() {
+            const auto *theme = ThemeManager::instance();
+            const auto palette = QGuiApplication::palette();
+            const auto color = [&](const char *token, QPalette::ColorRole role,
+                                   QPalette::ColorGroup group = QPalette::Active) {
+                const auto value = theme->semanticColor(QString::fromLatin1(token));
+                return value.isValid() ? value : palette.color(group, role);
+            };
+            return {{QStringLiteral("window"), color("surface.window", QPalette::Window)},
+                    {QStringLiteral("base"), color("surface.panel", QPalette::Base)},
+                    {QStringLiteral("raised"), color("surface.raised", QPalette::Light)},
+                    {QStringLiteral("button"), color("control.fill.default", QPalette::Button)},
+                    {QStringLiteral("text"), color("text.primary", QPalette::Text)},
+                    {QStringLiteral("secondaryText"),
+                     color("text.secondary", QPalette::PlaceholderText)},
+                    {QStringLiteral("disabledText"),
+                     color("control.foreground.disabled", QPalette::Text, QPalette::Disabled)},
+                    {QStringLiteral("border"), color("border.default", QPalette::Mid)},
+                    {QStringLiteral("shadow"), color("shadow.popup", QPalette::Shadow)},
+                    {QStringLiteral("selectionFill"), color("selection.fill", QPalette::Highlight)}};
+        }
+
+        class FolderPopupPalette final : public QObject {
+        public:
+            FolderPopupPalette(QQuickWindow *owner, const QString &title, QObject &dialog)
+                : m_owner(owner), m_title(title), m_dialog(dialog) {
+                if (m_owner)
+                    qApp->installEventFilter(this);
+            }
+
+            ~FolderPopupPalette() override {
+                qApp->removeEventFilter(this);
+            }
+
+        private:
+            bool eventFilter(QObject *watched, QEvent *event) override {
+                if (event->type() != QEvent::Show)
+                    return false;
+                auto *window = qobject_cast<QQuickWindow *>(watched);
+                // The Quick fallback presents a transient owned by the requesting window.
+                if (window && window->type() == Qt::Dialog && window->transientParent() == m_owner &&
+                    window->title() == m_title) {
+                    m_dialog.setProperty("fallbackWindow", QVariant::fromValue(window));
+                    qApp->removeEventFilter(this);
+                }
+                return false;
+            }
+
+            const QQuickWindow *m_owner;
+            const QString &m_title;
+            QObject &m_dialog;
+        };
 
         class FolderPicker final : public QObject {
         public:
@@ -51,6 +105,10 @@ namespace WindowDialogs {
                     connect(owner.object(), &QObject::destroyed, this, &FolderPicker::cancel);
                 if (m_ownerWindow)
                     connect(m_ownerWindow, &QObject::destroyed, this, &FolderPicker::cancel);
+                connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
+                    if (m_dialog)
+                        m_dialog->setProperty("fallbackColors", folderPickerColors());
+                });
             }
 
             void open(const QString &title, const QString &directory) {
@@ -106,7 +164,10 @@ namespace WindowDialogs {
                      {QStringLiteral("title"), title},
                      {QStringLiteral("currentFolder"), start},
                      {QStringLiteral("modality"), QVariant::fromValue(modality)},
-                     {QStringLiteral("embedded"), embedded}}));
+                     {QStringLiteral("embedded"), embedded},
+                     {QStringLiteral("fallbackColors"), folderPickerColors()},
+                     {QStringLiteral("fallbackWindow"),
+                      QVariant::fromValue(embedded ? parent : nullptr)}}));
                 if (!m_dialog) {
                     qWarning("Could not create the folder picker: %s",
                              qPrintable(component.errorString()));
@@ -125,6 +186,9 @@ namespace WindowDialogs {
                     QMetaObject::invokeMethod(
                         this, [this, path] { finish(path); }, Qt::QueuedConnection);
                 });
+                // Apply the palette before the direct Quick popup submits its first frame.
+                FolderPopupPalette popup(embedded ? nullptr : qobject_cast<QQuickWindow *>(parent),
+                                         title, *m_dialog);
                 QMetaObject::invokeMethod(m_dialog.get(), "open");
                 return m_dialog->property("visible").toBool();
             }
