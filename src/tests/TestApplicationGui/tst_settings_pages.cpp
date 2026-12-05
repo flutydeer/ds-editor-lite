@@ -55,7 +55,6 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include "UI/Utils/QuickMenu.h"
-#include <QMessageBox>
 #include <QLocale>
 #include <QPointer>
 #include <QTreeView>

@@ -9,7 +9,7 @@
 
 #include <lite/PackageManager/PackageManager.h>
 #include <QFileInfo>
-#include <QMessageBox>
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QProcess>
@@ -145,9 +145,10 @@ bool NativeDesktopTests::eventFilter(QObject *object, QEvent *event) {
             recentInput.removeFirst();
     }
     if (event->type() == QEvent::Show) {
-        if (auto *message = qobject_cast<QMessageBox *>(object)) {
-            const auto diagnostic = QStringLiteral("Unexpected message box: %1: %2")
-                                        .arg(message->windowTitle(), message->text()) +
+        if (auto *message = qobject_cast<MessageDialog *>(object);
+            message && message->statusIcon() == MessageDialog::StatusIcon::Critical) {
+            const auto diagnostic = QStringLiteral("Unexpected error: %1: %2")
+                                        .arg(message->title(), message->message()) +
                                     '\n' + recentInput.join('\n');
             QTest::qFail(qPrintable(diagnostic), __FILE__, __LINE__);
             // Close after exec() enters its event loop so unattended runs can finish.

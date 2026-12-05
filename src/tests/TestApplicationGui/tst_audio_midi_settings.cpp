@@ -48,7 +48,6 @@
 #include <QDir>
 #include <QtTest/QTest>
 #include <QAbstractItemView>
-#include <QMessageBox>
 #include <QTimer>
 #include <QToolButton>
 #include <QTouchEvent>

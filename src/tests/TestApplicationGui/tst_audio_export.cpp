@@ -35,7 +35,6 @@
 #include <QSignalSpy>
 #include <QTimer>
 #include <QQuickWindow>
-#include <QMessageBox>
 #include <QtTest/QTest>
 
 #include <sndfile.h>
@@ -561,22 +560,22 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
         }
         QVERIFY(!prompt || !prompt->isVisible());
     };
-    const auto saveAs = [&](bool acceptName, QMessageBox::StandardButton overwrite) {
+    const auto saveAs = [&](bool overwrite) {
         const bool existing = AudioExporter::presets().contains(name);
         clickControl(save);
-        enterName(acceptName);
+        enterName(true);
         if (QTest::currentTestFailed())
             return;
-        if (acceptName && existing) {
+        if (existing) {
             QPointer<QQuickWindow> prompt;
             QTRY_VERIFY((prompt = activePrompt(false)));
             QVERIFY(runtime.documentBusy(before.documentId));
             auto *choice = prompt->findChild<QQuickItem *>(
-                overwrite == QMessageBox::Yes ? "dialogPromptAccept" : "dialogPromptCancel");
+                overwrite ? "dialogPromptAccept" : "dialogPromptCancel");
             QVERIFY(choice);
             QTest::mouseClick(prompt, Qt::LeftButton, {}, TestSupport::quickCenter(choice));
             QVERIFY(!prompt || !prompt->isVisible());
-            if (overwrite != QMessageBox::Yes)
+            if (!overwrite)
                 enterName(false);
         }
         QTRY_VERIFY(!runtime.documentBusy(before.documentId));
@@ -587,19 +586,19 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
         return;
     QTRY_VERIFY(!runtime.documentBusy(before.documentId));
     QVERIFY(!AudioExporter::presets().contains(name));
-    saveAs(true, QMessageBox::Yes);
+    saveAs(true);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(presets->property("currentText").toString(), name);
     QCOMPARE(AudioExporter::preset(name).fileName(), QStringLiteral("initial.wav"));
     QVERIFY(remove->isEnabled());
     pasteText(controls.fileName, QStringLiteral("updated.wav"));
-    saveAs(true, QMessageBox::No);
+    saveAs(false);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(AudioExporter::preset(name).fileName(), QStringLiteral("initial.wav"));
     QCOMPARE(controls.fileName->property("text").toString(), QStringLiteral("updated"));
-    saveAs(true, QMessageBox::Yes);
+    saveAs(true);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(AudioExporter::preset(name).fileName(), QStringLiteral("updated.wav"));

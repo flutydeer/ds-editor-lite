@@ -711,9 +711,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
                                                        trackItem->width();
     const auto beforeOpenFrame = pianoFrames.size();
     const auto at = trackItem->mapToScene(openPosition).toPoint();
-    QTest::mouseClick(trackInput, Qt::LeftButton, Qt::NoModifier, at);
     QTest::mouseDClick(trackInput, Qt::LeftButton, Qt::NoModifier, at);
-    QTest::mouseRelease(trackInput, Qt::LeftButton, Qt::NoModifier, at);
     QTRY_VERIFY(editor->hasActiveSingingClip() && piano->isVisible() &&
                 piano->window() == trackItem->window());
     QTRY_VERIFY(pianoFrames.size() > beforeOpenFrame);
@@ -811,7 +809,6 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QTRY_VERIFY(detached->isActive());
     const auto noteScenePoint = piano->mapToScene(notePoint).toPoint();
     QTest::mouseDClick(detached, Qt::LeftButton, {}, noteScenePoint);
-    QTest::mouseRelease(detached, Qt::LeftButton, {}, noteScenePoint);
     auto *field = piano->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
     QVERIFY(field);
     QTRY_VERIFY(field->hasActiveFocus());
