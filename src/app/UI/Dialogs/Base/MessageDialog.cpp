@@ -4,8 +4,6 @@
 #include "UI/Utils/WindowControlAppearance.h"
 #include <lite/GUI/Controls/PlatformDialogButtonBox.h>
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <lite/GUI/Utils/WindowDialogs.h>
-#include <QEventLoop>
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -160,15 +158,19 @@ void MessageDialog::fitContent() {
 }
 
 void MessageDialog::showEvent(QShowEvent *event) {
+    m_choice = -1;
     fitContent();
     QuickDialogWindow::showEvent(event);
     QMetaObject::invokeMethod(bodyItem(), "prepareForShow");
 }
 
 void MessageDialog::choose(int buttonId) {
+    if (!isVisible())
+        return;
     m_choice = buttonId;
     const QPointer<MessageDialog> guard(this);
-    if (close() && guard)
+    dismissWindow();
+    if (guard)
         emit buttonChosen(buttonId);
 }
 
@@ -193,25 +195,5 @@ void MessageDialog::keyPressEvent(QKeyEvent *event) {
 }
 
 int MessageDialog::exec() {
-    if (m_executing)
-        return -1;
-    m_executing = true;
-    m_choice = -1;
-    const WindowDialogs::DialogExecution execution(this);
-    QEventLoop loop;
-    connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
-    connect(this, &QWindow::visibleChanged, &loop, [&loop](bool visible) {
-        if (!visible)
-            loop.quit();
-    });
-    QPointer<MessageDialog> guard(this);
-    show();
-    if (guard && isVisible()) {
-        requestActivate();
-        loop.exec(QEventLoop::DialogExec);
-    }
-    if (!guard)
-        return -1;
-    m_executing = false;
-    return m_choice;
+    return runModal() ? m_choice : -1;
 }

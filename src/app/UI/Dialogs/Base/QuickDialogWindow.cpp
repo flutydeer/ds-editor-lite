@@ -9,6 +9,7 @@
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/ObjectContext.h>
 #include <QCloseEvent>
+#include <QEventLoop>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -16,17 +17,17 @@
 #include <QWKQuick/quickwindowagent.h>
 
 QuickDialogWindow::QuickDialogWindow(WindowDialogs::Owner owner) {
-    initialize(owner);
+    initialize(owner, Frame::Application);
 }
 
-QuickDialogWindow::QuickDialogWindow(QQmlEngine &engine, WindowDialogs::Owner owner)
+QuickDialogWindow::QuickDialogWindow(QQmlEngine &engine, WindowDialogs::Owner owner, Frame frame)
     : QQuickView(&engine, nullptr) {
-    initialize(owner);
+    initialize(owner, frame);
 }
 
 QuickDialogWindow::~QuickDialogWindow() = default;
 
-void QuickDialogWindow::initialize(WindowDialogs::Owner owner) {
+void QuickDialogWindow::initialize(WindowDialogs::Owner owner, Frame frame) {
     if (!owner)
         owner = WindowDialogs::defaultOwner();
     const auto context = ObjectContext::of(owner.object());
@@ -39,14 +40,9 @@ void QuickDialogWindow::initialize(WindowDialogs::Owner owner) {
         setScreen(parentWindow->screen());
         setTransientParent(parentWindow);
         setIcon(parentWindow->icon());
-        connect(owner.object(), &QObject::destroyed, this, [this] {
-            if (isVisible()) {
-                hide();
-                emit closed();
-            }
-        });
+        connect(owner.object(), &QObject::destroyed, this, &QuickDialogWindow::dismissWindow);
     }
-    m_nativeFrame = appOptions->appearance()->effectiveUseNativeFrame();
+    m_nativeFrame = frame == Frame::Native || appOptions->appearance()->effectiveUseNativeFrame();
     Qt::WindowFlags flags = Qt::Dialog | Qt::WindowTitleHint | Qt::WindowSystemMenuHint |
                             Qt::WindowCloseButtonHint;
 #ifdef Q_OS_MAC
@@ -109,24 +105,66 @@ QQuickItem *QuickDialogWindow::setBodySource(const QUrl &source, const QVariantM
     if (!rootObject())
         initializeScene();
     auto *pane = rootObject()->property("bodyPane").value<QQuickItem *>();
+    m_body = createPaneItem(*pane, source, properties);
+    return m_body;
+}
+
+QQuickItem *QuickDialogWindow::createPaneItem(QQuickItem &pane, const QUrl &source,
+                                            const QVariantMap &properties) {
     QQmlComponent component(engine(), source, QQmlComponent::PreferSynchronous);
     auto *object = component.beginCreate(engine()->rootContext());
-    m_body = qobject_cast<QQuickItem *>(object);
-    if (!m_body)
+    auto *item = qobject_cast<QQuickItem *>(object);
+    if (!item)
         qFatal("Cannot load dialog body %s: %s", qPrintable(source.toString()),
                qPrintable(component.errorString()));
-    m_body->setParent(pane);
-    m_body->setParentItem(pane);
-    m_body->setSize(pane->size());
-    component.setInitialProperties(m_body, properties);
+    item->setParent(&pane);
+    item->setParentItem(&pane);
+    item->setSize(pane.size());
+    component.setInitialProperties(item, properties);
     component.completeCreate();
     if (component.isError())
         qFatal("Cannot initialize dialog body: %s", qPrintable(component.errorString()));
-    const auto resize = [pane, body = m_body] { body->setSize(pane->size()); };
-    connect(pane, &QQuickItem::widthChanged, m_body, resize);
-    connect(pane, &QQuickItem::heightChanged, m_body, resize);
+    const auto resize = [&pane, item] { item->setSize(pane.size()); };
+    connect(&pane, &QQuickItem::widthChanged, item, resize);
+    connect(&pane, &QQuickItem::heightChanged, item, resize);
     resize();
-    return m_body;
+    return item;
+}
+
+bool QuickDialogWindow::runModal() {
+    if (m_executing)
+        return false;
+    m_executing = true;
+    const auto originalModality = modality();
+    if (originalModality == Qt::NonModal)
+        setModality(Qt::ApplicationModal);
+    const WindowDialogs::DialogExecution execution(this);
+    QEventLoop loop;
+    connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
+    connect(this, &QWindow::visibleChanged, &loop, [&loop](bool visible) {
+        if (!visible)
+            loop.quit();
+    });
+    QPointer<QuickDialogWindow> guard(this);
+    show();
+    if (guard && isVisible())
+        loop.exec(QEventLoop::DialogExec);
+    if (!guard)
+        return false;
+    m_executing = false;
+    if (originalModality == Qt::NonModal)
+        setModality(originalModality);
+    return !guard.isNull();
+}
+
+void QuickDialogWindow::dismissWindow() {
+    if (!isVisible())
+        return;
+    QPointer<QuickDialogWindow> guard(this);
+    // Hiding ends the native modal session and preserves the platform window for reopening.
+    hide();
+    if (guard)
+        emit closed();
 }
 
 void QuickDialogWindow::showEvent(QShowEvent *event) {
@@ -135,16 +173,24 @@ void QuickDialogWindow::showEvent(QShowEvent *event) {
         m_modalScope = std::make_unique<WindowDialogs::ProjectModalScope>(*this, this);
     if (!m_placed) {
         m_placed = true;
-        WindowDialogs::centerOnOwner(*this);
+        placeInitialWindow();
     }
     WindowFrameUtils::applyFrameEffects(*this);
     if (!m_nativeFrame)
         WindowFrameUtils::mergeTitleBarIntoContent(*this);
 }
 
-void QuickDialogWindow::setProjectModal() {
-    m_projectModal = true;
-    setModality(Qt::WindowModal);
+void QuickDialogWindow::placeInitialWindow() {
+    WindowDialogs::centerOnOwner(*this);
+}
+
+void QuickDialogWindow::setProjectModal(bool enabled) {
+    m_projectModal = enabled;
+    setModality(enabled ? Qt::WindowModal : Qt::NonModal);
+    if (!enabled)
+        m_modalScope.reset();
+    else if (isVisible() && !m_modalScope)
+        m_modalScope = std::make_unique<WindowDialogs::ProjectModalScope>(*this, this);
 }
 
 void QuickDialogWindow::hideEvent(QHideEvent *event) {
@@ -159,7 +205,12 @@ void QuickDialogWindow::closeEvent(QCloseEvent *event) {
 }
 
 bool QuickDialogWindow::event(QEvent *event) {
+    const auto context = ObjectContext::of(this);
+    const SingletonRegistry::Scope scope(context ? context : SingletonRegistry::current());
+    const QPointer<QuickDialogWindow> guard(this);
     const auto result = QQuickView::event(event);
+    if (!guard)
+        return result;
     if (event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate) {
         const bool active = event->type() == QEvent::WindowActivate;
         if (auto *shell = rootObject())

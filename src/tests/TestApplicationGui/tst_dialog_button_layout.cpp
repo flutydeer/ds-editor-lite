@@ -164,16 +164,17 @@ void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault() {
         });
         QCOMPARE(dialog.exec(), 7);
     }
-    {
-        TestSupport::ModalDialogResponse<MessageDialog> escape([](MessageDialog &prompt) {
-            QTest::keyClick(&prompt, Qt::Key_Escape);
-        });
-        QCOMPARE(dialog.exec(), -1);
-    }
-    TestSupport::ModalDialogResponse<MessageDialog> enter([](MessageDialog &prompt) {
-        QTest::keyClick(&prompt, Qt::Key_Return);
-    });
-    QCOMPARE(dialog.exec(), 42);
+    QSignalSpy chosen(&dialog, &MessageDialog::buttonChosen);
+    const auto chooseWithKey = [&](Qt::Key key, int expected) {
+        dialog.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+        QTest::keyClick(&dialog, key);
+        QCOMPARE(chosen.count(), 1);
+        QCOMPARE(chosen.takeFirst().first().toInt(), expected);
+        QVERIFY(!dialog.isVisible());
+    };
+    chooseWithKey(Qt::Key_Escape, -1);
+    chooseWithKey(Qt::Key_Return, 42);
 }
 
 void ApplicationGuiTests::dialogButtonBoxDoesNotCloseProgressOnCancel() {

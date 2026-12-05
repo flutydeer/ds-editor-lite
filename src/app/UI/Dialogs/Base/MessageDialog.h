@@ -41,5 +41,4 @@ private:
     QString m_checkBoxText;
     std::optional<int> m_defaultCommand;
     int m_choice = -1;
-    bool m_executing = false;
 };
