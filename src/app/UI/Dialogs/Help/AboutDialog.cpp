@@ -5,7 +5,6 @@
 #include "UI/Utils/WindowControlAppearance.h"
 #include <lite/BuildInfo.h>
 #include <lite/ProductMetadata.h>
-#include <lite/GUI/Controls/PlatformDialogButtonBox.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -66,8 +65,7 @@ AboutDialog::AboutDialog(WindowDialogs::Owner parent)
                                {"naturalHeight", qCeil(document.size().height())},
                                {"controlFont", controlFont},
                                {"colors", dialogControlColors()},
-                               {"okText", tr("OK")},
-                               {"platformLayout", int(PlatformDialogButtonBox::platformLayout())}});
+                               {"okText", tr("OK")}});
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, form,
             [form] { form->setProperty("colors", dialogControlColors()); });
     fitContent();

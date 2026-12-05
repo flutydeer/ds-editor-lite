@@ -6,7 +6,6 @@ Item {
     id: shell
     required property var dialog
     required property font controlFont
-    required property int platformLayout
     required property var formMargins
     property var heading: null
     property var description: null
@@ -46,7 +45,6 @@ Item {
         anchors.bottom: parent.bottom
         colors: shell.dialog.dialogColors
         controlFont: shell.controlFont
-        platformLayout: shell.platformLayout
         originRoot: shell
         rootOrigin: shell.origin
         onChosen: id => shell.chosen(id)

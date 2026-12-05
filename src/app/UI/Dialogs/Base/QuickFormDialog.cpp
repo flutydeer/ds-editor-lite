@@ -2,7 +2,6 @@
 
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/WindowControlAppearance.h"
-#include <lite/GUI/Controls/PlatformDialogButtonBox.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 #include <QCloseEvent>
@@ -31,7 +30,8 @@ namespace {
 
 QuickFormDialog::QuickFormDialog(WindowDialogs::Owner owner, Frame frame)
     : QuickDialogWindow(sharedEditorQmlEngine(), owner, frame) {
-    setMinimumWidth(320);
+    // X11 uses this minimum size when a form sets its initial geometry in showEvent.
+    setMinimumSize({320, 1});
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
         updateHeader();
         emit dialogColorsChanged();
@@ -61,7 +61,6 @@ void QuickFormDialog::ensureFormShell() {
         return;
     auto *shell = setBodySource(QUrl(QStringLiteral("qrc:/ui/QuickFormPage.qml")),
         {{"dialog", QVariant::fromValue(this)}, {"controlFont", QGuiApplication::font()},
-         {"platformLayout", int(PlatformDialogButtonBox::platformLayout())},
          {"formMargins", formMargins(m_margins)}});
     connect(shell, SIGNAL(chosen(int)), this, SIGNAL(commandTriggered(int)));
     connect(shell, SIGNAL(formOriginChanged()), this, SLOT(updateFormOrigin()));

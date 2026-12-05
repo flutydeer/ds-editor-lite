@@ -5,7 +5,6 @@
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Base/QuickFormDialog.h"
 #include "UI/Dialogs/Base/TaskDialog.h"
-#include <lite/GUI/Controls/PlatformDialogButtonBox.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Tasking/Task.h>
 #include <lite/Tasking/TaskManager.h>
@@ -48,8 +47,18 @@ void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout() {
     dialog.resize(440, 160);
     QSignalSpy chosen(&dialog, &QuickFormDialog::commandTriggered);
     dialog.show();
-    if (policy != PlatformDialogButtonBox::platformLayout())
-        QVERIFY(dialog.bodyItem()->setProperty("platformLayout", policy));
+    auto *bar = dialog.bodyItem()->findChild<QQuickItem *>(QStringLiteral("DialogButtonBox"));
+    QVERIFY(bar);
+#ifdef Q_OS_MAC
+    constexpr auto nativeLayout = QDialogButtonBox::MacLayout;
+#elif defined(Q_OS_LINUX)
+    constexpr auto nativeLayout = QDialogButtonBox::GnomeLayout;
+#else
+    constexpr auto nativeLayout = QDialogButtonBox::WinLayout;
+#endif
+    QCOMPARE(bar->property("buttonLayout").toInt(), int(nativeLayout));
+    if (policy != nativeLayout)
+        QVERIFY(bar->setProperty("buttonLayout", policy));
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
     const auto commandsAreOrdered = [&] {
         const auto acceptRect = buttonRect(dialog, ok.text);

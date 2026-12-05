@@ -8,7 +8,6 @@ Basic.DialogButtonBox {
     id: bar
     required property var colors
     required property font controlFont
-    required property int platformLayout
     required property Item originRoot
     required property point rootOrigin
     property var formCommands: []
@@ -21,7 +20,10 @@ Basic.DialogButtonBox {
     spacing: 12
     padding: 12
     alignment: Qt.AlignRight | Qt.AlignVCenter
-    buttonLayout: platformLayout
+    // Keep the GNOME button order across Linux desktop environments.
+    buttonLayout: Qt.platform.os === "osx" ? Basic.DialogButtonBox.MacLayout
+                : Qt.platform.os === "linux" ? Basic.DialogButtonBox.GnomeLayout
+                                           : Basic.DialogButtonBox.WinLayout
     background: Rectangle { color: bar.colors["overlay.scrim"] }
     contentWidth: buttons.implicitWidth
     contentHeight: buttons.implicitHeight

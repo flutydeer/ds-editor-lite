@@ -15,7 +15,6 @@ FocusScope {
     required property font controlFont
     required property var colors
     required property string okText
-    required property int platformLayout
     readonly property point origin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
     implicitWidth: naturalWidth + 24
     implicitHeight: scroll.y + Math.max(naturalHeight, Math.ceil(description.contentHeight))
@@ -123,7 +122,6 @@ FocusScope {
         anchors.bottom: parent.bottom
         colors: form.colors
         controlFont: form.controlFont
-        platformLayout: form.platformLayout
         originRoot: form
         rootOrigin: form.origin
         Component.onCompleted: addCommand(form.okText, 0, Basic.DialogButtonBox.AcceptRole, false)

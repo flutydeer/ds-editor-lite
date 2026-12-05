@@ -3,7 +3,6 @@
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconSource.h"
 #include "UI/Utils/WindowControlAppearance.h"
-#include <lite/GUI/Controls/PlatformDialogButtonBox.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QApplication>
 #include <QCloseEvent>
@@ -27,8 +26,7 @@ MessageDialog::MessageDialog(const QString &title, const QString &message, Windo
     resize(320, 120);
     setBodySource(QUrl(QStringLiteral("qrc:/ui/MessageForm.qml")),
                   {{"dialog", QVariant::fromValue(this)}, {"colors", dialogControlColors()},
-                   {"controlFont", QGuiApplication::font()},
-                   {"platformLayout", int(PlatformDialogButtonBox::platformLayout())}});
+                   {"controlFont", QGuiApplication::font()}});
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, &MessageDialog::refreshText);
     connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this,
             &MessageDialog::refreshText);

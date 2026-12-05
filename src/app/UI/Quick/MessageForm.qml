@@ -6,7 +6,6 @@ import "ScreenGeometry.js" as Geometry
 Item {
     id: form
     required property var dialog
-    required property int platformLayout
     property var colors: ({})
     property font controlFont
     property var heading: null
@@ -139,7 +138,6 @@ Item {
         anchors.bottom: parent.bottom
         colors: form.colors
         controlFont: form.controlFont
-        platformLayout: form.platformLayout
         originRoot: form
         rootOrigin: form.origin
         onChosen: commandId => form.dialog.choose(commandId)
