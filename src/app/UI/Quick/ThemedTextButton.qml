@@ -12,9 +12,10 @@ Basic.Button {
     property int minimumLabelWidth: 0
     property bool outlined: true
     property bool clipLabel: false
+    property bool accented: highlighted
     readonly property string displayLabel: text.replace(/&&|&/g, mark => mark === "&&" ? "&" : "")
     Accessible.name: displayLabel
-    readonly property color fill: highlighted
+    readonly property color fill: accented
         ? colors[!enabled ? "control.fill.checkedDisabled" : down ? "accent.pressed"
                  : hovered ? "accent.hover" : "accent.default"]
         : colors[!enabled ? "control.fill.disabled" : down ? "control.fill.pressed"
@@ -33,7 +34,7 @@ Basic.Button {
         clipGlyphs: button.clipLabel
         elide: button.clipLabel ? Qt.ElideNone : Qt.ElideRight
         backgroundColor: Qt.tint(Qt.tint(button.underlyingColor, button.underlay), button.fill)
-        color: button.highlighted
+        color: button.accented
             ? button.colors[!button.enabled ? "control.foreground.checkedDisabled"
                             : button.down ? "control.foreground.checkedPressed" : "text.onAccent"]
             : button.colors[!button.enabled ? "control.foreground.disabled"

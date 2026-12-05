@@ -6,7 +6,7 @@ Item {
     id: shell
     required property bool nativeFrame
     property bool trafficLights: Qt.platform.os === "osx"
-    property bool windowActive: shell.Window.active
+    required property bool windowActive
     property string captionText: shell.Window.window?.title ?? ""
     property point windowOrigin: Qt.point(0, 0)
     property font captionFont

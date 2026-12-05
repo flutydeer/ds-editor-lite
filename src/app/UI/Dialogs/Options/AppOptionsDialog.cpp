@@ -242,7 +242,7 @@ bool AppOptionsDialog::event(QEvent *event) {
             event->accept();
             return true;
         }
-        if (key->key() == Qt::Key_Escape && bodyItem()) {
+        if (key->matches(QKeySequence::Cancel) && bodyItem()) {
             bool dismissed = false;
             QMetaObject::invokeMethod(bodyItem(), "dismissTransient", Q_RETURN_ARG(bool, dismissed));
             if (!dismissed)

@@ -63,7 +63,8 @@ void QuickDialogWindow::initialize(WindowDialogs::Owner owner) {
 void QuickDialogWindow::initializeScene() {
     // Window.window exposes this object to QML. Load the shell after the derived
     // dialog's meta-object is available, including its form properties and slots.
-    setInitialProperties({{QStringLiteral("nativeFrame"), m_nativeFrame}});
+    setInitialProperties({{QStringLiteral("nativeFrame"), m_nativeFrame},
+                          {QStringLiteral("windowActive"), QGuiApplication::focusWindow() == this}});
     setSource(QUrl(QStringLiteral("qrc:/ui/DialogWindow.qml")));
     if (!rootObject())
         qFatal("The dialog window could not be loaded");
@@ -78,6 +79,10 @@ void QuickDialogWindow::initializeScene() {
 #else
         agent->setSystemButton(QWK::WindowAgentBase::Close,
                                rootObject()->property("closeButton").value<QQuickItem *>());
+#ifdef Q_OS_WIN
+        // Install the non-client frame before the form requests its initial client size.
+        create();
+#endif
 #endif
     }
     updateAppearance();
@@ -153,8 +158,13 @@ void QuickDialogWindow::closeEvent(QCloseEvent *event) {
 
 bool QuickDialogWindow::event(QEvent *event) {
     const auto result = QQuickView::event(event);
-    if (event->type() == QEvent::WindowActivate && !m_nativeFrame)
-        WindowFrameUtils::mergeTitleBarIntoContent(*this);
+    if (event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate) {
+        const bool active = event->type() == QEvent::WindowActivate;
+        if (auto *shell = rootObject())
+            shell->setProperty("windowActive", active);
+        if (active && !m_nativeFrame)
+            WindowFrameUtils::mergeTitleBarIntoContent(*this);
+    }
     if (event->type() == QEvent::ApplicationFontChange ||
         event->type() == QEvent::DevicePixelRatioChange || event->type() == QEvent::LanguageChange)
         updateAppearance();

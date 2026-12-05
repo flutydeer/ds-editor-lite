@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic as Basic
 import "ScreenGeometry.js" as Geometry
 
 Item {
@@ -12,37 +11,16 @@ Item {
     property var heading: null
     property var description: null
     property string checkBoxText
+    property int messageBottomMargin: 12
+    readonly property size checkBoxSize: Qt.size(Math.ceil(choice.implicitWidth),
+                                                 Math.ceil(choice.implicitHeight))
     readonly property alias checked: choice.checked
     readonly property point origin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
     function addCommand(label: string, commandId: int, role: int, accent: bool) {
-        const item = command.createObject(form, { text: label, commandId: commandId,
-                                                   commandRole: role, highlighted: accent })
-        footer.addItem(item)
-        if (footer.count === 1)
-            footer.defaultButton = item
+        footer.addCommand(label, commandId, role, accent)
     }
     function prepareForShow() {
-        footer.ensurePolished()
-        footer.contentItem.forceLayout()
-        if (footer.defaultButton)
-            footer.defaultButton.forceActiveFocus(Qt.OtherFocusReason)
-    }
-    Component {
-        id: command
-        ThemedTextButton {
-            required property int commandId
-            required property int commandRole
-            Basic.DialogButtonBox.buttonRole: commandRole
-            implicitWidth: contentItem.implicitWidth + 24
-            outlined: false
-            font: form.controlFont
-            originRoot: form
-            rootOrigin: form.origin
-            colors: form.colors
-            underlyingColor: Qt.tint(form.colors["surface.window"], form.colors["overlay.scrim"])
-            underlay: fill
-            onClicked: form.dialog.choose(commandId)
-        }
+        footer.prepareForShow()
     }
     Flickable {
         id: details
@@ -52,7 +30,8 @@ Item {
         anchors.bottom: footer.top
         clip: true
         contentWidth: width
-        contentHeight: header.height + (choice.visible ? 12 + choice.height : 0)
+        contentHeight: header.height + (choice.visible ? 12 + choice.height
+                                                       : form.description ? form.messageBottomMargin : 0)
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
         DialogHeader {
@@ -78,18 +57,16 @@ Item {
             rootOrigin: form.origin
         }
     }
-    Basic.DialogButtonBox {
+    DialogCommandBar {
         id: footer
-        objectName: "DialogButtonBox"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        visible: count > 0
-        height: visible ? 52 : 0
-        spacing: 12
-        padding: 12
-        alignment: Qt.AlignRight | Qt.AlignVCenter
-        buttonLayout: form.platformLayout
-        background: Rectangle { color: form.colors["overlay.scrim"] }
+        colors: form.colors
+        controlFont: form.controlFont
+        platformLayout: form.platformLayout
+        originRoot: form
+        rootOrigin: form.origin
+        onChosen: commandId => form.dialog.choose(commandId)
     }
 }

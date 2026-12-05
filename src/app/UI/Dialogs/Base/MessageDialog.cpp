@@ -9,6 +9,7 @@
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QQuickItem>
 #include <QScreen>
 #include <QTextDocument>
@@ -29,7 +30,7 @@ namespace {
                            {"alignment", int(text.isRightToLeft() ? Qt::AlignRight : Qt::AlignLeft)}};
     }
 
-    QSize labelSize(const QString &text, const QFont &font, int width) {
+    QSize labelSize(const QString &text, const QFont &font, int width = -1) {
         if (text.isEmpty())
             return {0, 0};
         if (Qt::mightBeRichText(text)) {
@@ -37,10 +38,26 @@ namespace {
             document.setDocumentMargin(0);
             document.setDefaultFont(font);
             document.setHtml(text);
-            document.setTextWidth(width);
+            if (width < 0)
+                document.adjustSize();
+            else
+                document.setTextWidth(width);
             return {qCeil(document.idealWidth()), qCeil(document.size().height())};
         }
-        return QFontMetrics(font).boundingRect(QRect(0, 0, width, 0), Qt::TextWordWrap, text).size();
+        const QFontMetrics metrics(font);
+        const auto wrapped = [&](int lineWidth) {
+            return metrics.boundingRect(QRect(0, 0, lineWidth, 2000), Qt::TextWordWrap, text).size();
+        };
+        if (width >= 0)
+            return wrapped(width);
+        // Balance short paragraphs at the same font-relative measures as Qt's word-wrapped labels.
+        const int measure = qMax(1, metrics.averageCharWidth()) * 80;
+        auto size = wrapped(measure);
+        if (size.height() < 4 * metrics.lineSpacing() && size.width() > measure / 2)
+            size = wrapped(measure / 2);
+        if (size.height() < 2 * metrics.lineSpacing() && size.width() > measure / 4)
+            size = wrapped(measure / 4);
+        return size;
     }
 }
 
@@ -118,23 +135,25 @@ void MessageDialog::fitContent() {
     int buttonsWidth = 24 + qMax(0, int(m_buttons.size()) - 1) * 12;
     for (const auto &button : m_buttons)
         buttonsWidth += metrics.size(Qt::TextShowMnemonic, button.second).width() + 24;
-    const int preferredLine = qMax(1, metrics.averageCharWidth()) * 40;
-    const auto preferred = std::max({320, buttonsWidth,
-                                 labelSize(m_heading, headingFont(), preferredLine).width() + 24,
-                                 labelSize(m_message, font, preferredLine).width() + 24,
-                                 metrics.horizontalAdvance(m_checkBoxText) + 46});
-    const int targetWidth = qBound(minimumWidth(), qMax(width(), preferred),
-                                   qMax(minimumWidth(), qMin(maximumWidth(), available.width())));
-    const int lineWidth = qMax(1, targetWidth - 24);
+    const auto titleFont = headingFont();
+    const QSize choice = m_checkBoxText.isEmpty() ? QSize(0, 0)
+                                                   : bodyItem()->property("checkBoxSize").toSize();
+    const int preferred = std::max({buttonsWidth, labelSize(m_heading, titleFont).width() + 24,
+                                    labelSize(m_message, font).width() + 24, choice.width() + 24});
+    const int maxWidth = qMax(minimumWidth(), qMin(maximumWidth(), available.width()));
+    const int targetWidth = qBound(minimumWidth(), qMax(width(), preferred), maxWidth);
+    // The window's minimum width can exceed the form's preferred measure. Preserve its
+    // initial text height while allowing narrower screens to take additional lines.
+    const int lineWidth = qMax(1, qMin(preferred, targetWidth) - 24);
     int height = qRound(rootObject()->property("titleBar").value<QQuickItem *>()->height());
-    height += 12 + labelSize(m_heading, headingFont(), lineWidth).height() +
+    height += 12 + labelSize(m_heading, titleFont, lineWidth).height() +
               labelSize(m_message, font, lineWidth).height();
     if (!m_heading.isEmpty() && !m_message.isEmpty())
         height += 8;
-    if (!m_message.isEmpty() || !m_checkBoxText.isEmpty())
-        height += 12;
     if (!m_checkBoxText.isEmpty())
-        height += qMax(16, metrics.height());
+        height += 12 + choice.height();
+    else if (!m_message.isEmpty())
+        height += bodyItem()->property("messageBottomMargin").toInt();
     if (!m_buttons.isEmpty())
         height += 12 + 52;
     resize(targetWidth, qMin(height, available.height()));
@@ -159,7 +178,7 @@ void MessageDialog::reject() {
 }
 
 void MessageDialog::keyPressEvent(QKeyEvent *event) {
-    if (event->key() == Qt::Key_Escape) {
+    if (event->matches(QKeySequence::Cancel)) {
         reject();
         event->accept();
         return;
