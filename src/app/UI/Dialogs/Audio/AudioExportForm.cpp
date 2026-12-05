@@ -49,7 +49,6 @@ namespace Audio::Internal {
         for (const auto *track : appModel->tracks())
             m_trackNames.append(track->name());
         setTitle(advanced() ? tr("Export Audio (Advanced)") : tr("Export Audio"));
-        setModality(Qt::WindowModal);
         loadConfiguration();
         if (advanced())
             m_presetSelectionIndex = qBound(
@@ -90,6 +89,7 @@ namespace Audio::Internal {
         connect(this, &QuickFormDialog::finished, this, &QObject::deleteLater);
         if (auto *owner = transientParent())
             connect(owner, &QObject::destroyed, this, &QObject::deleteLater);
+        setModality(Qt::WindowModal);
         show();
         requestActivate();
     }

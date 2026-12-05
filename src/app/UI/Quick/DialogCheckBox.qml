@@ -8,6 +8,9 @@ Basic.CheckBox {
     property Item originRoot: box
     property color underlyingColor: colors["surface.window"]
     property point rootOrigin: Qt.point(0, 0)
+    property string mnemonicText: ""
+    text: mnemonicText.replace(/&&|&/g, mark => mark === "&&" ? mark : "")
+    Accessible.name: mnemonicText ? text.replace(/&&/g, "&") : text
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
     spacing: 6
@@ -48,7 +51,8 @@ Basic.CheckBox {
         }
     }
     contentItem: ScreenLabel {
-        text: box.text
+        text: box.mnemonicText || box.text
+        mnemonicFlags: box.mnemonicText ? platformMnemonicFlags : 0
         font: box.font
         elide: Qt.ElideNone
         color: box.colors[box.enabled ? "control.foreground.default" : "control.foreground.disabled"]

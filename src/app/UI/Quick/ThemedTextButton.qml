@@ -26,7 +26,8 @@ Basic.Button {
     padding: 0
     contentItem: ScreenLabel {
         id: label
-        text: button.displayLabel
+        text: button.text
+        mnemonicFlags: platformMnemonicFlags
         font: button.font
         originRoot: button.originRoot
         rootOrigin: button.rootOrigin

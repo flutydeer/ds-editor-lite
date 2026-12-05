@@ -6,7 +6,7 @@
 
 void registerScreenControls();
 
-// Screen-aligned text for controls whose layout uses the application's widget font metrics.
+// Screen-aligned text using the application's control font metrics.
 class ScreenLabelRaster : public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(QString text MEMBER m_text NOTIFY labelChanged)
@@ -18,6 +18,7 @@ class ScreenLabelRaster : public QQuickPaintedItem {
     Q_PROPERTY(Qt::TextElideMode elide MEMBER m_elide NOTIFY appearanceChanged)
     Q_PROPERTY(bool wrap MEMBER m_wrap NOTIFY labelChanged)
     Q_PROPERTY(int mnemonicFlags MEMBER m_mnemonicFlags NOTIFY labelChanged)
+    Q_PROPERTY(int platformMnemonicFlags READ platformMnemonicFlags CONSTANT)
     Q_PROPERTY(bool clipGlyphs MEMBER m_clipGlyphs NOTIFY appearanceChanged)
     Q_PROPERTY(bool translucentSurface MEMBER m_translucentSurface NOTIFY appearanceChanged)
     Q_PROPERTY(bool screenMaskOnAlpha MEMBER m_screenMaskOnAlpha NOTIFY appearanceChanged)
@@ -25,6 +26,7 @@ class ScreenLabelRaster : public QQuickPaintedItem {
 
 public:
     explicit ScreenLabelRaster(QQuickItem *parent = nullptr);
+    int platformMnemonicFlags() const;
 
 signals:
     void labelChanged();

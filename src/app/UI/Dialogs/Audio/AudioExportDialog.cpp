@@ -89,6 +89,7 @@ namespace Audio::Internal {
             return;
         }
         setConfiguration(m_audioExporter->config());
+        setModality(Qt::WindowModal);
         show();
         raise();
         requestActivate();

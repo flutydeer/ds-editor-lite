@@ -3,11 +3,12 @@
 #include <lite/GUI/Controls/LevelMeterItem.h>
 
 #include <private/qcssutil_p.h>
-#include <QCoreApplication>
+#include <QApplication>
 #include <QFontMetrics>
 #include <QPainter>
 #include <QPainterPath>
 #include <QQuickWindow>
+#include <QStyle>
 #include <qqml.h>
 #include <algorithm>
 #include <cmath>
@@ -96,6 +97,11 @@ ScreenLabelRaster::ScreenLabelRaster(QQuickItem *parent) : QQuickPaintedItem(par
     setSmooth(false);
     connect(this, &ScreenLabelRaster::labelChanged, this, &ScreenLabelRaster::updateMetrics);
     connect(this, &ScreenLabelRaster::appearanceChanged, this, &QQuickItem::update);
+}
+
+int ScreenLabelRaster::platformMnemonicFlags() const {
+    return QApplication::style()->styleHint(QStyle::SH_UnderlineShortcut)
+        ? Qt::TextShowMnemonic : Qt::TextShowMnemonic | Qt::TextHideMnemonic;
 }
 
 void ScreenLabelRaster::geometryChange(const QRectF &geometry, const QRectF &oldGeometry) {

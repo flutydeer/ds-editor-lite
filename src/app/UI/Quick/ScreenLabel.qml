@@ -14,6 +14,7 @@ Item {
     property alias backgroundColor: raster.surface
     property alias wrap: raster.wrap
     property alias mnemonicFlags: raster.mnemonicFlags
+    property alias platformMnemonicFlags: raster.platformMnemonicFlags
     property alias clipGlyphs: raster.clipGlyphs
     property alias translucentSurface: raster.translucentSurface
     property alias screenMaskOnAlpha: raster.screenMaskOnAlpha

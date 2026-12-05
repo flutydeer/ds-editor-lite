@@ -80,7 +80,9 @@ ExportForm {
         }
         Entry {
             label: qsTranslate("Audio::Internal::AudioExportDialog", "&Sample rate")
+            mnemonicTarget: sampleRate.editor
             control: Choice {
+                id: sampleRate
                 objectName: "audioExportSampleRate"; acceptsText: true
                 model: page.editor.sampleRates
                 currentIndex: model.indexOf(page.dataValues.sampleRate)
@@ -101,7 +103,9 @@ ExportForm {
         }
         Entry {
             label: page.dataValues.encoderTitle
+            mnemonicTarget: encoder.acceptsText ? encoder.editor : encoder
             control: Choice {
+                id: encoder
                 objectName: "audioExportFormatOption"
                 model: page.dataValues.encoderChoices
                 acceptsText: page.dataValues.fileType === 2
@@ -129,6 +133,7 @@ ExportForm {
         Entry {
             label: qsTranslate("Audio::Internal::AudioExportDialog", "File &name"); divider: false; expand: true
             gap: page.editor.advanced ? 40 : 0
+            mnemonicTarget: name
             control: Item {
                 id: nameArea
                 implicitWidth: page.editor.advanced ? 118 : 72
@@ -193,6 +198,7 @@ ExportForm {
         }
         Entry {
             label: qsTranslate("Audio::Internal::AudioExportDialog", "Save &to"); expand: true
+            mnemonicTarget: path
             control: Item {
                 implicitWidth: browse.implicitWidth + 36; implicitHeight: 28
                 Field {
@@ -254,9 +260,11 @@ ExportForm {
         Entry {
             label: qsTranslate("Audio::Internal::AudioExportDialog", "&Preset")
             divider: false
+            mnemonicTarget: presets
             control: Row {
                 spacing: 6
                 Choice {
+                    id: presets
                     objectName: "audioExportPreset"
                     model: page.dataValues.presetNames
                     currentIndex: page.dataValues.presetIndex
@@ -286,6 +294,7 @@ ExportForm {
         }
         Entry {
             label: qsTranslate("Audio::Internal::AudioExportDialog", "Enable m&ute/solo")
+            onMnemonicActivated: muteSolo.click()
             control: Basic.Switch {
                 id: muteSolo
                 objectName: "audioExportMuteSolo"
@@ -418,14 +427,14 @@ ExportForm {
             objectName: "audioExportKeepOpen"
             x: 12; y: scroller.height + 12
             visible: page.editor.advanced
-            text: qsTranslate("Audio::Internal::AudioExportDialog", "&Keep this dialog open after successful export").replace("&", "")
+            mnemonicText: qsTranslate("Audio::Internal::AudioExportDialog", "&Keep this dialog open after successful export")
             font: page.controlFont
             originRoot: page; rootOrigin: page.rootOrigin; colors: page.colors
             underlyingColor: page.colors["surface.window"]
             checked: page.editor.keepOpen
             onClicked: page.editor.keepOpen = checked
             Shortcut {
-                sequence: page.editor.mnemonic(qsTranslate("Audio::Internal::AudioExportDialog", "&Keep this dialog open after successful export"))
+                sequence: page.editor.mnemonic(keepOpen.mnemonicText)
                 enabled: keepOpen.visible && keepOpen.enabled
                 onActivated: keepOpen.click()
             }

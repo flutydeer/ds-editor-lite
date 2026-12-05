@@ -9,6 +9,8 @@ Item {
     required property Item form
     required property string label
     required property Item control
+    property Item mnemonicTarget: control
+    signal mnemonicActivated()
     property string description
     property bool divider: true
     property bool expand: false
@@ -34,7 +36,7 @@ Item {
         width: help.visible ? slot.x - row.gap - 6 : Math.max(0, slot.x - 6)
         height: help.visible ? implicitHeight : row.contentHeight
         text: row.label
-        mnemonicFlags: Qt.TextHideMnemonic
+        mnemonicFlags: platformMnemonicFlags
         elide: Qt.ElideNone
         font: row.form.labelFont(13)
         color: row.form.colors["text.primary"]
@@ -67,8 +69,12 @@ Item {
     }
     Shortcut {
         sequence: row.form.editor.mnemonic(row.label)
-        enabled: row.visible && row.control.enabled
-        onActivated: row.control.forceActiveFocus(Qt.ShortcutFocusReason)
+        enabled: row.visible && row.mnemonicTarget.visible && row.mnemonicTarget.enabled
+        onActivated: {
+            row.mnemonicTarget.forceActiveFocus(Qt.ShortcutFocusReason)
+            row.mnemonicActivated()
+        }
+        onActivatedAmbiguously: row.mnemonicTarget.forceActiveFocus(Qt.ShortcutFocusReason)
     }
     Component.onCompleted: {
         control.parent = slot
