@@ -27,24 +27,6 @@
 | thumbFillColor | #9BBAFF |
 | thumbBorderColor | #454545 |
 
-### DividerLine
-| 属性 | lite-dark 值 |
-|---|---|
-| lineMargin（非颜色） | 12px |
-| lineColor | #1D1F26 |
-
-### OptionsCardItem>DividerLine
-| 属性 | lite-dark 值 |
-|---|---|
-| lineMargin（非颜色） | 0px |
-
-### SeekBar（全局命名空间）
-| 属性 | lite-dark 值 |
-|---|---|
-| trackInactiveColor | rgba(0, 0, 0, 32) |
-| trackActiveColor | #709CFF |
-| thumbBorderColor | #FFFFFF |
-
 ### SwitchButton
 | 属性 | lite-dark 值 |
 |---|---|

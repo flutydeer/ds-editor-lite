@@ -19,10 +19,6 @@
 #include "UI/Controls/EnvelopeCurveView.h"
 #include "UI/Controls/PianoKeyboardItem.h"
 
-#include <lite/GUI/Controls/ComboBox.h>
-#include <lite/GUI/Controls/SvsSeekbar.h>
-#include <lite/GUI/Controls/SvsExpressionSpinBox.h>
-#include <lite/GUI/Controls/SvsExpressionDoubleSpinBox.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/History/HistoryManager.h>
 #include <TalcsCore/AudioBuffer.h>
