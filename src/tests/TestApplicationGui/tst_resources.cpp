@@ -520,7 +520,7 @@ void ApplicationGuiTests::missingAudioResourceRelinkCanBeCanceledAndCommitted() 
             if (accept) {
                 TestSupport::enterFilePath(picker, path);
             } else {
-                QTest::keyClick(&picker, Qt::Key_Escape);
+                TestSupport::clickPickerButton(picker, QCoreApplication::translate("QPlatformTheme", "Cancel"));
             }
             interacted = true;
         });

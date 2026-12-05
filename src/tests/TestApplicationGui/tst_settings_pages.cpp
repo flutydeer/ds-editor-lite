@@ -365,12 +365,28 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
                       QUrl::fromLocalFile(d)});
     QCOMPARE(storedPaths(), initial);
 
-    panel.resize(920, 520);
     auto *viewport =
         TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsPageViewport"));
     QVERIFY(viewport);
-    TestSupport::revealSetting(panel, list);
-    QTRY_VERIFY(row(1) && row(2) && !viewport->property("moving").toBool());
+    const auto expandedHeight = viewport->height();
+    panel.resize(920, 520);
+    QTRY_VERIFY(viewport->height() < expandedHeight);
+    const auto visibleViewport = [&] {
+        return viewport->mapRectToScene(viewport->boundingRect())
+            .intersected(QRectF(QPointF{}, panel.size()));
+    };
+    const auto revealListRows = [&] {
+        TestSupport::revealSetting(panel, list);
+        const auto visibleList =
+            visibleViewport().intersected(list->mapRectToScene(list->boundingRect()));
+        for (int index : {0, 1, 2}) {
+            const auto *item = row(index);
+            if (!item || !visibleList.contains(center(item)))
+                return false;
+        }
+        return true;
+    };
+    QTRY_VERIFY(!viewport->property("moving").toBool() && revealListRows());
     auto *device = QTest::createTouchDevice();
     const auto selectedPoint = center(row(1));
     auto tap = QTest::touchEvent(&panel, device, false);
@@ -378,26 +394,35 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
     tap.release(0, selectedPoint).commit();
     QTRY_VERIFY(row(1) && row(1)->property("selected").toBool());
 
-    const auto scrollStart = center(row(2));
-    const auto scrollEnd = scrollStart + QPoint(0, 65);
-    QVERIFY(QRect(QPoint{}, panel.size()).contains(scrollEnd));
+    const auto scrollStart = center(row(0));
+    const int dragDistance = QGuiApplication::styleHints()->startDragDistance();
+    const int endY = std::min(scrollStart.y() + std::max(64, dragDistance + 40),
+                              static_cast<int>(visibleViewport().bottom()) - 4);
+    QVERIFY(endY - scrollStart.y() > dragDistance + 20);
     const auto offset = [&] { return viewport->property("contentY").toReal(); };
     const auto beforeScroll = offset();
     QVERIFY(beforeScroll > 20);
     {
         auto scroll = QTest::touchEvent(&panel, device, false);
         scroll.press(1, scrollStart).commit();
-        const auto release = qScopeGuard([&] { scroll.release(1, scrollEnd).commit(); });
-        scroll.move(1, scrollStart + QPoint(0, 24)).commit();
-        QTRY_VERIFY(viewport->property("dragging").toBool());
-        scroll.move(1, scrollEnd).commit();
+        QPoint point = scrollStart;
+        const auto release = qScopeGuard([&] { scroll.release(1, point).commit(); });
+        QSignalSpy frames(&panel, &QQuickWindow::afterAnimating);
+        // Keep each touch update on a separate frame so Qt Quick delivers the full swipe.
+        for (int step = 1; step <= 5; ++step) {
+            point.setY(scrollStart.y() + (endY - scrollStart.y()) * step / 5);
+            const auto frameCount = frames.size();
+            scroll.move(1, point).commit();
+            panel.requestUpdate();
+            QVERIFY(frames.size() > frameCount || frames.wait());
+        }
         QTRY_VERIFY(offset() < beforeScroll - 15);
     }
     QTRY_VERIFY(!viewport->property("moving").toBool());
     QCOMPARE(storedPaths(), initial);
     QVERIFY(row(1) && row(1)->property("selected").toBool());
 
-    TestSupport::revealSetting(panel, list);
+    QTRY_VERIFY(revealListRows());
     const auto dragGrip = [&](int touchId, bool cancel) {
         auto *source = control(QStringLiteral("Grip0"));
         auto *target = control(QStringLiteral("Grip2"));
@@ -405,6 +430,7 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
         QVERIFY(source && target && indicator);
         const auto from = center(source);
         const auto to = center(target);
+        QVERIFY(visibleViewport().contains(from) && visibleViewport().contains(to));
         const auto beforeDrag = offset();
         auto drag = QTest::touchEvent(&panel, device, false);
         drag.press(touchId, from).commit();

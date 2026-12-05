@@ -342,7 +342,7 @@ void ApplicationGuiTests::cancelingMainWindowClosePreservesTheEditableDocument()
     TestSupport::FilePickerResponse cancelPicker([&](QQuickWindow &picker) {
         QVERIFY(cancelSavePicker && answered);
         pickerCanceled = true;
-        QVERIFY(TestSupport::clickDialogButton(picker, QCoreApplication::translate("QPlatformTheme", "Cancel")));
+        TestSupport::clickPickerButton(picker, QCoreApplication::translate("QPlatformTheme", "Cancel"));
     });
     QVERIFY(!host.window->close());
     QTRY_VERIFY(answered && (!cancelSavePicker || pickerCanceled) &&
@@ -1728,7 +1728,7 @@ void ApplicationGuiTests::failedProjectOpenPreservesTheDocumentAndRecovers() {
 }
 
 void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
-    QTemporaryDir directory;
+    QTemporaryDir directory(QDir::temp().filePath(QStringLiteral("project.v2-XXXXXX")));
     QVERIFY(directory.isValid());
     const auto sourcePath = directory.filePath(QStringLiteral("打开工程.dspx"));
     const auto savedPath = directory.filePath(QStringLiteral("保存工程.dspx"));
@@ -1748,41 +1748,28 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     const auto restoreDialogs = qScopeGuard(
         [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
-    const auto chooseFile = [&](const char *action, const QString &path, bool accept,
-                                const char *submenu = nullptr, const QString &declineOverwrite = {}) {
+    const auto chooseFile = [&](const char *action, MenuInput input,
+                                const std::function<void(QQuickWindow &)> &respond,
+                                const char *submenu = nullptr) {
         bool chosen = false;
-        TestSupport::FilePickerResponse answer(
-            [&](QQuickWindow &picker) {
-                chosen = true;
-                if (!declineOverwrite.isEmpty()) {
-                    TestSupport::enterFilePath(picker, declineOverwrite);
-                    const auto no = QCoreApplication::translate("QPlatformTheme", "&No").remove(u'&');
-                    QQuickItem *decline = nullptr;
-                    QTRY_VERIFY((decline = TestSupport::findQuickItem(picker.contentItem(), [&](QQuickItem *item) {
-                        return item->isVisible() && item->isEnabled() &&
-                               item->metaObject()->indexOfSignal("clicked()") >= 0 &&
-                               item->property("text").toString().remove(u'&') == no;
-                    })));
-                    QTest::mouseClick(&picker, Qt::LeftButton, {}, TestSupport::quickCenter(decline));
-                }
-                if (accept)
-                    TestSupport::enterFilePath(picker, path);
-                else
-                    picker.close();
-            });
-        activateMainMenuAction(window, action, submenu,
-                               accept ? MenuInput::Pointer : MenuInput::Action);
+        TestSupport::FilePickerResponse answer([&](QQuickWindow &picker) {
+            respond(picker);
+            chosen = true;
+        });
+        activateMainMenuAction(window, action, submenu, input);
         if (QTest::currentTestFailed())
             return;
         QTRY_VERIFY_WITH_TIMEOUT(chosen && !runtime.documentBusy(runtime.documentVersion().documentId), 10000);
     };
+    const auto cancel = [](QQuickWindow &picker) { picker.close(); };
     const auto initial = runtime.documentVersion();
-    chooseFile("&Open...", sourcePath, false);
+    chooseFile("&Open...", MenuInput::Action, cancel);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(runtime.documentVersion(), initial);
     QVERIFY(documentWorkflowController->projectPath().isEmpty());
-    chooseFile("&Open...", sourcePath, true);
+    chooseFile("&Open...", MenuInput::Pointer,
+               [&](QQuickWindow &picker) { TestSupport::enterFilePath(picker, sourcePath); });
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(QFileInfo(documentWorkflowController->projectPath()).canonicalFilePath(),
@@ -1799,7 +1786,7 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
                                           QStringLiteral("Saved from the menu")));
     const auto *edit = historyManager->nextUndoEntry();
     QVERIFY(edit);
-    chooseFile("Save &as...", savedPath, false);
+    chooseFile("Save &as...", MenuInput::Action, cancel);
     if (QTest::currentTestFailed())
         return;
     QVERIFY(!QFileInfo::exists(savedPath));
@@ -1807,7 +1794,24 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
              QFileInfo(sourcePath).canonicalFilePath());
     QCOMPARE(historyManager->nextUndoEntry(), edit);
     QVERIFY(!historyManager->isOnSavePoint());
-    chooseFile("Save &as...", savedPath, true, nullptr, sourcePath);
+    chooseFile("Save &as...", MenuInput::Pointer, [&](QQuickWindow &picker) {
+        const auto enterName = [&](const QString &name) {
+            QQuickItem *field = nullptr;
+            QTRY_VERIFY((field = TestSupport::findQuickItem(picker.contentItem(), [](QQuickItem *item) {
+                return item->isVisible() && item->objectName() == QStringLiteral("fileNameTextField");
+            })));
+            QTest::mouseClick(&picker, Qt::LeftButton, {}, TestSupport::quickCenter(field));
+            QVERIFY(field->hasActiveFocus());
+            QGuiApplication::clipboard()->setText(name);
+            QTest::keySequence(&picker, QKeySequence::SelectAll);
+            QTest::keySequence(&picker, QKeySequence::Paste);
+        };
+        enterName(QDir::toNativeSeparators(sourcePath));
+        TestSupport::clickPickerButton(picker, QCoreApplication::translate("QPlatformTheme", "Save"));
+        TestSupport::clickPickerButton(picker, QCoreApplication::translate("QPlatformTheme", "&No"));
+        enterName(QFileInfo(savedPath).completeBaseName());
+        QTest::keyClick(&picker, Qt::Key_Return);
+    });
     if (QTest::currentTestFailed())
         return;
     QVERIFY(QFileInfo(savedPath).isFile());
@@ -1861,11 +1865,13 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
     const auto modelBeforeExport = TestSupport::projectSnapshot(*context->m_appModel);
     const auto *undoBeforeExport = historyManager->nextUndoEntry();
     const auto midiPath = directory.filePath(QStringLiteral("导出.mid"));
-    chooseFile("MIDI file...", midiPath, false, "Export");
+    chooseFile("MIDI file...", MenuInput::Action, cancel, "Export");
     if (QTest::currentTestFailed())
         return;
     QVERIFY(!QFileInfo::exists(midiPath));
-    chooseFile("MIDI file...", midiPath, true, "Export");
+    chooseFile("MIDI file...", MenuInput::Pointer, [&](QQuickWindow &picker) {
+        TestSupport::enterFilePath(picker, QFileInfo(midiPath).completeBaseName());
+    }, "Export");
     if (QTest::currentTestFailed())
         return;
     const auto midi = MidiFileParser::parse(midiPath);

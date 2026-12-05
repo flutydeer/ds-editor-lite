@@ -8,14 +8,14 @@ import QtQuick.Dialogs.quickimpl
 Item {
     id: selection
     required property Dialogs.FileDialog dialog
-    property ListView listView
+    required property FileDialogImpl form
+    readonly property ListView listView: form?.FileDialogImpl.fileDialogListView ?? null
     parent: listView?.contentItem ?? null
     anchors.fill: parent
     z: 2
 
-    property FileDialogImpl nativeDialog
     readonly property var entries: listView?.model ?? null
-    readonly property bool listFocused: !!nativeDialog && listView.activeFocus
+    readonly property bool listFocused: listView?.activeFocus ?? false
     property var selectedRows: null
     property int anchor: -1
     property bool movingCurrent: false
@@ -26,7 +26,6 @@ Item {
         for (const delegate of listView.contentItem.children) {
             if (!(delegate instanceof FileDialogDelegate))
                 continue
-            nativeDialog = delegate.dialog as FileDialogImpl
             const view = listView
             delegate.highlighted = Qt.binding(() => selectedRows === null
                                                   ? view.currentItem === delegate
@@ -34,13 +33,13 @@ Item {
         }
     }
     function reset(clearTarget = false) {
-        if (clearTarget && selectedRows !== null && nativeDialog)
-            nativeDialog.selectedFile = ""
+        if (clearTarget && selectedRows !== null && form)
+            form.selectedFile = ""
         selectedRows = null
         anchor = -1
     }
     function setRows(rows, current) {
-        if (!nativeDialog)
+        if (!form)
             return
         selectedRows = rows
         movingCurrent = true
@@ -53,8 +52,7 @@ Item {
             listView.currentItem?.forceActiveFocus()
         movingCurrent = false
 
-        // Keep the native Open action pointed at a selected file, even when the
-        // focused row is a directory, and let it handle ordinary folder navigation.
+        // A focused directory can coexist with selected files in a range.
         let target = ""
         for (const row of rows) {
             if (!entries.get(row, "fileIsDir") || rows.size === 1) {
@@ -62,11 +60,11 @@ Item {
                 break
             }
         }
-        nativeDialog.selectedFile = target
+        form.selectedFile = target
     }
     function extendTo(row, additive) {
         if (anchor < 0) {
-            const nativeRow = entries.indexOf(nativeDialog.selectedFile)
+            const nativeRow = entries.indexOf(form.selectedFile)
             anchor = nativeRow < 0 ? row : nativeRow
         }
         const rows = new Set(additive ? selectedRows : null)
@@ -79,7 +77,7 @@ Item {
     function toggle(row) {
         const rows = new Set(selectedRows)
         if (selectedRows === null) {
-            const nativeRow = entries.indexOf(nativeDialog.selectedFile)
+            const nativeRow = entries.indexOf(form.selectedFile)
             if (nativeRow >= 0)
                 rows.add(nativeRow)
         }
@@ -91,7 +89,7 @@ Item {
     function extendBy(step) {
         if (!listView.count)
             return
-        const current = selectedRows === null ? entries.indexOf(nativeDialog.selectedFile)
+        const current = selectedRows === null ? entries.indexOf(form.selectedFile)
                                              : listView.currentIndex
         extendTo(Math.max(0, Math.min(current + step, listView.count - 1)), false)
     }
@@ -113,7 +111,6 @@ Item {
 
     onListViewChanged: {
         reset()
-        nativeDialog = null
         Qt.callLater(bindDelegates)
     }
     Connections {
@@ -132,7 +129,7 @@ Item {
         function onCurrentFolderChanged() { selection.reset() }
     }
     Connections {
-        target: selection.nativeDialog?.selectedNameFilter ?? null
+        target: selection.form?.selectedNameFilter ?? null
         function onGlobsChanged() { selection.reset(true) }
     }
     Connections {
@@ -144,17 +141,17 @@ Item {
         function onLayoutChanged() { selection.reset(true) }
     }
     Connections {
-        target: selection.nativeDialog?.FileDialogImpl.breadcrumbBar?.textField ?? null
+        target: selection.form?.FileDialogImpl.breadcrumbBar?.textField ?? null
         function onTextEdited() { selection.reset() }
     }
     Connections {
-        target: selection.nativeDialog?.FileDialogImpl.fileNameTextField ?? null
+        target: selection.form?.FileDialogImpl.fileNameTextField ?? null
         function onTextEdited() { selection.reset() }
     }
 
     MouseArea {
         anchors.fill: parent
-        enabled: !!selection.nativeDialog
+        enabled: !!selection.form
         property int pressedRow: -1
         onPressed: mouse => {
             pressedRow = selection.listView.indexAt(mouse.x, mouse.y)
@@ -195,6 +192,6 @@ Item {
     Shortcut {
         sequences: ["Return", "Enter"]
         enabled: selection.listFocused && selection.selectedRows !== null
-        onActivated: selection.nativeDialog.FileDialogImpl.buttonBox.standardButton(DialogButtonBox.Open)?.click()
+        onActivated: selection.form.FileDialogImpl.buttonBox.standardButton(DialogButtonBox.Open)?.click()
     }
 }

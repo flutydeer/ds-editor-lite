@@ -382,6 +382,7 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
     const auto *beforeUndo = historyManager->nextUndoEntry();
     const auto readAhead = originalReadAhead == 4096 ? 8192 : 4096;
     const auto playhead = original.get().audio.playheadBehavior == 1 ? 2 : 1;
+    constexpr auto steppedPan = 0.26f;
     QSignalSpy readAheadChanged(output, &AbstractOutputSystem::fileBufferingReadAheadSizeChanged);
     {
         AppOptionsDialog panel;
@@ -479,7 +480,8 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
         QTest::mouseDClick(&panel, Qt::LeftButton, {}, right);
         QCOMPARE(storedPan(), 0.0);
         QTest::keyClick(&panel, Qt::Key_PageUp);
-        QCOMPARE(storedPan(), 0.1);
+        // The settings persist the mixer's float value as a double.
+        QCOMPARE_EQ(storedPan(), static_cast<double>(0.1f));
         QTest::keyClick(&panel, Qt::Key_Home);
         QCOMPARE(storedPan(), -1.0);
         QTest::keyClick(&panel, Qt::Key_Space);
@@ -492,7 +494,7 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
         panSlider->forceActiveFocus();
         QTest::keyClick(&panel, Qt::Key_Right);
         QCOMPARE(pan->property("numericValue").toInt(), 26);
-        QCOMPARE(mixer->pan(), 0.26f);
+        QCOMPARE_EQ(mixer->pan(), steppedPan);
         chooseValue(panel, hotPlug, int(talcs::OutputContext::None));
         chooseValue(panel, playheadChoice, playhead);
         TestSupport::enterSettingText(panel, fileBuffer->property("contentItem").value<QQuickItem *>(), QString::number(readAhead));
@@ -508,14 +510,14 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
     const auto applied = runtime.settings().getSettings();
     QVERIFY(applied);
     QVERIFY(std::abs(applied.get().audio.deviceGain - 0.50118723) < 1e-6);
-    QVERIFY(std::abs(applied.get().audio.devicePan - 0.26) < 1e-6);
+    QCOMPARE_EQ(applied.get().audio.devicePan, static_cast<double>(steppedPan));
     QCOMPARE(applied.get().audio.fileBufferingReadAheadSize, qint64(readAhead));
     QCOMPARE(applied.get().audio.playheadBehavior, playhead);
     {
         AppOptions stored;
         const auto &audio = stored.audio()->obj;
         QVERIFY(std::abs(audio.value("deviceGain").toDouble() - 0.50118723) < 1e-6);
-        QVERIFY(std::abs(audio.value("devicePan").toDouble() - 0.26) < 1e-6);
+        QCOMPARE_EQ(audio.value("devicePan").toDouble(), static_cast<double>(steppedPan));
         QCOMPARE(audio.value("fileBufferingReadAheadSize").toInteger(), qint64(readAhead));
         QCOMPARE(audio.value("playheadBehavior").toInt(), playhead);
         QCOMPARE(audio.value("hotPlugNotificationMode").toInt(), int(talcs::OutputContext::None));

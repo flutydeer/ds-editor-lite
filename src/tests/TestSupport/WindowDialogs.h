@@ -1,4 +1,5 @@
 #pragma once
+#include "QuickItems.h"
 
 #include <QAccessible>
 #include <QApplication>
@@ -56,16 +57,31 @@ namespace TestSupport {
     class FilePickerResponse {
     public:
         explicit FilePickerResponse(std::function<void(QQuickWindow &)> answer)
-            : m_response(std::move(answer), [](const QQuickWindow &window) {
+            : m_response([answer = std::move(answer)](QQuickWindow &window) {
+                  QVERIFY(QTest::qWaitForWindowExposed(&window));
+                  const QPointer<QQuickWindow> picker(&window);
+                  answer(window);
+                  if (!QTest::currentTestFailed() && picker && picker->isVisible())
+                      QTRY_VERIFY(!picker || !picker->isVisible());
+              }, [](const QQuickWindow &window) {
                   return window.objectName() == QStringLiteral("filePicker");
               }) {}
     private:
         ModalDialogResponse<QQuickWindow> m_response;
     };
 
+    inline void clickPickerButton(QQuickWindow &picker, QString text) {
+        text.remove(u'&');
+        QQuickItem *button = nullptr;
+        QTRY_VERIFY((button = findQuickItem(picker.contentItem(), [&](QQuickItem *item) {
+            return item->isVisible() && item->isEnabled() && !item->size().isEmpty() &&
+                   item->metaObject()->indexOfSignal("clicked()") >= 0 &&
+                   item->property("text").toString().remove(u'&') == text;
+        })));
+        QTest::mouseClick(&picker, Qt::LeftButton, {}, quickCenter(button));
+    }
+
     inline void enterFilePath(QQuickWindow &picker, const QString &path) {
-        QVERIFY(QTest::qWaitForWindowExposed(&picker));
-        picker.requestActivate();
         QVERIFY(QTest::qWaitForWindowFocused(&picker));
         QTest::keyClick(&picker, Qt::Key_L, Qt::ControlModifier);
         QQuickItem *field = nullptr;

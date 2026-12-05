@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs as Dialogs
+import QtQuick.Dialogs.quickimpl
 
 Dialogs.FileDialog {
     id: picker
@@ -8,8 +9,11 @@ Dialogs.FileDialog {
     required property bool saving
     required property bool multiple
     required property var fallbackColors
-    property Item fileListView: null
+    property FileDialogImpl form: null
+    readonly property Item nameField: form?.FileDialogImpl.fileNameTextField ?? null
+    readonly property Item locationField: form?.FileDialogImpl.breadcrumbBar?.textField ?? null
     property url initialFile
+    property url pendingSave
     readonly property int filterIndex: selectedNameFilter.index
 
     fileMode: saving ? Dialogs.FileDialog.SaveFile
@@ -17,17 +21,58 @@ Dialogs.FileDialog {
     popupType: Popup.Item
     options: Dialogs.FileDialog.DontUseNativeDialog | Dialogs.FileDialog.DontConfirmOverwrite
     Component.onCompleted: if (initialFile.toString().length) selectedFile = initialFile
+    onNameFieldChanged: {
+        if (saving && nameField && !nameField.text.length && initialFile.toString().length)
+            nameField.text = browser.fileName(initialFile)
+    }
     onRejected: browser.cancel()
     onAccepted: {
         // The location field and the Save button must confirm the same destination.
-        if (saving && browser.existingFile(selectedFile))
-            overwrite.open()
-        else if (multiple)
+        if (saving) {
+            pendingSave = browser.saveDestination(currentFolder, selectedFile, nameField?.text ?? "")
+            if (browser.existingFile(pendingSave))
+                overwrite.open()
+            else
+                browser.selectFiles([pendingSave])
+        } else if (multiple)
             browser.selectFiles(selection.acceptedFiles(selectedFiles))
         else
             browser.selectFiles([selectedFile])
     }
-    FileListSelection { id: selection; dialog: picker; listView: picker.fileListView }
+    FileListSelection {
+        id: selection
+        dialog: picker
+        form: picker.multiple ? picker.form : null
+    }
+    function syncName() {
+        const file = browser.fileInFolder(currentFolder, nameField.text)
+        form.selectedFile = file
+        return file
+    }
+    Connections {
+        target: picker.saving ? picker.nameField : null
+        function onTextEdited() { picker.syncName() }
+        function onEditingFinished() { picker.syncName() }
+        function onAccepted() {
+            if (!picker.nameField.text.length)
+                return
+            const file = picker.syncName()
+            if (picker.browser.directory(file))
+                picker.currentFolder = file
+            else
+                picker.accept()
+        }
+    }
+    function resolveLocation(event) {
+        if (!locationField.preeditText.length && locationField.text.length)
+            locationField.text = browser.localPath(browser.fileInFolder(currentFolder, locationField.text))
+        event.accepted = false
+    }
+    Connections {
+        target: picker.locationField?.Keys ?? null
+        function onReturnPressed(event) { picker.resolveLocation(event) }
+        function onEnterPressed(event) { picker.resolveLocation(event) }
+    }
     Dialogs.MessageDialog {
         id: overwrite
         parentWindow: picker.parentWindow
@@ -36,9 +81,12 @@ Dialogs.FileDialog {
         title: picker.title
         buttons: Dialogs.MessageDialog.Yes | Dialogs.MessageDialog.No
         text: qsTranslate("QFileDialog", "%1 already exists.\nDo you want to replace it?")
-                  .arg(picker.browser.localPath(picker.selectedFile))
-        onAccepted: picker.browser.selectFiles([picker.selectedFile])
-        onRejected: Qt.callLater(() => picker.open())
+                  .arg(picker.browser.localPath(picker.pendingSave))
+        onAccepted: picker.browser.selectFiles([picker.pendingSave])
+        onRejected: Qt.callLater(() => {
+            picker.selectedFile = picker.pendingSave
+            picker.open()
+        })
     }
     PickerAppearance {
         colors: picker.fallbackColors

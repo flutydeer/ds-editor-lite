@@ -26,7 +26,6 @@
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Base/TaskDialog.h"
 
-#include <QDialog>
 #include <QFileInfo>
 #include <QJsonObject>
 #include <QScopeGuard>
@@ -386,7 +385,7 @@ void DocumentImportController::showMessageDialog(const QString &title,
     m_messageDialog = dialog;
     dialog->setProjectModal();
     dialog->setHeading(title);
-    dialog->addButton(tr("Close"), QDialog::Accepted, QDialogButtonBox::RejectRole);
+    dialog->addButton(tr("Close"), QDialogButtonBox::Close, QDialogButtonBox::RejectRole);
     connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
     dialog->show();
     dialog->requestActivate();

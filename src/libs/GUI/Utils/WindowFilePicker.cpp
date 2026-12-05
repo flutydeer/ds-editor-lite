@@ -7,7 +7,6 @@
 #include <QPalette>
 #include <QQmlComponent>
 #include <QQmlEngine>
-#include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QStandardPaths>
@@ -60,12 +59,18 @@ namespace WindowDialogs {
                 m_execution.emplace(owner);
                 if (m_owner)
                     connect(m_owner, &QObject::destroyed, this, [this] { finish({}); });
+                if (mode == QFileDialogOptions::AnyFile) {
+                    const auto pattern = QPlatformFileDialogHelper::cleanFilterList(m_filters.value(0)).value(0);
+                    if (pattern.startsWith(QStringLiteral("*.")))
+                        m_suffix = pattern.mid(2);
+                }
 
                 const QFileInfo path(start);
                 if (!start.isEmpty()) {
                     if (path.isDir())
                         m_folder = QUrl::fromLocalFile(path.absoluteFilePath());
-                    else if ((path.isFile() || mode == QFileDialogOptions::AnyFile) &&
+                    else if ((mode == QFileDialogOptions::Directory || mode == QFileDialogOptions::AnyFile ||
+                              path.isFile()) &&
                              QFileInfo(path.absolutePath()).isDir()) {
                         m_folder = QUrl::fromLocalFile(path.absolutePath());
                         if (mode != QFileDialogOptions::Directory)
@@ -80,7 +85,8 @@ namespace WindowDialogs {
             void open() {
                 m_hadFocus = m_owner && QGuiApplication::focusWindow() == m_owner;
                 QWindow *owner = m_owner && m_owner->isVisible() ? m_owner.data() : nullptr;
-                if (openNative(owner))
+                const auto modality = owner ? m_modality : Qt::ApplicationModal;
+                if (openNative(owner, modality))
                     return;
 
                 static const bool resourcesReady = [] { initializePickerResources(); return true; }();
@@ -88,7 +94,6 @@ namespace WindowDialogs {
                 m_engine = std::make_unique<QQmlEngine>();
                 const bool multiple = m_mode == QFileDialogOptions::ExistingFiles;
                 QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
-                const auto modality = owner ? m_modality : Qt::ApplicationModal;
                 // The standard Quick dialog reparents its content and directory model to this window.
                 m_host = std::make_unique<QQuickWindow>();
                 m_host->setObjectName(QStringLiteral("filePicker"));
@@ -132,12 +137,16 @@ namespace WindowDialogs {
                     finish({});
                     return;
                 }
-                if (multiple) {
-                    // Qt 6's fallback tracks only the current row (QTBUG-92585).
-                    auto *list = m_host->findChild<QQuickItem *>(QStringLiteral("fileDialogListView"));
-                    m_dialog->setProperty("fileListView", QVariant::fromValue(list));
+                if (m_mode != QFileDialogOptions::Directory) {
+                    for (auto *child : m_host->children()) {
+                        if (child->inherits("QQuickFileDialogImpl")) {
+                            m_dialog->setProperty("form", QVariant::fromValue(child));
+                            break;
+                        }
+                    }
                 }
                 m_host->show();
+                m_host->requestActivate();
             }
 
             FileSelection takeSelection() {
@@ -150,6 +159,26 @@ namespace WindowDialogs {
             Q_INVOKABLE QString localPath(const QUrl &url) const {
                 return QDir::toNativeSeparators(url.toLocalFile());
             }
+            Q_INVOKABLE QString fileName(const QUrl &url) const { return url.fileName(); }
+            Q_INVOKABLE QUrl fileInFolder(const QUrl &folder, const QString &name) const {
+                if (name.isEmpty())
+                    return {};
+                const auto path = QDir(folder.toLocalFile()).absoluteFilePath(QDir::fromNativeSeparators(name));
+                return QUrl::fromLocalFile(QDir::cleanPath(path));
+            }
+            Q_INVOKABLE QUrl saveDestination(const QUrl &folder, const QUrl &file,
+                                             const QString &name) const {
+                // Qt's filename field prefixes the current folder even when an absolute path
+                // is pasted. The address bar and list already supply the chosen URL.
+                const bool fromNameField = !name.isEmpty() && file.scheme() == folder.scheme() &&
+                                           file.path() == folder.path() + u'/' + name;
+                auto url = fileInFolder(folder, fromNameField ? name : file.toLocalFile());
+                if (!url.isEmpty() && !m_suffix.isEmpty() && !url.fileName().contains(u'.') &&
+                    !QFileInfo(url.toLocalFile()).isDir())
+                    url.setPath(url.path() + u'.' + m_suffix);
+                return url;
+            }
+            Q_INVOKABLE bool directory(const QUrl &url) const { return QFileInfo(url.toLocalFile()).isDir(); }
             Q_INVOKABLE bool existingFile(const QUrl &url) const { return QFileInfo(url.toLocalFile()).isFile(); }
             Q_INVOKABLE void cancel() { finish({}); }
             Q_INVOKABLE void selectFiles(const QList<QUrl> &urls) {
@@ -161,7 +190,7 @@ namespace WindowDialogs {
             void finished();
 
         private:
-            bool openNative(QWindow *owner) {
+            bool openNative(QWindow *owner, Qt::WindowModality modality) {
                 auto *theme = QGuiApplicationPrivate::platformTheme();
                 if (QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs) ||
                     !theme || !theme->usePlatformNativeDialog(QPlatformTheme::FileDialog))
@@ -178,6 +207,7 @@ namespace WindowDialogs {
                 options->setOption(QFileDialogOptions::ShowDirsOnly, m_mode == QFileDialogOptions::Directory);
                 options->setSupportedSchemes({QStringLiteral("file")});
                 options->setNameFilters(m_filters);
+                options->setDefaultSuffix(m_suffix);
                 options->setInitiallySelectedNameFilter(m_filters.value(0));
                 options->setInitialDirectory(m_folder);
                 if (!m_file.isEmpty())
@@ -193,14 +223,17 @@ namespace WindowDialogs {
                     finish(m_native->selectedFiles(), m_filters.indexOf(m_native->selectedNameFilter()));
                 });
                 connect(m_native.get(), &QPlatformDialogHelper::reject, this, [this] { finish({}); });
-                if (!m_native->show(Qt::Dialog, m_modality, owner)) {
+                if (!m_native->show(Qt::Dialog, modality, owner)) {
                     m_native.reset();
                     return false;
                 }
 #ifdef Q_OS_MACOS
                 // AppKit defers application-modal panels until exec(). Sheets open in show().
-                if (m_modality == Qt::ApplicationModal)
-                    QTimer::singleShot(0, this, [this] { if (!m_done) m_native->exec(); });
+                if (modality == Qt::ApplicationModal)
+                    QTimer::singleShot(1, Qt::PreciseTimer, this, [this] {
+                        if (!m_done)
+                            m_native->exec();
+                    });
 #endif
                 return true;
             }
@@ -220,13 +253,14 @@ namespace WindowDialogs {
                     return;
                 for (const auto &url : urls) {
                     const auto path = url.toLocalFile();
-                    if (path.isEmpty() || (m_mode == QFileDialogOptions::Directory && !QFileInfo(path).isDir()) ||
+                    const QFileInfo file(path);
+                    if (path.isEmpty() || (m_mode == QFileDialogOptions::Directory && !file.isDir()) ||
                         ((m_mode == QFileDialogOptions::ExistingFile || m_mode == QFileDialogOptions::ExistingFiles)
-                         && !QFileInfo(path).isFile())) {
+                         && !file.isFile())) {
                         m_selection.paths.clear();
                         break;
                     }
-                    m_selection.paths.append(QDir::cleanPath(path));
+                    m_selection.paths.append(file.absoluteFilePath());
                 }
                 m_selection.nameFilter = m_filters.value(filter < 0 ? 0 : filter);
                 if (m_native)
@@ -254,6 +288,7 @@ namespace WindowDialogs {
             QString m_title;
             Qt::WindowModality m_modality;
             QStringList m_filters;
+            QString m_suffix;
             QUrl m_folder;
             QUrl m_file;
             std::unique_ptr<QPlatformFileDialogHelper> m_native;
