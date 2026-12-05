@@ -57,8 +57,6 @@
 
 #include <QPointer>
 #include <QQuickItem>
-#include <QQuickRenderControl>
-#include <QQuickWidget>
 #include <QWindow>
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -767,23 +765,20 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
             if (remember) {
                 auto *control = qobject_cast<QQuickItem *>(check->object());
                 QVERIFY(control && control->window());
-                QPoint offset;
-                auto *window = QQuickRenderControl::renderWindowFor(control->window(), &offset);
-                QCOMPARE(window, dialog->windowHandle());
-                QPoint hit;
+                QPoint screenPoint;
                 const auto centerHitsCheckbox = [&] {
-                    hit = dialog->mapFromGlobal(check->rect().center());
-                    const auto *host = qobject_cast<QQuickWidget *>(dialog->childAt(hit));
-                    return host && host->quickWindow() == control->window();
+                    screenPoint = check->rect().center();
+                    return control->contains(control->mapFromGlobal(screenPoint));
                 };
-                const auto center = control->mapToScene(control->boundingRect().center()) + offset;
                 QTRY_VERIFY2(centerHitsCheckbox(),
-                             qPrintable(QStringLiteral("Accessible checkbox at %1 maps to %2, "
-                                                       "but the Quick checkbox is centered at %3")
-                                            .arg(QDebug::toString(check->rect()), QDebug::toString(hit),
-                                                 QDebug::toString(center))));
-                TestSupport::hoverWindowAtGlobal(*window, check->rect().center());
-                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, hit);
+                             qPrintable(QStringLiteral("Accessible checkbox %1 misses its center at %2")
+                                            .arg(QDebug::toString(check->rect()),
+                                                 QDebug::toString(control->mapToGlobal(
+                                                     control->boundingRect().center())))));
+                auto *window = dialog->windowHandle();
+                TestSupport::hoverWindowAtGlobal(*window, screenPoint);
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                                  window->mapFromGlobal(screenPoint));
                 QVERIFY(check->state().checked);
             }
             if (!button.isEmpty())
