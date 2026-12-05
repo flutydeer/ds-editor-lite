@@ -3,7 +3,6 @@
 #include "QuickItems.h"
 #include <QAction>
 #include <QGuiApplication>
-#include <QQuickRenderControl>
 #include <QtTest/QTest>
 
 namespace TestSupport {
@@ -30,12 +29,7 @@ namespace TestSupport {
     }
 
     inline QWindow *editorContextOwner(QQuickItem &menu) {
-        auto *parent = menu.window()->transientParent();
-        if (auto *scene = qobject_cast<QQuickWindow *>(parent)) {
-            if (auto *renderWindow = QQuickRenderControl::renderWindowFor(scene))
-                return renderWindow;
-        }
-        return parent;
+        return menu.window()->transientParent();
     }
 
     inline void clickEditorContextAction(QQuickItem *action) {

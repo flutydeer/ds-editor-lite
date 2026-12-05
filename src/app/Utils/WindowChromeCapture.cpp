@@ -11,7 +11,6 @@
 #include <QFileInfo>
 #include <QLoggingCategory>
 #include <QTimer>
-#include <QWidget>
 #include <QFile>
 #include <QSaveFile>
 #include <QGuiApplication>
@@ -21,8 +20,7 @@
 #include <QWindow>
 
 namespace {
-    // Long enough for the first paint, the theme style sheet and the initial
-    // document to settle on a cold CI runner.
+    // Let the first paint and initial document settle on a cold CI runner.
     constexpr int kDefaultDelayMs = 6000;
 
     QJsonArray rectJson(const QRect &rect) {

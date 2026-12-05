@@ -83,7 +83,7 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
                                               IAnchorCommandHost *anchorHost) {
     if (!clip || !menuAnchor)
         return;
-    const QPointer<QWindow> owner(quickRenderWindow(menuAnchor));
+    const QPointer<QWindow> owner(quickItemWindow(menuAnchor));
     if (!owner)
         return;
 

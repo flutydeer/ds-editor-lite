@@ -19,7 +19,7 @@ Item {
         anchors.right: parent.right
         objectName: control.setting.name + "Browse"
         form: control.form
-        text: qsTranslate("FileSelector", "Browse")
+        text: qsTr("Browse")
         onClicked: control.form.controller.browse(control.setting.key)
     }
     DropArea {

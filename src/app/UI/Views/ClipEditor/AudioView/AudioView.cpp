@@ -11,7 +11,6 @@
 #include "UI/Views/Common/TimelineItem.h"
 #include "UI/Quick/ScreenControlRaster.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include <lite/GUI/Utils/QuickItemCoordinates.h>
 
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -50,11 +49,6 @@ AudioView::AudioView(QObject *parent)
         qFatal("%s", qPrintable(component.errorString()));
     m_quickContent->setParent(this);
     connect(m_quickContent, &QQuickItem::windowChanged, this, [this] {
-        const auto origin = quickRenderWindowOffset(*m_quickContent);
-        m_quickContent->setProperty("sceneOrigin", origin);
-        m_canvas->setRasterOrigin(origin);
-        m_timelineView->setRasterOrigin(origin);
-        m_axisView->setHostOrigin(origin);
         m_canvas->setPresentationEnabled(m_quickContent->window() != nullptr);
     });
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,

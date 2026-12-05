@@ -16,7 +16,6 @@
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/WaveFixture.h"
 
-#include <lite/GUI/Controls/Button.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/ProjectConverters/DspxProjectConverter.h>
@@ -27,12 +26,8 @@
 
 #include <QApplication>
 #include <QClipboard>
-#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
-#include <QFileDialog>
-#include <QLabel>
-#include <QLineEdit>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScreen>
@@ -41,20 +36,6 @@
 #include <QtTest/QTest>
 
 namespace {
-    void enterResourceText(QLineEdit *editor, const QString &text) {
-        QVERIFY(editor);
-        QTest::mouseClick(editor, Qt::LeftButton);
-        QTRY_VERIFY(editor->hasFocus());
-        QTest::keySequence(editor, QKeySequence::SelectAll);
-        if (text.isEmpty()) {
-            QTest::keyClick(editor, Qt::Key_Backspace);
-        } else {
-            QApplication::clipboard()->setText(text);
-            QTest::keySequence(editor, QKeySequence::Paste);
-        }
-        QCOMPARE(editor->text(), text);
-    }
-
     void clickPackageControl(QQuickWindow &window, QQuickItem *item) {
         QVERIFY(item && item->isVisible() && item->isEnabled() && !item->size().isEmpty());
         const auto point = TestSupport::quickCenter(item);
@@ -532,29 +513,19 @@ void ApplicationGuiTests::missingAudioResourceRelinkCanBeCanceledAndCommitted() 
 
     const auto chooseReplacement = [&](const QString &path, bool accept) {
         bool interacted = false;
-        TestSupport::ModalDialogResponse<QFileDialog> chooseFile([&](QFileDialog &picker) {
-            QVERIFY(picker.windowHandle());
-            QCOMPARE(picker.windowHandle()->transientParent(), dialog.data());
-            QCOMPARE(picker.windowModality(), Qt::WindowModal);
+        TestSupport::FilePickerResponse chooseFile([&](QQuickWindow &picker) {
+            QCOMPARE(picker.transientParent(), dialog.data());
+            QCOMPARE(picker.modality(), Qt::WindowModal);
             QVERIFY(runtime.documentBusy(before.documentId));
-            auto *name = picker.findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
-            enterResourceText(name, QDir::toNativeSeparators(path));
-            if (QTest::currentTestFailed())
-                return;
             if (accept) {
-                auto *buttons = picker.findChild<QDialogButtonBox *>();
-                QVERIFY(buttons);
-                auto *open = buttons->button(QDialogButtonBox::Open);
-                QVERIFY(open);
-                QVERIFY(open->isEnabled());
-                QTest::mouseClick(open, Qt::LeftButton);
+                TestSupport::enterFilePath(picker, path);
             } else {
-                QTest::keyClick(name, Qt::Key_Escape);
+                QTest::keyClick(&picker, Qt::Key_Escape);
             }
             interacted = true;
         });
         clickAudioResourceItem(*relink);
-        QVERIFY(interacted);
+        QTRY_VERIFY(interacted);
     };
 
     for (bool acceptInvalid : {false, true}) {

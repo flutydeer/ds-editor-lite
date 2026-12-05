@@ -13,7 +13,6 @@
 #include <QAction>
 #include <QEvent>
 #include <QGuiApplication>
-#include <QQuickRenderControl>
 #include <QQuickWindow>
 #include <QVariantAnimation>
 #include <utility>
@@ -189,9 +188,7 @@ QQuickItem *MainTitleBar::systemButtonAt(const QPointF &windowPos) const {
         auto *item = quickSystemButton(role);
         if (!item || !item->window() || !item->isVisible())
             continue;
-        QPoint offset;
-        QQuickRenderControl::renderWindowFor(item->window(), &offset);
-        const QRectF bounds(item->mapToScene(QPointF()) + offset, item->size());
+        const QRectF bounds(item->mapToScene(QPointF()), item->size());
         if (windowPos.y() >= bounds.top() && windowPos.y() < bounds.bottom() &&
             windowPos.x() >= bounds.left() &&
             (windowPos.x() < bounds.right() || bounds.right() >= item->window()->width()))
@@ -201,8 +198,7 @@ QQuickItem *MainTitleBar::systemButtonAt(const QPointF &windowPos) const {
 }
 
 void MainTitleBar::updatePresentationWindow() {
-    auto *scene = quickTitleBarItem()->window();
-    auto *surface = scene && !QQuickRenderControl::renderWindowFor(scene) ? scene : nullptr;
+    auto *surface = quickTitleBarItem()->window();
     if (m_presentationWindow == surface && (surface || m_presentationConnections.isEmpty()))
         return;
     for (const auto &connection : std::as_const(m_presentationConnections))

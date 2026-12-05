@@ -10,8 +10,6 @@
 
 #  include <QWindow>
 #  include <QQuickWindow>
-#  include <QWidget>
-#  include <QStyle>
 #  include <QGuiApplication>
 #  include <QImage>
 #  include <QPointer>
@@ -136,8 +134,7 @@ namespace {
             QElapsedTimer timer;
             timer.start();
             // Do not block the main dispatch queue: native callbacks and drawing
-            // may need it. No QWidget or caller stack is captured by callbacks,
-            // and a late callback never writes a screenshot after the timeout.
+            // may need it. Callbacks retain shared state and may outlive the waiting caller.
             while (!state->finished.load(std::memory_order_acquire) && timer.elapsed() < 3000) {
                 @autoreleasepool {
                     [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
@@ -208,14 +205,6 @@ static QImage captureNativeClient(QWindow &targetWindow, QString &reason) {
 #  endif
 }
 
-QImage WindowFrameUtils::capturePresentedClient(QWidget *widget, QString &reason) {
-    if (!widget || !widget->isWindow() || !widget->windowHandle()) {
-        reason = QStringLiteral("Capture requires a visible Cocoa window on the GUI thread");
-        return {};
-    }
-    return captureNativeClient(*widget->windowHandle(), reason);
-}
-
 QImage WindowFrameUtils::capturePresentedClient(QQuickWindow &window, QString &reason) {
     return captureNativeClient(window, reason);
 }
@@ -235,41 +224,6 @@ void WindowFrameUtils::applyFrameEffects(QWindow &window) {
                           ThemeManager::instance()->colorType() != ThemeManager::ThemeColorType::Light);
 }
 
-void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
-    if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
-        return;
-
-    auto frame = NSMakeRect(widget->x(), widget->y(), widget->width(), widget->height());
-    auto view = reinterpret_cast<NSView *>(widget->winId());
-
-    auto visualEffectView = [[NSVisualEffectView alloc] init];
-    visualEffectView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    visualEffectView.wantsLayer = YES;
-    visualEffectView.frame = frame;
-    visualEffectView.state = NSVisualEffectStateActive;
-    const bool dark = ThemeManager::instance()->colorType() != ThemeManager::ThemeColorType::Light;
-    visualEffectView.material =
-        dark ? NSVisualEffectMaterialUltraDark : NSVisualEffectMaterialWindowBackground;
-    visualEffectView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-    visualEffectView.wantsLayer = YES;
-
-    auto containerWindow = QWindow::fromWinId(0);
-    auto containerWidget = QWidget::createWindowContainer(containerWindow, widget);
-    containerWidget->setAttribute(Qt::WA_NativeWindow);
-    containerWidget->lower();
-
-    auto window = [view window];
-    auto content = [window contentView];
-    [content addSubview:visualEffectView positioned:NSWindowBelow relativeTo:nullptr];
-
-    applyWindowAppearance(window, dark);
-}
-
-void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
-    if (widget && widget->windowHandle())
-        mergeTitleBarIntoContent(*widget->windowHandle());
-}
-
 void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &surface) {
     if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
         return;
@@ -281,9 +235,7 @@ void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &surface) {
         return;
     }
 
-    // QWindowKit also maintains FullSizeContentView when the NSView attaches
-    // to its NSWindow. This is an idempotent native-state safeguard, not a
-    // replacement for the QWidget safe-area policy.
+    // Keep FullSizeContentView after the NSView attaches to its native window.
     const auto before = window.styleMask;
     const auto contentBefore = window.contentLayoutRect;
     if (!(before & NSWindowStyleMaskFullSizeContentView))

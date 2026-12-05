@@ -87,10 +87,12 @@ void MainMenuViewPrivate::onOpen() {
     if (!namedFilters.isEmpty())
         filter += QStringLiteral(";;") + namedFilters.join(QStringLiteral(";;"));
     const auto lastDir = documentWorkflowController->lastProjectFolder();
-    const auto files = WindowDialogs::getOpenFileNames(m_mainWindow ? q->commandWindow() : nullptr,
-                                                       tr("Open"), lastDir, filter);
-    if (!files.isEmpty())
-        newOrOpen(files);
+    WindowDialogs::chooseFiles(m_mainWindow ? q->commandWindow() : nullptr,
+        WindowDialogs::FileMode::OpenFiles, tr("Open"), lastDir, filter,
+        [this, menu = QPointer(q)](const WindowDialogs::FileSelection &selection) {
+            if (menu && !selection.paths.isEmpty())
+                newOrOpen(selection.paths);
+        });
 }
 
 void MainMenuViewPrivate::onOpenRecentProject(const QString &filePath) {
@@ -142,29 +144,26 @@ void MainMenuViewPrivate::onImportMidiFile() {
     Q_Q(MainMenuView);
     m_mainWindow->setWorkflowWindow(q->commandWindow());
     const auto lastDir = documentWorkflowController->lastProjectFolder();
-    const auto fileNames = WindowDialogs::getOpenFileNames(q->commandWindow(), tr("Select MIDI Files"), lastDir,
-                                                           tr("MIDI File (*.mid *.midi)"));
-    if (fileNames.isEmpty())
-        return;
-    if (fileNames.size() == 1) {
-        // Single-file import keeps the interactive per-file dialog.
-        documentWorkflowController->requestImport(fileNames.first());
-        return;
-    }
-    // Batch import: parse all files, then show one shared options dialog.
-    documentImportController->requestImport(fileNames);
+    WindowDialogs::chooseFiles(q->commandWindow(), WindowDialogs::FileMode::OpenFiles,
+        tr("Select MIDI Files"), lastDir, tr("MIDI File (*.mid *.midi)"),
+        [](const WindowDialogs::FileSelection &selection) {
+            if (selection.paths.size() == 1)
+                documentWorkflowController->requestImport(selection.paths.first());
+            else if (!selection.paths.isEmpty())
+                documentImportController->requestImport(selection.paths);
+        });
 }
 
 void MainMenuViewPrivate::onImportDspxFile() {
     Q_Q(MainMenuView);
     m_mainWindow->setWorkflowWindow(q->commandWindow());
     const auto lastDir = documentWorkflowController->lastProjectFolder();
-    const auto fileName = WindowDialogs::getOpenFileName(
-        q->commandWindow(), tr("Select DiffScope Project File"), lastDir,
-        tr("DiffScope Project File (*.dspx)"));
-    if (fileName.isNull())
-        return;
-    documentWorkflowController->requestImport(fileName);
+    WindowDialogs::chooseFiles(q->commandWindow(), WindowDialogs::FileMode::OpenFile,
+        tr("Select DiffScope Project File"), lastDir, tr("DiffScope Project File (*.dspx)"),
+        [](const WindowDialogs::FileSelection &selection) {
+            if (!selection.paths.isEmpty())
+                documentWorkflowController->requestImport(selection.paths.first());
+        });
 }
 
 void MainMenuViewPrivate::onImportLibreSVIPFile() {
@@ -182,22 +181,23 @@ void MainMenuViewPrivate::onImportLibreSVIPFile() {
     if (patterns.isEmpty())
         return;
     const auto lastDir = documentWorkflowController->lastProjectFolder();
-    const auto fileName = WindowDialogs::getOpenFileName(
-        q->commandWindow(), tr("Select Project File"), lastDir,
-        tr("Singing Project Files (%1)").arg(patterns.join(QLatin1Char(' '))));
-    if (fileName.isNull())
-        return;
-    documentWorkflowController->requestImport(fileName);
+    WindowDialogs::chooseFiles(q->commandWindow(), WindowDialogs::FileMode::OpenFile,
+        tr("Select Project File"), lastDir, tr("Singing Project Files (%1)").arg(patterns.join(u' ')),
+        [](const WindowDialogs::FileSelection &selection) {
+            if (!selection.paths.isEmpty())
+                documentWorkflowController->requestImport(selection.paths.first());
+        });
 }
 
 void MainMenuViewPrivate::onExportMidiFile() {
     Q_Q(MainMenuView);
     const auto lastDir = documentWorkflowController->lastProjectFolder();
-    auto fileName = WindowDialogs::getSaveFileName(q->commandWindow(), tr("Save as MIDI File"), lastDir,
-                                                   tr("MIDI File (*.mid *.midi)"));
-    if (fileName.isNull())
-        return;
-    appController->exportMidiFile(fileName);
+    WindowDialogs::chooseFiles(q->commandWindow(), WindowDialogs::FileMode::SaveFile,
+        tr("Save as MIDI File"), lastDir, tr("MIDI File (*.mid *.midi)"),
+        [](const WindowDialogs::FileSelection &selection) {
+            if (!selection.paths.isEmpty())
+                appController->exportMidiFile(selection.paths.first());
+        });
 }
 
 void MainMenuViewPrivate::onExportAudioFile() {

@@ -23,7 +23,6 @@
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/WindowDialogs.h"
 
-#include <lite/GUI/Controls/AccentButton.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -40,7 +39,6 @@
 #include <QJsonArray>
 #include <QSignalSpy>
 #include <QApplication>
-#include <QAbstractItemView>
 #include <QClipboard>
 #include <QCursor>
 #include <QScopeGuard>

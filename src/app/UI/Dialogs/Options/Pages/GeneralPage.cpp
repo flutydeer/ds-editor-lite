@@ -123,7 +123,7 @@ void GeneralPage::browse(const QString &key) {
     }
     if (key == QStringLiteral("gameDirectory")) {
         WindowDialogs::chooseDirectory(
-            m_host, QCoreApplication::translate("FileSelector", "Select a Folder"),
+            m_host, QCoreApplication::translate("SettingsFileField", "Select a Folder"),
             QDir::currentPath(), [page = QPointer(this), key](const QString &path) {
                 if (page)
                     page->commit(key, path);
@@ -132,11 +132,12 @@ void GeneralPage::browse(const QString &key) {
         const auto filter = key == QStringLiteral("pitchModelPath")
                                 ? tr("ONNX Files (*.onnx);;All Files (*)")
                                 : tr("Executable (*.exe)");
-        const auto path = WindowDialogs::getOpenFileName(
-            m_host, QCoreApplication::translate("FileSelector", "Select a File"),
-            QDir::currentPath(), filter);
-        if (!path.isEmpty())
-            commit(key, path);
+        WindowDialogs::chooseFiles(m_host, WindowDialogs::FileMode::OpenFile,
+            QCoreApplication::translate("SettingsFileField", "Select a File"),
+            QDir::currentPath(), filter, [page = QPointer(this), key](const auto &selection) {
+                if (page && !selection.paths.isEmpty())
+                    page->commit(key, selection.paths.first());
+            });
     }
 }
 

@@ -35,7 +35,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QAbstractItemView>
+#include <QApplication>
 #include <QQuickItem>
 #include <QSignalSpy>
 #include <QtTest/QTest>

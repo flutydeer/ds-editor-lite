@@ -23,13 +23,6 @@
 #include <memory>
 
 namespace TestSupport {
-    inline void placeWindowOnScreen(QWidget &window, const QSize &preferredSize) {
-        // Keep native cursor input inside the desktop, including window decorations.
-        const auto available = window.screen()->availableGeometry().adjusted(40, 40, -40, -40);
-        window.resize(preferredSize.boundedTo(available.size()));
-        window.move(available.topLeft());
-    }
-
     inline void placeWindowOnScreen(QWindow &window, const QSize &preferredSize) {
         const auto available = window.screen()->availableGeometry().adjusted(40, 40, -40, -40);
         window.resize(preferredSize.boundedTo(available.size()));

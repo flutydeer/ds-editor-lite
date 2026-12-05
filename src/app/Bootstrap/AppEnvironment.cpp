@@ -6,9 +6,6 @@
 #include <lite/Support/Log.h>
 #include <lite/Support/SystemUtils.h>
 
-#include <QMWidgets/ccombobox.h>
-#include <QMWidgets/cmenu.h>
-
 #include <QApplication>
 #include <QCoreApplication>
 #include <QResource>
@@ -64,9 +61,6 @@ namespace AppEnvironment {
             QApplication::setStyle(QStyleFactory::create("windows"));
         else
             QApplication::setStyle(QStyleFactory::create("windowsvista"));
-        CMenu::setDefaultCornerPreference(CMenu::Round);
-        CComboBox::setDefaultCornerPreference(CComboBox::Round);
-
         auto f = QFont();
         f.setHintingPreference(QFont::PreferNoHinting);
         f.setPixelSize(13);

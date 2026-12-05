@@ -560,7 +560,7 @@ void AudioCanvasItem::watchWindow(QQuickWindow *quick) {
     disconnect(m_visibility);
     disconnect(m_active);
     if (quick) {
-        auto *display = quickRenderWindow(this);
+        auto *display = quickItemWindow(this);
         if (display) {
             m_visibility = connect(display, &QWindow::visibleChanged, this, [this](bool visible) {
                 if (!visible)

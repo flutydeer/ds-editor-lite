@@ -1,5 +1,6 @@
 #include "tst_native_desktop.h"
 #include "../TestSupport/WindowDialogs.h"
+#include "../TestSupport/QuickItems.h"
 #include "../TestSupport/PanelControls.h"
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/FixtureAudioDriver.h"
@@ -35,15 +36,13 @@
 #include "Global/ControllerGlobal.h"
 #include "Modules/ProjectConverters/DspxProjectConverterUi.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
+#include <QAction>
+#include <QApplication>
 #include <QClipboard>
-#include <QDialogButtonBox>
-#include <QLineEdit>
 #include <QMimeData>
 #include <QJsonDocument>
 #include "UI/Utils/QuickMenu.h"
 
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ComboBox.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -117,7 +116,7 @@ namespace {
     }
 
     void openFromWindowlessMenu(MainMenuView &menu, DocumentWindowManager &windows,
-                                const QString &path) {
+                                const QStringList &paths) {
         packageManager->initialize({TestSupport::voicebankRoot()});
         QTRY_COMPARE(appStatus->packageModuleStatus.get(), AppStatus::ModuleStatus::Ready);
         const auto nativeDialogs = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
@@ -126,44 +125,37 @@ namespace {
             [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogs); });
         for (const bool accept : {false, true}) {
             bool answered = false;
-            QTimer response;
-            QObject::connect(&response, &QTimer::timeout, &menu, [&] {
-                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-                if (!dialog)
-                    return;
-                response.stop();
-                const auto dismiss = qScopeGuard([&] {
-                    if (dialog->isVisible())
-                        dialog->reject();
-                });
-                auto *picker = qobject_cast<QFileDialog *>(dialog);
-                QVERIFY(picker);
-                QVERIFY(!picker->parentWidget());
+            TestSupport::FilePickerResponse response([&](QQuickWindow &picker) {
+                QVERIFY(!picker.transientParent());
                 dockReopen(windows);
                 QVERIFY(!windows.active());
                 if (accept) {
-                    auto *name = picker->findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
-                    auto *buttons = picker->findChild<QDialogButtonBox *>();
-                    QVERIFY(name && buttons);
-                    QTest::mouseClick(name, Qt::LeftButton);
-                    name->selectAll();
-                    name->insert(QDir::toNativeSeparators(path));
-                    QCOMPARE(picker->selectedFiles(), QStringList{path});
-                    auto *open = buttons->button(QDialogButtonBox::Open);
-                    QVERIFY(open && open->isEnabled());
-                    QTest::mouseClick(open, Qt::LeftButton);
+                    TestSupport::enterFilePath(picker, QFileInfo(paths.first()).absolutePath());
+                    bool extend = false;
+                    for (const auto &path : paths) {
+                        QQuickItem *row = nullptr;
+                        QTRY_VERIFY((row = TestSupport::findQuickItem(picker.contentItem(), [&](QQuickItem *item) {
+                            return item->isVisible() && item->property("fileName") == QFileInfo(path).fileName();
+                        })));
+                        QTest::mouseClick(&picker, Qt::LeftButton, extend ? Qt::ControlModifier : Qt::NoModifier,
+                                          TestSupport::quickCenter(row));
+                        QTRY_VERIFY(row->property("highlighted").toBool());
+                        extend = true;
+                    }
+                    QTest::keyClick(&picker, Qt::Key_Return);
                 } else {
-                    picker->reject();
+                    picker.close();
                 }
                 answered = true;
             });
-            response.start(10);
             triggerFileCommand(menu, "&Open...", 'o');
             QTRY_VERIFY(answered);
             if (accept) {
-                QTRY_VERIFY(windows.findPath(path));
-                auto *opened = windows.findPath(path);
-                QTRY_COMPARE(opened->context->m_coreRuntime->documentPath(), path);
+                for (const auto &path : paths) {
+                    QTRY_VERIFY(windows.findPath(path));
+                    auto *opened = windows.findPath(path);
+                    QTRY_COMPARE(opened->context->m_coreRuntime->documentPath(), path);
+                }
             } else {
                 // Returning focus after dismissing a picker is an ordinary activation.
                 emit qApp->applicationStateChanged(Qt::ApplicationActive);
@@ -478,11 +470,14 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
             QVERIFY(!rejected);
             QCOMPARE(rejected.getError().fieldPath, QStringLiteral("format_id"));
             QVERIFY(services.windowStatus().isEmpty());
-            openFromWindowlessMenu(*appMenu, windows, path);
+            const auto secondPath = fixture.directory.filePath(QStringLiteral("second project.dspx"));
+            QVERIFY(QFile::copy(path, secondPath));
+            openFromWindowlessMenu(*appMenu, windows, {path, secondPath});
             if (QTest::currentTestFailed())
                 return;
-            QCOMPARE(services.windowStatus().size(), 1);
-            windows.active()->window->close();
+            QCOMPARE(services.windowStatus().size(), 2);
+            windows.findPath(secondPath)->window->close();
+            windows.findPath(path)->window->close();
             QTRY_VERIFY(services.windowStatus().isEmpty());
         }
         QTimer::singleShot(0, this, [appMenu, dirty] {
@@ -625,12 +620,14 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
                 windows.activate(a);
                 QVERIFY(QTest::qWaitForWindowFocused(&prompt));
                 if (origin == detached) {
-                    QDialog child;
-                    WindowDialogs::setOwner(child, &prompt);
-                    child.setWindowModality(Qt::WindowModal);
+                    QQuickWindow child;
+                    child.setFlags(Qt::Dialog);
+                    child.setTransientParent(&prompt);
+                    child.setModality(Qt::WindowModal);
+                    child.resize(240, 100);
                     child.show();
                     QVERIFY(QTest::qWaitForWindowFocused(&child));
-                    clickPeerFromOtherProject(child.windowHandle());
+                    clickPeerFromOtherProject(&child);
                 }
                 QVERIFY(TestSupport::clickDialogButton(prompt, MainWindow::tr("Cancel")));
             });

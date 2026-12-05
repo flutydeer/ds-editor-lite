@@ -5,7 +5,6 @@
 #include <QFontMetrics>
 #include <QPainter>
 #include <QPainterPath>
-#include <QQuickRenderControl>
 #include <QQuickWindow>
 #include <QSGImageNode>
 #include <QSGTexture>
@@ -130,21 +129,15 @@ void QuickInlineTextVisual::updatePolish() {
     if (!isVisible() || !window() || size().isEmpty())
         return;
     const qreal dpr = float(window()->effectiveDevicePixelRatio());
-    QPoint renderOffset;
-    QQuickRenderControl::renderWindowFor(window(), &renderOffset);
     const auto scene = mapToScene({});
-    const auto abs = (scene + renderOffset) * dpr;
+    const auto abs = scene * dpr;
     const auto snapped = abs.toPoint();
     const auto phase = abs - snapped;
     const auto span = (abs + QPointF(width(), height()) * dpr).toPoint() - snapped;
     const QSize pixels(span.x(), span.y());
     if (pixels.isEmpty())
         return;
-    QPointF surfaceOrigin = QPointF(renderOffset) * dpr;
-    // The software scene is copied into the widget backing store at an integer pixel.
-    if (window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software)
-        surfaceOrigin = surfaceOrigin.toPoint();
-    m_rect = QRectF((QPointF(snapped) - surfaceOrigin) / dpr - scene, QSizeF(pixels) / dpr);
+    m_rect = QRectF(QPointF(snapped) / dpr - scene, QSizeF(pixels) / dpr);
     m_image = QImage(pixels, QImage::Format_ARGB32_Premultiplied);
     m_image.fill(Qt::transparent);
     m_image.setDevicePixelRatio(dpr);

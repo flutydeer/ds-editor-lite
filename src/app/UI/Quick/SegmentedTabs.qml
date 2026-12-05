@@ -99,7 +99,7 @@ FocusScope {
                     color: segment.checked ? bar.checkedInk : bar.ink
                     horizontalAlignment: Qt.AlignHCenter
                     originRoot: Window.window ? Window.window.contentItem : null
-                    rootOrigin: Geometry.renderOffset(bar, bar.windowOrigin)
+                    rootOrigin: Geometry.originOffset(bar, bar.windowOrigin)
                     alignToScenePixelCenters: true
                     backgroundColor: Qt.tint(bar.underlyingColor, segment.fill)
                     translucentSurface: true

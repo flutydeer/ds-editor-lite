@@ -111,7 +111,7 @@ GAME/RMVPE 实际模型、主观听感和硬件组合不在本期扩展范围。
 | TestBootstrap | 启动参数、Host 模式、单实例身份与传输 | protocol/process。当前平台 |
 | TestProcessIntegration | 真实 Editor/Connector 启动、跨 Host、编辑/文件闭环、音频导入属性及幂等、退出/重启和信号，退出响应后进程已结束或尚在结束时均验证正常退出 | process。通用/offscreen/平台 |
 | TestModelResources | 内置或显式声库的 CPU 推理、语言和声线接线、缓存/失效与 WAV 导出。隔离副本验证模型加载失败，以及各推理阶段实际执行失败后切换声库恢复。插件部署失败时保留编辑能力，恢复目录后重启并重新扫描。内置包的 DirectML/CUDA 实际推理及声码器执行 | workflow、默认内置资源、GPU 行按构建与设备条件执行 |
-| TestGuiComponents | 主题颜色/图标与系统主题通知、二级菜单、组件动画、SeekBar/Fader/Pan 的输入与提交。触控占用与滚动、重建行的重排手柄、目录内联编辑及指针提示框位置 | gui。offscreen |
+| TestGuiComponents | 主题颜色、图标、系统主题通知、组件动画，以及 Quick 混音器推子和声像的预览、提交与取消 | gui。offscreen |
 | TestNativeDesktop | 原生分隔布局、窗口动画设置、Null RHI 钢琴窗/轨道输入与帧提交、条件音频及 MIDI 回环 | gui/workflow。原生桌面。设备条件按例报告 |
 | TestEditorInteraction | 控制器、视口、边缘滚动、钢琴窗/轨道输入、滚动条、快捷键及轨道/歌词规则拖放。触控和笔的意图状态机、工具路由及触控音符手柄命中 | gui/domain。通用/minimal |
 | TestEditorRendering | 字形图集、RHI 几何、波形绘制计算 | gui/unit。offscreen。不代表完整 RHI 后端 |
@@ -130,9 +130,8 @@ GAME/RMVPE 实际模型、主观听感和硬件组合不在本期扩展范围。
 | 固定数值的界面边距和间距设置 | 只声明布局尺寸，没有计算或业务副作用 | 条件选择、计算几何、可见性、事件接线和设置持久化 |
 | EventDiagFilter 与 RHI 的性能统计输出 | 开发者性能采样、聚合与日志格式，不影响工程、编辑或任务结果 | 事件传递、过滤器生命周期与开关持久化，RHI 帧生成、重绘、资源及失败处理 |
 | GAME/RMVPE 模型执行 | 本期约定不执行实际模型 | 通用准备、文件快照、来源校验、准入、取消及失败恢复 |
-| SeekBar、TaskWindow、GraphicsLayerManager、DirSelector、AcrylicBrush 的旧实现 | 已确认没有当前产品创建或调用路径，暂时保留 | 当前实际使用的控件、歌词和发音界面、图层与绘制逻辑 |
+| GraphicsLayerManager、DirSelector、AcrylicBrush 的旧实现 | 已确认没有当前产品创建或调用路径，暂时保留 | 当前实际使用的控件、歌词和发音界面、图层与绘制逻辑 |
 | PianoKeyboardView 的 Uniform 专属分支及未调用绘制、坐标助手 | 当前键盘固定为 Classic，没有样式修改入口，sceneYToKeyIndex 仅由 Uniform 输入分支调用 | Classic 绘制与 posToKeyIndex 输入、主题属性、滑奏及音符释放 |
-| ProgressIndicator 的 Ring 专属绘制和尺寸分支 | 产品导出窗口使用 HorizontalBar，没有 Ring 选择入口 | 导出进度、横向绘制、动画、状态与主题 |
 | Registry 的旧富草稿解码、未调用私有解码及 Editor 旧能力查询包装 | 封闭草稿 Schema 拒绝旧字段，其他旧包装经调用点检查确认没有当前入口，暂时保留 | 当前草稿默认值、音频导入、公开编辑与能力查询、声线及混合解析，运行时校验 |
 | AppContext 的未调用旧单例访问器 | 当前接线使用 CoreRuntime、LevelMeterManager 和 SynthrtEngine | 运行时装配、单例所有权、资源释放及活动访问器 |
 | MIDI 转换库的同步加载接口及默认 `chooseImportOptions` | 应用使用分阶段的 MIDI 导入流程。同步接口保留转换库的调用约定 | 当前 MIDI 加载、界面配置、轨道生成及导出，活动语言与默认歌词选择 |

@@ -29,16 +29,12 @@
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QCursor>
-#include <QDialogButtonBox>
 #include <QDir>
 #include <QElapsedTimer>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QKeySequence>
-#include <QLineEdit>
 #include <QMimeData>
 #include <QPointer>
-#include <QPushButton>
 #include <QScopeGuard>
 #include <QTimer>
 #include <QWindow>
@@ -113,51 +109,19 @@ namespace {
         const auto restoreDialogs = qScopeGuard([&] {
             QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled);
         });
-        QTimer chooseFile;
-        chooseFile.setInterval(10);
-        QElapsedTimer waiting;
         bool choseFile = false;
-        QObject::connect(&chooseFile, &QTimer::timeout, surface, [&] {
-            QPointer<QFileDialog> picker =
-                qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
-            if (!picker) {
-                if (waiting.hasExpired(5000)) {
-                    chooseFile.stop();
-                    QFAIL("The audio file picker did not become active");
-                }
-                return;
-            }
-            chooseFile.stop();
-            const auto closeOnFailure = qScopeGuard([&] {
-                if (picker && QTest::currentTestFailed())
-                    picker->reject();
-            });
-            auto *name = picker->findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
-            QVERIFY(name);
-            QTest::mouseClick(name, Qt::LeftButton);
-            QTRY_VERIFY(name->hasFocus());
-            QTest::keySequence(name, QKeySequence::SelectAll);
-            QApplication::clipboard()->setText(QDir::toNativeSeparators(path));
-            QTest::keySequence(name, QKeySequence::Paste);
+        TestSupport::FilePickerResponse chooseFile([&](QQuickWindow &picker) {
             verifyPending();
             if (QTest::currentTestFailed())
                 return;
-            if (accept) {
-                auto *buttons = picker->findChild<QDialogButtonBox *>();
-                QVERIFY(buttons);
-                auto *open = buttons->button(QDialogButtonBox::Open);
-                QVERIFY(open && open->isEnabled());
-                QTest::mouseClick(open, Qt::LeftButton);
-            } else {
-                QTest::keyClick(name, Qt::Key_Escape);
-            }
+            if (accept)
+                TestSupport::enterFilePath(picker, path);
+            else
+                picker.close();
             choseFile = true;
         });
-        waiting.start();
-        chooseFile.start();
         chooseTrackMenu(surface, position, menuText);
         QTRY_VERIFY(choseFile);
-        chooseFile.stop();
     }
 }
 
@@ -311,7 +275,7 @@ void ApplicationGuiTests::trackAudioMenuPreparesClipOrCancels() {
         return;
     }
     if (failFirstDecode) {
-        QVERIFY(backendReplaced);
+        QTRY_VERIFY(backendReplaced);
         QPointer<MessageDialog> failure;
         const auto findFailure = []() -> MessageDialog * {
             for (auto *window : QGuiApplication::topLevelWindows()) {

@@ -113,7 +113,7 @@ Item {
                     color: entry.enabled ? strip.ink : strip.disabledInk
                     horizontalAlignment: Qt.AlignHCenter
                     originRoot: strip.Window.contentItem || strip
-                    rootOrigin: Geometry.renderOffset(strip, strip.windowOrigin)
+                    rootOrigin: Geometry.originOffset(strip, strip.windowOrigin)
                     backgroundColor: "transparent"
                     screenMaskOnAlpha: true
                     alignToScenePixelCenters: true

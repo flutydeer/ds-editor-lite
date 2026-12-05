@@ -166,15 +166,13 @@ void InfoLaneItem::refresh() {
     update();
 }
 
-void InfoLaneItem::setRasterOrigin(const QPointF &origin) {
-    m_origin = origin;
+void InfoLaneItem::syncRasterPhase() {
     if (!window())
         return;
     const auto dpr = window()->effectiveDevicePixelRatio();
     const auto scenePx = mapToScene(QPointF()) * dpr;
-    const auto windowPx = scenePx + origin * dpr;
     if ((QPointF(scenePx.toPoint()) - scenePx) / dpr != m_textureOffset ||
-        windowPx - QPointF(windowPx.toPoint()) != m_phase) {
+        scenePx - QPointF(scenePx.toPoint()) != m_phase) {
         refresh();
     }
 }
@@ -569,8 +567,7 @@ void InfoLaneItem::updatePolish() {
         m_snapshot = {};
         return;
     }
-    const auto origin = scenePx + m_origin * dpr;
-    m_phase = origin - QPointF(origin.toPoint());
+    m_phase = scenePx - QPointF(topLeft);
     m_textureOffset = (QPointF(topLeft) - scenePx) / dpr;
     const SingletonRegistry::Scope scope(m_document);
     const auto format =

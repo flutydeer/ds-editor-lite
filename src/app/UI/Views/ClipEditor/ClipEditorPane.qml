@@ -8,7 +8,6 @@ Item {
     property string placeholderText
     property font placeholderFont
     property color placeholderColor
-    property point renderOrigin
     readonly property alias editorSlot: editor
 
     Item {
@@ -29,7 +28,7 @@ Item {
         color: pane.placeholderColor
         horizontalAlignment: Qt.AlignHCenter
         originRoot: pane.Window.window ? pane.Window.window.contentItem : pane
-        rootOrigin: pane.renderOrigin
+        rootOrigin: Qt.point(0, 0)
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }

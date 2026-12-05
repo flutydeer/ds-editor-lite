@@ -2,7 +2,6 @@
 #include "MixConsoleModel.h"
 #include "MixerWheelInput.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <lite/GUI/Controls/MixerSliderItem.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QApplication>
@@ -91,9 +90,6 @@ MixConsoleView::MixConsoleView(QObject *parent)
     if (!m_content)
         qFatal("%s", qPrintable(component.errorString()));
     m_content->setParent(this);
-    connect(m_content, &QQuickItem::windowChanged, this, [this] {
-        m_content->setProperty("sceneOffset", quickRenderWindowOffset(*m_content));
-    });
     connect(m_content, &QQuickItem::visibleChanged, m_model, [this] {
         if (!m_content->isVisible())
             m_model->finishEditing();

@@ -1,19 +1,21 @@
 #pragma once
 
 #include <lite/GUI/Utils/WindowOwner.h>
-
-class QString;
-class QVariant;
+#include <TalcsFormat/AbstractAudioFormatIO.h>
+#include <QJsonObject>
+#include <functional>
+#include <memory>
 
 namespace talcs {
-    class AbstractAudioFormatIO;
     class FormatManager;
 }
 
 namespace AudioFilePicker {
-    talcs::AbstractAudioFormatIO *getOpenAudioFileIO(const talcs::FormatManager *formats,
-                                                    QString &path, QVariant &data, QString &entry,
-                                                    WindowDialogs::Owner owner,
-                                                    const QString &caption,
-                                                    const QString &directory);
+    struct Selection {
+        QString path;
+        QJsonObject workspace;
+        std::unique_ptr<talcs::AbstractAudioFormatIO> io;
+    };
+    void open(const talcs::FormatManager *formats, WindowDialogs::Owner owner,
+              const QString &caption, const QString &directory, std::function<void(Selection)> selected);
 }

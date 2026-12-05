@@ -60,13 +60,6 @@ void AudioChannelAxisItem::requestAxis() {
     update();
 }
 
-void AudioChannelAxisItem::setHostOrigin(const QPointF &origin) {
-    if (m_hostOrigin != origin) {
-        m_hostOrigin = origin;
-        requestAxis();
-    }
-}
-
 void AudioChannelAxisItem::setAxisFont(const QFont &font) {
     if (m_font != font) {
         m_font = font;
@@ -93,8 +86,7 @@ void AudioChannelAxisItem::updatePolish() {
     }
     const qreal dpr = float(window()->effectiveDevicePixelRatio());
     const auto scene = mapToScene({}) * dpr;
-    const auto absolute = scene + m_hostOrigin * dpr;
-    const auto phase = absolute - absolute.toPoint();
+    const auto phase = scene - scene.toPoint();
     const auto pixels = (size() * dpr).toSize();
     m_target = QRectF((scene.toPoint() - scene) / dpr, QSizeF(pixels) / dpr);
     const bool opaque = m_laneBackgroundColor.alpha() == 255;

@@ -7,10 +7,7 @@ Item {
     id: strip
     required property var colors
     required property font controlFont
-    property point renderOrigin
-    property bool externalScene
-    readonly property point windowOrigin: externalScene
-        ? Geometry.screenOrigin(strip, null, renderOrigin) : renderOrigin
+    readonly property point windowOrigin: Geometry.screenOrigin(strip, null, Qt.point(0, 0))
     property var foregroundNames: []
     property var backgroundNames: []
     property int foregroundWidth
@@ -125,8 +122,6 @@ Item {
             required property int index
             required property string modelData
             readonly property Item surfaceRoot: Window.window ? Window.window.contentItem : null
-            readonly property point surfaceOrigin: Window.window === strip.Window.window
-                                                   ? strip.renderOrigin : Qt.point(0, 0)
             readonly property bool pointerOver: pointer.hovered
             readonly property color fill: highlighted ? strip.colors["selection.fill"] : pointerOver
                                          ? strip.colors["control.fill.hover"] : "transparent"
@@ -146,14 +141,14 @@ Item {
                 verticalAlignment: Qt.AlignTop
                 backgroundColor: Qt.tint(strip.colors["surface.popup"], option.fill)
                 originRoot: option.surfaceRoot
-                rootOrigin: option.surfaceOrigin
+                rootOrigin: Qt.point(0, 0)
                 color: option.highlighted
                        ? strip.colors["accent.default"] : option.pointerOver
                        ? strip.colors["text.emphasis"] : strip.colors["text.primary"]
             }
             background: ScreenControlShape {
                 originRoot: option.surfaceRoot
-                rootOrigin: option.surfaceOrigin
+                rootOrigin: Qt.point(0, 0)
                 fill: option.fill
             }
         }
@@ -181,7 +176,7 @@ Item {
                 fill: strip.colors["surface.popup"]
                 stroke: strip.systemPopupBorder ? "transparent" : strip.colors["control.border.default"]
                 originRoot: Window.window ? Window.window.contentItem : null
-                rootOrigin: Window.window === strip.Window.window ? strip.renderOrigin : Qt.point(0, 0)
+                rootOrigin: Qt.point(0, 0)
             }
         }
     }

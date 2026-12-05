@@ -24,9 +24,9 @@ Item {
         id: raster
         visible: shape.fill.a > 0 || shape.underlay.a > 0 || stroke.a > 0 || hasBackdrop
         readonly property point nominal: Geometry.screenOrigin(shape, shape.originRoot, shape.rootOrigin)
-        readonly property point renderOffset: Geometry.renderOffset(shape.originRoot, shape.rootOrigin)
+        readonly property point originOffset: Geometry.originOffset(shape.originRoot, shape.rootOrigin)
         readonly property point snap: Geometry.snapOffset(Qt.point(nominal.x - 1, nominal.y - 1),
-                                                         renderOffset, Screen.devicePixelRatio)
+                                                         originOffset, Screen.devicePixelRatio)
         x: -1 + snap.x
         y: -1 + snap.y
         width: parent.width + 2
@@ -37,7 +37,7 @@ Item {
         radius: shape.radius
         rightRadius: shape.rightRadius
         inset: shape.inset
-        pixelOffset: Geometry.paintOffset(renderOffset, snap, Screen.devicePixelRatio)
+        pixelOffset: Geometry.paintOffset(originOffset, snap, Screen.devicePixelRatio)
     }
     Rectangle {
         anchors.fill: parent

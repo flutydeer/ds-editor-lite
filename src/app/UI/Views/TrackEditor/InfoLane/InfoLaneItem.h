@@ -38,7 +38,7 @@ public:
     void setTitle(const QString &title);
     void setTitleMargins(int left, int right);
     void setLaneFont(const QFont &font);
-    void setRasterOrigin(const QPointF &origin);
+    void syncRasterPhase();
     void setBackdropColor(const QColor &color);
     void setSeparatorColor(const QColor &color);
 
@@ -160,7 +160,7 @@ private:
     int m_titleLeft = 12, m_titleRight = 4;
     QFont m_font;
     QImage m_snapshot;
-    QPointF m_origin, m_phase, m_textureOffset;
+    QPointF m_phase, m_textureOffset;
     QColor m_backdrop, m_separatorColor;
     QColor m_textColor{200, 201, 204};
     QColor m_minorTextColor{160, 160, 160};

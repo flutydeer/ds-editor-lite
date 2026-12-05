@@ -2,7 +2,6 @@
 
 #include <QScopeGuard>
 #include <QSemaphore>
-#include <QWidget>
 #include <QWindow>
 
 #include <windows.h>
@@ -51,13 +50,6 @@ namespace {
         const QRect area(QPoint(origin.x - frame.left, origin.y - frame.top), clientSize);
         return QRect(QPoint(), imageSize).contains(area) ? area : QRect();
     }
-}
-
-QImage capturePresentedClient(QWidget &window, QString &reason) {
-    if (window.isWindow() && window.windowHandle())
-        return capturePresentedClient(*window.windowHandle(), reason);
-    reason = QStringLiteral("The test window is not available for capture");
-    return {};
 }
 
 QImage capturePresentedClient(QWindow &window, QString &reason) {

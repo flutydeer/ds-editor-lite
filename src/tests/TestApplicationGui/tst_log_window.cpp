@@ -2,6 +2,7 @@
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/OptionsPanelFixture.h"
 #include "../TestSupport/FileWriteBlocker.h"
+#include "../TestSupport/QuickItems.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -15,6 +16,7 @@
 #include <QItemSelectionModel>
 #include <QQuickItem>
 #include <QScopeGuard>
+#include <QTouchEvent>
 #include <QtTest/qtestwheel.h>
 #include <QtTest>
 #include <thread>
@@ -45,6 +47,72 @@ namespace {
         }
         QCOMPARE(search.property("text").toString(), text);
     }
+
+    void exerciseTagPicker(LogWindow &window, QQuickItem &tag) {
+        const auto initial = tag.property("currentIndex").toInt();
+        QSignalSpy accepted(&tag, SIGNAL(activated(int)));
+        QTest::wheelEvent(&window, center(tag), {0, -120});
+        QCOMPARE(tag.property("currentIndex").toInt(), initial);
+        QVERIFY(accepted.isEmpty());
+
+        auto *popup = tag.property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QTest::mouseClick(&window, Qt::LeftButton, {}, center(tag));
+        QTRY_VERIFY(popup->property("opened").toBool());
+        auto *list = popup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(list);
+        QTRY_VERIFY(list->property("contentHeight").toReal() > list->height());
+        const auto from = list->mapToScene({list->width() / 2, list->height() * 0.8}).toPoint();
+        const auto to = list->mapToScene({list->width() / 2, list->height() * 0.2}).toPoint();
+        const auto start = list->property("contentY").toReal();
+        auto *device = QTest::createTouchDevice();
+        auto *host = list->window();
+        QVERIFY(host);
+        auto touch = QTest::touchEvent(host, device, false);
+        const auto cancelTouch = qScopeGuard([&] {
+            QTouchEvent cancel(QEvent::TouchCancel, device);
+            QCoreApplication::sendEvent(host, &cancel);
+        });
+        QSignalSpy frames(host, &QQuickWindow::afterAnimating);
+        touch.press(0, from).commit();
+        // Give Quick a frame for each sample so the consecutive moves survive coalescing.
+        for (int step = 1; step <= 5; ++step) {
+            const auto previousFrame = frames.size();
+            touch.move(0, from + (to - from) * step / 5).commit();
+            host->update();
+            QTRY_VERIFY(frames.size() > previousFrame);
+        }
+        QVERIFY(list->property("contentY").toReal() > start);
+        touch.release(0, to).commit();
+        QTRY_VERIFY(!list->property("moving").toBool());
+        QVERIFY(popup->property("opened").toBool());
+        QCOMPARE(tag.property("currentIndex").toInt(), initial);
+        QVERIFY(accepted.isEmpty());
+
+        auto *contents = list->property("contentItem").value<QQuickItem *>();
+        QVERIFY(contents);
+        const auto position = list->mapToItem(contents, list->boundingRect().center());
+        int row = -1;
+        QVERIFY(QMetaObject::invokeMethod(list, "indexAt", qReturnArg(row), position.x(),
+                                          position.y()));
+        const auto tags = window.rootObject()->property("tagNames").toStringList();
+        QVERIFY(row > initial && row < tags.size());
+        const auto selectedTag = tags.at(row);
+        const auto tap = center(*list);
+        touch.press(0, tap).commit();
+        touch.release(0, tap).commit();
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QCOMPARE(tag.property("currentText").toString(), selectedTag);
+        QCOMPARE(accepted.size(), 1);
+
+        QTest::mouseClick(&window, Qt::LeftButton, {}, center(tag));
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QCOMPARE(tag.property("currentText").toString(), selectedTag);
+        QCOMPARE(accepted.size(), 1);
+        selectComboEntry(window, tag, initial);
+    }
 }
 
 void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() {
@@ -67,6 +135,9 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     const Log::LogMessage warning("10:00:01", Log::Warning, firstTag, "Missing source");
     const Log::LogMessage error("10:00:02", Log::Error, secondTag, "Output failed");
     const Log::LogMessage recovered("10:00:03", Log::Warning, secondTag, "Output recovered");
+    for (int i = 0; i < 48; ++i)
+        LogBus::instance()->append({"08:59:00", Log::Info,
+                                    QStringLiteral("Tag picker %1").arg(i, 2, 10, u'0'), "Choice"});
     for (int i = 0; i < 80; ++i)
         LogBus::instance()->append({"09:00:00", Log::Info, "LogHistory", QString::number(i)});
     LogBus::instance()->append(debug);
@@ -111,6 +182,9 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     auto *model = view->property("messages").value<QAbstractItemModel *>();
     auto *selection = view->property("selection").value<QItemSelectionModel *>();
     QVERIFY(search && table && follow && clear && level && tag && model && selection);
+    exerciseTagPicker(window, *tag);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(table->property("topRow").toInt() > 0);
     searchText(window, *search, "LogHistory");
     QCOMPARE(model->rowCount(), 80);
@@ -125,6 +199,22 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     QTest::mouseClick(&window, Qt::LeftButton, {}, center(*follow));
     QTRY_COMPARE(table->property("bottomRow").toInt(), 80);
     QVERIFY(follow->property("checked").toBool());
+
+    QTest::mouseClick(&window, Qt::LeftButton, {}, center(*search));
+    QTest::keySequence(&window, QKeySequence::SelectAll);
+    QApplication::clipboard()->clear();
+    TestSupport::clickTextEditAction(
+        *search, QCoreApplication::translate("QLineEdit", "&Copy").remove(u'&'));
+    QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("LogHistory"));
+    QTRY_VERIFY(search->hasActiveFocus());
+    QTest::keySequence(&window, QKeySequence::SelectAll);
+    QApplication::clipboard()->setText(QStringLiteral("fixturelog-"));
+    TestSupport::clickTextEditAction(
+        *search, QCoreApplication::translate("QLineEdit", "&Paste").remove(u'&'));
+    QCOMPARE(model->rowCount(), 3);
+    TestSupport::clickTextEditAction(
+        *search, QCoreApplication::translate("QLineEdit", "&Undo").remove(u'&'));
+    QCOMPARE(model->rowCount(), 81);
 
     const auto tagIndex = [&](const QString &name) {
         return view->property("tagNames").toStringList().indexOf(name);

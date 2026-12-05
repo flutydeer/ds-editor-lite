@@ -97,7 +97,7 @@ target_link_libraries(EditorRuntime PUBLIC
         opendspx::converter
         opendspx::serializer
         QWindowKit::Quick
-        qtmediate::Widgets
+        qtmediate::Core
         curve-util::curve-util
         lite::Core
         lite::ADT

@@ -2515,19 +2515,19 @@ errors: %1</source>
     </message>
 </context>
 <context>
-    <name>FileSelector</name>
+    <name>SettingsFileField</name>
     <message>
-        <location filename="../../../libs/GUI/Controls/FileSelector.cpp" line="17"/>
+        <location filename="../../UI/Dialogs/Options/SettingsFileField.qml" line="22"/>
         <source>Browse</source>
         <translation>浏览</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/FileSelector.cpp" line="103"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="126"/>
         <source>Select a Folder</source>
         <translation>选择文件夹</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/FileSelector.cpp" line="105"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="136"/>
         <source>Select a File</source>
         <translation>选择文件</translation>
     </message>
@@ -5393,29 +5393,29 @@ type: %L1</source>
     </message>
 </context>
 <context>
-    <name>PathEditor</name>
+    <name>SettingsPathList</name>
     <message>
-        <location filename="../../../libs/GUI/Controls/PathEditor.cpp" line="88"/>
+        <location filename="../../UI/Dialogs/Options/SettingsPathList.qml" line="282"/>
         <source>&amp;Add</source>
         <translation>添加(&amp;A)</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/PathEditor.cpp" line="88"/>
+        <location filename="../../UI/Dialogs/Options/SettingsPathList.qml" line="283"/>
         <source>&amp;Delete</source>
         <translation>删除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/PathEditor.cpp" line="89"/>
+        <location filename="../../UI/Dialogs/Options/SettingsPathList.qml" line="284"/>
         <source>Move &amp;Up</source>
         <translation>上移(&amp;U)</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/PathEditor.cpp" line="89"/>
+        <location filename="../../UI/Dialogs/Options/SettingsPathList.qml" line="285"/>
         <source>Move D&amp;own</source>
         <translation>下移(&amp;o)</translation>
     </message>
     <message>
-        <location filename="../../../libs/GUI/Controls/PathEditor.cpp" line="189"/>
+        <location filename="../../UI/Dialogs/Options/OptionPageModel.cpp" line="55"/>
         <source>Browse directory</source>
         <translation>浏览目录</translation>
     </message>

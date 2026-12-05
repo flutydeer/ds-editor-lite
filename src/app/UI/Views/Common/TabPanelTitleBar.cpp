@@ -9,13 +9,14 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QGuiApplication>
+#include <QPalette>
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QVariantAnimation>
 
 TabPanelTitleBar::TabPanelTitleBar(QObject *parent)
-    : QObject(parent), m_hint(new ToolTipFilter(this, 500, false, true)),
+    : QObject(parent), m_hint(new ToolTipFilter(this, 500)),
       m_animation(new QVariantAnimation(this)) {
     auto &engine = sharedEditorQmlEngine();
     installEditorQuickIcons(engine);

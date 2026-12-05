@@ -1,12 +1,15 @@
 #include "AudioFilePicker.h"
+#include "Modules/Import/AudioFilePreparer.h"
 
 #include <lite/GUI/Utils/WindowDialogs.h>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 #include <TalcsFormat/FormatEntry.h>
 #include <TalcsFormat/FormatManager.h>
 #include <TalcsWidgets/StandardFormatEntry.h>
 
 #include <QApplication>
+#include <QDialog>
 #include <QEvent>
 #include <QFileInfo>
 
@@ -22,21 +25,25 @@ namespace AudioFilePicker {
 
         protected:
             bool eventFilter(QObject *object, QEvent *event) override {
-                if (event->type() != QEvent::Polish || SingletonRegistry::current() != m_context)
+                if ((event->type() != QEvent::Polish && event->type() != QEvent::Show) ||
+                    !m_owner || SingletonRegistry::current() != m_context)
                     return false;
                 auto *dialog = qobject_cast<QDialog *>(object);
-                if (!dialog)
+                if (!dialog || dialog->parentWidget())
                     return false;
-                auto *owner = m_owner.widget();
-                if (!owner && m_owner && !dialog->parentWidget()) {
+                if (event->type() == QEvent::Polish) {
+                    auto *theme = ThemeManager::instance();
+                    dialog->setStyleSheet(theme->styleSheet());
+                    connect(theme, &ThemeManager::themeChanged, dialog,
+                            [theme, dialog] { dialog->setStyleSheet(theme->styleSheet()); });
+                    ObjectContext::bind(dialog);
+                    dialog->setScreen(m_owner->screen());
                     dialog->setWindowModality(Qt::WindowModal);
-                    WindowDialogs::setOwner(*dialog, m_owner);
-                }
-                for (auto *parent = dialog->parentWidget(); parent; parent = parent->parentWidget()) {
-                    if (parent == owner) {
-                        dialog->setWindowModality(Qt::WindowModal);
-                        break;
-                    }
+                    dialog->winId();
+                    dialog->windowHandle()->setTransientParent(m_owner);
+                    connect(m_owner, &QObject::destroyed, dialog, &QDialog::reject);
+                } else if (dialog->windowHandle() && !dialog->testAttribute(Qt::WA_Moved)) {
+                    WindowDialogs::centerOnOwner(*dialog->windowHandle());
                 }
                 return false;
             }
@@ -45,12 +52,42 @@ namespace AudioFilePicker {
             WindowDialogs::Owner m_owner;
             SingletonRegistry::Context m_context;
         };
+
+        Selection probe(const talcs::FormatManager &formats, WindowDialogs::Owner owner,
+                        const QString &path, bool raw) {
+            const WindowDialogs::DialogExecution execution(owner);
+            FormatDialogScope dialogScope(owner);
+            Selection result{path, {}, {}};
+            QVariant data;
+            const auto openFormat = [&](talcs::FormatEntry &format) {
+                result.io.reset(format.getFormatOpen(path, data, nullptr));
+                if (result.io)
+                    result.workspace = AudioFilePreparer::makeWorkspace(
+                        data, QString::fromLatin1(format.metaObject()->className()));
+            };
+            if (raw) {
+                talcs::StandardFormatEntry format;
+                data = QVariantMap{{"raw", true}};
+                openFormat(format);
+                return result;
+            }
+            auto entries = formats.entries();
+            const auto suffix = QFileInfo(path).suffix();
+            if (auto *hinted = suffix.isEmpty() ? nullptr : formats.hintFromExtension(suffix)) {
+                entries.removeOne(hinted);
+                entries.prepend(hinted);
+            }
+            for (auto *format : entries) {
+                openFormat(*format);
+                if (result.io || !owner)
+                    break;
+            }
+            return result;
+        }
     }
 
-    talcs::AbstractAudioFormatIO *getOpenAudioFileIO(const talcs::FormatManager *formats,
-                                                   QString &path, QVariant &data, QString &entry,
-                                                   WindowDialogs::Owner owner, const QString &caption,
-                                                   const QString &directory) {
+    void open(const talcs::FormatManager *formats, WindowDialogs::Owner owner, const QString &caption,
+              const QString &directory, std::function<void(Selection)> selected) {
         QStringList patterns;
         for (const auto &extension : formats->extensionHints())
             patterns.append(QStringLiteral("*.%1").arg(extension));
@@ -61,41 +98,14 @@ namespace AudioFilePicker {
         const auto all = QCoreApplication::translate("talcs::AudioFileDialog", "All Files (*)");
         const auto filters = QStringList{supported} + formats->filters() + QStringList{raw, all};
 
-        QString selectedFilter;
-        const bool hadOwner = bool(owner);
-        path = WindowDialogs::getOpenFileName(owner, caption, directory, filters.join(";;"),
-                                               &selectedFilter);
-        if (hadOwner && !owner) {
-            path.clear();
-            return nullptr;
-        }
-        if (path.isEmpty())
-            return nullptr;
-
-        const WindowDialogs::DialogExecution execution(owner.object());
-        FormatDialogScope dialogScope(owner);
-        const auto openFormat = [&](talcs::FormatEntry &format) {
-            auto *io = format.getFormatOpen(path, data, owner.widget());
-            if (io)
-                entry = QString::fromLatin1(format.metaObject()->className());
-            return io;
-        };
-        if (selectedFilter == raw) {
-            talcs::StandardFormatEntry format;
-            data = QVariantMap{{"raw", true}};
-            return openFormat(format);
-        }
-
-        auto entries = formats->entries();
-        const auto suffix = QFileInfo(path).suffix();
-        if (auto *hinted = suffix.isEmpty() ? nullptr : formats->hintFromExtension(suffix)) {
-            entries.removeOne(hinted);
-            entries.prepend(hinted);
-        }
-        for (auto *format : entries) {
-            if (auto *io = openFormat(*format))
-                return io;
-        }
-        return nullptr;
+        WindowDialogs::chooseFiles(owner, WindowDialogs::FileMode::OpenFile, caption, directory,
+            filters.join(";;"), [formats, owner, raw, selected = std::move(selected)](const auto &choice) {
+                if (choice.paths.isEmpty() || !owner)
+                    return;
+                const bool asRaw = choice.nameFilter == raw;
+                auto result = probe(*formats, owner, choice.paths.first(), asRaw);
+                if (owner && (!asRaw || result.io))
+                    selected(std::move(result));
+            });
     }
 }

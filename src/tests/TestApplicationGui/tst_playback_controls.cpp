@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/QuickItems.h"
 #include "TransportInput.h"
 #include "UI/Window/DocumentWindowManager.h"
 #include "UI/Window/MainWindow.h"
@@ -26,12 +27,10 @@
 
 #include <QApplication>
 #include <QClipboard>
-#include <QLineEdit>
 #include <QLocale>
 #include <QAccessible>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QPushButton>
 #include <QScopeGuard>
 #include <QStyleHints>
 #include <QSignalSpy>
@@ -578,4 +577,14 @@ void ApplicationGuiTests::tapTempoMeasuresASequenceAndResetsAfterInactivity() {
     QCOMPARE(tap->property("progress").toDouble(), 0.0);
     QCOMPARE(editor.tempo(), 120.0);
     QVERIFY(changed.isEmpty());
+
+    auto *tempo = editor.formItem()->findChild<QQuickItem *>(QStringLiteral("spinTempo"));
+    QVERIFY(tempo);
+    TestSupport::clickTextEditAction(
+        *tempo, QCoreApplication::translate("SVS::ExpressionSpinBox", "Step Up"));
+    QCOMPARE(editor.tempo(), 121.0);
+    QCOMPARE(QLocale().toDouble(tempo->property("text").toString()), 121.0);
+    TestSupport::clickTextEditAction(
+        *tempo, QCoreApplication::translate("SVS::ExpressionSpinBox", "Step Down"));
+    QCOMPARE(editor.tempo(), 120.0);
 }

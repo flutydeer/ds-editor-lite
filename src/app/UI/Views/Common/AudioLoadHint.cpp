@@ -9,7 +9,7 @@
 
 namespace AudioLoadHint {
     namespace {
-        // The moving arc spins at the same rate as the ProgressIndicator control, so a loading clip
+        // The moving arc spins at the same rate as the task progress bar, so a loading clip
         // and a running task in the task view read as the same kind of activity
         constexpr double speedDegreesPerSecond = 270.0;
         constexpr double minSweepDegrees = 30.0;

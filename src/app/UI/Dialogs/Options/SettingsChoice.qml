@@ -66,6 +66,15 @@ Basic.ComboBox {
             selectedTextColor: choice.form.colors["selection.text"]
             Accessible.name: choice.setting.label
             background: Item {}
+            Basic.ContextMenu.menu: Controls.TextEditMenu {
+                id: editMenu
+                editor: input
+                colors: choice.form.colors
+                onClosed: Qt.callLater(() => {
+                    if (!input.activeFocus)
+                        input.editing = false
+                })
+            }
             property bool editing: false
             Binding on text {
                 when: !input.editing
@@ -81,7 +90,7 @@ Basic.ComboBox {
                 if (Number.isInteger(parsed) && parsed >= choice.setting.min && parsed <= choice.setting.max)
                     choice.form.controller.commit(choice.setting.key, input.text)
             }
-            onEditingFinished: editing = false
+            onEditingFinished: if (!editMenu?.visible) editing = false
             Keys.onDownPressed: choice.popup.open()
         }
     }

@@ -489,13 +489,6 @@ void EditorScrollBars::setMetrics(const QSizeF &content, const QPointF &offset,
     updateGeometry();
 }
 
-void EditorScrollBars::setHostOrigin(QPointF origin) {
-    if (origin != m_hostOrigin) {
-        m_hostOrigin = origin;
-        updateGeometry();
-    }
-}
-
 void EditorScrollBars::updateGeometry() {
     const auto dpr = m_window ? qreal(float(m_window->effectiveDevicePixelRatio())) : 1.0;
     const auto w = m_viewport.width();
@@ -504,9 +497,8 @@ void EditorScrollBars::updateGeometry() {
     const auto layout = [&](EditorScrollBar *bar, QPointF at, QSizeF size) {
         const QPointF scene = m_viewport.mapToScene(at) * dpr;
         const auto snap = QPointF(scene.toPoint()) - scene;
-        const auto host = m_hostOrigin * dpr;
         bar->setPosition(at + snap / dpr);
-        bar->setPixelOffset((host - QPointF(host.toPoint()) - snap) / dpr);
+        bar->setPixelOffset(-snap / dpr);
         bar->setSize(size.expandedTo(QSizeF(0, 0)));
         bar->setVisible(bar->maximum() > 0);
     };

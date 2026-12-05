@@ -10,7 +10,6 @@
 #include <QPropertyAnimation>
 
 class QQuickWindow;
-class QWidget;
 class QWindow;
 
 class Toast : public QObject, public IAnimatable {
@@ -25,7 +24,6 @@ public:
     Q_DISABLE_COPY_MOVE(Toast)
 
 public:
-    static void setGlobalContext(QWidget *context);
     static void setPresentationWindow(QQuickWindow *window);
     static void show(const QString &message);
 
@@ -38,15 +36,14 @@ private slots:
     void hideToast();
 
 private:
-    void setContext(QObject *context);
+    void setContext(QQuickWindow *context);
     void showNextToast();
     void destroyCurrentToast();
     void finishCurrentToast();
     void updateAnimationSettings();
-    [[nodiscard]] QWindow *ownerWindow() const;
     [[nodiscard]] QPoint targetPos(const QWindow &owner) const;
 
-    QPointer<QObject> m_context;
+    QPointer<QQuickWindow> m_context;
     QMetaObject::Connection m_contextDestroyed;
     QPointer<QQuickWindow> m_toastWindow;
     Queue<QString> m_queue;

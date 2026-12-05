@@ -118,8 +118,7 @@ ClipEditorToolBarView::ClipEditorToolBarView(QObject *parent) : QObject(parent) 
     m_content->setObjectName(QStringLiteral("clipEditorToolbar"));
     m_content->setImplicitHeight(28);
     connect(m_content, &QQuickItem::windowChanged, this, [this] {
-        m_content->setProperty("sceneOffset", quickRenderWindowOffset(*m_content));
-        auto *window = quickRenderWindow(m_content);
+        auto *window = quickItemWindow(m_content);
         disconnect(m_screenChanged);
         if (window)
             m_screenChanged = connect(window, &QWindow::screenChanged, d,
@@ -484,7 +483,7 @@ void ClipEditorToolBarViewPrivate::cancelHint(QQuickItem *source) {
 
 qreal ClipEditorToolBarViewPrivate::overflowPopupOffset(QQuickItem *anchor, qreal height,
                                                        qreal margin) const {
-    const auto *window = quickRenderWindow(anchor);
+    const auto *window = quickItemWindow(anchor);
     const auto *screen = window ? window->screen() : nullptr;
     if (!screen)
         return anchor->height();
@@ -642,7 +641,7 @@ void ClipEditorToolBarViewPrivate::confirmLanguageRepair(
     }
 
     auto *dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'),
-                                      quickRenderWindow(q_ptr->quickContent()));
+                                      quickItemWindow(q_ptr->quickContent()));
     constexpr int keep = 1;
     constexpr int repair = 2;
     dialog->setProjectModal();
@@ -795,7 +794,7 @@ void ClipEditorToolBarViewPrivate::onManagePresetsAction(const SingerInfo &singe
     const auto context = commandContext(*runtime);
     const QPointer<SingingClip> clip = m_singingClip;
     const auto clipId = Automation::ClipId(clip->id());
-    auto *parent = quickRenderWindow(q_ptr->quickContent());
+    auto *parent = quickItemWindow(q_ptr->quickContent());
 
     const auto initialData = clip->singerInfo().identifier() == singerInfo.identifier()
                                  ? clip->speakerMixData()

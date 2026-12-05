@@ -30,17 +30,15 @@ QuickDialogWindow::~QuickDialogWindow() = default;
 void QuickDialogWindow::initialize(WindowDialogs::Owner owner, Frame frame) {
     if (!owner)
         owner = WindowDialogs::defaultOwner();
-    const auto context = ObjectContext::of(owner.object());
+    const auto context = ObjectContext::of(owner);
     const SingletonRegistry::Scope scope(context ? context : SingletonRegistry::current());
     ObjectContext::bind(this);
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
-    if (auto *widget = owner.widget(); widget && !owner.window())
-        widget->window()->winId();
-    if (auto *parentWindow = owner.window()) {
-        setScreen(parentWindow->screen());
-        setTransientParent(parentWindow);
-        setIcon(parentWindow->icon());
-        connect(owner.object(), &QObject::destroyed, this, &QuickDialogWindow::dismissWindow);
+    if (owner) {
+        setScreen(owner->screen());
+        setTransientParent(owner);
+        setIcon(owner->icon());
+        connect(owner, &QObject::destroyed, this, &QuickDialogWindow::dismissWindow);
     }
     m_nativeFrame = frame == Frame::Native || appOptions->appearance()->effectiveUseNativeFrame();
     Qt::WindowFlags flags = Qt::Dialog | Qt::WindowTitleHint | Qt::WindowSystemMenuHint |
@@ -120,11 +118,13 @@ bool QuickDialogWindow::runModal() {
         setModality(Qt::ApplicationModal);
     const WindowDialogs::DialogExecution execution(this);
     QEventLoop loop;
-    connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
+    // Let the native hide finish before interrupting the modal dispatcher.
+    // A nested event pump on Cocoa can consume an earlier wake-up event.
+    connect(this, &QObject::destroyed, &loop, &QEventLoop::quit, Qt::QueuedConnection);
     connect(this, &QWindow::visibleChanged, &loop, [&loop](bool visible) {
         if (!visible)
             loop.quit();
-    });
+    }, Qt::QueuedConnection);
     QPointer<QuickDialogWindow> guard(this);
     show();
     if (guard && isVisible())

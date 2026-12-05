@@ -52,7 +52,7 @@ double OptionPageModel::evaluateExpression(QString text) const {
 
 void OptionPageModel::browse(const QString &key) {
     WindowDialogs::chooseDirectory(
-        m_host, QCoreApplication::translate("PathEditor", "Browse directory"), {},
+        m_host, QCoreApplication::translate("SettingsPathList", "Browse directory"), {},
         [page = QPointer(this), key](const QString &path) {
             if (!page)
                 return;

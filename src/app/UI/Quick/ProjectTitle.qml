@@ -57,7 +57,7 @@ Item {
                 width: Math.max(0, parent.width - root.textInset - root.arrowAreaWidth)
                 height: parent.height
                 originRoot: root.Window.contentItem || root
-                rootOrigin: Geometry.renderOffset(root, root.windowOrigin)
+                rootOrigin: Geometry.originOffset(root, root.windowOrigin)
                 text: root.title
                 font: root.labelFont
                 color: root.colors.ink

@@ -6,11 +6,12 @@
 #include <QCoreApplication>
 #include <QFontMetrics>
 #include <QPainter>
-#include <lite/GUI/Controls/ProgressIndicator.h>
 #include <QPainterPath>
 #include <QQuickWindow>
 #include <qqml.h>
 #include <algorithm>
+#include <cmath>
+#include <numbers>
 
 void registerScreenControls() {
     static const int meter =
@@ -155,13 +156,44 @@ void ScreenProgressRaster::paint(QPainter *painter) {
     painter->setRenderHint(QPainter::Antialiasing);
     const auto extent = (size() - QSizeF(2, 2)).toSize();
     clipToDeviceEdges(*painter, QRectF(QPointF{}, extent));
-    if (m_indeterminateTime >= 0)
-        ProgressIndicator::drawIndeterminateBar(*painter, extent, m_track, m_total,
-                                                m_indeterminateTime);
-    else
-        ProgressIndicator::drawDeterminateBar(*painter, extent,
-                                             {m_track, m_total, m_secondary, m_currentTask},
-                                             m_progress);
+    const auto padding = extent.height() / 2;
+    const auto length = extent.width() - 2 * padding;
+    const bool busy = m_indeterminateTime >= 0;
+    if (busy && (length <= 0 || extent.height() <= 0))
+        return;
+
+    QPen pen;
+    pen.setWidth(extent.height());
+    pen.setCapStyle(Qt::RoundCap);
+    const auto line = [&](const QColor &color, int start, int end) {
+        pen.setColor(color);
+        painter->setPen(pen);
+        painter->drawLine(start, padding, end, padding);
+    };
+    const auto right = extent.width() - 1 - padding;
+    line(m_track, padding, right);
+    if (!busy) {
+        line(m_secondary, padding, padding);
+        line(m_total, padding, padding + int(length * m_progress));
+        line(m_currentTask, padding, padding);
+        return;
+    }
+
+    constexpr double speed = 270.0;
+    constexpr double frequency = 0.2;
+    constexpr double minimumLength = 30.0;
+    constexpr double maximumLength = 90.0;
+    const auto head = std::fmod(m_indeterminateTime * speed * length / 360.0, length);
+    const auto pulse = 0.5 + 0.5 * std::sin(m_indeterminateTime * frequency * 2.0 * std::numbers::pi);
+    const auto span = (minimumLength + (maximumLength - minimumLength) * pulse) * length / 360.0;
+    const auto tail = head - span;
+    const auto headX = int(head) + padding;
+    if (tail >= 0) {
+        line(m_total, int(tail) + padding, headX);
+    } else {
+        line(m_total, padding, headX);
+        line(m_total, int(length + tail) + padding, right);
+    }
 }
 
 ScreenShapeRaster::ScreenShapeRaster(QQuickItem *parent) : QQuickPaintedItem(parent) {

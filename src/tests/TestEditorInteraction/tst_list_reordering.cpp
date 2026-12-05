@@ -25,71 +25,18 @@
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/IconLabel.h>
 
-#include <QApplication>
+#include <QCoreApplication>
+#include <QGuiApplication>
 #include <QQmlEngine>
-#include <QCursor>
-#include <QComboBox>
-#include <QDrag>
 #include <QQuickItemGrabResult>
 #include <QScopeGuard>
 #include <QSignalSpy>
-#include <QScrollBar>
-#include <QTimer>
 #include <QTouchEvent>
-#include <QWindow>
 #include <QtTest/QTest>
 
 namespace {
     enum class ReorderResult { Commit, Cancel, ReleaseModel };
-
-    template <typename AfterPress, typename BeforeDrop>
-    void dragSurface(QWidget &surface, QObject &owner, const QPoint &source,
-                     const QPoint &destination, bool cancel, const AfterPress &afterPress,
-                     const BeforeDrop &beforeDrop) {
-        QVERIFY(surface.rect().contains(source));
-        QVERIFY(surface.rect().contains(destination));
-        auto *window = surface.window()->windowHandle();
-        QVERIFY(window);
-        const auto start = window->mapFromGlobal(surface.mapToGlobal(source));
-        const auto finish = window->mapFromGlobal(surface.mapToGlobal(destination));
-        const auto previousCursor = QCursor::pos();
-        const auto restoreInput = qScopeGuard([&] {
-            if (QGuiApplication::mouseButtons().testFlag(Qt::LeftButton))
-                QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, finish);
-            QCursor::setPos(previousCursor);
-        });
-        QCursor::setPos(surface.mapToGlobal(source));
-        QTest::mouseMove(window, start);
-        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
-        afterPress();
-        QVERIFY(QGuiApplication::mouseButtons().testFlag(Qt::LeftButton));
-        bool entered = false;
-        QTimer finishDrag;
-        finishDrag.setInterval(10);
-        QObject::connect(&finishDrag, &QTimer::timeout, &owner, [&] {
-            if (!owner.findChild<QDrag *>())
-                return;
-            finishDrag.stop();
-            entered = true;
-            const auto release = qScopeGuard([&] {
-                if (cancel || QTest::currentTestFailed())
-                    QTest::keyClick(window, Qt::Key_Escape);
-                QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, finish);
-            });
-            QTest::mouseMove(window, finish);
-            beforeDrop();
-        });
-        finishDrag.start();
-        const int direction = finish.y() > start.y() ? 1 : -1;
-        QTest::mouseMove(window,
-                         start + QPoint(0, direction * (QApplication::startDragDistance() + 2)));
-        finishDrag.stop();
-        QVERIFY2(entered, "The handle gesture did not enter Qt's drag loop");
-        QCoreApplication::processEvents();
-    }
 
 }
 
@@ -172,7 +119,7 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
             return;
         if (touch) {
             QTouchEvent canceled(QEvent::TouchCancel, device);
-            QApplication::sendEvent(window, &canceled);
+            QCoreApplication::sendEvent(window, &canceled);
             QTest::touchEvent(window, device).release(0, finish);
         } else {
             QTest::keyClick(window, Qt::Key_Escape);
@@ -188,7 +135,7 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
     if (touch) {
         if (cancel) {
             QTouchEvent event(QEvent::TouchCancel, device);
-            QApplication::sendEvent(window, &event);
+            QCoreApplication::sendEvent(window, &event);
             QVERIFY(!indicator->isVisible());
             QCOMPARE(list->getLabels(), labels);
         }
@@ -448,7 +395,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
                 sequence.move(touchId, finish - QPoint(0, 2)).commit(false);
             } else {
                 QTouchEvent canceled(QEvent::TouchCancel, touchDevice);
-                QApplication::sendEvent(window, &canceled);
+                QCoreApplication::sendEvent(window, &canceled);
             }
             QVERIFY(!list->rootObject()
                          ->findChild<QQuickItem *>(QStringLiteral("trackDropIndicator"))
@@ -704,7 +651,7 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
         QCOMPARE(applied.size(), 0);
         if (cancel && touch) {
             QTouchEvent event(QEvent::TouchCancel, device);
-            QApplication::sendEvent(window, &event);
+            QCoreApplication::sendEvent(window, &event);
         } else if (cancel) {
             QTest::keyClick(window, Qt::Key_Escape);
         }

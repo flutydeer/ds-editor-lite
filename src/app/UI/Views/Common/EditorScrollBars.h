@@ -144,7 +144,6 @@ public:
     }
 
     void setMetrics(const QSizeF &content, const QPointF &offset, const QSizeF &steps = {});
-    void setHostOrigin(QPointF origin);
     bool handleDirectEvent(QEvent *event);
     bool routesPointerEvent(QEvent *event);
 
@@ -169,7 +168,6 @@ private:
     EditorScrollBar *m_vertical;
     QPointer<EditorScrollBar> m_penBar;
     QPointer<QQuickWindow> m_window;
-    QPointF m_hostOrigin;
     QSizeF m_content;
     QPointF m_offset;
     QSizeF m_steps;

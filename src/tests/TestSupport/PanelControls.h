@@ -2,6 +2,7 @@
 
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
+#include "QuickItems.h"
 
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <QDebug>
@@ -18,9 +19,8 @@ namespace TestSupport {
         QVERIFY(button);
         QTRY_VERIFY(quickItemWindowVisible(button));
         QVERIFY(button->isEnabled());
-        auto *window = quickRenderWindow(button);
-        const auto sceneCenter = button->mapToScene(button->boundingRect().center());
-        const auto center = (sceneCenter + quickRenderWindowOffset(*button)).toPoint();
+        auto *window = button->window();
+        const auto center = quickCenter(button);
         QVERIFY2(QRect(QPoint(), window->size()).contains(center),
                  qPrintable(QStringLiteral("Panel button %1 at %2 lies outside the %3 window")
                                 .arg(QString::fromLatin1(name), QDebug::toString(center),

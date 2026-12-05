@@ -16,8 +16,9 @@ Basic.ProgressBar {
                                                                     : "accent.default"]
     readonly property var colors: appearance.colors
     property point rootOrigin: Qt.point(0, 0)
-    property real paintedPosition: position
+    property real paintedPosition: 0
     property real busyTime: 0
+    property bool motionReady: false
 
     from: range.x
     to: range.y
@@ -28,8 +29,35 @@ Basic.ProgressBar {
     background: null
     Accessible.role: Accessible.ProgressBar
 
-    Behavior on paintedPosition {
-        NumberAnimation { duration: bar.appearance.motionDuration; easing.type: Easing.OutQuart }
+    function updatePaintedPosition() {
+        motion.stop()
+        if (!appearance.motionDuration || paintedPosition === position) {
+            paintedPosition = position
+            return
+        }
+        motion.from = paintedPosition
+        motion.to = position
+        motion.duration = appearance.motionDuration
+        motion.start()
+    }
+
+    Component.onCompleted: {
+        paintedPosition = position
+        motionReady = true
+    }
+    onPositionChanged: if (motionReady) updatePaintedPosition()
+    Connections {
+        target: bar.appearance
+        function onMotionChanged() {
+            if (motion.running)
+                bar.updatePaintedPosition()
+        }
+    }
+    NumberAnimation {
+        id: motion
+        target: bar
+        property: "paintedPosition"
+        easing.type: Easing.OutQuart
     }
 
     NumberAnimation on busyTime {

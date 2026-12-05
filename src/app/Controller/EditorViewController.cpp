@@ -5,10 +5,9 @@
 #include "Interface/IEditorView.h"
 #include "Interface/IPanel.h"
 
-#include <QApplication>
 #include <QCoreApplication>
 #include <QEvent>
-#include <QWidget>
+#include <QGuiApplication>
 
 #include <algorithm>
 #include <utility>

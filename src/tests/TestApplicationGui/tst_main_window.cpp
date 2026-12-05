@@ -55,8 +55,6 @@
 #include "UI/Utils/QuickMenu.h"
 #include "Utils/UiLanguageManager.h"
 
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/SwitchButton.h>
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Theme/ThemeIds.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -74,23 +72,15 @@
 #include <lite/Tasking/TaskManager.h>
 
 #include <QApplication>
-#include <QAbstractButton>
 #include <QAccessible>
 #include <QAction>
-#include <QComboBox>
 #include <QCloseEvent>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
 #include <QFileInfo>
-#include <QFileDialog>
-#include <QDialogButtonBox>
 #include <QClipboard>
-#include <QLineEdit>
-#include <QLabel>
 #include <QCursor>
-#include <QToolButton>
-#include <QVBoxLayout>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
@@ -349,12 +339,10 @@ void ApplicationGuiTests::cancelingMainWindowClosePreservesTheEditableDocument()
         answered = true;
         QVERIFY(TestSupport::clickDialogButton(dialog, label));
     });
-    TestSupport::ModalDialogResponse<QFileDialog> cancelPicker([&](QFileDialog &picker) {
+    TestSupport::FilePickerResponse cancelPicker([&](QQuickWindow &picker) {
         QVERIFY(cancelSavePicker && answered);
-        auto *buttons = picker.findChild<QDialogButtonBox *>();
-        QVERIFY(buttons && buttons->button(QDialogButtonBox::Cancel));
         pickerCanceled = true;
-        QTest::mouseClick(buttons->button(QDialogButtonBox::Cancel), Qt::LeftButton);
+        QVERIFY(TestSupport::clickDialogButton(picker, QCoreApplication::translate("QPlatformTheme", "Cancel")));
     });
     QVERIFY(!host.window->close());
     QTRY_VERIFY(answered && (!cancelSavePicker || pickerCanceled) &&
@@ -1662,10 +1650,9 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
     const auto restoreDialogs = qScopeGuard(
         [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
     bool sawPicker = false;
-    TestSupport::ModalDialogResponse<QFileDialog> dismiss([&](QFileDialog &picker) {
+    TestSupport::FilePickerResponse dismiss([&](QQuickWindow &picker) {
         sawPicker = true;
-        QCOMPARE(picker.acceptMode(), QFileDialog::AcceptOpen);
-        picker.reject();
+        picker.close();
     });
     openPopup();
     if (QTest::currentTestFailed())
@@ -1761,36 +1748,41 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     const auto restoreDialogs = qScopeGuard(
         [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
-    const auto chooseFile = [&](const char *action, const QString &path, bool save, bool accept,
-                                const char *submenu = nullptr) {
+    const auto chooseFile = [&](const char *action, const QString &path, bool accept,
+                                const char *submenu = nullptr, const QString &declineOverwrite = {}) {
         bool chosen = false;
-        TestSupport::ModalDialogResponse<QDialog> answer(
-            [&](QDialog &dialog) {
-                auto *picker = qobject_cast<QFileDialog *>(&dialog);
-                QVERIFY2(picker, qPrintable(QStringLiteral("%1 opened %2 (%3)").arg(
-                    QString::fromLatin1(action), dialog.windowTitle(),
-                    QString::fromLatin1(dialog.metaObject()->className()))));
-                QCOMPARE(picker->acceptMode(),
-                         save ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+        TestSupport::FilePickerResponse answer(
+            [&](QQuickWindow &picker) {
                 chosen = true;
+                if (!declineOverwrite.isEmpty()) {
+                    TestSupport::enterFilePath(picker, declineOverwrite);
+                    const auto no = QCoreApplication::translate("QPlatformTheme", "&No").remove(u'&');
+                    QQuickItem *decline = nullptr;
+                    QTRY_VERIFY((decline = TestSupport::findQuickItem(picker.contentItem(), [&](QQuickItem *item) {
+                        return item->isVisible() && item->isEnabled() &&
+                               item->metaObject()->indexOfSignal("clicked()") >= 0 &&
+                               item->property("text").toString().remove(u'&') == no;
+                    })));
+                    QTest::mouseClick(&picker, Qt::LeftButton, {}, TestSupport::quickCenter(decline));
+                }
                 if (accept)
-                    TestSupport::acceptFile(*picker, path);
+                    TestSupport::enterFilePath(picker, path);
                 else
-                    picker->reject();
+                    picker.close();
             });
         activateMainMenuAction(window, action, submenu,
                                accept ? MenuInput::Pointer : MenuInput::Action);
         if (QTest::currentTestFailed())
             return;
-        QTRY_VERIFY_WITH_TIMEOUT(chosen && !documentWorkflowController->busy(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(chosen && !runtime.documentBusy(runtime.documentVersion().documentId), 10000);
     };
     const auto initial = runtime.documentVersion();
-    chooseFile("&Open...", sourcePath, false, false);
+    chooseFile("&Open...", sourcePath, false);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(runtime.documentVersion(), initial);
     QVERIFY(documentWorkflowController->projectPath().isEmpty());
-    chooseFile("&Open...", sourcePath, false, true);
+    chooseFile("&Open...", sourcePath, true);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(QFileInfo(documentWorkflowController->projectPath()).canonicalFilePath(),
@@ -1807,7 +1799,7 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
                                           QStringLiteral("Saved from the menu")));
     const auto *edit = historyManager->nextUndoEntry();
     QVERIFY(edit);
-    chooseFile("Save &as...", savedPath, true, false);
+    chooseFile("Save &as...", savedPath, false);
     if (QTest::currentTestFailed())
         return;
     QVERIFY(!QFileInfo::exists(savedPath));
@@ -1815,7 +1807,7 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
              QFileInfo(sourcePath).canonicalFilePath());
     QCOMPARE(historyManager->nextUndoEntry(), edit);
     QVERIFY(!historyManager->isOnSavePoint());
-    chooseFile("Save &as...", savedPath, true, true);
+    chooseFile("Save &as...", savedPath, true, nullptr, sourcePath);
     if (QTest::currentTestFailed())
         return;
     QVERIFY(QFileInfo(savedPath).isFile());
@@ -1869,11 +1861,11 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
     const auto modelBeforeExport = TestSupport::projectSnapshot(*context->m_appModel);
     const auto *undoBeforeExport = historyManager->nextUndoEntry();
     const auto midiPath = directory.filePath(QStringLiteral("导出.mid"));
-    chooseFile("MIDI file...", midiPath, true, false, "Export");
+    chooseFile("MIDI file...", midiPath, false, "Export");
     if (QTest::currentTestFailed())
         return;
     QVERIFY(!QFileInfo::exists(midiPath));
-    chooseFile("MIDI file...", midiPath, true, true, "Export");
+    chooseFile("MIDI file...", midiPath, true, "Export");
     if (QTest::currentTestFailed())
         return;
     const auto midi = MidiFileParser::parse(midiPath);
@@ -2708,14 +2700,10 @@ void ApplicationGuiTests::detachedMenuSaveActionsReachDocumentWorkflow() {
     for (auto *menu : {primaryMenu, secondaryMenu}) {
         for (auto *action : {menu->actionSave(), menu->actionSaveAs()}) {
             QPointer<QWindow> origin;
-            QTimer cancel;
-            connect(&cancel, &QTimer::timeout, &window, [&] {
-                if (auto *picker = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
-                    origin = picker->windowHandle()->transientParent();
-                    picker->reject();
-                }
+            TestSupport::FilePickerResponse cancel([&](QQuickWindow &picker) {
+                origin = picker.transientParent();
+                picker.close();
             });
-            cancel.start(10);
             action->trigger();
             QTRY_COMPARE(origin.data(), menu == primaryMenu ? static_cast<QWindow *>(&window)
                                                             : static_cast<QWindow *>(detached));

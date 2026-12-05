@@ -80,7 +80,6 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     connect(m_quickContent, SIGNAL(windowOriginChanged()), this, SLOT(syncQuickOrigins()));
     connect(m_quickContent, SIGNAL(rasterScaleChanged()), this, SLOT(syncQuickOrigins()));
     connect(m_quickContent, &QQuickItem::windowChanged, this, [this, syncVisibility] {
-        m_quickContent->setProperty("renderOrigin", quickRenderWindowOffset(*m_quickContent));
         syncQuickOrigins();
         syncVisibility();
     });
@@ -99,12 +98,9 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     m_emptyState = qobject_cast<QQuickItem *>(notice.createWithInitialProperties(
         {{"parent", QVariant::fromValue<QQuickItem *>(canvas)},
          {"controlFont", QGuiApplication::font()},
-         {"colors", parameterControlPalette()}, {"externalScene", true}}));
+         {"colors", parameterControlPalette()}}));
     if (m_emptyState) {
         m_emptyState->setParent(canvas);
-        connect(m_emptyState, &QQuickItem::windowChanged, this, [this] {
-            m_emptyState->setProperty("renderOrigin", quickRenderWindowOffset(*m_emptyState));
-        });
         connect(m_emptyState, SIGNAL(actionRequested()), this, SLOT(onEmptyStateAction()));
         connect(ThemeManager::instance(), &ThemeManager::themeChanged, m_emptyState,
                 [this] { m_emptyState->setProperty("colors", parameterControlPalette()); });

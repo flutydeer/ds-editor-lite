@@ -7,11 +7,7 @@
 
 #include <QApplication>
 #include <QFile>
-#include <QDir>
 #include <QFontDatabase>
-#include <QMenu>
-#include <QStyle>
-#include <QWidget>
 
 FontManager &FontManager::instance() {
     static FontManager instance;
@@ -33,7 +29,6 @@ void FontManager::loadMusicFont() {
     if (!QFile::exists(fontPath)) {
         qWarning() << "FontManager: Music font file not found in resources at" << fontPath;
         qWarning() << "FontManager: Falling back to default font:" << m_fallbackFontFamily;
-        m_musicFontLoaded = false;
         return;
     }
 
@@ -42,7 +37,6 @@ void FontManager::loadMusicFont() {
     if (fontId == -1) {
         qWarning() << "FontManager: Failed to load music font from" << fontPath;
         qWarning() << "FontManager: Falling back to default font:" << m_fallbackFontFamily;
-        m_musicFontLoaded = false;
         return;
     }
 
@@ -51,18 +45,11 @@ void FontManager::loadMusicFont() {
     if (fontFamilies.isEmpty()) {
         qWarning() << "FontManager: No font families found in" << fontPath;
         qWarning() << "FontManager: Falling back to default font:" << m_fallbackFontFamily;
-        m_musicFontLoaded = false;
         return;
     }
 
     m_musicFontFamily = fontFamilies.first();
-    m_musicFontLoaded = true;
-
     qInfo() << "FontManager: Successfully loaded music font:" << m_musicFontFamily;
-}
-
-const QString &FontManager::fallbackFontFamily() const {
-    return m_fallbackFontFamily;
 }
 
 void FontManager::applyInterfaceFont(const QString &family) {
@@ -71,38 +58,12 @@ void FontManager::applyInterfaceFont(const QString &family) {
     font.setHintingPreference(QFont::PreferNoHinting);
     font.setPixelSize(13);
     QApplication::setFont(font);
-
-    // Refresh the resolved font cache on widget menus. Re-polishing resolves
-    // the stylesheet for the other widget surfaces.
-    const auto widgets = QApplication::allWidgets();
-    for (auto *widget : widgets) {
-        if (!widget)
-            continue;
-        if (qobject_cast<QMenu *>(widget) && !widget->testAttribute(Qt::WA_SetFont))
-            widget->setFont(font);
-        if (auto *st = widget->style()) {
-            st->unpolish(widget);
-            st->polish(widget);
-        }
-        widget->update();
-    }
 }
 
 QFont FontManager::musicUIFont(int pixelSize) const {
     QFont font;
-
-    if (m_musicFontLoaded) {
-        font.setFamily(m_musicFontFamily);
-    } else {
-        font.setFamily(m_fallbackFontFamily);
-    }
-
+    font.setFamily(m_musicFontFamily.isEmpty() ? m_fallbackFontFamily : m_musicFontFamily);
     font.setPixelSize(pixelSize);
     font.setHintingPreference(QFont::PreferNoHinting);
-
     return font;
-}
-
-bool FontManager::isMusicFontLoaded() const {
-    return m_musicFontLoaded;
 }

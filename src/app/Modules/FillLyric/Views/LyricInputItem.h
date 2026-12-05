@@ -105,6 +105,7 @@ namespace FillLyric {
         void onBtnImportLrcClicked();
 
     private:
+        void readLrc(const QString &fileName);
         std::vector<std::string> priorityLanguages() const;
         void updateCount();
 

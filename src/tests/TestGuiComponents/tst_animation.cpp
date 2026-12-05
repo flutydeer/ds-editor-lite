@@ -8,12 +8,12 @@
 #include <lite/GUI/Controls/ToolTipFilter.h>
 
 #include <QtTest/QTest>
+#include <QKeySequence>
 #include <QPointer>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
-#include <QPushButton>
-#include <QEnterEvent>
 
 #include <memory>
 
@@ -156,33 +156,35 @@ void GuiComponentTests::toastContextLifetime() {
 }
 
 void GuiComponentTests::tooltipHoverRestoresUpdatedContent() {
-    QPushButton button(QStringLiteral("Action"));
-    button.setToolTip(QStringLiteral("Action tooltip"));
-    button.setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
-    ToolTipFilter filter(&button, 0, false, false);
-    button.installEventFilter(&filter);
-    filter.setMessage({QStringLiteral("First description"), QStringLiteral("Second description")});
-    button.show();
-    const auto enter = [&] {
-        const QPointF position = button.rect().center();
-        QEnterEvent event(position, position, button.mapToGlobal(position.toPoint()));
-        QApplication::sendEvent(&button, &event);
-    };
-    enter();
-    QTRY_VERIFY(button.findChild<ToolTip *>());
-    auto tip = QPointer(button.findChild<ToolTip *>());
+    QQuickWindow window;
+    window.resize(320, 180);
+    auto *control = window.contentItem();
+    const auto title = QStringLiteral("Action tooltip");
+    const auto shortcut = QKeySequence(Qt::CTRL | Qt::Key_K).toString();
+    const QStringList initialMessage{QStringLiteral("First description"),
+                                     QStringLiteral("Second description")};
+    ToolTipFilter filter(control, 0, false);
+    filter.setTitle(title);
+    filter.setShortcutKey(shortcut);
+    filter.setMessage(initialMessage);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    filter.setHovered(true, control);
+    QTRY_VERIFY(control->findChild<ToolTip *>());
+    auto tip = QPointer(control->findChild<ToolTip *>());
     QVERIFY(tip);
     QTRY_VERIFY(tip->isExposed());
-    QCOMPARE(tip->title(), button.toolTip());
-    QCOMPARE(tip->shortcutKey(), button.shortcut().toString());
-    QCOMPARE(tip->message(), filter.message());
+    QCOMPARE(tip->transientParent(), &window);
+    QCOMPARE(tip->title(), title);
+    QCOMPARE(tip->shortcutKey(), shortcut);
+    QCOMPARE(tip->message(), initialMessage);
 #if QT_CONFIG(accessibility)
     const auto *accessible = QAccessible::queryAccessibleInterface(tip);
     QVERIFY(accessible);
     QCOMPARE(accessible->role(), QAccessible::ToolTip);
-    QCOMPARE(accessible->text(QAccessible::Name), button.toolTip());
-    QCOMPARE(accessible->text(QAccessible::Accelerator), button.shortcut().toString());
-    QCOMPARE(accessible->text(QAccessible::Description), filter.message().join('\n'));
+    QCOMPARE(accessible->text(QAccessible::Name), title);
+    QCOMPARE(accessible->text(QAccessible::Accelerator), shortcut);
+    QCOMPARE(accessible->text(QAccessible::Description), initialMessage.join('\n'));
 #endif
     const auto original = tip->grabWindow();
     QVERIFY(!original.isNull());
@@ -193,21 +195,21 @@ void GuiComponentTests::tooltipHoverRestoresUpdatedContent() {
         return !updated.isNull() && updated.height() < original.height();
     }());
 
-    QEvent leave(QEvent::Leave);
-    QApplication::sendEvent(&button, &leave);
+    filter.setHovered(false);
     // An owner can dismiss the same card while its deferred deletion is pending.
     if (tip)
         tip->hideWithAnimation();
     QTRY_VERIFY(tip.isNull());
-    button.setToolTip(QStringLiteral("Changed action"));
+    const auto changedTitle = QStringLiteral("Changed action");
+    filter.setTitle(changedTitle);
     filter.setMessage({QStringLiteral("Description after reopening")});
-    enter();
-    QTRY_VERIFY(button.findChild<ToolTip *>());
-    tip = button.findChild<ToolTip *>();
+    filter.setHovered(true, control);
+    QTRY_VERIFY(control->findChild<ToolTip *>());
+    tip = control->findChild<ToolTip *>();
     QTRY_VERIFY(tip->isVisible());
-    QCOMPARE(tip->title(), button.toolTip());
-    QCOMPARE(tip->shortcutKey(), button.shortcut().toString());
+    QCOMPARE(tip->title(), changedTitle);
+    QCOMPARE(tip->shortcutKey(), shortcut);
     QCOMPARE(tip->message(), QStringList{QStringLiteral("Description after reopening")});
-    button.hide();
+    window.hide();
     QTRY_VERIFY(tip.isNull());
 }

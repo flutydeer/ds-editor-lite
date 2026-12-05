@@ -33,19 +33,13 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QKeySequence>
-#include <QLineEdit>
-#include <QListWidget>
 #include <QLocale>
-#include <QPushButton>
 #include <QScopeGuard>
-#include <QScrollArea>
 #include <QSignalSpy>
 #include <QFile>
 #include <QDir>
 #include <QtTest/QTest>
-#include <QAbstractItemView>
 #include <QTimer>
-#include <QToolButton>
 #include <QTouchEvent>
 
 #include <cmath>
@@ -461,11 +455,41 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
             }
         }
         TestSupport::revealSetting(panel, panSlider);
-        QTest::mouseClick(&panel, Qt::LeftButton, {},
-                          panSlider->mapToScene({panSlider->width() * 5 / 8,
-                                                panSlider->height() / 2}).toPoint());
-        panSlider->forceActiveFocus();
+        const auto pointAt = [&](qreal x) {
+            return panSlider->mapToScene({x, panSlider->height() / 2}).toPoint();
+        };
+        const auto thumb = pointAt(panSlider->width() * 5 / 8);
+        const auto right = pointAt(panSlider->width() - 3);
+        QTest::mouseClick(&panel, Qt::RightButton, {}, right);
+        QCOMPARE(pan->property("numericValue").toInt(), 25);
+        const auto storedPan = [&] { return AudioSettings::devicePan(); };
+        QCOMPARE(storedPan(), 0.25);
+        QTest::mousePress(&panel, Qt::LeftButton, {}, thumb);
+        auto release = qScopeGuard([&] { QTest::mouseRelease(&panel, Qt::LeftButton, {}, right); });
+        QTest::mouseMove(&panel, right);
+        QTRY_COMPARE(pan->property("numericValue").toInt(), 100);
+        QCOMPARE(mixer->pan(), 1.0f);
+        QCOMPARE(storedPan(), 0.25);
+        QTest::mouseRelease(&panel, Qt::LeftButton, {}, right);
+        release.dismiss();
+        QCOMPARE(storedPan(), 1.0);
         QVERIFY(panSlider->hasActiveFocus());
+        QTest::keyClick(&panel, Qt::Key_Right);
+        QCOMPARE(storedPan(), 1.0);
+        QTest::mouseDClick(&panel, Qt::LeftButton, {}, right);
+        QCOMPARE(storedPan(), 0.0);
+        QTest::keyClick(&panel, Qt::Key_PageUp);
+        QCOMPARE(storedPan(), 0.1);
+        QTest::keyClick(&panel, Qt::Key_Home);
+        QCOMPARE(storedPan(), -1.0);
+        QTest::keyClick(&panel, Qt::Key_Space);
+        QCOMPARE(storedPan(), 0.0);
+
+        TestSupport::enterSettingText(panel, pan->property("contentItem").value<QQuickItem *>(),
+                                      QStringLiteral("25"));
+        if (QTest::currentTestFailed())
+            return;
+        panSlider->forceActiveFocus();
         QTest::keyClick(&panel, Qt::Key_Right);
         QCOMPARE(pan->property("numericValue").toInt(), 26);
         QCOMPARE(mixer->pan(), 0.26f);
@@ -572,7 +596,8 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         QCOMPARE(helper->m_cachedGenerator, int(talcs::NoteSynthesizer::Square));
 
         TestSupport::enterSettingText(panel, amplitude->property("contentItem").value<QQuickItem *>(), QLocale().toString(-12.0));
-        TestSupport::enterSettingText(panel, attack->property("contentItem").value<QQuickItem *>(), QStringLiteral("15"));
+        TestSupport::enterSettingText(panel, attack->property("contentItem").value<QQuickItem *>(),
+                                      QStringLiteral("45/3"));
         TestSupport::enterSettingText(panel, decay->property("contentItem").value<QQuickItem *>(), QStringLiteral("250"));
         TestSupport::enterSettingText(panel, sustain->property("contentItem").value<QQuickItem *>(), QStringLiteral("35"));
         TestSupport::enterSettingText(panel, release->property("contentItem").value<QQuickItem *>(), QStringLiteral("25"));

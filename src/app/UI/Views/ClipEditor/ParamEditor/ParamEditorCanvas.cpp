@@ -47,7 +47,7 @@ void ParamEditorCanvas::bindNativeWindow() {
     m_nativeWindow = window();
     if (m_nativeWindow) {
         m_nativeWindow->installEventFilter(this);
-        if (auto *display = quickRenderWindow(this)) {
+        if (auto *display = quickItemWindow(this)) {
             m_nativeActivation = connect(display, &QWindow::activeChanged, this, [this, display] {
                 if (!display->isActive())
                     cancelInput();

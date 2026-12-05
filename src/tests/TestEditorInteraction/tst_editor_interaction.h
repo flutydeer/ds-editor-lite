@@ -93,7 +93,6 @@ private slots:
     void wheelMotionSettingsAndExternalInputPreserveDestinations_data();
     void wheelMotionSettingsAndExternalInputPreserveDestinations();
     void wheelAndNativeZoomAnchors();
-    void controlWheelPolicies();
     void editingFocusProtectsTextInput();
     void editorShortcutOverridesFocusedTool();
     void editorShortcutPreservesOtherWindows();

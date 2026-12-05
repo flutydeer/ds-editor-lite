@@ -5,7 +5,6 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QGuiApplication>
 #include <QQmlListReference>
-#include <QQuickRenderControl>
 #include <QQuickWindow>
 #include <utility>
 
@@ -82,8 +81,6 @@ void WindowTitleLayout::attachQuickPresentation(QQuickItem *parent) {
                                      &WindowTitleLayout::resizeQuickPresentation));
         m_connections.append(connect(parent, &QQuickItem::heightChanged, this,
                                      &WindowTitleLayout::resizeQuickPresentation));
-        m_connections.append(connect(parent, &QQuickItem::windowChanged, this,
-                                     &WindowTitleLayout::resizeQuickPresentation));
         resizeQuickPresentation();
     }
 }
@@ -95,10 +92,6 @@ QQuickItem *WindowTitleLayout::quickControl(Section section) const {
 void WindowTitleLayout::resizeQuickPresentation() {
     if (!m_quickParent)
         return;
-    QPoint offset;
-    if (auto *scene = m_root->window())
-        QQuickRenderControl::renderWindowFor(scene, &offset);
-    m_root->setProperty("renderOffset", QPointF(offset));
     m_root->setSize(m_quickParent->size());
 }
 

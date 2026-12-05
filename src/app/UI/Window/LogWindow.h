@@ -9,7 +9,6 @@
 #include <QSortFilterProxyModel>
 
 class QItemSelectionModel;
-class QWidget;
 
 /// Table model holding all messages received from LogBus (bounded, oldest dropped)
 class LogWindowModel final : public QAbstractTableModel {

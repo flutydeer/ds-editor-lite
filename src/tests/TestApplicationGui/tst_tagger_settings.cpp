@@ -24,7 +24,6 @@ namespace {
             QStringList{TestSupport::fixtureLanguage()}, TestSupport::fixtureLanguage(), QString());
     }
 }
-#include <QApplication>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>

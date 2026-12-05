@@ -51,8 +51,12 @@ ThemedTextField {
     }
     onTextEdited: dirty = true
     onActiveFocusChanged: {
-        if (!activeFocus) finish()
-        else if (focusReason === Qt.TabFocusReason || focusReason === Qt.BacktabFocusReason) selectAll()
+        if (!activeFocus) {
+            if (!contextMenu?.visible)
+                finish()
+        } else if (focusReason === Qt.TabFocusReason || focusReason === Qt.BacktabFocusReason) {
+            selectAll()
+        }
     }
     onAccepted: if (finish()) confirmed()
     Keys.onTabPressed: function(event) {
@@ -70,7 +74,7 @@ ThemedTextField {
             step(event.key === Qt.Key_PageUp ? 10 : -10)
             event.accepted = true
         } else if (event.key === Qt.Key_Menu) {
-            contextMenu.popup()
+            field.Basic.ContextMenu.menu.popup()
             event.accepted = true
         }
     }
@@ -112,39 +116,32 @@ ThemedTextField {
             event.accepted = true
         }
     }
-    TapHandler {
-        acceptedButtons: Qt.RightButton
-        onTapped: function(point) { contextMenu.popup(field, point.position) }
-    }
-    Basic.Menu {
+    Basic.ContextMenu.menu: TextEditMenu {
         id: contextMenu
-        popupType: Basic.Popup.Window
-        font: field.font
-        palette.window: field.colors["surface.popup"]
-        palette.windowText: field.colors["text.primary"]
-        palette.text: field.colors["text.primary"]
-        palette.buttonText: field.colors["text.primary"]
-        palette.highlight: field.colors["control.fill.hover"]
-        palette.highlightedText: field.colors["text.primary"]
-        background: Rectangle {
-            color: field.colors["surface.popup"]
-            radius: 6
-            border.color: field.colors["control.border.default"]
+        editor: field
+        colors: field.colors
+        onClosed: Qt.callLater(() => {
+            if (!field.activeFocus)
+                field.finish()
+        })
+        Basic.MenuSeparator {}
+        QuickMenuChoice {
+            colors: field.colors
+            menuFont: field.font
+            text: qsTranslate("SVS::ExpressionSpinBox", "Step Up")
+            glyph: "chevron_up_16_regular"
+            onTriggered: field.step(1)
         }
-        Basic.MenuItem { text: qsTranslate("QLineEdit", "&Undo"); enabled: field.canUndo; onTriggered: field.undo() }
-        Basic.MenuItem { text: qsTranslate("QLineEdit", "&Redo"); enabled: field.canRedo; onTriggered: field.redo() }
-        Basic.MenuSeparator {}
-        Basic.MenuItem { text: qsTranslate("QLineEdit", "Cu&t"); enabled: field.selectedText.length > 0; onTriggered: field.cut() }
-        Basic.MenuItem { text: qsTranslate("QLineEdit", "&Copy"); enabled: field.selectedText.length > 0; onTriggered: field.copy() }
-        Basic.MenuItem { text: qsTranslate("QLineEdit", "&Paste"); enabled: field.canPaste; onTriggered: field.paste() }
-        Basic.MenuItem { text: qsTranslate("QLineEdit", "Delete"); enabled: field.selectedText.length > 0; onTriggered: field.remove(field.selectionStart, field.selectionEnd) }
-        Basic.MenuItem { text: qsTranslate("QLineEdit", "Select All"); onTriggered: field.selectAll() }
-        Basic.MenuSeparator {}
-        Basic.MenuItem { text: qsTranslate("SVS::ExpressionSpinBox", "Step Up"); onTriggered: field.step(1) }
-        Basic.MenuItem { text: qsTranslate("SVS::ExpressionSpinBox", "Step Down"); onTriggered: field.step(-1) }
+        QuickMenuChoice {
+            colors: field.colors
+            menuFont: field.font
+            text: qsTranslate("SVS::ExpressionSpinBox", "Step Down")
+            glyph: "chevron_down_16_regular"
+            onTriggered: field.step(-1)
+        }
     }
     function dismissMenu(): bool {
-        if (!contextMenu.visible) return false
+        if (!contextMenu?.visible) return false
         contextMenu.close()
         return true
     }

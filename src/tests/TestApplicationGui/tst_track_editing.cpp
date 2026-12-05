@@ -29,12 +29,10 @@
 #include <QApplication>
 #include <QCursor>
 #include <QImage>
-#include <QLineEdit>
 #include <QMouseEvent>
 #include <QPixmap>
 #include <QQuickWindow>
 #include <QScopeGuard>
-#include <QScrollBar>
 #include <QSignalSpy>
 #include <QtTest/QTest>
 

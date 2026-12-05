@@ -83,6 +83,11 @@ void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout() {
     dialog.setCommands({openFolder, cancel});
     QTRY_VERIFY(!buttonRect(dialog, openFolder.text).isEmpty() &&
                 buttonRect(dialog, openFolder.text).right() < buttonRect(dialog, cancel.text).left());
+    if (policy == QDialogButtonBox::MacLayout) {
+        const auto midpoint = dialog.mapToGlobal(QPoint(dialog.width() / 2, 0)).x();
+        QTRY_VERIFY(buttonRect(dialog, openFolder.text).right() < midpoint &&
+                    buttonRect(dialog, cancel.text).left() > midpoint);
+    }
     QTest::keyClick(&dialog, Qt::Key_Return);
     QCOMPARE(chosen.size(), 1);
     QCOMPARE(chosen.takeFirst().first().toInt(), openFolder.id);

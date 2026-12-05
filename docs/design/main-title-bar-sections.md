@@ -57,7 +57,7 @@ Windows 三键则是判断写成了“是否无边框”：`systemButtons` 只�
 
 独立面板使用 `MainTitleBar` 的缩减布局。自绘标题栏在主窗口项目名的位置显示所属工程和当前面板的名称，文字左对齐、垂直居中，宽度不足时在右侧显示省略号。使用窗口内菜单时，标题紧接菜单后的分隔线。使用全局菜单时，标题紧接左侧的系统按钮或图标预留区。使用系统边框时，窗口标题由系统排版。
 
-分离窗口是没有 QWidget parent 的独立顶层窗口，由主窗口显式持有，窗口模型见 `detached-panel-window.md`。macOS 无边框分离窗口也使用同一套 74 像素红绿灯槽位、QWK 定位和 full-size content 补偿，并关闭 Qt 的安全区自动留白。原生红色关闭按钮经 `closeEvent()` 请求重新嵌回主窗口，保留编辑状态。
+分离窗口由主窗口显式持有，是独立的顶层 `QQuickWindow`，窗口模型见 `detached-panel-window.md`。macOS 无边框分离窗口也使用同一套 74 像素红绿灯槽位、QWK 定位和 full-size content 补偿，并关闭 Qt 的安全区自动留白。原生红色关闭按钮经 `closeEvent()` 请求重新嵌回主窗口，保留编辑状态。
 
 ## 双击标题栏
 

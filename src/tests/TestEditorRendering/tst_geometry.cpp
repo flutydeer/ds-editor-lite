@@ -470,7 +470,7 @@ void EditorRenderingTests::audioLoadHintRing() {
     QCOMPARE(scaled.ringRadius, block.ringRadius * 2.0);
     QCOMPARE(scaled.ringCenter.x(), block.ringCenter.x() * 2.0);
 
-    // The arc keeps the sweep of the ProgressIndicator ring, its points sit on the layout's circle,
+    // The arc's points sit on the layout's circle,
     // and it ends where headDegrees() says, measured clockwise from twelve o'clock
     const QPointF center(30.0, 30.0);
     constexpr double radius = 5.0;

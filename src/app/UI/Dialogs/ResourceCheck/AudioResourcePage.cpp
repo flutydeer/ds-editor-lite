@@ -5,7 +5,6 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include "Modules/Audio/AudioContext.h"
-#include "Modules/Import/AudioFilePreparer.h"
 #include "UI/Utils/AudioFilePicker.h"
 #include <lite/Support/ObjectContext.h>
 
@@ -143,22 +142,15 @@ void AudioResourcePage::relink() {
     const SingletonRegistry::Scope scope(ObjectContext::of(this));
     const auto target = selectedRow()->clip;
     const auto clipId = target->id();
-    const QPointer<AudioResourcePage> page(this);
-    QString fileName;
-    QVariant userData;
-    QString entryClassName;
-    std::unique_ptr<talcs::AbstractAudioFormatIO> format(AudioFilePicker::getOpenAudioFileIO(
-        AudioContext::instance()->formatManager(), fileName, userData, entryClassName, m_host,
-        tr("Select an Audio File"), QStringLiteral(".")));
-    if (!format || !page || !target || appModel->findClipById(clipId) != target)
-        return;
-
-    trackController->onRelocateAudioClip(clipId, fileName, format.release(),
-                                         AudioFilePreparer::makeWorkspace(userData, entryClassName));
-
-    // The manual relink is undoable. Nearby files are recovered only after their hashes match.
-    if (target && target->pathStatus() == AudioClip::PathStatus::Normal && target->path() == fileName)
-        audioDecodingController->resolveMissingClipsNear(fileName);
+    AudioFilePicker::open(AudioContext::instance()->formatManager(), m_host, tr("Select an Audio File"),
+        QStringLiteral("."), [page = QPointer(this), target, clipId](AudioFilePicker::Selection file) {
+            if (!file.io || !page || !target || appModel->findClipById(clipId) != target)
+                return;
+            trackController->onRelocateAudioClip(clipId, file.path, file.io.release(), file.workspace);
+            // Nearby files are recovered only after their hashes match.
+            if (target && target->pathStatus() == AudioClip::PathStatus::Normal && target->path() == file.path)
+                audioDecodingController->resolveMissingClipsNear(file.path);
+        });
 }
 
 void AudioResourcePage::confirm() {

@@ -541,7 +541,7 @@ void TrackCanvasItem::watchWindow(QQuickWindow *quick) {
     if (!quick)
         return;
     quick->installEventFilter(this);
-    if (auto *display = quickRenderWindow(this)) {
+    if (auto *display = quickItemWindow(this)) {
         m_visibility = connect(display, &QWindow::visibleChanged, this, [this](bool visible) {
             if (!visible) {
                 interruptNavigation();

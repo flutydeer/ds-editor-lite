@@ -2,16 +2,14 @@
 
 #include <QAccessible>
 #include <QApplication>
-#include <QDialog>
 #include <QEvent>
-#include <QFileDialog>
-#include <QFileInfo>
-#include <QLineEdit>
-#include <QMessageBox>
+#include <QClipboard>
+#include <QDir>
 #include <QPointer>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QTest>
 #include <QTimer>
-#include <QWidget>
 #include <QWindow>
 #include <functional>
 #include <type_traits>
@@ -41,9 +39,8 @@ namespace TestSupport {
                         return;
                     answer(*dialog);
                     if (dialog && dialog->isVisible()) {
-                        const auto title = dialog->property(
-                            std::is_base_of_v<QWindow, Dialog> ? "title" : "windowTitle").toString();
-                        dialog->reject();
+                        const auto title = dialog->title();
+                        dialog->close();
                         if (!QTest::currentTestFailed())
                             QFAIL(qPrintable(QStringLiteral("Modal dialog stayed open: %1").arg(title)));
                     }
@@ -56,23 +53,30 @@ namespace TestSupport {
         std::function<bool(const Dialog &)> matches;
     };
 
-    inline void acceptFile(QFileDialog &picker, const QString &path) {
-        auto *name = picker.findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
-        QVERIFY(name);
-        // selectFile leaves an actively edited name alone. Release it so the
-        // selection and the name both refer to the requested save destination.
-        name->clearFocus();
-        picker.selectFile(path);
-        const auto files = picker.selectedFiles();
-        QCOMPARE(files.size(), 1);
-        const QFileInfo selected(files.first());
-        const QFileInfo expected(path);
-        QCOMPARE(selected.fileName(), expected.fileName());
-        QCOMPARE(selected.dir().canonicalPath(), expected.dir().canonicalPath());
-        const ModalDialogResponse<QMessageBox> unexpectedPrompt([](QMessageBox &prompt) {
-            QFAIL(qPrintable(prompt.text()));
-        });
-        static_cast<QDialog &>(picker).accept();
+    class FilePickerResponse {
+    public:
+        explicit FilePickerResponse(std::function<void(QQuickWindow &)> answer)
+            : m_response(std::move(answer), [](const QQuickWindow &window) {
+                  return window.objectName() == QStringLiteral("filePicker");
+              }) {}
+    private:
+        ModalDialogResponse<QQuickWindow> m_response;
+    };
+
+    inline void enterFilePath(QQuickWindow &picker, const QString &path) {
+        QVERIFY(QTest::qWaitForWindowExposed(&picker));
+        picker.requestActivate();
+        QVERIFY(QTest::qWaitForWindowFocused(&picker));
+        QTest::keyClick(&picker, Qt::Key_L, Qt::ControlModifier);
+        QQuickItem *field = nullptr;
+        QTRY_VERIFY((field = picker.activeFocusItem()) &&
+                    field->metaObject()->indexOfMethod("selectAll()") >= 0);
+        const auto text = QDir::toNativeSeparators(path);
+        QGuiApplication::clipboard()->setText(text);
+        QTest::keySequence(&picker, QKeySequence::SelectAll);
+        QTest::keySequence(&picker, QKeySequence::Paste);
+        QCOMPARE(field->property("text").toString(), text);
+        QTest::keyClick(&picker, Qt::Key_Return);
     }
 
     inline QAccessibleInterface *visibleControl(QAccessibleInterface *root, QAccessible::Role role,
@@ -120,19 +124,10 @@ namespace TestSupport {
 
     template <typename Dialog>
     Dialog *visibleDialogForWindow(const QWindow &owner) {
-        if constexpr (std::is_base_of_v<QWindow, Dialog>) {
-            for (auto *window : QGuiApplication::topLevelWindows()) {
-                auto *dialog = qobject_cast<Dialog *>(window);
-                if (dialog && dialog->isVisible() && dialog->transientParent() == &owner)
-                    return dialog;
-            }
-        } else {
-            for (auto *widget : QApplication::topLevelWidgets()) {
-                auto *dialog = qobject_cast<Dialog *>(widget);
-                if (dialog && dialog->isVisible() && dialog->windowHandle() &&
-                    dialog->windowHandle()->transientParent() == &owner)
-                    return dialog;
-            }
+        for (auto *window : QGuiApplication::topLevelWindows()) {
+            auto *dialog = qobject_cast<Dialog *>(window);
+            if (dialog && dialog->isVisible() && dialog->transientParent() == &owner)
+                return dialog;
         }
         return nullptr;
     }

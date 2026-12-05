@@ -87,11 +87,7 @@ Qt 实测（Qt 6.11.2）`QLocale("zh_CN")`：
 
 ### 5. 切语言刷新链路
 
-- Qt 语言切换广播 `QEvent::LanguageChange` → 各 `QWidget::changeEvent`（`TrackControlView` / `ClipEditorToolBarView` / `LanguageComboBox` 已有 retranslate 链路，重建 combo 时经 `displayName` 取新语言）
-- `UiLanguageManager::languageChanged` 信号 → 非 QWidget 场景（`SpeakerMixEditorView` 参数编辑器声线名、`ParamEditorView` 工具栏），以及 RHI 剪辑标题（`TracksRhiWidget::event` 里 `scheduleSnapshot()` 重建快照）
-- **legacy 后端剪辑卡片标题**：`TrackEditorView::changeEvent` 的 `LanguageChange` 分支遍历 `m_viewModel.tracks[*].clips`，对所有 `SingingClipView` 重新调 `setSingerName(displayName(candidates))` + `setSpeakerName`（`updateSingingClipDisplay`），即时跟随 UI 语言；RHI 后端由自身快照机制接管
-- 顺序约定：`installTranslator` 造成的 `LanguageChange` 事件先于 `languageChanged` 信号触发 → 依赖"编辑器已重建名字，再刷工具栏"的 refresh 挂在**信号**上（`ParamEditorView` 构造函数 connect languageChanged → `refreshSpeakerMixToolBar`）
-- 数据模型不缓存显示名 → 无重扫需求，天然满足"已缓存对象重新取词"
+`EditorQmlEngine` 在应用收到 `LanguageChange` 时重新计算 QML 翻译绑定，并通知工具栏刷新动态选项。`TrackCanvasItem` 在语言切换后刷新剪辑标题。声线等模型提供的显示名按当前语言候选重新解析，`ParamEditorView` 在 `UiLanguageManager::languageChanged` 后更新声线工具栏。设备、音源、声线和片段的选择仍通过其标识保存。
 
 ## 模块清单
 
@@ -103,7 +99,7 @@ Qt 实测（Qt 6.11.2）`QLocale("zh_CN")`：
 | `src/libs/ProjectModel/Voice/{Singer,Language,Speaker}Info.{h,cpp}` | 新增 `localizedNames` + `displayName(String/StringList)` |
 | `src/libs/PackageManager/Models/PackageInfo.{h,cpp}` | 新增 `localizedVendor/Description/License` + `display*` 重载 |
 | `src/libs/PackageManager/PackageManager.cpp` | `toLocalizedTextMap(const srt::core::DisplayText&)` 拷全翻译；构建各模型时 `setLocalized*` |
-| UI 消费点 | `SpeakerMixDisplayUtils`、`TwoLevelComboBox`、`LanguageComboBox`、`SpeakerMixDialog`、`Package{DetailsHeader,DetailsContent,ItemDelegate,FilterProxyModel}`、`ParamEditorView`/`SpeakerMixEditorView`、`{TrackEditor,TracksGraphics,TracksRhi}View` |
+| 界面显示名 | 轨道和片段标题、声线选择及混合、语言选择、声库包列表与详情 |
 | 自动化消费点 | `voices.list/describe` 与 `packages.list/describe` 复用相同匹配内核；默认文本保持稳定，`display_*` 跟随当前 UI 语言，详情输出模型中已缓存的完整翻译表 |
 
 模型 API 保持**主字段(默认文本) + 本地化表 + display(locale)** 的组合，`operator==`/拷贝构造同步本地化表（`SingerInfoData` 等），`isEmpty()` 语义不变。

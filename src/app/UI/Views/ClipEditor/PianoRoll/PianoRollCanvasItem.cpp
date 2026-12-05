@@ -3936,7 +3936,7 @@ void PianoRollCanvasItem::watchWindow(QQuickWindow *quick) {
     if (!quick)
         return;
     quick->installEventFilter(this);
-    if (auto *display = quickRenderWindow(this)) {
+    if (auto *display = quickItemWindow(this)) {
         m_visibility =
             ObjectContext::connect(display, &QWindow::visibleChanged, this, [this](bool visible) {
                 if (visible && presented())

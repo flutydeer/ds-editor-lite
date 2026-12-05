@@ -2,15 +2,6 @@
 
 #include <QPointer>
 #include <QQuickWindow>
-#include <QWidget>
-
-bool WindowFrameUtils::captureWindowChrome(QWidget *widget, const QString &filePath,
-                                          QString *captureMethod, CaptureBounds bounds) {
-    const QPointer<QWidget> target(widget);
-    return captureChrome(widget && widget->isWindow() ? widget->windowHandle() : nullptr,
-                         [target] { return target ? target->grab().toImage() : QImage(); },
-                         filePath, captureMethod, bounds);
-}
 
 bool WindowFrameUtils::captureWindowChrome(QQuickWindow &window, const QString &filePath,
                                           QString *captureMethod, CaptureBounds bounds) {
@@ -23,7 +14,7 @@ bool WindowFrameUtils::captureWindowChrome(QQuickWindow &window, const QString &
 // target-window-only ScreenCaptureKit implementation and never enters this path.
 #if !defined(Q_OS_MAC)
 
-#  include <QApplication>
+#  include <QGuiApplication>
 #  include <QScreen>
 #  include <QWindow>
 #  include <QPainter>
@@ -469,29 +460,6 @@ namespace {
     }
 #  endif
 
-    class CaptureBackdrop final : public QWidget {
-    public:
-        CaptureBackdrop()
-            : QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus |
-                                   Qt::NoDropShadowWindowHint),
-              m_color(qEnvironmentVariable("LITE_CAPTURE_THEME") == QStringLiteral("light")
-                          ? QColor(244, 244, 244)
-                          : QColor(30, 30, 30)) {
-            setAttribute(Qt::WA_ShowWithoutActivating);
-            setAttribute(Qt::WA_OpaquePaintEvent);
-            setFocusPolicy(Qt::NoFocus);
-        }
-
-    protected:
-        void paintEvent(QPaintEvent *) override {
-            QPainter painter(this);
-            painter.fillRect(rect(), m_color);
-        }
-
-    private:
-        QColor m_color;
-    };
-
     QPixmap captureDesktopWindow(QWindow *window,
                                  [[maybe_unused]] WindowFrameUtils::CaptureBounds bounds,
                                  QString &reason, bool clientOnly = false) {
@@ -556,11 +524,18 @@ namespace {
             return {};
 #  endif
         }
-        CaptureBackdrop backdrop;
+        QQuickWindow backdrop;
         // Cover the complete capture rectangle so neither the host nor other
         // fixtures appear through the target's actual corner mask and shadow.
         // Avoid a screen-sized window: some WMs give fullscreen windows a
         // separate stacking layer above the dialog we want to capture.
+        backdrop.setFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus |
+                          Qt::NoDropShadowWindowHint);
+        backdrop.setProperty("_q_showWithoutActivating", true);
+        backdrop.setColor(qEnvironmentVariable("LITE_CAPTURE_THEME") == QStringLiteral("light")
+                             ? QColor(244, 244, 244)
+                             : QColor(30, 30, 30));
+        backdrop.setScreen(screen);
         backdrop.setGeometry(captureRect);
         backdrop.show();
         backdrop.raise();
@@ -593,7 +568,7 @@ namespace {
         };
         for (const auto &point : probes) {
             auto *hit = QGuiApplication::topLevelAt(point);
-            if (hit != backdrop.windowHandle()) {
+            if (hit != &backdrop) {
                 reason = QStringLiteral("capture backdrop is obscured or incorrectly stacked at "
                                         "(%1,%2): hit %3, backdrop geometry (%4,%5 %6x%7)")
                              .arg(point.x())
@@ -661,15 +636,6 @@ namespace {
 #  endif
         return image;
     }
-}
-
-QImage WindowFrameUtils::capturePresentedClient(QWidget *widget, QString &reason) {
-    if (!widget || !widget->isWindow() || !widget->windowHandle() || !qApp ||
-        QThread::currentThread() != qApp->thread()) {
-        reason = QStringLiteral("Window capture requires a widget on the GUI thread");
-        return {};
-    }
-    return captureDesktopWindow(widget->windowHandle(), CaptureBounds::Default, reason, true).toImage();
 }
 
 QImage WindowFrameUtils::capturePresentedClient(QQuickWindow &window, QString &reason) {

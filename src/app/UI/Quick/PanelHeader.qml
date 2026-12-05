@@ -8,8 +8,7 @@ Item {
     anchors.fill: parent
     required property var tabs
     required property font controlFont
-    property point sceneOffset
-    readonly property point windowOrigin: Geometry.screenOrigin(header, null, sceneOffset)
+    readonly property point windowOrigin: Geometry.screenOrigin(header, null, Qt.point(0, 0))
     property bool detached: false
     property bool allowDetach: true
     property bool maximized: false

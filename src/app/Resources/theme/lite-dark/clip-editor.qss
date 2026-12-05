@@ -1,6 +1,0 @@
-LyricWrapView {
-    background: transparent;
-    border: 1px solid ${border.default};
-    border-radius: 4px;
-    padding: 2px;
-}

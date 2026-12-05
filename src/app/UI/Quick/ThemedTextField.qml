@@ -20,6 +20,7 @@ Basic.TextField {
     placeholderTextColor: "transparent"
     selectionColor: colors["selection.textFill"]
     selectedTextColor: colors["selection.text"]
+    Basic.ContextMenu.menu: TextEditMenu { editor: field; colors: field.colors }
     FontMetrics { id: metrics; font: field.font }
     ScreenLabel {
         x: field.leftPadding

@@ -41,7 +41,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
-#include <QFileDialog>
 #include <QMimeData>
 #include <QPointer>
 #include <QScopeGuard>
@@ -290,10 +289,10 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
     const auto importWithConfirmation = [&](const bool accept) {
         bool configured = false;
         bool fileChosen = false;
-        TestSupport::ModalDialogResponse<QFileDialog> fileResponse([&](QFileDialog &picker) {
+        TestSupport::FilePickerResponse fileResponse([&](QQuickWindow &picker) {
             QVERIFY(!fileChosen);
             fileChosen = true;
-            TestSupport::acceptFile(picker, path);
+            TestSupport::enterFilePath(picker, path);
         });
         TestSupport::ModalDialogResponse<ProjectImportConfigDialog> response([&](ProjectImportConfigDialog &dialog) {
             QVERIFY(dialog.formItem() && QTest::qWaitForWindowExposed(&dialog));

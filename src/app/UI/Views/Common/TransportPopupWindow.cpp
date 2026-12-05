@@ -80,7 +80,7 @@ void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &sourc
     }
     if (!rootObject())
         return;
-    auto *host = quickRenderWindow(m_presentationAnchor);
+    auto *host = quickItemWindow(m_presentationAnchor);
     if (!host)
         host = qobject_cast<QWindow *>(m_owner);
     setTransientParent(host);

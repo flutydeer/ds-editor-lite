@@ -5,8 +5,9 @@
 #include <lite/GUI/Utils/WindowDialogs.h>
 
 #include <QAccessible>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QPainter>
+#include <QPalette>
 #include <QQuickPaintedItem>
 #include <QQuickWindow>
 #include <QScreen>
@@ -134,20 +135,12 @@ Toast::~Toast() {
 
 LITE_SINGLETON_IMPLEMENT_INSTANCE(Toast)
 
-void Toast::setGlobalContext(QWidget *context) {
-    if (auto *window = qobject_cast<QQuickWindow *>(WindowDialogs::presentationWindow(context))) {
-        setPresentationWindow(window);
-    } else if (auto *toast = instance()) {
-        toast->setContext(context);
-    }
-}
-
 void Toast::setPresentationWindow(QQuickWindow *window) {
     if (auto *toast = instance())
         toast->setContext(window);
 }
 
-void Toast::setContext(QObject *context) {
+void Toast::setContext(QQuickWindow *context) {
     if (m_context == context && context)
         return;
     if (m_context) {
@@ -175,12 +168,6 @@ void Toast::show(const QString &message) {
     }
 }
 
-QWindow *Toast::ownerWindow() const {
-    if (const auto *widget = qobject_cast<QWidget *>(m_context.data()))
-        return WindowDialogs::presentationWindow(widget);
-    return qobject_cast<QWindow *>(m_context.data());
-}
-
 bool Toast::eventFilter(QObject *watched, QEvent *event) {
     if (watched == m_context) {
         switch (event->type()) {
@@ -189,17 +176,16 @@ bool Toast::eventFilter(QObject *watched, QEvent *event) {
                 break;
             case QEvent::Move:
             case QEvent::Resize:
-                if (auto *owner = ownerWindow(); m_toastWindow && owner) {
+                if (m_toastWindow) {
                     m_posAnimation.stop();
-                    m_toastWindow->setPosition(targetPos(*owner));
+                    m_toastWindow->setPosition(targetPos(*m_context));
                 }
                 break;
             case QEvent::Hide:
                 destroyCurrentToast();
                 break;
             case QEvent::WindowStateChange:
-                if (const auto *owner = ownerWindow();
-                    owner && owner->windowStates().testFlag(Qt::WindowMinimized)) {
+                if (m_context->windowStates().testFlag(Qt::WindowMinimized)) {
                     destroyCurrentToast();
                 } else {
                     showNextToast();
@@ -219,7 +205,7 @@ QPoint Toast::targetPos(const QWindow &owner) const {
 }
 
 void Toast::showNextToast() {
-    auto *owner = ownerWindow();
+    auto *owner = m_context.data();
     if (m_toastWindow || !owner || !owner->isVisible() ||
         owner->windowStates().testFlag(Qt::WindowMinimized) || m_queue.count() == 0)
         return;

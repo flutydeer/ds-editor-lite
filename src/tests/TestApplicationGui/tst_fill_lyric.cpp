@@ -33,16 +33,13 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QFile>
-#include <QFileDialog>
-#include <QDialogButtonBox>
 #include <QPointer>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeySequence>
-#include <QLineEdit>
-#include <QPushButton>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QWheelEvent>
@@ -75,17 +72,6 @@ namespace {
         QVERIFY(TestSupport::clickDialogButton(*prompt, label.remove(u'&')));
         QTRY_VERIFY(!prompt || !prompt->isVisible());
         QTRY_VERIFY(owner.isActive());
-    }
-
-    void typeText(QLineEdit *editor, const QString &text) {
-        QVERIFY(editor);
-        QTRY_VERIFY2(editor->isVisible(), qPrintable(editor->objectName()));
-        QVERIFY2(editor->isEnabled(), qPrintable(editor->objectName()));
-        QTest::mouseClick(editor, Qt::LeftButton);
-        QTRY_VERIFY(editor->hasFocus());
-        QApplication::clipboard()->setText(text);
-        QTest::keySequence(editor, QKeySequence::SelectAll);
-        QTest::keySequence(editor, QKeySequence::Paste);
     }
 
     void splitIntoPreview(LyricDialog &dialog, const QString &lyric, const int splitMode,
@@ -364,19 +350,10 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
             const auto originalText = base->lyricText();
             for (const bool chooseFile : {false, true}) {
                 bool chosen = false;
-                TestSupport::ModalDialogResponse<QFileDialog> chooseLrc([&](QFileDialog &picker) {
-                    QVERIFY(picker.windowHandle());
-                    QCOMPARE(picker.windowHandle()->transientParent(), dialog);
+                TestSupport::FilePickerResponse chooseLrc([&](QQuickWindow &picker) {
+                    QCOMPARE(picker.transientParent(), dialog);
                     if (chooseFile) {
-                        auto *name = picker.findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
-                        auto *buttons = picker.findChild<QDialogButtonBox *>();
-                        QVERIFY(name && buttons);
-                        typeText(name, lrcPath);
-                        if (QTest::currentTestFailed())
-                            return;
-                        auto *open = buttons->button(QDialogButtonBox::Open);
-                        QVERIFY(open && open->isEnabled());
-                        QTest::mouseClick(open, Qt::LeftButton);
+                        TestSupport::enterFilePath(picker, lrcPath);
                     } else {
                         QTest::keyClick(&picker, Qt::Key_Escape);
                     }
@@ -430,6 +407,13 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
                 QImage previousCell;
                 for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
                     QVERIFY(theme->applyTheme(id));
+                    static const QRegularExpression styleProperty(QStringLiteral(R"(\bqproperty-([\w]+)\s*:)"));
+                    auto declarations = styleProperty.globalMatch(theme->lyricStyleSheet());
+                    QVERIFY(declarations.hasNext());
+                    while (declarations.hasNext()) {
+                        const auto name = declarations.next().captured(1).toLatin1();
+                        QVERIFY2(!preview->property(name.constData()).toStringList().isEmpty(), name.constData());
+                    }
                     const auto output = dialog->exportLangNotes().langNotes;
                     QCOMPARE(output.size(), 2);
                     QCOMPARE(output.first().lyric, inputLyric);

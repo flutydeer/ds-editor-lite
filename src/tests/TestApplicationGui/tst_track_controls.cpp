@@ -22,7 +22,6 @@
 #include "UI/Views/MixConsole/ChannelView.h"
 #include "UI/Views/MixConsole/MixConsoleModel.h"
 
-#include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/LevelMeterItem.h>
 #include <lite/GUI/Controls/MixerSliderItem.h>
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
@@ -35,19 +34,13 @@
 #include <QAccessible>
 #include <QApplication>
 #include <QInputMethodEvent>
-#include <QHBoxLayout>
 #include <QLocale>
 #include <QContextMenuEvent>
 #include <QCursor>
 #include <QImage>
 #include <QPixmap>
 #include <QKeySequence>
-#include <QLineEdit>
-#include <QLabel>
-#include <QListWidget>
-#include <QMenu>
 #include <QMouseEvent>
-#include <QPushButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QScreen>
@@ -55,7 +48,6 @@
 #include <QTouchEvent>
 #include <QWindow>
 #include <QWheelEvent>
-#include <QScrollBar>
 #include <QtMath>
 #include <QtTest/QTest>
 

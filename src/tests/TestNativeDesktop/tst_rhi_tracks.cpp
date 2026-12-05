@@ -34,7 +34,6 @@
 #include <lite/Tasking/TaskManager.h>
 
 #include <QApplication>
-#include <QLineEdit>
 #include <QMouseEvent>
 #include <QHoverEvent>
 #include <QContextMenuEvent>
@@ -47,7 +46,6 @@
 #include <QMimeData>
 #include <QPointer>
 #include <QScopeGuard>
-#include <QScrollBar>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTouchEvent>

@@ -11,7 +11,6 @@
 
 #include <QObject>
 #include <QPointer>
-#include <QWidget>
 #include <QWindow>
 #include <optional>
 

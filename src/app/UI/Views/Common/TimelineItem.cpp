@@ -227,13 +227,6 @@ void TimelineItem::setPlaybackPosition(double tick) {
     }
 }
 
-void TimelineItem::setRasterOrigin(const QPointF &windowOrigin) {
-    if (m_windowOrigin != windowOrigin) {
-        m_windowOrigin = windowOrigin;
-        requestRuler();
-    }
-}
-
 void TimelineItem::setQuantize(int quantize) {
     ITimelinePainter::setQuantize(quantize);
     requestRuler();
@@ -267,10 +260,9 @@ void TimelineItem::updatePolish() {
     const SingletonRegistry::Scope scope(m_context);
     const auto dpr = window()->effectiveDevicePixelRatio();
     const auto scenePixels = mapToScene(QPointF()) * dpr;
-    const auto windowPixels = m_windowOrigin * dpr + scenePixels;
     // Rasterize in the window's pixel phase, then display texels on the scene's pixel grid.
-    m_devicePhase = windowPixels - QPointF(windowPixels.toPoint());
-    m_textureOffset = (QPointF(scenePixels.toPoint()) - scenePixels) / dpr;
+    m_devicePhase = scenePixels - QPointF(scenePixels.toPoint());
+    m_textureOffset = -m_devicePhase / dpr;
     const auto pixels = (size() * dpr).toSize();
     const auto background = m_background ? m_background() : QImage{};
     if (!background.isNull() && background.size() == pixels)

@@ -10,8 +10,7 @@ Item {
     required property var commands
     required property var colors
     required property font controlFont
-    property point sceneOffset
-    readonly property point windowOrigin: Geometry.screenOrigin(strip, null, sceneOffset)
+    readonly property point windowOrigin: Geometry.screenOrigin(strip, null, Qt.point(0, 0))
     property bool mirrored: false
     property bool systemPopupBorder: false
     readonly property var geometry: commands.layout
@@ -118,7 +117,7 @@ Item {
                 font: button.font
                 color: strip.colors[button.enabled ? "text.primary" : "control.foreground.disabled"]
                 originRoot: Window.window ? Window.window.contentItem : null
-                rootOrigin: Geometry.renderOffset(button.rasterRoot, button.origin)
+                rootOrigin: Geometry.originOffset(button.rasterRoot, button.origin)
                 alignToScenePixelCenters: true
                 backgroundColor: button.backgroundInk
                 elide: Qt.ElideRight
@@ -374,7 +373,7 @@ Item {
                         color: strip.colors["text.primary"]
                         backgroundColor: strip.colors["toolbarFill"]
                         originRoot: Window.window ? Window.window.contentItem : null
-                        rootOrigin: Geometry.renderOffset(cell.rasterRoot, cell.origin)
+                        rootOrigin: Geometry.originOffset(cell.rasterRoot, cell.origin)
                         alignToScenePixelCenters: true
                     }
                     indicator: ScreenPixmapIcon {

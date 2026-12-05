@@ -1,8 +1,10 @@
 #pragma once
 
+#include <QContextMenuEvent>
 #include <QImage>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QtTest/QTest>
 
 namespace TestSupport {
     template <typename Predicate>
@@ -19,6 +21,28 @@ namespace TestSupport {
 
     inline QPoint quickCenter(QQuickItem *item) {
         return item->mapToScene(item->boundingRect().center()).toPoint();
+    }
+
+    inline void clickTextEditAction(QQuickItem &editor, const QString &text) {
+        auto *window = editor.window();
+        QVERIFY(window);
+        const auto position = quickCenter(&editor);
+        QContextMenuEvent event(QContextMenuEvent::Mouse, position, window->mapToGlobal(position));
+        QCoreApplication::sendEvent(window, &event);
+        QObject *menu = nullptr;
+        const auto name = editor.objectName() + QStringLiteral("EditMenu");
+        QTRY_VERIFY((menu = editor.findChild<QObject *>(name)) &&
+                    menu->property("opened").toBool());
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        const auto action = [content, &text] {
+            return findQuickItem(content, [&](QQuickItem *item) {
+                return item->isVisible() && item->property("text").toString() == text;
+            });
+        };
+        QQuickItem *item = nullptr;
+        QTRY_VERIFY((item = action()) && item->isEnabled() && item->window());
+        QTest::mouseClick(item->window(), Qt::LeftButton, {}, quickCenter(item));
+        QTRY_VERIFY(!menu->property("visible").toBool());
     }
 
     inline QImage grabQuickRect(QQuickWindow &surface, const QRectF &sceneRect) {

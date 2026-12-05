@@ -6,9 +6,6 @@ project(GUI LANGUAGES CXX)
 qm_find_qt(Gui Svg Quick)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QuickDialogs2)
 
-# SvsExpression{,Double}SpinBox evaluate math expressions via tinyexpr.
-find_package(unofficial-tinyexpr CONFIG REQUIRED)
-
 if(APPLE)
     file(GLOB_RECURSE _src CONFIGURE_DEPENDS
         ${CMAKE_CURRENT_SOURCE_DIR}/*.h ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp
@@ -20,10 +17,10 @@ endif()
 
 lite_add_library(GUI STATIC QT_AUTOGEN SOURCES ${_src})
 add_library(lite::GUI ALIAS GUI)
-qt_add_resources(GUI lite_gui_folder_picker
+qt_add_resources(GUI lite_gui_file_picker
     PREFIX "/lite/gui"
     BASE Utils
-    FILES Utils/FolderPicker.qml
+    FILES Utils/FolderPicker.qml Utils/FilePicker.qml Utils/FileListSelection.qml Utils/PickerAppearance.qml
 )
 
 target_link_libraries(GUI PUBLIC
@@ -32,12 +29,9 @@ target_link_libraries(GUI PUBLIC
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Svg
     Qt${QT_VERSION_MAJOR}::Quick
-    qtmediate::Widgets
-    unofficial::tinyexpr::tinyexpr
     lite::Core
     lite::ADT
     lite::Support
-    lite::Tasking
 )
 target_link_libraries(GUI PRIVATE Qt6::GuiPrivate)
 

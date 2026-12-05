@@ -76,16 +76,6 @@ void GuiComponentTests::adaptiveToolbarSolverExactFit() {
     QVERIFY(empty.groupRects.isEmpty());
     QCOMPARE(empty.fullSize, QSize(0, 0));
 
-    const QMap<int, QSize> moreSizes{
-        {0, QSize(20, 28)},
-        {1, QSize(30, 28)}
-    };
-    const auto differentButtons = calculate(entries, 60, moreSizes, 2, 10);
-    QVERIFY(differentButtons.inlineItems.isEmpty());
-    QCOMPARE(differentButtons.moreRects.value(0).size(), QSize(20, 28));
-    QCOMPARE(differentButtons.moreRects.value(1).size(), QSize(30, 28));
-    QCOMPARE(differentButtons.groupRects.value(1).right(), 59);
-
     auto singleGroup = entries;
     singleGroup[2].applicable = false;
     const auto onlyFirstGroup = calculate(singleGroup, 20, QSize(20, 28), 2, 10);

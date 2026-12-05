@@ -312,12 +312,9 @@ void TrackEditorView::layoutQuickPresentation() {
     for (auto *item : {m_trackListView->rootObject(), m_trackListHeader->rootObject()}) {
         item->setProperty("windowOrigin", quickItemWindowOrigin(*item));
     }
-    const auto renderOffset = quickRenderWindowOffset(*m_quickContent);
-    m_canvas->setRasterOrigin(renderOffset);
-    m_timeline->setRasterOrigin(renderOffset);
     for (auto *lane : {m_timeLane, m_tempoLane, m_timeSignatureLane, m_timeLaneHeader,
                        m_tempoLaneHeader, m_timeSignatureLaneHeader}) {
-        lane->setRasterOrigin(renderOffset);
+        lane->syncRasterPhase();
     }
     m_quickContent->setLayout(right, row, panelActive(), *ThemeManager::instance());
 }

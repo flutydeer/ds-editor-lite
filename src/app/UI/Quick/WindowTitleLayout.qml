@@ -10,8 +10,7 @@ Item {
     property bool reserveTrafficLights: false
     property int iconInset: 0
     property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
-    property point renderOffset: Qt.point(0, 0)
-    readonly property point sceneOrigin: Geometry.screenOrigin(bar, bar.Window.contentItem || bar, renderOffset)
+    readonly property point sceneOrigin: Geometry.screenOrigin(bar, null, Qt.point(0, 0))
     property color dividerColor
     property real lineWidth: 1
     property real lineMargin: 12

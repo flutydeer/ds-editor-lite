@@ -1,7 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 
-#include <QApplication>
+#include <QCoreApplication>
 #include <QNativeGestureEvent>
 #include <QTouchEvent>
 #include <QScopeGuard>

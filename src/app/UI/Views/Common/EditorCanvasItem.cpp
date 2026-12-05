@@ -511,18 +511,8 @@ void EditorCanvasItem::setCanvasFont(const QFont &font) {
     }
 }
 
-void EditorCanvasItem::setRasterOrigin(const QPointF &origin) {
-    if (m_hostOrigin != origin) {
-        m_hostOrigin = origin;
-        if (m_scrollBars)
-            m_scrollBars->setHostOrigin(origin);
-        requestSnapshot();
-    }
-}
-
 EditorScrollBars &EditorCanvasItem::createScrollBars() {
     m_scrollBars = new EditorScrollBars(*this);
-    m_scrollBars->setHostOrigin(m_hostOrigin);
     return *m_scrollBars;
 }
 
@@ -541,16 +531,14 @@ qreal EditorCanvasItem::deviceScale() const {
 }
 
 QPointF EditorCanvasItem::physicalWindowOffset() const {
-    return (m_hostOrigin + mapToScene(QPointF())) * deviceScale();
+    return mapToScene(QPointF()) * deviceScale();
 }
 
 EditorCanvasItem::RasterCoordinates EditorCanvasItem::rasterCoordinates(QPointF camera) const {
     const auto origin = physicalWindowOffset();
     const auto pixels = QPointF(origin.toPoint());
-    const auto host = m_hostOrigin * deviceScale();
-    // Sample on the client pixel grid. Only the embedded host is rounded again
-    // when its texture is composed into the top-level window.
-    return {pixels, camera + pixels - origin, camera + QPointF(host.toPoint()) - host};
+    // Sample raster content on the native window's pixel grid.
+    return {pixels, camera + pixels - origin, camera};
 }
 
 QSize EditorCanvasItem::physicalViewportSize() const {

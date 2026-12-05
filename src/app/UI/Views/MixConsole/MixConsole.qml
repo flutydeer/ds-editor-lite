@@ -12,8 +12,7 @@ Item {
     required property font controlFont
     required property var colors
     property int contentInset: 1
-    property point sceneOffset
-    readonly property point windowOrigin: Geometry.screenOrigin(root, null, sceneOffset)
+    readonly property point windowOrigin: Geometry.screenOrigin(root, null, Qt.point(0, 0))
     property int masterBottomSpace: 16
     readonly property int channelWidth: 97
     implicitWidth: 388

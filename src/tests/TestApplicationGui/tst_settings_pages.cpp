@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/OptionsPanelFixture.h"
 #include "../TestSupport/FileWriteBlocker.h"
+#include "../TestSupport/QuickItems.h"
 #include "../TestSupport/WindowDialogs.h"
 
 #include "AppContext.h"
@@ -23,13 +24,6 @@
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "Utils/UiLanguageManager.h"
 
-#include <lite/GUI/Controls/ComboBox.h>
-#include <lite/GUI/Controls/PathEditor.h>
-#include <lite/GUI/Controls/PathListWidget.h>
-#include <lite/GUI/Controls/SwitchButton.h>
-#include <lite/GUI/Controls/ToolButton.h>
-#include <lite/GUI/Controls/FileSelector.h>
-#include <lite/GUI/Controls/LineEdit.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
@@ -38,11 +32,12 @@
 #include <lite/AutomationWire/McpProtocol.h>
 #include <lite/Support/JsonUtils.h>
 
+#include <QAction>
 #include <QApplication>
-#include <QAbstractItemModel>
 #include <QClipboard>
 #include <QDir>
 #include <QDragEnterEvent>
+#include <QDragLeaveEvent>
 #include <QDropEvent>
 #include <QMimeData>
 #include <QFile>
@@ -52,12 +47,9 @@
 #include <QJSValue>
 #include <QJsonObject>
 #include <QKeySequence>
-#include <QLineEdit>
-#include <QListWidget>
 #include "UI/Utils/QuickMenu.h"
 #include <QLocale>
 #include <QPointer>
-#include <QTreeView>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStyleHints>
@@ -68,9 +60,9 @@
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QScopedPointer>
-#include <QSpinBox>
 #include <QTcpServer>
 #include <QTemporaryDir>
+#include <QTouchEvent>
 #include <QUuid>
 #include <QtTest/QTest>
 
@@ -99,6 +91,74 @@ namespace {
     QStringList optionPaths(QQuickItem *control) {
         const auto paths = control->property("paths");
         return paths.metaType() == QMetaType::fromType<QJSValue>() ? paths.value<QJSValue>().toVariant().toStringList() : paths.toStringList();
+    }
+
+    void dropSettingPaths(AppOptionsDialog &panel, const QPoint &position, const QList<QUrl> &urls,
+                          bool accepted = true) {
+        QMimeData mime;
+        mime.setUrls(urls);
+        const auto actions = Qt::CopyAction | Qt::MoveAction;
+        QDragEnterEvent enter(position, actions, &mime, Qt::LeftButton, {});
+        QCoreApplication::sendEvent(&panel, &enter);
+        if (!accepted || !enter.isAccepted()) {
+            QDragLeaveEvent leave;
+            QCoreApplication::sendEvent(&panel, &leave);
+        }
+        QCOMPARE(enter.isAccepted(), accepted);
+        if (!accepted)
+            return;
+        QDropEvent drop(position, actions, &mime, Qt::LeftButton, {});
+        QCoreApplication::sendEvent(&panel, &drop);
+        QVERIFY(drop.isAccepted());
+        QCOMPARE(drop.dropAction(), Qt::CopyAction);
+    }
+
+    void verifyModelPathDrops(AppOptionsDialog &panel, const QTemporaryDir &root,
+                              const QString &directory) {
+        const auto model = root.filePath(QStringLiteral("model.ONNX"));
+        const auto other = root.filePath(QStringLiteral("other.onnx"));
+        const auto executable = root.filePath(QStringLiteral("converter.exe"));
+        for (const auto &path : {model, other, executable}) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("fixture"), qint64(7));
+        }
+
+        const QUrl remote(QStringLiteral("https://example.invalid/model.onnx"));
+        const auto folder = QUrl::fromLocalFile(directory);
+        const auto onnx = QUrl::fromLocalFile(model);
+        const auto otherOnnx = QUrl::fromLocalFile(other);
+        const auto exe = QUrl::fromLocalFile(executable);
+        struct DropCase {
+            QString field;
+            QString GeneralOption::*storedPath;
+            QList<QUrl> rejected;
+            QList<QUrl> candidates;
+            QString expected;
+        };
+        const DropCase cases[] = {
+            {QStringLiteral("generalGameDirectory"), &GeneralOption::gameDir,
+             {remote, onnx}, {remote, onnx, folder, QUrl::fromLocalFile(root.path())}, directory},
+            {QStringLiteral("generalPitchModelPath"), &GeneralOption::rmvpePath,
+             {remote, folder, exe}, {remote, folder, exe, onnx, otherOnnx}, model},
+            {QStringLiteral("generalLibreSvipPath"), &GeneralOption::libreSVIPPath,
+             {remote}, {remote, exe, onnx}, executable},
+        };
+        for (const auto &[name, storedPath, rejected, candidates, expected] : cases) {
+            auto *field = TestSupport::settingsItem(panel.bodyItem(), name);
+            TestSupport::revealSetting(panel, field);
+            if (QTest::currentTestFailed())
+                return;
+            const auto position = field->mapToScene(field->boundingRect().center()).toPoint();
+            QVERIFY(QRect(QPoint{}, panel.size()).contains(position));
+            const auto prior = appOptions->general()->*storedPath;
+            dropSettingPaths(panel, position, rejected, false);
+            QCOMPARE(appOptions->general()->*storedPath, prior);
+            dropSettingPaths(panel, position, candidates);
+            QCOMPARE(appOptions->general()->*storedPath, expected);
+            QCOMPARE(field->property("text").toString(), expected);
+            QCOMPARE(AppOptions().general()->*storedPath, expected);
+        }
     }
 
     void editAccessRoot(AppOptionsDialog &panel, const QString &path) {
@@ -207,64 +267,173 @@ void ApplicationGuiTests::generalSettingsKeepSeparateDefaultLyricsForEachLanguag
     QVERIFY(!historyManager->canUndo());
 }
 
-void ApplicationGuiTests::packageSearchPathsCanBeEditedReorderedAndDropped() {
+void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
     auto &runtime = *context->m_coreRuntime;
-    const auto original = appOptions->general()->packageSearchPaths;
+    const auto original = runtime.settings().getSettings();
+    QVERIFY(original);
     const auto restore =
-        qScopeGuard([&] { QVERIFY(runtime.settings().setPackageSearchPaths({}, original)); });
+        qScopeGuard([&] { QVERIFY(runtime.settings().updateGeneral({}, original.get().general)); });
     QTemporaryDir roots;
     QVERIFY(roots.isValid());
     const auto a = roots.filePath(QStringLiteral("a"));
     const auto b = roots.filePath(QStringLiteral("b"));
     const auto c = roots.filePath(QStringLiteral("c"));
-    QVERIFY(QDir().mkpath(a) && QDir().mkpath(b) && QDir().mkpath(c));
-    QVERIFY(runtime.settings().setPackageSearchPaths({}, {a, b}));
+    const auto d = roots.filePath(QStringLiteral("d"));
+    const QStringList initial{a, b, c, d};
+    for (const auto &path : initial)
+        QVERIFY(QDir().mkpath(path));
+    QVERIFY(runtime.settings().setPackageSearchPaths({}, initial));
     const auto before = runtime.documentVersion();
     AppOptionsDialog panel;
     openOptionsPage(panel, AppOptionsGlobal::General);
     if (QTest::currentTestFailed())
         return;
-    QQuickItem *row = nullptr;
-    const auto secondRow = [&] {
-        return TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalPackagePathsRow1"));
+    auto *paths = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalPackagePaths"));
+    QVERIFY(paths);
+    const auto control = [paths](const QString &suffix) {
+        return TestSupport::settingsItem(paths, QStringLiteral("generalPackagePaths") + suffix);
     };
-    QTRY_VERIFY((row = secondRow()) && row->isVisible());
-    auto *up =
-        TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalPackagePathsUp"));
-    QVERIFY(row && up);
-    TestSupport::clickSetting(panel, row);
+    auto *list = control(QStringLiteral("List"));
+    auto *up = control(QStringLiteral("Up"));
+    auto *down = control(QStringLiteral("Down"));
+    auto *remove = control(QStringLiteral("Remove"));
+    QVERIFY(list && up && down && remove);
+    const auto row = [&](int index) { return control(QStringLiteral("Row%1").arg(index)); };
+    const auto center = [](const QQuickItem *item) {
+        return item->mapToScene(item->boundingRect().center()).toPoint();
+    };
+    const auto clickRow = [&](int index, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        auto *item = row(index);
+        QVERIFY(item && item->isVisible());
+        QTest::mouseClick(&panel, Qt::LeftButton, modifiers, center(item));
+    };
+    const auto storedPaths = [] { return appOptions->general()->packageSearchPaths; };
+    TestSupport::revealSetting(panel, list);
+    if (QTest::currentTestFailed())
+        return;
+    clickRow(1);
+    clickRow(2, Qt::ShiftModifier);
     TestSupport::clickSetting(panel, up);
-    QCOMPARE(appOptions->general()->packageSearchPaths, (QStringList{b, a}));
-    QTest::mouseDClick(&panel, Qt::LeftButton, {},
-                       row->mapToScene(row->boundingRect().center()).toPoint());
-    QTest::mouseRelease(&panel, Qt::LeftButton, {},
-                        row->mapToScene(row->boundingRect().center()).toPoint());
-    auto *editor = TestSupport::settingsItem(panel.bodyItem(),
-                                              QStringLiteral("generalPackagePathsEdit"));
-    QVERIFY(editor);
-    TestSupport::enterSettingText(panel, editor, c);
-    QCOMPARE(appOptions->general()->packageSearchPaths, (QStringList{b, c}));
+    QCOMPARE(storedPaths(), (QStringList{b, c, a, d}));
+    TestSupport::clickSetting(panel, up);
+    QCOMPARE(storedPaths(), (QStringList{b, c, a, d}));
+    TestSupport::clickSetting(panel, down);
+    QCOMPARE(storedPaths(), initial);
+    TestSupport::clickSetting(panel, remove);
+    QCOMPARE(storedPaths(), (QStringList{a, d}));
+    TestSupport::clickSetting(panel, remove);
+    QCOMPARE(storedPaths(), (QStringList{a, d}));
 
-    auto *list =
-        TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalPackagePathsList"));
-    QVERIFY(list);
-    const auto position = list->mapToScene(QPointF(list->width() / 2, 15)).toPoint();
-    QMimeData mime;
-    mime.setUrls({QUrl::fromLocalFile(a), QUrl::fromLocalFile(roots.filePath("missing"))});
-    QDragEnterEvent enter(position, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, {});
-    QApplication::sendEvent(&panel, &enter);
-    QVERIFY(enter.isAccepted());
-    QDropEvent drop(position, Qt::CopyAction | Qt::MoveAction, &mime, Qt::LeftButton, {});
-    QApplication::sendEvent(&panel, &drop);
-    QVERIFY(drop.isAccepted());
-    QCOMPARE(drop.dropAction(), Qt::CopyAction);
-    QCOMPARE(appOptions->general()->packageSearchPaths, (QStringList{b, c, a}));
-    QTRY_VERIFY((row = secondRow()) && row->isVisible());
-    TestSupport::clickSetting(panel, row);
+    const auto editPath = [&](int index, const QString &value, Qt::Key finish) {
+        TestSupport::revealSetting(panel, list);
+        auto *item = index >= 0 ? row(index) : list;
+        QVERIFY(item);
+        const auto position = index >= 0
+                                  ? center(item)
+                                  : list->mapToScene({list->width() / 2, list->height() - 10})
+                                        .toPoint();
+        QTest::mouseDClick(&panel, Qt::LeftButton, {}, position);
+        QTest::mouseRelease(&panel, Qt::LeftButton, {}, position);
+        QQuickItem *editor = nullptr;
+        QTRY_VERIFY((editor = control(QStringLiteral("Edit"))) && editor->hasActiveFocus());
+        QTest::keySequence(&panel, QKeySequence::SelectAll);
+        if (value.isEmpty())
+            QTest::keyClick(&panel, Qt::Key_Backspace);
+        else
+            TestSupport::typeSettingText(panel, value);
+        QCOMPARE(editor->property("text").toString(), value);
+        QTest::keyClick(&panel, finish);
+        QTRY_VERIFY(!control(QStringLiteral("Edit")));
+        QVERIFY(panel.isVisible());
+    };
+    editPath(1, {}, Qt::Key_Escape);
+    QCOMPARE(storedPaths(), (QStringList{a, d}));
+    editPath(1, c, Qt::Key_Return);
+    QCOMPARE(storedPaths(), (QStringList{a, c}));
+    editPath(-1, b, Qt::Key_Return);
+    QCOMPARE(storedPaths(), (QStringList{a, c, b}));
+    editPath(-1, {}, Qt::Key_Escape);
+    QCOMPARE(storedPaths(), (QStringList{a, c, b}));
+    editPath(1, {}, Qt::Key_Return);
+    QCOMPARE(storedPaths(), (QStringList{a, b}));
+    if (QTest::currentTestFailed())
+        return;
+
+    dropSettingPaths(panel, center(list),
+                     {QUrl(QStringLiteral("https://example.invalid/packages")),
+                      QUrl::fromLocalFile(c), QUrl::fromLocalFile(roots.filePath("missing")),
+                      QUrl::fromLocalFile(d)});
+    QCOMPARE(storedPaths(), initial);
+
+    panel.resize(920, 520);
+    auto *viewport =
+        TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsPageViewport"));
+    QVERIFY(viewport);
+    TestSupport::revealSetting(panel, list);
+    QTRY_VERIFY(row(1) && row(2) && !viewport->property("moving").toBool());
+    auto *device = QTest::createTouchDevice();
+    const auto selectedPoint = center(row(1));
+    auto tap = QTest::touchEvent(&panel, device, false);
+    tap.press(0, selectedPoint).commit();
+    tap.release(0, selectedPoint).commit();
+    QTRY_VERIFY(row(1) && row(1)->property("selected").toBool());
+
+    const auto scrollStart = center(row(2));
+    const auto scrollEnd = scrollStart + QPoint(0, 65);
+    QVERIFY(QRect(QPoint{}, panel.size()).contains(scrollEnd));
+    const auto offset = [&] { return viewport->property("contentY").toReal(); };
+    const auto beforeScroll = offset();
+    QVERIFY(beforeScroll > 20);
+    {
+        auto scroll = QTest::touchEvent(&panel, device, false);
+        scroll.press(1, scrollStart).commit();
+        const auto release = qScopeGuard([&] { scroll.release(1, scrollEnd).commit(); });
+        scroll.move(1, scrollStart + QPoint(0, 24)).commit();
+        QTRY_VERIFY(viewport->property("dragging").toBool());
+        scroll.move(1, scrollEnd).commit();
+        QTRY_VERIFY(offset() < beforeScroll - 15);
+    }
+    QTRY_VERIFY(!viewport->property("moving").toBool());
+    QCOMPARE(storedPaths(), initial);
+    QVERIFY(row(1) && row(1)->property("selected").toBool());
+
+    TestSupport::revealSetting(panel, list);
+    const auto dragGrip = [&](int touchId, bool cancel) {
+        auto *source = control(QStringLiteral("Grip0"));
+        auto *target = control(QStringLiteral("Grip2"));
+        auto *indicator = control(QStringLiteral("DropIndicator2"));
+        QVERIFY(source && target && indicator);
+        const auto from = center(source);
+        const auto to = center(target);
+        const auto beforeDrag = offset();
+        auto drag = QTest::touchEvent(&panel, device, false);
+        drag.press(touchId, from).commit();
+        const auto release = qScopeGuard([&] { drag.release(touchId, to).commit(); });
+        drag.move(touchId, to).commit();
+        QTRY_VERIFY(indicator->isVisible());
+        QCOMPARE(offset(), beforeDrag);
+        QCOMPARE(storedPaths(), initial);
+        if (cancel) {
+            QTouchEvent event(QEvent::TouchCancel, device);
+            QCoreApplication::sendEvent(&panel, &event);
+            QTRY_VERIFY(!indicator->isVisible());
+        }
+    };
+    dragGrip(2, true);
+    QCOMPARE(storedPaths(), initial);
+    dragGrip(3, false);
+    QTRY_COMPARE(storedPaths(), (QStringList{b, c, a, d}));
+    QCOMPARE(optionPaths(paths), storedPaths());
+    const auto *indicator = control(QStringLiteral("DropIndicator2"));
+    QVERIFY(!indicator || !indicator->isVisible());
+    clickRow(1);
     QTest::keyClick(&panel, Qt::Key_Delete);
-    QCOMPARE(appOptions->general()->packageSearchPaths, (QStringList{b, a}));
-    QCOMPARE(AppOptions().general()->packageSearchPaths, (QStringList{b, a}));
+    QCOMPARE(storedPaths(), (QStringList{b, a, d}));
+    QCOMPARE(AppOptions().general()->packageSearchPaths, storedPaths());
+
+    verifyModelPathDrops(panel, roots, a);
     QCOMPARE(runtime.documentVersion(), before);
+    QVERIFY(!historyManager->canUndo());
 }
 
 void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument() {
@@ -1410,12 +1579,20 @@ void ApplicationGuiTests::inferenceInputsPersistAcrossReopening() {
         TestSupport::clickSetting(panel, sampling);
         QTRY_VERIFY(sampling->hasActiveFocus());
         QTest::keySequence(&panel, QKeySequence::SelectAll);
+        QApplication::clipboard()->clear();
+        TestSupport::clickTextEditAction(
+            *sampling, QCoreApplication::translate("QLineEdit", "&Copy").remove(u'&'));
+        QCOMPARE(QApplication::clipboard()->text(), QLocale().toString(original.samplingSteps));
+        QTRY_VERIFY(sampling->hasActiveFocus());
+        QTest::keySequence(&panel, QKeySequence::SelectAll);
         QTest::keyClick(&panel, Qt::Key_Backspace);
         QCOMPARE(sampling->property("text").toString(), QString{});
         const auto whileTyping = runtime.settings().getSettings();
         QVERIFY(whileTyping);
         QCOMPARE(whileTyping.get().inference.samplingSteps, original.samplingSteps);
-        TestSupport::typeSettingText(panel, QLocale().toString(steps));
+        QApplication::clipboard()->setText(QLocale().toString(steps));
+        TestSupport::clickTextEditAction(
+            *sampling, QCoreApplication::translate("QLineEdit", "&Paste").remove(u'&'));
         QCOMPARE(sampling->property("text").toString(), QLocale().toString(steps));
         QTest::keyClick(&panel, Qt::Key_Tab);
 

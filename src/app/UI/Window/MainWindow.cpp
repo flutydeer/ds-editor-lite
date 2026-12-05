@@ -395,7 +395,7 @@ QString MainWindow::chooseDocumentSavePath(const QString &suggestedPath) {
     const auto *manager = DocumentWindowManager::instance();
     return WindowDialogs::getSaveFileName(
         documentWorkflowOwner(), tr("Save project"), suggestedPath,
-        tr("DiffScope Project File (*.dspx)"), nullptr,
+        tr("DiffScope Project File (*.dspx)"),
         manager && manager->terminating() ? Qt::ApplicationModal : Qt::WindowModal);
 }
 

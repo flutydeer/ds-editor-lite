@@ -9,7 +9,6 @@ Item {
     property color hintColor
     property font hintFont
     property string hintText
-    property point sceneOrigin
     property bool hasClip
     readonly property alias timelineSlot: timeline
     readonly property alias axisSlot: axis
@@ -47,7 +46,7 @@ Item {
         color: pane.hintColor
         horizontalAlignment: Qt.AlignHCenter
         originRoot: pane.Window.window ? pane.Window.window.contentItem : pane
-        rootOrigin: pane.sceneOrigin
+        rootOrigin: Qt.point(0, 0)
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }

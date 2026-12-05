@@ -42,7 +42,6 @@
 #include "UI/Views/Common/TabPanelTitleBar.h"
 
 #include <lite/GUI/Controls/Toast.h>
-#include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/ToolTip.h>
 #include "UI/Views/Common/EditorScrollBars.h"
 

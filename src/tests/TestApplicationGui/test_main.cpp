@@ -24,7 +24,7 @@
 #include <QtTest/QTest>
 #include <QApplication>
 #include <QDir>
-#include <QDialog>
+#include <QWindow>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -81,7 +81,7 @@ void ApplicationGuiTests::initTestCase() {
         QVERIFY(!device->isOpen());
         QVERIFY(!device->isStarted());
     }
-    QVERIFY(QApplication::activeModalWidget() == nullptr);
+    QVERIFY(!QGuiApplication::modalWindow());
     const auto initialTheme = qEnvironmentVariableIsEmpty("LITE_UI_GALLERY")
                                   ? ThemeIds::defaultThemeId()
                                   : ThemeIds::themeIdForPreference(captureTheme);
@@ -110,9 +110,9 @@ void ApplicationGuiTests::publicPlaybackDeviceFailureDoesNotOpenAModalDialog() {
     bool dialogShown = false;
     QTimer dismissUnexpectedDialog;
     connect(&dismissUnexpectedDialog, &QTimer::timeout, this, [&] {
-        if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+        if (auto *dialog = QGuiApplication::modalWindow()) {
             dialogShown = true;
-            dialog->reject();
+            dialog->close();
         }
     });
     dismissUnexpectedDialog.start(10);

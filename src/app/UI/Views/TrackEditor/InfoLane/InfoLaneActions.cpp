@@ -16,7 +16,7 @@
 namespace {
     void editTempo(InfoLaneItem &lane, int tick) {
         EditTempoDialog dialog(tick, appModel->timeline().tempoAt(tick),
-                               quickRenderWindow(&lane));
+                               quickItemWindow(&lane));
         dialog.setProjectModal();
         if (dialog.exec() == QuickFormDialog::Accepted)
             appController->onSetTempoAt(tick, dialog.tempo());
@@ -25,7 +25,7 @@ namespace {
     void editTimeSignature(InfoLaneItem &lane, int barIndex) {
         const auto signature = appModel->timeline().timeSignatureAt(barIndex);
         EditTimeSignatureDialog dialog(barIndex, signature.numerator, signature.denominator,
-                                       quickRenderWindow(&lane));
+                                       quickItemWindow(&lane));
         dialog.setProjectModal();
         if (dialog.exec() == QuickFormDialog::Accepted)
             appController->onSetTimeSignatureAt(barIndex, dialog.numerator(), dialog.denominator());

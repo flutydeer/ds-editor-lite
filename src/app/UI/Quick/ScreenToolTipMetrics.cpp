@@ -3,13 +3,11 @@
 #include <QApplication>
 #include <QFontMetrics>
 #include <QQuickItem>
-#include <QQuickRenderControl>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QStyle>
 #include <QStyleOption>
 #include <QToolTip>
-#include <QWidget>
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformcursor.h>
 #include <qpa/qplatformscreen.h>
@@ -53,15 +51,11 @@ void ScreenToolTipMetrics::updateWindowMask(QQuickItem *owner, QQuickItem *conte
     auto *window = content ? content->window() : nullptr;
     if (!owner || !owner->window() || !window || window == owner->window())
         return;
-    auto *host = QQuickRenderControl::renderWindowFor(owner->window());
-    const auto *widget = host ? QWidget::find(host->winId()) : nullptr;
-    const auto *style = widget ? widget->style() : QApplication::style();
+    const auto *style = QApplication::style();
     QStyleOptionFrame option;
-    if (widget)
-        option.initFrom(widget);
     option.rect = QRect(QPoint(), window->size());
     QStyleHintReturnMask mask;
-    const bool shaped = style->styleHint(QStyle::SH_ToolTip_Mask, &option, widget, &mask);
+    const bool shaped = style->styleHint(QStyle::SH_ToolTip_Mask, &option, nullptr, &mask);
     const auto region = shaped ? mask.region : QRegion();
     if (window->mask() != region)
         window->setMask(region);

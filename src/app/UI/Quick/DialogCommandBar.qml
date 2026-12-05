@@ -12,6 +12,24 @@ Basic.DialogButtonBox {
     required property point rootOrigin
     property var formCommands: []
     property Item preferredButton: null
+    readonly property int macLeadingCount: {
+        if (buttonLayout !== Basic.DialogButtonBox.MacLayout)
+            return 0
+        let leadingCount = 0
+        for (const item of contentModel.children) {
+            if (item.leadingMacRole)
+                ++leadingCount
+        }
+        return leadingCount
+    }
+    readonly property real naturalContentWidth: {
+        if (macLeadingCount === 0)
+            return buttons.implicitWidth
+        let width = Math.max(0, count - 1) * spacing
+        for (const item of contentModel.children)
+            width += item.implicitWidth + item.beforeMargin + item.afterMargin
+        return width
+    }
     signal chosen(int commandId)
 
     objectName: "DialogButtonBox"
@@ -19,7 +37,8 @@ Basic.DialogButtonBox {
     height: visible ? 52 : 0
     spacing: 12
     padding: 12
-    alignment: Qt.AlignRight | Qt.AlignVCenter
+    alignment: (macLeadingCount > 0 && macLeadingCount === count ? Qt.AlignLeft : Qt.AlignRight)
+               | Qt.AlignVCenter
     // Keep the GNOME button order across Linux desktop environments.
     buttonLayout: Qt.platform.os === "osx" ? Basic.DialogButtonBox.MacLayout
                 : Qt.platform.os === "linux" ? Basic.DialogButtonBox.GnomeLayout
@@ -66,7 +85,7 @@ Basic.DialogButtonBox {
     function preferredWidth(): real {
         ensurePolished()
         buttons.ensurePolished()
-        return leftPadding + buttons.implicitWidth + rightPadding
+        return leftPadding + naturalContentWidth + rightPadding
     }
     function prepareForShow() {
         ensurePolished()
@@ -82,12 +101,20 @@ Basic.DialogButtonBox {
             required property int commandRole
             property string hint
             readonly property int position: ObjectModel.index
+            readonly property bool leadingMacRole: commandRole === Basic.DialogButtonBox.HelpRole
+                || commandRole === Basic.DialogButtonBox.ResetRole
+                || commandRole === Basic.DialogButtonBox.ApplyRole
+                || commandRole === Basic.DialogButtonBox.ActionRole
             readonly property bool separateDestructive: bar.buttonLayout === Basic.DialogButtonBox.MacLayout
                 && commandRole === Basic.DialogButtonBox.DestructiveRole
-            Layout.leftMargin: separateDestructive && position > 0
+            readonly property real beforeMargin: separateDestructive && position > 0
                 && bar.itemAt(position - 1)?.commandRole !== commandRole ? 28 : 0
-            Layout.rightMargin: separateDestructive && (position + 1 >= bar.count
+            readonly property real afterMargin: separateDestructive && (position + 1 >= bar.count
                 || bar.itemAt(position + 1)?.commandRole !== commandRole) ? 28 : 0
+            // Qt Quick sorts the roles. Insert the Mac layout's stretch before the trailing group.
+            Layout.leftMargin: beforeMargin + (bar.macLeadingCount > 0 && position === bar.macLeadingCount
+                ? Math.max(0, bar.availableWidth - bar.naturalContentWidth) : 0)
+            Layout.rightMargin: afterMargin
             Basic.DialogButtonBox.buttonRole: commandRole
             implicitWidth: contentItem.implicitWidth + 24
             outlined: false

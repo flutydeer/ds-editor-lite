@@ -3,16 +3,10 @@
 #include <lite/GUI/Theme/ThemeIds.h>
 #include <lite/GUI/Animation/IAnimatable.h>
 #include <lite/GUI/Theme/ThemeLoader.h>
-#include <lite/GUI/Utils/WindowFrameUtils.h>
 
-#include <QEvent>
 #include <QGuiApplication>
-#include <QPointer>
 #include <QSignalBlocker>
-#include <QStyle>
 #include <QStyleHints>
-#include <QTimer>
-#include <QWidget>
 
 ThemeManager::ThemeManager(QObject *parent) : QObject(parent) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -98,17 +92,6 @@ bool ThemeManager::applyThemeInternal(const QString &themeId,
                                                     : Qt::ColorScheme::Dark));
 #endif
 
-    // Apply QSS to all registered style roots
-    for (const auto &ptr : std::as_const(m_styleRoots)) {
-        if (auto *root = ptr.data())
-            root->setStyleSheet(m_styleSheet);
-    }
-
-    for (const auto &windowPtr : std::as_const(m_windows)) {
-        if (auto *window = windowPtr.data())
-            WindowFrameUtils::applyFrameEffects(window);
-    }
-
     emit themeChanged(m_currentThemeId);
     return true;
 }
@@ -143,35 +126,6 @@ QColor ThemeManager::semanticColor(const QString &token) const {
     return m_semanticColors.value(token);
 }
 
-// ── Style roots ──────────────────────────────────────────────────────────
-
-void ThemeManager::addStyleRoot(QWidget *root) {
-    if (!root)
-        return;
-
-    QPointer<QWidget> ptr(root);
-    if (m_styleRoots.contains(ptr))
-        return;
-
-    m_styleRoots.append(ptr);
-
-    // Immediately apply the current stylesheet
-    if (!m_styleSheet.isEmpty())
-        root->setStyleSheet(m_styleSheet);
-
-    // Auto-remove when the widget is destroyed
-    connect(root, &QObject::destroyed, this, [this, ptr]() { m_styleRoots.removeAll(ptr); });
-}
-
-void ThemeManager::removeStyleRoot(QWidget *root) {
-    if (!root)
-        return;
-
-    root->setStyleSheet(QString());
-    QPointer<QWidget> ptr(root);
-    m_styleRoots.removeAll(ptr);
-}
-
 // ── Animation ────────────────────────────────────────────────────────────
 
 void ThemeManager::addAnimationObserver(IAnimatable *object) {
@@ -181,29 +135,6 @@ void ThemeManager::addAnimationObserver(IAnimatable *object) {
 
 void ThemeManager::removeAnimationObserver(IAnimatable *object) {
     m_subscribers.removeOne(object);
-}
-
-// ── Frame windows ────────────────────────────────────────────────────────
-
-void ThemeManager::addWindow(QWidget *window) {
-    if (!window)
-        return;
-
-    QPointer<QWidget> ptr(window);
-    m_windows.append(ptr);
-    window->installEventFilter(this);
-
-    // Auto-remove on destroy
-    connect(window, &QObject::destroyed, this, [this, ptr]() { m_windows.removeAll(ptr); });
-}
-
-void ThemeManager::removeWindow(QWidget *window) {
-    if (!window)
-        return;
-
-    QPointer<QWidget> ptr(window);
-    m_windows.removeAll(ptr);
-    window->removeEventFilter(this);
 }
 
 // ── Slots ────────────────────────────────────────────────────────────────
@@ -229,21 +160,12 @@ void ThemeManager::updateThemePreference(const QString &preferredThemeId) {
 }
 
 void ThemeManager::onSystemThemeColorChanged() {
-    if (m_followSystemTheme) {
-        const auto themeId = systemThemeId();
-        if (themeId != m_currentThemeId) {
-            if (!applyThemeInternal(themeId, ColorSchemePolicy::FollowSystem)) {
-                qWarning().noquote()
-                    << "Failed to apply system theme" << themeId << ":" << ThemeLoader::lastError();
-            }
-            return;
-        }
-    }
-
-    for (const auto &windowPtr : std::as_const(m_windows)) {
-        if (auto *window = windowPtr.data())
-            WindowFrameUtils::applyFrameEffects(window);
-    }
+    if (!m_followSystemTheme)
+        return;
+    const auto themeId = systemThemeId();
+    if (themeId != m_currentThemeId && !applyThemeInternal(themeId, ColorSchemePolicy::FollowSystem))
+        qWarning().noquote() << "Failed to apply system theme" << themeId << ":"
+                             << ThemeLoader::lastError();
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────
@@ -282,32 +204,4 @@ QString ThemeManager::systemThemeId() {
         return ThemeIds::lightThemeId();
 #endif
     return ThemeIds::defaultThemeId();
-}
-
-bool ThemeManager::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::Show) {
-        for (const auto &windowPtr : std::as_const(m_windows)) {
-            if (windowPtr.data() == watched) {
-                QPointer<QWidget> wp(windowPtr.data());
-
-                QTimer::singleShot(0, this, [wp]() {
-                    if (!wp)
-                        return;
-
-                    WindowFrameUtils::applyFrameEffects(wp);
-                    wp->setProperty("transparentWindow", false);
-
-                    if (wp->style()) {
-                        wp->style()->unpolish(wp);
-                        wp->style()->polish(wp);
-                        wp->update();
-                    }
-                });
-
-                break;
-            }
-        }
-    }
-
-    return QObject::eventFilter(watched, event);
 }

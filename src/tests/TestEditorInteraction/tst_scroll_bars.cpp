@@ -1,8 +1,7 @@
 #include "tst_editor_interaction.h"
+#include "../TestSupport/QuickItems.h"
 
 #include <QtTest/QTest>
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ComboBox.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Controls/WheelInputController.h>
 
@@ -10,7 +9,6 @@
 
 #include <QApplication>
 #include <QWheelEvent>
-#include <QWidget>
 #include <QQuickWindow>
 #include <QPointingDevice>
 #include <QAccessible>
@@ -21,26 +19,6 @@
 #include <algorithm>
 
 namespace {
-
-    class WheelProbe final : public QWidget {
-    public:
-        int receivedWheelEvents = 0;
-
-    protected:
-        void wheelEvent(QWheelEvent *event) override {
-            ++receivedWheelEvents;
-            event->accept();
-        }
-    };
-
-    bool sendWheelEvent(QWidget *target) {
-        const QPointF position(target->rect().center());
-        const QPointF globalPosition(target->mapToGlobal(position.toPoint()));
-        QWheelEvent event(position, globalPosition, {}, QPoint(0, -120), Qt::NoButton,
-                          Qt::NoModifier, Qt::NoScrollPhase, false);
-        QApplication::sendEvent(target, &event);
-        return event.isAccepted();
-    }
 
     void configureScrollTarget(WheelInputController &controller, const Qt::Orientation orientation,
                                double &value, const double maximum, const double step) {
@@ -170,6 +148,38 @@ void EditorInteractionTests::rhiScrollbars() {
         QTRY_VERIFY(requestedOffset.x() < 40);
         QCOMPARE(requestedOffset.y(), previousY);
         QTRY_VERIFY(!menu->property("visible").toBool());
+
+        rhiBars.setMetrics({2400, 1600}, requestedOffset, {90, 50});
+        for (auto *bar : {rhiHorizontal, rhiVertical}) {
+            const bool horizontal = bar == rhiHorizontal;
+            const auto position = TestSupport::quickCenter(bar);
+            const auto choose = [&](const char *text) {
+                QContextMenuEvent event(QContextMenuEvent::Mouse, position,
+                                        rhiViewport.mapToGlobal(position));
+                QCoreApplication::sendEvent(&rhiViewport, &event);
+                auto *popup = bar->property("activeMenu").value<QObject *>();
+                QVERIFY(popup);
+                QTRY_VERIFY(popup->property("opened").toBool());
+                auto *contents = popup->property("contentItem").value<QQuickItem *>();
+                const auto label = QCoreApplication::translate("OverlayScrollBar", text);
+                auto *action = TestSupport::findQuickItem(contents, [&](QQuickItem *item) {
+                    return item->isVisible() && item->property("text").toString() == label;
+                });
+                QVERIFY(action && action->isEnabled() && action->window());
+                QTest::mouseClick(action->window(), Qt::LeftButton, {},
+                                  TestSupport::quickCenter(action));
+                QTRY_VERIFY(!popup->property("visible").toBool());
+            };
+            const auto offset = [&] {
+                return horizontal ? requestedOffset.x() : requestedOffset.y();
+            };
+            choose(horizontal ? "Right edge" : "Bottom");
+            QCOMPARE(offset(), horizontal ? 1500.0 : 1100.0);
+            choose(horizontal ? "Page left" : "Page up");
+            QCOMPARE(offset(), 600.0);
+            choose(horizontal ? "Scroll left" : "Scroll up");
+            QCOMPARE(offset(), horizontal ? 510.0 : 550.0);
+        }
     }
 
     rhiBars.setMetrics(QSizeF(900, 500), QPointF(0, 0));
@@ -475,48 +485,4 @@ void EditorInteractionTests::wheelAndNativeZoomAnchors() {
     QTRY_VERIFY_WITH_TIMEOUT(qFuzzyCompare(clampedScale, 1.0 / 1.4 / 1.4), 1000);
     QVERIFY2(peakOffset <= 1.0, "consecutive zoom-out gestures must keep the clamped edge pinned");
     clampedZoom.stop();
-}
-
-void EditorInteractionTests::controlWheelPolicies() {
-    WheelProbe wheelParent;
-    wheelParent.resize(300, 240);
-    QWidget wheelContainer(&wheelParent);
-    wheelContainer.setGeometry(0, 0, 300, 240);
-    Button wheelButton(&wheelContainer);
-    wheelButton.setGeometry(10, 10, 80, 30);
-    wheelButton.setWheelEventPolicy(WheelEventPolicy::Consume);
-    ComboBox wheelComboBox(WheelEventPolicy::Consume, &wheelContainer);
-    wheelComboBox.setGeometry(10, 50, 120, 30);
-    wheelComboBox.addItems({"First", "Second"});
-    ComboBox defaultWheelComboBox(&wheelContainer);
-    defaultWheelComboBox.setGeometry(10, 90, 120, 30);
-    defaultWheelComboBox.addItems({"First", "Second"});
-    ComboBox passWheelComboBox(WheelEventPolicy::Pass, &wheelContainer);
-    passWheelComboBox.setGeometry(10, 130, 120, 30);
-    passWheelComboBox.addItems({"First", "Second"});
-    ComboBox handleWheelComboBox(WheelEventPolicy::Handle, &wheelContainer);
-    handleWheelComboBox.setGeometry(10, 170, 120, 30);
-    handleWheelComboBox.addItems({"First", "Second"});
-    wheelParent.show();
-    flush();
-    const auto buttonIgnored = !sendWheelEvent(&wheelButton);
-    const auto comboBoxIgnored = !sendWheelEvent(&wheelComboBox);
-    const auto defaultComboBoxIgnored = !sendWheelEvent(&defaultWheelComboBox);
-    QVERIFY2((wheelParent.receivedWheelEvents == 0 && buttonIgnored && comboBoxIgnored &&
-              defaultComboBoxIgnored && wheelComboBox.currentIndex() == 0 &&
-              defaultWheelComboBox.currentIndex() == 0),
-             "default and consume policies must preserve ignored wheel input without changing "
-             "selection");
-    wheelButton.setWheelEventPolicy(WheelEventPolicy::Pass);
-    const auto buttonPassed = sendWheelEvent(&wheelButton);
-    QVERIFY2((wheelParent.receivedWheelEvents == 1 && buttonPassed),
-             "buttons must support forwarding wheel input to their parent");
-    const auto comboBoxPassed = sendWheelEvent(&passWheelComboBox);
-    QVERIFY2((wheelParent.receivedWheelEvents == 2 && comboBoxPassed &&
-              passWheelComboBox.currentIndex() == 0),
-             "combo boxes must support forwarding wheel input to their parent");
-    const auto comboBoxHandled = sendWheelEvent(&handleWheelComboBox);
-    QVERIFY2((wheelParent.receivedWheelEvents == 2 && comboBoxHandled &&
-              handleWheelComboBox.currentIndex() == 1),
-             "combo boxes must retain explicit wheel selection handling");
 }

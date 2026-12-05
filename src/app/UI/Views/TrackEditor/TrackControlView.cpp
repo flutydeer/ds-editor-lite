@@ -367,7 +367,7 @@ void TrackControlView::onPresetApplied(const QString &presetId) {
 }
 
 QWindow *TrackControlView::presentationWindow() const {
-    return quickRenderWindow(m_owner.data());
+    return quickItemWindow(m_owner.data());
 }
 
 void TrackControlView::closeWithTrackView(QObject &dialog) const {

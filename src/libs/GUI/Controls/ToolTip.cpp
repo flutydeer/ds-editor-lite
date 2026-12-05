@@ -6,11 +6,9 @@
 #include <QHideEvent>
 #include <QPropertyAnimation>
 #include <QQuickItem>
-#include <QQuickRenderControl>
 #include <QScreen>
 #include <QStyle>
 #include <QTextDocument>
-#include <QWidget>
 
 #include <algorithm>
 
@@ -106,15 +104,9 @@ namespace {
 
     QWindow *ownerWindow(QObject *owner) {
         for (auto *object = owner; object; object = object->parent()) {
-            if (auto *widget = qobject_cast<QWidget *>(object))
-                return widget->window()->windowHandle();
             if (auto *item = qobject_cast<QQuickItem *>(object)) {
-                auto *scene = item->window();
-                if (scene) {
-                    if (auto *surface = QQuickRenderControl::renderWindowFor(scene))
-                        return surface;
-                }
-                return scene;
+                if (auto *scene = item->window())
+                    return scene;
             }
             if (auto *window = qobject_cast<QWindow *>(object))
                 return window;
@@ -123,8 +115,6 @@ namespace {
     }
 
     bool popupIsOpen() {
-        if (qobject_cast<QApplication *>(qGuiApp) && QApplication::activePopupWidget())
-            return true;
         const auto windows = QGuiApplication::topLevelWindows();
         return std::any_of(windows.cbegin(), windows.cend(), [](const QWindow *window) {
             return window->isVisible() && window->type() == Qt::Popup;
@@ -217,16 +207,6 @@ void ToolTip::setMessage(const QStringList &text) {
 #endif
 }
 
-void ToolTip::appendMessage(const QString &text) {
-    auto lines = message();
-    lines.append(text);
-    setMessage(lines);
-}
-
-void ToolTip::clearMessage() {
-    setMessage({});
-}
-
 void ToolTip::setWindowOpacity(qreal value) {
     m_card->setOpacity(value);
 }
@@ -289,15 +269,13 @@ QPoint ToolTip::clampToScreen(const QPoint &position, const QScreen *screen) con
 }
 
 void ToolTip::prepareWindow(const QScreen *screen, QWindow *presentation) {
-    const auto *owner = qobject_cast<QWidget *>(QObject::parent());
-    m_card->setTextFont(owner ? owner->font() : QGuiApplication::font());
-    m_card->setLayoutDirection(owner ? owner->layoutDirection()
-                                     : QGuiApplication::layoutDirection());
+    m_card->setTextFont(QGuiApplication::font());
+    m_card->setLayoutDirection(QGuiApplication::layoutDirection());
     if (qobject_cast<QApplication *>(qGuiApp)) {
-        auto *style = owner ? owner->style() : QApplication::style();
+        const auto *style = QApplication::style();
         m_card->setLayoutSpacing(
-            std::max(0, style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing, nullptr, owner)),
-            std::max(0, style->pixelMetric(QStyle::PM_LayoutVerticalSpacing, nullptr, owner)));
+            std::max(0, style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing)),
+            std::max(0, style->pixelMetric(QStyle::PM_LayoutVerticalSpacing)));
     }
     if (auto *transient = presentation ? presentation : ownerWindow(QObject::parent());
         transient != transientParent())
@@ -360,10 +338,6 @@ void ToolTip::moveAbovePointer(const QPoint &position, const QScreen *screen) {
     setPosition(clampToScreen(positionAbove(position, screen, pointerClearance(screen)), screen));
 }
 
-void ToolTip::moveTo(const QPoint &position) {
-    setPosition(clampToScreen(position, resolveScreen(position, nullptr)));
-}
-
 void ToolTip::hideWithAnimation() {
     if (m_animationEnabled && m_opacityAnimation->duration() > 0) {
         m_opacityAnimation->stop();
@@ -400,10 +374,8 @@ bool ToolTip::eventFilter(QObject *watched, QEvent *event) {
         (watched == QObject::parent() || watched == transientParent())) {
         hideImmediately();
     } else if (event->type() == QEvent::Show && watched != this) {
-        const auto *widget = qobject_cast<QWidget *>(watched);
         const auto *window = qobject_cast<QWindow *>(watched);
-        if ((widget && widget->isWindow() && widget->windowType() == Qt::Popup) ||
-            (window && window->type() == Qt::Popup))
+        if (window && window->type() == Qt::Popup)
             hideImmediately();
     }
     return QQuickWindow::eventFilter(watched, event);

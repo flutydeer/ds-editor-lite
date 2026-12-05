@@ -2,10 +2,9 @@
 
 #include <lite/GUI/Controls/ToolTip.h>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QQuickItem>
 #include <QScreen>
-#include <QWidget>
 #include <QtTest/QTest>
 
 namespace {
@@ -19,13 +18,12 @@ namespace {
 }
 
 void GuiComponentTests::tooltipHoverFitsNearScreenEdge() {
-    const auto *screen = QApplication::primaryScreen();
+    const auto *screen = QGuiApplication::primaryScreen();
     if (!screen)
         QSKIP("Hover tooltip placement requires a screen");
 
     const auto available = screen->availableGeometry();
-    QWidget host;
-    ToolTip toolTip(QStringLiteral("Maximize or restore"), &host);
+    ToolTip toolTip(QStringLiteral("Maximize or restore"));
     toolTip.setAnimationEnabled(false);
     toolTip.showAt(QPoint(available.right() - 16, available.center().y()));
 
@@ -44,7 +42,7 @@ void GuiComponentTests::tooltipPointerAnchorsFollowContentAndVisibility_data() {
 
 void GuiComponentTests::tooltipPointerAnchorsFollowContentAndVisibility() {
     QFETCH(bool, flipAtTop);
-    const auto *screen = QApplication::primaryScreen();
+    const auto *screen = QGuiApplication::primaryScreen();
     if (!screen)
         QSKIP("Pointer placement requires a screen");
     const auto available = screen->availableGeometry();
@@ -116,33 +114,10 @@ void GuiComponentTests::tooltipPointerAnchorsFollowContentAndVisibility() {
 }
 
 void GuiComponentTests::tooltipYieldsToPopups() {
-    const auto *screen = QApplication::primaryScreen();
+    const auto *screen = QGuiApplication::primaryScreen();
     if (!screen)
         QSKIP("Popup interaction requires a screen");
     const QRect anchor(screen->availableGeometry().center() - QPoint(20, 10), QSize(40, 20));
-    ToolTip toolTip(QStringLiteral("card"));
-    toolTip.setAnimationEnabled(false);
-
-    {
-        // A card is already up when a nested popup opens. The card is a topmost
-        // window on Windows, so it must get out of the way before the popup shows.
-        toolTip.showAbove(anchor);
-        QVERIFY(toolTip.isVisible());
-        QWidget popup(nullptr, Qt::Popup);
-        popup.show();
-        QVERIFY(popup.isVisible());
-        QVERIFY(!toolTip.isVisible());
-    }
-
-    // The hover delay fires while a popup is open: no card may be raised over it.
-    {
-        QWidget popup(nullptr, Qt::Popup);
-        popup.show();
-        QVERIFY(QApplication::activePopupWidget());
-        toolTip.showAbove(anchor);
-        QVERIFY(!toolTip.isVisible());
-    }
-
     QQuickWindow owner;
     owner.resize(160, 80);
     owner.show();

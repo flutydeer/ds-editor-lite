@@ -26,7 +26,7 @@ Item {
         screenMaskOnAlpha: caption.documentCaption
         alignToScenePixelCenters: caption.documentCaption
         originRoot: caption.documentCaption ? (caption.Window.contentItem || caption) : caption
-        rootOrigin: caption.documentCaption ? Geometry.renderOffset(caption, caption.windowOrigin)
+        rootOrigin: caption.documentCaption ? Geometry.originOffset(caption, caption.windowOrigin)
                                             : caption.windowOrigin
         elide: caption.elide
         clipGlyphs: caption.elide === Qt.ElideNone

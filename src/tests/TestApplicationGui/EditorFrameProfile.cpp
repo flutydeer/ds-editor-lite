@@ -231,7 +231,7 @@ namespace {
         QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
         qint64 issued = 0;
         auto *window = canvas.window();
-        auto *focusOwner = quickRenderWindow(&canvas);
+        auto *focusOwner = quickItemWindow(&canvas);
         int activeRequests = 0;
 #ifdef Q_OS_WIN
         HWND foregroundTarget = nullptr;

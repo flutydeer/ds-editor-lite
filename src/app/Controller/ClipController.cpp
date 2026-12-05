@@ -671,7 +671,7 @@ void ClipController::onSelectAllNotes() {
 
 void ClipController::onFillLyric(WindowDialogs::Owner parent) {
     Q_D(const ClipController);
-    const auto ownerContext = ObjectContext::of(parent.object());
+    const auto ownerContext = ObjectContext::of(parent);
     const SingletonRegistry::Scope ownerScope(ownerContext ? ownerContext : SingletonRegistry::current());
     auto *singingClip = qobject_cast<SingingClip *>(d->m_clip.data());
     auto *runtime = automationRuntime();

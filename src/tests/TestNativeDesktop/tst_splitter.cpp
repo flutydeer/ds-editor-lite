@@ -13,7 +13,6 @@
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 
-#include <lite/GUI/Controls/Button.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 

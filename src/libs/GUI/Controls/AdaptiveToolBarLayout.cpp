@@ -4,8 +4,8 @@
 
 namespace AdaptiveToolBarLayout {
 
-    Plan calculate(const QList<Entry> &entries, int width, const QMap<int, QSize> &moreSizes,
-                   int itemSpacing, int groupSpacing) {
+    Plan calculate(const QList<Entry> &entries, int width, const QSize &moreSize, int itemSpacing,
+                   int groupSpacing) {
         QList<int> display;
         for (int i = 0; i < entries.size(); ++i) {
             if (entries[i].applicable)
@@ -48,10 +48,9 @@ namespace AdaptiveToolBarLayout {
                 if (hasOverflow) {
                     if (hasInline)
                         x += itemSpacing;
-                    const auto size = moreSizes.value(it.key());
-                    result.moreRects.insert(it.key(), QRect(QPoint(x, 0), size));
-                    x += size.width();
-                    groupHeight = qMax(groupHeight, size.height());
+                    result.moreRects.insert(it.key(), QRect(QPoint(x, 0), moreSize));
+                    x += moreSize.width();
+                    groupHeight = qMax(groupHeight, moreSize.height());
                 }
                 result.groupRects.insert(it.key(), QRect(start, 0, x - start, groupHeight));
                 height = qMax(height, groupHeight);
@@ -78,14 +77,6 @@ namespace AdaptiveToolBarLayout {
         }
         result.fullSize = fullSize;
         return result;
-    }
-
-    Plan calculate(const QList<Entry> &entries, int width, const QSize &moreSize, int itemSpacing,
-                   int groupSpacing) {
-        QMap<int, QSize> moreSizes;
-        for (const auto &entry : entries)
-            moreSizes.insert(entry.group, moreSize);
-        return calculate(entries, width, moreSizes, itemSpacing, groupSpacing);
     }
 
 }

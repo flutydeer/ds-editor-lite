@@ -11,13 +11,13 @@ function screenOrigin(item, root, origin) {
     return Qt.point(x, y)
 }
 
-// A widget can present a Quick render target at an offset in its top-level window.
-function renderOffset(root, windowOrigin) {
+// Translate the scene coordinates to the declared raster origin.
+function originOffset(root, windowOrigin) {
     const scene = screenOrigin(root, null, Qt.point(0, 0))
     return Qt.point(windowOrigin.x - scene.x, windowOrigin.y - scene.y)
 }
 
-// The host texture and each child texture are positioned on separate pixel grids.
+// The reference origin and each child texture can have different pixel phases.
 function snapOffset(origin, root, dpr) {
     dpr = Math.fround(dpr)
     const x = (origin.x - root.x) * dpr

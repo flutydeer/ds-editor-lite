@@ -137,13 +137,16 @@ namespace FillLyric {
     }
 
     void LyricInputItem::onBtnImportLrcClicked() {
-        const QString fileName = WindowDialogs::getOpenFileName(
-            window(), QCoreApplication::translate("LyricInputItem", "Open Lrc File"), "",
-            QCoreApplication::translate("LyricInputItem", "Lrc Files (*.lrc)"));
-        if (fileName.isEmpty()) {
-            return;
-        }
+        WindowDialogs::chooseFiles(window(), WindowDialogs::FileMode::OpenFile,
+            QCoreApplication::translate("LyricInputItem", "Open Lrc File"), {},
+            QCoreApplication::translate("LyricInputItem", "Lrc Files (*.lrc)"),
+            [item = QPointer(this)](const auto &selection) {
+                if (item && !selection.paths.isEmpty())
+                    item->readLrc(selection.paths.first());
+            });
+    }
 
+    void LyricInputItem::readLrc(const QString &fileName) {
         LrcTools::LrcDecoder decoder;
         if (!decoder.decode(fileName)) {
             auto *warning = new MessageDialog(QCoreApplication::translate("LyricInputItem", "Error"),

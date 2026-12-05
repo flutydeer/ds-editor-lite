@@ -106,6 +106,7 @@
         <file alias="ui/TaskProgressBar.qml">../UI/Quick/TaskProgressBar.qml</file>
         <file alias="ui/ThemedTextButton.qml">../UI/Quick/ThemedTextButton.qml</file>
         <file alias="ui/ThemedTextField.qml">../UI/Quick/ThemedTextField.qml</file>
+        <file alias="ui/TextEditMenu.qml">../UI/Quick/TextEditMenu.qml</file>
         <file alias="ui/ThemedChoice.qml">../UI/Quick/ThemedChoice.qml</file>
         <file alias="ui/ParameterTextButton.qml">../UI/Views/ClipEditor/ParamEditor/ParameterTextButton.qml</file>
         <file alias="ui/ParameterEmptyState.qml">../UI/Views/ClipEditor/ParamEditor/ParameterEmptyState.qml</file>
@@ -303,8 +304,6 @@
         <file>theme/lite-dark/app-color-palette.json</file>
         <file>theme/lite-dark/base.qss</file>
         <file>theme/lite-dark/controls.qss</file>
-        <file>theme/lite-dark/clip-editor.qss</file>
-
         <file>theme/lite-dark/lyricwrapview.qss</file>
 
         <file>theme/lite-light/manifest.json</file>
@@ -312,7 +311,6 @@
         <file>theme/lite-light/app-color-palette.json</file>
         <file>theme/lite-light/base.qss</file>
         <file>theme/lite-light/controls.qss</file>
-        <file>theme/lite-light/clip-editor.qss</file>
         <file>theme/lite-light/lyricwrapview.qss</file>
 
         <!-- ======== Fonts ======== -->

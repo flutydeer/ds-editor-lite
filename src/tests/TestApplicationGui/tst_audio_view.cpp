@@ -33,7 +33,6 @@
 #include <QWheelEvent>
 #include <QScopeGuard>
 #include <QTemporaryDir>
-#include <QWidget>
 #include <QtTest/QTest>
 
 #include <cmath>

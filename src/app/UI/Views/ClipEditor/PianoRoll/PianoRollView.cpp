@@ -19,6 +19,7 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 
 #include <QGuiApplication>
+#include <QPalette>
 #include <QPointer>
 #include <QQuickWindow>
 #include <QRectF>

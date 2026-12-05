@@ -6,11 +6,9 @@
 
 两个文档窗口都把自绘系统按钮作为 `QQuickItem` 注册给 QWindowKit 的 `QuickWindowAgent`。按钮的位置随标题栏槽位变化。窗口系统命中区和 Qt Quick 指针事件使用同一个按钮项，关闭按钮的按下、拖出取消和松开均由该项处理。文档窗口的边缘输入验证应把指针事件发给实际的 `QQuickWindow`。
 
-## QWidget 对话框
+## 编辑器对话框
 
-对话框的自绘关闭按钮由 QWindowKit 的 Widget 窗口代理注册。即使 Windows 的 `WM_NCHITTEST` 已在右缘返回 `HTCLOSE`，转发给 `QWidgetWindow` 的鼠标事件仍需要经过 `QWidget::childAt`。Qt 的浮点命中测试会收缩子控件矩形的右边和底边。在 150% 缩放、宽 1920 物理像素的客户区，最右列对应逻辑坐标约 1279.33，可能落在关闭按钮的可见像素内却错过子控件。
-
-`Dialog` 在 `WinIdChange` 后给当前 `windowHandle()` 安装事件过滤器。对于落在 `x >= width() - 1` 的移动、按下、双击和松开事件，`DialogTitleBar::systemButtonAt` 检查该位置是否处于可见关闭按钮的行和水平范围。命中时，过滤器把窗口内横坐标移到 `width() - 1.5`，保留全局位置、设备、时间戳、按键与修饰键，再交回同一窗口。这个坐标位于按钮内，也避开了过滤器的边缘条件。
+编辑器对话框的自绘关闭按钮是贴住标题栏右缘的 `SystemWindowButton`。在 Windows 和 Linux 上，`QuickDialogWindow` 把该项注册给 `QuickWindowAgent`。按钮显示悬停和按下反馈，激活后由窗口处理关闭请求。macOS 使用系统红绿灯区域。
 
 ## 检查边缘行为
 

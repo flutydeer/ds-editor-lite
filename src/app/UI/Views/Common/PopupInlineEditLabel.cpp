@@ -135,7 +135,7 @@ bool PopupInlineEditLabel::eventFilter(QObject *object, QEvent *event) {
     const auto type = event->type();
     if (editing() && (type == QEvent::MouseButtonPress || type == QEvent::Wheel ||
                       type == QEvent::Hide) && !m_editor->menuVisible()) {
-        auto *owner = quickRenderWindow(m_anchor);
+        auto *owner = quickItemWindow(m_anchor);
         if (type == QEvent::MouseButtonPress) {
             const auto *mouse = static_cast<QMouseEvent *>(event);
             const auto *surface = qobject_cast<QWindow *>(object);

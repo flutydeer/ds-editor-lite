@@ -61,27 +61,20 @@ namespace TestSupport {
         const QPointer<QAction> guard(&action);
         const QSignalSpy invoked(&action, &QAction::triggered);
         auto *submenu = QuickMenu::fromAction(&action);
-        const QPointer<QQuickWindow> popup(item->window());
-        const auto position = quickCenter(item);
-        if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-            QTest::mouseMove(popup.data(), position);
-        else
-            hoverWindowAtGlobal(*popup, popup->mapToGlobal(position));
-        QVERIFY(item && popup && item->window() == popup.data());
+        auto *popup = item->window();
         const auto clickAt = quickCenter(item);
         const auto popupGeometry = popup->geometry();
-        const auto hovered = item->property("hovered").toBool();
-        QTest::mouseClick(popup.data(), Qt::LeftButton, Qt::NoModifier, clickAt);
+        // Mouse events from moving the desktop cursor can dismiss a cascading menu.
+        QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, clickAt);
         if (submenu) {
             QTRY_VERIFY2(bar.menuSurface(submenu),
-                         qPrintable(QStringLiteral("%1 clicked at %2 in %3, hovered %4, parent open %5")
+                         qPrintable(QStringLiteral("%1 clicked at %2 in %3, parent open %4")
                                         .arg(label, QDebug::toString(clickAt),
                                              QDebug::toString(popupGeometry))
-                                        .arg(hovered)
                                         .arg(bool(bar.menuSurface(&menu)))));
         } else {
             // A recent-project command can rebuild its menu and destroy itself during activation.
-            QTRY_VERIFY(!guard || invoked.size() == 1);
+            QTRY_VERIFY2(!guard || invoked.size() == 1, qPrintable(label));
             QTRY_VERIFY(!bar.menuSurface(&menu));
         }
     }

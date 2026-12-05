@@ -3,11 +3,11 @@
 #include <QtTest/QTest>
 #include "../TestSupport/TestAssertions.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "UI/Dialogs/Base/ProgressDialog.h"
 #include "UI/Dialogs/Base/QuickFormDialog.h"
 #include "UI/Dialogs/Timeline/EditTempoDialog.h"
 
 #include <lite/GUI/Animation/IAnimatable.h>
-#include <lite/GUI/Controls/ProgressIndicator.h>
 #include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 
@@ -101,14 +101,18 @@ void NativeDesktopTests::progressAndTapTempoLevels() {
     auto *theme = ThemeManager::instance();
     theme->setAnimationSettings(true, 2.0);
 
-    ProgressIndicator progress;
-    progress.setValue(75);
-    expect(!qFuzzyCompare(progress.property("apparentValue").toDouble(), 75.0),
-           "determinate progress should animate instead of snapping when enabled");
-
+    ProgressDialog progress;
+    progress.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&progress));
+    auto *bar = progress.formItem()->findChild<QQuickItem *>(QStringLiteral("taskProgressBar"));
+    QVERIFY(bar);
+    progress.setProgressIndeterminate(false);
+    progress.setProgressValue(75);
+    QCOMPARE(bar->property("value").toReal(), 75.0);
+    QVERIFY(bar->property("paintedPosition").toReal() < 0.75);
     theme->setAnimationSettings(false, 2.0);
-    expect(qFuzzyCompare(progress.property("apparentValue").toDouble(), 75.0),
-           "progress should snap to its target when animation is disabled");
+    QCOMPARE(bar->property("paintedPosition").toReal(), 0.75);
+    progress.forceClose();
 
     theme->setAnimationSettings(true, 2.0);
     qint64 now = 0;

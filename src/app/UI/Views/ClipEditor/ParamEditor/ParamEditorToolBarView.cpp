@@ -76,8 +76,7 @@ ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterToolbar.qml")));
     m_strip = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {"colors",      parameterControlPalette()},
-        {"controlFont", QGuiApplication::font()  },
-        {"externalScene", true                  }
+        {"controlFont", QGuiApplication::font()  }
     }));
     if (auto *strip = m_strip) {
         strip->setParent(this);
@@ -85,12 +84,11 @@ ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
             if (!strip->isVisible())
                 m_hint->setHovered(false);
         });
-        connect(strip, &QQuickItem::windowChanged, this, [this, strip] {
+        connect(strip, &QQuickItem::windowChanged, this, [this] {
             if (m_openSelector) {
                 if (auto *popup = m_openSelector->property("popup").value<QObject *>())
                     QMetaObject::invokeMethod(popup, "close");
             }
-            strip->setProperty("renderOrigin", quickRenderWindowOffset(*strip));
         });
         connect(strip, SIGNAL(foregroundRequested(int)), this, SLOT(chooseForeground(int)));
         connect(strip, SIGNAL(backgroundRequested(int)), this, SLOT(chooseBackground(int)));
@@ -126,7 +124,7 @@ void ParamEditorToolBarView::attachQuickPresentation(QQuickItem *slot) {
 }
 
 QWindow *ParamEditorToolBarView::popupOwner() const {
-    return quickRenderWindow(m_strip);
+    return quickItemWindow(m_strip);
 }
 
 ParamEditorToolBarView::~ParamEditorToolBarView() {

@@ -6,6 +6,7 @@
 #include "UI/Views/TrackEditor/InfoLane/InfoLaneItem.h"
 #include "../TestSupport/OptionsPanelFixture.h"
 #include <QStyleHints>
+#include <QStyle>
 #ifdef Q_OS_WIN
 #  include "PresentedClientCapture.h"
 #  include <QtGui/private/qguiapplication_p.h>
@@ -73,7 +74,6 @@
 #include "UI/Window/TaskWindow.h"
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
-#include <lite/GUI/Controls/Menu.h>
 #include "UI/Views/Common/EditorScrollBars.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -85,9 +85,9 @@
 #include <lite/Tasking/Task.h>
 #include <lite/Tasking/TaskManager.h>
 
-#include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileInfo>
 #include <QFontMetrics>
@@ -98,17 +98,13 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QListWidget>
-#include <QLineEdit>
 #include <QMouseEvent>
 #include <QContextMenuEvent>
 #include "../TestSupport/WindowDialogs.h"
-#include <QPlainTextEdit>
 #include <QPainter>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QScopedValueRollback>
-#include <QTabWidget>
 #include <QTimer>
 #include <QTemporaryDir>
 #include <QRegularExpression>

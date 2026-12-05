@@ -17,7 +17,6 @@
 #include <QEvent>
 #include <QScopeGuard>
 #include <QTextStream>
-#include <QWidget>
 
 #include <cmath>
 #include <utility>

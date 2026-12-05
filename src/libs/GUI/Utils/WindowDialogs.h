@@ -2,7 +2,6 @@
 #define LITE_GUI_WINDOWDIALOGS_H
 
 #include "WindowOwner.h"
-#include <QDialog>
 #include <lite/Core/SingletonRegistry.h>
 #include <functional>
 #include <memory>
@@ -29,21 +28,18 @@ namespace WindowDialogs {
         std::vector<std::unique_ptr<QObject>> m_blockedPeers;
     };
 
-    void setOwner(QDialog &dialog, Owner owner);
-    QWindow *presentationWindow(const QWidget *widget);
-    void centerOnOwner(QDialog &dialog);
     void centerOnOwner(QWindow &dialog);
-    QWindow *blockingWindow(const QWidget *window);
     QWindow *blockingWindow(const QWindow &window);
-    bool blocks(const QWidget *window);
     bool blocks(const QWindow &window);
-    int exec(QDialog &dialog);
-    QString getOpenFileName(Owner parent, const QString &caption, const QString &dir,
-                            const QString &filter, QString *selectedFilter = nullptr);
-    QStringList getOpenFileNames(Owner parent, const QString &caption, const QString &dir,
-                                 const QString &filter);
+    enum class FileMode { OpenFile, OpenFiles, SaveFile };
+    struct FileSelection {
+        QStringList paths;
+        QString nameFilter;
+    };
+    void chooseFiles(Owner parent, FileMode mode, const QString &caption, const QString &dir,
+                     const QString &filter, std::function<void(const FileSelection &)> finished);
     QString getSaveFileName(Owner parent, const QString &caption, const QString &dir,
-                            const QString &filter, QString *selectedFilter = nullptr,
+                            const QString &filter,
                             Qt::WindowModality modality = Qt::WindowModal);
     // Delivers the selected directory after the modal picker closes.
     void chooseDirectory(Owner parent, const QString &caption, const QString &dir,

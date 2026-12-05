@@ -17,6 +17,7 @@ FocusScope {
     property string errorText: ""
     property string errorTitle: ""
     property var activeChoice: null
+    property Item activePathList: null
     function dismissTransient(): bool {
         if (errorDialog.visible) {
             errorDialog.close()
@@ -26,7 +27,7 @@ FocusScope {
             activeChoice.popup.close()
             return true
         }
-        return false
+        return activePathList ? activePathList.dismissTransient() : false
     }
     function scrollToTop() { scroller.contentY = 0 }
     function revealControl(control) {

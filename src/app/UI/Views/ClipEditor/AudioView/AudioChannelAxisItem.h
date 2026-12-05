@@ -21,7 +21,6 @@ public:
     explicit AudioChannelAxisItem(QQuickItem *parent = nullptr);
     void setAxisFont(const QFont &font);
     const QFont &axisFont() const { return m_font; }
-    void setHostOrigin(const QPointF &origin);
 
     void setChannelCount(int count);
     [[nodiscard]] int channelCount() const;
@@ -50,7 +49,6 @@ private:
     void requestAxis();
     void paintAxis(QImage &image, qreal dpr, const QPointF &phase);
     QFont m_font;
-    QPointF m_hostOrigin;
     QImage m_image;
     QRectF m_target;
     int m_channelCount = 1;

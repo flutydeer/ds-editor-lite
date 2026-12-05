@@ -18,7 +18,6 @@
 #include <QStyle>
 #include <QStyleOption>
 #include <QTextLayout>
-#include <QWidget>
 #include <algorithm>
 
 namespace {

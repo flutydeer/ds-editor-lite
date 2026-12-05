@@ -30,9 +30,6 @@ namespace AdaptiveToolBarLayout {
     // Priorities ascend from first removed to last removed. Presentation is independent.
     Plan calculate(const QList<Entry> &entries, int width, const QSize &moreSize, int itemSpacing,
                    int groupSpacing);
-    Plan calculate(const QList<Entry> &entries, int width, const QMap<int, QSize> &moreSizes,
-                   int itemSpacing, int groupSpacing);
-
 }
 
 #endif

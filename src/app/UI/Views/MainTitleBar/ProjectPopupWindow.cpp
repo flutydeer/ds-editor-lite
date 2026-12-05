@@ -17,7 +17,6 @@
 #include <QMouseEvent>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QQuickRenderControl>
 #include <QScreen>
 #include <algorithm>
 
@@ -135,16 +134,14 @@ void ProjectPopupWindow::refreshRecentProjects() {
 }
 
 void ProjectPopupWindow::showAt(QQuickItem &anchor, bool keyboard) {
-    auto *scene = anchor.window();
-    auto *renderWindow = scene ? QQuickRenderControl::renderWindowFor(scene) : nullptr;
-    auto *owner = renderWindow ? renderWindow : scene;
+    auto *owner = anchor.window();
     auto *content = rootObject();
     if (isVisible() || !owner || !content)
         return;
     m_anchor = &anchor;
     setTransientParent(owner);
     m_restoreFocus = true;
-    m_previousQuickFocus = scene->activeFocusItem();
+    m_previousQuickFocus = owner->activeFocusItem();
     refreshRecentProjects();
     syncGeometry();
     show();

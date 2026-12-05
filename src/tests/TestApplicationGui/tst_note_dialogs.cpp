@@ -27,7 +27,6 @@
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Window/MainWindow.h"
 
-#include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>

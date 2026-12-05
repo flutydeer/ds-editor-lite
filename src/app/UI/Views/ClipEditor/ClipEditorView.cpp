@@ -13,7 +13,6 @@
 #include "ToolBar/ClipEditorToolBarView.h"
 #include "UI/Quick/ScreenControlRaster.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include <lite/GUI/Utils/QuickItemCoordinates.h>
 
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QFont>
@@ -82,9 +81,6 @@ ClipEditorView::ClipEditorView(QObject *parent) : TabPanelPage(parent) {
         qFatal("%s", qPrintable(component.errorString()));
     m_quickContent->setParent(this);
     m_editorSlot = m_quickContent->property("editorSlot").value<QQuickItem *>();
-    connect(m_quickContent, &QQuickItem::windowChanged, this, [this] {
-        m_quickContent->setProperty("renderOrigin", quickRenderWindowOffset(*m_quickContent));
-    });
     connect(m_quickContent, &QQuickItem::parentChanged, this, &ClipEditorView::refreshPresentation);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &ClipEditorView::updateQuickPlaceholder);

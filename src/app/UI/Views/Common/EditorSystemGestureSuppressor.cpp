@@ -34,7 +34,7 @@ namespace {
         if (!root)
             return false;
         for (const auto &surface : claimedSurfaces()) {
-            const auto *handle = quickRenderWindow(surface);
+            const auto *handle = quickItemWindow(surface);
             if (handle && handle->handle() && reinterpret_cast<HWND>(handle->winId()) == root)
                 return true;
         }

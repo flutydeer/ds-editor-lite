@@ -19,8 +19,6 @@ public:
     void setShortcutKey(const QString &text);
     QStringList message() const;
     void setMessage(const QStringList &text);
-    void appendMessage(const QString &text);
-    void clearMessage();
 
     void setAnimationEnabled(bool enabled);
     bool animationEnabled() const;
@@ -29,7 +27,6 @@ public:
     void showAbovePointer(const QPoint &screenPos, const QScreen *screen = nullptr);
     void moveAbovePointer(const QPoint &screenPos, const QScreen *screen = nullptr);
     static int pointerClearance(const QScreen *screen = nullptr);
-    void moveTo(const QPoint &screenPos);
     void hideWithAnimation();
     void hideImmediately();
     QRect visibleCardGeometry() const;

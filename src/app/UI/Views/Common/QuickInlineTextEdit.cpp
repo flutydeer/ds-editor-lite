@@ -152,7 +152,7 @@ void QuickInlineTextEdit::menuVisibilityChanged() {
     QTimer::singleShot(0, this, [this, session = m_session] {
         if (m_session != session || !m_editing || m_field->property("menuVisible").toBool())
             return;
-        auto *owner = quickRenderWindow(m_field);
+        auto *owner = quickItemWindow(m_field);
         auto *active = QGuiApplication::focusWindow();
         if (owner && (!active || active == owner || active->transientParent() == owner)) {
             // A popup's asynchronous activation can still be queued after its close event.

@@ -11,10 +11,7 @@ FocusScope {
     clip: true
     required property var colors
     required property font controlFont
-    property point renderOrigin
-    property bool externalScene
-    readonly property point windowOrigin: externalScene
-        ? Geometry.screenOrigin(notice, null, renderOrigin) : renderOrigin
+    readonly property point windowOrigin: Geometry.screenOrigin(notice, null, Qt.point(0, 0))
     property string title
     property string message
     property string actionLabel

@@ -27,7 +27,6 @@ public:
     double preparationTimeMs() const { return m_preparationMs; }
     void setCanvasFont(const QFont &font);
     const QFont &canvasFont() const { return m_font; }
-    void setRasterOrigin(const QPointF &origin);
     bool routesScrollBarEvent(QEvent *event) const;
     bool handleScrollBarEvent(QEvent *event) const;
 
@@ -68,7 +67,6 @@ private:
     quint64 m_revision = 0;
     qreal m_dpr = 1.0;
     QFont m_font;
-    QPointF m_hostOrigin;
     struct {
         qreal center = 0;
         qreal top = 0;
