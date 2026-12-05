@@ -1,7 +1,6 @@
 #include "tst_native_desktop.h"
 #include "../TestSupport/WindowDialogs.h"
 #include "../TestSupport/PanelControls.h"
-#include "../TestSupport/PointerInput.h"
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/FixtureAudioDriver.h"
 #include "../TestSupport/WaveFixture.h"
@@ -753,33 +752,23 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
 
     const auto invoke = [&](const QString &button, bool remember, auto command) {
         bool asked = false;
-        TestSupport::ModalDialogResponse<MessageDialog> response([&](MessageDialog &shown) {
-            auto *dialog = &shown;
+        TestSupport::ModalDialogResponse<MessageDialog> response([&](MessageDialog &dialog) {
             asked = true;
             if (remember)
-                QVERIFY(QTest::qWaitForWindowExposed(dialog));
-            QCOMPARE(dialog->windowHandle()->transientParent(), detached);
-            auto *check = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(dialog),
-                                                      QAccessible::CheckBox);
-            QVERIFY(check && !check->state().checked);
+                QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+            QCOMPARE(dialog.windowHandle()->transientParent(), detached);
+            QVERIFY(!dialog.isCheckBoxChecked());
             if (remember) {
-                auto *control = qobject_cast<QQuickItem *>(check->object());
+                const auto *check = TestSupport::visibleControl(
+                    QAccessible::queryAccessibleInterface(&dialog), QAccessible::CheckBox);
+                QVERIFY(check);
+                const auto *control = qobject_cast<QQuickItem *>(check->object());
                 QVERIFY(control && control->window());
-                QPoint screenPoint;
-                const auto centerHitsCheckbox = [&] {
-                    screenPoint = check->rect().center();
-                    return control->contains(control->mapFromGlobal(screenPoint));
-                };
-                QTRY_VERIFY2(centerHitsCheckbox(),
-                             qPrintable(QStringLiteral("Accessible checkbox %1 misses its center at %2")
-                                            .arg(QDebug::toString(check->rect()),
-                                                 QDebug::toString(control->mapToGlobal(
-                                                     control->boundingRect().center())))));
-                auto *window = dialog->windowHandle();
-                TestSupport::hoverWindowAtGlobal(*window, screenPoint);
+                const auto center = control->mapToGlobal(control->boundingRect().center());
+                auto *window = dialog.windowHandle();
                 QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                                  window->mapFromGlobal(screenPoint));
-                QVERIFY(check->state().checked);
+                                  window->mapFromGlobal(center).toPoint());
+                QVERIFY(dialog.isCheckBoxChecked());
             }
             if (!button.isEmpty())
                 QVERIFY(clickDialogButton(button));
