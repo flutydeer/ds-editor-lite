@@ -11,6 +11,7 @@
 #include <QMouseEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <utility>
 
 MainMenuPopupPresenter::MainMenuPopupPresenter(MainMenuView &bar) : QObject(&bar), m_bar(bar) {
 }
@@ -117,9 +118,23 @@ bool MainMenuPopupPresenter::ownsPopup(const QWindow *window) const {
 }
 
 bool MainMenuPopupPresenter::eventFilter(QObject *watched, QEvent *event) {
-    // A native popup owns the pointer grab when it passes back over the menu bar.
-    if (event->type() == QEvent::MouseMove && watched->isWindowType() &&
-        m_bar.hoverQuickMenu(static_cast<QMouseEvent *>(event)->globalPosition()))
-        return true;
-    return QObject::eventFilter(watched, event);
+    const auto type = event->type();
+    if (type != QEvent::MouseMove && type != QEvent::MouseButtonPress && type != QEvent::TouchBegin)
+        return false;
+    auto *window = qobject_cast<QWindow *>(watched);
+    if (!window || (window != m_bar.commandWindow() && !ownsPopup(window)))
+        return false;
+    if (type == QEvent::MouseButtonPress &&
+        static_cast<QMouseEvent *>(event)->button() != Qt::LeftButton)
+        return false;
+    const auto position = static_cast<QPointerEvent *>(event)->point(0).globalPosition();
+    for (const auto &item : std::as_const(m_open)) {
+        if (item && item->contains(item->mapFromGlobal(position)))
+            return false;
+    }
+    // Consume a press on its heading before the popup can replay it to the menu bar.
+    if (!m_bar.handleMenuBarPointer(position, type != QEvent::MouseMove))
+        return false;
+    event->accept();
+    return true;
 }

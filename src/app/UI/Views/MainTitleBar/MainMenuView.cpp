@@ -326,7 +326,7 @@ int MainMenuView::mnemonicIndex(const QKeySequence &shortcut) const {
     return -1;
 }
 
-bool MainMenuView::hoverQuickMenu(QPointF globalPosition) {
+bool MainMenuView::handleMenuBarPointer(QPointF globalPosition, bool pressed) {
     const auto *strip = quickStrip();
     if (!strip || !strip->isVisible())
         return false;
@@ -334,15 +334,22 @@ bool MainMenuView::hoverQuickMenu(QPointF globalPosition) {
     if (!strip->contains(local))
         return false;
     const int index = m_quickActions.indexOf(actionAt(local.toPoint()));
-    if (index < 0 || index == strip->property("activeIndex").toInt())
+    if (index < 0 || (!pressed && index == strip->property("activeIndex").toInt()))
         return false;
-    showQuickMenu(index, false);
+    openQuickMenu(index, !pressed);
     return true;
 }
 
 void MainMenuView::openQuickMenu(int index, bool whileOpen) {
-    if (!whileOpen || (m_quickStrip && m_quickStrip->property("menuOpen").toBool()))
-        showQuickMenu(index, false);
+    const bool open = m_quickStrip && m_quickStrip->property("menuOpen").toBool();
+    if (whileOpen && !open)
+        return;
+    if (open && index == m_quickStrip->property("activeIndex").toInt()) {
+        if (!whileOpen)
+            QMetaObject::invokeMethod(m_quickStrip, "dismissMenu");
+        return;
+    }
+    showQuickMenu(index, false);
 }
 
 void MainMenuView::openKeyboardMenu(int index) { showQuickMenu(index, true); }

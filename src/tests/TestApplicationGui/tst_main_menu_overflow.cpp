@@ -137,7 +137,7 @@ static void verifyMenuNavigation(MenuBarProbe &probe) {
     const auto next = strip->mapToGlobal(bar.actionGeometry(edit->menuAction()).center());
     QTest::mouseMove(grabber, grabber->mapFromGlobal(next).toPoint());
     QTRY_VERIFY(bar.menuSurface(edit));
-    QTest::keyClick(bar.menuSurface(edit)->window(), Qt::Key_Escape);
+    QTest::mouseClick(owner, Qt::LeftButton, Qt::NoModifier, owner->mapFromGlobal(next).toPoint());
     QTRY_VERIFY(!bar.menuSurface(edit));
 
     TestSupport::openMainMenu(bar, *file);

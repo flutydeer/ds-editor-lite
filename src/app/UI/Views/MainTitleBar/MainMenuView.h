@@ -81,7 +81,7 @@ private:
     [[nodiscard]] QSize menuItemSize(const QAction *action) const;
     [[nodiscard]] int mnemonicIndex(const QKeySequence &shortcut) const;
     void showQuickMenu(int index, bool keyboard);
-    bool hoverQuickMenu(QPointF globalPosition);
+    bool handleMenuBarPointer(QPointF globalPosition, bool pressed);
 
     QFont m_font;
     QPointer<QWindow> m_owner;
