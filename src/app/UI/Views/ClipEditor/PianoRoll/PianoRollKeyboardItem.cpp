@@ -108,14 +108,6 @@ double PianoRollKeyboardItem::whiteKeyY(const double key) const {
     return closestBlackKeyY(key) + (6 - index) * pixelsPerWhiteKey();
 }
 
-QRectF PianoRollKeyboardItem::keyBounds(int key) const {
-    if (m_top <= m_bottom)
-        return {};
-    if (PianoPaintUtils::isWhiteKey(key))
-        return {-keyRadius, whiteKeyY(key), width() + keyRadius, pixelsPerWhiteKey()};
-    return {-keyRadius, blackKeyY(key), width() * 0.6 + keyRadius, pixelsPerBlackKey()};
-}
-
 void PianoRollKeyboardItem::itemChange(ItemChange change, const ItemChangeData &data) {
     PianoKeyboardItem::itemChange(change, data);
     if (change == ItemDevicePixelRatioHasChanged || change == ItemTransformHasChanged)

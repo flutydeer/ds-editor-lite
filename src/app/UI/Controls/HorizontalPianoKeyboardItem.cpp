@@ -107,14 +107,6 @@ int HorizontalPianoKeyboardItem::keyAtPosition(const QPointF &pos) const {
     return m_whiteKeys.at(whiteIndex);
 }
 
-QRectF HorizontalPianoKeyboardItem::keyBounds(int key) const {
-    const auto white = m_whiteKeys.indexOf(key);
-    if (white >= 0)
-        return whiteKeyRect(white);
-    const auto black = m_blackKeysByBoundary.indexOf(key);
-    return black >= 0 ? blackKeyRect(black) : QRectF();
-}
-
 void HorizontalPianoKeyboardItem::paintKeyboard(QPainter &painter) const {
     const auto bedHeight = static_cast<double>(height());
     QPen pen;

@@ -34,7 +34,6 @@ signals:
 
 protected:
     virtual int keyAtPosition(const QPointF &position) const = 0;
-    virtual QRectF keyBounds(int key) const = 0;
     virtual void paintKeyboard(QPainter &painter) const = 0;
     virtual void keyRangeChanged();
 
@@ -66,7 +65,6 @@ protected:
 private:
     void hoverAt(const QPointF &position);
     void setPressedKey(int key);
-    void updateKey(int key);
     int m_touchId = -1;
     QColor m_highlightColor;
 };

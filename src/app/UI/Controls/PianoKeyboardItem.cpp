@@ -9,7 +9,6 @@
 #include <QWheelEvent>
 
 #include <cmath>
-#include <utility>
 
 PianoKeyboardItem::PianoKeyboardItem(QQuickItem *parent)
     : QQuickPaintedItem(parent), m_keyboardFont(QGuiApplication::font()) {
@@ -65,9 +64,9 @@ void PianoKeyboardItem::setHoveredKeyIndex(int key) {
     if (key < 0 || key > 127)
         key = -1;
     if (m_hoveredKeyIndex != key) {
-        updateKey(m_hoveredKeyIndex);
         m_hoveredKeyIndex = key;
-        updateKey(key);
+        // A partial update can narrow a pending redraw of a new or resized key bed.
+        update();
     }
 }
 
@@ -83,13 +82,14 @@ void PianoKeyboardItem::setHeldKey(int key, bool held) {
         m_heldKeys.insert(key);
     else
         m_heldKeys.remove(key);
-    updateKey(key);
+    update();
 }
 
 void PianoKeyboardItem::clearHeldKeys() {
-    for (const auto key : std::as_const(m_heldKeys))
-        updateKey(key);
+    if (m_heldKeys.isEmpty())
+        return;
     m_heldKeys.clear();
+    update();
 }
 
 bool PianoKeyboardItem::isKeyHeld(int key) const {
@@ -153,16 +153,7 @@ void PianoKeyboardItem::setPressedKey(int key) {
         emit noteOff(previous);
     if (key >= 0)
         emit noteOn(key);
-    updateKey(previous);
-    updateKey(key);
-}
-
-void PianoKeyboardItem::updateKey(int key) {
-    if (key < 0 || key > 127)
-        return;
-    const auto rect = keyBounds(key).intersected(boundingRect());
-    if (!rect.isEmpty())
-        update(rect.adjusted(-1, -1, 1, 1).toAlignedRect());
+    update();
 }
 
 void PianoKeyboardItem::mousePressEvent(QMouseEvent *event) {

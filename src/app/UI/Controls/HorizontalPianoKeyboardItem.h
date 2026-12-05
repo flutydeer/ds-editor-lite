@@ -11,7 +11,6 @@ public:
 
 protected:
     int keyAtPosition(const QPointF &pos) const override;
-    QRectF keyBounds(int key) const override;
     void paintKeyboard(QPainter &painter) const override;
     void keyRangeChanged() override;
 
