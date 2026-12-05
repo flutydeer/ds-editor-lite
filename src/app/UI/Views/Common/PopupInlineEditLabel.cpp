@@ -1,14 +1,16 @@
 #include "PopupInlineEditLabel.h"
 #include "QuickInlineTextEdit.h"
-#include "EditorInputSurface.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "TransportPopupWindow.h"
 #include <lite/Support/ObjectContext.h>
 #include <QCursor>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QScopedValueRollback>
 #include <QStyleHints>
 #include <QWindow>
+#include <QtMath>
 #include <utility>
 
 PopupInlineEditLabel::PopupInlineEditLabel(QObject *owner)
@@ -96,7 +98,9 @@ void PopupInlineEditLabel::beginEditing(QQuickItem *anchor, const QFont &font, c
     style.underline = color(QStringLiteral("control.border.focus"));
     style.selection = color(QStringLiteral("selection.textFill"));
     style.selectedText = color(QStringLiteral("selection.text"));
-    style.horizontalPadding = 12;
+    // Leave two inner pixels per side and space for the caret in the inline editor.
+    const int editWidth = qRound(QFontMetricsF(font).horizontalAdvance(m_text)) + 5;
+    style.horizontalPadding = qBound(0, qFloor((anchor->width() - editWidth) / 2), 12);
     style.radius = leading ? 4 : 0;
     style.rightRadius = trailing ? 4 : 0;
     style.horizontalAlignment = Qt::AlignHCenter;
@@ -131,7 +135,7 @@ bool PopupInlineEditLabel::eventFilter(QObject *object, QEvent *event) {
     const auto type = event->type();
     if (editing() && (type == QEvent::MouseButtonPress || type == QEvent::Wheel ||
                       type == QEvent::Hide) && !m_editor->menuVisible()) {
-        auto *owner = EditorInputSurface(m_anchor).renderWindow();
+        auto *owner = quickRenderWindow(m_anchor);
         if (type == QEvent::MouseButtonPress) {
             const auto *mouse = static_cast<QMouseEvent *>(event);
             const auto *surface = qobject_cast<QWindow *>(object);

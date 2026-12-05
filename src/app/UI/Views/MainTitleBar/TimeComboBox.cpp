@@ -1,19 +1,19 @@
 #include "TimeComboBox.h"
 
-#include "TimePopupWidget.h"
+#include "TimecodePopup.h"
 #include "UI/Utils/TimecodeFormatUtils.h"
 
 #include <lite/ProjectModel/AppModel/AppModel.h>
 
 TimeComboBox::TimeComboBox(QObject *parent) : PopupInlineEditLabel(parent), m_model(appModel) {
-    m_popup = new TimePopupWidget(parent);
+    m_popup = new TimecodePopup(parent);
     setPopupWindow(m_popup);
 
-    connect(m_popup, &TimePopupWidget::positionSubmitted, this, [this](const int tick) {
+    connect(m_popup, &TimecodePopup::positionSubmitted, this, [this](const int tick) {
         setPosition(tick);
         emit positionSubmitted(tick);
     });
-    connect(m_popup, &TimePopupWidget::formatChanged, this,
+    connect(m_popup, &TimecodePopup::formatChanged, this,
             [this](const AppearanceOption::TimecodeFormat format) {
                 // Adopt the format immediately so the field never disagrees with
                 // the popup even if persisting the option fails later.

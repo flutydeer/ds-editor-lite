@@ -1031,7 +1031,7 @@ void ParamEditorItem::showAnchorContextMenu(const QPointF scenePos, const QPoint
 
     auto actions = std::make_unique<QuickMenu>();
     auto &menu = *actions;
-    auto *linear = menu.addAction(QCoreApplication::translate("ParamEditorGraphicsView", "Linear"));
+    auto *linear = menu.addAction(tr("Linear"));
     linear->setCheckable(true);
     linear->setChecked(!info.mixedInterpolation && info.interpolation == AnchorNode::Linear);
     linear->setEnabled(info.interpolationEnabled);
@@ -1039,7 +1039,7 @@ void ParamEditorItem::showAnchorContextMenu(const QPointF scenePos, const QPoint
             [this] { m_anchorController.setSelectedInterpolation(AnchorNode::Linear); });
 
     auto *hermite =
-        menu.addAction(QCoreApplication::translate("ParamEditorGraphicsView", "Hermite"));
+        menu.addAction(tr("Hermite"));
     hermite->setCheckable(true);
     hermite->setChecked(!info.mixedInterpolation && info.interpolation == AnchorNode::Hermite);
     hermite->setEnabled(info.interpolationEnabled);
@@ -1053,7 +1053,7 @@ void ParamEditorItem::showAnchorContextMenu(const QPointF scenePos, const QPoint
 
     menu.addSeparator();
     auto *remove =
-        menu.addAction(QCoreApplication::translate("ParamEditorGraphicsView", "&Delete"));
+        menu.addAction(tr("&Delete"));
     remove->setIcon(IconUtils::menuIcon(QStringLiteral(":/svg/icons/delete_16_regular.svg")));
     connect(remove, &QAction::triggered, this,
             [this] { m_anchorController.deleteSelectedNodes(); });

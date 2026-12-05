@@ -1,4 +1,5 @@
-#include "ParamEditorGraphicsView.h"
+#include "ParamEditorCanvas.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "SpeakerMixEditorView.h"
 
 #include "UI/Views/Common/EditorPenController.h"
@@ -11,15 +12,14 @@
 #include <cmath>
 #include <utility>
 
-ParamEditorGraphicsView::ParamEditorGraphicsView(const ParamProperties &foreground,
-                                                 const ParamProperties &background,
-                                                 QQuickItem *parent)
+ParamEditorCanvas::ParamEditorCanvas(const ParamProperties &foreground,
+                                   const ParamProperties &background, QQuickItem *parent)
     : ParamEditorItem(foreground, background, parent), m_wheel(this, m_wheelInput, this) {
     m_touch = new EditorTouchController(this, this);
     m_pen = new EditorPenController(this, this);
     setAcceptTouchEvents(true);
     speakerMixView()->setAcceptHoverEvents(true);
-    connect(this, &QQuickItem::windowChanged, this, &ParamEditorGraphicsView::bindNativeWindow);
+    connect(this, &QQuickItem::windowChanged, this, &ParamEditorCanvas::bindNativeWindow);
     connect(this, &QQuickItem::visibleChanged, this, [this] {
         if (!isVisible())
             cancelInput();
@@ -27,7 +27,7 @@ ParamEditorGraphicsView::ParamEditorGraphicsView(const ParamProperties &foregrou
     bindNativeWindow();
 }
 
-ParamEditorGraphicsView::~ParamEditorGraphicsView() {
+ParamEditorCanvas::~ParamEditorCanvas() {
     // The Quick base emits scene notifications while detaching from its window.
     disconnect(this, nullptr, this, nullptr);
     disconnect(m_nativeActivation);
@@ -38,7 +38,7 @@ ParamEditorGraphicsView::~ParamEditorGraphicsView() {
     delete std::exchange(m_pen, nullptr);
 }
 
-void ParamEditorGraphicsView::bindNativeWindow() {
+void ParamEditorCanvas::bindNativeWindow() {
     if (m_nativeWindow) {
         m_nativeWindow->removeEventFilter(this);
         cancelInput();
@@ -47,7 +47,7 @@ void ParamEditorGraphicsView::bindNativeWindow() {
     m_nativeWindow = window();
     if (m_nativeWindow) {
         m_nativeWindow->installEventFilter(this);
-        if (auto *display = EditorInputSurface(this).renderWindow()) {
+        if (auto *display = quickRenderWindow(this)) {
             m_nativeActivation = connect(display, &QWindow::activeChanged, this, [this, display] {
                 if (!display->isActive())
                     cancelInput();
@@ -56,14 +56,14 @@ void ParamEditorGraphicsView::bindNativeWindow() {
     }
 }
 
-void ParamEditorGraphicsView::cancelInput() {
+void ParamEditorCanvas::cancelInput() {
     m_touch->cancel();
     m_pen->interrupt();
     m_wheel.cancelGesture();
     interruptPointer();
 }
 
-bool ParamEditorGraphicsView::event(QEvent *event) {
+bool ParamEditorCanvas::event(QEvent *event) {
     const SingletonRegistry::Scope scope(ObjectContext::of(this));
     if (m_touch && m_pen && !m_editorInputBlocked) {
         if (m_pen->handleEvent(event) || m_touch->handleEvent(event) ||
@@ -76,7 +76,7 @@ bool ParamEditorGraphicsView::event(QEvent *event) {
     return ParamEditorItem::event(event);
 }
 
-bool ParamEditorGraphicsView::eventFilter(QObject *watched, QEvent *event) {
+bool ParamEditorCanvas::eventFilter(QObject *watched, QEvent *event) {
     const SingletonRegistry::Scope scope(ObjectContext::of(this));
     if (watched == m_nativeWindow && event->type() == QEvent::WindowDeactivate)
         cancelInput();
@@ -104,7 +104,7 @@ bool ParamEditorGraphicsView::eventFilter(QObject *watched, QEvent *event) {
     return ParamEditorItem::eventFilter(watched, event);
 }
 
-void ParamEditorGraphicsView::setEditorInputBlocked(bool blocked) {
+void ParamEditorCanvas::setEditorInputBlocked(bool blocked) {
     if (m_editorInputBlocked == blocked)
         return;
     m_editorInputBlocked = blocked;
@@ -116,29 +116,29 @@ void ParamEditorGraphicsView::setEditorInputBlocked(bool blocked) {
     }
 }
 
-EditorTouchTarget::BlankDragAction ParamEditorGraphicsView::touchBlankDragAction() const {
+EditorTouchTarget::BlankDragAction ParamEditorCanvas::touchBlankDragAction() const {
     return touchFingerEdits() ? BlankDragAction::SyntheticMouse : BlankDragAction::Pan;
 }
 
-bool ParamEditorGraphicsView::touchFingerEdits() const {
+bool ParamEditorCanvas::touchFingerEdits() const {
     return fingerEditingEnabled();
 }
 
-void ParamEditorGraphicsView::abortPenEraseStroke() {
+void ParamEditorCanvas::abortPenEraseStroke() {
     discardAction();
     endPenEraserStroke();
 }
 
-void ParamEditorGraphicsView::stopTouchViewportAnimation() {
+void ParamEditorCanvas::stopTouchViewportAnimation() {
     m_wheel.stop();
 }
 
-void ParamEditorGraphicsView::panTouchViewportBy(const QPointF &deltaPixels) {
+void ParamEditorCanvas::panTouchViewportBy(const QPointF &deltaPixels) {
     if (deltaPixels.x())
         emit horizontalPanRequested(deltaPixels.x());
 }
 
-void ParamEditorGraphicsView::zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
+void ParamEditorCanvas::zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
                                                   const QPointF &anchor) {
     if (width() > 0 && std::isfinite(horizontalFactor) && horizontalFactor > 0 &&
         horizontalFactor != 1) {

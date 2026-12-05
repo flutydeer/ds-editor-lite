@@ -4,8 +4,8 @@
 #include "Modules/FillLyric/LangCommon.h"
 #include "Modules/FillLyric/LyricTabConfig.h"
 
-#include "Modules/FillLyric/Widgets/LyricInputItem.h"
-#include "Modules/FillLyric/Widgets/LyricPreviewItem.h"
+#include "Modules/FillLyric/Views/LyricInputItem.h"
+#include "Modules/FillLyric/Views/LyricPreviewItem.h"
 #include "Modules/FillLyric/Utils/G2pService.h"
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
 

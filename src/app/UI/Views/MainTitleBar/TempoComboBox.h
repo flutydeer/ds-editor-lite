@@ -3,7 +3,7 @@
 
 #include "UI/Views/Common/PopupInlineEditLabel.h"
 
-class TempoPopupWidget;
+class TempoPopup;
 
 class TempoComboBox : public PopupInlineEditLabel {
     Q_OBJECT
@@ -23,7 +23,7 @@ protected:
     void presentPopup(const QPoint &globalPos) override;
 
 private:
-    TempoPopupWidget *m_popup = nullptr;
+    TempoPopup *m_popup = nullptr;
     double m_tempo = 120.0;
 };
 

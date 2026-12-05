@@ -8,7 +8,6 @@
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
-#include "UI/Views/Common/EditorInputSurface.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/SystemUtils.h>
@@ -127,7 +126,7 @@ void ParamEditorToolBarView::attachQuickPresentation(QQuickItem *slot) {
 }
 
 QWindow *ParamEditorToolBarView::popupOwner() const {
-    return EditorInputSurface(m_strip).renderWindow();
+    return quickRenderWindow(m_strip);
 }
 
 ParamEditorToolBarView::~ParamEditorToolBarView() {

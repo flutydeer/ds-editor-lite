@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Modules/FillLyric/Widgets/LyricInputItem.h"
+#include "Modules/FillLyric/Views/LyricInputItem.h"
 #include "../TestSupport/QuickItems.h"
 #include <QGuiApplication>
 #include <QClipboard>

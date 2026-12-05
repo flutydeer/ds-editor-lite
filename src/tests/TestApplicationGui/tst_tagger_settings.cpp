@@ -8,7 +8,7 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/FillLyric/Utils/TaggerRuleOrder.h"
 #include "Modules/FillLyric/Utils/TextTagger.h"
-#include "Modules/FillLyric/Widgets/TaggerConfigTab.h"
+#include "Modules/FillLyric/Views/TaggerConfigTab.h"
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
 

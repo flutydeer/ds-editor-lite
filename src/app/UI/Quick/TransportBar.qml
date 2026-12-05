@@ -37,7 +37,7 @@ Item {
         id: position
         objectName: "elTime"
         controller: bar.time
-        caption: qsTranslate("TimePopupWidget", "Time")
+        caption: qsTranslate("TimecodePopup", "Time")
         x: controls.x + controls.width + 1
         trailingCap: true
     }
@@ -45,7 +45,7 @@ Item {
         id: beats
         objectName: "elTempo"
         controller: bar.tempo
-        caption: qsTranslate("TempoPopupWidget", "Tempo")
+        caption: qsTranslate("TempoPopup", "Tempo")
         x: position.x + position.width + 6
         leadingCap: true
     }
@@ -53,7 +53,7 @@ Item {
         id: signature
         objectName: "elTimeSignature"
         controller: bar.meter
-        caption: qsTranslate("TimeSignaturePopupWidget", "Time Signature")
+        caption: qsTranslate("TimeSignaturePopup", "Time Signature")
         x: beats.x + beats.width + 1
         trailingCap: true
     }

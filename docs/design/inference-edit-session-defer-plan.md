@@ -153,4 +153,4 @@ pending 让 task result 在 task 清理后继续存活，因此以下入口都�
 - `src/app/Modules/Inference/States/AwaitingEditSessionApplyState.cpp/.h`
 - `src/app/Modules/Inference/InferPipeline.cpp/.h`（`resolveApplyContext()`）
 - `src/app/Modules/Inference/InferController.cpp`（pending store / flush）
-- UI 入口：`PianoRoll/DrawNoteHandler.cpp`、`EditPitchAnchorHandler.cpp`、`EraseNoteHandler.cpp`、`PhonemeView.cpp`、`ParamEditor/ParamEditorGraphicsView.cpp`
+- UI 入口：`PianoRoll/DrawNoteHandler.cpp`、`EditPitchAnchorHandler.cpp`、`EraseNoteHandler.cpp`、`PhonemeView.cpp`、`ParamEditor/ParamEditorCanvas.cpp`

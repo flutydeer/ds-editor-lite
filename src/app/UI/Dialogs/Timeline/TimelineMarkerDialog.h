@@ -13,4 +13,9 @@ protected:
                          std::function<qint64()> now = {});
 
     TimelineMarkerEditor *const m_editor;
+
+    void showEvent(QShowEvent *event) override;
+
+private:
+    void growToFormWidth();
 };

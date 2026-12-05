@@ -271,7 +271,7 @@ ColumnLayout {
                     tint: panel.colors["icon.primary"]
                     originRoot: panel.form
                     rootOrigin: panel.form.rootOrigin
-                    Basic.ToolTip.text: qsTranslate("FillLyric::RuleListItemWidget", "Built-in rule (read-only)")
+                    Basic.ToolTip.text: qsTranslate("FillLyric::RuleListPanel", "Built-in rule (read-only)")
                     Basic.ToolTip.visible: lockHover.hovered
                     HoverHandler { id: lockHover }
                 }

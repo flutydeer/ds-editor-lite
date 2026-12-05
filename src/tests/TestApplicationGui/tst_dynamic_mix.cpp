@@ -10,7 +10,7 @@
 #include "Model/Utils/ParamUtils.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
-#include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
+#include "UI/Views/ClipEditor/ParamEditor/ParamEditorCanvas.h"
 #include "UI/Views/ClipEditor/ParamEditor/SpeakerMixEditorView.h"
 
 #include <lite/History/HistoryManager.h>
@@ -37,7 +37,7 @@ namespace {
         QCOMPARE(panel.viewState().foreground, ParamInfo::SpeakerMix);
     }
 
-    QPoint speakerMixPoint(ParamEditorGraphicsView &graphics, int tick, double heightRatio) {
+    QPoint speakerMixPoint(ParamEditorCanvas &graphics, int tick, double heightRatio) {
         const auto ratio =
             (tick - graphics.startTick()) / (graphics.endTick() - graphics.startTick());
         auto *mix = graphics.speakerMixView();
@@ -117,7 +117,7 @@ void ApplicationGuiTests::dynamicSpeakerMixGesturesPreserveIdentityAndUndo() {
     ParameterInputs::click(panel, *enable);
     QTRY_VERIFY(!empty->isVisible());
     QCOMPARE(singingClip->speakerMixData().mode, SpeakerMixModel::SingerSourceMode::DynamicMix);
-    auto *graphics = panel.graphicsView();
+    auto *graphics = panel.canvasItem();
     auto *mix = graphics->speakerMixView();
     QVERIFY(mix);
     QTRY_VERIFY(mix->isVisible() && mix->height() > 200);
@@ -233,7 +233,7 @@ void ApplicationGuiTests::dynamicSpeakerMixRangeDeletionAndContextMenu() {
     showSpeakerMixPanel(window, panel, singingClip);
     if (QTest::currentTestFailed())
         return;
-    auto *graphics = panel.graphicsView();
+    auto *graphics = panel.canvasItem();
     auto *mix = graphics->speakerMixView();
     QVERIFY(graphics->setViewportScale(1.0, 1.0));
     graphics->setViewportStartTick(0);
@@ -357,7 +357,7 @@ void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
     auto *toggle = ParameterInputs::find(panel, "btnDynamicMixBypassToggle");
     auto *stop = ParameterInputs::find(panel, "btnStopDynamicMix");
     auto *empty = ParameterInputs::find(panel, "speakerMixEmptyState");
-    auto *mix = panel.graphicsView()->speakerMixView();
+    auto *mix = panel.canvasItem()->speakerMixView();
     QVERIFY(toggle && stop && empty && mix);
     QTRY_VERIFY(toggle->isVisible() && stop->isVisible());
     const auto original = singingClip->speakerMixData();
@@ -439,8 +439,8 @@ void ApplicationGuiTests::dynamicSpeakerMixNavigationUsesProjectTime() {
     QVERIFY(runtime.playback().setPosition(commandContext(), clipStart));
     ParameterInputs::click(panel, *next);
     QCOMPARE(playbackController->position(), clipStart + 480.0);
-    QTRY_VERIFY(panel.graphicsView()->startTick() <= clipStart + 480.0 &&
-                panel.graphicsView()->endTick() >= clipStart + 480.0);
+    QTRY_VERIFY(panel.canvasItem()->startTick() <= clipStart + 480.0 &&
+                panel.canvasItem()->endTick() >= clipStart + 480.0);
     ParameterInputs::click(panel, *next);
     QCOMPARE(playbackController->position(), clipStart + 960.0);
     ParameterInputs::click(panel, *next);

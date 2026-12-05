@@ -1,14 +1,14 @@
 #include "TimeSignatureComboBox.h"
 
-#include "UI/Views/Common/TimeSignaturePopupWidget.h"
+#include "UI/Views/Common/TimeSignaturePopup.h"
 
 #include <QLocale>
 
 TimeSignatureComboBox::TimeSignatureComboBox(QObject *parent) : PopupInlineEditLabel(parent) {
-    m_popup = new TimeSignaturePopupWidget(parent);
+    m_popup = new TimeSignaturePopup(parent);
     setPopupWindow(m_popup);
 
-    connect(m_popup, &TimeSignaturePopupWidget::timeSignatureSelected, this,
+    connect(m_popup, &TimeSignaturePopup::timeSignatureSelected, this,
             [this](int numerator, int denominator) {
                 emit timeSignatureChanged(numerator, denominator);
             });

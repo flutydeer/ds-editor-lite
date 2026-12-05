@@ -4,7 +4,7 @@
 #include "Model/AppOptions/Options/AppearanceOption.h"
 #include "UI/Views/Common/PopupInlineEditLabel.h"
 
-class TimePopupWidget;
+class TimecodePopup;
 class AppModel;
 
 // Transport timecode field. The text is the current position in the configured
@@ -33,7 +33,7 @@ protected:
 private:
     void updateText();
 
-    TimePopupWidget *m_popup = nullptr;
+    TimecodePopup *m_popup = nullptr;
     AppModel *const m_model;
     AppearanceOption::TimecodeFormat m_editFormat = AppearanceOption::TimecodeFormat::BarBeatTick;
     int m_tick = 0;

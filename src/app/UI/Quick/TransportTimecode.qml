@@ -12,7 +12,8 @@ Item {
     readonly property color surface: colors["surface.popup"]
     readonly property int edge: nativeBorder ? 12 : 13
     readonly property int innerWidth: width - 2 * edge
-    implicitWidth: 320
+    readonly property int entrySpacing: 28
+    implicitWidth: Math.max(320, 2 * (edge + Math.max(musical.implicitWidth, elapsed.implicitWidth)) + entrySpacing)
     implicitHeight: formatBar.y + formatBar.height + edge
 
     function dismissMenu(): bool {
@@ -53,7 +54,7 @@ Item {
     Caption {
         id: heading
         y: form.edge
-        text: qsTranslate("TimePopupWidget", "Time")
+        text: qsTranslate("TimecodePopup", "Time")
     }
 
     component PositionEntry: ThemedTextField {
@@ -62,6 +63,7 @@ Item {
         readonly property string formatted: elapsedTime ? form.controller.elapsedPosition : form.controller.musicalPosition
         property bool dirty: false
         y: heading.y + heading.height + 8
+        implicitWidth: Math.ceil(metrics.advanceWidth(formatted)) + leftPadding + rightPadding + 1
         height: 28
         colors: form.colors
         underlyingColor: form.surface
@@ -75,11 +77,11 @@ Item {
         FontMetrics { id: metrics; font: entry.font }
         ScreenLabel {
             id: readout
-            x: Math.floor((entry.width - Math.round(metrics.advanceWidth(text)) - 1) / 2)
+            x: Math.max(entry.leftPadding, Math.floor((entry.width - Math.round(metrics.advanceWidth(text)) - 1) / 2))
             y: entry.baselineOffset - metrics.ascent
-            width: implicitWidth
+            width: Math.min(implicitWidth, Math.max(0, entry.width - entry.leftPadding - entry.rightPadding))
             height: Math.max(Math.round(metrics.height), Math.ceil(metrics.boundingRect(text).height))
-            visible: !entry.activeFocus && !entry.dirty && entry.contentWidth <= entry.width - entry.leftPadding - entry.rightPadding
+            visible: !entry.activeFocus && !entry.dirty
             text: entry.displayText
             font: entry.font
             color: form.colors["control.foreground.default"]
@@ -87,8 +89,8 @@ Item {
             originRoot: form
             rootOrigin: Qt.point(0, 0)
         }
-        Accessible.name: elapsedTime ? qsTranslate("TimePopupWidget", "Minutes Seconds Milliseconds")
-                                     : qsTranslate("TimePopupWidget", "Bar Beat Tick")
+        Accessible.name: elapsedTime ? qsTranslate("TimecodePopup", "Minutes Seconds Milliseconds")
+                                     : qsTranslate("TimecodePopup", "Bar Beat Tick")
         Binding on text {
             when: !entry.dirty
             value: entry.formatted
@@ -108,7 +110,7 @@ Item {
         id: musical
         objectName: "edPosition"
         x: form.edge
-        width: Math.round((form.innerWidth - 28) / 2)
+        width: Math.round((form.innerWidth - form.entrySpacing) / 2)
         elapsedTime: false
         KeyNavigation.tab: elapsed
     }
@@ -138,7 +140,7 @@ Item {
     Caption {
         id: formatCaption
         y: musical.y + musical.height + 8
-        text: qsTranslate("TimePopupWidget", "Display Mode")
+        text: qsTranslate("TimecodePopup", "Display Mode")
     }
 
     SegmentedTabs {

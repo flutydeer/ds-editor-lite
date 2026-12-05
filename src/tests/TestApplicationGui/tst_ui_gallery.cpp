@@ -54,7 +54,7 @@
 #include "UI/Dialogs/Timeline/EditTimeSignatureDialog.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
-#include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
+#include "UI/Views/ClipEditor/ParamEditor/ParamEditorCanvas.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
 #include "UI/Controls/PianoKeyboardItem.h"
@@ -64,7 +64,7 @@
 #include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/TimeComboBox.h"
-#include "UI/Views/MainTitleBar/TimePopupWidget.h"
+#include "UI/Views/MainTitleBar/TimecodePopup.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/EditorWorkspaceHost.h"
@@ -1275,7 +1275,7 @@ namespace {
         captureEdit(tempo, QStringLiteral("Editing transport tempo"));
         captureEdit(meter, QStringLiteral("Editing transport meter"));
         TransportInput::click(time, Qt::RightButton);
-        auto *popup = time->findChild<TimePopupWidget *>();
+        auto *popup = time->findChild<TimecodePopup *>();
         requireCapture(popup && QTest::qWaitForWindowExposed(popup),
                        QStringLiteral("Timecode popup did not open"));
         gallery.addQuickFrame(popup->grabWindow(), Module::Workspace,
@@ -2382,7 +2382,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         auto *readout = TransportInput::readout(timecode);
         QVERIFY(readout && readout->isVisible());
         QCOMPARE(readout->window(), &window);
-        auto *popup = timecode->findChild<TimePopupWidget *>();
+        auto *popup = timecode->findChild<TimecodePopup *>();
         QVERIFY(popup);
         const auto position = playbackController->position();
         const auto restore = qScopeGuard([&] {
@@ -2404,14 +2404,13 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(framePitchCurves());
     auto *parameters = editor->findChild<ParamEditorView *>();
     QVERIFY(parameters);
-    auto *parametersView = parameters->graphicsView();
-    auto *parameterCanvas = parametersView->canvasItem();
+    auto *parameterCanvas = parameters->canvasItem();
     QVERIFY(parameterCanvas);
     auto *parameterPrompt = ParameterInputs::find(parameterCanvas, "speakerMixEmptyState");
     QVERIFY(parameterPrompt);
     QTRY_VERIFY(!parameterPrompt->isVisible());
-    parametersView->setForegroundBaseCurveVisible(true);
-    parametersView->setBackgroundBaseCurveVisible(true);
+    parameterCanvas->setForegroundBaseCurveVisible(true);
+    parameterCanvas->setBackgroundBaseCurveVisible(true);
     // Representative tools for Final, Draw and Anchor display styles. Other
     // tools share those static appearances and do not need duplicate pictures.
     const std::pair<EditorViewGlobal::PianoRollEditMode, const char *> pianoStyles[] = {
@@ -2457,12 +2456,12 @@ void ApplicationGuiTests::captureUiGallery() try {
                          pianoPoint(*pianoCanvas, 1080, 60));
     if (QTest::currentTestFailed())
         return;
-    const auto *layer = parametersView->foregroundLayer();
+    const auto *layer = parameterCanvas->foregroundLayer();
     QVERIFY(layer);
     const auto parameterPoint = [&](int tick) {
-        const auto visible = parametersView->visibleRect();
-        const auto ratio = (tick - parametersView->startTick()) /
-                           (parametersView->endTick() - parametersView->startTick());
+        const auto visible = parameterCanvas->visibleRect();
+        const auto ratio = (tick - parameterCanvas->startTick()) /
+                           (parameterCanvas->endTick() - parameterCanvas->startTick());
         return QPointF(ratio * visible.width(), layer->sceneYForValue(-40000) - visible.top())
             .toPoint();
     };

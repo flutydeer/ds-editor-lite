@@ -14,6 +14,7 @@ ThemedTextField {
     signal confirmed()
     leftPadding: 11
     rightPadding: 54
+    implicitWidth: Math.ceil(metrics.advanceWidth(formattedValue)) + leftPadding + rightPadding + 1
     verticalAlignment: popup ? TextInput.AlignTop : TextInput.AlignVCenter
     topPadding: popup ? Math.floor((height - Math.round(metrics.height) + 1) / 2) : 0
     FontMetrics { id: metrics; font: field.font }
@@ -25,7 +26,6 @@ ThemedTextField {
         width: Math.max(0, field.width - field.leftPadding - field.rightPadding)
         height: Math.max(Math.round(metrics.height), Math.ceil(metrics.boundingRect(text).height))
         visible: !field.activeFocus && !field.selectedText.length && !field.preeditText.length
-                 && field.contentWidth <= width
         text: field.displayText
         font: field.font
         color: field.colors["control.foreground.default"]

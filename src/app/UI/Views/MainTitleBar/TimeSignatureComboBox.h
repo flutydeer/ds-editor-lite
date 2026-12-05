@@ -3,7 +3,7 @@
 
 #include "UI/Views/Common/PopupInlineEditLabel.h"
 
-class TimeSignaturePopupWidget;
+class TimeSignaturePopup;
 
 class TimeSignatureComboBox : public PopupInlineEditLabel {
     Q_OBJECT
@@ -23,7 +23,7 @@ protected:
     void presentPopup(const QPoint &globalPos) override;
 
 private:
-    TimeSignaturePopupWidget *m_popup = nullptr;
+    TimeSignaturePopup *m_popup = nullptr;
     int m_numerator = 4;
     int m_denominator = 4;
 };

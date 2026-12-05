@@ -15,7 +15,6 @@
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickMenuActions.h"
-#include "UI/Views/Common/EditorInputSurface.h"
 #include "UI/Utils/QuantizeOptions.h"
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Views/Common/EditorShortcutUtils.h"
@@ -120,7 +119,7 @@ ClipEditorToolBarView::ClipEditorToolBarView(QObject *parent) : QObject(parent) 
     m_content->setImplicitHeight(28);
     connect(m_content, &QQuickItem::windowChanged, this, [this] {
         m_content->setProperty("sceneOffset", quickRenderWindowOffset(*m_content));
-        auto *window = EditorInputSurface(m_content).renderWindow();
+        auto *window = quickRenderWindow(m_content);
         disconnect(m_screenChanged);
         if (window)
             m_screenChanged = connect(window, &QWindow::screenChanged, d,
@@ -485,7 +484,7 @@ void ClipEditorToolBarViewPrivate::cancelHint(QQuickItem *source) {
 
 qreal ClipEditorToolBarViewPrivate::overflowPopupOffset(QQuickItem *anchor, qreal height,
                                                        qreal margin) const {
-    const auto *window = EditorInputSurface(anchor).renderWindow();
+    const auto *window = quickRenderWindow(anchor);
     const auto *screen = window ? window->screen() : nullptr;
     if (!screen)
         return anchor->height();
@@ -643,7 +642,7 @@ void ClipEditorToolBarViewPrivate::confirmLanguageRepair(
     }
 
     auto *dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'),
-                                      EditorInputSurface(q_ptr->quickContent()).renderWindow());
+                                      quickRenderWindow(q_ptr->quickContent()));
     constexpr int keep = 1;
     constexpr int repair = 2;
     dialog->setProjectModal();
@@ -796,7 +795,7 @@ void ClipEditorToolBarViewPrivate::onManagePresetsAction(const SingerInfo &singe
     const auto context = commandContext(*runtime);
     const QPointer<SingingClip> clip = m_singingClip;
     const auto clipId = Automation::ClipId(clip->id());
-    auto *parent = EditorInputSurface(q_ptr->quickContent()).renderWindow();
+    auto *parent = quickRenderWindow(q_ptr->quickContent());
 
     const auto initialData = clip->singerInfo().identifier() == singerInfo.identifier()
                                  ? clip->speakerMixData()

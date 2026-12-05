@@ -11,7 +11,7 @@
 #include "Modules/Extractors/MidiExtractController.h"
 #include "UI/Utils/QuickMenu.h"
 #include "UI/Views/Common/EditorContextMenuPresenter.h"
-#include "UI/Views/Common/EditorInputSurface.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/Common/EditorMenuPreviewGuard.h"
 
 #include <lite/GUI/Utils/IconUtils.h>
@@ -267,7 +267,7 @@ void TrackEditorContextMenuController::insertAudioClip(const int trackIndex, con
     QString entryClassName;
     auto io = AudioFilePicker::getOpenAudioFileIO(AudioContext::instance()->formatManager(),
                                                   fileName, userData, entryClassName,
-                                                  EditorInputSurface(m_owner->quickContent()).renderWindow(),
+                                                  quickRenderWindow(m_owner->quickContent()),
                                                   tr("Select an Audio File"), QStringLiteral("."));
     if (fileName.isNull() || trackIndex < 0 || trackIndex >= appModel->tracks().size()) {
         // The dialog-probed IO is only used for preparation; drop it when the
@@ -291,7 +291,7 @@ void TrackEditorContextMenuController::relocateAudioClip(const int clipId) const
     QString entryClassName;
     auto io = AudioFilePicker::getOpenAudioFileIO(AudioContext::instance()->formatManager(),
                                                   fileName, userData, entryClassName,
-                                                  EditorInputSurface(m_owner->quickContent()).renderWindow(),
+                                                  quickRenderWindow(m_owner->quickContent()),
                                                   tr("Select an Audio File"), QStringLiteral("."));
     if (fileName.isNull())
         return;

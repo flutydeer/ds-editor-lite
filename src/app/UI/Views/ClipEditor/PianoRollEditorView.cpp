@@ -1,7 +1,7 @@
 #include "PianoRollEditorView.h"
 
 #include "Controller/PlaybackController.h"
-#include "ParamEditor/ParamEditorGraphicsView.h"
+#include "ParamEditor/ParamEditorCanvas.h"
 #include "ParamEditor/ParamEditorView.h"
 #include "PianoRoll/PianoRollView.h"
 #include "UI/Utils/EditorQmlEngine.h"
@@ -15,35 +15,35 @@ PianoRollEditorView::PianoRollEditorView(QObject *parent)
       m_pianoRollView(new PianoRollView(this)),
       m_paramEditorView(new ParamEditorView(this)) {
 
-    const auto paramGraphicsView = m_paramEditorView->graphicsView();
+    const auto parameterCanvas = m_paramEditorView->canvasItem();
     connect(playbackController, &PlaybackController::visualPositionChanged, this,
             [=](const double tick) { m_pianoRollView->setPlaybackPosition(tick); });
     connect(playbackController, &PlaybackController::visualPositionChanged, this,
-            [=](const double tick) { paramGraphicsView->setPlaybackPosition(tick); });
+            [=](const double tick) { parameterCanvas->setPlaybackPosition(tick); });
     connect(playbackController, &PlaybackController::lastPositionChanged, this,
             [=](const double tick) {
                 m_pianoRollView->setLastPlaybackPosition(tick);
-                paramGraphicsView->setLastPlaybackPosition(tick);
+                parameterCanvas->setLastPlaybackPosition(tick);
             });
     connect(m_pianoRollView, &PianoRollView::scaleChanged, [=](const double sx) {
-        paramGraphicsView->setScaleX(sx);
-        paramGraphicsView->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
+        parameterCanvas->setScaleX(sx);
+        parameterCanvas->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
     });
     connect(m_pianoRollView, &PianoRollView::horizontalBarValueChanged, this, [=] {
-        paramGraphicsView->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
+        parameterCanvas->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
     });
-    connect(paramGraphicsView, &ParamEditorGraphicsView::wheelHorScale, m_pianoRollView,
+    connect(parameterCanvas, &ParamEditorCanvas::wheelHorScale, m_pianoRollView,
             &PianoRollView::onWheelHorScale);
-    connect(paramGraphicsView, &ParamEditorGraphicsView::horizontalZoomRequested, m_pianoRollView,
+    connect(parameterCanvas, &ParamEditorCanvas::horizontalZoomRequested, m_pianoRollView,
             &PianoRollView::setTimeViewport);
-    connect(paramGraphicsView, &ParamEditorGraphicsView::wheelHorScroll, m_pianoRollView,
+    connect(parameterCanvas, &ParamEditorCanvas::wheelHorScroll, m_pianoRollView,
             &PianoRollView::onWheelHorScroll);
     // A finger pan over the parameter panel scrolls the shared timeline, so it
     // goes to the piano roll exactly like Shift + wheel does. Only the delta is
     // forwarded: the panel's own scroll range is narrower than the piano roll's,
     // and copying a value would clamp the timeline short of its end. The panel
     // then follows through the connection above, so the two never drift apart.
-    connect(paramGraphicsView, &ParamEditorGraphicsView::horizontalPanRequested, this,
+    connect(parameterCanvas, &ParamEditorCanvas::horizontalPanRequested, this,
             [=, remainder = 0.0](const double delta) mutable {
                 // The content follows the finger, so the scroll bar moves the
                 // other way; the remainder carries the sub-pixel part over.
@@ -120,9 +120,9 @@ void PianoRollEditorView::setDataContext(SingingClip *clip) const {
     m_pianoRollView->setDataContext(clip);
     m_paramEditorView->setDataContext(clip);
 
-    const auto paramGraphicsView = m_paramEditorView->graphicsView();
-    paramGraphicsView->setScaleX(m_pianoRollView->scaleX());
-    paramGraphicsView->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
+    const auto parameterCanvas = m_paramEditorView->canvasItem();
+    parameterCanvas->setScaleX(m_pianoRollView->scaleX());
+    parameterCanvas->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
 }
 
 bool PianoRollEditorView::setRegionVisibility(const bool pianoRollVisible,

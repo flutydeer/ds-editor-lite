@@ -15,7 +15,7 @@
 
 class ParamEditorInfoArea;
 class SingingClip;
-class ParamEditorGraphicsView;
+class ParamEditorCanvas;
 class ParamEditorToolBarView;
 class QQuickItem;
 
@@ -27,7 +27,7 @@ public:
     ~ParamEditorView() override;
     void setDataContext(SingingClip *clip);
     void setTrackColorIndex(int index);
-    [[nodiscard]] ParamEditorGraphicsView *graphicsView() const;
+    [[nodiscard]] ParamEditorCanvas *canvasItem() const;
     [[nodiscard]] ParameterEditorViewState viewState() const;
     [[nodiscard]] bool hasDataContext() const;
     bool setForegroundParameter(ParamInfo::Name name);
@@ -79,7 +79,7 @@ private:
     void executeEditCommand(EditorInteraction::Command command) const;
 
     SingingClip *m_clip = nullptr;
-    ParamEditorGraphicsView *m_graphicsView;
+    ParamEditorCanvas *m_canvas;
     ParamEditorInfoArea *m_infoArea;
     ParamEditorToolBarView *m_toolBar;
     QQuickItem *m_emptyState = nullptr;

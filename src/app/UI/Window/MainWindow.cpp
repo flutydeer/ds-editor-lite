@@ -52,7 +52,6 @@
 
 #include <QApplication>
 #include <QFileInfo>
-#include <QFileDialog>
 #include <QMouseEvent>
 #include <QMimeData>
 #include <QProcess>

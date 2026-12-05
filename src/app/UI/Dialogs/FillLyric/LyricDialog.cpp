@@ -7,9 +7,9 @@
 
 #include <lite/ProjectModel/AppModel/Note.h>
 #include "Model/AppOptions/AppOptions.h"
-#include "Modules/FillLyric/Widgets/SplitterConfigTab.h"
-#include "Modules/FillLyric/Widgets/TaggerConfigTab.h"
-#include "Modules/FillLyric/Widgets/RuleTestTab.h"
+#include "Modules/FillLyric/Views/SplitterConfigTab.h"
+#include "Modules/FillLyric/Views/TaggerConfigTab.h"
+#include "Modules/FillLyric/Views/RuleTestTab.h"
 #include "Modules/FillLyric/Utils/TextSplitter.h"
 #include "Modules/FillLyric/Utils/TextTagger.h"
 #include <lite/SynthrtEngine/SynthrtEngine.h>

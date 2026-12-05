@@ -19,7 +19,6 @@
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/Common/EditorCanvasDiagnostics.h"
-#include "UI/Views/Common/EditorInputSurface.h"
 #include "UI/Views/Common/TimelineItem.h"
 
 #include <QMouseEvent>
@@ -274,7 +273,7 @@ void TrackEditorView::attachQuickPresentation(QQuickItem *slot) {
 }
 
 bool TrackEditorView::panelVisible() const {
-    return EditorInputSurface(m_quickContent).isVisible();
+    return quickItemWindowVisible(m_quickContent);
 }
 
 QSize TrackEditorView::sizeHint() const {
@@ -456,7 +455,7 @@ bool TrackEditorView::setViewport(const TrackPanelViewState &state) const {
 }
 
 bool TrackEditorView::focusEditor() {
-    if (!EditorInputSurface(m_canvas).isVisible())
+    if (!quickItemWindowVisible(m_canvas))
         return false;
     m_canvas->forceActiveFocus(Qt::OtherFocusReason);
     return m_canvas->hasActiveFocus();

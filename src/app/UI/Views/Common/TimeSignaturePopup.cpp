@@ -1,8 +1,8 @@
-#include "TimeSignaturePopupWidget.h"
+#include "TimeSignaturePopup.h"
 
-TimeSignaturePopupWidget::TimeSignaturePopupWidget(QObject *parent)
+TimeSignaturePopup::TimeSignaturePopup(QObject *parent)
     : TimelineMarkerPopup(TimelineMarkerEditor::Kind::TimeSignature, parent) {
     setObjectName(QStringLiteral("timeSignaturePopup"));
     connect(m_editor, &TimelineMarkerEditor::signatureEdited, this,
-            &TimeSignaturePopupWidget::timeSignatureSelected);
+            &TimeSignaturePopup::timeSignatureSelected);
 }

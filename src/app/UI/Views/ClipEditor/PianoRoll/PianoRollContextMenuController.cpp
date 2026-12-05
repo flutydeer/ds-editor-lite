@@ -1,6 +1,6 @@
 #include "PianoRollContextMenuController.h"
 
-#include "PianoRollGraphicsViewHelper.h"
+#include "PianoRollUtils.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/ClipController.h"
@@ -15,7 +15,7 @@
 #include "Utils/LanguageDisplayUtils.h"
 
 #include "UI/Utils/QuickMenu.h"
-#include "UI/Views/Common/EditorInputSurface.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <lite/GUI/Utils/IconUtils.h>
 #include <lite/MusicBase/TimelineSnapUtils.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -83,7 +83,7 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
                                               IAnchorCommandHost *anchorHost) {
     if (!clip || !menuAnchor)
         return;
-    const QPointer<QWindow> owner(EditorInputSurface(menuAnchor).renderWindow());
+    const QPointer<QWindow> owner(quickRenderWindow(menuAnchor));
     if (!owner)
         return;
 
@@ -237,7 +237,7 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
         auto *split = menu.addAction(tr("Split Note"));
         split->setIcon(
             IconUtils::menuIcon(QStringLiteral(":/svg/icons/arrow_split_16_filled.svg")));
-        const auto splitPos = PianoRollGraphicsViewHelper::splitPreviewPosition(
+        const auto splitPos = PianoRollUtils::splitPreviewPosition(
             clip, clip->findNoteById(context.noteId), context.globalTick);
         split->setEnabled(splitPos.valid);
         previewAction = split;
@@ -247,7 +247,7 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
                         previewHost->showPianoRollSplitPreview(noteId, tick);
                 });
         connect(split, &QAction::triggered, this, [context] {
-            (void) PianoRollGraphicsViewHelper::splitNote(context.noteId, context.globalTick);
+            (void) PianoRollUtils::splitNote(context.noteId, context.globalTick);
         });
         menu.addSeparator();
 

@@ -1,6 +1,6 @@
 #include "TempoComboBox.h"
 
-#include "TempoPopupWidget.h"
+#include "TempoPopup.h"
 
 #include <lite/MusicBase/Tempo.h>
 
@@ -8,10 +8,10 @@
 #include <cmath>
 
 TempoComboBox::TempoComboBox(QObject *parent) : PopupInlineEditLabel(parent) {
-    m_popup = new TempoPopupWidget(parent);
+    m_popup = new TempoPopup(parent);
     setPopupWindow(m_popup);
 
-    connect(m_popup, &TempoPopupWidget::tempoSelected, this,
+    connect(m_popup, &TempoPopup::tempoSelected, this,
             [this](double tempo) { emit tempoChanged(tempo); });
 }
 

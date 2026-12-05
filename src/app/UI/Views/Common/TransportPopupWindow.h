@@ -28,6 +28,9 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
 
 private:
+    void fitFormAtAnchor(const QSize &minimum = {});
+
     QObject *const m_owner;
     QPointer<QQuickItem> m_presentationAnchor;
+    QPoint m_formAnchor;
 };

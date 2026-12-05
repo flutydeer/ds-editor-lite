@@ -13,11 +13,11 @@
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/TempoComboBox.h"
-#include "UI/Views/MainTitleBar/TempoPopupWidget.h"
+#include "UI/Views/MainTitleBar/TempoPopup.h"
 #include "UI/Views/MainTitleBar/TimeComboBox.h"
-#include "UI/Views/MainTitleBar/TimePopupWidget.h"
+#include "UI/Views/MainTitleBar/TimecodePopup.h"
 #include "UI/Views/MainTitleBar/TimeSignatureComboBox.h"
-#include "UI/Views/Common/TimeSignaturePopupWidget.h"
+#include "UI/Views/Common/TimeSignaturePopup.h"
 
 #include <lite/History/HistoryManager.h>
 #include <lite/MusicBase/MusicTimeConverter.h>
@@ -162,8 +162,8 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     auto *tempo = first.window->findChild<TempoComboBox *>();
     auto *signature = first.window->findChild<TimeSignatureComboBox *>();
     QVERIFY(tempo && signature);
-    auto *tempoPopup = tempo->findChild<TempoPopupWidget *>();
-    auto *signaturePopup = signature->findChild<TimeSignaturePopupWidget *>();
+    auto *tempoPopup = tempo->findChild<TempoPopup *>();
+    auto *signaturePopup = signature->findChild<TimeSignaturePopup *>();
     QVERIFY(tempoPopup && signaturePopup);
     const auto closePopups = qScopeGuard([&] {
         tempoPopup->close();
@@ -261,7 +261,7 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     auto *otherPosition = second.window->findChild<TimeComboBox *>();
     QVERIFY(otherPosition);
     TransportInput::click(otherPosition, Qt::RightButton);
-    auto *otherPopup = otherPosition->findChild<TimePopupWidget *>();
+    auto *otherPopup = otherPosition->findChild<TimecodePopup *>();
     QTRY_VERIFY(otherPopup && otherPopup->isExposed());
     const auto closeOther = qScopeGuard([&] { otherPopup->close(); });
     QTRY_COMPARE(context->m_appModel->timeline().tempoAt(0), 135.0);
@@ -304,7 +304,7 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     const auto &timeline = context->m_appModel->timeline();
     QCOMPARE(combo->text(), timeline.getBarBeatTickTime(0));
 
-    auto *popup = combo->findChild<TimePopupWidget *>();
+    auto *popup = combo->findChild<TimecodePopup *>();
     QVERIFY(popup);
     const auto closePopup = qScopeGuard([&] { popup->close(); });
 

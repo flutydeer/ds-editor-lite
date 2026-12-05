@@ -1,6 +1,6 @@
 #include "LyricWrapView.h"
 #include "Modules/FillLyric/Utils/QssParser.h"
-#include "Modules/FillLyric/Widgets/LyricStyle.h"
+#include "Modules/FillLyric/Views/LyricStyle.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>

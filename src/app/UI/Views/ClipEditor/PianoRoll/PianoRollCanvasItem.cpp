@@ -13,7 +13,7 @@
 #include "UI/Controls/PianoPaintUtils.h"
 #include "PianoRollCoord.h"
 #include "PitchDisplayStrategy.h"
-#include "PianoRollGraphicsViewHelper.h"
+#include "PianoRollUtils.h"
 #include "Controller/ClipController.h"
 #include "Global/AppGlobal.h"
 #include "Model/AppOptions/AppOptions.h"
@@ -38,7 +38,7 @@
 #include "UI/Views/Common/EditorGlyphAtlas.h"
 #include "UI/Views/Common/EditorStrokeRasterizer.h"
 #include "UI/Views/Common/EditorPointerUtils.h"
-#include "UI/Views/Common/EditorInputSurface.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/Common/QuickInlineTextEdit.h"
 #include <lite/Support/ObjectContext.h>
 #include "UI/Views/Common/EditorPenController.h"
@@ -168,7 +168,7 @@ public:
     };
 
     explicit Private(PianoRollCanvasItem *q)
-        : q(q), surface(q), viewport(nullptr), wheel(&viewport, q, surface) {
+        : q(q), viewport(nullptr), wheel(&viewport, q, q) {
         viewport.setPixelsPerQuarterNote(pixelsPerQuarterNote);
         viewport.setScaleBounds(0.01, 5.0, 0.5, 8.0);
         viewport.setEnsureContentFillsViewport(true, true);
@@ -873,7 +873,7 @@ public:
             const auto *note = *iterator;
             if (erasedNoteIds.contains(note->id()) || !errors.contains(note->id()))
                 continue;
-            if (PianoRollGraphicsViewHelper::noteErrorBadgeRect(noteViewportRect(note))
+            if (PianoRollUtils::noteErrorBadgeRect(noteViewportRect(note))
                     .contains(viewportPosition))
                 return note;
         }
@@ -929,23 +929,23 @@ public:
         // note's top edge
         const QRectF visibleRect(QPointF(), QSizeF(q->size()));
         const auto badgeRect =
-            PianoRollGraphicsViewHelper::noteErrorBadgeRect(noteRect)
+            PianoRollUtils::noteErrorBadgeRect(noteRect)
                 .intersected(visibleRect)
                 .toAlignedRect();
         // The task detail replaces the generic body when present: repeating the
         // generic explanation next to its specific cause is just noise
         auto message = error.detail.isEmpty()
-                           ? PianoRollGraphicsViewHelper::noteInferenceErrorText(error)
+                           ? PianoRollUtils::noteInferenceErrorText(error)
                            : error.detail;
         const QRect screenAnchor = {q->mapToGlobal(badgeRect.topLeft()).toPoint(),
                                     badgeRect.size()};
         if (delayed)
             errorToolTip->hoverFor(noteId,
-                                   PianoRollGraphicsViewHelper::noteInferenceErrorTitle(error.reason),
+                                   PianoRollUtils::noteInferenceErrorTitle(error.reason),
                                    message, screenAnchor);
         else
             errorToolTip->showFor(noteId,
-                                  PianoRollGraphicsViewHelper::noteInferenceErrorTitle(error.reason),
+                                  PianoRollUtils::noteInferenceErrorTitle(error.reason),
                                   message, screenAnchor);
     }
 
@@ -1033,7 +1033,7 @@ public:
             clearSplitPreview();
             return;
         }
-        const auto pos = PianoRollGraphicsViewHelper::splitPreviewPosition(
+        const auto pos = PianoRollUtils::splitPreviewPosition(
             clip, clip->findNoteById(noteId), globalTick);
         if (!pos.valid) {
             clearSplitPreview();
@@ -1442,7 +1442,7 @@ public:
         const auto changed = pitchTransform.hasEffectiveChange();
         if (changed) {
             pitchTransformCommitting = true;
-            PianoRollGraphicsViewHelper::editPitch(pitchPreviewCurves);
+            PianoRollUtils::editPitch(pitchPreviewCurves);
             pitchTransformCommitting = false;
         }
         pitchTransform.cancel();
@@ -1691,7 +1691,7 @@ public:
             return;
         updatePitchEdit(viewportPosition);
         if (pitchMouseMoved)
-            PianoRollGraphicsViewHelper::editPitch(pitchPreviewCurves);
+            PianoRollUtils::editPitch(pitchPreviewCurves);
         clearPitchPreview();
         pitchEditing = false;
         pitchMouseMoved = false;
@@ -1980,7 +1980,7 @@ public:
         if (editMode == SplitNote) {
             updateSplitPreview(event->position());
             if (note && splitPreviewNoteId == note->id())
-                (void) PianoRollGraphicsViewHelper::splitNote(note->id(),
+                (void) PianoRollUtils::splitNote(note->id(),
                                                               splitPreviewTick + clip->start());
             clearSplitPreview();
             return;
@@ -2156,7 +2156,7 @@ public:
         auto assignedCopies = false;
         if (interaction == Interaction::Draw) {
             const auto committed =
-                PianoRollGraphicsViewHelper::drawNote(drawStart, drawEnd - drawStart, drawKey);
+                PianoRollUtils::drawNote(drawStart, drawEnd - drawStart, drawKey);
             appStatus->pianoRollNoteEditPreview = {};
             finishNoteEditSession(committed ? EditSessionEndReason::Commit
                                             : EditSessionEndReason::Discard);
@@ -2638,7 +2638,7 @@ private:
     // it, matching the glyph coverage convention
     const QImage &noteErrorMarkImage() {
         const auto physicalSize = qRound(
-            PianoRollGraphicsViewHelper::noteErrorBadgeSize().width() * dpr);
+            PianoRollUtils::noteErrorBadgeSize().width() * dpr);
         if (noteErrorMarkIconPhysicalSize != physicalSize || noteErrorMarkIcon.isNull()) {
             noteErrorMarkIconPhysicalSize = physicalSize;
             noteErrorMarkIcon =
@@ -2673,7 +2673,7 @@ private:
             const auto rect = noteDrawSceneRect(note, &draggedStart, &draggedEnd);
             if (draggedEnd < localStart || draggedStart > localEnd)
                 continue;
-            const auto badgeRect = PianoRollGraphicsViewHelper::noteErrorBadgeRect(rect);
+            const auto badgeRect = PianoRollUtils::noteErrorBadgeRect(rect);
             const auto span = glyphAtlas.appendImage(
                 imageKey, icon, QPointF(badgeRect.left() * dpr, badgeRect.top() * dpr), markColor,
                 {}, rasterCamera);
@@ -2788,7 +2788,7 @@ private:
                 appendCompactNoteShape(rect, selectedFill);
             } else {
                 appendFullNoteShape(rect, selectedFill, selectedBorder);
-                appendNoteText(rect, PianoRollGraphicsViewHelper::defaultLyricForNewNote(clip), {},
+                appendNoteText(rect, PianoRollUtils::defaultLyricForNewNote(clip), {},
                                normalForeground, selectedFill, q->pronunciationTextColor(), false,
                                false);
             }
@@ -3372,7 +3372,6 @@ private:
 
 public:
     PianoRollCanvasItem *q;
-    EditorInputSurface surface;
     QPointer<SingingClip> clip;
     bool cameraInitialized = false;
     bool viewportPositionPending = false;
@@ -3848,7 +3847,7 @@ void PianoRollCanvasItem::setLastPlaybackPosition(const double tick) {
 }
 
 bool PianoRollCanvasItem::presented() const {
-    return m_presentationEnabled && d->surface.isVisible();
+    return m_presentationEnabled && quickItemWindowVisible(this);
 }
 
 bool PianoRollCanvasItem::inlineEditorContains(const QPointF &position) const {
@@ -3937,7 +3936,7 @@ void PianoRollCanvasItem::watchWindow(QQuickWindow *quick) {
     if (!quick)
         return;
     quick->installEventFilter(this);
-    if (auto *display = d->surface.renderWindow()) {
+    if (auto *display = quickRenderWindow(this)) {
         m_visibility =
             ObjectContext::connect(display, &QWindow::visibleChanged, this, [this](bool visible) {
                 if (visible && presented())

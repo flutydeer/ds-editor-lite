@@ -1,5 +1,4 @@
-#ifndef PIANOROLLGRAPHICSVIEWHELPER_H
-#define PIANOROLLGRAPHICSVIEWHELPER_H
+#pragma once
 
 #include <lite/ProjectModel/SingingClipSlicer/Models/SliceResult.h>
 
@@ -11,7 +10,7 @@ class DrawCurve;
 class Note;
 class SingingClip;
 
-namespace PianoRollGraphicsViewHelper {
+namespace PianoRollUtils {
     // Snapped and validated position of a note split, in clip-local ticks
     struct SplitPreviewPosition {
         bool valid = false;
@@ -40,5 +39,3 @@ namespace PianoRollGraphicsViewHelper {
     // Localized display name of a conversion language id
     [[nodiscard]] QString languageDisplayName(const QString &language);
 }
-
-#endif // PIANOROLLGRAPHICSVIEWHELPER_H

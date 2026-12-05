@@ -670,7 +670,7 @@ buffer/sample-rate 的安全恢复。若某控件按已装备条件本应出现�
 |---|---|---|
 | Recent 单项删除 | 标题栏文件按钮 → Recent 项 → `⋮` → Remove；当前工程禁用 Remove | `src/app/UI/Views/MainTitleBar/FilePopupWidget.cpp` |
 | Recent 全清 | File → Recent Projects → Clear Recent Projects | `src/app/UI/Views/MainTitleBar/MainMenuView.cpp` |
-| Fill Lyric 规则 | 选中音符 → Edit → Fill lyrics... → Lyric/Splitter/Tagger/Test | `src/app/UI/Dialogs/FillLyric/LyricDialog.cpp`、`src/app/Modules/FillLyric/Widgets/` |
+| Fill Lyric 规则 | 选中音符 → Edit → Fill lyrics... → Lyric/Splitter/Tagger/Test | `src/app/UI/Dialogs/FillLyric/LyricDialog.cpp`、`src/app/Modules/FillLyric/Views/` |
 | 音频路径确认 | Check Project Resources → Audio Files → 选中 Unconfirmed 行 → Confirm | `src/app/UI/Dialogs/ResourceCheck/AudioResourcePage.cpp`、`src/app/Controller/Tasks/ResolveAudioPathTask.cpp`、`src/app/Controller/TrackController.cpp` |
 | LibreSVIP Open | File → Open... → All Supported Files 中选择支持格式 | `src/app/UI/Views/MainTitleBar/MainMenuView.cpp`、`src/app/Modules/ProjectFormats/LibreSVIPFormatHandler.cpp` |
 | LibreSVIP Import | File → Import → Project file (LibreSVIP)... | 同上 |

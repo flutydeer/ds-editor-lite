@@ -1,7 +1,7 @@
 #include "EditorFrameProfile.h"
 
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
-#include "UI/Views/Common/EditorInputSurface.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -231,7 +231,7 @@ namespace {
         QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
         qint64 issued = 0;
         auto *window = canvas.window();
-        auto *focusOwner = EditorInputSurface(&canvas).renderWindow();
+        auto *focusOwner = quickRenderWindow(&canvas);
         int activeRequests = 0;
 #ifdef Q_OS_WIN
         HWND foregroundTarget = nullptr;

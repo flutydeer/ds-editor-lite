@@ -2,12 +2,13 @@
 
 #include "EditorTouchTarget.h"
 #include "EditorViewportController.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <lite/Support/ObjectContext.h>
 
 #include <QInputDevice>
 #include <QNativeGestureEvent>
 #include <QObject>
-#include <QWidget>
+#include <QQuickItem>
 #include <QWheelEvent>
 #include <QTouchEvent>
 
@@ -33,8 +34,8 @@ namespace {
 
 EditorWheelController::EditorWheelController(EditorViewportController *viewport,
                                              EditorTouchTarget *touchTarget,
-                                             EditorInputSurface surface)
-    : m_viewport(viewport), m_touchTarget(touchTarget), m_surface(std::move(surface)),
+                                             QQuickItem *surface)
+    : m_viewport(viewport), m_touchTarget(touchTarget), m_surface(surface),
       m_input(&m_ownedInput) {
     const auto installScrollTarget = [this](const Qt::Orientation orientation,
                                             const double viewportFraction) {
@@ -108,15 +109,10 @@ EditorWheelController::EditorWheelController(EditorViewportController *viewport,
 
 EditorWheelController::EditorWheelController(EditorTouchTarget *touchTarget,
                                              WheelInputController &viewInput,
-                                             EditorInputSurface surface)
-    : m_viewport(nullptr), m_touchTarget(touchTarget), m_surface(std::move(surface)),
+                                             QQuickItem *surface)
+    : m_viewport(nullptr), m_touchTarget(touchTarget), m_surface(surface),
       m_input(&viewInput) {
     initializeGlide();
-}
-
-void EditorWheelController::setInputSurface(EditorInputSurface surface) {
-    cancelGesture();
-    m_surface = std::move(surface);
 }
 
 void EditorWheelController::initializeGlide() {
@@ -234,7 +230,7 @@ bool EditorWheelController::handleNativeGesture(QNativeGestureEvent *event) {
                 return true;
             if (!m_nativeZoomActive || m_zoomDevice != event->pointingDevice())
                 beginNativeZoom(event->pointingDevice());
-            m_zoomAnchor = m_surface.mapFromGlobal(event->globalPosition().toPoint());
+            m_zoomAnchor = m_surface->mapFromGlobal(event->globalPosition().toPoint());
             m_pendingZoomFactor *= factor;
             applyPendingZoom();
             const auto timestamp = now();
@@ -385,7 +381,7 @@ void EditorWheelController::stopZoomGlide() {
 }
 
 void EditorWheelController::onGlideFrame() {
-    if (!m_surface.isVisible()) {
+    if (!quickItemWindowVisible(m_surface)) {
         stopPanGlide();
         stopZoomGlide();
         return;

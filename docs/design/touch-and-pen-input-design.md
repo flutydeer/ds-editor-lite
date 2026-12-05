@@ -76,7 +76,7 @@ EditorSystemGestureSuppressor
 | `TimeGraphicsView` | Legacy 后端的公共实现。触摸的导航部分对全部子类通用；钢笔层在基类回答"不响应" |
 | `PianoRollGraphicsView` | 覆盖触摸的命中三态判定与空白拖动策略；覆盖笔的工具策略表 |
 | `TracksGraphicsView` | 覆盖空白拖动策略与中止逻辑，命中三态沿用基类 |
-| `ParamEditorGraphicsView` | 触摸永远工具驱动；笔的工具策略表 |
+| `ParamEditorCanvas` | 触摸永远工具驱动；笔的工具策略表 |
 | `PianoRollRhiWidget` | RHI 钢琴卷帘，两类都覆盖 |
 | `TracksRhiWidget` | RHI 轨道编排区，两类都是"不响应" |
 
@@ -180,7 +180,7 @@ EditorSystemGestureSuppressor
 
 ### 手指只做导航（「用手指绘制参数」关闭时）
 
-通用页「笔和触控」卡片里的**用手指绘制参数**（`general.drawParamWithFinger`，默认关）关掉之后，参数面板（`ParamEditorGraphicsView`）与钢琴卷帘的五个音高工具（画音高、锚点编辑、擦音高、烘焙音高、调制音高）把手指降级为纯导航指针：
+通用页「笔和触控」卡片里的**用手指绘制参数**（`general.drawParamWithFinger`，默认关）关掉之后，参数面板（`ParamEditorCanvas`）与钢琴卷帘的五个音高工具（画音高、锚点编辑、擦音高、烘焙音高、调制音高）把手指降级为纯导航指针：
 
 | 手指动作 | 结果 |
 | --- | --- |
@@ -478,7 +478,7 @@ if (!claimed && !EditorPenStroke::needsTranslation(sample))
 | 锚点编辑 `EditPitchAnchor` | **不响应** | 整段笔画吞掉 |
 | 调制音高 `ModulatePitch` | **不响应** | 整段笔画吞掉 |
 | 区间选择 `IntervalSelect` | **不响应** | 整段笔画吞掉 |
-| 参数编辑器 `Draw`/`Erase`/`Trace` | 擦参数 | `ParamEditorGraphicsView.cpp:236-237` 的等价路径 |
+| 参数编辑器 `Draw`/`Erase`/`Trace` | 擦参数 | `ParamEditorItem::beginPenEraserStroke()` |
 | 参数编辑器 `Shape`/`Scale`/`Anchor` | **不响应** | 整段笔画吞掉 |
 | 轨道编排区（两套后端） | **不响应** | 整段笔画吞掉 |
 

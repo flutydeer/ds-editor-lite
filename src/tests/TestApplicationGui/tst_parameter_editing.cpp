@@ -10,7 +10,7 @@
 #include "Model/Utils/ParamUtils.h"
 #include "Modules/Inference/EditSessionManager.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
-#include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
+#include "UI/Views/ClipEditor/ParamEditor/ParamEditorCanvas.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
 #include "../TestSupport/PointerInput.h"
 #include "../TestSupport/PointerEvents.h"
@@ -91,7 +91,7 @@ namespace {
         MouthOpeningParamProperties foregroundProperties;
         TensionParamProperties backgroundProperties;
         QQuickWindow window;
-        ParamEditorGraphicsView view;
+        ParamEditorCanvas view;
         ParamCurveModel *foreground;
         const QPoint originalCursor = QCursor::pos();
     };
@@ -135,9 +135,8 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
-    auto *graphics = editor.findChild<ParamEditorGraphicsView *>();
-    QVERIFY(graphics);
-    auto *canvas = graphics->canvasItem();
+    auto *canvas = parameterPanel->canvasItem();
+    QVERIFY(canvas);
     QVERIFY(canvas->window() == &docked && canvas->height() > 80);
 
     auto *grip = ParameterInputs::find(&dockedSlot, QStringLiteral("pianoParameterDivider"));
@@ -279,7 +278,7 @@ void ApplicationGuiTests::parameterToolbarSwapsTheVisiblePairWithoutEditingTheDo
     auto *foreground = ParameterInputs::find(panel, "cbForegroundParam");
     auto *background = ParameterInputs::find(panel, "cbBackgroundParam");
     auto *swap = ParameterInputs::find(panel, "btnSwap");
-    auto *canvas = panel.findChild<ParamEditorGraphicsView *>();
+    auto *canvas = panel.findChild<ParamEditorCanvas *>();
     QVERIFY(foreground && background && swap && canvas);
     historyManager->reset();
     const auto before = runtime.documentVersion();
@@ -510,7 +509,7 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDrag);
     QCOMPARE(historyManager->nextUndoEntry(), undoBeforeDrag);
     QVERIFY(curve());
-    const auto label = ParamEditorGraphicsView::tr(
+    const auto label = ParamEditorCanvas::tr(
         selectedInterpolation == AnchorNode::Linear ? "Linear" : "Hermite");
     TestSupport::hoverWindowAtGlobal(*viewport, viewport->mapToGlobal(first));
     QContextMenuEvent contextMenu(QContextMenuEvent::Mouse, first, viewport->mapToGlobal(first));
@@ -591,7 +590,7 @@ void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView() {
     ParameterEditorFixture editor(clip);
     editor.view.setEditMode(traceOriginal ? ParamEditorEditMode::Trace : ParamEditorEditMode::Draw);
     QVERIFY(editor.foreground);
-    QVERIFY(editor.view.isVisible() && editor.view.canvasItem()->height() > 200);
+    QVERIFY(editor.view.isVisible() && editor.view.height() > 200);
     QVERIFY(editor.view.setViewportScale(1.0, 1.0));
     editor.view.setViewportStartTick(0);
     auto *parameter = clip->params.getParamByName(ParamInfo::MouthOpening);
@@ -688,7 +687,7 @@ void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView() {
     if (useTouch) {
         const auto beforeNavigation = runtime.documentVersion();
         const auto initialScroll = editor.view.horizontalBarValue();
-        QSignalSpy panRequested(&editor.view, &ParamEditorGraphicsView::horizontalPanRequested);
+        QSignalSpy panRequested(&editor.view, &ParamEditorCanvas::horizontalPanRequested);
         touch.press(0, press).commit();
         touchPressed = true;
         touch.release(0, press).commit();
@@ -756,7 +755,7 @@ void ApplicationGuiTests::parameterStrokeInterruptionPreservesDocumentAndAllowsR
     appStatus->activeClipId = clip->id();
     ParameterEditorFixture editor(clip);
     QVERIFY(editor.foreground);
-    QTRY_VERIFY(editor.view.isVisible() && editor.view.canvasItem()->height() > 200);
+    QTRY_VERIFY(editor.view.isVisible() && editor.view.height() > 200);
     QVERIFY(editor.view.setViewportScale(1.0, 1.0));
     editor.view.setViewportStartTick(0);
     QCoreApplication::processEvents();
@@ -919,7 +918,7 @@ void ApplicationGuiTests::parameterTransformGesturesCommitAndCancel() {
     QVERIFY(parameter);
     ParameterEditorFixture editor(clip);
     QVERIFY(editor.foreground);
-    QTRY_VERIFY(editor.view.isVisible() && editor.view.canvasItem()->height() > 200);
+    QTRY_VERIFY(editor.view.isVisible() && editor.view.height() > 200);
     QVERIFY(editor.view.setViewportScale(1.0, 1.0));
     editor.view.setViewportStartTick(0);
     editor.view.setEditMode(mode);

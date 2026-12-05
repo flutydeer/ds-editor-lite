@@ -1,4 +1,4 @@
-#include "PianoRollGraphicsViewHelper.h"
+#include "PianoRollUtils.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 
 #include "Controller/ClipController.h"
@@ -17,13 +17,13 @@
 
 #include <QCoreApplication>
 
-QString PianoRollGraphicsViewHelper::defaultLyricForNewNote(const SingingClip *clip) {
+QString PianoRollUtils::defaultLyricForNewNote(const SingingClip *clip) {
     if (!clip)
         return appOptions->general()->defaultLyricForLanguage(QString());
     return NewNoteDefaults::resolve(clip->singerInfo()).lyric;
 }
 
-bool PianoRollGraphicsViewHelper::drawNote(const int rStart, const int length, const int keyIndex) {
+bool PianoRollUtils::drawNote(const int rStart, const int length, const int keyIndex) {
     qDebug() << "Note drawn rStart:" << rStart << "len:" << length << "key:" << keyIndex;
     const auto singingClip = dynamic_cast<SingingClip *>(clipController->clip());
     if (!singingClip)
@@ -45,7 +45,7 @@ bool PianoRollGraphicsViewHelper::drawNote(const int rStart, const int length, c
     return true;
 }
 
-bool PianoRollGraphicsViewHelper::splitNote(const int noteId, const int tick) {
+bool PianoRollUtils::splitNote(const int noteId, const int tick) {
     const auto singingClip = dynamic_cast<SingingClip *>(clipController->clip());
     if (!singingClip)
         return false;
@@ -92,8 +92,8 @@ bool PianoRollGraphicsViewHelper::splitNote(const int noteId, const int tick) {
     return createdId.has_value();
 }
 
-PianoRollGraphicsViewHelper::SplitPreviewPosition
-    PianoRollGraphicsViewHelper::splitPreviewPosition(const SingingClip *clip, const Note *note,
+PianoRollUtils::SplitPreviewPosition
+    PianoRollUtils::splitPreviewPosition(const SingingClip *clip, const Note *note,
                                                       const int globalTick) {
     SplitPreviewPosition result;
     if (!clip || !note)
@@ -112,7 +112,7 @@ PianoRollGraphicsViewHelper::SplitPreviewPosition
     return result;
 }
 
-void PianoRollGraphicsViewHelper::editPitch(const QList<DrawCurve *> &curves) {
+void PianoRollUtils::editPitch(const QList<DrawCurve *> &curves) {
     auto *clip = dynamic_cast<SingingClip *>(clipController->clip());
     if (!clip)
         return;
@@ -123,11 +123,11 @@ void PianoRollGraphicsViewHelper::editPitch(const QList<DrawCurve *> &curves) {
     qDeleteAll(list);
 }
 
-QSizeF PianoRollGraphicsViewHelper::noteErrorBadgeSize() {
+QSizeF PianoRollUtils::noteErrorBadgeSize() {
     return {14.0, 14.0};
 }
 
-QRectF PianoRollGraphicsViewHelper::noteErrorBadgeRect(const QRectF &noteRect) {
+QRectF PianoRollUtils::noteErrorBadgeRect(const QRectF &noteRect) {
     constexpr double margin = 2.0;
     const auto badgeSize = noteErrorBadgeSize();
     // Above the note's top edge, left-aligned with the lyric inset, mirroring
@@ -137,24 +137,24 @@ QRectF PianoRollGraphicsViewHelper::noteErrorBadgeRect(const QRectF &noteRect) {
             badgeSize.height()};
 }
 
-QString PianoRollGraphicsViewHelper::noteInferenceErrorTitle(
+QString PianoRollUtils::noteInferenceErrorTitle(
     const NoteInferenceIssueReason reason) {
     switch (reason) {
         case NoteInferenceIssueReason::MissingPhonemes:
-            return QCoreApplication::translate("PianoRollGraphicsViewHelper", "Missing phonemes");
+            return QCoreApplication::translate("PianoRollUtils", "Missing phonemes");
         case NoteInferenceIssueReason::FirstNoteInvalid:
-            return QCoreApplication::translate("PianoRollGraphicsViewHelper",
+            return QCoreApplication::translate("PianoRollUtils",
                                                "Invalid phrase start");
         case NoteInferenceIssueReason::UnassignedSyllabification:
-            return QCoreApplication::translate("PianoRollGraphicsViewHelper",
+            return QCoreApplication::translate("PianoRollUtils",
                                                "No phonemes assigned");
         case NoteInferenceIssueReason::Overlapped:
-            return QCoreApplication::translate("PianoRollGraphicsViewHelper", "Overlapping note");
+            return QCoreApplication::translate("PianoRollUtils", "Overlapping note");
         case NoteInferenceIssueReason::UnsupportedLanguage:
-            return QCoreApplication::translate("PianoRollGraphicsViewHelper",
+            return QCoreApplication::translate("PianoRollUtils",
                                                "Language not supported");
         case NoteInferenceIssueReason::IncompatiblePhoneme:
-            return QCoreApplication::translate("PianoRollGraphicsViewHelper",
+            return QCoreApplication::translate("PianoRollUtils",
                                                "Unsupported phonemes");
     }
     return {};
@@ -162,27 +162,27 @@ QString PianoRollGraphicsViewHelper::noteInferenceErrorTitle(
 
 namespace {
     QString languageDisplayName(const QString &language) {
-        return PianoRollGraphicsViewHelper::languageDisplayName(language);
+        return PianoRollUtils::languageDisplayName(language);
     }
 }
 
-QString PianoRollGraphicsViewHelper::noteInferenceErrorText(const NoteInferenceErrorInfo &error) {
+QString PianoRollUtils::noteInferenceErrorText(const NoteInferenceErrorInfo &error) {
     switch (error.reason) {
         case NoteInferenceIssueReason::MissingPhonemes:
             return QCoreApplication::translate(
-                "PianoRollGraphicsViewHelper",
+                "PianoRollUtils",
                 "No phonemes are available for this note. Check the lyric, the pronunciation, or "
                 "the language settings");
         case NoteInferenceIssueReason::FirstNoteInvalid:
             return QCoreApplication::translate(
-                "PianoRollGraphicsViewHelper",
+                "PianoRollUtils",
                 "A phrase cannot start with a slur or syllabification note");
         case NoteInferenceIssueReason::UnassignedSyllabification:
             return QCoreApplication::translate(
-                "PianoRollGraphicsViewHelper",
+                "PianoRollUtils",
                 "This syllabification note was not assigned any phonemes");
         case NoteInferenceIssueReason::Overlapped:
-            return QCoreApplication::translate("PianoRollGraphicsViewHelper",
+            return QCoreApplication::translate("PianoRollUtils",
                                                "This note overlaps another note and is ignored");
         case NoteInferenceIssueReason::UnsupportedLanguage: {
             QStringList available;
@@ -192,20 +192,20 @@ QString PianoRollGraphicsViewHelper::noteInferenceErrorText(const NoteInferenceE
             const auto declaration = languageDisplayName(error.language);
             if (available.isEmpty()) {
                 return QCoreApplication::translate(
-                    "PianoRollGraphicsViewHelper",
+                    "PianoRollUtils",
                     "The singer provides no conversion language, so this note cannot be "
                     "converted.");
             }
             auto text = QCoreApplication::translate(
-                            "PianoRollGraphicsViewHelper",
+                            "PianoRollUtils",
                             "The singer provides no %1 conversion route. Available languages: %2.")
                             .arg(declaration, available.join(
                                                   QCoreApplication::translate(
-                                                      "PianoRollGraphicsViewHelper", ", ")));
+                                                      "PianoRollUtils", ", ")));
             if (error.usesEditedPhonemes) {
                 text += "\n";
                 text += QCoreApplication::translate(
-                    "PianoRollGraphicsViewHelper",
+                    "PianoRollUtils",
                     "The edited phonemes are kept. Whether they can be synthesized depends on "
                     "whether the singer accepts them.");
             }
@@ -214,22 +214,22 @@ QString PianoRollGraphicsViewHelper::noteInferenceErrorText(const NoteInferenceE
         case NoteInferenceIssueReason::IncompatiblePhoneme: {
             auto text = error.phoneme.isEmpty()
                             ? QCoreApplication::translate(
-                                  "PianoRollGraphicsViewHelper",
+                                  "PianoRollUtils",
                                   "The current model does not accept the phonemes of this note.")
                             : QCoreApplication::translate(
-                                  "PianoRollGraphicsViewHelper",
+                                  "PianoRollUtils",
                                   "The current model does not accept the phoneme '%1'.")
                                   .arg(error.phoneme);
             if (!error.phonemeLanguage.isEmpty()) {
                 text += "\n";
                 text += QCoreApplication::translate(
-                            "PianoRollGraphicsViewHelper",
+                            "PianoRollUtils",
                             "Its dictionary language is %1, which the model also rejects.")
                             .arg(languageDisplayName(error.phonemeLanguage));
             }
             text += "\n";
             text += QCoreApplication::translate(
-                "PianoRollGraphicsViewHelper",
+                "PianoRollUtils",
                 "Kept phonemes are not guaranteed to be synthesized.");
             return text;
         }
@@ -237,8 +237,8 @@ QString PianoRollGraphicsViewHelper::noteInferenceErrorText(const NoteInferenceE
     return {};
 }
 
-QString PianoRollGraphicsViewHelper::languageDisplayName(const QString &language) {
+QString PianoRollUtils::languageDisplayName(const QString &language) {
     if (language.isEmpty())
-        return QCoreApplication::translate("PianoRollGraphicsViewHelper", "Unspecified");
+        return QCoreApplication::translate("PianoRollUtils", "Unspecified");
     return LanguageDisplayUtils::displayName(language);
 }

@@ -1,7 +1,7 @@
 #ifndef EDITORSYSTEMGESTURESUPPRESSOR_H
 #define EDITORSYSTEMGESTURESUPPRESSOR_H
 
-class EditorInputSurface;
+class QQuickItem;
 
 // Windows recognises a press and hold on its own, independently of anything the
 // application does with the same contact: a translucent square while the finger
@@ -26,7 +26,7 @@ namespace EditorSystemGestureSuppressor {
     // Claim the editor's window. The window is resolved on every query
     // rather than cached, so a dock that gets floated later follows along.
     // Idempotent, and the platform shim is installed on the first call.
-    void addWindow(const EditorInputSurface &surface);
+    void addWindow(QQuickItem *surface);
 
 } // namespace EditorSystemGestureSuppressor
 

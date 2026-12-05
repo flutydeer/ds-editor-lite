@@ -14,7 +14,7 @@
 #include "Modules/FillLyric/LangCommon.h"
 #include "Modules/FillLyric/LyricTab.h"
 #include "Modules/FillLyric/Utils/G2pService.h"
-#include "Modules/FillLyric/Widgets/SplitterConfigTab.h"
+#include "Modules/FillLyric/Views/SplitterConfigTab.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
 #include "../TestSupport/QuickPianoCoordinates.h"

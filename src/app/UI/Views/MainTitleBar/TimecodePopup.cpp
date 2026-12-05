@@ -1,4 +1,4 @@
-#include "TimePopupWidget.h"
+#include "TimecodePopup.h"
 
 #include "UI/Utils/TimecodeFormatUtils.h"
 #include "Utils/FontManager.h"
@@ -7,20 +7,20 @@
 
 using Format = AppearanceOption::TimecodeFormat;
 
-TimePopupWidget::TimePopupWidget(QObject *owner) : TransportPopupWindow(owner), m_model(appModel) {
+TimecodePopup::TimecodePopup(QObject *owner) : TransportPopupWindow(owner), m_model(appModel) {
     setObjectName(QStringLiteral("timePopup"));
     retranslate();
-    connect(this, &TransportPopupWindow::languageChanged, this, &TimePopupWidget::retranslate);
-    connect(m_model, &AppModel::timelineChanged, this, &TimePopupWidget::positionChanged);
-    connect(m_model, &AppModel::modelChanged, this, &TimePopupWidget::positionChanged);
+    connect(this, &TransportPopupWindow::languageChanged, this, &TimecodePopup::retranslate);
+    connect(m_model, &AppModel::timelineChanged, this, &TimecodePopup::positionChanged);
+    connect(m_model, &AppModel::modelChanged, this, &TimecodePopup::positionChanged);
 }
 
-void TimePopupWidget::retranslate() {
+void TimecodePopup::retranslate() {
     m_formats.setStringList({tr("Bar:Beat:Tick"), tr("Min:Sec.Ms"), tr("Both")});
     emit positionChanged();
 }
 
-void TimePopupWidget::setPosition(int tick) {
+void TimecodePopup::setPosition(int tick) {
     if (m_tick == tick)
         return;
     m_tick = tick;
@@ -28,15 +28,15 @@ void TimePopupWidget::setPosition(int tick) {
         emit positionChanged();
 }
 
-QString TimePopupWidget::musicalPosition() const {
+QString TimecodePopup::musicalPosition() const {
     return TimecodeFormatUtils::formatPosition(m_model->timeline(), m_tick, Format::BarBeatTick);
 }
 
-QString TimePopupWidget::elapsedPosition() const {
+QString TimecodePopup::elapsedPosition() const {
     return TimecodeFormatUtils::formatPosition(m_model->timeline(), m_tick, Format::Time);
 }
 
-void TimePopupWidget::submitPosition(const QString &text, bool elapsed) {
+void TimecodePopup::submitPosition(const QString &text, bool elapsed) {
     const auto format = elapsed ? Format::Time : Format::BarBeatTick;
     int tick = m_tick;
     if (TimecodeFormatUtils::parsePosition(m_model->timeline(), text, format, &tick) &&
@@ -47,21 +47,21 @@ void TimePopupWidget::submitPosition(const QString &text, bool elapsed) {
     emit positionChanged();
 }
 
-void TimePopupWidget::setFormat(Format format) {
+void TimecodePopup::setFormat(Format format) {
     if (m_format == format)
         return;
     m_format = format;
     emit formatIndexChanged();
 }
 
-void TimePopupWidget::selectFormat(int index) {
+void TimecodePopup::selectFormat(int index) {
     if (index < 0 || index >= m_formats.rowCount() || index == formatIndex())
         return;
     setFormat(static_cast<Format>(index));
     emit formatChanged(m_format);
 }
 
-void TimePopupWidget::showAt(const QPoint &globalPos) {
+void TimecodePopup::showAt(const QPoint &globalPos) {
     emit positionChanged();
     showFormAt(globalPos, QUrl(QStringLiteral("qrc:/ui/TransportTimecode.qml")),
                {

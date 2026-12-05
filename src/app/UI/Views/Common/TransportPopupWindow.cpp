@@ -3,6 +3,7 @@
 
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/ObjectContext.h>
 #include <QGuiApplication>
@@ -10,10 +11,8 @@
 #include <QMouseEvent>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QQuickRenderControl>
 #include <QScreen>
 #include <QTimer>
-#include <QWidget>
 #include <algorithm>
 
 TransportPopupWindow::TransportPopupWindow(QObject *owner)
@@ -34,8 +33,6 @@ TransportPopupWindow::TransportPopupWindow(QObject *owner)
 }
 
 QFont TransportPopupWindow::controlFont() const {
-    if (auto *widget = qobject_cast<QWidget *>(m_owner))
-        return widget->font();
     return QGuiApplication::font();
 }
 
@@ -72,40 +69,49 @@ void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &sourc
     if (!rootObject()) {
         setInitialProperties(properties);
         setSource(source);
+        if (auto *root = rootObject()) {
+            const auto grow = [this] {
+                if (isVisible())
+                    fitFormAtAnchor(size());
+            };
+            connect(root, &QQuickItem::implicitWidthChanged, this, grow, Qt::QueuedConnection);
+            connect(root, &QQuickItem::implicitHeightChanged, this, grow, Qt::QueuedConnection);
+        }
     }
-    auto *root = rootObject();
-    if (!root)
+    if (!rootObject())
         return;
-    QWindow *host = nullptr;
-    if (auto *scene = m_presentationAnchor ? m_presentationAnchor->window() : nullptr) {
-        host = QQuickRenderControl::renderWindowFor(scene);
-        if (!host)
-            host = scene;
-    }
+    auto *host = quickRenderWindow(m_presentationAnchor);
     if (!host)
         host = qobject_cast<QWindow *>(m_owner);
-    if (!host) {
-        if (auto *widget = qobject_cast<QWidget *>(m_owner))
-            host = widget->window()->windowHandle();
-    }
     setTransientParent(host);
-    const QSize popupSize(qCeil(root->implicitWidth()), qCeil(root->implicitHeight()));
-    auto position = globalPos;
-    if (auto *screen = QGuiApplication::screenAt(globalPos)) {
-        const auto bounds = screen->availableGeometry();
-        if (QRect(position, popupSize).right() > bounds.right())
-            position.setX(bounds.right() - popupSize.width());
-        if (QRect(position, popupSize).bottom() > bounds.bottom())
-            position.setY(globalPos.y() - popupSize.height());
-        position.setX(std::max(position.x(), bounds.left()));
-        position.setY(std::max(position.y(), bounds.top()));
-        setScreen(screen);
-    }
-    setGeometry(QRect(position, popupSize));
+    m_formAnchor = globalPos;
+    if (auto *display = QGuiApplication::screenAt(globalPos))
+        setScreen(display);
+    fitFormAtAnchor();
     show();
     raise();
     requestActivate();
     WindowFrameUtils::applyPopupEffects(*this);
+}
+
+void TransportPopupWindow::fitFormAtAnchor(const QSize &minimum) {
+    const auto *root = rootObject();
+    auto popupSize = QSize(qCeil(root->implicitWidth()), qCeil(root->implicitHeight()))
+                         .expandedTo(minimum);
+    auto position = m_formAnchor;
+    if (const auto *display = screen()) {
+        const auto bounds = display->availableGeometry();
+        popupSize = popupSize.boundedTo(bounds.size());
+        if (QRect(position, popupSize).right() > bounds.right())
+            position.setX(bounds.right() - popupSize.width());
+        if (QRect(position, popupSize).bottom() > bounds.bottom())
+            position.setY(position.y() - popupSize.height());
+        position.setX(std::max(position.x(), bounds.left()));
+        position.setY(std::max(position.y(), bounds.top()));
+    }
+    const QRect bounds(position, popupSize);
+    if (bounds != geometry())
+        setGeometry(bounds);
 }
 
 bool TransportPopupWindow::event(QEvent *event) {

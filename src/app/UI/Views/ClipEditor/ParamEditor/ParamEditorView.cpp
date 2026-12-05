@@ -1,6 +1,6 @@
 #include "ParamEditorView.h"
 
-#include "ParamEditorGraphicsView.h"
+#include "ParamEditorCanvas.h"
 #include "ParamEditorInfoArea.h"
 #include "ParamEditorToolBarView.h"
 #include "SpeakerMixEditorView.h"
@@ -49,8 +49,8 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     m_infoArea = new ParamEditorInfoArea(this);
     m_infoArea->setParamProperties(*foregroundProperties);
 
-    m_graphicsView = new ParamEditorGraphicsView(*foregroundProperties, *backgroundProperties);
-    m_graphicsView->setParent(this);
+    m_canvas = new ParamEditorCanvas(*foregroundProperties, *backgroundProperties);
+    m_canvas->setParent(this);
     m_toolBar = new ParamEditorToolBarView(this);
 
     auto &engine = sharedEditorQmlEngine();
@@ -65,7 +65,7 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
         return m_quickContent->property(name).value<QQuickItem *>();
     };
     m_infoArea->attachQuickPresentation(slot("axisSlot"));
-    fillQuickSlot(*m_graphicsView, *slot("canvasSlot"));
+    fillQuickSlot(*m_canvas, *slot("canvasSlot"));
     m_toolBar->attachQuickPresentation(slot("toolbarSlot"));
     editorViewController->registerInteractionArea(m_quickContent, AppGlobal::ClipEditor,
                                                   EditorInteraction::Target::Parameters);
@@ -85,7 +85,7 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
         syncVisibility();
     });
 
-    connect(m_graphicsView->speakerMixView(), &SpeakerMixEditorView::speakerColorsChanged, this,
+    connect(m_canvas->speakerMixView(), &SpeakerMixEditorView::speakerColorsChanged, this,
             &ParamEditorView::refreshSpeakerMixToolBar);
     // Refresh the speaker mix toolbar after the LanguageChange event so the
     // editor view has already rebuilt its display names for the new language.
@@ -95,7 +95,7 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     }
 
     QQmlComponent notice(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterEmptyState.qml")));
-    auto *canvas = m_graphicsView;
+    auto *canvas = m_canvas;
     m_emptyState = qobject_cast<QQuickItem *>(notice.createWithInitialProperties(
         {{"parent", QVariant::fromValue<QQuickItem *>(canvas)},
          {"controlFont", QGuiApplication::font()},
@@ -116,7 +116,7 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
         const auto font = QGuiApplication::font();
         if (m_emptyState)
             m_emptyState->setProperty("controlFont", font);
-        m_graphicsView->setCanvasFont(font);
+        m_canvas->setCanvasFont(font);
     });
     connect(&engine, &EditorQmlEngine::languageChanged, this,
             &ParamEditorView::refreshParameterSupportState);
@@ -124,8 +124,8 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
             &ParamEditorView::onForegroundChanged);
     connect(m_toolBar, &ParamEditorToolBarView::backgroundChanged, this,
             &ParamEditorView::onBackgroundChanged);
-    connect(m_toolBar, &ParamEditorToolBarView::editModeChanged, m_graphicsView,
-            &ParamEditorGraphicsView::setEditMode);
+    connect(m_toolBar, &ParamEditorToolBarView::editModeChanged, m_canvas,
+            &ParamEditorCanvas::setEditMode);
     connect(m_toolBar, &ParamEditorToolBarView::previousKeyframe, this,
             &ParamEditorView::onPreviousKeyframe);
     connect(m_toolBar, &ParamEditorToolBarView::nextKeyframe, this,
@@ -143,7 +143,7 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
                 executeEditCommand(command);
         });
 
-    auto *mixView = m_graphicsView->speakerMixView();
+    auto *mixView = m_canvas->speakerMixView();
     connect(mixView, &SpeakerMixEditorView::speakerMixEdited, this,
             &ParamEditorView::onSpeakerMixEdited);
     connect(appModel, &AppModel::modelChanged, this, [this] {
@@ -165,20 +165,20 @@ void ParamEditorView::attachQuickPresentation(QQuickItem *slot) {
 void ParamEditorView::syncQuickOrigins() {
     if (!m_quickContent->window())
         return;
-    m_graphicsView->setWindowOrigin(quickItemWindowOrigin(*m_graphicsView));
+    m_canvas->setWindowOrigin(quickItemWindowOrigin(*m_canvas));
     m_infoArea->syncQuickOrigin();
 }
 
 void ParamEditorView::executeEditCommand(const EditorInteraction::Command command) const {
     if (command == EditorInteraction::Command::DeleteSelection)
-        m_graphicsView->deleteSelection();
+        m_canvas->deleteSelection();
 }
 
 void ParamEditorView::setDataContext(SingingClip *clip) {
     if (m_clip)
         disconnect(m_clip, &SingingClip::voiceContextChanged, this, nullptr);
     m_clip = clip;
-    m_graphicsView->setDataContext(clip);
+    m_canvas->setDataContext(clip);
     if (m_clip) {
         connect(m_clip, &SingingClip::voiceContextChanged, this,
                 [this](const VoiceContextChange &) {
@@ -190,16 +190,16 @@ void ParamEditorView::setDataContext(SingingClip *clip) {
     refreshParameterSupportState();
 }
 
-ParamEditorGraphicsView *ParamEditorView::graphicsView() const {
-    return m_graphicsView;
+ParamEditorCanvas *ParamEditorView::canvasItem() const {
+    return m_canvas;
 }
 
 void ParamEditorView::setTrackColorIndex(int index) {
-    m_graphicsView->setTrackColorIndex(index);
+    m_canvas->setTrackColorIndex(index);
 }
 
 ParameterEditorViewState ParamEditorView::viewState() const {
-    const auto viewport = m_graphicsView->normalizedValueViewport();
+    const auto viewport = m_canvas->normalizedValueViewport();
     const auto span = viewport.second - viewport.first;
     return {
         .foreground = m_foregroundParam,
@@ -234,7 +234,7 @@ bool ParamEditorView::setParameterEditMode(const EditorViewGlobal::ParameterEdit
 
 bool ParamEditorView::setValueViewport(const double centerRatio, const double verticalScale) {
     return m_foregroundParam != ParamInfo::SpeakerMix &&
-           m_graphicsView->setValueViewport(centerRatio, verticalScale);
+           m_canvas->setValueViewport(centerRatio, verticalScale);
 }
 
 void ParamEditorView::resetDocumentScopedToolState() {
@@ -246,9 +246,9 @@ void ParamEditorView::resetDocumentScopedToolState() {
 }
 
 bool ParamEditorView::focusEditor() {
-    if (!m_clip || !m_graphicsView->isVisible() || !m_graphicsView->window())
+    if (!m_clip || !m_canvas->isVisible() || !m_canvas->window())
         return false;
-    auto *focus = m_emptyState && m_emptyState->isVisible() ? m_emptyState : m_graphicsView;
+    auto *focus = m_emptyState && m_emptyState->isVisible() ? m_emptyState : m_canvas;
     focus->forceActiveFocus(Qt::OtherFocusReason);
     return hasEditorFocus();
 }
@@ -264,9 +264,9 @@ void ParamEditorView::onForegroundChanged(const ParamInfo::Name name) {
     if (name == ParamInfo::SpeakerMix) {
         qDebug() << "foreground changed to Speaker Mix";
         m_infoArea->clearParamProperties();
-        m_graphicsView->setForeground(name, *paramUtils->getPropertiesByName(name));
+        m_canvas->setForeground(name, *paramUtils->getPropertiesByName(name));
 
-        auto *mixView = m_graphicsView->speakerMixView();
+        auto *mixView = m_canvas->speakerMixView();
         if (mixView && m_clip) {
             mixView->setReferenceSpeakers(m_clip->singerInfo().speakers());
             mixView->setSpeakerMixData(m_clip->speakerMixData());
@@ -277,7 +277,7 @@ void ParamEditorView::onForegroundChanged(const ParamInfo::Name name) {
     }
     qDebug() << "foreground changed" << paramUtils->nameFromType(name);
     m_infoArea->setParamProperties(*paramUtils->getPropertiesByName(name));
-    m_graphicsView->setForeground(name, *paramUtils->getPropertiesByName(name));
+    m_canvas->setForeground(name, *paramUtils->getPropertiesByName(name));
     refreshParameterSupportState();
 }
 
@@ -286,12 +286,12 @@ void ParamEditorView::onBackgroundChanged(const ParamInfo::Name name) {
     qDebug() << "background changed"
              << (name == ParamInfo::Unknown ? QStringLiteral("(None)")
                                             : paramUtils->nameFromType(name));
-    m_graphicsView->setBackground(name, *paramUtils->getPropertiesByName(name));
+    m_canvas->setBackground(name, *paramUtils->getPropertiesByName(name));
     refreshParameterSupportState();
 }
 
 void ParamEditorView::onPreviousKeyframe() const {
-    auto *mixView = m_graphicsView->speakerMixView();
+    auto *mixView = m_canvas->speakerMixView();
     if (!m_clip || !mixView)
         return;
 
@@ -299,13 +299,13 @@ void ParamEditorView::onPreviousKeyframe() const {
     const double prevTick = mixView->previousKeyframeTick(currentTick);
     if (prevTick >= 0) {
         const double projectTick = m_clip->start() + prevTick;
-        m_graphicsView->setViewportCenterAtTick(projectTick);
+        m_canvas->setViewportCenterAtTick(projectTick);
         playbackController->setPosition(projectTick);
     }
 }
 
 void ParamEditorView::onNextKeyframe() const {
-    auto *mixView = m_graphicsView->speakerMixView();
+    auto *mixView = m_canvas->speakerMixView();
     if (!m_clip || !mixView)
         return;
 
@@ -313,7 +313,7 @@ void ParamEditorView::onNextKeyframe() const {
     const double nextTick = mixView->nextKeyframeTick(currentTick);
     if (nextTick >= 0) {
         const double projectTick = m_clip->start() + nextTick;
-        m_graphicsView->setViewportCenterAtTick(projectTick);
+        m_canvas->setViewportCenterAtTick(projectTick);
         playbackController->setPosition(projectTick);
     }
 }
@@ -409,7 +409,7 @@ void ParamEditorView::onStopDynamicMix() {
 }
 
 void ParamEditorView::refreshSpeakerMixToolBar() {
-    auto *mixView = m_graphicsView->speakerMixView();
+    auto *mixView = m_canvas->speakerMixView();
     if (mixView && m_clip) {
         mixView->setReferenceSpeakers(m_clip->singerInfo().speakers());
         mixView->setSpeakerMixData(m_clip->speakerMixData());
@@ -439,7 +439,7 @@ void ParamEditorView::refreshSpeakerMixToolBar() {
 }
 
 void ParamEditorView::refreshSpeakerMixEmptyState(const SpeakerMixData &data) {
-    const auto *mixView = m_graphicsView->speakerMixView();
+    const auto *mixView = m_canvas->speakerMixView();
     if (!mixView || !mixView->isVisible()) {
         if (m_emptyStateKind == EmptyStateKind::SpeakerMix)
             hideEmptyState();
@@ -478,8 +478,8 @@ void ParamEditorView::refreshParameterSupportState() {
     };
     const bool foregroundSupported = isSupported(m_foregroundParam);
     const bool backgroundSupported = isSupported(m_backgroundParam);
-    m_graphicsView->setForegroundBaseCurveVisible(foregroundSupported);
-    m_graphicsView->setBackgroundBaseCurveVisible(backgroundSupported);
+    m_canvas->setForegroundBaseCurveVisible(foregroundSupported);
+    m_canvas->setBackgroundBaseCurveVisible(backgroundSupported);
 
     if (m_foregroundParam == ParamInfo::SpeakerMix)
         return;
@@ -506,16 +506,16 @@ void ParamEditorView::setEmptyState(const EmptyStateKind kind, const QString &ti
     m_emptyStateAction = actionText ? action : EmptyStateAction::None;
     m_emptyStateParameter = parameter;
     if (m_emptyState) {
-        const auto &speakers = m_graphicsView->speakerMixView()->speakers();
+        const auto &speakers = m_canvas->speakerMixView()->speakers();
         const auto underlay = kind == EmptyStateKind::SpeakerMix && !speakers.isEmpty()
                                   ? speakers.first().fillColor : QColor(Qt::transparent);
         m_emptyState->setProperty("speakerFill", underlay);
         m_emptyState->setProperty("title", title);
         m_emptyState->setProperty("message", message);
         m_emptyState->setProperty("actionLabel", actionText.value_or(QString{}));
-        m_graphicsView->setEditorInputBlocked(true);
+        m_canvas->setEditorInputBlocked(true);
         m_emptyState->setVisible(true);
-        if (m_graphicsView->hasFocus() || m_graphicsView->canvasItem()->hasActiveFocus())
+        if (m_canvas->hasFocus() || m_canvas->hasActiveFocus())
             m_emptyState->forceActiveFocus();
     }
 }
@@ -526,9 +526,9 @@ void ParamEditorView::hideEmptyState() {
     m_emptyStateParameter = ParamInfo::Unknown;
     if (m_emptyState) {
         if (m_emptyState->hasActiveFocus())
-            m_graphicsView->canvasItem()->forceActiveFocus();
+            m_canvas->forceActiveFocus();
         m_emptyState->setVisible(false);
-        m_graphicsView->setEditorInputBlocked(false);
+        m_canvas->setEditorInputBlocked(false);
     }
 }
 

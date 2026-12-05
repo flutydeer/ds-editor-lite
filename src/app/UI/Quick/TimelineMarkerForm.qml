@@ -12,8 +12,15 @@ Item {
     readonly property color surface: colors[popup ? "surface.popup" : "surface.window"]
     readonly property int margin: popup ? (nativeBorder ? 12 : 13) : 0
     readonly property int editorHeight: editor.isTempo ? 82 : 64
-    implicitWidth: editor.isTempo ? (popup ? 160 : 136) : presetWidth + 2 * margin
+    readonly property int fieldSpacing: 6
+    readonly property real meterSeparatorWidth: slash.implicitWidth + 2 * fieldSpacing
+    readonly property real denominatorWidth: Math.max(denominator.implicitWidth,
+        denominator.contentItem.implicitWidth + denominator.leftPadding + denominator.rightPadding + 1)
+    readonly property real minimumBodyWidth: editor.isTempo
+        ? Math.max(popup ? 160 - 2 * margin : 136, number.implicitWidth, tap.implicitWidth)
+        : Math.max(presetWidth, 2 * Math.max(number.implicitWidth, denominatorWidth) + meterSeparatorWidth)
     readonly property real presetWidth: Math.ceil(preset0.implicitWidth + preset1.implicitWidth + preset2.implicitWidth + preset3.implicitWidth + 18)
+    implicitWidth: Math.max(minimumBodyWidth, popup ? heading.implicitWidth : 0) + 2 * margin
     implicitHeight: editorHeight + 2 * margin + (popup ? heading.implicitHeight + 8 : 0)
     width: implicitWidth; height: implicitHeight
     signal numberAccepted()
@@ -36,7 +43,7 @@ Item {
         width: form.width - 2 * form.margin; height: implicitHeight
         visible: form.popup
         clipGlyphs: true
-        text: form.editor.isTempo ? qsTranslate("TempoPopupWidget", "Tempo") : qsTranslate("TimeSignaturePopupWidget", "Time Signature")
+        text: form.editor.isTempo ? qsTranslate("TempoPopup", "Tempo") : qsTranslate("TimeSignaturePopup", "Time Signature")
         font: Qt.font({family: form.editor.controlFont.family, pixelSize: 12})
         color: form.colors["text.secondary"]; backgroundColor: form.surface
         originRoot: form; rootOrigin: form.rootOrigin
@@ -48,8 +55,8 @@ Item {
         ExpressionField {
             id: number
             objectName: form.editor.isTempo ? "spinTempo" : "spinNumerator"
-            Accessible.name: form.editor.isTempo ? qsTranslate("TempoPopupWidget", "Tempo") : qsTranslate("TimeSignaturePopupWidget", "Time Signature")
-            width: form.editor.isTempo ? body.width : Math.max(0, Math.round((body.width - slash.implicitWidth - 12) / 2))
+            Accessible.name: form.editor.isTempo ? qsTranslate("TempoPopup", "Tempo") : qsTranslate("TimeSignaturePopup", "Time Signature")
+            width: form.editor.isTempo ? body.width : Math.max(0, Math.round((body.width - form.meterSeparatorWidth) / 2))
             height: 28
             font: form.editor.controlFont
             colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin
@@ -65,7 +72,7 @@ Item {
         ScreenLabel {
             id: slash
             visible: !form.editor.isTempo
-            x: number.width + 6
+            x: number.width + form.fieldSpacing
             width: implicitWidth; height: 28
             text: "/"; horizontalAlignment: Qt.AlignHCenter
             clipGlyphs: true
@@ -77,7 +84,7 @@ Item {
             id: denominator
             objectName: "cbDenominator"
             visible: !form.editor.isTempo
-            x: slash.x + slash.width + 6; width: Math.max(0, body.width - x)
+            x: slash.x + slash.width + form.fieldSpacing; width: Math.max(0, body.width - x)
             height: 28
             model: form.editor.denominators
             currentIndex: form.editor.denominatorIndex
@@ -133,7 +140,7 @@ Item {
             }
             wheelEnabled: false
             font: form.editor.controlFont
-            Accessible.name: qsTranslate("TimeSignaturePopupWidget", "Time Signature")
+            Accessible.name: qsTranslate("TimeSignaturePopup", "Time Signature")
         }
         ThemedTextButton {
             id: tap

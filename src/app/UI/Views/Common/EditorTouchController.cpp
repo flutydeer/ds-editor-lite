@@ -6,7 +6,8 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppOptions/Options/DeveloperOption.h"
 
-#include <QApplication>
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
+#include <QGuiApplication>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QHoverEvent>
@@ -16,10 +17,8 @@
 #include <QQuickItem>
 #include <QTimer>
 #include <QTouchEvent>
-#include <QWidget>
 
 #include <cmath>
-#include <utility>
 
 namespace {
     // Inertia glide after a flick. Exponential decay is frame-rate independent,
@@ -120,19 +119,8 @@ namespace {
     }
 }
 
-EditorTouchController::EditorTouchController(EditorTouchTarget *target, QWidget *widget,
-                                             QWidget *eventTarget, QObject *parent)
-    : EditorTouchController(target, EditorInputSurface(widget),
-                            EditorInputSurface(eventTarget ? eventTarget : widget),
-                            parent ? parent : widget) {}
-
 EditorTouchController::EditorTouchController(EditorTouchTarget *target, QQuickItem *item)
-    : EditorTouchController(target, EditorInputSurface(item), EditorInputSurface(item), item) {}
-
-EditorTouchController::EditorTouchController(EditorTouchTarget *target, EditorInputSurface surface,
-                                             EditorInputSurface eventTarget, QObject *parent)
-    : QObject(parent), m_target(target), m_surface(std::move(surface)),
-      m_eventTarget(std::move(eventTarget)),
+    : QObject(item), m_target(target), m_surface(item),
       m_longPressTimer(new QTimer(this)), m_inertiaTimer(new QTimer(this)) {
     m_clock.start();
     // The interesting failure is one where touch stops reaching this widget, so
@@ -643,16 +631,15 @@ void EditorTouchController::onLongPress(const EditorTouchGesture::Event &event) 
 void EditorTouchController::sendSyntheticMouse(const QEvent::Type type, const QPointF &position,
                                                const Qt::MouseButton button,
                                                const Qt::MouseButtons buttons) {
-    const auto &target = m_eventTarget ? m_eventTarget : m_surface;
-    if (!target)
+    if (!m_surface)
         return;
-    const auto global = target.mapToGlobal(position);
+    const auto global = m_surface->mapToGlobal(position);
     // The touch device travels with the event: that is how the rest of the
     // codebase recognizes a finger-driven mouse stream (EditorPointer). The
     // flag wraps the synchronous delivery, so swallowForeignMouseEvent lets
     // our own press, move and release through.
-    QMouseEvent event(type, position, target.mapToScene(position), global, button, buttons,
-                      QApplication::keyboardModifiers(),
+    QMouseEvent event(type, position, m_surface->mapToScene(position), global, button, buttons,
+                      QGuiApplication::keyboardModifiers(),
                       m_device ? m_device : QPointingDevice::primaryPointingDevice());
     const auto wasSending = m_sendingSyntheticMouse;
     m_sendingSyntheticMouse = true;
@@ -662,20 +649,20 @@ void EditorTouchController::sendSyntheticMouse(const QEvent::Type type, const QP
     // renders the affordance for the new state.
     if (type == QEvent::MouseButtonPress)
         EditorPointer::latchTouchAffordance();
-    QCoreApplication::sendEvent(target.object(), &event);
+    QCoreApplication::sendEvent(m_surface, &event);
     m_sendingSyntheticMouse = wasSending;
 }
 
 void EditorTouchController::postContextMenu(const QPointF &position) {
-    const auto &target = m_eventTarget ? m_eventTarget : m_surface;
-    if (!target)
+    if (!m_surface)
         return;
-    const auto global = target.mapToGlobal(position).toPoint();
+    const auto global = m_surface->mapToGlobal(position).toPoint();
     // Posted, never sent: context menus run a nested event loop through exec(),
     // and doing that from inside touch delivery wedges the gesture stream.
     QCoreApplication::postEvent(
-        target.object(), new QContextMenuEvent(QContextMenuEvent::Other, target.mapToScene(position).toPoint(), global,
-                                      QApplication::keyboardModifiers()));
+        m_surface, new QContextMenuEvent(QContextMenuEvent::Other,
+                                         m_surface->mapToScene(position).toPoint(), global,
+                                         QGuiApplication::keyboardModifiers()));
 }
 
 void EditorTouchController::startInertia(const QPointF &velocity) {
@@ -695,7 +682,7 @@ void EditorTouchController::stopInertia() {
 }
 
 void EditorTouchController::onInertiaFrame() {
-    if (!m_target || !m_surface.isVisible()) {
+    if (!m_target || !quickItemWindowVisible(m_surface)) {
         stopInertia();
         return;
     }

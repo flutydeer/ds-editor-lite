@@ -20,7 +20,6 @@
 #include <QClipboard>
 #include <QAction>
 #include <QCoreApplication>
-#include <QDialog>
 #include <QGuiApplication>
 #include <QMimeData>
 #include <QShortcut>
@@ -43,7 +42,6 @@
 #include "Utils/AppDumpDirectory.h"
 
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 
 #include <algorithm>

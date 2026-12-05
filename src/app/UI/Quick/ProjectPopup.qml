@@ -100,7 +100,7 @@ FocusScope {
         ActionButton {
             id: newProject
             objectName: "newProject"
-            text: qsTranslate("FilePopupWidget", "New")
+            text: qsTr("New")
             glyph: "document_add_16_regular"
             onClicked: popup.controller.requestNewProject()
         }
@@ -108,7 +108,7 @@ FocusScope {
         ActionButton {
             id: openProject
             objectName: "openProject"
-            text: qsTranslate("FilePopupWidget", "Open...")
+            text: qsTr("Open...")
             glyph: "folder_open_16_regular"
             onClicked: popup.controller.requestOpenProject()
         }
@@ -120,7 +120,7 @@ FocusScope {
         y: actions.y + actions.height + 12
         width: popup.width - 24
         height: Math.ceil(metrics.height)
-        text: qsTranslate("FilePopupWidget", "Recent Projects")
+        text: qsTr("Recent Projects")
         font: popup.controlFont
         renderType: Text.NativeRendering
         color: popup.colors["text.secondary"]
@@ -150,7 +150,7 @@ FocusScope {
                 width: list.width
                 height: popup.recentRowHeight
                 visible: recentRows.count === 0
-                text: qsTranslate("FilePopupWidget", "(No Recent Projects)")
+                text: qsTr("(No Recent Projects)")
                 font: popup.controlFont
                 renderType: Text.NativeRendering
                 color: popup.colors["text.secondary"]
@@ -282,7 +282,7 @@ FocusScope {
     Basic.Menu {
         id: moreMenu
         objectName: "filePopupMoreMenu"
-        title: qsTranslate("FilePopupWidget", "Recent Projects")
+        title: qsTr("Recent Projects")
         property string targetPath
         property bool targetIsCurrent: false
         property Item opener
@@ -321,7 +321,7 @@ FocusScope {
             objectName: "revealRecentProject"
             menuFont: popup.controlFont
             colors: popup.colors
-            text: qsTranslate("FilePopupWidget", "Show in Folder")
+            text: qsTr("Show in Folder")
             glyph: "folder_open_16_regular"
             onTriggered: popup.controller.revealRecentProject(moreMenu.targetPath)
         }
@@ -335,7 +335,7 @@ FocusScope {
             objectName: "removeRecentProject"
             menuFont: popup.controlFont
             colors: popup.colors
-            text: qsTranslate("FilePopupWidget", "Remove")
+            text: qsTr("Remove")
             glyph: "subtract_16_regular"
             enabled: !moreMenu.targetIsCurrent
             onTriggered: popup.controller.removeRecentProject(moreMenu.targetPath)

@@ -1,6 +1,6 @@
 #include "EditorContextMenuPresenter.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include "EditorInputSurface.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Utils/ApplicationMenuSpec.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickMenu.h"
@@ -28,7 +28,7 @@ namespace {
 
 void EditorContextMenuPresenter::popup(std::unique_ptr<QuickMenu> menu, QQuickItem *anchor,
                                        QPointF globalPosition) {
-    if (!menu || menu->isEmpty() || !anchor || !EditorInputSurface(anchor).isVisible())
+    if (!menu || menu->isEmpty() || !anchor || !quickItemWindowVisible(anchor))
         return;
     for (auto *existing : anchor->findChildren<EditorContextMenuPresenter *>(
              QString(), Qt::FindDirectChildrenOnly)) {
@@ -170,7 +170,7 @@ void EditorContextMenuPresenter::close() {
 void EditorContextMenuPresenter::finish() {
     const SingletonRegistry::Scope scope(m_context);
     const QPointer<EditorContextMenuPresenter> alive(this);
-    if (m_anchor && m_anchor->window() == m_scene && EditorInputSurface(m_anchor).isVisible()) {
+    if (m_anchor && m_anchor->window() == m_scene && quickItemWindowVisible(m_anchor)) {
         restoreFocus();
         if (m_triggered && m_triggered->isEnabled() && m_triggered->isVisible())
             m_triggered->trigger();

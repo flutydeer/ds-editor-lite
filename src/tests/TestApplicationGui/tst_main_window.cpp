@@ -29,7 +29,7 @@
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "Controller/EditorViewController.h"
-#include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
+#include "UI/Views/ClipEditor/ParamEditor/ParamEditorCanvas.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
 #include "UI/Views/ClipEditor/ParamEditor/SpeakerMixEditorView.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
@@ -833,8 +833,7 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
     QVERIFY(canvas && canvas->isVisible());
     auto *parameterPanel = window.findChild<ParamEditorView *>();
     QVERIFY(parameterPanel);
-    auto *parameterView = parameterPanel->graphicsView();
-    auto *parameterCanvas = parameterView->canvasItem();
+    auto *parameterCanvas = parameterPanel->canvasItem();
     QVERIFY(parameterCanvas && parameterCanvas->isVisible());
     auto *parameterInput = parameterCanvas->window();
     QVERIFY(parameterInput && parameterInput->isVisible());
@@ -1093,12 +1092,11 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
     QVERIFY(editor.setClipEditorTimeViewport(gui, {.centerTick = 1440, .horizontalScale = 1}));
     auto *panel = window.findChild<ParamEditorView *>();
     QVERIFY(panel);
-    auto *graphics = panel->graphicsView();
-    auto *parameterCanvas = graphics->canvasItem();
+    auto *parameterCanvas = panel->canvasItem();
     QVERIFY(parameterCanvas && parameterCanvas->isVisible());
     auto *surface = parameterCanvas->window();
     QVERIFY(surface && surface->isVisible());
-    auto *foreground = graphics->foregroundLayer();
+    auto *foreground = parameterCanvas->foregroundLayer();
     QVERIFY(foreground);
     if (speakerMix)
         QVERIFY(editor.setParameterForeground(document, ParamInfo::SpeakerMix));
@@ -1127,11 +1125,11 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
         originalNodeIds.append(node->id());
     const auto firstNodeId = originalNodes.first()->id();
     const auto lastNodeId = originalNodes.last()->id();
-    auto *mix = graphics->speakerMixView();
+    auto *mix = parameterCanvas->speakerMixView();
     QVERIFY(mix);
-    const auto visible = graphics->visibleRect();
+    const auto visible = parameterCanvas->visibleRect();
     const auto ratio =
-        (960 - graphics->startTick()) / (graphics->endTick() - graphics->startTick());
+        (960 - parameterCanvas->startTick()) / (parameterCanvas->endTick() - parameterCanvas->startTick());
     const auto y =
         speakerMix ? mix->mapToItem(parameterCanvas, QPointF(0, mix->height() * 0.9)).y()
                    : foreground->sceneYForValue(500) - visible.top();

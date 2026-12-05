@@ -5,7 +5,7 @@
 #include "UI/Dialogs/Timeline/EditTimeSignatureDialog.h"
 #include "UI/Utils/QuickMenu.h"
 #include "UI/Views/Common/EditorContextMenuPresenter.h"
-#include "UI/Views/Common/EditorInputSurface.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <lite/GUI/Utils/IconUtils.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 
@@ -16,7 +16,7 @@
 namespace {
     void editTempo(InfoLaneItem &lane, int tick) {
         EditTempoDialog dialog(tick, appModel->timeline().tempoAt(tick),
-                               EditorInputSurface(&lane).renderWindow());
+                               quickRenderWindow(&lane));
         dialog.setProjectModal();
         if (dialog.exec() == QuickFormDialog::Accepted)
             appController->onSetTempoAt(tick, dialog.tempo());
@@ -25,7 +25,7 @@ namespace {
     void editTimeSignature(InfoLaneItem &lane, int barIndex) {
         const auto signature = appModel->timeline().timeSignatureAt(barIndex);
         EditTimeSignatureDialog dialog(barIndex, signature.numerator, signature.denominator,
-                                       EditorInputSurface(&lane).renderWindow());
+                                       quickRenderWindow(&lane));
         dialog.setProjectModal();
         if (dialog.exec() == QuickFormDialog::Accepted)
             appController->onSetTimeSignatureAt(barIndex, dialog.numerator(), dialog.denominator());

@@ -1,4 +1,5 @@
 #include "AudioCanvasItem.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Views/Common/EditorScrollBars.h"
 
@@ -56,7 +57,7 @@ public:
     void updateLoadingAnimation() {
         const bool loading =
             content.isValid() && content.loadState == AppGlobal::AudioClipLoadState::Loading;
-        if (loading && q->m_presentationEnabled && EditorInputSurface(q).isVisible()) {
+        if (loading && q->m_presentationEnabled && quickItemWindowVisible(q)) {
             if (!hintTicker.isActive())
                 hintTicker.start();
         } else {
@@ -92,7 +93,7 @@ public:
         // material when the clip is dragged.
         if (sameClip)
             viewport.setOffset({previousOffset, viewport.verticalOffset()});
-        if (q->m_presentationEnabled && EditorInputSurface(q).isVisible())
+        if (q->m_presentationEnabled && quickItemWindowVisible(q))
             positionViewportAtContent();
         emit q->scrollMetricsChanged();
         updateLoadingAnimation();
@@ -559,7 +560,7 @@ void AudioCanvasItem::watchWindow(QQuickWindow *quick) {
     disconnect(m_visibility);
     disconnect(m_active);
     if (quick) {
-        auto *display = EditorInputSurface(this).renderWindow();
+        auto *display = quickRenderWindow(this);
         if (display) {
             m_visibility = connect(display, &QWindow::visibleChanged, this, [this](bool visible) {
                 if (!visible)

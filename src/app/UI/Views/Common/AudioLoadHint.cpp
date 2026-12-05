@@ -88,11 +88,9 @@ namespace AudioLoadHint {
     QString textFor(const AppGlobal::AudioClipLoadState state, const QString &errorMessage) {
         switch (state) {
             case AppGlobal::AudioClipLoadState::Loading:
-                // Same context as the hint on the clip in the track editor, so one translation
-                // entry serves both views
-                return QCoreApplication::translate("AudioClipView", "Loading...");
+                return QCoreApplication::translate("AudioLoadHint", "Loading...");
             case AppGlobal::AudioClipLoadState::Missing: {
-                auto text = QCoreApplication::translate("AudioClipView", "File missing");
+                auto text = QCoreApplication::translate("AudioLoadHint", "File missing");
                 if (!errorMessage.isEmpty())
                     text += ": " + errorMessage;
                 return text;

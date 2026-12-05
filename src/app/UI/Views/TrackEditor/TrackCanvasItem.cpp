@@ -1,4 +1,5 @@
 #include "TrackCanvasItem.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/Common/EditorScrollBars.h"
 #include <lite/Support/ObjectContext.h>
 
@@ -540,7 +541,7 @@ void TrackCanvasItem::watchWindow(QQuickWindow *quick) {
     if (!quick)
         return;
     quick->installEventFilter(this);
-    if (auto *display = EditorInputSurface(this).renderWindow()) {
+    if (auto *display = quickRenderWindow(this)) {
         m_visibility = connect(display, &QWindow::visibleChanged, this, [this](bool visible) {
             if (!visible) {
                 interruptNavigation();
@@ -1163,7 +1164,7 @@ void TrackCanvasItem::rebuildSnapshot(EditorRhiFrameData &frame) {
     appendClips(frame, dpr);
     // The loading ring turns on its own, so the ticker runs only while a visible clip still has no
     // waveform to draw.
-    const bool hintAnimated = m_presentationEnabled && EditorInputSurface(this).isVisible() && std::any_of(
+    const bool hintAnimated = m_presentationEnabled && quickItemWindowVisible(this) && std::any_of(
         m_clipSnapshots.cbegin(), m_clipSnapshots.cend(), [](const ClipSnapshot &snapshot) {
             return snapshot.loadState == AppGlobal::AudioClipLoadState::Loading;
         });
@@ -1418,12 +1419,8 @@ void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
         const auto waveformColor = clip.selected ? selectedFill : fill;
         if (clip.loadState != AppGlobal::AudioClipLoadState::Loaded) {
             const auto isMissing = clip.loadState == AppGlobal::AudioClipLoadState::Missing;
-            auto textColor = waveformColor;
-            if (isMissing)
-                textColor.setAlphaF(textColor.alphaF() * 0.5);
-            const auto text = isMissing
-                                  ? QCoreApplication::translate("AudioClipView", "File missing")
-                                  : QCoreApplication::translate("AudioClipView", "Loading...");
+            const auto textColor = AudioLoadHint::colorFor(clip.loadState, waveformColor);
+            const auto text = AudioLoadHint::textFor(clip.loadState);
             const QFont font = canvasFont();
             const QFontMetricsF metrics(font);
             const QSizeF textSize(std::ceil(metrics.horizontalAdvance(text) * dpr),
@@ -1436,7 +1433,6 @@ void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &
             auto topLeft =
                 labelRect.center() - QPointF(textSize.width() * 0.5, textSize.height() * 0.5);
             if (!isMissing) {
-                // Same layout and same centreline as the QGraphics backend, only in physical pixels
                 const auto block = AudioLoadHint::layout(labelRect, textSize.width(), dpr);
                 auto trackColor = textColor;
                 trackColor.setAlphaF(trackColor.alphaF() * AudioLoadHint::trackAlpha);

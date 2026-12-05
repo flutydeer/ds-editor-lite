@@ -3,7 +3,6 @@
 
 #include "EditorTouchGesture.h"
 #include "EditorTouchTarget.h"
-#include "EditorInputSurface.h"
 
 #include <QElapsedTimer>
 #include <QEvent>
@@ -17,9 +16,9 @@ class QMouseEvent;
 class QPointingDevice;
 class QTimer;
 class QTouchEvent;
-class QWidget;
+class QQuickItem;
 
-// Binds the headless gesture machine to a real widget.
+// Binds the gesture recognizer to an editor canvas.
 //
 // Single-finger gestures are translated into synthetic QMouseEvents that carry
 // the originating touch device, so every existing mouse-driven interaction
@@ -53,12 +52,10 @@ class EditorTouchController final : public QObject {
     Q_OBJECT
 
 public:
-    EditorTouchController(EditorTouchTarget *target, QWidget *widget,
-                          QWidget *eventTarget = nullptr, QObject *parent = nullptr);
     EditorTouchController(EditorTouchTarget *target, QQuickItem *item);
     ~EditorTouchController() override;
 
-    // Call from the widget's event()/viewportEvent() override. Returns true
+    // Call from the canvas event handler. Returns true
     // when the event was consumed and must not reach the base class.
     bool handleEvent(QEvent *event);
 
@@ -72,8 +69,6 @@ public:
     [[nodiscard]] static bool isProbeEnabled();
 
 private:
-    EditorTouchController(EditorTouchTarget *target, EditorInputSurface surface,
-                          EditorInputSurface eventTarget, QObject *parent);
     bool handleTouchEvent(QTouchEvent *event);
     // True when the event was produced from touch by someone other than this
     // controller and must not reach the interaction layer. Judged by the
@@ -122,8 +117,7 @@ private:
     [[nodiscard]] qint64 now() const;
 
     EditorTouchTarget *m_target;
-    EditorInputSurface m_surface;
-    EditorInputSurface m_eventTarget;
+    QPointer<QQuickItem> m_surface;
     const QPointingDevice *m_device = nullptr;
 
     EditorTouchGesture m_gesture;

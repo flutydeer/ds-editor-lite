@@ -24,10 +24,10 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollKeyboardItem.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollUtils.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
-#include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
+#include "UI/Views/ClipEditor/ParamEditor/ParamEditorCanvas.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
 #include "UI/Views/TrackEditor/TrackCanvasItem.h"
 #include "UI/Views/TrackEditor/InfoLane/InfoLaneItem.h"
@@ -546,18 +546,17 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         QVERIFY(window.centerPianoRollAt(1920, 60));
         auto *panel = window.findChild<ParamEditorView *>();
         QVERIFY(panel);
-        auto *parameters = panel->graphicsView();
-        QVERIFY(parameters);
-        auto *parameterCanvas = parameters->canvasItem();
+        auto *parameterCanvas = panel->canvasItem();
+        QVERIFY(parameterCanvas);
         auto *viewport = parameterCanvas->window();
         QVERIFY(viewport && viewport->isVisible() && parameterCanvas->isVisible());
         const QPointF originalScale(piano->scaleX(), piano->scaleY());
         const auto originalValues = panel->viewState();
         const auto verifyTimeline = [&] {
             QCOMPARE(QPointF(piano->scaleX(), piano->scaleY()), originalScale);
-            QTRY_COMPARE(parameters->scaleX(), piano->scaleX());
+            QTRY_COMPARE(parameterCanvas->scaleX(), piano->scaleX());
             const auto ticksPerPixel = (piano->endTick() - piano->startTick()) / piano->width();
-            QTRY_VERIFY(std::abs(parameters->startTick() - piano->startTick()) <= ticksPerPixel);
+            QTRY_VERIFY(std::abs(parameterCanvas->startTick() - piano->startTick()) <= ticksPerPixel);
             QCOMPARE(panel->viewState().centerRatio, originalValues.centerRatio);
             QCOMPARE(panel->viewState().verticalScale, originalValues.verticalScale);
             QCOMPARE(runtime.documentVersion(), before);
@@ -3774,7 +3773,7 @@ void NativeDesktopTests::rhiInferenceErrorBadgesExplainOverlapsAndFollowUndo() {
             fixture.pointFor(note->localStart() + note->length(), note->keyIndex() + 0.5);
         const QRectF rect(topLeft, QSizeF(topRight.x() - topLeft.x(),
                                           ClipEditorGlobal::noteHeight * canvas.scaleY()));
-        return PianoRollGraphicsViewHelper::noteErrorBadgeRect(rect).center().toPoint();
+        return PianoRollUtils::noteErrorBadgeRect(rect).center().toPoint();
     };
     const auto errorToolTip = [&]() -> ToolTip * {
         for (auto *tip : canvas.findChildren<ToolTip *>()) {

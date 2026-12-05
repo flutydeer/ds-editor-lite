@@ -12,7 +12,7 @@
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Utils/QuickMenuActions.h"
-#include "UI/Views/Common/EditorInputSurface.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "Utils/LanguageDisplayUtils.h"
 #include "Utils/UiLanguageManager.h"
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
@@ -367,7 +367,7 @@ void TrackControlView::onPresetApplied(const QString &presetId) {
 }
 
 QWindow *TrackControlView::presentationWindow() const {
-    return EditorInputSurface(m_owner.data()).renderWindow();
+    return quickRenderWindow(m_owner.data());
 }
 
 void TrackControlView::closeWithTrackView(QObject &dialog) const {

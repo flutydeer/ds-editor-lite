@@ -1,5 +1,4 @@
-#ifndef PARAMEDITORGRAPHICSVIEW_H
-#define PARAMEDITORGRAPHICSVIEW_H
+#pragma once
 
 #include "ParamEditorItem.h"
 #include "UI/Views/Common/EditorTouchTarget.h"
@@ -10,17 +9,13 @@
 class EditorPenController;
 class EditorTouchController;
 
-class ParamEditorGraphicsView final : public ParamEditorItem,
-                                      public EditorTouchTarget,
-                                      public EditorPenTarget {
+class ParamEditorCanvas final : public ParamEditorItem, public EditorTouchTarget, public EditorPenTarget {
     Q_OBJECT
 public:
-    ParamEditorGraphicsView(const ParamProperties &foreground, const ParamProperties &background,
-                            QQuickItem *parent = nullptr);
-    ~ParamEditorGraphicsView() override;
+    ParamEditorCanvas(const ParamProperties &foreground, const ParamProperties &background,
+                      QQuickItem *parent = nullptr);
+    ~ParamEditorCanvas() override;
     void setEditorInputBlocked(bool blocked);
-
-    ParamEditorItem *canvasItem() { return this; }
 
 signals:
     void horizontalZoomRequested(double centerTick, double scale);
@@ -51,5 +46,3 @@ private:
     WheelInputController m_wheelInput;
     EditorWheelController m_wheel;
 };
-
-#endif // PARAMEDITORGRAPHICSVIEW_H

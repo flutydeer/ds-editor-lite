@@ -775,38 +775,16 @@
     </message>
 </context>
 <context>
-    <name>Audio::Internal::SettingPageSynthHelper</name>
+    <name>AudioLoadHint</name>
     <message>
-        <location filename="../../Modules/Audio/utils/SettingPagesSynthHelper.cpp" line="113"/>
-        <source>Why did you play ...?!</source>
-        <translation>你为什么播放了……？！</translation>
-    </message>
-    <message>
-        <location filename="../../Modules/Audio/utils/SettingPagesSynthHelper.cpp" line="115"/>
-        <source>I&apos;ll put an end to it.</source>
-        <translation>我来终结它。</translation>
-    </message>
-</context>
-<context>
-    <name>AudioClipView</name>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/GraphicsItem/AudioClipView.cpp" line="82"/>
-        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1294"/>
-        <location filename="../../UI/Views/Common/AudioLoadHint.cpp" line="98"/>
+        <location filename="../../UI/Views/Common/AudioLoadHint.cpp" line="93"/>
         <source>File missing</source>
         <translation>文件缺失</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/GraphicsItem/AudioClipView.cpp" line="83"/>
-        <location filename="../../UI/Views/TrackEditor/TracksRhiWidget.cpp" line="1295"/>
-        <location filename="../../UI/Views/Common/AudioLoadHint.cpp" line="96"/>
+        <location filename="../../UI/Views/Common/AudioLoadHint.cpp" line="91"/>
         <source>Loading...</source>
         <translation>正在加载...</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/GraphicsItem/AudioClipView.cpp" line="168"/>
-        <source>[Audio] </source>
-        <translation>[音频] </translation>
     </message>
 </context>
 <context>
@@ -2052,19 +2030,6 @@ Right drag: Erase</source>
     </message>
 </context>
 <context>
-    <name>DirSelector</name>
-    <message>
-        <location filename="../../../libs/GUI/Controls/DirSelector.cpp" line="16"/>
-        <source>Browse</source>
-        <translation>浏览</translation>
-    </message>
-    <message>
-        <location filename="../../../libs/GUI/Controls/DirSelector.cpp" line="77"/>
-        <source>Select a Directory</source>
-        <translation>选择目录</translation>
-    </message>
-</context>
-<context>
     <name>DocumentImportController</name>
     <message>
         <location filename="../../Modules/Import/DocumentImportController.cpp" line="103"/>
@@ -2516,38 +2481,35 @@ errors: %1</source>
     </message>
 </context>
 <context>
-    <name>FilePopupWidget</name>
+    <name>ProjectPopup</name>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/FilePopupWidget.cpp" line="135"/>
+        <location filename="../../UI/Quick/ProjectPopup.qml" line="324"/>
         <source>Show in Folder</source>
         <translation>在文件夹中显示</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/FilePopupWidget.cpp" line="141"/>
+        <location filename="../../UI/Quick/ProjectPopup.qml" line="338"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/FilePopupWidget.cpp" line="272"/>
-        <location filename="../../UI/Views/MainTitleBar/FilePopupWidget.cpp" line="370"/>
+        <location filename="../../UI/Quick/ProjectPopup.qml" line="103"/>
         <source>New</source>
         <translation>新建</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/FilePopupWidget.cpp" line="281"/>
-        <location filename="../../UI/Views/MainTitleBar/FilePopupWidget.cpp" line="371"/>
+        <location filename="../../UI/Quick/ProjectPopup.qml" line="111"/>
         <source>Open...</source>
         <translation>打开...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/FilePopupWidget.cpp" line="305"/>
-        <location filename="../../UI/Views/MainTitleBar/FilePopupWidget.cpp" line="372"/>
+        <location filename="../../UI/Quick/ProjectPopup.qml" line="123"/>
+        <location filename="../../UI/Quick/ProjectPopup.qml" line="285"/>
         <source>Recent Projects</source>
         <translation>最近工程</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/FilePopupWidget.cpp" line="316"/>
-        <location filename="../../UI/Views/MainTitleBar/FilePopupWidget.cpp" line="373"/>
+        <location filename="../../UI/Quick/ProjectPopup.qml" line="153"/>
         <source>(No Recent Projects)</source>
         <translation>（无最近工程）</translation>
     </message>
@@ -2606,12 +2568,12 @@ errors: %1</source>
 <context>
     <name>FillLyric::LyricPreviewItem</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricPreviewItem.cpp" line="21"/>
+        <location filename="../../Modules/FillLyric/Views/LyricPreviewItem.cpp" line="21"/>
         <source>Fold Left</source>
         <translation>折叠左侧</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricPreviewItem.cpp" line="23"/>
+        <location filename="../../Modules/FillLyric/Views/LyricPreviewItem.cpp" line="23"/>
         <source>Test</source>
         <translation>测试</translation>
     </message>
@@ -2694,22 +2656,19 @@ errors: %1</source>
     </message>
 </context>
 <context>
-    <name>FillLyric::RuleListItemWidget</name>
+    <name>FillLyric::RuleListPanel</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricRuleList.qml" line="274"/>
+        <location filename="../../Modules/FillLyric/Views/LyricRuleList.qml" line="274"/>
         <source>Built-in rule (read-only)</source>
         <translation>内置规则（只读）</translation>
     </message>
-</context>
-<context>
-    <name>FillLyric::RuleListPanel</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricRuleList.qml" line="57"/>
+        <location filename="../../Modules/FillLyric/Views/LyricRuleList.qml" line="57"/>
         <source>Add rule</source>
         <translation>添加规则</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricRuleList.qml" line="66"/>
+        <location filename="../../Modules/FillLyric/Views/LyricRuleList.qml" line="66"/>
         <source>Remove rule</source>
         <translation>移除规则</translation>
     </message>
@@ -2717,69 +2676,69 @@ errors: %1</source>
 <context>
     <name>FillLyric::RuleTestTab</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="23"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="23"/>
         <source>Input Text</source>
         <translation>输入文本</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="30"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="30"/>
         <source>Enter text here, e.g.: &quot;小酒窝长睫毛是你最美的记号&quot;</source>
         <translation>在此输入文本，例如：“小酒窝长睫毛是你最美的记号”</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="41"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="41"/>
         <source>Run Test</source>
         <translation>运行测试</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="48"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="48"/>
         <source>Step %L1 - Split Result</source>
         <translation>第 %L1 步 - 拆分结果</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="73"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="73"/>
         <source>Step %L1 - Tag Result</source>
         <translation>第 %L1 步 - 标注结果</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="78"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="78"/>
         <source>Each token from step %L1 is tagged with language/tag by tagger rules (first match wins).</source>
         <translation>第 %L1 步得到的每个词元会按标注规则添加语言/标签（首个匹配项生效）。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="124"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="124"/>
         <source>Token count: %L1
 </source>
         <translation>词元数：%L1
 </translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="54"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="54"/>
         <source>Text is split into tokens by splitter rules (applied in order).</source>
         <translation>文本按分割器规则（按顺序应用）分割为标记。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="59"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="59"/>
         <source>Edit Splitter &gt;&gt;</source>
         <translation>编辑分割器 &gt;&gt;</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="60"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="60"/>
         <source>Jump to Splitter config tab</source>
         <translation>跳转到分割器配置选项卡</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="85"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="85"/>
         <source>Edit Tagger &gt;&gt;</source>
         <translation>编辑标注器 &gt;&gt;</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="86"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="86"/>
         <source>Jump to Tagger config tab</source>
         <translation>跳转到标注器配置选项卡</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/RuleTestTab.cpp" line="136"/>
+        <location filename="../../Modules/FillLyric/Views/RuleTestTab.cpp" line="136"/>
         <source>, discard</source>
         <translation>（丢弃）</translation>
     </message>
@@ -2787,48 +2746,48 @@ errors: %1</source>
 <context>
     <name>FillLyric::SplitterConfigTab</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="8"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="8"/>
         <source>Splitter rules only affect Auto split mode. Regexes are applied in list order from top to bottom.</source>
         <translation>分割器规则仅影响自动分割模式。正则表达式按列表顺序从上到下应用。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="10"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="10"/>
         <source>Apply</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="11"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="11"/>
         <source>Test &gt;&gt;</source>
         <translation>测试 &gt;&gt;</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="12"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="12"/>
         <source>Jump to Test tab to preview split/tag results</source>
         <translation>跳转到测试选项卡以预览分割/标注结果</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="82"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterConfigTab.cpp" line="82"/>
         <source>new-rule</source>
         <translation>新规则</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="127"/>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="170"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterConfigTab.cpp" line="127"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterConfigTab.cpp" line="170"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="127"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterConfigTab.cpp" line="127"/>
         <source>Custom rule #%L1 has an empty name.</source>
         <translation>自定义规则 #%L1 的名称为空。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="134"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterConfigTab.cpp" line="134"/>
         <source>Invalid Regex</source>
         <translation>无效的正则表达式</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterConfigTab.cpp" line="135"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterConfigTab.cpp" line="135"/>
         <source>Rule &quot;%1&quot;: regex error in &quot;%2&quot;: %3</source>
         <translation>规则“%1”：正则表达式“%2”错误：%3</translation>
     </message>
@@ -2836,34 +2795,34 @@ errors: %1</source>
 <context>
     <name>FillLyric::SplitterDetailPanel</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricRuleConfig.qml" line="67"/>
+        <location filename="../../Modules/FillLyric/Views/LyricRuleConfig.qml" line="67"/>
         <source>Select a rule from the list to view or edit details.</source>
         <translation>从列表中选择一个规则来查看或编辑详情。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="56"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="56"/>
         <source>Regexes:</source>
         <translation>正则表达式：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="79"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="79"/>
         <source>Built-in rules cannot be edited.
 Create a custom rule and reorder via drag-and-drop if needed.</source>
         <translation>内置规则无法编辑。
 如需调整，可创建自定义规则并通过拖放重新排序。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="36"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="36"/>
         <source>Name:</source>
         <translation>名称：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="55"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="55"/>
         <source>Regexes (one RE2 pattern per line):</source>
         <translation>正则表达式（每行一个 RE2 模式）：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/SplitterRuleConfig.qml" line="77"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="77"/>
         <source>Each regex must contain one capture group ().
 Matched and unmatched parts are kept as separate tokens.
 Uses RE2 syntax (no backreferences or lookahead).</source>
@@ -2875,49 +2834,49 @@ Uses RE2 syntax (no backreferences or lookahead).</source>
 <context>
     <name>FillLyric::TaggerConfigTab</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="9"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="9"/>
         <source>Tagger rules affect all split modes. Rules only match tokens with language=&quot;unknown&quot;; first match wins.</source>
         <translation>标注器规则影响所有分割模式。规则仅匹配 language=&quot;unknown&quot; 的标记，首个匹配优先。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="11"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="11"/>
         <source>Apply</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="12"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="12"/>
         <source>Test &gt;&gt;</source>
         <translation>测试 &gt;&gt;</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="13"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="13"/>
         <source>Jump to Test tab to preview split/tag results</source>
         <translation>跳转到测试选项卡以预览分割/标注结果</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="216"/>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="222"/>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="280"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerConfigTab.cpp" line="216"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerConfigTab.cpp" line="222"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerConfigTab.cpp" line="280"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="217"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerConfigTab.cpp" line="217"/>
         <source>Custom rule #%L1 has an empty language.</source>
         <translation>自定义规则 #%L1 的语言为空。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="223"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerConfigTab.cpp" line="223"/>
         <source>Custom rule #%L1 has no complete entries.</source>
         <translation>自定义规则 #%L1 没有完整的条目。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="233"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerConfigTab.cpp" line="233"/>
         <source>Invalid Regex</source>
         <translation>无效的正则表达式</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="234"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerConfigTab.cpp" line="234"/>
         <source>Rule &quot;%1&quot;: regex error in &quot;%2&quot;: %3</source>
         <translation>规则“%1”：正则表达式“%2”错误：%3</translation>
     </message>
@@ -2925,65 +2884,65 @@ Uses RE2 syntax (no backreferences or lookahead).</source>
 <context>
     <name>FillLyric::TaggerDetailPanel</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="72"/>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="120"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="72"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="120"/>
         <source>Entries:</source>
         <translation>条目：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="83"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="83"/>
         <source>Built-in rules cannot be edited.</source>
         <translation>内置规则无法编辑。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="93"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="93"/>
         <source>Language:</source>
         <translation>语种：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="124"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="124"/>
         <source>+ Add Entry</source>
         <translation>+ 添加条目</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="219"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="219"/>
         <source>Language must be a G2p-registered code (e.g. cmn, eng, jpn, yue).
 Regex values are merged with | for FullMatch. Array values are exact match.</source>
         <translation>语种必须是 G2p 注册的代码（例如 cmn, eng, jpn, yue）。
 正则值使用 | 合并进行 FullMatch。数组值为精确匹配。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="66"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="66"/>
         <source>%1  (built-in)</source>
         <translation>%1  （内置）</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerConfigTab.cpp" line="82"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerConfigTab.cpp" line="82"/>
         <source>(discard)</source>
         <translation>（丢弃）</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="165"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="165"/>
         <source>Type:</source>
         <translation>类型：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="178"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="178"/>
         <source>Tag:</source>
         <translation>标签：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="210"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="210"/>
         <source>Values</source>
         <translation>匹配值</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="190"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="190"/>
         <source>Discard</source>
         <translation>放弃</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/TaggerRuleConfig.qml" line="200"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="200"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
@@ -3739,98 +3698,98 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>LyricInputItem</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="32"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="32"/>
         <source>Import Lrc</source>
         <translation>导入 LRC</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="34"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="34"/>
         <source>Reread Note</source>
         <translation>重新读取音符</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="36"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="36"/>
         <source>Lyric Prev</source>
         <translation>歌词预览</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="44"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="44"/>
         <source>Please input lyric here.</source>
         <translation>请在此处输入歌词。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="48"/>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="239"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="48"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="239"/>
         <source>Note Count: %L1</source>
         <translation>音符数：%L1</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="52"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="52"/>
         <source>split lyric to preview dialog</source>
         <translation>拆分歌词到预览对话框</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="66"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="66"/>
         <source>Fill-in Options:</source>
         <translation>填词选项：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="87"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="87"/>
         <source>Split Mode :</source>
         <translation>分割模式：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="91"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="91"/>
         <source>Auto</source>
         <translation>自动</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="92"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="92"/>
         <source>By Char</source>
         <translation>按字符</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="93"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="93"/>
         <source>Custom</source>
         <translation>自定义</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="107"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="107"/>
         <source>Lyric Language :</source>
         <translation>填词语种：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="116"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="116"/>
         <source>Skip Slur Note</source>
         <translation>跳过连音音符</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="244"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="244"/>
         <source>Open Lrc File</source>
         <translation>打开 LRC 文件</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="245"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="245"/>
         <source>Lrc Files (*.lrc)</source>
         <translation>LRC 文件 (*.lrc)</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="253"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="253"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="254"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="254"/>
         <source>Failed to decode lrc file.</source>
         <translation>解码 LRC 文件失败。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="286"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="286"/>
         <source>Auto Detect</source>
         <translation>自动检测</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="319"/>
+        <location filename="../../Modules/FillLyric/Views/LyricInputItem.cpp" line="319"/>
         <source>The chosen language ranks first. Characters the lyric engine cannot identify fall back to it.</source>
         <translation>所选语种排在最前，填词引擎无法识别的字会交给它。</translation>
     </message>
@@ -5263,19 +5222,19 @@ type: %L1</source>
     </message>
 </context>
 <context>
-    <name>ParamEditorGraphicsView</name>
+    <name>ParamEditorItem</name>
     <message>
-        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.cpp" line="679"/>
+        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamEditorItem.cpp" line="1034"/>
         <source>Linear</source>
         <translation>线性</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.cpp" line="686"/>
+        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamEditorItem.cpp" line="1042"/>
         <source>Hermite</source>
         <translation>Hermite</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.cpp" line="699"/>
+        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamEditorItem.cpp" line="1056"/>
         <source>&amp;Delete</source>
         <translation>删除(&amp;D)</translation>
     </message>
@@ -5627,99 +5586,99 @@ type: %L1</source>
     </message>
 </context>
 <context>
-    <name>PianoRollGraphicsViewHelper</name>
+    <name>PianoRollUtils</name>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="207"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="144"/>
         <source>Missing phonemes</source>
         <translation>缺少音素</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="209"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="146"/>
         <source>Invalid phrase start</source>
         <translation>乐句起始无效</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="212"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="149"/>
         <source>No phonemes assigned</source>
         <translation>未分配到音素</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="215"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="152"/>
         <source>Overlapping note</source>
         <translation>音符重叠</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="217"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="154"/>
         <source>Language not supported</source>
         <translation>语种不受支持</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="220"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="157"/>
         <source>Unsupported phonemes</source>
         <translation>音素不受支持</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="235"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="172"/>
         <source>No phonemes are available for this note. Check the lyric, the pronunciation, or the language settings</source>
         <translation>该音符没有可用的音素，请检查歌词、发音或语言设置</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="240"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="177"/>
         <source>A phrase cannot start with a slur or syllabification note</source>
         <translation>乐句不能以连音或音节分配符开头</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="244"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="181"/>
         <source>This syllabification note was not assigned any phonemes</source>
         <translation>音节分配符未分配到音素</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="248"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="185"/>
         <source>This note overlaps another note and is ignored</source>
         <translation>该音符与其他音符重叠，已被忽略</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="257"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="194"/>
         <source>The singer provides no conversion language, so this note cannot be converted.</source>
         <translation>歌手没有提供转换语种，这个音符无法转换。</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="262"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="199"/>
         <source>The singer provides no %1 conversion route. Available languages: %2.</source>
         <translation>歌手没有提供 %1 的转换路由。可用语种：%2。</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="266"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="203"/>
         <source>, </source>
         <translation>、</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="270"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="207"/>
         <source>The edited phonemes are kept. Whether they can be synthesized depends on whether the singer accepts them.</source>
         <translation>已编辑的音素会保留，能否合成取决于歌手是否接受它们。</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="279"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="216"/>
         <source>The current model does not accept the phonemes of this note.</source>
         <translation>当前模型不接受这个音符的音素。</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="282"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="219"/>
         <source>The current model does not accept the phoneme &apos;%1&apos;.</source>
         <translation>当前模型不接受音素“%1”。</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="288"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="225"/>
         <source>Its dictionary language is %1, which the model also rejects.</source>
         <translation>它的词典语种是 %1，模型同样不接受。</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="294"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="231"/>
         <source>Kept phonemes are not guaranteed to be synthesized.</source>
         <translation>保留的音素不保证能合成。</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp" line="305"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp" line="242"/>
         <source>Unspecified</source>
         <translation>未指定</translation>
     </message>
@@ -6573,10 +6532,11 @@ All current mix settings will be lost.</source>
     </message>
 </context>
 <context>
-    <name>TempoPopupWidget</name>
+    <name>TempoPopup</name>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/TempoPopupWidget.cpp" line="35"/>
-        <location filename="../../UI/Views/MainTitleBar/TempoPopupWidget.cpp" line="95"/>
+        <location filename="../../UI/Quick/TimelineMarkerForm.qml" line="46"/>
+        <location filename="../../UI/Quick/TimelineMarkerForm.qml" line="58"/>
+        <location filename="../../UI/Quick/TransportBar.qml" line="48"/>
         <source>Tempo</source>
         <translation>曲速</translation>
     </message>
@@ -6590,39 +6550,40 @@ All current mix settings will be lost.</source>
     </message>
 </context>
 <context>
-    <name>TimePopupWidget</name>
+    <name>TimecodePopup</name>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/TimePopupWidget.cpp" line="36"/>
+        <location filename="../../UI/Views/MainTitleBar/TimecodePopup.cpp" line="19"/>
         <source>Bar:Beat:Tick</source>
         <translation>小节:节拍:刻</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/TimePopupWidget.cpp" line="40"/>
+        <location filename="../../UI/Views/MainTitleBar/TimecodePopup.cpp" line="19"/>
         <source>Min:Sec.Ms</source>
         <translation>分:秒.毫秒</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/TimePopupWidget.cpp" line="41"/>
+        <location filename="../../UI/Views/MainTitleBar/TimecodePopup.cpp" line="19"/>
         <source>Both</source>
         <translation>同时显示</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/TimePopupWidget.cpp" line="233"/>
+        <location filename="../../UI/Quick/TransportTimecode.qml" line="57"/>
+        <location filename="../../UI/Quick/TransportBar.qml" line="40"/>
         <source>Time</source>
         <translation>时间</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/TimePopupWidget.cpp" line="234"/>
+        <location filename="../../UI/Quick/TransportTimecode.qml" line="143"/>
         <source>Display Mode</source>
         <translation>显示模式</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/TimePopupWidget.cpp" line="235"/>
+        <location filename="../../UI/Quick/TransportTimecode.qml" line="93"/>
         <source>Bar Beat Tick</source>
         <translation>小节 拍 Tick</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/TimePopupWidget.cpp" line="236"/>
+        <location filename="../../UI/Quick/TransportTimecode.qml" line="92"/>
         <source>Minutes Seconds Milliseconds</source>
         <translation>分钟 秒钟 毫秒</translation>
     </message>
@@ -6659,10 +6620,12 @@ All current mix settings will be lost.</source>
     </message>
 </context>
 <context>
-    <name>TimeSignaturePopupWidget</name>
+    <name>TimeSignaturePopup</name>
     <message>
-        <location filename="../../UI/Views/Common/TimeSignaturePopupWidget.cpp" line="27"/>
-        <location filename="../../UI/Views/Common/TimeSignaturePopupWidget.cpp" line="59"/>
+        <location filename="../../UI/Quick/TimelineMarkerForm.qml" line="46"/>
+        <location filename="../../UI/Quick/TimelineMarkerForm.qml" line="58"/>
+        <location filename="../../UI/Quick/TimelineMarkerForm.qml" line="143"/>
+        <location filename="../../UI/Quick/TransportBar.qml" line="56"/>
         <source>Time Signature</source>
         <translation>拍号</translation>
     </message>
