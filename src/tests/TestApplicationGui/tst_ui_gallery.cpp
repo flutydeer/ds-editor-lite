@@ -8,6 +8,7 @@
 #include <QStyleHints>
 #ifdef Q_OS_WIN
 #  include "PresentedClientCapture.h"
+#  include <QtGui/private/qguiapplication_p.h>
 #endif
 #include "QuickParameterInputs.h"
 #include "EditorFrameProfile.h"
@@ -1644,6 +1645,19 @@ void ApplicationGuiTests::captureUiGallery() try {
     const auto output = qEnvironmentVariable("LITE_UI_GALLERY");
     if (output.isEmpty())
         QSKIP("Set LITE_UI_GALLERY to generate the UI review artifact");
+#ifdef Q_OS_WIN
+    using WindowsApplication = QNativeInterface::Private::QWindowsApplication;
+    auto *windows = qGuiApp->nativeInterface<WindowsApplication>();
+    const auto previous = windows ? windows->windowActivationBehavior()
+                                  : WindowsApplication::DefaultActivateWindow;
+    const auto restoreActivation = qScopeGuard([windows, previous] {
+        if (windows)
+            windows->setWindowActivationBehavior(previous);
+    });
+    // A native popup closes on application deactivation, including during its first frame.
+    if (windows)
+        windows->setWindowActivationBehavior(WindowsApplication::AlwaysActivateWindow);
+#endif
     QVERIFY(QDir().mkpath(output));
     if (qEnvironmentVariableIntValue("LITE_CAPTURE_TITLE_CONTROLS")) {
         captureTitleBarTransportStates(output);
