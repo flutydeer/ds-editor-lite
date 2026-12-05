@@ -65,7 +65,7 @@ foreach(_component IN ITEMS
 endforeach()
 
 list(REMOVE_ITEM _src "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
-add_library(EditorRuntime OBJECT ${_src})
+add_library(EditorRuntime OBJECT ${_src} Bootstrap/StartupDialog.qrc)
 set_target_properties(EditorRuntime PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
 target_include_directories(EditorRuntime PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}" "${LITE_BUILD_INCLUDE_DIR}" ${INTERVAL_TREE_INCLUDE_DIRS})

@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/WindowDialogs.h"
 
+#include "Bootstrap/StartupDialog.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Base/QuickFormDialog.h"
 #include "UI/Dialogs/Base/TaskDialog.h"
@@ -13,6 +14,7 @@
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
+#include <QTimer>
 #include <QtTest/QTest>
 
 namespace {
@@ -163,6 +165,32 @@ void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault() {
     };
     chooseWithKey(Qt::Key_Escape, -1);
     chooseWithKey(Qt::Key_Return, 42);
+    if (policy == QDialogButtonBox::WinLayout) {
+        for (const bool notice : {false, true}) {
+            const auto kind = notice ? StartupDialog::Kind::Information
+                                     : StartupDialog::Kind::ConfirmWarning;
+            StartupDialog startup(kind, QStringLiteral("Startup"), QStringLiteral("Message"));
+            QCOMPARE(startup.status(), QQuickView::Ready);
+            bool interacted = false;
+            QTimer::singleShot(1, &startup, [&] {
+                const auto close = qScopeGuard([&] { startup.hide(); });
+                QVERIFY(QTest::qWaitForWindowExposed(&startup));
+                if (notice)
+                    QVERIFY(TestSupport::clickDialogButton(
+                        startup, QCoreApplication::translate("QPlatformTheme", "OK")));
+                else {
+                    const auto cancel = QCoreApplication::translate("QPlatformTheme", "Cancel");
+                    QTRY_VERIFY(startup.activeFocusItem() &&
+                                startup.activeFocusItem()->property("text").toString() == cancel);
+                    QTest::keyClick(&startup, Qt::Key_Return);
+                }
+                QVERIFY(!startup.isVisible());
+                interacted = true;
+            });
+            QCOMPARE(startup.exec(), notice);
+            QVERIFY(interacted);
+        }
+    }
 }
 
 void ApplicationGuiTests::dialogButtonBoxDoesNotCloseProgressOnCancel() {
