@@ -23,6 +23,7 @@
 #include "DialogHeader.h"
 #include "DialogFooterItem.h"
 #include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include "Model/AppOptions/AppOptions.h"
 
@@ -145,7 +146,7 @@ DialogButtonBar::DialogButtonBar(QWidget *parent) : QWidget(parent) {
     setContentsMargins({});
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     registerScreenControls();
-    m_surface = new QQuickWidget(this);
+    m_surface = new QQuickWidget(&sharedEditorQmlEngine(), this);
     m_surface->setFocusPolicy(Qt::NoFocus);
     m_surface->setResizeMode(QQuickWidget::SizeRootObjectToView);
     m_surface->setSource(QUrl(QStringLiteral("qrc:/ui/DialogFooter.qml")));
@@ -391,7 +392,7 @@ QWidget *Dialog::body() const {
 }
 
 QQuickWidget *Dialog::createBodyView() {
-    auto *view = new QQuickWidget(body());
+    auto *view = new QQuickWidget(&sharedEditorQmlEngine(), body());
     view->setFocusPolicy(Qt::StrongFocus);
     view->setResizeMode(QQuickWidget::SizeRootObjectToView);
     const auto refresh = [view] {

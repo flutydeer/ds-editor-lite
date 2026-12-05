@@ -59,7 +59,8 @@ SearchDialog::SearchDialog(SingingClip *clip, WindowDialogs::Owner parent) : Dia
     setWindowTitle(tr("Search Lyrics"));
     resize(150, 300);
     auto *view = createBodyView();
-    view->engine()->addImageProvider(QStringLiteral("lyric-search-radio"), new RadioIndicators);
+    if (!view->engine()->imageProvider(QStringLiteral("lyric-search-radio")))
+        view->engine()->addImageProvider(QStringLiteral("lyric-search-radio"), new RadioIndicators);
     view->setObjectName(QStringLiteral("lyricSearch"));
     setFocusProxy(view);
     auto *layout = new QVBoxLayout(body());

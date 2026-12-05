@@ -1,6 +1,7 @@
 #include "LyricWrapView.h"
 #include "Modules/FillLyric/Utils/QssParser.h"
 #include "Modules/FillLyric/Widgets/LyricStyle.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -36,8 +37,8 @@ namespace FillLyric {
 
     LyricWrapView::LyricWrapView(const QString &qss, LyricLanguageContextPtr languageContext,
                                  G2pService *g2pService, QWidget *parent)
-        : QQuickWidget(parent), m_languageContext(std::move(languageContext)),
-          m_g2pService(g2pService) {
+        : QQuickWidget(&sharedEditorQmlEngine(), parent),
+          m_languageContext(std::move(languageContext)), m_g2pService(g2pService) {
         QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
         setResizeMode(SizeRootObjectToView);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);

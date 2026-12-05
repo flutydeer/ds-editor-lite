@@ -1,6 +1,7 @@
 #include "DialogHeader.h"
 
 #include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QLabel>
@@ -14,7 +15,7 @@ namespace {
     constexpr int spacing = 8;
 }
 
-DialogHeader::DialogHeader(QWidget *parent) : QQuickWidget(parent) {
+DialogHeader::DialogHeader(QWidget *parent) : QQuickWidget(&sharedEditorQmlEngine(), parent) {
     setFocusPolicy(Qt::NoFocus);
     QSizePolicy sizing(QSizePolicy::Preferred, QSizePolicy::Preferred);
     sizing.setHeightForWidth(true);

@@ -1,5 +1,6 @@
 #include "SegmentedTabBar.h"
 
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 
@@ -8,7 +9,7 @@
 #include <QKeyEvent>
 #include <QQuickItem>
 
-SegmentedTabBar::SegmentedTabBar(QWidget *parent) : QQuickWidget(parent) {
+SegmentedTabBar::SegmentedTabBar(QWidget *parent) : QQuickWidget(&sharedEditorQmlEngine(), parent) {
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     setFocusPolicy(Qt::TabFocus);
     setResizeMode(SizeRootObjectToView);

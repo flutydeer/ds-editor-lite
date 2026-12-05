@@ -5,6 +5,7 @@
 #include "Modules/FillLyric/Utils/LrcTools/LrcDecoder.h"
 #include "Modules/FillLyric/Utils/SplitLyric.h"
 #include "Utils/LanguageDisplayUtils.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include <QApplication>
@@ -24,7 +25,8 @@ namespace FillLyric {
 
     LyricBaseWidget::LyricBaseWidget(const LyricTabConfig &config,
                                      LyricLanguageContextPtr languageContext, QWidget *parent)
-        : QQuickWidget(parent), m_languageContext(std::move(languageContext)),
+        : QQuickWidget(&sharedEditorQmlEngine(), parent),
+          m_languageContext(std::move(languageContext)),
           m_splitMode(config.splitMode), m_fontSize(std::max(9.0, config.lyricBaseFontSize)) {
         QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);

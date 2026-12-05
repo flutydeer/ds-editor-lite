@@ -1,5 +1,6 @@
 #include "LyricRulePage.h"
 #include "LyricStyle.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickWidgetDirectTouch.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
@@ -11,7 +12,7 @@
 #include <QVBoxLayout>
 
 namespace FillLyric {
-    LyricRulePage::LyricRulePage(QWidget *parent) : QQuickWidget(parent) {
+    LyricRulePage::LyricRulePage(QWidget *parent) : QQuickWidget(&sharedEditorQmlEngine(), parent) {
         QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
         setResizeMode(SizeRootObjectToView);
         setFocusPolicy(Qt::StrongFocus);
