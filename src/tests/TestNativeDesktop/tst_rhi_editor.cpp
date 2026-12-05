@@ -472,7 +472,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
     GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     auto *themes = ThemeManager::instance();
     const auto previousTheme = themes->currentThemeId();
     const auto nativeFrame = appOptions->appearance()->useNativeFrame;
@@ -1012,7 +1012,7 @@ void NativeDesktopTests::rhiTrackWaveformAndTitleStayAlignedAtHighZoom() {
         QSKIP("A native graphics backend is required for framebuffer validation");
     const auto restoreSoftware = preferSoftwareRhi(true);
     GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     const auto path = fixture.directory.filePath(QStringLiteral("waveform.wav"));
     QVector<float> samples(48000);
     for (int i = 0; i < samples.size(); ++i)
@@ -3463,7 +3463,7 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
     GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     auto &runtime = *fixture.context->m_coreRuntime;
     const auto command = [&] {
         return Automation::CommandContext{.expected = runtime.documentVersion(),

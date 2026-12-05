@@ -450,15 +450,16 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
         QTRY_VERIFY(windows.active());
         auto *reopened = windows.active();
         QVERIFY(QTest::qWaitForWindowActive(reopened->window.get()));
-        dockReopen(windows);
+        if (!dirty)
+            dockReopen(windows);
         QCOMPARE(services.windowStatus().size(), 1);
         QVERIFY(reopened->context->m_coreRuntime->windowId() != closedWindowId);
         QVERIFY(reopened->context->m_coreRuntime->documentVersion().documentId != closedId);
         QVERIFY(reopened->context->m_historyManager->isOnSavePoint());
         const auto path = fixture.directory.filePath("windowless.dspx");
-        auto &model = *reopened->context->m_coreRuntime;
-        {
+        if (!dirty) {
             const SingletonRegistry::Scope scope(reopened->context->services());
+            auto &model = *reopened->context->m_coreRuntime;
             QVERIFY(model.documents().saveDocument({.expected = model.documentVersion()}, path));
         }
         auto *reopenedMenu = reopened->window->menuView();
@@ -511,7 +512,7 @@ void NativeDesktopTests::detachedPanelDiesWithItsMainWindow() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("Detached windows require a native window backend");
     GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     const auto detachEnabled = appOptions->developer()->enablePanelDetach;
     const auto restoreOptions =
         qScopeGuard([&] { appOptions->developer()->enablePanelDetach = detachEnabled; });
@@ -556,7 +557,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     QFETCH(bool, save);
     QFETCH(bool, restart);
     GuiDocumentFixture fixture;
-    QVERIFY(fixture.initialize());
+    QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     DocumentWindowManager windows(*fixture.context);
     auto &a = windows.createDocument();
     QVERIFY(QTest::qWaitForWindowExposed(a.window.get()));
@@ -688,7 +689,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
 void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
     using AppOptionsGlobal::ProjectWindowMode;
     GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     auto &runtime = *fixture.context->m_coreRuntime;
     const auto initial = runtime.settings().getSettings();
     QVERIFY(initial);

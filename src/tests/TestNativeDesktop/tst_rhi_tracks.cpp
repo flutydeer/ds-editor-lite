@@ -94,7 +94,7 @@ namespace {
         }
 
         bool initialize(const QString &audioPath = {}, bool withEditor = false) {
-            if (!application.initialize())
+            if (!application.attachToApplication())
                 return false;
             if (withEditor) {
                 auto workspace = std::make_unique<TestSupport::TrackEditorWindow>();
@@ -196,7 +196,7 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("The track canvas requires a native window backend");
     GuiDocumentFixture application;
-    QVERIFY2(application.initialize(), qPrintable(application.error));
+    QVERIFY2(application.attachToApplication(), qPrintable(application.error));
     auto &runtime = *application.context->m_coreRuntime;
     MainWindow window;
     const auto reset = qScopeGuard([] {
@@ -334,7 +334,7 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("Track selection requires a native window backend");
     GuiDocumentFixture application;
-    QVERIFY2(application.initialize(), qPrintable(application.error));
+    QVERIFY2(application.attachToApplication(), qPrintable(application.error));
     const auto originalCursor = QCursor::pos();
     const auto restore = qScopeGuard([&] {
         trackController->setPresentationWindow(nullptr);

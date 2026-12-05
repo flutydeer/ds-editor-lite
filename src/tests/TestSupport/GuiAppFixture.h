@@ -113,6 +113,11 @@ public:
     }
 
     bool initialize(bool closeOutput = true) {
+        return attachToApplication(closeOutput) && context->initializeDefaultDocument(&error);
+    }
+
+    // Use when the test installs its own document during setup.
+    bool attachToApplication(bool closeOutput = true) {
         context = AppContext::s_self;
         if (!context || !directory.isValid()) {
             error = QStringLiteral("The suite application or document sandbox is unavailable");
@@ -127,7 +132,7 @@ public:
                 return false;
             }
         }
-        return context->initializeDefaultDocument(&error);
+        return true;
     }
 
     QTemporaryDir directory;

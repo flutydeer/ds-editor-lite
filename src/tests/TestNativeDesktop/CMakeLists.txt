@@ -35,3 +35,7 @@ endif()
 # The suite shares one desktop and starts a fresh process for each isolated lifecycle case.
 # CTest's timeout covers all of those cases together.
 lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 300)
+if(WIN32)
+    # Desktop input and the render thread need concurrent CPU time throughout this suite.
+    set_tests_properties(${PROJECT_NAME} PROPERTIES PROCESSORS 2)
+endif()

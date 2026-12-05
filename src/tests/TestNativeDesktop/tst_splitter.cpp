@@ -296,7 +296,7 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("Splitter dragging requires a native window backend");
     GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     const auto detachEnabled = appOptions->developer()->enablePanelDetach;
     const auto restoreDetach =
         qScopeGuard([&] { appOptions->developer()->enablePanelDetach = detachEnabled; });
