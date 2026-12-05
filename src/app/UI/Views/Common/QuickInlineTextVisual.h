@@ -4,6 +4,7 @@
 #include <QImage>
 #include <QInputMethodEvent>
 #include <QQuickItem>
+#include <QTimer>
 
 // The text field owns input, selection, the clipboard and the IME. This item
 // rasterizes its current line on the display's pixel grid during GUI polish.

@@ -17,8 +17,6 @@
 #include <QTouchEvent>
 
 QuickInlineTextEdit::QuickInlineTextEdit(QQuickItem *host) : QObject(host), m_host(host) {
-    m_longPress.setSingleShot(true);
-    connect(&m_longPress, &QTimer::timeout, this, [this] { m_menuPending = true; });
 }
 
 QuickInlineTextEdit::~QuickInlineTextEdit() {
@@ -188,7 +186,8 @@ bool QuickInlineTextEdit::relayTouchBegin(const QPointF &globalPosition) {
     relayTouchCancel();
     m_touching = true;
     m_touchStart = m_touchPosition = globalPosition;
-    m_longPress.start(QGuiApplication::styleHints()->mousePressAndHoldInterval());
+    m_longPressDeadline.setRemainingTime(QGuiApplication::styleHints()->mousePressAndHoldInterval(),
+                                         Qt::PreciseTimer);
     sendTouchMouse(QEvent::MouseButtonPress, globalPosition, Qt::LeftButton, Qt::LeftButton);
     return true;
 }
@@ -198,17 +197,16 @@ void QuickInlineTextEdit::relayTouchMove(const QPointF &globalPosition) {
         return;
     m_touchPosition = globalPosition;
     if ((globalPosition - m_touchStart).manhattanLength() >=
-        QGuiApplication::styleHints()->startDragDistance()) {
-        m_longPress.stop();
-        m_menuPending = false;
-    }
+        QGuiApplication::styleHints()->startDragDistance())
+        m_longPressDeadline = QDeadlineTimer::Forever;
     sendTouchMouse(QEvent::MouseMove, globalPosition, Qt::NoButton, Qt::LeftButton);
 }
 
 void QuickInlineTextEdit::relayTouchEnd(const QPointF &globalPosition) {
     if (!m_touching)
         return;
-    const bool showMenu = m_menuPending;
+    // Touch release can be delivered before an expired timer gets its turn in the event loop.
+    const bool showMenu = m_longPressDeadline.hasExpired();
     m_touchPosition = globalPosition;
     relayTouchCancel();
     if (showMenu && m_editing) {
@@ -218,8 +216,7 @@ void QuickInlineTextEdit::relayTouchEnd(const QPointF &globalPosition) {
 }
 
 void QuickInlineTextEdit::relayTouchCancel() {
-    m_longPress.stop();
-    m_menuPending = false;
+    m_longPressDeadline = QDeadlineTimer::Forever;
     m_fieldTouchId = -1;
     if (m_touching) {
         m_touching = false;

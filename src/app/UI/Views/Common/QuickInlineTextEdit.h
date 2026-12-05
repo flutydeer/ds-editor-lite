@@ -1,12 +1,12 @@
 #pragma once
 
 #include <QColor>
+#include <QDeadlineTimer>
 #include <QEvent>
 #include <QFont>
 #include <QObject>
 #include <QPointer>
 #include <QRectF>
-#include <QTimer>
 #include <memory>
 
 class QQuickItem;
@@ -75,8 +75,8 @@ private:
     quint64 m_session = 0;
     bool m_editing = false;
     bool m_menuOwnsFocus = false;
-    QTimer m_longPress;
+    QDeadlineTimer m_longPressDeadline{QDeadlineTimer::Forever};
     QPointF m_touchStart, m_touchPosition;
     int m_fieldTouchId = -1;
-    bool m_touching = false, m_menuPending = false;
+    bool m_touching = false;
 };

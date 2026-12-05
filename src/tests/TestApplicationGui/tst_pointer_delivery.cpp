@@ -98,12 +98,14 @@ void ApplicationGuiTests::pianoTouchInlineLyricsKeepsEditingAndRecovers() {
     const auto viewport = canvas.viewState();
     touch.press(0, right).commit();
     if (finish == QStringLiteral("menu")) {
-        QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 50);
-        QVERIFY(!input->property("menuVisible").toBool());
+        const auto menuVisible = [input] { return input->property("menuVisible").toBool(); };
+        QVERIFY(!QTest::qWaitFor(menuVisible,
+                                 QGuiApplication::styleHints()->mousePressAndHoldInterval()));
+        QVERIFY(input->hasActiveFocus());
         touch.release(0, right).commit();
-        QTRY_VERIFY(input->property("menuVisible").toBool());
+        QTRY_VERIFY(menuVisible());
         QTest::keyClick(textMenuWindow(window), Qt::Key_Escape);
-        QTRY_VERIFY(!input->property("menuVisible").toBool() && input->hasActiveFocus());
+        QTRY_VERIFY(!menuVisible() && input->hasActiveFocus());
     }
     QCOMPARE(canvas.viewState(), viewport);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
