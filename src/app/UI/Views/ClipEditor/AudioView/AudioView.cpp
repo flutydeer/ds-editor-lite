@@ -11,7 +11,7 @@
 #include "UI/Views/Common/TimelineItem.h"
 #include "UI/Quick/ScreenControlRaster.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>

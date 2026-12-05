@@ -4,20 +4,20 @@
 #include "Modules/FillLyric/LangCommon.h"
 #include "Modules/FillLyric/LyricTabConfig.h"
 
-#include "Modules/FillLyric/Widgets/LyricBaseWidget.h"
-#include "Modules/FillLyric/Widgets/LyricExtWidget.h"
+#include "Modules/FillLyric/Widgets/LyricInputItem.h"
+#include "Modules/FillLyric/Widgets/LyricPreviewItem.h"
 #include "Modules/FillLyric/Utils/G2pService.h"
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
 
 namespace FillLyric {
-    class LyricTab final : public QWidget {
+    class LyricTab final : public QQuickItem {
         Q_OBJECT
 
     public:
         explicit LyricTab(const QList<LangNote> &langNotes, SingerIdentifier singer,
                           const srt::g2p::LanguageService &languageService,
                           LyricLanguageContextPtr languageContext,
-                          const LyricTabConfig &config = {}, QWidget *parent = nullptr);
+                          const LyricTabConfig &config = {}, QQuickItem *parent = nullptr);
         ~LyricTab() override;
 
         void setLangNotes(bool warn = true);
@@ -26,6 +26,7 @@ namespace FillLyric {
         QList<QList<LangNote>> modelExport() const;
 
         bool exportSkipSlur() const;
+        static int paneSpacing();
 
     Q_SIGNALS:
         void shrinkWindowRight();
@@ -37,13 +38,17 @@ namespace FillLyric {
         void onBtnInsertTextClicked();
         void onBtnToTableClicked();
 
+    protected:
+        void geometryChange(const QRectF &geometry, const QRectF &previous) override;
+
     private:
+        void layoutPanes();
         void ensureOriginalNotesG2p();
         void resetOriginalNotesG2p();
         void initializeOriginalNotesPreview();
         void modifyOption();
         void onLanguageChoiceChanged();
-        [[nodiscard]] bool confirmPreviewRebuild() const;
+        void confirm(const QString &question, bool defaultYes, std::function<void(bool)> answer);
         [[nodiscard]] bool previewHasRevisions() const;
         [[nodiscard]] const LyricLanguageContext &languageContext() const;
 
@@ -54,10 +59,12 @@ namespace FillLyric {
         // The language each note declared before the first conversion replaced it.
         QStringList m_declaredLanguages;
 
-        LyricBaseWidget *m_lyricBaseWidget;
-        LyricExtWidget *m_lyricExtWidget;
+        LyricInputItem *m_input;
+        LyricPreviewItem *m_preview;
 
         int m_notesCount = 0;
+        bool m_inputVisible;
+        bool m_previewVisible;
         bool m_previewInitialized = false;
         bool m_originalNotesG2pReady = false;
 

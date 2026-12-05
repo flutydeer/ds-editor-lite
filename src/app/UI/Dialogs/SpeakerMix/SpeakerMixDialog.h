@@ -5,10 +5,10 @@
 #include <lite/ProjectModel/Voice/SingerInfo.h>
 #include "UI/Dialogs/Base/OKCancelDialog.h"
 
+#include <QPointer>
 #include <QVariantMap>
-#include <QWindow>
+#include <functional>
 
-class QQuickWidget;
 class SpeakerMixList;
 using SpeakerMixModel::SpeakerMixData;
 
@@ -22,7 +22,6 @@ public:
     explicit SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMixData &mixData,
                               WindowDialogs::Owner parent = nullptr);
     ~SpeakerMixDialog() override;
-    void reject() override;
     SpeakerMixData speakerMixData() const;
     QVariantMap mixColors() const;
 
@@ -34,18 +33,16 @@ public:
         return m_presetIds.indexOf(m_currentPresetId);
     }
 
-    Q_INVOKABLE QWindow *promptOwner() const;
-    Q_INVOKABLE QVariantMap promptLayout() const;
     Q_INVOKABLE void selectPreset(int index);
-    Q_INVOKABLE void savePreset(const QString &name);
-    Q_INVOKABLE void deletePreset();
-    Q_INVOKABLE void initializePreset();
+    Q_INVOKABLE void promptSavePreset();
+    Q_INVOKABLE void promptDeletePreset();
+    Q_INVOKABLE void promptInitializePreset();
     Q_INVOKABLE void toggleSource(const QString &id);
     Q_INVOKABLE void selectAllSources();
     Q_INVOKABLE void invertSources();
 
-private slots:
-    void onPromptVisibleChanged(bool visible);
+public slots:
+    void accept() override;
 
 signals:
     void appearanceChanged();
@@ -53,9 +50,16 @@ signals:
     void sourceDragCanceled();
 
 protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
+    bool event(QEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
 
 private:
+    void openPresetPrompt(const QString &message, bool naming,
+                          std::function<void(const QString &)> confirmed);
+    void updatePromptCommands(bool enabled);
+    void savePreset(const QString &name);
+    void deletePreset();
+    void initializePreset();
     void applySpeakerMixDataToUi(const SpeakerMixData &mixData);
     void reloadPresets(const QString &selectedId = {});
     bool applyPresetToUi(const QString &presetId);
@@ -66,7 +70,7 @@ private:
     SingerInfo m_singerInfo;
     SpeakerMixData m_result;
     SpeakerMixList *m_mixList = nullptr;
-    QQuickWidget *m_view = nullptr;
+    QPointer<QQuickWindow> m_prompt;
     QStringList m_speakerIds;
     QStringList m_presetNames;
     QStringList m_presetIds;

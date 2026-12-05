@@ -5,31 +5,21 @@ import "qrc:/ui" as Ui
 
 FocusScope {
     id: form
+    objectName: "speakerMixForm"
+    focus: true
     required property QtObject editor
     required property var sources
     required property font controlFont
-    property point rootOrigin: Qt.point(0, 0)
+    required property point rootOrigin
+    readonly property alias mixBarSlot: barSlot
     readonly property var colors: editor.mixColors
     readonly property color surface: colors["surface.window"]
     implicitWidth: 424
     implicitHeight: toolbar.height + tags.height + 36 + 192 + barSlot.height
 
-    property Window activePrompt: null
-    property Item lastPromptButton: null
-    signal promptVisibleChanged(bool visible)
-    function askPrompt(kind) {
-        if (activePrompt) return
-        lastPromptButton = kind === "save" ? save : more
-        activePrompt = promptComponent.createObject(form, {operation: kind, transientParent: editor.promptOwner()})
-        activePrompt.openForOwner()
-    }
-    function restorePromptFocus() {
-        if (!activePrompt && lastPromptButton) lastPromptButton.forceActiveFocus(Qt.PopupFocusReason)
-    }
-    function dismissPrompt(): bool {
-        if (!activePrompt) return false
-        activePrompt.close()
-        return true
+    function restorePromptFocus(naming: bool) {
+        const button = naming ? save : more
+        button.forceActiveFocus(Qt.PopupFocusReason)
     }
 
     component Button: Ui.ThemedTextButton {
@@ -74,7 +64,7 @@ FocusScope {
             id: save
             objectName: "mixSave"
             text: qsTranslate("SpeakerMixDialog", "Save As")
-            onClicked: form.askPrompt("save")
+            onClicked: form.editor.promptSavePreset()
         }
         Button {
             id: more
@@ -92,13 +82,13 @@ FocusScope {
                 Basic.MenuItem {
                     objectName: "mixInitialize"
                     text: qsTranslate("SpeakerMixDialog", "Initialize")
-                    onTriggered: Qt.callLater(() => form.askPrompt("initialize"))
+                    onTriggered: Qt.callLater(() => form.editor.promptInitializePreset())
                 }
                 Basic.MenuItem {
                     objectName: "mixDelete"
                     text: qsTranslate("SpeakerMixDialog", "Delete")
                     enabled: form.editor.presetIndex > 0
-                    onTriggered: Qt.callLater(() => form.askPrompt("delete"))
+                    onTriggered: Qt.callLater(() => form.editor.promptDeletePreset())
                 }
             }
         }
@@ -305,32 +295,4 @@ FocusScope {
         height: 42
     }
 
-    Component {
-        id: promptComponent
-        Ui.PresetPrompt {
-            id: prompt
-            required property string operation
-            controlPrefix: "mix"
-            naming: operation === "save"
-            message: naming ? qsTranslate("SpeakerMixDialog", "Preset name") :
-                operation === "delete" ? qsTranslate("SpeakerMixDialog", "Delete this preset?") :
-                qsTranslate("SpeakerMixDialog", "Reset to init preset?\nAll current mix settings will be lost.")
-            initialText: form.editor.presetIndex > 0 ? form.editor.presetNames[form.editor.presetIndex] : ""
-            colors: form.colors
-            metrics: form.editor.promptLayout()
-            controlFont: form.controlFont
-            onConfirmed: value => {
-                if (naming) form.editor.savePreset(value)
-                else if (operation === "delete") form.editor.deletePreset()
-                else form.editor.initializePreset()
-            }
-            onVisibleChanged: {
-                form.promptVisibleChanged(visible)
-                if (!visible && form.activePrompt === prompt) {
-                    form.activePrompt = null
-                    destroy()
-                }
-            }
-        }
-    }
 }

@@ -14,7 +14,7 @@ if(MSVC)
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS
-    Core Widgets QuickWidgets QuickControls2 Network HttpServer Concurrent StateMachine LinguistTools GuiPrivate ShaderTools
+    Core Widgets Quick QuickControls2 Network HttpServer Concurrent StateMachine LinguistTools GuiPrivate ShaderTools
 )
 find_package(OpenGL)
 find_package(QWindowKit CONFIG REQUIRED)
@@ -77,7 +77,7 @@ endif()
 target_link_libraries(EditorRuntime PUBLIC
         Qt6::Core
         Qt6::Widgets
-        Qt6::QuickWidgets
+        Qt6::Quick
         Qt6::Network
         Qt6::HttpServer
         Qt6::Concurrent

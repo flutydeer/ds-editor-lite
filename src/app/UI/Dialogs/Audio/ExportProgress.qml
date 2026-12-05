@@ -10,20 +10,22 @@ ExportForm {
     id: form
     required property QtObject exporter
     implicitWidth: 396
-    implicitHeight: phaseRow.implicitHeight + 12 + bar.height
+    implicitHeight: phaseRow.height + 12 + bar.height
                     + (warnings.visible ? 12 + 192 : 0)
     minimumContentHeight: implicitHeight - (warnings.visible ? 72 : 0)
-    ColumnLayout {
+    Item {
         anchors.fill: parent
-        spacing: 12
-        RowLayout {
+        Item {
             id: phaseRow
-            spacing: 6
-            Layout.fillWidth: true
+            width: parent.width
+            height: Math.max(phaseLabel.implicitHeight, warningToggle.visible ? warningToggle.height : 0)
             ScreenLabel {
+                id: phaseLabel
                 objectName: "audioExportPhase"
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(0, parent.width - (warningToggle.visible ? warningToggle.width + 6 : 0))
+                height: implicitHeight
                 text: form.exporter.phase
                 font: form.controlFont
                 color: form.colors["text.primary"]
@@ -38,8 +40,10 @@ ExportForm {
                 objectName: "audioExportWarningsToggle"
                 visible: form.exporter.warnings.length > 0
                 checkable: true
-                implicitWidth: 28
-                implicitHeight: 28
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28
+                height: 28
                 padding: 6
                 Accessible.name: form.exporter.warningCountText
                 contentItem: Image { source: form.warningIcon; fillMode: Image.PreserveAspectFit }
@@ -62,8 +66,10 @@ ExportForm {
         Basic.ProgressBar {
             id: bar
             objectName: "audioExportProgress"
-            Layout.fillWidth: true
-            implicitHeight: 4
+            width: parent.width
+            height: 4
+            anchors.top: phaseRow.bottom
+            anchors.topMargin: 12
             from: 0
             to: 100
             value: form.exporter.progress
@@ -99,9 +105,10 @@ ExportForm {
             id: warnings
             objectName: "audioExportWarnings"
             visible: warningToggle.checked && warningToggle.visible
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 120
+            anchors.top: bar.bottom
+            anchors.topMargin: 12
+            anchors.bottom: parent.bottom
+            width: parent.width
             clip: true
             model: form.exporter.warnings
             Basic.ScrollBar.vertical: Basic.ScrollBar {}

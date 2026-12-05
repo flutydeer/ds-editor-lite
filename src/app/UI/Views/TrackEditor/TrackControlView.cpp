@@ -450,12 +450,12 @@ void TrackControlView::onManagePresetsAction(const SingerInfo &singerInfo) {
                                  : SpeakerMixData();
     auto *dialog = new SpeakerMixDialog(singerInfo, initialData, owner);
     dialog->setProjectModal();
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
     closeWithTrackView(*dialog);
     auto finished = [this, dialog, owner = QPointer(owner), runtime, context, trackId,
                      singerInfo](int result) {
         const SingletonRegistry::Scope scope(m_context);
-        if (result == QDialog::Accepted && m_track && owner && owner == presentationWindow()) {
+        if (result == QuickFormDialog::Accepted && m_track && owner &&
+            owner == presentationWindow()) {
             const auto data = dialog->speakerMixData();
             if (!SpeakerMixModel::isSpeakerMixDataSingle(data)) {
                 confirmVoiceLanguageChange(singerInfo, [runtime, context, trackId, singerInfo, data] {
@@ -468,6 +468,8 @@ void TrackControlView::onManagePresetsAction(const SingerInfo &singerInfo) {
         }
         refreshSingerComboPresentation();
     };
-    connect(dialog, &QDialog::finished, this, std::move(finished), Qt::SingleShotConnection);
+    connect(dialog, &QuickFormDialog::finished, this, std::move(finished), Qt::SingleShotConnection);
+    connect(dialog, &QuickFormDialog::finished, dialog, &QObject::deleteLater);
     dialog->show();
+    dialog->requestActivate();
 }

@@ -16,13 +16,14 @@ public:
     explicit TaskDialog(Task *task = nullptr, bool cancellable = true, bool canHide = true,
                         WindowDialogs::Owner parent = nullptr);
 
-    void setCancelCallback(std::function<void()> callback);
+    static void showForTask(Task &task, WindowDialogs::Owner owner = {},
+                            std::function<void()> cancel = {});
 
 private:
     void onCanceled() override;
 
 private slots:
-    void onStatusUpdated(const TaskStatus &status) const;
+    void onStatusUpdated(const TaskStatus &status);
 
 private:
     QPointer<Task> m_task;

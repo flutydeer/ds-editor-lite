@@ -3,8 +3,8 @@
 
 #include "ProjectLoadSessionBase.h"
 
-#include "Modules/ProjectConverters/MidiConverterUi.h"
 #include "Modules/ProjectFormats/UserInput.h"
+#include <lite/ProjectConverters/MidiConverter.h>
 
 #include <QPointer>
 
@@ -37,7 +37,6 @@ private:
     ProjectLoadPurpose m_purpose = ProjectLoadPurpose::Open;
     bool m_separateChannels = false;
     QPointer<MidiConfigPage> m_configPage;
-    MidiConverterUi m_converterUi;
     MidiParseData m_parseData;
     bool m_interactive = true;
     QByteArray m_encoding;

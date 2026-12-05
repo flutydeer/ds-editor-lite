@@ -17,10 +17,9 @@ ListView {
     activeFocusOnTab: enabled
     boundsBehavior: Flickable.StopAtBounds
     property int selectionAnchor: -1
-    readonly property var appearance: {
-        const colors = form.colors
-        return form.editor.trackAppearance(Screen.devicePixelRatio)
-    }
+    readonly property var appearance: form.editor.trackAppearance(Screen.devicePixelRatio,
+                                                                  form.controlFont,
+                                                                  form.colors["text.primary"])
     function selectRow(row, modifiers, checkbox) {
         if (!enabled || row < 0 || row >= count) return
         const selected = form.dataValues.selectedTracks

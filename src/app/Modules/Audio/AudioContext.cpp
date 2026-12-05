@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 
 #include "TrackInferenceHandler.h"
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -9,14 +10,9 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 
 #include <QApplication>
-#include <QMessageBox>
-#include <lite/GUI/Utils/WindowDialogs.h>
 #include <QFile>
 #include <QFileInfo>
 #include <QPointer>
-#include <QBoxLayout>
-#include <QFormLayout>
-#include <QComboBox>
 
 #include <TalcsCore/MixerAudioSource.h>
 #include <TalcsCore/PositionableMixerAudioSource.h>
@@ -437,8 +433,11 @@ bool AudioContext::ensurePlaybackDeviceStarted() const {
     const bool interactive = runtime && runtime->dispatcher().currentInvocationSource() ==
                                            Automation::InvocationSource::TrustedGui;
     if (interactive && qobject_cast<QApplication *>(QCoreApplication::instance())) {
-        QMessageBox error(QMessageBox::Critical, {}, tr("Cannot open audio device!"), QMessageBox::Ok);
-        WindowDialogs::exec(error);
+        MessageDialog error({}, tr("Cannot open audio device!"));
+        error.setStatusIcon(MessageDialog::StatusIcon::Critical);
+        error.addButton(QCoreApplication::translate("QPlatformTheme", "OK"), 0,
+                        QDialogButtonBox::AcceptRole);
+        error.exec();
     } else {
         qWarning("Cannot open audio device");
     }

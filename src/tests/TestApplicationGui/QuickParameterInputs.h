@@ -5,7 +5,6 @@
 
 #include <QQuickItem>
 #include <QGuiApplication>
-#include <QQuickWidget>
 #include <QQuickWindow>
 #include <QtTest/QTest>
 
@@ -20,28 +19,16 @@ namespace ParameterInputs {
         return nullptr;
     }
 
-    inline QQuickItem *find(QWidget &panel, const QString &name) {
-        for (auto *host : panel.findChildren<QQuickWidget *>()) {
-            if (auto *item = find(host->rootObject(), name))
-                return item;
-        }
-        return nullptr;
-    }
-
     inline QQuickItem *find(ParamEditorView &panel, const QString &name) {
         return find(panel.quickContent(), name);
     }
 
-    inline QQuickWidget *hostFor(QWidget &panel, QQuickItem &item) {
-        for (auto *host : panel.findChildren<QQuickWidget *>()) {
-            if (host->quickWindow() == item.window())
-                return host;
-        }
-        return nullptr;
-    }
-
     inline QQuickWindow *hostFor(ParamEditorView &panel, QQuickItem &item) {
         return item.window() == panel.quickContent()->window() ? item.window() : nullptr;
+    }
+
+    inline QQuickWindow *hostFor(QQuickWindow &panel, QQuickItem &item) {
+        return item.window() == &panel ? &panel : nullptr;
     }
 
     inline void polishInputLayout(QQuickItem &item) {
@@ -50,20 +37,7 @@ namespace ParameterInputs {
         item.ensurePolished();
     }
 
-    inline void click(QWidget &panel, QQuickItem &item) {
-        auto *host = hostFor(panel, item);
-        QVERIFY(host);
-        auto *owner = host->window();
-        if (!owner->isActiveWindow())
-            owner->activateWindow();
-        QTRY_COMPARE(QGuiApplication::focusWindow(), owner->windowHandle());
-        polishInputLayout(item);
-        QVERIFY(item.isVisible() && !item.size().isEmpty() && host->isVisible());
-        QTest::mouseClick(host, Qt::LeftButton, Qt::NoModifier,
-                          item.mapToScene(item.boundingRect().center()).toPoint());
-    }
-
-    inline void click(ParamEditorView &panel, QQuickItem &item) {
+    inline void click(QQuickWindow &panel, QQuickItem &item) {
         auto *host = hostFor(panel, item);
         QVERIFY(host);
         if (!host->isActive())
@@ -73,6 +47,12 @@ namespace ParameterInputs {
         QVERIFY(item.isVisible() && !item.size().isEmpty() && host->isVisible());
         QTest::mouseClick(host, Qt::LeftButton, Qt::NoModifier,
                           item.mapToScene(item.boundingRect().center()).toPoint());
+    }
+
+    inline void click(ParamEditorView &panel, QQuickItem &item) {
+        auto *host = hostFor(panel, item);
+        QVERIFY(host);
+        click(*host, item);
     }
 
     inline QImage grabItem(QQuickItem &item) {

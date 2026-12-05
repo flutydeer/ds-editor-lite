@@ -8,7 +8,7 @@
 #include <QStringList>
 
 class QFont;
-class QWidget;
+class QWindow;
 
 class AudioResourcePage final : public QAbstractTableModel {
     Q_OBJECT
@@ -17,7 +17,7 @@ class AudioResourcePage final : public QAbstractTableModel {
 
 public:
     explicit AudioResourcePage(const QList<int> &missingClipIds,
-                               const QList<int> &unconfirmedClipIds, QWidget *parent);
+                               const QList<int> &unconfirmedClipIds, QWindow *parent);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     int columnCount(const QModelIndex &parent = {}) const override;
@@ -51,7 +51,7 @@ private:
     QString statusText(AudioClip::PathStatus status) const;
     const Row *selectedRow() const;
 
-    QWidget *const m_host;
+    QWindow *const m_host;
     const QStringList m_headers;
     QList<Row> m_rows;
     int m_selectedRow = -1;

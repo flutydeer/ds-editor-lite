@@ -10,9 +10,17 @@
 #include <QStateMachine>
 
 #include <lite/GUI/Controls/Toast.h>
+#include <lite/Support/ObjectContext.h>
 #include <lite/Support/ShellUtils.h>
 
 namespace Audio::Internal {
+
+    AudioExportDialog::~AudioExportDialog() {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
+        if (m_progressDialog && !m_progressDialog->isTerminal())
+            m_audioExporter->cancel();
+        delete m_progressDialog.data();
+    }
 
     void AudioExportDialog::loadConfiguration() {
         m_presetSelectionIndex = rememberedPresetIndex();
@@ -63,8 +71,8 @@ namespace Audio::Internal {
         runningState->addTransition(this, &AudioExportDialog::exportCanceled, canceledState);
         canceledState->addTransition(this, &AudioExportDialog::exportDismissed, configuringState);
 
-        connect(runningState, &QState::entered, this, &QWidget::hide);
         connect(canceledState, &QState::entered, this, [this] {
+            const SingletonRegistry::Scope scope(ObjectContext::of(this));
             Toast::show(tr("Export canceled"));
             m_exportOutcome = ExportOutcome::None;
             showConfiguration();
@@ -74,81 +82,77 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::showConfiguration() {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         const auto *runtime = AppContext::instance<Automation::CoreRuntime>();
         if (!runtime || runtime->documentVersion().documentId != m_documentId) {
             reject();
             return;
         }
         setConfiguration(m_audioExporter->config());
-        setWindowModality(Qt::WindowModal);
-        open();
+        show();
         raise();
-        activateWindow();
+        requestActivate();
     }
 
     void AudioExportDialog::runExport() {
+        if (m_progressDialog)
+            return;
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
+        const QPointer<AudioExportDialog> guard(this);
         const auto warning = m_audioExporter->warning();
-        if (warning & AudioExporter::W_LossyFormat) {
-            if (!askWarningBeforeExport(AudioExporter::W_LossyFormat, true))
-                return;
-        }
-        if (warning & AudioExporter::W_UnrecognizedTemplate) {
-            if (!askWarningBeforeExport(AudioExporter::W_UnrecognizedTemplate, true))
-                return;
-        }
-        if (warning & AudioExporter::W_NoFile) {
-            if (!askWarningBeforeExport(AudioExporter::W_NoFile))
-                return;
-        }
-        if (warning & AudioExporter::W_WillOverwrite) {
-            if (!askWarningBeforeExport(AudioExporter::W_WillOverwrite))
-                return;
-        }
-        if (warning & AudioExporter::W_DuplicatedFile) {
-            if (!askWarningBeforeExport(AudioExporter::W_DuplicatedFile))
+        for (const auto flag : {AudioExporter::W_LossyFormat, AudioExporter::W_UnrecognizedTemplate,
+                                AudioExporter::W_NoFile, AudioExporter::W_WillOverwrite,
+                                AudioExporter::W_DuplicatedFile}) {
+            if (!warning.testFlag(flag))
+                continue;
+            const bool canIgnore = flag == AudioExporter::W_LossyFormat ||
+                                   flag == AudioExporter::W_UnrecognizedTemplate;
+            if (!askWarningBeforeExport(flag, canIgnore) || !guard)
                 return;
         }
 
         m_exportedFiles = m_audioExporter->dryRun();
         m_exportOutcome = ExportOutcome::None;
-        auto *owner = parentWidget() ? parentWidget()->window() : this;
+        auto *owner = transientParent() ? transientParent() : this;
         const auto progressDialog = new AudioExportProgressDialog(m_audioExporter, owner);
-        progressDialog->setAttribute(Qt::WA_ShowWithoutActivating);
-        progressDialog->setAttribute(Qt::WA_DeleteOnClose);
         m_progressDialog = progressDialog;
 
-        connect(progressDialog, &AudioExportProgressDialog::cancelRequested, this,
-                [this] { m_audioExporter->cancel(); });
+        ObjectContext::connect(progressDialog, &AudioExportProgressDialog::cancelRequested, this,
+                               [this] { m_audioExporter->cancel(); });
         connect(progressDialog, &AudioExportProgressDialog::openFolderRequested, progressDialog,
                 [](const QStringList &files) { ShellUtils::revealFiles(files); });
         connect(progressDialog, &AudioExportProgressDialog::dismissed, this,
                 &AudioExportDialog::handleProgressDismissed);
+        connect(progressDialog, &QuickFormDialog::finished, progressDialog, &QObject::deleteLater);
 
+        hide();
         emit exportStarted();
+        if (!guard || !m_progressDialog)
+            return;
         progressDialog->show();
-        m_audioExporter->start([this, progressDialog](AudioExporter::Result ret) {
+        m_audioExporter->start([this, progress = m_progressDialog](AudioExporter::Result ret) {
             m_audioExporter->cleanUp();
             saveExporterSettings();
             if (ret == AudioExporter::R_Ok)
                 saveLastConfiguration();
 
-            if (!m_progressDialog || m_progressDialog != progressDialog)
+            if (!progress || m_progressDialog != progress)
                 return;
 
             switch (ret) {
                 case AudioExporter::R_Ok:
                     m_exportOutcome = ExportOutcome::Succeeded;
-                    progressDialog->showSuccess(m_exportedFiles);
+                    progress->showSuccess(m_exportedFiles);
                     emit exportFinished();
                     break;
                 case AudioExporter::R_Abort:
                     m_progressDialog = nullptr;
-                    progressDialog->dismissAfterCancellation();
+                    progress->dismissAfterCancellation();
                     emit exportCanceled();
                     break;
                 case AudioExporter::R_Fail:
                     m_exportOutcome = ExportOutcome::Failed;
-                    progressDialog->showFailure(m_audioExporter->errorString());
+                    progress->showFailure(m_audioExporter->errorString());
                     emit exportFailed();
                     break;
             }

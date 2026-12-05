@@ -441,47 +441,4 @@ namespace WindowDialogs {
         return choose(parent, caption, dir, {}, QFileDialog::Directory, QFileDialog::AcceptOpen)
             .value(0);
     }
-
-    QString getText(Owner parent, const QString &title, const QString &label,
-                    QLineEdit::EchoMode mode, const QString &text, bool *ok) {
-        QInputDialog dialog(parent.widget());
-        dialog.setWindowTitle(title);
-        dialog.setLabelText(label);
-        dialog.setTextEchoMode(mode);
-        dialog.setTextValue(text);
-        dialog.setWindowModality(Qt::WindowModal);
-        const bool accepted = execPlatformDialog(dialog, parent) == QDialog::Accepted;
-        if (ok)
-            *ok = accepted;
-        return accepted ? dialog.textValue() : QString();
-    }
-
-    static QMessageBox::StandardButton
-        message(Owner parent, QMessageBox::Icon icon, const QString &title, const QString &text,
-                QMessageBox::StandardButtons buttons,
-                QMessageBox::StandardButton defaultButton = QMessageBox::NoButton) {
-        QMessageBox dialog(icon, title, text, buttons, parent.widget());
-        dialog.setDefaultButton(defaultButton);
-        dialog.setWindowModality(Qt::WindowModal);
-        execPlatformDialog(dialog, parent);
-        return dialog.standardButton(dialog.clickedButton());
-    }
-
-    QMessageBox::StandardButton question(Owner parent, const QString &title, const QString &text,
-                                         QMessageBox::StandardButtons buttons,
-                                         QMessageBox::StandardButton defaultButton) {
-        return message(parent, QMessageBox::Question, title, text, buttons, defaultButton);
-    }
-
-    void warning(Owner parent, const QString &title, const QString &text) {
-        message(parent, QMessageBox::Warning, title, text, QMessageBox::Ok);
-    }
-
-    void critical(Owner parent, const QString &title, const QString &text) {
-        message(parent, QMessageBox::Critical, title, text, QMessageBox::Ok);
-    }
-
-    void information(Owner parent, const QString &title, const QString &text) {
-        message(parent, QMessageBox::Information, title, text, QMessageBox::Ok);
-    }
 }

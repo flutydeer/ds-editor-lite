@@ -19,7 +19,7 @@ namespace FillLyric {
         Q_PROPERTY(QString builtinEntries READ builtinEntries NOTIFY currentRuleChanged)
 
     public:
-        explicit TaggerConfigTab(QWidget *parent = nullptr);
+        explicit TaggerConfigTab(QWindow *owner);
 
         void loadFromOption(const FillLyricOption *opt);
         QAbstractItemModel *rules();

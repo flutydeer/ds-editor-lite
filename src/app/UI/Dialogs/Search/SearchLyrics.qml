@@ -5,6 +5,7 @@ import QtQuick.Controls.Basic as Basic
 
 FocusScope {
     id: root
+    focus: true
     required property var controller
     required property font controlFont
     required property int rowSpacing
@@ -16,7 +17,7 @@ FocusScope {
     property bool ready: false
     readonly property var colors: controller.dialogColors
     readonly property color ink: colors["control.foreground.default"]
-    readonly property point itemOrigin: Qt.point(0, 0)
+    property point rootOrigin
     function refresh() {
         if (ready)
             controller.search(query.text, exact.checked ? "exact" : part.checked ? "contains" : "starts_with",
@@ -30,7 +31,7 @@ FocusScope {
         elide: Qt.ElideNone
         backgroundColor: root.colors["surface.window"]
         originRoot: root
-        rootOrigin: root.itemOrigin
+        rootOrigin: root.rootOrigin
     }
     component Choice: Basic.RadioButton {
         id: choice
@@ -51,6 +52,8 @@ FocusScope {
             width: root.radioSize
             height: width
             y: Math.floor((choice.height - height) / 2)
+            originRoot: root
+            rootOrigin: root.rootOrigin
             source: "image://lyric-search-radio/" + width + "/" + Screen.devicePixelRatio + "/"
                     + choice.checked + "/" + choice.hovered + "/" + choice.down + "/"
                     + root.ink.toString().slice(1)
@@ -67,6 +70,7 @@ FocusScope {
         required property string hint
         colors: root.colors
         originRoot: root
+        rootOrigin: root.rootOrigin
         font: root.controlFont
         Basic.ToolTip.visible: hovered
         Basic.ToolTip.delay: Qt.styleHints.mousePressAndHoldInterval
@@ -81,6 +85,8 @@ FocusScope {
         padding: 0
         hoverEnabled: true
         enabled: root.controller.currentRow >= 0
+        Keys.onReturnPressed: click()
+        Keys.onEnterPressed: click()
         contentItem: Caption {
             text: stepper.text
             horizontalAlignment: Qt.AlignHCenter

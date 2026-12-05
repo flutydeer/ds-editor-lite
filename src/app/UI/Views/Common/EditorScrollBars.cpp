@@ -598,8 +598,7 @@ bool EditorScrollBars::handleDirectEvent(QEvent *event) {
 }
 
 bool EditorScrollBars::routesPointerEvent(QEvent *event) {
-    // Embedded canvases handle pen, touch and desktop double clicks before QQuickWidget.
-    // Keep sequences that start on a bar in the Quick delivery agent until release.
+    // Route sequences that start on a scrollbar through Quick pointer delivery until release.
     const bool captured = m_horizontal->interacting() || m_vertical->interacting();
     switch (event->type()) {
         case QEvent::MouseMove: {

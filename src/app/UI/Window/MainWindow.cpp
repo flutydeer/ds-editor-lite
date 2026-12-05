@@ -94,7 +94,6 @@ MainWindow::MainWindow() {
         }
     });
 
-    Dialog::setGlobalContext(this);
     Toast::setPresentationWindow(this);
     // The inference engine may reset an unusable execution provider during
     // startup; the notice can arrive before or after this window is built, so
@@ -150,8 +149,9 @@ MainWindow::MainWindow() {
                 if (missingClipIds.isEmpty() && unconfirmedClipIds.isEmpty())
                     return;
                 const auto dialog = new ResourceCheckDialog(missingClipIds, unconfirmedClipIds, this);
-                dialog->setAttribute(Qt::WA_DeleteOnClose);
+                connect(dialog, &QuickFormDialog::finished, dialog, &QObject::deleteLater);
                 dialog->show();
+                dialog->requestActivate();
             });
 
     m_trackEditorView = new TrackEditorView(this);
@@ -851,9 +851,9 @@ void MainWindow::closeEvent(QCloseEvent *event) {
             if (m_isAllDone)
                 return;
             m_waitDoneDialog = std::make_unique<TaskDialog>(nullptr, false, false, this);
-            m_waitDoneDialog->setWindowModality(Qt::ApplicationModal);
-            m_waitDoneDialog->setTitle(tr("%1 is exiting...").arg(qApp->applicationDisplayName()));
-            m_waitDoneDialog->setMessage(tr("Terminating background tasks..."));
+            m_waitDoneDialog->setModality(Qt::ApplicationModal);
+            m_waitDoneDialog->setHeading(tr("%1 is exiting...").arg(qApp->applicationDisplayName()));
+            m_waitDoneDialog->setDescription(tr("Terminating background tasks..."));
             m_waitDoneDialog->show();
         });
         m_waitDoneDialogDelayTimer.start();

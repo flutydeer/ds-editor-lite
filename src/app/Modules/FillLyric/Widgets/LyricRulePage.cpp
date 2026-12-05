@@ -1,62 +1,48 @@
 #include "LyricRulePage.h"
 #include "LyricStyle.h"
-#include "UI/Utils/EditorQmlEngine.h"
-#include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickWidgetDirectTouch.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
+#include "UI/Dialogs/Base/QuickFormDialog.h"
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <lite/GUI/Utils/WindowDialogs.h>
-#include <QDialog>
+#include <QGuiApplication>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QVBoxLayout>
+#include <QtMath>
 
 namespace FillLyric {
-    LyricRulePage::LyricRulePage(QWidget *parent) : QQuickWidget(&sharedEditorQmlEngine(), parent) {
+    LyricRulePage::LyricRulePage(QWindow *owner) : QObject(owner) {
         QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
-        setResizeMode(SizeRootObjectToView);
-        setFocusPolicy(Qt::StrongFocus);
-        enableQuickWidgetDirectTouch(*this);
-        installEditorQuickIcons(*engine());
-        auto *theme = ThemeManager::instance();
-        const auto refresh = [this, theme] {
-            setClearColor(theme->semanticColor(QStringLiteral("surface.window")));
-            emit colorsChanged();
-        };
-        connect(theme, &ThemeManager::themeChanged, this, refresh);
-        refresh();
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+                &LyricRulePage::colorsChanged);
     }
 
     QVariantMap LyricRulePage::colors() const {
         return lyricControlColors();
     }
 
-    void LyricRulePage::loadPage(const QString &source, QVariantMap properties) {
-        properties.insert(QStringLiteral("editor"), QVariant::fromValue(this));
-        properties.insert(QStringLiteral("controlFont"), font());
-        setInitialProperties(properties);
-        setSource(QUrl(source));
-        if (auto *root = rootObject())
-            observeQuickWidgetOrigin(
-                *this, *root, [root](QPointF point) { root->setProperty("rootOrigin", point); });
-    }
-
     void LyricRulePage::showWarning(const QString &title, const QString &message) {
-        QDialog dialog(this);
+        auto *owner = qobject_cast<QWindow *>(parent());
+        QuickFormDialog dialog(owner, QuickDialogWindow::Frame::Native);
         dialog.setObjectName(QStringLiteral("lyricRuleWarning"));
-        dialog.setWindowTitle(title);
-        dialog.setWindowModality(Qt::WindowModal);
-        auto *layout = new QVBoxLayout(&dialog);
-        layout->setContentsMargins({});
-        layout->setSizeConstraint(QLayout::SetFixedSize);
-        auto *view = new LyricRulePage(&dialog);
-        view->loadPage(QStringLiteral("qrc:/ui/LyricRuleWarning.qml"),
-                       {{QStringLiteral("message"), message}});
-        if (auto *root = view->rootObject())
-            connect(root, SIGNAL(acknowledged()), &dialog, SLOT(accept()));
-        layout->addWidget(view);
-        view->setFocus();
-        WindowDialogs::exec(dialog);
+        dialog.setTitle(title);
+        dialog.setModality(Qt::WindowModal);
+        dialog.setFormMargins({});
+        auto *form = dialog.setFormSource(QUrl(QStringLiteral("qrc:/ui/LyricRuleWarning.qml")),
+            {{"dialog", QVariant::fromValue(&dialog)}, {"controlFont", QGuiApplication::font()},
+             {"message", message}});
+        connect(form, SIGNAL(acknowledged()), &dialog, SLOT(accept()));
+        if (owner) {
+            connect(owner, &QWindow::visibleChanged, &dialog, [&dialog](bool visible) {
+                if (!visible)
+                    dialog.reject();
+            });
+        }
+        const int width = qCeil(form->implicitWidth());
+        dialog.rootObject()->setWidth(width);
+        const QSize size(width, qCeil(form->implicitHeight()) + dialog.chromeHeight());
+        dialog.setMinimumSize(size);
+        dialog.setMaximumSize(size);
+        dialog.resize(size);
+        form->forceActiveFocus();
+        dialog.exec();
     }
 
     QStringList LyricRulePage::ruleLines(const QString &text) {

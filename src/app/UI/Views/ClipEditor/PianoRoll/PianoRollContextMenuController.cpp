@@ -1,6 +1,8 @@
 #include "PianoRollContextMenuController.h"
 
 #include "PianoRollGraphicsViewHelper.h"
+#include "AppContext.h"
+#include "Automation/CoreRuntime.h"
 #include "Controller/ClipController.h"
 #include "Controller/PlaybackController.h"
 #include "Global/AppGlobal.h"
@@ -21,6 +23,7 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/Utils/NotePasteUtils.h>
 #include <lite/ProjectModel/Voice/LanguageCompatibility.h>
+#include <lite/Support/ObjectContext.h>
 
 #include <QActionGroup>
 #include <QClipboard>
@@ -367,13 +370,22 @@ void PianoRollContextMenuController::openPhonemeEditor(SingingClip *clip, const 
     if (!clip)
         return;
     auto *note = clip->findNoteById(noteId);
-    if (!note || !note->canEditPhonemes())
+    const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
+    if (!note || !note->canEditPhonemes() || !runtime)
         return;
+    const auto version = runtime->documentVersion();
     auto *dialog = new PhonemeEditorDialog(note, owner);
-    connect(dialog, &PhonemeEditorDialog::accepted, this, [dialog, noteId] {
-        clipController->onNotePhonemesEdited(noteId, dialog->phonemeNames());
+    connect(dialog, &QuickFormDialog::finished, dialog, &QObject::deleteLater);
+    connect(this, &QObject::destroyed, dialog, &QObject::deleteLater);
+    connect(note, &QObject::destroyed, dialog, &PhonemeEditorDialog::reject);
+    ObjectContext::connect(dialog, &PhonemeEditorDialog::accepted, this,
+                           [dialog, runtime, version, noteId, target = QPointer(clip)] {
+        if (runtime && runtime->documentVersion() == version && target &&
+            clipController->clip() == target)
+            clipController->onNotePhonemesEdited(noteId, dialog->phonemeNames());
     });
     dialog->show();
+    dialog->requestActivate();
 }
 
 bool PianoRollContextMenuController::canResetPhonemeDurations(const SingingClip *clip,

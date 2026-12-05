@@ -6,14 +6,14 @@ import "qrc:/ui" as Ui
 
 FocusScope {
     id: warning
-    required property QtObject editor
+    required property QtObject dialog
     required property font controlFont
     required property string message
     property point rootOrigin
-    readonly property var colors: editor.colors
+    readonly property var colors: dialog.dialogColors
     signal acknowledged()
-    width: 420
-    height: Math.max(108, Math.min(280, text.implicitHeight + 70))
+    implicitWidth: 420
+    implicitHeight: Math.max(108, Math.min(280, text.implicitHeight + 70))
     Keys.onReturnPressed: warning.acknowledged()
     Keys.onEnterPressed: warning.acknowledged()
 

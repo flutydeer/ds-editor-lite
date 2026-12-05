@@ -3,8 +3,6 @@
 
 #include "WindowOwner.h"
 #include <QFileDialog>
-#include <QInputDialog>
-#include <QMessageBox>
 #include <lite/Core/SingletonRegistry.h>
 #include <memory>
 #include <vector>
@@ -47,15 +45,6 @@ namespace WindowDialogs {
                             const QString &filter, QString *selectedFilter = nullptr,
                             Qt::WindowModality modality = Qt::WindowModal);
     QString getExistingDirectory(Owner parent, const QString &caption, const QString &dir = {});
-    QString getText(Owner parent, const QString &title, const QString &label,
-                    QLineEdit::EchoMode mode, const QString &text, bool *ok = nullptr);
-    QMessageBox::StandardButton
-        question(Owner parent, const QString &title, const QString &text,
-                 QMessageBox::StandardButtons buttons = QMessageBox::Yes | QMessageBox::No,
-                 QMessageBox::StandardButton defaultButton = QMessageBox::NoButton);
-    void warning(Owner parent, const QString &title, const QString &text);
-    void critical(Owner parent, const QString &title, const QString &text);
-    void information(Owner parent, const QString &title, const QString &text);
 }
 
 #endif

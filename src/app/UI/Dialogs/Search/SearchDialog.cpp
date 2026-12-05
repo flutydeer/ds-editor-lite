@@ -6,16 +6,15 @@
 #include "Controller/EditorViewController.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Note.h>
+#include <lite/Support/ObjectContext.h>
 #include <QApplication>
 #include <QPainter>
 #include <QQmlEngine>
 #include <QQuickImageProvider>
-#include <QQuickWidget>
 #include <QScreen>
 #include <QStyle>
 #include <QStyleOptionButton>
 #include <QStyleOptionViewItem>
-#include <QVBoxLayout>
 
 namespace {
     class RadioIndicators final : public QQuickImageProvider {
@@ -52,43 +51,51 @@ namespace {
     };
 }
 
-SearchDialog::SearchDialog(SingingClip *clip, WindowDialogs::Owner parent) : Dialog(parent), m_clip(clip) {
+SearchDialog::SearchDialog(SingingClip *clip, WindowDialogs::Owner parent)
+    : QuickFormDialog(parent), m_clip(clip) {
     setProjectModal();
     if (clip)
-        connect(clip, &QObject::destroyed, this, &QDialog::reject);
-    setWindowTitle(tr("Search Lyrics"));
-    resize(150, 300);
-    auto *view = createBodyView();
-    if (!view->engine()->imageProvider(QStringLiteral("lyric-search-radio")))
-        view->engine()->addImageProvider(QStringLiteral("lyric-search-radio"), new RadioIndicators);
-    view->setObjectName(QStringLiteral("lyricSearch"));
-    setFocusProxy(view);
-    auto *layout = new QVBoxLayout(body());
-    layout->addWidget(view);
+        connect(clip, &QObject::destroyed, this, &SearchDialog::reject);
+    setTitle(tr("Search Lyrics"));
+    if (!engine()->imageProvider(QStringLiteral("lyric-search-radio")))
+        engine()->addImageProvider(QStringLiteral("lyric-search-radio"), new RadioIndicators);
+
+    const auto font = QGuiApplication::font();
+    const auto *style = QApplication::style();
     QStyleOptionButton radio;
-    radio.initFrom(this);
+    radio.fontMetrics = QFontMetrics(font);
     radio.text = QStringLiteral("M");
-    const auto label = fontMetrics().size(Qt::TextShowMnemonic, radio.text);
-    const auto button = QApplication::style()->sizeFromContents(QStyle::CT_RadioButton, &radio, label);
+    const auto label = radio.fontMetrics.size(Qt::TextShowMnemonic, radio.text);
+    const auto button = style->sizeFromContents(QStyle::CT_RadioButton, &radio, label);
     QStyleOptionViewItem row;
-    row.initFrom(this);
+    row.font = font;
+    row.fontMetrics = radio.fontMetrics;
     row.features = QStyleOptionViewItem::HasDisplay;
     row.text = radio.text;
-    const auto item = QApplication::style()->sizeFromContents(QStyle::CT_ItemViewItem, &row, {});
-    view->setInitialProperties({
-        {"controller", QVariant::fromValue(this)}, {"controlFont", font()},
-        {"rowSpacing", layout->spacing()},
-        {"radioSize", style()->pixelMetric(QStyle::PM_ExclusiveIndicatorWidth)},
-        {"radioSpacing", style()->pixelMetric(QStyle::PM_RadioButtonLabelSpacing)},
-        {"radioTextMargin", button.width() - label.width()}, {"radioHeight", button.height()},
-        {"resultHeight", item.height() + 8}
-    });
-    view->setSource(QUrl(QStringLiteral("qrc:/ui/SearchLyrics.qml")));
-    if (parent) {
-        const auto bounds = QApplication::primaryScreen()->geometry();
-        move(bounds.left() + bounds.width() * 3 / 4 - width() / 2,
-             bounds.top() + bounds.height() / 4 - height() / 2);
+    const auto item = style->sizeFromContents(QStyle::CT_ItemViewItem, &row, {});
+    setFormMargins({12 + style->pixelMetric(QStyle::PM_LayoutLeftMargin),
+                    12 + style->pixelMetric(QStyle::PM_LayoutTopMargin),
+                    12 + style->pixelMetric(QStyle::PM_LayoutRightMargin),
+                    style->pixelMetric(QStyle::PM_LayoutBottomMargin)});
+    setFormSource(QUrl(QStringLiteral("qrc:/ui/SearchLyrics.qml")),
+                  {{"controller", QVariant::fromValue(this)}, {"controlFont", font},
+                   {"rowSpacing", qMax(0, style->pixelMetric(QStyle::PM_LayoutVerticalSpacing))},
+                   {"radioSize", style->pixelMetric(QStyle::PM_ExclusiveIndicatorWidth)},
+                   {"radioSpacing", style->pixelMetric(QStyle::PM_RadioButtonLabelSpacing)},
+                   {"radioTextMargin", button.width() - label.width()},
+                   {"radioHeight", button.height()}, {"resultHeight", item.height() + 8}});
+    setMinimumWidth(320);
+    resize(320, 300);
+}
+
+void SearchDialog::placeInitialWindow() {
+    if (!transientParent() || !screen() || QGuiApplication::platformName() == QStringLiteral("cocoa")) {
+        QuickDialogWindow::placeInitialWindow();
+        return;
     }
+    const auto bounds = screen()->geometry();
+    setFramePosition({bounds.left() + bounds.width() * 3 / 4 - width() / 2,
+                      bounds.top() + bounds.height() / 4 - height() / 2});
 }
 
 QString SearchDialog::resultCountText() const {
@@ -96,6 +103,7 @@ QString SearchDialog::resultCountText() const {
 }
 
 void SearchDialog::search(const QString &text, const QString &mode, bool caseSensitive, bool regex) {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
     m_matches.clear();
     m_noteIds.clear();
     m_currentRow = -1;
@@ -119,6 +127,7 @@ void SearchDialog::search(const QString &text, const QString &mode, bool caseSen
 }
 
 void SearchDialog::selectRow(int row) {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
     if (!m_clip || row < 0 || row >= m_noteIds.size())
         return;
     auto *note = m_clip->findNoteById(m_noteIds[row]);

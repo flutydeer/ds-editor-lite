@@ -3,9 +3,8 @@
 #include <QtTest/QTest>
 #include "../TestSupport/TestAssertions.h"
 #include "Model/AppOptions/AppOptions.h"
-#include "UI/Dialogs/Base/Dialog.h"
-#include "UI/Dialogs/Base/DialogTitleBar.h"
-#include "UI/Views/Common/TempoEditWidget.h"
+#include "UI/Dialogs/Base/QuickFormDialog.h"
+#include "UI/Dialogs/Timeline/EditTempoDialog.h"
 
 #include <lite/GUI/Animation/IAnimatable.h>
 #include <lite/GUI/Controls/ProgressIndicator.h>
@@ -75,13 +74,12 @@ void NativeDesktopTests::dialogTitleBarRuntimeUpdate() {
     const auto restoreFrame = qScopeGuard([&] { appearance->nativeFrameOverride = previousFrame; });
     appearance->nativeFrameOverride = false;
 
-    Dialog dialog;
-    auto *bar = dialog.findChild<DialogTitleBar *>();
-    QVERIFY(bar && bar->rootObject());
-    auto *title = bar->rootObject()->property("titleBar").value<QQuickItem *>();
-    QVERIFY(title);
+    QuickFormDialog dialog;
+    dialog.resize(320, 120);
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    auto *title = dialog.rootObject()->findChild<QQuickItem *>(QStringLiteral("DialogTitleBar"));
+    QVERIFY(title);
 
     QEvent activate(QEvent::WindowActivate);
     QEvent deactivate(QEvent::WindowDeactivate);
@@ -114,10 +112,10 @@ void NativeDesktopTests::progressAndTapTempoLevels() {
 
     theme->setAnimationSettings(true, 2.0);
     qint64 now = 0;
-    TempoEditWidget tempo(nullptr, [&] { return now; });
-    QVERIFY(tempo.rootObject());
+    EditTempoDialog tempo(0, 120, {}, [&] { return now; });
+    QVERIFY(tempo.formItem());
     auto *editor = tempo.findChild<TimelineMarkerEditor *>();
-    auto *tap = tempo.rootObject()->findChild<QQuickItem *>(QStringLiteral("btnTapTempo"));
+    auto *tap = tempo.formItem()->findChild<QQuickItem *>(QStringLiteral("btnTapTempo"));
     QVERIFY(editor && tap);
     for (int i = 0; i < 13; ++i) {
         editor->recordTap();

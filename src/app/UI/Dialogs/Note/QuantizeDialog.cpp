@@ -1,40 +1,25 @@
 #include "QuantizeDialog.h"
 
 #include "UI/Utils/QuantizeOptions.h"
-#include "UI/Utils/QuickIconProvider.h"
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
-
+#include <QApplication>
 #include <QQuickItem>
-#include <QQuickWidget>
 #include <QStyle>
-#include <QVBoxLayout>
 
 QuantizeDialog::QuantizeDialog(WindowDialogs::Owner parent) : OKCancelDialog(parent) {
-    setWindowTitle(tr("Quantize"));
     setTitle(tr("Quantize"));
-
-    auto *view = createBodyView();
-    view->setObjectName(QStringLiteral("quantizeForm"));
-    installEditorQuickIcons(*view->engine());
-    auto *layout = new QVBoxLayout(body());
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(view);
-    view->setInitialProperties({
-        {"controller", QVariant::fromValue(this)}, {"controlFont", font()},
-        {"divisions", QuantizeOptions::strings()}, {"rowSpacing", layout->spacing()},
-        {"columnSpacing", style()->pixelMetric(QStyle::PM_LayoutHorizontalSpacing)}});
-    view->setSource(QUrl(QStringLiteral("qrc:/ui/QuantizeForm.qml")));
-    if (auto *form = view->rootObject()) {
-        const auto resizeToContent = [view, form] {
-            view->setFixedHeight(qCeil(form->implicitHeight()));
-        };
-        connect(form, &QQuickItem::implicitHeightChanged, view, resizeToContent);
-        resizeToContent();
-    }
-
-    connect(okButton(), &AccentButton::clicked, this, &QDialog::accept);
-    connect(cancelButton(), &Button::clicked, this, &QDialog::reject);
+    setHeading(tr("Quantize"));
+    const auto *style = QApplication::style();
+    auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/QuantizeForm.qml")), {
+        {"controller", QVariant::fromValue(this)}, {"controlFont", QGuiApplication::font()},
+        {"divisions", QuantizeOptions::strings()},
+        {"rowSpacing", style->pixelMetric(QStyle::PM_LayoutVerticalSpacing)},
+        {"columnSpacing", style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing)}});
+    fitToForm();
+    const auto updateMinimumHeight = [this, form] {
+        setMinimumHeight(chromeHeight() + qCeil(form->implicitHeight()));
+    };
+    connect(form, &QQuickItem::implicitHeightChanged, this, updateMinimumHeight);
+    updateMinimumHeight();
 }
 
 void QuantizeDialog::setQuantize(int quantize) {

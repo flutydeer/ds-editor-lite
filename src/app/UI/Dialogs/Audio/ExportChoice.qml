@@ -15,7 +15,7 @@ ThemedChoice {
     rootOrigin: form.rootOrigin
     colors: form.colors
     font: form.controlFont
-    implicitWidth: form.editor.choiceWidth(model, acceptsText)
+    implicitWidth: form.editor.choiceWidth(model, acceptsText, font)
     popupType: Basic.Popup.Window
     maximumPopupHeight: Math.max(120, Screen.height - 80)
     displayText: acceptsText ? (edit.activeFocus ? "" : inputText) : currentText

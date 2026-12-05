@@ -4,7 +4,7 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include "SegmentedTabBar.h"
+#include "UI/Utils/WindowControlAppearance.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 

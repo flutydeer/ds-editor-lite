@@ -4,14 +4,12 @@
 #include "Automation/CoreRuntime.h"
 #include "Modules/FillLyric/Utils/LyricRuleAutomationUtils.h"
 #include "Modules/FillLyric/Utils/TextSplitter.h"
+#include <lite/Support/ObjectContext.h>
 
 #include <algorithm>
 
 namespace FillLyric {
-    SplitterConfigTab::SplitterConfigTab(QWidget *parent) : LyricRulePage(parent) {
-        setObjectName(QStringLiteral("SplitterConfigTab"));
-        loadPage(QStringLiteral("qrc:/ui/SplitterRuleConfig.qml"));
-    }
+    SplitterConfigTab::SplitterConfigTab(QWindow *owner) : LyricRulePage(owner) {}
 
     void SplitterConfigTab::loadFromOption(const FillLyricOption *opt) {
         selectRule(-1);
@@ -117,6 +115,7 @@ namespace FillLyric {
     }
 
     void SplitterConfigTab::applyConfig() {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         for (int row = 0; row < m_rules.rowCount(); ++row) {
             const auto &item = m_rules[row];
             if (item.builtin)

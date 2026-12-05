@@ -2604,14 +2604,14 @@ errors: %1</source>
     </message>
 </context>
 <context>
-    <name>FillLyric::LyricExtWidget</name>
+    <name>FillLyric::LyricPreviewItem</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricExtWidget.cpp" line="21"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricPreviewItem.cpp" line="21"/>
         <source>Fold Left</source>
         <translation>折叠左侧</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricExtWidget.cpp" line="23"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricPreviewItem.cpp" line="23"/>
         <source>Test</source>
         <translation>测试</translation>
     </message>
@@ -3547,15 +3547,6 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     </message>
 </context>
 <context>
-    <name>LanguageComboBox</name>
-    <message>
-        <location filename="../../UI/Views/Common/LanguageComboBox.cpp" line="15"/>
-        <location filename="../../UI/Views/Common/LanguageComboBox.cpp" line="61"/>
-        <source>Follow singer</source>
-        <translation>跟随歌手</translation>
-    </message>
-</context>
-<context>
     <name>LanguageCompatibility</name>
     <message>
         <location filename="../../../libs/ProjectModel/Voice/LanguageCompatibility.cpp" line="28"/>
@@ -3746,100 +3737,100 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     </message>
 </context>
 <context>
-    <name>LyricBaseWidget</name>
+    <name>LyricInputItem</name>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="32"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="32"/>
         <source>Import Lrc</source>
         <translation>导入 LRC</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="34"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="34"/>
         <source>Reread Note</source>
         <translation>重新读取音符</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="36"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="36"/>
         <source>Lyric Prev</source>
         <translation>歌词预览</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="44"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="44"/>
         <source>Please input lyric here.</source>
         <translation>请在此处输入歌词。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="48"/>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="239"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="48"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="239"/>
         <source>Note Count: %L1</source>
         <translation>音符数：%L1</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="52"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="52"/>
         <source>split lyric to preview dialog</source>
         <translation>拆分歌词到预览对话框</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="66"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="66"/>
         <source>Fill-in Options:</source>
         <translation>填词选项：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="87"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="87"/>
         <source>Split Mode :</source>
         <translation>分割模式：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="91"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="91"/>
         <source>Auto</source>
         <translation>自动</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="92"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="92"/>
         <source>By Char</source>
         <translation>按字符</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="93"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="93"/>
         <source>Custom</source>
         <translation>自定义</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="107"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="107"/>
         <source>Lyric Language :</source>
         <translation>填词语种：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="116"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="116"/>
         <source>Skip Slur Note</source>
         <translation>跳过连音音符</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="244"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="244"/>
         <source>Open Lrc File</source>
         <translation>打开 LRC 文件</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="245"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="245"/>
         <source>Lrc Files (*.lrc)</source>
         <translation>LRC 文件 (*.lrc)</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="253"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="253"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="254"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="254"/>
         <source>Failed to decode lrc file.</source>
         <translation>解码 LRC 文件失败。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="286"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="286"/>
         <source>Auto Detect</source>
         <translation>自动检测</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Widgets/LyricBaseWidget.cpp" line="319"/>
+        <location filename="../../Modules/FillLyric/Widgets/LyricInputItem.cpp" line="319"/>
         <source>The chosen language ranks first. Characters the lyric engine cannot identify fall back to it.</source>
         <translation>所选语种排在最前，填词引擎无法识别的字会交给它。</translation>
     </message>
@@ -4563,6 +4554,19 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     </message>
 </context>
 <context>
+    <name>MessageDialog</name>
+    <message>
+        <location filename="../../UI/Quick/MessageForm.qml" line="90"/>
+        <source>Hide Details...</source>
+        <translation>隐藏详情...</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Quick/MessageForm.qml" line="91"/>
+        <source>Show Details...</source>
+        <translation>显示详情...</translation>
+    </message>
+</context>
+<context>
     <name>MidiConverter</name>
     <message>
         <location filename="../../../libs/ProjectConverters/MidiConverter.cpp" line="151"/>
@@ -4633,14 +4637,6 @@ error: %2</source>
         <translation>保存 MIDI 文件失败。
 路径：%1
 错误：%2</translation>
-    </message>
-</context>
-<context>
-    <name>MidiConverterDialog</name>
-    <message>
-        <location filename="../../Modules/ProjectConverters/MidiConverterDialog.cpp" line="9"/>
-        <source>Configure MIDI Import</source>
-        <translation>配置 MIDI 导入</translation>
     </message>
 </context>
 <context>
@@ -5160,6 +5156,11 @@ type: %L1</source>
         <location filename="../../UI/Dialogs/PackageManager/PackageManagerDialog.cpp" line="149"/>
         <source>Verify Package</source>
         <translation>验证包</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/PackageManager/PackageManagerDialog.cpp" line="151"/>
+        <source>OK</source>
+        <translation>确定</translation>
     </message>
     <message>
         <location filename="../../UI/Dialogs/PackageManager/PackageManagerDialog.cpp" line="115"/>
@@ -6546,18 +6547,14 @@ All current mix settings will be lost.</source>
     </message>
 </context>
 <context>
-    <name>TempoEditWidget</name>
+    <name>TimelineMarkerEditor</name>
     <message>
-        <location filename="../../UI/Views/Common/TempoEditWidget.cpp" line="36"/>
-        <location filename="../../UI/Views/Common/TempoEditWidget.cpp" line="68"/>
-        <location filename="../../UI/Views/Common/TempoEditWidget.cpp" line="74"/>
+        <location filename="../../UI/Views/Common/TimelineMarkerEditor.cpp" line="137"/>
         <source>Tap Tempo</source>
         <translation>敲击测速</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/Common/TempoEditWidget.cpp" line="74"/>
-        <location filename="../../UI/Views/Common/TempoEditWidget.cpp" line="85"/>
-        <location filename="../../UI/Views/Common/TempoEditWidget.cpp" line="97"/>
+        <location filename="../../UI/Views/Common/TimelineMarkerEditor.cpp" line="137"/>
         <source>Keep Tapping</source>
         <translation>继续敲击</translation>
     </message>

@@ -1,9 +1,10 @@
 #pragma once
 
-#include "UI/Dialogs/Base/Dialog.h"
+#include "UI/Dialogs/Base/QuickFormDialog.h"
 #include <lite/ProjectModel/AppModel/SingingClip.h>
+#include <QPointer>
 
-class SearchDialog final : public Dialog {
+class SearchDialog final : public QuickFormDialog {
     Q_OBJECT
     Q_PROPERTY(QStringList matches READ matches NOTIFY resultsChanged)
     Q_PROPERTY(QString resultCountText READ resultCountText NOTIFY resultsChanged)
@@ -20,6 +21,9 @@ public:
 signals:
     void resultsChanged();
     void currentRowChanged();
+
+protected:
+    void placeInitialWindow() override;
 
 private:
     QPointer<SingingClip> m_clip;

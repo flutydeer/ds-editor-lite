@@ -40,7 +40,6 @@
 #include "UI/Window/MainWindow.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
-#include "UI/Dialogs/Base/Dialog.h"
 
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Controls/Button.h>
@@ -489,8 +488,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     const auto detach = qScopeGuard([&] {
         clipController->setClip(nullptr);
         trackController->setPresentationWindow(nullptr);
-        Dialog::setGlobalContext(nullptr);
-        Toast::setGlobalContext(nullptr);
+        Toast::setPresentationWindow(nullptr);
     });
     auto *tracks = window.tracks()->canvas();
     auto *piano = window.findChild<PianoRollCanvasItem *>();

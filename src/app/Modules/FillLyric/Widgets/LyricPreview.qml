@@ -9,7 +9,7 @@ FocusScope {
     required property QtObject editor
     required property font controlFont
     property font gridFont: controlFont
-    property point rootOrigin: Qt.point(0, 0)
+    readonly property point rootOrigin: Geometry.screenOrigin(root, root.Window.contentItem, Qt.point(0, 0))
     property bool showControls: false
     property string foldText
     property string countText
@@ -29,7 +29,7 @@ FocusScope {
         visible: root.showControls
         spacing: 6
         ToolButton { objectName: "lyricFoldInput"; text: root.foldText; onClicked: root.editor.foldLeftRequested() }
-        ToolButton { objectName: "lyricTest"; text: qsTranslate("FillLyric::LyricExtWidget", "Test"); onClicked: root.editor.insertTextRequested() }
+        ToolButton { objectName: "lyricTest"; text: qsTranslate("FillLyric::LyricPreviewItem", "Test"); onClicked: root.editor.insertTextRequested() }
     }
     Ui.ScreenControlShape {
         id: frame
@@ -53,7 +53,7 @@ FocusScope {
             focus: true
             activeFocusOnTab: true
             Accessible.role: Accessible.Table
-            Accessible.name: qsTranslate("LyricBaseWidget", "Lyric Prev")
+            Accessible.name: qsTranslate("LyricInputItem", "Lyric Prev")
             Item {
                 id: pixels
                 objectName: "lyricGridRaster"

@@ -6,8 +6,7 @@
     "styleSheets": [
         "base.qss",
         "controls.qss",
-        "clip-editor.qss",
-        "dialogs.qss"
+        "clip-editor.qss"
     ],
     "appColorPalette": "app-color-palette.json",
     "lyricStyleSheet": "lyricwrapview.qss"

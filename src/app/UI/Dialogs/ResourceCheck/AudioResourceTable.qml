@@ -6,12 +6,13 @@ import "qrc:/ui" as Ui
 
 FocusScope {
     id: form
+    objectName: "audioResourceView"
     focus: true
     required property var controller
     required property var colors
     required property font controlFont
-    required property int spacing
-    property point windowOrigin
+    required property point rootOrigin
+    readonly property int spacing: 6
     readonly property color surface: colors["surface.window"]
     readonly property var initialWidths: controller.columnWidths(controlFont)
     readonly property int rowHeight: Math.ceil(metrics.height) + 10
@@ -23,7 +24,7 @@ FocusScope {
     component Label: Ui.ScreenLabel {
         font: form.controlFont
         originRoot: form
-        rootOrigin: form.windowOrigin
+        rootOrigin: form.rootOrigin
         elide: Qt.ElideRight
     }
 
@@ -31,7 +32,7 @@ FocusScope {
         colors: form.colors
         font: form.controlFont
         originRoot: form
-        rootOrigin: form.windowOrigin
+        rootOrigin: form.rootOrigin
         underlyingColor: form.surface
         // The button's styled backing and face both use this fill.
         underlay: fill

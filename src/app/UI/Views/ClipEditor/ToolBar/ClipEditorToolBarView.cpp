@@ -24,7 +24,7 @@
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <lite/GUI/Utils/QuickWidgetOrigin.h>
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -803,11 +803,10 @@ void ClipEditorToolBarViewPrivate::onManagePresetsAction(const SingerInfo &singe
                                  : SpeakerMixData();
     auto *dialog = new SpeakerMixDialog(singerInfo, initialData, parent);
     dialog->setProjectModal();
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
     closeWhenClipChanges(*dialog);
     auto finished = [this, dialog, clip, clipId, singerInfo, context, runtime](int result) {
         const SingletonRegistry::Scope scope(m_context);
-        if (result == QDialog::Accepted && runtime && clip && m_singingClip == clip) {
+        if (result == QuickFormDialog::Accepted && runtime && clip && m_singingClip == clip) {
             const auto data = dialog->speakerMixData();
             if (!SpeakerMixModel::isSpeakerMixDataSingle(data)) {
                 confirmLanguageRepair(singerInfo, [runtime, context, clipId, singerInfo, data](
@@ -822,6 +821,8 @@ void ClipEditorToolBarViewPrivate::onManagePresetsAction(const SingerInfo &singe
         }
         refreshSingerComboPresentation();
     };
-    connect(dialog, &QDialog::finished, this, std::move(finished), Qt::SingleShotConnection);
+    connect(dialog, &QuickFormDialog::finished, this, std::move(finished), Qt::SingleShotConnection);
+    connect(dialog, &QuickFormDialog::finished, dialog, &QObject::deleteLater);
     dialog->show();
+    dialog->requestActivate();
 }

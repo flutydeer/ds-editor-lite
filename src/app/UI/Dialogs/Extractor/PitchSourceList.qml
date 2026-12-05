@@ -2,13 +2,16 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-Item {
+FocusScope {
     id: form
+    focus: true
     implicitWidth: 256
     implicitHeight: 192
     required property var controller
     required property list<string> labels
     required property font controlFont
+    property point rootOrigin
+    property alias currentIndex: sources.currentIndex
     readonly property var colors: controller.dialogColors
     readonly property int rowHeight: Math.ceil(metrics.height) + 8
     readonly property int longest: Math.ceil(labels.reduce(
@@ -121,7 +124,7 @@ Item {
                 color: form.colors["text.primary"]
                 backgroundColor: Qt.tint(form.colors["surface.window"], row.backgroundColor)
                 originRoot: form
-                rootOrigin: Qt.point(0, 0)
+                rootOrigin: form.rootOrigin
             }
             HoverHandler { id: hover }
             TapHandler { onTapped: sources.select(row.index) }

@@ -204,17 +204,12 @@ void MainMenuViewPrivate::onExportMidiFile() {
 
 void MainMenuViewPrivate::onExportAudioFile() {
     Q_Q(MainMenuView);
-    const auto dialog = new AudioExportDialog(q->commandWindow());
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->open();
+    AudioExportDialog::openForOwner(AudioExportDialog::Variant::Simple, q->commandWindow());
 }
 
 void MainMenuViewPrivate::onExportAudioAdvancedFile() {
     Q_Q(MainMenuView);
-    const auto dialog = new AudioExportDialog(AudioExportDialog::Variant::Advanced,
-                                             q->commandWindow());
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->open();
+    AudioExportDialog::openForOwner(AudioExportDialog::Variant::Advanced, q->commandWindow());
 }
 
 void MainMenuViewPrivate::onUndoRedoChanged(bool canUndo, const QString &undoName, bool canRedo,
@@ -297,8 +292,8 @@ void MainMenuViewPrivate::onExtractPitchParam() {
     }
 
     ExtractPitchParamDialog dialog(clips, q_ptr->commandWindow());
-    dialog.setWindowModality(Qt::WindowModal);
-    if (dialog.exec() != QDialog::Accepted || dialog.selectedClipId == -1) {
+    dialog.setModality(Qt::WindowModal);
+    if (dialog.exec() != QuickFormDialog::Accepted || dialog.selectedClipId == -1) {
         qDebug() << "User canceled get pitch param from audio clip";
         return;
     }
@@ -329,8 +324,7 @@ void MainMenuViewPrivate::onQuantize() {
     QuantizeDialog dialog(q_ptr->commandWindow());
     dialog.setProjectModal();
     dialog.setQuantize(appStatus->pianoRollQuantize);
-    dialog.exec();
-    if (dialog.result() != QDialog::Accepted)
+    if (dialog.exec() != QuickFormDialog::Accepted)
         return;
 
     clipController->onQuantizeNotes(dialog.quantize(), dialog.quantizeStart(),
@@ -587,8 +581,9 @@ void MainMenuViewPrivate::initFileActions() {
     actionOpenPackageManager = new QAction(tr("Manage packages"), this);
     connect(actionOpenPackageManager, &QAction::triggered, this, [q] {
         auto *dialog = new PackageManagerDialog(q->commandWindow());
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
         dialog->show();
+        dialog->requestActivate();
     });
 }
 

@@ -27,7 +27,6 @@
 #include <QFileInfo>
 #include <QScopeGuard>
 #include <QSignalSpy>
-#include <QAbstractButton>
 #include <QPointer>
 #include <QSemaphore>
 #include <QtTest>
@@ -161,7 +160,7 @@ void ApplicationGuiTests::projectOpenWaitsForPackageMetadata() {
     workflow->requestOpen(path);
     QPointer<ProgressDialog> progress;
     QTRY_VERIFY(([&] {
-        for (auto *window : QApplication::topLevelWidgets()) {
+        for (auto *window : QGuiApplication::topLevelWindows()) {
             if (auto *dialog = qobject_cast<ProgressDialog *>(window); dialog && dialog->isVisible()) {
                 progress = dialog;
                 return true;
@@ -174,8 +173,7 @@ void ApplicationGuiTests::projectOpenWaitsForPackageMetadata() {
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     if (completion == QStringLiteral("cancel")) {
-        QVERIFY(progress && progress->windowHandle());
-        QTest::keyClick(progress->windowHandle(), Qt::Key_Escape);
+        QTest::keyClick(progress.data(), Qt::Key_Escape);
         QTRY_VERIFY(!workflow->busy());
         appStatus->packageModuleStatus = AppStatus::ModuleStatus::Ready;
     } else {
@@ -597,7 +595,7 @@ void ApplicationGuiTests::pendingProjectLoadCanCancelOrRequestExit() {
     if (cancelFromProgress) {
         QPointer<ProgressDialog> progress;
         QTRY_VERIFY(([&] {
-            for (auto *window : QApplication::topLevelWidgets()) {
+            for (auto *window : QGuiApplication::topLevelWindows()) {
                 if (auto *dialog = qobject_cast<ProgressDialog *>(window);
                     dialog && dialog->isVisible()) {
                     progress = dialog;
@@ -606,16 +604,10 @@ void ApplicationGuiTests::pendingProjectLoadCanCancelOrRequestExit() {
             }
             return false;
         })());
-        QAbstractButton *cancel = nullptr;
-        for (auto *button : progress->findChildren<QAbstractButton *>()) {
-            if (button->text() == ProgressDialog::tr("Cancel"))
-                cancel = button;
-        }
-        QVERIFY(cancel && cancel->isEnabled());
         if (action == QStringLiteral("close"))
             progress->close();
         else
-            QTest::mouseClick(cancel, Qt::LeftButton);
+            QVERIFY(TestSupport::clickDialogButton(*progress, ProgressDialog::tr("Cancel")));
         QTRY_VERIFY(progress.isNull());
     } else if (action == QStringLiteral("edit")) {
         QVERIFY(runtime.project().renameTrack(

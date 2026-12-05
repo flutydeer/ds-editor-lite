@@ -695,15 +695,6 @@ QDialog {
     background: ${surface.input};
 }
 
-QLabel#DialogTitleLabel {
-    font-size: 13pt
-}
-
-DialogButtonBar {
-    background: ${overlay.scrim};
-    border: none;
-}
-
 /* Drag Handle */
 #dragHandle {
     color: ${text.secondary};

@@ -1,4 +1,4 @@
-#include "LyricBaseWidget.h"
+#include "LyricInputItem.h"
 #include "LyricStyle.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -7,10 +7,11 @@
 #include "Utils/LanguageDisplayUtils.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
-#include <QApplication>
+#include "UI/Dialogs/Base/MessageDialog.h"
+#include <QGuiApplication>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickWindow>
 
 namespace FillLyric {
     static std::vector<std::string> toStdVector(const QStringList &qsl) {
@@ -23,56 +24,43 @@ namespace FillLyric {
         return v;
     }
 
-    LyricBaseWidget::LyricBaseWidget(const LyricTabConfig &config,
-                                     LyricLanguageContextPtr languageContext, QWidget *parent)
-        : QQuickWidget(&sharedEditorQmlEngine(), parent),
+    LyricInputItem::LyricInputItem(const LyricTabConfig &config,
+                                     LyricLanguageContextPtr languageContext, QQuickItem *parent)
+        : QQuickItem(parent),
           m_languageContext(std::move(languageContext)),
           m_splitMode(config.splitMode), m_fontSize(std::max(9.0, config.lyricBaseFontSize)) {
         QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        setFocusPolicy(Qt::StrongFocus);
-        setResizeMode(QQuickWidget::SizeRootObjectToView);
-        m_previewText = QCoreApplication::translate("LyricBaseWidget", "Lyric Prev");
+        m_previewText = QCoreApplication::translate("LyricInputItem", "Lyric Prev");
         refreshLanguageCombo();
         connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                &LyricBaseWidget::appearanceChanged);
-        const auto refresh = [this] {
-            setClearColor(
-                ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
-        };
-        connect(this, &LyricBaseWidget::appearanceChanged, this, refresh);
-        refresh();
-        installEditorQuickIcons(*engine());
-        setInitialProperties({
-            {"editor", QVariant::fromValue(this)},
-            {"controlFont", font()},
-            {"optionIconColor", QApplication::palette().color(QPalette::ButtonText)}
-        });
-        setSource(QUrl(QStringLiteral("qrc:/ui/LyricInputForm.qml")));
-        if (auto *form = rootObject()) {
-            observeQuickWidgetOrigin(*this, *form,
-                                     [form](QPointF pos) { form->setProperty("rootOrigin", pos); });
-            const auto fitTools = [this, form] { setMinimumWidth(qCeil(form->implicitWidth())); };
-            connect(form, &QQuickItem::implicitWidthChanged, this, fitTools);
-            fitTools();
-        }
+                &LyricInputItem::appearanceChanged);
+        auto &engine = sharedEditorQmlEngine();
+        installEditorQuickIcons(engine);
+        auto *form = createEditorSceneItem(engine, *this, QUrl(QStringLiteral("qrc:/ui/LyricInputForm.qml")),
+            {{"editor", QVariant::fromValue(this)}, {"controlFont", QGuiApplication::font()},
+             {"optionIconColor", QGuiApplication::palette().color(QPalette::ButtonText)}});
+        const auto fitTools = [this, form] { setImplicitWidth(qCeil(form->implicitWidth())); };
+        connect(form, &QQuickItem::implicitWidthChanged, this, fitTools);
+        connect(&engine, &EditorQmlEngine::interfaceFontChanged, form,
+                [form] { form->setProperty("controlFont", QGuiApplication::font()); });
+        fitTools();
     }
 
-    LyricBaseWidget::~LyricBaseWidget() {
-        setSource({});
+    LyricInputItem::~LyricInputItem() {
+        qDeleteAll(childItems());
     }
 
-    QVariantMap LyricBaseWidget::colors() const {
+    QVariantMap LyricInputItem::colors() const {
         return lyricControlColors();
     }
 
-    std::vector<std::string> LyricBaseWidget::priorityLanguages() const {
+    std::vector<std::string> LyricInputItem::priorityLanguages() const {
         if (!m_languageContext)
             return {};
         return toStdVector(m_languageContext->priorityLanguages());
     }
 
-    void LyricBaseWidget::setLyricText(const QString &text) {
+    void LyricInputItem::setLyricText(const QString &text) {
         if (m_text == text)
             return;
         m_text = text;
@@ -80,7 +68,7 @@ namespace FillLyric {
         updateCount();
     }
 
-    void LyricBaseWidget::setSkipSlur(bool skip) {
+    void LyricInputItem::setSkipSlur(bool skip) {
         if (m_skipSlur == skip)
             return;
         m_skipSlur = skip;
@@ -94,7 +82,7 @@ namespace FillLyric {
         emit splitOptionChanged();
     }
 
-    void LyricBaseWidget::setSplitMode(int mode) {
+    void LyricInputItem::setSplitMode(int mode) {
         if (mode < Auto || mode > Custom || mode == m_splitMode)
             return;
         m_splitMode = mode;
@@ -104,7 +92,7 @@ namespace FillLyric {
         emit splitOptionChanged();
     }
 
-    void LyricBaseWidget::setSplitters(const QString &text) {
+    void LyricInputItem::setSplitters(const QString &text) {
         if (m_splitters == text)
             return;
         m_splitters = text;
@@ -112,7 +100,7 @@ namespace FillLyric {
         updateCount();
     }
 
-    void LyricBaseWidget::zoomText(double step) {
+    void LyricInputItem::zoomText(double step) {
         if (m_fontSize + step <= 0 || step == 0)
             return;
         m_fontSize += step;
@@ -120,25 +108,25 @@ namespace FillLyric {
         emit modifyOption();
     }
 
-    void LyricBaseWidget::setToTableVisible(bool visible) {
+    void LyricInputItem::setToTableVisible(bool visible) {
         if (m_toTableVisible == visible)
             return;
         m_toTableVisible = visible;
         emit controlsChanged();
     }
 
-    void LyricBaseWidget::setLyricPrevText(const QString &text) {
+    void LyricInputItem::setLyricPrevText(const QString &text) {
         if (m_previewText == text)
             return;
         m_previewText = text;
         emit controlsChanged();
     }
 
-    QString LyricBaseWidget::noteCount() const {
-        return QCoreApplication::translate("LyricBaseWidget", "Note Count: %L1").arg(m_count);
+    QString LyricInputItem::noteCount() const {
+        return QCoreApplication::translate("LyricInputItem", "Note Count: %L1").arg(m_count);
     }
 
-    void LyricBaseWidget::updateCount() {
+    void LyricInputItem::updateCount() {
         int count = 0;
         for (const auto &line : splitLyric(m_text))
             count += int(line.size());
@@ -148,19 +136,22 @@ namespace FillLyric {
         emit noteCountChanged();
     }
 
-    void LyricBaseWidget::onBtnImportLrcClicked() {
+    void LyricInputItem::onBtnImportLrcClicked() {
         const QString fileName = WindowDialogs::getOpenFileName(
-            this, QCoreApplication::translate("LyricBaseWidget", "Open Lrc File"), "",
-            QCoreApplication::translate("LyricBaseWidget", "Lrc Files (*.lrc)"));
+            window(), QCoreApplication::translate("LyricInputItem", "Open Lrc File"), "",
+            QCoreApplication::translate("LyricInputItem", "Lrc Files (*.lrc)"));
         if (fileName.isEmpty()) {
             return;
         }
 
         LrcTools::LrcDecoder decoder;
         if (!decoder.decode(fileName)) {
-            WindowDialogs::warning(
-                this, QCoreApplication::translate("LyricBaseWidget", "Error"),
-                QCoreApplication::translate("LyricBaseWidget", "Failed to decode lrc file."));
+            auto *warning = new MessageDialog(QCoreApplication::translate("LyricInputItem", "Error"),
+                QCoreApplication::translate("LyricInputItem", "Failed to decode lrc file."), window());
+            warning->setModality(Qt::WindowModal);
+            warning->addButton(QCoreApplication::translate("QPlatformTheme", "OK"), 0, QDialogButtonBox::AcceptRole);
+            connect(warning, &QuickDialogWindow::closed, warning, &QObject::deleteLater);
+            warning->show();
             return;
         }
 
@@ -168,7 +159,7 @@ namespace FillLyric {
         setLyricText(lyrics.join("\n"));
     }
 
-    QList<QList<LangNote>> LyricBaseWidget::splitLyric(const QString &lyric) const {
+    QList<QList<LangNote>> LyricInputItem::splitLyric(const QString &lyric) const {
         const auto splitType = static_cast<SplitType>(m_splitMode);
 
         QList<QList<LangNote>> splitNotes;
@@ -184,9 +175,9 @@ namespace FillLyric {
         return splitNotes;
     }
 
-    void LyricBaseWidget::refreshLanguageCombo() {
+    void LyricInputItem::refreshLanguageCombo() {
         m_languageIds = {QString{}};
-        m_languages = {QCoreApplication::translate("LyricBaseWidget", "Auto Detect")};
+        m_languages = {QCoreApplication::translate("LyricInputItem", "Auto Detect")};
         if (m_languageContext) {
             for (const auto &language : m_languageContext->selectableLanguages()) {
                 if (!language.isEmpty() && !m_languageIds.contains(language)) {
@@ -200,12 +191,12 @@ namespace FillLyric {
         emit languagesChanged();
     }
 
-    int LyricBaseWidget::languageIndex() const {
+    int LyricInputItem::languageIndex() const {
         return m_languageContext ? qMax(0, int(m_languageIds.indexOf(m_languageContext->choice())))
                                  : 0;
     }
 
-    void LyricBaseWidget::chooseLanguage(int index) {
+    void LyricInputItem::chooseLanguage(int index) {
         if (!m_languageContext || index < 0 || index >= m_languageIds.size() ||
             index == languageIndex())
             return;
@@ -217,7 +208,7 @@ namespace FillLyric {
         emit modifyOption();
     }
 
-    void LyricBaseWidget::revertLanguageChoice() {
+    void LyricInputItem::revertLanguageChoice() {
         if (!m_languageContext)
             return;
         m_languageContext->restoreChoice(m_previousLanguageChoice, m_previousChoiceIsExplicit);

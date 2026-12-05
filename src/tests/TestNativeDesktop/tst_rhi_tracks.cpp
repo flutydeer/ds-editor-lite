@@ -13,7 +13,6 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/Inference/EditSessionManager.h"
-#include "UI/Dialogs/Base/Dialog.h"
 #include <lite/GUI/Controls/Toast.h>
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/TrackEditor/TrackListView.h"
@@ -202,8 +201,7 @@ void NativeDesktopTests::rhiTrackNavigationKeepsTheCanvasAndTrackListAligned() {
     const auto reset = qScopeGuard([] {
         clipController->setClip(nullptr);
         trackController->setPresentationWindow(nullptr);
-        Dialog::setGlobalContext(nullptr);
-        Toast::setGlobalContext(nullptr);
+        Toast::setPresentationWindow(nullptr);
     });
     auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
     for (int index = 0; index < 8; ++index) {

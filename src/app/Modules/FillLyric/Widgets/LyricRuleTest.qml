@@ -6,6 +6,7 @@ import "qrc:/ui" as Ui
 
 FocusScope {
     id: page
+    objectName: "RuleTestTab"
     required property QtObject editor
     required property font controlFont
     property point rootOrigin: Qt.point(0, 0)

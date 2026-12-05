@@ -2,7 +2,7 @@
 #define PACKAGEMANAGERDIALOG_H
 
 #include "Model/AppStatus/AppStatus.h"
-#include "UI/Dialogs/Base/Dialog.h"
+#include "UI/Dialogs/Base/QuickFormDialog.h"
 #include <lite/PackageManager/Models/PackageInfo.h>
 
 #include <QAbstractItemModel>
@@ -11,7 +11,7 @@ class QItemSelectionModel;
 class PackageFilterProxyModel;
 class PackageListModel;
 
-class PackageManagerDialog : public Dialog {
+class PackageManagerDialog : public QuickFormDialog {
     Q_OBJECT
     Q_PROPERTY(QAbstractItemModel *packages READ packages CONSTANT)
     Q_PROPERTY(int currentPackageRow READ currentPackageRow NOTIFY currentPackageChanged)
@@ -51,7 +51,6 @@ private:
     void loadPackageList();
     const PackageInfo *selectedPackage() const;
 
-    QQuickWidget *view = nullptr;
     QItemSelectionModel *selection = nullptr;
     PackageListModel *listModel = nullptr;
     PackageFilterProxyModel *proxyModel = nullptr;

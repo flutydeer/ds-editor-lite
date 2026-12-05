@@ -7,8 +7,7 @@ namespace FillLyric {
         Q_PROPERTY(QString splitOutput READ splitOutput NOTIFY resultsChanged)
         Q_PROPERTY(QString tagOutput READ tagOutput NOTIFY resultsChanged)
     public:
-        explicit RuleTestTab(QWidget *parent = nullptr);
-        ~RuleTestTab() override;
+        using LyricRulePage::LyricRulePage;
 
         QString splitOutput() const {
             return m_splitOutput;

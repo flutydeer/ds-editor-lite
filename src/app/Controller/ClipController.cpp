@@ -95,6 +95,31 @@ namespace {
         };
     }
 
+    QList<Automation::NoteWordEditDto> filledWordEdits(const QList<Note *> &notes,
+                                                      const LyricResult &result) {
+        QList<Automation::NoteWordEditDto> edits;
+        qsizetype index = 0;
+        for (const auto *note : notes) {
+            auto edit = wordEditDto(*note);
+            if (!result.skipSlur || !note->isSlur()) {
+                if (index == result.langNotes.size())
+                    break;
+                const auto &word = result.langNotes.at(index++);
+                edit.lyric = word.lyric;
+                if (Note::isSlurLyric(word.lyric) || Note::isSyllabificationLyric(word.lyric))
+                    edit.phonemes = {};
+                // An unroutable token keeps the note's language unspecified.
+                edit.language = word.language == QLatin1String("unknown") ? QString() : word.language;
+                edit.pronunciation = Pronunciation(word.syllable, word.syllableRevised);
+                edit.pronunciationCandidates = word.candidates;
+                edit.replacePronunciation = word.revised;
+                edit.replacePronunciationCandidates = true;
+            }
+            edits.append(std::move(edit));
+        }
+        return edits;
+    }
+
     void revealInsertedNotes(SingingClip *clip, const Automation::MutationResult &mutation) {
         if (!clip)
             return;
@@ -646,25 +671,14 @@ void ClipController::onSelectAllNotes() {
 
 void ClipController::onFillLyric(WindowDialogs::Owner parent) {
     Q_D(const ClipController);
-
+    const auto ownerContext = ObjectContext::of(parent.object());
+    const SingletonRegistry::Scope ownerScope(ownerContext ? ownerContext : SingletonRegistry::current());
     auto *singingClip = qobject_cast<SingingClip *>(d->m_clip.data());
-    if (!singingClip)
+    auto *runtime = automationRuntime();
+    if (!singingClip || !runtime)
         return;
-    auto selectedNotes =
-        ClipControllerPrivate::selectedNotesFromId(appStatus->selectedNotes, singingClip);
-
-    int slurCount = 0;
-    QList<Note *> inputNotes;
-    for (const auto &note : selectedNotes) {
-        if (note->isSlur())
-            slurCount++;
-        const auto inputNote = new Note();
-        inputNote->setLyric(note->lyric());
-        inputNote->setPronunciation(note->pronunciation());
-        inputNote->setPronCandidates(note->pronCandidates());
-        inputNote->setLanguage(note->language());
-        inputNotes.append(inputNote);
-    }
+    const auto ids = appStatus->selectedNotes.get();
+    const auto selectedNotes = ClipControllerPrivate::selectedNotesFromId(ids, singingClip);
 
     const auto singerInfo = singingClip->singerInfo();
     const auto supportedLanguages = LanguageCompatibility::supportedLanguages(singerInfo);
@@ -690,64 +704,31 @@ void ClipController::onFillLyric(WindowDialogs::Owner parent) {
     const auto singer = singerInfo.resolutionState() == ResolutionState::Resolved
                             ? singerInfo.identifier()
                             : SingerIdentifier{};
-    LyricDialog lyricDialog(singingClip, inputNotes, singer, languageContext, parent);
-    lyricDialog.show();
-    lyricDialog.setLangNotes();
-    lyricDialog.exec();
-
-    if (lyricDialog.result() != QDialog::Accepted)
-        return;
-
-    const auto lyricRes = lyricDialog.noteResult();
-    auto noteRes = lyricRes.langNotes;
-    auto notesToEdit = selectedNotes;
-    if (!lyricRes.skipSlur)
-        slurCount = 0;
-    if (noteRes.count() + slurCount > selectedNotes.count()) {
-    } else if (noteRes.count() + slurCount < selectedNotes.count()) {
-        auto i = noteRes.count() + slurCount;
-        auto n = selectedNotes.count() - noteRes.count() - slurCount;
-        notesToEdit.remove(i, n);
-    }
-
-    QList<Automation::NoteWordEditDto> edits;
-    int skipCount = 0;
-    for (int i = 0; i < notesToEdit.size(); i++) {
-        auto arg = Note::WordProperties::fromNote(*selectedNotes[i]);
-        if (lyricRes.skipSlur && selectedNotes[i]->isSlur()) {
-            auto edit = wordEditDto(*selectedNotes[i]);
-            edits.append(std::move(edit));
-            skipCount++;
-            continue;
-        }
-        if (i - skipCount >= noteRes.count()) {
-            // 如果输出的音符数量小于输入的音符数量，则跳过剩余的音符
-            break;
-        }
-        arg.lyric = noteRes[i - skipCount].lyric;
-        if (Note::isSlurLyric(arg.lyric) || Note::isSyllabificationLyric(arg.lyric))
-            arg.phonemes = {};
-        const auto &noteResult = noteRes[i - skipCount];
-        // A token the fill engine could not route stays unspecified rather than
-        // declaring a language the note never had.
-        arg.language = noteResult.language == QLatin1String("unknown") ? QString()
-                                                                     : noteResult.language;
-        arg.pronunciation = Pronunciation(noteResult.syllable, noteResult.syllableRevised);
-        arg.pronCandidates = noteResult.candidates;
-        auto edit = wordEditDto(*selectedNotes[i]);
-        edit.lyric = arg.lyric;
-        edit.language = arg.language;
-        edit.pronunciation = arg.pronunciation;
-        edit.pronunciationCandidates = arg.pronCandidates;
-        edit.phonemes = arg.phonemes;
-        edit.replacePronunciation = noteResult.revised;
-        edit.replacePronunciationCandidates = true;
-        edits.append(std::move(edit));
-    }
-    if (auto *runtime = automationRuntime()) {
-        runtime->notes().setWordProperties(commandContext(*runtime),
-                                           Automation::ClipId(singingClip->id()), edits);
-    }
+    auto *dialog = new LyricDialog(singingClip, selectedNotes, singer, std::move(languageContext), parent);
+    const auto documentId = runtime->documentVersion().documentId;
+    connect(singingClip, &SingingClip::noteChanged, dialog,
+            [dialog, targets = QSet<int>(ids.cbegin(), ids.cend())](SingingClip::NoteChangeType change,
+                                                                    const QList<Note *> &notes) {
+        if (!dialog->isVisible() || change == SingingClip::Insert ||
+            change == SingingClip::OriginalWordPropertyChange)
+            return;
+        if (std::any_of(notes.cbegin(), notes.cend(), [&](const Note *note) { return targets.contains(note->id()); }))
+            dialog->reject();
+    });
+    connect(dialog, &QuickFormDialog::accepted, this,
+            [this, dialog, ids, clip = QPointer(singingClip), documentId, context = SingletonRegistry::current()] {
+        const SingletonRegistry::Scope scope(context);
+        auto *runtime = automationRuntime();
+        if (!runtime || !clip || d_ptr->m_clip != clip || runtime->documentVersion().documentId != documentId)
+            return;
+        const auto notes = ClipControllerPrivate::selectedNotesFromId(ids, clip);
+        runtime->notes().setWordProperties(commandContext(*runtime), Automation::ClipId(clip->id()),
+                                           filledWordEdits(notes, dialog->noteResult()));
+    });
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+    dialog->setLangNotes();
+    dialog->show();
+    dialog->requestActivate();
 }
 
 void ClipController::onSearchLyric(WindowDialogs::Owner parent) {
@@ -755,8 +736,11 @@ void ClipController::onSearchLyric(WindowDialogs::Owner parent) {
     auto *singingClip = qobject_cast<SingingClip *>(d->m_clip.data());
     if (!singingClip)
         return;
-    SearchDialog dialog(singingClip, parent);
-    dialog.exec();
+    auto *dialog = new SearchDialog(singingClip, parent);
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+    connect(singingClip, &QObject::destroyed, dialog, &QuickFormDialog::reject);
+    dialog->show();
+    dialog->requestActivate();
 }
 
 Automation::AutomationResult<NotesParamsInfo> ClipControllerPrivate::buildNoteParamsInfo() const {

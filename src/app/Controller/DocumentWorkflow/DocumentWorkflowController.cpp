@@ -673,7 +673,7 @@ void DocumentWorkflowController::commitPreparedProject() {
 
     if (m_progressDialog) {
         m_progressDialog->setCancellationEnabled(false);
-        m_progressDialog->setMessage(tr("Applying project..."));
+        m_progressDialog->setDescription(tr("Applying project..."));
         m_progressDialog->setProgressIndeterminate(true);
     }
 
@@ -731,13 +731,14 @@ void DocumentWorkflowController::ensureProgressDialog(const ProjectLoadProgress 
             new ProgressDialog(true, false, m_ui ? m_ui->documentWorkflowOwner() : nullptr);
         connect(m_progressDialog, &ProgressDialog::canceled, this,
                 &DocumentWorkflowController::cancelCurrentOperation);
-        m_progressDialog->show();
     }
-    m_progressDialog->setTitle(progress.title);
-    m_progressDialog->setMessage(progress.message);
+    m_progressDialog->setHeading(progress.title);
+    m_progressDialog->setDescription(progress.message);
     m_progressDialog->setProgressRange(progress.minimum, progress.maximum);
     m_progressDialog->setProgressValue(progress.value);
     m_progressDialog->setProgressIndeterminate(progress.indeterminate);
+    if (!m_progressDialog->isVisible())
+        m_progressDialog->show();
 }
 
 void DocumentWorkflowController::closeProgressDialog() {

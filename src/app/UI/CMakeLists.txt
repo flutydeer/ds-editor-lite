@@ -1,4 +1,4 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick QuickWidgets Svg GuiPrivate)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick Svg GuiPrivate)
 find_path(INTERVAL_TREE_INCLUDE_DIRS "interval-tree/interval_tree.hpp" REQUIRED)
 
 add_library(EditorGuiCore STATIC
@@ -6,7 +6,6 @@ add_library(EditorGuiCore STATIC
     ../Controller/UndoRedoController.cpp
     ../Model/AppStatus/AppStatus.cpp
     Controls/SingerMenuActions.cpp
-    Dialogs/Base/DialogTitleBar.cpp
     Quick/ScreenControlRaster.cpp
     Utils/EditorQmlEngine.cpp
     Utils/QuickMenu.cpp
@@ -42,7 +41,7 @@ target_include_directories(EditorGuiCore PUBLIC
 target_link_libraries(EditorGuiCore PUBLIC
     EditorAutomationCore EditorPreferencesCore
     lite::GUI lite::PackageManager
-    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::QuickWidgets Qt6::Svg Qt6::GuiPrivate
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Svg Qt6::GuiPrivate
 )
 
 qt_add_shaders(EditorGuiCore "editor_rhi_shaders"
@@ -65,7 +64,6 @@ qt6_wrap_cpp(EditorGuiCore
     ../Controller/UndoRedoController.h
     ../Model/AppStatus/AppStatus.h
     Controls/SingerMenuActions.h
-    Dialogs/Base/DialogTitleBar.h
     Quick/ScreenControlRaster.h
     Utils/EditorQmlEngine.h
     Utils/QuickMenu.h

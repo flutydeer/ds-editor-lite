@@ -5,20 +5,21 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include "Modules/Audio/AudioContext.h"
+#include "Modules/Import/AudioFilePreparer.h"
 #include "UI/Utils/AudioFilePicker.h"
+#include <lite/Support/ObjectContext.h>
 
 #include <TalcsFormat/AbstractAudioFormatIO.h>
-#include <QDataStream>
 #include <QFileInfo>
 #include <QFontMetrics>
-#include <QIODevice>
 #include <QJsonObject>
+#include <QWindow>
 
 #include <algorithm>
 #include <memory>
 
 AudioResourcePage::AudioResourcePage(const QList<int> &missingClipIds,
-                                     const QList<int> &unconfirmedClipIds, QWidget *parent)
+                                     const QList<int> &unconfirmedClipIds, QWindow *parent)
     : QAbstractTableModel(parent), m_host(parent),
       m_headers{tr("File"), tr("Referenced by"), tr("Original location"), tr("Status")} {
     m_rows.reserve(missingClipIds.size() + unconfirmedClipIds.size());
@@ -139,6 +140,7 @@ void AudioResourcePage::selectRow(int row) {
 void AudioResourcePage::relink() {
     if (!canRelink())
         return;
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
     const auto target = selectedRow()->clip;
     const auto clipId = target->id();
     const QPointer<AudioResourcePage> page(this);
@@ -151,14 +153,8 @@ void AudioResourcePage::relink() {
     if (!format || !page || !target || appModel->findClipById(clipId) != target)
         return;
 
-    QByteArray dataBuffer;
-    QDataStream stream(&dataBuffer, QIODevice::WriteOnly);
-    stream << userData;
-    const QJsonObject workspace{
-        {"userData",       QString::fromLatin1(dataBuffer.toBase64())},
-        {"entryClassName", entryClassName                            },
-    };
-    trackController->onRelocateAudioClip(clipId, fileName, format.release(), workspace);
+    trackController->onRelocateAudioClip(clipId, fileName, format.release(),
+                                         AudioFilePreparer::makeWorkspace(userData, entryClassName));
 
     // The manual relink is undoable. Nearby files are recovered only after their hashes match.
     if (target && target->pathStatus() == AudioClip::PathStatus::Normal && target->path() == fileName)
@@ -166,6 +162,7 @@ void AudioResourcePage::relink() {
 }
 
 void AudioResourcePage::confirm() {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
     if (canConfirm())
         TrackController::confirmAudioClipPath(selectedRow()->clip->id());
 }

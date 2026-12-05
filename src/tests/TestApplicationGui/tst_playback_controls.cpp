@@ -9,8 +9,7 @@
 #include "Controller/PlaybackController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
-#include "UI/Views/Common/SegmentedTabBar.h"
-#include "UI/Views/Common/TempoEditWidget.h"
+#include "UI/Dialogs/Timeline/EditTempoDialog.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/TempoComboBox.h"
@@ -530,21 +529,21 @@ void ApplicationGuiTests::nativeTransportSupportsAccessibleKeyboardAndPointerAct
 
 void ApplicationGuiTests::tapTempoMeasuresASequenceAndResetsAfterInactivity() {
     qint64 nowMs = 0;
-    TempoEditWidget editor(nullptr, [&] { return nowMs; });
-    editor.setTempo(120);
+    EditTempoDialog editor(0, 120, {}, [&] { return nowMs; });
     editor.show();
-    editor.activateWindow();
+    editor.requestActivate();
     QVERIFY(QTest::qWaitForWindowActive(&editor));
-    QVERIFY(editor.rootObject());
-    auto *tap = editor.rootObject()->findChild<QQuickItem *>(QStringLiteral("btnTapTempo"));
-    QVERIFY(tap);
+    QVERIFY(editor.formItem());
+    auto *marker = editor.findChild<TimelineMarkerEditor *>();
+    auto *tap = editor.formItem()->findChild<QQuickItem *>(QStringLiteral("btnTapTempo"));
+    QVERIFY(marker && tap);
     const auto press = [&] {
         QTest::mouseClick(&editor, Qt::LeftButton, {},
                           tap->mapToScene(tap->boundingRect().center()).toPoint());
     };
-    QSignalSpy changed(&editor, &TempoEditWidget::tempoChanged);
+    QSignalSpy changed(marker, &TimelineMarkerEditor::tempoEdited);
     press();
-    QCOMPARE(tap->property("text").toString(), TempoEditWidget::tr("Keep Tapping"));
+    QCOMPARE(tap->property("text").toString(), TimelineMarkerEditor::tr("Keep Tapping"));
     QVERIFY(!tap->property("stable").toBool());
     for (int i = 0; i < 16; ++i) {
         nowMs += 500;
@@ -567,15 +566,15 @@ void ApplicationGuiTests::tapTempoMeasuresASequenceAndResetsAfterInactivity() {
 
     nowMs += 3100;
     press();
-    QCOMPARE(tap->property("text").toString(), TempoEditWidget::tr("Keep Tapping"));
+    QCOMPARE(tap->property("text").toString(), TimelineMarkerEditor::tr("Keep Tapping"));
     QVERIFY(!tap->property("stable").toBool());
     QCOMPARE(tap->property("progress").toDouble(), 0.0);
     nowMs += 500;
     press();
     QVERIFY(tap->property("progress").toDouble() > 0);
     QVERIFY(!tap->property("stable").toBool());
-    editor.resetTapTempo();
-    QCOMPARE(tap->property("text").toString(), TempoEditWidget::tr("Tap Tempo"));
+    marker->resetTapTempo();
+    QCOMPARE(tap->property("text").toString(), TimelineMarkerEditor::tr("Tap Tempo"));
     QCOMPARE(tap->property("progress").toDouble(), 0.0);
     QCOMPARE(editor.tempo(), 120.0);
     QVERIFY(changed.isEmpty());

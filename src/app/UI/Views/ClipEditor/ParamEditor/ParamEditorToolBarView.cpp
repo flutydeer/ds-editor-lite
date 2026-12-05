@@ -6,7 +6,7 @@
 #include "Model/Utils/ParamUtils.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "UI/Views/Common/EditorInputSurface.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>

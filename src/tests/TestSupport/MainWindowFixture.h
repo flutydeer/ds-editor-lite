@@ -4,7 +4,6 @@
 #include "Controller/TrackController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
-#include "UI/Dialogs/Base/Dialog.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Window/MainWindow.h"
@@ -41,8 +40,7 @@ namespace TestSupport {
             window->setEditorPanelVisibility(trackVisible, bottomVisible);
             documentWorkflowController->setUi(nullptr);
             trackController->setPresentationWindow(nullptr);
-            Dialog::setGlobalContext(nullptr);
-            Toast::setGlobalContext(nullptr);
+            Toast::setPresentationWindow(nullptr);
             window.reset();
             appOptions->appearance()->useNativeFrame = nativeFrame;
             appOptions->developer()->enablePanelDetach = detachEnabled;

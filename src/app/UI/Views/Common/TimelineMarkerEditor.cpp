@@ -1,12 +1,12 @@
 #include "TimelineMarkerEditor.h"
 #include "TransportPopupWindow.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/NumericExpression.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QApplication>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QLocale>
-#include <QWidget>
 #include <QStyle>
 #include <cmath>
 #include <limits>
@@ -25,9 +25,9 @@ namespace {
     }
 }
 
-TimelineMarkerEditor::TimelineMarkerEditor(Kind kind, QObject *owner, QObject *parent,
+TimelineMarkerEditor::TimelineMarkerEditor(Kind kind, QObject *parent,
                                            std::function<qint64()> now)
-    : QObject(parent), m_kind(kind), m_owner(owner), m_now(std::move(now)) {
+    : QObject(parent), m_kind(kind), m_now(std::move(now)) {
     m_clock.start();
     if (!m_now)
         m_now = [this] { return m_clock.elapsed(); };
@@ -37,22 +37,24 @@ TimelineMarkerEditor::TimelineMarkerEditor(Kind kind, QObject *owner, QObject *p
         m_lastTap.reset();
         m_intervals.clear();
     });
-    if (m_owner)
-        m_owner->installEventFilter(this);
+    if (parent)
+        parent->installEventFilter(this);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TimelineMarkerEditor::appearanceChanged);
+    auto &engine = sharedEditorQmlEngine();
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this,
+            &TimelineMarkerEditor::appearanceChanged);
+    connect(&engine, &EditorQmlEngine::languageChanged, this, [this] {
+        emit valuesChanged();
+        emit tapChanged();
+    });
     initializeAnimation();
 }
 
 bool TimelineMarkerEditor::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == m_owner) {
-        if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange)
-            emit appearanceChanged();
-        else if (event->type() == QEvent::LanguageChange || event->type() == QEvent::LocaleChange) {
-            emit valuesChanged();
-            emit tapChanged();
-            emit languageChanged();
-        }
+    if (watched == parent() && event->type() == QEvent::LocaleChange) {
+        emit valuesChanged();
+        emit tapChanged();
     }
     return QObject::eventFilter(watched, event);
 }
@@ -132,8 +134,7 @@ void TimelineMarkerEditor::selectPreset(int numerator, int denominator) {
 QString TimelineMarkerEditor::tapText() const {
     if (m_hasReading)
         return QStringLiteral("%L1 BPM").arg(m_displayedBpm);
-    return m_tapping ? QCoreApplication::translate("TempoEditWidget", "Keep Tapping")
-                     : QCoreApplication::translate("TempoEditWidget", "Tap Tempo");
+    return m_tapping ? tr("Keep Tapping") : tr("Tap Tempo");
 }
 
 void TimelineMarkerEditor::recordTap() {
@@ -176,14 +177,10 @@ void TimelineMarkerEditor::resetTapTempo() {
 }
 
 QFont TimelineMarkerEditor::controlFont() const {
-    if (auto *widget = qobject_cast<QWidget *>(m_owner))
-        return widget->font();
     return QGuiApplication::font();
 }
 
 int TimelineMarkerEditor::stepModifier() const {
-    if (auto *widget = qobject_cast<QWidget *>(m_owner))
-        return widget->style()->styleHint(QStyle::SH_SpinBox_StepModifier);
     return QApplication::style()->styleHint(QStyle::SH_SpinBox_StepModifier);
 }
 

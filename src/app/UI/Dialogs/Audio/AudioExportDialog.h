@@ -3,7 +3,7 @@
 
 #include "Modules/Audio/AudioExporter.h"
 #include "Automation/AutomationTypes.h"
-#include "UI/Dialogs/Base/Dialog.h"
+#include "AudioExportFormWindow.h"
 #include <QPointer>
 
 class QShowEvent;
@@ -15,9 +15,8 @@ namespace Core {
 
 namespace Audio::Internal {
     class AudioExportProgressDialog;
-    class AudioExportView;
 
-    class AudioExportDialog : public Dialog {
+    class AudioExportDialog : public AudioExportFormWindow {
         Q_OBJECT
         Q_PROPERTY(bool advanced READ advanced CONSTANT)
         Q_PROPERTY(QVariantMap values READ values NOTIFY formChanged)
@@ -45,6 +44,7 @@ namespace Audio::Internal {
                                    WindowDialogs::Owner parent = nullptr);
         ~AudioExportDialog() override;
 
+        static void openForOwner(Variant variant, WindowDialogs::Owner owner);
         void setConfiguration(const AudioExporterConfig &config);
         [[nodiscard]] AudioExporterConfig configuration();
 
@@ -78,8 +78,9 @@ namespace Audio::Internal {
         Q_INVOKABLE void deletePreset();
         Q_INVOKABLE void browseFile();
         Q_INVOKABLE void openAdvancedDialog();
-        Q_INVOKABLE int choiceWidth(const QStringList &labels, bool editable) const;
-        Q_INVOKABLE QVariantMap trackAppearance(qreal devicePixelRatio) const;
+        Q_INVOKABLE int choiceWidth(const QStringList &labels, bool editable, const QFont &font) const;
+        Q_INVOKABLE QVariantMap trackAppearance(qreal devicePixelRatio, const QFont &font,
+                                               const QColor &ink) const;
         Q_INVOKABLE QString mnemonic(const QString &label) const;
 
     signals:
@@ -92,10 +93,10 @@ namespace Audio::Internal {
         void keepOpenChanged();
 
     private:
+        enum class Action { Export, Cancel, DryRun };
         enum class ExportOutcome { None, Succeeded, Failed };
         const Variant m_variant;
         AudioExporter *m_audioExporter;
-        AudioExportView *m_view = nullptr;
         QStringList m_trackNames;
         QString m_fileName, m_sampleRateText, m_qualityText;
         int m_presetSelectionIndex = 0;
@@ -107,6 +108,7 @@ namespace Audio::Internal {
         ExportOutcome m_exportOutcome = ExportOutcome::None;
 
         void showEvent(QShowEvent *event) override;
+        void showOwnedWindow();
         void fitToContent();
         void loadConfiguration();
         int rememberedPresetIndex() const;

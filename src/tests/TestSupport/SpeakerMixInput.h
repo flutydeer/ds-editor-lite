@@ -1,42 +1,25 @@
 #pragma once
 
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
+#include "QuickItems.h"
+#include "WindowDialogs.h"
 #include <QQuickItem>
-#include <QQuickWidget>
 #include <QQuickWindow>
 #include <QtTest/QTest>
 
 namespace SpeakerMixInput {
-    inline QQuickWidget *view(SpeakerMixDialog &dialog) {
-        return dialog.findChild<QQuickWidget *>(QStringLiteral("speakerMixForm"));
-    }
-
-    inline QQuickItem *find(QQuickItem *root, const QString &name) {
-        if (!root || root->objectName() == name)
-            return root;
-        for (auto *child : root->childItems()) {
-            if (auto *match = find(child, name))
-                return match;
-        }
-        return nullptr;
-    }
-
     inline QQuickWindow *prompt(SpeakerMixDialog &dialog) {
-        auto *host = view(dialog);
-        return host && host->rootObject()
-                   ? qobject_cast<QQuickWindow *>(
-                         host->rootObject()->property("activePrompt").value<QObject *>())
-                   : nullptr;
+        return dialog.findChild<QQuickWindow *>(QStringLiteral("mixPrompt"),
+                                               Qt::FindDirectChildrenOnly);
     }
 
     inline QQuickItem *item(SpeakerMixDialog &dialog, const QString &name) {
-        auto *host = view(dialog);
-        if (!host)
-            return nullptr;
-        if (auto *control = find(host->quickWindow()->contentItem(), name))
+        const auto matches = [&name](const QQuickItem *item) { return item->objectName() == name; };
+        if (auto *control = TestSupport::findQuickItem(dialog.contentItem(), matches))
             return control;
         auto *window = prompt(dialog);
-        return window && window->isVisible() ? find(window->contentItem(), name) : nullptr;
+        return window && window->isVisible()
+            ? TestSupport::findQuickItem(window->contentItem(), matches) : nullptr;
     }
 
     inline void click(SpeakerMixDialog &dialog, const QString &name) {
@@ -47,10 +30,11 @@ namespace SpeakerMixInput {
             position = target->mapToScene(target->boundingRect().center()).toPoint();
             return QRect(QPoint{}, target->window()->size()).contains(position);
         })());
-        auto *host = view(dialog);
-        if (target->window() == host->quickWindow())
-            QTest::mouseClick(host, Qt::LeftButton, {}, position);
-        else
-            QTest::mouseClick(target->window(), Qt::LeftButton, {}, position);
+        QTest::mouseClick(target->window(), Qt::LeftButton, {}, position);
+    }
+
+    inline bool complete(SpeakerMixDialog &dialog, bool accept) {
+        auto label = accept ? OKCancelDialog::tr("&OK") : OKCancelDialog::tr("&Cancel");
+        return TestSupport::clickDialogButton(dialog, label.remove(u'&'));
     }
 }

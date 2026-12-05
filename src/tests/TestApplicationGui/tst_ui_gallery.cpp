@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/PresentationMarker.h"
 #include "TransportInput.h"
+#include "UI/Views/Common/TimelineMarkerPopup.h"
 #include "UI/Views/TrackEditor/TrackCanvasItem.h"
 #include "UI/Views/TrackEditor/InfoLane/InfoLaneItem.h"
 #include "../TestSupport/OptionsPanelFixture.h"
@@ -26,7 +27,6 @@
 #include "Modules/Audio/AudioSettings.h"
 #include "Modules/ProjectConverters/MidiBatchImportDialog.h"
 #include "Modules/ProjectConverters/MidiConfigPage.h"
-#include "Modules/ProjectConverters/MidiConverterDialog.h"
 #include "Modules/ProjectFormats/ProjectImportConfigDialog.h"
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
 #include "UI/Dialogs/Audio/AudioExportDialog.h"
@@ -37,9 +37,7 @@
 #include "UI/Dialogs/Extractor/ExtractPitchParamDialog.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
 #include "LyricInput.h"
-#include "Modules/FillLyric/Widgets/RuleTestTab.h"
-#include "UI/Views/Common/SegmentedTabBar.h"
-#include <QStackedWidget>
+#include "../TestSupport/LyricRuleItems.h"
 #include "UI/Dialogs/Help/AboutDialog.h"
 #include "UI/Dialogs/Note/PhonemeEditorDialog.h"
 #include "UI/Dialogs/Note/QuantizeDialog.h"
@@ -52,7 +50,6 @@
 #include "UI/Dialogs/Timeline/EditTempoDialog.h"
 #include "UI/Views/MainTitleBar/TempoComboBox.h"
 #include "UI/Views/MainTitleBar/TimeSignatureComboBox.h"
-#include "UI/Views/Common/TimelineMarkerView.h"
 #include "UI/Dialogs/Timeline/EditTimeSignatureDialog.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
@@ -113,10 +110,7 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QTemporaryDir>
-#include <QLayout>
 #include <QRegularExpression>
-#include <QQuickWidget>
-#include <QGraphicsOpacityEffect>
 #include <QStringList>
 #include <QtMath>
 #include <rhi/qrhi.h>
@@ -409,8 +403,7 @@ namespace {
         }
     }
 
-    template <typename Window>
-    QImage presentedClientFrame(Window &window, QJsonObject &report);
+    QImage presentedClientFrame(QQuickWindow &window, QJsonObject &report);
 
     void capturePianoInlineText(ClipEditorView &editor, const Note &note,
                                 const QDir &directory, QJsonObject &report) {
@@ -587,25 +580,18 @@ namespace {
         QCOMPARE(manifest.write(bytes), bytes.size());
     }
 
-    template <typename Window>
-    QImage presentedClientFrame(Window &window, QJsonObject &report) {
+    QImage presentedClientFrame(QQuickWindow &window, QJsonObject &report) {
         QString reason, method;
-        const auto desktopClient = [&] {
-            if constexpr (std::is_base_of_v<QWidget, Window>)
-                return WindowFrameUtils::capturePresentedClient(&window, reason);
-            else
-                return WindowFrameUtils::capturePresentedClient(window, reason);
-        };
 #ifdef Q_OS_WIN
         QImage frame = capturePresentedClient(window, reason);
         method = QStringLiteral("windows-graphics-capture");
         if (frame.isNull() && qEnvironmentVariable("LITE_SCREENSHOT_DESKTOP_CAPTURE") == "1") {
             report.insert("graphicsCaptureFailure", reason);
-            frame = desktopClient();
+            frame = WindowFrameUtils::capturePresentedClient(window, reason);
             method = QStringLiteral("windows-desktop-client");
         }
 #else
-        const QImage frame = desktopClient();
+        const QImage frame = WindowFrameUtils::capturePresentedClient(window, reason);
 #  ifdef Q_OS_MACOS
         method = QStringLiteral("screencapturekit-client");
 #  else
@@ -762,7 +748,7 @@ namespace {
 
     class Gallery {
     public:
-        enum class Capture { NativeWindow, WindowsVisibleFrame, WidgetContent };
+        enum class Capture { NativeWindow, WindowsVisibleFrame };
 
         explicit Gallery(const QString &outputDirectory) : m_output(outputDirectory) {
         }
@@ -800,55 +786,6 @@ namespace {
             addImage(module, title, path, method, client);
         }
 
-        void take(QWidget &widget, const Module module, const QString &title,
-                  const Capture capture = Capture::NativeWindow) {
-            // QWidget::grab renders the panel directly, even when its native host
-            // is occluded. Only compositor captures require an exposed window.
-            if (capture != Capture::WidgetContent)
-                requireCapture(QTest::qWaitForWindowExposed(widget.window()),
-                               QStringLiteral("Screenshot operation failed: %1").arg(title));
-            requireCapture(QTest::qWaitFor([&] { return widget.isVisible(); }),
-                           QStringLiteral("Widget was not visible: %1").arg(title));
-            // Tab/preview switches can resize a native window. Complete Qt layout
-            // and repaint before allowing the compositor to capture its next frame.
-            QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-            if (widget.layout())
-                widget.layout()->activate();
-            widget.repaint();
-            QTest::qWait(300);
-            requireCapture(
-                m_output.mkpath(QStringLiteral("modules/%1").arg(moduleId(module))),
-                QStringLiteral("Screenshot directory, image allocation or summary write failed"));
-            const auto path = imagePath(module, title);
-            QString method;
-            if (capture == Capture::WidgetContent) {
-                // Custom editor panels and popups do not need a repeated host window.
-                // Keep exactly their rendered contents, without adding decorative chrome.
-                requireCapture(widget.grab().save(path),
-                               QStringLiteral("Screenshot operation failed: %1").arg(title));
-                method = QStringLiteral("qt-widget-content");
-            } else {
-                requireCapture(widget.isWindow(),
-                               QStringLiteral("Screenshot operation failed: %1").arg(title));
-                const auto bounds = capture == Capture::WindowsVisibleFrame
-                                        ? WindowFrameUtils::CaptureBounds::WindowsVisibleFrame
-                                        : WindowFrameUtils::CaptureBounds::Default;
-                requireCapture(
-                    WindowFrameUtils::captureWindowChrome(&widget, path, &method, bounds),
-                    QStringLiteral("Screenshot operation failed: %1").arg(title));
-            }
-            qInfo().noquote() << "Captured" << title << "using" << method << "to" << path;
-            const auto client = capture == Capture::WidgetContent ? QJsonObject{} : captureClient(widget, path);
-            addImage(module, title, path, method, client);
-        }
-
-        void show(QWidget &window, const Module module, const QString &title) {
-            window.show();
-            window.activateWindow();
-            take(window, module, title);
-            window.hide();
-        }
-
         void show(QQuickWindow &window, Module module, const QString &title) {
             window.show();
             const auto hide = qScopeGuard([&] { window.hide(); });
@@ -863,10 +800,6 @@ namespace {
             requireCapture(QTest::qWaitForWindowExposed(&window) &&
                                QTest::qWaitFor([&] { return !frames.isEmpty(); }),
                            QStringLiteral("Window did not present a frame: %1").arg(title));
-            if (capture == Capture::WidgetContent) {
-                addQuickFrame(window.grabWindow(), module, title);
-                return;
-            }
             requireCapture(m_output.mkpath(QStringLiteral("modules/%1").arg(moduleId(module))),
                            QStringLiteral("Screenshot directory creation failed"));
             const auto path = imagePath(module, title);
@@ -1149,21 +1082,15 @@ namespace {
             requireCapture(file.write(json) == json.size() && file.commit(), file.errorString());
         }
 
-        template <typename Window>
-        QJsonObject captureClient(Window &window, const QString &path) const {
+        QJsonObject captureClient(QQuickWindow &window, const QString &path) const {
             if (!qEnvironmentVariableIntValue("LITE_CAPTURE_GALLERY_CLIENTS"))
                 return {};
             QJsonObject details;
             auto frame = presentedClientFrame(window, details);
             auto method = details.value(QStringLiteral("method")).toString();
             if (frame.isNull()) {
-                if constexpr (std::is_base_of_v<QWidget, Window>) {
-                    frame = window.grab().toImage();
-                    method = QStringLiteral("qt-widget-client");
-                } else {
-                    frame = window.grabWindow();
-                    method = QStringLiteral("qt-quick-client");
-                }
+                frame = window.grabWindow();
+                method = QStringLiteral("qt-quick-client");
             }
             const auto relative = QStringLiteral("clients/") + m_output.relativeFilePath(path);
             requireCapture(!frame.isNull() && m_output.mkpath(QFileInfo(relative).path()) &&
@@ -1569,12 +1496,8 @@ void ApplicationGuiTests::uiGalleryCaptureFailuresStopImmediately() {
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.close();
     Gallery failedCapture(blocked.path());
-    QWidget widget;
-    widget.resize(50, 50);
-    widget.show();
-    QVERIFY_EXCEPTION_THROWN(failedCapture.take(widget, Module::Workspace,
-                                                QStringLiteral("Cannot save"),
-                                                Gallery::Capture::WidgetContent),
+    QVERIFY_EXCEPTION_THROWN(failedCapture.addQuickFrame(image, Module::Workspace,
+                                                         QStringLiteral("Cannot save")),
                              std::runtime_error);
     QVERIFY(!QFileInfo::exists(blocked.filePath("ui-review.json")));
 }
@@ -1733,7 +1656,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     const auto capturePackages = [&gallery](WindowDialogs::Owner owner) {
         PackageManagerDialog packages(owner);
         packages.show();
-        packages.activateWindow();
+        packages.requestActivate();
         QCursor::setPos(packages.mapToGlobal(QPoint(10, 10)));
         gallery.take(packages, Module::Packages, QStringLiteral("Installed packages"));
         QTRY_VERIFY(packages.packages()->rowCount() > 0);
@@ -1778,21 +1701,23 @@ void ApplicationGuiTests::captureUiGallery() try {
         ResourceCheckDialog resources({missing}, {matched->id()});
         resources.resize(1000, 560);
         resources.show();
-        resources.activateWindow();
-        QVERIFY(QTest::qWaitForWindowActive(&resources));
-        auto *body = resources.body();
+        resources.requestActivate();
+        QVERIFY(QTest::qWaitForWindowExposed(&resources) &&
+                QTest::qWaitForWindowActive(&resources));
+        auto *body = resources.formItem();
+        QVERIFY(body);
         const auto take = [&](const QString &title) {
-            gallery.take(*body, Module::Packages, title, Gallery::Capture::WidgetContent);
+            const auto bounds = body->mapRectToScene(body->boundingRect())
+                                    .marginsAdded(QMarginsF(12, 12, 12, 0));
+            gallery.addQuickFrame(TestSupport::grabQuickRect(resources, bounds), Module::Packages,
+                                  title);
             if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
                 gallery.take(resources, Module::Packages, title + QStringLiteral(" - window"));
         };
         take(QStringLiteral("Audio resources"));
-        auto *window = resources.windowHandle();
-        const auto firstRow = body->contentsRect().topLeft() + QPoint(14, 44);
-        QTest::mouseClick(window, Qt::LeftButton, {},
-                          window->mapFromGlobal(body->mapToGlobal(firstRow)));
+        QTest::mouseClick(&resources, Qt::LeftButton, {}, body->mapToScene(QPointF(14, 44)).toPoint());
         take(QStringLiteral("Missing audio selected"));
-        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(&resources, Qt::Key_Down);
         take(QStringLiteral("Matched audio selected"));
         gallery.writeSheet();
         return;
@@ -1817,56 +1742,55 @@ void ApplicationGuiTests::captureUiGallery() try {
                                    TestSupport::fixtureLanguage(), QString{}));
             dialog.resize(960, 640);
             dialog.show();
-            dialog.activateWindow();
+            dialog.requestActivate();
             QVERIFY(QTest::qWaitForWindowActive(&dialog));
+            auto *form = dialog.formItem();
+            QVERIFY(form);
             if (captureLyricRulePages) {
-                auto *tabs = dialog.findChild<SegmentedTabBar *>(QStringLiteral("lyricTabs"));
-                auto *pages = dialog.findChild<QStackedWidget *>(QStringLiteral("lyricPages"));
-                QVERIFY(tabs && pages);
-                for (int index : {1, 2}) {
-                    QTest::mouseClick(tabs, Qt::LeftButton, {}, tabs->tabRect(index).center());
-                    QCOMPARE(tabs->currentIndex(), index);
+                const QStringList titles{LyricDialog::tr("Splitter"), LyricDialog::tr("Tagger")};
+                const QStringList names{QStringLiteral("SplitterConfigTab"),
+                                        QStringLiteral("TaggerConfigTab")};
+                for (int index = 0; index < titles.size(); ++index) {
+                    TestSupport::selectLyricRuleTab(form, titles.at(index));
+                    if (QTest::currentTestFailed())
+                        return;
+                    QCOMPARE(dialog.currentTab(), index + 1);
                     dialog.resize(960, 640);
                     QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
-                    const auto title = QStringLiteral("Fill lyrics - %1").arg(tabs->tabText(index));
+                    const auto title = QStringLiteral("Fill lyrics - %1").arg(titles.at(index));
                     gallery.take(dialog, Module::Lyrics, title);
-                    auto *view = pages->currentWidget()->findChild<QQuickWidget *>();
+                    auto *view = TestSupport::lyricRuleControl(form, names.at(index));
                     auto *list = LyricInput::item(view, QStringLiteral("lyricRuleList"));
                     QVERIFY(view && list);
-                    view->setFocus();
                     list->forceActiveFocus();
-                    QTest::keyClick(view, Qt::Key_Home);
+                    QTest::keyClick(&dialog, Qt::Key_Home);
                     QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
                     gallery.take(dialog, Module::Lyrics, title + QStringLiteral(" - Built-in"));
                     LyricInput::click(view, LyricInput::item(view, QStringLiteral("addLyricRule")));
-                    if (tabs->tabText(index) == LyricDialog::tr("Tagger"))
+                    if (titles.at(index) == LyricDialog::tr("Tagger"))
                         LyricInput::click(view, LyricInput::item(view, QStringLiteral("addTaggerEntry")));
                     QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
                     gallery.take(dialog, Module::Lyrics, title + QStringLiteral(" - Custom"));
                 }
                 continue;
             }
-            auto *input = dialog.findChild<FillLyric::LyricBaseWidget *>();
+            auto *input = dialog.findChild<FillLyric::LyricInputItem *>();
             QVERIFY(input);
             input->setLyricText(QStringLiteral("la la la"));
             dialog.setLangNotes();
             QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
             const auto name =
                 expanded ? QStringLiteral("Lyric preview") : QStringLiteral("Lyric input");
-            gallery.take(*dialog.body(), Module::Lyrics, name, Gallery::Capture::WidgetContent);
+            const auto bounds = form->mapRectToScene(form->boundingRect())
+                                    .marginsAdded(QMarginsF(12, 12, 12, 0));
+            gallery.addQuickFrame(TestSupport::grabQuickRect(dialog, bounds), Module::Lyrics, name);
 #ifdef Q_OS_WIN
             QString reason;
             const auto image = capturePresentedClient(dialog, reason);
             QVERIFY2(!image.isNull(), qPrintable(reason));
-            const auto origin = dialog.body()->mapTo(&dialog, QPointF());
-            const auto dpr = dialog.devicePixelRatioF();
-            const QPoint start = (origin * dpr).toPoint();
-            const QPoint end =
-                ((origin + QPointF(dialog.body()->width(), dialog.body()->height())) * dpr)
-                    .toPoint();
             QDir path(output);
             QVERIFY(path.mkpath(QStringLiteral("native")));
-            QVERIFY(image.copy(QRect(start, QSize(end.x() - start.x(), end.y() - start.y())))
+            QVERIFY(image.copy(scenePixels(bounds, dialog.effectiveDevicePixelRatio()))
                         .save(path.filePath(QStringLiteral("native/%1.png").arg(name))));
 #endif
         }
@@ -1888,23 +1812,21 @@ void ApplicationGuiTests::captureUiGallery() try {
             SpeakerMixDialog dialog(singer, mix);
             dialog.resize(552, 436);
             dialog.show();
-            dialog.activateWindow();
+            dialog.requestActivate();
             QVERIFY(QTest::qWaitForWindowActive(&dialog));
             QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
-            gallery.take(*dialog.body(), Module::Mixing, name, Gallery::Capture::WidgetContent);
+            const auto *body = dialog.formItem();
+            QVERIFY(body);
+            const auto bounds = body->mapRectToScene(body->boundingRect())
+                                    .marginsAdded(QMarginsF(12, 12, 12, 0));
+            gallery.addQuickFrame(TestSupport::grabQuickRect(dialog, bounds), Module::Mixing, name);
 #ifdef Q_OS_WIN
             QString reason;
             const auto image = capturePresentedClient(dialog, reason);
             QVERIFY2(!image.isNull(), qPrintable(reason));
-            const auto origin = dialog.body()->mapTo(&dialog, QPointF());
-            const auto dpr = dialog.devicePixelRatioF();
-            const QPoint start = (origin * dpr).toPoint();
-            const QPoint end =
-                ((origin + QPointF(dialog.body()->width(), dialog.body()->height())) * dpr)
-                    .toPoint();
             const QDir dir(output);
             QVERIFY(dir.mkpath(QStringLiteral("native")));
-            QVERIFY(image.copy(QRect(start, QSize(end.x() - start.x(), end.y() - start.y())))
+            QVERIFY(image.copy(scenePixels(bounds, dialog.effectiveDevicePixelRatio()))
                         .save(dir.filePath(QStringLiteral("native/%1.png").arg(name))));
             if (name == QStringLiteral("All voices") &&
                 qEnvironmentVariableIsSet("LITE_CAPTURE_SPEAKER_PROMPTS")) {
@@ -2445,6 +2367,7 @@ void ApplicationGuiTests::captureUiGallery() try {
                               QStringLiteral("Timecode popup"));
     }
     QVERIFY(window.setEditorPanelVisibility(false, true));
+    QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
     QVERIFY(framePitchCurves());
     auto *parameters = editor->findChild<ParamEditorView *>();
     QVERIFY(parameters);
@@ -2563,6 +2486,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     gallery.take(*detached, Module::Mixing, QStringLiteral("Detached mix console"));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     QVERIFY(framePitchCurves());
+    QTest::mouseMove(detached, QPoint(detached->width() / 2, 8));
     gallery.take(*detached, Module::Notes, QStringLiteral("Detached piano roll and parameters"));
     detached->close();
     QVERIFY(!detached->isVisible());
@@ -2604,9 +2528,6 @@ void ApplicationGuiTests::captureUiGallery() try {
         gallery.take(*panel, Module::Settings, QStringLiteral("Automation custom toolset"));
     }
 
-    const auto show = [&](QWidget &&dialog, const Module module, const QString &title) {
-        gallery.show(dialog, module, title);
-    };
     {
         AboutDialog about(controls);
         gallery.show(about, Module::Workspace, QStringLiteral("About"));
@@ -2614,21 +2535,36 @@ void ApplicationGuiTests::captureUiGallery() try {
     capturePackages(controls);
     if (QTest::currentTestFailed())
         return;
-    show(Audio::Internal::AudioExportDialog(controls), Module::Audio,
-         QStringLiteral("Export audio - simple"));
-    show(Audio::Internal::AudioExportDialog(Audio::Internal::AudioExportDialog::Variant::Advanced,
-                                            controls),
-         Module::Audio, QStringLiteral("Export audio - advanced"));
+    {
+        AudioExportDialog simpleExport(controls);
+        gallery.show(simpleExport, Module::Audio, QStringLiteral("Export audio - simple"));
+    }
+    {
+        AudioExportDialog advancedExport(AudioExportDialog::Variant::Advanced, controls);
+        gallery.show(advancedExport, Module::Audio, QStringLiteral("Export audio - advanced"));
+    }
     Audio::AudioExporter exporter(nullptr);
+    const auto captureExportProgress = [&](Audio::Internal::AudioExportProgressDialog &dialog,
+                                           const QString &title) {
+        dialog.show();
+        const auto hide = qScopeGuard([&] { dialog.hide(); });
+        dialog.requestActivate();
+        auto *indicator = TestSupport::findQuickItem(dialog.formItem(), [](const QQuickItem *item) {
+            return item->objectName() == QStringLiteral("audioExportProgress");
+        });
+        QVERIFY(indicator);
+        QTRY_COMPARE(indicator->property("paintedValue").toReal(), dialog.progress());
+        gallery.take(dialog, Module::Audio, title);
+    };
     Audio::Internal::AudioExportProgressDialog exportProgress(&exporter, controls);
     emit exporter.progressChanged(0.45, -1);
-    gallery.show(exportProgress, Module::Audio, QStringLiteral("Export audio - progress"));
+    captureExportProgress(exportProgress, QStringLiteral("Export audio - progress"));
     exportProgress.showSuccess({QStringLiteral("project.wav")});
-    gallery.show(exportProgress, Module::Audio, QStringLiteral("Export audio - completed"));
+    captureExportProgress(exportProgress, QStringLiteral("Export audio - completed"));
     Audio::Internal::AudioExportProgressDialog failedExport(&exporter, controls);
     failedExport.showFailure(Audio::AudioExporter::tr("Cannot open file for writing: %1")
                                  .arg(QStringLiteral("Duet.wav")));
-    gallery.show(failedExport, Module::Audio, QStringLiteral("Export audio - failed"));
+    captureExportProgress(failedExport, QStringLiteral("Export audio - failed"));
 
     const QList<MidiImportTrackInfo> midiTracks{
         {.name = "Lead",
@@ -2640,32 +2576,38 @@ void ApplicationGuiTests::captureUiGallery() try {
     ProjectImportConfigDialog projectImport(controls);
     projectImport.setPage(new MidiConfigPage(midiTracks));
     gallery.show(projectImport, Module::Audio, QStringLiteral("Project import - MIDI options"));
-    show(MidiConverterDialog(midiTracks, controls), Module::Audio, QStringLiteral("MIDI converter"));
-    show(MidiBatchImportDialog("UTF-8", controls), Module::Audio,
-         QStringLiteral("Batch MIDI import"));
-    show(ExtractPitchParamDialog({audioClip}), Module::Audio,
-         QStringLiteral("Extract pitch - source selection"));
+    projectImport.setTitle(QCoreApplication::translate("MidiLoadSession", "Configure MIDI Import"));
+    projectImport.resize(720, 480);
+    gallery.show(projectImport, Module::Audio, QStringLiteral("MIDI converter"));
+    MidiBatchImportDialog batchImport("UTF-8", controls);
+    gallery.show(batchImport, Module::Audio, QStringLiteral("Batch MIDI import"));
+    ExtractPitchParamDialog pitchSource({audioClip});
+    gallery.show(pitchSource, Module::Audio, QStringLiteral("Extract pitch - source selection"));
     ResourceCheckDialog resources({}, {audioClip->id()}, controls);
     resources.resize(1100, 600);
     gallery.show(resources, Module::Packages, QStringLiteral("Audio resource check"));
 
     captureMarkerEditors(gallery, window);
-    show(QuantizeDialog(controls), Module::Notes, QStringLiteral("Quantize notes"));
+    QuantizeDialog quantize(controls);
+    gallery.show(quantize, Module::Notes, QStringLiteral("Quantize notes"));
     {
         SearchDialog search(singingClip, controls);
-        auto *host = search.findChild<QQuickWidget *>(QStringLiteral("lyricSearch"));
-        QVERIFY(host && host->rootObject());
-        auto *query = host->rootObject()->findChild<QQuickItem *>(QStringLiteral("searchQuery"));
+        auto *form = search.formItem();
+        QVERIFY(form);
+        auto *query = form->findChild<QQuickItem *>(QStringLiteral("searchQuery"));
         QVERIFY(query && query->setProperty("text", TestSupport::fixtureLyric()));
         QTRY_VERIFY(!search.matches().isEmpty());
+        auto *results = form->findChild<QQuickItem *>(QStringLiteral("searchResults"));
+        QVERIFY(results);
+        results->forceActiveFocus(Qt::OtherFocusReason);
         gallery.show(search, Module::Lyrics, QStringLiteral("Search lyrics"));
     }
     QList<Note *> notes;
     for (auto *note : singingClip->notes())
         notes.append(note);
     QVERIFY(!notes.isEmpty());
-    show(PhonemeEditorDialog(notes.first(), controls), Module::Lyrics,
-         QStringLiteral("Edit phonemes"));
+    PhonemeEditorDialog phonemes(notes.first(), controls);
+    gallery.show(phonemes, Module::Lyrics, QStringLiteral("Edit phonemes"));
     {
         LyricDialog lyrics(singingClip, notes, singingClip->singerIdentifier(),
                            std::make_shared<FillLyric::LyricLanguageContext>(
@@ -2673,8 +2615,8 @@ void ApplicationGuiTests::captureUiGallery() try {
                                TestSupport::fixtureLanguage(), QString()),
                            controls);
         lyrics.show();
-        lyrics.activateWindow();
-        auto *base = lyrics.findChild<FillLyric::LyricBaseWidget *>();
+        lyrics.requestActivate();
+        auto *base = lyrics.findChild<FillLyric::LyricInputItem *>();
         QVERIFY(base);
         base->setLyricText(QStringLiteral("la la la"));
         lyrics.resize(960, 640);
@@ -2684,25 +2626,28 @@ void ApplicationGuiTests::captureUiGallery() try {
         LyricInput::click(base, toggle);
         lyrics.resize(960, 640);
         gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics - preview"));
-        auto *tabs = lyrics.findChild<SegmentedTabBar *>(QStringLiteral("lyricTabs"));
-        auto *pages = lyrics.findChild<QStackedWidget *>(QStringLiteral("lyricPages"));
-        QVERIFY(pages);
-        QVERIFY(tabs && tabs->count() > 1);
-        for (int i = 1; i < tabs->count(); ++i) {
-            tabs->setCurrentIndex(i);
-            QTRY_COMPARE(pages->currentIndex(), i);
+        auto *form = lyrics.formItem();
+        QVERIFY(form);
+        for (const auto &title : {LyricDialog::tr("Splitter"), LyricDialog::tr("Tagger"),
+                                  LyricDialog::tr("Test"), LyricDialog::tr("Help")}) {
+            TestSupport::selectLyricRuleTab(form, title);
+            if (QTest::currentTestFailed())
+                return;
             lyrics.resize(960, 640);
-            QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-            if (auto *test = pages->currentWidget()->findChild<FillLyric::RuleTestTab *>()) {
+            if (title == LyricDialog::tr("Test")) {
+                auto *test = TestSupport::lyricRuleControl(form, QStringLiteral("RuleTestTab"));
                 auto *input = LyricInput::item(test, QStringLiteral("testInputEdit"));
                 auto *run = LyricInput::item(test, QStringLiteral("runLyricRuleTest"));
-                QVERIFY(input && run);
+                auto *result = LyricInput::item(test, QStringLiteral("testSplitOutput"));
+                QVERIFY(input && run && result);
                 input->setProperty("text", QStringLiteral("la la la"));
                 LyricInput::click(test, run);
-                QTRY_VERIFY(!test->splitOutput().isEmpty());
+                QTRY_VERIFY(!result->property("text").toString().isEmpty());
+                QTest::mouseMove(&lyrics, QPoint(12, 12));
+                QTRY_VERIFY(!run->property("hovered").toBool());
             }
             gallery.take(lyrics, Module::Lyrics,
-                         QStringLiteral("Fill lyrics - %1").arg(tabs->tabText(i)));
+                         QStringLiteral("Fill lyrics - %1").arg(title));
         }
     }
     SingerInfo singer({QStringLiteral("mix-test"), QStringLiteral("gallery"), QVersionNumber(1, 0)},
@@ -2754,7 +2699,8 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(
         runtime.parameters().applyClipSpeakerMix(commandContext(), clipId, singer, bright, mix));
     takeQuickItem(*parameterPane, Module::Mixing, QStringLiteral("Dynamic speaker mix"));
-    show(SpeakerMixDialog(singer, {}, controls), Module::Mixing, QStringLiteral("Speaker mix"));
+    SpeakerMixDialog speakerMix(singer, {}, controls);
+    gallery.show(speakerMix, Module::Mixing, QStringLiteral("Speaker mix"));
 
     MessageDialog cleanup(QStringLiteral("Clean Up Cache"),
                           QStringLiteral("This will delete 3 cache files not used by the current "
@@ -2765,8 +2711,8 @@ void ApplicationGuiTests::captureUiGallery() try {
     cleanup.addAccentButton(QStringLiteral("Clean Up"), 1, QDialogButtonBox::AcceptRole);
     gallery.show(cleanup, Module::Settings, QStringLiteral("Clean up cache confirmation"));
     TaskDialog task(nullptr, true, true, controls);
-    task.setTitle(QStringLiteral("Processing project"));
-    task.setMessage(QStringLiteral("Preparing audio resources"));
+    task.setHeading(QStringLiteral("Processing project"));
+    task.setDescription(QStringLiteral("Preparing audio resources"));
     task.setProgressRange(0, 100);
     task.setProgressValue(45);
     gallery.show(task, Module::Diagnostics, QStringLiteral("Task progress"));

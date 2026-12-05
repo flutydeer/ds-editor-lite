@@ -18,8 +18,9 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Import/DocumentImportController.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
-#include "UI/Dialogs/Base/ProgressDialog.h"
+#include "UI/Dialogs/Base/QuickFormDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
+#include "UI/Dialogs/PackageManager/PackageManagerDialog.h"
 #include "UI/Dialogs/Note/QuantizeDialog.h"
 #include "UI/Dialogs/Extractor/ExtractPitchParamDialog.h"
 #include "UI/Dialogs/Audio/AudioExportDialog.h"
@@ -103,9 +104,7 @@
 #include <QSignalSpy>
 #include <QQuickItem>
 #include <QQmlProperty>
-#include <QQuickWidget>
 #include "../TestSupport/MainMenuControls.h"
-#include "QuickParameterInputs.h"
 #include <QQuickView>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -437,32 +436,30 @@ void ApplicationGuiTests::mainMenuQuantizationUsesTheChosenScopeAndOptions() {
     bool answered = false;
     TestSupport::ModalDialogResponse<QuantizeDialog> response([&](QuantizeDialog &shown) {
         auto *dialog = &shown;
-        auto *view = dialog->findChild<QQuickWidget *>("quantizeForm");
-        QVERIFY(view && view->rootObject());
-        const auto control = [view](const char *name) {
-            return view->rootObject()->findChild<QQuickItem *>(QString::fromLatin1(name));
+        auto *form = dialog->formItem();
+        QVERIFY(form);
+        const auto control = [form](const char *name) {
+            return form->findChild<QQuickItem *>(QLatin1StringView(name));
         };
         auto *grid = control("quantizeGrid");
         auto *start = control("quantizeStart");
         auto *length = control("quantizeLength");
         QVERIFY(grid && start && length);
         QCOMPARE(grid->property("displayText").toString(), QStringLiteral("1/16"));
-        view->setFocus(Qt::TabFocusReason);
         grid->forceActiveFocus(Qt::TabFocusReason);
-        QTest::keyClick(view, Qt::Key_Up);
+        QTest::keyClick(dialog, Qt::Key_Up);
         QCOMPARE(grid->property("displayText").toString(), QStringLiteral("1/8"));
         QVERIFY(dialog->quantizeStart() && dialog->quantizeLength());
         auto *unchecked = quantizeStart ? length : start;
+        QTRY_VERIFY(form->contains(unchecked->mapToItem(form, unchecked->boundingRect().center())));
         unchecked->forceActiveFocus(Qt::TabFocusReason);
-        QTest::keyClick(view, Qt::Key_Space);
+        QTest::keyClick(dialog, Qt::Key_Space);
         QCOMPARE(dialog->quantizeStart(), quantizeStart);
         QCOMPARE(dialog->quantizeLength(), !quantizeStart);
         QCOMPARE(runtime.documentVersion(), before);
         answered = true;
-        if (accept)
-            dialog->okButton()->click();
-        else
-            dialog->cancelButton()->click();
+        auto label = accept ? OKCancelDialog::tr("&OK") : OKCancelDialog::tr("&Cancel");
+        QVERIFY(TestSupport::clickDialogButton(*dialog, label.remove(u'&')));
     });
     activateMainMenuAction(window, "Quantize...");
     if (QTest::currentTestFailed())
@@ -521,17 +518,18 @@ void ApplicationGuiTests::mainMenuPitchSourceCancellationKeepsDocument() {
     bool answered = false;
     TestSupport::ModalDialogResponse<ExtractPitchParamDialog> response([&](ExtractPitchParamDialog &shown) {
         auto *dialog = &shown;
-        auto *view = dialog->findChild<QQuickWidget *>(QStringLiteral("pitchSources"));
-        QVERIFY(view && view->rootObject());
+        QCOMPARE(dialog->transientParent(), host.window.get());
+        auto *form = dialog->formItem();
+        QVERIFY(form);
         QQuickItem *row = nullptr;
-        QTRY_VERIFY(row = TestSupport::findQuickItem(view->rootObject(), [&](QQuickItem *item) {
+        QTRY_VERIFY(row = TestSupport::findQuickItem(form, [&](QQuickItem *item) {
             return item->property("modelData").toString().contains(sourceClip->path());
         }));
-        QTest::mouseClick(view, Qt::LeftButton, {},
+        QTest::mouseClick(dialog, Qt::LeftButton, {},
                           row->mapToScene(QPointF(16, row->height() / 2)).toPoint());
         QCOMPARE(dialog->selectedClipId, sourceId);
-        QTest::keyClick(view, Qt::Key_Escape);
-        QCOMPARE(dialog->result(), QDialog::Rejected);
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QCOMPARE(dialog->result(), QuickFormDialog::Rejected);
         QCOMPARE(dialog->selectedClipId, -1);
         answered = true;
     });
@@ -1781,8 +1779,7 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
                     TestSupport::acceptFile(*picker, path);
                 else
                     picker->reject();
-            },
-            [](const QDialog &dialog) { return !qobject_cast<const ProgressDialog *>(&dialog); });
+            });
         activateMainMenuAction(window, action, submenu,
                                accept ? MenuInput::Pointer : MenuInput::Action);
         if (QTest::currentTestFailed())
@@ -1896,6 +1893,7 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
         bool opened = false;
         TestSupport::ModalDialogResponse<AudioExportDialog> response([&](AudioExportDialog &dialog) {
             QCOMPARE(dialog.advanced(), advanced);
+            QCOMPARE(dialog.transientParent(), &window);
             opened = true;
             dialog.reject();
         });
@@ -1912,16 +1910,20 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
 }
 
 void ApplicationGuiTests::closingTheMainWindowReleasesTheDefaultDialogParent() {
-    QPointer<Dialog> ownedDialog;
+    QPointer<QuickFormDialog> ownedDialog;
     {
         MainWindow window;
-        ownedDialog = new Dialog;
-        QVERIFY(ownedDialog->windowHandle());
-        QCOMPARE(ownedDialog->windowHandle()->transientParent(), &window);
+        ownedDialog = new QuickFormDialog;
+        connect(ownedDialog, &QuickDialogWindow::closed, ownedDialog, &QObject::deleteLater);
+        QCOMPARE(ownedDialog->transientParent(), &window);
+        ownedDialog->resize(320, 120);
+        ownedDialog->show();
+        QVERIFY(ownedDialog->isVisible());
     }
-    QVERIFY(ownedDialog.isNull());
-    Dialog independent;
-    QVERIFY(!independent.parentWidget());
+    QTRY_VERIFY(ownedDialog.isNull());
+    QuickFormDialog independent;
+    QVERIFY(!independent.transientParent());
+    independent.resize(320, 120);
     independent.show();
     QTRY_VERIFY(independent.isVisible());
 }
@@ -2781,6 +2783,10 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
             QCOMPARE(description->property("selectedText").toString(),
                      QStringLiteral("apache.org/licenses"));
             QVERIFY(TestSupport::clickDialogButton(*about, AboutDialog::tr("OK")));
+        } else if (QLatin1StringView(label) == "Manage packages") {
+            auto *packages = qobject_cast<PackageManagerDialog *>(modal.data());
+            QVERIFY(packages);
+            QTest::keyClick(packages, Qt::Key_Escape);
         } else {
             modal->close();
         }

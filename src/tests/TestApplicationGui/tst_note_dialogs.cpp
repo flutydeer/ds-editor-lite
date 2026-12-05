@@ -54,17 +54,16 @@
 #include <algorithm>
 
 namespace {
-    void enterPhoneText(QWidget &panel, QQuickItem *field, const QString &text) {
+    void enterPhoneText(QQuickWindow &panel, QQuickItem *field, const QString &text) {
         QVERIFY(field);
         ParameterInputs::click(panel, *field);
         QTRY_VERIFY(field->hasActiveFocus());
-        auto *window = panel.windowHandle();
-        QTest::keySequence(window, QKeySequence::SelectAll);
+        QTest::keySequence(&panel, QKeySequence::SelectAll);
         if (text.isEmpty()) {
-            QTest::keyClick(window, Qt::Key_Backspace);
+            QTest::keyClick(&panel, Qt::Key_Backspace);
         } else {
             QApplication::clipboard()->setText(text);
-            QTest::keySequence(window, QKeySequence::Paste);
+            QTest::keySequence(&panel, QKeySequence::Paste);
         }
         QCOMPARE(field->property("text").toString(), text);
     }
@@ -328,18 +327,16 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
         auto *edit = TestSupport::editorContextAction(
             *menu, PianoRollContextMenuController::tr("Edit Phonemes..."));
         TestSupport::clickEditorContextAction(edit);
-        QTRY_VERIFY((dialog = qobject_cast<PhonemeEditorDialog *>(
-                         QApplication::activeModalWidget())) &&
-                    dialog->isVisible());
-        dialog->activateWindow();
-        QTRY_VERIFY(dialog->isActiveWindow());
+        QTRY_VERIFY(dialog = TestSupport::visibleDialogForWindow<PhonemeEditorDialog>(pianoWindow));
+        dialog->requestActivate();
+        QTRY_VERIFY(dialog->isActive());
     };
 
     openEditor();
     if (QTest::currentTestFailed())
         return;
     const auto rowItem = [&](int index) -> QQuickItem * {
-        auto *list = ParameterInputs::find(*dialog, "phonemeRows");
+        auto *list = ParameterInputs::find(dialog->formItem(), "phonemeRows");
         QQuickItem *row = nullptr;
         if (list) {
             QMetaObject::invokeMethod(list, "forceLayout");
@@ -362,22 +359,21 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     };
 
     QCOMPARE(dialog->phones()->rowCount({}), 2);
-    auto *form = dialog->findChild<QQuickWidget *>(QStringLiteral("phonemeForm"));
-    auto *list = ParameterInputs::find(*dialog, "phonemeRows");
-    QVERIFY(form && list);
+    auto *list = ParameterInputs::find(dialog->formItem(), "phonemeRows");
+    QVERIFY(list);
     const qreal bottom = list->property("contentHeight").toReal();
     QVERIFY(bottom > 0 && bottom < list->height());
     const auto backgroundPoint = list->mapToScene({list->width() / 2, (bottom + list->height()) / 2});
-    const auto frame = form->grabFramebuffer();
+    const auto frame = dialog->grabWindow();
     QVERIFY(!frame.isNull());
-    const auto pixel = (backgroundPoint * frame.devicePixelRatio()).toPoint();
+    const auto pixel = (backgroundPoint * dialog->effectiveDevicePixelRatio()).toPoint();
     QVERIFY(frame.rect().contains(pixel));
     QCOMPARE(frame.pixel(pixel), dialog->dialogColors().value("surface.window").value<QColor>().rgba());
-    QSignalSpy finished(dialog.data(), &QDialog::finished);
+    QSignalSpy finished(dialog.data(), &QuickFormDialog::finished);
     enterPhoneText(*dialog, field(0, "phoneName"), {});
     if (QTest::currentTestFailed())
         return;
-    QTest::mouseClick(dialog->okButton(), Qt::LeftButton);
+    QTest::keyClick(dialog, Qt::Key_Return);
     QVERIFY(dialog->isVisible());
     QVERIFY(finished.isEmpty());
     QCOMPARE(runtime.documentVersion(), before);
@@ -412,16 +408,15 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
         if (keyboard) {
             auto *button = field(index, "insertPhone");
             QVERIFY(button);
-            dialog->activateWindow();
-            QTRY_COMPARE(QGuiApplication::focusWindow(), dialog->windowHandle());
-            view->setFocus(Qt::TabFocusReason);
+            dialog->requestActivate();
+            QTRY_COMPARE(QGuiApplication::focusWindow(), dialog.data());
             button->forceActiveFocus(Qt::TabFocusReason);
             QTRY_VERIFY(button->hasActiveFocus());
-            QTest::keyClick(dialog->windowHandle(), Qt::Key_F10, Qt::ShiftModifier);
+            QTest::keyClick(dialog, Qt::Key_F10, Qt::ShiftModifier);
         } else {
             QTest::mouseClick(view, Qt::RightButton, Qt::NoModifier, position);
         }
-        auto *menu = view->rootObject()->findChild<QObject *>("phoneRowMenu");
+        auto *menu = dialog->formItem()->findChild<QObject *>("phoneRowMenu");
         QVERIFY(menu);
         QTRY_VERIFY(menu->property("visible").toBool());
         const int count = menu->property("count").toInt();
@@ -457,8 +452,8 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QCOMPARE(draftPhones.at(0).name, QStringLiteral("m"));
     QCOMPARE(draftPhones.at(1).name, QStringLiteral("n"));
     QCOMPARE(draftPhones.at(2).name, vowel.name);
-    QTest::mouseClick(dialog->okButton(), Qt::LeftButton);
-    QVERIFY(!dialog->isVisible());
+    QVERIFY(TestSupport::clickDialogButton(*dialog, OKCancelDialog::tr("&OK").remove(u'&')));
+    QTRY_VERIFY(!dialog || !dialog->isVisible());
     QCOMPARE(finished.size(), 1);
     const auto edited = note->phonemeNameSeq().edited;
     QCOMPARE(edited.size(), 3);
@@ -481,21 +476,21 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     clickRowButton(0, "deletePhone");
     QCOMPARE(dialog->phones()->rowCount({}), 2);
     const auto afterCommit = runtime.documentVersion();
-    QTest::mouseClick(dialog->cancelButton(), Qt::LeftButton);
+    QVERIFY(TestSupport::clickDialogButton(*dialog, OKCancelDialog::tr("&Cancel").remove(u'&')));
     QCOMPARE(runtime.documentVersion(), afterCommit);
     QCOMPARE(note->phonemeNameSeq().edited, edited);
 
     openEditor();
     if (QTest::currentTestFailed())
         return;
-    auto *reset = ParameterInputs::find(*dialog, "resetPhones");
+    auto *reset = ParameterInputs::find(dialog->formItem(), "resetPhones");
     QVERIFY(reset && reset->isEnabled());
     ParameterInputs::click(*dialog, *reset);
     QVERIFY(!reset->isEnabled());
     name = field(0, "phoneName");
     QVERIFY(name);
     QCOMPARE(name->property("text").toString(), QStringLiteral("l"));
-    QTest::mouseClick(dialog->okButton(), Qt::LeftButton);
+    QVERIFY(TestSupport::clickDialogButton(*dialog, OKCancelDialog::tr("&OK").remove(u'&')));
     QVERIFY(note->phonemeNameSeq().edited.isEmpty());
     QCOMPARE(note->phonemeNameSeq().original, draft.phonemes.nameSeq.original);
     historyManager->undo();
@@ -520,7 +515,7 @@ void ApplicationGuiTests::resetPhonesStaysAvailableWhenDerivedNamesAreCleared() 
     PhonemeEditorDialog dialog(&note, nullptr);
     dialog.show();
     QTRY_VERIFY(dialog.isVisible());
-    auto *reset = ParameterInputs::find(dialog, "resetPhones");
+    auto *reset = ParameterInputs::find(dialog.formItem(), "resetPhones");
     QVERIFY(reset);
     QVERIFY2(reset->isEnabled(),
              "the retained manual layer must be discardable when the derived names are empty");
@@ -537,8 +532,7 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     const auto clearWindow = qScopeGuard([&] {
         documentWorkflowController->setUi(nullptr);
         trackController->setPresentationWindow(nullptr);
-        Dialog::setGlobalContext(nullptr);
-        Toast::setGlobalContext(nullptr);
+        Toast::setPresentationWindow(nullptr);
     });
     window.resize(1100, 800);
     window.show();
@@ -583,32 +577,38 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     QTimer search;
     search.setInterval(10);
     connect(&search, &QTimer::timeout, &window, [&] {
-        auto *dialog = TestSupport::visibleDialogForWindow<SearchDialog>(window);
+        const QPointer dialog(TestSupport::visibleDialogForWindow<SearchDialog>(window));
         if (!dialog)
             return;
         search.stop();
-        const auto closeDialog = qScopeGuard([&] { dialog->reject(); });
-        QCOMPARE(dialog->windowModality(), Qt::WindowModal);
+        const auto closeDialog = qScopeGuard([&] {
+            if (dialog && dialog->isVisible())
+                dialog->reject();
+        });
+        QCOMPARE(dialog->modality(), Qt::WindowModal);
         QVERIFY(runtime.documentBusy(before.documentId));
-        auto *host = dialog->findChild<QQuickWidget *>(QStringLiteral("lyricSearch"));
-        QVERIFY(host && host->rootObject());
+        auto *form = dialog->formItem();
+        QVERIFY(form);
         const auto control = [&](const char *name) {
-            return host->rootObject()->findChild<QQuickItem *>(QLatin1String(name));
+            return form->findChild<QQuickItem *>(QLatin1StringView(name));
         };
         auto *input = control("searchQuery");
         auto *results = control("searchResults");
         auto *next = control("next");
         auto *previous = control("previous");
         QVERIFY(input && results && next && previous);
+        QTRY_VERIFY(input->hasActiveFocus());
         const auto click = [&](QQuickItem *item) {
-            QTest::mouseClick(host, Qt::LeftButton, {},
+            QTest::mouseClick(dialog, Qt::LeftButton, {},
                               item->mapToScene(item->boundingRect().center()).toPoint());
         };
         const auto enterQuery = [&](const QString &value) {
             click(input);
             QTRY_VERIFY(input->hasActiveFocus());
-            QTest::keySequence(host, QKeySequence::SelectAll);
-            QTest::keyClicks(host, value);
+            QApplication::clipboard()->setText(value);
+            QTest::keySequence(dialog, QKeySequence::SelectAll);
+            QTest::keySequence(dialog, QKeySequence::Paste);
+            QCOMPARE(input->property("text").toString(), value);
         };
         enterQuery(QStringLiteral("find"));
         if (QTest::currentTestFailed())
@@ -664,12 +664,15 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
         QCOMPARE(results->property("count").toInt(), 0);
         QVERIFY(!next->isEnabled());
         QVERIFY(!previous->isEnabled());
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QVERIFY(!dialog || !dialog->isVisible());
         interacted = true;
     });
     search.start();
-    clipController->onSearchLyric(&window);
-    QVERIFY(interacted);
+    QTest::keySequence(&window, QKeySequence(QStringLiteral("Ctrl+F")));
+    QTRY_VERIFY(interacted);
     search.stop();
+    QVERIFY(!runtime.documentBusy(before.documentId));
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 }

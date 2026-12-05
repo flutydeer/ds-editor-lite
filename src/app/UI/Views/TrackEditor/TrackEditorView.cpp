@@ -17,7 +17,7 @@
 #include "UI/Controls/LevelMeterManager.h"
 #include "AppContext.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/Common/EditorCanvasDiagnostics.h"
 #include "UI/Views/Common/EditorInputSurface.h"
 #include "UI/Views/Common/TimelineItem.h"

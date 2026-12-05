@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "ScreenGeometry.js" as Geometry
 
 Basic.ComboBox {
     id: choice
@@ -11,7 +12,15 @@ Basic.ComboBox {
     property bool showIndicator: true
     property int excludedIndex: -1
     property alias popupType: choicePopup.popupType
-    property real maximumPopupHeight: Math.max(32, originRoot.height - height - 24)
+    property real maximumPopupHeight: Math.max(32, (originRoot?.height ?? 0) - height - 24)
+    readonly property real spaceForPopup: {
+        const content = choice.Window.contentItem
+        if (!content)
+            return 0
+        const y = Geometry.screenOrigin(choice, content, Qt.point(0, 0)).y
+        return Math.max(0, y - choicePopup.topMargin,
+                        content.height - y - choice.height - choicePopup.bottomMargin)
+    }
     readonly property color fill: colors[!enabled ? "control.fill.disabled"
                                                   : hovered ? "control.fill.hover" : "control.fill.default"]
     implicitHeight: 28

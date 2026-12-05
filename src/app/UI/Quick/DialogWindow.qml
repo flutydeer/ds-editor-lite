@@ -5,6 +5,7 @@ import "ScreenGeometry.js" as Geometry
 Item {
     id: shell
     required property bool nativeFrame
+    property bool showCloseButton: true
     property bool trafficLights: Qt.platform.os === "osx"
     required property bool windowActive
     property string captionText: shell.Window.window?.title ?? ""
@@ -77,7 +78,7 @@ Item {
         SystemWindowButton {
             id: closeButton
             objectName: "CloseButton"
-            visible: !shell.trafficLights
+            visible: !shell.trafficLights && shell.showCloseButton
             anchors.right: parent.right
             width: visible ? 48 : 0
             height: parent.height

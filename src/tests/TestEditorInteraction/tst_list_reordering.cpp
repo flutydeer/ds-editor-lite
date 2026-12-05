@@ -11,6 +11,7 @@
 #include "Modules/FillLyric/Utils/TextTagger.h"
 #include "Modules/FillLyric/Widgets/SplitterConfigTab.h"
 #include "Modules/FillLyric/Widgets/TaggerConfigTab.h"
+#include "UI/Dialogs/Base/QuickFormDialog.h"
 #include "UI/Views/TrackEditor/TrackControlView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "../TestSupport/QuickTrackSidebar.h"
@@ -136,30 +137,27 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
     SpeakerMixDialog dialog(singer, initial);
     dialog.resize(scrollToEdge ? QSize(500, 400) : QSize(600, 500));
     dialog.show();
-    dialog.activateWindow();
-    QTRY_VERIFY(dialog.isActiveWindow());
+    dialog.requestActivate();
+    QTRY_VERIFY(dialog.isActive());
     auto *list = dialog.findChild<SpeakerMixList *>();
     QVERIFY(list);
     QCOMPARE(list->getLabels(), labels);
     QCOMPARE(list->getValues(), values);
-    auto *host = SpeakerMixInput::view(dialog);
     auto *handle = SpeakerMixInput::item(dialog, QStringLiteral("mixHandle-") + labels.at(from));
     const int to = from == 0 ? int(labels.size()) - 1 : 0;
     auto *target = SpeakerMixInput::item(
         dialog, scrollToEdge ? QStringLiteral("mixRows")
                              : QStringLiteral("mixHandle-") + labels.at(to));
-    QVERIFY(host && handle && target);
+    QVERIFY(handle && target);
     if (scrollToEdge)
         QVERIFY(target->property("contentHeight").toReal() > target->height());
-    const auto source = handle->mapToScene(handle->boundingRect().center()).toPoint();
-    const auto destination =
+    const auto start = TestSupport::quickCenter(handle);
+    const auto finish =
         target->mapToScene(QPointF(scrollToEdge ? 14.0 : target->width() / 2,
                                    from == 0 ? target->height() - 2 : 1))
             .toPoint();
     const auto version = fixture.context->m_coreRuntime->documentVersion();
-    auto *window = dialog.windowHandle();
-    const auto start = host->mapTo(&dialog, source);
-    const auto finish = host->mapTo(&dialog, destination);
+    auto *window = &dialog;
     auto *device = touch ? QTest::createTouchDevice() : nullptr;
     if (touch) {
         QTest::touchEvent(window, device).press(0, start);
@@ -174,7 +172,7 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
             return;
         if (touch) {
             QTouchEvent canceled(QEvent::TouchCancel, device);
-            QApplication::sendEvent(host, &canceled);
+            QApplication::sendEvent(window, &canceled);
             QTest::touchEvent(window, device).release(0, finish);
         } else {
             QTest::keyClick(window, Qt::Key_Escape);
@@ -190,7 +188,7 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
     if (touch) {
         if (cancel) {
             QTouchEvent event(QEvent::TouchCancel, device);
-            QApplication::sendEvent(host, &event);
+            QApplication::sendEvent(window, &event);
             QVERIFY(!indicator->isVisible());
             QCOMPARE(list->getLabels(), labels);
         }
@@ -211,8 +209,8 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
     QCOMPARE(list->getLabels(), expectedLabels);
     QCOMPARE(list->getValues(), expectedValues);
     QCOMPARE(list->getMixBar()->getValues(), expectedValues);
-    QTest::mouseClick(dialog.okButton(), Qt::LeftButton);
-    QCOMPARE(dialog.result(), QDialog::Accepted);
+    QVERIFY(SpeakerMixInput::complete(dialog, true));
+    QCOMPARE(dialog.result(), QuickFormDialog::Accepted);
     const auto result = dialog.speakerMixData();
     QCOMPARE(result.sources.size(), expectedLabels.size());
     for (int index = 0; index < result.sources.size(); ++index)
@@ -245,19 +243,17 @@ void EditorInteractionTests::speakerMixSourceChoicePreservesWeightsAndUpdatesTag
     initial.fixedWeights = {0.2};
     SpeakerMixDialog dialog(singer, initial);
     dialog.show();
-    dialog.activateWindow();
-    QTRY_VERIFY(dialog.isActiveWindow());
+    dialog.requestActivate();
+    QTRY_VERIFY(dialog.isActive());
     auto *list = dialog.findChild<SpeakerMixList *>();
     QVERIFY(list && list->rowCount() == 2);
-    auto *host = SpeakerMixInput::view(dialog);
     auto *choice = SpeakerMixInput::item(dialog, QStringLiteral("mixChoice-warm"));
-    QVERIFY(host && choice && choice->isEnabled());
+    QVERIFY(choice && choice->isEnabled());
     QCOMPARE(choice->property("currentText").toString(), warm.name());
     QSignalSpy changed(list, &SpeakerMixList::speakerChanged);
-    host->setFocus();
     choice->forceActiveFocus();
-    QTest::keyClick(host, Qt::Key_Home);
-    QTest::keyClick(host, Qt::Key_Down);
+    QTest::keyClick(&dialog, Qt::Key_Home);
+    QTest::keyClick(&dialog, Qt::Key_Down);
     QCOMPARE(choice->property("currentText").toString(), air.name());
     QCOMPARE(changed.size(), 1);
     QCOMPARE(changed.first().at(0).toString(), warm.id());
@@ -275,8 +271,8 @@ void EditorInteractionTests::speakerMixSourceChoicePreservesWeightsAndUpdatesTag
     QCOMPARE(options.size(), 3);
     QVERIFY(options[1].toMap().value("available").toBool());
     QVERIFY(!options[2].toMap().value("available").toBool());
-    QTest::mouseClick(dialog.okButton(), Qt::LeftButton);
-    QCOMPARE(dialog.result(), QDialog::Accepted);
+    QVERIFY(SpeakerMixInput::complete(dialog, true));
+    QCOMPARE(dialog.result(), QuickFormDialog::Accepted);
     const auto result = dialog.speakerMixData();
     QCOMPARE(result.sources.last().speaker.id(), air.id());
     QCOMPARE(result.fixedWeights, QVector<double>{0.2});
@@ -620,53 +616,59 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
         settings.splitterOrder = {QStringLiteral("First"), QStringLiteral("Second")};
     }
     QVERIFY(runtime.settings().updateFillLyric({}, settings));
-    const auto makePage = [&]() -> std::unique_ptr<FillLyric::LyricRulePage> {
+    const auto makeController = [tagger](QuickFormDialog &dialog) -> FillLyric::LyricRulePage * {
         if (tagger) {
-            auto page = std::make_unique<FillLyric::TaggerConfigTab>();
+            auto *page = new FillLyric::TaggerConfigTab(&dialog);
             page->loadFromOption(appOptions->fillLyric());
             return page;
         }
-        auto page = std::make_unique<FillLyric::SplitterConfigTab>();
+        auto *page = new FillLyric::SplitterConfigTab(&dialog);
         page->loadFromOption(appOptions->fillLyric());
         return page;
     };
-    auto page = makePage();
-    // Exercise the idle touch subscription used by the Quick host on Cocoa.
-    if (touch)
-        page->setAttribute(Qt::WA_AcceptTouchEvents, false);
-    page->resize(1000, 550);
-    page->show();
-    page->activateWindow();
-    QTRY_VERIFY(page->isActiveWindow());
-    const auto rowName = [](QQuickWidget &surface, int row) {
-        auto *list = lyricRuleControl(&surface, QStringLiteral("lyricRuleList"));
+    const QUrl sourceUrl(tagger ? QStringLiteral("qrc:/ui/TaggerRuleConfig.qml")
+                                : QStringLiteral("qrc:/ui/SplitterRuleConfig.qml"));
+    const auto showPage = [&](QuickFormDialog &dialog, FillLyric::LyricRulePage *editor) {
+        dialog.setFormMargins({});
+        auto *form = dialog.setFormSource(sourceUrl, {{"editor", QVariant::fromValue(editor)},
+                                                    {"controlFont", QGuiApplication::font()}});
+        dialog.resize(1000, 550);
+        dialog.show();
+        dialog.requestActivate();
+        return form;
+    };
+    QuickFormDialog dialog;
+    auto *page = makeController(dialog);
+    auto *form = showPage(dialog, page);
+    QTRY_VERIFY(dialog.isActive());
+    const auto rowName = [](QQuickItem *form, int row) {
+        auto *list = lyricRuleControl(form, QStringLiteral("lyricRuleList"));
         const auto *item = lyricRuleRow(list, row);
         return item ? item->property("ruleName").toString() : QString{};
     };
     const auto firstName = tagger ? QStringLiteral("eng") : QStringLiteral("First");
     const auto secondName = tagger ? QStringLiteral("jpn") : QStringLiteral("Second");
-    QTRY_COMPARE(rowName(*page, 0), firstName);
-    QTRY_COMPARE(rowName(*page, 1), secondName);
+    QTRY_COMPARE(rowName(form, 0), firstName);
+    QTRY_COMPARE(rowName(form, 1), secondName);
     const auto before = runtime.documentVersion();
     const auto beforeUndo = historyManager->nextUndoEntry();
-    QSignalSpy applied(page.get(), SIGNAL(configChanged()));
+    QSignalSpy applied(page, SIGNAL(configChanged()));
     QVERIFY(applied.isValid());
-    auto *list = lyricRuleControl(page.get(), QStringLiteral("lyricRuleList"));
+    auto *list = lyricRuleControl(form, QStringLiteral("lyricRuleList"));
     auto *handle = lyricRuleControl(lyricRuleRow(list, 0), QStringLiteral("lyricRuleDragHandle"));
     auto *target = lyricRuleRow(list, 1);
-    auto *window = page->windowHandle();
-    QVERIFY(list && handle && target && window);
+    auto *window = &dialog;
+    QVERIFY(list && handle && target);
     const auto source = TestSupport::quickCenter(handle);
     QTest::mouseMove(window, source);
     QTest::mouseClick(window, Qt::LeftButton, {}, source);
     QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
-    auto *field = lyricRuleControl(page.get(), tagger ? QStringLiteral("taggerEntryTag0")
-                                                    : QStringLiteral("splitterRulePatterns"));
-    QVERIFY(field);
-    QTest::mouseClick(window, Qt::LeftButton, {}, TestSupport::quickCenter(field));
-    QTRY_VERIFY(field->hasActiveFocus());
-    QTest::keySequence(page.get(), QKeySequence::SelectAll);
-    QTest::keyClicks(page.get(), tagger ? "edited" : "(ab|zz)");
+    auto *field = lyricRuleControl(form, tagger ? QStringLiteral("taggerEntryTag0")
+                                              : QStringLiteral("splitterRulePatterns"));
+    TestSupport::typeLyricRuleText(field, tagger ? QStringLiteral("edited")
+                                               : QStringLiteral("(ab|zz)"));
+    if (QTest::currentTestFailed())
+        return;
     if (tagger) {
         const auto tagged = FillLyric::TextTagger::tag({"abc"});
         QCOMPARE(tagged.size(), size_t{1});
@@ -698,7 +700,7 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
         };
         const auto release = qScopeGuard(releaseGesture);
         QTRY_VERIFY(indicator && indicator->isVisible());
-        QCOMPARE(rowName(*page, 0), firstName);
+        QCOMPARE(rowName(form, 0), firstName);
         QCOMPARE(applied.size(), 0);
         if (cancel && touch) {
             QTouchEvent event(QEvent::TouchCancel, device);
@@ -712,16 +714,16 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
         if (QTest::currentTestFailed())
             return;
         QVERIFY(!indicator->isVisible());
-        QCOMPARE(rowName(*page, 0), firstName);
-        QCOMPARE(rowName(*page, 1), secondName);
+        QCOMPARE(rowName(form, 0), firstName);
+        QCOMPARE(rowName(form, 1), secondName);
     }
     drag(false);
     if (QTest::currentTestFailed())
         return;
-    QTRY_COMPARE(rowName(*page, 0), secondName);
-    QCOMPARE(rowName(*page, 1), firstName);
+    QTRY_COMPARE(rowName(form, 0), secondName);
+    QCOMPARE(rowName(form, 1), firstName);
     QCOMPARE(applied.size(), 0);
-    auto *apply = lyricRuleControl(page.get(), QStringLiteral("applyLyricRules"));
+    auto *apply = lyricRuleControl(form, QStringLiteral("applyLyricRules"));
     QVERIFY(apply);
     QTest::mouseClick(window, Qt::LeftButton, {}, TestSupport::quickCenter(apply));
     QCOMPARE(applied.size(), 1);
@@ -752,10 +754,9 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
     QCOMPARE(historyManager->nextUndoEntry(), beforeUndo);
     if (touch)
         return;
-    page.reset();
-    page = makePage();
-    page->resize(1000, 550);
-    page->show();
-    QTRY_COMPARE(rowName(*page, 0), secondName);
-    QTRY_COMPARE(rowName(*page, 1), firstName);
+    dialog.close();
+    QuickFormDialog reopenedDialog;
+    auto *reopenedForm = showPage(reopenedDialog, makeController(reopenedDialog));
+    QTRY_COMPARE(rowName(reopenedForm, 0), secondName);
+    QTRY_COMPARE(rowName(reopenedForm, 1), firstName);
 }

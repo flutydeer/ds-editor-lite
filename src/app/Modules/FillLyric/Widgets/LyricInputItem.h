@@ -1,7 +1,6 @@
-#ifndef LYRIC_TAB_WIDGETS_LYRIC_BASE_WIDGET_H
-#define LYRIC_TAB_WIDGETS_LYRIC_BASE_WIDGET_H
+#pragma once
 
-#include <QQuickWidget>
+#include <QQuickItem>
 #include <QVariantMap>
 #include "Modules/FillLyric/LangCommon.h"
 #include "Modules/FillLyric/LyricTabConfig.h"
@@ -10,7 +9,7 @@
 namespace FillLyric {
     enum SplitType { Auto, ByChar, Custom };
 
-    class LyricBaseWidget final : public QQuickWidget {
+    class LyricInputItem final : public QQuickItem {
         Q_OBJECT
         Q_PROPERTY(QString lyricText READ lyricText WRITE setLyricText NOTIFY lyricTextChanged)
         Q_PROPERTY(QString noteCount READ noteCount NOTIFY noteCountChanged)
@@ -26,10 +25,10 @@ namespace FillLyric {
         Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
 
     public:
-        explicit LyricBaseWidget(const LyricTabConfig &config,
+        explicit LyricInputItem(const LyricTabConfig &config,
                                  LyricLanguageContextPtr languageContext,
-                                 QWidget *parent = nullptr);
-        ~LyricBaseWidget() override;
+                                 QQuickItem *parent = nullptr);
+        ~LyricInputItem() override;
 
         QString lyricText() const {
             return m_text;
@@ -124,5 +123,3 @@ namespace FillLyric {
         bool m_toTableVisible = true;
     };
 }
-
-#endif

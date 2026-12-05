@@ -3,13 +3,16 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 
-Item {
+FocusScope {
     id: form
+    objectName: "phonemeForm"
+    focus: true
     required property var controller
     required property font controlFont
     required property string noteLanguage
     required property var languageCodes
-    required property int formSpacing
+    required property point rootOrigin
+    readonly property int formSpacing: 6
     readonly property var colors: controller.dialogColors
     implicitWidth: 400
     implicitHeight: 192 + formSpacing + 28
@@ -20,6 +23,7 @@ Item {
     component FormButton: ThemedTextButton {
         colors: form.colors
         originRoot: form
+        rootOrigin: form.rootOrigin
         underlyingColor: form.colors["surface.window"]
         underlay: outlined ? "transparent" : fill
         font: form.controlFont
@@ -96,13 +100,14 @@ Item {
                             height: parent.height
                             colors: form.colors
                             originRoot: form
+                            rootOrigin: form.rootOrigin
                             underlyingColor: form.colors["surface.window"]
                             font: form.controlFont
                             model: form.controller.languageLabels
                             currentIndex: form.languageCodes.indexOf(phone.model.language)
                             onActivated: row => phone.model.language = form.languageCodes[row]
-                            maximumPopupHeight: 360
-                            popupType: Basic.Popup.Window
+                            maximumPopupHeight: Math.min(360, spaceForPopup)
+                            popupType: Basic.Popup.Item
                             Accessible.name: qsTranslate("PhonemeEditorDialog", "Language")
                         }
                     }
@@ -113,6 +118,7 @@ Item {
                         Layout.preferredHeight: 24
                         colors: form.colors
                         originRoot: form
+                        rootOrigin: form.rootOrigin
                         underlyingColor: form.colors["surface.window"]
                         font: form.controlFont
                         text: phone.model.phoneName
@@ -129,6 +135,7 @@ Item {
                             text: qsTranslate("PhonemeNameItemView", "Onset")
                             colors: form.colors
                             originRoot: form
+                            rootOrigin: form.rootOrigin
                             font: form.controlFont
                             checked: phone.model.isOnset
                             onToggled: phone.model.isOnset = checked

@@ -1,56 +1,50 @@
 #include "AudioExportProgressDialog.h"
-#include "AudioExportView.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 
 #include "Modules/Audio/AudioExporter.h"
 
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/Support/ObjectContext.h>
 
 #include <QApplication>
-#include <QCloseEvent>
-#include <QQmlEngine>
-#include <QVBoxLayout>
+#include <QQuickItem>
+#include <QScreen>
+#include <QtMath>
 
 #include <utility>
 
 namespace Audio::Internal {
 
     AudioExportProgressDialog::AudioExportProgressDialog(AudioExporter *exporter, WindowDialogs::Owner parent)
-        : Dialog(parent), m_phase(tr("Preparing...")),
+        : AudioExportFormWindow(parent), m_phase(tr("Preparing...")),
           m_sourceCount(qMax(1, exporter->config().source().size())) {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         m_projectName = documentWorkflowController->projectName();
-        setWindowTitle(WindowFrameUtils::composeWindowTitle(m_projectName, tr("Export Audio")));
-        setTitle(tr("Export Audio"));
+        setTitle(WindowFrameUtils::composeWindowTitle(m_projectName, tr("Export Audio")));
+        setHeading(tr("Export Audio"));
         setMinimumWidth(420);
+        resize(420, 120);
         setProjectModal();
+        setShowWithoutActivating();
 
-        QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
-        m_view = new AudioExportView(QUrl(QStringLiteral("qrc:/ui/export/ExportProgress.qml")),
-                                     {{"exporter", QVariant::fromValue(this)}}, body());
-        auto *layout = new QVBoxLayout(body());
-        layout->setContentsMargins({});
-        layout->addWidget(m_view);
+        setFormMargins({12, 12, 12, 0});
+        auto *form = setExportFormSource(QUrl(QStringLiteral("qrc:/ui/export/ExportProgress.qml")),
+                                         {{"exporter", QVariant::fromValue(this)}});
+        refreshActions();
+        connect(form, &QQuickItem::implicitHeightChanged, this,
+                &AudioExportProgressDialog::fitToContent);
+        connect(this, &QWindow::screenChanged, this, &AudioExportProgressDialog::fitToContent);
+        connect(this, &QuickFormDialog::dialogColorsChanged, this,
+                &AudioExportProgressDialog::fitToContent);
+        fitToContent();
 
-        m_openFolderButton = new AccentButton(tr("Open Folder"), this);
-        m_openFolderButton->setVisible(false);
-        m_openFolderButton->setEnabled(false);
-        m_closeButton = new Button(tr("Close"), this);
-        m_closeButton->setVisible(false);
-        m_closeButton->setEnabled(false);
-        m_cancelButton = new Button(tr("Cancel"), this);
-        m_cancelButton->setDefault(true);
-        buttonBar()->addButton(m_openFolderButton, QDialogButtonBox::ActionRole);
-        buttonBar()->addButton(m_closeButton, QDialogButtonBox::RejectRole);
-        buttonBar()->addButton(m_cancelButton, QDialogButtonBox::RejectRole);
-
-        connect(m_cancelButton, &QAbstractButton::clicked, this,
-                &AudioExportProgressDialog::requestCancel);
-        connect(m_closeButton, &QAbstractButton::clicked, this,
-                &AudioExportProgressDialog::dismissTerminal);
-        connect(m_openFolderButton, &QAbstractButton::clicked, this,
-                [this] { emit openFolderRequested(m_exportedFiles); });
+        connect(this, &QuickFormDialog::commandTriggered, this, [this](int id) {
+            switch (static_cast<Action>(id)) {
+                case Action::Cancel: requestCancel(); break;
+                case Action::OpenFolder: emit openFolderRequested(m_exportedFiles); break;
+                case Action::Close: dismissTerminal(); break;
+            }
+        });
 
         connect(exporter, &AudioExporter::progressChanged, this,
                 [this, exporter](const double ratio, const int sourceIndex) {
@@ -93,8 +87,14 @@ namespace Audio::Internal {
                 });
     }
 
-    AudioExportProgressDialog::~AudioExportProgressDialog() {
-        delete m_view;
+    void AudioExportProgressDialog::fitToContent() {
+        const auto *form = formItem();
+        const int chrome = chromeHeight();
+        const int desired = chrome + qCeil(form->implicitHeight());
+        const int limit = screen() ? screen()->availableGeometry().height() : desired;
+        setMinimumHeight(qMin(limit, chrome + qCeil(form->property("minimumContentHeight").toReal())));
+        resize(width(), qMin(limit, desired));
+        rootObject()->setSize(size());
     }
 
     void AudioExportProgressDialog::setPhase(const QString &phase) {
@@ -130,8 +130,8 @@ namespace Audio::Internal {
         } else {
             setPhase(tr("Export finished"));
         }
-        setWindowTitle(WindowFrameUtils::composeWindowTitle(m_projectName, tr("Export finished")));
-        setTitle(tr("Export finished"));
+        setTitle(WindowFrameUtils::composeWindowTitle(m_projectName, tr("Export finished")));
+        setHeading(tr("Export finished"));
         enterTerminalState(UiState::Succeeded);
     }
 
@@ -139,8 +139,8 @@ namespace Audio::Internal {
         m_status = TaskGlobal::Error;
         emit taskStatusChanged();
         setPhase(errorString.isEmpty() ? tr("Export failed") : tr("Export failed\n%1").arg(errorString));
-        setWindowTitle(WindowFrameUtils::composeWindowTitle(m_projectName, tr("Export failed")));
-        setTitle(tr("Export failed"));
+        setTitle(WindowFrameUtils::composeWindowTitle(m_projectName, tr("Export failed")));
+        setHeading(tr("Export failed"));
         QApplication::beep();
         enterTerminalState(UiState::Failed);
     }
@@ -160,20 +160,6 @@ namespace Audio::Internal {
             dismissTerminal();
     }
 
-    void AudioExportProgressDialog::closeEvent(QCloseEvent *event) {
-        if (m_uiState == UiState::Running) {
-            requestCancel();
-            event->ignore();
-            return;
-        }
-        if (isTerminal()) {
-            event->accept();
-            dismissTerminal();
-            return;
-        }
-        Dialog::closeEvent(event);
-    }
-
     void AudioExportProgressDialog::appendWarning(const QString &message) {
         m_warnings.append(message);
         emit warningsChanged();
@@ -187,27 +173,37 @@ namespace Audio::Internal {
             hide();
         setProjectModal(false);
 
-        m_cancelButton->setDefault(false);
-        m_cancelButton->setEnabled(false);
-        m_cancelButton->setVisible(false);
-        m_closeButton->setEnabled(true);
-        m_closeButton->setVisible(true);
-        m_openFolderButton->setVisible(state == UiState::Succeeded);
-        m_openFolderButton->setEnabled(state == UiState::Succeeded);
-        if (state == UiState::Succeeded) {
-            m_openFolderButton->setDefault(true);
-        } else {
-            m_closeButton->setDefault(true);
-        }
+        refreshActions();
+        fitToContent();
         if (visible)
             show();
+    }
+
+    void AudioExportProgressDialog::refreshActions() {
+        if (m_uiState == UiState::Running) {
+            setCommands({{int(Action::OpenFolder), tr("Open Folder"), QDialogButtonBox::ActionRole,
+                          true, false},
+                         {int(Action::Close), tr("Close"), QDialogButtonBox::RejectRole, false, false},
+                         {int(Action::Cancel), tr("Cancel"), QDialogButtonBox::RejectRole, false,
+                          !m_cancelPending}});
+            setDefaultCommand(int(Action::Cancel));
+            return;
+        }
+        QList<Command> commands;
+        if (m_uiState == UiState::Succeeded) {
+            commands.append({int(Action::OpenFolder), tr("Open Folder"),
+                             QDialogButtonBox::ActionRole, true});
+        }
+        commands.append({int(Action::Close), tr("Close"), QDialogButtonBox::RejectRole});
+        setCommands(commands);
+        setDefaultCommand(commands.first().id);
     }
 
     void AudioExportProgressDialog::requestCancel() {
         if (m_uiState != UiState::Running || m_cancelPending)
             return;
         m_cancelPending = true;
-        m_cancelButton->setEnabled(false);
+        refreshActions();
         emit cancelRequested();
     }
 
@@ -216,7 +212,7 @@ namespace Audio::Internal {
             return;
         m_uiState = UiState::Dismissed;
         emit dismissed();
-        done(QDialog::Accepted);
+        accept();
     }
 
 }

@@ -19,7 +19,6 @@
 #include "UI/Dialogs/Options/Pages/AppearancePage.h"
 #include "UI/Dialogs/Options/Pages/DeveloperPage.h"
 #include "UI/Dialogs/Base/RestartDialog.h"
-#include "UI/Views/Common/LanguageComboBox.h"
 #include "UI/Window/MainWindow.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "Utils/UiLanguageManager.h"

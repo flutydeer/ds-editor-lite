@@ -13,9 +13,10 @@
 #include "UI/Views/TrackEditor/TrackEditorContextMenuController.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
-#include "UI/Dialogs/Base/Dialog.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "../TestSupport/AudioBackendFixture.h"
 #include "../TestSupport/WaveFixture.h"
+#include "../TestSupport/WindowDialogs.h"
 
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -23,7 +24,6 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/Tasking/TaskManager.h>
-#include <lite/GUI/Controls/AccentButton.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -312,11 +312,13 @@ void ApplicationGuiTests::trackAudioMenuPreparesClipOrCancels() {
     }
     if (failFirstDecode) {
         QVERIFY(backendReplaced);
-        QPointer<Dialog> failure;
-        const auto findFailure = []() -> Dialog * {
-            for (auto *window : QApplication::topLevelWidgets())
-                if (window->isVisible() && window->windowTitle() == TrackController::tr("Error"))
-                    return qobject_cast<Dialog *>(window);
+        QPointer<MessageDialog> failure;
+        const auto findFailure = []() -> MessageDialog * {
+            for (auto *window : QGuiApplication::topLevelWindows()) {
+                auto *dialog = qobject_cast<MessageDialog *>(window);
+                if (dialog && dialog->isVisible() && dialog->title() == TrackController::tr("Error"))
+                    return dialog;
+            }
             return nullptr;
         };
         QTRY_VERIFY((failure = findFailure()));
@@ -330,10 +332,8 @@ void ApplicationGuiTests::trackAudioMenuPreparesClipOrCancels() {
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
         QVERIFY(!historyManager->canUndo());
-        auto *close = failure->buttonBar()->findChild<AccentButton *>();
-        QVERIFY(close && close->isVisible() && close->isEnabled());
-        QTest::mouseClick(close, Qt::LeftButton);
-        QTRY_VERIFY(!failure || !failure->isVisible());
+        QVERIFY(TestSupport::clickDialogButton(*failure, TrackController::tr("Close")));
+        QTRY_VERIFY(failure.isNull());
         chooseAudioFile();
         if (QTest::currentTestFailed())
             return;

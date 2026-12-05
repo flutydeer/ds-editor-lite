@@ -5,6 +5,7 @@ import "qrc:/ui" as Ui
 
 Ui.LyricRuleConfig {
     id: page
+    objectName: "SplitterConfigTab"
     description: qsTranslate("FillLyric::SplitterConfigTab",
                              "Splitter rules only affect Auto split mode. Regexes are applied in list order from top to bottom.")
     applyText: qsTranslate("FillLyric::SplitterConfigTab", "Apply")

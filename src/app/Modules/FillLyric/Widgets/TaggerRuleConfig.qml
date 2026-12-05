@@ -6,6 +6,7 @@ import "qrc:/ui" as Ui
 
 Ui.LyricRuleConfig {
     id: page
+    objectName: "TaggerConfigTab"
     description: qsTranslate("FillLyric::TaggerConfigTab",
                              'Tagger rules affect all split modes. Rules only match tokens with language="unknown"; first match wins.')
     applyText: qsTranslate("FillLyric::TaggerConfigTab", "Apply")
@@ -123,7 +124,7 @@ Ui.LyricRuleConfig {
                     objectName: "addTaggerEntry"
                     text: qsTranslate("FillLyric::TaggerDetailPanel", "+ Add Entry")
                     onClicked: {
-                        entryScroll.revealNewEntry = true
+                        entryScroll.entryToReveal = entryRepeater.count
                         page.editor.addEntry()
                     }
                 }
@@ -133,23 +134,36 @@ Ui.LyricRuleConfig {
                 objectName: "taggerEntries"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                property bool revealNewEntry: false
+                property int entryToReveal: -1
                 contentWidth: availableWidth
                 contentHeight: entryRows.implicitHeight
                 rightPadding: effectiveScrollBarWidth
                 clip: true
 
                 function revealBottom() {
-                    revealNewEntry = false
                     const view = contentItem
+                    const entry = entryRepeater.itemAt(entryToReveal)
+                    if (!view || !entry || !entry.height || (entryToReveal > 0 && entry.y <= 0) ||
+                            entry.y + entry.height > view.contentHeight)
+                        return
+                    entryToReveal = -1
                     view.cancelFlick()
-                    view.contentY = view.originY + Math.max(0, contentHeight - view.height)
+                    view.contentY = view.originY + Math.max(0, view.contentHeight - view.height)
                 }
 
-                // Appending to the model can precede the new row's layout polish.
-                onContentHeightChanged: {
-                    if (revealNewEntry)
+                function scheduleReveal() {
+                    if (entryToReveal >= 0)
                         Qt.callLater(revealBottom)
+                }
+
+                // The new row can be created before the scroll view receives its final geometry.
+                Connections {
+                    target: entryScroll.contentItem
+                    function onContentHeightChanged() { entryScroll.scheduleReveal() }
+                }
+                Connections {
+                    target: page.editor
+                    function onCurrentRuleChanged() { entryScroll.entryToReveal = -1 }
                 }
 
                 ColumnLayout {
@@ -158,6 +172,7 @@ Ui.LyricRuleConfig {
                     height: implicitHeight
                     spacing: 6
                     Repeater {
+                        id: entryRepeater
                         model: page.editor.entries
                         delegate: ColumnLayout {
                             id: entry
@@ -169,6 +184,8 @@ Ui.LyricRuleConfig {
                             objectName: "taggerEntry" + index
                             Layout.fillWidth: true
                             spacing: 6
+                            onYChanged: if (index === entryScroll.entryToReveal) entryScroll.scheduleReveal()
+                            onHeightChanged: if (index === entryScroll.entryToReveal) entryScroll.scheduleReveal()
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.leftMargin: 4

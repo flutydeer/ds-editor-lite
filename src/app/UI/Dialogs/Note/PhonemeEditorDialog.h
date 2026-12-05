@@ -23,12 +23,12 @@ public:
     [[nodiscard]] QStringList languageLabels() const;
     Q_INVOKABLE void resetPhones();
 
+public slots:
+    void accept() override;
+
 signals:
     void editedChanged();
     void languageLabelsChanged();
-
-protected:
-    void changeEvent(QEvent *event) override;
 
 private:
     [[nodiscard]] bool validatePhonemes() const;

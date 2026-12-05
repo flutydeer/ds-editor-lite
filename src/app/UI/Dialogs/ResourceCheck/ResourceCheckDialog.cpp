@@ -1,55 +1,35 @@
 #include "ResourceCheckDialog.h"
 
 #include "AudioResourcePage.h"
-#include "UI/Utils/QuickWidgetDirectTouch.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/Support/ObjectContext.h>
 
+#include <QGuiApplication>
 #include <QQuickItem>
-#include <QQuickWidget>
-#include <QVBoxLayout>
+#include <QtMath>
 
 ResourceCheckDialog::ResourceCheckDialog(const QList<int> &missingClipIds,
-                                         const QList<int> &unconfirmedClipIds, WindowDialogs::Owner parent)
-    : Dialog(parent) {
-    setWindowTitle(tr("Check Project Resources"));
-    setTitle(tr("Some resources are missing"));
-    setMessage(tr("The following resources could not be found on this device. You can relink "
-                  "them now, or close this dialog and relink from the clip context menu later."));
-    setMinimumSize(720, 400);
-    setWindowModality(Qt::WindowModal);
+                                         const QList<int> &unconfirmedClipIds,
+                                         WindowDialogs::Owner owner)
+    : QuickFormDialog(owner) {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
+    setTitle(tr("Check Project Resources"));
+    setHeading(tr("Some resources are missing"));
+    setDescription(tr("The following resources could not be found on this device. You can relink "
+                      "them now, or close this dialog and relink from the clip context menu later."));
+    setMinimumSize(QSize(720, 400));
+    resize(minimumSize());
+    setModality(Qt::WindowModal);
+    setFormMargins(QMargins(12, 12, 12, 0));
+    setCommands({{Accepted, tr("Close"), QDialogButtonBox::RejectRole, true}});
+    connect(this, &QuickFormDialog::commandTriggered, this, &QuickFormDialog::accept);
 
-    auto *view = createBodyView();
-    view->setObjectName(QStringLiteral("audioResourceView"));
-    view->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    enableQuickWidgetDirectTouch(*view);
-    auto *layout = new QVBoxLayout(body());
-    layout->setContentsMargins({});
-    layout->addWidget(view);
-    auto *page = new AudioResourcePage(missingClipIds, unconfirmedClipIds, view);
-    const auto colors = [this] {
-        auto result = dialogColors();
-        for (const auto *name : {"surface.raised", "border.subtle", "selection.fill",
-                                 "selection.hoverFill"}) {
-            const auto token = QString::fromLatin1(name);
-            result.insert(token, ThemeManager::instance()->semanticColor(token));
-        }
-        return result;
-    };
-    view->setInitialProperties({{"controller", QVariant::fromValue(page)},
-                                {"colors", colors()},
-                                {"controlFont", font()},
-                                {"spacing", layout->spacing()}});
-    view->setSource(QUrl(QStringLiteral("qrc:/ui/AudioResourceTable.qml")));
-    if (auto *root = view->rootObject()) {
-        observeQuickWidgetOrigin(
-            *view, *root, [root](QPointF origin) { root->setProperty("windowOrigin", origin); });
-        connect(this, &Dialog::dialogColorsChanged, root,
-                [root, colors] { root->setProperty("colors", colors()); });
-    }
-
-    const auto btnClose = new AccentButton(tr("Close"));
-    connect(btnClose, &Button::clicked, this, &Dialog::accept);
-    setPositiveButton(btnClose, QDialogButtonBox::RejectRole);
+    auto *page = new AudioResourcePage(missingClipIds, unconfirmedClipIds, this);
+    auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/AudioResourceTable.qml")),
+                               {{"controller", QVariant::fromValue(page)},
+                                {"colors", dialogColors()},
+                                {"controlFont", QGuiApplication::font()},
+                                {"rootOrigin", QPointF{}}});
+    connect(this, &QuickFormDialog::dialogColorsChanged, form,
+            [this, form] { form->setProperty("colors", dialogColors()); });
+    resize(QSize(720, qCeil(form->implicitHeight()) + chromeHeight()).expandedTo(minimumSize()));
 }

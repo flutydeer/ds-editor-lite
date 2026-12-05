@@ -5,14 +5,16 @@ import QtQuick.Controls.Basic as Basic
 
 FocusScope {
     id: form
+    objectName: "projectImportForm"
+    focus: true
     required property var controller
     required property bool midi
     required property bool batch
     required property font controlFont
     required property var colors
-    required property int controlSpacing
-    required property int sectionInset
-    property point rootOrigin
+    required property point rootOrigin
+    readonly property int controlSpacing: 6
+    readonly property int sectionInset: 9
     readonly property color surface: colors["surface.window"]
     readonly property bool showPreview: midi && !batch
     readonly property int inset: batch ? 0 : sectionInset
@@ -130,9 +132,15 @@ FocusScope {
                 currentIndex: form.controller.selectedCodecIndex
                 onActivated: index => form.controller.selectCodec(index)
                 wheelEnabled: true
-                maximumPopupHeight: 360
-                popupType: Basic.Popup.Window
+                maximumPopupHeight: Math.min(360, spaceForPopup)
+                popupType: Basic.Popup.Item
                 Accessible.name: encodingLabel.text
+                Keys.onPressed: event => {
+                    if (popup.visible || (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter))
+                        return
+                    event.accepted = true
+                    form.Window.window.accept()
+                }
             }
         }
     }

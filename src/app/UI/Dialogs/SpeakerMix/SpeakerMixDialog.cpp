@@ -3,19 +3,13 @@
 #include "SpeakerMixList.h"
 #include "UI/Dialogs/Base/PresetPrompt.h"
 #include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
-#include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 
-#include <QQuickWidget>
-#include <QQuickWindow>
-#include <QQmlEngine>
+#include <QEvent>
+#include <QGuiApplication>
+#include <QQuickItem>
 #include <QSet>
-#include <QTimer>
-#include <QVBoxLayout>
 #include <utility>
 
 using namespace SpeakerMixModel;
@@ -23,9 +17,10 @@ using namespace SpeakerMixModel;
 SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMixData &mixData,
                                    WindowDialogs::Owner parent)
     : OKCancelDialog(parent), m_singerInfo(singerInfo) {
-    setWindowTitle(tr("Speaker Mix"));
     setTitle(tr("Speaker Mix"));
-    setMinimumSize(480, 312);
+    setHeading(tr("Speaker Mix"));
+    setMinimumSize(QSize(480, 312));
+    resize(minimumSize());
 
     for (const auto &speaker : singerInfo.speakers())
         m_speakerIds.append(speaker.id());
@@ -34,120 +29,56 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
     applySpeakerMixDataToUi(mixData);
     reloadPresets(mixData.sourcePresetId);
 
-    m_view = new QQuickWidget(body());
-    bar->setParent(m_view);
-    m_view->setObjectName(QStringLiteral("speakerMixForm"));
-    m_view->installEventFilter(this);
-    m_view->quickWindow()->installEventFilter(this);
-    m_view->setResizeMode(QQuickWidget::SizeRootObjectToView);
-    m_view->setFocusPolicy(Qt::StrongFocus);
-    m_view->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    installEditorQuickIcons(*m_view->engine());
-    PresetPrompt::installIcons(*m_view->engine(), *this);
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+    connect(this, &QuickFormDialog::dialogColorsChanged, this,
             &SpeakerMixDialog::appearanceChanged);
-    const auto refreshSurface = [this] {
-        m_view->setClearColor(
-            ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
-    };
-    refreshSurface();
-    connect(this, &SpeakerMixDialog::appearanceChanged, m_view, refreshSurface);
-    m_view->setInitialProperties({
-        {"editor",      QVariant::fromValue(this)     },
-        {"sources",     QVariant::fromValue(m_mixList)},
-        {"controlFont", font()                        }
-    });
-    m_view->setSource(QUrl(QStringLiteral("qrc:/ui/SpeakerMixForm.qml")));
-    if (auto *root = m_view->rootObject()) {
-        connect(root, SIGNAL(promptVisibleChanged(bool)), this, SLOT(onPromptVisibleChanged(bool)));
-        observeQuickWidgetOrigin(
-            *m_view, *root, [root](QPointF origin) { root->setProperty("rootOrigin", origin); });
-        if (auto *slot = root->findChild<QQuickItem *>(QStringLiteral("speakerMixBarSlot"))) {
-            bar->setParentItem(slot);
-            const auto resizeBar = [bar, slot] { bar->setSize(slot->size()); };
-            connect(slot, &QQuickItem::widthChanged, bar, resizeBar);
-            connect(slot, &QQuickItem::heightChanged, bar, resizeBar);
-            resizeBar();
-        }
-    }
-    auto *layout = new QVBoxLayout(body());
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(m_view);
-    connect(okButton(), &AccentButton::clicked, this, [this] {
-        m_result = buildCurrentSpeakerMixData();
-        accept();
-    });
-    connect(cancelButton(), &Button::clicked, this, &Dialog::reject);
+    auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/SpeakerMixForm.qml")),
+                               {{"editor", QVariant::fromValue(this)},
+                                {"sources", QVariant::fromValue(m_mixList)},
+                                {"controlFont", QGuiApplication::font()},
+                                {"rootOrigin", QPointF{}}});
+    auto *slot = form->property("mixBarSlot").value<QQuickItem *>();
+    bar->setParent(slot);
+    bar->setParentItem(slot);
+    const auto resizeBar = [bar, slot] { bar->setSize(slot->size()); };
+    connect(slot, &QQuickItem::widthChanged, bar, resizeBar);
+    connect(slot, &QQuickItem::heightChanged, bar, resizeBar);
+    resizeBar();
+    fitToForm();
 }
 
 SpeakerMixDialog::~SpeakerMixDialog() {
-    delete std::exchange(m_view, nullptr);
+    if (m_prompt)
+        m_prompt->close();
+    setFormSource({});
 }
 
-bool SpeakerMixDialog::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::TouchCancel && m_view &&
-        (watched == m_view || watched == m_view->quickWindow()))
+bool SpeakerMixDialog::event(QEvent *event) {
+    if (event->type() == QEvent::TouchCancel)
         emit sourceDragCanceled();
-    return OKCancelDialog::eventFilter(watched, event);
+    return OKCancelDialog::event(event);
 }
 
-void SpeakerMixDialog::onPromptVisibleChanged(bool visible) {
-    okButton()->setDisabled(visible);
-    cancelButton()->setDisabled(visible);
-    if (visible)
+void SpeakerMixDialog::hideEvent(QHideEvent *event) {
+    if (m_prompt) {
+        m_prompt.clear();
+        updatePromptCommands(true);
+    }
+    OKCancelDialog::hideEvent(event);
+}
+
+void SpeakerMixDialog::accept() {
+    if (!okEnabled())
         return;
-    QTimer::singleShot(0, this, [this] {
-        if (!m_view || !isVisible() || !okButton()->isEnabled())
-            return;
-        activateWindow();
-        m_view->setFocus(Qt::PopupFocusReason);
-        if (auto *form = m_view->rootObject())
-            QMetaObject::invokeMethod(form, "restorePromptFocus");
-    });
-}
-
-void SpeakerMixDialog::reject() {
-    bool dismissed = false;
-    if (m_view && m_view->rootObject())
-        QMetaObject::invokeMethod(m_view->rootObject(), "dismissPrompt",
-                                  Q_RETURN_ARG(bool, dismissed));
-    if (!dismissed)
-        OKCancelDialog::reject();
+    m_result = buildCurrentSpeakerMixData();
+    OKCancelDialog::accept();
 }
 
 QVariantMap SpeakerMixDialog::mixColors() const {
-    QVariantMap colors;
+    auto colors = dialogColors();
     const auto *theme = ThemeManager::instance();
-    for (const auto token : {"surface.window",
-                             "surface.panel",
-                             "surface.popup",
-                             "surface.input",
-                             "text.primary",
-                             "text.accent",
-                             "text.secondary",
-                             "selection.fill",
-                             "selection.inactiveFill",
-                             "icon.primary",
-                             "border.strong",
-                             "selection.text",
-                             "selection.textFill",
-                             "control.fill.default",
-                             "control.fill.pressed",
-                             "control.fill.hover",
-                             "control.fill.disabled",
-                             "control.border.default",
-                             "control.border.focus",
-                             "control.border.checked",
-                             "control.foreground.default",
-                             "control.foreground.pressed",
-                             "control.foreground.disabled",
-                             "accent.default",
-                             "accent.hover",
-                             "accent.subtle",
-                             "speakerMix.position.fill",
-                             "speakerMix.position.text",
-                             "speakerMix.position.border",
-                             "speakerMix.dividerDragging"})
+    for (const auto token : {"icon.primary", "control.border.checked", "accent.subtle",
+                             "speakerMix.position.fill", "speakerMix.position.text",
+                             "speakerMix.position.border", "speakerMix.dividerDragging"})
         colors.insert(QString::fromLatin1(token), theme->semanticColor(QString::fromLatin1(token)));
     return colors;
 }
@@ -249,17 +180,6 @@ SpeakerMixData SpeakerMixDialog::buildCurrentSpeakerMixData() const {
     return data;
 }
 
-QWindow *SpeakerMixDialog::promptOwner() const {
-    auto *owner = windowHandle();
-    if (owner)
-        QQmlEngine::setObjectOwnership(owner, QQmlEngine::CppOwnership);
-    return owner;
-}
-
-QVariantMap SpeakerMixDialog::promptLayout() const {
-    return PresetPrompt::layout(*this);
-}
-
 void SpeakerMixDialog::selectPreset(int index) {
     if (index < 0 || index >= m_presetIds.size())
         return;
@@ -270,6 +190,42 @@ void SpeakerMixDialog::selectPreset(int index) {
     if (applyPresetToUi(m_presetIds[index]))
         m_currentPresetId = m_presetIds[index];
     emit presetsChanged();
+}
+
+void SpeakerMixDialog::updatePromptCommands(bool enabled) {
+    setOkEnabled(enabled);
+    setCancelEnabled(enabled);
+}
+
+void SpeakerMixDialog::openPresetPrompt(const QString &message, bool naming,
+                                        std::function<void(const QString &)> confirmed) {
+    if (m_prompt)
+        return;
+    const auto promptKind = naming ? PresetPrompt::Kind::Name : PresetPrompt::Kind::Confirmation;
+    const auto initialText = naming && presetIndex() > 0 ? m_presetNames.at(presetIndex()) : QString{};
+    updatePromptCommands(false);
+    m_prompt = PresetPrompt::open(*this, *formItem(), promptKind, message, initialText,
+        [this, naming, confirmed = std::move(confirmed)](const std::optional<QString> &answer) {
+            m_prompt.clear();
+            updatePromptCommands(true);
+            if (answer)
+                confirmed(*answer);
+            requestActivate();
+            QMetaObject::invokeMethod(formItem(), "restorePromptFocus", Q_ARG(bool, naming));
+        }, QStringLiteral("mix"));
+}
+
+void SpeakerMixDialog::promptSavePreset() {
+    openPresetPrompt(tr("Preset name"), true, [this](const QString &name) { savePreset(name); });
+}
+
+void SpeakerMixDialog::promptInitializePreset() {
+    openPresetPrompt(tr("Reset to init preset?\nAll current mix settings will be lost."), false,
+                     [this](const QString &) { initializePreset(); });
+}
+
+void SpeakerMixDialog::promptDeletePreset() {
+    openPresetPrompt(tr("Delete this preset?"), false, [this](const QString &) { deletePreset(); });
 }
 
 void SpeakerMixDialog::savePreset(const QString &input) {

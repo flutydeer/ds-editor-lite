@@ -13,10 +13,9 @@
 #include <opendspx/singingclip.h>
 #include <opendspx/track.h>
 
-#include "UI/Dialogs/Base/Dialog.h"
-
 #include <QCoreApplication>
 #include <QFileInfo>
+#include <QPointer>
 
 #include <utility>
 
@@ -104,31 +103,31 @@ void OpendspxImportLoadSession::startConfiguration() {
         materialize(input);
         return;
     }
-    auto *dialog = new ProjectImportConfigDialog(m_dialogParent);
-    dialog->setWindowTitle(tr("Configure Import"));
-    auto *dspxPage = qobject_cast<DspxConfigPage *>(m_formatHandler->createConfigPage(dialog));
+    ProjectImportConfigDialog dialog(m_dialogParent);
+    dialog.setTitle(tr("Configure Import"));
+    auto *dspxPage = qobject_cast<DspxConfigPage *>(m_formatHandler->createConfigPage(&dialog));
     dspxPage->setTrackInfoList(buildDspxTrackInfos(*m_model));
     // Tempo / time signature default to enabled: imports usually merge
     // parts of the same song, where adopting the source timeline is
     // harmless (and desired on a fresh project). Loop stays untouched.
     dspxPage->setImportTempo(true);
     dspxPage->setImportTimeSignature(true);
-    dialog->setPage(dspxPage);
-    dialog->resize(720, 480);
+    dialog.setPage(dspxPage);
+    dialog.resize(QSize(720, 480).expandedTo(dialog.minimumSize()));
 
-    const auto accepted = dialog->exec() == QDialog::Accepted;
-    DspxUserInput input;
-    if (accepted && dspxPage)
-        input = dspxPage->collectInput();
-    dialog->deleteLater();
-    if (isTerminal())
+    const auto cancelDialog = connect(this, &IProjectLoadSession::canceled, &dialog,
+                                      &QuickFormDialog::reject);
+    const QPointer session(this);
+    const auto accepted = dialog.exec() == QuickFormDialog::Accepted;
+    QObject::disconnect(cancelDialog);
+    if (!session || isTerminal())
         return;
     if (!accepted) {
         emitCanceled();
         return;
     }
 
-    materialize(input);
+    materialize(dspxPage->collectInput());
 }
 
 void OpendspxImportLoadSession::materialize(const DspxUserInput &input) {

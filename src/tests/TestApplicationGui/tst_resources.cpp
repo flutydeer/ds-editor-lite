@@ -6,6 +6,7 @@
 #include "Automation/CoreRuntime.h"
 #include "Automation/Public/PublicAutomationHostAdapter.h"
 #include "Model/AppStatus/AppStatus.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/PackageManager/PackageManagerDialog.h"
 #include "UI/Dialogs/ResourceCheck/AudioResourcePage.h"
 #include "UI/Dialogs/ResourceCheck/ResourceCheckDialog.h"
@@ -16,7 +17,6 @@
 #include "../TestSupport/WaveFixture.h"
 
 #include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/AccentButton.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/ProjectConverters/DspxProjectConverter.h>
@@ -29,18 +29,14 @@
 #include <QClipboard>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QFileDialog>
 #include <QLabel>
 #include <QLineEdit>
-#include <QQuickWidget>
-#include <QMessageBox>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QStyleHints>
-#include <QTimer>
 #include <QWindow>
 #include <QtTest/QTest>
 
@@ -59,61 +55,37 @@ namespace {
         QCOMPARE(editor->text(), text);
     }
 
-    QPushButton *resourceButton(QWidget *parent, const QString &text) {
-        for (auto *button : parent->findChildren<QPushButton *>()) {
-            if (button->text() == text)
-                return button;
-        }
-        return nullptr;
-    }
-
-    QQuickItem *packageControl(const QQuickWidget &view, const QString &name) {
-        return TestSupport::findQuickItem(view.rootObject(),
-                                          [&name](auto *item) { return item->objectName() == name; });
-    }
-
-    QPoint packageItemPosition(const QQuickWidget &view, QQuickItem *item) {
-        return view.window()->windowHandle()->mapFromGlobal(view.mapToGlobal(
-            TestSupport::quickCenter(item)));
-    }
-
-    void clickPackageControl(QQuickWidget &view, QQuickItem *item) {
+    void clickPackageControl(QQuickWindow &window, QQuickItem *item) {
         QVERIFY(item && item->isVisible() && item->isEnabled() && !item->size().isEmpty());
-        auto *window = view.window()->windowHandle();
-        QVERIFY(window);
-        const auto point = packageItemPosition(view, item);
-        QTest::mouseMove(window, point);
-        QTest::mouseClick(window, Qt::LeftButton, {}, point);
+        const auto point = TestSupport::quickCenter(item);
+        QTest::mouseMove(&window, point);
+        QTest::mouseClick(&window, Qt::LeftButton, {}, point);
     }
 
-    void filterPackageList(QQuickWidget &view, QQuickItem *search, const QString &text) {
-        clickPackageControl(view, search);
+    void filterPackageList(QQuickWindow &window, QQuickItem *search, const QString &text) {
+        clickPackageControl(window, search);
         if (QTest::currentTestFailed())
             return;
         QVERIFY(search->hasActiveFocus());
         QApplication::clipboard()->setText(text);
-        QTest::keySequence(&view, QKeySequence::SelectAll);
-        QTest::keySequence(&view, QKeySequence::Paste);
+        QTest::keySequence(&window, QKeySequence::SelectAll);
+        QTest::keySequence(&window, QKeySequence::Paste);
         QCOMPARE(search->property("text").toString(), text);
     }
 
-    QQuickItem *audioResourceItem(const QQuickWidget &view, const QString &name) {
-        return TestSupport::findQuickItem(view.rootObject(),
-                                          [&name](QQuickItem *item) {
-                                              return item->objectName() == name;
-                                          });
+    QQuickItem *audioResourceItem(const ResourceCheckDialog &dialog, const QString &name) {
+        return TestSupport::findQuickItem(dialog.formItem(), [&name](const QQuickItem *item) {
+            return item->objectName() == name;
+        });
     }
 
     QString audioResourceCell(const AudioResourcePage &page, int row, int column) {
         return page.data(page.index(row, column)).toString();
     }
 
-    void clickAudioResourceItem(QQuickWidget &view, QQuickItem &item) {
-        auto *window = view.window()->windowHandle();
-        QVERIFY(window);
-        const auto center = item.mapToScene(item.boundingRect().center()).toPoint();
-        QTest::mouseClick(window, Qt::LeftButton, {},
-                          window->mapFromGlobal(view.mapToGlobal(center)));
+    void clickAudioResourceItem(QQuickItem &item) {
+        QVERIFY(item.window() && item.isVisible() && item.isEnabled());
+        QTest::mouseClick(item.window(), Qt::LeftButton, {}, TestSupport::quickCenter(&item));
     }
 }
 
@@ -143,37 +115,42 @@ void ApplicationGuiTests::pitchSourceSelectionReturnsOnlyAcceptedAudio() {
 
     ExtractPitchParamDialog dialog({&first, &second});
     dialog.show();
-    dialog.activateWindow();
-    auto *view = dialog.findChild<QQuickWidget *>(QStringLiteral("pitchSources"));
-    QVERIFY(view && view->rootObject());
-    QTRY_VERIFY(dialog.isActiveWindow());
-    QVERIFY(!dialog.okButton()->isEnabled());
+    dialog.requestActivate();
+    auto *form = dialog.formItem();
+    QVERIFY(form);
+    QTRY_VERIFY(dialog.isActive());
+    QVERIFY(!dialog.okEnabled());
     QCOMPARE(dialog.selectedClipId, -1);
+    QTest::keyClick(&dialog, Qt::Key_Return);
+    QVERIFY(dialog.isVisible());
     QQuickItem *target = nullptr;
-    QTRY_VERIFY(target = TestSupport::findQuickItem(view->rootObject(), [&](QQuickItem *item) {
+    QTRY_VERIFY(target = TestSupport::findQuickItem(form, [&](QQuickItem *item) {
         return item->property("modelData").toString().contains(second.path());
     }));
-    QTest::mouseClick(view, Qt::LeftButton, {},
+    QTest::mouseClick(&dialog, Qt::LeftButton, {},
                       target->mapToScene(QPointF(16, target->height() / 2)).toPoint());
     QCOMPARE(dialog.selectedClipId, second.id());
-    QVERIFY(dialog.okButton()->isEnabled());
+    QVERIFY(dialog.okEnabled());
     if (completion == QStringLiteral("accept")) {
-        QTest::keyClicks(view, "Fir");
+        QTest::keyClick(&dialog, Qt::Key_F);
+        QTest::keyClick(&dialog, Qt::Key_I);
+        QTest::keyClick(&dialog, Qt::Key_R);
         QCOMPARE(dialog.selectedClipId, first.id());
-        QTest::keyClick(view, Qt::Key_End);
+        QTest::keyClick(&dialog, Qt::Key_End);
         QCOMPARE(dialog.selectedClipId, second.id());
     }
-    if (completion == QStringLiteral("accept"))
-        QTest::mouseClick(dialog.okButton(), Qt::LeftButton);
-    else if (completion == QStringLiteral("cancel"))
-        QTest::mouseClick(dialog.cancelButton(), Qt::LeftButton);
-    else if (completion == QStringLiteral("escape"))
-        QTest::keyClick(view, Qt::Key_Escape);
-    else
+    if (completion == QStringLiteral("accept")) {
+        QVERIFY(TestSupport::clickDialogButton(dialog, OKCancelDialog::tr("&OK").remove(u'&')));
+    } else if (completion == QStringLiteral("cancel")) {
+        QVERIFY(TestSupport::clickDialogButton(dialog, OKCancelDialog::tr("&Cancel").remove(u'&')));
+    } else if (completion == QStringLiteral("escape")) {
+        QTest::keyClick(&dialog, Qt::Key_Escape);
+    } else {
         QVERIFY(dialog.close());
+    }
     QVERIFY(!dialog.isVisible());
     const bool accepted = completion == QStringLiteral("accept");
-    QCOMPARE(dialog.result(), accepted ? QDialog::Accepted : QDialog::Rejected);
+    QCOMPARE(dialog.result(), accepted ? QuickFormDialog::Accepted : QuickFormDialog::Rejected);
     QCOMPARE(dialog.selectedClipId, accepted ? second.id() : -1);
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
@@ -197,24 +174,25 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     const auto before = context->m_coreRuntime->documentVersion();
     PackageManagerDialog dialog;
     dialog.show();
-    dialog.activateWindow();
-    auto *window = dialog.windowHandle();
-    QVERIFY(window);
-    QTRY_VERIFY(window->isExposed() && dialog.isActiveWindow());
-    auto *view = dialog.findChild<QQuickWidget *>(QStringLiteral("packageManagerView"));
-    QVERIFY(view);
-    auto *search = packageControl(*view, QStringLiteral("packageSearch"));
-    auto *list = packageControl(*view, QStringLiteral("packageList"));
-    auto *placeholder = packageControl(*view, QStringLiteral("packageDetailsPlaceholder"));
-    auto *details = packageControl(*view, QStringLiteral("packageDetails"));
-    auto *packageId = packageControl(*view, QStringLiteral("packageId"));
-    auto *vendor = packageControl(*view, QStringLiteral("packageVendor"));
-    auto *version = packageControl(*view, QStringLiteral("packageVersion"));
-    auto *description = packageControl(*view, QStringLiteral("packageDescription"));
-    auto *readme = packageControl(*view, QStringLiteral("packageReadme"));
-    auto *scroll = packageControl(*view, QStringLiteral("packageDetailsScroll"));
-    auto *website = packageControl(*view, QStringLiteral("openPackageWebsite"));
-    auto *verify = packageControl(*view, QStringLiteral("verifyPackage"));
+    dialog.requestActivate();
+    QTRY_VERIFY(dialog.isExposed() && dialog.isActive());
+    const auto control = [&](const char *name) {
+        return TestSupport::findQuickItem(dialog.formItem(), [name](const QQuickItem *item) {
+            return item->objectName() == QLatin1StringView(name);
+        });
+    };
+    auto *search = control("packageSearch");
+    auto *list = control("packageList");
+    auto *placeholder = control("packageDetailsPlaceholder");
+    auto *details = control("packageDetails");
+    auto *packageId = control("packageId");
+    auto *vendor = control("packageVendor");
+    auto *version = control("packageVersion");
+    auto *description = control("packageDescription");
+    auto *readme = control("packageReadme");
+    auto *scroll = control("packageDetailsScroll");
+    auto *website = control("openPackageWebsite");
+    auto *verify = control("verifyPackage");
     QVERIFY(search && list);
     QVERIFY(placeholder);
     QVERIFY(details);
@@ -225,39 +203,39 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     QVERIFY(verify);
     QVERIFY(placeholder->isVisible());
 
-    auto *grip = packageControl(*view, QStringLiteral("packagePaneGrip"));
+    auto *grip = control("packagePaneGrip");
     QVERIFY(grip);
     const auto visibleGrip = [&] {
         const QRect localGrip =
-            grip->mapRectToScene(grip->boundingRect()).toAlignedRect().intersected(view->rect());
-        return QRect(view->mapToGlobal(localGrip.topLeft()), localGrip.size())
-            .intersected(window->screen()->availableGeometry());
+            grip->mapRectToScene(grip->boundingRect()).toAlignedRect()
+                .intersected(QRect(QPoint(), dialog.size()));
+        return QRect(dialog.mapToGlobal(localGrip.topLeft()), localGrip.size())
+            .intersected(dialog.screen()->availableGeometry());
     };
     QTRY_VERIFY(grip->isVisible() && !visibleGrip().isEmpty());
     const auto globalStart = visibleGrip().center();
-    const auto dragStart = window->mapFromGlobal(globalStart);
+    const auto dragStart = dialog.mapFromGlobal(globalStart);
     const auto dragEnd = dragStart + QPoint(65, 0);
-    QCOMPARE(dialog.childAt(dialog.mapFromGlobal(globalStart)), view);
-    QVERIFY(window->screen()->availableGeometry().contains(window->mapToGlobal(dragEnd)));
+    QVERIFY(dialog.screen()->availableGeometry().contains(dialog.mapToGlobal(dragEnd)));
     const auto initialListWidth = list->width();
     {
-        QTest::mouseMove(window, dragStart);
-        QTest::mousePress(window, Qt::LeftButton, {}, dragStart);
+        QTest::mouseMove(&dialog, dragStart);
+        QTest::mousePress(&dialog, Qt::LeftButton, {}, dragStart);
         const auto release = qScopeGuard([&] {
-            QTest::mouseRelease(window, Qt::LeftButton, {}, dragEnd);
+            QTest::mouseRelease(&dialog, Qt::LeftButton, {}, dragEnd);
         });
-        QTest::mouseMove(window, dragEnd);
+        QTest::mouseMove(&dialog, dragEnd);
         QTRY_VERIFY(list->width() > initialListWidth);
     }
     QVERIFY(list->width() > initialListWidth);
 
-    filterPackageList(*view, search, selectedPackage.id().toUpper());
+    filterPackageList(dialog, search, selectedPackage.id().toUpper());
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(list->property("count").toInt(), 1);
     QQuickItem *row = nullptr;
     QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", qReturnArg(row), 0) && row);
-    clickPackageControl(*view, row);
+    clickPackageControl(dialog, row);
     QVERIFY(details->isVisible());
     QVERIFY(!placeholder->isVisible());
     QCOMPARE(packageId->property("text").toString(), selectedPackage.id());
@@ -277,7 +255,7 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     QCOMPARE(website->isVisible(), !selectedPackage.url().isEmpty());
     QVERIFY(description->isVisible() && readme->isVisible());
     if (description->height() > scroll->height()) {
-        QTest::wheelEvent(window, packageItemPosition(*view, scroll), {0, -480});
+        QTest::wheelEvent(&dialog, TestSupport::quickCenter(scroll), {0, -480});
         QTRY_VERIFY(scroll->property("contentY").toReal() > 0);
     }
     QVERIFY(verify->isEnabled());
@@ -286,59 +264,52 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     const auto validation =
         context->m_coreRuntime->packages().validatePackage(selectedPackage.path());
     QVERIFY(validation);
-    const bool nativeDialogs = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
-    const auto restoreDialogs = qScopeGuard(
-        [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogs); });
     bool verified = false;
-    QTimer modalProbe;
-    connect(&modalProbe, &QTimer::timeout, &dialog, [&] {
-        auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-        if (!message)
-            return;
-        modalProbe.stop();
-        const auto close = qScopeGuard([&] {
-            if (message->isVisible())
-                message->close();
-        });
-        QCOMPARE(message->parentWidget(), &dialog);
+    const TestSupport::ModalDialogResponse<MessageDialog> response([&](MessageDialog &message) {
+        QCOMPARE(message.transientParent(), &dialog);
+        QCOMPARE(message.modality(), Qt::WindowModal);
         QVERIFY(context->m_coreRuntime->documentBusy(before.documentId));
+        auto *statusIcon = message.bodyItem()->findChild<QQuickItem *>("messageStatusIcon");
+        QVERIFY(statusIcon && statusIcon->isVisible());
+        QTRY_COMPARE(statusIcon->property("status").toInt(), 1);
         if (validation.get().items.isEmpty()) {
-            QCOMPARE(message->icon(), QMessageBox::Information);
+            QCOMPARE(message.statusIcon(), MessageDialog::StatusIcon::Information);
             const auto expected = PackageManagerDialog::tr("No issues found in package:\n%1")
                                       .arg(selectedPackage.path());
-            QCOMPARE(message->text(), expected);
+            QCOMPARE(message.message(), expected);
         } else {
             const bool hasErrors = validation.get().hasErrors;
-            QCOMPARE(message->icon(), hasErrors ? QMessageBox::Critical : QMessageBox::Warning);
+            QCOMPARE(message.statusIcon(), hasErrors ? MessageDialog::StatusIcon::Critical
+                                                    : MessageDialog::StatusIcon::Warning);
             const auto expected =
                 hasErrors ? PackageManagerDialog::tr("Package verification failed.")
                           : PackageManagerDialog::tr("Package verification completed with warnings.");
-            QCOMPARE(message->text(), expected);
+            QCOMPARE(message.message(), expected);
+            QVERIFY(TestSupport::clickDialogButton(
+                message, QCoreApplication::translate("MessageDialog", "Show Details...")));
+            auto *report = message.bodyItem()->findChild<QQuickItem *>("messageDetails");
+            QVERIFY(report && report->isVisible());
+            const auto details = report->property("text").toString();
             for (const auto &issue : validation.get().items)
-                QVERIFY(message->detailedText().contains(issue.message));
+                QVERIFY(details.contains(issue.message));
         }
-        auto *ok = message->button(QMessageBox::Ok);
-        QVERIFY(ok && ok->isVisible() && ok->isEnabled());
-        QTest::mouseClick(ok, Qt::LeftButton);
-        QCOMPARE(message->clickedButton(), ok);
+        QVERIFY(TestSupport::clickDialogButton(message, PackageManagerDialog::tr("OK")));
+        QVERIFY(!message.isVisible());
         verified = true;
     });
-    modalProbe.start(1);
-    clickPackageControl(*view, verify);
-    modalProbe.stop();
+    clickPackageControl(dialog, verify);
     QVERIFY(verified);
     QVERIFY(!context->m_coreRuntime->documentBusy(before.documentId));
-    dialog.activateWindow();
-    QTRY_VERIFY(dialog.isActiveWindow());
+    dialog.requestActivate();
+    QTRY_VERIFY(dialog.isActive());
 
-    filterPackageList(*view, search, QStringLiteral("no-such-package-for-resource-search"));
+    filterPackageList(dialog, search, QStringLiteral("no-such-package-for-resource-search"));
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(list->property("count").toInt(), 0);
     QVERIFY(placeholder->isVisible());
     QVERIFY(!details->isVisible());
-    clickPackageControl(*view, packageControl(*view, QStringLiteral("clearPackageSearch")));
+    clickPackageControl(dialog, control("clearPackageSearch"));
     if (QTest::currentTestFailed())
         return;
     QVERIFY(search->property("text").toString().isEmpty());
@@ -346,21 +317,21 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
     const auto publisher =
         selectedPackage.displayVendor(UiLanguageManager::currentBcp47Candidates());
     QVERIFY(!publisher.isEmpty());
-    filterPackageList(*view, search, publisher.toUpper());
+    filterPackageList(dialog, search, publisher.toUpper());
     QCOMPARE(list->property("count").toInt(), 1);
-    QTest::keyClick(view, Qt::Key_Tab);
+    QTest::keyClick(&dialog, Qt::Key_Tab);
     QVERIFY(list->hasActiveFocus());
-    QTest::keyClick(view, Qt::Key_Home);
+    QTest::keyClick(&dialog, Qt::Key_Home);
     QCOMPARE(packageId->property("text").toString(), selectedPackage.id());
 
-    filterPackageList(*view, search, QStringLiteral("no-such-package-for-resource-search"));
-    filterPackageList(*view, search, selectedPackage.id());
+    filterPackageList(dialog, search, QStringLiteral("no-such-package-for-resource-search"));
+    filterPackageList(dialog, search, selectedPackage.id());
     QVERIFY(placeholder->isVisible());
     QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", qReturnArg(row), 0) && row);
     auto *device = QTest::createTouchDevice();
-    const auto tap = packageItemPosition(*view, row);
-    QTest::touchEvent(window, device).press(0, tap);
-    QTest::touchEvent(window, device).release(0, tap);
+    const auto tap = TestSupport::quickCenter(row);
+    QTest::touchEvent(&dialog, device).press(0, tap);
+    QTest::touchEvent(&dialog, device).release(0, tap);
     QCOMPARE(packageId->property("text").toString(), selectedPackage.id());
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
@@ -405,23 +376,22 @@ void ApplicationGuiTests::audioResourceConfirmationKeepsTheDecodedSource() {
     const auto onSavePoint = historyManager->isOnSavePoint();
     ResourceCheckDialog dialog({}, {audio->id()});
     dialog.show();
-    dialog.activateWindow();
+    dialog.requestActivate();
     auto *page = dialog.findChild<AudioResourcePage *>();
-    auto *view = dialog.findChild<QQuickWidget *>(QStringLiteral("audioResourceView"));
-    QVERIFY(page && view && view->rootObject());
-    auto *table = audioResourceItem(*view, QStringLiteral("audioResourceTable"));
-    auto *confirm = audioResourceItem(*view, QStringLiteral("audioResourceConfirm"));
-    auto *relink = audioResourceItem(*view, QStringLiteral("audioResourceRelink"));
+    QVERIFY(page && dialog.formItem() && QTest::qWaitForWindowExposed(&dialog));
+    auto *table = audioResourceItem(dialog, QStringLiteral("audioResourceTable"));
+    auto *confirm = audioResourceItem(dialog, QStringLiteral("audioResourceConfirm"));
+    auto *relink = audioResourceItem(dialog, QStringLiteral("audioResourceRelink"));
     QVERIFY(table && confirm && relink);
-    QTRY_VERIFY(dialog.isActiveWindow() && view->isVisible());
+    QTRY_VERIFY(dialog.isActive() && dialog.formItem()->isVisible());
     QCOMPARE(table->property("rows").toInt(), 1);
     QCOMPARE(audioResourceCell(*page, 0, 3),
              AudioResourcePage::tr("Matched by name, please confirm"));
     QVERIFY(page->hasPendingIssues());
     QVERIFY(!confirm->isEnabled() && !relink->isEnabled());
-    auto *fileCell = audioResourceItem(*view, QStringLiteral("audioResourceCell0_0"));
-    QVERIFY(fileCell);
-    clickAudioResourceItem(*view, *fileCell);
+    QQuickItem *fileCell = nullptr;
+    QTRY_VERIFY((fileCell = audioResourceItem(dialog, QStringLiteral("audioResourceCell0_0"))));
+    clickAudioResourceItem(*fileCell);
     QVERIFY(table->hasActiveFocus());
     QCOMPARE(table->property("currentRow").toInt(), 0);
     QVERIFY(confirm->isEnabled());
@@ -438,11 +408,11 @@ void ApplicationGuiTests::audioResourceConfirmationKeepsTheDecodedSource() {
         const auto *restrictedNext = table->nextItemInFocusChain();
         QVERIFY(restrictedNext != relink && restrictedNext != confirm);
         hints->setTabFocusBehavior(Qt::TabFocusAllControls);
-        QTest::keyClick(dialog.windowHandle(), Qt::Key_Tab);
+        QTest::keyClick(&dialog, Qt::Key_Tab);
         QVERIFY(relink->hasActiveFocus());
-        QTest::keyClick(dialog.windowHandle(), Qt::Key_Tab);
+        QTest::keyClick(&dialog, Qt::Key_Tab);
         QVERIFY(confirm->hasActiveFocus());
-        QTest::keyClick(dialog.windowHandle(), Qt::Key_Space);
+        QTest::keyClick(&dialog, Qt::Key_Space);
     }
     QCOMPARE(audio->pathStatus(), AudioClip::PathStatus::Normal);
     QCOMPARE(audioResourceCell(*page, 0, 3), AudioResourcePage::tr("Resolved"));
@@ -542,61 +512,37 @@ void ApplicationGuiTests::missingAudioResourceRelinkCanBeCanceledAndCommitted() 
     QPointer<ResourceCheckDialog> dialog;
     QTRY_VERIFY((dialog = TestSupport::visibleDialogForWindow<ResourceCheckDialog>(*host.window)));
     auto *page = dialog->findChild<AudioResourcePage *>();
-    auto *view = dialog->findChild<QQuickWidget *>(QStringLiteral("audioResourceView"));
-    QVERIFY(page && view && view->rootObject());
-    dialog->activateWindow();
-    auto *table = audioResourceItem(*view, QStringLiteral("audioResourceTable"));
-    auto *relink = audioResourceItem(*view, QStringLiteral("audioResourceRelink"));
-    auto *confirm = audioResourceItem(*view, QStringLiteral("audioResourceConfirm"));
+    QVERIFY(page && dialog->formItem() && QTest::qWaitForWindowExposed(dialog));
+    dialog->requestActivate();
+    auto *table = audioResourceItem(*dialog, QStringLiteral("audioResourceTable"));
+    auto *relink = audioResourceItem(*dialog, QStringLiteral("audioResourceRelink"));
+    auto *confirm = audioResourceItem(*dialog, QStringLiteral("audioResourceConfirm"));
     QVERIFY(table && relink && confirm);
     QCOMPARE(table->property("rows").toInt(), 1);
     QCOMPARE(audioResourceCell(*page, 0, 2), missingPath);
     QCOMPARE(audioResourceCell(*page, 0, 3), AudioResourcePage::tr("Missing"));
     QVERIFY(page->hasPendingIssues());
     QQuickItem *fileCell = nullptr;
-    QTRY_VERIFY((fileCell = audioResourceItem(*view, QStringLiteral("audioResourceCell0_0"))) &&
+    QTRY_VERIFY((fileCell = audioResourceItem(*dialog, QStringLiteral("audioResourceCell0_0"))) &&
                 fileCell->isVisible());
-    clickAudioResourceItem(*view, *fileCell);
+    clickAudioResourceItem(*fileCell);
     QCOMPARE(table->property("currentRow").toInt(), 0);
     QVERIFY(relink->isEnabled());
     QVERIFY(!confirm->isEnabled());
 
     const auto chooseReplacement = [&](const QString &path, bool accept) {
         bool interacted = false;
-        QElapsedTimer waitingForPicker;
-        QTimer chooseFile;
-        chooseFile.setInterval(10);
-        connect(&chooseFile, &QTimer::timeout, dialog.data(), [&] {
-            auto *active = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            bool owned = false;
-            for (const QObject *ancestor = active; ancestor; ancestor = ancestor->parent()) {
-                if (ancestor == dialog.data()) {
-                    owned = true;
-                    break;
-                }
-            }
-            auto *picker = owned ? qobject_cast<QFileDialog *>(active) : nullptr;
-            if (!picker) {
-                if (waitingForPicker.hasExpired(5000)) {
-                    chooseFile.stop();
-                    if (owned)
-                        active->reject();
-                    QFAIL("The audio resource file picker did not become active");
-                }
-                return;
-            }
-            chooseFile.stop();
-            const auto closeOnFailure = qScopeGuard([&] {
-                if (QTest::currentTestFailed())
-                    picker->reject();
-            });
+        TestSupport::ModalDialogResponse<QFileDialog> chooseFile([&](QFileDialog &picker) {
+            QVERIFY(picker.windowHandle());
+            QCOMPARE(picker.windowHandle()->transientParent(), dialog.data());
+            QCOMPARE(picker.windowModality(), Qt::WindowModal);
             QVERIFY(runtime.documentBusy(before.documentId));
-            auto *name = picker->findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
+            auto *name = picker.findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
             enterResourceText(name, QDir::toNativeSeparators(path));
             if (QTest::currentTestFailed())
                 return;
             if (accept) {
-                auto *buttons = picker->findChild<QDialogButtonBox *>();
+                auto *buttons = picker.findChild<QDialogButtonBox *>();
                 QVERIFY(buttons);
                 auto *open = buttons->button(QDialogButtonBox::Open);
                 QVERIFY(open);
@@ -607,10 +553,7 @@ void ApplicationGuiTests::missingAudioResourceRelinkCanBeCanceledAndCommitted() 
             }
             interacted = true;
         });
-        waitingForPicker.start();
-        chooseFile.start();
-        clickAudioResourceItem(*view, *relink);
-        chooseFile.stop();
+        clickAudioResourceItem(*relink);
         QVERIFY(interacted);
     };
 
@@ -659,8 +602,6 @@ void ApplicationGuiTests::missingAudioResourceRelinkCanBeCanceledAndCommitted() 
     QCOMPARE(audioResourceCell(*page, 0, 3), AudioResourcePage::tr("Resolved"));
     QVERIFY(!relink->isEnabled() && !confirm->isEnabled());
 
-    auto *close = resourceButton(dialog, ResourceCheckDialog::tr("Close"));
-    QVERIFY(close);
-    QTest::mouseClick(close, Qt::LeftButton);
+    QVERIFY(TestSupport::clickDialogButton(*dialog, ResourceCheckDialog::tr("Close")));
     QTRY_VERIFY(dialog.isNull());
 }

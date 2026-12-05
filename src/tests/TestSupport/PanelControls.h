@@ -4,7 +4,7 @@
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Views/Common/EditorInputSurface.h"
 
-#include <lite/GUI/Utils/QuickWidgetOrigin.h>
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <QDebug>
 #include <QQuickItem>
 #include <QTest>

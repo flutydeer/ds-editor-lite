@@ -1,20 +1,21 @@
 #pragma once
-#include <QQuickWidget>
+#include <QObject>
 #include <QStringList>
 #include <QVariantMap>
 
+class QWindow;
+
 namespace FillLyric {
-    class LyricRulePage : public QQuickWidget {
+    class LyricRulePage : public QObject {
         Q_OBJECT
         Q_PROPERTY(QVariantMap colors READ colors NOTIFY colorsChanged)
     public:
-        explicit LyricRulePage(QWidget *parent = nullptr);
+        explicit LyricRulePage(QWindow *owner);
         QVariantMap colors() const;
     signals:
         void colorsChanged();
 
     protected:
-        void loadPage(const QString &source, QVariantMap properties = {});
         void showWarning(const QString &title, const QString &message);
         static QStringList ruleLines(const QString &text);
     };

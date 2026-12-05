@@ -1,58 +1,58 @@
 #pragma once
 
-#include "Modules/FillLyric/Widgets/LyricBaseWidget.h"
-#include <QApplication>
+#include "Modules/FillLyric/Widgets/LyricInputItem.h"
+#include "../TestSupport/QuickItems.h"
+#include <QGuiApplication>
 #include <QClipboard>
 #include <QQuickItem>
 #include <QtTest/QTest>
 
 namespace LyricInput {
-    inline QQuickItem *item(QQuickWidget *view, const QString &name) {
-        return view && view->rootObject() ? view->rootObject()->findChild<QQuickItem *>(name)
-                                          : nullptr;
+    inline QQuickItem *item(QQuickItem *view, const QString &name) {
+        if (!view)
+            return nullptr;
+        if (auto *control = view->findChild<QQuickItem *>(name))
+            return control;
+        return TestSupport::findQuickItem(view, [&name](const QQuickItem *child) {
+            return child->objectName() == name;
+        });
     }
 
-    inline void click(QQuickWidget *view, QQuickItem *control) {
-        QVERIFY(view && control);
+    inline void click(QQuickItem *view, QQuickItem *control) {
+        QVERIFY(view && control && control->window() && control->window() == view->window());
+        auto *window = control->window();
         QTRY_VERIFY(control->isVisible() && control->isEnabled());
-        const auto center = [&] {
-            return control->mapToScene(control->boundingRect().center()).toPoint();
-        };
-        QTRY_VERIFY2(view->isVisible() && !control->size().isEmpty() && view->rect().contains(center()),
+        QTRY_VERIFY2(window->isExposed() && view->isVisible() && !control->size().isEmpty() &&
+                         QRect(QPoint(), window->size()).contains(TestSupport::quickCenter(control)),
                      qPrintable(control->objectName()));
-        QTest::mouseClick(view, Qt::LeftButton, {}, center());
+        QTest::mouseClick(window, Qt::LeftButton, {}, TestSupport::quickCenter(control));
     }
 
-    inline void paste(QQuickWidget *view, QQuickItem *field, const QString &text) {
+    inline void paste(QQuickItem *view, QQuickItem *field, const QString &text) {
         click(view, field);
+        if (QTest::currentTestFailed())
+            return;
         QTRY_VERIFY2(field->hasActiveFocus(), qPrintable(field->objectName()));
-        QApplication::clipboard()->setText(text);
-        QTest::keySequence(view, QKeySequence::SelectAll);
-        QTest::keySequence(view, QKeySequence::Paste);
+        QGuiApplication::clipboard()->setText(text);
+        QTest::keySequence(field->window(), QKeySequence::SelectAll);
+        QTest::keySequence(field->window(), QKeySequence::Paste);
         QTRY_COMPARE(field->property("text").toString(), text);
     }
 
-    inline void typeKeys(QQuickWidget *view, QQuickItem *field, const QString &text) {
-        click(view, field);
-        QTRY_VERIFY2(field->hasActiveFocus(), qPrintable(field->objectName()));
-        QTest::keySequence(view, QKeySequence::SelectAll);
-        QTest::keyClicks(view, text);
-        QTRY_COMPARE(field->property("text").toString(), text);
-    }
-
-    inline void choose(QQuickWidget *view, QQuickItem *choice, int index) {
-        QVERIFY(view && choice && index >= 0);
-        view->setFocus();
+    inline void choose(QQuickItem *view, QQuickItem *choice, int index) {
+        QVERIFY(view && choice && choice->window() && choice->window() == view->window() &&
+                index >= 0);
+        auto *window = choice->window();
         choice->forceActiveFocus();
         QTRY_VERIFY(choice->hasActiveFocus());
         if (index == 0)
-            QTest::keyClick(view, Qt::Key_Home);
+            QTest::keyClick(window, Qt::Key_Home);
         else if (index == choice->property("count").toInt() - 1)
-            QTest::keyClick(view, Qt::Key_End);
+            QTest::keyClick(window, Qt::Key_End);
         else {
             const int delta = index - choice->property("currentIndex").toInt();
             for (int i = 0; i < std::abs(delta); ++i)
-                QTest::keyClick(view, delta > 0 ? Qt::Key_Down : Qt::Key_Up);
+                QTest::keyClick(window, delta > 0 ? Qt::Key_Down : Qt::Key_Up);
         }
     }
 }

@@ -3,16 +3,12 @@
 #include "Modules/FillLyric/LyricTabConfig.h"
 
 namespace FillLyric {
-    class LyricExtWidget final : public LyricWrapView {
+    class LyricPreviewItem final : public LyricWrapView {
         Q_OBJECT
     public:
-        explicit LyricExtWidget(int *notesCount, const LyricTabConfig &config,
+        explicit LyricPreviewItem(int *notesCount, const LyricTabConfig &config,
                                 LyricLanguageContextPtr languageContext, G2pService *g2pService,
-                                QWidget *parent = nullptr);
-
-        LyricWrapView *wrapView() {
-            return this;
-        }
+                                QQuickItem *parent = nullptr);
 
         double fontSize() const {
             return font().pointSizeF();

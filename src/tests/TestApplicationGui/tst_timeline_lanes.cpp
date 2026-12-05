@@ -1,5 +1,4 @@
 #include "tst_application_gui.h"
-#include "UI/Views/Common/TimelineMarkerView.h"
 #include <QQuickItem>
 
 #include "AppContext.h"
@@ -9,18 +8,16 @@
 #include "UI/Views/TrackEditor/InfoLane/InfoLaneActions.h"
 #include "UI/Views/TrackEditor/InfoLane/InfoLaneItem.h"
 #include "../TestSupport/EditorContextMenus.h"
+#include "../TestSupport/WindowDialogs.h"
 
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 
 #include <QApplication>
+#include <QClipboard>
 #include <QContextMenuEvent>
-#include <QPointer>
 #include <QQuickWindow>
 #include <QScopeGuard>
-#include <QTimer>
 #include <QtTest/QTest>
 
 void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers_data() {
@@ -54,52 +51,45 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
 
     const auto editAt = [&](const QPoint &position, bool accept, int value) {
         bool responded = false;
-        QTimer answer;
-        answer.setInterval(10);
-        connect(&answer, &QTimer::timeout, lane, [&] {
-            QPointer<OKCancelDialog> dialog =
-                qobject_cast<OKCancelDialog *>(QApplication::activeModalWidget());
-            if (!dialog)
-                return;
-            answer.stop();
-            const auto close = qScopeGuard([&] {
-                if (dialog && dialog->isVisible())
-                    dialog->reject();
-            });
-            auto *form = dialog->findChild<TimelineMarkerView *>();
-            QVERIFY(form && form->rootObject());
+        TestSupport::ModalDialogResponse<OKCancelDialog> answer([&](OKCancelDialog &dialog) {
+            QCOMPARE(dialog.transientParent(), &window);
+            auto *form = dialog.formItem();
+            QVERIFY(form);
             const auto enterNumber = [&](const QString &name, const QString &expression) {
-                auto *field = form->rootObject()->findChild<QQuickItem *>(name);
+                auto *field = form->findChild<QQuickItem *>(name);
                 QVERIFY(field);
-                QTest::mouseClick(form, Qt::LeftButton, {},
+                QTest::mouseClick(&dialog, Qt::LeftButton, {},
                                   field->mapToScene(QPointF(12, field->height() / 2)).toPoint());
                 QTRY_VERIFY(field->hasActiveFocus());
-                QTest::keySequence(form, QKeySequence::SelectAll);
-                QTest::keyClicks(form, expression);
-                QTest::keyClick(form, Qt::Key_Tab);
+                QApplication::clipboard()->setText(expression);
+                QTest::keySequence(&dialog, QKeySequence::SelectAll);
+                QTest::keySequence(&dialog, QKeySequence::Paste);
+                QCOMPARE(field->property("text").toString(), expression);
+                QTest::keyClick(&dialog, Qt::Key_Tab);
             };
             if (timeSignature) {
-                QVERIFY(qobject_cast<EditTimeSignatureDialog *>(dialog.data()));
+                QVERIFY(qobject_cast<EditTimeSignatureDialog *>(&dialog));
+                auto *preset = form->findChild<QQuickItem *>(QStringLiteral("preset6_8"));
+                QTRY_VERIFY(preset && form->contains(
+                    preset->mapToItem(form, preset->boundingRect().center())));
                 enterNumber(QStringLiteral("spinNumerator"), QStringLiteral("%1+1").arg(value - 1));
                 auto *denominator =
-                    form->rootObject()->findChild<QQuickItem *>(QStringLiteral("cbDenominator"));
+                    form->findChild<QQuickItem *>(QStringLiteral("cbDenominator"));
                 QVERIFY(denominator && denominator->hasActiveFocus());
-                QTest::keyClick(form, Qt::Key_Home);
+                QTest::keyClick(&dialog, Qt::Key_Home);
                 for (int i = 0; i < 3; ++i)
-                    QTest::keyClick(form, Qt::Key_Down);
+                    QTest::keyClick(&dialog, Qt::Key_Down);
                 QCOMPARE(QLocale().toInt(denominator->property("displayText").toString()), 8);
             } else {
-                QVERIFY(qobject_cast<EditTempoDialog *>(dialog.data()));
+                QVERIFY(qobject_cast<EditTempoDialog *>(&dialog));
                 // The header reports the point's musical position, not its raw tick.
-                QCOMPARE(dialog->message(), QStringLiteral("003:01:000"));
+                QCOMPARE(dialog.description(), QStringLiteral("003:01:000"));
                 enterNumber(QStringLiteral("spinTempo"), QStringLiteral("%1*2").arg(value / 2));
             }
-            QTest::mouseClick(accept ? static_cast<QWidget *>(dialog->okButton())
-                                     : static_cast<QWidget *>(dialog->cancelButton()),
-                              Qt::LeftButton);
+            auto label = accept ? OKCancelDialog::tr("&OK") : OKCancelDialog::tr("&Cancel");
+            QVERIFY(TestSupport::clickDialogButton(dialog, label.remove(u'&')));
             responded = true;
         });
-        answer.start();
         const auto scene = lane->mapToScene(position).toPoint();
         QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier, scene);
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, scene);
@@ -189,7 +179,7 @@ void ApplicationGuiTests::tempoDialogReportsTheBarBeatTickPosition() {
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 1, 3, 4));
     const auto messageOf = [](const int tick) {
         const EditTempoDialog dialog(tick, 120.0);
-        return dialog.message();
+        return dialog.description();
     };
     // The anchor point reads 1-based, exactly like the transport timecode.
     QCOMPARE(messageOf(0), QStringLiteral("001:01:000"));

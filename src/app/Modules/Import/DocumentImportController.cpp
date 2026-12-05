@@ -146,8 +146,7 @@ void DocumentImportController::prepareNext() {
     if (kind == ExternalFileKind::Audio) {
         auto *task = AudioFilePreparer::createPrepareTask(path);
         m_currentTask = task;
-        const auto dlg = new TaskDialog(task, true, true, nullptr);
-        dlg->show();
+        TaskDialog::showForTask(*task);
         connect(
             task, &Task::finished, this, [this, task] { onAudioTaskFinished(task); },
             Qt::QueuedConnection);
@@ -202,10 +201,9 @@ void DocumentImportController::onAllPrepared() {
             auto *dialog = new MidiBatchImportDialog(MidiFilePreparer::detectCommonCodec(midiItems),
                                                     WindowDialogs::defaultOwner());
             m_midiDialog = dialog;
-            dialog->setAttribute(Qt::WA_DeleteOnClose);
-            connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
+            connect(dialog, &QuickFormDialog::finished, this, [this, dialog](int result) {
                 m_midiDialog.clear();
-                if (result != QDialog::Accepted) {
+                if (result != QuickFormDialog::Accepted) {
                     reset();
                     return;
                 }
@@ -214,7 +212,9 @@ void DocumentImportController::onAllPrepared() {
                 m_importTimeSignature = dialog->importTimeSignature();
                 finishBatch();
             });
+            connect(dialog, &QuickFormDialog::finished, dialog, &QObject::deleteLater);
             dialog->show();
+            dialog->requestActivate();
             return;
         }
     }

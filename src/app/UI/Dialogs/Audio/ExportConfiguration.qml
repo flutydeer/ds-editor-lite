@@ -7,6 +7,7 @@ import "../options"
 
 ExportForm {
     id: page
+    objectName: "audioExportCards"
     required property QtObject editor
     readonly property var dataValues: editor.values
     readonly property point screenOrigin: rootOrigin
@@ -15,6 +16,9 @@ ExportForm {
     minimumContentWidth: (formLoader.item ? formLoader.item.minimumWidth : 0) + 24
     minimumContentHeight: (warningCard.visible ? warningCard.height + 12 : 0)
                           + (keepOpen.visible ? keepOpen.height + 12 : 0) + 50
+    function prepareForSizing() {
+        formLoader.item?.prepareForSizing()
+    }
     function labelFont(px) {
         return Qt.font({family: controlFont.family, pixelSize: px, weight: controlFont.weight,
                         italic: controlFont.italic})
@@ -225,7 +229,11 @@ ExportForm {
                     originRoot: page; rootOrigin: page.rootOrigin
                 }
                 TextInput {
-                    id: selection; anchors.fill: parent; readOnly: true; selectByMouse: true
+                    id: selection
+                    objectName: "audioExportFileNamePreviewSelection"
+                    anchors.fill: parent; readOnly: true; selectByMouse: true
+                    activeFocusOnTab: true
+                    onActiveFocusChanged: if (activeFocus) page.reveal(this)
                     text: preview.text; font: page.labelFont(12)
                     horizontalAlignment: contentWidth > width ? TextInput.AlignLeft : TextInput.AlignRight
                     verticalAlignment: TextInput.AlignVCenter; renderType: Text.NativeRendering
@@ -252,7 +260,7 @@ ExportForm {
                     objectName: "audioExportPreset"
                     model: page.dataValues.presetNames
                     currentIndex: page.dataValues.presetIndex
-                    implicitWidth: Math.max(180, page.editor.choiceWidth(model, false))
+                    implicitWidth: Math.max(180, page.editor.choiceWidth(model, false, font))
                     onActivated: index => page.editor.selectPreset(index)
                 }
                 ActionButton {
@@ -331,6 +339,11 @@ ExportForm {
     Component {
         id: simplePage
         Column {
+            function prepareForSizing() {
+                format.prepareForSizing()
+                output.prepareForSizing()
+                forceLayout()
+            }
             spacing: 12
             readonly property real minimumWidth: Math.max(format.minimumWidth, output.minimumWidth)
             FormatCard { id: format; width: parent.width }
@@ -352,6 +365,7 @@ ExportForm {
                     backgroundColor: page.colors["surface.window"]
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
+                onActiveFocusChanged: if (activeFocus) page.reveal(this)
                 onClicked: page.editor.openAdvancedDialog()
             }
         }
@@ -359,6 +373,13 @@ ExportForm {
     Component {
         id: advancedPage
         Column {
+            function prepareForSizing() {
+                preset.prepareForSizing()
+                mixer.prepareForSizing()
+                format.prepareForSizing()
+                output.prepareForSizing()
+                forceLayout()
+            }
             spacing: 12
             readonly property real minimumWidth: Math.max(preset.minimumWidth,
                 mixer.minimumWidth + Math.max(format.minimumWidth, output.minimumWidth) + 12)

@@ -2,13 +2,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
+import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: form
     required property QtObject editor
     required property font controlFont
     required property color optionIconColor
-    property point rootOrigin: Qt.point(0, 0)
+    readonly property point rootOrigin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
     readonly property var colors: editor.colors
     readonly property color surface: colors["surface.window"]
     implicitWidth: actions.width + 6 + previewButton.implicitWidth
@@ -40,12 +41,12 @@ FocusScope {
         spacing: 6
         FormButton {
             objectName: "lyricImportLrc"
-            text: qsTranslate("LyricBaseWidget", "Import Lrc")
+            text: qsTranslate("LyricInputItem", "Import Lrc")
             onClicked: form.editor.onBtnImportLrcClicked()
         }
         FormButton {
             objectName: "lyricReread"
-            text: qsTranslate("LyricBaseWidget", "Reread Note")
+            text: qsTranslate("LyricInputItem", "Reread Note")
             onClicked: form.editor.reReadNoteRequested()
         }
     }
@@ -72,8 +73,8 @@ FocusScope {
             Basic.TextArea {
                 id: input
                 objectName: "lyricInput"
-                Accessible.name: qsTranslate("LyricBaseWidget", "Please input lyric here.")
-                placeholderText: qsTranslate("LyricBaseWidget", "Please input lyric here.")
+                Accessible.name: qsTranslate("LyricInputItem", "Please input lyric here.")
+                placeholderText: qsTranslate("LyricInputItem", "Please input lyric here.")
                 placeholderTextColor: form.colors["text.secondary"]
                 font.family: form.controlFont.family
                 font.pointSize: form.editor.fontSize
@@ -106,7 +107,7 @@ FocusScope {
             anchors.right: parent.right
             visible: form.editor.toTableVisible
             width: 40; height: 20; text: ">>"
-            Basic.ToolTip.text: qsTranslate("LyricBaseWidget", "split lyric to preview dialog")
+            Basic.ToolTip.text: qsTranslate("LyricInputItem", "split lyric to preview dialog")
             Basic.ToolTip.visible: hovered
             onClicked: form.editor.toTableRequested()
         }
@@ -116,13 +117,13 @@ FocusScope {
         anchors.bottom: optionsPanel.visible ? optionsPanel.top : parent.bottom
         anchors.bottomMargin: optionsPanel.visible ? 6 : 0
         width: parent.width; height: 20
-        Label { anchors.top: parent.top; anchors.bottom: parent.bottom; text: qsTranslate("LyricBaseWidget", "Fill-in Options:") }
+        Label { anchors.top: parent.top; anchors.bottom: parent.bottom; text: qsTranslate("LyricInputItem", "Fill-in Options:") }
         FormButton {
             id: toggleOptions
             objectName: "lyricOptions"
             anchors.right: parent.right
             width: 20; height: 20
-            Accessible.name: qsTranslate("LyricBaseWidget", "Fill-in Options:")
+            Accessible.name: qsTranslate("LyricInputItem", "Fill-in Options:")
             contentItem: Ui.ScreenPixmapIcon {
                 glyph: "chevron_down_16_regular"
                 nativeSvg: true
@@ -143,14 +144,14 @@ FocusScope {
             Item {
                 width: parent.width
                 height: mode.height
-                Label { id: modeLabel; anchors.top: parent.top; anchors.bottom: parent.bottom; text: qsTranslate("LyricBaseWidget", "Split Mode :") }
+                Label { id: modeLabel; anchors.top: parent.top; anchors.bottom: parent.bottom; text: qsTranslate("LyricInputItem", "Split Mode :") }
                 Choice {
                     id: mode
                     anchors.left: modeLabel.right
                     anchors.leftMargin: 6
                     objectName: "lyricSplitMode"
-                    Accessible.name: qsTranslate("LyricBaseWidget", "Split Mode :")
-                    model: [qsTranslate("LyricBaseWidget", "Auto"), qsTranslate("LyricBaseWidget", "By Char"), qsTranslate("LyricBaseWidget", "Custom")]
+                    Accessible.name: qsTranslate("LyricInputItem", "Split Mode :")
+                    model: [qsTranslate("LyricInputItem", "Auto"), qsTranslate("LyricInputItem", "By Char"), qsTranslate("LyricInputItem", "Custom")]
                     currentIndex: form.editor.splitMode
                     onActivated: index => form.editor.splitMode = index
                 }
@@ -168,15 +169,15 @@ FocusScope {
             }
             Row {
                 spacing: 6
-                Label { anchors.top: parent.top; anchors.bottom: parent.bottom; text: qsTranslate("LyricBaseWidget", "Lyric Language :") }
+                Label { anchors.top: parent.top; anchors.bottom: parent.bottom; text: qsTranslate("LyricInputItem", "Lyric Language :") }
                 Choice {
                     id: language
                     readonly property string selectedLanguage: form.editor.languageIds[currentIndex] ?? ""
                     objectName: "lyricLanguage"
-                    Accessible.name: qsTranslate("LyricBaseWidget", "Lyric Language :")
+                    Accessible.name: qsTranslate("LyricInputItem", "Lyric Language :")
                     model: form.editor.languages
                     currentIndex: form.editor.languageIndex
-                    Basic.ToolTip.text: qsTranslate("LyricBaseWidget", "The chosen language ranks first. Characters the lyric engine cannot identify fall back to it.")
+                    Basic.ToolTip.text: qsTranslate("LyricInputItem", "The chosen language ranks first. Characters the lyric engine cannot identify fall back to it.")
                     Basic.ToolTip.visible: hovered
                     onActivated: index => form.editor.chooseLanguage(index)
                 }
@@ -184,7 +185,7 @@ FocusScope {
             Ui.DialogCheckBox {
                 id: skip
                 objectName: "lyricSkipSlur"
-                text: qsTranslate("LyricBaseWidget", "Skip Slur Note")
+                text: qsTranslate("LyricInputItem", "Skip Slur Note")
                 font: form.controlFont
                 colors: form.colors
                 originRoot: form; rootOrigin: form.rootOrigin

@@ -24,7 +24,7 @@ class TimelineMarkerEditor : public QObject, public IAnimatable {
     Q_PROPERTY(qreal animationScale READ animationScale NOTIFY appearanceChanged)
 public:
     enum class Kind { Tempo, TimeSignature };
-    TimelineMarkerEditor(Kind kind, QObject *owner, QObject *parent,
+    TimelineMarkerEditor(Kind kind, QObject *parent,
                          std::function<qint64()> now = {});
 
     bool isTempo() const {
@@ -78,7 +78,6 @@ signals:
     void tapChanged();
     void tapReset();
     void appearanceChanged();
-    void languageChanged();
 
 private:
     void afterSetAnimationEnabled(bool) override {
@@ -92,7 +91,6 @@ private:
     void editNumber(double value);
     bool eventFilter(QObject *watched, QEvent *event) override;
     Kind m_kind;
-    QObject *m_owner;
     double m_tempo = 0.001;
     int m_numerator = 4;
     int m_denominator = 4;

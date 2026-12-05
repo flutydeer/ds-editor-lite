@@ -1,28 +1,24 @@
 #include "AudioExportDialog.h"
-#include "AudioExportView.h"
 #include "UI/Dialogs/Base/PresetPrompt.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Modules/Audio/AudioExporter_p.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ComboBox.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
+#include <lite/Support/ObjectContext.h>
+#include <QApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QFontMetrics>
 #include <QKeySequence>
 #include <QBuffer>
-#include <QListWidget>
 #include <QPainter>
 #include <QStyleOptionViewItem>
-#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
-#include <QVBoxLayout>
-#include <algorithm>
+#include <QtMath>
 
 namespace Audio::Internal {
     namespace {
@@ -45,14 +41,15 @@ namespace Audio::Internal {
 
     AudioExportDialog::AudioExportDialog(Variant variant, Core::IProjectWindow *windowHandle,
                                          WindowDialogs::Owner parent)
-        : Dialog(parent), m_variant(variant),
+        : AudioExportFormWindow(parent), m_variant(variant),
           m_audioExporter(new AudioExporter(windowHandle, this)) {
-        QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         if (auto *runtime = AppContext::instance<Automation::CoreRuntime>())
             m_documentId = runtime->documentVersion().documentId;
         for (const auto *track : appModel->tracks())
             m_trackNames.append(track->name());
-        setWindowTitle(advanced() ? tr("Export Audio (Advanced)") : tr("Export Audio"));
+        setTitle(advanced() ? tr("Export Audio (Advanced)") : tr("Export Audio"));
+        setModality(Qt::WindowModal);
         loadConfiguration();
         if (advanced())
             m_presetSelectionIndex = qBound(
@@ -60,110 +57,121 @@ namespace Audio::Internal {
                 int(AudioExporter::predefinedPresets().size() + AudioExporter::presets().size()) -
                     1);
         setConfiguration(m_audioExporter->config());
-        body()->setContentsMargins({});
-        m_view = new AudioExportView(QUrl(QStringLiteral("qrc:/ui/export/ExportConfiguration.qml")),
-                                     {
-                                         {"editor", QVariant::fromValue(this)}
-        },
-                                     body());
-        m_view->setObjectName(QStringLiteral("audioExportCards"));
-        auto *layout = new QVBoxLayout(body());
-        layout->setContentsMargins(0, 12, 0, 0);
-        layout->addWidget(m_view);
-
-        auto *start = new AccentButton(tr("Export"), this);
-        auto *cancel = new Button(tr("Cancel"), this);
-        cancel->setObjectName(QStringLiteral("audioExportCancel"));
-        setPositiveButton(start);
-        setNegativeButton(cancel);
-        connect(start, &Button::clicked, this, &AudioExportDialog::runExport);
-        connect(cancel, &Button::clicked, this, &Dialog::reject);
+        setFormMargins({0, 12, 0, 0});
+        setExportFormSource(QUrl(QStringLiteral("qrc:/ui/export/ExportConfiguration.qml")),
+                            {{"editor", QVariant::fromValue(this)}});
+        QList<Command> commands{
+            {int(Action::Export), tr("Export"), QDialogButtonBox::AcceptRole, true},
+            {int(Action::Cancel), tr("Cancel"), QDialogButtonBox::RejectRole},
+        };
         if (advanced()) {
-            auto *dryRun = new Button(tr("Dry &Run"), this);
-            dryRun->setToolTip(tr("\"Dry Run\" shows the paths of files to export. No files will "
-                                  "actually be exported."));
-            setNeutralButton(dryRun);
-            connect(dryRun, &Button::clicked, this, &AudioExportDialog::showDryRunResult);
+            commands.append({int(Action::DryRun), tr("Dry &Run"), QDialogButtonBox::ActionRole,
+                             false, true,
+                             tr("\"Dry Run\" shows the paths of files to export. No files will "
+                                "actually be exported.")});
         }
+        setCommands(commands);
+        connect(this, &QuickFormDialog::commandTriggered, this, [this](int id) {
+            switch (static_cast<Action>(id)) {
+                case Action::Export: runExport(); break;
+                case Action::Cancel: reject(); break;
+                case Action::DryRun: showDryRunResult(); break;
+            }
+        });
         initializeStateMachine();
     }
 
-    AudioExportDialog::~AudioExportDialog() {
-        delete m_view;
+    void AudioExportDialog::openForOwner(Variant variant, WindowDialogs::Owner owner) {
+        auto *dialog = new AudioExportDialog(variant, owner);
+        dialog->showOwnedWindow();
+    }
+
+    void AudioExportDialog::showOwnedWindow() {
+        connect(this, &QuickFormDialog::finished, this, &QObject::deleteLater);
+        if (auto *owner = transientParent())
+            connect(owner, &QObject::destroyed, this, &QObject::deleteLater);
+        show();
+        requestActivate();
     }
 
     QString AudioExportDialog::projectName() const {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         return m_audioExporter->d_func()->projectName();
     }
 
     QString AudioExportDialog::projectDirectory() const {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         return m_audioExporter->d_func()->projectDirectory();
     }
 
     void AudioExportDialog::openAdvancedDialog() {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         auto *dialog = new AudioExportDialog(Variant::Advanced, m_audioExporter->windowHandle(),
-                                             parentWidget());
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
+                                             transientParent());
         dialog->setConfiguration(configuration());
         reject();
-        dialog->open();
+        dialog->showOwnedWindow();
     }
 
     void AudioExportDialog::showEvent(QShowEvent *event) {
-        Dialog::showEvent(event);
         fitToContent();
+        AudioExportFormWindow::showEvent(event);
     }
 
     void AudioExportDialog::fitToContent() {
-        if (!m_view || !m_view->rootObject())
-            return;
-        const auto screenSize = screen()->availableGeometry().size();
-        const auto minimum = m_view->minimumSizeHint().width();
+        const auto screenSize = (screen() ? screen() : QGuiApplication::primaryScreen())
+                                    ->availableGeometry().size();
+        auto *form = formItem();
+        QMetaObject::invokeMethod(form, "prepareForSizing");
+        const int minimum = qCeil(form->property("minimumContentWidth").toReal());
         const auto limit = qMax(1, screenSize.width() - 80);
         setMinimumWidth(qMin(limit, qMax(320, minimum)));
-        const auto target = qMin(limit, qMax(advanced() ? 1000 : 512, minimum));
-        resize(target, height());
-        layout()->activate();
-        const auto desired = qCeil(m_view->rootObject()->implicitHeight());
-        const auto chrome = height() - m_view->height();
-        resize(target, qMin(int(screenSize.height() * 0.9), desired + chrome));
+        const auto target = qMin(limit, qMax(qCeil(form->implicitWidth()), minimum));
+        rootObject()->setWidth(target);
+        QMetaObject::invokeMethod(form, "prepareForSizing");
+        const auto chrome = chromeHeight();
+        const auto maximumHeight = int(screenSize.height() * 0.9);
+        setMinimumHeight(qMin(maximumHeight, chrome +
+                              qCeil(form->property("minimumContentHeight").toReal())));
+        resize(target, qMin(maximumHeight, qCeil(form->implicitHeight()) + chrome));
+        rootObject()->setSize(size());
     }
 
-    int AudioExportDialog::choiceWidth(const QStringList &labels, bool editable) const {
-        ComboBox measure(const_cast<AudioExportDialog *>(this));
-        measure.setSizeAdjustPolicy(QComboBox::AdjustToContents);
-        measure.setEditable(editable);
-        measure.addItems(labels);
-        measure.ensurePolished();
-        return measure.sizeHint().width();
+    int AudioExportDialog::choiceWidth(const QStringList &labels, bool editable,
+                                       const QFont &font) const {
+        const QFontMetrics metrics(font);
+        int widest = 0;
+        for (const auto &label : labels)
+            widest = qMax(widest, metrics.boundingRect(label).width());
+        // Two 9-pixel insets and the 28-pixel drop-down, with a divider for editable choices.
+        return widest + 46 + int(editable);
     }
 
     QString AudioExportDialog::mnemonic(const QString &label) const {
         return QKeySequence::mnemonic(label).toString(QKeySequence::PortableText);
     }
 
-    QVariantMap AudioExportDialog::trackAppearance(qreal devicePixelRatio) const {
-        QListWidget styleProbe(const_cast<AudioExportDialog *>(this));
-        styleProbe.setObjectName(QStringLiteral("audioExportTracks"));
-        styleProbe.ensurePolished();
-        auto *entry = new QListWidgetItem(QStringLiteral("X"), &styleProbe);
-        entry->setCheckState(Qt::Checked);
-        const auto height = styleProbe.sizeHintForIndex(styleProbe.model()->index(0, 0)).height();
+    QVariantMap AudioExportDialog::trackAppearance(qreal devicePixelRatio, const QFont &font,
+                                                   const QColor &ink) const {
+        constexpr int horizontalInset = 8;
+        constexpr int verticalInset = 4;
         QStyleOptionViewItem option;
-        option.initFrom(&styleProbe);
-        option.widget = &styleProbe;
         option.features = QStyleOptionViewItem::HasDisplay | QStyleOptionViewItem::HasCheckIndicator;
-        option.text = entry->text();
+        option.text = QStringLiteral("X");
         option.checkState = Qt::Checked;
-        option.font = styleProbe.font();
-        option.fontMetrics = QFontMetrics(option.font);
-        option.rect = QRect(0, 0, 256, height);
-        auto *style = styleProbe.style();
-        const auto indicator =
-            style->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &option, &styleProbe);
-        const auto text = style->subElementRect(QStyle::SE_ItemViewItemText, &option, &styleProbe);
-        const auto margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, &option, &styleProbe) + 1;
-        QVariantMap result{{"height", height}, {"check", indicator}, {"textLeft", text.left() + margin}};
+        option.font = font;
+        option.fontMetrics = QFontMetrics(font);
+        option.palette = QGuiApplication::palette();
+        option.palette.setColor(QPalette::Text, ink);
+        option.state = QStyle::State_Enabled;
+        const auto *style = QApplication::style();
+        const auto content = style->sizeFromContents(QStyle::CT_ItemViewItem, &option, {});
+        option.rect = QRect(horizontalInset, verticalInset, 256, content.height());
+        const auto indicator = style->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &option);
+        const auto text = style->subElementRect(QStyle::SE_ItemViewItemText, &option);
+        const auto margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, &option) + 1;
+        QVariantMap result{{"height", content.height() + 2 * verticalInset},
+                           {"check", indicator}, {"textLeft", text.left() + margin}};
         const auto dpr = qreal(float(devicePixelRatio));
         const auto size = indicator.size() * dpr;
         for (const auto enabled : {false, true}) {
@@ -178,7 +186,7 @@ namespace Audio::Internal {
                 state.state.setFlag(QStyle::State_On, checked);
                 state.state.setFlag(QStyle::State_Off, !checked);
                 state.checkState = checked ? Qt::Checked : Qt::Unchecked;
-                style->drawPrimitive(QStyle::PE_IndicatorItemViewItemCheck, &state, &painter, &styleProbe);
+                style->drawPrimitive(QStyle::PE_IndicatorItemViewItemCheck, &state, &painter);
                 painter.end();
                 QBuffer png;
                 png.open(QIODevice::WriteOnly);
@@ -201,6 +209,7 @@ namespace Audio::Internal {
     }
 
     QVariantMap AudioExportDialog::values() const {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         const auto config = m_audioExporter->config();
         const auto format = config.fileType();
         const auto ogg = format == AudioExporterConfig::FT_OggVorbis;
@@ -295,6 +304,7 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::applyConfig(AudioExporterConfig config) {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         config.setFileName(composedFileName(config));
         config.setTimeRange(AudioExporterConfig::TR_All);
         if (!advanced())
@@ -420,6 +430,7 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::selectPreset(int index) {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         const auto builtins = AudioExporter::predefinedPresets();
         const auto names = AudioExporter::presets();
         if (index < 0 || index >= builtins.size() + names.size())
@@ -441,7 +452,7 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::requestPresetName(const QString &initial) {
-        m_presetPrompt = PresetPrompt::open(*this, *m_view, PresetPrompt::Kind::Name,
+        m_presetPrompt = PresetPrompt::open(*this, *formItem(), PresetPrompt::Kind::Name,
                                            tr("Preset name"), initial, [this](auto answer) {
             m_presetPrompt.clear();
             if (!answer || answer->isEmpty())
@@ -452,7 +463,7 @@ namespace Audio::Internal {
                 return;
             }
             const auto message = tr("Preset \"%1\" already exists. Overwrite it?").arg(name);
-            m_presetPrompt = PresetPrompt::open(*this, *m_view, PresetPrompt::Kind::Confirmation,
+            m_presetPrompt = PresetPrompt::open(*this, *formItem(), PresetPrompt::Kind::Confirmation,
                                                 message, {}, [this, name](auto confirmed) {
                 m_presetPrompt.clear();
                 if (confirmed)
@@ -470,6 +481,7 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::deletePreset() {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         const auto builtins = AudioExporter::predefinedPresets().size();
         const auto name = AudioExporter::presets().value(m_presetSelectionIndex - builtins);
         if (name.isEmpty() || !AudioExporter::removePreset(name))
@@ -479,6 +491,7 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::browseFile() {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         const auto start =
             QDir(projectDirectory()).absoluteFilePath(configuration().fileDirectory());
         const auto directory =
@@ -490,10 +503,10 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::showDryRunResult() {
-        QDialog dialog(this);
-        dialog.setWindowModality(Qt::WindowModal);
-        dialog.setWindowFlag(Qt::WindowContextHelpButtonHint, false);
-        dialog.setWindowTitle(tr("Dry Run"));
+        AudioExportFormWindow dialog(this, QuickDialogWindow::Frame::Native);
+        dialog.setModality(Qt::WindowModal);
+        dialog.setTitle(tr("Dry Run"));
+        dialog.setFormMargins({});
 
         const auto paths = m_audioExporter->dryRun();
         QHash<QString, int> occurrences;
@@ -501,7 +514,7 @@ namespace Audio::Internal {
             ++occurrences[path];
         QVariantList files;
         for (const auto &path : paths) {
-            AudioExporter::Warning warning;
+            AudioExporter::Warning warning{};
             if (QFileInfo(path).isFile())
                 warning |= AudioExporter::W_WillOverwrite;
             if (occurrences.value(path) > 1)
@@ -511,18 +524,14 @@ namespace Audio::Internal {
                 {"warning", AudioExporter::warningText(warning).join('\n')}
             });
         }
-        auto *layout = new QVBoxLayout(&dialog);
-        layout->setContentsMargins({});
-        auto *view = new AudioExportView(
+        auto *form = dialog.setExportFormSource(
             QUrl(QStringLiteral("qrc:/ui/export/ExportDryRun.qml")),
-            {
-                {"files",    files                                                 },
-                {"warnings", AudioExporter::warningText(m_audioExporter->warning())}
-        },
-            &dialog);
-        layout->addWidget(view);
-        connect(view->rootObject(), SIGNAL(accepted()), &dialog, SLOT(accept()));
+            {{"files", files}, {"warnings", AudioExporter::warningText(m_audioExporter->warning())}});
+        connect(form, SIGNAL(accepted()), &dialog, SLOT(accept()));
+        dialog.setMinimumSize({qCeil(form->property("minimumContentWidth").toReal()),
+                               qCeil(form->property("minimumContentHeight").toReal())});
         dialog.resize(600, 400);
-        WindowDialogs::exec(dialog);
+        form->forceActiveFocus();
+        dialog.exec();
     }
 }

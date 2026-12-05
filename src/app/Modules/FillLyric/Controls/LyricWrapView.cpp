@@ -3,10 +3,11 @@
 #include "Modules/FillLyric/Widgets/LyricStyle.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QAction>
 #include <QEvent>
+#include <QGuiApplication>
+#include <QRegularExpression>
 #include <QQmlEngine>
 #include <QQuickPaintedItem>
 #include <QPainter>
@@ -36,27 +37,25 @@ namespace FillLyric {
     }
 
     LyricWrapView::LyricWrapView(const QString &qss, LyricLanguageContextPtr languageContext,
-                                 G2pService *g2pService, QWidget *parent)
-        : QQuickWidget(&sharedEditorQmlEngine(), parent),
+                                 G2pService *g2pService, QQuickItem *parent)
+        : QQuickItem(parent), m_font(QGuiApplication::font()),
           m_languageContext(std::move(languageContext)), m_g2pService(g2pService) {
         QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
-        setResizeMode(SizeRootObjectToView);
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        setFocusPolicy(Qt::StrongFocus);
-        installEditorQuickIcons(*engine());
+        setFlag(ItemIsFocusScope);
+        auto &engine = sharedEditorQmlEngine();
+        installEditorQuickIcons(engine);
         setStyleSheetContent(qss);
         connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
                 [this] { setStyleSheetContent(ThemeManager::instance()->lyricStyleSheet()); });
-        setInitialProperties({
-            {"editor",      QVariant::fromValue(this)},
-            {"controlFont", font()                   }
+        m_form = createEditorSceneItem(engine, *this, QUrl(QStringLiteral("qrc:/ui/LyricPreview.qml")),
+            {{"editor", QVariant::fromValue(this)}, {"controlFont", QGuiApplication::font()}});
+        connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, [this] {
+            m_form->setProperty("controlFont", QGuiApplication::font());
+            auto font = QGuiApplication::font();
+            font.setPointSizeF(m_font.pointSizeF());
+            setFont(font);
         });
-        setSource(QUrl(QStringLiteral("qrc:/ui/LyricPreview.qml")));
-        if (auto *root = rootObject()) {
-            observeQuickWidgetOrigin(
-                *this, *root, [root](QPointF origin) { root->setProperty("rootOrigin", origin); });
-            m_viewport = root->findChild<QQuickItem *>(QStringLiteral("lyricGridViewport"));
-        }
+        m_viewport = m_form->findChild<QQuickItem *>(QStringLiteral("lyricGridViewport"));
         if (!m_viewport)
             return;
         auto *pixels = m_viewport->findChild<QQuickItem *>(QStringLiteral("lyricGridRaster"));
@@ -90,7 +89,7 @@ namespace FillLyric {
             disconnect(m_viewport, nullptr, this, nullptr);
         m_canvas = nullptr;
         m_viewport = nullptr;
-        setSource({});
+        delete m_form;
     }
 
     QVariantMap LyricWrapView::colors() const {
@@ -98,8 +97,22 @@ namespace FillLyric {
     }
 
     void LyricWrapView::setStyleSheetContent(const QString &qss) {
-        setStyleSheet(qss);
-        ensurePolished();
+        // The theme's lyric stylesheet supplies function-valued color lists for the grid.
+        static const QRegularExpression comments(QStringLiteral(R"(/\*.*?\*/)"),
+                                                  QRegularExpression::DotMatchesEverythingOption);
+        static const QRegularExpression declaration(QStringLiteral(
+            R"(\bqproperty-([\w]+)\s*:\s*([\w]+)\s*\(([^()]*)\))"));
+        QString text = qss;
+        text.remove(comments);
+        QHash<QByteArray, QStringList> values;
+        auto matches = declaration.globalMatch(text);
+        while (matches.hasNext()) {
+            const auto match = matches.next();
+            values.insert(match.captured(1).toUtf8(), {match.captured(2), match.captured(3)});
+        }
+        for (const auto *name : {"cellBackgroundBrush", "cellBorderPen", "cellLyricPen", "cellSyllablePen",
+                                 "cellListSelectedFillBrush", "handleBackgroundBrush", "splitterPen"})
+            setProperty(name, values.value(name));
         updateAppearance();
     }
 
@@ -130,7 +143,6 @@ namespace FillLyric {
         const auto splitter = QssParser::parsePens(get("splitterPen"), 1);
         if (!splitter.isEmpty())
             m_style.splitter = splitter.first();
-        setClearColor(ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
         emit colorsChanged();
         if (m_canvas)
             m_canvas->update();
@@ -172,15 +184,16 @@ namespace FillLyric {
         return face;
     }
 
-    void LyricWrapView::changeEvent(QEvent *event) {
-        QQuickWidget::changeEvent(event);
-        if (event->type() != QEvent::FontChange || !m_canvas)
+    void LyricWrapView::setFont(const QFont &font) {
+        if (m_font == font)
             return;
-        rootObject()->setProperty("gridFont", font());
+        m_font = font;
+        m_form->setProperty("gridFont", font);
         const auto syllables = syllableFont();
         for (auto *row : m_rows)
-            row->measure(font(), syllables);
+            row->measure(font, syllables);
         layoutRows();
+        emit fontSizeChanged();
     }
 
     void LyricWrapView::measureRow(CellList *row) {
@@ -241,11 +254,11 @@ namespace FillLyric {
     }
 
     QRectF LyricWrapView::viewportRect() const {
-        return m_viewport ? m_viewport->mapRectToScene(m_viewport->boundingRect()) : QRectF{};
+        return m_viewport ? m_viewport->mapRectToItem(this, m_viewport->boundingRect()) : QRectF{};
     }
 
     QPointF LyricWrapView::mapContentToView(QPointF point) const {
-        return m_viewport ? m_viewport->mapToScene(point - QPointF(0, m_scrollOffset)) : QPointF{};
+        return m_viewport ? m_viewport->mapToItem(this, point - QPointF(0, m_scrollOffset)) : QPointF{};
     }
 
     void LyricWrapView::setScrollOffset(qreal value) {
@@ -277,7 +290,6 @@ namespace FillLyric {
             if (qAbs(delta) >= .25 && face.pointSizeF() + delta >= 9) {
                 face.setPointSizeF(face.pointSizeF() + delta);
                 setFont(face);
-                emit fontSizeChanged();
             }
             event->accept();
         } else if (!m_scrollInput.handleWheel(event,

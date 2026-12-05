@@ -17,8 +17,7 @@
 #include <lite/Tasking/TaskManager.h>
 #include "Tasks/ComputeAudioHashTask.h"
 #include "Tasks/DecodeAudioTask.h"
-#include <lite/GUI/Controls/AccentButton.h>
-#include "UI/Dialogs/Base/Dialog.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Base/TaskDialog.h"
 #include "Global/AppGlobal.h"
 #include "Global/ControllerGlobal.h"
@@ -201,8 +200,7 @@ void TrackController::onAddAudioClip(const QString &path, talcs::AbstractAudioFo
         decodeTask->documentVersion = runtime->documentVersion();
     decodeTask->trackId = id;
     decodeTask->tick = tick;
-    const auto dlg = new TaskDialog(decodeTask, true, true, m_presentationWindow.data());
-    dlg->show();
+    TaskDialog::showForTask(*decodeTask, m_presentationWindow.data());
     connect(
         decodeTask, &Task::finished, this,
         [decodeTask, this] { handleDecodeAudioTaskFinished(decodeTask); }, Qt::QueuedConnection);
@@ -541,18 +539,8 @@ void TrackController::handleDecodeAudioTaskFinished(DecodeAudioTask *task) {
         return;
     }
     if (!task->success) {
-        const auto dlg = new Dialog(m_presentationWindow.data());
-        dlg->setWindowTitle(tr("Error"));
-        dlg->setTitle(tr("Failed to open audio file:"));
-        dlg->setMessage(task->path);
-        dlg->setAttribute(Qt::WA_DeleteOnClose);
-        dlg->setAttribute(Qt::WA_ShowWithoutActivating);
-
-        const auto btnClose = new AccentButton(tr("Close"));
-        connect(btnClose, &Button::clicked, dlg, &Dialog::accept);
-        dlg->setPositiveButton(btnClose, QDialogButtonBox::RejectRole);
-        dlg->show();
-
+        MessageDialog::showNotice(tr("Error"), tr("Failed to open audio file:"), task->path,
+                                  tr("Close"), m_presentationWindow.data());
         delete task;
         return;
     }

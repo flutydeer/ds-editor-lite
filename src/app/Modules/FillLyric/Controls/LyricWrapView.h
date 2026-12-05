@@ -3,13 +3,13 @@
 #include "CellList.h"
 #include <QPointer>
 #include <lite/GUI/Controls/WheelInputController.h>
-#include <QQuickWidget>
+#include <QQuickItem>
 #include <QVariantList>
 
 class QQuickPaintedItem;
 
 namespace FillLyric {
-    class LyricWrapView : public QQuickWidget {
+    class LyricWrapView : public QQuickItem {
         Q_OBJECT
         Q_PROPERTY(QStringList cellBackgroundBrush MEMBER m_cellBackgroundBrush)
         Q_PROPERTY(QStringList cellBorderPen MEMBER m_cellBorderPen)
@@ -24,7 +24,7 @@ namespace FillLyric {
             qreal scrollOffset READ scrollOffset WRITE setScrollOffset NOTIFY scrollOffsetChanged)
     public:
         explicit LyricWrapView(const QString &qss, LyricLanguageContextPtr languageContext,
-                               G2pService *g2pService, QWidget *parent = nullptr);
+                               G2pService *g2pService, QQuickItem *parent = nullptr);
         ~LyricWrapView() override;
         void init(const QList<QList<LangNote>> &noteLists);
 
@@ -44,6 +44,8 @@ namespace FillLyric {
         QVariantMap colors() const;
         void measureRow(CellList *row);
         QFont syllableFont() const;
+        QFont font() const { return m_font; }
+        void setFont(const QFont &font);
 
         qreal contentHeight() const {
             return m_contentHeight;
@@ -85,7 +87,7 @@ namespace FillLyric {
         void insertTextRequested();
 
     protected:
-        void changeEvent(QEvent *event) override;
+        QQuickItem *previewForm() const { return m_form; }
 
     private:
         void layoutRows();
@@ -103,6 +105,8 @@ namespace FillLyric {
         QStringList m_cellBackgroundBrush, m_cellBorderPen, m_cellLyricPen, m_cellSyllablePen;
         QStringList m_cellListSelectedFillBrush, m_handleBackgroundBrush, m_splitterPen;
         CellQss m_style;
+        QFont m_font;
+        QQuickItem *m_form = nullptr;
         QQuickItem *m_viewport = nullptr;
         QQuickPaintedItem *m_canvas = nullptr;
         QList<CellList *> m_rows;

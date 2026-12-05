@@ -3,15 +3,6 @@
 #include "Modules/FillLyric/Utils/TextTagger.h"
 
 namespace FillLyric {
-    RuleTestTab::RuleTestTab(QWidget *parent) : LyricRulePage(parent) {
-        setObjectName(QStringLiteral("RuleTestTab"));
-        loadPage(QStringLiteral("qrc:/ui/LyricRuleTest.qml"));
-    }
-
-    RuleTestTab::~RuleTestTab() {
-        setSource({});
-    }
-
     void RuleTestTab::runTest(const QString &text) {
         const auto input = text.trimmed();
         m_splitOutput.clear();

@@ -18,6 +18,7 @@ public:
     ~QuickDialogWindow() override;
     QQuickItem *bodyItem() const { return m_body; }
     void setProjectModal(bool enabled = true);
+    void setShowWithoutActivating();
 
 signals:
     void closed();
@@ -25,7 +26,6 @@ signals:
 protected:
     QuickDialogWindow(QQmlEngine &engine, WindowDialogs::Owner owner, Frame frame = Frame::Application);
     QQuickItem *setBodySource(const QUrl &source, const QVariantMap &properties = {});
-    QQuickItem *createPaneItem(QQuickItem &pane, const QUrl &source, const QVariantMap &properties);
     bool runModal();
     void dismissWindow();
     virtual void placeInitialWindow();

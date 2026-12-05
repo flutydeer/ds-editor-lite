@@ -1,49 +1,48 @@
 #include "ProgressDialog.h"
 #include "UI/Quick/TaskAppearance.h"
 
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Utils/QuickWidgetOrigin.h>
-
-#include <QHBoxLayout>
 #include <QQuickItem>
-#include <QQuickWidget>
+
+namespace {
+    enum Action { Hide, Cancel };
+}
 
 ProgressDialog::ProgressDialog(const bool cancellable, const bool canHide, WindowDialogs::Owner parent)
-    : Dialog(parent), m_canHide(canHide), m_cancellable(cancellable) {
-    setAttribute(Qt::WA_ShowWithoutActivating);
+    : QuickFormDialog(parent), m_canHide(canHide), m_hasCancel(cancellable), m_cancellable(cancellable) {
+    setShowWithoutActivating();
     setMinimumWidth(360);
-
-    auto *progressView = createBodyView();
-    auto *appearance = new TaskAppearance(*progressView);
-    progressView->setInitialProperties({{"appearance", QVariant::fromValue(appearance)},
-                                        {"indeterminate", true}, {"objectName", "taskProgressBar"}});
-    progressView->setSource(QUrl(QStringLiteral("qrc:/ui/TaskProgressBar.qml")));
-    progressView->setFocusPolicy(Qt::NoFocus);
-    m_progressBar = progressView->rootObject();
-    if (!m_progressBar)
-        qFatal("The task progress bar could not be loaded");
-    observeQuickWidgetOrigin(*progressView, *m_progressBar, [item = m_progressBar](QPointF pos) {
-        item->setProperty("rootOrigin", pos);
+    if (!canHide && !cancellable)
+        setFlag(Qt::WindowCloseButtonHint, false);
+    updateCommands();
+    auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/TaskProgressForm.qml")),
+                               {{"appearance", QVariant::fromValue(new TaskAppearance(*this))}});
+    m_progressBar = form->property("progressBar").value<QQuickItem *>();
+    connect(bodyItem(), SIGNAL(chromeHeightChanged()), this, SLOT(fitHeight()));
+    connect(this, &QuickFormDialog::formMetricsChanged, this, &ProgressDialog::fitHeight);
+    connect(this, &QuickFormDialog::commandTriggered, this, [this](int action) {
+        if (action == Hide)
+            accept();
+        else if (m_cancellable)
+            onCanceled();
     });
-    progressView->setFixedHeight(qRound(m_progressBar->implicitHeight()));
+    fitHeight();
+}
 
-    if (cancellable) {
-        m_btnCancel = new Button(tr("Cancel"), this);
-        setNegativeButton(m_btnCancel);
-        connect(m_btnCancel, &Button::clicked, this, [this] { onCanceled(); });
-    }
-    if (canHide) {
-        m_btnHide = new Button(tr("Hide"), this);
-        setPositiveButton(m_btnHide);
-        connect(m_btnHide, &Button::clicked, this, &ProgressDialog::accept);
-    } else if (!cancellable) {
-        setWindowFlags(windowFlags() & ~Qt::WindowCloseButtonHint);
-    }
+void ProgressDialog::updateCommands() {
+    QList<Command> commands;
+    if (m_canHide)
+        commands.append({Hide, tr("Hide"), QDialogButtonBox::AcceptRole});
+    if (m_hasCancel)
+        commands.append({Cancel, tr("Cancel"), QDialogButtonBox::RejectRole, false, m_cancellable});
+    setCommands(commands);
+}
 
-    const auto mainLayout = new QHBoxLayout;
-    mainLayout->addWidget(progressView);
-    mainLayout->setContentsMargins({});
-    body()->setLayout(mainLayout);
+void ProgressDialog::fitHeight() {
+    const bool followSize = !m_requiredHeight || height() <= m_requiredHeight;
+    m_requiredHeight = chromeHeight() + qCeil(m_progressBar->implicitHeight());
+    setMinimumHeight(m_requiredHeight);
+    if (followSize)
+        resize(qMax(minimumWidth(), width()), m_requiredHeight);
 }
 
 void ProgressDialog::forceClose() {
@@ -69,13 +68,12 @@ void ProgressDialog::setProgressStatus(const TaskGlobal::Status status) const {
 
 void ProgressDialog::setCancellationEnabled(const bool enabled) {
     m_cancellable = enabled;
-    if (m_btnCancel)
-        m_btnCancel->setEnabled(enabled);
+    updateCommands();
 }
 
 void ProgressDialog::reject() {
     if (m_canHide)
-        Dialog::reject();
+        QuickFormDialog::reject();
     else if (m_cancellable)
         onCanceled();
 }

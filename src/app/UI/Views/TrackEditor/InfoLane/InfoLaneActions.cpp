@@ -18,7 +18,7 @@ namespace {
         EditTempoDialog dialog(tick, appModel->timeline().tempoAt(tick),
                                EditorInputSurface(&lane).renderWindow());
         dialog.setProjectModal();
-        if (dialog.exec() == QDialog::Accepted)
+        if (dialog.exec() == QuickFormDialog::Accepted)
             appController->onSetTempoAt(tick, dialog.tempo());
     }
 
@@ -27,7 +27,7 @@ namespace {
         EditTimeSignatureDialog dialog(barIndex, signature.numerator, signature.denominator,
                                        EditorInputSurface(&lane).renderWindow());
         dialog.setProjectModal();
-        if (dialog.exec() == QDialog::Accepted)
+        if (dialog.exec() == QuickFormDialog::Accepted)
             appController->onSetTimeSignatureAt(barIndex, dialog.numerator(), dialog.denominator());
     }
 

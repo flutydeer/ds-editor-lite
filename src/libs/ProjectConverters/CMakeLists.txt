@@ -1,9 +1,7 @@
 project(ProjectConverters LANGUAGES CXX)
 
-# Project-file conversion: the dspx load/save + parser + phoneme compat and the
-# MIDI import/export converter (with ICU text-codec handling). Pure domain --
-# the interactive MIDI dialog and the AppStatus/AppOptions bridges live in the
-# app (MidiConverterUi / MidiConverterDialog / DspxProjectConverterUi).
+# Project-file conversion covers DSPX parsing, phoneme compatibility, and MIDI import and export.
+# The application owns interactive configuration and supplies its import preferences.
 # Consumed as <lite/ProjectConverters/Xxx.h>.
 find_package(opendspx CONFIG REQUIRED)
 

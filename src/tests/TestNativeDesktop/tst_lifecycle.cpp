@@ -323,7 +323,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
             windows.configureAutomation(host);
             bool checked = false;
             QTimer::singleShot(0, this, [&] {
-                auto *input = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+                auto *input = TestSupport::visibleDialogForWindow<MessageDialog>(*other.window);
                 QVERIFY(input);
                 const auto dismiss = qScopeGuard([&] { input->reject(); });
                 const auto closed = host.closeDocument(*other.context->m_coreRuntime, true);
@@ -334,7 +334,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
                 QVERIFY(!last.context->m_coreRuntime->documentBusy(kept.documentId));
                 checked = true;
             });
-            WindowDialogs::getText(other.window.get(), "Track", "Name", QLineEdit::Normal, {});
+            QVERIFY(!other.window->confirmOpenWithoutPackageMetadata());
             QVERIFY(checked);
             const auto audio = fixture.directory.filePath("import.wav");
             QVERIFY(TestSupport::writeWave(audio, QVector<float>(4800, 0.25f)));

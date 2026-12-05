@@ -7,7 +7,6 @@
 #    include <QHash>
 #    include <QLibraryInfo>
 #    include <QMutex>
-#    include <QQuickWidget>
 #    include <QQuickWindow>
 #    include <QtGui/private/qdxgivsyncservice_p.h>
 #    include <rhi/qrhi_platform.h>
@@ -85,10 +84,6 @@ namespace {
                 event->type() != QEvent::Show)
                 return false;
             auto *scene = qobject_cast<QQuickWindow *>(object);
-            if (!scene) {
-                if (auto *widget = qobject_cast<QQuickWidget *>(object))
-                    scene = widget->quickWindow();
-            }
             if (scene && !scene->property("_liteDxgiCleanup").toBool()) {
                 scene->setProperty("_liteDxgiCleanup", true);
                 connect(

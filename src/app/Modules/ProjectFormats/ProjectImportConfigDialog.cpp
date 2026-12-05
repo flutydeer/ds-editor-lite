@@ -1,86 +1,79 @@
 #include "ProjectImportConfigDialog.h"
 
 #include "Modules/ProjectConverters/MidiConfigPage.h"
-#include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickWidgetDirectTouch.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QQuickItem>
-#include <QQuickWidget>
-#include <QVBoxLayout>
+#include <QScreen>
 #include <QtMath>
+
+namespace {
+    constexpr QMargins formMargins(21, 21, 21, 9);
+}
 
 ProjectImportConfigDialog::ProjectImportConfigDialog(WindowDialogs::Owner parent)
     : ProjectImportConfigDialog(Variant::Project, parent) {
 }
 
 ProjectImportConfigDialog::ProjectImportConfigDialog(Variant variant, WindowDialogs::Owner parent)
-    : Dialog(parent), m_variant(variant), m_view(createBodyView()) {
-    auto *layout = new QVBoxLayout(body());
-    layout->addWidget(m_view);
-    m_view->setObjectName(QStringLiteral("projectImportForm"));
-    enableQuickWidgetDirectTouch(*m_view);
-    installEditorQuickIcons(*m_view->engine());
-
-    if (variant == Variant::MidiConverter)
-        return;
+    : QuickFormDialog(parent), m_variant(variant) {
     setProjectModal();
+    setFormMargins(formMargins);
+    setMinimumWidth(320);
 
-    const bool batch = variant == Variant::BatchMidi;
-    auto *ok = new AccentButton(batch ? QCoreApplication::translate("MidiBatchImportDialog", "OK")
-                                      : QCoreApplication::translate("ProjectImportConfigDialog", "OK"));
-    auto *cancel = new Button(batch ? QCoreApplication::translate("MidiBatchImportDialog", "Cancel")
-                                    : QCoreApplication::translate("ProjectImportConfigDialog", "Cancel"));
-    setPositiveButton(ok);
-    setNegativeButton(cancel);
-    connect(ok, &Button::clicked, this, &Dialog::accept);
-    connect(cancel, &Button::clicked, this, &Dialog::reject);
+    const auto ok = variant == Variant::BatchMidi
+                        ? QCoreApplication::translate("MidiBatchImportDialog", "OK")
+                        : tr("OK");
+    const auto cancel = variant == Variant::BatchMidi
+                            ? QCoreApplication::translate("MidiBatchImportDialog", "Cancel")
+                            : tr("Cancel");
+    setCommands({{Accepted, ok, QDialogButtonBox::AcceptRole, true},
+                 {Rejected, cancel, QDialogButtonBox::RejectRole}});
+    connect(this, &QuickFormDialog::commandTriggered, this, [this](int command) {
+        if (command == Accepted)
+            accept();
+        else
+            reject();
+    });
 }
 
 ProjectImportConfigDialog::~ProjectImportConfigDialog() {
-    m_view->setSource({});
+    setFormSource({});
 }
 
 void ProjectImportConfigDialog::setPage(ProjectImportConfigPage *page) {
     if (m_page == page)
         return;
-    m_view->setSource({});
-    delete m_page;
+    const bool firstPage = !m_page;
+    if (!firstPage) {
+        setFormSource({});
+        delete m_page;
+    }
     m_page = page;
-    if (!m_page)
+    if (!page)
         return;
-    m_page->setParent(m_view);
-    const auto colors = [this] {
-        auto result = dialogColors();
-        const auto *theme = ThemeManager::instance();
-        for (const auto *key : {"border.default", "border.subtle", "selection.fill",
-                                "selection.hoverFill", "surface.raised"}) {
-            const auto token = QString::fromLatin1(key);
-            result.insert(token, theme->semanticColor(token));
-        }
-        return result;
-    };
-    const auto *layout = body()->layout();
-    m_view->setInitialProperties(
-        {{"controller", QVariant::fromValue(m_page)},
-         {"midi", qobject_cast<MidiConfigPage *>(m_page) != nullptr},
-         {"batch", m_variant == Variant::BatchMidi},
-         {"controlFont", font()},
-         {"colors", colors()},
-         {"controlSpacing", layout->spacing()},
-         {"sectionInset", layout->contentsMargins().left()}});
-    m_view->setSource(QUrl(QStringLiteral("qrc:/ui/ProjectImportForm.qml")));
-    if (auto *root = m_view->rootObject()) {
-        observeQuickWidgetOrigin(
-            *m_view, *root, [root](QPointF origin) { root->setProperty("rootOrigin", origin); });
-        connect(this, &Dialog::dialogColorsChanged, root,
-                [root, colors] { root->setProperty("colors", colors()); });
-        m_view->setMinimumSize(qCeil(root->property("minimumWidth").toReal()),
-                               qCeil(root->property("minimumHeight").toReal()));
+    page->setParent(this);
+    auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/ProjectImportForm.qml")),
+                               {{"controller", QVariant::fromValue(page)},
+                                {"midi", qobject_cast<MidiConfigPage *>(page) != nullptr},
+                                {"batch", m_variant == Variant::BatchMidi},
+                                {"controlFont", QGuiApplication::font()},
+                                {"colors", dialogColors()},
+                                {"rootOrigin", QPointF{}}});
+    connect(this, &QuickFormDialog::dialogColorsChanged, form,
+            [this, form] { form->setProperty("colors", dialogColors()); });
+    const auto formWidth = qCeil(form->property("minimumWidth").toReal());
+    const auto formHeight = qCeil(form->property("minimumHeight").toReal());
+    const int sideMargins = formMargins.left() + formMargins.right();
+    const int chrome = chromeHeight();
+    setMinimumSize({qMax(320, formWidth + sideMargins), formHeight + chrome});
+    if (firstPage) {
+        const QSize preferred(qCeil(form->implicitWidth()) + sideMargins,
+                              qCeil(form->implicitHeight()) + chrome);
+        const auto display = screen()->geometry().size();
+        const QSize initialLimit(display.width() * 2 / 3, display.height() * 2 / 3);
+        resize(preferred.boundedTo(initialLimit).expandedTo(minimumSize()));
     }
 }
 

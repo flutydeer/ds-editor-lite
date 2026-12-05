@@ -10,6 +10,7 @@ ColumnLayout {
     required property var divisions
     required property int rowSpacing
     required property int columnSpacing
+    property point rootOrigin
     readonly property var colors: controller.dialogColors
     spacing: rowSpacing
     RowLayout {
@@ -22,7 +23,7 @@ ColumnLayout {
             color: form.colors["control.foreground.default"]
             backgroundColor: form.colors["surface.window"]
             originRoot: form
-            rootOrigin: Qt.point(0, 0)
+            rootOrigin: form.rootOrigin
         }
         ThemedChoice {
             objectName: "quantizeGrid"
@@ -30,6 +31,7 @@ ColumnLayout {
             colors: form.colors
             underlyingColor: form.colors["surface.window"]
             originRoot: form
+            rootOrigin: form.rootOrigin
             font: form.controlFont
             model: form.divisions
             currentIndex: form.controller.gridIndex
@@ -46,6 +48,7 @@ ColumnLayout {
         font: form.controlFont
         colors: form.colors
         originRoot: form
+        rootOrigin: form.rootOrigin
         checked: form.controller.quantizeStart
         onToggled: form.controller.quantizeStart = checked
     }
@@ -55,6 +58,7 @@ ColumnLayout {
         font: form.controlFont
         colors: form.colors
         originRoot: form
+        rootOrigin: form.rootOrigin
         checked: form.controller.quantizeLength
         onToggled: form.controller.quantizeLength = checked
     }

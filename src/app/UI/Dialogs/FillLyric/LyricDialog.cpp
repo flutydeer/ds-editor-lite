@@ -1,7 +1,5 @@
 #include "LyricDialog.h"
-#include "UI/Views/Common/SegmentedTabBar.h"
-#include <QStackedWidget>
-#include <QVBoxLayout>
+#include "UI/Utils/EditorQmlEngine.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -15,11 +13,7 @@
 #include "Modules/FillLyric/Utils/TextSplitter.h"
 #include "Modules/FillLyric/Utils/TextTagger.h"
 #include <lite/SynthrtEngine/SynthrtEngine.h>
-#include <lite/GUI/Controls/AccentButton.h>
-
-#include <QKeyEvent>
 #include <QScreen>
-#include <QStyle>
 
 namespace {
     constexpr int kLyricTabIndex = 0;
@@ -30,34 +24,48 @@ namespace {
     constexpr int kLyricPreviewStretch = 2;
     constexpr int kLyricCompactPadding = 20;
     constexpr int kMinimumLyricCompactWidth = 300;
+
+    void resizeLyricWindow(QWindow &window, QSize requested, QSize formMinimum) {
+        const QSize available = window.screen()->availableSize();
+        const QSize minimum = formMinimum.boundedTo(available);
+        window.setMinimumSize(minimum);
+        if (!window.windowStates().testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen))
+            window.resize(requested.expandedTo(minimum).boundedTo(available));
+    }
+
+    QList<LangNote> lyricNotes(const SingingClip &clip, const QList<Note *> &notes) {
+        const auto singerInfo = clip.singerInfo();
+        QList<LangNote> result;
+        result.reserve(notes.size());
+        for (const auto *note : notes) {
+            LangNote entry(note->lyric());
+            entry.syllable = note->pronunciation().original;
+            entry.syllableRevised = note->pronunciation().edited;
+            entry.candidates = note->pronCandidates();
+            entry.language = note->language().isEmpty() ? QStringLiteral("unknown") : note->language();
+            entry.g2pId = note->isSlur() ? kSlurLyric : singerInfo.g2pId(note->resolvedLanguage());
+            result.append(std::move(entry));
+        }
+        return result;
+    }
 }
 
-LyricDialog::LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier singer,
+LyricDialog::LyricDialog(SingingClip *clip, const QList<Note *> &notes, SingerIdentifier singer,
                          FillLyric::LyricLanguageContextPtr languageContext, WindowDialogs::Owner parent)
-    : Dialog(parent), m_clip(clip), m_notes(std::move(note)) {
+    : QuickFormDialog(parent) {
     setProjectModal();
-    setMinimumSize(720, 450);
-    setWindowTitle(tr("Fill Lyric"));
-    setWindowFlags(windowFlags() | Qt::WindowMaximizeButtonHint);
+    setFlag(Qt::WindowMaximizeButtonHint);
+    updateTranslations();
+    setDefaultCommand(-1);
 
-    const auto size = QApplication::primaryScreen()->availableSize();
-    resize(static_cast<int>(size.width() * 0.6), static_cast<int>(size.height() * 0.6));
-
-    noteToPhonic();
-
-    m_tabs = new SegmentedTabBar(body());
-    m_tabs->setObjectName(QStringLiteral("lyricTabs"));
-    m_tabs->setFixedHeight(28);
-    m_pages = new QStackedWidget(body());
-    m_pages->setObjectName(QStringLiteral("lyricPages"));
+    const auto size = screen()->availableSize();
+    resizeLyricWindow(*this, {int(size.width() * 0.6), int(size.height() * 0.6)}, {720, 450});
 
     const bool lyricExtVisible = appOptions->fillLyric()->extVisible;
     m_lyricPreviewVisible = lyricExtVisible;
-
-    m_dialogLanguageContext = std::move(languageContext);
-    m_lyricWidget = new FillLyric::LyricTab(
-        m_langNotes, std::move(singer), SynthrtEngine::instance().languageService(),
-        m_dialogLanguageContext,
+    m_lyricTab = new FillLyric::LyricTab(
+        lyricNotes(*clip, notes), std::move(singer), SynthrtEngine::instance().languageService(),
+        std::move(languageContext),
         {appOptions->fillLyric()->baseVisible, lyricExtVisible,
          appOptions->fillLyric()->textEditFontSize, appOptions->fillLyric()->skipSlur,
          appOptions->fillLyric()->splitMode, appOptions->fillLyric()->viewFontSize});
@@ -75,53 +83,35 @@ LyricDialog::LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier
     FillLyric::TextTagger::setCustomRules(appOptions->fillLyric()->customTaggerRules);
     FillLyric::TextTagger::setRuleOrder(appOptions->fillLyric()->taggerOrder);
 
-    m_btnOk = new AccentButton(tr("&Import"), this);
-    setPositiveButton(m_btnOk);
-    m_btnCancel = new Button(tr("&Cancel"), this);
-    setNegativeButton(m_btnCancel);
-
-    m_splitterConfigPage = new QWidget(m_pages);
-    m_taggerConfigPage = new QWidget(m_pages);
-    m_ruleTestPage = new QWidget(m_pages);
-
-    const auto addPage = [this](QWidget *page, const QString &title) {
-        m_tabs->addTab(title);
-        m_pages->addWidget(page);
-    };
-    addPage(m_lyricWidget, tr("Lyric"));
-    addPage(m_splitterConfigPage, tr("Splitter"));
-    addPage(m_taggerConfigPage, tr("Tagger"));
-    addPage(m_ruleTestPage, tr("Test"));
-    addPage(new QWidget(m_pages), tr("Help"));
-    auto *layout = new QVBoxLayout(body());
-    layout->setContentsMargins({});
-    layout->setSpacing(0);
-    auto *tabRow = new QHBoxLayout;
-    tabRow->setContentsMargins(0, 0, 2, 0);
-    tabRow->addWidget(m_tabs, 0, Qt::AlignHCenter);
-    layout->addLayout(tabRow);
-    layout->addWidget(m_pages, 1);
-
-    connect(m_btnOk, &QPushButton::clicked, this, &QDialog::accept);
-    connect(m_btnCancel, &QPushButton::clicked, this, &QDialog::reject);
-
-    connect(m_lyricWidget, &FillLyric::LyricTab::shrinkWindowRight, this, [this] {
+    m_lyricTab->setParent(this);
+    auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/LyricDialogForm.qml")),
+        {{"dialog", QVariant::fromValue(this)}, {"tabModel", QVariant::fromValue(&m_tabTitles)},
+         {"controlFont", QGuiApplication::font()}});
+    fillQuickPane(*m_lyricTab, *form->property("lyricPane").value<QQuickItem *>());
+    connect(this, &QuickFormDialog::commandTriggered, this, [this](int id) {
+        if (id == Accepted)
+            accept();
+        else
+            reject();
+    });
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this, &LyricDialog::updateTranslations);
+    connect(m_lyricTab, &FillLyric::LyricTab::shrinkWindowRight, this, [this] {
         m_lyricPreviewVisible = false;
         m_lyricCompactWidth = lyricCompactWidthFor(width());
-        if (m_tabs->currentIndex() == kLyricTabIndex)
+        if (m_currentTab == kLyricTabIndex)
             shrinkWindowRight(m_lyricCompactWidth);
     });
-    connect(m_lyricWidget, &FillLyric::LyricTab::expandWindowRight, this, [this] {
+    connect(m_lyricTab, &FillLyric::LyricTab::expandWindowRight, this, [this] {
         m_lyricPreviewVisible = true;
-        if (m_tabs->currentIndex() == kLyricTabIndex)
+        if (m_currentTab == kLyricTabIndex)
             expandWindowRight();
     });
 
-    connect(m_lyricWidget, &FillLyric::LyricTab::modifyOptionSignal, this,
+    connect(m_lyricTab, &FillLyric::LyricTab::modifyOptionSignal, this,
             &LyricDialog::_on_modifyOption);
 
-    connect(m_tabs, &SegmentedTabBar::currentChanged, this, &LyricDialog::onCurrentTabChanged);
-    connect(m_clip, &SingingClip::voiceContextChanged, this,
+    connect(clip, &QObject::destroyed, this, &LyricDialog::reject);
+    connect(clip, &SingingClip::voiceContextChanged, this,
             [this](const VoiceContextChange &change) {
                 // A new singer or refreshed route metadata invalidates the preview.
                 // Speaker selection and mix weights do not affect its converter.
@@ -130,48 +120,51 @@ LyricDialog::LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier
             });
 }
 
-LyricDialog::~LyricDialog() = default;
+LyricDialog::~LyricDialog() { setFormSource({}); }
+
+QObject *LyricDialog::splitterPage() const { return m_splitterConfigTab; }
+QObject *LyricDialog::taggerPage() const { return m_taggerConfigTab; }
+QObject *LyricDialog::testPage() const { return m_ruleTestTab; }
+
+void LyricDialog::updateTranslations() {
+    setTitle(tr("Fill Lyric"));
+    m_tabTitles.setStringList({tr("Lyric"), tr("Splitter"), tr("Tagger"), tr("Test"), tr("Help")});
+    setCommands({{Accepted, tr("&Import"), QDialogButtonBox::AcceptRole, true},
+                 {Rejected, tr("&Cancel"), QDialogButtonBox::RejectRole}});
+}
 
 void LyricDialog::ensureTabInitialized(const int index) {
     if (index == kSplitterTabIndex && !m_splitterConfigTab) {
-        auto *layout = new QVBoxLayout(m_splitterConfigPage);
-        layout->setContentsMargins({});
-        m_splitterConfigTab = new FillLyric::SplitterConfigTab(m_splitterConfigPage);
+        m_splitterConfigTab = new FillLyric::SplitterConfigTab(this);
         m_splitterConfigTab->loadFromOption(appOptions->fillLyric());
-        layout->addWidget(m_splitterConfigTab);
-
-        connect(m_splitterConfigTab, &FillLyric::SplitterConfigTab::configChanged, m_lyricWidget,
-                [this] { m_lyricWidget->setLangNotes(false); });
+        connect(m_splitterConfigTab, &FillLyric::SplitterConfigTab::configChanged, m_lyricTab,
+                [this] { m_lyricTab->setLangNotes(false); });
         connect(m_splitterConfigTab, &FillLyric::SplitterConfigTab::jumpToTestRequested, this,
-                [this] { m_tabs->setCurrentIndex(kRuleTestTabIndex); });
+                [this] { setCurrentTab(kRuleTestTabIndex); });
     } else if (index == kTaggerTabIndex && !m_taggerConfigTab) {
-        auto *layout = new QVBoxLayout(m_taggerConfigPage);
-        layout->setContentsMargins({});
-        m_taggerConfigTab = new FillLyric::TaggerConfigTab(m_taggerConfigPage);
+        m_taggerConfigTab = new FillLyric::TaggerConfigTab(this);
         m_taggerConfigTab->loadFromOption(appOptions->fillLyric());
-        layout->addWidget(m_taggerConfigTab);
-
-        connect(m_taggerConfigTab, &FillLyric::TaggerConfigTab::configChanged, m_lyricWidget,
-                [this] { m_lyricWidget->setLangNotes(false); });
+        connect(m_taggerConfigTab, &FillLyric::TaggerConfigTab::configChanged, m_lyricTab,
+                [this] { m_lyricTab->setLangNotes(false); });
         connect(m_taggerConfigTab, &FillLyric::TaggerConfigTab::jumpToTestRequested, this,
-                [this] { m_tabs->setCurrentIndex(kRuleTestTabIndex); });
+                [this] { setCurrentTab(kRuleTestTabIndex); });
     } else if (index == kRuleTestTabIndex && !m_ruleTestTab) {
-        auto *layout = new QVBoxLayout(m_ruleTestPage);
-        layout->setContentsMargins({});
-        m_ruleTestTab = new FillLyric::RuleTestTab(m_ruleTestPage);
-        layout->addWidget(m_ruleTestTab);
+        m_ruleTestTab = new FillLyric::RuleTestTab(this);
 
         connect(m_ruleTestTab, &FillLyric::RuleTestTab::jumpToSplitterRequested, this,
-                [this] { m_tabs->setCurrentIndex(kSplitterTabIndex); });
+                [this] { setCurrentTab(kSplitterTabIndex); });
         connect(m_ruleTestTab, &FillLyric::RuleTestTab::jumpToTaggerRequested, this,
-                [this] { m_tabs->setCurrentIndex(kTaggerTabIndex); });
+                [this] { setCurrentTab(kTaggerTabIndex); });
     } else {
         return;
     }
+    emit pagesChanged();
 }
 
-void LyricDialog::onCurrentTabChanged(const int index) {
-    m_pages->setCurrentIndex(index);
+void LyricDialog::setCurrentTab(const int index) {
+    if (index == m_currentTab || index < 0 || index >= m_tabTitles.rowCount())
+        return;
+    m_currentTab = index;
     if (index == kLyricTabIndex) {
         if (m_lyricPreviewVisible)
             expandWindowRight();
@@ -182,64 +175,32 @@ void LyricDialog::onCurrentTabChanged(const int index) {
     }
 
     ensureTabInitialized(index);
+    emit currentTabChanged();
 }
 
 int LyricDialog::lyricCompactWidthFor(const int expandedWidth) const {
-    const auto bodyMargins = body()->contentsMargins();
-    const int layoutSpacing =
-        qMax(0, m_lyricWidget->style()->pixelMetric(QStyle::PM_LayoutHorizontalSpacing, nullptr,
-                                                    m_lyricWidget));
-    const int contentWidth =
-        expandedWidth - bodyMargins.left() - bodyMargins.right() - layoutSpacing;
+    const int contentWidth = expandedWidth - 24 - FillLyric::LyricTab::paneSpacing();
     const int totalStretch = kLyricBaseStretch + kLyricPreviewStretch;
     return qMax(kMinimumLyricCompactWidth,
                 contentWidth * kLyricBaseStretch / totalStretch + kLyricCompactPadding);
 }
 
 void LyricDialog::setLangNotes() const {
-    m_lyricWidget->setLangNotes(false);
-}
-
-void LyricDialog::keyPressEvent(QKeyEvent *event) {
-    if (event->key() == Qt::Key_Enter || event->key() == Qt::Key_Return)
-        return;
-    QDialog::keyPressEvent(event);
+    m_lyricTab->setLangNotes(false);
 }
 
 void LyricDialog::accept() {
     this->m_noteResult = exportLangNotes();
-    Dialog::accept();
-}
-
-void LyricDialog::noteToPhonic() {
-    const auto singerInfo = m_clip->singerInfo();
-    for (const auto note : m_notes) {
-        auto langNote = LangNote(note->lyric());
-        langNote.syllable = note->pronunciation().original;
-        langNote.syllableRevised = note->pronunciation().edited;
-        langNote.candidates = note->pronCandidates();
-        // The fill-lyric layer uses "unknown" for a token whose language is not
-        // identified yet, so an unspecified note enters the dialog that way.
-        langNote.language = note->language().isEmpty() ? QStringLiteral("unknown")
-                                                       : note->language();
-        langNote.g2pId = singerInfo.g2pId(note->resolvedLanguage());
-
-        if (note->isSlur())
-            langNote.g2pId = kSlurLyric;
-
-        m_langNotes.append(langNote);
-    }
+    QuickFormDialog::accept();
 }
 
 void LyricDialog::shrinkWindowRight(const int &newWidth) {
-    setMinimumSize(300, 450);
-    resize(newWidth, height());
+    resizeLyricWindow(*this, {newWidth, height()}, {300, 450});
 }
 
 void LyricDialog::expandWindowRight() {
-    setMinimumSize(720, 450);
-    const auto size = QApplication::primaryScreen()->availableSize();
-    resize(static_cast<int>(size.width() * 0.6), height());
+    const auto size = screen()->availableSize();
+    resizeLyricWindow(*this, {int(size.width() * 0.6), height()}, {720, 450});
 }
 
 LyricResult LyricDialog::noteResult() const {
@@ -247,9 +208,9 @@ LyricResult LyricDialog::noteResult() const {
 }
 
 LyricResult LyricDialog::exportLangNotes() const {
-    const auto noteLists = m_lyricWidget->exportLangNotes();
+    const auto noteLists = m_lyricTab->exportLangNotes();
 
-    const bool skipSlurRes = m_lyricWidget->exportSkipSlur();
+    const bool skipSlurRes = m_lyricTab->exportSkipSlur();
 
     QList<LangNote> result;
     for (const auto &langNotes : noteLists) {

@@ -2,21 +2,18 @@
 
 #include <lite/ProjectModel/AppModel/Note.h>
 #include "Global/AppGlobal.h"
-#include "UI/Utils/QuickIconProvider.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "Utils/LanguageDisplayUtils.h"
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/Support/Linq.h>
 
-#include <QEvent>
-#include <QQuickWidget>
-#include <QVBoxLayout>
+#include <QGuiApplication>
+#include <QQuickItem>
+#include <QtMath>
 
 PhonemeEditorDialog::PhonemeEditorDialog(const Note *note, WindowDialogs::Owner parent)
     : OKCancelDialog(parent), m_phoneModelEdited(new PhonemeNameListModel(this)) {
-    setWindowTitle(tr("Edit Phonemes - %1").arg(note->lyric()));
-    setFocusPolicy(Qt::ClickFocus);
+    setTitle(tr("Edit Phonemes - %1").arg(note->lyric()));
     setProjectModal();
 
     const auto sequence = note->phonemes().nameSeq;
@@ -37,34 +34,25 @@ PhonemeEditorDialog::PhonemeEditorDialog(const Note *note, WindowDialogs::Owner 
     connect(m_phoneModelEdited, &QAbstractItemModel::rowsInserted, this, markEdited);
     connect(m_phoneModelEdited, &QAbstractItemModel::rowsRemoved, this, markEdited);
 
-    auto *view = createBodyView();
-    view->setObjectName(QStringLiteral("phonemeForm"));
-    view->setMinimumWidth(400);
-    installEditorQuickIcons(*view->engine());
-    auto *layout = new QVBoxLayout(body());
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(view);
-    view->setInitialProperties({
-        {"controller", QVariant::fromValue(this)}, {"controlFont", font()},
-        {"noteLanguage", note->language()}, {"languageCodes", AppGlobal::languageNames},
-        {"formSpacing", layout->spacing()}});
-    view->setSource(QUrl(QStringLiteral("qrc:/ui/PhonemeForm.qml")));
-
-    connect(okButton(), &AccentButton::clicked, this, [this] {
-        if (validatePhonemes())
-            accept();
-    });
-    connect(cancelButton(), &Button::clicked, this, &Dialog::reject);
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged,
+            this, &PhonemeEditorDialog::languageLabelsChanged);
+    const auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/PhonemeForm.qml")),
+                                     {{"controller", QVariant::fromValue(this)},
+                                      {"controlFont", QGuiApplication::font()},
+                                      {"noteLanguage", note->language()},
+                                      {"languageCodes", AppGlobal::languageNames},
+                                      {"rootOrigin", QPointF{}}});
+    setMinimumSize(QSize(qCeil(form->implicitWidth()) + 24, chromeHeight() + 28));
+    fitToForm();
 }
 
 QStringList PhonemeEditorDialog::languageLabels() const {
     return Linq::selectMany(AppGlobal::languageNames, LanguageDisplayUtils::displayName);
 }
 
-void PhonemeEditorDialog::changeEvent(QEvent *event) {
-    OKCancelDialog::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        emit languageLabelsChanged();
+void PhonemeEditorDialog::accept() {
+    if (validatePhonemes())
+        OKCancelDialog::accept();
 }
 
 void PhonemeEditorDialog::resetPhones() {
@@ -97,7 +85,7 @@ bool PhonemeEditorDialog::validatePhonemes() const {
     }
 
     for (const auto &item : m_phoneModelEdited->items()) {
-        if (item.language().isEmpty() || item.name().isEmpty()) {
+        if (item.language().isEmpty() || item.name().trimmed().isEmpty()) {
             Toast::show(tr("Please fill in name for all phonemes"));
             return false;
         }

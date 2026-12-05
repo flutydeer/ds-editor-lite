@@ -135,7 +135,7 @@ GAME/RMVPE 实际模型、主观听感和硬件组合不在本期扩展范围。
 | ProgressIndicator 的 Ring 专属绘制和尺寸分支 | 产品导出窗口使用 HorizontalBar，没有 Ring 选择入口 | 导出进度、横向绘制、动画、状态与主题 |
 | Registry 的旧富草稿解码、未调用私有解码及 Editor 旧能力查询包装 | 封闭草稿 Schema 拒绝旧字段，其他旧包装经调用点检查确认没有当前入口，暂时保留 | 当前草稿默认值、音频导入、公开编辑与能力查询、声线及混合解析，运行时校验 |
 | AppContext 的未调用旧单例访问器 | 当前接线使用 CoreRuntime、LevelMeterManager 和 SynthrtEngine | 运行时装配、单例所有权、资源释放及活动访问器 |
-| MIDI 旧同步加载包装、chooseImportOptions 和 MidiConverterDialog | 旧对话框仅由未使用的 loadInteractive 路径创建。产品使用 MidiLoadSession、ProjectImportConfigDialog 和 MidiConfigPage | 当前 MIDI 加载、界面配置、轨道生成及导出，活动语言与默认歌词选择 |
+| MIDI 转换库的同步加载接口及默认 `chooseImportOptions` | 应用使用分阶段的 MIDI 导入流程。同步接口保留转换库的调用约定 | 当前 MIDI 加载、界面配置、轨道生成及导出，活动语言与默认歌词选择 |
 | SpeakerMixPreset 的旧 JSON 编解码及专属助手 | 当前预设持久化通过 AppOptions DTO 转换，旧 JSON 方法没有产品调用路径 | singerIdentifier、预设存储与界面操作、当前序列化和配置持久化 |
 | 已确认无调用的 Synthrt 旧包装和 LanguageInfo 旧设置方法 | 当前会话或快照接线有独立的生产入口，旧方法暂时保留 | 活动会话、语言路由、快照、身份比较及实际包元数据更新 |
 | ProjectAutomationDtos 的未调用属性、声线、完整文档和批量导入指纹重载 | 当前调用使用 TrackDraftDto 和 QList&lt;ClipInsertDto&gt; 重载，其他旧重载暂时保留 | 活动请求指纹、幂等行为及共用序列化助手 |

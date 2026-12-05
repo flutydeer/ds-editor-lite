@@ -1,15 +1,15 @@
-#include "LyricExtWidget.h"
+#include "LyricPreviewItem.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QQuickItem>
 
 namespace FillLyric {
-    LyricExtWidget::LyricExtWidget(int *notesCount, const LyricTabConfig &config,
+    LyricPreviewItem::LyricPreviewItem(int *notesCount, const LyricTabConfig &config,
                                    LyricLanguageContextPtr languageContext, G2pService *g2pService,
-                                   QWidget *parent)
+                                   QQuickItem *parent)
         : LyricWrapView(ThemeManager::instance()->lyricStyleSheet(), std::move(languageContext),
                         g2pService, parent),
           m_notesCount(notesCount) {
-        if (auto *root = rootObject()) {
+        if (auto *root = previewForm()) {
             root->setProperty("showControls", true);
             root->setProperty("foldText", tr("Fold Left"));
             root->setProperty("countText", QStringLiteral("0/0"));
@@ -17,17 +17,17 @@ namespace FillLyric {
         auto face = font();
         face.setPointSizeF(std::max(9.0, config.lyricExtFontSize));
         setFont(face);
-        connect(this, &LyricWrapView::noteCountChanged, this, &LyricExtWidget::onNotesCountChanged);
-        connect(this, &LyricWrapView::fontSizeChanged, this, &LyricExtWidget::modifyOption);
+        connect(this, &LyricWrapView::noteCountChanged, this, &LyricPreviewItem::onNotesCountChanged);
+        connect(this, &LyricWrapView::fontSizeChanged, this, &LyricPreviewItem::modifyOption);
     }
 
-    void LyricExtWidget::setFoldLeftText(const QString &text) {
-        if (auto *root = rootObject())
+    void LyricPreviewItem::setFoldLeftText(const QString &text) {
+        if (auto *root = previewForm())
             root->setProperty("foldText", text);
     }
 
-    void LyricExtWidget::onNotesCountChanged(int count) {
-        if (auto *root = rootObject())
+    void LyricPreviewItem::onNotesCountChanged(int count) {
+        if (auto *root = previewForm())
             root->setProperty("countText", QStringLiteral("%L1/%L2").arg(count).arg(*m_notesCount));
     }
 }

@@ -1,27 +1,27 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/WindowDialogs.h"
 
-#include "UI/Dialogs/Base/Dialog.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
-#include "UI/Dialogs/Base/OKCancelDialog.h"
+#include "UI/Dialogs/Base/QuickFormDialog.h"
 #include "UI/Dialogs/Base/TaskDialog.h"
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/PlatformDialogButtonBox.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Tasking/Task.h>
 #include <lite/Tasking/TaskManager.h>
 
-#include <QApplication>
-#include <QPointer>
 #include <QQuickItem>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
-#include <QStyle>
-#include <QTimer>
-#include <QVBoxLayout>
 #include <QtTest/QTest>
+
+namespace {
+    QRect buttonRect(QWindow &window, const QString &name) {
+        auto *root = QAccessible::queryAccessibleInterface(&window);
+        const auto *button = TestSupport::visibleControl(root, QAccessible::Button, name);
+        return button ? button->rect() : QRect{};
+    }
+}
 
 void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout_data() {
     QTest::addColumn<int>("policy");
@@ -37,91 +37,79 @@ void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout() {
     const auto previousTheme = ThemeManager::instance()->currentThemeId();
     const auto restoreTheme =
         qScopeGuard([&] { ThemeManager::instance()->applyThemePreference(previousTheme); });
-    Dialog dialog;
-    auto *box = new PlatformDialogButtonBox(QDialogButtonBox::ButtonLayout(policy), dialog.body());
-    auto *layout = new QVBoxLayout(dialog.body());
-    layout->addWidget(box);
-    auto *ok = new AccentButton(QStringLiteral("OK"));
-    auto *cancel = new Button(QStringLiteral("Cancel"));
-    box->addButton(ok, QDialogButtonBox::AcceptRole);
-    box->addButton(cancel, QDialogButtonBox::RejectRole);
-    ok->setDefault(true);
-    QSignalSpy confirmed(ok, &Button::clicked);
+    const QuickFormDialog::Command ok{1, QStringLiteral("OK"), QDialogButtonBox::AcceptRole, true};
+    const QuickFormDialog::Command cancel{2, QStringLiteral("Cancel"), QDialogButtonBox::RejectRole};
+    const QuickFormDialog::Command discard{3, QStringLiteral("Don't save"),
+                                          QDialogButtonBox::DestructiveRole};
+    QuickFormDialog dialog;
+    dialog.setCommands({ok, discard, cancel});
+    dialog.resize(440, 160);
+    QSignalSpy chosen(&dialog, &QuickFormDialog::commandTriggered);
     dialog.show();
+    if (policy != PlatformDialogButtonBox::platformLayout())
+        QVERIFY(dialog.bodyItem()->setProperty("platformLayout", policy));
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    // The first display must already use the policy, without a theme change
-    // accidentally repairing the button box's cached initial layout.
-    QCOMPARE(box->style()->styleHint(QStyle::SH_DialogButtonLayout, nullptr, box), policy);
-    QTRY_COMPARE(ok->geometry().center().x() > cancel->geometry().center().x(), acceptOnRight);
+    const auto commandsAreOrdered = [&] {
+        const auto acceptRect = buttonRect(dialog, ok.text);
+        const auto cancelRect = buttonRect(dialog, cancel.text);
+        const auto discardRect = buttonRect(dialog, discard.text);
+        if (acceptRect.isEmpty() || cancelRect.isEmpty() || discardRect.isEmpty())
+            return false;
+        return discardRect.right() < cancelRect.left() &&
+               (acceptRect.center().x() > cancelRect.center().x()) == acceptOnRight &&
+               (acceptRect.center().x() > discardRect.center().x()) == acceptOnRight;
+    };
+    QTRY_VERIFY(commandsAreOrdered());
     for (const auto &theme : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
         QVERIFY(ThemeManager::instance()->applyThemePreference(theme));
-        QCOMPARE(box->style()->styleHint(QStyle::SH_DialogButtonLayout, nullptr, box), policy);
-        QTRY_COMPARE(ok->geometry().center().x() > cancel->geometry().center().x(), acceptOnRight);
-        QCOMPARE(box->buttonRole(ok), QDialogButtonBox::AcceptRole);
-        confirmed.clear();
-        QTest::keyClick(dialog.windowHandle(), Qt::Key_Return);
-        QCOMPARE(confirmed.count(), 1);
+        QTRY_VERIFY(commandsAreOrdered());
+        QTest::keyClick(&dialog, Qt::Key_Return);
+        QCOMPARE(chosen.size(), 1);
+        QCOMPARE(chosen.takeFirst().first().toInt(), ok.id);
     }
-    auto *discard = new Button(QStringLiteral("Don't save"));
-    box->addButton(discard, QDialogButtonBox::DestructiveRole);
-    QTRY_VERIFY(discard->geometry().center().x() < cancel->geometry().center().x());
-    QTRY_COMPARE(ok->geometry().center().x() > discard->geometry().center().x(), acceptOnRight);
-    box->removeButton(ok);
-    delete ok;
-    box->removeButton(discard);
-    delete discard;
-    auto *openFolder = new AccentButton(QStringLiteral("Open Folder"));
-    box->addButton(openFolder, QDialogButtonBox::ActionRole);
-    openFolder->setDefault(true);
-    QTRY_VERIFY(openFolder->geometry().center().x() < cancel->geometry().center().x());
-    QVERIFY(openFolder->isDefault());
-    PlatformDialogButtonBox native;
-    QCOMPARE(native.style()->styleHint(QStyle::SH_DialogButtonLayout, nullptr, &native),
-             int(PlatformDialogButtonBox::platformLayout()));
+    const QuickFormDialog::Command openFolder{4, QStringLiteral("Open Folder"),
+                                             QDialogButtonBox::ActionRole, true};
+    dialog.setCommands({openFolder, cancel});
+    QTRY_VERIFY(!buttonRect(dialog, openFolder.text).isEmpty() &&
+                buttonRect(dialog, openFolder.text).right() < buttonRect(dialog, cancel.text).left());
+    QTest::keyClick(&dialog, Qt::Key_Return);
+    QCOMPARE(chosen.size(), 1);
+    QCOMPARE(chosen.takeFirst().first().toInt(), openFolder.id);
 }
 
 void ApplicationGuiTests::dialogButtonResetPreservesOwnershipAndCallbacks() {
-    Dialog dialog;
-    auto *ok = new AccentButton(QStringLiteral("&Save"));
-    auto *discard = new Button(QStringLiteral("Don't save"));
-    auto *cancel = new Button(QStringLiteral("Cancel"));
-    QPointer<Button> guardedOk = ok;
-    int saves = 0;
-    connect(ok, &Button::clicked, &dialog, [&] { ++saves; });
-    dialog.setPositiveButton(ok);
-    dialog.setNegativeButton(discard, QDialogButtonBox::DestructiveRole);
-    dialog.setNeutralButton(cancel, QDialogButtonBox::RejectRole);
+    const QuickFormDialog::Command save{1, QStringLiteral("&Save"), QDialogButtonBox::AcceptRole, true};
+    const QuickFormDialog::Command discard{2, QStringLiteral("Don't save"),
+                                          QDialogButtonBox::DestructiveRole};
+    const QuickFormDialog::Command cancel{3, QStringLiteral("Cancel"), QDialogButtonBox::RejectRole};
+    QuickFormDialog dialog;
+    dialog.setCommands({save, discard, cancel});
+    dialog.resize(440, 160);
+    QSignalSpy chosen(&dialog, &QuickFormDialog::commandTriggered);
     dialog.show();
+    dialog.requestActivate();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    auto *box = dialog.buttonBar()->buttonBox();
-    QCOMPARE(box->buttons().size(), 3);
-    QCOMPARE(box->buttonRole(discard), QDialogButtonBox::DestructiveRole);
-    QVERIFY(ok->isDefault());
-    const bool acceptOnRight =
-        PlatformDialogButtonBox::platformLayout() != QDialogButtonBox::WinLayout;
-    QTRY_COMPARE(ok->geometry().center().x() > cancel->geometry().center().x(), acceptOnRight);
-    QCOMPARE(box->buttonRole(cancel), QDialogButtonBox::RejectRole);
-    dialog.setPositiveButton(ok);
-    QVERIFY(guardedOk);
-    QCOMPARE(box->buttons().size(), 3);
-    QVERIFY(ok->isVisible());
-    QVERIFY(ok->isDefault());
-    QTest::keyClick(ok, Qt::Key_Return);
-    QCOMPARE(saves, 1);
-    const QPoint location = ok->mapTo(&dialog, ok->rect().center());
-    QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, location);
-    QCOMPARE(saves, 2);
-    if (!QKeySequence::mnemonic(ok->text()).isEmpty()) {
-        QTest::keyClick(dialog.windowHandle(), Qt::Key_S, Qt::AltModifier);
-        QTRY_COMPARE(saves, 3);
+    QTRY_VERIFY(dialog.isActive());
+
+    // Use the surviving commands, then restore the removed action.
+    dialog.setCommands({save, cancel});
+    QTRY_VERIFY(buttonRect(dialog, discard.text).isEmpty());
+    QTest::keyClick(&dialog, Qt::Key_Return);
+    QCOMPARE(chosen.size(), 1);
+    QCOMPARE(chosen.takeFirst().first().toInt(), save.id);
+    QVERIFY(TestSupport::clickDialogButton(dialog, QStringLiteral("Save")));
+    QCOMPARE(chosen.size(), 1);
+    QCOMPARE(chosen.takeFirst().first().toInt(), save.id);
+    if (const auto mnemonic = QKeySequence::mnemonic(save.text); !mnemonic.isEmpty()) {
+        QTest::keySequence(&dialog, mnemonic);
+        QTRY_COMPARE(chosen.size(), 1);
+        QCOMPARE(chosen.takeFirst().first().toInt(), save.id);
     }
-    QVERIFY(dialog.isVisible()); // No implicit accepted -> accept connection.
-    dialog.setNegativeButton(nullptr);
-    QCOMPARE(box->buttons().size(), 2);
-    QVERIFY(!discard->isVisible());
-    dialog.setNegativeButton(discard, QDialogButtonBox::DestructiveRole);
-    QVERIFY(discard->isVisible());
-    QCOMPARE(box->buttons().size(), 3);
+    dialog.setCommands({save, discard, cancel});
+    QVERIFY(TestSupport::clickDialogButton(dialog, discard.text));
+    QCOMPARE(chosen.size(), 1);
+    QCOMPARE(chosen.takeFirst().first().toInt(), discard.id);
+    QVERIFY(dialog.isVisible());
     QTest::keyClick(&dialog, Qt::Key_Escape);
     QVERIFY(!dialog.isVisible());
 }
@@ -197,33 +185,16 @@ void ApplicationGuiTests::dialogButtonBoxDoesNotCloseProgressOnCancel() {
     QSignalSpy canceled(&dialog, &ProgressDialog::canceled);
     dialog.show();
     taskManager->startTask(&task);
-    QTRY_VERIFY(dialog.windowHandle()->isExposed() &&
-                dialog.message() == QStringLiteral("Decoding vocals"));
+    QTRY_VERIFY(dialog.isExposed() && dialog.description() == QStringLiteral("Decoding vocals"));
     auto *progress = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(&dialog),
                                                  QAccessible::ProgressBar);
     QVERIFY(progress && progress->valueInterface());
     QCOMPARE(progress->valueInterface()->currentValue().toDouble(), 25.0);
-    auto *box = dialog.buttonBar()->buttonBox();
-    QAbstractButton *cancel = nullptr;
-    QAbstractButton *hide = nullptr;
-    for (auto *button : box->buttons()) {
-        if (box->buttonRole(button) == QDialogButtonBox::RejectRole)
-            cancel = button;
-        else
-            hide = button;
-    }
-    QVERIFY(cancel);
-    QVERIFY(hide);
-    const auto click = [&](QAbstractButton *button) {
-        QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier,
-                          button->mapTo(&dialog, button->rect().center()));
-    };
-    click(hide);
+    QVERIFY(TestSupport::clickDialogButton(dialog, ProgressDialog::tr("Hide")));
     QVERIFY(!dialog.isVisible());
     QVERIFY(!task.terminated());
     dialog.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    click(cancel);
+    QVERIFY(TestSupport::clickDialogButton(dialog, ProgressDialog::tr("Cancel")));
     QCOMPARE(canceled.count(), 1);
     QVERIFY(task.terminated());
     QVERIFY(dialog.isVisible());

@@ -1,14 +1,11 @@
 #ifndef PROGRESSDIALOG_H
 #define PROGRESSDIALOG_H
 
-#include "Dialog.h"
+#include "QuickFormDialog.h"
 
 #include <lite/Tasking/TaskGlobal.h>
 
-class Button;
-class QQuickItem;
-
-class ProgressDialog : public Dialog {
+class ProgressDialog : public QuickFormDialog {
     Q_OBJECT
 
 public:
@@ -31,11 +28,15 @@ signals:
 protected:
     virtual void onCanceled();
 
+private slots:
+    void fitHeight();
+
 private:
+    void updateCommands();
     bool m_canHide;
+    const bool m_hasCancel;
     bool m_cancellable;
-    Button *m_btnHide = nullptr;
-    Button *m_btnCancel = nullptr;
+    int m_requiredHeight = 0;
     QQuickItem *m_progressBar = nullptr;
 };
 

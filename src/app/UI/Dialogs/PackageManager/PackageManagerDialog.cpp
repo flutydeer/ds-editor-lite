@@ -1,26 +1,21 @@
 #include "PackageManagerDialog.h"
-#include <lite/GUI/Utils/WindowDialogs.h>
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Model/AppStatus/AppStatus.h"
 
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/PackageManager/PackageFilterProxyModel.h"
 #include "UI/Dialogs/PackageManager/PackageListModel.h"
-#include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickWidgetDirectTouch.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
 #include "Utils/UiLanguageManager.h"
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/Support/ObjectContext.h>
 
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
-#include <QHBoxLayout>
+#include <QGuiApplication>
 #include <QItemSelectionModel>
-#include <QMessageBox>
-#include <QQuickItem>
-#include <QQuickWidget>
 #include <QTextDocument>
 #include <QTextStream>
 
@@ -53,14 +48,14 @@ namespace {
     }
 }
 
-PackageManagerDialog::PackageManagerDialog(WindowDialogs::Owner parent) : Dialog(parent) {
-    setWindowModality(Qt::ApplicationModal);
+PackageManagerDialog::PackageManagerDialog(WindowDialogs::Owner parent) : QuickFormDialog(parent) {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
+    setModality(Qt::ApplicationModal);
     initUi();
 }
 
 PackageManagerDialog::~PackageManagerDialog() {
-    if (view)
-        view->setSource({});
+    setFormSource({});
 }
 
 QAbstractItemModel *PackageManagerDialog::packages() const {
@@ -144,61 +139,55 @@ void PackageManagerDialog::openPackageWebsite() const {
 }
 
 void PackageManagerDialog::verifyPackage() {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
     const auto *package = selectedPackage();
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!package || package->isEmpty() || !runtime)
         return;
     const auto path = package->path();
     const auto validation = runtime->packages().validatePackage(path);
+    MessageDialog dialog(tr("Verify Package"), {}, this);
+    dialog.setModality(Qt::WindowModal);
+    dialog.addButton(tr("OK"), QDialogButtonBox::Ok, QDialogButtonBox::AcceptRole);
     if (!validation) {
-        WindowDialogs::critical(this, tr("Verify Package"), validation.getError().message);
-        return;
+        dialog.setStatusIcon(MessageDialog::StatusIcon::Critical);
+        dialog.setMessage(validation.getError().message);
+    } else if (const auto &report = validation.get(); report.items.isEmpty()) {
+        dialog.setStatusIcon(MessageDialog::StatusIcon::Information);
+        dialog.setMessage(tr("No issues found in package:\n%1").arg(path));
+    } else {
+        dialog.setStatusIcon(report.hasErrors ? MessageDialog::StatusIcon::Critical
+                                               : MessageDialog::StatusIcon::Warning);
+        dialog.setMessage(report.hasErrors ? tr("Package verification failed.")
+                                           : tr("Package verification completed with warnings."));
+        QStringList lines;
+        for (const auto &item : report.items) {
+            QString severity;
+            switch (item.severity) {
+                case Automation::PackageValidationSeverity::Error:
+                    severity = tr("Error");
+                    break;
+                case Automation::PackageValidationSeverity::Warning:
+                    severity = tr("Warning");
+                    break;
+                case Automation::PackageValidationSeverity::Info:
+                default:
+                    severity = tr("Info");
+                    break;
+            }
+            QString line = QStringLiteral("[%1] ").arg(severity);
+            if (!item.path.isEmpty())
+                line += item.path + QStringLiteral(": ");
+            line += item.message;
+            if (!item.actualValue.isEmpty())
+                line += tr("\n  Actual: %1").arg(item.actualValue);
+            if (!item.recommendation.isEmpty())
+                line += tr("\n  Recommendation: %1").arg(item.recommendation);
+            lines.append(line);
+        }
+        dialog.setDetailedText(lines.join(QStringLiteral("\n\n")));
     }
-    const auto &report = validation.get();
-
-    if (report.items.isEmpty()) {
-        WindowDialogs::information(this, tr("Verify Package"),
-                                   tr("No issues found in package:\n%1").arg(path));
-        return;
-    }
-
-    QStringList lines;
-    for (const auto &item : report.items) {
-        QString severity;
-        switch (item.severity) {
-            case Automation::PackageValidationSeverity::Error:
-                severity = tr("Error");
-                break;
-            case Automation::PackageValidationSeverity::Warning:
-                severity = tr("Warning");
-                break;
-            case Automation::PackageValidationSeverity::Info:
-            default:
-                severity = tr("Info");
-                break;
-        }
-        QString line = QStringLiteral("[%1] ").arg(severity);
-        if (!item.path.isEmpty()) {
-            line += item.path + QStringLiteral(": ");
-        }
-        line += item.message;
-        if (!item.actualValue.isEmpty()) {
-            line += tr("\n  Actual: %1").arg(item.actualValue);
-        }
-        if (!item.recommendation.isEmpty()) {
-            line += tr("\n  Recommendation: %1").arg(item.recommendation);
-        }
-        lines.append(line);
-    }
-
-    QMessageBox messageBox(report.hasErrors ? QMessageBox::Critical : QMessageBox::Warning,
-                           tr("Verify Package"),
-                           report.hasErrors ? tr("Package verification failed.")
-                                            : tr("Package verification completed with warnings."),
-                           QMessageBox::Ok, this);
-    messageBox.setDetailedText(lines.join(QStringLiteral("\n\n")));
-    messageBox.setWindowModality(Qt::WindowModal);
-    WindowDialogs::exec(messageBox);
+    dialog.exec();
 }
 
 void PackageManagerDialog::initUi() {
@@ -207,24 +196,10 @@ void PackageManagerDialog::initUi() {
     proxyModel->setSourceModel(listModel);
     selection = new QItemSelectionModel(proxyModel, this);
 
-    view = createBodyView();
-    view->setObjectName(QStringLiteral("packageManagerView"));
-    enableQuickWidgetDirectTouch(*view);
-    installEditorQuickIcons(*view->engine());
-    view->setInitialProperties({{"controller", QVariant::fromValue(this)},
-                                {"controlFont", font()}});
-    view->setSource(QUrl(QStringLiteral("qrc:/ui/packages/PackageManagerForm.qml")));
-    if (auto *root = view->rootObject()) {
-        observeQuickWidgetOrigin(
-            *view, *root, [root](QPointF origin) { root->setProperty("rootOrigin", origin); });
-    }
-
-    auto mainLayout = new QHBoxLayout;
-    mainLayout->addWidget(view);
-    mainLayout->setContentsMargins({});
-    mainLayout->setSpacing(0);
-    body()->setContentsMargins({});
-    body()->setLayout(mainLayout);
+    setFormMargins({});
+    setFormSource(QUrl(QStringLiteral("qrc:/ui/packages/PackageManagerForm.qml")),
+                  {{"controller", QVariant::fromValue(this)},
+                   {"controlFont", QGuiApplication::font()}});
 
     connect(selection, &QItemSelectionModel::currentChanged, this,
             &PackageManagerDialog::onSelectionChanged);
@@ -245,7 +220,7 @@ void PackageManagerDialog::initUi() {
 
     resize(1280, 768);
     setMinimumWidth(960);
-    setWindowTitle(tr("Package Manager"));
+    setTitle(tr("Package Manager"));
 }
 
 void PackageManagerDialog::onInferenceModuleReady() {
@@ -255,6 +230,7 @@ void PackageManagerDialog::onInferenceModuleReady() {
 }
 
 void PackageManagerDialog::loadPackageList() {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime)
         return;

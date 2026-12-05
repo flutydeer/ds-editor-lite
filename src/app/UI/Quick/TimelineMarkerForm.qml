@@ -6,7 +6,7 @@ Item {
     id: form
     required property QtObject editor
     required property bool popup
-    required property bool nativeBorder
+    property bool nativeBorder: false
     property point rootOrigin: Qt.point(0, 0)
     readonly property var colors: editor.colors
     readonly property color surface: colors[popup ? "surface.popup" : "surface.window"]
@@ -18,12 +18,6 @@ Item {
     width: implicitWidth; height: implicitHeight
     signal numberAccepted()
     function finishEditing(): bool { return number.finish() }
-    function advanceFromNumber(): bool {
-        if (!number.activeFocus) return false
-        number.finish()
-        number.nextFocusItem.forceActiveFocus(Qt.TabFocusReason)
-        return true
-    }
     function discardEditing() { number.discard() }
     function dismissMenu(): bool {
         if (number.dismissMenu()) return true

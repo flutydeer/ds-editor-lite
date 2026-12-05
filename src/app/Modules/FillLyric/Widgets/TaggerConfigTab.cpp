@@ -4,20 +4,19 @@
 #include "Automation/CoreRuntime.h"
 #include "Modules/FillLyric/Utils/LyricRuleAutomationUtils.h"
 #include "Modules/FillLyric/Utils/TaggerRuleOrder.h"
+#include <lite/Support/ObjectContext.h>
 
 #include <QCoreApplication>
 
 namespace FillLyric {
-    TaggerConfigTab::TaggerConfigTab(QWidget *parent)
-        : LyricRulePage(parent), m_knownLanguages(TextTagger::builtinLanguages()) {
+    TaggerConfigTab::TaggerConfigTab(QWindow *owner)
+        : LyricRulePage(owner), m_knownLanguages(TextTagger::builtinLanguages()) {
         m_entries.setItemRoleNames({
             {TypeRole, "entryType"},
             {TagRole, "entryTag"},
             {ValuesRole, "entryValues"},
             {DiscardRole, "entryDiscard"},
         });
-        setObjectName(QStringLiteral("TaggerConfigTab"));
-        loadPage(QStringLiteral("qrc:/ui/TaggerRuleConfig.qml"));
     }
 
     void TaggerConfigTab::loadFromOption(const FillLyricOption *opt) {
@@ -205,6 +204,7 @@ namespace FillLyric {
     }
 
     void TaggerConfigTab::applyConfig() {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
         saveCurrentEntries();
         for (int row = 0; row < m_rules.rowCount(); ++row) {
             const auto &item = m_rules[row];

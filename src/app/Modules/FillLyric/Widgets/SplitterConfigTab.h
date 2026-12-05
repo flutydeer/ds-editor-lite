@@ -16,7 +16,7 @@ namespace FillLyric {
         Q_PROPERTY(QString regexText READ regexText NOTIFY currentRuleChanged)
 
     public:
-        explicit SplitterConfigTab(QWidget *parent = nullptr);
+        explicit SplitterConfigTab(QWindow *owner);
 
         void loadFromOption(const FillLyricOption *opt);
         QAbstractItemModel *rules();

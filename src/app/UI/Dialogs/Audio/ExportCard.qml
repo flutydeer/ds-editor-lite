@@ -14,6 +14,9 @@ Item {
             if (row.visible) widest = Math.max(widest, row.implicitWidth)
         return widest + 20
     }
+    function prepareForSizing() {
+        entries.forceLayout()
+    }
     ScreenLabel {
         id: heading
         x: 10

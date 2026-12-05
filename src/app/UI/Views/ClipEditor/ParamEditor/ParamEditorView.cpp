@@ -7,7 +7,7 @@
 #include "ParameterControlPalette.h"
 #include "../QuickSlotLayout.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include "UI/Utils/QuickWidgetOrigin.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "Utils/UiLanguageManager.h"
 
