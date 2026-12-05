@@ -57,7 +57,7 @@ namespace DsConnector {
 
     private:
         void bootstrapChanged();
-        void clearEditorState(const QString &error);
+        void clearEditorState(const QString &error, bool drainTerminationReplies = false);
         void beginHandshake(const SingleInstanceAutomationSnapshot &snapshot);
         void startHandshakeAttempt();
         void startModernHandshake(quint64 epoch);
