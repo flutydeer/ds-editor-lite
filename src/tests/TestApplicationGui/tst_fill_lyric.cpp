@@ -309,7 +309,40 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
     for (const auto *note : singingClip->notes())
         originalLyrics.insert(note->id(), note->lyric());
     const auto inputLyric = preserveSlurs ? QStringLiteral("hello") : TestSupport::fixtureLyric();
-    bool interacted = false;
+    bool completed = false;
+    const auto verifyCompletion = [&](int result) {
+        completed = true;
+        QCOMPARE(result, int(accept ? QuickFormDialog::Accepted : QuickFormDialog::Rejected));
+        auto expectedVersion = before;
+        if (accept)
+            ++expectedVersion.revision;
+        QCOMPARE(runtime.documentVersion(), expectedVersion);
+
+        QCOMPARE(singingClip->notes().count(), 3);
+        const auto firstLyric = splitMode == FillLyric::ByChar ? QStringLiteral("l") : inputLyric;
+        for (const auto *note : singingClip->notes()) {
+            const bool replaced =
+                selected.contains(note->id()) && (!preserveSlurs || note->id() == selected.first());
+            const auto expected = !accept || !replaced           ? originalLyrics.value(note->id())
+                                  : note->id() == selected.at(1) ? QStringLiteral("-")
+                                                                 : firstLyric;
+            QCOMPARE(note->lyric(), expected);
+        }
+        if (accept) {
+            const auto committed = TestSupport::projectSnapshot(*context->m_appModel);
+            QVERIFY(historyManager->canUndo());
+            historyManager->undo();
+            QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDialog);
+            QVERIFY(!historyManager->canUndo());
+            QVERIFY(historyManager->canRedo());
+            historyManager->redo();
+            QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), committed);
+        } else {
+            QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDialog);
+            QVERIFY(!historyManager->canUndo());
+        }
+    };
+    QObject completionObserver;
     TestSupport::ModalDialogResponse<LyricDialog> operateDialog([&](LyricDialog &shown) {
         auto *dialog = &shown;
         QCOMPARE(dialog->transientParent(), dialogOwner);
@@ -430,39 +463,12 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
         QCOMPARE(runtime.documentVersion(), before);
         QVERIFY(!historyManager->canUndo());
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDialog);
+        // The edit has committed at finished, before queued inference writeback changes the model.
+        connect(dialog, &QuickFormDialog::finished, &completionObserver, verifyCompletion);
         QVERIFY(TestSupport::clickDialogButton(*dialog, lyricCommand(accept)));
-        interacted = true;
     });
     clipController->onFillLyric(dialogOwner);
-    QTRY_VERIFY(interacted && !TestSupport::visibleDialogForWindow<LyricDialog>(*dialogOwner));
-    if (QTest::currentTestFailed())
-        return;
-    QTRY_COMPARE(runtime.documentVersion().revision, before.revision + (accept ? 1 : 0));
-    QCOMPARE(singingClip->notes().count(), 3);
-    const auto firstLyric = splitMode == FillLyric::ByChar ? QStringLiteral("l") : inputLyric;
-    for (const auto *note : singingClip->notes()) {
-        const bool replaced =
-            selected.contains(note->id()) && (!preserveSlurs || note->id() == selected.first());
-        const auto expected = !accept || !replaced           ? originalLyrics.value(note->id())
-                              : note->id() == selected.at(1) ? QStringLiteral("-")
-                                                             : firstLyric;
-        QCOMPARE(note->lyric(), expected);
-    }
-    if (accept) {
-        const auto committed = TestSupport::projectSnapshot(*context->m_appModel);
-        QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-        QVERIFY(historyManager->canUndo());
-        historyManager->undo();
-        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDialog);
-        QVERIFY(!historyManager->canUndo());
-        historyManager->redo();
-        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), committed);
-        QCOMPARE(singingClip->findNoteById(selected.first())->lyric(), firstLyric);
-        QCOMPARE(singingClip->findNoteById(selected.at(1))->lyric(), QStringLiteral("-"));
-    } else {
-        QCOMPARE(runtime.documentVersion(), before);
-        QVERIFY(!historyManager->canUndo());
-    }
+    QTRY_VERIFY(completed && !TestSupport::visibleDialogForWindow<LyricDialog>(*dialogOwner));
 }
 
 void ApplicationGuiTests::declaredWordStateSurvivesTheInitialPreview() {
