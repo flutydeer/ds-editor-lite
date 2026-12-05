@@ -1,6 +1,7 @@
 #include "tst_native_desktop.h"
 #include "../TestSupport/WindowDialogs.h"
 #include "../TestSupport/PanelControls.h"
+#include "../TestSupport/PointerInput.h"
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/FixtureAudioDriver.h"
 #include "../TestSupport/WaveFixture.h"
@@ -56,6 +57,8 @@
 
 #include <QPointer>
 #include <QQuickItem>
+#include <QQuickRenderControl>
+#include <QQuickWidget>
 #include <QWindow>
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -555,9 +558,12 @@ void NativeDesktopTests::detachedPanelDiesWithItsMainWindow() {
     auto window = std::make_unique<MainWindow>();
     TestSupport::placeWindowOnScreen(*window, {1100, 800});
     window->show();
+    QVERIFY(QTest::qWaitForWindowExposed(window.get()));
     QPointer<BottomPanelView> bottom = window->findChild<BottomPanelView *>();
     QVERIFY(bottom);
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
+    if (QTest::currentTestFailed())
+        return;
     QPointer<DetachedPanelWindow> detached = window->detachedPanelWindow();
     QVERIFY(detached && detached->isVisible());
 
@@ -752,14 +758,32 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
         TestSupport::ModalDialogResponse<MessageDialog> response([&](MessageDialog &shown) {
             auto *dialog = &shown;
             asked = true;
+            if (remember)
+                QVERIFY(QTest::qWaitForWindowExposed(dialog));
             QCOMPARE(dialog->windowHandle()->transientParent(), detached);
             auto *check = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(dialog),
                                                       QAccessible::CheckBox);
             QVERIFY(check && !check->state().checked);
             if (remember) {
-                QTRY_VERIFY(dialog->rect().contains(dialog->mapFromGlobal(check->rect().center())));
-                QTest::mouseClick(dialog->windowHandle(), Qt::LeftButton, Qt::NoModifier,
-                                  dialog->mapFromGlobal(check->rect().center()));
+                auto *control = qobject_cast<QQuickItem *>(check->object());
+                QVERIFY(control && control->window());
+                QPoint offset;
+                auto *window = QQuickRenderControl::renderWindowFor(control->window(), &offset);
+                QCOMPARE(window, dialog->windowHandle());
+                QPoint hit;
+                const auto centerHitsCheckbox = [&] {
+                    hit = dialog->mapFromGlobal(check->rect().center());
+                    const auto *host = qobject_cast<QQuickWidget *>(dialog->childAt(hit));
+                    return host && host->quickWindow() == control->window();
+                };
+                const auto center = control->mapToScene(control->boundingRect().center()) + offset;
+                QTRY_VERIFY2(centerHitsCheckbox(),
+                             qPrintable(QStringLiteral("Accessible checkbox at %1 maps to %2, "
+                                                       "but the Quick checkbox is centered at %3")
+                                            .arg(QDebug::toString(check->rect()), QDebug::toString(hit),
+                                                 QDebug::toString(center))));
+                TestSupport::hoverWindowAtGlobal(*window, check->rect().center());
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, hit);
                 QVERIFY(check->state().checked);
             }
             if (!button.isEmpty())
@@ -771,6 +795,8 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
     const auto newProject = [&] { menu->actionNew()->trigger(); };
     const auto originalId = runtime.documentVersion().documentId;
     invoke(MainWindow::tr("Cancel"), true, newProject);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(windows.documents().size(), 1U);
     QCOMPARE(runtime.documentVersion().documentId, originalId);
     QCOMPARE(appOptions->general()->projectWindowMode, ProjectWindowMode::Ask);
@@ -784,6 +810,8 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
     invoke(MainWindow::tr("Current Window"), true, [&] {
         source.window->newOrOpenProject(detached, {original, first, second});
     });
+    if (QTest::currentTestFailed())
+        return;
     QTRY_COMPARE(runtime.documentPath(), first);
     QTRY_VERIFY(windows.findPath(second) &&
                 windows.findPath(second)->context->m_coreRuntime->documentPath() == second);

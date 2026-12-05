@@ -13,7 +13,7 @@ function(lite_add_test _target)
 endfunction()
 
 function(lite_register_test _target)
-    cmake_parse_arguments(TEST "GUI;NATIVE_GUI;RESOURCE_TEST" "NAME;CATEGORY;TIMEOUT;RESOURCE_LOCK" "ARGS" ${ARGN})
+    cmake_parse_arguments(TEST "GUI;NATIVE_GUI;RESOURCE_TEST" "NAME;CATEGORY;TIMEOUT;FUNCTION_TIMEOUT;RESOURCE_LOCK" "ARGS" ${ARGN})
     if(NOT TEST_CATEGORY)
         message(FATAL_ERROR "${_target}: a test category is required")
     endif()
@@ -34,8 +34,10 @@ function(lite_register_test _target)
     else()
         list(APPEND _labels ci)
     endif()
-    # Keep Qt Test's watchdog from aborting long resource workflows before their own deadline.
-    math(EXPR _function_timeout_ms "${TEST_TIMEOUT} * 1000")
+    if(NOT TEST_FUNCTION_TIMEOUT)
+        set(TEST_FUNCTION_TIMEOUT ${TEST_TIMEOUT})
+    endif()
+    math(EXPR _function_timeout_ms "${TEST_FUNCTION_TIMEOUT} * 1000")
     set_tests_properties(${TEST_NAME} PROPERTIES
         LABELS "${_labels}"
         TIMEOUT ${TEST_TIMEOUT}

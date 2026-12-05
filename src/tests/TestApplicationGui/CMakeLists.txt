@@ -61,7 +61,11 @@ if(APPLE)
 endif()
 if(APPLE)
     # Exercise menu and touch focus restoration through the macOS window system.
-    lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 600)
+    lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 600 FUNCTION_TIMEOUT 120)
+elseif(WIN32)
+    # Both GUI suites use the Windows graphics device, including offscreen rendering.
+    lite_register_test(${PROJECT_NAME} CATEGORY gui GUI RESOURCE_LOCK desktop
+        TIMEOUT 900 FUNCTION_TIMEOUT 120)
 else()
-    lite_register_test(${PROJECT_NAME} CATEGORY gui GUI TIMEOUT 600)
+    lite_register_test(${PROJECT_NAME} CATEGORY gui GUI TIMEOUT 600 FUNCTION_TIMEOUT 120)
 endif()

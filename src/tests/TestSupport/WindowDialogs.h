@@ -5,10 +5,12 @@
 #include <QDialog>
 #include <QEvent>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
 #include <QTest>
+#include <QTimer>
 #include <QWidget>
 #include <QWindow>
 #include <functional>
@@ -19,8 +21,9 @@ namespace TestSupport {
     template <class Dialog>
     class ModalDialogResponse final : public QObject {
     public:
-        explicit ModalDialogResponse(std::function<void(Dialog &)> answer)
-            : answer(std::move(answer)) {
+        explicit ModalDialogResponse(std::function<void(Dialog &)> answer,
+                                     std::function<bool(const Dialog &)> matches = {})
+            : answer(std::move(answer)), matches(std::move(matches)) {
             qApp->installEventFilter(this);
         }
 
@@ -29,8 +32,10 @@ namespace TestSupport {
             if (event->type() != QEvent::Show || event->spontaneous())
                 return false;
             auto *dialog = qobject_cast<Dialog *>(watched);
-            if (dialog && dialog->isModal()) {
-                QMetaObject::invokeMethod(this, [this, dialog = QPointer(dialog)] {
+            if (dialog && dialog->isModal() && (!matches || matches(*dialog))) {
+                // Cocoa can enter a modal loop from the event source that is delivering a
+                // queued menu command. A nonzero timer has its own native run-loop source.
+                QTimer::singleShot(1, Qt::PreciseTimer, this, [this, dialog = QPointer(dialog)] {
                     if (!dialog || !dialog->isVisible())
                         return;
                     answer(*dialog);
@@ -40,12 +45,13 @@ namespace TestSupport {
                         if (!QTest::currentTestFailed())
                             QFAIL(qPrintable(QStringLiteral("Modal dialog stayed open: %1").arg(title)));
                     }
-                }, Qt::QueuedConnection);
+                });
             }
             return false;
         }
 
         std::function<void(Dialog &)> answer;
+        std::function<bool(const Dialog &)> matches;
     };
 
     inline void acceptFile(QFileDialog &picker, const QString &path) {
@@ -55,7 +61,12 @@ namespace TestSupport {
         // selection and the name both refer to the requested save destination.
         name->clearFocus();
         picker.selectFile(path);
-        QCOMPARE(picker.selectedFiles(), QStringList{path});
+        const auto files = picker.selectedFiles();
+        QCOMPARE(files.size(), 1);
+        const QFileInfo selected(files.first());
+        const QFileInfo expected(path);
+        QCOMPARE(selected.fileName(), expected.fileName());
+        QCOMPARE(selected.dir().canonicalPath(), expected.dir().canonicalPath());
         const ModalDialogResponse<QMessageBox> unexpectedPrompt([](QMessageBox &prompt) {
             QFAIL(qPrintable(prompt.text()));
         });

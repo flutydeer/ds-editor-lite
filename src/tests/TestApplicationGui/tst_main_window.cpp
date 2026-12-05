@@ -18,6 +18,7 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Import/DocumentImportController.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
+#include "UI/Dialogs/Base/ProgressDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "UI/Dialogs/Note/QuantizeDialog.h"
 #include "UI/Dialogs/Extractor/ExtractPitchParamDialog.h"
@@ -243,7 +244,10 @@ namespace {
     using TestSupport::clickMenuRow;
     using TestSupport::openMainMenu;
 
-    void clickMainMenuAction(MainWindow &window, const char *text, const char *submenu = nullptr) {
+    enum class MenuInput { Pointer, Action };
+
+    void activateMainMenuAction(MainWindow &window, const char *text, const char *submenu = nullptr,
+                                MenuInput input = MenuInput::Pointer) {
         auto *bar = window.menuView();
         QVERIFY(bar);
         QuickMenu *owner = nullptr;
@@ -276,6 +280,10 @@ namespace {
         QVERIFY(owner);
         QVERIFY(choice);
         QVERIFY(choice->isEnabled());
+        if (input == MenuInput::Action) {
+            choice->trigger();
+            return;
+        }
         openMainMenu(*bar, *parentMenu);
         if (QTest::currentTestFailed())
             return;
@@ -286,7 +294,7 @@ namespace {
     }
 
     void openAppearanceFromMenu(MainWindow &window) {
-        clickMainMenuAction(window, "A&ppearance...");
+        activateMainMenuAction(window, "A&ppearance...");
     }
 
     void clickPanelTab(BottomPanelView &panel, const QString &name) {
@@ -477,7 +485,7 @@ void ApplicationGuiTests::mainMenuQuantizationUsesTheChosenScopeAndOptions() {
         else
             dialog->cancelButton()->click();
     });
-    clickMainMenuAction(window, "Quantize...");
+    activateMainMenuAction(window, "Quantize...");
     if (QTest::currentTestFailed())
         return;
     QVERIFY(answered);
@@ -548,7 +556,7 @@ void ApplicationGuiTests::mainMenuPitchSourceCancellationKeepsDocument() {
         QCOMPARE(dialog->selectedClipId, -1);
         answered = true;
     });
-    clickMainMenuAction(*host.window, "Extract pitch parameter...");
+    activateMainMenuAction(*host.window, "Extract pitch parameter...");
     if (QTest::currentTestFailed())
         return;
     QVERIFY(answered);
@@ -592,20 +600,20 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
     QCoreApplication::processEvents();
     historyManager->reset();
     const auto before = runtime.documentVersion();
-    clickMainMenuAction(window, "Select &all");
+    activateMainMenuAction(window, "Select &all");
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(appStatus->selectedNotes.get().size(), 2);
     QVERIFY(appStatus->selectedNotes.get().contains(notes.first()->id()));
     QVERIFY(appStatus->selectedNotes.get().contains(notes.last()->id()));
     QCOMPARE(runtime.documentVersion(), before);
-    clickMainMenuAction(window, "Move an octave up");
+    activateMainMenuAction(window, "Move an octave up");
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(notes.first()->keyIndex(), 72);
     QCOMPARE(notes.last()->keyIndex(), 76);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-    clickMainMenuAction(window, "Move an octave down");
+    activateMainMenuAction(window, "Move an octave down");
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(notes.first()->keyIndex(), first.keyIndex);
@@ -1007,7 +1015,7 @@ void ApplicationGuiTests::trackEditInputsFollowTheFocusedPanelAndUndo() {
     const auto invoke = [&](QKeySequence::StandardKey command, const char *menuText) {
         QTRY_VERIFY(trackWorkspace->tracksHaveFocus());
         if (useMenu)
-            clickMainMenuAction(window, menuText);
+            activateMainMenuAction(window, menuText);
         else
             QTest::keySequence(trackWorkspace, QKeySequence(command));
     };
@@ -1173,7 +1181,7 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
     QVERIFY(remove && remove->isEnabled());
     QSignalSpy removed(remove, &QAction::triggered);
     QTRY_VERIFY(panel->hasEditorFocus());
-    clickMainMenuAction(window, "&Delete");
+    activateMainMenuAction(window, "&Delete");
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(removed.size(), 1);
@@ -1802,16 +1810,25 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
     const auto chooseFile = [&](const char *action, const QString &path, bool save, bool accept,
                                 const char *submenu = nullptr) {
         bool chosen = false;
-        TestSupport::ModalDialogResponse<QFileDialog> answer([&](QFileDialog &picker) {
-            QCOMPARE(picker.acceptMode(),
-                     save ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
-            chosen = true;
-            if (accept)
-                TestSupport::acceptFile(picker, path);
-            else
-                picker.reject();
-        });
-        clickMainMenuAction(window, action, submenu);
+        TestSupport::ModalDialogResponse<QDialog> answer(
+            [&](QDialog &dialog) {
+                auto *picker = qobject_cast<QFileDialog *>(&dialog);
+                QVERIFY2(picker, qPrintable(QStringLiteral("%1 opened %2 (%3)").arg(
+                    QString::fromLatin1(action), dialog.windowTitle(),
+                    QString::fromLatin1(dialog.metaObject()->className()))));
+                QCOMPARE(picker->acceptMode(),
+                         save ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+                chosen = true;
+                if (accept)
+                    TestSupport::acceptFile(*picker, path);
+                else
+                    picker->reject();
+            },
+            [](const QDialog &dialog) { return !qobject_cast<const ProgressDialog *>(&dialog); });
+        activateMainMenuAction(window, action, submenu,
+                               accept ? MenuInput::Pointer : MenuInput::Action);
+        if (QTest::currentTestFailed())
+            return;
         QTRY_VERIFY_WITH_TIMEOUT(chosen && !documentWorkflowController->busy(), 10000);
     };
     const auto initial = runtime.documentVersion();
@@ -1858,7 +1875,7 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
         documentWorkflowController->projectPath()));
     QVERIFY(runtime.project().renameTrack(commandContext(), Automation::TrackId(track->id()),
                                           QStringLiteral("Saved again")));
-    clickMainMenuAction(window, "&Save");
+    activateMainMenuAction(window, "&Save");
     if (QTest::currentTestFailed())
         return;
     QTRY_VERIFY(historyManager->isOnSavePoint());
@@ -1925,8 +1942,8 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
             opened = true;
             dialog.reject();
         });
-        clickMainMenuAction(window, advanced ? "Audio file (advanced export)..." : "Audio file...",
-                            "Export");
+        activateMainMenuAction(window, advanced ? "Audio file (advanced export)..." : "Audio file...",
+                               "Export", MenuInput::Action);
         QTRY_VERIFY(opened);
     }
     QCOMPARE(runtime.documentVersion(), beforeExport);
