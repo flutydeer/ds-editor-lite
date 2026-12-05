@@ -23,6 +23,7 @@
 #include "UI/Dialogs/Note/QuantizeDialog.h"
 #include "UI/Dialogs/Extractor/ExtractPitchParamDialog.h"
 #include "UI/Dialogs/Audio/AudioExportDialog.h"
+#include "UI/Dialogs/Help/AboutDialog.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
@@ -2767,7 +2768,22 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
         QCOMPARE(modal->modality(), Qt::ApplicationModal);
         QCOMPARE(WindowDialogs::blockingWindow(window), modal.data());
         QCOMPARE(WindowDialogs::blockingWindow(other), modal.data());
-        modal->close();
+        if (QLatin1StringView(label) == "About...") {
+            auto *about = qobject_cast<AboutDialog *>(modal.data());
+            QVERIFY(about);
+            QCOMPARE(about->title(), QCoreApplication::translate("Application", "About %1")
+                                         .arg(QCoreApplication::applicationName()));
+            auto *description =
+                about->bodyItem()->findChild<QQuickItem *>(QStringLiteral("aboutDescription"));
+            QVERIFY(description);
+            QTRY_VERIFY(description->hasActiveFocus());
+            QTest::keyClick(about, Qt::Key_Tab);
+            QCOMPARE(description->property("selectedText").toString(),
+                     QStringLiteral("apache.org/licenses"));
+            QVERIFY(TestSupport::clickDialogButton(*about, AboutDialog::tr("OK")));
+        } else {
+            modal->close();
+        }
         QTRY_VERIFY(modal.isNull());
         QVERIFY(!WindowDialogs::blockingWindow(other));
     }

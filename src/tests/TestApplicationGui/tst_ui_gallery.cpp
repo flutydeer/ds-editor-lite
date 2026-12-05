@@ -2607,7 +2607,10 @@ void ApplicationGuiTests::captureUiGallery() try {
     const auto show = [&](QWidget &&dialog, const Module module, const QString &title) {
         gallery.show(dialog, module, title);
     };
-    show(AboutDialog(controls), Module::Workspace, QStringLiteral("About"));
+    {
+        AboutDialog about(controls);
+        gallery.show(about, Module::Workspace, QStringLiteral("About"));
+    }
     capturePackages(controls);
     if (QTest::currentTestFailed())
         return;

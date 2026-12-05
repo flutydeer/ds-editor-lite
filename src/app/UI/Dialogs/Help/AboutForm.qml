@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: form
@@ -13,29 +14,41 @@ FocusScope {
     required property int naturalHeight
     required property font controlFont
     required property var colors
-    property point rootOrigin
-    implicitWidth: naturalWidth
+    required property string okText
+    required property int platformLayout
+    readonly property point origin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
+    implicitWidth: naturalWidth + 24
     implicitHeight: scroll.y + Math.max(naturalHeight, Math.ceil(description.contentHeight))
+                    + 12 + commands.height
+
+    function prepareForShow() {
+        commands.prepareForShow()
+        description.forceActiveFocus(Qt.OtherFocusReason)
+    }
 
     PixelAlignedImage {
         id: icon
         visible: form.iconSize.width > 0
         anchors.top: parent.top
+        anchors.topMargin: 12
         anchors.horizontalCenter: parent.horizontalCenter
         width: form.iconSize.width
         height: visible ? form.iconSize.height : 0
         source: form.iconSource
         originRoot: form
-        rootOrigin: form.rootOrigin
+        rootOrigin: form.origin
     }
 
     Basic.ScrollView {
         id: scroll
         anchors.top: icon.bottom
         anchors.topMargin: icon.visible ? 12 : 0
-        anchors.bottom: parent.bottom
+        anchors.bottom: commands.top
+        anchors.bottomMargin: 12
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
         contentWidth: availableWidth
         clip: true
         Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
@@ -101,5 +114,19 @@ FocusScope {
                                                                : Qt.IBeamCursor
             }
         }
+    }
+
+    DialogCommandBar {
+        id: commands
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        colors: form.colors
+        controlFont: form.controlFont
+        platformLayout: form.platformLayout
+        originRoot: form
+        rootOrigin: form.origin
+        Component.onCompleted: addCommand(form.okText, 0, Basic.DialogButtonBox.AcceptRole, false)
+        onChosen: form.Window.window.close()
     }
 }

@@ -852,8 +852,9 @@ QuickMenu *MainMenuViewPrivate::buildHelpMenu() {
     setMenuIcon(actionAbout, QStringLiteral(":/svg/icons/info_16_regular.svg"));
     connect(actionAbout, &QAction::triggered, this, [this] {
         auto *dialog = new AboutDialog(q_ptr->commandWindow());
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
         dialog->show();
+        dialog->requestActivate();
     });
 
     actionOpenLogFolder = new QAction(tr("Open Log Folder..."), this);
