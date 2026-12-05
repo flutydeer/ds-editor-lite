@@ -133,10 +133,13 @@ void EditorInteractionTests::editorShortcutPreservesOtherWindows() {
     auto *popupButton = popup->property("contentItem").value<QQuickItem *>();
     QVERIFY(popupButton);
     QVERIFY(QMetaObject::invokeMethod(popup, "open"));
-    QTRY_VERIFY(popupButton->window() && popupButton->window()->isVisible());
-    QCOMPARE(popupButton->window()->type(), Qt::Popup);
+    QQuickWindow *popupWindow = nullptr;
+    QTRY_VERIFY(popup->property("opened").toBool() && (popupWindow = popupButton->window()) &&
+                popupWindow->isExposed() && !popupWindow->size().isEmpty());
+    QCOMPARE(popupWindow->type(), Qt::Popup);
     popupButton->forceActiveFocus(Qt::PopupFocusReason);
-    QTest::keyClick(popupButton->window(), Qt::Key_Space);
+    QTRY_VERIFY(popupButton->hasActiveFocus());
+    QTest::keyClick(popupWindow, Qt::Key_Space);
     QVERIFY(popupButton->property("checked").toBool());
     QCOMPARE(playRequests, 1);
     QVERIFY(QMetaObject::invokeMethod(popup, "close"));
