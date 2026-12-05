@@ -2290,6 +2290,9 @@ void ApplicationGuiTests::captureUiGallery() try {
 
     auto *projectTitle = window.titleBar()->titleComboBox();
     QVERIFY(projectTitle && projectTitle->popupWindow());
+    window.raise();
+    window.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
     projectTitle->showPopup();
     auto *projectPopup = projectTitle->popupWindow();
     QVERIFY(QTest::qWaitForWindowExposed(projectPopup));

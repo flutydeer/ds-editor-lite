@@ -25,7 +25,8 @@ def run(command, log, env, cwd, timeout=300):
             subprocess.run(command, cwd=cwd, env=env, stdout=stream,
                            stderr=subprocess.STDOUT, timeout=timeout, check=True)
         except (subprocess.SubprocessError, OSError):
-            print(log.read_text(encoding="utf-8", errors="replace"), flush=True)
+            sys.stdout.buffer.write(log.read_bytes())
+            sys.stdout.buffer.flush()
             raise
 
 
