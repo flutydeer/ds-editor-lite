@@ -12,9 +12,9 @@
 
 class EditorPenHoverWatcher;
 class QTabletEvent;
-class QWidget;
+class QQuickItem;
 
-// Binds the headless stroke tracker to a real widget.
+// Binds the stroke tracker to an editor canvas.
 //
 // A stylus is a mouse as far as most of this application is concerned, and for
 // the plain tip it stays that way: the tablet event is left unaccepted and Qt
@@ -44,13 +44,13 @@ class EditorPenController final : public QObject {
     Q_OBJECT
 
 public:
-    EditorPenController(EditorPenTarget *target, QWidget *widget,
-                        QWidget *eventTarget = nullptr, QObject *parent = nullptr);
+    EditorPenController(EditorPenTarget *target, QQuickItem *item);
     ~EditorPenController() override;
 
-    // Call from the widget's event()/viewportEvent() override. Returns true
+    // Call from the canvas event handler. Returns true
     // when the event was consumed and must not reach the base class.
     bool handleEvent(QEvent *event);
+    bool handleWindowTablet(QQuickItem &item, QEvent *event);
 
     // The pen left the digitizer range with a stroke claimed and its end frame
     // never reached the widget: release the stroke in flight, exactly like a
@@ -108,7 +108,6 @@ private:
     // posted rather than sent: the menu runs a nested event loop.
     void postContextMenu(const QPointF &position);
 
-    [[nodiscard]] QWidget *cursorWidget() const;
     void refreshHoverCursor(const QPointF &position);
     void clearHoverCursor();
 
@@ -119,8 +118,7 @@ private:
     [[nodiscard]] static EditorPenStroke::Sample sampleFrom(const QTabletEvent *event);
 
     EditorPenTarget *m_target;
-    QPointer<QWidget> m_widget;
-    QPointer<QWidget> m_eventTarget;
+    QPointer<QQuickItem> m_surface;
     const QPointingDevice *m_device = nullptr;
 
     EditorPenStroke m_stroke;

@@ -315,7 +315,7 @@ void EditorViewController::unregisterPanel(IPanel *panel) {
                          m_panelWindows.end());
 }
 
-void EditorViewController::setPanelWindow(IPanel *panel, QWidget *window) {
+void EditorViewController::setPanelWindow(IPanel *panel, QWindow *window) {
     if (!panel || !window)
         return;
     for (auto &binding : m_panelWindows) {
@@ -332,7 +332,7 @@ void EditorViewController::clearPanelWindows() {
 }
 
 bool EditorViewController::hasSeparatedPanelWindows() const {
-    QWidget *firstWindow = nullptr;
+    QWindow *firstWindow = nullptr;
     for (const auto &binding : std::as_const(m_panelWindows)) {
         auto *window = binding.window.data();
         if (!window)
@@ -346,7 +346,7 @@ bool EditorViewController::hasSeparatedPanelWindows() const {
 }
 
 std::optional<AppGlobal::PanelType> EditorViewController::panelTypeForWindow(
-    const QWidget *window) const {
+    const QWindow *window) const {
     if (!window)
         return std::nullopt;
     bool hostsPanel = false;
@@ -361,7 +361,7 @@ std::optional<AppGlobal::PanelType> EditorViewController::panelTypeForWindow(
     return hostsPanel ? std::optional<AppGlobal::PanelType>(AppGlobal::Generic) : std::nullopt;
 }
 
-void EditorViewController::activateWindowPanel(QWidget *window) {
+void EditorViewController::activateWindowPanel(QWindow *window) {
     if (!hasSeparatedPanelWindows())
         return;
     const auto type = panelTypeForWindow(window);
@@ -382,18 +382,10 @@ void EditorViewController::bringPanelWindowToFront(const AppGlobal::PanelType pa
         auto *window = binding.window.data();
         if (!window)
             return;
-        if (window->isMinimized()) {
-            // Restore the state the window had before minimizing. A plain
-            // showNormal() would also drop maximized or fullscreen.
-            if (window->isFullScreen())
-                window->showFullScreen();
-            else if (window->isMaximized())
-                window->showMaximized();
-            else
-                window->showNormal();
-        }
+        if (window->windowStates().testFlag(Qt::WindowMinimized))
+            window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
         window->raise();
-        window->activateWindow();
+        window->requestActivate();
         return;
     }
 }
@@ -537,8 +529,8 @@ void EditorViewController::requestEditCommand(const EditorInteraction::Command c
 
 bool EditorViewController::eventFilter(QObject *watched, QEvent *event) {
     if (event->type() == QEvent::WindowActivate) {
-        if (auto *widget = qobject_cast<QWidget *>(watched); widget && widget->isWindow())
-            activateWindowPanel(widget);
+        if (auto *window = qobject_cast<QWindow *>(watched))
+            activateWindowPanel(window);
         return QObject::eventFilter(watched, event);
     }
     if (event->type() != QEvent::MouseButtonPress && event->type() != QEvent::FocusIn)
@@ -562,7 +554,7 @@ void EditorViewController::setActiveContext(AppGlobal::PanelType panel,
     // edit target has to follow the clamped panel, otherwise it would name a
     // surface belonging to a window that is not active.
     if (hasSeparatedPanelWindows()) {
-        if (const auto owner = panelTypeForWindow(QApplication::activeWindow());
+        if (const auto owner = panelTypeForWindow(QGuiApplication::focusWindow());
             owner && *owner != panel) {
             panel = *owner;
             target = panel == AppGlobal::ClipEditor

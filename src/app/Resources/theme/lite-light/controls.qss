@@ -107,32 +107,6 @@ AccentButton:disabled {
         background: none;
     }
 
-    /* TagButton */
-TagButton {
-    background: transparent;
-    border: 1px solid ${control.border.default};
-    border-radius: 4px;
-    padding: 0px 12px;
-    min-height: 28px;
-}
-
-TagButton:hover {
-    background: ${control.fill.hover};
-}
-
-TagButton:checked {
-    color: ${accent.default};
-    background: transparent;
-    border: 1px solid ${control.border.checked};
-}
-
-TagButton:checked:hover {
-    color: ${accent.hover};
-    background-color: ${accent.subtle};
-    border: 1px solid ${accent.hover};
-}
-
-
 /* ComboBox */
 QComboBox {
     background: ${control.fill.default};
@@ -218,33 +192,6 @@ QComboBox:editable:focus {
     background: ${surface.input};
     border: 1px solid ${control.border.default};
     border-bottom: 1px solid ${control.border.focus};
-}
-
-QToolButton#titleBarComboBox {
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    color: ${control.foreground.default};
-    padding: 0px 28px 0px 12px;
-    height: 28px;
-}
-
-QToolButton#titleBarComboBox[popupVisible="true"],
-QToolButton#titleBarComboBox:hover {
-    background: ${control.fill.default};
-}
-
-QToolButton#titleBarComboBox:pressed {
-    background: ${control.fill.hover};
-}
-
-QToolButton#titleBarComboBox::drop-down {
-    width: 28px;
-    border: none;
-}
-
-QToolButton#titleBarComboBox::down-arrow {
-    image: none;
 }
 
 /* QToolButton */
@@ -410,15 +357,6 @@ QSplitter::handle:horizontal {
     background-color: transparent;
 }
 
-/* OverlaySplitter and subclasses: zero-width invisible handle */
-OverlaySplitter::handle:vertical {
-    height: 0px;
-}
-
-OverlaySplitter::handle:horizontal{
-    width: 0px;
-}
-
 
 /* ListWidget */
 QListWidget {
@@ -500,90 +438,6 @@ QMenu[dwmBorder="true"] {
     border: none;
 }
 
-FilePopupWidget {
-    background: ${surface.popup};
-}
-
-FilePopupWidget[dwmBorder="true"] QFrame#filePopupSurface {
-    border: none;
-}
-
-FilePopupWidget QFrame#filePopupSurface {
-    background-color: ${surface.popup};
-    border: 1px solid ${control.border.default};
-}
-
-QFrame#filePopupButtonSection,
-QFrame#filePopupRecentSection,
-QFrame#filePopupRecentItem {
-    background: transparent;
-}
-
-QFrame#filePopupRecentItem {
-    border-radius: 4px;
-}
-
-QFrame#filePopupRecentItem[hovered="true"] {
-    background: ${control.fill.default};
-}
-
-QFrame#filePopupRecentItem[current="true"] {
-    background: transparent;
-}
-
-QFrame#filePopupRecentItem[current="true"][hovered="true"] {
-    background: ${control.fill.hover};
-}
-
-QLabel#filePopupRecentTitle {
-    color: ${text.secondary};
-    background: transparent;
-}
-
-QLabel#filePopupEmptyLabel {
-    color: ${text.secondary};
-    background: transparent;
-}
-
-QLabel#filePopupRecentName {
-    color: ${text.primary};
-    background: transparent;
-}
-
-QFrame#filePopupRecentItem[current="true"] QLabel#filePopupRecentName {
-    color: ${text.accent};
-    font-weight: bold;
-}
-
-QLabel#filePopupRecentPath {
-    color: ${text.secondary};
-    background: transparent;
-}
-
-QFrame#filePopupRecentItem[current="true"] QLabel#filePopupRecentPath {
-    color: ${text.accent};
-}
-
-Button#filePopupActionButton {
-    padding: 0px 12px;
-    min-height: 28px;
-}
-
-QToolButton#filePopupMoreButton {
-    padding: 0px;
-    background: transparent;
-    border: none;
-    border-radius: 4px;
-}
-
-QToolButton#filePopupMoreButton[hovered="true"] {
-    background: ${control.fill.hover};
-}
-
-QToolButton#filePopupMoreButton:pressed {
-    background: ${control.fill.pressed};
-}
-
 QMenu::indicator {
     left: 6px;
     width: 16px;
@@ -651,23 +505,6 @@ QMenu::separator {
     margin: 2px 0 2px 34px;
 }
 
-
-/* MenuBar */
-QMenuBar {
-    background-color: transparent;
-    color: ${text.primary};
-}
-
-QMenuBar::item {
-    background-color: transparent;
-    padding: 6px 8px;
-    color: ${text.primary};
-    border-radius: 6px;
-}
-
-QMenuBar::item:selected {
-    background-color: ${control.fill.default}
-}
 
 
 /* LineEdit */
@@ -858,145 +695,11 @@ QDialog {
     background: ${surface.window};
 }
 
-QLabel#DialogTitleLabel {
-    font-size: 13pt
-}
-
-DialogButtonBar {
-    background: ${overlay.scrim};
-    border: none;
-}
-
-DialogTitleBar {
-    background: transparent;
-    border-bottom: 1px solid ${border.subtle};
-}
-
-DialogTitleBar QLabel {
-    color: ${text.emphasis};
-}
-
-/* Sidebar container owns the background; the list inside is transparent and
-   unpadded (box-model padding on the scroll area caused a spurious scrollbar).
-   The sidebar sits flush against the square options window edge, so it has no
-   left rounding. */
-QWidget#AppOptionsSidebar {
-    background: ${surface.sidebar};
-}
-
-QListWidget#AppOptionsDialogTabListWidget {
-    outline: 0px;
-    background: transparent;
-    border: none;
-}
-
-QListWidget#AppOptionsDialogTabListWidget::item {
-    border: none;
-    border-radius: 6px;
-    padding: 4px;
-    margin-top: 2px;
-    margin-bottom: 2px;
-    color: ${text.primary};
-}
-
-QListWidget#AppOptionsDialogTabListWidget::item:hover {
-    background-color: ${accent.subtle};
-}
-
-QListWidget#AppOptionsDialogTabListWidget::item:selected {
-    background-color: ${selection.fill};
-    color: ${text.accent};
-    font-weight: bold;
-}
-
-QWidget#IOptionPageWidget {
-    background: transparent;
-}
-
-IOptionPage {
-    background: transparent;
-}
-
-IOptionPage::viewport {
-    background: transparent;
-}
-
-/* The settings pages opt out of the global QScrollArea padding below; their
-   left/right 12px content spacing lives on the content layout margins set in
-   IOptionPage::initializePage (padding here would inset the viewport and
-   drag the overlay scrollbar away from the right edge).
-   NOTE: this rule must be declared AFTER the global QScrollArea rule (both
-   are type selectors with equal specificity, and later declarations win).
-   A "QScrollArea.IOptionPage" selector would NOT match: the .IOptionPage
-   class part only matches the exact class name, not its subclasses
-   (GeneralPage, AudioPage, ...). */
-
-/* Split/Tag Config Tabs */
-FillLyric--SplitterConfigTab,
-FillLyric--TaggerConfigTab,
-FillLyric--RuleTestTab {
-    background: transparent;
-}
-
-/* Rule List */
-FillLyric--RuleListWidget {
-    background: ${surface.sunken};
-    border: 1px solid ${border.default};
-    border-radius: 4px;
-}
-
-FillLyric--RuleListWidget::item {
-    padding: 4px 2px;
-    border-bottom: 1px solid ${border.subtle};
-}
-
-FillLyric--RuleListWidget::item:selected {
-    background: ${selection.fill};
-}
-
-FillLyric--RuleListWidget::item:hover {
-    background: ${control.fill.hover};
-}
-
-/* Detail Panel */
-FillLyric--SplitterDetailPanel,
-FillLyric--TaggerDetailPanel {
-    background: transparent;
-}
-
 /* Drag Handle */
 #dragHandle {
     color: ${text.secondary};
     font-size: 14px;
     padding: 0 4px;
-}
-
-/* Rule Info Label */
-QLabel#ruleInfoLabel {
-    color: ${status.info};
-    font-size: 9pt;
-}
-
-/* Rule toolbar +/- buttons */
-QPushButton#ruleToolBtn {
-    padding: 0px;
-    font-size: 16px;
-    font-weight: bold;
-}
-
-/* Test/Preview area */
-QPlainTextEdit#testInputEdit,
-QPlainTextEdit#testOutputEdit {
-    background: ${surface.input};
-    border: 1px solid ${control.border.default};
-    border-radius: 4px;
-    color: ${text.primary};
-    font-size: 9pt;
-}
-
-QLabel#testErrorLabel {
-    color: ${status.error};
-    font-size: 9pt;
 }
 
 /* CheckBox */
@@ -1107,39 +810,6 @@ QTabBar::tab:selected {
     color: ${text.accent};
 }
 
-/* Tab panel segmented switch */
-QPushButton[panelSegment="true"] {
-    background-color: ${accent.subtle};
-    border: none;
-    border-radius: 1px;
-    color: ${text.primary};
-    padding: 6px 12px;
-    height: 26px;
-}
-
-QPushButton[panelSegment="true"][segmentRole="first"] {
-    border-top-left-radius: 4px;
-    border-bottom-left-radius: 4px;
-}
-
-QPushButton[panelSegment="true"][segmentRole="last"] {
-    border-top-right-radius: 4px;
-    border-bottom-right-radius: 4px;
-}
-
-QPushButton[panelSegment="true"][segmentRole="only"] {
-    border-radius: 4px;
-}
-
-QPushButton[panelSegment="true"]:hover {
-    background-color: ${control.fill.hover};
-}
-
-QPushButton[panelSegment="true"]:checked {
-    background-color: ${selection.fill};
-    color: ${text.accent};
-}
-
 /* TextEdit */
 QTextEdit {
     background: ${surface.input};
@@ -1208,140 +878,12 @@ QGraphicsView {
     border-radius: 6px;
 }
 
-TimeGraphicsView {
-    background: transparent;
-    border: none;
-}
-
-
-/* CardView */
-CardView {
-    border-radius: 8px;
-    background-color: ${surface.raised};
-}
-
-OptionsCard>QLabel#title {
-    font-size: 15px;
-    color: ${text.secondary};
-}
-
-QLabel[optionsSectionTitle="true"] {
-    font-size: 15px;
-    color: ${text.secondary};
-}
-
-OptionsCardItem>QLabel#title {
-    font-size: 13px;
-    /* font-weight: bold; */
-    color: ${text.primary};
-}
-
-OptionsCardItem>QLabel#desc {
-    font-size: 12px;
-    color: ${text.secondary};
-}
-
-/* Audio export warning banner */
-QWidget#audioExportWarningCard {
-    border-radius: 8px;
-    background-color: ${status.warning.surface};
-    border: 1px solid ${status.warning.border};
-}
-
-QLabel#audioExportWarningText {
-    color: ${status.warning.text};
-}
-
-/* Audio export card page: the scroll area fills its viewport with the palette
-   base color, and setWidget() gives the content widget the same fill. Both must
-   stay transparent so the cards float on the dialog background. */
-QScrollArea#audioExportCards {
-    padding: 0px;
-}
-
-QScrollArea#audioExportCards::viewport,
-QWidget#audioExportCardsContent {
-    background: transparent;
-}
-
-/* Audio export advanced entry: a text link rather than a button. */
-QPushButton#audioExportAdvancedLink {
-    background: transparent;
-    border: none;
-    padding: 0px;
-    color: ${text.accent};
-    text-align: left;
-}
-
-QPushButton#audioExportAdvancedLink:hover {
-    color: ${accent.hover};
-}
-
-/* Audio export output file row */
-/* The chevron is the affordance, so the platform menu arrow stays hidden. */
-ToolButton#audioExportTemplateButton::menu-indicator {
-    image: none;
-    width: 0px;
-}
-
-ToolButton#audioExportTemplateButton,
-ToolButton#audioExportTemplateHelpButton {
-    min-width: 24px;
-    max-width: 24px;
-    min-height: 24px;
-    max-height: 24px;
-}
-
-QLabel#audioExportFileNameSuffix {
-    font-size: 13px;
-    color: ${text.secondary};
-}
-
-QLabel#audioExportFileNamePreview {
-    font-size: 12px;
-    color: ${text.secondary};
-}
-
 
 /* ScrollArea */
 QScrollArea {
     background: transparent;
     border: none;
     padding: 6px;
-}
-
-IOptionPage {
-    padding: 0px;
-}
-
-/* The custom toolset list scrolls inside the page so its header (back button +
-   title) stays pinned. It owns no padding of its own: the page already carries
-   the content margins, and any padding here would inset the cards against the
-   pinned header. */
-QScrollArea#automationToolsetListScroll {
-    background: transparent;
-    border: none;
-    padding: 0px;
-}
-
-/* The MIDI page's preview keyboard scrolls inside the card and owns the only
-   padding-less band in the page: the keys have to sit flush against the card
-   body, so neither the global 6px padding nor a frame may apply. */
-QScrollArea#midiPreviewKeyboardScroll {
-    background: transparent;
-    border: none;
-    padding: 0px;
-}
-
-/* QScrollArea::setWidget() turns on autoFillBackground for the content widget,
-   so it needs the same transparent rule as the option pages' own content
-   widget: otherwise the gaps between the cards show the palette base colour. */
-QWidget#automationToolsetListContent {
-    background: transparent;
-}
-
-QScrollArea#automationToolsetListScroll::viewport {
-    background: transparent;
 }
 
 QScrollArea::viewport {
@@ -1385,75 +927,6 @@ QToolTip {
 }
 
 
-/* PanelView */
-PanelView {
-    background: ${surface.panel};
-    border: 1px solid ${border.subtle};
-    border-radius: 6px;
-}
-
-PanelView[activePanel="true"] {
-    border: 1px solid ${border.strong};
-}
-
-/* TimeGraphicsView */
-TimeGraphicsView {
-    qproperty-barLineColor: ${editor.grid.bar};
-    qproperty-beatLineColor: ${editor.grid.beat};
-    qproperty-commonLineColor: ${editor.grid.subdivision};
-    qproperty-playPosIndicatorColor: ${editor.playhead};
-    qproperty-lastPlayPosIndicatorColor: ${editor.lastPlayhead};
-    qproperty-rubberBandBorderColor: ${editor.selection.border};
-    qproperty-rubberBandFillColor: ${editor.selection.fill};
-}
-
-TabPanelTitleBar {
-    border-bottom: 1px solid ${border.subtle};
-    min-width: 12px;
-    max-height: 40px;
-}
-
-TabPanelTitleBar>QPushButton#btnPanelDetach,
-TabPanelTitleBar>QPushButton#btnPanelMaximize,
-TabPanelTitleBar>QPushButton#btnPanelHide {
-    padding: 0px;
-    border: none;
-    background: none;
-    border-radius: 6px;
-}
-
-TabPanelTitleBar>QPushButton#btnPanelMaximize:checked {
-    background-color: ${selection.fill};
-}
-
-TabPanelTitleBar>QPushButton#btnPanelMaximize:checked:hover {
-    background-color: ${selection.hoverFill};
-}
-
-TabPanelTitleBar>QPushButton#btnPanelDetach:hover,
-TabPanelTitleBar>QPushButton#btnPanelMaximize:hover,
-TabPanelTitleBar>QPushButton#btnPanelHide:hover {
-    background: ${control.fill.hover};
-}
-
-TabPanelTitleBar>QPushButton#btnPanelDetach:pressed,
-TabPanelTitleBar>QPushButton#btnPanelMaximize:pressed,
-TabPanelTitleBar>QPushButton#btnPanelHide:pressed {
-    background: ${control.fill.pressed};
-}
-
-DividerLine {
-    qproperty-lineMargin: 12px;
-    qproperty-lineColor: ${border.subtle};
-}
-
-/* SeekBar */
-SeekBar {
-    qproperty-trackInactiveColor: ${slider.track.inactiveSubtle};
-    qproperty-trackActiveColor: ${slider.track.active};
-    qproperty-thumbBorderColor: ${slider.thumb.borderStrong};
-}
-
 /* SwitchButton */
 SwitchButton {
     qproperty-trackOffColor: ${switch.trackOff};
@@ -1483,137 +956,4 @@ ProgressIndicator {
 /* OverlayScrollBar */
 OverlayScrollBar {
     qproperty-handleColor: ${scrollbar.handleEmphasis};
-}
-
-/* SplitterOverlayGrip */
-SplitterOverlayGrip {
-    qproperty-highlightColor: ${selection.border};
-}
-
-/* TrackColorSwatchWidget */
-TrackColorSwatchWidget {
-    qproperty-selectedBorderColor: ${text.emphasis};
-    qproperty-hoverBorderColor: ${control.foreground.disabled};
-}
-
-/* LevelMeter (class-level defaults; TrackControlView>LevelMeter overrides in track-editor.qss) */
-LevelMeter {
-    qproperty-dimmedColor: ${meter.dimmed};
-    qproperty-clippedColor: ${meter.clipped};
-    qproperty-safeColor: ${meter.safe};
-    qproperty-warnColor: ${meter.warning};
-    qproperty-criticalColor: ${meter.critical};
-    qproperty-currentValueColor: ${meter.readout};
-    qproperty-peakHoldColor: ${meter.peakHold};
-    qproperty-valueBackColor: ${meter.readoutBack};
-}
-
-/* TimelineView */
-TimelineView {
-    background: ${timeline.background};
-    qproperty-playheadColor: ${editor.playhead};
-    qproperty-barScaleColor: ${editor.playhead};
-    qproperty-barTickColor: ${timeline.ruler.barTick};
-    qproperty-beatScaleColor: ${timeline.ruler.beatScale};
-    qproperty-beatTickColor: ${timeline.ruler.beatTick};
-    qproperty-subdivisionFromColor: ${timeline.ruler.subdivisionFrom};
-    qproperty-subdivisionToColor: ${timeline.ruler.subdivisionTo};
-    qproperty-loopMarkerColor: ${editor.loop};
-    qproperty-loopMarkerDisabledColor: ${editor.loopDisabled};
-    qproperty-piecePendingColor: ${timeline.task.pending};
-    qproperty-pieceRunningColor: ${timeline.task.runningLow};
-    qproperty-pieceRunningColorHigh: ${timeline.task.runningHigh};
-    qproperty-pieceSuccessColor: ${timeline.task.success};
-    qproperty-pieceFailedColor: ${timeline.task.failed};
-}
-
-/* TabPanelTitleBar icon colors */
-TabPanelTitleBar {
-    qproperty-iconColor: ${icon.primary};
-    qproperty-iconDisabledColor: ${icon.disabled};
-    qproperty-iconOnColor: ${accent.default};
-    qproperty-iconOnDisabledColor: ${icon.disabled};
-}
-
-/* MIDI synthesizer settings page */
-EnvelopeCurveView {
-    qproperty-panelColor: ${surface.sunken};
-    qproperty-curveColor: ${accent.default};
-    qproperty-gridColor: ${border.subtle};
-    qproperty-gridMajorColor: ${border.default};
-    qproperty-labelColor: ${text.secondary};
-    qproperty-handleFillColor: ${surface.panel};
-    qproperty-handleActiveColor: ${text.emphasis};
-}
-
-QLabel#midiParamLabel {
-    font-size: 12px;
-    color: ${text.secondary};
-}
-
-QLabel#midiParamUnit {
-    font-size: 11px;
-    color: ${text.secondary};
-}
-
-/* Waveform tiles of the synthesizer card: an icon above the name, the checked
-   tile takes the accent like a selected segment. */
-QToolButton[midiWaveTile="true"] {
-    padding: 0px;
-    min-height: 56px;
-    background: ${surface.raised};
-    border: 1px solid ${control.border.default};
-    border-radius: 6px;
-    color: ${text.secondary};
-    font-size: 12px;
-}
-
-QToolButton[midiWaveTile="true"]:hover {
-    background: ${control.fill.hover};
-    border: 1px solid ${control.border.hover};
-}
-
-QToolButton[midiWaveTile="true"]:pressed {
-    background: ${control.fill.pressed};
-    border: 1px solid ${control.border.pressed};
-}
-
-QToolButton[midiWaveTile="true"]:checked {
-    background: ${accent.subtle};
-    border: 1px solid ${accent.default};
-    color: ${text.emphasis};
-}
-
-QToolButton[midiWaveTile="true"]:focus {
-    border: 1px solid ${control.border.focus};
-}
-
-/* Restores the waveform, the amplitude and the envelope to their defaults. */
-QPushButton#midiSynthReset {
-    padding: 0px;
-    background: transparent;
-    border: none;
-    border-radius: 4px;
-}
-
-QPushButton#midiSynthReset:hover {
-    background: ${control.fill.hover};
-}
-
-QPushButton#midiSynthReset:pressed {
-    background: ${control.fill.pressed};
-}
-
-QPushButton#midiSynthReset:focus {
-    border: 1px solid ${control.border.focus};
-}
-
-/* The synthesizer card packs four value boxes into one row, so their text
-   field gets a narrower padding than the default to keep four digits readable. */
-SVS--ExpressionSpinBox#midiAttack,
-SVS--ExpressionSpinBox#midiDecay,
-SVS--ExpressionSpinBox#midiSustain,
-SVS--ExpressionSpinBox#midiRelease,
-SVS--ExpressionDoubleSpinBox#midiAmplitude {
-    padding: 0px 20px 0px 6px;
 }

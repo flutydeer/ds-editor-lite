@@ -1,20 +1,50 @@
 #include "OKCancelDialog.h"
 
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
+#include "UI/Utils/EditorQmlEngine.h"
+#include <QQuickItem>
 
-OKCancelDialog::OKCancelDialog(QWidget *parent) : Dialog(parent) {
-    m_btnOk = new AccentButton(tr("&OK"), this);
-    m_btnCancel = new Button(tr("&Cancel"), this);
-
-    setPositiveButton(m_btnOk);
-    setNegativeButton(m_btnCancel);
+OKCancelDialog::OKCancelDialog(WindowDialogs::Owner parent, Frame frame)
+    : QuickFormDialog(parent, frame) {
+    refreshCommands();
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this,
+            &OKCancelDialog::refreshCommands);
+    connect(this, &QuickFormDialog::commandTriggered, this, [this](int id) {
+        if (id == Accepted)
+            accept();
+        else if (id == Rejected)
+            reject();
+    });
 }
 
-AccentButton *OKCancelDialog::okButton() const {
-    return m_btnOk;
+void OKCancelDialog::setOkEnabled(bool enabled) {
+    if (m_okEnabled != enabled) {
+        m_okEnabled = enabled;
+        refreshCommands();
+    }
 }
 
-Button *OKCancelDialog::cancelButton() const {
-    return m_btnCancel;
+void OKCancelDialog::setCancelEnabled(bool enabled) {
+    if (m_cancelEnabled != enabled) {
+        m_cancelEnabled = enabled;
+        refreshCommands();
+    }
+}
+
+void OKCancelDialog::accept() {
+    if (m_okEnabled)
+        QuickFormDialog::accept();
+}
+
+void OKCancelDialog::fitToForm() {
+    const auto *form = formItem();
+    const int width = minimumWidth();
+    rootObject()->setWidth(width);
+    const int height = qCeil(form->implicitHeight()) + chromeHeight();
+    resize(width, height);
+    rootObject()->setSize(size());
+}
+
+void OKCancelDialog::refreshCommands() {
+    setCommands({{Accepted, tr("&OK"), QDialogButtonBox::AcceptRole, true, m_okEnabled},
+                 {Rejected, tr("&Cancel"), QDialogButtonBox::RejectRole, false, m_cancelEnabled}});
 }

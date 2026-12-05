@@ -5,6 +5,8 @@
 
 #include <QPushButton>
 
+class QStyleOptionButton;
+
 class Button : public QPushButton, public WheelEventPolicySupport {
     Q_OBJECT
 
@@ -12,6 +14,7 @@ public:
     explicit Button(QWidget *parent = nullptr);
     explicit Button(const QString &text, QWidget *parent = nullptr);
     Button(const QIcon &icon, const QString &text, QWidget *parent = nullptr);
+    [[nodiscard]] QStyleOptionButton styleOption() const;
 
 private:
     void initUi();

@@ -12,6 +12,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QWidget>
+#include <QWindow>
 #include <optional>
 
 class IEditorView;
@@ -61,10 +62,10 @@ public:
     // Bind a panel to the top-level window it lives in. While panels are spread
     // across more than one window, the active panel is derived from window
     // activation instead of the last clicked interaction area.
-    void setPanelWindow(IPanel *panel, QWidget *window);
+    void setPanelWindow(IPanel *panel, QWindow *window);
     void clearPanelWindows();
     [[nodiscard]] bool hasSeparatedPanelWindows() const;
-    void activateWindowPanel(QWidget *window);
+    void activateWindowPanel(QWindow *window);
     // Brings the window hosting the given panel to the front: restores it from
     // minimized (keeping maximized/fullscreen state) and activates it. A panel
     // docked in the already-active window is a no-op.
@@ -128,7 +129,7 @@ private:
     void applyActiveContext(AppGlobal::PanelType panel, EditorInteraction::Target target);
     void setActiveEditTarget(EditorInteraction::Target target);
     [[nodiscard]] std::optional<AppGlobal::PanelType> panelTypeForWindow(
-        const QWidget *window) const;
+        const QWindow *window) const;
 
     struct InteractionArea {
         QPointer<QObject> object;
@@ -137,7 +138,7 @@ private:
     };
 
     struct PanelWindowBinding {
-        QPointer<QWidget> window;
+        QPointer<QWindow> window;
         IPanel *panel = nullptr;
     };
 

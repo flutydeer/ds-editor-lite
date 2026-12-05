@@ -1,14 +1,14 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/OptionsPanelFixture.h"
+#include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/QuickItems.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
-#include "UI/Dialogs/Options/Pages/AppearancePage.h"
-#include "UI/Views/ClipEditor/PianoRoll/GhostNoteOverlay.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
+#include "Controller/TrackController.h"
+#include "UI/Window/EditorWorkspaceHost.h"
 
-#include <lite/GUI/Controls/SwitchButton.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Note.h>
@@ -16,12 +16,16 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/Tasking/TaskManager.h>
 
-#include <QLabel>
 #include <QScopeGuard>
+#include <algorithm>
+#include <array>
+#include <optional>
 #include <QtTest/QTest>
 
 void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnTheHost() {
-    createPianoRoll();
+    TestSupport::MainWindowFixture host;
+    host.show();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -33,6 +37,38 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
     auto appearance = originalAppearance;
     appearance.showGhostNotes = true;
     QVERIFY(runtime.settings().updateAppearance({}, appearance));
+    TrackController::setActiveClip(singingClip->id());
+    auto &window = *host.window;
+    QVERIFY(window.setEditorPanelVisibility(false, true));
+    QVERIFY(window.setPianoRollEditMode(EditorViewGlobal::DrawNote));
+    QVERIFY(window.centerPianoRollAt(2040, 60));
+    auto *canvas = TestSupport::pianoCanvas(window);
+    QVERIFY(canvas && canvas->window() == &window);
+    QTRY_VERIFY(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0);
+    // Compare the same pitch and beat phase inside and beyond the reference note in one frame.
+    const auto referenceVisible = [&]() -> std::optional<bool> {
+        const auto image = window.grabWindow();
+        if (image.isNull())
+            return {};
+        const auto sample = [&](int tick) -> std::optional<QRgb> {
+            const auto local = TestSupport::pianoPoint(*canvas, tick, 60);
+            const auto pixel = (canvas->mapToScene(local) * window.effectiveDevicePixelRatio()).toPoint();
+            const QRect line(pixel - QPoint(3, 0), QSize(7, 1));
+            if (!image.rect().contains(line))
+                return {};
+            std::array<QRgb, 7> samples;
+            for (int i = 0; i < int(samples.size()); ++i)
+                samples[i] = image.pixel(line.x() + i, line.y());
+            std::sort(samples.begin(), samples.end());
+            return samples[3];
+        };
+        const auto note = sample(2058);
+        const auto background = sample(2538);
+        if (!note || !background)
+            return {};
+        return *note != *background;
+    };
+    QTRY_VERIFY(referenceVisible() == false);
     Automation::TrackDraftDto referenceTrack;
     referenceTrack.name = QStringLiteral("Reference only");
     referenceTrack.colorIndex = 3;
@@ -59,20 +95,7 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
     QVERIFY(reference);
     QCOMPARE(reference->notes().count(), 1);
     QTRY_VERIFY(taskManager->tasks().isEmpty());
-    GhostNoteOverlay *overlay = nullptr;
-    for (auto *item : scene->items()) {
-        if (auto *ghost = dynamic_cast<GhostNoteOverlay *>(item))
-            overlay = ghost;
-    }
-    QVERIFY(overlay);
-    QTRY_VERIFY(overlay->isVisible());
-    // Reference collection is coalesced onto the next event-loop turn.
-    QCoreApplication::processEvents();
-    const auto position = pointFor(2040, 60);
-    QVERIFY(view->viewport()->rect().contains(position));
-    const QRect sample(position - QPoint(3, 1), QSize(7, 3));
-    const auto enabledImage = view->viewport()->grab(sample).toImage();
-    QVERIFY(!enabledImage.isNull());
+    QTRY_VERIFY(referenceVisible() == true);
     const auto before = runtime.documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
     historyManager->reset();
@@ -83,43 +106,38 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
         TestSupport::openOptionsPage(panel, AppOptionsGlobal::Appearance);
         if (QTest::currentTestFailed())
             return;
-        auto *page = panel.findChild<AppearancePage *>();
-        QVERIFY(page);
-        SwitchButton *control = nullptr;
-        for (auto *label : page->findChildren<QLabel *>()) {
-            if (label->text() == AppearancePage::tr("Show notes from other tracks"))
-                control = qobject_cast<SwitchButton *>(label->buddy());
-        }
+        auto *control =
+            TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("appearanceGhostNotes"));
         QVERIFY(control);
-        QCOMPARE(control->value(), !enabled);
-        page->ensureWidgetVisible(control);
-        QTest::mouseClick(control, Qt::LeftButton);
-        QTRY_COMPARE(control->value(), enabled);
+        QCOMPARE(control->property("checked").toBool(), !enabled);
+        TestSupport::clickSetting(panel, control);
+        QTRY_COMPARE(control->property("checked").toBool(), enabled);
         const auto updated = runtime.settings().getSettings();
         QVERIFY(updated);
         QCOMPARE(updated.get().appearance.showGhostNotes, enabled);
         panel.close();
-        view->activateWindow();
-        QTRY_VERIFY(view->isActiveWindow());
+        window.requestActivate();
+        QTRY_VERIFY(window.isActive());
     };
     toggle(false);
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY(!overlay->isVisible());
-    QTRY_VERIFY(view->viewport()->grab(sample).toImage() != enabledImage);
+    QTRY_VERIFY(referenceVisible() == false);
     toggle(true);
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY(overlay->isVisible());
-    QTRY_COMPARE(view->viewport()->grab(sample).toImage(), enabledImage);
+    QTRY_VERIFY(referenceVisible() == true);
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
 
-    view->setFocus();
-    QTRY_VERIFY(view->hasFocus());
-    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, position);
+    QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
+    QTRY_VERIFY(canvas->hasActiveFocus());
+    const auto point = TestSupport::pianoPoint(*canvas, 2040, 60);
+    QVERIFY(canvas->contains(point));
+    auto *input = &window;
+    QTest::mouseClick(input, Qt::LeftButton, Qt::NoModifier,
+                      input->mapFromGlobal(canvas->mapToGlobal(point)).toPoint());
     QCOMPARE(singingClip->notes().count(), 1);
     QCOMPARE(reference->notes().count(), 1);
     QCOMPARE((*reference->notes().begin())->id(), referenceNoteId);

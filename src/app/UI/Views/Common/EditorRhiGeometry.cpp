@@ -1,4 +1,5 @@
 #include "EditorRhiGeometry.h"
+#include <QVarLengthArray>
 
 #include <algorithm>
 #include <array>
@@ -131,13 +132,17 @@ namespace {
         float coverage;
     };
 
-    QVector<PixelCoverageSpan> pixelCoverageSpans(const double start, const double end) {
-        QVector<PixelCoverageSpan> result;
+    QVarLengthArray<PixelCoverageSpan, 3> pixelCoverageSpans(const double start, const double end) {
+        QVarLengthArray<PixelCoverageSpan, 3> result;
         if (end <= start)
             return result;
 
         const auto firstPixel = std::floor(start);
         const auto lastPixel = std::ceil(end) - 1.0;
+        if (firstPixel == start && lastPixel + 1.0 == end) {
+            result.append({start, end, 1.0f});
+            return result;
+        }
         if (firstPixel == lastPixel) {
             result.append({firstPixel, firstPixel + 1.0,
                            static_cast<float>(std::clamp(end - start, 0.0, 1.0))});
@@ -164,7 +169,7 @@ namespace {
             EditorRhiGeometry::appendRect(vertices, physicalRect, color);
             return;
         }
-        constexpr double feather = 0.75;
+        constexpr double feather = 0.5;
         const auto innerRect = physicalRect.adjusted(feather, feather, -feather, -feather);
         if (innerRect.isEmpty()) {
             const auto contour = roundedRectContour(physicalRect, r, roundBottomCorners);
@@ -322,6 +327,24 @@ void EditorRhiGeometry::appendRect(QVector<EditorRhiSolidVertex> &vertices,
                    coverage);
 }
 
+void EditorRhiGeometry::appendAntialiasedRect(QVector<EditorRhiSolidVertex> &vertices,
+                                              const QRectF &physicalRect, const QColor &color,
+                                              const QPointF &physicalCamera) {
+    if (physicalRect.isEmpty() || color.alpha() == 0)
+        return;
+    const auto rect = physicalRect.translated(-physicalCamera);
+    const auto columns = pixelCoverageSpans(rect.left(), rect.right());
+    const auto rows = pixelCoverageSpans(rect.top(), rect.bottom());
+    for (const auto &row : rows)
+        for (const auto &column : columns) {
+            const auto coverage = row.coverage * column.coverage;
+            appendRect(vertices, QRectF(column.start + physicalCamera.x(),
+                                        row.start + physicalCamera.y(), column.end - column.start,
+                                        row.end - row.start),
+                       color, coverage);
+        }
+}
+
 void EditorRhiGeometry::appendClippedTriangles(QVector<EditorRhiSolidVertex> &vertices,
                                                const QVector<EditorRhiSolidVertex> &triangles,
                                                const QRectF &physicalClipRect) {
@@ -391,6 +414,40 @@ void EditorRhiGeometry::appendClippedTriangles(QVector<EditorRhiSolidVertex> &ve
     }
 }
 
+void EditorRhiGeometry::appendOutlinedRectQuad(QVector<EditorRoundedRectVertex> &vertices,
+                                               const QRectF &rect, double radius, double penWidth,
+                                               const QColor &fill, const QColor &border) {
+    if (rect.isEmpty())
+        return;
+    const auto halfWidth = float(rect.width() * 0.5), halfHeight = float(rect.height() * 0.5);
+    const auto corner = std::clamp(float(radius), 0.0f, std::min(halfWidth, halfHeight));
+    const auto halfPen = float(penWidth * 0.5);
+    const auto brush = premultipliedColor(fill), pen = premultipliedColor(border);
+    const auto center = rect.center();
+    const auto vertex = [&](float x, float y) -> EditorRoundedRectVertex {
+        return {
+            float(center.x() + x),
+            float(center.y() + y),
+            x,
+            y,
+            halfWidth,
+            halfHeight,
+            corner,
+            halfPen,
+            {brush.r, brush.g, brush.b, brush.a},
+            {pen.r,   pen.g,   pen.b,   pen.a  }
+        };
+    };
+    const auto x = halfWidth + halfPen + 0.5f, y = halfHeight + halfPen + 0.5f;
+    const auto topLeft = vertex(-x, -y), bottomRight = vertex(x, y);
+    vertices.append(topLeft);
+    vertices.append(vertex(x, -y));
+    vertices.append(bottomRight);
+    vertices.append(topLeft);
+    vertices.append(bottomRight);
+    vertices.append(vertex(-x, y));
+}
+
 void EditorRhiGeometry::appendRoundedRect(QVector<EditorRhiSolidVertex> &vertices,
                                           const QRectF &physicalRect, const double radius,
                                           const QColor &color) {
@@ -442,41 +499,31 @@ void EditorRhiGeometry::appendTopRoundedRect(QVector<EditorRhiSolidVertex> &vert
 
 void EditorRhiGeometry::appendRoundedRectStroke(QVector<EditorRhiSolidVertex> &vertices,
                                                 const QRectF &physicalRect, const double radius,
-                                                const double width, const QColor &color,
-                                                const double feather) {
+                                                const double width, const QColor &color) {
     if (physicalRect.isEmpty() || width <= 0.0 || color.alpha() == 0)
         return;
+    // Convolving a centered stroke with a one-pixel footprint gives a trapezoid.
+    // A subpixel stroke has peak coverage equal to its width.
+    const auto extent = (width + 1.0) * 0.5;
+    const auto plateau = std::abs(width - 1.0) * 0.5;
+    const auto center = -std::min(physicalRect.width(), physicalRect.height()) * 0.5;
+    const auto contour = [&](double offset) {
+        return roundedRectContour(physicalRect.adjusted(-offset, -offset, offset, offset),
+                                  std::max(0.0, radius + offset));
+    };
     const auto vertexColor = premultipliedColor(color);
-    const auto halfWidth = width * 0.5;
-    const auto fadeWidth = std::max(0.5, feather);
-    const auto outerFade =
-        roundedRectContour(physicalRect.adjusted(-halfWidth - fadeWidth, -halfWidth - fadeWidth,
-                                                 halfWidth + fadeWidth, halfWidth + fadeWidth),
-                           radius + halfWidth + fadeWidth);
-    const auto outer = roundedRectContour(
-        physicalRect.adjusted(-halfWidth, -halfWidth, halfWidth, halfWidth), radius + halfWidth);
-    const auto innerRect = physicalRect.adjusted(halfWidth, halfWidth, -halfWidth, -halfWidth);
-    if (innerRect.isEmpty()) {
-        appendRoundedRect(vertices, physicalRect, radius, color);
-        return;
+    auto outer = contour(extent);
+    float outerCoverage = 0;
+    for (const auto boundary : {plateau, -plateau, -extent}) {
+        const auto offset = std::max(boundary, center);
+        const auto inner = contour(offset);
+        const float coverage = std::clamp(extent - std::abs(offset), 0.0, std::min(1.0, width));
+        appendContourBand(vertices, outer, inner, vertexColor, outerCoverage, coverage);
+        if (offset == center)
+            break;
+        outer = inner;
+        outerCoverage = coverage;
     }
-    const auto inner = roundedRectContour(innerRect, std::max(0.0, radius - halfWidth));
-    const auto innerFadeRect = innerRect.adjusted(fadeWidth, fadeWidth, -fadeWidth, -fadeWidth);
-    if (innerFadeRect.isEmpty()) {
-        appendContourBand(vertices, outerFade, outer, vertexColor, 0.0f, 1.0f);
-        const auto center = innerRect.center();
-        for (qsizetype index = 0; index < inner.size(); ++index) {
-            const auto next = (index + 1) % inner.size();
-            appendTriangle(vertices, center, inner[index], inner[next], vertexColor, 1.0f, 1.0f,
-                           1.0f);
-        }
-        return;
-    }
-    const auto innerFade =
-        roundedRectContour(innerFadeRect, std::max(0.0, radius - halfWidth - fadeWidth));
-    appendContourBand(vertices, outerFade, outer, vertexColor, 0.0f, 1.0f);
-    appendContourBand(vertices, outer, inner, vertexColor, 1.0f, 1.0f);
-    appendContourBand(vertices, inner, innerFade, vertexColor, 1.0f, 0.0f);
 }
 
 void EditorRhiGeometry::appendRoundedRectRing(QVector<EditorRhiSolidVertex> &vertices,
@@ -549,17 +596,18 @@ void EditorRhiGeometry::appendAntialiasedVerticalLine(QVector<EditorRhiSolidVert
 }
 
 void EditorRhiGeometry::appendAntialiasedVerticalOverlay(QVector<EditorRhiOverlayRect> &rects,
-                                                         const double physicalViewportX,
+                                                         const double physicalX,
                                                          const double top, const double bottom,
                                                          const double physicalWidth,
-                                                         const QColor &color) {
+                                                         const QColor &color,
+                                                         const double physicalOriginX) {
     if (bottom <= top || physicalWidth <= 0.0 || color.alpha() == 0)
         return;
-    const auto lineStart = physicalViewportX - physicalWidth * 0.5;
-    const auto lineEnd = physicalViewportX + physicalWidth * 0.5;
+    const auto lineStart = physicalX - physicalWidth * 0.5;
+    const auto lineEnd = physicalX + physicalWidth * 0.5;
     for (const auto &span : pixelCoverageSpans(lineStart, lineEnd)) {
-        rects.append(
-            {QRectF(span.start, top, span.end - span.start, bottom - top), color, span.coverage});
+        rects.append({QRectF(span.start - physicalOriginX, top, span.end - span.start, bottom - top),
+                      color, span.coverage});
     }
 }
 

@@ -176,7 +176,7 @@ namespace Automation {
 
         AutomationResult<AutomationUnit> validateDeveloper(const DeveloperSettingsDto &settings) {
             if (settings.editorRenderBackend != EditorRenderBackend::Legacy &&
-                settings.editorRenderBackend != EditorRenderBackend::RhiExperimental) {
+                settings.editorRenderBackend != EditorRenderBackend::QtQuick) {
                 return AutomationError::invalidArgument(
                     QStringLiteral("editor_render_backend"),
                     QStringLiteral("Editor render backend is invalid"));
@@ -1553,8 +1553,11 @@ namespace Automation {
     AutomationResult<ApplicationMutationResult>
         SettingsAutomationFacade::updateDeveloper(const ApplicationCommandContext &context,
                                                   const DeveloperSettingsDto &settings) {
+        auto effective = settings;
+        if (effective.editorRenderBackend == EditorRenderBackend::Legacy)
+            effective.editorRenderBackend = EditorRenderBackend::QtQuick;
         return update(
-            OperationIds::settings::update_developer, context, settings,
+            OperationIds::settings::update_developer, context, effective,
             [](const SettingsSnapshotDto &snapshot) { return snapshot.developer; },
             validateDeveloper, m_services.applyDeveloper);
     }

@@ -14,7 +14,7 @@ public:
     bool probe(const QByteArray &header) const override;
     IProjectLoadSession *createSession(const ProjectLoadRequest &request, IDocumentWorkflowUi *ui,
                                        QObject *parent) override;
-    IProjectConfigPage *createConfigPage(QWidget *parent) override;
+    ProjectImportConfigPage *createConfigPage(QObject *parent) override;
 
     // Path of the libresvip-cli executable: AppOptions general->libreSVIPPath
     // first, then PATH lookup. Empty string means the converter is not available.

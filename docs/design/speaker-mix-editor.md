@@ -21,13 +21,13 @@
 
 ## 集成方式：共存叠加
 
-`SpeakerMixEditorView` 不复用 `CommonParamEditorView`（数据维度不同：后者围绕单值 `DrawCurve` 设计）。在 `ParamEditorGraphicsView` 中新增独立成员，最小化对现有代码的侵入：
+`ParamEditorItem` 维护两层单值参数曲线和一个声线混合视图。声线混合视图在同一时间轴上显示各声线的权重。
 
 ```
-ParamEditorGraphicsView
-├── m_background: CommonParamEditorView  [z=1, 仅展示]   — 保持不变
-├── m_foreground: CommonParamEditorView  [z=2, 可交互]   — 保持不变
-└── m_speakerMixView: SpeakerMixEditorView [新增]        — speaker mix 专用
+ParamEditorItem
+├── m_background   ParamCurveModel，绘制背景参数
+├── m_foreground   ParamCurveModel，绘制和编辑前景参数
+└── m_speakerMixView   SpeakerMixEditorView，编辑声线混合
 ```
 
 - 前景为普通参数 → 显示 `m_foreground`，隐藏 `m_speakerMixView`
@@ -165,7 +165,7 @@ Soft Verse Mix
 ## 关键文件
 
 - `src/app/UI/Views/ClipEditor/ParamEditor/SpeakerMixEditorView.h/.cpp`、`SpeakerMixToolBarView`
-- `src/app/UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h/.cpp`（`m_speakerMixView` 共存叠加）
+- `src/app/UI/Views/ClipEditor/ParamEditor/ParamEditorItem.h/.cpp`（参数画布和声线混合视图）
 - `src/app/UI/Dialogs/SpeakerMix/SpeakerMixDialog.h/.cpp`、`SpeakerMixList.h/.cpp`、`SpeakerMixBar.h/.cpp`
 - `src/app/Model/AppModel/SpeakerMixData.h/.cpp`（数据模型与权重规范化）
 - `src/app/Model/SpeakerMixPreset/`（用户级 preset store）

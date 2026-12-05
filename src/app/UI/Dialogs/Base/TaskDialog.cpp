@@ -3,13 +3,14 @@
 #include <lite/Tasking/Task.h>
 #include <lite/Tasking/TaskManager.h>
 
-TaskDialog::TaskDialog(Task *task, const bool cancellable, const bool canHide, QWidget *parent)
+TaskDialog::TaskDialog(Task *task, const bool cancellable, const bool canHide, WindowDialogs::Owner parent)
     : ProgressDialog(cancellable, canHide, parent), m_task(task) {
     if (!m_task)
         return;
 
     connect(m_task, &Task::statusUpdated, this, &TaskDialog::onStatusUpdated);
     connect(m_task, &Task::finished, this, [this] { accept(); }, Qt::QueuedConnection);
+    onStatusUpdated(m_task->status());
 }
 
 void TaskDialog::onCanceled() {
@@ -20,13 +21,17 @@ void TaskDialog::onCanceled() {
     ProgressDialog::onCanceled();
 }
 
-void TaskDialog::setCancelCallback(std::function<void()> callback) {
-    m_cancelCallback = std::move(callback);
+void TaskDialog::showForTask(Task &task, WindowDialogs::Owner owner, std::function<void()> cancel) {
+    auto *dialog = new TaskDialog(&task, true, true, owner);
+    dialog->m_cancelCallback = std::move(cancel);
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+    connect(&task, &QObject::destroyed, dialog, &QObject::deleteLater);
+    dialog->show();
 }
 
-void TaskDialog::onStatusUpdated(const TaskStatus &status) const {
-    setTitle(status.title);
-    setMessage(status.message);
+void TaskDialog::onStatusUpdated(const TaskStatus &status) {
+    setHeading(status.title);
+    setDescription(status.message);
     setProgressRange(status.minimum, status.maximum);
     setProgressValue(status.progress);
     setProgressIndeterminate(status.isIndetermine);

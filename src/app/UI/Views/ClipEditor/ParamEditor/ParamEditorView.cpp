@@ -1,11 +1,13 @@
 #include "ParamEditorView.h"
 
-#include "ParamEditorGraphicsScene.h"
-#include "ParamEditorGraphicsView.h"
+#include "ParamEditorCanvas.h"
 #include "ParamEditorInfoArea.h"
 #include "ParamEditorToolBarView.h"
 #include "SpeakerMixEditorView.h"
-#include <lite/GUI/Controls/Button.h>
+#include "ParameterControlPalette.h"
+#include "../QuickSlotLayout.h"
+#include "UI/Utils/EditorQmlEngine.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "Utils/UiLanguageManager.h"
 
@@ -19,15 +21,12 @@
 #include "Model/Utils/ParamUtils.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 
-#include <algorithm>
-#include <QFontMetrics>
 #include <QEvent>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QResizeEvent>
-#include <QVBoxLayout>
-
-#include <QApplication>
+#include <QGuiApplication>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
 
 using namespace SpeakerMixModel;
 
@@ -38,9 +37,7 @@ namespace {
     }
 }
 
-ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
-    editorViewController->registerInteractionArea(this, AppGlobal::ClipEditor,
-                                                  EditorInteraction::Target::Parameters);
+ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     const auto option = appOptions->general();
     const auto foregroundParam = option->defaultForegroundParam;
     const auto backgroundParam = option->defaultBackgroundParam;
@@ -49,19 +46,46 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
     const auto foregroundProperties = paramUtils->getPropertiesByName(foregroundParam);
     const auto backgroundProperties = paramUtils->getPropertiesByName(backgroundParam);
 
-    m_infoArea = new ParamEditorInfoArea;
+    m_infoArea = new ParamEditorInfoArea(this);
     m_infoArea->setParamProperties(*foregroundProperties);
-    m_infoArea->setFixedWidth(ClipEditorGlobal::pianoKeyboardWidth);
 
-    const auto scene = new ParamEditorGraphicsScene;
-    m_graphicsView =
-        new ParamEditorGraphicsView(scene, *foregroundProperties, *backgroundProperties, this);
-    connect(m_graphicsView, &ParamEditorGraphicsView::sizeChanged, scene,
-            &ParamEditorGraphicsScene::onViewResized);
-    connect(m_graphicsView, &ParamEditorGraphicsView::sizeChanged, this,
-            &ParamEditorView::updateEmptyStateGeometry);
+    m_canvas = new ParamEditorCanvas(*foregroundProperties, *backgroundProperties);
+    m_canvas->setParent(this);
+    m_toolBar = new ParamEditorToolBarView(this);
 
-    connect(m_graphicsView->speakerMixView(), &SpeakerMixEditorView::speakerColorsChanged, this,
+    auto &engine = sharedEditorQmlEngine();
+    QQmlComponent pane(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterEditorPane.qml")));
+    m_quickContent = qobject_cast<QQuickItem *>(pane.createWithInitialProperties(
+        {{"axisWidth", ClipEditorGlobal::pianoKeyboardWidth},
+         {"toolbarHeight", ClipEditorGlobal::paramEditorToolBarHeight}}));
+    if (!m_quickContent)
+        qFatal("%s", qPrintable(pane.errorString()));
+    m_quickContent->setParent(this);
+    const auto slot = [this](const char *name) {
+        return m_quickContent->property(name).value<QQuickItem *>();
+    };
+    m_infoArea->attachQuickPresentation(slot("axisSlot"));
+    fillQuickSlot(*m_canvas, *slot("canvasSlot"));
+    m_toolBar->attachQuickPresentation(slot("toolbarSlot"));
+    editorViewController->registerInteractionArea(m_quickContent, AppGlobal::ClipEditor,
+                                                  EditorInteraction::Target::Parameters);
+    const auto syncVisibility = [this] {
+        editorViewController->syncEditTargetVisibility(
+            EditorInteraction::Target::Parameters,
+            m_quickContent->window() && m_quickContent->isVisible() && m_quickContent->height() > 0,
+            AppGlobal::ClipEditor);
+    };
+    connect(m_quickContent, &QQuickItem::visibleChanged, this, syncVisibility);
+    connect(m_quickContent, &QQuickItem::heightChanged, this, syncVisibility);
+    connect(m_quickContent, SIGNAL(windowOriginChanged()), this, SLOT(syncQuickOrigins()));
+    connect(m_quickContent, SIGNAL(rasterScaleChanged()), this, SLOT(syncQuickOrigins()));
+    connect(m_quickContent, &QQuickItem::windowChanged, this, [this, syncVisibility] {
+        m_quickContent->setProperty("renderOrigin", quickRenderWindowOffset(*m_quickContent));
+        syncQuickOrigins();
+        syncVisibility();
+    });
+
+    connect(m_canvas->speakerMixView(), &SpeakerMixEditorView::speakerColorsChanged, this,
             &ParamEditorView::refreshSpeakerMixToolBar);
     // Refresh the speaker mix toolbar after the LanguageChange event so the
     // editor view has already rebuilt its display names for the new language.
@@ -70,50 +94,38 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
                 &ParamEditorView::refreshSpeakerMixToolBar);
     }
 
-    const auto layout = new QHBoxLayout;
-    layout->addWidget(m_infoArea);
-    layout->addWidget(m_graphicsView);
-    layout->setContentsMargins(0, 0, 0, 0);
+    QQmlComponent notice(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterEmptyState.qml")));
+    auto *canvas = m_canvas;
+    m_emptyState = qobject_cast<QQuickItem *>(notice.createWithInitialProperties(
+        {{"parent", QVariant::fromValue<QQuickItem *>(canvas)},
+         {"controlFont", QGuiApplication::font()},
+         {"colors", parameterControlPalette()}, {"externalScene", true}}));
+    if (m_emptyState) {
+        m_emptyState->setParent(canvas);
+        connect(m_emptyState, &QQuickItem::windowChanged, this, [this] {
+            m_emptyState->setProperty("renderOrigin", quickRenderWindowOffset(*m_emptyState));
+        });
+        connect(m_emptyState, SIGNAL(actionRequested()), this, SLOT(onEmptyStateAction()));
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, m_emptyState,
+                [this] { m_emptyState->setProperty("colors", parameterControlPalette()); });
+    } else {
+        qWarning() << notice.errors();
+    }
 
-    m_emptyState = new QWidget(m_graphicsView->viewport());
-    m_emptyState->setObjectName("speakerMixEmptyState");
-    m_emptyState->setAttribute(Qt::WA_NoMousePropagation);
-    m_emptyState->setAttribute(Qt::WA_StyledBackground);
-    m_emptyState->setVisible(false);
-
-    m_emptyStateTitle = new QLabel;
-    m_emptyStateTitle->setAlignment(Qt::AlignCenter);
-    m_emptyStateMessage = new QLabel;
-    m_emptyStateMessage->setAlignment(Qt::AlignCenter);
-    m_emptyStateMessage->setWordWrap(true);
-    m_emptyStateActionButton = new Button;
-
-    m_emptyStateLayout = new QVBoxLayout;
-    m_emptyStateLayout->addStretch();
-    m_emptyStateLayout->addWidget(m_emptyStateTitle, 0, Qt::AlignCenter);
-    m_emptyStateLayout->addWidget(m_emptyStateMessage, 0, Qt::AlignCenter);
-    m_emptyStateLayout->addWidget(m_emptyStateActionButton, 0, Qt::AlignCenter);
-    m_emptyStateLayout->addStretch();
-    m_emptyStateLayout->setContentsMargins(48, 12, 48, 12);
-    m_emptyStateLayout->setSpacing(8);
-    m_emptyState->setLayout(m_emptyStateLayout);
-
-    m_toolBar = new ParamEditorToolBarView;
-
-    const auto mainLayout = new QVBoxLayout();
-    mainLayout->setSpacing(0);
-    mainLayout->setContentsMargins(0, 0, 0, 0);
-    mainLayout->addWidget(m_toolBar);
-    mainLayout->addLayout(layout);
-    setLayout(mainLayout);
-    setMinimumHeight(128);
-
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, [this] {
+        const auto font = QGuiApplication::font();
+        if (m_emptyState)
+            m_emptyState->setProperty("controlFont", font);
+        m_canvas->setCanvasFont(font);
+    });
+    connect(&engine, &EditorQmlEngine::languageChanged, this,
+            &ParamEditorView::refreshParameterSupportState);
     connect(m_toolBar, &ParamEditorToolBarView::foregroundChanged, this,
             &ParamEditorView::onForegroundChanged);
     connect(m_toolBar, &ParamEditorToolBarView::backgroundChanged, this,
             &ParamEditorView::onBackgroundChanged);
-    connect(m_toolBar, &ParamEditorToolBarView::editModeChanged, m_graphicsView,
-            &ParamEditorGraphicsView::setEditMode);
+    connect(m_toolBar, &ParamEditorToolBarView::editModeChanged, m_canvas,
+            &ParamEditorCanvas::setEditMode);
     connect(m_toolBar, &ParamEditorToolBarView::previousKeyframe, this,
             &ParamEditorView::onPreviousKeyframe);
     connect(m_toolBar, &ParamEditorToolBarView::nextKeyframe, this,
@@ -124,7 +136,6 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
             &ParamEditorView::onResumeDynamicMix);
     connect(m_toolBar, &ParamEditorToolBarView::stopDynamicMix, this,
             &ParamEditorView::onStopDynamicMix);
-    connect(m_emptyStateActionButton, &Button::clicked, this, &ParamEditorView::onEmptyStateAction);
     connect(
         editorViewController, &EditorViewController::editCommandRequested, this,
         [this](const EditorInteraction::Target target, const EditorInteraction::Command command) {
@@ -132,7 +143,7 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
                 executeEditCommand(command);
         });
 
-    auto *mixView = m_graphicsView->speakerMixView();
+    auto *mixView = m_canvas->speakerMixView();
     connect(mixView, &SpeakerMixEditorView::speakerMixEdited, this,
             &ParamEditorView::onSpeakerMixEdited);
     connect(appModel, &AppModel::modelChanged, this, [this] {
@@ -142,19 +153,32 @@ ParamEditorView::ParamEditorView(QWidget *parent) : QWidget(parent) {
 }
 
 ParamEditorView::~ParamEditorView() {
-    editorViewController->unregisterInteractionArea(this);
+    editorViewController->unregisterInteractionArea(m_quickContent);
+    disconnect(m_quickContent, nullptr, this, nullptr);
+    delete m_quickContent;
+}
+
+void ParamEditorView::attachQuickPresentation(QQuickItem *slot) {
+    m_quickContent->setParentItem(slot);
+}
+
+void ParamEditorView::syncQuickOrigins() {
+    if (!m_quickContent->window())
+        return;
+    m_canvas->setWindowOrigin(quickItemWindowOrigin(*m_canvas));
+    m_infoArea->syncQuickOrigin();
 }
 
 void ParamEditorView::executeEditCommand(const EditorInteraction::Command command) const {
     if (command == EditorInteraction::Command::DeleteSelection)
-        m_graphicsView->deleteSelection();
+        m_canvas->deleteSelection();
 }
 
 void ParamEditorView::setDataContext(SingingClip *clip) {
     if (m_clip)
         disconnect(m_clip, &SingingClip::voiceContextChanged, this, nullptr);
     m_clip = clip;
-    m_graphicsView->setDataContext(clip);
+    m_canvas->setDataContext(clip);
     if (m_clip) {
         connect(m_clip, &SingingClip::voiceContextChanged, this,
                 [this](const VoiceContextChange &) {
@@ -166,12 +190,16 @@ void ParamEditorView::setDataContext(SingingClip *clip) {
     refreshParameterSupportState();
 }
 
-ParamEditorGraphicsView *ParamEditorView::graphicsView() const {
-    return m_graphicsView;
+ParamEditorCanvas *ParamEditorView::canvasItem() const {
+    return m_canvas;
+}
+
+void ParamEditorView::setTrackColorIndex(int index) {
+    m_canvas->setTrackColorIndex(index);
 }
 
 ParameterEditorViewState ParamEditorView::viewState() const {
-    const auto viewport = m_graphicsView->normalizedValueViewport();
+    const auto viewport = m_canvas->normalizedValueViewport();
     const auto span = viewport.second - viewport.first;
     return {
         .foreground = m_foregroundParam,
@@ -206,7 +234,7 @@ bool ParamEditorView::setParameterEditMode(const EditorViewGlobal::ParameterEdit
 
 bool ParamEditorView::setValueViewport(const double centerRatio, const double verticalScale) {
     return m_foregroundParam != ParamInfo::SpeakerMix &&
-           m_graphicsView->setValueViewport(centerRatio, verticalScale);
+           m_canvas->setValueViewport(centerRatio, verticalScale);
 }
 
 void ParamEditorView::resetDocumentScopedToolState() {
@@ -218,23 +246,17 @@ void ParamEditorView::resetDocumentScopedToolState() {
 }
 
 bool ParamEditorView::focusEditor() {
-    if (!m_clip || !isVisibleTo(window()))
+    if (!m_clip || !m_canvas->isVisible() || !m_canvas->window())
         return false;
-    m_graphicsView->setFocus(Qt::OtherFocusReason);
-    auto *focused = QApplication::focusWidget();
-    return focused == m_graphicsView || m_graphicsView->isAncestorOf(focused);
+    auto *focus = m_emptyState && m_emptyState->isVisible() ? m_emptyState : m_canvas;
+    focus->forceActiveFocus(Qt::OtherFocusReason);
+    return hasEditorFocus();
 }
 
-void ParamEditorView::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        refreshParameterSupportState();
-}
-
-void ParamEditorView::resizeEvent(QResizeEvent *event) {
-    QWidget::resizeEvent(event);
-    editorViewController->syncEditTargetVisibility(
-        EditorInteraction::Target::Parameters, event->size().height() > 0, AppGlobal::ClipEditor);
+bool ParamEditorView::hasEditorFocus() const {
+    auto *surface = m_quickContent->window();
+    auto *focus = surface ? surface->activeFocusItem() : nullptr;
+    return focus && (focus == m_quickContent || m_quickContent->isAncestorOf(focus));
 }
 
 void ParamEditorView::onForegroundChanged(const ParamInfo::Name name) {
@@ -242,9 +264,9 @@ void ParamEditorView::onForegroundChanged(const ParamInfo::Name name) {
     if (name == ParamInfo::SpeakerMix) {
         qDebug() << "foreground changed to Speaker Mix";
         m_infoArea->clearParamProperties();
-        m_graphicsView->setForeground(name, *paramUtils->getPropertiesByName(name));
+        m_canvas->setForeground(name, *paramUtils->getPropertiesByName(name));
 
-        auto *mixView = m_graphicsView->speakerMixView();
+        auto *mixView = m_canvas->speakerMixView();
         if (mixView && m_clip) {
             mixView->setReferenceSpeakers(m_clip->singerInfo().speakers());
             mixView->setSpeakerMixData(m_clip->speakerMixData());
@@ -255,7 +277,7 @@ void ParamEditorView::onForegroundChanged(const ParamInfo::Name name) {
     }
     qDebug() << "foreground changed" << paramUtils->nameFromType(name);
     m_infoArea->setParamProperties(*paramUtils->getPropertiesByName(name));
-    m_graphicsView->setForeground(name, *paramUtils->getPropertiesByName(name));
+    m_canvas->setForeground(name, *paramUtils->getPropertiesByName(name));
     refreshParameterSupportState();
 }
 
@@ -264,12 +286,12 @@ void ParamEditorView::onBackgroundChanged(const ParamInfo::Name name) {
     qDebug() << "background changed"
              << (name == ParamInfo::Unknown ? QStringLiteral("(None)")
                                             : paramUtils->nameFromType(name));
-    m_graphicsView->setBackground(name, *paramUtils->getPropertiesByName(name));
+    m_canvas->setBackground(name, *paramUtils->getPropertiesByName(name));
     refreshParameterSupportState();
 }
 
 void ParamEditorView::onPreviousKeyframe() const {
-    auto *mixView = m_graphicsView->speakerMixView();
+    auto *mixView = m_canvas->speakerMixView();
     if (!m_clip || !mixView)
         return;
 
@@ -277,13 +299,13 @@ void ParamEditorView::onPreviousKeyframe() const {
     const double prevTick = mixView->previousKeyframeTick(currentTick);
     if (prevTick >= 0) {
         const double projectTick = m_clip->start() + prevTick;
-        m_graphicsView->setViewportCenterAtTick(projectTick);
+        m_canvas->setViewportCenterAtTick(projectTick);
         playbackController->setPosition(projectTick);
     }
 }
 
 void ParamEditorView::onNextKeyframe() const {
-    auto *mixView = m_graphicsView->speakerMixView();
+    auto *mixView = m_canvas->speakerMixView();
     if (!m_clip || !mixView)
         return;
 
@@ -291,7 +313,7 @@ void ParamEditorView::onNextKeyframe() const {
     const double nextTick = mixView->nextKeyframeTick(currentTick);
     if (nextTick >= 0) {
         const double projectTick = m_clip->start() + nextTick;
-        m_graphicsView->setViewportCenterAtTick(projectTick);
+        m_canvas->setViewportCenterAtTick(projectTick);
         playbackController->setPosition(projectTick);
     }
 }
@@ -371,8 +393,9 @@ void ParamEditorView::onStopDynamicMix() {
     constexpr int stopDynamicMixButtonId = 1;
     MessageDialog dialog(
         tr("Stop using dynamic speaker mix?"),
-        tr("This will delete all dynamic mix keyframes and return this clip to fixed mix."), this);
-    dialog.setTitle(tr("Stop using dynamic speaker mix?"));
+        tr("This will delete all dynamic mix keyframes and return this clip to fixed mix."),
+        m_quickContent->window());
+    dialog.setHeading(tr("Stop using dynamic speaker mix?"));
     dialog.setProjectModal();
     dialog.addAccentButton(tr("停止使用动态混合"), stopDynamicMixButtonId,
                            QDialogButtonBox::AcceptRole);
@@ -386,7 +409,7 @@ void ParamEditorView::onStopDynamicMix() {
 }
 
 void ParamEditorView::refreshSpeakerMixToolBar() {
-    auto *mixView = m_graphicsView->speakerMixView();
+    auto *mixView = m_canvas->speakerMixView();
     if (mixView && m_clip) {
         mixView->setReferenceSpeakers(m_clip->singerInfo().speakers());
         mixView->setSpeakerMixData(m_clip->speakerMixData());
@@ -416,7 +439,7 @@ void ParamEditorView::refreshSpeakerMixToolBar() {
 }
 
 void ParamEditorView::refreshSpeakerMixEmptyState(const SpeakerMixData &data) {
-    const auto *mixView = m_graphicsView->speakerMixView();
+    const auto *mixView = m_canvas->speakerMixView();
     if (!mixView || !mixView->isVisible()) {
         if (m_emptyStateKind == EmptyStateKind::SpeakerMix)
             hideEmptyState();
@@ -455,8 +478,8 @@ void ParamEditorView::refreshParameterSupportState() {
     };
     const bool foregroundSupported = isSupported(m_foregroundParam);
     const bool backgroundSupported = isSupported(m_backgroundParam);
-    m_graphicsView->setForegroundBaseCurveVisible(foregroundSupported);
-    m_graphicsView->setBackgroundBaseCurveVisible(backgroundSupported);
+    m_canvas->setForegroundBaseCurveVisible(foregroundSupported);
+    m_canvas->setBackgroundBaseCurveVisible(backgroundSupported);
 
     if (m_foregroundParam == ParamInfo::SpeakerMix)
         return;
@@ -482,61 +505,30 @@ void ParamEditorView::setEmptyState(const EmptyStateKind kind, const QString &ti
     m_emptyStateKind = kind;
     m_emptyStateAction = actionText ? action : EmptyStateAction::None;
     m_emptyStateParameter = parameter;
-    m_emptyStateTitle->setText(title);
-    m_emptyStateTitle->setVisible(!title.isEmpty());
-    m_emptyStateMessageText = message;
-    m_emptyStateMessage->setText(message);
-    if (actionText)
-        m_emptyStateActionButton->setText(*actionText);
-    m_emptyStateActionButton->setVisible(actionText.has_value());
-    m_emptyStateMessage->setToolTip({});
-    m_emptyStateActionButton->setToolTip({});
-    m_emptyState->setToolTip({});
-    updateEmptyStateGeometry();
-    m_emptyState->show();
-    m_emptyState->raise();
+    if (m_emptyState) {
+        const auto &speakers = m_canvas->speakerMixView()->speakers();
+        const auto underlay = kind == EmptyStateKind::SpeakerMix && !speakers.isEmpty()
+                                  ? speakers.first().fillColor : QColor(Qt::transparent);
+        m_emptyState->setProperty("speakerFill", underlay);
+        m_emptyState->setProperty("title", title);
+        m_emptyState->setProperty("message", message);
+        m_emptyState->setProperty("actionLabel", actionText.value_or(QString{}));
+        m_canvas->setEditorInputBlocked(true);
+        m_emptyState->setVisible(true);
+        if (m_canvas->hasFocus() || m_canvas->hasActiveFocus())
+            m_emptyState->forceActiveFocus();
+    }
 }
 
 void ParamEditorView::hideEmptyState() {
     m_emptyStateKind = EmptyStateKind::None;
     m_emptyStateAction = EmptyStateAction::None;
     m_emptyStateParameter = ParamInfo::Unknown;
-    if (m_emptyState)
-        m_emptyState->hide();
-}
-
-void ParamEditorView::updateEmptyStateGeometry() {
-    if (!m_emptyState)
-        return;
-
-    const auto viewportRect = m_graphicsView->viewport()->rect();
-    m_emptyState->setGeometry(viewportRect);
-
-    const int height = viewportRect.height();
-    const bool compact = height < 180;
-    const bool minimal = height < 120;
-    const int horizontalMargin = minimal ? 12 : compact ? 24 : 48;
-    const int verticalMargin = minimal ? 4 : compact ? 8 : 12;
-    const int contentWidth =
-        std::max(1, std::min(840, viewportRect.width() - horizontalMargin * 2));
-
-    m_emptyStateTitle->setFixedWidth(contentWidth);
-    m_emptyStateMessage->setFixedWidth(contentWidth);
-    m_emptyStateMessage->setVisible(true);
-
-    if (compact) {
-        m_emptyStateMessage->setWordWrap(false);
-        m_emptyStateMessage->setText(m_emptyStateMessage->fontMetrics().elidedText(
-            m_emptyStateMessageText, Qt::ElideRight, contentWidth));
-    } else {
-        m_emptyStateMessage->setWordWrap(true);
-        m_emptyStateMessage->setText(m_emptyStateMessageText);
-    }
-
-    if (m_emptyStateLayout) {
-        m_emptyStateLayout->setContentsMargins(horizontalMargin, verticalMargin, horizontalMargin,
-                                               verticalMargin);
-        m_emptyStateLayout->setSpacing(minimal ? 4 : compact ? 6 : 8);
+    if (m_emptyState) {
+        if (m_emptyState->hasActiveFocus())
+            m_canvas->forceActiveFocus();
+        m_emptyState->setVisible(false);
+        m_canvas->setEditorInputBlocked(false);
     }
 }
 

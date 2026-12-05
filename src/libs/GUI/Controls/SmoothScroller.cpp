@@ -185,8 +185,7 @@ bool SmoothScroller::eventFilter(QObject *watched, QEvent *event) {
                     break;
                 stopGlide();
                 auto *wheelEvent = static_cast<QWheelEvent *>(event);
-                // Pass through wheel events carrying modifiers: Ctrl zooms fonts
-                // (PhonicTextEdit / LyricWrapView) and Shift/Alt are handled by the widget itself.
+                // Modified wheel events belong to the receiving control.
                 if (wheelEvent->modifiers() == Qt::NoModifier &&
                     m_wheelInput.handleWheel(wheelEvent))
                     return true;

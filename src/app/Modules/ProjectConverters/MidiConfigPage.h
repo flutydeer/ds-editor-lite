@@ -1,58 +1,48 @@
 #ifndef DS_EDITOR_LITE_MIDICONFIGPAGE_H
 #define DS_EDITOR_LITE_MIDICONFIGPAGE_H
 
-#include "Modules/ProjectFormats/IProjectConfigPage.h"
+#include "Modules/ProjectFormats/ProjectImportConfigPage.h"
 #include "Modules/ProjectFormats/UserInput.h"
-#include <lite/ProjectConverters/MidiConverter.h>
+#include <lite/ProjectConverters/MidiTextCodecConverter.h>
 
-#include <QByteArray>
-#include <QList>
-#include <QScopedPointer>
-#include <QWidget>
-
-class MidiConfigPagePrivate;
-
-// Interactive MIDI import configuration: text encoding, track selector with
-// select-all, lyrics preview and import options. Hosted by the generic
-// ProjectImportConfigDialog; the load session only consumes MidiUserInput.
-class MidiConfigPage final : public QWidget, public IProjectConfigPage {
+class MidiConfigPage final : public ProjectImportConfigPage {
     Q_OBJECT
-    Q_DECLARE_PRIVATE(MidiConfigPage)
-public:
-    explicit MidiConfigPage(const QList<MidiImportTrackInfo> &trackInfoList,
-                            QWidget *parent = nullptr);
-    ~MidiConfigPage() override;
+    Q_PROPERTY(QStringList codecNames READ codecNames NOTIFY codecNamesChanged)
+    Q_PROPERTY(int selectedCodecIndex READ selectedCodecIndex NOTIFY codecChanged)
+    Q_PROPERTY(bool separateMidiChannels READ separateMidiChannels WRITE setSeparateMidiChannels
+                   NOTIFY separateMidiChannelsChanged)
+    Q_PROPERTY(QString lyricsPreview READ lyricsPreview NOTIFY lyricsPreviewChanged)
 
-    QWidget *widget() override;
+public:
+    explicit MidiConfigPage(const QList<MidiImportTrackInfo> &trackInfoList, QObject *parent = nullptr);
 
     void setTrackInfoList(const QList<MidiImportTrackInfo> &trackInfoList);
-    QList<MidiImportTrackInfo> trackInfoList() const;
-
-    QList<int> selectedTracks() const;
+    QStringList codecNames() const;
+    int selectedCodecIndex() const;
     QByteArray selectedCodec() const;
-
-    bool separateMidiChannels() const;
-    bool importTempo() const;
-    bool importTimeSignature() const;
-
-    void detectCodec();
-
     void setSelectedCodec(const QByteArray &codec);
+    void detectCodec();
+    Q_INVOKABLE void selectCodec(int index);
+    QString lyricsPreview() const;
+    bool separateMidiChannels() const;
     void setSeparateMidiChannels(bool enabled);
-    void setImportTempo(bool enabled);
-    void setImportTimeSignature(bool enabled);
-
     MidiUserInput collectInput() const;
 
 signals:
-    void codecChanged(const QByteArray &codec);
-    void selectedTracksChanged();
+    void codecNamesChanged();
+    void codecChanged();
     void separateMidiChannelsChanged(bool enabled);
-    void importTempoChanged(bool enabled);
-    void importTimeSignatureChanged(bool enabled);
+    void lyricsPreviewChanged();
 
 private:
-    QScopedPointer<MidiConfigPagePrivate> d_ptr;
+    QString decodeTrackName(const QByteArray &name) const override;
+    QString decodeBytes(const QByteArray &bytes) const;
+    void setAutoDetectedCodec(const QByteArray &codec);
+
+    const QList<MidiTextCodecConverter::CodecInfo> m_codecs;
+    QByteArray m_codec;
+    QByteArray m_autoDetectedCodec;
+    bool m_separateMidiChannels = true;
 };
 
 #endif // DS_EDITOR_LITE_MIDICONFIGPAGE_H

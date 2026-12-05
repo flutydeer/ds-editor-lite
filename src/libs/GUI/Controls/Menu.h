@@ -6,6 +6,7 @@
 #include <QColor>
 
 class QLineEdit;
+class QStyleOptionMenuItem;
 
 class Menu : public CMenu {
     Q_OBJECT
@@ -24,6 +25,8 @@ public:
     void setShortcutTextColor(const QColor &color);
     QColor shortcutSelectedTextColor() const;
     void setShortcutSelectedTextColor(const QColor &color);
+    QStyleOptionMenuItem actionStyleOption(QAction *action) const;
+    int shortcutTextLeft(const QStyleOptionMenuItem &option, const QString &text) const;
 
 protected:
     bool event(QEvent *event) override;

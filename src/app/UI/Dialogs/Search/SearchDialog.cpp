@@ -6,177 +6,142 @@
 #include "Controller/EditorViewController.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Note.h>
-#include <lite/GUI/Controls/SmoothScroller.h>
-
+#include <lite/Support/ObjectContext.h>
 #include <QApplication>
-#include <QButtonGroup>
-#include <QCloseEvent>
-#include <QMessageBox>
-#include <QPushButton>
-#include <QVBoxLayout>
+#include <QPainter>
+#include <QQmlEngine>
+#include <QQuickImageProvider>
+#include <QScreen>
+#include <QStyle>
+#include <QStyleOptionButton>
+#include <QStyleOptionViewItem>
 
-SearchDialog::SearchDialog(SingingClip *singingClip, QWidget *parent)
-    : Dialog(parent), m_clip(singingClip) {
-    setProjectModal();
-    if (singingClip)
-        connect(singingClip, &QObject::destroyed, this, &QDialog::reject);
-    setWindowTitle(tr("Search Lyrics"));
-    resize(150, 300);
+namespace {
+    class RadioIndicators final : public QQuickImageProvider {
+    public:
+        RadioIndicators() : QQuickImageProvider(Pixmap) {}
 
-    lineEditSearch = new QLineEdit();
-
-    resultListWidget = new QListWidget();
-    resultListWidget->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    {
-        // Animate mouse-wheel scrollbar movement with OutCubic; touchpad passes through.
-        // Modifier combinations (Shift/Ctrl/...) are left untouched.
-        auto *smoothScroller = new SmoothScroller(this);
-        smoothScroller->attachTo(resultListWidget);
-    }
-    labelInfo = new QLabel(tr("Found %L1 matches").arg(0));
-
-    startWithRadioButton = new QRadioButton(tr("Starts With"));
-    startWithRadioButton->setToolTip(tr("Search from the beginning of the input text"));
-    fullSearchRadioButton = new QRadioButton(tr("Exact Match"));
-    fullSearchRadioButton->setToolTip(tr("Exact match"));
-    fuzzySearchRadioButton = new QRadioButton(tr("Contains"));
-    fuzzySearchRadioButton->setToolTip(tr("Contains the text"));
-
-    startWithRadioButton->setChecked(true);
-
-    auto *searchModeGroup = new QButtonGroup(this);
-    searchModeGroup->addButton(startWithRadioButton);
-    searchModeGroup->addButton(fullSearchRadioButton);
-    searchModeGroup->addButton(fuzzySearchRadioButton);
-
-    caseSensitiveCheckBox = new QCheckBox("Cc");
-    caseSensitiveCheckBox->setToolTip(tr("Case sensitive"));
-    regexCheckBox = new QCheckBox(".*");
-    regexCheckBox->setToolTip(tr("Regular expression"));
-
-    auto *searchTypeLayout = new QHBoxLayout();
-    searchTypeLayout->addWidget(startWithRadioButton);
-    searchTypeLayout->addWidget(fullSearchRadioButton);
-    searchTypeLayout->addWidget(fuzzySearchRadioButton);
-
-    auto *checkBoxLayout = new QHBoxLayout();
-    checkBoxLayout->addWidget(lineEditSearch);
-    checkBoxLayout->addWidget(caseSensitiveCheckBox);
-    checkBoxLayout->addWidget(regexCheckBox);
-
-    auto *resultLayout = new QHBoxLayout();
-    btnPrev = new QPushButton(tr("Previous"));
-    btnNext = new QPushButton(tr("Next"));
-
-    resultLayout->addWidget(labelInfo);
-    resultLayout->addStretch();
-    resultLayout->addWidget(btnPrev);
-    resultLayout->addWidget(btnNext);
-
-    // Build layout: radio buttons + checkboxes + results + list
-    auto *layout = new QVBoxLayout();
-    layout->addLayout(checkBoxLayout);
-    layout->addLayout(searchTypeLayout);
-    layout->addLayout(resultLayout);
-    layout->addWidget(resultListWidget);
-
-    body()->setLayout(layout);
-
-    searchText = tr("Please enter search content");
-
-    connect(lineEditSearch, &QLineEdit::textChanged, this, &SearchDialog::onSearchTextChanged);
-    connect(searchModeGroup, &QButtonGroup::buttonToggled, this,
-            [this](QAbstractButton *, bool checked) {
-                if (checked)
-                    onSearchTextChanged();
-            });
-    connect(caseSensitiveCheckBox, &QCheckBox::toggled, this, &SearchDialog::onSearchTextChanged);
-    connect(regexCheckBox, &QCheckBox::toggled, this, &SearchDialog::onSearchTextChanged);
-
-    connect(resultListWidget, &QListWidget::currentRowChanged, this,
-            &SearchDialog::onItemSelectionChanged);
-    connect(btnPrev, &QPushButton::clicked, this, &SearchDialog::onPrevClicked);
-    connect(btnNext, &QPushButton::clicked, this, &SearchDialog::onNextClicked);
-
-    btnPrev->setEnabled(false);
-    btnNext->setEnabled(false);
-
-    if (parent) {
-        const QRect parentGeometry = QApplication::primaryScreen()->geometry();
-        const int parentWidth = parentGeometry.width();
-        const int parentHeight = parentGeometry.height();
-
-        move(parentGeometry.left() + parentWidth * 3 / 4 - width() / 2,
-             parentGeometry.top() + parentHeight / 4 - height() / 2);
-    }
+        QPixmap requestPixmap(const QString &id, QSize *size, const QSize &) override {
+            const auto parts = id.split('/');
+            if (parts.size() != 6)
+                return {};
+            const auto side = parts[0].toInt();
+            const qreal dpr = float(parts[1].toDouble());
+            if (side <= 0 || dpr <= 0)
+                return {};
+            QStyleOptionButton option;
+            option.rect = {0, 0, side, side};
+            option.palette = QApplication::palette("QRadioButton");
+            option.state = QStyle::State_Enabled | QStyle::State_Active;
+            option.state |= parts[2] == "true" ? QStyle::State_On : QStyle::State_Off;
+            option.state.setFlag(QStyle::State_MouseOver, parts[3] == "true");
+            option.state.setFlag(QStyle::State_Sunken, parts[4] == "true");
+            QPixmap image(option.rect.size() * dpr);
+            image.setDevicePixelRatio(dpr);
+            image.fill(Qt::transparent);
+            {
+                QPainter painter(&image);
+                QApplication::style()->drawPrimitive(QStyle::PE_IndicatorRadioButton, &option, &painter);
+            }
+            if (size)
+                *size = image.size();
+            image.setDevicePixelRatio(1);
+            return image;
+        }
+    };
 }
 
-SearchDialog::~SearchDialog() = default;
+SearchDialog::SearchDialog(SingingClip *clip, WindowDialogs::Owner parent)
+    : QuickFormDialog(parent), m_clip(clip) {
+    setProjectModal();
+    if (clip)
+        connect(clip, &QObject::destroyed, this, &SearchDialog::reject);
+    setTitle(tr("Search Lyrics"));
+    if (!engine()->imageProvider(QStringLiteral("lyric-search-radio")))
+        engine()->addImageProvider(QStringLiteral("lyric-search-radio"), new RadioIndicators);
 
-void SearchDialog::onSearchTextChanged() {
-    resultListWidget->clear();
-    labelInfo->clear();
+    const auto font = QGuiApplication::font();
+    const auto *style = QApplication::style();
+    QStyleOptionButton radio;
+    radio.fontMetrics = QFontMetrics(font);
+    radio.text = QStringLiteral("M");
+    const auto label = radio.fontMetrics.size(Qt::TextShowMnemonic, radio.text);
+    const auto button = style->sizeFromContents(QStyle::CT_RadioButton, &radio, label);
+    QStyleOptionViewItem row;
+    row.font = font;
+    row.fontMetrics = radio.fontMetrics;
+    row.features = QStyleOptionViewItem::HasDisplay;
+    row.text = radio.text;
+    const auto item = style->sizeFromContents(QStyle::CT_ItemViewItem, &row, {});
+    setFormMargins({12 + style->pixelMetric(QStyle::PM_LayoutLeftMargin),
+                    12 + style->pixelMetric(QStyle::PM_LayoutTopMargin),
+                    12 + style->pixelMetric(QStyle::PM_LayoutRightMargin),
+                    style->pixelMetric(QStyle::PM_LayoutBottomMargin)});
+    setFormSource(QUrl(QStringLiteral("qrc:/ui/SearchLyrics.qml")),
+                  {{"controller", QVariant::fromValue(this)}, {"controlFont", font},
+                   {"rowSpacing", qMax(0, style->pixelMetric(QStyle::PM_LayoutVerticalSpacing))},
+                   {"radioSize", style->pixelMetric(QStyle::PM_ExclusiveIndicatorWidth)},
+                   {"radioSpacing", style->pixelMetric(QStyle::PM_RadioButtonLabelSpacing)},
+                   {"radioTextMargin", button.width() - label.width()},
+                   {"radioHeight", button.height()}, {"resultHeight", item.height() + 8}});
+    setMinimumWidth(320);
+    resize(320, 300);
+}
 
-    const auto mode = startWithRadioButton->isChecked()    ? QStringLiteral("starts_with")
-                      : fullSearchRadioButton->isChecked() ? QStringLiteral("exact")
-                                                           : QStringLiteral("contains");
+void SearchDialog::placeInitialWindow() {
+    if (!transientParent() || !screen() || QGuiApplication::platformName() == QStringLiteral("cocoa")) {
+        QuickDialogWindow::placeInitialWindow();
+        return;
+    }
+    const auto bounds = screen()->geometry();
+    setFramePosition({bounds.left() + bounds.width() * 3 / 4 - width() / 2,
+                      bounds.top() + bounds.height() / 4 - height() / 2});
+}
+
+QString SearchDialog::resultCountText() const {
+    return tr("Found %L1 matches").arg(m_noteIds.size());
+}
+
+void SearchDialog::search(const QString &text, const QString &mode, bool caseSensitive, bool regex) {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
+    m_matches.clear();
+    m_noteIds.clear();
+    m_currentRow = -1;
     if (auto *runtime = AppContext::instance<Automation::CoreRuntime>(); runtime && m_clip) {
         const auto matches = runtime->notes().searchNotes(
             runtime->documentVersion().documentId, Automation::ClipId(m_clip->id()),
-            lineEditSearch->text(), mode, caseSensitiveCheckBox->isChecked(),
-            regexCheckBox->isChecked());
+            text, mode, caseSensitive, regex);
         if (matches) {
             for (const auto &match : matches.get()) {
-                const auto displayText = QStringLiteral("%1 (%2)").arg(
-                    match.lyric, appModel->getBarBeatTickTime(m_clip->start() + match.localStart));
-                auto *item = new QListWidgetItem(displayText);
-                item->setData(Qt::UserRole, match.noteId.value());
-                resultListWidget->addItem(item);
+                m_matches.append(QStringLiteral("%1 (%2)").arg(
+                    match.lyric, appModel->getBarBeatTickTime(m_clip->start() + match.localStart)));
+                m_noteIds.append(match.noteId.value());
             }
         }
     }
-
-    labelInfo->setText(tr("Found %L1 matches").arg(resultListWidget->count()));
-    if (resultListWidget->count() > 0)
-        resultListWidget->setCurrentRow(0);
-    updateButtonState();
+    emit resultsChanged();
+    if (m_noteIds.isEmpty())
+        emit currentRowChanged();
+    else
+        selectRow(0);
 }
 
-void SearchDialog::onItemSelectionChanged(const int row) const {
-    const QListWidgetItem *item = resultListWidget->item(row);
-    if (item && m_clip) {
-        const int noteId = item->data(Qt::UserRole).toInt();
-        const auto &note = m_clip->findNoteById(noteId);
-        if (!note)
-            return;
-        editorViewController->showBottomPanelPage(QStringLiteral("ClipEditor"));
-        editorViewController->centerPianoRollAt(note->globalStart(), note->keyIndex());
-        clipController->selectNotes({note->id()}, true);
-    }
+void SearchDialog::selectRow(int row) {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
+    if (!m_clip || row < 0 || row >= m_noteIds.size())
+        return;
+    auto *note = m_clip->findNoteById(m_noteIds[row]);
+    if (!note)
+        return;
+    m_currentRow = row;
+    emit currentRowChanged();
+    editorViewController->showBottomPanelPage(QStringLiteral("ClipEditor"));
+    editorViewController->centerPianoRollAt(note->globalStart(), note->keyIndex());
+    clipController->selectNotes({note->id()}, true);
 }
 
-void SearchDialog::onPrevClicked() const {
-    int currentRow = resultListWidget->currentRow();
-    if (currentRow > 0) {
-        currentRow--;
-    } else {
-        currentRow = resultListWidget->count() - 1;
-    }
-    resultListWidget->setCurrentRow(currentRow);
-}
-
-void SearchDialog::onNextClicked() const {
-    int currentRow = resultListWidget->currentRow();
-    if (currentRow < resultListWidget->count() - 1) {
-        currentRow++;
-    } else {
-        currentRow = 0;
-    }
-    resultListWidget->setCurrentRow(currentRow);
-}
-
-void SearchDialog::updateButtonState() const {
-    const bool hasItems = resultListWidget->count() > 0;
-    btnPrev->setEnabled(hasItems);
-    btnNext->setEnabled(hasItems);
+void SearchDialog::step(int direction) {
+    const int count = m_noteIds.size();
+    if (count)
+        selectRow((m_currentRow + (direction < 0 ? -1 : 1) + count) % count);
 }

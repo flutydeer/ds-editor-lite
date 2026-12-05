@@ -2,77 +2,92 @@
 
 #include <lite/History/HistoryManager.h>
 #include "Controller/UndoRedoController.h"
-#include <lite/GUI/Controls/ToolButton.h>
+#include "TitleBarItem.h"
+#include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Utils/IconUtils.h>
 
-#include <QHBoxLayout>
-#include <QEvent>
-#include <QPushButton>
+#include <QQuickItem>
 
-ActionButtonsView::ActionButtonsView(QWidget *parent) : QWidget(parent) {
-    m_btnSave = new ToolButton;
-    m_btnSave->setObjectName("btnSave");
-    m_btnSave->setFixedSize(m_contentHeight, m_contentHeight);
-    m_btnSave->setActionIcon(QStringLiteral(":/svg/icons/save_16_regular.svg"));
-    m_btnSave->setToolTip(tr("Save Project"));
-    m_btnSave->installEventFilter(new ToolTipFilter(m_btnSave));
-    connect(m_btnSave, &QPushButton::clicked, this, [this] { emit saveTriggered(); });
-
-    m_btnUndo = new ToolButton;
-    m_btnUndo->setObjectName("btnUndo");
-    m_btnUndo->setFixedSize(m_contentHeight, m_contentHeight);
-    m_btnUndo->setActionIcon(QStringLiteral(":/svg/icons/arrow_undo_16_regular.svg"));
-    m_btnUndo->setEnabled(false);
-    m_btnUndo->setToolTip(tr("Undo"));
-    m_btnUndo->installEventFilter(new ToolTipFilter(m_btnUndo));
-    connect(m_btnUndo, &QPushButton::clicked, this, [this] { emit undoTriggered(); });
-
-    m_btnRedo = new ToolButton;
-    m_btnRedo->setObjectName("btnRedo");
-    m_btnRedo->setFixedSize(m_contentHeight, m_contentHeight);
-    m_btnRedo->setActionIcon(QStringLiteral(":/svg/icons/arrow_redo_16_regular.svg"));
-    m_btnRedo->setEnabled(false);
-    m_btnRedo->setToolTip(tr("Redo"));
-    m_btnRedo->installEventFilter(new ToolTipFilter(m_btnRedo));
-    connect(m_btnRedo, &QPushButton::clicked, this, [this] { emit redoTriggered(); });
-
-    auto mainLayout = new QHBoxLayout;
-    mainLayout->setContentsMargins(0, 0, 6, 0);
-    mainLayout->setSpacing(4);
-    setLayout(mainLayout);
-    setContentsMargins({});
-    mainLayout->addWidget(m_btnSave);
-    mainLayout->addWidget(m_btnUndo);
-    mainLayout->addWidget(m_btnRedo);
-
+ActionButtonsView::ActionButtonsView(QObject *parent) : QObject(parent) {
+    installEditorQuickIcons(sharedEditorQmlEngine());
+    m_undoActionName = historyManager->undoActionName();
+    m_redoActionName = historyManager->redoActionName();
+    auto properties = colors();
+    properties.insert(labels());
+    properties.insert("canUndo", historyManager->canUndo());
+    properties.insert("canRedo", historyManager->canRedo());
+    m_item = createTitleBarItem(QUrl(QStringLiteral("qrc:/ui/DocumentActions.qml")), *this,
+                                   properties);
+    m_hint = new ToolTipFilter(m_item);
+    connect(m_item, SIGNAL(saveRequested()), this, SIGNAL(saveTriggered()));
+    connect(m_item, SIGNAL(undoRequested()), this, SIGNAL(undoTriggered()));
+    connect(m_item, SIGNAL(redoRequested()), this, SIGNAL(redoTriggered()));
+    connect(m_item, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
+    connect(m_item, &QQuickItem::visibleChanged, this, [this] {
+        if (!m_item->isVisible())
+            m_hint->setHovered(false);
+    });
     connect(this, &ActionButtonsView::undoTriggered, undoRedoController,
             &UndoRedoController::requestUndo);
     connect(this, &ActionButtonsView::redoTriggered, undoRedoController,
             &UndoRedoController::requestRedo);
     connect(historyManager, &HistoryManager::undoRedoChanged, this,
             &ActionButtonsView::onUndoRedoChanged);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            [this] { updateProperties(colors()); });
+}
+
+QVariantMap ActionButtonsView::colors() const {
+    const auto palette = IconUtils::defaultActionPalette();
+    const auto *theme = ThemeManager::instance();
+    return {
+        {"iconColor",         palette.normal                                       },
+        {"disabledIconColor", palette.disabled                                     },
+        {"hoverColor",        theme->semanticColor(QStringLiteral("accent.subtle"))},
+        {"pressedColor",      theme->semanticColor(QStringLiteral("accent.muted")) }
+    };
+}
+
+QVariantMap ActionButtonsView::labels() const {
+    const auto actionLabel = [](const QString &verb, const QString &name) {
+        return name.isEmpty() ? verb : verb + QLatin1Char(' ') + name;
+    };
+    return {
+        {"saveLabel", tr("Save Project")},
+        {"undoLabel", actionLabel(tr("Undo"), m_undoActionName)},
+        {"redoLabel", actionLabel(tr("Redo"), m_redoActionName)}
+    };
+}
+
+void ActionButtonsView::updateProperties(const QVariantMap &properties) {
+    if (auto *strip = rootObject()) {
+        for (auto it = properties.cbegin(); it != properties.cend(); ++it)
+            strip->setProperty(it.key().toLatin1().constData(), it.value());
+    }
 }
 
 void ActionButtonsView::onUndoRedoChanged(bool canUndo, const QString &undoActionName, bool canRedo,
                                           const QString &redoActionName) {
     m_undoActionName = undoActionName;
     m_redoActionName = redoActionName;
-    m_btnUndo->setEnabled(canUndo);
-    m_btnUndo->setToolTip(tr("Undo") + " " + undoActionName);
-    m_btnRedo->setEnabled(canRedo);
-    m_btnRedo->setToolTip(tr("Redo") + " " + redoActionName);
+    auto properties = labels();
+    properties.insert("canUndo", canUndo);
+    properties.insert("canRedo", canRedo);
+    updateProperties(properties);
 }
 
-void ActionButtonsView::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        retranslateUi();
-}
-
-void ActionButtonsView::retranslateUi() {
+void ActionButtonsView::retranslate() {
     m_undoActionName = historyManager->undoActionName();
     m_redoActionName = historyManager->redoActionName();
-    m_btnSave->setToolTip(tr("Save Project"));
-    m_btnUndo->setToolTip(tr("Undo") + " " + m_undoActionName);
-    m_btnRedo->setToolTip(tr("Redo") + " " + m_redoActionName);
+    updateProperties(labels());
+}
+
+void ActionButtonsView::showHint(const QString &text) {
+    m_hint->setHovered(false);
+    if (!text.isEmpty()) {
+        m_hint->setTitle(text);
+        m_hint->setHovered(true, m_item);
+    }
 }

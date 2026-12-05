@@ -15,6 +15,7 @@
 #include <QtTest>
 
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <thread>
@@ -114,6 +115,8 @@ namespace {
         const auto application = std::make_unique<QCoreApplication>(argc, argv);
         auto &monitor = ShutdownMonitor::instance();
         monitor.start();
+        QElapsedTimer sinceCommit;
+        sinceCommit.start();
         monitor.commit();
         // A shutdown that keeps reaching new stages must not extend the budget: the
         // deadline counts from the commit, never from the last stage change.
@@ -124,6 +127,11 @@ namespace {
         for (;;) {
             for (const auto stage : stages) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(25));
+                if (sinceCommit.elapsed() >= 3 * ProbeBudgetMs) {
+                    QTextStream(stderr) << "Shutdown exceeded the budget while changing stages"
+                                        << Qt::endl;
+                    std::_Exit(2);
+                }
                 monitor.setStage(stage);
             }
         }
@@ -265,10 +273,7 @@ void BootstrapTests::watchdogExitsWithoutLogging() {
 }
 
 void BootstrapTests::watchdogUsesOneAbsoluteBudget() {
-    const auto outcome = runShutdownProbe(QStringLiteral("absolute-budget"), ProbeWindowMs);
-    verifyWatchdogEnded(outcome);
-    QVERIFY2(outcome.elapsedMs < 3 * ProbeBudgetMs,
-             qPrintable(QStringLiteral("stage changes pushed the exit out: ") + describe(outcome)));
+    verifyWatchdogEnded(runShutdownProbe(QStringLiteral("absolute-budget"), ProbeWindowMs));
 }
 
 void BootstrapTests::disabledHardExitIsLeftToTheParent() {

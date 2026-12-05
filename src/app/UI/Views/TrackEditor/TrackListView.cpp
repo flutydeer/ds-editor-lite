@@ -1,364 +1,284 @@
 #include "TrackListView.h"
 
-#include "Controller/TrackController.h"
-#include "TrackControlView.h"
-#include "Global/TracksEditorGlobal.h"
-#include "TrackAppendSlotView.h"
-#include <lite/GUI/Controls/TouchClaimFilter.h>
-#include <lite/GUI/Utils/WindowDialogs.h>
-
-#include <QApplication>
-#include <QDrag>
-#include <QDragMoveEvent>
-#include <QDropEvent>
-#include <QInputDevice>
-#include <QPainter>
-#include <QScrollBar>
-#include <QScroller>
-#include <QTimer>
+#include "TrackSidebarGrip.h"
+#include "TrackSeparatorItem.h"
+#include "UI/Utils/AppColorPalette.h"
+#include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Utils/QuickIconProvider.h"
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <QContextMenuEvent>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QWheelEvent>
 
-TrackListView::TrackListView(QWidget *parent) : QListWidget(parent) {
-    setObjectName("TrackListWidget");
-    setViewMode(ListMode);
-    setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    setVerticalScrollMode(ScrollPerPixel);
-    setSelectionMode(SingleSelection);
-    // Keyed on the viewport like SmoothScroller does: TouchClaimFilter's
-    // stopAncestorScroller() pins ancestor scrollers by their viewport key,
-    // so a scroller grabbed on the list itself would keep scrolling under a
-    // claimed touch.
-    QScroller::grabGesture(viewport(), QScroller::TouchGesture);
+namespace {
+    void registerTrackItems() {
+        qmlRegisterType<TrackSidebarGrip>("DsEditor.Tracks", 1, 0, "TrackSidebarGrip");
+        qmlRegisterType<TrackSidebarPreview>("DsEditor.Tracks", 1, 0, "TrackSidebarPreview");
+        qmlRegisterType<TrackSeparatorItem>("DsEditor.Tracks", 1, 0, "TrackSeparatorItem");
+        qmlRegisterUncreatableType<TrackListModel>("DsEditor.Tracks", 1, 0, "TrackListModel",
+                                                   "Provided by the active project");
+        qmlRegisterUncreatableType<TrackControlView>("DsEditor.Tracks", 1, 0, "TrackControl",
+                                                     "Provided by the arrangement");
+    }
+}
+Q_COREAPP_STARTUP_FUNCTION(registerTrackItems)
 
-    connect(&m_edgeAutoScroller, &EdgeAutoScroller::frame, this,
-            &TrackListView::onEdgeAutoScrollFrame);
-
-    // The track index label is the reorder grip. The claim sits on the
-    // viewport because the replayed mouse press must reach QAbstractItemView's
-    // drag state machine (a per-label one would be ignored and dropped), and
-    // because per-row claims would go stale as item widgets are rebuilt on
-    // every track add/remove. Touches outside the grip fall through to
-    // kinetic scrolling.
-    TouchClaimFilter::install(viewport(), [this](const QPointF &pos) {
-        return isInDragArea(pos.toPoint());
-    }, [this] {
-        // The system took the touch away mid-reorder: the release replay that
-        // follows still resets the pressed state, but must not commit the
-        // reorder it would otherwise complete.
-        m_touchReorderCancelled = true;
-        m_edgeAutoScroller.stopDrag();
+TrackListView::TrackListView(QObject *parent)
+    : QObject(parent), m_model(new TrackListModel(this)),
+      m_context(SingletonRegistry::current()) {
+    setObjectName(QStringLiteral("TrackListWidget"));
+    auto &engine = sharedEditorQmlEngine();
+    installEditorQuickIcons(engine);
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/TrackSidebar.qml")));
+    m_root = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
+        {"tracks",      QVariant::fromValue(m_model)},
+        {"presentation", QVariant::fromValue(this)},
+        {"controlFont", QGuiApplication::font()},
+        {"colors",      colors()},
+        {"hasHostBackdrop", true}
+    }));
+    if (!m_root)
+        qFatal("%s", qPrintable(component.errorString()));
+    m_root->setParent(this);
+    connect(m_root, &QQuickItem::windowChanged, this, &TrackListView::watchQuickPresentation);
+    connect(m_root, &QQuickItem::visibleChanged, this, [this] {
+        if (m_root->isVisible())
+            return;
+        m_model->cancelReorder();
+        m_model->finishEditing();
     });
+    connect(m_model, &TrackListModel::currentRowChanged, this, &TrackListView::currentRowChanged);
+    connect(m_model, &TrackListModel::scrollOffsetChanged, this,
+            &TrackListView::scrollOffsetChanged);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &TrackListView::updateStyle);
+    connect(&engine, &EditorQmlEngine::languageChanged, this, &TrackListView::retranslate);
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, &TrackListView::updateStyle);
+    updateStyle();
+}
 
-    // Enable drag and drop for track reordering
-    setDragEnabled(true);
-    viewport()->setAcceptDrops(true);
-    setDropIndicatorShown(false);
-    setDragDropMode(QAbstractItemView::InternalMove);
-    setDefaultDropAction(Qt::MoveAction);
+TrackListView::~TrackListView() {
+    if (m_presentationWindow)
+        m_presentationWindow->removeEventFilter(this);
+    disconnect(m_root, nullptr, this, nullptr);
+    delete m_root;
+}
 
-    m_dropIndicator = new QWidget(viewport());
-    m_dropIndicator->setObjectName("trackDropIndicator");
-    m_dropIndicator->setAttribute(Qt::WA_TransparentForMouseEvents);
-    m_dropIndicator->setAttribute(Qt::WA_StyledBackground);
-    m_dropIndicator->setAutoFillBackground(true);
-    m_dropIndicator->hide();
+QVariantMap TrackListView::colors() const {
+    const SingletonRegistry::Scope scope(m_context);
+    const auto *theme = ThemeManager::instance();
+    QVariantMap colors;
+    for (const auto *key : {"surface.window",
+                            "surface.panel",
+                            "surface.popup",
+                            "text.primary",
+                            "text.secondary",
+                            "control.fill.default",
+                            "control.fill.hover",
+                            "control.fill.pressed",
+                            "control.border.default",
+                            "control.foreground.disabled",
+                            "text.emphasis",
+                            "tooltip.background",
+                            "tooltip.border",
+                            "tooltip.text",
+                            "border.subtle",
+                            "selection.inactiveFill",
+                            "editor.trackHover",
+                            "editor.dropIndicator",
+                            "button.mute.checked.foreground",
+                            "button.mute.checked.fill",
+                            "button.mute.checkedHover.fill",
+                            "button.mute.checkedPressed.fill",
+                            "button.solo.checked.foreground",
+                            "button.solo.checked.fill",
+                            "button.solo.checkedHover.fill",
+                            "button.solo.checkedPressed.fill",
+                            "meter.trackBack",
+                            "meter.clipped",
+                            "meter.safe",
+                            "meter.warning",
+                            "meter.critical",
+                            "meter.readout",
+                            "meter.peakHold"})
+        colors.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
+    return colors;
+}
 
-    // Enable auto-scroll during drag operations
-    setAutoScroll(true);
-    setAutoScrollMargin(50);
+void TrackListView::updateStyle() {
+    const SingletonRegistry::Scope scope(m_context);
+    m_root->setProperty("colors", colors());
+    m_root->setProperty("controlFont", QGuiApplication::font());
+    QVariantList tracks;
+    for (int index = 0; index < 12; ++index)
+        tracks.append(AppColorPalette::instance()->baseColor(index));
+    m_root->setProperty("trackColors", tracks);
+}
 
-    // Permanent append-slot placeholder row at the bottom of the list. It
-    // mirrors the canvas append slot: disabled, non-selectable and
-    // non-draggable, excluded from track count/ordering/selection.
-    m_appendSlotItem = new QListWidgetItem;
-    m_appendSlotItem->setFlags(Qt::NoItemFlags);
-    m_appendSlotItem->setSizeHint(QSize(0, qRound(TracksEditorGlobal::trackHeight)));
-    addItem(m_appendSlotItem);
-    setItemWidget(m_appendSlotItem, new TrackAppendSlotView);
+void TrackListView::retranslate() {
+    const SingletonRegistry::Scope scope(m_context);
+    for (int index = 0; index < m_model->trackCount(); ++index)
+        m_model->trackAt(index)->refreshSingerComboPresentation();
+}
+
+bool TrackListView::routeWheel(QWheelEvent *event) {
+    if (event->modifiers() == Qt::AltModifier)
+        emit wheelVerScale(event);
+    else if (event->modifiers() == Qt::NoModifier)
+        emit wheelVerScroll(event);
+    else
+        return false;
+    event->accept();
+    return true;
+}
+
+bool TrackListView::openContextMenu(bool keyboard, const QPointF &position) {
+    auto *root = rootObject();
+    const auto index = keyboard ? currentRow() : rowAt(position);
+    auto *track = trackAt(index);
+    if (!root || !track)
+        return false;
+    const auto point = keyboard ? rowRect(index).center() : position;
+    QMetaObject::invokeMethod(root, "openTrackMenu", Q_ARG(QVariant, QVariant::fromValue(track)),
+                              Q_ARG(QVariant, QVariant::fromValue(point)));
+    return true;
+}
+
+void TrackListView::restoreSingerFocus(QQuickItem *opener) {
+    const auto source = m_presentationWindow;
+    const QPointer<QQuickItem> returnTo(opener);
+    QMetaObject::invokeMethod(this, [this, source, returnTo] {
+        if (!source || source != m_presentationWindow || !source->isVisible() ||
+            !m_root->isVisible() || QGuiApplication::modalWindow())
+            return;
+        const auto *active = QGuiApplication::focusWindow();
+        if (active && active != source && active->isVisible())
+            return;
+        auto *target = returnTo && returnTo->window() == source && returnTo->isVisible() &&
+                                     returnTo->isEnabled()
+                           ? returnTo.data()
+                           : m_root;
+        target->forceActiveFocus(Qt::PopupFocusReason);
+        if (QGuiApplication::applicationState() == Qt::ApplicationActive)
+            source->requestActivate();
+    }, Qt::QueuedConnection);
+}
+
+void TrackListView::watchQuickPresentation(QQuickWindow *window) {
+    if (m_presentationWindow)
+        m_presentationWindow->removeEventFilter(this);
+    m_model->cancelReorder();
+    m_presentationWindow = window;
+    if (m_presentationWindow)
+        m_presentationWindow->installEventFilter(this);
+}
+
+bool TrackListView::eventFilter(QObject *watched, QEvent *event) {
+    if (watched != m_presentationWindow || !rootObject() || !rootObject()->isVisible())
+        return QObject::eventFilter(watched, event);
+
+    auto *root = rootObject();
+    switch (event->type()) {
+        case QEvent::Wheel: {
+            auto *wheel = static_cast<QWheelEvent *>(event);
+            const auto local = root->mapFromScene(wheel->position());
+            if (!root->contains(local))
+                break;
+            QWheelEvent routed(local, wheel->globalPosition(), wheel->pixelDelta(),
+                               wheel->angleDelta(), wheel->buttons(), wheel->modifiers(),
+                               wheel->phase(), wheel->inverted(), wheel->source(),
+                               wheel->pointingDevice());
+            routed.setTimestamp(wheel->timestamp());
+            if (routeWheel(&routed)) {
+                event->accept();
+                return true;
+            }
+            break;
+        }
+        case QEvent::ContextMenu: {
+            const auto *menu = static_cast<QContextMenuEvent *>(event);
+            const bool keyboard = menu->reason() == QContextMenuEvent::Keyboard;
+            const auto point = root->mapFromScene(menu->pos());
+            auto *focused = m_presentationWindow->activeFocusItem();
+            const bool targetsList = keyboard ? (focused == root || root->isAncestorOf(focused))
+                                              : root->contains(point);
+            if (targetsList && openContextMenu(keyboard, point)) {
+                event->accept();
+                return true;
+            }
+            break;
+        }
+        case QEvent::KeyPress:
+            if (static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape && m_model->dragRow() >= 0) {
+                m_model->cancelReorder();
+                event->accept();
+                return true;
+            }
+            break;
+        case QEvent::TouchCancel:
+        case QEvent::WindowDeactivate:
+            m_model->cancelReorder();
+            break;
+        default:
+            break;
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+TrackListModel *TrackListView::trackModel() const {
+    return m_model;
+}
+
+QSize TrackListView::sizeHint() const {
+    // The dock uses this before the Quick scene receives its first geometry.
+    return {256, 192};
 }
 
 int TrackListView::trackCount() const {
-    return m_appendSlotItem ? count() - 1 : count();
+    return m_model->trackCount();
 }
 
-bool TrackListView::moveTrackRow(const int from, const int to) {
-    if (from == to)
-        return true;
-    if (from < 0 || from >= trackCount() || to < 0 || to >= trackCount())
-        return false;
-
-    const auto destination = to > from ? to + 1 : to;
-    return model()->moveRow({}, from, {}, destination);
+TrackControlView *TrackListView::trackAt(int index) const {
+    return m_model->trackAt(index);
 }
 
-void TrackListView::setAppendSlotHeight(const int height) {
-    if (!m_appendSlotItem)
-        return;
-    m_appendSlotItem->setSizeHint(QSize(0, height));
-    doItemsLayout();
+int TrackListView::currentRow() const {
+    return m_model->currentRow();
 }
 
-void TrackListView::mousePressEvent(QMouseEvent *event) {
-    // Check if the click is in the drag area (track index label)
-    m_dragStartPosition = event->pos();
-    m_canStartDrag = isInDragArea(event->pos());
-    // A touch-initiated reorder must not run the modal QDrag the mouse path
-    // uses: behind QDrag::exec() sits the native drag loop, which evaluates
-    // drop targets at the mouse cursor - and the cursor does not follow the
-    // finger, so the evaluation point would stay frozen at the press row and
-    // every drop would be rejected. The touch path drives the insertion
-    // indicator and the commit directly from the replayed stream instead.
-    m_touchReorder = m_canStartDrag && event->device() &&
-                     event->device()->type() == QInputDevice::DeviceType::TouchScreen;
-    if (m_touchReorder) {
-        m_dragRow = indexAt(event->pos()).row();
-        m_lastTouchPosition = event->pos();
-        // The finger may drag past the list's edges, so the rows outside the
-        // viewport stay reachable; the base autoScroll never arms on this path
-        // because the touch branch keeps the base move handler out.
-        m_edgeAutoScroller.prepareDrag(event->pos(), Qt::Vertical);
-    }
-    QListWidget::mousePressEvent(event);
-    event->ignore();
+void TrackListView::setCurrentRow(int row) {
+    m_model->setCurrentRow(row);
 }
 
-void TrackListView::mouseMoveEvent(QMouseEvent *event) {
-    if (m_touchReorder) {
-        m_lastTouchPosition = event->pos();
-        m_edgeAutoScroller.updateDragState(event->pos(),
-                                           QRectF(QPointF(0, 0), viewport()->size()),
-                                           QApplication::startDragDistance());
-        // Live insertion indicator straight from the touch stream; the base
-        // class is kept out so it cannot arm its own modal drag.
-        if (!setDropInsertionIndex(dropInsertionIndex(event->pos()))) {
-            event->ignore();
-            return;
-        }
-        event->accept();
-        return;
-    }
-    // Only allow drag if the press started in the drag area
-    if (!m_canStartDrag) {
-        // Prevent drag by not calling base class when not in drag area
-        event->ignore();
-        return;
-    }
-    QListWidget::mouseMoveEvent(event);
+QRectF TrackListView::rowRect(int index) const {
+    return m_model->rowRect(index);
 }
 
-void TrackListView::mouseReleaseEvent(QMouseEvent *event) {
-    if (m_touchReorder) {
-        m_touchReorder = false;
-        m_edgeAutoScroller.stopDrag();
-        // moveDraggedTrack() validates the insertion index itself, so a tap or
-        // a release over the source row is a no-op that just clears the state.
-        // A system cancel of the touch skips the commit: the finger never
-        // confirmed the drop, only the state cleanup still runs.
-        if (!m_touchReorderCancelled)
-            moveDraggedTrack(dropInsertionIndex(event->pos()));
-        m_touchReorderCancelled = false;
-        m_dragRow = -1;
-        clearDropIndicator();
-    }
-    // The drag arm dies with the press. Qt's touch-drag startup workaround
-    // injects a left-button-down it never releases, so later real mouse moves
-    // arrive with a phantom LeftButton; combined with a stale arm they would
-    // re-enter the base drag path on every move (each QDrag::exec failing
-    // outright) and starve the UI thread.
-    m_canStartDrag = false;
-    QListWidget::mouseReleaseEvent(event);
+int TrackListView::rowAt(const QPointF &position) const {
+    return m_model->rowAt(position);
 }
 
-void TrackListView::wheelEvent(QWheelEvent *event) {
-    const auto modifiers = event->modifiers();
-    if (modifiers == Qt::AltModifier) {
-        emit wheelVerScale(event);
-        event->accept();
-    } else if (modifiers == Qt::NoModifier) {
-        emit wheelVerScroll(event);
-        event->accept();
-    } else {
-        QListWidget::wheelEvent(event);
-    }
+qreal TrackListView::scrollOffset() const {
+    return m_model->scrollOffset();
 }
 
-void TrackListView::dragMoveEvent(QDragMoveEvent *event) {
-    QListWidget::dragMoveEvent(event);
-
-    if (!setDropInsertionIndex(dropInsertionIndex(event->position().toPoint()))) {
-        event->ignore();
-        return;
-    }
-
-    event->setDropAction(Qt::MoveAction);
-    event->accept();
+qreal TrackListView::maximumScrollOffset() const {
+    return m_model->maximumScrollOffset();
 }
 
-void TrackListView::dragLeaveEvent(QDragLeaveEvent *event) {
-    QListWidget::dragLeaveEvent(event);
-    clearDropIndicator();
+void TrackListView::setScrollOffset(qreal value) {
+    m_model->setScrollOffset(value);
 }
 
-void TrackListView::startDrag(Qt::DropActions supportedActions) {
-    // Save scroll position before drag starts
-    m_scrollPosBeforeDrag = verticalScrollBar()->value();
-
-    const auto indexes = selectedIndexes();
-    if (indexes.isEmpty())
-        return;
-
-    auto *mimeData = model()->mimeData(indexes);
-    if (!mimeData)
-        return;
-
-    auto *drag = new QDrag(this);
-    drag->setMimeData(mimeData);
-    m_dragRow = indexes.first().row();
-    if (const auto *dragItem = item(m_dragRow)) {
-        const auto rowRect = visualItemRect(dragItem);
-        const auto rowPixmap = viewport()->grab(rowRect);
-        QPixmap dragPixmap(rowPixmap.size());
-        dragPixmap.setDevicePixelRatio(rowPixmap.devicePixelRatio());
-        dragPixmap.fill(Qt::transparent);
-        {
-            QPainter painter(&dragPixmap);
-            painter.setOpacity(0.65);
-            painter.drawPixmap(QPoint{}, rowPixmap);
-        }
-        drag->setPixmap(dragPixmap);
-        drag->setHotSpot(m_dragStartPosition - rowRect.topLeft());
-    }
-    const WindowDialogs::DialogExecution execution(this);
-    drag->exec(supportedActions & ~Qt::CopyAction, Qt::MoveAction);
-    m_dragRow = -1;
-    clearDropIndicator();
+void TrackListView::setRowHeight(qreal value) {
+    m_model->setRowHeight(value);
 }
 
-void TrackListView::dropEvent(QDropEvent *event) {
-    const auto dropRow = dropInsertionIndex(event->position().toPoint());
-    const auto moved = moveDraggedTrack(dropRow);
-    clearDropIndicator();
-
-    if (!moved) {
-        event->ignore();
-        return;
-    }
-
-    event->setDropAction(Qt::MoveAction);
-    event->accept();
-}
-
-int TrackListView::dropInsertionIndex(const QPoint &pos) const {
-    const auto count = trackCount();
-    if (m_dragRow < 0 || count == 0)
-        return -1;
-
-    const auto targetItem = itemAt(pos);
-    if (!targetItem) {
-        const auto lastTrackRect = visualItemRect(item(count - 1));
-        return pos.y() >= lastTrackRect.center().y() ? count : -1;
-    }
-
-    const auto targetRow = row(targetItem);
-    if (targetRow == count)
-        return count;
-    if (targetRow < 0 || targetRow > count)
-        return -1;
-
-    const auto targetRect = visualItemRect(targetItem);
-    return pos.y() < targetRect.center().y() ? targetRow : targetRow + 1;
-}
-
-bool TrackListView::setDropInsertionIndex(const int insertionIndex) {
-    if (!isValidDropInsertionIndex(insertionIndex)) {
-        clearDropIndicator();
-        return false;
-    }
-
-    updateDropIndicator(insertionIndex);
-    return true;
-}
-
-bool TrackListView::isValidDropInsertionIndex(const int insertionIndex) const {
-    return m_dragRow >= 0 && m_dragRow < trackCount() && insertionIndex >= 0 &&
-           insertionIndex <= trackCount() && insertionIndex != m_dragRow &&
-           insertionIndex != m_dragRow + 1;
-}
-
-bool TrackListView::moveDraggedTrack(const int insertionIndex) {
-    if (!isValidDropInsertionIndex(insertionIndex))
-        return false;
-
-    const auto dragRow = m_dragRow;
-    const auto currentScrollPos = verticalScrollBar()->value();
-    // Moving downward removes the source row first, so the destination index shifts up by one.
-    const auto finalRow = insertionIndex > dragRow ? insertionIndex - 1 : insertionIndex;
-
-    TrackController::onMoveTrack(dragRow, insertionIndex);
-
-    QTimer::singleShot(0, this, [this, currentScrollPos, finalRow]() {
-        setCurrentRow(finalRow);
-        verticalScrollBar()->setValue(currentScrollPos);
-    });
-    return true;
-}
-
-void TrackListView::updateDropIndicator(const int insertionIndex) {
-    const auto count = trackCount();
-    if (!m_dropIndicator || insertionIndex < 0 || insertionIndex > count || count == 0) {
-        clearDropIndicator();
-        return;
-    }
-
-    const auto boundary = insertionIndex == count ? visualItemRect(item(count - 1)).bottom() + 1
-                                                  : visualItemRect(item(insertionIndex)).top();
-    constexpr auto indicatorHeight = 2;
-    const auto top =
-        qBound(0, boundary - indicatorHeight / 2, viewport()->height() - indicatorHeight);
-    m_dropIndicator->setGeometry(0, top, viewport()->width(), indicatorHeight);
-    m_dropIndicator->raise();
-    m_dropIndicator->show();
-}
-
-void TrackListView::clearDropIndicator() {
-    if (m_dropIndicator)
-        m_dropIndicator->hide();
-}
-
-void TrackListView::onEdgeAutoScrollFrame(const double dtMs) {
-    // Safety net: the session ended without the release reaching us (the
-    // cancel notice stops its own; this covers everything else).
-    if (!m_touchReorder || !isVisible()) {
-        m_edgeAutoScroller.stopDrag();
-        return;
-    }
-    const QRectF vpRect(QPointF(0, 0), viewport()->size());
-    const auto step = m_edgeAutoScroller.computeDragStep(m_lastTouchPosition, vpRect, dtMs);
-    if (step.y() != 0)
-        verticalScrollBar()->setValue(verticalScrollBar()->value() + step.y());
-    // Scrolling moved the rows under a stationary finger, so the insertion
-    // indicator has to be re-derived from the last known touch position.
-    setDropInsertionIndex(dropInsertionIndex(m_lastTouchPosition));
-}
-
-bool TrackListView::isInDragArea(const QPoint &pos) const {
-    // Get the item at the position
-    const auto listItem = itemAt(pos);
-    if (!listItem)
-        return false;
-
-    // Get the widget for this item
-    const auto widget = itemWidget(listItem);
-    if (!widget)
-        return false;
-
-    // Check if it's a TrackControlView and if the position is in its drag area
-    const auto trackControl = qobject_cast<TrackControlView *>(widget);
-    if (!trackControl)
-        return false;
-
-    // Convert position to widget coordinates
-    const QPoint widgetPos = widget->mapFrom(viewport(), pos);
-    return trackControl->isInDragArea(widgetPos);
+bool TrackListView::moveTrackRow(int from, int to) {
+    return m_model->move(from, to);
 }

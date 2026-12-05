@@ -19,6 +19,7 @@
 #include <QEvent>
 #include <QScopedValueRollback>
 #include <QScopeGuard>
+#include <QWindow>
 
 namespace {
     DocumentWindowManager *manager = nullptr;
@@ -37,7 +38,8 @@ DocumentWindowManager::DocumentWindowManager(AppContext &process, LastWindowBeha
     manager = this;
     if (keepsRunningWithoutWindows()) {
         const SingletonRegistry::Scope scope(m_process.services());
-        m_applicationMenu = std::make_unique<MainMenuView>(nullptr);
+        m_applicationMenu = std::make_unique<MainMenuView>(nullptr, nullptr);
+        m_applicationMenu->setParent(this);
     }
     if (process.hasGui())
         qApp->installEventFilter(this);
@@ -209,26 +211,27 @@ void DocumentWindowManager::activateApplication() {
         return;
     if (m_active) {
         activate(*m_active);
-    } else if (m_windowless && !QApplication::activeModalWidget() &&
+    } else if (m_windowless && !QGuiApplication::modalWindow() &&
                !WindowDialogs::DialogExecution::activeFor(m_process.services())) {
         createDocument();
     }
 }
 
 void DocumentWindowManager::activate(Document &document) const {
-    QWidget *window = document.window.get();
+    auto *window = document.window.get();
     if (!window)
         return;
-    if (window->isMinimized())
-        window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
-    auto *dialog = WindowDialogs::blockingDialog(window);
-    if (!dialog && !window->isEnabled() && document.window->detachedPanelWindow())
-        dialog = WindowDialogs::blockingDialog(document.window->detachedPanelWindow());
-    if (dialog)
-        window = dialog;
-    window->show();
+    if (window->windowStates().testFlag(Qt::WindowMinimized))
+        window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
+    auto *dialog = WindowDialogs::blockingWindow(*window);
+    if (dialog) {
+        dialog->raise();
+        dialog->requestActivate();
+        return;
+    }
+    window->setVisible(true);
     window->raise();
-    window->activateWindow();
+    window->requestActivate();
 }
 
 bool DocumentWindowManager::eventFilter(QObject *watched, QEvent *event) {

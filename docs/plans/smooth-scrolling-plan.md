@@ -43,7 +43,6 @@ if (isDirectManipulationEnabled() || !isMouseEventFromWheel(event)) {
 | 完成 | 视图 | 路径 | 类型 |
 |------|------|------|------|
 | ✅ | SpeakerMixList | src/app/UI/Dialogs/SpeakerMix/SpeakerMixList.cpp | QListWidget |
-| ✅ | G2pListWidget | src/app/UI/Controls/G2pListWidget.cpp | QListWidget |
 | ✅ | SearchDialog.resultListWidget | src/app/UI/Dialogs/Search/SearchDialog.cpp | QListWidget |
 | ✅ | PackageManagerDialog.listView + detailsPanelContent | src/app/UI/Dialogs/PackageManager/PackageManagerDialog.cpp | QListView + QScrollArea |
 | ✅ | AudioExportDialog.m_sourceListWidget | src/app/UI/Dialogs/Audio/AudioExportDialog.cpp | QListWidget |

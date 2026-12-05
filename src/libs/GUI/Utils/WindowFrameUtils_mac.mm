@@ -9,9 +9,12 @@
 #  endif
 
 #  include <QWindow>
+#  include <QQuickWindow>
 #  include <QWidget>
 #  include <QStyle>
 #  include <QGuiApplication>
+#  include <QImage>
+#  include <QPointer>
 #  include <QFile>
 #  include <QElapsedTimer>
 
@@ -34,7 +37,8 @@ namespace {
         bool serviceFailure = false;
     };
 
-    QByteArray captureCompositedWindow(NSWindow *window, QString &reason) {
+    QByteArray captureCompositedWindow(NSWindow *window, QString &reason,
+                                       bool includeShadow = true) {
         // A failed service must not add a timeout for every gallery item.
         static QString unavailableReason;
         if (!unavailableReason.isEmpty()) {
@@ -44,6 +48,14 @@ namespace {
         if (@available(macOS 14.4, *)) {
             const auto state = std::make_shared<WindowCaptureState>();
             const auto windowId = static_cast<CGWindowID>(window.windowNumber);
+            // The capture filter can still report an empty content rectangle just after a
+            // dialog is shown. Snapshot its actual AppKit frame on the GUI thread.
+            const NSSize frameSize = window.frame.size;
+            const CGFloat scale = window.backingScaleFactor;
+            if (frameSize.width <= 0 || frameSize.height <= 0 || scale <= 0) {
+                reason = QStringLiteral("The Cocoa window has no drawable frame");
+                return {};
+            }
             // Unlike global shareable-content enumeration, this API is limited
             // to our process and does not ask for Screen Recording permission.
             [SCShareableContent getCurrentProcessShareableContentWithCompletionHandler:^(
@@ -73,19 +85,20 @@ namespace {
                     auto config = [[[SCStreamConfiguration alloc] init] autorelease];
                     // Leave space for the compositor's real shadow. This is
                     // capture padding, not a synthesized border or shadow.
-                    const auto scale = filter.pointPixelScale;
-                    constexpr double shadowPadding = 64.0;
+                    const double shadowPadding = includeShadow ? 64.0 : 0.0;
                     config.width = static_cast<size_t>(
-                        std::ceil((filter.contentRect.size.width + 2 * shadowPadding) * scale));
+                        std::ceil((frameSize.width + 2 * shadowPadding) * scale));
                     config.height = static_cast<size_t>(
-                        std::ceil((filter.contentRect.size.height + 2 * shadowPadding) * scale));
+                        std::ceil((frameSize.height + 2 * shadowPadding) * scale));
                     config.captureResolution = SCCaptureResolutionBest;
                     config.scalesToFit = NO;
                     config.preservesAspectRatio = YES;
                     config.showsCursor = NO;
                     config.capturesAudio = NO;
                     config.includeChildWindows = NO;
-                    config.ignoreShadowsSingleWindow = NO;
+                    config.ignoreShadowsSingleWindow = !includeShadow;
+                    if (!includeShadow)
+                        config.colorSpaceName = kCGColorSpaceSRGB;
                     config.ignoreGlobalClipSingleWindow = YES;
                     config.shouldBeOpaque = NO;
                     config.backgroundColor = CGColorGetConstantColor(kCGColorClear);
@@ -150,7 +163,78 @@ namespace {
 #  endif
 }
 
+static QImage captureNativeClient(QWindow &targetWindow, QString &reason) {
+#  if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140400
+    if (![NSThread isMainThread] || !targetWindow.isTopLevel() || !targetWindow.isVisible() ||
+        targetWindow.windowStates().testFlag(Qt::WindowMinimized) ||
+        QGuiApplication::platformName() != QStringLiteral("cocoa")) {
+        reason = QStringLiteral("Capture requires a visible Cocoa window on the GUI thread");
+        return {};
+    }
+    const QPointer<QWindow> target(&targetWindow);
+    const auto id = targetWindow.handle() ? targetWindow.winId() : WId{};
+    NSView *view = reinterpret_cast<NSView *>(id);
+    NSWindow *window = view.window;
+    if (!window) {
+        reason = QStringLiteral("The test window has no native view");
+        return {};
+    }
+    const NSRect frame = window.frame;
+    const auto clientRect = [view, window] {
+        return [window convertRectToScreen:[view convertRect:view.bounds toView:nil]];
+    };
+    const NSRect client = clientRect();
+    const auto scale = window.backingScaleFactor;
+    const auto png = captureCompositedWindow(window, reason, false);
+    if (png.isEmpty())
+        return {};
+    const auto image = QImage::fromData(png, "PNG");
+    const QRect crop(qRound((NSMinX(client) - NSMinX(frame)) * scale),
+                     qRound((NSMaxY(frame) - NSMaxY(client)) * scale),
+                     qRound(NSWidth(client) * scale), qRound(NSHeight(client) * scale));
+    if (!target || !target->handle() || target->winId() != id || view.window != window ||
+        !NSEqualRects(window.frame, frame) || !NSEqualRects(clientRect(), client) ||
+        image.size() != QSize(qRound(NSWidth(frame) * scale), qRound(NSHeight(frame) * scale)) ||
+        crop.size() != target->size() * target->devicePixelRatio() ||
+        !image.rect().contains(crop)) {
+        reason = QStringLiteral("The ScreenCaptureKit frame does not match the client geometry");
+        return {};
+    }
+    return image.copy(crop);
+#  else
+    Q_UNUSED(targetWindow);
+    reason = QStringLiteral("Built without own-window ScreenCaptureKit capture");
+    return {};
+#  endif
+}
+
+QImage WindowFrameUtils::capturePresentedClient(QWidget *widget, QString &reason) {
+    if (!widget || !widget->isWindow() || !widget->windowHandle()) {
+        reason = QStringLiteral("Capture requires a visible Cocoa window on the GUI thread");
+        return {};
+    }
+    return captureNativeClient(*widget->windowHandle(), reason);
+}
+
+QImage WindowFrameUtils::capturePresentedClient(QQuickWindow &window, QString &reason) {
+    return captureNativeClient(window, reason);
+}
+
 // ReSharper disable once CppParameterMayBeConstPtrOrRef
+static void applyWindowAppearance(NSWindow *window, bool dark) {
+    window.titlebarAppearsTransparent = YES;
+    window.appearance =
+        [NSAppearance appearanceNamed:(dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua)];
+}
+
+void WindowFrameUtils::applyFrameEffects(QWindow &window) {
+    if (QGuiApplication::platformName() != QStringLiteral("cocoa") || !window.handle())
+        return;
+    auto *view = reinterpret_cast<NSView *>(window.winId());
+    applyWindowAppearance([view window],
+                          ThemeManager::instance()->colorType() != ThemeManager::ThemeColorType::Light);
+}
+
 void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
     if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
         return;
@@ -178,16 +262,19 @@ void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
     auto content = [window contentView];
     [content addSubview:visualEffectView positioned:NSWindowBelow relativeTo:nullptr];
 
-    window.titlebarAppearsTransparent = YES;
-    window.appearance =
-        [NSAppearance appearanceNamed:(dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua)];
+    applyWindowAppearance(window, dark);
 }
 
 void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
-    if (!widget || QGuiApplication::platformName() != QStringLiteral("cocoa"))
+    if (widget && widget->windowHandle())
+        mergeTitleBarIntoContent(*widget->windowHandle());
+}
+
+void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &surface) {
+    if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
         return;
 
-    auto view = reinterpret_cast<NSView *>(widget->winId());
+    auto view = reinterpret_cast<NSView *>(surface.winId());
     auto window = [view window];
     if (!window) {
         qInfo("Title bar merge deferred: the NSView has no NSWindow yet");
@@ -199,9 +286,12 @@ void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
     // replacement for the QWidget safe-area policy.
     const auto before = window.styleMask;
     const auto contentBefore = window.contentLayoutRect;
-    window.styleMask |= NSWindowStyleMaskFullSizeContentView;
-    window.titlebarAppearsTransparent = YES;
-    window.titleVisibility = NSWindowTitleHidden;
+    if (!(before & NSWindowStyleMaskFullSizeContentView))
+        window.styleMask = before | NSWindowStyleMaskFullSizeContentView;
+    if (!window.titlebarAppearsTransparent)
+        window.titlebarAppearsTransparent = YES;
+    if (window.titleVisibility != NSWindowTitleHidden)
+        window.titleVisibility = NSWindowTitleHidden;
     qInfo(
         "Title bar merge applied: styleMask 0x%lx -> 0x%lx, content layout %.0fx%.0f -> %.0fx%.0f",
         static_cast<unsigned long>(before), static_cast<unsigned long>(window.styleMask),
@@ -209,14 +299,15 @@ void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
         window.contentLayoutRect.size.height);
 }
 
-bool WindowFrameUtils::captureWindowChrome(QWidget *widget, const QString &filePath,
-                                           QString *captureMethod, CaptureBounds) {
+bool WindowFrameUtils::captureChrome(QWindow *target, const std::function<QImage()> &client,
+                                     const QString &filePath, QString *captureMethod,
+                                     CaptureBounds) {
     if (captureMethod)
         *captureMethod = QStringLiteral("failed");
-    if (!widget)
+    if (!target)
         return false;
     if (QGuiApplication::platformName() != QStringLiteral("cocoa")) {
-        const bool saved = widget->grab().save(filePath);
+        const bool saved = client().save(filePath);
         if (saved && captureMethod)
             *captureMethod = QStringLiteral("qt-client-fallback");
         qInfo("Window capture: %s (Qt client area only)", saved ? "qt-client-fallback" : "failed");
@@ -227,7 +318,7 @@ bool WindowFrameUtils::captureWindowChrome(QWidget *widget, const QString &fileP
         return false;
     }
 
-    auto view = reinterpret_cast<NSView *>(widget->winId());
+    auto view = reinterpret_cast<NSView *>(target->winId());
     NSWindow *window = [view window];
     if (!window) {
         qWarning("Chrome capture has no NSWindow");

@@ -3,13 +3,13 @@
 #include "Automation/CoreRuntime.h"
 #include "Bootstrap/AppDataPaths.h"
 #include "Bootstrap/AppEnvironment.h"
+#include "Utils/ApplicationLocale.h"
 #include "Controller/ClipController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/OutputSystem.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/RuntimeResourcesFixture.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/ClipboardSnapshot.h"
@@ -133,11 +133,10 @@ void ApplicationGuiTests::publicPlaybackDeviceFailureDoesNotOpenAModalDialog() {
 }
 
 void ApplicationGuiTests::cleanup() {
-    if (view) {
-        view->setDataContext(nullptr);
-        view.reset();
+    if (pianoWindow) {
+        pianoWindow->view().setDataContext(nullptr);
+        pianoWindow.reset();
     }
-    scene.reset();
     clipController->setClip(nullptr);
     singingClip = nullptr;
 }
@@ -169,6 +168,8 @@ Automation::CommandContext ApplicationGuiTests::commandContext() const {
 #include "Bootstrap/EditorApplication.h"
 
 int main(int argc, char **argv) {
+    ApplicationLocale::initialize();
+    AppEnvironment::configureGuiPlatform();
     EditorApplication application(argc, argv);
     ApplicationGuiTests tests;
     return QTest::qExec(&tests, argc, argv);

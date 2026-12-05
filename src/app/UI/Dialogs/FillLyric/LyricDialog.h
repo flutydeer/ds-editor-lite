@@ -7,7 +7,8 @@
 #include "Modules/FillLyric/LangCommon.h"
 #include <lite/ProjectModel/AppModel/SingerIdentifier.h>
 
-#include "UI/Dialogs/Base/Dialog.h"
+#include "UI/Dialogs/Base/QuickFormDialog.h"
+#include <QStringListModel>
 
 namespace FillLyric {
     class SplitterConfigTab;
@@ -15,37 +16,46 @@ namespace FillLyric {
     class RuleTestTab;
 }
 
-class LanguagePage;
 class Note;
-class AccentButton;
 
 struct LyricResult {
     QList<LangNote> langNotes;
     bool skipSlur = false;
 };
 
-class LyricDialog final : public Dialog {
+class LyricDialog final : public QuickFormDialog {
     Q_OBJECT
+    Q_PROPERTY(int currentTab READ currentTab WRITE setCurrentTab NOTIFY currentTabChanged)
+    Q_PROPERTY(QObject *splitterPage READ splitterPage NOTIFY pagesChanged)
+    Q_PROPERTY(QObject *taggerPage READ taggerPage NOTIFY pagesChanged)
+    Q_PROPERTY(QObject *testPage READ testPage NOTIFY pagesChanged)
 
 public:
-    explicit LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier singer,
+    explicit LyricDialog(SingingClip *clip, const QList<Note *> &notes, SingerIdentifier singer,
                          FillLyric::LyricLanguageContextPtr languageContext = {},
-                         QWidget *parent = nullptr);
+                         WindowDialogs::Owner parent = nullptr);
     ~LyricDialog() override;
 
     void setLangNotes() const;
 
     LyricResult noteResult() const;
     LyricResult exportLangNotes() const;
+    int currentTab() const { return m_currentTab; }
+    void setCurrentTab(int index);
+    QObject *splitterPage() const;
+    QObject *taggerPage() const;
+    QObject *testPage() const;
+
+signals:
+    void currentTabChanged();
+    void pagesChanged();
 
 protected:
-    void keyPressEvent(QKeyEvent *event) override;
     void accept() override;
 
 private:
-    void noteToPhonic();
+    void updateTranslations();
     void ensureTabInitialized(int index);
-    void onCurrentTabChanged(int index);
     int lyricCompactWidthFor(int expandedWidth) const;
 
     void shrinkWindowRight(const int &newWidth);
@@ -53,26 +63,14 @@ private:
 
     static void _on_modifyOption(const FillLyric::LyricTabConfig &config);
 
-    SingingClip *m_clip;
-
-    QVBoxLayout *m_mainLayout;
-    QTabWidget *m_tabWidget;
-
-    FillLyric::LyricTab *m_lyricWidget;
-    QWidget *m_splitterConfigPage = nullptr;
-    QWidget *m_taggerConfigPage = nullptr;
-    QWidget *m_ruleTestPage = nullptr;
+    QStringListModel m_tabTitles;
+    int m_currentTab = 0;
+    FillLyric::LyricTab *m_lyricTab;
 
     FillLyric::SplitterConfigTab *m_splitterConfigTab = nullptr;
     FillLyric::TaggerConfigTab *m_taggerConfigTab = nullptr;
     FillLyric::RuleTestTab *m_ruleTestTab = nullptr;
 
-    AccentButton *m_btnOk;
-    Button *m_btnCancel;
-
-    FillLyric::LyricLanguageContextPtr m_dialogLanguageContext;
-    QList<Note *> m_notes;
-    QList<LangNote> m_langNotes;
     LyricResult m_noteResult;
     bool m_lyricPreviewVisible = true;
     int m_lyricCompactWidth = 0;

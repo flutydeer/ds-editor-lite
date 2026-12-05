@@ -1,7 +1,7 @@
 #ifndef WINDOWCHROMECAPTURE_H
 #define WINDOWCHROMECAPTURE_H
 
-class QWidget;
+class EditorWorkspaceHost;
 
 // CI-only screenshot harness.
 //
@@ -15,7 +15,7 @@ class QWidget;
 // the frame mode for that run without touching the saved config.
 namespace WindowChromeCapture {
     // Arms the harness for window. Does nothing when the variable is unset.
-    void armIfRequested(QWidget &window);
+    void armIfRequested(EditorWorkspaceHost &window);
 }
 
 #endif // WINDOWCHROMECAPTURE_H

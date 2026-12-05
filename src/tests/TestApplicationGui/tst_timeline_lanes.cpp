@@ -1,31 +1,24 @@
 #include "tst_application_gui.h"
+#include <QQuickItem>
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "UI/Dialogs/Timeline/EditTempoDialog.h"
 #include "UI/Dialogs/Timeline/EditTimeSignatureDialog.h"
-#include "UI/Views/TrackEditor/InfoLane/TimeAxisLaneView.h"
-#include "UI/Views/TrackEditor/InfoLane/TempoLaneView.h"
-#include "UI/Views/TrackEditor/InfoLane/TimeSignatureLaneView.h"
+#include "UI/Views/TrackEditor/InfoLane/InfoLaneActions.h"
+#include "UI/Views/TrackEditor/InfoLane/InfoLaneItem.h"
+#include "../TestSupport/EditorContextMenus.h"
+#include "../TestSupport/WindowDialogs.h"
 
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/SvsExpressionDoubleSpinBox.h>
-#include <lite/GUI/Controls/SvsExpressionSpinBox.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 
 #include <QApplication>
-#include <QComboBox>
+#include <QClipboard>
 #include <QContextMenuEvent>
-#include <QLabel>
-#include <QMenu>
-#include <QPointer>
+#include <QQuickWindow>
 #include <QScopeGuard>
-#include <QTimer>
 #include <QtTest/QTest>
-
-#include <memory>
 
 void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers_data() {
     QTest::addColumn<bool>("timeSignature");
@@ -39,16 +32,17 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
     auto *model = context->m_appModel;
     QVERIFY(runtime.timeline().setTempo(commandContext(), 0, 120));
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 0, 4, 4));
-    std::unique_ptr<InfoLaneView> lane;
-    if (timeSignature)
-        lane = std::make_unique<TimeSignatureLaneView>();
-    else
-        lane = std::make_unique<TempoLaneView>();
-    lane->resize(800, 32);
+    QQuickWindow window;
+    window.resize(820, 50);
+    const auto kind = timeSignature ? InfoLaneItem::Kind::TimeSignature : InfoLaneItem::Kind::Tempo;
+    auto *lane = new InfoLaneItem(kind, window.contentItem());
+    lane->setPosition({10, 8});
+    lane->setSize({800, 32});
     lane->setTimeRange(0, 9600);
-    lane->show();
-    lane->activateWindow();
-    QTRY_VERIFY(lane->isActiveWindow());
+    bindInfoLaneActions(*lane, kind);
+    window.show();
+    window.requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
     historyManager->reset();
     const auto original = TestSupport::projectSnapshot(*model);
     const auto before = runtime.documentVersion();
@@ -57,52 +51,48 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
 
     const auto editAt = [&](const QPoint &position, bool accept, int value) {
         bool responded = false;
-        QTimer answer;
-        answer.setInterval(10);
-        connect(&answer, &QTimer::timeout, lane.get(), [&] {
-            QPointer<OKCancelDialog> dialog =
-                qobject_cast<OKCancelDialog *>(QApplication::activeModalWidget());
-            if (!dialog)
-                return;
-            answer.stop();
-            const auto close = qScopeGuard([&] {
-                if (dialog && dialog->isVisible())
-                    dialog->reject();
-            });
+        TestSupport::ModalDialogResponse<OKCancelDialog> answer([&](OKCancelDialog &dialog) {
+            QCOMPARE(dialog.transientParent(), &window);
+            auto *form = dialog.formItem();
+            QVERIFY(form);
+            const auto enterNumber = [&](const QString &name, const QString &expression) {
+                auto *field = form->findChild<QQuickItem *>(name);
+                QVERIFY(field);
+                QTest::mouseClick(&dialog, Qt::LeftButton, {},
+                                  field->mapToScene(QPointF(12, field->height() / 2)).toPoint());
+                QTRY_VERIFY(field->hasActiveFocus());
+                QApplication::clipboard()->setText(expression);
+                QTest::keySequence(&dialog, QKeySequence::SelectAll);
+                QTest::keySequence(&dialog, QKeySequence::Paste);
+                QCOMPARE(field->property("text").toString(), expression);
+                QTest::keyClick(&dialog, Qt::Key_Tab);
+            };
             if (timeSignature) {
-                QVERIFY(qobject_cast<EditTimeSignatureDialog *>(dialog.data()));
-                auto *numerator = dialog->findChild<SVS::ExpressionSpinBox *>("spinNumerator");
-                auto *denominator = dialog->findChild<QComboBox *>("cbDenominator");
-                QVERIFY(numerator && denominator);
-                QTest::mouseClick(numerator, Qt::LeftButton);
-                QTest::keySequence(numerator, QKeySequence::SelectAll);
-                QTest::keyClicks(numerator, QString::number(value));
-                QTest::keyClick(numerator, Qt::Key_Tab);
-                QTest::keyClick(denominator, Qt::Key_Home);
-                for (int i = 0; i < denominator->findData(8); ++i)
-                    QTest::keyClick(denominator, Qt::Key_Down);
-                QCOMPARE(denominator->currentData().toInt(), 8);
+                QVERIFY(qobject_cast<EditTimeSignatureDialog *>(&dialog));
+                auto *preset = form->findChild<QQuickItem *>(QStringLiteral("preset6_8"));
+                QTRY_VERIFY(preset && form->contains(
+                    preset->mapToItem(form, preset->boundingRect().center())));
+                enterNumber(QStringLiteral("spinNumerator"), QStringLiteral("%1+1").arg(value - 1));
+                auto *denominator =
+                    form->findChild<QQuickItem *>(QStringLiteral("cbDenominator"));
+                QVERIFY(denominator && denominator->hasActiveFocus());
+                QTest::keyClick(&dialog, Qt::Key_Home);
+                for (int i = 0; i < 3; ++i)
+                    QTest::keyClick(&dialog, Qt::Key_Down);
+                QCOMPARE(QLocale().toInt(denominator->property("displayText").toString()), 8);
             } else {
-                QVERIFY(qobject_cast<EditTempoDialog *>(dialog.data()));
+                QVERIFY(qobject_cast<EditTempoDialog *>(&dialog));
                 // The header reports the point's musical position, not its raw tick.
-                auto *message = dialog->findChild<QLabel *>(QStringLiteral("DialogMessageLabel"));
-                QVERIFY(message);
-                QCOMPARE(message->text(), QStringLiteral("003:01:000"));
-                auto *tempo = dialog->findChild<SVS::ExpressionDoubleSpinBox *>("spinTempo");
-                QVERIFY(tempo);
-                QTest::mouseClick(tempo, Qt::LeftButton);
-                QTest::keySequence(tempo, QKeySequence::SelectAll);
-                QTest::keyClicks(tempo, QString::number(value));
-                QTest::keyClick(tempo, Qt::Key_Tab);
+                QCOMPARE(dialog.description(), QStringLiteral("003:01:000"));
+                enterNumber(QStringLiteral("spinTempo"), QStringLiteral("%1*2").arg(value / 2));
             }
-            QTest::mouseClick(accept ? static_cast<QWidget *>(dialog->okButton())
-                                     : static_cast<QWidget *>(dialog->cancelButton()),
-                              Qt::LeftButton);
+            auto label = accept ? OKCancelDialog::tr("&OK") : OKCancelDialog::tr("&Cancel");
+            QVERIFY(TestSupport::clickDialogButton(dialog, label.remove(u'&')));
             responded = true;
         });
-        answer.start();
-        QTest::mouseDClick(lane.get(), Qt::LeftButton, Qt::NoModifier, position);
-        QTest::mouseRelease(lane.get(), Qt::LeftButton, Qt::NoModifier, position);
+        const auto scene = lane->mapToScene(position).toPoint();
+        QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier, scene);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, scene);
         QVERIFY(responded);
     };
     const int createdValue = timeSignature ? 6 : 150;
@@ -145,38 +135,23 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
     QCOMPARE(runtime.documentVersion().revision, before.revision + 2);
 
     const auto removeAt = [&](const QPoint &position, bool allowed) {
-        bool inspected = false;
-        QTimer choose;
-        choose.setInterval(10);
-        connect(&choose, &QTimer::timeout, lane.get(), [&] {
-            QPointer<QMenu> menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            if (!menu)
-                return;
-            choose.stop();
-            const auto close = qScopeGuard([&] {
-                if (menu && menu->isVisible())
-                    menu->close();
-            });
-            QAction *remove = nullptr;
-            const auto label = timeSignature ? TimeSignatureLaneView::tr("Remove Time Signature")
-                                             : TempoLaneView::tr("Remove Tempo");
-            for (auto *action : menu->actions()) {
-                if (action->text() == label)
-                    remove = action;
-            }
-            QVERIFY(remove);
-            QCOMPARE(remove->isEnabled(), allowed);
-            if (allowed)
-                QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                                  menu->actionGeometry(remove).center());
-            else
-                QTest::keyClick(menu, Qt::Key_Escape);
-            inspected = true;
-        });
-        choose.start();
-        QContextMenuEvent menu(QContextMenuEvent::Mouse, position, lane->mapToGlobal(position));
-        QApplication::sendEvent(lane.get(), &menu);
-        QVERIFY(inspected);
+        const auto scene = lane->mapToScene(position).toPoint();
+        QContextMenuEvent menu(QContextMenuEvent::Mouse, scene, window.mapToGlobal(scene));
+        QApplication::sendEvent(&window, &menu);
+        const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *popup = nullptr;
+        QTRY_VERIFY((popup = TestSupport::editorContextMenu()));
+        const auto label =
+            timeSignature
+                ? QCoreApplication::translate("TimeSignatureLaneView", "Remove Time Signature")
+                : QCoreApplication::translate("TempoLaneView", "Remove Tempo");
+        auto *remove = TestSupport::editorContextAction(*popup, label);
+        QVERIFY(remove);
+        QCOMPARE(remove->isEnabled(), allowed);
+        if (allowed)
+            TestSupport::clickEditorContextAction(remove);
+        else
+            TestSupport::dismissEditorContextMenu();
     };
     const auto beforeProtected = runtime.documentVersion();
     removeAt(QPoint(8, lane->height() / 2), false);
@@ -187,8 +162,8 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
     removeAt(marker, true);
     if (QTest::currentTestFailed())
         return;
+    QTRY_COMPARE(runtime.documentVersion().revision, before.revision + 3);
     QCOMPARE(TestSupport::projectSnapshot(*model), original);
-    QCOMPARE(runtime.documentVersion().revision, before.revision + 3);
     QVERIFY(runtime.history().undo(commandContext()));
     checkMarker(editedValue);
     QVERIFY(runtime.history().undo(commandContext()));
@@ -204,8 +179,7 @@ void ApplicationGuiTests::tempoDialogReportsTheBarBeatTickPosition() {
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 1, 3, 4));
     const auto messageOf = [](const int tick) {
         const EditTempoDialog dialog(tick, 120.0);
-        const auto *message = dialog.findChild<QLabel *>(QStringLiteral("DialogMessageLabel"));
-        return message ? message->text() : QString();
+        return dialog.description();
     };
     // The anchor point reads 1-based, exactly like the transport timecode.
     QCOMPARE(messageOf(0), QStringLiteral("001:01:000"));
@@ -224,12 +198,12 @@ void ApplicationGuiTests::timeAxisLaneStepKeepsLabelsApartAcrossTempos() {
         {0,    60.0 },
         {1680, 200.0}
     });
-    TimeAxisLaneView lane;
+    InfoLaneItem lane(InfoLaneItem::Kind::Seconds);
     lane.setTimeline(timeline);
-    lane.resize(800, 28);
+    lane.setSize({800, 28});
     lane.setTimeRange(0, 4800);
 
-    const auto divisions = lane.divisionsInView();
+    const auto divisions = lane.divisionsInView(lane.width());
     QVERIFY(!divisions.isEmpty());
 
     auto labels = 0;
@@ -262,15 +236,15 @@ void ApplicationGuiTests::timeAxisLaneDividesEachTempoSegmentAtItsOwnStep() {
         {0,    60.0 },
         {1920, 240.0}
     });
-    TimeAxisLaneView lane;
+    InfoLaneItem lane(InfoLaneItem::Kind::Seconds);
     lane.setTimeline(timeline);
-    lane.resize(800, 28);
+    lane.setSize({800, 28});
     lane.setTimeRange(0, 9600);
 
     const auto seamMs = timeline.tickToMs(1920.0);
     auto slowStep = 0.0;
     auto fastStep = 0.0;
-    const auto divisions = lane.divisionsInView();
+    const auto divisions = lane.divisionsInView(lane.width());
     for (qsizetype index = 1; index < divisions.size(); ++index) {
         const auto &previous = divisions.at(index - 1);
         const auto &current = divisions.at(index);

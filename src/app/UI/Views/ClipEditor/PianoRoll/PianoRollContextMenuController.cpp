@@ -1,6 +1,8 @@
 #include "PianoRollContextMenuController.h"
 
-#include "PianoRollGraphicsViewHelper.h"
+#include "PianoRollUtils.h"
+#include "AppContext.h"
+#include "Automation/CoreRuntime.h"
 #include "Controller/ClipController.h"
 #include "Controller/PlaybackController.h"
 #include "Global/AppGlobal.h"
@@ -8,10 +10,12 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "Model/ClipboardDataModel/DecodedClipboardPayload.h"
 #include "UI/Dialogs/Note/PhonemeEditorDialog.h"
+#include "UI/Views/Common/EditorContextMenuPresenter.h"
 #include "UI/Views/Common/EditorMenuPreviewGuard.h"
 #include "Utils/LanguageDisplayUtils.h"
 
-#include <lite/GUI/Controls/Menu.h>
+#include "UI/Utils/QuickMenu.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <lite/GUI/Utils/IconUtils.h>
 #include <lite/MusicBase/TimelineSnapUtils.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -19,6 +23,7 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/Utils/NotePasteUtils.h>
 #include <lite/ProjectModel/Voice/LanguageCompatibility.h>
+#include <lite/Support/ObjectContext.h>
 
 #include <QActionGroup>
 #include <QClipboard>
@@ -26,7 +31,7 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QMimeData>
-#include <QWidget>
+#include <QWindow>
 
 #include <memory>
 #include <algorithm>
@@ -68,25 +73,30 @@ namespace {
 
 } // namespace
 
-PianoRollContextMenuController::PianoRollContextMenuController(QWidget *owner)
-    : QObject(owner), m_owner(owner) {
-}
+PianoRollContextMenuController::PianoRollContextMenuController(QObject *parent)
+    : QObject(parent) {}
 
 void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &context,
                                               SingingClip *clip,
+                                              QQuickItem *menuAnchor,
                                               IPianoRollPreviewHost *previewHost,
                                               IAnchorCommandHost *anchorHost) {
-    if (!m_owner || !clip)
+    if (!clip || !menuAnchor)
+        return;
+    const QPointer<QWindow> owner(quickRenderWindow(menuAnchor));
+    if (!owner)
         return;
 
     // Right-click on the pronunciation glyph opens a dedicated quick-switch
     // menu with only the candidate pronunciations for that note.
     if (context.pronunciationTarget) {
-        showPronunciationOnlyMenu(context, clip);
+        showPronunciationOnlyMenu(context, clip, menuAnchor);
         return;
     }
 
-    Menu menu(m_owner);
+    auto actions = std::make_unique<QuickMenu>();
+    auto &menu = *actions;
+    const QPointer<QQuickItem> anchor(menuAnchor);
     QAction *previewAction = nullptr;
     if (context.target == PianoRollMenuContext::Target::Anchor) {
         if (!anchorHost)
@@ -129,7 +139,7 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
 
         const auto singerInfo = clip->singerInfo();
         const auto support = LanguageCompatibility::conversionSupport(singerInfo);
-        auto *languageMenu = new Menu(tr("Language"), &menu);
+        auto *languageMenu = new QuickMenu(tr("Language"), &menu);
         auto *languageGroup = new QActionGroup(languageMenu);
         languageGroup->setExclusive(true);
 
@@ -182,7 +192,7 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
 
         auto *fillLyrics = menu.addAction(tr("Fill lyrics..."));
         connect(fillLyrics, &QAction::triggered, clipController,
-                [this] { clipController->onFillLyric(m_owner); });
+                [owner] { clipController->onFillLyric(owner.data()); });
 
         auto *shiftLyricsBackward = menu.addAction(tr("Move Lyrics Backward"));
         shiftLyricsBackward->setEnabled(
@@ -195,7 +205,10 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
         auto *editPhonemes = menu.addAction(tr("Edit Phonemes..."));
         editPhonemes->setEnabled(context.phonemeEditorEnabled);
         connect(editPhonemes, &QAction::triggered, this,
-                [this, clip, noteId = context.noteId] { openPhonemeEditor(clip, noteId); });
+                [this, owner, clipId = clip->id(), noteId = context.noteId] {
+                    openPhonemeEditor(qobject_cast<SingingClip *>(appModel->findClipById(clipId)),
+                                      noteId, owner.data());
+                });
 
         // Reset phoneme durations: clear manual edited offsets back to the model
         // baseline, cascading to adjacent edited words that would overlap.
@@ -204,7 +217,7 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
         resetPhonemes->setIcon(
             IconUtils::menuIcon(QStringLiteral(":/svg/icons/history_16_regular.svg")));
         connect(resetPhonemes, &QAction::triggered, this,
-                [this] { clipController->onResetPhonemeOffsets(m_owner); });
+                [owner] { clipController->onResetPhonemeOffsets(owner.data()); });
 
         menu.addSeparator();
 
@@ -224,17 +237,17 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
         auto *split = menu.addAction(tr("Split Note"));
         split->setIcon(
             IconUtils::menuIcon(QStringLiteral(":/svg/icons/arrow_split_16_filled.svg")));
-        const auto splitPos = PianoRollGraphicsViewHelper::splitPreviewPosition(
+        const auto splitPos = PianoRollUtils::splitPreviewPosition(
             clip, clip->findNoteById(context.noteId), context.globalTick);
         split->setEnabled(splitPos.valid);
         previewAction = split;
         connect(split, &QAction::hovered, this,
-                [previewHost, noteId = context.noteId, tick = context.globalTick] {
-                    if (previewHost)
+                [anchor, previewHost, noteId = context.noteId, tick = context.globalTick] {
+                    if (anchor && previewHost)
                         previewHost->showPianoRollSplitPreview(noteId, tick);
                 });
         connect(split, &QAction::triggered, this, [context] {
-            (void) PianoRollGraphicsViewHelper::splitNote(context.noteId, context.globalTick);
+            (void) PianoRollUtils::splitNote(context.noteId, context.globalTick);
         });
         menu.addSeparator();
 
@@ -242,7 +255,7 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
         searchLyrics->setIcon(
             IconUtils::menuIcon(QStringLiteral(":/svg/icons/search_16_regular.svg")));
         connect(searchLyrics, &QAction::triggered, clipController,
-                [this] { clipController->onSearchLyric(m_owner); });
+                [owner] { clipController->onSearchLyric(owner.data()); });
     } else {
         const auto payload = decodeClipboardNotes();
         auto *paste = menu.addAction(tr("&Paste"));
@@ -259,8 +272,8 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
             const auto previewTick = clip->start() + NotePasteUtils::resolveLocalAnchor(
                                                          Clip::ClipCommonProperties(*clip),
                                                          context.globalTick, snappedTick);
-            connect(paste, &QAction::hovered, this, [previewHost, previewData, previewTick] {
-                if (previewHost)
+            connect(paste, &QAction::hovered, this, [anchor, previewHost, previewData, previewTick] {
+                if (anchor && previewHost)
                     previewHost->showPianoRollPastePreview(previewData, previewTick);
             });
             connect(paste, &QAction::triggered, this, [payload, previewTick] {
@@ -269,13 +282,13 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
         }
     }
 
-    new EditorMenuPreviewGuard(&menu, previewAction, [previewHost] {
-        if (previewHost) {
+    new EditorMenuPreviewGuard(&menu, previewAction, [anchor, previewHost] {
+        if (anchor && previewHost) {
             previewHost->clearPianoRollPastePreview();
             previewHost->clearPianoRollSplitPreview();
         }
     });
-    menu.exec(context.globalPos);
+    EditorContextMenuPresenter::popup(std::move(actions), menuAnchor, context.globalPos);
 }
 
 void PianoRollContextMenuController::cutSelection() const {
@@ -303,7 +316,7 @@ void PianoRollContextMenuController::selectAll() const {
     clipController->onSelectAllNotes();
 }
 
-bool PianoRollContextMenuController::appendPronunciationCandidateActions(Menu &menu,
+bool PianoRollContextMenuController::appendPronunciationCandidateActions(QuickMenu &menu,
                                                                          SingingClip *clip,
                                                                          const int noteId) const {
     if (!clip || noteId < 0)
@@ -327,7 +340,8 @@ bool PianoRollContextMenuController::appendPronunciationCandidateActions(Menu &m
     auto *pronGroup = new QActionGroup(&menu);
     pronGroup->setExclusive(true);
     for (const auto &candidate : candidates) {
-        auto *action = menu.addAction(candidate, this, [this, noteId, candidate] {
+        auto *action = menu.addAction(candidate);
+        connect(action, &QAction::triggered, this, [this, noteId, candidate] {
             clipController->onNotePronunciationEdited(noteId, candidate);
         });
         action->setCheckable(true);
@@ -339,28 +353,39 @@ bool PianoRollContextMenuController::appendPronunciationCandidateActions(Menu &m
 }
 
 void PianoRollContextMenuController::showPronunciationOnlyMenu(const PianoRollMenuContext &context,
-                                                               SingingClip *clip) const {
-    if (!m_owner || !clip)
+                                                               SingingClip *clip,
+                                                               QQuickItem *menuAnchor) const {
+    if (!clip)
         return;
 
-    Menu menu(m_owner);
+    auto menu = std::make_unique<QuickMenu>();
     // If the note has no switchable candidates, do not show an empty menu.
-    if (!appendPronunciationCandidateActions(menu, clip, context.noteId))
+    if (!appendPronunciationCandidateActions(*menu, clip, context.noteId))
         return;
-    menu.exec(context.globalPos);
+    EditorContextMenuPresenter::popup(std::move(menu), menuAnchor, context.globalPos);
 }
 
-void PianoRollContextMenuController::openPhonemeEditor(SingingClip *clip, const int noteId) const {
+void PianoRollContextMenuController::openPhonemeEditor(SingingClip *clip, const int noteId,
+                                                      QWindow *owner) const {
     if (!clip)
         return;
     auto *note = clip->findNoteById(noteId);
-    if (!note || !note->canEditPhonemes())
+    const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
+    if (!note || !note->canEditPhonemes() || !runtime)
         return;
-    auto *dialog = new PhonemeEditorDialog(note, m_owner);
-    connect(dialog, &PhonemeEditorDialog::accepted, this, [dialog, noteId] {
-        clipController->onNotePhonemesEdited(noteId, dialog->phonemeNames());
+    const auto version = runtime->documentVersion();
+    auto *dialog = new PhonemeEditorDialog(note, owner);
+    connect(dialog, &QuickFormDialog::finished, dialog, &QObject::deleteLater);
+    connect(this, &QObject::destroyed, dialog, &QObject::deleteLater);
+    connect(note, &QObject::destroyed, dialog, &PhonemeEditorDialog::reject);
+    ObjectContext::connect(dialog, &PhonemeEditorDialog::accepted, this,
+                           [dialog, runtime, version, noteId, target = QPointer(clip)] {
+        if (runtime && runtime->documentVersion() == version && target &&
+            clipController->clip() == target)
+            clipController->onNotePhonemesEdited(noteId, dialog->phonemeNames());
     });
     dialog->show();
+    dialog->requestActivate();
 }
 
 bool PianoRollContextMenuController::canResetPhonemeDurations(const SingingClip *clip,

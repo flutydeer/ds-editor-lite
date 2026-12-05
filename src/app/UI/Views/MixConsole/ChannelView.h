@@ -1,93 +1,103 @@
-#ifndef CHANNELVIEW_H
-#define CHANNELVIEW_H
+#pragma once
 
+#include <lite/Core/SingletonRegistry.h>
+#include <lite/GUI/Controls/LevelMeterViewModel.h>
 #include <lite/ProjectModel/Interface/ITrack.h>
 
-#include <QWidget>
+#include <QColor>
+#include <QObject>
+#include <QPointer>
 
-class PanSlider;
 class Track;
-class TrackControl;
-class Button;
-class QVBoxLayout;
-class QHBoxLayout;
-class QStackedWidget;
-class QLabel;
-class InlineEditLabel;
-class Fader;
-class LevelMeter;
 
-class ChannelView : public QWidget, public ITrack {
+class ChannelView final : public QObject, public ITrack {
     Q_OBJECT
-    Q_PROPERTY(bool isMasterChannel READ isMasterChannel)
-
+    Q_PROPERTY(bool master READ isMasterChannel CONSTANT)
+    Q_PROPERTY(QString name READ name NOTIFY nameChanged)
+    Q_PROPERTY(double gain READ gain NOTIFY controlChanged)
+    Q_PROPERTY(double pan READ pan NOTIFY controlChanged)
+    Q_PROPERTY(bool muted READ muted NOTIFY controlChanged)
+    Q_PROPERTY(bool solo READ solo NOTIFY controlChanged)
+    Q_PROPERTY(QColor activeColor READ activeColor NOTIFY colorsChanged)
+    Q_PROPERTY(QColor indexColor READ indexColor NOTIFY colorsChanged)
+    Q_PROPERTY(QColor indexTextColor READ indexTextColor NOTIFY colorsChanged)
+    Q_PROPERTY(LevelMeterViewModel *levels READ levels NOTIFY levelsChanged)
 public:
-    explicit ChannelView(QWidget *parent = nullptr);
-    explicit ChannelView(Track &track, QWidget *parent = nullptr);
+    explicit ChannelView(Track *track, QObject *parent);
+
+    bool isMasterChannel() const {
+        return m_master;
+    }
 
     Track &context() const;
-    void setIsMasterChannel(bool on);
-    [[nodiscard]] bool isMasterChannel() const;
-    [[nodiscard]] TrackControl control() const override;
-    [[nodiscard]] QString name() const override;
-    [[nodiscard]] int colorIndex() const override;
-    void setColorIndex(int colorIndex) override;
 
-    [[nodiscard]] PanSlider *const &panSlider() const;
-    [[nodiscard]] Fader *const &fader() const;
-    [[nodiscard]] LevelMeter *const &levelMeter() const;
-    void updateChannelColor();
+    QString name() const override {
+        return m_name;
+    }
 
-public slots:
+    TrackControl control() const override {
+        return m_control;
+    }
+
+    int colorIndex() const override;
+    void setColorIndex(int index) override;
     void setName(const QString &name) override;
-    void setChannelIndex(int index);
     void setControl(const TrackControl &control) override;
+    void setLevels(LevelMeterViewModel *levels);
+
+    LevelMeterViewModel *levels() const {
+        return m_levels;
+    }
+
+    double gain() const {
+        return m_control.gain();
+    }
+
+    double pan() const {
+        return m_control.pan();
+    }
+
+    bool muted() const {
+        return m_control.mute();
+    }
+
+    bool solo() const {
+        return m_control.solo();
+    }
+
+    QColor activeColor() const;
+    QColor indexColor() const;
+    QColor indexTextColor() const;
+
+    Q_INVOKABLE void previewGain(double gain);
+    Q_INVOKABLE void previewPan(double pan);
+    Q_INVOKABLE void commitGain(double gain);
+    Q_INVOKABLE void commitPan(double pan);
+    Q_INVOKABLE void toggleMute();
+    Q_INVOKABLE void toggleSolo();
+    Q_INVOKABLE void resetClip();
+    Q_INVOKABLE QString gainText(double gain) const;
+    Q_INVOKABLE QString panText(double pan) const;
+    void submitValue(bool pan, const QString &text);
 
 signals:
-    void controlChanged(const TrackControl &control);
+    void nameChanged();
+    void controlChanged();
+    void colorsChanged();
+    void levelsChanged();
 
 private:
-    void onPanMoved(double pan);
-    void onPanReleased(double pan);
-    void onPanEdited(const QString &text);
-
-    void onFaderMoved(double gain);
-    void onFaderReleased(double gain);
-    void onGainEdited(const QString &text);
-    void onPeakChanged(double peak);
-
-    void initUi();
+    void synchronize();
+    void submit(const TrackControl &control);
     static QString gainValueToString(double gain);
     static QString panValueToString(double pan);
     static bool tryParseGainValue(const QString &text, double &gain);
     static bool tryParsePanValue(const QString &text, double &pan);
-    QVBoxLayout *buildPanSliderLayout();
-    QHBoxLayout *buildFaderLevelMeterLayout();
-    QVBoxLayout *buildChannelContentLayout();
-    QStackedWidget *buildMuteSoloStack();
-    QStackedWidget *buildIndexStack();
 
-    Track *m_context = nullptr;
-    bool m_isMasterChannel = false;
-    bool m_notifyBarrier = false;
-
-    PanSlider *m_panSlider = nullptr;
-    InlineEditLabel *m_elPan = nullptr;
-
-    Fader *m_fader = nullptr;
-    InlineEditLabel *m_elGain = nullptr;
-
-    LevelMeter *m_levelMeter = nullptr;
-    QLabel *m_lbPeakLevel = nullptr;
-
-    Button *m_btnMute = nullptr;
-    Button *m_btnSolo = nullptr;
-
-    QLabel *m_lbTitle = nullptr;
-    QLabel *m_lbIndex = nullptr;
-
-    QStackedWidget *m_muteSoloStack = nullptr;
-    QStackedWidget *m_indexStack = nullptr;
+    SingletonRegistry::Context m_context;
+    QPointer<Track> m_track;
+    QPointer<LevelMeterViewModel> m_levels;
+    bool m_master;
+    QString m_name;
+    TrackControl m_control;
 };
-
-#endif // CHANNELVIEW_H

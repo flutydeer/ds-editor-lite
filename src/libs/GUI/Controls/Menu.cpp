@@ -82,6 +82,23 @@ void Menu::setShortcutSelectedTextColor(const QColor &color) {
     m_shortcutSelectedTextColor = color;
 }
 
+QStyleOptionMenuItem Menu::actionStyleOption(QAction *action) const {
+    QStyleOptionMenuItem option;
+    initStyleOption(&option, action);
+    option.rect = actionGeometry(action);
+    return option;
+}
+
+int Menu::shortcutTextLeft(const QStyleOptionMenuItem &option, const QString &text) const {
+    const int right = property("submenuArrowSpace").toBool() ? 36 : 6;
+    if (!m_shortcutTextColor.isValid() || !option.state.testFlag(QStyle::State_Enabled))
+        return option.rect.right() - right - option.reservedShortcutWidth;
+    // A row carrying both a shortcut and a chevron needs a gap before the trailing arrow.
+    const int inset =
+        option.menuItemType == QStyleOptionMenuItem::SubMenu ? qMax(34, right) : right;
+    return option.rect.right() + 1 - inset - option.fontMetrics.horizontalAdvance(text);
+}
+
 void Menu::initUi() {
 #ifdef Q_OS_WIN
     if (SystemUtils::isWindows11()) {
@@ -152,20 +169,12 @@ void Menu::paintEvent(QPaintEvent *event) {
     // Keep in sync with QMenu::item in controls.qss. QStyleSheetStyle right-aligns
     // shortcut text to contentsRect().right(), i.e. item.right() - padding-right.
     const int paddingRight = property("submenuArrowSpace").toBool() ? 36 : 6;
-    // The custom chevron covers item.right()-20 .. -7. QStyleSheetStyle's
-    // sizeFromContents() reserves no arrow width for a tabbed row (QWindowsStyle
-    // adds tabSpacing instead), so a row carrying BOTH a chevron and a shortcut
-    // must move its shortcut left by (20px arrow inset + 12px gap + 2px slack
-    // - its own right inset) to keep them apart.
-    const int chevronShift = qMax(0, 34 - paddingRight);
 
     for (const auto action : actions()) {
         if (!action || action->isSeparator() || !event->rect().intersects(actionGeometry(action)))
             continue;
 
-        QStyleOptionMenuItem option;
-        initStyleOption(&option, action);
-        option.rect = actionGeometry(action);
+        const auto option = actionStyleOption(action);
 
         const QColor color = option.palette.color(
             (option.state & QStyle::State_Enabled) ? QPalette::Active : QPalette::Disabled,
@@ -220,8 +229,7 @@ void Menu::paintEvent(QPaintEvent *event) {
         QRect eraseRect;
         if (repaintShortcut) {
             textWidth = option.fontMetrics.horizontalAdvance(shortcutText);
-            textLeft = option.rect.right() - paddingRight - textWidth + 1 -
-                       (hasSubMenu ? chevronShift : 0);
+            textLeft = shortcutTextLeft(option, shortcutText);
             // Cover both the original shortcut position and the shifted one.
             eraseRect = QRect(textLeft - 2, option.rect.top(),
                               option.rect.right() - paddingRight + 2 - (textLeft - 2),

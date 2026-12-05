@@ -1,19 +1,17 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/LyricRuleItems.h"
 #include "../TestSupport/VoicebankFixture.h"
+#include "../TestSupport/WindowDialogs.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/FillLyric/Utils/TaggerRuleOrder.h"
 #include "Modules/FillLyric/Utils/TextTagger.h"
-#include "Modules/FillLyric/Widgets/RuleListItemWidget.h"
-#include "Modules/FillLyric/Widgets/RuleListWidget.h"
-#include "Modules/FillLyric/Widgets/TaggerConfigTab.h"
-#include "Modules/FillLyric/Widgets/TaggerDetailPanel.h"
+#include "Modules/FillLyric/Views/TaggerConfigTab.h"
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
 
-#include <lite/GUI/Controls/ComboBox.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/Note.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
@@ -27,32 +25,21 @@ namespace {
     }
 }
 #include <QApplication>
-#include <QAbstractScrollArea>
-#include <QCheckBox>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeySequence>
-#include <QLineEdit>
-#include <QMessageBox>
-#include <QPlainTextEdit>
-#include <QPushButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
-#include <QTabBar>
-#include <QTabWidget>
-#include <QTimer>
+#include <QWindow>
 #include <QtTest/QTest>
 
 namespace {
-    QPushButton *buttonWithText(QWidget &parent, const QString &text) {
-        for (auto *button : parent.findChildren<QPushButton *>()) {
-            if (button->text() == text)
-                return button;
-        }
-        return nullptr;
-    }
+    using TestSupport::lyricRuleControl;
+    using TestSupport::lyricRuleRow;
+    using TestSupport::clickLyricRuleControl;
+    using TestSupport::typeLyricRuleText;
 
     QStringList currentEngineOrder() {
         QList<FillLyric::TaggerRuleIdentity> identities;
@@ -84,94 +71,54 @@ namespace {
 
     void openTaggerPage(LyricDialog &dialog) {
         dialog.show();
-        dialog.activateWindow();
-        QTRY_VERIFY(dialog.isActiveWindow());
-        auto *tabs = dialog.findChild<QTabWidget *>();
-        QVERIFY(tabs);
-        int index = -1;
-        for (int row = 0; row < tabs->count(); ++row) {
-            if (tabs->tabText(row) == LyricDialog::tr("Tagger"))
-                index = row;
-        }
-        QVERIFY(index >= 0);
-        QTest::mouseClick(tabs->tabBar(), Qt::LeftButton, Qt::NoModifier,
-                          tabs->tabBar()->tabRect(index).center());
-        QCOMPARE(tabs->currentIndex(), index);
-        auto *page = dialog.findChild<FillLyric::TaggerConfigTab *>();
-        QVERIFY(page);
-        QTRY_VERIFY(page->isVisible());
+        dialog.requestActivate();
+        QTRY_VERIFY(dialog.isActive());
+        TestSupport::selectLyricRuleTab(dialog.formItem(), LyricDialog::tr("Tagger"));
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = lyricRuleControl(dialog.formItem(), QStringLiteral("TaggerConfigTab"))) &&
+                    page->isVisible());
     }
 
-    void selectRule(FillLyric::RuleListWidget &list, const int row) {
-        auto *item = list.item(row);
-        QVERIFY(item);
-        list.scrollToItem(item);
-        QCoreApplication::processEvents();
-        const auto visibleRect = list.visualItemRect(item).intersected(list.viewport()->rect());
-        QVERIFY(!visibleRect.isEmpty());
-        QTest::mouseClick(list.viewport(), Qt::LeftButton, Qt::NoModifier, visibleRect.center());
-        QCOMPARE(list.currentRow(), row);
+    void selectEndRule(QQuickItem &page, Qt::Key key) {
+        auto *list = lyricRuleControl(&page, QStringLiteral("lyricRuleList"));
+        QVERIFY(list && list->property("count").toInt() > 0);
+        list->forceActiveFocus();
+        QTest::keyClick(page.window(), key);
+        QCOMPARE(list->property("currentIndex").toInt(),
+                 key == Qt::Key_Home ? 0 : list->property("count").toInt() - 1);
     }
 
-    FillLyric::RuleListItemWidget *customRow(FillLyric::RuleListWidget &list) {
-        for (int row = 0; row < list.count(); ++row) {
-            auto *widget =
-                qobject_cast<FillLyric::RuleListItemWidget *>(list.itemWidget(list.item(row)));
-            if (widget && !widget->isBuiltin())
-                return widget;
-        }
-        return nullptr;
-    }
-
-    template <typename Editor>
-    void typeText(Editor *editor, const QString &text) {
-        QVERIFY(editor);
-        QTRY_VERIFY(editor->isVisible());
-        QWidget *target = editor;
-        if (auto *scrollArea = qobject_cast<QAbstractScrollArea *>(editor))
-            target = scrollArea->viewport();
-        QTest::mouseClick(target, Qt::LeftButton);
-        QTRY_VERIFY(editor->hasFocus());
-        QTest::keySequence(editor, QKeySequence::SelectAll);
-        QTest::keyClicks(editor, text);
-    }
-
-    struct EntryEditors {
-        ComboBox *language = nullptr;
-        QLineEdit *tag = nullptr;
-        QPlainTextEdit *pattern = nullptr;
-    };
-
-    EntryEditors entryEditors(FillLyric::TaggerDetailPanel &details) {
-        EntryEditors editors;
-        for (auto *combo : details.findChildren<ComboBox *>()) {
-            if (combo->isVisible() && combo->isEditable())
-                editors.language = combo;
-        }
-        for (auto *edit : details.findChildren<QLineEdit *>()) {
-            if (edit->isVisible() && (!editors.language || edit != editors.language->lineEdit()))
-                editors.tag = edit;
-        }
-        for (auto *edit : details.findChildren<QPlainTextEdit *>()) {
-            if (edit->isVisible() && !edit->isReadOnly())
-                editors.pattern = edit;
-        }
-        return editors;
-    }
-
-    void editRule(FillLyric::TaggerDetailPanel &details, const QString &language,
+    void editRule(QQuickItem &page, const QString &language,
                   const QString &tag, const QString &pattern) {
-        EntryEditors editors;
-        QTRY_VERIFY2((editors = entryEditors(details)).language && editors.language->lineEdit() &&
-                         editors.tag && editors.pattern,
-                     "The custom tagger entry editors must be visible before typing");
-        typeText(editors.language->lineEdit(), language);
+        auto *languageField = lyricRuleControl(&page, QStringLiteral("taggerRuleLanguage"));
+        auto *tagField = lyricRuleControl(&page, QStringLiteral("taggerEntryTag0"));
+        auto *patternField = lyricRuleControl(&page, QStringLiteral("taggerEntryValues0"));
+        QVERIFY(languageField && tagField && patternField);
+        typeLyricRuleText(languageField, language);
         if (QTest::currentTestFailed())
             return;
-        typeText(editors.tag, tag);
+        typeLyricRuleText(tagField, tag);
         if (QTest::currentTestFailed())
             return;
-        typeText(editors.pattern, pattern);
+        typeLyricRuleText(patternField, pattern);
+    }
+
+    void chooseTaggerOption(QQuickItem &page, const QString &name, int index) {
+        auto *choice = lyricRuleControl(&page, name);
+        QVERIFY(choice && index >= 0);
+        auto *indicator = choice->property("indicator").value<QQuickItem *>();
+        QVERIFY(indicator);
+        clickLyricRuleControl(indicator);
+        auto *popup = choice->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        auto *list = popup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(list);
+        QQuickItem *option = nullptr;
+        QTRY_VERIFY(popup->property("opened").toBool() && (option = lyricRuleRow(list, index)));
+        QTest::mouseMove(option->window(), TestSupport::quickCenter(option));
+        clickLyricRuleControl(option);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QCOMPARE(choice->property("currentIndex").toInt(), index);
     }
 
     void verifyTag(const std::string &token, const std::string &language, const std::string &tag) {
@@ -211,59 +158,95 @@ void ApplicationGuiTests::taggerRuleInputsApplyPersistAndReopen() {
         openTaggerPage(dialog);
         if (QTest::currentTestFailed())
             return;
-        auto *page = dialog.findChild<FillLyric::TaggerConfigTab *>();
-        auto *list = page->findChild<FillLyric::RuleListWidget *>();
-        auto *details = page->findChild<FillLyric::TaggerDetailPanel *>();
-        auto *add = buttonWithText(*page, QStringLiteral("+"));
-        auto *apply = buttonWithText(*page, FillLyric::TaggerConfigTab::tr("Apply"));
-        auto *remove = buttonWithText(*page, QStringLiteral("-"));
-        QVERIFY(list && details && add && apply && remove);
-        QVERIFY(list->count() > 0);
-        selectRule(*list, 0);
+        dialog.resize(dialog.minimumSize());
+        auto *controller = dialog.findChild<FillLyric::TaggerConfigTab *>();
+        auto *page = lyricRuleControl(dialog.formItem(), QStringLiteral("TaggerConfigTab"));
+        auto *list = lyricRuleControl(page, QStringLiteral("lyricRuleList"));
+        auto *add = lyricRuleControl(page, QStringLiteral("addLyricRule"));
+        auto *apply = lyricRuleControl(page, QStringLiteral("applyLyricRules"));
+        auto *remove = lyricRuleControl(page, QStringLiteral("removeLyricRule"));
+        QVERIFY(controller && page && list && add && apply && remove);
+        selectEndRule(*page, Qt::Key_Home);
         if (QTest::currentTestFailed())
             return;
         QVERIFY(!remove->isEnabled());
-        bool displayedBuiltin = false;
-        for (auto *editor : details->findChildren<QPlainTextEdit *>())
-            displayedBuiltin |=
-                editor->isVisible() && editor->isReadOnly() && !editor->toPlainText().isEmpty();
-        QVERIFY(displayedBuiltin);
+        auto *builtin = lyricRuleControl(page, QStringLiteral("taggerBuiltinEntries"));
+        QVERIFY(builtin && builtin->isVisible() && builtin->property("readOnly").toBool());
+        QVERIFY(!builtin->property("text").toString().isEmpty());
 
-        QTest::mouseClick(add, Qt::LeftButton);
-        auto *addEntry = buttonWithText(*details, FillLyric::TaggerDetailPanel::tr("+ Add Entry"));
-        QVERIFY(addEntry && addEntry->isVisible());
-        QTest::mouseClick(addEntry, Qt::LeftButton);
-        editRule(*details, QStringLiteral("cmn"), QStringLiteral("syllable"),
+        clickLyricRuleControl(add);
+        auto *addEntry = lyricRuleControl(page, QStringLiteral("addTaggerEntry"));
+        clickLyricRuleControl(addEntry);
+        auto *defaultType = lyricRuleControl(page, QStringLiteral("taggerEntryType0"));
+        QVERIFY(defaultType);
+        QCOMPARE(defaultType->property("currentText").toString(), QStringLiteral("regex"));
+        editRule(*page, QStringLiteral("cmn"), QStringLiteral("syllable"),
                  QStringLiteral("^la[0-9]+$"));
         if (QTest::currentTestFailed())
             return;
         verifyTag("la42", "unknown", "unknown");
         QVERIFY(appOptions->fillLyric()->customTaggerRules.isEmpty());
-        QSignalSpy applied(page, &FillLyric::TaggerConfigTab::configChanged);
-        QTest::mouseClick(apply, Qt::LeftButton);
+        QSignalSpy applied(controller, &FillLyric::TaggerConfigTab::configChanged);
+        clickLyricRuleControl(apply);
         QCOMPARE(applied.count(), 1);
         verifyTag("la42", "cmn", "syllable");
         QCOMPARE(appOptions->fillLyric()->customTaggerRules.size(), 1);
         savedRuleId = appOptions->fillLyric()->customTaggerRules.first().ruleId;
         QVERIFY(!savedRuleId.isEmpty());
 
-        editRule(*details, QStringLiteral("eng"), QStringLiteral("word"),
-                 QStringLiteral("^hello$"));
+        const auto english = controller->knownLanguages().indexOf(QStringLiteral("eng"));
+        chooseTaggerOption(*page, QStringLiteral("taggerRuleLanguageChoice"), static_cast<int>(english));
+        typeLyricRuleText(lyricRuleControl(page, QStringLiteral("taggerEntryTag0")),
+                             QStringLiteral("word"));
+        typeLyricRuleText(lyricRuleControl(page, QStringLiteral("taggerEntryValues0")),
+                             QStringLiteral("^hello$"));
+        const auto *entryScroll = lyricRuleControl(page, QStringLiteral("taggerEntries"));
+        QVERIFY(entryScroll);
+        auto *viewport = entryScroll->property("contentItem").value<QQuickItem *>();
+        QVERIFY(viewport);
+        const auto isInViewport = [viewport](QQuickItem *field) {
+            return field && viewport->contains(
+                                viewport->mapFromItem(field, field->boundingRect().center()));
+        };
+        clickLyricRuleControl(addEntry);
+        auto *secondValues = lyricRuleControl(page, QStringLiteral("taggerEntryValues1"));
+        QTRY_VERIFY(isInViewport(secondValues));
+        chooseTaggerOption(*page, QStringLiteral("taggerEntryType1"), 1);
+        typeLyricRuleText(lyricRuleControl(page, QStringLiteral("taggerEntryTag1")),
+                             QStringLiteral("filler"));
+        typeLyricRuleText(secondValues, QStringLiteral("skip"));
+        clickLyricRuleControl(lyricRuleControl(page, QStringLiteral("taggerEntryDiscard1")));
+        if (QTest::currentTestFailed())
+            return;
+        clickLyricRuleControl(addEntry);
+        clickLyricRuleControl(addEntry);
+        QQuickItem *lastValues = nullptr;
+        QTRY_VERIFY2((lastValues = lyricRuleControl(page, QStringLiteral("taggerEntryValues3"))) &&
+                         viewport->property("atYEnd").toBool() && isInViewport(lastValues),
+                     qPrintable(QStringLiteral("Last values field: %1, scroll offset %2 of %3")
+                                    .arg(lastValues ? QStringLiteral("present") : QStringLiteral("missing"))
+                                    .arg(viewport->property("contentY").toReal())
+                                    .arg(viewport->property("contentHeight").toReal() - viewport->height())));
+        typeLyricRuleText(lastValues, QStringLiteral("ignored without a tag"));
         if (QTest::currentTestFailed())
             return;
         verifyTag("la42", "cmn", "syllable");
-        QTest::mouseClick(apply, Qt::LeftButton);
+        clickLyricRuleControl(apply);
         QCOMPARE(applied.count(), 2);
         verifyTag("la42", "unknown", "unknown");
         verifyTag("hello", "eng", "word");
+        verifyTag("skip", "eng", "filler");
+        QVERIFY(FillLyric::TextTagger::tag({"skip"}, true).empty());
         QCOMPARE(appOptions->fillLyric()->customTaggerRules.first().ruleId, savedRuleId);
-        auto *row = customRow(*list);
-        QVERIFY(row);
-        auto *enabled = row->findChild<QCheckBox *>();
-        QVERIFY(enabled && enabled->isChecked());
-        QTest::mouseClick(enabled, Qt::LeftButton);
+        const int last = list->property("count").toInt() - 1;
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY(row = lyricRuleRow(list, last));
+        QCOMPARE(row->property("ruleName").toString(), QStringLiteral("eng"));
+        auto *enabled = lyricRuleControl(row, QStringLiteral("lyricRuleEnabled"));
+        QVERIFY(enabled && enabled->property("checked").toBool());
+        clickLyricRuleControl(enabled);
         verifyTag("hello", "eng", "word");
-        QTest::mouseClick(apply, Qt::LeftButton);
+        clickLyricRuleControl(apply);
         QCOMPARE(applied.count(), 3);
         verifyTag("hello", "unknown", "unknown");
         const auto saved = savedTaggers();
@@ -271,50 +254,81 @@ void ApplicationGuiTests::taggerRuleInputsApplyPersistAndReopen() {
         QCOMPARE(saved.first().toObject().value(QStringLiteral("language")).toString(),
                  QStringLiteral("eng"));
         QVERIFY(!saved.first().toObject().value(QStringLiteral("enabled")).toBool());
-        auto *cancel = buttonWithText(dialog, LyricDialog::tr("&Cancel"));
-        QVERIFY(cancel);
-        QTest::mouseClick(cancel, Qt::LeftButton);
+        QVERIFY(TestSupport::clickDialogButton(dialog, LyricDialog::tr("&Cancel").remove(u'&')));
     }
 
     LyricDialog reopened(singingClip, notes, singingClip->singerIdentifier(),
-
                          fixtureLanguageContext());
     openTaggerPage(reopened);
     if (QTest::currentTestFailed())
         return;
-    auto *page = reopened.findChild<FillLyric::TaggerConfigTab *>();
-    auto *list = page->findChild<FillLyric::RuleListWidget *>();
-    auto *details = page->findChild<FillLyric::TaggerDetailPanel *>();
-    QVERIFY(list && details);
-    auto *row = customRow(*list);
-    QVERIFY(row);
-    QCOMPARE(row->name(), QStringLiteral("eng"));
-    QVERIFY(!row->isRuleEnabled());
-    selectRule(*list, list->count() - 1);
+    QCOMPARE(reopened.size(), reopened.size().expandedTo(reopened.minimumSize()));
+    auto *page = lyricRuleControl(reopened.formItem(), QStringLiteral("TaggerConfigTab"));
+    auto *list = lyricRuleControl(page, QStringLiteral("lyricRuleList"));
+    QVERIFY(page && list);
+    selectEndRule(*page, Qt::Key_End);
     if (QTest::currentTestFailed())
         return;
-    const auto editors = entryEditors(*details);
-    QVERIFY(editors.language && editors.tag && editors.pattern);
-    QCOMPARE(editors.language->currentText(), QStringLiteral("eng"));
-    QCOMPARE(editors.tag->text(), QStringLiteral("word"));
-    QCOMPARE(editors.pattern->toPlainText(), QStringLiteral("^hello$"));
-    auto *enabled = row->findChild<QCheckBox *>();
-    auto *apply = buttonWithText(*page, FillLyric::TaggerConfigTab::tr("Apply"));
-    auto *remove = buttonWithText(*page, QStringLiteral("-"));
+    auto *row = lyricRuleRow(list, list->property("currentIndex").toInt());
+    QVERIFY(row);
+    QCOMPARE(row->property("ruleName").toString(), QStringLiteral("eng"));
+    auto *language = lyricRuleControl(page, QStringLiteral("taggerRuleLanguage"));
+    auto *tag = lyricRuleControl(page, QStringLiteral("taggerEntryTag0"));
+    auto *pattern = lyricRuleControl(page, QStringLiteral("taggerEntryValues0"));
+    auto *entryType = lyricRuleControl(page, QStringLiteral("taggerEntryType1"));
+    auto *discard = lyricRuleControl(page, QStringLiteral("taggerEntryDiscard1"));
+    QVERIFY(language && tag && pattern);
+    QCOMPARE(language->property("text").toString(), QStringLiteral("eng"));
+    QCOMPARE(tag->property("text").toString(), QStringLiteral("word"));
+    QCOMPARE(pattern->property("text").toString(), QStringLiteral("^hello$"));
+    QVERIFY(entryType && discard);
+    QCOMPARE(entryType->property("currentText").toString(), QStringLiteral("array"));
+    QVERIFY(discard->property("checked").toBool());
+    auto *enabled = lyricRuleControl(row, QStringLiteral("lyricRuleEnabled"));
+    auto *apply = lyricRuleControl(page, QStringLiteral("applyLyricRules"));
+    auto *remove = lyricRuleControl(page, QStringLiteral("removeLyricRule"));
     QVERIFY(enabled && apply && remove && remove->isEnabled());
-    QTest::mouseClick(enabled, Qt::LeftButton);
-    QTest::mouseClick(apply, Qt::LeftButton);
+    QVERIFY(!enabled->property("checked").toBool());
+    clickLyricRuleControl(enabled);
+    clickLyricRuleControl(apply);
     verifyTag("hello", "eng", "word");
+    QVERIFY(FillLyric::TextTagger::tag({"skip"}, true).empty());
     QCOMPARE(appOptions->fillLyric()->customTaggerRules.first().ruleId, savedRuleId);
-    QTest::mouseClick(remove, Qt::LeftButton);
+    auto *removeEntry = lyricRuleControl(page, QStringLiteral("removeTaggerEntry1"));
+    auto *entryScroll = lyricRuleControl(page, QStringLiteral("taggerEntries"));
+    QVERIFY(removeEntry && entryScroll);
+    auto *viewport = entryScroll->property("contentItem").value<QQuickItem *>();
+    QVERIFY(viewport);
+    const auto entryButtonInView = [&] {
+        return viewport->contains(viewport->mapFromItem(removeEntry,
+                                                        removeEntry->boundingRect().center()));
+    };
+    if (!entryButtonInView()) {
+        QTest::wheelEvent(&reopened, TestSupport::quickCenter(viewport), {0, -480});
+        QTRY_VERIFY(entryButtonInView());
+    }
+    clickLyricRuleControl(removeEntry);
+    QVERIFY(FillLyric::TextTagger::tag({"skip"}, true).empty());
+    clickLyricRuleControl(apply);
+    verifyTag("skip", "unknown", "unknown");
+    clickLyricRuleControl(remove);
     verifyTag("hello", "eng", "word");
-    QTest::mouseClick(apply, Qt::LeftButton);
+    clickLyricRuleControl(apply);
     verifyTag("hello", "unknown", "unknown");
     QVERIFY(appOptions->fillLyric()->customTaggerRules.isEmpty());
     QVERIFY(!savedConfiguration().isEmpty());
     QVERIFY(savedTaggers().isEmpty());
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(historyManager->nextUndoEntry(), beforeUndo);
+
+    reopened.showMaximized();
+    QTRY_COMPARE(reopened.windowState(), Qt::WindowMaximized);
+    TestSupport::selectLyricRuleTab(reopened.formItem(), LyricDialog::tr("Lyric"));
+    TestSupport::selectLyricRuleTab(reopened.formItem(), LyricDialog::tr("Tagger"));
+    QCOMPARE(reopened.windowState(), Qt::WindowMaximized);
+    reopened.showNormal();
+    QTRY_COMPARE(reopened.windowState(), Qt::WindowNoState);
+    QCOMPARE(reopened.size(), reopened.size().expandedTo(reopened.minimumSize()));
 }
 
 void ApplicationGuiTests::invalidTaggerRegexPreservesAppliedRules() {
@@ -357,43 +371,36 @@ void ApplicationGuiTests::invalidTaggerRegexPreservesAppliedRules() {
         openTaggerPage(dialog);
         if (QTest::currentTestFailed())
             return;
-        auto *page = dialog.findChild<FillLyric::TaggerConfigTab *>();
-        auto *list = page->findChild<FillLyric::RuleListWidget *>();
-        auto *details = page->findChild<FillLyric::TaggerDetailPanel *>();
-        auto *apply = buttonWithText(*page, FillLyric::TaggerConfigTab::tr("Apply"));
-        QVERIFY(list && details && apply);
-        selectRule(*list, list->count() - 1);
+        auto *controller = dialog.findChild<FillLyric::TaggerConfigTab *>();
+        auto *page = lyricRuleControl(dialog.formItem(), QStringLiteral("TaggerConfigTab"));
+        auto *apply = lyricRuleControl(page, QStringLiteral("applyLyricRules"));
+        QVERIFY(controller && page && apply);
+        selectEndRule(*page, Qt::Key_End);
         if (QTest::currentTestFailed())
             return;
-        editRule(*details, QStringLiteral("cmn"), QStringLiteral("syllable"), QStringLiteral("["));
+        editRule(*page, QStringLiteral("cmn"), QStringLiteral("syllable"), QStringLiteral("["));
         if (QTest::currentTestFailed())
             return;
-        QSignalSpy applied(page, &FillLyric::TaggerConfigTab::configChanged);
+        QSignalSpy applied(controller, &FillLyric::TaggerConfigTab::configChanged);
         bool dismissed = false;
-        QTimer dismissError;
-        dismissError.setSingleShot(true);
-        connect(&dismissError, &QTimer::timeout, &dialog, [&] {
-            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            const auto closeOnFailure = qScopeGuard([&] {
-                if (!dismissed && modal)
-                    modal->reject();
-            });
-            auto *message = qobject_cast<QMessageBox *>(modal);
+        TestSupport::ModalDialogResponse<QuickFormDialog> dismissError([&](QuickFormDialog &modal) {
+            QCOMPARE(modal.transientParent(), &dialog);
+            QCOMPARE(modal.title(), FillLyric::TaggerConfigTab::tr("Invalid Regex"));
+            auto *message = lyricRuleControl(modal.formItem(), QStringLiteral("lyricRuleWarningText"));
             QVERIFY(message);
-            QCOMPARE(message->icon(), QMessageBox::Warning);
+            const auto text = message->property("text").toString();
             const auto expectedPrefix =
                 FillLyric::TaggerConfigTab::tr("Rule \"%1\": regex error in \"%2\": %3")
                     .arg(QStringLiteral("cmn"), QStringLiteral("["), QString());
-            QVERIFY2(message->text().startsWith(expectedPrefix), qPrintable(message->text()));
-            QVERIFY(!message->text().mid(expectedPrefix.size()).trimmed().isEmpty());
-            auto *ok = message->button(QMessageBox::Ok);
-            QVERIFY(ok);
-            QTest::mouseClick(ok, Qt::LeftButton);
-            dismissed = true;
+            QVERIFY2(text.startsWith(expectedPrefix), qPrintable(text));
+            QVERIFY(!text.mid(expectedPrefix.size()).trimmed().isEmpty());
+            clickLyricRuleControl(lyricRuleControl(modal.formItem(),
+                                                    QStringLiteral("dismissLyricRuleWarning")));
+            dismissed = !QTest::currentTestFailed();
+        }, [](const QuickFormDialog &modal) {
+            return modal.objectName() == QStringLiteral("lyricRuleWarning");
         });
-        dismissError.start(0);
-        QTest::mouseClick(apply, Qt::LeftButton);
-        dismissError.stop();
+        clickLyricRuleControl(apply);
         QVERIFY(dismissed);
         QCOMPARE(applied.count(), 0);
         verifyTag("hello", "eng", "word");
@@ -401,26 +408,23 @@ void ApplicationGuiTests::invalidTaggerRegexPreservesAppliedRules() {
         QVERIFY(afterSettings);
         QCOMPARE(afterSettings.get().fillLyric, beforeSettings.get().fillLyric);
         QCOMPARE(savedConfiguration(), beforeFile);
-        auto *cancel = buttonWithText(dialog, LyricDialog::tr("&Cancel"));
-        QVERIFY(cancel);
-        QTest::mouseClick(cancel, Qt::LeftButton);
+        QVERIFY(TestSupport::clickDialogButton(dialog, LyricDialog::tr("&Cancel").remove(u'&')));
     }
     LyricDialog reopened(singingClip, notes, singingClip->singerIdentifier(),
                          fixtureLanguageContext());
     openTaggerPage(reopened);
     if (QTest::currentTestFailed())
         return;
-    auto *page = reopened.findChild<FillLyric::TaggerConfigTab *>();
-    auto *list = page->findChild<FillLyric::RuleListWidget *>();
-    auto *details = page->findChild<FillLyric::TaggerDetailPanel *>();
-    QVERIFY(list && details);
-    selectRule(*list, list->count() - 1);
+    auto *page = lyricRuleControl(reopened.formItem(), QStringLiteral("TaggerConfigTab"));
+    QVERIFY(page);
+    selectEndRule(*page, Qt::Key_End);
     if (QTest::currentTestFailed())
         return;
-    const auto editors = entryEditors(*details);
-    QVERIFY(editors.language && editors.pattern);
-    QCOMPARE(editors.language->currentText(), QStringLiteral("eng"));
-    QCOMPARE(editors.pattern->toPlainText(), QStringLiteral("^hello$"));
+    auto *language = lyricRuleControl(page, QStringLiteral("taggerRuleLanguage"));
+    auto *pattern = lyricRuleControl(page, QStringLiteral("taggerEntryValues0"));
+    QVERIFY(language && pattern);
+    QCOMPARE(language->property("text").toString(), QStringLiteral("eng"));
+    QCOMPARE(pattern->property("text").toString(), QStringLiteral("^hello$"));
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(historyManager->nextUndoEntry(), beforeUndo);
 }

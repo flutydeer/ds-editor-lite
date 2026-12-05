@@ -27,9 +27,11 @@ namespace AppEnvironment {
         // output log to file
         qInstallMessageHandler(Log::handler);
         qputenv("QT_ASSUME_STDERR_HAS_CONSOLE", "1");
-        if (hostMode != AppHostMode::Gui)
-            return;
+        if (hostMode == AppHostMode::Gui)
+            configureGuiPlatform();
+    }
 
+    void configureGuiPlatform() {
 #ifdef Q_OS_MACOS
         installMacReopenDelegate();
 #endif
@@ -46,6 +48,9 @@ namespace AppEnvironment {
         QCoreApplication::setApplicationVersion(QString::fromLatin1(LiteProductMetadata::Version));
         if (hostMode != AppHostMode::Gui)
             return;
+#ifdef Q_OS_WIN
+        installWindowsGraphicsCleanup();
+#endif
 
         QApplication::setEffectEnabled(Qt::UI_AnimateTooltip, false);
         QApplication::setApplicationDisplayName(

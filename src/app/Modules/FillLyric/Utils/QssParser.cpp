@@ -3,7 +3,7 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QColor>
-#include <QGraphicsView>
+#include <QVariant>
 
 namespace FillLyric {
     namespace {
@@ -35,7 +35,7 @@ namespace FillLyric {
         }
     } // namespace
 
-    QString QssParser::propertyValue(const QGraphicsView *view, const QString &propertyName) {
+    QString QssParser::propertyValue(const QObject *view, const QString &propertyName) {
         const auto list = view->property(propertyName.toUtf8()).toStringList();
         if (list.size() < 2)
             return {};

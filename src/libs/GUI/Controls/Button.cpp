@@ -1,4 +1,5 @@
 #include <QMouseEvent>
+#include <QStyleOptionButton>
 
 #include <lite/GUI/Controls/Button.h>
 
@@ -17,6 +18,12 @@ Button::Button(const QIcon &icon, const QString &text, QWidget *parent)
 
 void Button::initUi() {
     setAttribute(Qt::WA_StyledBackground);
+}
+
+QStyleOptionButton Button::styleOption() const {
+    QStyleOptionButton option;
+    initStyleOption(&option);
+    return option;
 }
 
 void Button::mousePressEvent(QMouseEvent *event) {

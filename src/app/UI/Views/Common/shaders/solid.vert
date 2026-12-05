@@ -5,14 +5,15 @@ layout(location = 1) in vec4 color;
 layout(location = 2) in float coverage;
 
 layout(std140, binding = 0) uniform buf {
-    mat4 matrix;
+    mat4 qt_Matrix;
+    float qt_Opacity;
 } ubuf;
 
 layout(location = 0) out vec4 vColor;
 layout(location = 1) out float vCoverage;
 
 void main() {
-    vColor = color;
+    vColor = color * ubuf.qt_Opacity;
     vCoverage = coverage;
-    gl_Position = ubuf.matrix * vec4(position, 0.0, 1.0);
+    gl_Position = ubuf.qt_Matrix * vec4(position, 0.0, 1.0);
 }

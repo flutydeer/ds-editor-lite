@@ -1,43 +1,55 @@
-#ifndef MESSAGEDIALOG_H
-#define MESSAGEDIALOG_H
+#pragma once
 
-#include <QVBoxLayout>
-#include <QLabel>
+#include "QuickDialogWindow.h"
+#include <QDialogButtonBox>
+#include <optional>
 
-#include "Dialog.h"
-#include <lite/GUI/Controls/AccentButton.h>
-#include <QMap>
-
-class QCheckBox;
-
-class MessageDialog : public Dialog {
+class MessageDialog : public QuickDialogWindow {
     Q_OBJECT
-
 public:
-    explicit MessageDialog(const QString &title = "", const QString &message = "",
-                           QWidget *parent = nullptr);
+    enum class StatusIcon { None, Information, Warning, Critical };
 
+    explicit MessageDialog(const QString &title = {}, const QString &message = {},
+                           WindowDialogs::Owner parent = {});
+    static void showNotice(const QString &title, const QString &heading, const QString &message,
+                           const QString &closeText, WindowDialogs::Owner parent = {});
+
+    void setHeading(const QString &heading);
+    void setMessage(const QString &message);
+    void setStatusIcon(StatusIcon icon);
+    StatusIcon statusIcon() const { return m_statusIcon; }
+    void setDetailedText(const QString &text);
+    QString heading() const { return m_heading; }
+    QString message() const { return m_message; }
     void addButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role);
     void addAccentButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role);
+    void addCheckBox(const QString &text);
+    bool isCheckBoxChecked() const;
+    int exec();
 
-    // Adds an unchecked checkbox below the message. Returns nullptr if a checkbox
-    // was already added. Read the state back via isCheckBoxChecked() after exec().
-    QCheckBox *addCheckBox(const QString &text);
+signals:
+    void buttonChosen(int buttonId);
 
-    [[nodiscard]] bool isCheckBoxChecked() const;
-
-    int exec() override;
+public slots:
+    void choose(int buttonId);
+    void reject();
+    void setDetailsExpanded(bool expanded);
 
 protected:
+    void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
-
-private slots:
-    void handleButtonClicked(int buttonId);
+    bool event(QEvent *event) override;
 
 private:
-    int clickedButtonId = -1;
-    QMap<int, Button *> buttons;
-    QCheckBox *m_checkBox = nullptr;
+    void appendButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role,
+                      bool accent);
+    void refreshText();
+    void refreshStatusIcon();
+    void fitContent();
+    QString m_heading;
+    QString m_message;
+    QString m_checkBoxText;
+    StatusIcon m_statusIcon = StatusIcon::None;
+    std::optional<int> m_defaultCommand;
+    int m_choice = -1;
 };
-
-#endif // MESSAGEDIALOG_H

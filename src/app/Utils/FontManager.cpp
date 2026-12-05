@@ -10,7 +10,6 @@
 #include <QDir>
 #include <QFontDatabase>
 #include <QMenu>
-#include <QMenuBar>
 #include <QStyle>
 #include <QWidget>
 
@@ -73,17 +72,13 @@ void FontManager::applyInterfaceFont(const QString &family) {
     font.setPixelSize(13);
     QApplication::setFont(font);
 
-    // Propagate the change to every existing widget. The menu bar keeps its
-    // widget-level font as a resolved cache that QApplication::setFont does
-    // not refresh, so push the new font onto menu surfaces explicitly;
-    // everywhere else a re-polish suffices to re-resolve QSS font styles.
+    // Refresh the resolved font cache on widget menus. Re-polishing resolves
+    // the stylesheet for the other widget surfaces.
     const auto widgets = QApplication::allWidgets();
     for (auto *widget : widgets) {
         if (!widget)
             continue;
-        const bool isMenuSurface =
-            qobject_cast<QMenuBar *>(widget) || qobject_cast<QMenu *>(widget);
-        if (isMenuSurface && !widget->testAttribute(Qt::WA_SetFont))
+        if (qobject_cast<QMenu *>(widget) && !widget->testAttribute(Qt::WA_SetFont))
             widget->setFont(font);
         if (auto *st = widget->style()) {
             st->unpolish(widget);

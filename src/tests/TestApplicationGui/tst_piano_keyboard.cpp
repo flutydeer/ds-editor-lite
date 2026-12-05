@@ -5,11 +5,13 @@
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/MidiSystem.h"
 #include "Modules/Audio/utils/MidiInputNoteMonitor.h"
-#include "UI/Controls/HorizontalPianoKeyboardView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h"
+#include "UI/Controls/HorizontalPianoKeyboardItem.h"
+#include "UI/Utils/AppColorPalette.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollKeyboardItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PhonemeView.h"
+#include "UI/Views/ClipEditor/PianoRoll/PhonemeItem.h"
+#include "../TestSupport/QuickEditorWindow.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 
 #include <lite/History/HistoryManager.h>
@@ -26,6 +28,10 @@
 #include <QtTest/QTest>
 
 namespace {
+    QColor sampledPixel(const QImage &frame, const QPoint &logicalPosition) {
+        return frame.pixelColor((QPointF(logicalPosition) * frame.devicePixelRatio()).toPoint());
+    }
+
     struct NoteEvent {
         int key;
         bool on;
@@ -66,50 +72,56 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     QVERIFY(integrator);
     KeyboardMidiReceipt receipt(*integrator);
     const auto originalCursor = QCursor::pos();
-    PianoKeyboardView keyboard;
+    QQuickWindow window;
+    PianoRollKeyboardItem keyboard(window.contentItem());
     const auto cleanup = qScopeGuard([&] {
-        keyboard.hide();
-        QTest::mouseRelease(&keyboard, Qt::LeftButton);
+        window.hide();
+        QTest::mouseRelease(&window, Qt::LeftButton);
         QCursor::setPos(originalCursor);
     });
     keyboard.setKeyRange(72, 60);
-    keyboard.resize(keyboard.width(), 240);
-    keyboard.show();
-    keyboard.activateWindow();
+    const QSize size(qRound(keyboard.implicitWidth()), 240);
+    keyboard.setSize(size);
+    TestSupport::showQuickEditorWindow(window, size);
     QTRY_VERIFY(keyboard.isVisible());
     const QPoint whiteC(qRound(keyboard.width() * 0.85), 230);
     const QPoint blackCSharp(qRound(keyboard.width() * 0.3), 230);
     const QPoint whiteD(whiteC.x(), 210);
     const auto before = context->m_coreRuntime->documentVersion();
+    const QColor blackInk(42, 58, 74);
+    keyboard.setBlackKeyColor(blackInk);
+    keyboard.setHoveredKeyIndex(60);
+    // A hover change in the same frame must also repaint the untouched A-sharp above it.
+    QCOMPARE(sampledPixel(window.grabWindow(), {blackCSharp.x(), 50}), blackInk);
     QEvent baselineLeave(QEvent::Leave);
-    QApplication::sendEvent(&keyboard, &baselineLeave);
-    const auto idleKeys = keyboard.grab().toImage();
+    QApplication::sendEvent(&window, &baselineLeave);
+    const auto idleKeys = window.grabWindow();
     QVERIFY(!idleKeys.isNull());
-    QTest::mouseMove(keyboard.windowHandle(), whiteC);
-    const auto whiteHover = keyboard.grab().toImage().pixelColor(whiteC);
-    QVERIFY(whiteHover != idleKeys.pixelColor(whiteC));
+    QTest::mouseMove(&window, whiteC);
+    const auto whiteHover = sampledPixel(window.grabWindow(), whiteC);
+    QVERIFY(whiteHover != sampledPixel(idleKeys, whiteC));
     QVERIFY(receipt.events.isEmpty());
-    QTest::mouseMove(keyboard.windowHandle(), blackCSharp);
-    const auto blackHover = keyboard.grab().toImage().pixelColor(blackCSharp);
-    QVERIFY(blackHover != idleKeys.pixelColor(blackCSharp));
-    QCOMPARE(keyboard.grab().toImage().pixelColor(whiteC), idleKeys.pixelColor(whiteC));
+    QTest::mouseMove(&window, blackCSharp);
+    const auto blackHover = sampledPixel(window.grabWindow(), blackCSharp);
+    QVERIFY(blackHover != sampledPixel(idleKeys, blackCSharp));
+    QCOMPARE(sampledPixel(window.grabWindow(), whiteC), sampledPixel(idleKeys, whiteC));
     QVERIFY(receipt.events.isEmpty());
-    QApplication::sendEvent(&keyboard, &baselineLeave);
-    QCOMPARE(keyboard.grab().toImage(), idleKeys);
-    QCursor::setPos(keyboard.mapToGlobal(whiteC));
+    QApplication::sendEvent(&window, &baselineLeave);
+    QCOMPARE(window.grabWindow(), idleKeys);
+    QCursor::setPos(window.mapToGlobal(whiteC));
     QCoreApplication::processEvents();
     const auto moveTo = [&](const QPoint &position) {
         QMouseEvent move(QEvent::MouseMove, QPointF(position),
-                         QPointF(keyboard.mapToGlobal(position)), Qt::NoButton, Qt::LeftButton,
+                         QPointF(window.mapToGlobal(position)), Qt::NoButton, Qt::LeftButton,
                          Qt::NoModifier);
-        QApplication::sendEvent(&keyboard, &move);
+        QApplication::sendEvent(&window, &move);
     };
-    QTest::mousePress(&keyboard, Qt::LeftButton, Qt::NoModifier, whiteC);
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, whiteC);
     QCOMPARE(receipt.events, (QList<NoteEvent>{
                                  {60, true}
     }));
-    const auto whitePressed = keyboard.grab().toImage().pixelColor(whiteC);
-    QVERIFY(whitePressed != idleKeys.pixelColor(whiteC));
+    const auto whitePressed = sampledPixel(window.grabWindow(), whiteC);
+    QVERIFY(whitePressed != sampledPixel(idleKeys, whiteC));
     QVERIFY(whitePressed != whiteHover);
     moveTo(blackCSharp);
     const QList<NoteEvent> crossedBlackKey{
@@ -118,13 +130,13 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
         {61, true }
     };
     QCOMPARE(receipt.events, crossedBlackKey);
-    const auto blackPressed = keyboard.grab().toImage().pixelColor(blackCSharp);
-    QVERIFY(blackPressed != idleKeys.pixelColor(blackCSharp));
+    const auto blackPressed = sampledPixel(window.grabWindow(), blackCSharp);
+    QVERIFY(blackPressed != sampledPixel(idleKeys, blackCSharp));
     QVERIFY(blackPressed != blackHover);
     moveTo(blackCSharp + QPoint(1, 0));
     QCOMPARE(receipt.events, crossedBlackKey);
     moveTo(whiteD);
-    QTest::mouseRelease(&keyboard, Qt::LeftButton, Qt::NoModifier, whiteD);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, whiteD);
     const QList<NoteEvent> releasedGlissando{
         {60, true },
         {60, false},
@@ -136,23 +148,22 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     QCOMPARE(receipt.events, releasedGlissando);
 
     receipt.events.clear();
-    QTest::mousePress(&keyboard, Qt::LeftButton, Qt::NoModifier, blackCSharp);
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, blackCSharp);
     QCOMPARE(receipt.events, (QList<NoteEvent>{
                                  {61, true}
     }));
-    keyboard.hide();
+    window.hide();
     const QList<NoteEvent> hiddenWhilePressed{
         {61, true },
         {61, false}
     };
     QCOMPARE(receipt.events, hiddenWhilePressed);
-    QTest::mouseRelease(&keyboard, Qt::LeftButton, Qt::NoModifier, blackCSharp);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, blackCSharp);
     QCoreApplication::processEvents();
     QCOMPARE(receipt.events, hiddenWhilePressed);
-    keyboard.show();
-    keyboard.activateWindow();
+    TestSupport::showQuickEditorWindow(window, size);
     QTRY_VERIFY(keyboard.isVisible());
-    QTest::mouseClick(&keyboard, Qt::LeftButton, Qt::NoModifier, whiteC);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, whiteC);
     const QList<NoteEvent> playedAfterReopening{
         {61, true },
         {61, false},
@@ -161,24 +172,35 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     };
     QCOMPARE(receipt.events, playedAfterReopening);
     receipt.events.clear();
-    QTest::mousePress(&keyboard, Qt::LeftButton, Qt::NoModifier, whiteC);
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, blackCSharp);
+    keyboard.setVisible(false);
+    QCOMPARE(receipt.events, hiddenWhilePressed);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, blackCSharp);
+    QCOMPARE(receipt.events, hiddenWhilePressed);
+    QVERIFY(window.isExposed());
+    keyboard.setVisible(true);
+
+    receipt.events.clear();
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, whiteC);
     QEvent leave(QEvent::Leave);
-    QApplication::sendEvent(&keyboard, &leave);
+    QApplication::sendEvent(&window, &leave);
     const QList<NoteEvent> releasedOnLeave{
         {60, true },
         {60, false}
     };
     QCOMPARE(receipt.events, releasedOnLeave);
-    QCOMPARE(keyboard.grab().toImage(), idleKeys);
-    QTest::mouseRelease(&keyboard, Qt::LeftButton, Qt::NoModifier, whiteC);
+    QCOMPARE(window.grabWindow(), idleKeys);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, whiteC);
     QCOMPARE(receipt.events, releasedOnLeave);
 
     QPoint forwardedDelta;
-    connect(&keyboard, &PianoKeyboardView::wheelScroll, &keyboard,
-            [&](const QWheelEvent *event) { forwardedDelta = event->angleDelta(); });
-    QWheelEvent wheel(QPointF(whiteC), QPointF(keyboard.mapToGlobal(whiteC)), {}, {0, 120},
+    connect(&keyboard, &PianoKeyboardItem::wheelScroll, &keyboard, [&](QWheelEvent *event) {
+        forwardedDelta = event->angleDelta();
+        event->accept();
+    });
+    QWheelEvent wheel(QPointF(whiteC), QPointF(window.mapToGlobal(whiteC)), {}, {0, 120},
                       Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-    QApplication::sendEvent(&keyboard, &wheel);
+    QApplication::sendEvent(&window, &wheel);
     QCOMPARE(forwardedDelta, QPoint(0, 120));
     QVERIFY(wheel.isAccepted());
     QCOMPARE(receipt.events, releasedOnLeave);
@@ -188,17 +210,21 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
 
 void ApplicationGuiTests::horizontalPreviewKeyboardMapsKeysAndReleasesOnHide() {
     // C2 - C6: 29 white keys of 20px each, laid out like a real piano.
-    HorizontalPianoKeyboardView keyboard;
-    QCOMPARE(keyboard.sizeHint(), QSize(580, 64));
-    QCOMPARE(keyboard.size(), QSize(580, 64));
-    QSignalSpy noteOn(&keyboard, &HorizontalPianoKeyboardView::noteOn);
-    QSignalSpy noteOff(&keyboard, &HorizontalPianoKeyboardView::noteOff);
-    keyboard.show();
-    keyboard.activateWindow();
-    QTRY_VERIFY(keyboard.isVisible());
+    QQuickWindow window;
+    HorizontalPianoKeyboardItem keyboard(window.contentItem());
+    const QSize nativeSize(qRound(keyboard.implicitWidth()), qRound(keyboard.implicitHeight()));
+    QCOMPARE(nativeSize, QSize(580, 64));
+    keyboard.setSize(nativeSize);
+    keyboard.setHighlightColor(AppColorPalette::instance()->keyHighlight(0));
+    QSignalSpy noteOn(&keyboard, &PianoKeyboardItem::noteOn);
+    QSignalSpy noteOff(&keyboard, &PianoKeyboardItem::noteOff);
+    window.resize(nativeSize);
+    window.show();
+    window.requestActivate();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
     const auto cleanup = qScopeGuard([&] {
-        keyboard.hide();
-        QTest::mouseRelease(&keyboard, Qt::LeftButton);
+        window.hide();
+        QTest::mouseRelease(&window, Qt::LeftButton);
     });
 
     // C4 is white key 14, D4 the next one, and C#4 the black key straddling
@@ -212,34 +238,34 @@ void ApplicationGuiTests::horizontalPreviewKeyboardMapsKeysAndReleasesOnHide() {
     const auto cSharp4 = QPoint(15 * keyWidth, 20);
     const auto d4UnderBlackKey = QPoint(15 * keyWidth, 48);
 
-    QTest::mouseClick(&keyboard, Qt::LeftButton, Qt::NoModifier, c4);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, c4);
     QCOMPARE(noteOn.count(), 1);
     QCOMPARE(noteOn.last().at(0).toInt(), 60);
     QCOMPARE(noteOff.count(), 1);
     QCOMPARE(noteOff.last().at(0).toInt(), 60);
 
-    QTest::mouseClick(&keyboard, Qt::LeftButton, Qt::NoModifier, cSharp4);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, cSharp4);
     QCOMPARE(noteOn.count(), 2);
     QCOMPARE(noteOn.last().at(0).toInt(), 61);
     QCOMPARE(noteOff.count(), 2);
     QCOMPARE(noteOff.last().at(0).toInt(), 61);
 
     // Below the black key the same x belongs to the white key underneath.
-    QTest::mouseClick(&keyboard, Qt::LeftButton, Qt::NoModifier, d4UnderBlackKey);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, d4UnderBlackKey);
     QCOMPARE(noteOn.last().at(0).toInt(), 62);
 
     noteOn.clear();
     noteOff.clear();
     const auto moveTo = [&](const QPoint &position) {
         QMouseEvent move(QEvent::MouseMove, QPointF(position),
-                         QPointF(keyboard.mapToGlobal(position)), Qt::NoButton, Qt::LeftButton,
+                         window.mapToGlobal(position), Qt::NoButton, Qt::LeftButton,
                          Qt::NoModifier);
-        QApplication::sendEvent(&keyboard, &move);
+        QApplication::sendEvent(&window, &move);
     };
-    QTest::mousePress(&keyboard, Qt::LeftButton, Qt::NoModifier, c4);
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, c4);
     moveTo(cSharp4);
     moveTo(d4);
-    QTest::mouseRelease(&keyboard, Qt::LeftButton, Qt::NoModifier, d4);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, d4);
     QList<int> played;
     for (const auto &arguments : noteOn)
         played.append(arguments.at(0).toInt());
@@ -251,42 +277,42 @@ void ApplicationGuiTests::horizontalPreviewKeyboardMapsKeysAndReleasesOnHide() {
 
     noteOn.clear();
     noteOff.clear();
-    QTest::mousePress(&keyboard, Qt::LeftButton, Qt::NoModifier, cSharp4);
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, cSharp4);
     QCOMPARE(noteOn.count(), 1);
-    keyboard.hide();
+    keyboard.setVisible(false);
     QCOMPARE(noteOff.count(), 1);
     QCOMPARE(noteOff.last().at(0).toInt(), 61);
-    keyboard.show();
-    QTRY_VERIFY(keyboard.isVisible());
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, cSharp4);
+    keyboard.setVisible(true);
 
     // Painting order: a white-key highlight must not bleed over the half of the
     // black key that straddles it, and black keys have square tops because the
-    // bed is cut off at the widget's top edge.
-    const auto grab = [&] { return keyboard.grab().toImage(); };
+    // bed is cut off at the item's top edge.
+    const auto grab = [&] { return window.grabWindow(); };
     const auto overlap = QPoint(15 * keyWidth - 3, 10);
     const auto underBlackKey = QPoint(15 * keyWidth - 3, 48);
     QEvent leave(QEvent::Leave);
-    QApplication::sendEvent(&keyboard, &leave);
+    QApplication::sendEvent(&window, &leave);
     const auto idle = grab();
-    QMouseEvent hover(QEvent::MouseMove, QPointF(c4), QPointF(keyboard.mapToGlobal(c4)),
-                      Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-    QApplication::sendEvent(&keyboard, &hover);
+    QVERIFY(!idle.isNull());
+    QTest::mouseMove(&window, c4);
     const auto hovered = grab();
-    QCOMPARE(hovered.pixelColor(overlap), idle.pixelColor(overlap));
-    QVERIFY(hovered.pixelColor(underBlackKey) != idle.pixelColor(underBlackKey));
+    QCOMPARE(sampledPixel(hovered, overlap), sampledPixel(idle, overlap));
+    QVERIFY(sampledPixel(hovered, underBlackKey) != sampledPixel(idle, underBlackKey));
     const auto distance = [](const QColor &lhs, const QColor &rhs) {
         return qAbs(lhs.red() - rhs.red()) + qAbs(lhs.green() - rhs.green()) +
                qAbs(lhs.blue() - rhs.blue());
     };
     // Just below the frame line and inside the old corner arc, so the probe only
     // reads as a key pixel when the top rounding is clipped away.
-    const auto topCorner = idle.pixelColor(QPoint(15 * keyWidth - 6, 1));
+    const auto topCorner = sampledPixel(idle, QPoint(15 * keyWidth - 6, 1));
     QVERIFY2(distance(topCorner, keyboard.blackKeyColor()) <
                  distance(topCorner, keyboard.whiteKeyColor()),
              qPrintable(QStringLiteral("black key top corner is %1").arg(topCorner.name())));
     // The bed's outer frame keeps it readable against the card surface.
-    QCOMPARE(idle.pixelColor(QPoint(0, 30)), keyboard.dividerColor());
-    QCOMPARE(idle.pixelColor(QPoint(keyboard.width() - 1, 30)), keyboard.dividerColor());
+    const auto frameRow = qRound(30 * idle.devicePixelRatio());
+    QCOMPARE(idle.pixelColor(0, frameRow), keyboard.dividerColor());
+    QCOMPARE(idle.pixelColor(idle.width() - 1, frameRow), keyboard.dividerColor());
 
     // Keys held by an external note source paint like a press, in the same
     // z-order: the white key first, the black keys over it, and a white hold
@@ -295,23 +321,22 @@ void ApplicationGuiTests::horizontalPreviewKeyboardMapsKeysAndReleasesOnHide() {
     keyboard.setHeldKey(60, true);
     QVERIFY(keyboard.isKeyHeld(60));
     const auto heldWhite = grab();
-    QVERIFY(heldWhite.pixelColor(underBlackKey) != idleKeys.pixelColor(underBlackKey));
-    QCOMPARE(heldWhite.pixelColor(overlap), idleKeys.pixelColor(overlap));
+    QVERIFY(sampledPixel(heldWhite, underBlackKey) != sampledPixel(idleKeys, underBlackKey));
+    QCOMPARE(sampledPixel(heldWhite, overlap), sampledPixel(idleKeys, overlap));
     keyboard.setHeldKey(61, true);
     const auto heldBoth = grab();
-    QVERIFY(heldBoth.pixelColor(overlap) != idleKeys.pixelColor(overlap));
+    QVERIFY(sampledPixel(heldBoth, overlap) != sampledPixel(idleKeys, overlap));
     keyboard.clearHeldKeys();
     QVERIFY(!keyboard.isKeyHeld(60));
     QCOMPARE(grab(), idleKeys);
-    QApplication::sendEvent(&keyboard, &leave);
+    QApplication::sendEvent(&window, &leave);
 
     // Nothing listens for the wheel here, so it has to reach the scroll area.
-    QWheelEvent wheel(QPointF(c4), QPointF(keyboard.mapToGlobal(c4)), {}, {0, 120},
+    QWheelEvent wheel(QPointF(c4), window.mapToGlobal(c4), {}, {0, 120},
                       Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-    QApplication::sendEvent(&keyboard, &wheel);
+    QApplication::sendEvent(&window, &wheel);
     QVERIFY(!wheel.isAccepted());
     QCOMPARE(noteOn.count(), 1);
-
 }
 
 void ApplicationGuiTests::midiInputNoteMonitorTracksHeldNotes() {
@@ -344,21 +369,18 @@ void ApplicationGuiTests::midiInputNoteMonitorTracksHeldNotes() {
 }
 
 void ApplicationGuiTests::pianoAuxiliaryViewsNavigateWithoutChangingTheDocument() {
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    view->hide();
     auto *integrator = AudioSystem::midiSystem()->integrator();
     QVERIFY(integrator);
     KeyboardMidiReceipt receipt(*integrator);
-    PianoRollView editor;
+    TestSupport::PianoRollWindow window;
+    auto &editor = window.view();
     editor.setDataContext(singingClip);
     const auto detach = qScopeGuard([&] { editor.setDataContext(nullptr); });
-    editor.resize(800, 420);
-    editor.show();
-    editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow());
-    auto *keyboard = editor.findChild<PianoKeyboardView *>();
+    TestSupport::showQuickEditorWindow(window, {800, 420});
+    auto *keyboard = editor.findChild<PianoKeyboardItem *>();
     QVERIFY(keyboard);
     QTRY_VERIFY(keyboard->isVisible());
     const auto before = context->m_coreRuntime->documentVersion();
@@ -367,7 +389,7 @@ void ApplicationGuiTests::pianoAuxiliaryViewsNavigateWithoutChangingTheDocument(
         QVERIFY(editor.setPitchViewport(key, 1.0));
         QCoreApplication::processEvents();
         const QPoint position(qRound(keyboard->width() * 0.85), keyboard->height() / 2);
-        QTest::mouseClick(keyboard, Qt::LeftButton, Qt::NoModifier, position);
+        TestSupport::pianoMouseClick(keyboard, Qt::LeftButton, Qt::NoModifier, position);
         QCOMPARE(receipt.events, (QList<NoteEvent>{
                                      {key, true },
                                      {key, false}
@@ -375,22 +397,22 @@ void ApplicationGuiTests::pianoAuxiliaryViewsNavigateWithoutChangingTheDocument(
         receipt.events.clear();
     }
     const auto beforeScroll = editor.viewState().centerKeyIndex;
-    const auto position = keyboard->rect().center();
-    QWheelEvent wheel(QPointF(position), QPointF(keyboard->mapToGlobal(position)), {}, {0, -120},
+    const auto position = keyboard->boundingRect().center();
+    QWheelEvent wheel(keyboard->mapToScene(position), keyboard->mapToGlobal(position), {}, {0, -120},
                       Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-    QApplication::sendEvent(keyboard, &wheel);
+    QApplication::sendEvent(&window, &wheel);
     QTRY_VERIFY(editor.viewState().centerKeyIndex != beforeScroll);
     QVERIFY(wheel.isAccepted());
 
-    auto *phonemes = editor.findChild<PhonemeView *>();
+    auto *phonemes = editor.findChild<PhonemeItem *>();
     QVERIFY(phonemes && phonemes->isVisible());
     QVERIFY(editor.setTimeViewport(2400, 1.0));
     const auto beforePhonemeZoom = editor.viewState();
-    const auto phonemePosition = phonemes->rect().center();
+    const auto phonemePosition = phonemes->boundingRect().center();
     const auto wheelOnPhonemes = [&](int delta, Qt::KeyboardModifiers modifiers) {
-        QWheelEvent event(QPointF(phonemePosition), QPointF(phonemes->mapToGlobal(phonemePosition)),
+        QWheelEvent event(phonemes->mapToScene(phonemePosition), phonemes->mapToGlobal(phonemePosition),
                           {}, {0, delta}, Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
-        QApplication::sendEvent(phonemes, &event);
+        QApplication::sendEvent(&window, &event);
         QVERIFY(event.isAccepted());
     };
     wheelOnPhonemes(120, Qt::ControlModifier);

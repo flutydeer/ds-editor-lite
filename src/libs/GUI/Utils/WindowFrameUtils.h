@@ -3,8 +3,12 @@
 
 #include <QString>
 #include <QtGlobal>
+#include <functional>
 
 class QWidget;
+class QWindow;
+class QQuickWindow;
+class QImage;
 
 class WindowFrameUtils {
 public:
@@ -25,12 +29,16 @@ public:
     }
 
     static void applyFrameEffects(QWidget *widget);
+    static void applyFrameEffects(QWindow &window);
     static void applyPopupEffects(QWidget *widget,
+                                  CornerPreference cornerPreference = CornerPreference::Round);
+    static void applyPopupEffects(QWindow &window,
                                   CornerPreference cornerPreference = CornerPreference::Round);
     // macOS: extends the content view under the title bar and hides the title,
     // so a custom title bar can reclaim that row and the traffic lights can be
     // moved inside it. Idempotent, safe to call on every show.
     static void mergeTitleBarIntoContent(QWidget *widget);
+    static void mergeTitleBarIntoContent(QWindow &window);
     // Screenshot harness only, called on the GUI thread. macOS 14.4+ first uses
     // own-process ScreenCaptureKit window capture (native corners and shadows).
     // AppKit frame caching is a fallback, not a system-compositor screenshot.
@@ -45,18 +53,30 @@ public:
     [[nodiscard]] static bool captureWindowChrome(QWidget *widget, const QString &filePath,
                                                   QString *captureMethod = nullptr,
                                                   CaptureBounds bounds = CaptureBounds::Default);
+    [[nodiscard]] static bool captureWindowChrome(QQuickWindow &window, const QString &filePath,
+                                                 QString *captureMethod = nullptr,
+                                                 CaptureBounds bounds = CaptureBounds::Default);
+    // Screenshot harness only. Returns native client pixels at the window's device scale.
+    [[nodiscard]] static QImage capturePresentedClient(QWidget *widget, QString &reason);
+    [[nodiscard]] static QImage capturePresentedClient(QQuickWindow &window, QString &reason);
+
+private:
+    static bool captureChrome(QWindow *window, const std::function<QImage()> &client,
+                              const QString &filePath, QString *captureMethod, CaptureBounds bounds);
 };
 
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MAC)
 inline void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
     Q_UNUSED(widget);
 }
+inline void WindowFrameUtils::applyFrameEffects(QWindow &) {}
 #endif
 
 #if !defined(Q_OS_MAC)
 inline void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
     Q_UNUSED(widget);
 }
+inline void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &) {}
 #endif
 
 #if !defined(Q_OS_WIN)
@@ -64,6 +84,9 @@ inline void WindowFrameUtils::applyPopupEffects(QWidget *widget,
                                                 CornerPreference cornerPreference) {
     Q_UNUSED(widget);
     Q_UNUSED(cornerPreference);
+}
+
+inline void WindowFrameUtils::applyPopupEffects(QWindow &, CornerPreference) {
 }
 #endif
 

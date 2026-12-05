@@ -1,10 +1,11 @@
 #include "EditorSystemGestureSuppressor.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 
 #include <QAbstractNativeEventFilter>
 #include <QCoreApplication>
 #include <QList>
 #include <QPointer>
-#include <QWidget>
+#include <QQuickItem>
 #include <QWindow>
 
 #ifdef Q_OS_WIN
@@ -12,14 +13,12 @@
 #endif
 
 namespace {
-    // One entry per touch-enabled editor widget, never more than a handful.
-    // QPointer keeps a view that goes away from being answered for.
-    QList<QPointer<QWidget>> &claimedWidgets() {
-        static QList<QPointer<QWidget>> widgets;
-        return widgets;
+#ifdef Q_OS_WIN
+    QList<QPointer<QQuickItem>> &claimedSurfaces() {
+        static QList<QPointer<QQuickItem>> surfaces;
+        return surfaces;
     }
 
-#ifdef Q_OS_WIN
     // Windows asks the window under the contact whether it wants the
     // press-and-hold gesture, once per contact. The message lives in tpcshrd.h
     // next to a pile of MIDL-generated tablet interfaces, which is not worth
@@ -29,19 +28,14 @@ namespace {
     constexpr UINT wmTabletQuerySystemGestureStatus = 0x02CC;
     constexpr LRESULT tabletDisablePressAndHold = 0x00000001;
 
-    // Is this native window one of the editor windows, or a native child of
-    // one? GA_ROOT walks up to the top-level window, which is what the widgets
-    // are registered as.
+    // A native child receives the same gesture policy as its editor window.
     bool coversWindow(const HWND window) {
         const HWND root = GetAncestor(window, GA_ROOT);
         if (!root)
             return false;
-        for (const auto &widget : claimedWidgets()) {
-            if (!widget)
-                continue;
-            const QWidget *topLevel = widget->window();
-            const QWindow *handle = topLevel ? topLevel->windowHandle() : nullptr;
-            if (handle && reinterpret_cast<HWND>(handle->winId()) == root)
+        for (const auto &surface : claimedSurfaces()) {
+            const auto *handle = quickRenderWindow(surface);
+            if (handle && handle->handle() && reinterpret_cast<HWND>(handle->winId()) == root)
                 return true;
         }
         return false;
@@ -76,13 +70,15 @@ namespace {
 
 namespace EditorSystemGestureSuppressor {
 
-    void addWindow(QWidget *editorWidget) {
-        if (!editorWidget)
+    void addWindow(QQuickItem *surface) {
+#ifdef Q_OS_WIN
+        if (!surface)
             return;
 
-        auto &widgets = claimedWidgets();
-        if (!widgets.contains(editorWidget))
-            widgets.append(editorWidget);
+        auto &surfaces = claimedSurfaces();
+        surfaces.removeAll(nullptr);
+        if (!surfaces.contains(surface))
+            surfaces.append(surface);
 
         auto *app = QCoreApplication::instance();
         if (!app)
@@ -91,14 +87,9 @@ namespace EditorSystemGestureSuppressor {
         if (installed)
             return;
         installed = true;
-#ifdef Q_OS_WIN
-        // Never removed: it has to outlive every widget, and it answers nothing
-        // while the window is not one of ours.
         app->installNativeEventFilter(new PressAndHoldFilter);
 #else
-        // Other platforms have no equivalent system gesture here, so the
-        // touch layer's own long press is never contested.
-        Q_UNUSED(app)
+        Q_UNUSED(surface)
 #endif
     }
 

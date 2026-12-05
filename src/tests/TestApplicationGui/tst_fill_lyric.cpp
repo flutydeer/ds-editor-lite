@@ -1,5 +1,7 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/LyricRuleItems.h"
 #include "../TestSupport/VoicebankFixture.h"
+#include "../TestSupport/WindowDialogs.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -7,19 +9,15 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/FillLyric/Controls/CellList.h"
-#include "Modules/FillLyric/Controls/EditDialog.h"
 #include "Modules/FillLyric/Controls/LyricCell.h"
-#include "Modules/FillLyric/Controls/PhonicTextEdit.h"
+#include "LyricInput.h"
 #include "Modules/FillLyric/LangCommon.h"
 #include "Modules/FillLyric/LyricTab.h"
 #include "Modules/FillLyric/Utils/G2pService.h"
-#include "Modules/FillLyric/Widgets/RuleListItemWidget.h"
-#include "Modules/FillLyric/Widgets/RuleListWidget.h"
-#include "Modules/FillLyric/Widgets/RuleTestTab.h"
-#include "Modules/FillLyric/Widgets/SplitterConfigTab.h"
-#include "Modules/FillLyric/Widgets/SplitterDetailPanel.h"
+#include "Modules/FillLyric/Views/SplitterConfigTab.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
@@ -34,8 +32,6 @@
 
 #include <QApplication>
 #include <QClipboard>
-#include <QCheckBox>
-#include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QDialogButtonBox>
@@ -46,37 +42,46 @@
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QLineEdit>
-#include <QMessageBox>
-#include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
-#include <QTabBar>
-#include <QTabWidget>
-#include <QTimer>
 #include <QWheelEvent>
+#include <QWindow>
 #include <QImage>
 #include <QtTest/QTest>
 
 #include <algorithm>
 
 namespace {
-    QPushButton *buttonWithText(QWidget *parent, const QString &text) {
-        for (auto *button : parent->findChildren<QPushButton *>()) {
-            if (button->text() == text)
-                return button;
-        }
-        return nullptr;
+    QString lyricCommand(bool importing) {
+        return LyricDialog::tr(importing ? "&Import" : "&Cancel").remove(u'&');
     }
 
-    template <typename Editor>
-    void typeText(Editor *editor, const QString &text) {
+    bool canImport(LyricDialog &dialog) {
+        auto *button = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(&dialog),
+                                                   QAccessible::Button, lyricCommand(true));
+        return button && !button->state().disabled;
+    }
+
+    void answerPreviewQuestion(LyricDialog &owner, bool yes) {
+        QPointer<MessageDialog> prompt;
+        QTRY_VERIFY(prompt = TestSupport::visibleDialogForWindow<MessageDialog>(owner));
+        const auto cleanup = qScopeGuard([&] {
+            if (prompt && prompt->isVisible())
+                prompt->reject();
+        });
+        QCOMPARE(prompt->modality(), Qt::WindowModal);
+        auto label = QCoreApplication::translate("QPlatformTheme", yes ? "&Yes" : "&No");
+        QVERIFY(TestSupport::clickDialogButton(*prompt, label.remove(u'&')));
+        QTRY_VERIFY(!prompt || !prompt->isVisible());
+        QTRY_VERIFY(owner.isActive());
+    }
+
+    void typeText(QLineEdit *editor, const QString &text) {
         QVERIFY(editor);
         QTRY_VERIFY2(editor->isVisible(), qPrintable(editor->objectName()));
         QVERIFY2(editor->isEnabled(), qPrintable(editor->objectName()));
-        QWidget *clickTarget = editor;
-        if (auto *scrollArea = qobject_cast<QAbstractScrollArea *>(editor))
-            clickTarget = scrollArea->viewport();
-        QTest::mouseClick(clickTarget, Qt::LeftButton);
+        QTest::mouseClick(editor, Qt::LeftButton);
         QTRY_VERIFY(editor->hasFocus());
         QApplication::clipboard()->setText(text);
         QTest::keySequence(editor, QKeySequence::SelectAll);
@@ -85,23 +90,18 @@ namespace {
 
     void splitIntoPreview(LyricDialog &dialog, const QString &lyric, const int splitMode,
                           const bool singleWord = false) {
-        auto *base = dialog.findChild<FillLyric::LyricBaseWidget *>();
+        auto *base = dialog.findChild<FillLyric::LyricInputItem *>();
         QVERIFY(base);
-        auto *text = base->findChild<FillLyric::PhonicTextEdit *>();
-        auto *previewButton = buttonWithText(base, QStringLiteral(">>"));
-        auto *mode = base->findChild<QComboBox *>();
-        auto *splitters = base->findChild<QLineEdit *>();
-        QVERIFY(previewButton && mode && splitters);
-        QTRY_VERIFY(mode->isVisible());
-        mode->setFocus();
-        QTRY_VERIFY(mode->hasFocus());
-        QTest::keyClick(mode, Qt::Key_Home);
-        for (int index = 0; index < splitMode; ++index)
-            QTest::keyClick(mode, Qt::Key_Down);
-        QCOMPARE(mode->currentIndex(), splitMode);
+        auto *text = LyricInput::item(base, QStringLiteral("lyricInput"));
+        auto *previewButton = LyricInput::item(base, QStringLiteral("lyricToPreview"));
+        auto *mode = LyricInput::item(base, QStringLiteral("lyricSplitMode"));
+        auto *splitters = LyricInput::item(base, QStringLiteral("lyricSplitters"));
+        QVERIFY(text && previewButton && mode && splitters);
+        LyricInput::choose(base, mode, splitMode);
+        QCOMPARE(mode->property("currentIndex").toInt(), splitMode);
         QCOMPARE(splitters->isVisible(), splitMode == FillLyric::Custom);
         if (splitMode == FillLyric::Custom) {
-            typeText(splitters, QStringLiteral(";"));
+            LyricInput::paste(base, splitters, QStringLiteral(";"));
             if (QTest::currentTestFailed())
                 return;
         }
@@ -112,32 +112,16 @@ namespace {
                 : lyric +
                       (splitMode == FillLyric::Custom ? QStringLiteral(";") : QStringLiteral(" ")) +
                       lyric;
-        typeText(text, input);
+        LyricInput::paste(base, text, input);
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(text->toPlainText(), input);
-        bool confirmed = false;
-        QTimer confirmPreview;
-        confirmPreview.setSingleShot(true);
-        QObject::connect(&confirmPreview, &QTimer::timeout, &dialog, [&] {
-            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            auto *question = qobject_cast<QMessageBox *>(modal);
-            if (!question && modal)
-                modal->reject();
-            QVERIFY(question);
-            const auto rejectOnFailure = qScopeGuard([&] {
-                if (!confirmed)
-                    question->reject();
-            });
-            auto *yes = question->button(QMessageBox::Yes);
-            QVERIFY(yes);
-            QTest::mouseClick(yes, Qt::LeftButton);
-            confirmed = true;
-        });
-        confirmPreview.start(0);
-        QTest::mouseClick(previewButton, Qt::LeftButton);
-        confirmPreview.stop();
-        QVERIFY(confirmed);
+        QCOMPARE(base->lyricText(), input);
+        LyricInput::click(base, previewButton);
+        if (QTest::currentTestFailed())
+            return;
+        answerPreviewQuestion(dialog, true);
+        if (QTest::currentTestFailed())
+            return;
         auto *preview = dialog.findChild<FillLyric::LyricWrapView *>();
         QVERIFY(preview);
         QCOMPARE(preview->cellLists().size(), 1);
@@ -161,80 +145,44 @@ namespace {
             return;
         }
 
-        bool edited = false;
         auto *second = cells.at(1);
-        const auto position = preview->mapFromScene(second->lyricRect().center());
-        QVERIFY(preview->viewport()->rect().contains(position));
-        QTimer editPreview;
-        editPreview.setSingleShot(true);
-        QObject::connect(&editPreview, &QTimer::timeout, &dialog, [&] {
-            auto *modal = qobject_cast<QDialog *>(QApplication::activePopupWidget());
-            if (!modal)
-                modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            auto *popup = dynamic_cast<FillLyric::EditDialog *>(modal);
-            if (!popup && modal)
-                modal->reject();
-            QVERIFY(popup);
-            const auto rejectOnFailure = qScopeGuard([&] {
-                if (!edited)
-                    popup->reject();
-            });
-            auto *editor = popup->findChild<QLineEdit *>();
-            typeText(editor, QStringLiteral("-"));
-            if (QTest::currentTestFailed())
-                return;
-            QTest::keyClick(editor, Qt::Key_Return);
-            edited = true;
-        });
-        QTest::mouseClick(preview->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        editPreview.start(0);
-        QTest::mouseDClick(preview->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        QTest::mouseRelease(preview->viewport(), Qt::LeftButton, Qt::NoModifier, position);
-        editPreview.stop();
-        QVERIFY(edited);
-        // The cell editor is a Qt::Popup. The offscreen platform has no window manager
-        // that reactivates the dialog after the popup closes, so a later click inside it
-        // cannot take focus.
-        dialog.activateWindow();
-        QTRY_VERIFY(dialog.isActiveWindow());
+        const auto position = preview->mapContentToView(second->lyricRect().center());
+        QVERIFY(preview->viewportRect().contains(position));
+        const auto scenePos = preview->mapToScene(position).toPoint();
+        auto *window = preview->window();
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, scenePos);
+        QQuickItem *editor = nullptr;
+        QTRY_VERIFY((editor = LyricInput::item(preview, QStringLiteral("lyricCellText"))) &&
+                    editor->hasActiveFocus());
+        LyricInput::paste(preview, editor, QStringLiteral("-"));
+        QTest::keyClick(window, Qt::Key_Return);
         QCOMPARE(second->lyric(), QStringLiteral("-"));
         const auto output = dialog.exportLangNotes();
         QCOMPARE(output.langNotes.size(), 2);
         QCOMPARE(output.langNotes.at(1).lyric, QStringLiteral("-"));
     }
 
-    void selectLyricTab(LyricDialog &dialog, const QString &title) {
-        auto *tabs = dialog.findChild<QTabWidget *>();
-        QVERIFY(tabs);
-        int selected = -1;
-        for (int index = 0; index < tabs->count(); ++index) {
-            if (tabs->tabText(index) == title)
-                selected = index;
-        }
-        QVERIFY(selected >= 0);
-        QTest::mouseClick(tabs->tabBar(), Qt::LeftButton, Qt::NoModifier,
-                          tabs->tabBar()->tabRect(selected).center());
-        QCOMPARE(tabs->currentIndex(), selected);
-        QCoreApplication::processEvents();
-    }
-
     void runRulePreview(LyricDialog &dialog, QString &output) {
-        selectLyricTab(dialog, LyricDialog::tr("Test"));
+        using TestSupport::lyricRuleControl;
+        TestSupport::selectLyricRuleTab(dialog.formItem(), LyricDialog::tr("Test"));
         if (QTest::currentTestFailed())
             return;
-        auto *page = dialog.findChild<FillLyric::RuleTestTab *>();
-        QVERIFY(page);
-        auto *input = page->findChild<QPlainTextEdit *>("testInputEdit");
-        auto *result = page->findChild<QPlainTextEdit *>("testOutputEdit");
-        auto *run = buttonWithText(page, FillLyric::RuleTestTab::tr("Run Test"));
-        QVERIFY(result);
-        QVERIFY(run);
-        typeText(input, QStringLiteral("lala"));
-        if (QTest::currentTestFailed())
-            return;
-        QTest::mouseClick(run, Qt::LeftButton);
-        QVERIFY(result->isReadOnly());
-        output = result->toPlainText();
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = lyricRuleControl(dialog.formItem(), QStringLiteral("RuleTestTab"))) &&
+                    page->isVisible());
+        auto *input = lyricRuleControl(page, QStringLiteral("testInputEdit"));
+        auto *result = lyricRuleControl(page, QStringLiteral("testSplitOutput"));
+        auto *run = lyricRuleControl(page, QStringLiteral("runLyricRuleTest"));
+        QVERIFY(input && result && run);
+        const QString sample = QStringLiteral("lala");
+        if (input->property("text").toString() != sample) {
+            TestSupport::typeLyricRuleText(input, sample);
+            if (QTest::currentTestFailed())
+                return;
+        }
+        TestSupport::clickLyricRuleControl(run);
+        QVERIFY(result->property("readOnly").toBool());
+        output = result->property("text").toString();
         QVERIFY(!output.isEmpty());
     }
 }
@@ -254,7 +202,7 @@ void ApplicationGuiTests::createLyricSelection(const int firstTick, const bool i
     }
     QVERIFY2(!singer.isEmpty(), "The configured fixture singer must be installed");
     QVERIFY(!singer.speakers().isEmpty());
-    createPianoRoll();
+    createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
     auto &runtime = *context->m_coreRuntime;
@@ -299,7 +247,6 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel_data() {
     QTest::addColumn<int>("splitMode");
     QTest::addColumn<bool>("preserveSlurs");
     QTest::newRow("preview-import") << true << false << int(FillLyric::Auto) << false;
-    QTest::newRow("preview-cancel") << false << false << int(FillLyric::Auto) << false;
     QTest::newRow("lrc-with-folded-preview") << true << true << int(FillLyric::Auto) << false;
     QTest::newRow("by-character-import") << true << false << int(FillLyric::ByChar) << false;
     QTest::newRow("custom-splitter-import") << true << false << int(FillLyric::Custom) << false;
@@ -316,6 +263,19 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
     createLyricSelection(0, preserveSlurs);
     if (QTest::currentTestFailed())
         return;
+    QWindow owner;
+    QWindow *dialogOwner = &owner;
+    const bool verifyPreviewTheme = accept && !fromLrc && splitMode == FillLyric::Auto &&
+                                    !preserveSlurs;
+    if (verifyPreviewTheme) {
+        openPianoRoll();
+        if (QTest::currentTestFailed())
+            return;
+        dialogOwner = pianoWindow.get();
+    } else {
+        owner.resize(900, 500);
+        owner.show();
+    }
     auto &runtime = *context->m_coreRuntime;
     const auto snapshot = runtime.settings().getSettings();
     QVERIFY(snapshot);
@@ -349,18 +309,43 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
     for (const auto *note : singingClip->notes())
         originalLyrics.insert(note->id(), note->lyric());
     const auto inputLyric = preserveSlurs ? QStringLiteral("hello") : TestSupport::fixtureLyric();
-    bool interacted = false;
-    QTimer operateDialog;
-    operateDialog.setInterval(10);
-    connect(&operateDialog, &QTimer::timeout, this, [&] {
-        auto *dialog = qobject_cast<LyricDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return;
-        operateDialog.stop();
-        const auto cancelOnFailure = qScopeGuard([&] {
-            if (!interacted)
-                dialog->reject();
-        });
+    bool completed = false;
+    const auto verifyCompletion = [&](int result) {
+        completed = true;
+        QCOMPARE(result, int(accept ? QuickFormDialog::Accepted : QuickFormDialog::Rejected));
+        auto expectedVersion = before;
+        if (accept)
+            ++expectedVersion.revision;
+        QCOMPARE(runtime.documentVersion(), expectedVersion);
+
+        QCOMPARE(singingClip->notes().count(), 3);
+        const auto firstLyric = splitMode == FillLyric::ByChar ? QStringLiteral("l") : inputLyric;
+        for (const auto *note : singingClip->notes()) {
+            const bool replaced =
+                selected.contains(note->id()) && (!preserveSlurs || note->id() == selected.first());
+            const auto expected = !accept || !replaced           ? originalLyrics.value(note->id())
+                                  : note->id() == selected.at(1) ? QStringLiteral("-")
+                                                                 : firstLyric;
+            QCOMPARE(note->lyric(), expected);
+        }
+        if (accept) {
+            const auto committed = TestSupport::projectSnapshot(*context->m_appModel);
+            QVERIFY(historyManager->canUndo());
+            historyManager->undo();
+            QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDialog);
+            QVERIFY(!historyManager->canUndo());
+            QVERIFY(historyManager->canRedo());
+            historyManager->redo();
+            QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), committed);
+        } else {
+            QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDialog);
+            QVERIFY(!historyManager->canUndo());
+        }
+    };
+    QObject completionObserver;
+    TestSupport::ModalDialogResponse<LyricDialog> operateDialog([&](LyricDialog &shown) {
+        auto *dialog = &shown;
+        QCOMPARE(dialog->transientParent(), dialogOwner);
         for (const auto source : {Automation::InvocationSource::PublicJsonRpc,
                                   Automation::InvocationSource::PublicTaskContinuation}) {
             const auto replacement = runtime.documents().commitNewDocument(
@@ -370,31 +355,21 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
             QCOMPARE(replacement.getError().code, Automation::AutomationErrorCode::Busy);
         }
         if (fromLrc) {
-            auto *base = dialog->findChild<FillLyric::LyricBaseWidget *>();
+            auto *base = dialog->findChild<FillLyric::LyricInputItem *>();
             QVERIFY(base);
-            auto *input = base->findChild<FillLyric::PhonicTextEdit *>();
-            auto *importLrc =
-                buttonWithText(base, QCoreApplication::translate("LyricBaseWidget", "Import Lrc"));
-            auto *foldPreview = buttonWithText(base, FillLyric::LyricTab::tr("Fold Preview"));
+            auto *input = LyricInput::item(base, QStringLiteral("lyricInput"));
+            auto *importLrc = LyricInput::item(base, QStringLiteral("lyricImportLrc"));
+            auto *foldPreview = LyricInput::item(base, QStringLiteral("lyricTogglePreview"));
             QVERIFY(input && importLrc && foldPreview);
-            const auto originalText = input->toPlainText();
+            const auto originalText = base->lyricText();
             for (const bool chooseFile : {false, true}) {
                 bool chosen = false;
-                QTimer chooseLrc;
-                chooseLrc.setInterval(10);
-                connect(&chooseLrc, &QTimer::timeout, dialog, [&] {
-                    QPointer<QFileDialog> picker =
-                        qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
-                    if (!picker)
-                        return;
-                    chooseLrc.stop();
-                    const auto closeOnFailure = qScopeGuard([&] {
-                        if (picker && !chosen)
-                            picker->reject();
-                    });
+                TestSupport::ModalDialogResponse<QFileDialog> chooseLrc([&](QFileDialog &picker) {
+                    QVERIFY(picker.windowHandle());
+                    QCOMPARE(picker.windowHandle()->transientParent(), dialog);
                     if (chooseFile) {
-                        auto *name = picker->findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
-                        auto *buttons = picker->findChild<QDialogButtonBox *>();
+                        auto *name = picker.findChild<QLineEdit *>(QStringLiteral("fileNameEdit"));
+                        auto *buttons = picker.findChild<QDialogButtonBox *>();
                         QVERIFY(name && buttons);
                         typeText(name, lrcPath);
                         if (QTest::currentTestFailed())
@@ -403,42 +378,39 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
                         QVERIFY(open && open->isEnabled());
                         QTest::mouseClick(open, Qt::LeftButton);
                     } else {
-                        QTest::keyClick(picker, Qt::Key_Escape);
+                        QTest::keyClick(&picker, Qt::Key_Escape);
                     }
                     chosen = true;
                 });
-                chooseLrc.start();
-                QTest::mouseClick(importLrc, Qt::LeftButton);
-                chooseLrc.stop();
-                QVERIFY(chosen);
-                QCOMPARE(input->toPlainText(),
-                         chooseFile ? TestSupport::fixtureLyric() + QStringLiteral("\n-")
-                                    : originalText);
+                LyricInput::click(base, importLrc);
+                QTRY_VERIFY(chosen);
+                QTRY_COMPARE(base->lyricText(),
+                             chooseFile ? TestSupport::fixtureLyric() + QStringLiteral("\n-")
+                                        : originalText);
                 QCOMPARE(runtime.documentVersion(), before);
                 QVERIFY(!historyManager->canUndo());
             }
-            const auto textBeforeZoom = input->toPlainText();
-            const auto fontSize = input->font().pointSizeF();
-            const auto position = input->viewport()->rect().center();
+            const auto textBeforeZoom = base->lyricText();
+            const auto fontSize = base->fontSize();
+            const auto position = input->mapToScene(input->boundingRect().center()).toPoint();
             const auto wheel = [&](int delta, Qt::KeyboardModifiers modifiers) {
-                QWheelEvent event(position, input->viewport()->mapToGlobal(position), QPoint(),
-                                  QPoint(0, delta), Qt::NoButton, modifiers, Qt::NoScrollPhase,
-                                  false);
-                QApplication::sendEvent(input->viewport(), &event);
+                QWheelEvent event(position, dialog->mapToGlobal(position), QPoint(), QPoint(0, delta),
+                                  Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
+                QApplication::sendEvent(dialog, &event);
             };
             wheel(240, Qt::ControlModifier);
-            QCOMPARE(input->font().pointSizeF(), fontSize + 2.0);
+            QCOMPARE(base->fontSize(), fontSize + 2.0);
             const auto zoomed = runtime.settings().getSettings();
             QVERIFY(zoomed);
             QCOMPARE(zoomed.get().fillLyric.textEditFontSize, fontSize + 2.0);
             AppOptions reopened;
             QCOMPARE(reopened.fillLyric()->textEditFontSize, fontSize + 2.0);
             wheel(-120, Qt::NoModifier);
-            QCOMPARE(input->font().pointSizeF(), fontSize + 2.0);
-            QCOMPARE(input->toPlainText(), textBeforeZoom);
+            QCOMPARE(base->fontSize(), fontSize + 2.0);
+            QCOMPARE(base->lyricText(), textBeforeZoom);
             QCOMPARE(runtime.documentVersion(), before);
             QVERIFY(!historyManager->canUndo());
-            QTest::mouseClick(foldPreview, Qt::LeftButton);
+            LyricInput::click(base, foldPreview);
             auto *preview = dialog->findChild<FillLyric::LyricWrapView *>();
             QVERIFY(preview && !preview->isVisible());
             const auto updated = runtime.settings().getSettings();
@@ -448,36 +420,37 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
             splitIntoPreview(*dialog, inputLyric, splitMode, preserveSlurs);
             if (QTest::currentTestFailed())
                 return;
-            auto *preview = dialog->findChild<FillLyric::LyricWrapView *>();
-            QVERIFY(preview && preview->isVisible());
-            const auto lines = preview->cellLists();
-            QVERIFY(!lines.isEmpty() && !lines.first()->m_cells.isEmpty());
-            QList<QList<FillLyric::LyricCell *>> cells;
-            for (const auto *line : lines)
-                cells.append(line->m_cells);
-            auto *theme = ThemeManager::instance();
-            const auto originalTheme = theme->currentThemeId();
-            const auto restoreTheme =
-                qScopeGuard([&] { QVERIFY(theme->applyTheme(originalTheme)); });
-            QImage previousFrame;
-            for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
-                QVERIFY(theme->applyTheme(id));
-                QTRY_COMPARE(preview->styleSheet(), theme->lyricStyleSheet());
-                QCOMPARE(preview->cellLists(), lines);
-                for (qsizetype index = 0; index < lines.size(); ++index)
-                    QCOMPARE(lines.at(index)->m_cells, cells.at(index));
-                const auto cellRect = preview->mapFromScene(cells.first().first()->lyricRect())
-                                          .boundingRect()
-                                          .intersected(preview->viewport()->rect());
-                QVERIFY(!cellRect.isEmpty());
-                const auto frame = preview->viewport()->grab(cellRect).toImage();
-                QVERIFY(!frame.isNull());
-                if (!previousFrame.isNull())
-                    QVERIFY(frame != previousFrame);
-                previousFrame = frame;
-                QCOMPARE(runtime.documentVersion(), before);
-                QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDialog);
-                QVERIFY(!historyManager->canUndo());
+            if (verifyPreviewTheme) {
+                auto *preview = dialog->findChild<FillLyric::LyricWrapView *>();
+                QVERIFY(preview && preview->isVisible());
+                auto *theme = ThemeManager::instance();
+                const auto originalTheme = theme->currentThemeId();
+                const auto restoreTheme =
+                    qScopeGuard([&] { QVERIFY(theme->applyTheme(originalTheme)); });
+                QImage previousCell;
+                for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
+                    QVERIFY(theme->applyTheme(id));
+                    const auto output = dialog->exportLangNotes().langNotes;
+                    QCOMPARE(output.size(), 2);
+                    QCOMPARE(output.first().lyric, inputLyric);
+                    QCOMPARE(output.last().lyric, QStringLiteral("-"));
+
+                    const auto bounds = preview->cellLists().first()->m_cells.first()->lyricRect();
+                    const auto cellRect =
+                        QRectF(preview->mapContentToView(bounds.topLeft()), bounds.size())
+                            .intersected(preview->viewportRect());
+                    const auto frame = TestSupport::grabQuickItem(*dialog, *preview);
+                    QVERIFY(!frame.isNull() && !cellRect.isEmpty());
+                    const qreal scale = qreal(frame.width()) / preview->width();
+                    const auto blank = preview->viewportRect().bottomRight() - QPointF(12, 10);
+                    const auto background = theme->semanticColor(QStringLiteral("surface.input"));
+                    QCOMPARE(frame.pixelColor((blank * scale).toPoint()).rgb(), background.rgb());
+                    const auto cell = frame.copy(
+                        QRectF(cellRect.topLeft() * scale, cellRect.size() * scale).toAlignedRect());
+                    if (!previousCell.isNull())
+                        QVERIFY(cell != previousCell);
+                    previousCell = cell;
+                }
             }
         }
         if (QTest::currentTestFailed())
@@ -490,42 +463,12 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
         QCOMPARE(runtime.documentVersion(), before);
         QVERIFY(!historyManager->canUndo());
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDialog);
-        auto *button = buttonWithText(dialog, LyricDialog::tr(accept ? "&Import" : "&Cancel"));
-        QVERIFY(button);
-        QTest::mouseClick(button, Qt::LeftButton);
-        interacted = true;
+        // The edit has committed at finished, before queued inference writeback changes the model.
+        connect(dialog, &QuickFormDialog::finished, &completionObserver, verifyCompletion);
+        QVERIFY(TestSupport::clickDialogButton(*dialog, lyricCommand(accept)));
     });
-    operateDialog.start();
-    clipController->onFillLyric(view.get());
-    operateDialog.stop();
-    QVERIFY(interacted);
-    if (QTest::currentTestFailed())
-        return;
-    QCOMPARE(singingClip->notes().count(), 3);
-    const auto firstLyric = splitMode == FillLyric::ByChar ? QStringLiteral("l") : inputLyric;
-    for (const auto *note : singingClip->notes()) {
-        const bool replaced =
-            selected.contains(note->id()) && (!preserveSlurs || note->id() == selected.first());
-        const auto expected = !accept || !replaced           ? originalLyrics.value(note->id())
-                              : note->id() == selected.at(1) ? QStringLiteral("-")
-                                                             : firstLyric;
-        QCOMPARE(note->lyric(), expected);
-    }
-    if (accept) {
-        const auto committed = TestSupport::projectSnapshot(*context->m_appModel);
-        QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-        QVERIFY(historyManager->canUndo());
-        historyManager->undo();
-        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contentBeforeDialog);
-        QVERIFY(!historyManager->canUndo());
-        historyManager->redo();
-        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), committed);
-        QCOMPARE(singingClip->findNoteById(selected.first())->lyric(), firstLyric);
-        QCOMPARE(singingClip->findNoteById(selected.at(1))->lyric(), QStringLiteral("-"));
-    } else {
-        QCOMPARE(runtime.documentVersion(), before);
-        QVERIFY(!historyManager->canUndo());
-    }
+    clipController->onFillLyric(dialogOwner);
+    QTRY_VERIFY(completed && !TestSupport::visibleDialogForWindow<LyricDialog>(*dialogOwner));
 }
 
 void ApplicationGuiTests::declaredWordStateSurvivesTheInitialPreview() {
@@ -555,8 +498,8 @@ void ApplicationGuiTests::declaredWordStateSurvivesTheInitialPreview() {
         QString());
     LyricDialog dialog(singingClip, notes, singingClip->singerIdentifier(), languageContext);
     dialog.show();
-    dialog.activateWindow();
-    QTRY_VERIFY(dialog.isActiveWindow());
+    dialog.requestActivate();
+    QTRY_VERIFY(dialog.isActive());
     dialog.setLangNotes();
     if (QTest::currentTestFailed())
         return;
@@ -564,7 +507,7 @@ void ApplicationGuiTests::declaredWordStateSurvivesTheInitialPreview() {
     QVERIFY(!exported.isEmpty());
     QCOMPARE(exported.first().language, QStringLiteral("eng"));
     QCOMPARE(exported.first().syllableRevised, QStringLiteral("laa"));
-    QTest::mouseClick(buttonWithText(&dialog, LyricDialog::tr("&Cancel")), Qt::LeftButton);
+    QVERIFY(TestSupport::clickDialogButton(dialog, lyricCommand(false)));
 }
 
 void ApplicationGuiTests::speakerChangesWhileTheLyricDialogIsOpenKeepEdits_data() {
@@ -610,22 +553,22 @@ void ApplicationGuiTests::speakerChangesWhileTheLyricDialogIsOpenKeepEdits() {
         singer.conversionLanguages(), singingClip->fallbackLanguage(), QString());
     LyricDialog dialog(singingClip, notes, singingClip->singerIdentifier(), languageContext);
     dialog.show();
-    dialog.activateWindow();
-    QTRY_VERIFY(dialog.isActiveWindow());
+    dialog.requestActivate();
+    QTRY_VERIFY(dialog.isActive());
     splitIntoPreview(dialog, TestSupport::fixtureLyric(), FillLyric::Auto);
     if (QTest::currentTestFailed())
         return;
-    auto *base = dialog.findChild<FillLyric::LyricBaseWidget *>();
-    auto *input = base ? base->findChild<FillLyric::PhonicTextEdit *>() : nullptr;
+    auto *base = dialog.findChild<FillLyric::LyricInputItem *>();
+    auto *input = LyricInput::item(base, QStringLiteral("lyricInput"));
     QVERIFY(base && input);
     const auto typedLyrics = QStringLiteral("la la unsaved");
-    typeText(input, typedLyrics);
+    LyricInput::paste(base, input, typedLyrics);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(base->lyricText(), typedLyrics);
     const auto contextBefore = singingClip->effectiveVoiceContext();
     QSignalSpy voiceChanges(singingClip, &SingingClip::voiceContextChanged);
-    QSignalSpy rejected(&dialog, &QDialog::rejected);
+    QSignalSpy rejected(&dialog, &QuickFormDialog::rejected);
     QVERIFY(voiceChanges.isValid() && rejected.isValid());
 
     if (mixWeightOnly) {
@@ -652,8 +595,7 @@ void ApplicationGuiTests::speakerChangesWhileTheLyricDialogIsOpenKeepEdits() {
     QCOMPARE(output.langNotes.size(), 2);
     QCOMPARE(output.langNotes.first().lyric, TestSupport::fixtureLyric());
     QCOMPARE(output.langNotes.at(1).lyric, QStringLiteral("-"));
-    auto *import = buttonWithText(&dialog, LyricDialog::tr("&Import"));
-    QVERIFY(import && import->isEnabled());
+    QTRY_VERIFY(canImport(dialog));
     for (int index = 0; index < notes.size(); ++index) {
         const auto after = Note::WordProperties::fromNote(*notes.at(index));
         const auto &expected = before.at(index);
@@ -664,7 +606,7 @@ void ApplicationGuiTests::speakerChangesWhileTheLyricDialogIsOpenKeepEdits() {
         QCOMPARE(after.pronCandidates, expected.pronCandidates);
         QCOMPARE(after.phonemes.serialize(), expected.phonemes.serialize());
     }
-    QTest::mouseClick(buttonWithText(&dialog, LyricDialog::tr("&Cancel")), Qt::LeftButton);
+    QVERIFY(TestSupport::clickDialogButton(dialog, lyricCommand(false)));
 }
 
 void ApplicationGuiTests::voiceContextChangeWhileTheDialogIsOpenBlocksTheImport_data() {
@@ -688,14 +630,12 @@ void ApplicationGuiTests::voiceContextChangeWhileTheDialogIsOpenBlocksTheImport(
         QStringLiteral("eng"));
     LyricDialog dialog(singingClip, notes, singingClip->singerIdentifier(), languageContext);
     dialog.show();
-    dialog.activateWindow();
-    QTRY_VERIFY(dialog.isActiveWindow());
-    auto *import = buttonWithText(&dialog, LyricDialog::tr("&Import"));
-    QVERIFY(import);
-    QVERIFY2(import->isEnabled(), "a routable choice must not block the import");
+    dialog.requestActivate();
+    QTRY_VERIFY(dialog.isActive());
+    QTRY_VERIFY2(canImport(dialog), "a routable choice must not block the import");
     QVERIFY(dialog.isVisible());
 
-    QSignalSpy rejected(&dialog, &QDialog::rejected);
+    QSignalSpy rejected(&dialog, &QuickFormDialog::rejected);
     QVERIFY(rejected.isValid());
     if (routesOnly) {
         auto singer = singingClip->singerInfo();
@@ -717,7 +657,7 @@ void ApplicationGuiTests::voiceContextChangeWhileTheDialogIsOpenBlocksTheImport(
     QTRY_VERIFY2(!dialog.isVisible(),
                  "the dialog must not commit a preview built for another singer or route");
     QVERIFY(!rejected.isEmpty());
-    QCOMPARE(dialog.result(), int(QDialog::Rejected));
+    QCOMPARE(dialog.result(), int(QuickFormDialog::Rejected));
 }
 void ApplicationGuiTests::unroutableDetectedLanguageSurvivesTheConversion() {
     // No route can be loaded for this package, so the conversion fails. The
@@ -743,6 +683,9 @@ void ApplicationGuiTests::fillLyricDerivesLanguageFromSlurFreeNotes() {
     createLyricSelection(0, true);
     if (QTest::currentTestFailed())
         return;
+    QWindow owner;
+    owner.resize(900, 500);
+    owner.show();
     auto &runtime = *context->m_coreRuntime;
     const auto snapshot = runtime.settings().getSettings();
     QVERIFY(snapshot);
@@ -760,87 +703,36 @@ void ApplicationGuiTests::fillLyricDerivesLanguageFromSlurFreeNotes() {
     appStatus->selectedNotes = QList<int>{notes.at(0)->id(), notes.at(1)->id()};
     const auto before = runtime.documentVersion();
 
-    bool settingsApplied = false;
-    bool interacted = false;
-    const auto initialChoice = [&](const bool skipSlur) {
-        auto settings = original;
-        settings.skipSlur = skipSlur;
-        settingsApplied = static_cast<bool>(runtime.settings().updateFillLyric({}, settings));
-        QString choice;
-        interacted = false;
-        QTimer operateDialog;
-        operateDialog.setInterval(10);
-        connect(&operateDialog, &QTimer::timeout, this, [&] {
-            auto *dialog = qobject_cast<LyricDialog *>(QApplication::activeModalWidget());
-            if (!dialog)
-                return;
-            operateDialog.stop();
-            auto *base = dialog->findChild<FillLyric::LyricBaseWidget *>();
-            const auto combos = base ? base->findChildren<QComboBox *>() : QList<QComboBox *>{};
-            for (const auto *combo : combos) {
-                if (combo->findData(primary) < 0)
-                    continue;
-                choice = combo->currentData().toString();
-                interacted = true;
-                break;
-            }
-            dialog->reject();
-        });
-        operateDialog.start();
-        clipController->onFillLyric(view.get());
-        operateDialog.stop();
-        return choice;
-    };
-
     // Skipping the slur leaves the other note as the only voter.
-    QCOMPARE(initialChoice(true), primary);
-    QVERIFY(interacted);
-    QVERIFY(settingsApplied);
-    // Without the skip the two declarations tie, so detection takes over.
-    QVERIFY(initialChoice(false).isEmpty());
-    QVERIFY(interacted);
-    QVERIFY(settingsApplied);
+    auto filtered = original;
+    filtered.skipSlur = true;
+    QVERIFY(runtime.settings().updateFillLyric({}, filtered));
+    clipController->onFillLyric(&owner);
+    QPointer<LyricDialog> dialog;
+    QTRY_VERIFY(dialog = TestSupport::visibleDialogForWindow<LyricDialog>(owner));
+    auto *base = dialog->findChild<FillLyric::LyricInputItem *>();
+    auto *language = LyricInput::item(base, QStringLiteral("lyricLanguage"));
+    QVERIFY(base && language && base->languageIds().contains(primary));
+    QCOMPARE(language->property("selectedLanguage").toString(), primary);
+    dialog->reject();
+    QTRY_VERIFY(!dialog || !dialog->isVisible());
 
     // Turning Skip Slur on inside the dialog drops the slur from the vote, so the
     // selector re-derives before the preview is rebuilt.
-    bool toggled = false;
-    QString beforeToggle;
-    QString afterToggle;
-    QTimer operateToggle;
-    operateToggle.setInterval(10);
-    connect(&operateToggle, &QTimer::timeout, this, [&] {
-        auto *dialog = qobject_cast<LyricDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return;
-        operateToggle.stop();
-        auto *base = dialog->findChild<FillLyric::LyricBaseWidget *>();
-        QComboBox *language = nullptr;
-        const auto combos = base ? base->findChildren<QComboBox *>() : QList<QComboBox *>{};
-        for (auto *combo : combos) {
-            if (combo->findData(primary) >= 0)
-                language = combo;
-        }
-        const auto checks = base ? base->findChildren<QCheckBox *>() : QList<QCheckBox *>{};
-        auto *skipSlur = checks.isEmpty() ? nullptr : checks.first();
-        if (language && skipSlur) {
-            beforeToggle = language->currentData().toString();
-            skipSlur->setChecked(true);
-            // Rebuilding the preview can ask for confirmation first.
-            if (QApplication::activeModalWidget() != dialog) {
-                if (auto *child = qobject_cast<QDialog *>(QApplication::activeModalWidget()))
-                    child->reject();
-            }
-            afterToggle = language->currentData().toString();
-            toggled = true;
-        }
-        dialog->reject();
-    });
-    operateToggle.start();
-    clipController->onFillLyric(view.get());
-    operateToggle.stop();
-    QVERIFY(toggled);
-    QVERIFY2(beforeToggle.isEmpty(), "the saved skip state still lets the slur vote");
-    QCOMPARE(afterToggle, primary);
+    auto unfiltered = original;
+    unfiltered.skipSlur = false;
+    QVERIFY(runtime.settings().updateFillLyric({}, unfiltered));
+    clipController->onFillLyric(&owner);
+    QTRY_VERIFY(dialog = TestSupport::visibleDialogForWindow<LyricDialog>(owner));
+    base = dialog->findChild<FillLyric::LyricInputItem *>();
+    language = LyricInput::item(base, QStringLiteral("lyricLanguage"));
+    auto *skipSlur = LyricInput::item(base, QStringLiteral("lyricSkipSlur"));
+    QVERIFY(language && skipSlur);
+    QVERIFY2(language->property("selectedLanguage").toString().isEmpty(),
+             "the saved skip state still lets the slur vote");
+    LyricInput::click(base, skipSlur);
+    QTRY_COMPARE(language->property("selectedLanguage").toString(), primary);
+    dialog->reject();
     QCOMPARE(runtime.documentVersion(), before);
 }
 
@@ -898,27 +790,21 @@ void ApplicationGuiTests::lyricLanguageSelectorOffersOnlySingerRoutes() {
         notes.append(note);
     LyricDialog dialog(singingClip, notes, singingClip->singerIdentifier(), languageContext);
     dialog.show();
-    dialog.activateWindow();
-    QTRY_VERIFY(dialog.isActiveWindow());
-    auto *import = buttonWithText(&dialog, LyricDialog::tr("&Import"));
-    QVERIFY(import);
-    QVERIFY2(import->isEnabled(), "a routable choice must not block the import");
+    dialog.requestActivate();
+    QTRY_VERIFY(dialog.isActive());
+    QTRY_VERIFY2(canImport(dialog), "a routable choice must not block the import");
 
-    auto *base = dialog.findChild<FillLyric::LyricBaseWidget *>();
+    auto *base = dialog.findChild<FillLyric::LyricInputItem *>();
     QVERIFY(base);
-    QComboBox *language = nullptr;
-    for (auto *combo : base->findChildren<QComboBox *>()) {
-        if (combo->findData(QStringLiteral("cmn")) >= 0)
-            language = combo;
-    }
+    auto *language = LyricInput::item(base, QStringLiteral("lyricLanguage"));
     QVERIFY(language);
-    QCOMPARE(language->count(), 3);
-    QCOMPARE(language->itemData(0).toString(), QString());
-    QCOMPARE(language->currentData().toString(), QStringLiteral("eng"));
-    language->setCurrentIndex(language->findData(QStringLiteral("cmn")));
-    QCOMPARE(languageContext->choice(), QStringLiteral("cmn"));
-    QVERIFY(import->isEnabled());
-    QTest::mouseClick(buttonWithText(&dialog, LyricDialog::tr("&Cancel")), Qt::LeftButton);
+    QCOMPARE(language->property("count").toInt(), 3);
+    QCOMPARE(base->languageIds().value(0), QString());
+    QCOMPARE(language->property("selectedLanguage").toString(), QStringLiteral("eng"));
+    LyricInput::choose(base, language, base->languageIds().indexOf(QStringLiteral("cmn")));
+    QTRY_COMPARE(languageContext->choice(), QStringLiteral("cmn"));
+    QTRY_VERIFY(canImport(dialog));
+    QVERIFY(TestSupport::clickDialogButton(dialog, lyricCommand(false)));
 }
 
 void ApplicationGuiTests::changingTheLyricLanguageKeepsTheEditedPreview() {
@@ -942,75 +828,46 @@ void ApplicationGuiTests::changingTheLyricLanguageKeepsTheEditedPreview() {
         QString());
     LyricDialog dialog(singingClip, notes, singingClip->singerIdentifier(), languageContext);
     dialog.show();
-    dialog.activateWindow();
-    QTRY_VERIFY(dialog.isActiveWindow());
+    dialog.requestActivate();
+    QTRY_VERIFY(dialog.isActive());
     splitIntoPreview(dialog, QStringLiteral("la"), FillLyric::Auto, true);
     if (QTest::currentTestFailed())
         return;
     auto *preview = dialog.findChild<FillLyric::LyricWrapView *>();
     QVERIFY(preview);
-    auto *base = dialog.findChild<FillLyric::LyricBaseWidget *>();
+    auto *base = dialog.findChild<FillLyric::LyricInputItem *>();
     QVERIFY(base);
     auto *cellList = preview->cellLists().first();
     QVERIFY(!cellList->m_cells.isEmpty());
     auto *cell = cellList->m_cells.first();
     // Replacing the syllable is what the preview edit dialog does, and it marks
     // the note as revised.
-    QMetaObject::invokeMethod(cellList, "changeSyllable", Qt::DirectConnection,
-                              Q_ARG(FillLyric::LyricCell *, cell),
-                              Q_ARG(QString, QStringLiteral("laa")));
+    cellList->changeSyllable(cell, QStringLiteral("laa"));
     QVERIFY(cell->note()->revised);
     QCOMPARE(cell->note()->syllableRevised, QStringLiteral("laa"));
 
-    QComboBox *language = nullptr;
-    for (auto *combo : base->findChildren<QComboBox *>()) {
-        if (combo->findData(QStringLiteral("cmn")) >= 0)
-            language = combo;
-    }
+    auto *language = LyricInput::item(base, QStringLiteral("lyricLanguage"));
     QVERIFY(language);
-    const auto english = language->findData(QStringLiteral("eng"));
+    const auto english = base->languageIds().indexOf(QStringLiteral("eng"));
     QVERIFY(english > 0);
 
-    bool declined = false;
-    QTimer decline;
-    decline.setSingleShot(true);
-    QObject::connect(&decline, &QTimer::timeout, &dialog, [&] {
-        auto *question = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-        QVERIFY(question);
-        auto *no = question->button(QMessageBox::No);
-        QVERIFY(no);
-        QTest::mouseClick(no, Qt::LeftButton);
-        declined = true;
-    });
-    decline.start(0);
-    language->setCurrentIndex(english);
-    decline.stop();
-    QVERIFY2(declined, "changing the language over an edited preview must ask first");
-    QVERIFY2(language->currentData().toString().isEmpty(),
-             qPrintable(language->currentData().toString()));
+    LyricInput::choose(base, language, english);
+    answerPreviewQuestion(dialog, false);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(language->property("selectedLanguage").toString().isEmpty());
     QVERIFY(languageContext->choice().isEmpty());
     QCOMPARE(cell->note()->syllableRevised, QStringLiteral("laa"));
     QVERIFY(cell->note()->revised);
 
-    bool confirmed = false;
-    QTimer confirm;
-    confirm.setSingleShot(true);
-    QObject::connect(&confirm, &QTimer::timeout, &dialog, [&] {
-        auto *question = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-        QVERIFY(question);
-        auto *yes = question->button(QMessageBox::Yes);
-        QVERIFY(yes);
-        QTest::mouseClick(yes, Qt::LeftButton);
-        confirmed = true;
-    });
-    confirm.start(0);
-    language->setCurrentIndex(english);
-    confirm.stop();
-    QVERIFY(confirmed);
+    LyricInput::choose(base, language, english);
+    answerPreviewQuestion(dialog, true);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(languageContext->choice(), QStringLiteral("eng"));
     QCOMPARE(preview->cellLists().size(), 1);
     QVERIFY(!preview->cellLists().first()->m_cells.first()->note()->revised);
-    QTest::mouseClick(buttonWithText(&dialog, LyricDialog::tr("&Cancel")), Qt::LeftButton);
+    QVERIFY(TestSupport::clickDialogButton(dialog, lyricCommand(false)));
 }
 void ApplicationGuiTests::typedLyricsSurviveALanguageChange() {
     createLyricSelection();
@@ -1033,33 +890,34 @@ void ApplicationGuiTests::typedLyricsSurviveALanguageChange() {
         QString());
     LyricDialog dialog(singingClip, notes, singingClip->singerIdentifier(), languageContext);
     dialog.show();
-    dialog.activateWindow();
-    QTRY_VERIFY(dialog.isActiveWindow());
+    dialog.requestActivate();
+    QTRY_VERIFY(dialog.isActive());
     splitIntoPreview(dialog, QStringLiteral("la"), FillLyric::Auto, true);
     if (QTest::currentTestFailed())
         return;
-    auto *base = dialog.findChild<FillLyric::LyricBaseWidget *>();
+    auto *base = dialog.findChild<FillLyric::LyricInputItem *>();
     QVERIFY(base);
     base->setLyricText(QStringLiteral("la la newword"));
     QCOMPARE(base->lyricText(), QStringLiteral("la la newword"));
 
-    QComboBox *language = nullptr;
-    for (auto *combo : base->findChildren<QComboBox *>()) {
-        if (combo->findData(QStringLiteral("cmn")) >= 0)
-            language = combo;
-    }
+    auto *language = LyricInput::item(base, QStringLiteral("lyricLanguage"));
     QVERIFY(language);
-    const auto english = language->findData(QStringLiteral("eng"));
+    const auto english = base->languageIds().indexOf(QStringLiteral("eng"));
     QVERIFY(english > 0);
-    language->setCurrentIndex(english);
+    LyricInput::choose(base, language, english);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(languageContext->choice(), QStringLiteral("eng"));
     QVERIFY2(base->lyricText().contains(QStringLiteral("newword")),
              qPrintable(base->lyricText()));
-    QTest::mouseClick(buttonWithText(&dialog, LyricDialog::tr("&Cancel")), Qt::LeftButton);
+    QVERIFY(TestSupport::clickDialogButton(dialog, lyricCommand(false)));
 }
 void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
+    using TestSupport::lyricRuleControl;
+    using TestSupport::lyricRuleRow;
+    using TestSupport::clickLyricRuleControl;
+    using TestSupport::selectLyricRuleTab;
+    using TestSupport::typeLyricRuleText;
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
@@ -1084,41 +942,56 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
                                QStringList{TestSupport::fixtureLanguage()},
                                TestSupport::fixtureLanguage(), QString()));
         dialog.show();
-        dialog.activateWindow();
-        QTRY_VERIFY(dialog.isVisible());
-        QTRY_VERIFY(dialog.isActiveWindow());
+        dialog.requestActivate();
+        QTRY_VERIFY(dialog.isActive());
         runRulePreview(dialog, baseline);
         if (QTest::currentTestFailed())
             return;
-        selectLyricTab(dialog, LyricDialog::tr("Splitter"));
+        dialog.resize(dialog.minimumSize());
+        selectLyricRuleTab(dialog.formItem(), LyricDialog::tr("Splitter"));
         if (QTest::currentTestFailed())
             return;
-        auto *page = dialog.findChild<FillLyric::SplitterConfigTab *>();
-        QVERIFY(page);
-        auto *add = buttonWithText(page, QStringLiteral("+"));
-        auto *apply = buttonWithText(page, FillLyric::SplitterConfigTab::tr("Apply"));
-        QVERIFY(add);
-        QVERIFY(apply);
-        QTest::mouseClick(add, Qt::LeftButton);
-        auto *details = page->findChild<FillLyric::SplitterDetailPanel *>();
-        QVERIFY(details);
-        auto *name = details->findChild<QLineEdit *>();
-        QPlainTextEdit *pattern = nullptr;
-        for (auto *editor : details->findChildren<QPlainTextEdit *>()) {
-            if (!editor->isReadOnly())
-                pattern = editor;
-        }
-        typeText(name, QStringLiteral("split-a"));
-        typeText(pattern, QStringLiteral("(a)"));
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = lyricRuleControl(dialog.formItem(), QStringLiteral("SplitterConfigTab"))) &&
+                    page->isVisible());
+        auto *add = lyricRuleControl(page, QStringLiteral("addLyricRule"));
+        auto *apply = lyricRuleControl(page, QStringLiteral("applyLyricRules"));
+        auto *list = lyricRuleControl(page, QStringLiteral("lyricRuleList"));
+        QVERIFY(add && apply && list);
+        clickLyricRuleControl(add);
+        auto *name = lyricRuleControl(page, QStringLiteral("splitterRuleName"));
+        auto *pattern = lyricRuleControl(page, QStringLiteral("splitterRulePatterns"));
+        QVERIFY(name && pattern);
+        typeLyricRuleText(name, QStringLiteral("split-a"));
+        typeLyricRuleText(pattern, QStringLiteral("(a"));
         if (QTest::currentTestFailed())
             return;
-        QTest::mouseClick(apply, Qt::LeftButton);
+        bool sawWarning = false;
+        TestSupport::ModalDialogResponse<QuickFormDialog> dismissWarning([&](QuickFormDialog &warning) {
+            QCOMPARE(warning.transientParent(), &dialog);
+            QCOMPARE(warning.title(), FillLyric::SplitterConfigTab::tr("Invalid Regex"));
+            auto *text = lyricRuleControl(warning.formItem(), QStringLiteral("lyricRuleWarningText"));
+            QVERIFY(text && text->property("text").toString().contains(QStringLiteral("(a")));
+            clickLyricRuleControl(lyricRuleControl(warning.formItem(),
+                                                    QStringLiteral("dismissLyricRuleWarning")));
+            sawWarning = !QTest::currentTestFailed();
+        }, [](const QuickFormDialog &warning) {
+            return warning.objectName() == QStringLiteral("lyricRuleWarning");
+        });
+        clickLyricRuleControl(apply);
+        QVERIFY(sawWarning);
+        QVERIFY(appOptions->fillLyric()->customSplitterRules.isEmpty());
+        typeLyricRuleText(pattern, QStringLiteral("(a)"));
+        if (QTest::currentTestFailed())
+            return;
+        clickLyricRuleControl(apply);
         QCOMPARE(appOptions->fillLyric()->customSplitterRules.size(), 1);
         ruleId = appOptions->fillLyric()->customSplitterRules.first().ruleId;
         QVERIFY(!ruleId.isEmpty());
         QCOMPARE(appOptions->fillLyric()->customSplitterRules.first().name,
                  QStringLiteral("split-a"));
         QVERIFY(appOptions->fillLyric()->customSplitterRules.first().enabled);
+        clickLyricRuleControl(lyricRuleControl(page, QStringLiteral("jumpToLyricRuleTest")));
         QString changed;
         runRulePreview(dialog, changed);
         if (QTest::currentTestFailed())
@@ -1126,20 +999,16 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
         QVERIFY(changed != baseline);
         QVERIFY(changed.endsWith(QStringLiteral("l | a | l | a")));
 
-        selectLyricTab(dialog, LyricDialog::tr("Splitter"));
+        selectLyricRuleTab(dialog.formItem(), LyricDialog::tr("Splitter"));
         if (QTest::currentTestFailed())
             return;
-        auto *list = page->findChild<FillLyric::RuleListWidget *>();
-        QVERIFY(list);
-        auto *item = list->item(list->count() - 1);
-        list->scrollToItem(item);
-        auto *row = qobject_cast<FillLyric::RuleListItemWidget *>(list->itemWidget(item));
-        QVERIFY(row);
-        QVERIFY(!row->isBuiltin());
-        auto *enabled = row->findChild<QCheckBox *>();
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY(row = lyricRuleRow(list, list->property("count").toInt() - 1));
+        QCOMPARE(row->property("ruleName").toString(), QStringLiteral("split-a"));
+        auto *enabled = lyricRuleControl(row, QStringLiteral("lyricRuleEnabled"));
         QVERIFY(enabled);
-        QTest::mouseClick(enabled, Qt::LeftButton);
-        QTest::mouseClick(apply, Qt::LeftButton);
+        clickLyricRuleControl(enabled);
+        clickLyricRuleControl(apply);
         QVERIFY(!appOptions->fillLyric()->customSplitterRules.first().enabled);
         QCOMPARE(appOptions->fillLyric()->customSplitterRules.first().ruleId, ruleId);
         QString disabled;
@@ -1147,9 +1016,7 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(disabled, baseline);
-        auto *cancel = buttonWithText(&dialog, LyricDialog::tr("&Cancel"));
-        QVERIFY(cancel);
-        QTest::mouseClick(cancel, Qt::LeftButton);
+        QVERIFY(TestSupport::clickDialogButton(dialog, LyricDialog::tr("&Cancel").remove(u'&')));
     }
 
     QFile file(appOptions->configPath());
@@ -1171,49 +1038,45 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
                              QStringList{TestSupport::fixtureLanguage()},
                              TestSupport::fixtureLanguage(), QString()));
     reopened.show();
-    reopened.activateWindow();
-    selectLyricTab(reopened, LyricDialog::tr("Splitter"));
+    reopened.requestActivate();
+    selectLyricRuleTab(reopened.formItem(), LyricDialog::tr("Splitter"));
     if (QTest::currentTestFailed())
         return;
-    FillLyric::RuleListItemWidget *savedRule = nullptr;
-    for (auto *row : reopened.findChildren<FillLyric::RuleListItemWidget *>()) {
-        if (row->name() == QStringLiteral("split-a"))
-            savedRule = row;
-    }
-    QVERIFY(savedRule);
-    QVERIFY(!savedRule->isRuleEnabled());
-    auto *apply = buttonWithText(reopened.findChild<FillLyric::SplitterConfigTab *>(),
-                                 FillLyric::SplitterConfigTab::tr("Apply"));
-    QVERIFY(apply);
-    QTest::mouseClick(apply, Qt::LeftButton);
+    auto *page = lyricRuleControl(reopened.formItem(), QStringLiteral("SplitterConfigTab"));
+    auto *list = lyricRuleControl(page, QStringLiteral("lyricRuleList"));
+    auto *apply = lyricRuleControl(page, QStringLiteral("applyLyricRules"));
+    auto *remove = lyricRuleControl(page, QStringLiteral("removeLyricRule"));
+    QVERIFY(page && list && apply && remove);
+    QVERIFY(!remove->isEnabled());
+    clickLyricRuleControl(apply);
     QCOMPARE(appOptions->fillLyric()->customSplitterRules.first().ruleId, ruleId);
-    auto *enabled = savedRule->findChild<QCheckBox *>();
+    list->forceActiveFocus();
+    QTest::keyClick(&reopened, Qt::Key_End);
+    const int last = list->property("count").toInt() - 1;
+    QCOMPARE(list->property("currentIndex").toInt(), last);
+    QQuickItem *savedRule = nullptr;
+    QTRY_VERIFY(savedRule = lyricRuleRow(list, last));
+    QCOMPARE(savedRule->property("ruleName").toString(), QStringLiteral("split-a"));
+    auto *enabled = lyricRuleControl(savedRule, QStringLiteral("lyricRuleEnabled"));
     QVERIFY(enabled);
-    QTest::mouseClick(enabled, Qt::LeftButton);
-    QTest::mouseClick(apply, Qt::LeftButton);
+    QVERIFY(!enabled->property("checked").toBool());
+    clickLyricRuleControl(enabled);
+    clickLyricRuleControl(apply);
     QVERIFY(appOptions->fillLyric()->customSplitterRules.first().enabled);
     QString enabledPreview;
     runRulePreview(reopened, enabledPreview);
     if (QTest::currentTestFailed())
         return;
     QVERIFY(enabledPreview != baseline);
-    selectLyricTab(reopened, LyricDialog::tr("Splitter"));
+    selectLyricRuleTab(reopened.formItem(), LyricDialog::tr("Splitter"));
     if (QTest::currentTestFailed())
         return;
-    auto *page = reopened.findChild<FillLyric::SplitterConfigTab *>();
-    auto *list = page->findChild<FillLyric::RuleListWidget *>();
-    auto *remove = buttonWithText(page, QStringLiteral("-"));
-    QVERIFY(list && remove);
-    auto *customItem = list->item(list->count() - 1);
-    list->scrollToItem(customItem);
-    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier,
-                      list->visualItemRect(customItem).center());
     QVERIFY(remove->isEnabled());
     const auto builtins = appOptions->fillLyric()->builtinSplitterEnabled;
-    QTest::mouseClick(remove, Qt::LeftButton);
+    clickLyricRuleControl(remove);
     QVERIFY(!remove->isEnabled());
     QCOMPARE(appOptions->fillLyric()->customSplitterRules.size(), 1);
-    QTest::mouseClick(apply, Qt::LeftButton);
+    clickLyricRuleControl(apply);
     QVERIFY(appOptions->fillLyric()->customSplitterRules.isEmpty());
     QVERIFY(!appOptions->fillLyric()->splitterOrder.contains(QStringLiteral("split-a")));
     QCOMPARE(appOptions->fillLyric()->builtinSplitterEnabled, builtins);

@@ -11,11 +11,7 @@
 
 #include <QtGlobal>
 
-class QPainter;
-
-// Shape and timing of the rotating ring drawn before the loading text of an audio clip. Both
-// render backends read the numbers from here, so the QGraphics scene and the RHI canvas show the
-// same hint instead of two hand-tuned copies that drift apart.
+// Geometry and timing shared by the loading indicators in the track and audio editors.
 namespace AudioLoadHint {
     // Ring diameter in logical pixels, kept a little smaller than the hint line height
     inline constexpr double ringDiameter = 12.0;
@@ -30,9 +26,7 @@ namespace AudioLoadHint {
     // Alpha the static track behind the moving arc is drawn with
     inline constexpr double trackAlpha = 0.28;
 
-    // Where the ring goes and where the text starts, as one block centred inside labelRect.
-    // Everything is in the caller's unit: the RHI backend passes physical pixels by handing in
-    // scale == dpr, the QGraphics backend passes logical ones with scale == 1.
+    // The ring and text are centred together. Scale converts logical metrics to labelRect units.
     struct Layout {
         QPointF ringCenter;
         double ringRadius = 0.0;
@@ -41,8 +35,7 @@ namespace AudioLoadHint {
 
     [[nodiscard]] Layout layout(const QRectF &labelRect, double textWidth, double scale);
 
-    // Milliseconds since the first call. One clock for every clip and both backends, so all rings
-    // turn in step instead of each starting at its own phase.
+    // Milliseconds since the first call. A shared clock keeps all visible rings in phase.
     [[nodiscard]] qint64 clockMs();
 
     // Head of the moving arc, in degrees clockwise from twelve o'clock
@@ -50,8 +43,7 @@ namespace AudioLoadHint {
     // Angular length of the moving arc
     [[nodiscard]] double sweepDegrees(qint64 elapsedMs);
 
-    // Polyline along the middle of the stroke, from the tail to the head. Both backends stroke this
-    // same line, so the arc has one shape in the painted path and in the GPU path.
+    // Polyline along the middle of the stroke, from the tail to the head.
     [[nodiscard]] QVector<QPointF> arcCenterline(const QPointF &center, double radius,
                                                  qint64 elapsedMs);
     // The full circle the moving arc runs on
@@ -64,12 +56,6 @@ namespace AudioLoadHint {
     // Colour of the hint: the clip colour, dimmed for the permanent missing state so it reads as a
     // failure notice rather than as an activity
     [[nodiscard]] QColor colorFor(AppGlobal::AudioClipLoadState state, const QColor &clipColor);
-
-    // Paints the hint centred inside labelRect: the turning ring and the text while loading, only
-    // the text once the material is missing. Everything is in the painter's unit, so the QGraphics
-    // backend passes logical pixels
-    void paintHint(QPainter *painter, const QRectF &labelRect, const QString &text,
-                   const QColor &color, bool animated);
 }
 
 #endif // AUDIOLOADHINT_H

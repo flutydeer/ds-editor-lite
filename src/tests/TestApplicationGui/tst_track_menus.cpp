@@ -7,14 +7,16 @@
 #include "Global/TracksEditorGlobal.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
-#include "UI/Views/TrackEditor/GraphicsItem/AbstractClipView.h"
 #include "UI/Views/TrackEditor/TrackControlView.h"
+#include "../TestSupport/QuickTrackSidebar.h"
+#include "../TestSupport/EditorContextMenus.h"
 #include "UI/Views/TrackEditor/TrackEditorContextMenuController.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
-#include "UI/Views/TrackEditor/TracksGraphicsView.h"
-#include "UI/Dialogs/Base/Dialog.h"
+#include "../TestSupport/QuickTrackCanvas.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "../TestSupport/AudioBackendFixture.h"
 #include "../TestSupport/WaveFixture.h"
+#include "../TestSupport/WindowDialogs.h"
 
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -22,7 +24,6 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/Tasking/TaskManager.h>
-#include <lite/GUI/Controls/AccentButton.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -35,78 +36,76 @@
 #include <QFileInfo>
 #include <QKeySequence>
 #include <QLineEdit>
-#include <QMenu>
 #include <QMimeData>
 #include <QPointer>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QTimer>
 #include <QWindow>
-#include <QLabel>
 #include <QtTest/QTest>
 
 #include <functional>
 
 namespace {
-    TrackControlView *trackControls(TrackEditorView &editor, int id) {
-        for (auto *controls : editor.findChildren<TrackControlView *>()) {
-            if (controls->id() == id)
-                return controls;
-        }
+    TrackControlView *trackControls(TestSupport::TrackEditorWindow &editor, int id) {
+        if (const auto *list = editor.findChild<TrackListView *>())
+            for (int i = 0; i < list->trackCount(); ++i)
+                if (list->trackAt(i)->id() == id)
+                    return list->trackAt(i);
         return nullptr;
     }
 
-    void chooseTrackMenu(QWidget *surface, const QPoint &position, const QString &text) {
-        QVERIFY(surface);
-        QVERIFY(surface->rect().contains(position));
-        bool entered = false;
-        QTimer action;
-        action.setSingleShot(true);
-        QObject::connect(&action, &QTimer::timeout, surface, [&] {
-            QPointer<QMenu> menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            const auto closeMenu = qScopeGuard([&] {
-                if (menu)
-                    menu->close();
-            });
-            entered = true;
-            QAction *selected = nullptr;
-            for (auto *candidate : menu->actions()) {
-                if (candidate->text() == text)
-                    selected = candidate;
-            }
-            QVERIFY2(selected, qPrintable(text));
-            QVERIFY(selected->isEnabled());
-            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                              menu->actionGeometry(selected).center());
-        });
-        const auto previousCursor = QCursor::pos();
-        const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(previousCursor); });
-        const auto global = surface->mapToGlobal(position);
-        QCursor::setPos(global);
-        QTest::mouseMove(surface->window()->windowHandle(),
-                         surface->window()->mapFromGlobal(global));
-        QContextMenuEvent event(QContextMenuEvent::Mouse, position, global);
-        action.start(0);
-        QApplication::sendEvent(surface, &event);
-        action.stop();
-        QVERIFY(entered);
+    void chooseTrackRowAction(TestSupport::TrackEditorWindow &editor, int id,
+                              const QString &actionName) {
+        auto *sidebar = editor.findChild<TrackListView *>();
+        QVERIFY(sidebar);
+        int row = 0;
+        while (row < sidebar->trackCount() && sidebar->trackAt(row)->id() != id)
+            ++row;
+        QVERIFY(row < sidebar->trackCount());
+        QTRY_VERIFY(TestSupport::sidebarRow(sidebar, row));
+        auto point = TestSupport::quickCenter(TestSupport::sidebarRow(sidebar, row));
+        point.setX(sidebar->rootObject()->mapToScene(QPointF(12, 0)).toPoint().x());
+        QTest::mouseMove(&editor, point);
+        QTest::mouseClick(&editor, Qt::RightButton, Qt::NoModifier, point);
+        QTRY_VERIFY2(TestSupport::popupControl(actionName), qPrintable(actionName));
+        TestSupport::clickPopupControl(TestSupport::popupControl(actionName));
     }
 
-    void showTrackEditor(TrackEditorView &editor, TracksGraphicsView *canvas) {
+    void chooseTrackMenu(TrackCanvasItem *surface, const QPoint &position, const QString &text) {
+        QVERIFY(surface);
+        QVERIFY(surface->boundingRect().contains(position));
+        const auto previousCursor = QCursor::pos();
+        const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(previousCursor); });
+        const auto global = surface->mapToGlobal(position).toPoint();
+        QCursor::setPos(global);
+        const auto scene = surface->mapToScene(position).toPoint();
+        QTest::mouseMove(surface->window(), scene);
+        QContextMenuEvent event(QContextMenuEvent::Mouse, scene, global);
+        QApplication::sendEvent(surface->window(), &event);
+        const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        auto *selected = TestSupport::editorContextAction(*menu, text);
+        QVERIFY2(selected, qPrintable(text));
+        TestSupport::clickEditorContextAction(selected);
+    }
+
+    void showTrackEditor(TestSupport::TrackEditorWindow &editor, TrackCanvasItem *canvas) {
         QVERIFY(canvas);
         editor.resize(1200, 550);
-        canvas->setAnimationEnabled(false);
+
         editor.show();
-        editor.activateWindow();
-        canvas->setFocus();
-        QTRY_VERIFY(editor.isActiveWindow() && canvas->viewport()->width() > 600);
-        QVERIFY(canvas->setViewportScale(2, 1));
-        canvas->setViewportStartTick(0);
+        editor.requestActivate();
+        canvas->forceActiveFocus();
+        QTRY_VERIFY(editor.isActive() && canvas->width() > 600);
+        QVERIFY(canvas->setViewScale(2, 1));
+        TestSupport::setTrackStart(canvas, 0);
         QCoreApplication::processEvents();
     }
 
-    void chooseTrackAudioFile(QWidget *surface, const QPoint &position, const QString &menuText,
+    void chooseTrackAudioFile(TrackCanvasItem *surface, const QPoint &position,
+                              const QString &menuText,
                               const QString &path, const bool accept,
                               const std::function<void()> &verifyPending) {
         const auto nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
@@ -157,8 +156,8 @@ namespace {
         waiting.start();
         chooseFile.start();
         chooseTrackMenu(surface, position, menuText);
+        QTRY_VERIFY(choseFile);
         chooseFile.stop();
-        QVERIFY(choseFile);
     }
 }
 
@@ -166,21 +165,19 @@ void ApplicationGuiTests::trackMenusCreateCutAndDeleteWithUndo() {
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.documents().commitNewDocument(
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
-    TrackEditorView editor;
-    const auto clearParent = qScopeGuard([] { trackController->setParentWidget(nullptr); });
+    TestSupport::TrackEditorWindow editor;
+    const auto clearParent = qScopeGuard([] { trackController->setPresentationWindow(nullptr); });
     Automation::TrackDraftDto draft;
     draft.name = QStringLiteral("Existing track");
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, draft));
     const auto existingId = context->m_appModel->tracks().first()->id();
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TrackCanvasItem *>();
     showTrackEditor(editor, canvas);
     if (QTest::currentTestFailed())
         return;
     historyManager->reset();
     const auto before = runtime.documentVersion();
-    auto *controls = trackControls(editor, existingId);
-    QVERIFY(controls);
-    chooseTrackMenu(controls, controls->rect().center(), TrackControlView::tr("Insert new track"));
+    chooseTrackRowAction(editor, existingId, QStringLiteral("insertTrack"));
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(context->m_appModel->tracks().size(), 2);
@@ -191,13 +188,13 @@ void ApplicationGuiTests::trackMenusCreateCutAndDeleteWithUndo() {
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
 
     constexpr int start = 960;
-    const auto position = canvas->mapFromScene(
-        QPointF(canvas->sceneXForTick(start), TracksEditorGlobal::trackHeight * 1.5));
-    chooseTrackMenu(canvas->viewport(), position,
+    const auto position = TestSupport::trackScenePoint(canvas,
+        QPointF(TestSupport::trackSceneX(canvas, start), TracksEditorGlobal::trackHeight * 1.5));
+    chooseTrackMenu(canvas, position,
                     TrackEditorContextMenuController::tr("New singing clip"));
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(created->clips().count(), 1);
+    QTRY_COMPARE(created->clips().count(), 1);
     auto *clip = dynamic_cast<SingingClip *>(*created->clips().begin());
     QVERIFY(clip);
     const auto clipId = clip->id();
@@ -206,39 +203,37 @@ void ApplicationGuiTests::trackMenusCreateCutAndDeleteWithUndo() {
     QCOMPARE(clip->clipLen(), clip->length());
     QCOMPARE(appStatus->activeClipId.get(), clipId);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 2);
-    auto *item = editor.findClipItemById(clipId);
+    auto item = TestSupport::trackClip(editor, clipId);
     QVERIFY(item);
-    const auto clipPosition = canvas->mapFromScene(item->sceneBoundingRect().center());
-    QVERIFY(canvas->viewport()->rect().contains(clipPosition));
-    QTest::mouseClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, clipPosition);
-    chooseTrackMenu(canvas->viewport(), clipPosition, TrackEditorContextMenuController::tr("Cu&t"));
+    const auto clipPosition = TestSupport::trackScenePoint(canvas, item->sceneBounds().center());
+    QVERIFY(canvas->boundingRect().toRect().contains(clipPosition));
+    TestSupport::trackMouseClick(canvas, Qt::LeftButton, Qt::NoModifier, clipPosition);
+    chooseTrackMenu(canvas, clipPosition, TrackEditorContextMenuController::tr("Cu&t"));
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(created->clips().count(), 0);
-    QVERIFY(!editor.findClipItemById(clipId));
+    QTRY_COMPARE(created->clips().count(), 0);
+    QVERIFY(!TestSupport::trackClip(editor, clipId));
     QCOMPARE(appStatus->activeClipId.get(), -1);
     QVERIFY(QApplication::clipboard()->mimeData()->hasFormat(
         ControllerGlobal::ElemMimeType.at(ControllerGlobal::Clip)));
     QCOMPARE(runtime.documentVersion().revision, before.revision + 3);
     historyManager->undo();
     QCOMPARE(created->clips().count(), 1);
-    QVERIFY(editor.findClipItemById(clipId));
+    QVERIFY(TestSupport::trackClip(editor, clipId));
 
-    controls = trackControls(editor, trackId);
-    QVERIFY(controls);
-    chooseTrackMenu(controls, controls->rect().center(), TrackControlView::tr("Delete"));
+    chooseTrackRowAction(editor, trackId, QStringLiteral("removeTrack"));
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(context->m_appModel->tracks().size(), 1);
     QCOMPARE(context->m_appModel->tracks().first()->id(), existingId);
-    QVERIFY(!editor.findClipItemById(clipId));
+    QVERIFY(!TestSupport::trackClip(editor, clipId));
     historyManager->undo();
     QCOMPARE(context->m_appModel->tracks().size(), 2);
     QCOMPARE(context->m_appModel->tracks().at(1)->id(), trackId);
     QVERIFY(trackControls(editor, trackId));
-    QVERIFY(editor.findClipItemById(clipId));
+    QVERIFY(TestSupport::trackClip(editor, clipId));
     historyManager->undo();
-    QVERIFY(!editor.findClipItemById(clipId));
+    QVERIFY(!TestSupport::trackClip(editor, clipId));
     historyManager->undo();
     QCOMPARE(context->m_appModel->tracks().size(), 1);
     QVERIFY(!historyManager->canUndo());
@@ -265,13 +260,13 @@ void ApplicationGuiTests::trackAudioMenuPreparesClipOrCancels() {
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.documents().commitNewDocument(
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
-    TrackEditorView editor;
-    const auto clearParent = qScopeGuard([] { trackController->setParentWidget(nullptr); });
+    TestSupport::TrackEditorWindow editor;
+    const auto clearParent = qScopeGuard([] { trackController->setPresentationWindow(nullptr); });
     Automation::TrackDraftDto draft;
     draft.name = QStringLiteral("Audio target");
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, draft));
     auto *track = context->m_appModel->tracks().first();
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TrackCanvasItem *>();
     showTrackEditor(editor, canvas);
     if (QTest::currentTestFailed())
         return;
@@ -280,9 +275,9 @@ void ApplicationGuiTests::trackAudioMenuPreparesClipOrCancels() {
     const auto beforeContents = TestSupport::projectSnapshot(*context->m_appModel);
     constexpr int start = 960;
     const auto chooseAudioFile = [&] {
-        const auto position = canvas->mapFromScene(
-            QPointF(canvas->sceneXForTick(start), TracksEditorGlobal::trackHeight * 0.5));
-        chooseTrackAudioFile(canvas->viewport(), position,
+        const auto position = TestSupport::trackScenePoint(canvas,
+            QPointF(TestSupport::trackSceneX(canvas, start), TracksEditorGlobal::trackHeight * 0.5));
+        chooseTrackAudioFile(canvas, position,
                              TrackEditorContextMenuController::tr("Insert audio clip..."), path,
                              accept, [&] {
                                  QCOMPARE(track->clips().count(), 0);
@@ -317,11 +312,13 @@ void ApplicationGuiTests::trackAudioMenuPreparesClipOrCancels() {
     }
     if (failFirstDecode) {
         QVERIFY(backendReplaced);
-        QPointer<Dialog> failure;
-        const auto findFailure = []() -> Dialog * {
-            for (auto *window : QApplication::topLevelWidgets())
-                if (window->isVisible() && window->windowTitle() == TrackController::tr("Error"))
-                    return qobject_cast<Dialog *>(window);
+        QPointer<MessageDialog> failure;
+        const auto findFailure = []() -> MessageDialog * {
+            for (auto *window : QGuiApplication::topLevelWindows()) {
+                auto *dialog = qobject_cast<MessageDialog *>(window);
+                if (dialog && dialog->isVisible() && dialog->title() == TrackController::tr("Error"))
+                    return dialog;
+            }
             return nullptr;
         };
         QTRY_VERIFY((failure = findFailure()));
@@ -330,18 +327,13 @@ void ApplicationGuiTests::trackAudioMenuPreparesClipOrCancels() {
             if (failure)
                 failure->reject();
         });
-        bool showsPath = false;
-        for (const auto *label : failure->findChildren<QLabel *>())
-            showsPath |= label->text() == path;
-        QVERIFY(showsPath);
+        QCOMPARE(failure->message(), path);
         QTRY_VERIFY(!failedTask && taskManager->tasks().isEmpty());
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
         QVERIFY(!historyManager->canUndo());
-        auto *close = failure->buttonBar()->findChild<AccentButton *>();
-        QVERIFY(close && close->isVisible() && close->isEnabled());
-        QTest::mouseClick(close, Qt::LeftButton);
-        QTRY_VERIFY(!failure || !failure->isVisible());
+        QVERIFY(TestSupport::clickDialogButton(*failure, TrackController::tr("Close")));
+        QTRY_VERIFY(failure.isNull());
         chooseAudioFile();
         if (QTest::currentTestFailed())
             return;
@@ -360,15 +352,15 @@ void ApplicationGuiTests::trackAudioMenuPreparesClipOrCancels() {
     QTRY_VERIFY(!audio->pathInfo().sha512.isEmpty());
     QTRY_VERIFY(taskManager->tasks().isEmpty());
     const auto id = audio->id();
-    QVERIFY(editor.findClipItemById(id));
+    QVERIFY(TestSupport::trackClip(editor, id));
     QVERIFY(runtime.documentVersion().revision > before.revision);
     historyManager->undo();
     QCOMPARE(track->clips().count(), 0);
-    QVERIFY(!editor.findClipItemById(id));
+    QVERIFY(!TestSupport::trackClip(editor, id));
     QVERIFY(!historyManager->canUndo());
     historyManager->redo();
     QTRY_COMPARE(track->clips().count(), 1);
-    QVERIFY(editor.findClipItemById(id));
+    QVERIFY(TestSupport::trackClip(editor, id));
 }
 
 void ApplicationGuiTests::trackAudioRelinkKeepsClipIdentityAndCanBeCanceled() {
@@ -383,8 +375,8 @@ void ApplicationGuiTests::trackAudioRelinkKeepsClipIdentityAndCanBeCanceled() {
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.documents().commitNewDocument(
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
-    TrackEditorView editor;
-    const auto clearParent = qScopeGuard([] { trackController->setParentWidget(nullptr); });
+    TestSupport::TrackEditorWindow editor;
+    const auto clearParent = qScopeGuard([] { trackController->setPresentationWindow(nullptr); });
     Automation::TrackDraftDto trackDraft;
     Automation::ClipDraftDto clipDraft;
     clipDraft.type = Automation::ClipDraftDto::Type::Audio;
@@ -401,13 +393,13 @@ void ApplicationGuiTests::trackAudioRelinkKeepsClipIdentityAndCanBeCanceled() {
     const auto id = audio->id();
     QTRY_COMPARE(audio->audioInfo().frames, 1600);
     QTRY_VERIFY(taskManager->tasks().isEmpty());
-    auto *canvas = editor.findChild<TracksGraphicsView *>();
+    auto *canvas = editor.findChild<TrackCanvasItem *>();
     showTrackEditor(editor, canvas);
     if (QTest::currentTestFailed())
         return;
-    auto *item = editor.findClipItemById(id);
+    auto item = TestSupport::trackClip(editor, id);
     QVERIFY(item);
-    const auto position = canvas->mapFromScene(item->sceneBoundingRect().center());
+    const auto position = TestSupport::trackScenePoint(canvas, item->sceneBounds().center());
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto original = TestSupport::projectSnapshot(*context->m_appModel);
@@ -417,14 +409,14 @@ void ApplicationGuiTests::trackAudioRelinkKeepsClipIdentityAndCanBeCanceled() {
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
         QVERIFY(!historyManager->canUndo());
     };
-    chooseTrackAudioFile(canvas->viewport(), position,
+    chooseTrackAudioFile(canvas, position,
                          TrackEditorContextMenuController::tr("Relink Audio File..."),
                          replacementPath, false, verifyPending);
     if (QTest::currentTestFailed())
         return;
     verifyPending();
     QVERIFY(taskManager->tasks().isEmpty());
-    chooseTrackAudioFile(canvas->viewport(), position,
+    chooseTrackAudioFile(canvas, position,
                          TrackEditorContextMenuController::tr("Relink Audio File..."),
                          replacementPath, true, verifyPending);
     if (QTest::currentTestFailed())
@@ -453,5 +445,5 @@ void ApplicationGuiTests::trackAudioRelinkKeepsClipIdentityAndCanBeCanceled() {
     QTRY_VERIFY(taskManager->tasks().isEmpty());
     QCOMPARE(audio->id(), id);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), relocated);
-    QVERIFY(editor.findClipItemById(id));
+    QVERIFY(TestSupport::trackClip(editor, id));
 }

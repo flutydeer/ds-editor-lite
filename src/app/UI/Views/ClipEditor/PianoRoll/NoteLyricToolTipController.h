@@ -7,11 +7,11 @@
 #include <memory>
 
 class ToolTip;
-class QWidget;
+class QObject;
 
 class NoteLyricToolTipController final {
 public:
-    explicit NoteLyricToolTipController(QWidget *parent);
+    explicit NoteLyricToolTipController(QObject *parent);
     ~NoteLyricToolTipController();
 
     void showFor(int noteId, const QString &lyric, const QRect &screenAnchor);

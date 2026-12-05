@@ -3,76 +3,67 @@
 
 #include <lite/GUI/Animation/IAnimatable.h>
 
-#include <QWidget>
+#include <QStringListModel>
+#include <QRect>
 
-class Button;
-class SegmentedTabBar;
-class QStackedWidget;
-class QHBoxLayout;
-class QGraphicsOpacityEffect;
+class QQuickItem;
+class ToolTipFilter;
 class QVariantAnimation;
 
-class TabPanelTitleBar : public QWidget, public IAnimatable {
+class TabPanelTitleBar : public QObject, public IAnimatable {
     Q_OBJECT
-    Q_PROPERTY(QColor iconColor READ iconColor WRITE setIconColor)
-    Q_PROPERTY(QColor iconDisabledColor READ iconDisabledColor WRITE setIconDisabledColor)
-    Q_PROPERTY(QColor iconOnColor READ iconOnColor WRITE setIconOnColor)
-    Q_PROPERTY(QColor iconOnDisabledColor READ iconOnDisabledColor WRITE setIconOnDisabledColor)
 
 public:
-    explicit TabPanelTitleBar(QWidget *parent = nullptr);
+    explicit TabPanelTitleBar(QObject *parent = nullptr);
+    ~TabPanelTitleBar() override;
 
-    [[nodiscard]] SegmentedTabBar *const &tabBar() const;
-    [[nodiscard]] QStackedWidget *const &toolBar() const;
+    void addTab(const QString &text);
+    [[nodiscard]] int tabCount() const;
+    [[nodiscard]] QString tabText(int index) const;
+    void setTabText(int index, const QString &text);
+    [[nodiscard]] QRect tabRect(int index) const;
+    [[nodiscard]] int currentIndex() const;
+    void setCurrentIndex(int index);
+    QSize sizeHint() const;
+    QSize minimumSizeHint() const;
 
     void setDetached(bool detached);
     void setDetachButtonVisible(bool visible);
+    void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickContent() const { return m_header; }
+    QQuickItem *toolbarPane() const { return m_toolbarPane; }
+    void setToolbarHints(QSize preferred, QSize minimum);
 
 signals:
     void detachRequested();
+    void currentChanged(int index);
 
 protected:
-    void changeEvent(QEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
     void afterSetAnimationEnabled(bool enabled) override;
     void afterSetTimeScale(double scale) override;
 
 private:
     void retranslateUi();
-    void buildDockedButtons();
-    void updateButtonVisibility();
     void setActiveStyle(bool active);
     void updateAnimationSettings();
-    // Re-tint docked button icons from the current theme colors
-    void rebuildIcons();
+    void updateTheme();
+    void updateActivationWindow();
 
-    // Theme color accessors (QSS-overridable via qproperty-*); setters
-    // re-tint the already-generated icons
-    [[nodiscard]] QColor iconColor() const;
-    void setIconColor(const QColor &color);
-    [[nodiscard]] QColor iconDisabledColor() const;
-    void setIconDisabledColor(const QColor &color);
-    [[nodiscard]] QColor iconOnColor() const;
-    void setIconOnColor(const QColor &color);
-    [[nodiscard]] QColor iconOnDisabledColor() const;
-    void setIconOnDisabledColor(const QColor &color);
+private slots:
+    void toggleMaximized();
+    void hidePanel();
+    void showHint(const QString &text, QQuickItem *source);
+    void selectionChanged();
 
-    QColor m_iconColor = {240, 240, 240};
-    QColor m_iconDisabledColor = {240, 240, 240, 102};
-    QColor m_iconOnColor = {155, 186, 255};
-    QColor m_iconOnDisabledColor = {155, 186, 255, 102};
-
-    SegmentedTabBar *m_tabBar;
-    QStackedWidget *m_toolBar;
-    QHBoxLayout *m_btnLayout;
-
-    Button *m_btnDetach = nullptr;
-    Button *m_btnMaximize = nullptr;
-    Button *m_btnHide = nullptr;
+private:
+    QQuickItem *m_header = nullptr;
+    QQuickItem *m_tabStrip = nullptr;
+    QQuickItem *m_toolbarPane = nullptr;
+    ToolTipFilter *m_hint;
+    QStringListModel m_tabs;
 
     bool m_detached = false;
-    bool m_detachEnabled = true;
-    QGraphicsOpacityEffect *m_opacityEffect = nullptr;
+    QMetaObject::Connection m_activationConnection;
     QVariantAnimation *m_animation = nullptr;
     bool m_targetActive = true;
 };

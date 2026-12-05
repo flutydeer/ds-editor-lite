@@ -60,7 +60,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build patchelf pkg-config autoconf autoconf-archive \
-            automake libtool libltdl-dev python3-venv xvfb xauth openbox \
+            automake libtool libltdl-dev python3-venv xvfb xauth openbox gdb \
             libasound2-dev libpulse-dev libudev-dev libgl1-mesa-dev libegl1-mesa-dev \
             libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev \
             libxinerama-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor0 \
@@ -140,6 +140,7 @@ jobs:
         if: runner.os != 'Windows'
         run: cmake --build --preset '${{ matrix.preset }}' -- -k 0 2>&1 | tee build/test-results/build.log
       - name: Build Windows editor, connector and tests
+        id: build_windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -169,21 +170,28 @@ jobs:
             --txt build/test-results/coverage/lines.txt \
             --print-summary 2>&1 | tee build/test-results/coverage.log
           cat build/test-results/coverage/files.csv
-      # Capture is separate from CTest, uses fresh processes for both themes, and
-      # only runs after this platform's full test suite has passed.
+      # A failing suite still needs visual evidence from fresh editor processes.
       - name: Capture UI screenshots
         id: screenshots
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build_windows.outcome == 'success') }}
         timeout-minutes: 15
         run: |
-          python scripts/ci/test-verify-ui-gallery.py
+          python -m venv build/ci/gallery-env
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            gallery_python="$PWD/build/ci/gallery-env/Scripts/python.exe"
+          else
+            gallery_python="$PWD/build/ci/gallery-env/bin/python"
+          fi
+          "$gallery_python" -m pip install --only-binary=:all: -r scripts/ci/ui-gallery-requirements.txt
+          "$gallery_python" scripts/ci/test-verify-ui-gallery.py
           build_dir=build/Tests
           if [[ "$RUNNER_OS" == Linux ]]; then
             build_dir=build/Coverage
             xvfb-run -a -s '-screen 0 2560x1600x24' \
-              python scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
+              "$gallery_python" scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
                 --output "$PWD/build/ui-screenshots"
           else
-            python scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
+            "$gallery_python" scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
               --output "$PWD/build/ui-screenshots"
           fi
       - name: Upload UI screenshot package
@@ -197,7 +205,7 @@ jobs:
       - name: macOS crash diagnostics
         if: always() && runner.os == 'macOS'
         continue-on-error: true
-        run: python scripts/ci/collect-macos-crashes.py
+        run: python scripts/ci/collect-macos-crashes.py --build-dir build/Tests
       - name: Test diagnostics
         if: always()
         uses: actions/upload-artifact@v7

@@ -41,10 +41,6 @@ private slots:
     void focusReveal();
     void repeatedBoundaryScrollDoesNotNotify();
     void animatedAndImmediateViewportDestinations();
-    void legacyWheelZoomPreservesTheInputAnchor_data();
-    void legacyWheelZoomPreservesTheInputAnchor();
-    void legacyViewportAnimationCanBeFinishedOrInterrupted_data();
-    void legacyViewportAnimationCanBeFinishedOrInterrupted();
     void outsideHotZone();
     void edgeDirections();
     void speedSaturation();
@@ -88,8 +84,6 @@ private slots:
     void clipSelectionGroupTrim();
     void clipSelectionGroupTrimClampsPerClip();
     void clipSelectionRealTimeAnchorKeepsTruth();
-    void sceneAttachment();
-    void overlayStartupAndZoom();
     void rhiScrollbars();
     void touchpadAndWheelDelta();
     void discreteWheelWithPixelDelta();
@@ -101,13 +95,8 @@ private slots:
     void wheelAndNativeZoomAnchors();
     void controlWheelPolicies();
     void editingFocusProtectsTextInput();
-    void applicationShortcutOverridesTools_data();
-    void applicationShortcutOverridesTools();
-    void applicationShortcutPreservesTextInput();
-    void applicationShortcutPreservesOtherWindows_data();
-    void applicationShortcutPreservesOtherWindows();
-    void disablingShortcutRestoresButtonInput();
-    void leavingMenuClearsPastePreview();
+    void editorShortcutOverridesFocusedTool();
+    void editorShortcutPreservesOtherWindows();
     void trackListDragReordersOrCancels_data();
     void trackListDragReordersOrCancels();
     void speakerMixDragKeepsWeightsWithTheirSources_data();

@@ -71,9 +71,9 @@
 | 文档与文件 | 真实菜单、Qt 文件选择、拖入、导入配置、导出预演/执行/进度、缺失素材确认和重定位。保存决策状态机中使用外部回答替身的部分单列为工作流 |
 | 工作区 | 主窗口面板、焦点、快捷键、历史定位、滚动条、视口与动画、零长度唱段恢复、分离/重嵌入及关闭后的继续编辑 |
 | 设置与反馈 | 即时保存、写入失败恢复、延期重启、异步 GPU 枚举、音频/MIDI 配置、主题及语言切换、日志、工具提示、数值控件和电平反馈 |
-| 渲染 | Legacy 与 RHI 各自的输入接线、主题、几何、字形/图标、波形、实际帧、上下文切换及后端失败回退 |
+| 渲染 | Qt Quick 画布的输入接线、主题、几何、字形/图标、波形、实际帧、上下文切换与绘制失败通知 |
 
-普通控件使用 offscreen，Qt QDrag 套件使用 minimal，原生窗口在 Linux Xvfb 或当前系统桌面运行。默认 Legacy/QGraphicsView 和实验 RHI 分别验证实际接线。RHI 的 Null 后端验证 CPU 准备与帧提交，平台后端数据行读回同次运行的小区域验证绘制与撤销，不建立跨平台截图基线。运行条件见[测试计划](test-plan.md#31-gui-后端)。
+普通控件使用 offscreen，Qt QDrag 套件使用 minimal，原生窗口在 Linux Xvfb 或当前系统桌面运行。Qt Quick 的软件适配与平台图形 API 使用相同的编辑入口。Null 后端用于验证 CPU 准备与帧提交。像素用例读回实际窗口或画布内容，平台图库与对应平台的独立参考比较。运行条件见[测试计划](test-plan.md#31-gui-后端)。
 
 后端可用后的绘制、读回、事件或断言失败必须失败。真实驱动的笔悬停、全部窗口管理器、多屏、GPU 组合和主观观感不由合成事件或 Null 后端证明。
 
@@ -121,7 +121,7 @@ GAME/RMVPE 实际模型、主观听感和硬件组合不在本期扩展范围。
 
 ## 10. 业务逻辑覆盖统计边界
 
-原始行覆盖保留完整生产源码范围。业务逻辑统计根据源码职责单独记录排除范围，同一规则处理已覆盖和未覆盖行。未完成分类的范围继续纳入。普通错误处理、异步提交、配置持久化、GUI 输入接线、活动 Legacy 和 RHI 实现均纳入，条件资源缺失不直接缩小范围。逐文件区间及计数保存在覆盖产物，统计方法见[测试报告](test-report.md#51-统计口径)。
+原始行覆盖保留完整生产源码范围。业务逻辑统计根据源码职责单独记录排除范围，同一规则处理已覆盖和未覆盖行。未完成分类的范围继续纳入。普通错误处理、异步提交、配置持久化、GUI 输入接线和产品画布绘制均纳入，条件资源缺失不直接缩小范围。逐文件区间及计数保存在覆盖产物，统计方法见[测试报告](test-report.md#51-统计口径)。
 
 | 范围 | 分类依据 | 保留在测试与统计中的相关逻辑 |
 |---|---|---|
@@ -130,12 +130,12 @@ GAME/RMVPE 实际模型、主观听感和硬件组合不在本期扩展范围。
 | 固定数值的界面边距和间距设置 | 只声明布局尺寸，没有计算或业务副作用 | 条件选择、计算几何、可见性、事件接线和设置持久化 |
 | EventDiagFilter 与 RHI 的性能统计输出 | 开发者性能采样、聚合与日志格式，不影响工程、编辑或任务结果 | 事件传递、过滤器生命周期与开关持久化，RHI 帧生成、重绘、资源及失败处理 |
 | GAME/RMVPE 模型执行 | 本期约定不执行实际模型 | 通用准备、文件快照、来源校验、准入、取消及失败恢复 |
-| SeekBar、TaskWindow、G2pListWidget、G2pInfoWidget、GraphicsLayerManager、DirSelector、AcrylicBrush 的旧实现 | 已确认没有当前产品创建或调用路径，暂时保留 | 当前实际使用的控件、歌词和发音界面、图层与绘制逻辑 |
+| SeekBar、TaskWindow、GraphicsLayerManager、DirSelector、AcrylicBrush 的旧实现 | 已确认没有当前产品创建或调用路径，暂时保留 | 当前实际使用的控件、歌词和发音界面、图层与绘制逻辑 |
 | PianoKeyboardView 的 Uniform 专属分支及未调用绘制、坐标助手 | 当前键盘固定为 Classic，没有样式修改入口，sceneYToKeyIndex 仅由 Uniform 输入分支调用 | Classic 绘制与 posToKeyIndex 输入、主题属性、滑奏及音符释放 |
 | ProgressIndicator 的 Ring 专属绘制和尺寸分支 | 产品导出窗口使用 HorizontalBar，没有 Ring 选择入口 | 导出进度、横向绘制、动画、状态与主题 |
 | Registry 的旧富草稿解码、未调用私有解码及 Editor 旧能力查询包装 | 封闭草稿 Schema 拒绝旧字段，其他旧包装经调用点检查确认没有当前入口，暂时保留 | 当前草稿默认值、音频导入、公开编辑与能力查询、声线及混合解析，运行时校验 |
 | AppContext 的未调用旧单例访问器 | 当前接线使用 CoreRuntime、LevelMeterManager 和 SynthrtEngine | 运行时装配、单例所有权、资源释放及活动访问器 |
-| MIDI 旧同步加载包装、chooseImportOptions 和 MidiConverterDialog | 旧对话框仅由未使用的 loadInteractive 路径创建。产品使用 MidiLoadSession、ProjectImportConfigDialog 和 MidiConfigPage | 当前 MIDI 加载、界面配置、轨道生成及导出，活动语言与默认歌词选择 |
+| MIDI 转换库的同步加载接口及默认 `chooseImportOptions` | 应用使用分阶段的 MIDI 导入流程。同步接口保留转换库的调用约定 | 当前 MIDI 加载、界面配置、轨道生成及导出，活动语言与默认歌词选择 |
 | SpeakerMixPreset 的旧 JSON 编解码及专属助手 | 当前预设持久化通过 AppOptions DTO 转换，旧 JSON 方法没有产品调用路径 | singerIdentifier、预设存储与界面操作、当前序列化和配置持久化 |
 | 已确认无调用的 Synthrt 旧包装和 LanguageInfo 旧设置方法 | 当前会话或快照接线有独立的生产入口，旧方法暂时保留 | 活动会话、语言路由、快照、身份比较及实际包元数据更新 |
 | ProjectAutomationDtos 的未调用属性、声线、完整文档和批量导入指纹重载 | 当前调用使用 TrackDraftDto 和 QList&lt;ClipInsertDto&gt; 重载，其他旧重载暂时保留 | 活动请求指纹、幂等行为及共用序列化助手 |

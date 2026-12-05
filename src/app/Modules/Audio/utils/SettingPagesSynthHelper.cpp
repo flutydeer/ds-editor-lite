@@ -1,21 +1,16 @@
 #include "SettingPagesSynthHelper.h"
 
-#include <QCoreApplication>
 #include <QRandomGenerator>
 
 #include <TalcsCore/Decibels.h>
 #include <TalcsMidi/MidiMessage.h>
-
-#include "Utils/Decibellinearizer.h"
-#include <lite/GUI/Controls/SvsSeekbar.h>
-#include <lite/GUI/Controls/SvsExpressionSpinBox.h>
-#include <lite/GUI/Controls/SvsExpressionDoubleSpinBox.h>
 
 #include <Modules/Audio/utils/AudioHelpers.h>
 #include <Modules/Audio/AudioSettings.h>
 #include <Modules/Audio/AudioSystem.h>
 #include <Modules/Audio/subsystem/OutputSystem.h>
 
+#include <cmath>
 
 using DetectorMessage = talcs::NoteSynthesizerDetectorMessage;
 
@@ -106,17 +101,6 @@ static struct {
         }
         return scores;
     }
-
-    QString selectTooltip() const {
-        if (enabled) {
-            return QRandomGenerator::global()->bounded(0, 2)
-                       ? QCoreApplication::translate("Audio::Internal::SettingPageSynthHelper",
-                                                     "Why did you play ...?!")
-                       : QCoreApplication::translate("Audio::Internal::SettingPageSynthHelper",
-                                                     "I'll put an end to it.");
-        }
-        return {};
-    }
 } easterEggHelper;
 
 SettingPageSynthHelper::SettingPageSynthHelper(QObject *parent)
@@ -128,86 +112,7 @@ SettingPageSynthHelper::~SettingPageSynthHelper() {
     AudioSystem::outputSystem()->context()->preMixer()->removeSource(&m_testMixer);
 }
 
-void SettingPageSynthHelper::setGenerator(const int generator) {
-    m_cachedGenerator = generator;
-    m_testSynthesizer.setGenerator(static_cast<talcs::NoteSynthesizer::Generator>(generator));
-    Q_EMIT previewConfigChanged();
-}
-
-void SettingPageSynthHelper::initialize(
-    SVS::SeekBar *amplitudeSlider, SVS::ExpressionDoubleSpinBox *amplitudeSpinBox,
-    SVS::SeekBar *attackSlider, SVS::ExpressionSpinBox *attackSpinBox, SVS::SeekBar *decaySlider,
-    SVS::ExpressionSpinBox *decaySpinBox, SVS::SeekBar *decayRatioSlider,
-    SVS::ExpressionSpinBox *decayRatioSpinBox, SVS::SeekBar *releaseSlider,
-    SVS::ExpressionSpinBox *releaseSpinBox, QWidget *previewButton) {
-
-    connect(amplitudeSlider, &SVS::SeekBar::valueChanged, this, [=](const double value) {
-        amplitudeSpinBox->setValue(DecibelLinearizer::linearValueToDecibel(value));
-    });
-    connect(amplitudeSpinBox, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
-            [amplitudeSlider, this](const double decibel) {
-                QSignalBlocker o(amplitudeSlider);
-                m_cachedAmplitude = decibel;
-                amplitudeSlider->setValue(DecibelLinearizer::decibelToLinearValue(decibel));
-                m_testMixer.setGain(talcs::Decibels::decibelsToGain(decibel));
-                Q_EMIT previewConfigChanged();
-            });
-    connect(attackSlider, &SVS::SeekBar::valueChanged, attackSpinBox, &QSpinBox::setValue);
-    connect(attackSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
-            [attackSlider, this](const int value) {
-                QSignalBlocker o(attackSlider);
-                m_cachedAttackMsec = value;
-                attackSlider->setValue(value);
-                m_testSynthesizer.setAttackTime(
-                    AudioHelpers::msecToSample(value, m_testSynthesizer.sampleRate()));
-                Q_EMIT previewConfigChanged();
-            });
-    connect(decaySlider, &SVS::SeekBar::valueChanged, decaySpinBox, &QSpinBox::setValue);
-    connect(decaySpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
-            [decaySlider, this](const int value) {
-                QSignalBlocker o(decaySlider);
-                m_cachedDecayMsec = value;
-                decaySlider->setValue(value);
-                m_testSynthesizer.setDecayTime(
-                    AudioHelpers::msecToSample(value, m_testSynthesizer.sampleRate()));
-                Q_EMIT previewConfigChanged();
-            });
-    connect(decayRatioSlider, &SVS::SeekBar::valueChanged, decayRatioSpinBox, &QSpinBox::setValue);
-    connect(decayRatioSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
-            [decayRatioSlider, this](const int percent) {
-                QSignalBlocker o(decayRatioSlider);
-                m_cachedDecayRatio = percent / 100.0;
-                decayRatioSlider->setValue(percent);
-                m_testSynthesizer.setDecayRatio(m_cachedDecayRatio);
-                Q_EMIT previewConfigChanged();
-            });
-    connect(releaseSlider, &SVS::SeekBar::valueChanged, releaseSpinBox, &QSpinBox::setValue);
-    connect(releaseSpinBox, QOverload<int>::of(&QSpinBox::valueChanged), this,
-            [releaseSlider, this](const int value) {
-                QSignalBlocker o(releaseSlider);
-                m_cachedReleaseMsec = value;
-                releaseSlider->setValue(value);
-                m_testSynthesizer.setReleaseTime(
-                    AudioHelpers::msecToSample(value, m_testSynthesizer.sampleRate()));
-                Q_EMIT previewConfigChanged();
-            });
-    connect(AudioSystem::outputSystem()->context(),
-            &talcs::AbstractOutputContext::sampleRateChanged, this,
-            [attackSpinBox, decaySpinBox, releaseSpinBox, this](const double sampleRate) {
-                m_testSynthesizer.setAttackTime(
-                    AudioHelpers::msecToSample(attackSpinBox->value(), sampleRate));
-                m_testSynthesizer.setDecayTime(
-                    AudioHelpers::msecToSample(decaySpinBox->value(), sampleRate));
-                m_testSynthesizer.setReleaseTime(
-                    AudioHelpers::msecToSample(releaseSpinBox->value(), sampleRate));
-            });
-
-    amplitudeSpinBox->setValue(m_cachedAmplitude);
-    attackSpinBox->setValue(m_cachedAttackMsec);
-    decaySpinBox->setValue(m_cachedDecayMsec);
-    decayRatioSpinBox->setValue(qRound(m_cachedDecayRatio * 100));
-    releaseSpinBox->setValue(m_cachedReleaseMsec);
-
+void SettingPageSynthHelper::initializePreview() {
     m_testSynthesizer.setDetector(this);
     m_testMixer.addSource(&m_testSynthesizer);
     // The preview keyboard is MIDI-driven and gets a synthesizer of its own.
@@ -220,6 +125,13 @@ void SettingPageSynthHelper::initialize(
     // instead of on every key press.
     m_previewMidiSynthesizer.setFrequencyOfA(AudioSettings::MidiSynthesizerDefaults::FrequencyOfA);
     AudioSystem::outputSystem()->context()->preMixer()->addSource(&m_testMixer);
+    connect(AudioSystem::outputSystem()->context(),
+            &talcs::AbstractOutputContext::sampleRateChanged, this,
+            [this] { updatePreviewParameters(); });
+    updatePreviewParameters();
+}
+
+void SettingPageSynthHelper::updatePreviewParameters() {
     m_testSynthesizer.setGenerator(
         static_cast<talcs::NoteSynthesizer::Generator>(m_cachedGenerator));
     m_testMixer.setGain(talcs::Decibels::decibelsToGain(m_cachedAmplitude));
@@ -230,11 +142,7 @@ void SettingPageSynthHelper::initialize(
     m_testSynthesizer.setDecayRatio(m_cachedDecayRatio);
     m_testSynthesizer.setReleaseTime(
         AudioHelpers::msecToSample(m_cachedReleaseMsec, m_testSynthesizer.sampleRate()));
-
-    if (previewButton) {
-        connect(this, &SettingPageSynthHelper::testFinished, previewButton,
-                [=] { previewButton->setToolTip(easterEggHelper.selectTooltip()); });
-    }
+    emit previewConfigChanged();
 }
 
 void SettingPageSynthHelper::detectInterval(const qint64 intervalLength) {
@@ -312,6 +220,6 @@ void SettingPageSynthHelper::flushPreviewNotes() {
 
 void SettingPageSynthHelper::syncPreviewConfig() {
     // Copy per press instead of mirroring every control: the score synthesizer is
-    // already kept in sync by the page's widgets, sample-rate changes included.
+    // kept in sync with settings and sample-rate changes.
     m_previewMidiSynthesizer.noteSynthesizer()->setConfig(m_testSynthesizer.config());
 }
