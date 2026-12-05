@@ -49,9 +49,10 @@ FocusScope {
     }
     ScreenLabel {
         id: label
+        // Keep room for the native glyph's antialiased edge at fractional scales.
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
+        anchors.leftMargin: 11
+        anchors.rightMargin: 11
         text: readout.controller.text
         visible: !readout.editing
         font: readout.labelFont
