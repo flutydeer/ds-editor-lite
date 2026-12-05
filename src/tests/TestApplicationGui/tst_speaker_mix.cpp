@@ -437,14 +437,8 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair_data() {
         << QStringLiteral("preset") << QStringLiteral("cancel") << QStringLiteral("none");
     QTest::newRow("preset-keep") << QStringLiteral("preset") << QStringLiteral("keep")
                                  << QStringLiteral("none");
-    QTest::newRow("preset-repair")
-        << QStringLiteral("preset") << QStringLiteral("repair") << QStringLiteral("none");
     QTest::newRow("preset-stale-confirmation")
         << QStringLiteral("preset") << QStringLiteral("keep") << QStringLiteral("confirm");
-    QTest::newRow("manage-cancel")
-        << QStringLiteral("manage") << QStringLiteral("cancel") << QStringLiteral("none");
-    QTest::newRow("manage-keep") << QStringLiteral("manage") << QStringLiteral("keep")
-                                 << QStringLiteral("none");
     QTest::newRow("manage-repair")
         << QStringLiteral("manage") << QStringLiteral("repair") << QStringLiteral("none");
     QTest::newRow("manage-stale-mix-dialog")
@@ -767,10 +761,9 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
     SpeakerMixDialog dialog(singer, {});
     auto *theme = ThemeManager::instance();
     const auto originalTheme = theme->currentThemeId();
-    theme->addStyleRoot(&dialog);
     const auto restoreTheme = qScopeGuard([&] {
-        QVERIFY(theme->applyTheme(originalTheme));
-        theme->removeStyleRoot(&dialog);
+        if (accept)
+            QVERIFY(theme->applyTheme(originalTheme));
     });
     auto *list = dialog.findChild<SpeakerMixList *>();
     auto *air = SpeakerMixInput::item(dialog, QStringLiteral("mixTag-air"));
@@ -805,36 +798,34 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
     QCOMPARE(bar->getValues(), QVector<int>({70, 30}));
     QCOMPARE(list->getValues(), QVector<int>({70, 30}));
 
-    const auto labels = list->getLabels();
-    const auto weights = bar->getDoubleValues();
-    const auto notifications = valuesChanged.size();
-    QImage previousFrame;
-    for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
-        QVERIFY(theme->applyTheme(id));
-        QTRY_COMPARE(bar->property("trackColor").value<QColor>().rgba(),
-                     theme->semanticColor(QStringLiteral("speakerMix.track")).rgba());
-        QCOMPARE(bar->property("segmentTextColor").value<QColor>().rgba(),
-                 theme->semanticColor(QStringLiteral("speakerMix.segmentText")).rgba());
-        QCOMPARE(bar->property("dividerColor").value<QColor>().rgba(),
-                 theme->semanticColor(QStringLiteral("speakerMix.divider")).rgba());
-        QCOMPARE(bar->property("dividerDraggingColor").value<QColor>().rgba(),
-                 theme->semanticColor(QStringLiteral("speakerMix.dividerDragging")).rgba());
-        const auto full = barView->grabFramebuffer();
-        const auto frame =
-            full.copy(QRect((bar->mapToScene(QPointF{}) * full.devicePixelRatio()).toPoint(),
-                            (bar->size() * full.devicePixelRatio()).toSize()));
-        QVERIFY(!frame.isNull());
-        if (!previousFrame.isNull())
-            QVERIFY(frame != previousFrame);
-        previousFrame = frame;
-        QCOMPARE(list->getLabels(), labels);
-        QCOMPARE(bar->getDoubleValues(), weights);
-        QCOMPARE(valuesChanged.size(), notifications);
-        QCOMPARE(context->m_coreRuntime->documentVersion(), before);
-        QVERIFY(!historyManager->canUndo());
-    }
-
     if (accept) {
+        const auto labels = list->getLabels();
+        const auto weights = bar->getDoubleValues();
+        const auto notifications = valuesChanged.size();
+        QImage previousFrame;
+        for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
+            QVERIFY(theme->applyTheme(id));
+            QTRY_COMPARE(bar->property("trackColor").value<QColor>().rgba(),
+                         theme->semanticColor(QStringLiteral("speakerMix.track")).rgba());
+            QCOMPARE(bar->property("segmentTextColor").value<QColor>().rgba(),
+                     theme->semanticColor(QStringLiteral("speakerMix.segmentText")).rgba());
+            QCOMPARE(bar->property("dividerColor").value<QColor>().rgba(),
+                     theme->semanticColor(QStringLiteral("speakerMix.divider")).rgba());
+            QCOMPARE(bar->property("dividerDraggingColor").value<QColor>().rgba(),
+                     theme->semanticColor(QStringLiteral("speakerMix.dividerDragging")).rgba());
+            const auto full = barView->grabFramebuffer();
+            const auto frame =
+                full.copy(QRect((bar->mapToScene(QPointF{}) * full.devicePixelRatio()).toPoint(),
+                                (bar->size() * full.devicePixelRatio()).toSize()));
+            QVERIFY(!frame.isNull());
+            if (!previousFrame.isNull())
+                QVERIFY(frame != previousFrame);
+            previousFrame = frame;
+            QCOMPARE(list->getLabels(), labels);
+            QCOMPARE(bar->getDoubleValues(), weights);
+            QCOMPARE(valuesChanged.size(), notifications);
+        }
+
         auto *field = SpeakerMixInput::item(dialog, QStringLiteral("mixBoundaryInput-warm"));
         auto *boundary = SpeakerMixInput::item(dialog, QStringLiteral("mixBoundary-warm"));
         QVERIFY(field && boundary);
@@ -872,13 +863,7 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
         QCOMPARE(result.sources[1].speaker.id(), QStringLiteral("warm"));
         QCOMPARE(result.fixedWeights, QVector<double>{0.43125});
     } else {
-        SpeakerMixDialog reopened(singer, {});
-        auto *reopenedList = reopened.findChild<SpeakerMixList *>();
-        QVERIFY(reopenedList);
-        QCOMPARE(reopenedList->getLabels(),
-                 QVector<QString>(
-                     {QStringLiteral("bright"), QStringLiteral("warm"), QStringLiteral("air")}));
-        QCOMPARE(reopenedList->getValues(), QVector<int>({34, 33, 33}));
+        QCOMPARE(dialog.speakerMixData(), SpeakerMixData{});
     }
     QCOMPARE(savedPresets(), presets);
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);

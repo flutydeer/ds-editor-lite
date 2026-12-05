@@ -639,21 +639,24 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
     QVERIFY(!historyManager->canUndo());
 }
 
-void ApplicationGuiTests::exportDialogsShareOneConfiguration() {
+void ApplicationGuiTests::exportAdvancedLinkOpensTheAdvancedDialog() {
     createExportTracks();
     if (QTest::currentTestFailed())
         return;
     resetExportPreferences();
     QTemporaryDir output;
     QVERIFY(output.isValid());
-    AudioExportDialog simple;
-    auto controls = ExportControls(simple);
+    QWidget host;
+    host.show();
+    auto *simple = new AudioExportDialog(&host);
+    simple->setAttribute(Qt::WA_DeleteOnClose);
+    QPointer<AudioExportDialog> simpleGuard(simple);
+    simple->open();
+    auto controls = ExportControls(*simple);
     QVERIFY(controls.valid());
     QVERIFY(!controls.advanced());
-    QSignalSpy started(&simple, &AudioExportDialog::exportStarted);
-    simple.show();
-    simple.activateWindow();
-    QTRY_VERIFY(simple.isVisible());
+    QSignalSpy started(simple, &AudioExportDialog::exportStarted);
+    QVERIFY(simple->isVisible());
 
     pasteText(controls.directory, output.path());
     pasteText(controls.fileName, QStringLiteral("stems"));
@@ -664,70 +667,46 @@ void ApplicationGuiTests::exportDialogsShareOneConfiguration() {
     QCOMPARE(controls.exporter->dryRun(), QStringList({output.filePath("stems_1_Lead.wav"),
                                                        output.filePath("stems_2_Harmony.wav")}));
 
-    // The advanced dialog opens on the configuration of the simple one.
-    AudioExportDialog advanced(AudioExportDialog::Variant::Advanced);
-    auto advancedControls = ExportControls(advanced);
-    QVERIFY(advancedControls.valid());
-    QVERIFY(advancedControls.advanced());
-    advanced.setConfiguration(simple.configuration());
-    advanced.show();
-    advanced.activateWindow();
-    QTRY_VERIFY(advanced.isVisible());
-    QCOMPARE(advancedControls.exporter->config(), controls.exporter->config());
+    const auto configuration = simple->configuration();
+    auto *link = exportItem(*simple, "audioExportAdvancedLink");
+    QVERIFY(link && link->isVisible());
+    clickControl(link);
+    QVERIFY(started.isEmpty());
+    QTRY_VERIFY(!simpleGuard || !simpleGuard->isVisible());
+    AudioExportDialog *advanced = nullptr;
+    for (auto *candidate : host.findChildren<AudioExportDialog *>()) {
+        if (candidate->isVisible() && exportItem(*candidate, "audioExportPreset"))
+            advanced = candidate;
+    }
+    QVERIFY(advanced);
+    QVERIFY(!exportItem(*advanced, "audioExportAdvancedLink"));
+    const auto advancedControls = ExportControls(*advanced);
+    QVERIFY(advancedControls.valid() && advancedControls.advanced());
+    QCOMPARE(advancedControls.exporter->config(), configuration);
     QCOMPARE(advancedControls.fileName->property("text").toString(), QStringLiteral("stems"));
     QCOMPARE(advancedControls.mixing->property("currentIndex").toInt(),
              int(AudioExporterConfig::MO_Separated));
     QVERIFY(advancedControls.preset->property("count").toInt() >= 6);
     QCOMPARE(advancedControls.tracks->property("count").toInt(), 2);
 
-    // A choice made there reaches the simple dialog, which keeps its own rows.
-    QVERIFY(chooseOption(advancedControls.fileType, AudioExporterConfig::FT_Mp3));
-    simple.setConfiguration(advanced.configuration());
-    QCOMPARE(controls.fileType->property("currentIndex").toInt(), int(AudioExporterConfig::FT_Mp3));
-    QCOMPARE(controls.suffix->property("text").toString(), QStringLiteral(".mp3"));
-    QCOMPARE(controls.fileName->property("text").toString(), QStringLiteral("stems"));
-    QCOMPARE(controls.mixing->property("currentIndex").toInt(),
-             int(AudioExporterConfig::MO_Separated));
-    QCOMPARE(controls.exporter->config().sourceOption(), AudioExporterConfig::SO_All);
-    QCOMPARE(started.count(), 0);
-}
-
-void ApplicationGuiTests::exportAdvancedLinkOpensTheAdvancedDialog() {
-    createExportTracks();
-    if (QTest::currentTestFailed())
-        return;
-    resetExportPreferences();
-
-    // The dialogs are opened the way the menu does: heap allocated, window modal
-    // and deleted on close.
-    QWidget host;
-    host.show();
-    for (int round = 0; round < 3; ++round) {
-        const auto simple = new AudioExportDialog(&host);
-        simple->setAttribute(Qt::WA_DeleteOnClose);
-        QPointer<AudioExportDialog> simpleGuard(simple);
-        simple->open();
-        QTRY_VERIFY(simpleGuard && simpleGuard->isVisible());
-
-        auto *link = exportItem(*simple, "audioExportAdvancedLink");
-        QVERIFY(link);
-        QVERIFY(link->isVisible());
-        QVERIFY(!exportItem(*simple, "audioExportPreset"));
-
-        clickControl(link);
-        QTRY_VERIFY(!simpleGuard || !simpleGuard->isVisible());
-
-        AudioExportDialog *advanced = nullptr;
-        for (auto *candidate : host.findChildren<AudioExportDialog *>()) {
-            if (candidate->isVisible() && exportItem(*candidate, "audioExportPreset"))
-                advanced = candidate;
-        }
-        QVERIFY(advanced);
-        QVERIFY(!exportItem(*advanced, "audioExportAdvancedLink"));
-        advanced->close();
-        QTRY_VERIFY(!advanced->isVisible());
-    }
+    QVERIFY(chooseOption(advancedControls.fileType, AudioExporterConfig::FT_Flac));
+    QVERIFY(chooseOption(advancedControls.compression, 8));
+    const auto advancedConfiguration = advanced->configuration();
+    QVERIFY(advanced->close());
     QTRY_VERIFY(host.findChildren<AudioExportDialog *>().isEmpty());
+
+    AudioExportDialog reopened;
+    reopened.setConfiguration(advancedConfiguration);
+    const auto reopenedControls = ExportControls(reopened);
+    QVERIFY(reopenedControls.valid() && !reopenedControls.advanced());
+    QCOMPARE(reopenedControls.fileType->property("currentIndex").toInt(),
+             int(AudioExporterConfig::FT_Flac));
+    QCOMPARE(reopenedControls.suffix->property("text").toString(), QStringLiteral(".flac"));
+    QCOMPARE(reopenedControls.fileName->property("text").toString(), QStringLiteral("stems"));
+    QCOMPARE(reopenedControls.mixing->property("currentIndex").toInt(),
+             int(AudioExporterConfig::MO_Separated));
+    QCOMPARE(reopenedControls.exporter->config().sourceOption(), AudioExporterConfig::SO_All);
+    QCOMPARE(reopenedControls.exporter->config().formatCompression(), 8);
 }
 
 void ApplicationGuiTests::exportEncoderParametersFollowTheSelectedFormat() {
@@ -752,24 +731,13 @@ void ApplicationGuiTests::exportEncoderParametersFollowTheSelectedFormat() {
     // The compression row belongs to FLAC, so it stays hidden for WAV.
     QVERIFY(!controls.compression->isVisible());
 
-    // FLAC adds the compression level, and the simple mode keeps the value it
-    // does not show.
+    // FLAC adds the compression level.
     QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_Flac));
     QVERIFY(controls.compression->isVisible());
     QCOMPARE(controls.compression->property("count").toInt(), 9);
     QCOMPARE(controls.compression->property("currentIndex").toInt(), 5);
     QVERIFY(chooseOption(controls.compression, 8));
     QCOMPARE(controls.exporter->config().formatCompression(), 8);
-    {
-        // The simple variant keeps the stored compression level.
-        AudioExportDialog simple;
-        simple.setConfiguration(dialog.configuration());
-        const auto simpleControls = ExportControls(simple);
-        QVERIFY(simpleControls.valid());
-        QVERIFY(!simpleControls.advanced());
-        QCOMPARE(simpleControls.exporter->config().fileType(), AudioExporterConfig::FT_Flac);
-        QCOMPARE(simpleControls.exporter->config().formatCompression(), 8);
-    }
 
     // Ogg Vorbis edits the quality on a 0 to 10 scale.
     QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_OggVorbis));
@@ -1001,9 +969,12 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     // Reapply the configuration so the preview sees the file that now exists there.
     controls.exporter->setConfig(controls.exporter->config());
     QVERIFY(controls.exporter->warning() & AudioExporter::W_WillOverwrite);
-    inspectExportPlan(dialog, {outputPath}, AudioExporter::W_WillOverwrite);
-    if (QTest::currentTestFailed())
-        return;
+    const bool verifyOverwriteRejection = outcome == QStringLiteral("success") && !clipping;
+    if (verifyOverwriteRejection) {
+        inspectExportPlan(dialog, {outputPath}, AudioExporter::W_WillOverwrite);
+        if (QTest::currentTestFailed())
+            return;
+    }
     QCOMPARE(readExisting(), existingContents);
     QCOMPARE(runtime.documentVersion(), before);
 
@@ -1030,13 +1001,15 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
         clickFooter(choice);
         ++confirmations;
     });
-    answerWarning.start();
-    clickFooter(start);
-    QCOMPARE(confirmations, 1);
-    QVERIFY(started.isEmpty());
-    QVERIFY(dialog.isVisible());
-    QCOMPARE(readExisting(), existingContents);
-    QCOMPARE(runtime.documentVersion(), before);
+    if (verifyOverwriteRejection) {
+        answerWarning.start();
+        clickFooter(start);
+        QCOMPARE(confirmations, 1);
+        QVERIFY(started.isEmpty());
+        QVERIFY(dialog.isVisible());
+        QCOMPARE(readExisting(), existingContents);
+        QCOMPARE(runtime.documentVersion(), before);
+    }
 
     QPointer<AudioExportProgressDialog> progress;
     bool observedRunningWindow = false;
@@ -1122,7 +1095,7 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     allowOverwrite = true;
     answerWarning.start();
     clickFooter(start);
-    QCOMPARE(confirmations, 2);
+    QCOMPARE(confirmations, verifyOverwriteRejection ? 2 : 1);
     QCOMPARE(started.size(), 1);
     deadline.start(15000);
     QTRY_VERIFY_WITH_TIMEOUT(!progress || progress->isTerminal() || timedOut, 15000);

@@ -108,7 +108,6 @@ private slots:
     void timelineContextSwitchKeepsCurrentInferenceFeedback();
     void exportFormatUpdatesFileNamePreview();
     void exportSourcesAndMixingUpdateFilePlan();
-    void exportDialogsShareOneConfiguration();
     void exportAdvancedLinkOpensTheAdvancedDialog();
     void exportEncoderParametersFollowTheSelectedFormat();
     void exportWarningCardShowsTheActiveWarnings();

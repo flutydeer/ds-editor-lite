@@ -301,17 +301,22 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
             if (documentWorkflowController->busy())
                 documentWorkflowController->cancelCurrentOperation();
         });
-        TestSupport::openMainMenu(*menuBar, *fileMenu);
-        if (QTest::currentTestFailed())
-            return;
-        TestSupport::clickMenuRow(*menuBar, *fileMenu, *importMenu->menuAction());
-        if (QTest::currentTestFailed())
-            return;
         QVERIFY(importAction->isEnabled());
-        TestSupport::clickMenuRow(*menuBar, *importMenu, *importAction);
-        QTRY_VERIFY(!documentWorkflowController->busy());
+        if (midi && accept) {
+            TestSupport::openMainMenu(*menuBar, *fileMenu);
+            if (QTest::currentTestFailed())
+                return;
+            TestSupport::clickMenuRow(*menuBar, *fileMenu, *importMenu->menuAction());
+            if (QTest::currentTestFailed())
+                return;
+            TestSupport::clickMenuRow(*menuBar, *importMenu, *importAction);
+        } else {
+            importAction->trigger();
+        }
+        if (QTest::currentTestFailed())
+            return;
+        QTRY_VERIFY(configured && !documentWorkflowController->busy());
         QVERIFY(fileChosen);
-        QVERIFY(configured);
     };
 
     importWithConfirmation(false);

@@ -6,6 +6,7 @@
 #include "PointerInput.h"
 
 #include <QAction>
+#include <QDebug>
 #include <QPointer>
 #include <QQmlProperty>
 #include <QQuickItem>
@@ -45,17 +46,40 @@ namespace TestSupport {
     inline void clickMenuRow(MainMenuView &bar, QuickMenu &menu, QAction &action) {
         const QPointer<QQuickItem> surface(bar.menuSurface(&menu));
         QVERIFY(surface);
-        QQuickItem *item = nullptr;
-        QTRY_VERIFY(surface && (item = menuRow(*surface, &action)) && item->window() &&
-                    item->isVisible() && item->isEnabled());
+        QPointer<QQuickItem> item;
+        const auto label = action.text();
+        const auto rowIsClickable = [&] {
+            item = surface ? menuRow(*surface, &action) : nullptr;
+            const auto *window = item ? item->window() : nullptr;
+            if (!window || !window->isExposed() || !item->isVisible() || !item->isEnabled())
+                return false;
+            const auto center = item->boundingRect().center();
+            return surface->contains(item->mapToItem(surface, center)) &&
+                   QRect(QPoint(), window->size()).contains(quickCenter(item));
+        };
+        QTRY_VERIFY2(rowIsClickable(), qPrintable(label));
         const QPointer<QAction> guard(&action);
         const QSignalSpy invoked(&action, &QAction::triggered);
         auto *submenu = QuickMenu::fromAction(&action);
-        QTest::mouseClick(item->window(), Qt::LeftButton, Qt::NoModifier,
-                          item->mapToScene(item->boundingRect().center()).toPoint());
-        if (submenu)
-            QTRY_VERIFY(bar.menuSurface(submenu));
-        else {
+        const QPointer<QQuickWindow> popup(item->window());
+        const auto position = quickCenter(item);
+        if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+            QTest::mouseMove(popup.data(), position);
+        else
+            hoverWindowAtGlobal(*popup, popup->mapToGlobal(position));
+        QVERIFY(item && popup && item->window() == popup.data());
+        const auto clickAt = quickCenter(item);
+        const auto popupGeometry = popup->geometry();
+        const auto hovered = item->property("hovered").toBool();
+        QTest::mouseClick(popup.data(), Qt::LeftButton, Qt::NoModifier, clickAt);
+        if (submenu) {
+            QTRY_VERIFY2(bar.menuSurface(submenu),
+                         qPrintable(QStringLiteral("%1 clicked at %2 in %3, hovered %4, parent open %5")
+                                        .arg(label, QDebug::toString(clickAt),
+                                             QDebug::toString(popupGeometry))
+                                        .arg(hovered)
+                                        .arg(bool(bar.menuSurface(&menu)))));
+        } else {
             // A recent-project command can rebuild its menu and destroy itself during activation.
             QTRY_VERIFY(!guard || invoked.size() == 1);
             QTRY_VERIFY(!bar.menuSurface(&menu));

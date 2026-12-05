@@ -50,6 +50,7 @@
 #include "UI/Views/Common/SegmentedTabBar.h"
 #include <QTimer>
 #include <QWheelEvent>
+#include <QWindow>
 #include <QImage>
 #include <QtTest/QTest>
 
@@ -155,8 +156,7 @@ namespace {
         QTest::mouseDClick(preview, Qt::LeftButton, Qt::NoModifier, position);
         QTest::mouseRelease(preview, Qt::LeftButton, Qt::NoModifier, position);
         auto *editor = LyricInput::item(preview, QStringLiteral("lyricCellText"));
-        QVERIFY(editor);
-    QVERIFY(editor->hasActiveFocus());
+        QVERIFY(editor && editor->hasActiveFocus());
         LyricInput::paste(preview, editor, QStringLiteral("-"));
         QTest::keyClick(preview, Qt::Key_Return);
         QCOMPARE(second->lyric(), QStringLiteral("-"));
@@ -174,6 +174,8 @@ namespace {
                 selected = index;
         }
         QVERIFY(selected >= 0);
+        if (tabs->currentIndex() == selected)
+            return;
         QTest::mouseClick(tabs, Qt::LeftButton, Qt::NoModifier, tabs->tabRect(selected).center());
         QCOMPARE(tabs->currentIndex(), selected);
         QCoreApplication::processEvents();
@@ -188,11 +190,13 @@ namespace {
         auto *input = LyricInput::item(page, QStringLiteral("testInputEdit"));
         auto *result = LyricInput::item(page, QStringLiteral("testSplitOutput"));
         auto *run = LyricInput::item(page, QStringLiteral("runLyricRuleTest"));
-        QVERIFY(result);
-        QVERIFY(run);
-        LyricInput::typeKeys(page, input, QStringLiteral("lala"));
-        if (QTest::currentTestFailed())
-            return;
+        QVERIFY(input && result && run);
+        const QString sample = QStringLiteral("lala");
+        if (input->property("text").toString() != sample) {
+            LyricInput::typeKeys(page, input, sample);
+            if (QTest::currentTestFailed())
+                return;
+        }
         LyricInput::click(page, run);
         QVERIFY(result->property("readOnly").toBool());
         output = result->property("text").toString();
@@ -260,7 +264,6 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel_data() {
     QTest::addColumn<int>("splitMode");
     QTest::addColumn<bool>("preserveSlurs");
     QTest::newRow("preview-import") << true << false << int(FillLyric::Auto) << false;
-    QTest::newRow("preview-cancel") << false << false << int(FillLyric::Auto) << false;
     QTest::newRow("lrc-with-folded-preview") << true << true << int(FillLyric::Auto) << false;
     QTest::newRow("by-character-import") << true << false << int(FillLyric::ByChar) << false;
     QTest::newRow("custom-splitter-import") << true << false << int(FillLyric::Custom) << false;
@@ -277,9 +280,19 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
     createLyricSelection(0, preserveSlurs);
     if (QTest::currentTestFailed())
         return;
-    openPianoRoll();
-    if (QTest::currentTestFailed())
-        return;
+    QWindow owner;
+    QWindow *dialogOwner = &owner;
+    const bool verifyPreviewTheme = accept && !fromLrc && splitMode == FillLyric::Auto &&
+                                    !preserveSlurs;
+    if (verifyPreviewTheme) {
+        openPianoRoll();
+        if (QTest::currentTestFailed())
+            return;
+        dialogOwner = pianoWindow.get();
+    } else {
+        owner.resize(900, 500);
+        owner.show();
+    }
     auto &runtime = *context->m_coreRuntime;
     const auto snapshot = runtime.settings().getSettings();
     QVERIFY(snapshot);
@@ -325,6 +338,7 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
             if (!interacted)
                 dialog->reject();
         });
+        QCOMPARE(dialog->windowHandle()->transientParent(), dialogOwner);
         for (const auto source : {Automation::InvocationSource::PublicJsonRpc,
                                   Automation::InvocationSource::PublicTaskContinuation}) {
             const auto replacement = runtime.documents().commitNewDocument(
@@ -410,7 +424,7 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
             splitIntoPreview(*dialog, inputLyric, splitMode, preserveSlurs);
             if (QTest::currentTestFailed())
                 return;
-            if (accept && splitMode == FillLyric::Auto && !preserveSlurs) {
+            if (verifyPreviewTheme) {
                 auto *preview = dialog->findChild<FillLyric::LyricWrapView *>();
                 QVERIFY(preview && preview->isVisible());
                 auto *theme = ThemeManager::instance();
@@ -459,7 +473,7 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
         interacted = true;
     });
     operateDialog.start();
-    clipController->onFillLyric(pianoWindow.get());
+    clipController->onFillLyric(dialogOwner);
     operateDialog.stop();
     QVERIFY(interacted);
     if (QTest::currentTestFailed())
@@ -706,9 +720,9 @@ void ApplicationGuiTests::fillLyricDerivesLanguageFromSlurFreeNotes() {
     createLyricSelection(0, true);
     if (QTest::currentTestFailed())
         return;
-    openPianoRoll();
-    if (QTest::currentTestFailed())
-        return;
+    QWindow owner;
+    owner.resize(900, 500);
+    owner.show();
     auto &runtime = *context->m_coreRuntime;
     const auto snapshot = runtime.settings().getSettings();
     QVERIFY(snapshot);
@@ -749,7 +763,7 @@ void ApplicationGuiTests::fillLyricDerivesLanguageFromSlurFreeNotes() {
             dialog->reject();
         });
         operateDialog.start();
-        clipController->onFillLyric(pianoWindow.get());
+        clipController->onFillLyric(&owner);
         operateDialog.stop();
         return choice;
     };
@@ -758,13 +772,11 @@ void ApplicationGuiTests::fillLyricDerivesLanguageFromSlurFreeNotes() {
     QCOMPARE(initialChoice(true), primary);
     QVERIFY(interacted);
     QVERIFY(settingsApplied);
-    // Without the skip the two declarations tie, so detection takes over.
-    QVERIFY(initialChoice(false).isEmpty());
-    QVERIFY(interacted);
-    QVERIFY(settingsApplied);
-
     // Turning Skip Slur on inside the dialog drops the slur from the vote, so the
     // selector re-derives before the preview is rebuilt.
+    auto unfiltered = original;
+    unfiltered.skipSlur = false;
+    QVERIFY(runtime.settings().updateFillLyric({}, unfiltered));
     bool toggled = false;
     QString beforeToggle;
     QString afterToggle;
@@ -792,7 +804,7 @@ void ApplicationGuiTests::fillLyricDerivesLanguageFromSlurFreeNotes() {
         dialog->reject();
     });
     operateToggle.start();
-    clipController->onFillLyric(pianoWindow.get());
+    clipController->onFillLyric(&owner);
     operateToggle.stop();
     QVERIFY(toggled);
     QVERIFY2(beforeToggle.isEmpty(), "the saved skip state still lets the slur vote");

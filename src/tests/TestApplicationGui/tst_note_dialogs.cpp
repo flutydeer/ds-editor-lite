@@ -717,6 +717,15 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
     });
     TestSupport::showQuickEditorWindow(window, {960, 100});
     QVERIFY(phonemes.isVisible());
+    const auto phonemeTimingsReady = [&] {
+        const auto pieces = singingClip->pieces();
+        return !pieces.isEmpty() && taskManager->tasks().isEmpty() &&
+               std::all_of(pieces.cbegin(), pieces.cend(), [](const InferPiece *piece) {
+                   return !piece->dirty && (piece->state == QStringLiteral("Acoustic.Awaiting") ||
+                                           piece->state == QStringLiteral("Ready"));
+               });
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(phonemeTimingsReady(), 15000);
     const auto phonemeTick = [&](const Note *note, const qsizetype index) {
         return qRound(appModel->msToTick(appModel->tickToMs(note->globalStart()) +
                                          note->phonemeOffsetSeq().result().at(index)));
@@ -846,15 +855,16 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
         QCOMPARE(note->phonemeNameSeq().result(), names);
         QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
         QVERIFY(runtime.history().undo(commandContext()));
-        QTRY_VERIFY(note->phonemeOffsetSeq().result() == original.result() &&
-                    taskManager->tasks().isEmpty());
+        // Rebuilding the dirty phrase is queued and can briefly leave the task list empty.
+        QTRY_VERIFY_WITH_TIMEOUT(phonemeTimingsReady(), 15000);
+        QCOMPARE(note->phonemeOffsetSeq().result(), original.result());
         QVERIFY(!note->phonemeOffsetSeq().isEdited());
         QVERIFY(!historyManager->canUndo());
         QVERIFY(runtime.history().redo(commandContext()));
         QCOMPARE(note->phonemeOffsetSeq().edited, changed);
         QVERIFY(runtime.history().undo(commandContext()));
-        QTRY_VERIFY(note->phonemeOffsetSeq().result() == original.result() &&
-                    taskManager->tasks().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(phonemeTimingsReady(), 15000);
+        QCOMPARE(note->phonemeOffsetSeq().result(), original.result());
     };
     auto *first = notes.first();
     QVERIFY(first->phonemeOffsetSeq().result().size() >= 2);
@@ -888,15 +898,6 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
     if (QTest::currentTestFailed())
         return;
 
-    const auto phonemeTimingsReady = [&] {
-        const auto pieces = singingClip->pieces();
-        return !pieces.isEmpty() &&
-               std::all_of(pieces.cbegin(), pieces.cend(), [](const InferPiece *piece) {
-                   return piece->state == QStringLiteral("Acoustic.Awaiting") ||
-                          piece->state == QStringLiteral("Ready");
-               }) &&
-               taskManager->tasks().isEmpty();
-    };
     // Hold the next word's manually edited onset in milliseconds while the tempo
     // changes. A fresh duration prediction can keep nearly the same offset in ticks.
     auto neighborOffsets = last->phonemeOffsetSeq().result();
