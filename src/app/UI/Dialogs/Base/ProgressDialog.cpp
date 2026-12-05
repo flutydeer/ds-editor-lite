@@ -4,7 +4,6 @@
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Utils/QuickWidgetOrigin.h>
 
-#include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QQuickItem>
 #include <QQuickWidget>
@@ -74,15 +73,11 @@ void ProgressDialog::setCancellationEnabled(const bool enabled) {
         m_btnCancel->setEnabled(enabled);
 }
 
-void ProgressDialog::closeEvent(QCloseEvent *event) {
-    if (m_canHide) {
-        Dialog::closeEvent(event);
-    } else if (m_cancellable) {
+void ProgressDialog::reject() {
+    if (m_canHide)
+        Dialog::reject();
+    else if (m_cancellable)
         onCanceled();
-        event->ignore();
-    } else {
-        event->ignore();
-    }
 }
 
 void ProgressDialog::onCanceled() {

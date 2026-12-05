@@ -22,11 +22,13 @@ public:
     void setProgressStatus(TaskGlobal::Status status) const;
     void setCancellationEnabled(bool enabled);
 
+public slots:
+    void reject() override;
+
 signals:
     void canceled();
 
 protected:
-    void closeEvent(QCloseEvent *event) override;
     virtual void onCanceled();
 
 private:

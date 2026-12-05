@@ -159,11 +159,13 @@ void ApplicationGuiTests::projectOpenWaitsForPackageMetadata() {
     });
     appStatus->packageModuleStatus = AppStatus::ModuleStatus::Loading;
     workflow->requestOpen(path);
+    QPointer<ProgressDialog> progress;
     QTRY_VERIFY(([&] {
         for (auto *window : QApplication::topLevelWidgets()) {
-            if (auto *progress = qobject_cast<ProgressDialog *>(window);
-                progress && progress->isVisible())
+            if (auto *dialog = qobject_cast<ProgressDialog *>(window); dialog && dialog->isVisible()) {
+                progress = dialog;
                 return true;
+            }
         }
         return false;
     })());
@@ -172,7 +174,8 @@ void ApplicationGuiTests::projectOpenWaitsForPackageMetadata() {
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     if (completion == QStringLiteral("cancel")) {
-        workflow->cancelCurrentOperation();
+        QVERIFY(progress && progress->windowHandle());
+        QTest::keyClick(progress->windowHandle(), Qt::Key_Escape);
         QTRY_VERIFY(!workflow->busy());
         appStatus->packageModuleStatus = AppStatus::ModuleStatus::Ready;
     } else {

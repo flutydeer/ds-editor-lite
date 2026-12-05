@@ -142,7 +142,7 @@ Dialog::Dialog(WindowDialogs::Owner parent, const Qt::WindowFlags f)
         WindowFrameUtils::mergeTitleBarIntoContent(this);
 #else
         m_agent->setSystemButton(QWK::WindowAgentBase::Close, m_dialogTitleBar->closeButton());
-        connect(m_dialogTitleBar, &DialogTitleBar::closeTriggered, this, &QDialog::reject);
+        connect(m_dialogTitleBar, &DialogTitleBar::closeTriggered, this, &QWidget::close);
 #endif
     }
 
