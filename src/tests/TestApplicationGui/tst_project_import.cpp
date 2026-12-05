@@ -43,6 +43,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QMimeData>
+#include <QQuickWidget>
 #include <QScopeGuard>
 #include <QtTest/QTest>
 

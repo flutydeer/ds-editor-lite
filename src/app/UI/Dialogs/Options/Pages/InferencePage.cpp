@@ -8,6 +8,7 @@
 #include "Modules/Inference/Utils/CudaGpuUtils.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Base/RestartDialog.h"
+#include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include <lite/GUI/Controls/Toast.h>
 #include <QCoreApplication>
 #include <QDir>
@@ -18,7 +19,7 @@
 #include <algorithm>
 #include <utility>
 
-InferencePage::InferencePage(QWidget *host, GpuDetector detector)
+InferencePage::InferencePage(AppOptionsDialog *host, GpuDetector detector)
     : OptionPageModel(host, AppOptionsGlobal::Inference), m_gpuDetector(std::move(detector)),
       m_gpuWatcher(this), m_scanWatcher(this) {
     if (!m_gpuDetector) {
@@ -203,10 +204,8 @@ bool InferencePage::save(const QString &key, const QVariant &value, bool prompt)
     emit valuesChanged();
     if (prompt && (settings.executionProvider != snapshot.get().inference.executionProvider ||
                    settings.runVocoderOnCpu != snapshot.get().inference.runVocoderOnCpu)) {
-        auto *dialog = new RestartDialog(tr("The settings will take effect after restarting the "
-                                            "app. Do you want to restart now?"),
-                                         true, m_host);
-        dialog->show();
+        RestartDialog::showPrompt(tr("The settings will take effect after restarting the "
+                                     "app. Do you want to restart now?"), m_host);
     }
     return true;
 }
@@ -254,7 +253,6 @@ void InferencePage::confirmCleanCache() {
                             "used by undo history and current playback will be kept.")
                              .arg(unused),
                          m_host);
-    dialog.setAttribute(Qt::WA_DeleteOnClose, false);
     dialog.addButton(tr("Cancel"), 0, QDialogButtonBox::RejectRole);
     dialog.addAccentButton(tr("Clean Up"), 1, QDialogButtonBox::AcceptRole);
     if (dialog.exec() != 1)

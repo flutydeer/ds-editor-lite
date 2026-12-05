@@ -14,16 +14,16 @@
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "Controller/TrackController.h"
+#include "Utils/LanguageDisplayUtils.h"
 #include "Utils/UiLanguageManager.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/SpeakerMixInput.h"
 #include "../TestSupport/PointerInput.h"
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/GuiAppFixture.h"
+#include "../TestSupport/WindowDialogs.h"
 
 #include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/InlineEditLabel.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -592,45 +592,27 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
     const auto translated = [](const char *text) {
         return QCoreApplication::translate("ClipEditorToolBarViewPrivate", text);
     };
-    QTimer responder;
-    responder.setInterval(10);
-    connect(&responder, &QTimer::timeout, &toolbar, [&] {
-        if (auto *mix = qobject_cast<SpeakerMixDialog *>(QApplication::activeModalWidget())) {
-            if (mixDialogSeen)
-                return;
-            mixDialogSeen = true;
-            if (bump == QStringLiteral("manage"))
-                bumpRevision();
-            QTest::mouseClick(mix->okButton(), Qt::LeftButton);
-            return;
-        }
-        auto *confirm = qobject_cast<MessageDialog *>(QApplication::activeModalWidget());
-        if (!confirm)
-            return;
-        if (confirmSeen) {
-            // A second prompt would mean the flow loops, so it is dismissed.
-            confirm->reject();
-            return;
-        }
+    TestSupport::ModalDialogResponse<SpeakerMixDialog> respondToMix([&](SpeakerMixDialog &mix) {
+        QVERIFY(!mixDialogSeen);
+        mixDialogSeen = true;
+        if (bump == QStringLiteral("manage"))
+            bumpRevision();
+        QTest::mouseClick(mix.okButton(), Qt::LeftButton);
+    });
+    TestSupport::ModalDialogResponse<MessageDialog> respondToConfirmation([&](MessageDialog &confirm) {
+        QVERIFY(!confirmSeen);
         confirmSeen = true;
-        const auto closeOnFailure = qScopeGuard([&] {
-            if (confirm->isVisible())
-                confirm->reject();
-        });
-        Button *cancel = nullptr;
-        Button *keep = nullptr;
-        Button *repair = nullptr;
-        for (auto *button : confirm->findChildren<Button *>()) {
-            if (button->text() == translated("Cancel"))
-                cancel = button;
-            else if (button->text() == translated("Keep Languages"))
-                keep = button;
-            else
-                repair = button;
-        }
-        QVERIFY2(cancel && keep && repair,
+        QCOMPARE(confirm.title(), translated("Change Singer"));
+        const auto cancel = translated("Cancel");
+        const auto keep = translated("Keep Languages");
+        const auto repair =
+            translated("Repair to %1").arg(LanguageDisplayUtils::displayName(targetFallback));
+        auto *controls = QAccessible::queryAccessibleInterface(&confirm);
+        QVERIFY2(TestSupport::visibleControl(controls, QAccessible::Button, cancel) &&
+                     TestSupport::visibleControl(controls, QAccessible::Button, keep) &&
+                     TestSupport::visibleControl(controls, QAccessible::Button, repair),
                  "the language confirmation must offer cancel, keep and repair");
-        const auto message = confirm->message();
+        const auto message = confirm.message();
         QVERIFY2(
             message.contains(
                 translated("Repairing clears the edited pronunciation of %L1 note(s).").arg(2)),
@@ -644,20 +626,21 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
                 QStringLiteral("Keep must only warn about the rerouted note: %1").arg(message)));
         if (bump == QStringLiteral("confirm"))
             bumpRevision();
-        Button *choice = answer == QStringLiteral("cancel")
-                             ? cancel
-                             : (answer == QStringLiteral("keep") ? keep : repair);
-        QTest::mouseClick(choice, Qt::LeftButton);
+        const auto choice = answer == QStringLiteral("cancel")
+                                ? cancel
+                                : (answer == QStringLiteral("keep") ? keep : repair);
+        QVERIFY(TestSupport::clickDialogButton(confirm, choice));
     });
     QTimer watchdog;
     watchdog.setSingleShot(true);
     connect(&watchdog, &QTimer::timeout, &toolbar, [&] {
-        if (auto *modal = QApplication::activeModalWidget())
+        if (auto *prompt = qobject_cast<MessageDialog *>(QGuiApplication::modalWindow()))
+            prompt->reject();
+        else if (auto *modal = QApplication::activeModalWidget())
             modal->close();
         QFAIL("The clip voice menu did not finish its confirmation");
     });
     watchdog.start(30000);
-    responder.start();
     const auto choose = [&](const QString &text) {
         TestSupport::ClipBar::click(toolbar, combo);
         const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
@@ -665,7 +648,6 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
     };
     choose(entry == QStringLiteral("preset") ? saved->name : translated("Manage mix presets..."));
     watchdog.stop();
-    responder.stop();
     if (QTest::currentTestFailed())
         return;
 

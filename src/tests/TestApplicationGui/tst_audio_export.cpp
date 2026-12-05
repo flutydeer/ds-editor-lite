@@ -9,6 +9,7 @@
 #include "UI/Dialogs/Audio/AudioExportView.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "../TestSupport/QuickItems.h"
+#include "../TestSupport/WindowDialogs.h"
 
 #include <lite/GUI/Theme/ThemeIds.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -980,29 +981,19 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
 
     bool allowOverwrite = false;
     int confirmations = 0;
-    QTimer answerWarning;
-    answerWarning.setInterval(10);
-    connect(&answerWarning, &QTimer::timeout, &dialog, [&] {
-        QPointer<MessageDialog> warning =
-            qobject_cast<MessageDialog *>(QApplication::activeModalWidget());
-        if (!warning)
-            return;
-        answerWarning.stop();
-        const auto close = qScopeGuard([&] {
-            if (warning && warning->isVisible())
-                warning->reject();
+    TestSupport::ModalDialogResponse<MessageDialog> answerWarning(
+        [&](MessageDialog &warning) {
+            QCOMPARE(warning.transientParent(), dialog.windowHandle());
+            QCOMPARE(warning.modality(), Qt::WindowModal);
+            QCOMPARE(readExisting(), existingContents);
+            const auto choice = AudioExportDialog::tr(allowOverwrite ? "Continue" : "Cancel");
+            QVERIFY(TestSupport::clickDialogButton(warning, choice));
+            ++confirmations;
+        },
+        [](const MessageDialog &warning) {
+            return warning.message().contains(AudioExportDialog::tr("Continue to export?"));
         });
-        auto *choice =
-            exportButton(warning, AudioExportDialog::tr(allowOverwrite ? "Continue" : "Cancel"));
-        QCOMPARE(warning->parentWidget(), &dialog);
-        QCOMPARE(warning->windowModality(), Qt::WindowModal);
-        QVERIFY(choice);
-        QCOMPARE(readExisting(), existingContents);
-        clickFooter(choice);
-        ++confirmations;
-    });
     if (verifyOverwriteRejection) {
-        answerWarning.start();
         clickFooter(start);
         QCOMPARE(confirmations, 1);
         QVERIFY(started.isEmpty());
@@ -1093,7 +1084,6 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
         QVERIFY(found);
     };
     allowOverwrite = true;
-    answerWarning.start();
     clickFooter(start);
     QCOMPARE(confirmations, verifyOverwriteRejection ? 2 : 1);
     QCOMPARE(started.size(), 1);

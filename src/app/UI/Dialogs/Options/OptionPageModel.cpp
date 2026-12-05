@@ -1,5 +1,6 @@
 #include "OptionPageModel.h"
 
+#include "AppOptionsDialog.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Utils/Decibellinearizer.h"
 #include "UI/Utils/NumericExpression.h"
@@ -9,10 +10,9 @@
 #include <QCoreApplication>
 #include <QFontMetrics>
 #include <QLocale>
-#include <QWidget>
 #include <algorithm>
 
-OptionPageModel::OptionPageModel(QWidget *host, AppOptionsGlobal::Option option)
+OptionPageModel::OptionPageModel(AppOptionsDialog *host, AppOptionsGlobal::Option option)
     : QObject(host), m_host(host) {
     connect(appOptions, &AppOptions::optionsChanged, this,
             [this, option](AppOptionsGlobal::Option changed) {
@@ -29,7 +29,7 @@ QVariantMap OptionPageModel::choice(const QString &text, const QVariant &value) 
 }
 
 int OptionPageModel::choiceWidth(const QString &key) const {
-    const QFontMetrics metrics(m_host->font());
+    const QFontMetrics metrics(m_host->controlFont());
     int widest = 0;
     for (const auto &entry : choices().value(key).toList())
         widest =

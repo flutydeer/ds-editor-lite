@@ -24,8 +24,6 @@
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/Tasking/TaskManager.h>
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Theme/ThemeLoader.h>
@@ -381,41 +379,17 @@ SaveDecision MainWindow::askDocumentSaveDecision() {
 }
 
 SaveDecision MainWindow::askCloseDecision(const QString &progress, bool applicationModal) {
-    SaveDecision decision = SaveDecision::Cancel;
-    Dialog dialog(documentWorkflowOwner());
-    dialog.setWindowTitle(tr("Warning"));
+    MessageDialog dialog(tr("Warning"), {}, documentWorkflowOwner());
     const auto name = documentWorkflowController->projectName();
     const auto title = tr("Save changes to %1?").arg(name.isEmpty() ? this->title() : name);
-    dialog.setTitle(progress.isEmpty() ? title : QStringLiteral("(%1) %2").arg(progress, title));
-    if (applicationModal)
-        dialog.setWindowModality(Qt::ApplicationModal);
-    else
+    dialog.setHeading(progress.isEmpty() ? title : QStringLiteral("(%1) %2").arg(progress, title));
+    if (!applicationModal)
         dialog.setProjectModal();
-
-    auto btnSave = new AccentButton(tr("Save"));
-    connect(btnSave, &AccentButton::clicked, &dialog, [&] {
-        decision = SaveDecision::Save;
-        dialog.accept();
-    });
-    dialog.setPositiveButton(btnSave);
-
-    auto btnDoNotSave = new Button(tr("Don't save"));
-    connect(btnDoNotSave, &Button::clicked, &dialog, [&] {
-        decision = SaveDecision::Discard;
-        dialog.accept();
-    });
-    dialog.setNegativeButton(btnDoNotSave, QDialogButtonBox::DestructiveRole);
-
-    auto btnCancel = new Button(tr("Cancel"));
-    connect(btnCancel, &Button::clicked, &dialog, [&] {
-        decision = SaveDecision::Cancel;
-        dialog.reject();
-    });
-    dialog.setNeutralButton(btnCancel, QDialogButtonBox::RejectRole);
-    if (applicationModal)
-        WindowDialogs::centerOnOwner(dialog);
-    dialog.exec();
-    return decision;
+    dialog.addAccentButton(tr("Save"), int(SaveDecision::Save), QDialogButtonBox::AcceptRole);
+    dialog.addButton(tr("Don't save"), int(SaveDecision::Discard), QDialogButtonBox::DestructiveRole);
+    dialog.addButton(tr("Cancel"), int(SaveDecision::Cancel), QDialogButtonBox::RejectRole);
+    const int result = dialog.exec();
+    return result < 0 ? SaveDecision::Cancel : static_cast<SaveDecision>(result);
 }
 
 QString MainWindow::chooseDocumentSavePath(const QString &suggestedPath) {
@@ -431,7 +405,7 @@ bool MainWindow::confirmOpenWithoutPackageMetadata() {
                          tr("Singer package metadata is not available. Open the project anyway?"),
                          documentWorkflowOwner());
     dialog.setProjectModal();
-    dialog.setTitle(tr("Package scan failed"));
+    dialog.setHeading(tr("Package scan failed"));
     dialog.addAccentButton(tr("Open Anyway"), 1, QDialogButtonBox::AcceptRole);
     dialog.addButton(tr("Cancel"), 0, QDialogButtonBox::RejectRole);
     return dialog.exec() == 1;
@@ -440,8 +414,8 @@ bool MainWindow::confirmOpenWithoutPackageMetadata() {
 void MainWindow::showDocumentWorkflowError(const ProjectOperationError &error) {
     MessageDialog dialog({}, {}, documentWorkflowOwner());
     dialog.setProjectModal();
-    dialog.setWindowTitle(tr("Error"));
-    dialog.setTitle(error.title);
+    dialog.setTitle(tr("Error"));
+    dialog.setHeading(error.title);
     dialog.setMessage(error.message);
     dialog.addAccentButton(tr("OK"), 1, QDialogButtonBox::AcceptRole);
     dialog.exec();

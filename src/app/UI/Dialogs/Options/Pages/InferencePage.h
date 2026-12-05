@@ -10,7 +10,7 @@ class InferencePage final : public OptionPageModel {
     Q_OBJECT
 public:
     using GpuDetector = std::function<QList<GpuInfo>(const QString &)>;
-    explicit InferencePage(QWidget *host, GpuDetector detector = {});
+    explicit InferencePage(AppOptionsDialog *host, GpuDetector detector = {});
     QVariantMap values() const override;
     QVariantMap choices() const override;
     bool commit(const QString &key, const QVariant &value) override;

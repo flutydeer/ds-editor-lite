@@ -79,7 +79,7 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
         TestSupport::openOptionsPage(panel, AppOptionsGlobal::DeveloperOptions);
         if (QTest::currentTestFailed())
             return;
-        auto *toggle = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("developerLogWindow"));
+        auto *toggle = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("developerLogWindow"));
         QVERIFY(toggle && !toggle->property("checked").toBool());
         TestSupport::FileWriteBlocker writeFailure(appOptions->configPath());
         QVERIFY(writeFailure.block());

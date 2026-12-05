@@ -22,4 +22,7 @@ namespace WindowDialogs {
     private:
         QPointer<QObject> m_object;
     };
+
+    Owner defaultOwner();
+    void setDefaultOwner(Owner owner);
 }

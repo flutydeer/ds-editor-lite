@@ -2,13 +2,10 @@
 
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/MainMenuControls.h"
-#include "../TestSupport/QuickItems.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
-#include "UI/Dialogs/Base/DialogTitleBar.h"
-#include "UI/Dialogs/Base/SystemWindowButton.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include <QAction>
@@ -73,37 +70,58 @@ void ApplicationGuiTests::dialogTitleBarFollowsFrameMode() {
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
     settleLayout();
-    auto *titleBar = dialog.findChild<DialogTitleBar *>();
-    QCOMPARE(titleBar == nullptr, nativeFrame);
+    auto *titleBar = dialog.rootObject()->property("titleBar").value<QQuickItem *>();
+    QVERIFY(titleBar);
+    QCOMPARE(titleBar->isVisible(), !nativeFrame);
 #ifdef Q_OS_MAC
-    QCOMPARE(dialog.windowFlags().testFlag(Qt::ExpandedClientAreaHint), !nativeFrame);
-    QCOMPARE(dialog.windowFlags().testFlag(Qt::NoTitleBarBackgroundHint), !nativeFrame);
-    QCOMPARE(dialog.testAttribute(Qt::WA_ContentsMarginsRespectsSafeArea), nativeFrame);
+    QCOMPARE(dialog.flags().testFlag(Qt::ExpandedClientAreaHint), !nativeFrame);
+    QCOMPARE(dialog.flags().testFlag(Qt::NoTitleBarBackgroundHint), !nativeFrame);
     if (!nativeFrame) {
-        QTRY_COMPARE(dialog.contentsMargins().top(), 0);
-        QCOMPARE(dialog.contentsRect().top(), 0);
-        QTRY_COMPARE(titleBar->geometry().top(), 0);
-        QVERIFY(dialog.windowHandle());
-        QTRY_COMPARE(dialog.windowHandle()->frameMargins().top(), 0);
+        QCOMPARE(titleBar->mapToScene(QPointF()).y(), 0);
+        QTRY_COMPARE(dialog.frameMargins().top(), 0);
     }
 #endif
     // The runtime capture selection must never rewrite the user's preference.
     QCOMPARE(appearance->useNativeFrame, storedFrame);
-    if (titleBar) {
-        auto *caption = titleBar->findChild<QQuickWidget *>(QStringLiteral("DialogTitleBarLabel"));
-        QVERIFY(caption && caption->rootObject());
-        QCOMPARE(caption->rootObject()->property("ink").value<QColor>(),
+    if (!nativeFrame) {
+        auto *caption = titleBar->findChild<QQuickItem *>(QStringLiteral("DialogTitleBarLabel"));
+        QVERIFY(caption);
+        QCOMPARE(caption->property("ink").value<QColor>(),
                  ThemeManager::instance()->semanticColor(QStringLiteral("text.emphasis")));
-        const auto *accessible = QAccessible::queryAccessibleInterface(caption->rootObject());
+        const auto *accessible = QAccessible::queryAccessibleInterface(caption);
         QVERIFY(accessible);
         const auto renamed = QStringLiteral("Renamed dialog");
-        dialog.setWindowTitle(renamed);
+        dialog.setTitle(renamed);
         QCOMPARE(accessible->text(QAccessible::Name), renamed);
-        if (auto *close = titleBar->closeButton()) {
-            QSignalSpy rejected(&dialog, &QDialog::rejected);
-            QTest::mouseClick(close, Qt::LeftButton);
-            QVERIFY(!rejected.isEmpty() || rejected.wait());
-            QCOMPARE(rejected.size(), 1);
+        auto *close = titleBar->findChild<QQuickItem *>(QStringLiteral("CloseButton"));
+        if (close && close->isVisible()) {
+            const QPoint center = close->mapToScene(close->boundingRect().center()).toPoint();
+            const QPoint outside = caption->mapToScene(caption->boundingRect().center()).toPoint();
+            QSignalSpy closed(&dialog, &QuickDialogWindow::closed);
+            if (!storedFrame) {
+                const auto sample = [&] {
+                    const auto frame = dialog.grabWindow();
+                    const QPoint at = (close->mapToScene(QPointF(6, 6)) *
+                                       dialog.effectiveDevicePixelRatio()).toPoint();
+                    return frame.rect().contains(at) ? frame.pixelColor(at) : QColor{};
+                };
+                QTest::mouseMove(&dialog, outside);
+                QTRY_COMPARE(close->property("fillOpacity").toReal(), 0.0);
+                const QColor idle = sample();
+                QVERIFY(idle.isValid());
+                QTest::mouseMove(&dialog, center);
+                QTRY_COMPARE(close->property("fillOpacity").toReal(), 1.0);
+                const QColor hover = sample();
+                QVERIFY(hover != idle);
+                QTest::mousePress(&dialog, Qt::LeftButton, Qt::NoModifier, center);
+                QTRY_VERIFY(sample() != hover);
+                QTest::mouseMove(&dialog, outside);
+                QTest::mouseRelease(&dialog, Qt::LeftButton, Qt::NoModifier, outside);
+                QVERIFY(dialog.isVisible());
+                QCOMPARE(closed.size(), 0);
+            }
+            QTest::mouseClick(&dialog, Qt::LeftButton, Qt::NoModifier, center);
+            QTRY_COMPARE(closed.size(), 1);
             QVERIFY(!dialog.isVisible());
         }
     }

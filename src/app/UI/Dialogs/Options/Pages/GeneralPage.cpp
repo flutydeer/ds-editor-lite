@@ -4,6 +4,7 @@
 #include "Automation/CoreRuntime.h"
 #include "Global/AppGlobal.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "Utils/LanguageDisplayUtils.h"
 #include "Utils/UiLanguageManager.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
@@ -13,12 +14,11 @@
 #include <QFontMetrics>
 #include <QJSValue>
 #include <QTimer>
-#include <QWidget>
 #include <algorithm>
 
 using AppOptionsGlobal::ProjectWindowMode;
 
-GeneralPage::GeneralPage(QWidget *host) : OptionPageModel(host, AppOptionsGlobal::General) {
+GeneralPage::GeneralPage(AppOptionsDialog *host) : OptionPageModel(host, AppOptionsGlobal::General) {
 }
 
 QVariantMap GeneralPage::values() const {
@@ -61,7 +61,7 @@ QVariantMap GeneralPage::choices() const {
 int GeneralPage::choiceWidth(const QString &key) const {
     if (key != QStringLiteral("singingLanguage"))
         return OptionPageModel::choiceWidth(key);
-    const QFontMetrics metrics(m_host->font());
+    const QFontMetrics metrics(m_host->controlFont());
     int width = 0;
     for (const auto &entry : choices().value(key).toList())
         width = std::max(width, metrics.horizontalAdvance(entry.toMap().value("text").toString()));

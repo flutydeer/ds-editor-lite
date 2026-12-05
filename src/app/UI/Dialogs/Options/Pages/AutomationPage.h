@@ -10,7 +10,7 @@ class AutomationPage final : public OptionPageModel {
     Q_OBJECT
     Q_PROPERTY(QVariantList groups READ groups NOTIFY labelsChanged)
 public:
-    explicit AutomationPage(QWidget *host);
+    explicit AutomationPage(AppOptionsDialog *host);
     void setCustomPermissionOperationIds(QStringList ids);
     QVariantMap values() const override;
     QVariantMap choices() const override;

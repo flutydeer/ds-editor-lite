@@ -1,127 +1,102 @@
 #include "DialogTitleBar.h"
 
-#include "SystemWindowButton.h"
-#include "WindowCaptionHost.h"
-
+#include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Utils/WindowControlAppearance.h"
+#include <lite/GUI/Utils/QuickWidgetOrigin.h>
 #include <QEvent>
-#include <QGraphicsOpacityEffect>
-#include <QHBoxLayout>
-#include <QVariantAnimation>
+#include <QQuickItem>
 
-namespace {
-    // Same leading slot as the main title bar; QWindowKit centres the three
-    // traffic lights inside it.
-    constexpr int kTrafficLightAreaWidth = 74;
-} // namespace
-
-DialogTitleBar::DialogTitleBar(QWidget *parent, const bool trafficLightArea)
-    : QWidget(parent), m_window(parent ? parent->window() : nullptr) {
-    setAttribute(Qt::WA_StyledBackground);
-
-    m_lbTitle = new WindowCaptionHost(this);
-
-    auto mainLayout = new QHBoxLayout;
-    if (trafficLightArea) {
-        m_trafficLightArea = new QWidget(this);
-        m_trafficLightArea->setFixedWidth(kTrafficLightAreaWidth);
-        m_trafficLightArea->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
-        mainLayout->addWidget(m_trafficLightArea);
-    } else {
-        mainLayout->addSpacing(16);
-    }
-    mainLayout->addWidget(m_lbTitle, 1);
-
-    if (!trafficLightArea) {
-        int systemButtonWidth = 48;
-
-        m_btnClose = new SystemWindowButton(this);
-        m_btnClose->setFixedSize(systemButtonWidth, 32);
-
-        connect(m_btnClose, &SystemWindowButton::clicked, this, &DialogTitleBar::closeTriggered);
-        mainLayout->addWidget(m_btnClose);
-    }
-
-    mainLayout->setSpacing(0);
-    mainLayout->setContentsMargins(0, 0, 0, 0);
-
-    setLayout(mainLayout);
+DialogTitleBar::DialogTitleBar(QWidget *parent, bool trafficLightArea)
+    : QQuickWidget(&sharedEditorQmlEngine(), parent),
+      m_window(parent ? parent->window() : nullptr), m_nativeArea(new QWidget(this)),
+      m_trafficLights(trafficLightArea) {
+    registerScreenControls();
     setFixedHeight(32);
-
-    m_opacityEffect = new QGraphicsOpacityEffect(this);
-    setGraphicsEffect(m_opacityEffect);
-    m_animation = new QVariantAnimation(this);
-    m_animation->setEasingCurve(QEasingCurve::OutCubic);
-    connect(m_animation, &QVariantAnimation::valueChanged, this,
-            [this](const QVariant &value) { m_opacityEffect->setOpacity(value.toDouble()); });
-    initializeAnimation();
-
+    setFocusPolicy(Qt::StrongFocus);
+    setResizeMode(SizeRootObjectToView);
+    setInitialProperties({{"nativeFrame", false}, {"trafficLights", m_trafficLights},
+                          {"windowActive", !m_window || m_window->isActiveWindow()},
+                          {"captionText", m_window ? m_window->windowTitle() : QString()}});
+    setSource(QUrl(QStringLiteral("qrc:/ui/DialogWindow.qml")));
+    auto *shell = rootObject();
+    if (!shell)
+        qFatal("The dialog title bar could not be loaded");
+    observeQuickWidgetOrigin(*this, *shell, [shell](QPointF origin) {
+        shell->setProperty("windowOrigin", origin);
+    });
+    // QWindowKit associates a QWidget rectangle with the native caption button.
+    // Pointer input and all painting belong to the Quick scene underneath it.
+    m_nativeArea->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_nativeArea->setAttribute(Qt::WA_NoSystemBackground);
+    m_nativeArea->setFocusPolicy(Qt::NoFocus);
+    auto *nativeItem = shell->property(m_trafficLights ? "trafficArea" : "closeButton").value<QQuickItem *>();
+    connect(nativeItem, &QQuickItem::xChanged, this, &DialogTitleBar::updateNativeArea);
+    connect(nativeItem, &QQuickItem::widthChanged, this, &DialogTitleBar::updateNativeArea);
+    connect(nativeItem, &QQuickItem::heightChanged, this, &DialogTitleBar::updateNativeArea);
+    updateNativeArea();
+    connect(shell, SIGNAL(closeRequested()), this, SIGNAL(closeTriggered()), Qt::QueuedConnection);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, &DialogTitleBar::updateAppearance);
     if (m_window)
         m_window->installEventFilter(this);
+    initializeAnimation();
 }
 
-SystemWindowButton *DialogTitleBar::closeButton() const {
-    return m_btnClose;
+QWidget *DialogTitleBar::closeButton() const {
+    return m_trafficLights ? nullptr : m_nativeArea;
 }
 
 QWidget *DialogTitleBar::trafficLightArea() const {
-    return m_trafficLightArea;
+    return m_trafficLights ? m_nativeArea : nullptr;
 }
 
-SystemWindowButton *DialogTitleBar::systemButtonAt(const QPointF &windowPos) const {
-    if (!m_btnClose || m_btnClose->isHidden())
-        return nullptr;
-    const QRect geo(m_btnClose->mapTo(m_window, QPoint(0, 0)), m_btnClose->size());
-    if (windowPos.y() >= geo.top() && windowPos.y() < geo.bottom() &&
-        windowPos.x() >= geo.left())
-        return m_btnClose;
-    return nullptr;
+bool DialogTitleBar::containsCloseButton(const QPointF &windowPos) const {
+    if (m_trafficLights || !m_window)
+        return false;
+    const QRect rect(m_nativeArea->mapTo(m_window, QPoint()), m_nativeArea->size());
+    return windowPos.y() >= rect.top() && windowPos.y() < rect.top() + rect.height() &&
+           windowPos.x() >= rect.left();
 }
 
-void DialogTitleBar::setTitle(const QString &title) const {
-    m_lbTitle->setTitle(title);
+QSize DialogTitleBar::sizeHint() const {
+    const auto text = m_window ? m_window->windowTitle() : QString();
+    return {fontMetrics().horizontalAdvance(text) + (m_trafficLights ? 74 : 64), 32};
+}
+
+void DialogTitleBar::updateNativeArea() {
+    if (auto *shell = rootObject()) {
+        auto *item = shell->property(m_trafficLights ? "trafficArea" : "closeButton").value<QQuickItem *>();
+        m_nativeArea->setGeometry(item->mapRectToScene(item->boundingRect()).toAlignedRect());
+    }
+}
+
+void DialogTitleBar::resizeEvent(QResizeEvent *event) {
+    QQuickWidget::resizeEvent(event);
+    updateNativeArea();
 }
 
 bool DialogTitleBar::eventFilter(QObject *watched, QEvent *event) {
-    if (watched != m_window)
-        return QWidget::eventFilter(watched, event);
-
-    if (event->type() == QEvent::WindowTitleChange) {
-        setTitle(m_window->windowTitle());
-    } else if (event->type() == QEvent::WindowActivate) {
-        setActiveStyle(true);
-    } else if (event->type() == QEvent::WindowDeactivate) {
-        setActiveStyle(false);
+    if (watched == m_window) {
+        if (event->type() == QEvent::WindowTitleChange) {
+            rootObject()->setProperty("captionText", m_window->windowTitle());
+            updateGeometry();
+        } else if (event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate) {
+            rootObject()->setProperty("windowActive", event->type() == QEvent::WindowActivate);
+        }
     }
-
-    return QWidget::eventFilter(watched, event);
+    return QQuickWidget::eventFilter(watched, event);
 }
 
-void DialogTitleBar::afterSetAnimationEnabled(bool enabled) {
-    Q_UNUSED(enabled)
-    updateAnimationSettings();
+void DialogTitleBar::changeEvent(QEvent *event) {
+    QQuickWidget::changeEvent(event);
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::LanguageChange ||
+        event->type() == QEvent::DevicePixelRatioChange)
+        updateAppearance();
 }
 
-void DialogTitleBar::afterSetTimeScale(double scale) {
-    Q_UNUSED(scale)
-    updateAnimationSettings();
-}
-
-void DialogTitleBar::setActiveStyle(bool active) {
-    m_targetActive = active;
-    m_animation->stop();
-    m_animation->setStartValue(m_opacityEffect->opacity());
-    const auto targetOpacity = active ? 1.0 : 0.5;
-    const auto duration = getEffectiveAnimationTime(active ? 100 : 300);
-    m_animation->setEndValue(targetOpacity);
-    m_animation->setDuration(duration);
-    if (duration == 0) {
-        m_opacityEffect->setOpacity(targetOpacity);
-        return;
-    }
-    m_animation->start();
-}
-
-void DialogTitleBar::updateAnimationSettings() {
-    if (m_animation->state() == QAbstractAnimation::Running)
-        setActiveStyle(m_targetActive);
+void DialogTitleBar::updateAppearance() {
+    if (auto *shell = rootObject())
+        setClearColor(updateDialogTitleAppearance(*shell, font(),
+                                                  animationEnabled() ? animationTimeScale() : 0,
+                                                  devicePixelRatioF()));
 }

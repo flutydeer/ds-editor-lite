@@ -14,7 +14,6 @@
 #include "../TestSupport/OptionsPanelFixture.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 
-#include <lite/GUI/Controls/InlineEditLabel.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -207,15 +206,15 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
     {
         QVERIFY(!output->setDriver(QStringLiteral("unavailable-test-backend")));
         QVERIFY(!deviceContext->driver() && !deviceContext->device());
-        AppOptionsDialog page;
+        AppOptionsDialog page(mainWindow.window.get());
         TestSupport::openOptionsPage(page, AppOptionsGlobal::Audio);
         if (QTest::currentTestFailed())
             return;
-        auto *drivers = TestSupport::settingsItem(page.rootObject(), QStringLiteral("audioDriver"));
-        auto *devices = TestSupport::settingsItem(page.rootObject(), QStringLiteral("audioDevice"));
-        auto *buffers = TestSupport::settingsItem(page.rootObject(), QStringLiteral("audioBufferSize"));
-        auto *rates = TestSupport::settingsItem(page.rootObject(), QStringLiteral("audioSampleRate"));
-        auto *testDevice = TestSupport::settingsItem(page.rootObject(), QStringLiteral("audioDeviceTest"));
+        auto *drivers = TestSupport::settingsItem(page.bodyItem(), QStringLiteral("audioDriver"));
+        auto *devices = TestSupport::settingsItem(page.bodyItem(), QStringLiteral("audioDevice"));
+        auto *buffers = TestSupport::settingsItem(page.bodyItem(), QStringLiteral("audioBufferSize"));
+        auto *rates = TestSupport::settingsItem(page.bodyItem(), QStringLiteral("audioSampleRate"));
+        auto *testDevice = TestSupport::settingsItem(page.bodyItem(), QStringLiteral("audioDeviceTest"));
         QVERIFY(drivers && devices && buffers && rates && testDevice);
         QVERIFY(drivers->property("selectedValue").isNull());
         QVERIFY(!devices->isEnabled() && !buffers->isEnabled() && !rates->isEnabled());

@@ -8,6 +8,26 @@
 #include <QQuickItem>
 #include <QSysInfo>
 
+QVariantMap dialogControlColors() {
+    QVariantMap result;
+    const auto *theme = ThemeManager::instance();
+    for (const auto key : {"control.fill.default", "control.fill.hover", "control.fill.pressed",
+                           "control.fill.disabled", "control.fill.checked", "control.fill.checkedHover",
+                           "control.fill.checkedPressed", "control.fill.checkedDisabled",
+                           "control.foreground.default", "control.foreground.disabled",
+                           "control.foreground.pressed",
+                           "control.border.default", "control.border.disabled", "control.border.focus",
+                           "checkBox.fill.unchecked", "checkBox.fill.uncheckedHover",
+                           "checkBox.fill.uncheckedPressed", "border.strong", "selection.inactiveFill",
+                           "selection.textFill", "selection.text", "surface.input", "surface.popup",
+                           "surface.window", "surface.panel", "text.primary", "text.secondary", "text.accent",
+                           "scrollbar.handle", "scrollbar.handleHover", "accent.default", "accent.hover",
+                           "accent.pressed", "text.onAccent", "overlay.scrim",
+                           "control.foreground.checkedPressed", "control.foreground.checkedDisabled"})
+        result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
+    return result;
+}
+
 QString updateWindowControlAppearance(QQuickItem &control, WindowControl role,
                                       const QColor &surface, qreal dpr) {
     const auto *theme = ThemeManager::instance();
@@ -64,4 +84,20 @@ QString updateWindowControlAppearance(QQuickItem &control, WindowControl role,
                               control.isEnabled() ? QIcon::Normal : QIcon::Disabled));
     }
     return name;
+}
+
+QColor updateDialogTitleAppearance(QQuickItem &shell, const QFont &font, qreal animationScale,
+                                  qreal dpr) {
+    const auto *theme = ThemeManager::instance();
+    const auto surface = theme->semanticColor(QStringLiteral("surface.window"));
+    shell.setProperty("surface", surface);
+    shell.setProperty("captionFont", font);
+    shell.setProperty("captionInk", theme->semanticColor(QStringLiteral("text.emphasis")));
+    shell.setProperty("divider", theme->semanticColor(QStringLiteral("border.subtle")));
+    shell.setProperty("animationScale", animationScale);
+    if (!shell.property("nativeFrame").toBool() && !shell.property("trafficLights").toBool()) {
+        auto *button = shell.property("closeButton").value<QQuickItem *>();
+        updateWindowControlAppearance(*button, WindowControl::Close, surface, dpr);
+    }
+    return surface;
 }

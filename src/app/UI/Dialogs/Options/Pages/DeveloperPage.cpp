@@ -4,6 +4,7 @@
 #include "Automation/CoreRuntime.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/Inference/InferEngine.h"
+#include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "Utils/UiLanguageManager.h"
 #include <lite/Support/StringUtils.h>
 #include "Utils/AppDumpDirectory.h"
@@ -18,7 +19,6 @@
 #include <QMCore/qmsystem.h>
 #include <QCoreApplication>
 #include <QFontMetrics>
-#include <QWidget>
 #include <QLocale>
 #include <QStandardItemModel>
 #include <algorithm>
@@ -46,7 +46,7 @@ namespace {
     }
 } // namespace
 
-DeveloperPage::DeveloperPage(QWidget *host)
+DeveloperPage::DeveloperPage(AppOptionsDialog *host)
     : OptionPageModel(host, AppOptionsGlobal::DeveloperOptions),
       m_state(new QStandardItemModel(this)) {
     refreshEngineState();
@@ -105,7 +105,7 @@ void DeveloperPage::trigger(const QString &key) {
 }
 
 int DeveloperPage::keyColumnWidth() const {
-    const QFontMetrics font(m_host->font());
+    const QFontMetrics font(m_host->controlFont());
     int width = font.horizontalAdvance(tr("Key")) + 16;
     const auto visit = [&](const auto &visit, QStandardItem *item, int depth) -> void {
         for (int row = 0; row < item->rowCount(); ++row) {

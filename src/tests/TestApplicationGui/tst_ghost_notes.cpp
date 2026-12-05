@@ -107,7 +107,7 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
         if (QTest::currentTestFailed())
             return;
         auto *control =
-            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("appearanceGhostNotes"));
+            TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("appearanceGhostNotes"));
         QVERIFY(control);
         QCOMPARE(control->property("checked").toBool(), !enabled);
         TestSupport::clickSetting(panel, control);

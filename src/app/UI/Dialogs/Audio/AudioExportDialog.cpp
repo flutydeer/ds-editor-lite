@@ -197,7 +197,7 @@ namespace Audio::Internal {
             tr("Warning"),
             AudioExporter::warningText(warning)[0] + "\n\n" + tr("Continue to export?"), this);
         constexpr int continueButtonId = 0;
-        dialog.setWindowModality(Qt::WindowModal);
+        dialog.setModality(Qt::WindowModal);
         constexpr int cancelButtonId = 1;
         dialog.addAccentButton(tr("Continue"), continueButtonId, QDialogButtonBox::AcceptRole);
         dialog.addButton(tr("Cancel"), cancelButtonId, QDialogButtonBox::RejectRole);

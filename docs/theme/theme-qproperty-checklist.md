@@ -82,17 +82,7 @@
 | selectedBorderColor ※ | `${text.emphasis}` |
 | hoverBorderColor ※ | `${control.foreground.disabled}` |
 
-### LevelMeter
-| 属性 | lite-dark 值 |
-|---|---|
-| dimmedColor | `${meter.dimmed}` |
-| clippedColor | `${meter.clipped}` |
-| safeColor | `${meter.safe}` |
-| warnColor | `${meter.warning}` |
-| criticalColor | `${meter.critical}` |
-| currentValueColor | `${meter.readout}` |
-| peakHoldColor | `${meter.peakHold}` |
-| valueBackColor | `${meter.readoutBack}` |
+轨道侧栏和混音器电平条在 Qt Quick 中绑定 `meter.*` 语义色。
 
 ## lyricwrapview.qss
 

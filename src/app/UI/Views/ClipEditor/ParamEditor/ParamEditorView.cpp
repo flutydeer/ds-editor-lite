@@ -395,7 +395,7 @@ void ParamEditorView::onStopDynamicMix() {
         tr("Stop using dynamic speaker mix?"),
         tr("This will delete all dynamic mix keyframes and return this clip to fixed mix."),
         m_quickContent->window());
-    dialog.setTitle(tr("Stop using dynamic speaker mix?"));
+    dialog.setHeading(tr("Stop using dynamic speaker mix?"));
     dialog.setProjectModal();
     dialog.addAccentButton(tr("停止使用动态混合"), stopDynamicMixButtonId,
                            QDialogButtonBox::AcceptRole);

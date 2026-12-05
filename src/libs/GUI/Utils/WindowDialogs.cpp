@@ -4,7 +4,12 @@
 #include <QEvent>
 #include <QPointer>
 #include <QScreen>
+#include <QTimer>
 #include <QWindow>
+#ifdef Q_OS_WIN
+#  include <QAbstractNativeEventFilter>
+#  include <qt_windows.h>
+#endif
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 
@@ -22,6 +27,7 @@ namespace WindowDialogs {
 
     namespace {
         constexpr auto presentationProperty = "dsPresentationWindow";
+        Owner fallbackOwner;
 
         void registerDialogStyleRoot(QDialog &dialog) {
             // A transient QWindow owner does not provide a QWidget stylesheet ancestor.
@@ -64,6 +70,12 @@ namespace WindowDialogs {
                 dialog.move(origin);
                 handle->setGeometry(QRect(origin, frameSize).marginsRemoved(margins));
                 handle->installEventFilter(this);
+            }
+
+            InitialDialogPlacement(QWindow &dialog, QWindow &owner)
+                : QObject(&dialog), m_owner(&owner) {
+                centerNativeFrame(dialog);
+                dialog.installEventFilter(this);
             }
 
             bool eventFilter(QObject *watched, QEvent *event) override {
@@ -125,6 +137,23 @@ namespace WindowDialogs {
         };
     }
 
+    Owner defaultOwner() {
+        const auto context = SingletonRegistry::current();
+        for (auto *window = QGuiApplication::focusWindow(); window; window = window->transientParent()) {
+            if (window->property("dsProjectWindow").isValid() && ObjectContext::of(window) == context)
+                return window;
+        }
+        for (auto *window : QGuiApplication::topLevelWindows()) {
+            if (window->property("dsMainWindow").toBool() && ObjectContext::of(window) == context)
+                return window;
+        }
+        return fallbackOwner;
+    }
+
+    void setDefaultOwner(Owner owner) {
+        fallbackOwner = owner;
+    }
+
     void setOwner(QDialog &dialog, Owner requester) {
         if (auto *widget = requester.widget()) {
             if (dialog.parentWidget() != widget)
@@ -169,6 +198,16 @@ namespace WindowDialogs {
         dialog.setScreen(owner->screen());
         dialog.ensurePolished();
         dialog.adjustSize();
+        new InitialDialogPlacement(dialog, *owner);
+    }
+
+    void centerOnOwner(QWindow &dialog) {
+        auto *owner = dialog.transientParent();
+        if (!owner || !owner->isVisible())
+            return;
+        if (QGuiApplication::platformName() == QStringLiteral("cocoa") &&
+            (dialog.modality() == Qt::WindowModal || dialog.type() == Qt::Sheet))
+            return;
         new InitialDialogPlacement(dialog, *owner);
     }
 
@@ -229,6 +268,114 @@ namespace WindowDialogs {
     }
 
     QWindow *blockingWindow(const QWindow &window) { return blockingWindowFor(&window); }
+
+    // The other editor is an independent top-level window, outside Qt's window-modal hierarchy.
+    class BlockedPeer final : public QObject
+#ifdef Q_OS_WIN
+        , public QAbstractNativeEventFilter
+#endif
+    {
+    public:
+        BlockedPeer(QWindow *peer, QWindow *dialog) : m_peer(peer), m_dialog(dialog) {
+            peer->installEventFilter(this);
+#ifdef Q_OS_WIN
+            qApp->installNativeEventFilter(this);
+#endif
+        }
+
+        ~BlockedPeer() override {
+#ifdef Q_OS_WIN
+            qApp->removeNativeEventFilter(this);
+#endif
+            if (m_peer)
+                m_peer->removeEventFilter(this);
+        }
+
+    private:
+        void presentDialog() const {
+            auto *target = WindowDialogs::blockingWindow(*m_dialog);
+            if (!target)
+                target = m_dialog;
+            if (!target)
+                return;
+            target->raise();
+            target->requestActivate();
+#ifdef Q_OS_WIN
+            // Flash the blocked peer's dialog even when it already has keyboard focus.
+            if (QGuiApplication::platformName() == QStringLiteral("windows")) {
+                FLASHWINFO flash{sizeof(FLASHWINFO), reinterpret_cast<HWND>(target->winId()),
+                                 FLASHW_CAPTION, 3, 0};
+                FlashWindowEx(&flash);
+            }
+#else
+            target->alert(1000);
+#endif
+        }
+
+        bool eventFilter(QObject *watched, QEvent *event) override {
+            switch (event->type()) {
+                case QEvent::KeyPress:
+                case QEvent::KeyRelease:
+                case QEvent::ShortcutOverride:
+                case QEvent::Wheel:
+                case QEvent::DragEnter:
+                case QEvent::Drop:
+                case QEvent::MouseButtonPress:
+                case QEvent::NonClientAreaMouseButtonPress:
+                case QEvent::TouchBegin:
+                case QEvent::TabletPress:
+                    presentDialog();
+                    event->accept();
+                    return true;
+                case QEvent::Close:
+                    presentDialog();
+                    event->ignore();
+                    return true;
+                case QEvent::WindowActivate:
+                    // The window manager may activate a frame without delivering a client click.
+                    if (watched == m_peer) {
+                        QTimer::singleShot(0, this, [this] {
+                            if (m_peer && QGuiApplication::focusWindow() == m_peer)
+                                presentDialog();
+                        });
+                    }
+                    break;
+                default:
+                    break;
+            }
+            return false;
+        }
+
+#ifdef Q_OS_WIN
+        bool nativeEventFilter(const QByteArray &type, void *message, qintptr *result) override {
+            if (type != "windows_generic_MSG" || !m_peer)
+                return false;
+            const auto *msg = static_cast<const MSG *>(message);
+            // Eat the initiating press before DefWindowProc can drag, minimize or close the peer.
+            if (msg->message != WM_MOUSEACTIVATE || static_cast<WId>(msg->wParam) != m_peer->winId())
+                return false;
+            *result = MA_NOACTIVATEANDEAT;
+            presentDialog();
+            return true;
+        }
+#endif
+        QPointer<QWindow> m_peer;
+        QWindow *m_dialog;
+    };
+
+    std::vector<std::unique_ptr<QObject>> blockProjectPeers(QWindow &dialog) {
+        std::vector<std::unique_ptr<QObject>> peers;
+        auto *owner = dialog.transientParent();
+        const auto project = owner ? owner->property("dsProjectWindow") : QVariant{};
+        if (project.isValid()) {
+            dialog.setProperty("dsProjectModal", true);
+            for (auto *peer : QGuiApplication::topLevelWindows()) {
+                if (peer != owner && peer->property("dsProjectWindow") == project)
+                    peers.push_back(std::make_unique<BlockedPeer>(peer, &dialog));
+            }
+        }
+        return peers;
+    }
 
     bool blocks(const QWidget *window) {
         return !window || !window->isEnabled() || blockingWindow(window);

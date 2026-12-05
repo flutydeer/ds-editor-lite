@@ -15,7 +15,7 @@
 #include <QJSValue>
 #include <algorithm>
 
-AutomationPage::AutomationPage(QWidget *host)
+AutomationPage::AutomationPage(AppOptionsDialog *host)
     : OptionPageModel(host, AppOptionsGlobal::Automation) {
     const auto arguments = StartupArguments::parseApplicationArguments();
     if (arguments.isValid())

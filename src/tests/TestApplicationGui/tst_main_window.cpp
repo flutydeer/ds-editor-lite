@@ -53,7 +53,6 @@
 #include "UI/Utils/QuickMenu.h"
 #include "Utils/UiLanguageManager.h"
 
-#include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/SwitchButton.h>
 #include <lite/GUI/Controls/Toast.h>
@@ -342,42 +341,21 @@ void ApplicationGuiTests::cancelingMainWindowClosePreservesTheEditableDocument()
         [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
     bool answered = false;
     bool pickerCanceled = false;
-    QTimer answer;
-    answer.setInterval(10);
-    connect(&answer, &QTimer::timeout, host.window.get(), [&] {
-        QPointer<QDialog> dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return;
-        const auto dismissOnFailure = qScopeGuard([&] {
-            if (QTest::currentTestFailed() && dialog) {
-                answer.stop();
-                dialog->reject();
-            }
-        });
-        if (auto *picker = qobject_cast<QFileDialog *>(dialog.data())) {
-            QVERIFY(cancelSavePicker && answered);
-            auto *buttons = picker->findChild<QDialogButtonBox *>();
-            QVERIFY(buttons && buttons->button(QDialogButtonBox::Cancel));
-            answer.stop();
-            pickerCanceled = true;
-            QTest::mouseClick(buttons->button(QDialogButtonBox::Cancel), Qt::LeftButton);
-            return;
-        }
-        if (answered)
-            return;
+    TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &dialog) {
+        QVERIFY(!answered);
+        QVERIFY(TestSupport::visibleControl(QAccessible::queryAccessibleInterface(&dialog),
+                                            QAccessible::Button, MainWindow::tr("Don't save")));
         const auto label = cancelSavePicker ? MainWindow::tr("Save") : MainWindow::tr("Cancel");
-        Button *choice = nullptr;
-        for (auto *button : dialog->findChildren<Button *>()) {
-            if (button->text() == label)
-                choice = button;
-        }
-        QVERIFY(choice);
         answered = true;
-        if (!cancelSavePicker)
-            answer.stop();
-        QTest::mouseClick(choice, Qt::LeftButton);
+        QVERIFY(TestSupport::clickDialogButton(dialog, label));
     });
-    answer.start();
+    TestSupport::ModalDialogResponse<QFileDialog> cancelPicker([&](QFileDialog &picker) {
+        QVERIFY(cancelSavePicker && answered);
+        auto *buttons = picker.findChild<QDialogButtonBox *>();
+        QVERIFY(buttons && buttons->button(QDialogButtonBox::Cancel));
+        pickerCanceled = true;
+        QTest::mouseClick(buttons->button(QDialogButtonBox::Cancel), Qt::LeftButton);
+    });
     QVERIFY(!host.window->close());
     QTRY_VERIFY(answered && (!cancelSavePicker || pickerCanceled) &&
                 !documentWorkflowController->busy());
@@ -1512,7 +1490,7 @@ void ApplicationGuiTests::recentProjectsMenuRemovesMissingFilesAndClearsTheList(
     QCOMPARE(historyManager->nextUndoEntry(), undo);
     QCOMPARE(documentWorkflowController->recentProjectFiles(), QStringList{existing});
     QCOMPARE(changed.size(), 1);
-    QVERIFY(!QApplication::activeModalWidget());
+    QVERIFY(!QGuiApplication::modalWindow());
     clickRecent(existing);
     if (QTest::currentTestFailed())
         return;
@@ -1725,42 +1703,22 @@ void ApplicationGuiTests::failedProjectOpenPreservesTheDocumentAndRecovers() {
     const auto oldPath = documentWorkflowController->projectPath();
     int savePrompts = 0;
     int errors = 0;
-    QTimer answer;
-    answer.setInterval(10);
-    connect(&answer, &QTimer::timeout, host.window.get(), [&] {
-        QPointer<QDialog> dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return;
-        Button *choice = nullptr;
-        for (auto *button : dialog->findChildren<Button *>()) {
-            if (button->text() == MainWindow::tr("Don't save"))
-                choice = button;
-        }
-        if (!choice && !qobject_cast<MessageDialog *>(dialog))
-            return;
-        const auto closeOnFailure = qScopeGuard([&] {
-            if (dialog && dialog->isVisible())
-                dialog->reject();
-        });
-        if (!choice) {
-            ++errors;
-            QCOMPARE(runtime.documentVersion(), before);
-            QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
-            auto *heading = ParameterInputs::find(*dialog, QStringLiteral("DialogTitleLabel"));
-            QVERIFY(heading && heading->isVisible());
-            QCOMPARE(heading->property("text").toString(),
-                     QCoreApplication::translate("DspxLoadSession", "Failed to open project"));
-            for (auto *button : dialog->findChildren<Button *>()) {
-                if (button->text() == MainWindow::tr("OK"))
-                    choice = button;
-            }
-        } else {
+    TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &dialog) {
+        auto *controls = QAccessible::queryAccessibleInterface(&dialog);
+        const auto discard = MainWindow::tr("Don't save");
+        if (TestSupport::visibleControl(controls, QAccessible::Button, discard)) {
             ++savePrompts;
+            QVERIFY(TestSupport::clickDialogButton(dialog, discard));
+            return;
         }
-        QVERIFY(choice);
-        QTest::mouseClick(choice, Qt::LeftButton);
+        ++errors;
+        QCOMPARE(runtime.documentVersion(), before);
+        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
+        const auto heading = QCoreApplication::translate("DspxLoadSession", "Failed to open project");
+        QCOMPARE(dialog.heading(), heading);
+        QVERIFY(TestSupport::visibleControl(controls, QAccessible::StaticText, heading));
+        QVERIFY(TestSupport::clickDialogButton(dialog, MainWindow::tr("OK")));
     });
-    answer.start();
     dropFiles(*host.window, {QUrl::fromLocalFile(path)});
     QTRY_VERIFY_WITH_TIMEOUT(errors == 1 && !documentWorkflowController->busy(), 10000);
     QCOMPARE(savePrompts, 1);
@@ -1775,7 +1733,6 @@ void ApplicationGuiTests::failedProjectOpenPreservesTheDocumentAndRecovers() {
         return;
     dropFiles(*host.window, {QUrl::fromLocalFile(path)});
     QTRY_VERIFY_WITH_TIMEOUT(!documentWorkflowController->busy(), 10000);
-    answer.stop();
     QCOMPARE(errors, 1);
     QCOMPARE(savePrompts, 2);
     QVERIFY(runtime.documentVersion().documentId != before.documentId);
@@ -1879,7 +1836,7 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
     if (QTest::currentTestFailed())
         return;
     QTRY_VERIFY(historyManager->isOnSavePoint());
-    QVERIFY(!QApplication::activeModalWidget());
+    QVERIFY(!QGuiApplication::modalWindow());
 
     auto *buttons = window.titleBar()->actionButtonsView();
     QVERIFY(buttons && buttons->rootObject());
@@ -1897,7 +1854,7 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
     QCOMPARE(context->m_appModel->timeline().tempoAt(0), editedTempo);
     QTest::mouseClick(&window, Qt::LeftButton, {}, TestSupport::quickCenter(save));
     QTRY_VERIFY(historyManager->isOnSavePoint());
-    QVERIFY(!QApplication::activeModalWidget());
+    QVERIFY(!QGuiApplication::modalWindow());
 
     DspxProjectConverter converter;
     AppModel loaded;
@@ -2153,31 +2110,14 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
         const auto mode = discard ? ProjectWindowMode::NewWindow : ProjectWindowMode::Ask;
         appOptions->general()->projectWindowMode = mode;
         bool answered = false;
-        QTimer answer;
-        answer.setInterval(10);
-        connect(&answer, &QTimer::timeout, host.window.get(), [&] {
-            QPointer<QDialog> dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (!dialog)
-                return;
-            answer.stop();
-            const auto closeOnFailure = qScopeGuard([&] {
-                if (dialog && !answered)
-                    dialog->reject();
-            });
-            QVERIFY(!qobject_cast<MessageDialog *>(dialog.data()));
-            QVERIFY(dialog->windowHandle());
-            QCOMPARE(dialog->windowHandle()->transientParent(), receiver);
+        TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &dialog) {
+            QCOMPARE(dialog.transientParent(), receiver);
+            QVERIFY(TestSupport::visibleControl(QAccessible::queryAccessibleInterface(&dialog),
+                                                QAccessible::Button,
+                                                MainWindow::tr("Don't save")));
             const auto text = discard ? MainWindow::tr("Don't save") : MainWindow::tr("Cancel");
-            Button *choice = nullptr;
-            for (auto *button : dialog->findChildren<Button *>()) {
-                if (button->text() == text)
-                    choice = button;
-            }
-            QVERIFY(choice);
-            QTest::mouseClick(choice, Qt::LeftButton);
-            answered = true;
+            answered = TestSupport::clickDialogButton(dialog, text);
         });
-        answer.start();
         QList<QUrl> urls{QUrl::fromLocalFile(path)};
         if (discard) {
             urls.prepend(QUrl::fromLocalFile(otherPath));
@@ -2188,7 +2128,6 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
         if (QTest::currentTestFailed())
             return;
         QTRY_VERIFY(answered && !documentWorkflowController->busy());
-        answer.stop();
         QCOMPARE(otherRuntime.documentVersion(), otherVersion);
         QCOMPARE(appOptions->general()->projectWindowMode, mode);
         if (!discard) {
@@ -2252,33 +2191,20 @@ void ApplicationGuiTests::mixedFileDropRejectsAtomicallyAndAllowsTheNextImport()
     QVERIFY(!rejected.isAccepted());
 
     bool errorShown = false;
-    QTimer acknowledge;
-    acknowledge.setInterval(10);
-    connect(&acknowledge, &QTimer::timeout, host.window.get(), [&] {
-        QPointer<QDialog> dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return;
-        acknowledge.stop();
-        const auto closeOnFailure = qScopeGuard([&] {
-            if (dialog && !errorShown)
-                dialog->reject();
-        });
-        QCOMPARE(dialog->windowTitle(), DocumentImportController::tr("Import"));
-        Button *close = nullptr;
-        for (auto *button : dialog->findChildren<Button *>()) {
-            if (button->text() == DocumentImportController::tr("Close"))
-                close = button;
-        }
-        QVERIFY(close);
-        QTest::mouseClick(close, Qt::LeftButton);
-        errorShown = true;
+    TestSupport::ModalDialogResponse<MessageDialog> acknowledge([&](MessageDialog &dialog) {
+        const auto title = DocumentImportController::tr("Import");
+        const auto message = DocumentImportController::tr(
+            "A project file cannot be imported together with other files.");
+        QCOMPARE(dialog.title(), title);
+        QCOMPARE(dialog.heading(), title);
+        QCOMPARE(dialog.message(), message);
+        QCOMPARE(dialog.modality(), Qt::WindowModal);
+        QCOMPARE(dialog.transientParent(), host.window.get());
+        errorShown = TestSupport::clickDialogButton(dialog, DocumentImportController::tr("Close"));
     });
-    acknowledge.start();
     dropFiles(*host.window, {QUrl::fromLocalFile(projectPath), QUrl::fromLocalFile(audioPath)});
-    if (QTest::currentTestFailed())
-        return;
+    QVERIFY(!errorShown);
     QTRY_VERIFY(errorShown);
-    acknowledge.stop();
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(context->m_appModel->tracks(), tracksBefore);
     QVERIFY(!historyManager->canUndo());
@@ -2835,12 +2761,12 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
         auto *action = findCommand(QString::fromLatin1(label));
         QVERIFY2(action, label);
         action->trigger();
-        QPointer<QWidget> modal;
-        QTRY_VERIFY((modal = QApplication::activeModalWidget()));
-        QCOMPARE(modal->windowHandle()->transientParent(), detached);
-        QCOMPARE(modal->windowModality(), Qt::ApplicationModal);
-        QCOMPARE(WindowDialogs::blockingWindow(window), modal->windowHandle());
-        QCOMPARE(WindowDialogs::blockingWindow(other), modal->windowHandle());
+        QPointer<QWindow> modal;
+        QTRY_VERIFY((modal = QGuiApplication::modalWindow()));
+        QCOMPARE(modal->transientParent(), detached);
+        QCOMPARE(modal->modality(), Qt::ApplicationModal);
+        QCOMPARE(WindowDialogs::blockingWindow(window), modal.data());
+        QCOMPARE(WindowDialogs::blockingWindow(other), modal.data());
         modal->close();
         QTRY_VERIFY(modal.isNull());
         QVERIFY(!WindowDialogs::blockingWindow(other));
@@ -2894,11 +2820,9 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     const auto *historyEntry = historyManager->nextUndoEntry();
     QVERIFY(historyEntry);
     openAppearanceFromMenu(window);
-    QPointer<Dialog> observed;
-    QTRY_VERIFY((observed = qobject_cast<Dialog *>(QApplication::activeModalWidget())));
-    auto *panel = observed->findChild<AppOptionsDialog *>();
-    QVERIFY(panel);
-    auto *animation = TestSupport::settingsItem(panel->rootObject(),
+    QPointer<AppOptionsDialog> panel;
+    QTRY_VERIFY((panel = qobject_cast<AppOptionsDialog *>(QGuiApplication::modalWindow())));
+    auto *animation = TestSupport::settingsItem(panel->bodyItem(),
                                                 QStringLiteral("appearanceAnimationEnabled"));
     QVERIFY(animation);
     TestSupport::clickSetting(*panel, animation);
@@ -2909,7 +2833,7 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     QVERIFY(undoRequested.isEmpty());
     QVERIFY(singingClip->findNoteById(noteId));
     QTest::keyClick(panel, Qt::Key_Escape);
-    QTRY_VERIFY(observed.isNull());
+    QTRY_VERIFY(panel.isNull());
     // Offscreen has no window manager to reactivate the owner after a modal closes.
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         window.requestActivate();

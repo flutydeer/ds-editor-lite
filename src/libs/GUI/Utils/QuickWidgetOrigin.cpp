@@ -238,54 +238,11 @@ void addQuickWidgetBackground(QQuickWidget &host, QQuickItem &content,
     new WidgetBackground(host, content, std::move(originChanged));
 }
 
-QQuickItem *addEmbeddedQuickWidgetBackground(QQuickWidget &host, QQuickItem &content,
-                                            std::function<void(QPointF)> widgetOriginChanged) {
-    const auto embedded = [&host, &content] {
-        return content.window() && content.window() == host.quickWindow();
-    };
-    auto *backdrop = new WidgetBackground(host, content, [embedded, widgetOriginChanged](QPointF origin) {
-        if (embedded() && widgetOriginChanged)
-            widgetOriginChanged(origin);
-    });
-    backdrop->setVisible(embedded());
-    QObject::connect(&content, &QQuickItem::windowChanged, backdrop,
-                     [backdrop, &host, embedded, widgetOriginChanged] {
-        const bool inWidget = embedded();
-        backdrop->setVisible(inWidget);
-        if (!inWidget)
-            return;
-        if (widgetOriginChanged)
-            widgetOriginChanged(host.mapTo(host.window(), QPointF()));
-        backdrop->polish();
-        backdrop->update();
-    });
-    return backdrop;
-}
-
 QPointF quickRenderWindowOffset(const QQuickItem &item) {
     QPoint offset;
     if (auto *scene = item.window())
         QQuickRenderControl::renderWindowFor(scene, &offset);
     return offset;
-}
-
-std::function<QImage()>
-    observeEmbeddedQuickWidgetBackground(QQuickWidget &host, QQuickItem &item,
-                                         std::function<void(QPointF)> originChanged) {
-    const auto embedded = [&host, &item] { return item.window() == host.quickWindow(); };
-    const auto backdrop =
-        observeQuickWidgetBackground(host, item, [embedded, originChanged](QPointF origin) {
-            if (embedded())
-                originChanged(origin);
-        });
-    QObject::connect(&item, &QQuickItem::windowChanged, &item,
-                     [&host, &item, embedded, originChanged] {
-                         originChanged(embedded() ? host.mapTo(host.window(), QPointF())
-                                                  : quickRenderWindowOffset(item));
-                         item.polish();
-                         item.update();
-                     });
-    return [embedded, backdrop] { return embedded() ? backdrop() : QImage(); };
 }
 
 QPointF quickItemWindowOrigin(const QQuickItem &item) {

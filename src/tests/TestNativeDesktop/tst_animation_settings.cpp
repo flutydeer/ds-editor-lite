@@ -2,6 +2,8 @@
 
 #include <QtTest/QTest>
 #include "../TestSupport/TestAssertions.h"
+#include "Model/AppOptions/AppOptions.h"
+#include "UI/Dialogs/Base/Dialog.h"
 #include "UI/Dialogs/Base/DialogTitleBar.h"
 #include "UI/Views/Common/TempoEditWidget.h"
 
@@ -12,7 +14,7 @@
 
 #include <QAbstractAnimation>
 #include <QApplication>
-#include <QGraphicsOpacityEffect>
+#include <QScopeGuard>
 #include <QLineEdit>
 #include <QQuickItem>
 #include <QScreen>
@@ -68,34 +70,32 @@ void NativeDesktopTests::effectiveDurationPolicy() {
 void NativeDesktopTests::dialogTitleBarRuntimeUpdate() {
     AnimationSettingsReset fixture;
     auto *theme = ThemeManager::instance();
-    theme->setAnimationSettings(true, 2.0);
+    auto *appearance = appOptions->appearance();
+    const auto previousFrame = appearance->nativeFrameOverride;
+    const auto restoreFrame = qScopeGuard([&] { appearance->nativeFrameOverride = previousFrame; });
+    appearance->nativeFrameOverride = false;
 
-    QWidget window;
-    window.setAttribute(Qt::WA_DontShowOnScreen);
-    DialogTitleBar titleBar(&window);
-    auto *animation = titleBar.findChild<QVariantAnimation *>();
-    auto *opacityEffect = qobject_cast<QGraphicsOpacityEffect *>(titleBar.graphicsEffect());
-    expect(animation && opacityEffect, "dialog title bar should expose its opacity animation");
-    if (!animation || !opacityEffect)
-        return;
+    Dialog dialog;
+    auto *bar = dialog.findChild<DialogTitleBar *>();
+    QVERIFY(bar && bar->rootObject());
+    auto *title = bar->rootObject()->property("titleBar").value<QQuickItem *>();
+    QVERIFY(title);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
 
-    QEvent deactivateEvent(QEvent::WindowDeactivate);
-    QApplication::sendEvent(&window, &deactivateEvent);
-    expect(animation->duration() == 600, "dialog deactivation should scale the 300 ms transition");
-    expect(animation->state() == QAbstractAnimation::Running,
-           "dialog deactivation should animate while enabled");
-
-    theme->setAnimationSettings(false, 2.0);
-    expect(animation->state() == QAbstractAnimation::Stopped,
-           "disabling animations should stop an active title transition");
-    expect(qFuzzyCompare(opacityEffect->opacity(), 0.5),
-           "disabling animations should snap the title to its inactive endpoint");
-
-    theme->setAnimationSettings(true, 1.0);
-    QEvent activateEvent(QEvent::WindowActivate);
-    QApplication::sendEvent(&window, &activateEvent);
-    expect(animation->duration() == 100,
-           "re-enabling animations should restore the unscaled title transition");
+    QEvent activate(QEvent::WindowActivate);
+    QEvent deactivate(QEvent::WindowDeactivate);
+    theme->setAnimationSettings(false, 1);
+    QApplication::sendEvent(&dialog, &activate);
+    QCOMPARE(title->opacity(), 1.0);
+    theme->setAnimationSettings(true, 2);
+    QApplication::sendEvent(&dialog, &deactivate);
+    QVERIFY(title->opacity() > 0.5);
+    theme->setAnimationSettings(false, 2);
+    QCOMPARE(title->opacity(), 0.5);
+    theme->setAnimationSettings(true, 1);
+    QApplication::sendEvent(&dialog, &activate);
+    QTRY_COMPARE(title->opacity(), 1.0);
 }
 
 void NativeDesktopTests::progressAndTapTempoLevels() {

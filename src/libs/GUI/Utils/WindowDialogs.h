@@ -6,6 +6,8 @@
 #include <QInputDialog>
 #include <QMessageBox>
 #include <lite/Core/SingletonRegistry.h>
+#include <memory>
+#include <vector>
 
 namespace WindowDialogs {
     // Keep the owning document busy for the lifetime of the modal interaction.
@@ -22,8 +24,10 @@ namespace WindowDialogs {
     void setOwner(QDialog &dialog, Owner owner);
     QWindow *presentationWindow(const QWidget *widget);
     void centerOnOwner(QDialog &dialog);
+    void centerOnOwner(QWindow &dialog);
     QWindow *blockingWindow(const QWidget *window);
     QWindow *blockingWindow(const QWindow &window);
+    std::vector<std::unique_ptr<QObject>> blockProjectPeers(QWindow &dialog);
     bool blocks(const QWidget *window);
     bool blocks(const QWindow &window);
     int exec(QDialog &dialog);

@@ -68,14 +68,6 @@ namespace {
         }
         QCOMPARE(field->property("text").toString(), text);
     }
-
-    QPushButton *noteDialogButton(QWidget *parent, const QString &text) {
-        for (auto *button : parent->findChildren<QPushButton *>()) {
-            if (button->text() == text)
-                return button;
-        }
-        return nullptr;
-    }
 }
 
 void ApplicationGuiTests::noteLanguageMenuChangesOnlyTheSelectedWords_data() {
@@ -250,27 +242,15 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
     bool promptSeen = false;
-    QTimer answer;
-    answer.setInterval(10);
-    connect(&answer, &QTimer::timeout, &piano, [&] {
-        auto *prompt = qobject_cast<MessageDialog *>(QApplication::activeModalWidget());
-        if (!prompt)
-            return;
-        answer.stop();
+    TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &prompt) {
         promptSeen = true;
-        const auto close = qScopeGuard([&] {
-            if (prompt->isVisible())
-                prompt->reject();
-        });
         QVERIFY(!selectBoth);
-        QCOMPARE(prompt->windowTitle(), ClipController::tr("Reset phoneme durations"));
-        QVERIFY(prompt->message().contains(QStringLiteral("neighbour")));
+        QCOMPARE(prompt.title(), ClipController::tr("Reset phoneme durations"));
+        QVERIFY(prompt.message().contains(QStringLiteral("neighbour")));
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(notes.last()->phonemes().offsetSeq.edited, secondPhones.offsetSeq.edited);
-        auto *button = noteDialogButton(prompt, accept ? ClipController::tr("Reset")
-                                                       : ClipController::tr("Cancel"));
-        QVERIFY(button);
-        QTest::mouseClick(button, Qt::LeftButton);
+        const auto choice = accept ? ClipController::tr("Reset") : ClipController::tr("Cancel");
+        QVERIFY(TestSupport::clickDialogButton(prompt, choice));
     });
     TestSupport::requestPianoMenu(*canvas, position);
     const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
@@ -282,10 +262,8 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
     auto *command = qvariant_cast<QAction *>(action->property("modelAction"));
     QVERIFY(command);
     QSignalSpy activated(command, &QAction::triggered);
-    answer.start();
     TestSupport::clickEditorContextAction(action);
     QTRY_COMPARE(activated.size(), 1);
-    answer.stop();
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(promptSeen, !selectBoth);

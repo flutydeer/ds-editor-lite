@@ -8,7 +8,7 @@ class DeveloperPage final : public OptionPageModel {
     Q_PROPERTY(QAbstractItemModel *engineState READ engineState CONSTANT)
     Q_PROPERTY(int keyColumnWidth READ keyColumnWidth NOTIFY labelsChanged)
 public:
-    explicit DeveloperPage(QWidget *host);
+    explicit DeveloperPage(AppOptionsDialog *host);
     QVariantMap values() const override;
     bool commit(const QString &key, const QVariant &value) override;
     Q_INVOKABLE void trigger(const QString &key);

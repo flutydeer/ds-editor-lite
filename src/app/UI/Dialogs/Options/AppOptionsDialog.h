@@ -2,8 +2,8 @@
 #define APPOPTIONSDIALOG_H
 
 #include "Global/AppOptionsGlobal.h"
-#include <lite/GUI/Utils/WindowOwner.h>
-#include <QQuickWidget>
+#include "UI/Dialogs/Base/QuickDialogWindow.h"
+#include <QFont>
 #include <QStringList>
 #include <QVariantMap>
 #include <functional>
@@ -11,17 +11,16 @@
 class OptionPageModel;
 class GpuInfo;
 
-// Settings panel shared by standalone and embedded hosts.
-class AppOptionsDialog : public QQuickWidget {
+class AppOptionsDialog final : public QuickDialogWindow {
     Q_OBJECT
     Q_PROPERTY(int currentPage READ currentPage WRITE setCurrentPage NOTIFY currentPageChanged)
     Q_PROPERTY(QVariantList nativePages READ nativePages NOTIFY currentPageChanged)
     Q_PROPERTY(QStringList pageNames READ pageNames NOTIFY pageNamesChanged)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
     Q_PROPERTY(qreal animationScale READ animationScale NOTIFY animationScaleChanged)
-    Q_PROPERTY(QFont controlFont READ font NOTIFY appearanceChanged)
+    Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
 public:
-    explicit AppOptionsDialog(QWidget *parent = nullptr,
+    explicit AppOptionsDialog(WindowDialogs::Owner owner = {},
                               std::function<QList<GpuInfo>(const QString &)> gpuDetector = {});
     ~AppOptionsDialog() override;
     void selectOption(AppOptionsGlobal::Option option);
@@ -33,12 +32,10 @@ public:
     }
 
     void setCurrentPage(int page);
-    bool finish();
     QVariantList nativePages() const;
-    Q_INVOKABLE void focusChoice(QQuickItem *choice);
-    Q_INVOKABLE void choiceClosed(QQuickItem *content);
     QStringList pageNames() const;
     QVariantMap colors() const;
+    QFont controlFont() const;
     qreal animationScale() const;
 
 signals:
@@ -49,12 +46,11 @@ signals:
 
 protected:
     bool event(QEvent *event) override;
-    void changeEvent(QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
-    void keyPressEvent(QKeyEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
 private:
+    bool finish();
     OptionPageModel *ensurePage(int index);
     bool moveFormFocus(bool forward);
     std::function<QList<GpuInfo>(const QString &)> m_gpuDetector;

@@ -21,9 +21,9 @@
 #include <lite/ProjectModel/Utils/DiffscopeAudioWorkspace.h>
 #include <lite/Tasking/Task.h>
 #include <lite/Tasking/TaskManager.h>
-#include <lite/GUI/Controls/Button.h>
+#include <lite/GUI/Utils/WindowOwner.h>
 
-#include "UI/Dialogs/Base/Dialog.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Base/TaskDialog.h"
 
 #include <QDialog>
@@ -70,7 +70,8 @@ LITE_SINGLETON_IMPLEMENT_INSTANCE(DocumentImportController)
 
 void DocumentImportController::requestImport(const QStringList &paths,
                                              std::optional<FileImportDropTarget> target) {
-    if (m_currentTask || (m_dialog && m_dialog->isVisible()) || !m_pendingPaths.isEmpty() ||
+    if (m_currentTask || (m_midiDialog && m_midiDialog->isVisible()) ||
+        (m_messageDialog && m_messageDialog->isVisible()) || !m_pendingPaths.isEmpty() ||
         !m_prepared.isEmpty())
         return;
 
@@ -119,8 +120,10 @@ void DocumentImportController::requestImport(const QStringList &paths,
 void DocumentImportController::cancel() {
     if (m_currentTask)
         taskManager->terminateTask(m_currentTask);
-    if (m_dialog)
-        m_dialog->reject();
+    if (m_midiDialog)
+        m_midiDialog->reject();
+    if (m_messageDialog)
+        m_messageDialog->reject();
     reset();
 }
 
@@ -197,11 +200,11 @@ void DocumentImportController::onAllPrepared() {
         }
         if (!midiItems.isEmpty()) {
             auto *dialog = new MidiBatchImportDialog(MidiFilePreparer::detectCommonCodec(midiItems),
-                                                    Dialog::globalParent());
-            m_dialog = dialog;
+                                                    WindowDialogs::defaultOwner());
+            m_midiDialog = dialog;
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
-                m_dialog.clear();
+                m_midiDialog.clear();
                 if (result != QDialog::Accepted) {
                     reset();
                     return;
@@ -379,15 +382,12 @@ void DocumentImportController::reset() {
 
 void DocumentImportController::showMessageDialog(const QString &title,
                                                  const QString &message) {
-    auto *dlg = new Dialog(Dialog::globalParent());
-    m_dialog = dlg;
-    dlg->setProjectModal();
-    dlg->setAttribute(Qt::WA_DeleteOnClose);
-    dlg->setWindowTitle(title);
-    dlg->setTitle(title);
-    dlg->setMessage(message);
-    const auto btnClose = new Button(tr("Close"), dlg);
-    dlg->setPositiveButton(btnClose, QDialogButtonBox::RejectRole);
-    connect(btnClose, &Button::clicked, dlg, &Dialog::accept);
-    dlg->show();
+    auto *dialog = new MessageDialog(title, message);
+    m_messageDialog = dialog;
+    dialog->setProjectModal();
+    dialog->setHeading(title);
+    dialog->addButton(tr("Close"), QDialog::Accepted, QDialogButtonBox::RejectRole);
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+    dialog->show();
+    dialog->requestActivate();
 }

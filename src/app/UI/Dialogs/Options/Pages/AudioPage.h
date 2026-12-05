@@ -6,7 +6,7 @@
 class AudioPage final : public OptionPageModel {
     Q_OBJECT
 public:
-    explicit AudioPage(QWidget *host);
+    explicit AudioPage(AppOptionsDialog *host);
     ~AudioPage() override;
     QVariantMap values() const override;
     QVariantMap choices() const override;

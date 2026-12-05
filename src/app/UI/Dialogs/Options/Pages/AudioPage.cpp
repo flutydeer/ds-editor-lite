@@ -18,7 +18,7 @@
 #include <QUrl>
 #include <cmath>
 
-AudioPage::AudioPage(QWidget *host) : OptionPageModel(host, AppOptionsGlobal::Audio) {
+AudioPage::AudioPage(AppOptionsDialog *host) : OptionPageModel(host, AppOptionsGlobal::Audio) {
     refreshDevices();
 }
 

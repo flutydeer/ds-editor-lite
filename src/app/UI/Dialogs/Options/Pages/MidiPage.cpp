@@ -16,7 +16,7 @@
 #include <QCoreApplication>
 #include <QQuickItem>
 
-MidiPage::MidiPage(QWidget *host)
+MidiPage::MidiPage(AppOptionsDialog *host)
     : OptionPageModel(host, AppOptionsGlobal::Midi), m_preview(new SettingPageSynthHelper(this)),
       m_monitor(new MidiInputNoteMonitor(this)) {
     auto *midi = AudioSystem::midiSystem();
@@ -184,11 +184,10 @@ void MidiPage::attachKeyboard(QQuickItem *slot) {
         keys->setBlackKeyColor(theme->semanticColor(QStringLiteral("piano.key.black")));
         keys->setDividerColor(theme->semanticColor(QStringLiteral("piano.key.divider")));
         keys->setHighlightColor(AppColorPalette::instance()->keyHighlight(0));
-        keys->setKeyboardFont(m_host->font());
+        keys->setKeyboardFont(m_host->controlFont());
     };
     refresh();
-    if (auto *host = qobject_cast<AppOptionsDialog *>(m_host))
-        connect(host, &AppOptionsDialog::appearanceChanged, keys, refresh);
+    connect(m_host, &AppOptionsDialog::appearanceChanged, keys, refresh);
     connect(keys, &PianoKeyboardItem::noteOn, this, [this](int key) {
         m_preview->noteOn(key);
         emit noteStarted(key);

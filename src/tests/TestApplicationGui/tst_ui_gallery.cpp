@@ -1224,23 +1224,22 @@ namespace {
         std::exception_ptr failure;
         QTimer capture;
         QObject::connect(&capture, &QTimer::timeout, &owner, [&] {
-            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            auto *dialog = qobject_cast<MessageDialog *>(QGuiApplication::modalWindow());
             if (!dialog)
                 return;
             capture.stop();
             const auto dismiss = qScopeGuard([dialog] { dialog->reject(); });
             try {
-                requireCapture(dialog->windowHandle() &&
-                                   dialog->windowHandle()->transientParent() == &owner,
+                requireCapture(dialog->transientParent() == &owner,
                                QStringLiteral("Unexpected dialog owner for %1").arg(caption));
                 if (rememberChoice) {
                     auto *check = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(dialog),
                                                               QAccessible::CheckBox);
                     requireCapture(check,
                                    QStringLiteral("Missing choice checkbox for %1").arg(caption));
-                    QTest::mouseClick(dialog->windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                    QTest::mouseClick(dialog, Qt::LeftButton, Qt::NoModifier,
                                       dialog->mapFromGlobal(check->rect().center()));
-                    QTest::mouseMove(dialog->windowHandle(), QPoint(4, dialog->height() / 2));
+                    QTest::mouseMove(dialog, QPoint(4, dialog->height() / 2));
                 }
                 gallery.take(*dialog, Module::Workspace, caption);
                 captured = true;
@@ -2574,33 +2573,35 @@ void ApplicationGuiTests::captureUiGallery() try {
     gallery.show(log, Module::Diagnostics, QStringLiteral("Log viewer"));
     {
         window.openAppOptions(AppOptionsGlobal::General);
-        auto *dialog = qobject_cast<Dialog *>(QApplication::activeModalWidget());
-        QVERIFY(dialog);
-        const auto dismiss = qScopeGuard([&] { dialog->reject(); });
-        auto *panel = dialog->findChild<AppOptionsDialog *>();
-        QVERIFY(panel && !panel->pageNames().isEmpty());
+        QPointer<AppOptionsDialog> panel;
+        QTRY_VERIFY((panel = qobject_cast<AppOptionsDialog *>(QGuiApplication::modalWindow())));
+        const auto dismiss = qScopeGuard([&] {
+            if (panel)
+                panel->close();
+        });
         for (int page = 0; page < panel->pageNames().size(); ++page) {
             panel->setCurrentPage(page);
-            gallery.take(*dialog, Module::Settings, panel->pageNames().at(page));
+            gallery.take(*panel, Module::Settings, panel->pageNames().at(page));
             if (page == AppOptionsGlobal::Midi - 1) {
-                auto *keyboard = TestSupport::settingsItem(panel->rootObject(), QStringLiteral("midiPreviewKeyboard"));
+                auto *keyboard = TestSupport::settingsItem(panel->bodyItem(),
+                                                           QStringLiteral("midiPreviewKeyboard"));
                 QVERIFY(keyboard);
-                QVERIFY(QMetaObject::invokeMethod(panel->rootObject(), "revealControl", Q_ARG(QQuickItem *, keyboard)));
-                const auto frame = panel->grabFramebuffer();
-                const auto dpr = frame.devicePixelRatio();
-                const auto bounds = keyboard->mapRectToScene(keyboard->boundingRect());
-                const QRect pixels((bounds.topLeft() * dpr).toPoint(), (bounds.size() * dpr).toSize());
-                QVERIFY(frame.rect().contains(pixels));
-                gallery.addQuickFrame(frame.copy(pixels), Module::Settings, QStringLiteral("MIDI preview keyboard"));
+                TestSupport::revealSetting(*panel, keyboard);
+                if (QTest::currentTestFailed())
+                    return;
+                gallery.addQuickFrame(TestSupport::grabQuickItem(*panel, *keyboard),
+                                      Module::Settings, QStringLiteral("MIDI preview keyboard"));
             }
         }
         panel->selectOption(AppOptionsGlobal::Automation);
-        auto *toolset = TestSupport::settingsItem(panel->rootObject(), QStringLiteral("automationOpenToolsetButton"));
+        auto *toolset = TestSupport::settingsItem(panel->bodyItem(),
+                                                  QStringLiteral("automationOpenToolsetButton"));
         QVERIFY(toolset && toolset->isEnabled());
         TestSupport::clickSetting(*panel, toolset);
-        auto *back = TestSupport::settingsItem(panel->rootObject(), QStringLiteral("automationCloseToolsetButton"));
+        auto *back = TestSupport::settingsItem(panel->bodyItem(),
+                                               QStringLiteral("automationCloseToolsetButton"));
         QTRY_VERIFY(back && back->isVisible() && back->isEnabled());
-        gallery.take(*dialog, Module::Settings, QStringLiteral("Automation custom toolset"));
+        gallery.take(*panel, Module::Settings, QStringLiteral("Automation custom toolset"));
     }
 
     const auto show = [&](QWidget &&dialog, const Module module, const QString &title) {
@@ -2766,8 +2767,8 @@ void ApplicationGuiTests::captureUiGallery() try {
     task.setProgressRange(0, 100);
     task.setProgressValue(45);
     gallery.show(task, Module::Diagnostics, QStringLiteral("Task progress"));
-    show(RestartDialog(QStringLiteral("Restart the editor to apply the settings."), true, controls),
-         Module::Settings, QStringLiteral("Restart prompt"));
+    RestartDialog restart(QStringLiteral("Restart the editor to apply the settings."), true, controls);
+    gallery.show(restart, Module::Settings, QStringLiteral("Restart prompt"));
     gallery.writeSheet();
 } catch (const std::exception &error) {
 

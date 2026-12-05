@@ -337,6 +337,7 @@ Item {
                     colors: strip.colors
                     controlFont: strip.controlFont
                     accessibleTitle: cell.spec.title
+                    containingPopup: cell.overflow && cell.group ? cell.group.popup : null
                     onOpened: strip.commands.ownPopup(contentItem)
                 }
             }

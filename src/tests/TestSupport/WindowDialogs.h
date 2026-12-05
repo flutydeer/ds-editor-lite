@@ -14,6 +14,7 @@
 #include <QWidget>
 #include <QWindow>
 #include <functional>
+#include <type_traits>
 #include <utility>
 
 namespace TestSupport {
@@ -40,7 +41,8 @@ namespace TestSupport {
                         return;
                     answer(*dialog);
                     if (dialog && dialog->isVisible()) {
-                        const auto title = dialog->windowTitle();
+                        const auto title = dialog->property(
+                            std::is_base_of_v<QWindow, Dialog> ? "title" : "windowTitle").toString();
                         dialog->reject();
                         if (!QTest::currentTestFailed())
                             QFAIL(qPrintable(QStringLiteral("Modal dialog stayed open: %1").arg(title)));
@@ -73,25 +75,64 @@ namespace TestSupport {
         static_cast<QDialog &>(picker).accept();
     }
 
-    inline QAccessibleInterface *visibleControl(QAccessibleInterface *root, QAccessible::Role role) {
+    inline QAccessibleInterface *visibleControl(QAccessibleInterface *root, QAccessible::Role role,
+                                                const QString &name = {}) {
         if (!root || !root->isValid() || root->state().invisible)
             return nullptr;
-        if (root->role() == role)
+        if (root->role() == role && (name.isNull() || root->text(QAccessible::Name) == name))
             return root;
         for (int index = 0; index < root->childCount(); ++index) {
-            if (auto *control = visibleControl(root->child(index), role))
+            if (auto *control = visibleControl(root->child(index), role, name))
                 return control;
         }
         return nullptr;
     }
 
+    inline bool clickDialogButton(QWindow &dialog, const QString &name) {
+        QPoint point;
+        const auto ready = [&] {
+            if (!dialog.isExposed())
+                return false;
+            auto *root = QAccessible::queryAccessibleInterface(&dialog);
+            auto *button = visibleControl(root, QAccessible::Button, name);
+            if (!button || button->state().disabled || button->rect().isEmpty())
+                return false;
+            const auto center = button->rect().center();
+            point = dialog.mapFromGlobal(center);
+            if (!QRect(QPoint(), dialog.size()).contains(point))
+                return false;
+            // A newly shown button box can expose names before laying out its buttons.
+            for (auto *hit = root->childAt(center.x(), center.y()); hit; ) {
+                if (hit == button)
+                    return true;
+                auto *child = hit->childAt(center.x(), center.y());
+                if (child == hit)
+                    break;
+                hit = child;
+            }
+            return false;
+        };
+        if (!QTest::qWaitFor(ready))
+            return false;
+        QTest::mouseClick(&dialog, Qt::LeftButton, Qt::NoModifier, point);
+        return true;
+    }
+
     template <typename Dialog>
     Dialog *visibleDialogForWindow(const QWindow &owner) {
-        for (auto *widget : QApplication::topLevelWidgets()) {
-            auto *dialog = qobject_cast<Dialog *>(widget);
-            if (dialog && dialog->isVisible() && dialog->windowHandle() &&
-                dialog->windowHandle()->transientParent() == &owner)
-                return dialog;
+        if constexpr (std::is_base_of_v<QWindow, Dialog>) {
+            for (auto *window : QGuiApplication::topLevelWindows()) {
+                auto *dialog = qobject_cast<Dialog *>(window);
+                if (dialog && dialog->isVisible() && dialog->transientParent() == &owner)
+                    return dialog;
+            }
+        } else {
+            for (auto *widget : QApplication::topLevelWidgets()) {
+                auto *dialog = qobject_cast<Dialog *>(widget);
+                if (dialog && dialog->isVisible() && dialog->windowHandle() &&
+                    dialog->windowHandle()->transientParent() == &owner)
+                    return dialog;
+            }
         }
         return nullptr;
     }

@@ -2,6 +2,7 @@
 #include "QuickParameterInputs.h"
 #include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/EditorContextMenus.h"
+#include "../TestSupport/WindowDialogs.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -12,7 +13,6 @@
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
 #include "UI/Views/ClipEditor/ParamEditor/SpeakerMixEditorView.h"
 
-#include <lite/GUI/Controls/Button.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 
@@ -21,7 +21,6 @@
 #include <QMouseEvent>
 #include <QScopeGuard>
 #include <QSignalSpy>
-#include <QTimer>
 #include <QImage>
 #include <QQuickItemGrabResult>
 #include <QWindow>
@@ -382,29 +381,12 @@ void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
     for (bool accept : {false, true}) {
         const auto before = runtime.documentVersion();
         bool answered = false;
-        QTimer answer;
-        QObject::connect(&answer, &QTimer::timeout, &panel, [&] {
-            auto *modal = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (!modal)
-                return;
-            answer.stop();
-            const auto reject = qScopeGuard([&] { modal->reject(); });
-            auto *dialog = qobject_cast<MessageDialog *>(modal);
-            QVERIFY(dialog);
+        TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &dialog) {
             const auto text =
                 accept ? ParamEditorView::tr("停止使用动态混合") : ParamEditorView::tr("取消");
-            Button *choice = nullptr;
-            for (auto *button : dialog->findChildren<Button *>()) {
-                if (button->text() == text)
-                    choice = button;
-            }
-            QVERIFY(choice);
-            QTest::mouseClick(choice, Qt::LeftButton);
-            answered = true;
+            answered = TestSupport::clickDialogButton(dialog, text);
         });
-        answer.start(10);
         ParameterInputs::click(panel, *stop);
-        answer.stop();
         QVERIFY(answered);
         if (!accept) {
             QCOMPARE(runtime.documentVersion(), before);

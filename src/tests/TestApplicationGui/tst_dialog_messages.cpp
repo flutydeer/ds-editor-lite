@@ -2,9 +2,9 @@
 #include "../TestSupport/WindowDialogs.h"
 
 #include "UI/Dialogs/Base/MessageDialog.h"
-#include "UI/Dialogs/Base/DialogHeader.h"
 
 #include <QScreen>
+#include <QFontMetrics>
 #include <QQuickItem>
 #include <QtTest/QTest>
 
@@ -33,21 +33,22 @@ void ApplicationGuiTests::dialogMessagesWrap() {
     dialog.addButton(QStringLiteral("Cancel"), 0, QDialogButtonBox::RejectRole);
     dialog.addAccentButton(QStringLiteral("OK"), 1, QDialogButtonBox::AcceptRole);
     dialog.addCheckBox(QStringLiteral("Remember my choice"));
-    if (dialogWidth)
-        dialog.setFixedWidth(dialogWidth);
+    if (dialogWidth) {
+        dialog.setMinimumWidth(dialogWidth);
+        dialog.setMaximumWidth(dialogWidth);
+        dialog.resize(dialogWidth, dialog.height());
+    }
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    auto *header = dialog.findChild<DialogHeader *>();
-    QVERIFY(header && header->rootObject());
-    auto *label = header->rootObject()->findChild<QQuickItem *>(QStringLiteral("DialogMessageLabel"));
+    auto *label = dialog.bodyItem()->findChild<QQuickItem *>(QStringLiteral("DialogMessageLabel"));
     QVERIFY(label);
     QCOMPARE(label->property("text").toString(), message);
     QTRY_VERIFY(label->implicitHeight() > 0 && label->height() >= label->implicitHeight());
     if (dialogWidth)
-        QVERIFY(label->height() > dialog.fontMetrics().height());
+        QVERIFY(label->height() > QFontMetrics(QGuiApplication::font()).height());
     const auto lastPixel = label->mapToScene(QPointF(label->width() - 1, label->height() - 1));
-    const auto bottom = header->mapToGlobal(lastPixel.toPoint());
-    QVERIFY(dialog.rect().contains(dialog.mapFromGlobal(bottom)));
+    const auto bottom = dialog.mapToGlobal(lastPixel.toPoint());
+    QVERIFY(QRect(QPoint(), dialog.size()).contains(lastPixel.toPoint()));
     auto *choice = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(&dialog),
                                                QAccessible::CheckBox);
     QVERIFY(choice);
@@ -55,17 +56,16 @@ void ApplicationGuiTests::dialogMessagesWrap() {
     QVERIFY(dialog.width() <= dialog.screen()->availableGeometry().width());
     QVERIFY(dialog.height() <= dialog.screen()->availableGeometry().height());
     if (updateWhileVisible) {
-        QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier,
+        QTest::mouseClick(&dialog, Qt::LeftButton, Qt::NoModifier,
                           dialog.mapFromGlobal(choice->rect().center()));
         QVERIFY(dialog.isCheckBoxChecked());
-        QTest::keyClick(dialog.windowHandle(), Qt::Key_Space);
+        QTest::keyClick(&dialog, Qt::Key_Space);
         QVERIFY(!dialog.isCheckBoxChecked());
 
-        dialog.setTitle(message);
+        dialog.setHeading(message);
         dialog.setMessage(message + QStringLiteral("\nPlease confirm your choice."));
-        dialog.adjustSize();
         auto *title =
-            header->rootObject()->findChild<QQuickItem *>(QStringLiteral("DialogTitleLabel"));
+            dialog.bodyItem()->findChild<QQuickItem *>(QStringLiteral("DialogTitleLabel"));
         QVERIFY(title);
         QCOMPARE(title->property("text").toString(), message);
         QTRY_VERIFY(title->height() >= title->implicitHeight() &&

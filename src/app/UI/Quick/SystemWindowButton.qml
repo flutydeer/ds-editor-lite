@@ -8,7 +8,6 @@ Basic.AbstractButton {
     property string symbol
     property url artwork
     property bool closeControl: false
-    property bool systemHovered: false
     property point windowOrigin: Qt.point(0, 0)
     property color ink
     property color pressedInk
@@ -19,7 +18,7 @@ Basic.AbstractButton {
     property color glyphSurface: "transparent"
     property int enterDuration: 100
     property int leaveDuration: 300
-    readonly property bool engaged: systemHovered || hovered || down
+    readonly property bool engaged: hovered || down
     property real fillOpacity: engaged ? 1 : 0
     readonly property color fill: down ? pressedFill : hoverFill
     readonly property color visibleFill: Qt.rgba(fill.r, fill.g, fill.b, fill.a * fillOpacity)

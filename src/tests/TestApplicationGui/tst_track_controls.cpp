@@ -23,7 +23,6 @@
 #include "UI/Views/MixConsole/MixConsoleModel.h"
 
 #include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/InlineEditLabel.h>
 #include <lite/GUI/Controls/LevelMeterItem.h>
 #include <lite/GUI/Controls/MixerSliderItem.h>
 #include <lite/GUI/Controls/LevelMeterViewModel.h>

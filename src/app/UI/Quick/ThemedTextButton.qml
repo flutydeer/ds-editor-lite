@@ -12,15 +12,20 @@ Basic.Button {
     property int minimumLabelWidth: 0
     property bool outlined: true
     property bool clipLabel: false
-    readonly property color fill: colors[!enabled ? "control.fill.disabled" :
-        down ? "control.fill.pressed" : hovered ? "control.fill.hover" : "control.fill.default"]
+    readonly property string displayLabel: text.replace(/&&|&/g, mark => mark === "&&" ? "&" : "")
+    Accessible.name: displayLabel
+    readonly property color fill: highlighted
+        ? colors[!enabled ? "control.fill.checkedDisabled" : down ? "accent.pressed"
+                 : hovered ? "accent.hover" : "accent.default"]
+        : colors[!enabled ? "control.fill.disabled" : down ? "control.fill.pressed"
+                 : hovered ? "control.fill.hover" : "control.fill.default"]
     implicitHeight: 28
     implicitWidth: Math.max(minimumLabelWidth, label.implicitWidth + 26)
     hoverEnabled: true
     padding: 0
     contentItem: ScreenLabel {
         id: label
-        text: button.text.replace(/&([^&])/g, "$1")
+        text: button.displayLabel
         font: button.font
         originRoot: button.originRoot
         rootOrigin: button.rootOrigin
@@ -28,8 +33,11 @@ Basic.Button {
         clipGlyphs: button.clipLabel
         elide: button.clipLabel ? Qt.ElideNone : Qt.ElideRight
         backgroundColor: Qt.tint(Qt.tint(button.underlyingColor, button.underlay), button.fill)
-        color: button.colors[!button.enabled ? "control.foreground.disabled" :
-                             button.down ? "control.foreground.pressed" : "control.foreground.default"]
+        color: button.highlighted
+            ? button.colors[!button.enabled ? "control.foreground.checkedDisabled"
+                            : button.down ? "control.foreground.checkedPressed" : "text.onAccent"]
+            : button.colors[!button.enabled ? "control.foreground.disabled"
+                            : button.down ? "control.foreground.pressed" : "control.foreground.default"]
     }
     background: ScreenControlShape {
         radius: 4

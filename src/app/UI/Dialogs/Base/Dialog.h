@@ -86,11 +86,9 @@ protected:
 private:
     using QDialog::setLayout;
 
-    static WindowDialogs::Owner m_globalParent;
     QPointer<QObjectCleanupHandler> m_documentDialogs;
     bool m_projectModal = false;
-    class BlockedPeer;
-    std::vector<std::unique_ptr<BlockedPeer>> m_blockedPeers;
+    std::vector<std::unique_ptr<QObject>> m_blockedPeers;
     QWK::WidgetWindowAgent *m_agent = nullptr;
     DialogTitleBar *m_dialogTitleBar = nullptr;
     QVBoxLayout *m_mainLayout;

@@ -121,7 +121,7 @@ namespace {
         QVERIFY(QMetaObject::invokeMethod(choice, "textAt", Q_RETURN_ARG(QString, name), Q_ARG(int, index)));
         QVERIFY(!name.isEmpty());
         TestSupport::chooseSetting(panel, choice, index);
-        auto *active = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("optionsContent1"));
+        auto *active = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsContent1"));
         QVERIFY(active);
         auto *warning = active->findChild<QObject *>(QStringLiteral("settingsErrorDialog"));
         QVERIFY(warning);
@@ -215,11 +215,11 @@ void ApplicationGuiTests::audioDeviceChoicesApplyThroughThePage() {
         openOptionsPage(panel, AppOptionsGlobal::Audio);
         if (QTest::currentTestFailed())
             return;
-        auto *drivers = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioDriver"));
-        auto *devices = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioDevice"));
-        auto *buffer = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioBufferSize"));
-        auto *rate = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioSampleRate"));
-        auto *controlPanel = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioDeviceControlPanel"));
+        auto *drivers = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDriver"));
+        auto *devices = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDevice"));
+        auto *buffer = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioBufferSize"));
+        auto *rate = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioSampleRate"));
+        auto *controlPanel = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDeviceControlPanel"));
         QVERIFY(drivers && devices && buffer && rate && controlPanel);
         const auto beforeDriver = runtime.settings().getSettings();
         QVERIFY(beforeDriver);
@@ -399,11 +399,11 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
         openOptionsPage(panel, AppOptionsGlobal::Audio);
         if (QTest::currentTestFailed())
             return;
-        auto *device = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioDevice"));
-        auto *buffer = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioBufferSize"));
-        auto *rate = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioSampleRate"));
-        auto *test = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioDeviceTest"));
-        auto *controlPanel = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioDeviceControlPanel"));
+        auto *device = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDevice"));
+        auto *buffer = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioBufferSize"));
+        auto *rate = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioSampleRate"));
+        auto *test = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDeviceTest"));
+        auto *controlPanel = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDeviceControlPanel"));
         QVERIFY(device && buffer && rate && test && controlPanel);
         QVERIFY(!test->isEnabled());
         if (!outputContext->driver()) {
@@ -414,16 +414,16 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
             QVERIFY(!buffer->isEnabled());
             QVERIFY(!rate->isEnabled());
             QVERIFY(!controlPanel->isEnabled());
-            auto *driver = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioDriver"));
+            auto *driver = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDriver"));
             QVERIFY(driver && driver->isEnabled());
         }
-        auto *gain = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioDeviceGain"));
-        auto *gainSlider = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioDeviceGainSlider"));
-        auto *pan = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioDevicePan"));
-        auto *panSlider = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioDevicePanSlider"));
-        auto *hotPlug = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioHotPlugMode"));
-        auto *playheadChoice = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioPlayheadBehavior"));
-        auto *fileBuffer = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("audioFileReadAhead"));
+        auto *gain = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDeviceGain"));
+        auto *gainSlider = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDeviceGainSlider"));
+        auto *pan = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDevicePan"));
+        auto *panSlider = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDevicePanSlider"));
+        auto *hotPlug = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioHotPlugMode"));
+        auto *playheadChoice = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioPlayheadBehavior"));
+        auto *fileBuffer = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioFileReadAhead"));
         QVERIFY(gain && gainSlider && pan && panSlider && hotPlug && playheadChoice && fileBuffer);
         TestSupport::enterSettingText(panel, gain->property("contentItem").value<QQuickItem *>(), QLocale().toString(-6.0));
         if (QTest::currentTestFailed())
@@ -506,10 +506,10 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
         openOptionsPage(reopened, AppOptionsGlobal::Audio);
         if (QTest::currentTestFailed())
             return;
-        auto *gain = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("audioDeviceGain"));
-        auto *pan = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("audioDevicePan"));
-        auto *buffer = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("audioFileReadAhead"));
-        auto *behavior = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("audioPlayheadBehavior"));
+        auto *gain = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("audioDeviceGain"));
+        auto *pan = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("audioDevicePan"));
+        auto *buffer = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("audioFileReadAhead"));
+        auto *behavior = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("audioPlayheadBehavior"));
         QVERIFY(gain && pan && buffer && behavior);
         QCOMPARE(gain->property("numericValue").toDouble(), -6.0);
         QCOMPARE(pan->property("numericValue").toInt(), 26);
@@ -558,14 +558,14 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
             return;
         auto *page = panel.findChild<MidiPage *>();
         QVERIFY(page);
-        auto *sineTile = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("midiWaveSine"));
-        auto *squareTile = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("midiWaveSquare"));
-        auto *amplitude = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("midiAmplitude"));
-        auto *attack = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("midiAttack"));
-        auto *decay = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("midiDecay"));
-        auto *sustain = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("midiSustain"));
-        auto *release = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("midiRelease"));
-        auto *envelope = qobject_cast<EnvelopeCurveView *>(TestSupport::settingsItem(panel.rootObject(), QStringLiteral("midiEnvelopeView")));
+        auto *sineTile = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiWaveSine"));
+        auto *squareTile = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiWaveSquare"));
+        auto *amplitude = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiAmplitude"));
+        auto *attack = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiAttack"));
+        auto *decay = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiDecay"));
+        auto *sustain = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiSustain"));
+        auto *release = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiRelease"));
+        auto *envelope = qobject_cast<EnvelopeCurveView *>(TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiEnvelopeView")));
         auto *helper = page->findChild<SettingPageSynthHelper *>();
         QVERIFY(sineTile && squareTile && amplitude && attack && decay && sustain && release &&
                 envelope && helper);
@@ -627,8 +627,8 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
 
         // The page's keyboard is a C2-C6 bed of fixed 20px white keys, wired to
         // the live preview chain rather than the persisted MIDI system.
-        auto *keyboard = qobject_cast<PianoKeyboardItem *>(TestSupport::settingsItem(panel.rootObject(), QStringLiteral("midiPreviewKeyboard")));
-        auto *keyboardScroll = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("midiPreviewKeyboardScroll"));
+        auto *keyboard = qobject_cast<PianoKeyboardItem *>(TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiPreviewKeyboard")));
+        auto *keyboardScroll = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiPreviewKeyboardScroll"));
         QVERIFY(keyboard);
         QVERIFY(keyboardScroll);
         QVERIFY(keyboardScroll->isAncestorOf(keyboard));
@@ -650,15 +650,9 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         const auto b3 = keyboard->mapToScene(QPointF(270, 48)).toPoint();
         const auto a3 = keyboard->mapToScene(QPointF(250, 48)).toPoint();
         {
-            // Exercise Cocoa's native trackpad policy when running on other platforms too.
-            const bool acceptsTouch = panel.testAttribute(Qt::WA_AcceptTouchEvents);
-            const auto restoreTouch =
-                qScopeGuard([&] { panel.setAttribute(Qt::WA_AcceptTouchEvents, acceptsTouch); });
-            panel.setAttribute(Qt::WA_AcceptTouchEvents, false);
             receipt.events.clear();
             auto *touch = QTest::createTouchDevice();
-            auto *window = panel.windowHandle();
-            auto gesture = QTest::touchEvent(window, touch, false);
+            auto gesture = QTest::touchEvent(&panel, touch, false);
             gesture.press(0, c4).commit();
             auto releaseTouch = qScopeGuard([&] { gesture.release(0, c4).commit(); });
             QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}}));
@@ -678,13 +672,12 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
             auto releaseCancelledTouch = qScopeGuard([&] { gesture.release(1, c4).commit(); });
             QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}}));
             QTouchEvent cancel(QEvent::TouchCancel, touch);
-            QApplication::sendEvent(window, &cancel);
+            QApplication::sendEvent(&panel, &cancel);
             QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}, {60, false}}));
             gesture.release(1, c4).commit();
             releaseCancelledTouch.dismiss();
             QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}, {60, false}}));
             QCOMPARE(keyboardScroll->property("contentX").toReal(), contentX);
-            QVERIFY(!panel.testAttribute(Qt::WA_AcceptTouchEvents));
         }
         // The press syncs the unsaved control values into the live chain.
         const auto previewConfig = helper->m_previewMidiSynthesizer.noteSynthesizer()->config();
@@ -724,14 +717,20 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         QCOMPARE(unchanged.get().audio.midiSynthesizerFrequencyOfA, storedFrequency);
         TestSupport::FileWriteBlocker blocked(appOptions->configPath());
         QVERIFY(blocked.block());
-        QVERIFY(!panel.close());
+        auto *closeButton = panel.rootObject()->property("closeButton").value<QQuickItem *>();
+        if (closeButton && closeButton->isVisible()) {
+            const auto position = closeButton->mapToScene(closeButton->boundingRect().center());
+            QTest::mouseClick(&panel, Qt::LeftButton, {}, position.toPoint());
+        } else {
+            QVERIFY(!panel.close());
+        }
+        auto *midiContent = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsContent2"));
+        auto *error = TestSupport::settingsItem(midiContent, QStringLiteral("settingsWriteError"));
+        QTRY_VERIFY(error && error->isVisible() && !error->property("text").toString().isEmpty());
         QVERIFY(panel.isVisible());
         const auto rejected = runtime.settings().getSettings();
         QVERIFY(rejected);
         QCOMPARE(rejected.get().audio, unchanged.get().audio);
-        auto *midiContent = TestSupport::settingsItem(panel.rootObject(), QStringLiteral("optionsContent2"));
-        auto *error = TestSupport::settingsItem(midiContent, QStringLiteral("settingsWriteError"));
-        QVERIFY(error && error->isVisible() && !error->property("text").toString().isEmpty());
         QVERIFY(blocked.restore());
         QVERIFY(panel.close());
     }
@@ -768,14 +767,14 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
             return;
         auto *page = reopened.findChild<MidiPage *>();
         QVERIFY(page);
-        auto *squareTile = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("midiWaveSquare"));
-        auto *triangleTile = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("midiWaveTriangle"));
-        auto *amplitude = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("midiAmplitude"));
-        auto *attack = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("midiAttack"));
-        auto *decay = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("midiDecay"));
-        auto *sustain = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("midiSustain"));
-        auto *release = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("midiRelease"));
-        auto *reset = TestSupport::settingsItem(reopened.rootObject(), QStringLiteral("midiSynthReset"));
+        auto *squareTile = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiWaveSquare"));
+        auto *triangleTile = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiWaveTriangle"));
+        auto *amplitude = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiAmplitude"));
+        auto *attack = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiAttack"));
+        auto *decay = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiDecay"));
+        auto *sustain = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiSustain"));
+        auto *release = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiRelease"));
+        auto *reset = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiSynthReset"));
         auto *helper = page->findChild<SettingPageSynthHelper *>();
         QVERIFY(squareTile && triangleTile && amplitude && attack && decay && sustain && release &&
                 reset && helper);

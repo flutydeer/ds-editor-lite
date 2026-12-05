@@ -5,7 +5,6 @@
 #include <QCoreApplication>
 #include <QApplication>
 #include <QObjectCleanupHandler>
-#include <lite/Support/ObjectContext.h>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QQmlEngine>
@@ -14,121 +13,21 @@
 #include <QTimer>
 #include <QWKWidgets/widgetwindowagent.h>
 #include <QWindow>
-#ifdef Q_OS_WIN
-#  include <QAbstractNativeEventFilter>
-#  include <qt_windows.h>
-#endif
 
 #include "DialogTitleBar.h"
 #include "DialogHeader.h"
 #include "DialogFooterItem.h"
 #include "UI/Quick/ScreenControlRaster.h"
 #include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Utils/WindowControlAppearance.h"
 #include "UI/Utils/QuickWidgetOrigin.h"
 #include "Model/AppOptions/AppOptions.h"
 
 #include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/PlatformDialogButtonBox.h>
-#include "SystemWindowButton.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
-
-WindowDialogs::Owner Dialog::m_globalParent;
-
-// The other editor is an independent top-level window, outside Qt's window-modal hierarchy.
-class Dialog::BlockedPeer final : public QObject
-#ifdef Q_OS_WIN
-    , public QAbstractNativeEventFilter
-#endif
-{
-public:
-    BlockedPeer(QWindow *peer, Dialog *dialog) : m_peer(peer), m_dialog(dialog) {
-        peer->installEventFilter(this);
-#ifdef Q_OS_WIN
-        qApp->installNativeEventFilter(this);
-#endif
-    }
-
-    ~BlockedPeer() override {
-#ifdef Q_OS_WIN
-        qApp->removeNativeEventFilter(this);
-#endif
-        if (m_peer)
-            m_peer->removeEventFilter(this);
-    }
-
-private:
-    void presentDialog() const {
-        auto *target = WindowDialogs::blockingWindow(m_dialog);
-        if (!target)
-            target = m_dialog->windowHandle();
-        if (!target)
-            return;
-        target->raise();
-        target->requestActivate();
-#ifdef Q_OS_WIN
-        // Flash the blocked peer's dialog even when it already has keyboard focus.
-        if (QGuiApplication::platformName() == QStringLiteral("windows")) {
-            FLASHWINFO flash{sizeof(FLASHWINFO), reinterpret_cast<HWND>(target->winId()),
-                             FLASHW_CAPTION, 3, 0};
-            FlashWindowEx(&flash);
-        }
-#else
-        target->alert(1000);
-#endif
-    }
-
-    bool eventFilter(QObject *watched, QEvent *event) override {
-        switch (event->type()) {
-            case QEvent::KeyPress:
-            case QEvent::KeyRelease:
-            case QEvent::ShortcutOverride:
-            case QEvent::Wheel:
-            case QEvent::DragEnter:
-            case QEvent::Drop:
-            case QEvent::MouseButtonPress:
-            case QEvent::NonClientAreaMouseButtonPress:
-            case QEvent::TouchBegin:
-            case QEvent::TabletPress:
-                presentDialog();
-                event->accept();
-                return true;
-            case QEvent::Close:
-                presentDialog();
-                event->ignore();
-                return true;
-            case QEvent::WindowActivate:
-                // The window manager may activate a frame without delivering a client click.
-                if (watched == m_peer) {
-                    QTimer::singleShot(0, this, [this] {
-                        if (m_peer && QGuiApplication::focusWindow() == m_peer)
-                            presentDialog();
-                    });
-                }
-                break;
-            default:
-                break;
-        }
-        return false;
-    }
-
-#ifdef Q_OS_WIN
-    bool nativeEventFilter(const QByteArray &type, void *message, qintptr *result) override {
-        if (type != "windows_generic_MSG" || !m_peer)
-            return false;
-        const auto *msg = static_cast<const MSG *>(message);
-        // Eat the initiating press before DefWindowProc can drag, minimize or close the peer.
-        if (msg->message != WM_MOUSEACTIVATE || static_cast<WId>(msg->wParam) != m_peer->winId())
-            return false;
-        *result = MA_NOACTIVATEANDEAT;
-        presentDialog();
-        return true;
-    }
-#endif
-    QPointer<QWindow> m_peer;
-    Dialog *m_dialog;
-};
 
 DialogButtonBar::DialogButtonBar(QWidget *parent) : QWidget(parent) {
     setObjectName("DialogButtonBar");
@@ -289,16 +188,7 @@ int Dialog::exec() {
 
 bool Dialog::event(QEvent *event) {
     if (m_projectModal && event->type() == QEvent::Show && !event->spontaneous() && windowHandle()) {
-        auto *owner = windowHandle()->transientParent();
-        const auto project = owner ? owner->property("dsProjectWindow") : QVariant{};
-        if (project.isValid()) {
-            windowHandle()->setProperty("dsProjectModal", true);
-            for (auto *peer : QGuiApplication::topLevelWindows()) {
-                if (peer != owner && peer->property("dsProjectWindow") == project) {
-                    m_blockedPeers.push_back(std::make_unique<BlockedPeer>(peer, this));
-                }
-            }
-        }
+        m_blockedPeers = WindowDialogs::blockProjectPeers(*windowHandle());
     } else if (event->type() == QEvent::Hide) {
         m_blockedPeers.clear();
     }
@@ -329,7 +219,7 @@ bool Dialog::eventFilter(QObject *watched, QEvent *event) {
                 const QPointF pos = mouseEvent->position();
                 // Same right-edge gap workaround as MainWindow::eventFilter; see
                 // docs/design/title-bar-edge-deadzone-fix-design.md.
-                if (pos.x() >= width() - 1.0 && m_dialogTitleBar->systemButtonAt(pos)) {
+                if (pos.x() >= width() - 1.0 && m_dialogTitleBar->containsCloseButton(pos)) {
                     const QPointF fixedPos(width() - 1.5, pos.y());
                     QMouseEvent fixed(mouseEvent->type(), fixedPos, fixedPos,
                                       mouseEvent->globalPosition(), mouseEvent->button(),
@@ -404,21 +294,7 @@ QQuickWidget *Dialog::createBodyView() {
 }
 
 QVariantMap Dialog::dialogColors() const {
-    QVariantMap result;
-    const auto *theme = ThemeManager::instance();
-    for (const auto key : {"control.fill.default", "control.fill.hover", "control.fill.pressed",
-                           "control.fill.disabled", "control.fill.checked", "control.fill.checkedHover",
-                           "control.fill.checkedPressed", "control.fill.checkedDisabled",
-                           "control.foreground.default", "control.foreground.disabled",
-                           "control.foreground.pressed",
-                           "control.border.default", "control.border.disabled", "control.border.focus",
-                           "checkBox.fill.unchecked", "checkBox.fill.uncheckedHover",
-                           "checkBox.fill.uncheckedPressed", "border.strong", "selection.inactiveFill",
-                           "selection.textFill", "selection.text", "surface.input", "surface.popup",
-                           "surface.window", "surface.panel", "text.primary", "text.secondary", "text.accent",
-                           "scrollbar.handle", "scrollbar.handleHover", "accent.default"})
-        result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
-    return result;
+    return dialogControlColors();
 }
 
 DialogButtonBar *Dialog::buttonBar() const {
@@ -428,16 +304,7 @@ DialogButtonBar *Dialog::buttonBar() const {
 }
 
 WindowDialogs::Owner Dialog::globalParent() {
-    const auto context = SingletonRegistry::current();
-    for (auto *window = QGuiApplication::focusWindow(); window; window = window->transientParent()) {
-        if (window->property("dsProjectWindow").isValid() && ObjectContext::of(window) == context)
-            return window;
-    }
-    for (auto *window : QGuiApplication::topLevelWindows()) {
-        if (window->property("dsMainWindow").toBool() && ObjectContext::of(window) == context)
-            return window;
-    }
-    return m_globalParent;
+    return WindowDialogs::defaultOwner();
 }
 
 void Dialog::setProjectModal(bool enabled) {
@@ -450,7 +317,7 @@ QWK::WidgetWindowAgent *Dialog::windowAgent() const {
 }
 
 void Dialog::setGlobalContext(WindowDialogs::Owner parent) {
-    m_globalParent = parent;
+    WindowDialogs::setDefaultOwner(parent);
 }
 
 void Dialog::createButtonBar() {

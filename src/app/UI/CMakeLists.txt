@@ -7,8 +7,6 @@ add_library(EditorGuiCore STATIC
     ../Model/AppStatus/AppStatus.cpp
     Controls/SingerMenuActions.cpp
     Dialogs/Base/DialogTitleBar.cpp
-    Dialogs/Base/SystemWindowButton.cpp
-    Dialogs/Base/WindowCaptionHost.cpp
     Quick/ScreenControlRaster.cpp
     Utils/EditorQmlEngine.cpp
     Utils/QuickMenu.cpp
@@ -68,7 +66,6 @@ qt6_wrap_cpp(EditorGuiCore
     ../Model/AppStatus/AppStatus.h
     Controls/SingerMenuActions.h
     Dialogs/Base/DialogTitleBar.h
-    Dialogs/Base/SystemWindowButton.h
     Quick/ScreenControlRaster.h
     Utils/EditorQmlEngine.h
     Utils/QuickMenu.h

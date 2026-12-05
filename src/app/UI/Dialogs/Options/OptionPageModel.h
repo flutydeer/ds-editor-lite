@@ -5,14 +5,14 @@
 #include <QVariantMap>
 #include <QUrl>
 
-class QWidget;
+class AppOptionsDialog;
 
 class OptionPageModel : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap values READ values NOTIFY valuesChanged)
     Q_PROPERTY(QVariantMap choices READ choices NOTIFY labelsChanged)
 public:
-    OptionPageModel(QWidget *host, AppOptionsGlobal::Option option);
+    OptionPageModel(AppOptionsDialog *host, AppOptionsGlobal::Option option);
     virtual QVariantMap values() const = 0;
 
     virtual bool finish() {
@@ -39,5 +39,5 @@ signals:
 protected:
     static QVariantMap choice(const QString &text, const QVariant &value);
     bool fail(const QString &message);
-    QWidget *const m_host;
+    AppOptionsDialog *const m_host;
 };

@@ -4,15 +4,15 @@
 #include "Automation/CoreRuntime.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "UI/Dialogs/Base/RestartDialog.h"
+#include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include <lite/GUI/Theme/ThemeIds.h>
 #include <QCoreApplication>
 #include <QFontDatabase>
 #include <QFontMetrics>
 #include <QLocale>
-#include <QWidget>
 #include <algorithm>
 
-AppearancePage::AppearancePage(QWidget *host)
+AppearancePage::AppearancePage(AppOptionsDialog *host)
     : OptionPageModel(host, AppOptionsGlobal::Appearance),
       m_fontFamilies(QFontDatabase::families()) {
     m_fontFamilies.removeAll(QStringLiteral("System"));
@@ -51,7 +51,7 @@ int AppearancePage::choiceWidth(const QString &key) const {
     const auto entries = key == QStringLiteral("font")
                              ? m_fontFamilies + QStringList{tr("Default")}
                              : QStringList{tr("System"), tr("Light"), tr("Dark")};
-    const QFontMetrics metrics(m_host->font());
+    const QFontMetrics metrics(m_host->controlFont());
     int widest = 0;
     for (const auto &entry : entries)
         widest = std::max(widest, metrics.boundingRect(entry).width());
@@ -115,10 +115,8 @@ bool AppearancePage::commit(const QString &key, const QVariant &value) {
     }
     if (key == QStringLiteral("nativeFrame") &&
         settings.useNativeFrame != snapshot.get().appearance.useNativeFrame) {
-        auto *prompt = new RestartDialog(tr("The settings will take effect after restarting the "
-                                            "app. Do you want to restart now?"),
-                                         true, m_host);
-        prompt->show();
+        RestartDialog::showPrompt(tr("The settings will take effect after restarting the "
+                                     "app. Do you want to restart now?"), m_host);
     }
     return true;
 }

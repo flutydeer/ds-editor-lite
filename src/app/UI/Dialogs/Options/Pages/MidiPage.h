@@ -9,7 +9,7 @@ class MidiInputNoteMonitor;
 class MidiPage final : public OptionPageModel {
     Q_OBJECT
 public:
-    explicit MidiPage(QWidget *host);
+    explicit MidiPage(AppOptionsDialog *host);
     ~MidiPage() override;
     QVariantMap values() const override;
     QVariantMap choices() const override;

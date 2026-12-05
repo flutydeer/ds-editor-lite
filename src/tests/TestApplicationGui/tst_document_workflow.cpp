@@ -15,7 +15,6 @@
 #include "../TestSupport/ThreadPoolBarrier.h"
 #include "../TestSupport/WaveFixture.h"
 
-#include <lite/GUI/Controls/Button.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectConverters/DspxProjectConverter.h>
 #include <lite/ProjectModel/AppModel/Track.h>
@@ -155,14 +154,8 @@ void ApplicationGuiTests::projectOpenWaitsForPackageMetadata() {
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         const auto label = completion == QStringLiteral("accept") ? MainWindow::tr("Open Anyway")
                                                                   : MainWindow::tr("Cancel");
-        Button *choice = nullptr;
-        for (auto *button : dialog.findChildren<Button *>()) {
-            if (button->text() == label)
-                choice = button;
-        }
-        QVERIFY(choice && choice->isVisible() && choice->isEnabled());
         ++metadataCalls;
-        QTest::mouseClick(choice, Qt::LeftButton);
+        QVERIFY(TestSupport::clickDialogButton(dialog, label));
     });
     appStatus->packageModuleStatus = AppStatus::ModuleStatus::Loading;
     workflow->requestOpen(path);

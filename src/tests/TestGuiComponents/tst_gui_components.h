@@ -62,11 +62,6 @@ private slots:
     void textInputMenusKeepEditingActionsAndCopyAppearance();
     void adaptiveToolbarSolverExactFit_data();
     void adaptiveToolbarSolverExactFit();
-    void inlineLabelMigratesTheOverlayHost_data();
-    void inlineLabelMigratesTheOverlayHost();
-    void inlineLabelSameHostKeepsEditingAndHostChangeCommitsOnce_data();
-    void inlineLabelSameHostKeepsEditingAndHostChangeCommitsOnce();
-    void inlineLabelPopupRoundTripKeepsContextMenuEditing();
 };
 
 #endif

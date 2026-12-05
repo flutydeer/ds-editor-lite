@@ -133,47 +133,33 @@ void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault_data() {
 void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault() {
     QFETCH(int, policy);
     QFETCH(bool, acceptOnRight);
-    const auto applyPolicy = [policy](MessageDialog &dialog) {
-        auto *box = dialog.buttonBar()->buttonBox();
-        // A production box receives its policy once, in its constructor.
-        // Polish before replacing that policy so Qt also relayouts this test box.
-        box->ensurePolished();
-        box->setStyleSheet(QStringLiteral("QDialogButtonBox { button-layout: %1; }").arg(policy));
-    };
     MessageDialog dialog(QStringLiteral("Confirm"), QStringLiteral("Message"));
-    applyPolicy(dialog);
     dialog.addButton(QStringLiteral("Cancel"), 42, QDialogButtonBox::RejectRole);
     dialog.addAccentButton(QStringLiteral("Proceed"), 7, QDialogButtonBox::AcceptRole);
-    auto *box = dialog.buttonBar()->buttonBox();
-    Button *cancel = nullptr;
-    Button *proceed = nullptr;
-    for (auto *button : box->buttons()) {
-        if (box->buttonRole(button) == QDialogButtonBox::RejectRole)
-            cancel = qobject_cast<Button *>(button);
-        else
-            proceed = qobject_cast<Button *>(button);
+    auto *box = dialog.bodyItem()->findChild<QQuickItem *>(QStringLiteral("DialogButtonBox"));
+    QVERIFY(box && box->setProperty("buttonLayout", policy));
+    {
+        TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &prompt) {
+            QVERIFY(QTest::qWaitForWindowExposed(&prompt));
+            auto *root = QAccessible::queryAccessibleInterface(&prompt);
+            auto *cancel = TestSupport::visibleControl(root, QAccessible::Button, QStringLiteral("Cancel"));
+            auto *proceed = TestSupport::visibleControl(root, QAccessible::Button, QStringLiteral("Proceed"));
+            QVERIFY(cancel && proceed);
+            QTRY_COMPARE(proceed->rect().center().x() > cancel->rect().center().x(), acceptOnRight);
+            QVERIFY(TestSupport::clickDialogButton(prompt, QStringLiteral("Proceed")));
+        });
+        QCOMPARE(dialog.exec(), 7);
     }
-    QVERIFY(cancel);
-    QVERIFY(proceed);
-    dialog.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-    QVERIFY(cancel->isDefault()); // Preserve the original first-added default.
-    QTRY_COMPARE(proceed->geometry().center().x() > cancel->geometry().center().x(), acceptOnRight);
-    QTimer::singleShot(0, proceed, &Button::click);
-    QCOMPARE(dialog.exec(), 7); // IDs are independent of layout positions and roles.
-
-    MessageDialog escaped;
-    applyPolicy(escaped);
-    escaped.addAccentButton(QStringLiteral("OK"), 7, QDialogButtonBox::AcceptRole);
-    QTimer::singleShot(0, &escaped, [&] { QTest::keyClick(&escaped, Qt::Key_Escape); });
-    QCOMPARE(escaped.exec(), -1);
-
-    MessageDialog keyboard;
-    applyPolicy(keyboard);
-    keyboard.addButton(QStringLiteral("Cancel"), 42, QDialogButtonBox::RejectRole);
-    keyboard.addAccentButton(QStringLiteral("Proceed"), 7, QDialogButtonBox::AcceptRole);
-    QTimer::singleShot(0, &keyboard, [&] { QTest::keyClick(&keyboard, Qt::Key_Return); });
-    QCOMPARE(keyboard.exec(), 42); // The layout must not make Enter destructive.
+    {
+        TestSupport::ModalDialogResponse<MessageDialog> escape([](MessageDialog &prompt) {
+            QTest::keyClick(&prompt, Qt::Key_Escape);
+        });
+        QCOMPARE(dialog.exec(), -1);
+    }
+    TestSupport::ModalDialogResponse<MessageDialog> enter([](MessageDialog &prompt) {
+        QTest::keyClick(&prompt, Qt::Key_Return);
+    });
+    QCOMPARE(dialog.exec(), 42);
 }
 
 void ApplicationGuiTests::dialogButtonBoxDoesNotCloseProgressOnCancel() {

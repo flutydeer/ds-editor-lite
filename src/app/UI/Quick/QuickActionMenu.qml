@@ -8,6 +8,7 @@ Basic.Menu {
     required property var colors
     required property font controlFont
     property string accessibleTitle
+    property Basic.Popup containingPopup
     property real measuredWidth: 114
     FontMetrics { id: measure; font: menu.controlFont }
     width: measuredWidth + leftPadding + rightPadding
@@ -37,10 +38,19 @@ Basic.Menu {
     function createSubmenu(entry) {
         const factory = Qt.createComponent("QuickActionMenu.qml")
         const nested = factory.createObject(menu, {colors: colors, controlFont: controlFont,
+                                                   containingPopup: containingPopup,
                                                    title: entry.command.text, accessibleTitle: entry.command.text})
         if (nested)
             nested.setEntries(entry.children)
         return nested
+    }
+    function triggerCommand(command) {
+        const container = containingPopup
+        // Release the popup grab before a command can open a modal window.
+        dismiss()
+        if (container)
+            container.close()
+        command.trigger()
     }
 
     delegate: QuickMenuChoice {
@@ -69,7 +79,7 @@ Basic.Menu {
             marked: command && command.checked
             Accessible.checkable: command && command.checkable
             Accessible.checked: marked
-            onTriggered: if (command) command.trigger()
+            onTriggered: if (command) menu.triggerCommand(command)
         }
     }
 }

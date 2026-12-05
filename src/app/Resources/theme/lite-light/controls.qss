@@ -107,32 +107,6 @@ AccentButton:disabled {
         background: none;
     }
 
-    /* TagButton */
-TagButton {
-    background: transparent;
-    border: 1px solid ${control.border.default};
-    border-radius: 4px;
-    padding: 0px 12px;
-    min-height: 28px;
-}
-
-TagButton:hover {
-    background: ${control.fill.hover};
-}
-
-TagButton:checked {
-    color: ${accent.default};
-    background: transparent;
-    border: 1px solid ${control.border.checked};
-}
-
-TagButton:checked:hover {
-    color: ${accent.hover};
-    background-color: ${accent.subtle};
-    border: 1px solid ${accent.hover};
-}
-
-
 /* ComboBox */
 QComboBox {
     background: ${control.fill.default};
@@ -730,81 +704,6 @@ DialogButtonBar {
     border: none;
 }
 
-DialogTitleBar {
-    background: transparent;
-    border-bottom: 1px solid ${border.subtle};
-}
-
-DialogTitleBar #DialogTitleBarLabel {
-    color: ${text.emphasis};
-}
-
-DialogTitleBar SystemWindowButton#CloseButton {
-    border-radius: 0px;
-    padding: 6px;
-    background: transparent;
-}
-
-DialogTitleBar SystemWindowButton#CloseButton:hover,
-DialogTitleBar SystemWindowButton#CloseButton:pressed {
-    color: ${window.closeButton.foreground};
-}
-
-/* Sidebar container owns the background; the list inside is transparent and
-   unpadded (box-model padding on the scroll area caused a spurious scrollbar).
-   The sidebar sits flush against the square options window edge, so it has no
-   left rounding. */
-QWidget#AppOptionsSidebar {
-    background: ${surface.sidebar};
-}
-
-QListWidget#AppOptionsDialogTabListWidget {
-    outline: 0px;
-    background: transparent;
-    border: none;
-}
-
-QListWidget#AppOptionsDialogTabListWidget::item {
-    border: none;
-    border-radius: 6px;
-    padding: 4px;
-    margin-top: 2px;
-    margin-bottom: 2px;
-    color: ${text.primary};
-}
-
-QListWidget#AppOptionsDialogTabListWidget::item:hover {
-    background-color: ${accent.subtle};
-}
-
-QListWidget#AppOptionsDialogTabListWidget::item:selected {
-    background-color: ${selection.fill};
-    color: ${text.accent};
-    font-weight: bold;
-}
-
-QWidget#IOptionPageWidget {
-    background: transparent;
-}
-
-IOptionPage {
-    background: transparent;
-}
-
-IOptionPage::viewport {
-    background: transparent;
-}
-
-/* The settings pages opt out of the global QScrollArea padding below; their
-   left/right 12px content spacing lives on the content layout margins set in
-   IOptionPage::initializePage (padding here would inset the viewport and
-   drag the overlay scrollbar away from the right edge).
-   NOTE: this rule must be declared AFTER the global QScrollArea rule (both
-   are type selectors with equal specificity, and later declarations win).
-   A "QScrollArea.IOptionPage" selector would NOT match: the .IOptionPage
-   class part only matches the exact class name, not its subclasses
-   (GeneralPage, AudioPage, ...). */
-
 /* Drag Handle */
 #dragHandle {
     color: ${text.secondary};
@@ -1000,11 +899,6 @@ OptionsCard>QLabel#title {
     color: ${text.secondary};
 }
 
-QLabel[optionsSectionTitle="true"] {
-    font-size: 15px;
-    color: ${text.secondary};
-}
-
 OptionsCardItem>QLabel#title {
     font-size: 13px;
     /* font-weight: bold; */
@@ -1083,40 +977,6 @@ QScrollArea {
     background: transparent;
     border: none;
     padding: 6px;
-}
-
-IOptionPage {
-    padding: 0px;
-}
-
-/* The custom toolset list scrolls inside the page so its header (back button +
-   title) stays pinned. It owns no padding of its own: the page already carries
-   the content margins, and any padding here would inset the cards against the
-   pinned header. */
-QScrollArea#automationToolsetListScroll {
-    background: transparent;
-    border: none;
-    padding: 0px;
-}
-
-/* The MIDI page's preview keyboard scrolls inside the card and owns the only
-   padding-less band in the page: the keys have to sit flush against the card
-   body, so neither the global 6px padding nor a frame may apply. */
-QScrollArea#midiPreviewKeyboardScroll {
-    background: transparent;
-    border: none;
-    padding: 0px;
-}
-
-/* QScrollArea::setWidget() turns on autoFillBackground for the content widget,
-   so it needs the same transparent rule as the option pages' own content
-   widget: otherwise the gaps between the cards show the palette base colour. */
-QWidget#automationToolsetListContent {
-    background: transparent;
-}
-
-QScrollArea#automationToolsetListScroll::viewport {
-    background: transparent;
 }
 
 QScrollArea::viewport {
@@ -1201,99 +1061,4 @@ ProgressIndicator {
 /* OverlayScrollBar */
 OverlayScrollBar {
     qproperty-handleColor: ${scrollbar.handleEmphasis};
-}
-
-/* LevelMeter */
-LevelMeter {
-    qproperty-dimmedColor: ${meter.dimmed};
-    qproperty-clippedColor: ${meter.clipped};
-    qproperty-safeColor: ${meter.safe};
-    qproperty-warnColor: ${meter.warning};
-    qproperty-criticalColor: ${meter.critical};
-    qproperty-currentValueColor: ${meter.readout};
-    qproperty-peakHoldColor: ${meter.peakHold};
-    qproperty-valueBackColor: ${meter.readoutBack};
-}
-
-/* MIDI synthesizer settings page */
-EnvelopeCurveView {
-    qproperty-panelColor: ${surface.sunken};
-    qproperty-curveColor: ${accent.default};
-    qproperty-gridColor: ${border.subtle};
-    qproperty-gridMajorColor: ${border.default};
-    qproperty-labelColor: ${text.secondary};
-    qproperty-handleFillColor: ${surface.panel};
-    qproperty-handleActiveColor: ${text.emphasis};
-}
-
-QLabel#midiParamLabel {
-    font-size: 12px;
-    color: ${text.secondary};
-}
-
-QLabel#midiParamUnit {
-    font-size: 11px;
-    color: ${text.secondary};
-}
-
-/* Waveform tiles of the synthesizer card: an icon above the name, the checked
-   tile takes the accent like a selected segment. */
-QToolButton[midiWaveTile="true"] {
-    padding: 0px;
-    min-height: 56px;
-    background: ${surface.raised};
-    border: 1px solid ${control.border.default};
-    border-radius: 6px;
-    color: ${text.secondary};
-    font-size: 12px;
-}
-
-QToolButton[midiWaveTile="true"]:hover {
-    background: ${control.fill.hover};
-    border: 1px solid ${control.border.hover};
-}
-
-QToolButton[midiWaveTile="true"]:pressed {
-    background: ${control.fill.pressed};
-    border: 1px solid ${control.border.pressed};
-}
-
-QToolButton[midiWaveTile="true"]:checked {
-    background: ${accent.subtle};
-    border: 1px solid ${accent.default};
-    color: ${text.emphasis};
-}
-
-QToolButton[midiWaveTile="true"]:focus {
-    border: 1px solid ${control.border.focus};
-}
-
-/* Restores the waveform, the amplitude and the envelope to their defaults. */
-QPushButton#midiSynthReset {
-    padding: 0px;
-    background: transparent;
-    border: none;
-    border-radius: 4px;
-}
-
-QPushButton#midiSynthReset:hover {
-    background: ${control.fill.hover};
-}
-
-QPushButton#midiSynthReset:pressed {
-    background: ${control.fill.pressed};
-}
-
-QPushButton#midiSynthReset:focus {
-    border: 1px solid ${control.border.focus};
-}
-
-/* The synthesizer card packs four value boxes into one row, so their text
-   field gets a narrower padding than the default to keep four digits readable. */
-SVS--ExpressionSpinBox#midiAttack,
-SVS--ExpressionSpinBox#midiDecay,
-SVS--ExpressionSpinBox#midiSustain,
-SVS--ExpressionSpinBox#midiRelease,
-SVS--ExpressionDoubleSpinBox#midiAmplitude {
-    padding: 0px 20px 0px 6px;
 }

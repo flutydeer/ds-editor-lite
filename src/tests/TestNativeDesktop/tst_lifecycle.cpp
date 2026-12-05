@@ -77,18 +77,9 @@ namespace {
         return output->setDriver(name);
     }
 
-    bool clickDialogButton(const QString &text) {
-        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return false;
-        for (auto *button : dialog->findChildren<Button *>()) {
-            if (button->text() == text) {
-                button->click();
-                return true;
-            }
-        }
-        dialog->reject();
-        return false;
+    bool isSaveConfirmation(MessageDialog &dialog) {
+        return TestSupport::visibleControl(QAccessible::queryAccessibleInterface(&dialog),
+                                           QAccessible::Button, MainWindow::tr("Don't save"));
     }
 
     QAction *fileMenuAction(MainMenuView &bar, const char *label) {
@@ -254,38 +245,20 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
                         &DocumentWorkflowController::terminationApproved);
     QSignalSpy completed(taskManager, &TaskManager::allDone);
     bool discarded = false;
-    QTimer answer;
-    answer.setInterval(10);
-    connect(&answer, &QTimer::timeout, &window, [&] {
-        QPointer<QDialog> prompt = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!prompt || qobject_cast<RestartDialog *>(prompt.data()))
-            return;
-        answer.stop();
-        const auto dismissOnFailure = qScopeGuard([&] {
-            if (prompt && !discarded)
-                prompt->reject();
-        });
-        Button *discard = nullptr;
-        for (auto *button : prompt->findChildren<Button *>()) {
-            if (button->text() == MainWindow::tr("Don't save"))
-                discard = button;
-        }
-        QVERIFY(discard);
-        discarded = true;
-        QTest::mouseClick(discard, Qt::LeftButton);
-    });
-    answer.start();
+    const auto name = documentWorkflowController->projectName();
+    const auto saveHeading = MainWindow::tr("Save changes to %1?").arg(
+        name.isEmpty() ? window.title() : name);
+    TestSupport::ModalDialogResponse<MessageDialog> answer(
+        [&](MessageDialog &prompt) {
+            discarded = TestSupport::clickDialogButton(prompt, MainWindow::tr("Don't save"));
+            QVERIFY(discarded);
+        },
+        [&saveHeading](const MessageDialog &prompt) { return prompt.heading().contains(saveHeading); });
     if (restart) {
         RestartDialog prompt(QStringLiteral("Apply changed settings"), true, &window);
         prompt.show();
-        QTRY_VERIFY(prompt.isVisible());
-        Button *now = nullptr;
-        for (auto *button : prompt.findChildren<Button *>()) {
-            if (button->text() == RestartDialog::tr("Restart Now"))
-                now = button;
-        }
-        QVERIFY(now);
-        QTest::mouseClick(now, Qt::LeftButton);
+        QTRY_VERIFY(QGuiApplication::modalWindow() == &prompt);
+        QVERIFY(TestSupport::clickDialogButton(prompt, RestartDialog::tr("Restart Now")));
     } else {
         QVERIFY(!window.close());
     }
@@ -322,6 +295,7 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior_data() 
 }
 
 void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
+    QFETCH(bool, dirty);
     QFETCH(bool, keepRunning);
     if (!qEnvironmentVariableIsSet("DSEL_TEST_GUI_LIFECYCLE")) {
         // Windowless cases open more documents after closing the last window.
@@ -337,38 +311,41 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     DocumentWindowManager windows(*fixture.context,
                                   keepRunning ? Behavior::KeepRunning : Behavior::Quit);
     auto &last = windows.createDocument();
-    auto &first = windows.createDocument();
-    const auto firstId = first.context->m_coreRuntime->documentVersion().documentId;
-    const auto kept = last.context->m_coreRuntime->documentVersion();
-    QPointer<MainWindow> importingWindow = first.window.get();
-    {
-        const SingletonRegistry::Scope scope(first.context->services());
-        Automation::PublicAutomationHostServices host;
-        windows.configureAutomation(host);
-        bool checked = false;
-        QTimer::singleShot(0, this, [&] {
-            auto *input = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
-            QVERIFY(input);
-            const auto dismiss = qScopeGuard([&] { input->reject(); });
-            const auto closed = host.closeDocument(*first.context->m_coreRuntime, true);
-            QVERIFY(!closed);
-            QCOMPARE(closed.getError().code, Automation::AutomationErrorCode::Busy);
-            QCOMPARE(windows.terminate(TerminationMode::Restart, TerminationSavePolicy::Discard),
-                     TerminationRequestResult::Busy);
-            QVERIFY(!last.context->m_coreRuntime->documentBusy(kept.documentId));
-            checked = true;
-        });
-        WindowDialogs::getText(first.window.get(), "Track", "Name", QLineEdit::Normal, {});
-        QVERIFY(checked);
-        const auto audio = fixture.directory.filePath("import.wav");
-        QVERIFY(TestSupport::writeWave(audio, QVector<float>(4800, 0.25f)));
-        documentImportController->requestImport({audio});
-        QVERIFY(first.context->hasPendingTasks());
+    // Check secondary-window shutdown once before exercising the last-window policies.
+    if (!dirty && !keepRunning) {
+        auto &other = windows.createDocument();
+        const auto otherId = other.context->m_coreRuntime->documentVersion().documentId;
+        const auto kept = last.context->m_coreRuntime->documentVersion();
+        QPointer<MainWindow> importingWindow = other.window.get();
+        {
+            const SingletonRegistry::Scope scope(other.context->services());
+            Automation::PublicAutomationHostServices host;
+            windows.configureAutomation(host);
+            bool checked = false;
+            QTimer::singleShot(0, this, [&] {
+                auto *input = qobject_cast<QInputDialog *>(QApplication::activeModalWidget());
+                QVERIFY(input);
+                const auto dismiss = qScopeGuard([&] { input->reject(); });
+                const auto closed = host.closeDocument(*other.context->m_coreRuntime, true);
+                QVERIFY(!closed);
+                QCOMPARE(closed.getError().code, Automation::AutomationErrorCode::Busy);
+                QCOMPARE(windows.terminate(TerminationMode::Restart, TerminationSavePolicy::Discard),
+                         TerminationRequestResult::Busy);
+                QVERIFY(!last.context->m_coreRuntime->documentBusy(kept.documentId));
+                checked = true;
+            });
+            WindowDialogs::getText(other.window.get(), "Track", "Name", QLineEdit::Normal, {});
+            QVERIFY(checked);
+            const auto audio = fixture.directory.filePath("import.wav");
+            QVERIFY(TestSupport::writeWave(audio, QVector<float>(4800, 0.25f)));
+            documentImportController->requestImport({audio});
+            QVERIFY(other.context->hasPendingTasks());
+        }
+        other.window->close();
+        QVERIFY(!windows.find(otherId));
+        QTRY_VERIFY(importingWindow.isNull());
+        QCOMPARE(last.context->m_coreRuntime->documentVersion(), kept);
     }
-    first.window->close();
-    QVERIFY(!windows.find(firstId));
-    QTRY_VERIFY(importingWindow.isNull());
-    QCOMPARE(last.context->m_coreRuntime->documentVersion(), kept);
     QVERIFY(last.window->isVisible());
     QVERIFY(QTest::qWaitForWindowExposed(last.window.get()));
     QVERIFY(!windows.terminating());
@@ -389,7 +366,6 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
         const auto global = button->mapToGlobal(button->boundingRect().center());
         QTest::mouseClick(window, Qt::LeftButton, {}, window->mapFromGlobal(global).toPoint());
     };
-    QFETCH(bool, dirty);
     auto &runtime = *last.context->m_coreRuntime;
     auto *bar = last.window->menuView();
     QVERIFY(bar);
@@ -425,18 +401,11 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
             QVERIFY(QMetaObject::invokeMethod(last.window.get(), "detachBottomPanel"));
         }
         bool canceled = false;
-        QTimer answer;
-        answer.setInterval(10);
-        connect(&answer, &QTimer::timeout, last.window.get(), [&] {
-            auto *prompt = QApplication::activeModalWidget();
-            if (!prompt)
-                return;
-            answer.stop();
-            const auto modality = keepRunning ? Qt::WindowModal : Qt::ApplicationModal;
-            const bool correctScope = prompt->windowModality() == modality;
-            canceled = clickDialogButton(MainWindow::tr("Cancel")) && correctScope;
+        TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &prompt) {
+            QVERIFY(isSaveConfirmation(prompt));
+            QCOMPARE(prompt.modality(), keepRunning ? Qt::WindowModal : Qt::ApplicationModal);
+            canceled = TestSupport::clickDialogButton(prompt, MainWindow::tr("Cancel"));
         });
-        answer.start();
         closeLastWindow();
         QTRY_VERIFY(canceled);
         QVERIFY(!windows.terminating());
@@ -446,17 +415,13 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
     }
 
     bool discarded = false;
-    QTimer discardPrompt;
-    discardPrompt.setInterval(10);
-    connect(&discardPrompt, &QTimer::timeout, this, [&] {
-        if (QApplication::activeModalWidget()) {
-            discardPrompt.stop();
-            discarded = clickDialogButton(MainWindow::tr("Don't save"));
-        }
-    });
+    TestSupport::ModalDialogResponse<MessageDialog> discardPrompt(
+        [&](MessageDialog &prompt) {
+            discarded = TestSupport::clickDialogButton(prompt, MainWindow::tr("Don't save"));
+            QVERIFY(discarded);
+        },
+        [&](const MessageDialog &) { return dirty && !discarded; });
     const auto close = [&] {
-        if (dirty)
-            discardPrompt.start();
         if (keepRunning && !dirty)
             closeProject->trigger();
         else
@@ -629,73 +594,73 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     b.window->setGeometry(ownerRect);
     ownerRect.moveBottomRight(available.bottomRight());
     detached->setGeometry(ownerRect);
-    EditorWorkspaceHost *editors[] = {a.window.get(), detached};
-    for (auto *origin : editors) {
-        auto *peer = origin == editors[0] ? editors[1] : editors[0];
-        a.window->setWorkflowWindow(origin);
-        QTimer::singleShot(0, this, [&] {
-            const auto cancel = qScopeGuard([] { clickDialogButton(MainWindow::tr("Cancel")); });
-            auto *prompt = QApplication::activeModalWidget();
-            QVERIFY(prompt && QTest::qWaitForWindowFocused(prompt));
-            QCOMPARE(prompt->windowHandle()->transientParent(), origin);
-            QVERIFY2(origin->geometry().contains(prompt->frameGeometry().center()),
-                     qPrintable(QDebug::toString(std::make_pair(prompt->frameGeometry(),
-                                                                 origin->geometry()))));
-            QVERIFY(WindowDialogs::blocks(*a.window));
-            QVERIFY(WindowDialogs::blocks(*detached));
-            QVERIFY(!WindowDialogs::blocks(*b.window));
-            const auto clickPeerFromOtherProject = [&](QWidget *expected) {
+    if (!restart) {
+        // Exercise project-modal routing before opening the application-wide exit prompt.
+        EditorWorkspaceHost *editors[] = {a.window.get(), detached};
+        for (auto *origin : editors) {
+            auto *peer = origin == editors[0] ? editors[1] : editors[0];
+            a.window->setWorkflowWindow(origin);
+            TestSupport::ModalDialogResponse<MessageDialog> cancel([&](MessageDialog &prompt) {
+                QVERIFY(isSaveConfirmation(prompt));
+                QVERIFY(QTest::qWaitForWindowFocused(&prompt));
+                QCOMPARE(prompt.transientParent(), origin);
+                QVERIFY2(origin->geometry().contains(prompt.frameGeometry().center()),
+                         qPrintable(QDebug::toString(std::make_pair(prompt.frameGeometry(),
+                                                                   origin->geometry()))));
+                QVERIFY(WindowDialogs::blocks(*a.window));
+                QVERIFY(WindowDialogs::blocks(*detached));
+                QVERIFY(!WindowDialogs::blocks(*b.window));
+                const auto clickPeerFromOtherProject = [&](QWindow *expected) {
+                    windows.activate(b);
+                    QVERIFY(QTest::qWaitForWindowActive(b.window.get()));
+                    QTest::mouseClick(peer, Qt::LeftButton, Qt::NoModifier, QPoint(40, 80));
+                    QVERIFY(QTest::qWaitForWindowFocused(expected));
+                };
+                clickPeerFromOtherProject(&prompt);
+                QVERIFY(!peer->close());
+                QVERIFY(peer->isVisible());
                 windows.activate(b);
                 QVERIFY(QTest::qWaitForWindowActive(b.window.get()));
-                QTest::mouseClick(peer, Qt::LeftButton, Qt::NoModifier,
-                                  QPoint(40, 80));
-                QVERIFY(QTest::qWaitForWindowFocused(expected));
-            };
-            clickPeerFromOtherProject(prompt);
-            QVERIFY(!peer->close());
-            QVERIFY(peer->isVisible());
-            windows.activate(b);
-            QVERIFY(QTest::qWaitForWindowActive(b.window.get()));
-            windows.activate(a);
-            QVERIFY(QTest::qWaitForWindowFocused(prompt));
-            if (origin == detached) {
-                QDialog child(prompt);
-                child.setWindowModality(Qt::WindowModal);
-                child.show();
-                QVERIFY(QTest::qWaitForWindowFocused(&child));
-                clickPeerFromOtherProject(&child);
-            }
-        });
-        QVERIFY(!windows.close(a, TerminationSavePolicy::Prompt));
-        if (QTest::currentTestFailed())
-            return;
-        QVERIFY(!WindowDialogs::blocks(*peer));
+                windows.activate(a);
+                QVERIFY(QTest::qWaitForWindowFocused(&prompt));
+                if (origin == detached) {
+                    QDialog child;
+                    WindowDialogs::setOwner(child, &prompt);
+                    child.setWindowModality(Qt::WindowModal);
+                    child.show();
+                    QVERIFY(QTest::qWaitForWindowFocused(&child));
+                    clickPeerFromOtherProject(child.windowHandle());
+                }
+                QVERIFY(TestSupport::clickDialogButton(prompt, MainWindow::tr("Cancel")));
+            });
+            QVERIFY(!windows.close(a, TerminationSavePolicy::Prompt));
+            if (QTest::currentTestFailed())
+                return;
+            QVERIFY(!WindowDialogs::blocks(*peer));
+        }
     }
     QVERIFY(detached->isVisible());
-    if (!restart)
+    if (restart)
+        a.window->setWorkflowWindow(detached);
+    else
         a.window->dockPanel();
     const QWindow *firstPromptOwner = restart ? static_cast<QWindow *>(detached) : a.window.get();
     const auto previousGeometry = appOptions->window()->mainWindowGeometry();
     int decisions = 0;
-    bool applicationScope = true;
-    QTimer answer;
-    connect(&answer, &QTimer::timeout, this, [&] {
-        auto *prompt = QApplication::activeModalWidget();
-        if (!prompt || !prompt->windowHandle() || !prompt->windowHandle()->isExposed())
-            return;
-        applicationScope &= prompt->windowModality() == Qt::ApplicationModal;
+    TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &prompt) {
+        QVERIFY(isSaveConfirmation(prompt));
+        QCOMPARE(prompt.modality(), Qt::ApplicationModal);
         ++decisions;
-        const auto respond = qScopeGuard([&] {
-            clickDialogButton(decisions == 1 ? MainWindow::tr(save ? "Save" : "Don't save")
-                                              : MainWindow::tr("Cancel"));
-        });
+        QVERIFY(decisions <= 2);
         const auto *owner = decisions == 1 ? firstPromptOwner : b.window.get();
-        QCOMPARE(prompt->windowHandle()->transientParent(), owner);
-        const auto bounds = prompt->windowHandle()->frameGeometry();
+        QCOMPARE(prompt.transientParent(), owner);
+        const auto bounds = prompt.frameGeometry();
         QVERIFY2(bounds.contains(owner->geometry().center()),
                  qPrintable(QDebug::toString(std::make_pair(bounds, owner->geometry()))));
+        const auto choice = decisions == 1 ? MainWindow::tr(save ? "Save" : "Don't save")
+                                           : MainWindow::tr("Cancel");
+        QVERIFY(TestSupport::clickDialogButton(prompt, choice));
     });
-    answer.start(10);
     if (restart) {
         QCOMPARE(windows.terminate(TerminationMode::Restart, TerminationSavePolicy::Prompt),
                  TerminationRequestResult::Busy);
@@ -706,9 +671,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
         QVERIFY(exit && exit->isEnabled());
         exit->trigger();
     }
-    answer.stop();
     QCOMPARE(decisions, 2);
-    QVERIFY(applicationScope);
     QVERIFY(!windows.find(documentA));
     QCOMPARE(windows.find(documentB), &b);
     QCOMPARE(b.context->m_appModel->tracks().first()->name(), QStringLiteral("Edited B"));
@@ -756,22 +719,20 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
             asked = true;
             if (remember)
                 QVERIFY(QTest::qWaitForWindowExposed(&dialog));
-            QCOMPARE(dialog.windowHandle()->transientParent(), detached);
+            QCOMPARE(dialog.transientParent(), detached);
             QVERIFY(!dialog.isCheckBoxChecked());
             if (remember) {
                 const auto *check = TestSupport::visibleControl(
                     QAccessible::queryAccessibleInterface(&dialog), QAccessible::CheckBox);
                 QVERIFY(check);
                 const auto *control = qobject_cast<QQuickItem *>(check->object());
-                QVERIFY(control && control->window());
-                const auto center = control->mapToGlobal(control->boundingRect().center());
-                auto *window = dialog.windowHandle();
-                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                                  window->mapFromGlobal(center).toPoint());
+                QVERIFY(control && control->window() == &dialog);
+                const auto center = control->mapToScene(control->boundingRect().center()).toPoint();
+                QTest::mouseClick(&dialog, Qt::LeftButton, Qt::NoModifier, center);
                 QVERIFY(dialog.isCheckBoxChecked());
             }
             if (!button.isEmpty())
-                QVERIFY(clickDialogButton(button));
+                QVERIFY(TestSupport::clickDialogButton(dialog, button));
         });
         command();
         QCOMPARE(asked, !button.isEmpty());
@@ -808,27 +769,23 @@ void NativeDesktopTests::newAndOpenFollowTheProjectWindowPreference() {
     QVERIFY(runtime.project().renameTrack({.expected = runtime.documentVersion()}, track,
                                           QStringLiteral("Unsaved")));
     const auto edited = runtime.documentVersion();
-    bool savePrompt = false;
-    QTimer cancelSave;
-    connect(&cancelSave, &QTimer::timeout, this, [&] {
-        if (auto *dialog = qobject_cast<Dialog *>(QApplication::activeModalWidget())) {
-            cancelSave.stop();
-            savePrompt =
-                !qobject_cast<MessageDialog *>(dialog) && dialog->windowHandle()->transientParent() == detached;
-            dialog->reject();
-        }
-    });
-    cancelSave.start(5);
-    newProject();
-    QTRY_VERIFY(savePrompt);
-    QTRY_VERIFY(!documentWorkflowController->busy());
+    {
+        bool savePrompt = false;
+        TestSupport::ModalDialogResponse<MessageDialog> cancelSave([&](MessageDialog &dialog) {
+            QVERIFY(isSaveConfirmation(dialog));
+            QCOMPARE(dialog.transientParent(), detached);
+            savePrompt = TestSupport::clickDialogButton(dialog, MainWindow::tr("Cancel"));
+        });
+        newProject();
+        QTRY_VERIFY(savePrompt && !documentWorkflowController->busy());
+    }
     QCOMPARE(runtime.documentVersion(), edited);
 
     {
-        AppOptionsDialog panel;
+        AppOptionsDialog panel(detached);
         TestSupport::openOptionsPage(panel, AppOptionsGlobal::General);
         auto *setting =
-            TestSupport::settingsItem(panel.rootObject(), QStringLiteral("projectWindowMode"));
+            TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("projectWindowMode"));
         QVERIFY(setting);
         TestSupport::chooseSetting(panel, setting,
                                    TestSupport::settingIndex(setting, int(ProjectWindowMode::Ask)));

@@ -31,7 +31,6 @@
 #include <QLocale>
 #include <QAccessible>
 #include <QQuickItem>
-#include <QQuickWidget>
 #include <QQuickWindow>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -68,8 +67,7 @@ void ApplicationGuiTests::playbackTextInputsValidateCommitAndCancel() {
     historyManager->reset();
     const auto original = TestSupport::projectSnapshot(*context->m_appModel);
     const auto before = runtime.documentVersion();
-    const auto enter = [&](PopupInlineEditLabel *label, const QString &value,
-                           Qt::Key finish = Qt::Key_Return) {
+    const auto draft = [&](PopupInlineEditLabel *label, const QString &value) {
         TransportInput::click(label, Qt::LeftButton, true);
         auto *input = TransportInput::editor(label);
         QVERIFY(input);
@@ -78,7 +76,12 @@ void ApplicationGuiTests::playbackTextInputsValidateCommitAndCancel() {
         QApplication::clipboard()->setText(value);
         QTest::keySequence(host, QKeySequence::SelectAll);
         QTest::keySequence(host, QKeySequence::Paste);
-        QTest::keyClick(host, finish);
+    };
+    const auto enter = [&](PopupInlineEditLabel *label, const QString &value,
+                           Qt::Key finish = Qt::Key_Return) {
+        draft(label, value);
+        if (!QTest::currentTestFailed())
+            QTest::keyClick(TransportInput::host(label), finish);
     };
     enter(tempo, QLocale().toString(132.5));
     if (QTest::currentTestFailed())
@@ -117,6 +120,21 @@ void ApplicationGuiTests::playbackTextInputsValidateCommitAndCancel() {
     QCOMPARE(position->text(), destination);
     QCOMPARE(runtime.documentVersion(), signatureEdit);
     QVERIFY(runtime.history().undo(commandContext()));
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
+    QVERIFY(!historyManager->canUndo());
+
+    playbackController->setPosition(0);
+    const auto hideTempo = QLocale().toString(144.0);
+    const auto beforeHide = runtime.documentVersion();
+    draft(tempo, hideTempo);
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(runtime.documentVersion(), beforeHide);
+    surface.window.hide();
+    QTRY_VERIFY(!tempo->editing());
+    QCOMPARE(context->m_appModel->timeline().tempoAt(0), 144.0);
+    QCOMPARE(runtime.documentVersion().revision, beforeHide.revision + 1);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
     QVERIFY(!historyManager->canUndo());

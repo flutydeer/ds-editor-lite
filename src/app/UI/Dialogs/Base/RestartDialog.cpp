@@ -1,27 +1,28 @@
 #include "RestartDialog.h"
 
 #include "Controller/AppController.h"
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
+#include <QGuiApplication>
 
-#include <QApplication>
-
-RestartDialog::RestartDialog(const QString &message, const bool canRestartLater, WindowDialogs::Owner parent)
-    : Dialog(parent), m_canRestartLater(canRestartLater) {
-    setModal(true);
+RestartDialog::RestartDialog(const QString &message, const bool canRestartLater,
+                             WindowDialogs::Owner owner)
+    : MessageDialog(tr("Information"), message, owner) {
+    constexpr int restartNow = 1;
     setMinimumWidth(360);
-    setWindowTitle(tr("Information"));
-    setTitle(tr("%1 requires a restart").arg(QApplication::applicationDisplayName()));
-    setMessage(message);
+    setHeading(tr("%1 requires a restart").arg(QGuiApplication::applicationDisplayName()));
+    addAccentButton(tr("Restart Now"), restartNow, QDialogButtonBox::AcceptRole);
+    if (canRestartLater)
+        addButton(tr("Restart Later"), 0, QDialogButtonBox::RejectRole);
 
-    m_btnRestartNow = new AccentButton(tr("Restart Now"));
-    setPositiveButton(m_btnRestartNow);
-    connect(m_btnRestartNow, &Button::clicked, this, &Dialog::accept);
-    connect(this, &Dialog::accepted, appController, &AppController::restart);
+    auto *controller = appController;
+    connect(this, &MessageDialog::buttonChosen, controller, [controller](int choice) {
+        if (choice == restartNow)
+            controller->restart();
+    });
+}
 
-    if (m_canRestartLater) {
-        m_btnRestartLater = new Button(tr("Restart Later"));
-        setNegativeButton(m_btnRestartLater);
-        connect(m_btnRestartLater, &Button::clicked, this, &Dialog::reject);
-    }
+void RestartDialog::showPrompt(const QString &message, WindowDialogs::Owner owner) {
+    auto *prompt = new RestartDialog(message, true, owner);
+    connect(prompt, &QuickDialogWindow::closed, prompt, &QObject::deleteLater);
+    prompt->show();
+    prompt->requestActivate();
 }

@@ -32,18 +32,14 @@
 #include <lite/Tasking/TaskManager.h>
 
 #include <QApplication>
-#include <QAbstractScrollArea>
-#include <QAbstractButton>
 #include <QCloseEvent>
+#include <QContextMenuEvent>
 #include <QDir>
 #include <QEnterEvent>
 #include <QEvent>
-#include <QLineEdit>
-#include <QPixmap>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScreen>
-#include <QScrollBar>
 #include <QSet>
 #include <QShortcut>
 #include <QSignalSpy>
@@ -624,6 +620,29 @@ static void verifyMirroredToolbarPopups(Bar::Window &window, const Clip &clip) {
     QTest::keyClick(keyWindow(), Qt::Key_X);
     QCOMPARE(field->property("text").toString(), QStringLiteral("x"));
     const auto originalName = clip.name();
+
+    const auto textPoint = TestSupport::quickCenter(field);
+    QContextMenuEvent textMenuEvent(QContextMenuEvent::Mouse, textPoint,
+                                   nameWindow->mapToGlobal(textPoint));
+    QCoreApplication::sendEvent(nameWindow, &textMenuEvent);
+    QTRY_VERIFY(field->property("menuVisible").toBool());
+    QVERIFY(nameWindow && nameWindow->isVisible());
+    auto *textMenu = static_cast<QWindow *>(nameWindow.data());
+    for (auto *popup : QGuiApplication::topLevelWindows()) {
+        if (popup->type() == Qt::Popup && popup->isVisible() &&
+            nameWindow->isAncestorOf(popup, QWindow::IncludeTransients)) {
+            textMenu = popup;
+            break;
+        }
+    }
+    QVERIFY(QTest::qWaitForWindowExposed(textMenu));
+    QCOMPARE(clip.name(), originalName);
+    QTest::keyClick(textMenu, Qt::Key_Escape);
+    QTRY_VERIFY(!field->property("menuVisible").toBool() && Bar::field(label) == field);
+    QVERIFY(nameWindow && nameWindow->isVisible());
+    QCOMPARE(field->property("text").toString(), QStringLiteral("x"));
+    QCOMPARE(clip.name(), originalName);
+
     QVERIFY(keyWindow());
     QTest::keyClick(keyWindow(), Qt::Key_Escape);
     QVERIFY(!Bar::field(label));
@@ -720,8 +739,11 @@ void ApplicationGuiTests::adaptiveClipToolbarNameMigrationKeepsTargetAndUndo() {
     QCOMPARE(label->property("text").toString(), second->name());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
-    if (popupFirst && !secondAudio)
+    if (popupFirst && !secondAudio) {
+        const auto beforeMenus = runtime.documentVersion();
         verifyMirroredToolbarPopups(window, *second);
+        QCOMPARE(runtime.documentVersion(), beforeMenus);
+    }
 }
 
 void ApplicationGuiTests::adaptiveClipToolbarOverflowKeepsTheNoteShortcut() {

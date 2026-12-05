@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
+import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 Rectangle {
     id: root
@@ -14,7 +15,7 @@ Rectangle {
     color: colors["surface.window"]
     property bool searching: false
     property string prefix: ""
-    property point windowOrigin: Qt.point(0, 0)
+    readonly property point windowOrigin: Geometry.screenOrigin(root, null, Qt.point(0, 0))
 
     function openSearch() {
         searching = true
@@ -139,6 +140,7 @@ Rectangle {
                 objectName: "optionsNavigation"
                 width: parent.width
                 height: rows.implicitHeight
+                focus: true
                 activeFocusOnTab: true
                 Accessible.role: Accessible.PageTabList
                 Accessible.name: qsTranslate("AppOptionsDialog", "Options")
