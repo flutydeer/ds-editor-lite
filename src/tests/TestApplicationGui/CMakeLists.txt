@@ -66,6 +66,8 @@ elseif(WIN32)
     # Both GUI suites use the Windows graphics device, including offscreen rendering.
     lite_register_test(${PROJECT_NAME} CATEGORY gui GUI RESOURCE_LOCK desktop
         TIMEOUT 900 FUNCTION_TIMEOUT 120)
+    # Start the longest suite alongside the independent tests on a fresh CI runner.
+    set_tests_properties(${PROJECT_NAME} PROPERTIES COST 600)
 else()
     lite_register_test(${PROJECT_NAME} CATEGORY gui GUI TIMEOUT 600 FUNCTION_TIMEOUT 120)
 endif()
