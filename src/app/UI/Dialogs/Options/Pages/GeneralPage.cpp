@@ -13,6 +13,7 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QJSValue>
+#include <QPointer>
 #include <QTimer>
 #include <algorithm>
 
@@ -120,21 +121,23 @@ void GeneralPage::browse(const QString &key) {
         OptionPageModel::browse(key);
         return;
     }
-    QString path;
     if (key == QStringLiteral("gameDirectory")) {
-        path = WindowDialogs::getExistingDirectory(
+        WindowDialogs::chooseDirectory(
             m_host, QCoreApplication::translate("FileSelector", "Select a Folder"),
-            QDir::currentPath());
+            QDir::currentPath(), [page = QPointer(this), key](const QString &path) {
+                if (page)
+                    page->commit(key, path);
+            });
     } else if (key == QStringLiteral("pitchModelPath") || key == QStringLiteral("libreSvipPath")) {
         const auto filter = key == QStringLiteral("pitchModelPath")
                                 ? tr("ONNX Files (*.onnx);;All Files (*)")
                                 : tr("Executable (*.exe)");
-        path = WindowDialogs::getOpenFileName(
+        const auto path = WindowDialogs::getOpenFileName(
             m_host, QCoreApplication::translate("FileSelector", "Select a File"),
             QDir::currentPath(), filter);
+        if (!path.isEmpty())
+            commit(key, path);
     }
-    if (!path.isEmpty())
-        commit(key, path);
 }
 
 QStringList GeneralPage::droppedPaths(const QString &key, const QList<QUrl> &urls) const {

@@ -2,8 +2,9 @@
 #define LITE_GUI_WINDOWDIALOGS_H
 
 #include "WindowOwner.h"
-#include <QFileDialog>
+#include <QDialog>
 #include <lite/Core/SingletonRegistry.h>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -38,13 +39,15 @@ namespace WindowDialogs {
     bool blocks(const QWindow &window);
     int exec(QDialog &dialog);
     QString getOpenFileName(Owner parent, const QString &caption, const QString &dir,
-                            const QString &filter);
+                            const QString &filter, QString *selectedFilter = nullptr);
     QStringList getOpenFileNames(Owner parent, const QString &caption, const QString &dir,
                                  const QString &filter);
     QString getSaveFileName(Owner parent, const QString &caption, const QString &dir,
                             const QString &filter, QString *selectedFilter = nullptr,
                             Qt::WindowModality modality = Qt::WindowModal);
-    QString getExistingDirectory(Owner parent, const QString &caption, const QString &dir = {});
+    // Delivers the selected directory after the modal picker closes.
+    void chooseDirectory(Owner parent, const QString &caption, const QString &dir,
+                         std::function<void(const QString &)> selected);
 }
 
 #endif

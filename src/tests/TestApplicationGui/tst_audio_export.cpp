@@ -20,15 +20,12 @@
 #include <lite/Support/ObjectContext.h>
 #include <lite/Tasking/TaskManager.h>
 
-#include <QAbstractButton>
 #include <QApplication>
 #include <QClipboard>
 #include <QDir>
 #include <QDate>
 #include <QFileInfo>
 #include <QFile>
-#include <QFileDialog>
-#include <QDialogButtonBox>
 #include <QKeySequence>
 #include <QPointer>
 #include <QScopeGuard>
@@ -317,45 +314,57 @@ void ApplicationGuiTests::exportFormatUpdatesFileNamePreview() {
     inspectExportPlan(dialog, {longPath}, {});
     if (QTest::currentTestFailed())
         return;
-    pasteText(controls.directory, output.path());
-
     auto *browse = exportItem(dialog, "audioExportBrowse");
     QVERIFY(browse);
-    const QDir canonicalOutput(QFileInfo(output.path()).canonicalFilePath());
+    QTemporaryDir browserRoot;
+    QVERIFY(browserRoot.isValid());
+    const QDir startFolder(QFileInfo(browserRoot.path()).canonicalFilePath());
+    const auto chosenName = QStringLiteral("target folder");
+    QVERIFY(startFolder.mkdir(QStringLiteral("another folder")));
+    QVERIFY(startFolder.mkdir(chosenName));
+    const QDir chosenFolder(startFolder.filePath(chosenName));
     const auto chooseDirectory = [&](bool cancel) {
-        bool entered = false;
-        QTimer answer;
-        answer.setSingleShot(true);
-        connect(&answer, &QTimer::timeout, &dialog, [&] {
-            QPointer<QFileDialog> picker =
-                qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
-            QVERIFY(picker);
-            const auto close = qScopeGuard([&] {
-                if (picker && picker->isVisible())
-                    picker->reject();
-            });
-            entered = true;
-            QCOMPARE(picker->acceptMode(), QFileDialog::AcceptOpen);
-            QCOMPARE(picker->fileMode(), QFileDialog::Directory);
-            if (cancel)
-                return;
-            picker->setDirectory(canonicalOutput.path());
-            auto *buttons = picker->findChild<QDialogButtonBox *>();
-            QVERIFY(buttons);
-            QAbstractButton *choose = nullptr;
-            for (auto *button : buttons->buttons()) {
-                if (buttons->buttonRole(button) == QDialogButtonBox::AcceptRole) {
-                    choose = button;
-                    break;
-                }
-            }
-            QVERIFY(choose && choose->isEnabled());
-            QTest::mouseClick(choose, Qt::LeftButton);
-        });
-        answer.start(0);
         clickControl(browse);
-        QVERIFY(entered);
+        QPointer<QQuickWindow> picker;
+        QTRY_VERIFY((picker = qobject_cast<QQuickWindow *>(QGuiApplication::modalWindow())) &&
+                    picker.data() != &dialog);
+        const auto close = qScopeGuard([&] {
+            if (picker && picker->isVisible())
+                picker->close();
+        });
+        QCOMPARE(picker->transientParent(), &dialog);
+        QCOMPARE(picker->modality(), Qt::WindowModal);
+        QVERIFY(QTest::qWaitForWindowExposed(picker.data()));
+        auto *folders = TestSupport::findQuickItem(picker->contentItem(), [](QQuickItem *item) {
+            return item->objectName() == QStringLiteral("folderDialogListView");
+        });
+        QVERIFY(folders);
+        auto *model = folders->property("model").value<QObject *>();
+        QVERIFY(model);
+        QTRY_COMPARE(QFileInfo(model->property("folder").toUrl().toLocalFile()).canonicalFilePath(),
+                     startFolder.path());
+        if (cancel) {
+            QTest::keyClick(picker.data(), Qt::Key_Escape);
+        } else {
+            QQuickItem *target = nullptr;
+            QTRY_VERIFY((target = TestSupport::findQuickItem(folders, [&](QQuickItem *item) {
+                return item->property("fileName").toString() == chosenName;
+            })));
+            clickControl(target);
+            QTRY_COMPARE(folders->property("currentItem").value<QQuickItem *>(), target);
+            const auto label = QCoreApplication::translate("QPlatformTheme", "Open");
+            QQuickItem *open = nullptr;
+            QTRY_VERIFY((open = TestSupport::findQuickItem(picker->contentItem(), [&](QQuickItem *item) {
+                return item->isVisible() && item->isEnabled() &&
+                       item->metaObject()->indexOfSignal("clicked()") >= 0 &&
+                       item->property("text").toString() == label;
+            })));
+            clickControl(open);
+        }
+        QTRY_VERIFY(!picker || !picker->isVisible());
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &dialog);
     };
+    pasteText(controls.directory, startFolder.path());
     const auto beforeBrowse = controls.exporter->config();
     chooseDirectory(true);
     if (QTest::currentTestFailed())
@@ -364,19 +373,20 @@ void ApplicationGuiTests::exportFormatUpdatesFileNamePreview() {
     QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_Flac));
     for (const auto mixing : {AudioExporterConfig::MO_Mixed, AudioExporterConfig::MO_Separated}) {
         QVERIFY(chooseOption(controls.mixing, mixing));
+        pasteText(controls.directory, startFolder.path());
         chooseDirectory(false);
         if (QTest::currentTestFailed())
             return;
         pasteText(controls.fileName, QStringLiteral("chosen"));
         QCOMPARE(controls.fileType->property("currentIndex").toInt(),
                  int(AudioExporterConfig::FT_Flac));
-        QCOMPARE(QDir::cleanPath(controls.directory->property("text").toString()),
-                 QDir::cleanPath(canonicalOutput.path()));
+        QTRY_COMPARE(QDir::cleanPath(controls.directory->property("text").toString()),
+                     chosenFolder.path());
         const auto expectedFiles =
             mixing == AudioExporterConfig::MO_Mixed
-                ? QStringList{canonicalOutput.filePath(QStringLiteral("chosen.flac"))}
-                : QStringList{canonicalOutput.filePath(QStringLiteral("chosen_1_Lead.flac")),
-                              canonicalOutput.filePath(QStringLiteral("chosen_2_Harmony.flac"))};
+                ? QStringList{chosenFolder.filePath(QStringLiteral("chosen.flac"))}
+                : QStringList{chosenFolder.filePath(QStringLiteral("chosen_1_Lead.flac")),
+                              chosenFolder.filePath(QStringLiteral("chosen_2_Harmony.flac"))};
         QCOMPARE(controls.exporter->dryRun(), expectedFiles);
     }
 
@@ -386,6 +396,7 @@ void ApplicationGuiTests::exportFormatUpdatesFileNamePreview() {
     QVERIFY(afterSettings && afterSettings.get().audio == settings.get().audio);
     QVERIFY(!historyManager->canUndo());
     QVERIFY(QDir(output.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
+    QVERIFY(chosenFolder.entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
 }
 
 void ApplicationGuiTests::exportSourcesAndMixingUpdateFilePlan() {
@@ -675,8 +686,18 @@ void ApplicationGuiTests::exportAdvancedLinkOpensTheAdvancedDialog() {
     QVERIFY(chooseOption(advancedControls.fileType, AudioExporterConfig::FT_Flac));
     QVERIFY(chooseOption(advancedControls.compression, 8));
     const auto advancedConfiguration = advanced->configuration();
-    QVERIFY(advanced->close());
-    QTRY_VERIFY(advanced.isNull());
+    {
+        const auto nativeDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+        QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+        const auto restorePicker = qScopeGuard(
+            [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDisabled); });
+        clickControl(exportItem(*advanced, "audioExportBrowse"));
+        QPointer<QQuickWindow> picker;
+        QTRY_VERIFY((picker = qobject_cast<QQuickWindow *>(QGuiApplication::modalWindow())) &&
+                    picker->transientParent() == advanced.data());
+        QVERIFY(advanced->close());
+        QTRY_VERIFY(advanced.isNull() && (!picker || !picker->isVisible()));
+    }
 
     AudioExportDialog reopened;
     reopened.setConfiguration(advancedConfiguration);

@@ -63,18 +63,11 @@ namespace AudioFilePicker {
 
         QString selectedFilter;
         const bool hadOwner = bool(owner);
-        {
-            QFileDialog picker(owner.widget(), caption, directory, filters.join(";;"));
-            picker.setFileMode(QFileDialog::ExistingFile);
-            picker.setWindowModality(owner ? Qt::WindowModal : Qt::ApplicationModal);
-            // The platform picker resolves its parent before any QWidget polish event.
-            WindowDialogs::setOwner(picker, owner);
-            if (WindowDialogs::exec(picker) != QDialog::Accepted || (hadOwner && !owner)) {
-                path.clear();
-                return nullptr;
-            }
-            path = picker.selectedFiles().value(0);
-            selectedFilter = picker.selectedNameFilter();
+        path = WindowDialogs::getOpenFileName(owner, caption, directory, filters.join(";;"),
+                                               &selectedFilter);
+        if (hadOwner && !owner) {
+            path.clear();
+            return nullptr;
         }
         if (path.isEmpty())
             return nullptr;

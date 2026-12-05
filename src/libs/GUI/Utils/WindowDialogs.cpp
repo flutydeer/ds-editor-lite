@@ -2,6 +2,7 @@
 
 #include <QApplication>
 #include <QEvent>
+#include <QFileDialog>
 #include <QPointer>
 #include <QScreen>
 #include <QTimer>
@@ -403,9 +404,7 @@ namespace WindowDialogs {
         QFileDialog dialog(parent.widget(), caption, dir, filter);
         dialog.setFileMode(mode);
         dialog.setAcceptMode(accept);
-        if (mode == QFileDialog::Directory)
-            dialog.setOption(QFileDialog::ShowDirsOnly);
-        if (selectedFilter)
+        if (selectedFilter && !selectedFilter->isEmpty())
             dialog.selectNameFilter(*selectedFilter);
         dialog.setWindowModality(modality);
         if (execPlatformDialog(dialog, parent) != QDialog::Accepted)
@@ -416,9 +415,10 @@ namespace WindowDialogs {
     }
 
     QString getOpenFileName(Owner parent, const QString &caption, const QString &dir,
-                            const QString &filter) {
+                            const QString &filter, QString *selectedFilter) {
         return choose(parent, caption, dir, filter, QFileDialog::ExistingFile,
-                      QFileDialog::AcceptOpen)
+                      QFileDialog::AcceptOpen, selectedFilter,
+                      parent ? Qt::WindowModal : Qt::ApplicationModal)
             .value(0);
     }
 
@@ -434,11 +434,6 @@ namespace WindowDialogs {
                             Qt::WindowModality modality) {
         return choose(parent, caption, dir, filter, QFileDialog::AnyFile, QFileDialog::AcceptSave,
                       selectedFilter, modality)
-            .value(0);
-    }
-
-    QString getExistingDirectory(Owner parent, const QString &caption, const QString &dir) {
-        return choose(parent, caption, dir, {}, QFileDialog::Directory, QFileDialog::AcceptOpen)
             .value(0);
     }
 }

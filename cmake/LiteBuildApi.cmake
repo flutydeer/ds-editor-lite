@@ -117,6 +117,7 @@ function(lite_deploy_application _target)
 
     _lite_find_qt_deploy_tool(_deploy_tool)
     set(_qml_dir "${CMAKE_CURRENT_SOURCE_DIR}/UI")
+    set(_gui_qml_dir "${CMAKE_CURRENT_SOURCE_DIR}/../libs/GUI/Utils")
 
     if(LITE_INSTALL)
         set(_install_copy_args INSTALL_DIR .)
@@ -131,6 +132,7 @@ function(lite_deploy_application _target)
                 --verbose 0
                 --translations zh_CN
                 --qmldir "${_qml_dir}"
+                --qmldir "${_gui_qml_dir}"
                 --plugindir "$<TARGET_FILE_DIR:${_target}>/plugins"
                 --no-system-d3d-compiler
                 --no-compiler-runtime
@@ -446,6 +448,7 @@ function(lite_deploy_application _target)
                     --plugindir \"\${CMAKE_INSTALL_PREFIX}/${LITE_INSTALL_RUNTIME_DIR}/plugins\"
                     --translations zh_CN
                     --qmldir \"${_qml_dir}\"
+                    --qmldir \"${_gui_qml_dir}\"
                     --no-system-d3d-compiler
                     --no-compiler-runtime
                     --no-opengl-sw

@@ -2,7 +2,6 @@
 #include <lite/GUI/Utils/WindowDialogs.h>
 
 #include <QDropEvent>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QMimeData>
 #include <QPushButton>
@@ -97,18 +96,18 @@ void FileSelector::dropEvent(QDropEvent *event) {
 }
 
 void FileSelector::onBrowseButtonClicked() {
-    QString selectedPath;
+    const auto applySelection = [this](const QString &path) {
+        if (!path.isEmpty()) {
+            setPath(path);
+            Q_EMIT pathChanged(path);
+        }
+    };
     if (m_dirMode) {
-        selectedPath =
-            WindowDialogs::getExistingDirectory(this, tr("Select a Folder"), QDir::currentPath());
+        WindowDialogs::chooseDirectory(this, tr("Select a Folder"), QDir::currentPath(),
+                                            applySelection);
     } else {
-        selectedPath = WindowDialogs::getOpenFileName(this, tr("Select a File"),
-                                                      QDir::currentPath(), m_filter);
-    }
-
-    if (!selectedPath.isEmpty()) {
-        m_lineEdit->setText(selectedPath);
-        Q_EMIT pathChanged(selectedPath);
+        applySelection(WindowDialogs::getOpenFileName(this, tr("Select a File"),
+                                                     QDir::currentPath(), m_filter));
     }
 }
 

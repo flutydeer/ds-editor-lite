@@ -10,6 +10,7 @@
 #include <QCoreApplication>
 #include <QFontMetrics>
 #include <QLocale>
+#include <QPointer>
 #include <algorithm>
 
 OptionPageModel::OptionPageModel(AppOptionsDialog *host, AppOptionsGlobal::Option option)
@@ -50,13 +51,15 @@ double OptionPageModel::evaluateExpression(QString text) const {
 }
 
 void OptionPageModel::browse(const QString &key) {
-    const auto path = WindowDialogs::getExistingDirectory(
-        m_host, QCoreApplication::translate("PathEditor", "Browse directory"));
-    if (!path.isEmpty()) {
-        auto paths = values().value(key).toStringList();
-        paths.append(QDir::toNativeSeparators(path));
-        commit(key, paths);
-    }
+    WindowDialogs::chooseDirectory(
+        m_host, QCoreApplication::translate("PathEditor", "Browse directory"), {},
+        [page = QPointer(this), key](const QString &path) {
+            if (!page)
+                return;
+            auto paths = page->values().value(key).toStringList();
+            paths.append(QDir::toNativeSeparators(path));
+            page->commit(key, paths);
+        });
 }
 
 QStringList OptionPageModel::droppedPaths(const QString &, const QList<QUrl> &urls) const {

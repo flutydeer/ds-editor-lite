@@ -185,12 +185,11 @@ void PathEditor::editRowWithEmptyCheck(int row) {
 }
 
 void PathEditor::onAddClicked() {
-    const auto dir =
-        QDir::toNativeSeparators(WindowDialogs::getExistingDirectory(this, tr("Browse directory")));
-    if (!dir.isEmpty()) {
-        m_listWidget->addItem(createEditableItem(dir));
-        Q_EMIT pathsChanged();
-    }
+    WindowDialogs::chooseDirectory(this, tr("Browse directory"), {},
+        [this](const QString &directory) {
+            m_listWidget->addItem(createEditableItem(QDir::toNativeSeparators(directory)));
+            Q_EMIT pathsChanged();
+        });
 }
 
 void PathEditor::onDeleteClicked() {

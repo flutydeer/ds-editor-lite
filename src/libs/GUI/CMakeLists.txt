@@ -4,7 +4,7 @@ project(GUI LANGUAGES CXX)
 # animation framework, base interfaces and rendering utilities. Organized into
 # Controls/Theme/Animation/Base/Utils subfolders; consumed as <lite/GUI/.../Xxx.h>.
 qm_find_qt(Gui Svg Quick)
-find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QuickDialogs2)
 
 # SvsExpression{,Double}SpinBox evaluate math expressions via tinyexpr.
 find_package(unofficial-tinyexpr CONFIG REQUIRED)
@@ -20,6 +20,11 @@ endif()
 
 lite_add_library(GUI STATIC QT_AUTOGEN SOURCES ${_src})
 add_library(lite::GUI ALIAS GUI)
+qt_add_resources(GUI lite_gui_folder_picker
+    PREFIX "/lite/gui"
+    BASE Utils
+    FILES Utils/FolderPicker.qml
+)
 
 target_link_libraries(GUI PUBLIC
     Qt${QT_VERSION_MAJOR}::Core

@@ -497,12 +497,11 @@ namespace Audio::Internal {
         const SingletonRegistry::Scope scope(ObjectContext::of(this));
         const auto start =
             QDir(projectDirectory()).absoluteFilePath(configuration().fileDirectory());
-        const auto directory =
-            WindowDialogs::getExistingDirectory(this, tr("Select Output Folder"), start);
-        if (!directory.isEmpty()) {
-            const auto canonical = QFileInfo(directory).canonicalFilePath();
-            setDirectory(canonical.isEmpty() ? directory : canonical);
-        }
+        WindowDialogs::chooseDirectory(this, tr("Select Output Folder"), start,
+            [this](const QString &directory) {
+                const auto canonical = QFileInfo(directory).canonicalFilePath();
+                setDirectory(canonical.isEmpty() ? directory : canonical);
+            });
     }
 
     void AudioExportDialog::showDryRunResult() {
