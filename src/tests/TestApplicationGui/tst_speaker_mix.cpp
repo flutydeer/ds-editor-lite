@@ -52,7 +52,6 @@
 #include <QQuickWidget>
 #include <QQmlEngine>
 #include <QQuickWindow>
-#include <QTimer>
 #include <QWindow>
 #include <QPointer>
 #include <QTemporaryDir>
@@ -353,30 +352,21 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     const auto *presetEdit = historyManager->nextUndoEntry();
     {
         bool inspected = false;
-        QTimer answer;
-        answer.setInterval(10);
-        connect(&answer, &QTimer::timeout, &host, [&] {
-            auto *dialog = qobject_cast<SpeakerMixDialog *>(QApplication::activeModalWidget());
-            if (!dialog)
-                return;
-            answer.stop();
-            const auto close = qScopeGuard([&] {
-                if (dialog->isVisible())
-                    dialog->reject();
-            });
-            auto *list = dialog->findChild<SpeakerMixList *>();
+        QPointer<SpeakerMixDialog> openDialog;
+        TestSupport::ModalDialogResponse<SpeakerMixDialog> answer([&](SpeakerMixDialog &dialog) {
+            openDialog = &dialog;
+            auto *list = dialog.findChild<SpeakerMixList *>();
             QVERIFY(list);
             QCOMPARE(list->getValues(), QVector<int>({30, 70}));
-            QTest::mouseClick(dialog->okButton(), Qt::LeftButton);
+            QTest::mouseClick(dialog.okButton(), Qt::LeftButton);
             inspected = true;
         });
-        answer.start();
         choose(QCoreApplication::translate(clipTarget ? "ClipEditorToolBarViewPrivate"
                                                       : "TrackControlView",
                                            "Manage mix presets..."));
+        QTRY_VERIFY(inspected && !openDialog);
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(inspected);
         QCOMPARE(runtime.documentVersion(), presetVersion);
         QCOMPARE(historyManager->nextUndoEntry(), presetEdit);
         QCOMPARE(mix().sourcePresetId, saved->id);
@@ -425,7 +415,57 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         QCOMPARE(modelClip->speakerInfo().id(), first.id());
         QVERIFY(runtime.history().undo(commandContext()));
         QVERIFY(modelClip->usesTrackVoiceContext());
+        return;
     }
+
+    const auto supported = LanguageCompatibility::supportedLanguages(singer);
+    QString unsupported;
+    for (const auto &language : {QStringLiteral("jpn"), QStringLiteral("deu"),
+                                 QStringLiteral("fra")}) {
+        if (!supported.contains(language)) {
+            unsupported = language;
+            break;
+        }
+    }
+    QVERIFY(!unsupported.isEmpty());
+    const Automation::NoteDraftDto note{.length = 480,
+                                        .lyric = QStringLiteral("la"),
+                                        .language = unsupported};
+    QVERIFY(runtime.notes().insertNotes(commandContext(), Automation::ClipId(modelClip->id()),
+                                        {note}));
+    QCoreApplication::processEvents();
+    QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+    historyManager->reset();
+    const auto before = runtime.documentVersion();
+    for (const bool accept : {false, true}) {
+        bool answered = false;
+        TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &dialog) {
+            QCOMPARE(dialog.transientParent(), &host);
+            QCOMPARE(dialog.title(), TrackControlView::tr("Change Singer"));
+            QVERIFY(dialog.message().contains(LanguageDisplayUtils::displayName(unsupported)));
+            QCOMPARE(runtime.documentVersion(), before);
+            const auto choice = accept ? TrackControlView::tr("Continue")
+                                       : TrackControlView::tr("Cancel");
+            connect(&dialog, &MessageDialog::buttonChosen, &host, [&] {
+                answered = true;
+                QCOMPARE(runtime.documentVersion().revision, before.revision + (accept ? 1 : 0));
+                QCOMPARE(historyManager->canUndo(), accept);
+            }, Qt::SingleShotConnection);
+            QVERIFY(TestSupport::clickDialogButton(dialog, choice));
+        });
+        choose(saved->name);
+        QTRY_VERIFY(answered);
+        if (QTest::currentTestFailed())
+            return;
+    }
+    QCOMPARE(modelTrack->speakerMixData().sourcePresetId, saved->id);
+    QCOMPARE(modelClip->speakerMixData(), modelTrack->speakerMixData());
+    const auto *conflictedNote = modelClip->notes().toList().value(0);
+    QVERIFY(conflictedNote);
+    QCOMPARE(conflictedNote->language(), unsupported);
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(modelTrack->speakerMixData().mode, SpeakerMixModel::SingerSourceMode::Single);
+    QVERIFY(!historyManager->canUndo());
 }
 
 void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair_data() {
@@ -581,6 +621,8 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
 
     bool confirmSeen = false;
     bool mixDialogSeen = false;
+    bool answered = false;
+    QPointer<MessageDialog> openConfirmation;
     bool bumped = false;
     const auto bumpRevision = [&] {
         if (bumped)
@@ -592,9 +634,53 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
     const auto translated = [](const char *text) {
         return QCoreApplication::translate("ClipEditorToolBarViewPrivate", text);
     };
+    const auto expectUntouched = [&] {
+        QCOMPARE(modelClip->fallbackLanguage(), clipFallback);
+        QCOMPARE(modelClip->speakerMixData().mode, SpeakerMixModel::SingerSourceMode::Single);
+        QCOMPARE(resolvedNote->pronunciation().edited, QStringLiteral("laa"));
+        QCOMPARE(declaredNote->language(), unsupported);
+        QCOMPARE(declaredNote->pronunciation().edited, QStringLiteral("manual"));
+    };
+    const auto verifyAnswer = [&] {
+        answered = true;
+        QVERIFY(!WindowDialogs::DialogExecution::activeFor(context->services()));
+        QCOMPARE(mixDialogSeen, entry == QStringLiteral("manage"));
+        if (answer == QStringLiteral("cancel")) {
+            expectUntouched();
+            QCOMPARE(runtime.documentVersion(), before);
+            QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
+            QVERIFY(!historyManager->canUndo());
+            return;
+        }
+        if (bump != QStringLiteral("none")) {
+            QVERIFY(bumped);
+            expectUntouched();
+            // Only the document edit that raced the confirmation reached the model.
+            QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
+            return;
+        }
+
+        QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
+        QCOMPARE(modelClip->fallbackLanguage(), targetFallback);
+        const auto mix = modelClip->speakerMixData();
+        QCOMPARE(mix.mode, SpeakerMixModel::SingerSourceMode::FixedMix);
+        QCOMPARE(mix.sources.size(), 2);
+        QVERIFY2(resolvedNote->pronunciation().edited.isEmpty(),
+                 "the resolved language moves with the applied route");
+        QVERIFY(resolvedNote->phonemes().nameSeq.original.isEmpty());
+        QVERIFY(resolvedNote->phonemes().nameSeq.isEdited());
+        if (answer == QStringLiteral("keep")) {
+            QCOMPARE(declaredNote->language(), unsupported);
+            QCOMPARE(declaredNote->pronunciation().edited, QStringLiteral("manual"));
+        } else {
+            QCOMPARE(declaredNote->language(), targetFallback);
+            QVERIFY(declaredNote->pronunciation().edited.isEmpty());
+        }
+    };
     TestSupport::ModalDialogResponse<SpeakerMixDialog> respondToMix([&](SpeakerMixDialog &mix) {
         QVERIFY(!mixDialogSeen);
         mixDialogSeen = true;
+        QVERIFY(WindowDialogs::DialogExecution::activeFor(context->services()));
         if (bump == QStringLiteral("manage"))
             bumpRevision();
         QTest::mouseClick(mix.okButton(), Qt::LeftButton);
@@ -602,6 +688,8 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
     TestSupport::ModalDialogResponse<MessageDialog> respondToConfirmation([&](MessageDialog &confirm) {
         QVERIFY(!confirmSeen);
         confirmSeen = true;
+        openConfirmation = &confirm;
+        QVERIFY(WindowDialogs::DialogExecution::activeFor(context->services()));
         QCOMPARE(confirm.title(), translated("Change Singer"));
         const auto cancel = translated("Cancel");
         const auto keep = translated("Keep Languages");
@@ -629,70 +717,25 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
         const auto choice = answer == QStringLiteral("cancel")
                                 ? cancel
                                 : (answer == QStringLiteral("keep") ? keep : repair);
+        // Observe the command after its button handler and before QtTest drains inference events.
+        connect(&confirm, &MessageDialog::buttonChosen, &toolbar, verifyAnswer,
+                Qt::SingleShotConnection);
         QVERIFY(TestSupport::clickDialogButton(confirm, choice));
     });
-    QTimer watchdog;
-    watchdog.setSingleShot(true);
-    connect(&watchdog, &QTimer::timeout, &toolbar, [&] {
-        if (auto *prompt = qobject_cast<MessageDialog *>(QGuiApplication::modalWindow()))
-            prompt->reject();
-        else if (auto *modal = QApplication::activeModalWidget())
-            modal->close();
-        QFAIL("The clip voice menu did not finish its confirmation");
-    });
-    watchdog.start(30000);
     const auto choose = [&](const QString &text) {
         TestSupport::ClipBar::click(toolbar, combo);
         const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
         TestSupport::choosePopupSubmenuAction(title, text);
     };
     choose(entry == QStringLiteral("preset") ? saved->name : translated("Manage mix presets..."));
-    watchdog.stop();
-    if (QTest::currentTestFailed())
+    QTRY_VERIFY2(answered && (!openConfirmation || !openConfirmation->isVisible()),
+                 "the language confirmation must open and close through its buttons");
+    if (QTest::currentTestFailed() || answer == QStringLiteral("cancel") ||
+        bump != QStringLiteral("none"))
         return;
-
-    const auto mix = [&] { return modelClip->speakerMixData(); };
-    const auto expectUntouched = [&] {
-        QCOMPARE(modelClip->fallbackLanguage(), clipFallback);
-        QCOMPARE(mix().mode, SpeakerMixModel::SingerSourceMode::Single);
-        QCOMPARE(resolvedNote->pronunciation().edited, QStringLiteral("laa"));
-        QCOMPARE(declaredNote->language(), unsupported);
-        QCOMPARE(declaredNote->pronunciation().edited, QStringLiteral("manual"));
-    };
-    QVERIFY2(confirmSeen, "a cross-language preset must ask before it clears word data");
-    QCOMPARE(mixDialogSeen, entry == QStringLiteral("manage"));
-
-    if (answer == QStringLiteral("cancel")) {
-        expectUntouched();
-        QCOMPARE(runtime.documentVersion(), before);
-        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
-        QVERIFY(!historyManager->canUndo());
-        return;
-    }
-    if (bump != QStringLiteral("none")) {
-        QVERIFY(bumped);
-        expectUntouched();
-        // Only the document edit that raced the confirmation reached the model.
-        QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-        return;
-    }
-
-    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-    QCOMPARE(modelClip->fallbackLanguage(), targetFallback);
-    QCOMPARE(mix().mode, SpeakerMixModel::SingerSourceMode::FixedMix);
-    QCOMPARE(mix().sources.size(), 2);
-    QVERIFY2(resolvedNote->pronunciation().edited.isEmpty(),
-             "the resolved language moves with the applied route");
-    QVERIFY(resolvedNote->phonemes().nameSeq.original.isEmpty());
-    QVERIFY(resolvedNote->phonemes().nameSeq.isEdited());
-    if (answer == QStringLiteral("keep")) {
-        QCOMPARE(declaredNote->language(), unsupported);
-        QCOMPARE(declaredNote->pronunciation().edited, QStringLiteral("manual"));
-    } else {
-        QCOMPARE(declaredNote->language(), targetFallback);
-        QVERIFY(declaredNote->pronunciation().edited.isEmpty());
-    }
     QVERIFY(runtime.history().undo(commandContext()));
+    // Undo restores the edited words. The restored singer regenerates the original pronunciation.
+    drain();
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
 }

@@ -43,6 +43,7 @@
 #include <QTimer>
 #include <algorithm>
 #include <optional>
+#include <utility>
 
 using namespace ClipEditorGlobal;
 using SpeakerMixModel::SpeakerMixData;
@@ -593,19 +594,31 @@ void ClipEditorToolBarViewPrivate::rename(QQuickItem *item, bool leftRounded, bo
         m_edited.clear();
 }
 
-bool ClipEditorToolBarViewPrivate::confirmLanguageRepair(
-    const SingerInfo &targetSinger, Automation::LanguageRepair &languageRepair) const {
-    languageRepair = Automation::LanguageRepair::None;
+template <typename Dialog>
+void ClipEditorToolBarViewPrivate::closeWhenClipChanges(Dialog &dialog) {
+    const auto target = m_singingClip;
+    connect(this, &QObject::destroyed, &dialog, &QObject::deleteLater);
+    connect(this, &ClipEditorToolBarViewPrivate::singerChanged, &dialog, [this, &dialog, target] {
+        if (dialog.isVisible() && (!target || target != m_singingClip))
+            dialog.reject();
+    });
+}
+
+void ClipEditorToolBarViewPrivate::confirmLanguageRepair(
+    const SingerInfo &targetSinger, std::function<void(Automation::LanguageRepair)> apply) {
     if (!m_singingClip)
-        return true;
+        return;
 
     QList<Note *> notes;
     for (const auto note : m_singingClip->notes())
         notes.append(note);
     const auto targetLanguage = LanguageCompatibility::fallbackLanguage(targetSinger);
     const auto impact = LanguageCompatibility::repairImpact(notes, targetSinger);
-    if (impact.isEmpty())
-        return true;
+    if (impact.isEmpty()) {
+        apply(Automation::LanguageRepair::None);
+        refreshSingerComboPresentation();
+        return;
+    }
 
     QStringList lines;
     if (impact.conflictedNotes > 0) {
@@ -630,23 +643,32 @@ bool ClipEditorToolBarViewPrivate::confirmLanguageRepair(
     }
 
     auto *dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'),
-                                     EditorInputSurface(q_ptr->quickContent()).renderWindow());
+                                      EditorInputSurface(q_ptr->quickContent()).renderWindow());
+    constexpr int keep = 1;
+    constexpr int repair = 2;
     dialog->setProjectModal();
     dialog->addButton(tr("Cancel"), 0, QDialogButtonBox::RejectRole);
-    dialog->addButton(tr("Keep Languages"), 1, QDialogButtonBox::AcceptRole);
+    dialog->addButton(tr("Keep Languages"), keep, QDialogButtonBox::AcceptRole);
     if (!targetLanguage.isEmpty())
         dialog->addAccentButton(
-            tr("Repair to %1").arg(LanguageDisplayUtils::displayName(targetLanguage)), 2,
+            tr("Repair to %1").arg(LanguageDisplayUtils::displayName(targetLanguage)), repair,
             QDialogButtonBox::AcceptRole);
-    const auto choice = dialog->exec();
-    dialog->deleteLater();
-    // Dismissing the dialog leaves the accepted id unset, so only the two
-    // explicit accept choices continue the singer change.
-    if (choice != 1 && choice != 2)
-        return false;
-    if (choice == 2)
-        languageRepair = Automation::LanguageRepair::MapUnsupportedToDefault;
-    return true;
+    closeWhenClipChanges(*dialog);
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+    connect(dialog, &QObject::destroyed, this,
+            &ClipEditorToolBarViewPrivate::refreshSingerComboPresentation);
+    auto chosen = [this, target = m_singingClip, apply = std::move(apply)](int choice) {
+        if (!target || target != m_singingClip || (choice != keep && choice != repair))
+            return;
+        const SingletonRegistry::Scope scope(m_context);
+        apply(choice == repair ? Automation::LanguageRepair::MapUnsupportedToDefault
+                               : Automation::LanguageRepair::None);
+    };
+    connect(dialog, &MessageDialog::buttonChosen, this, std::move(chosen),
+            Qt::SingleShotConnection);
+    // Cocoa sheets use a native run loop. Showing the window lets the menu's release finish.
+    dialog->show();
+    dialog->requestActivate();
 }
 
 void ClipEditorToolBarViewPrivate::onSingerEdited() {
@@ -655,32 +677,26 @@ void ClipEditorToolBarViewPrivate::onSingerEdited() {
         return;
 
     const bool inherit = m_cbSinger->isInheritSelected();
-    const QPointer<SingingClip> edited = m_singingClip;
+    const auto clipId = Automation::ClipId(m_singingClip->id());
     const auto targetSpeaker = m_cbSinger->currentSpeaker();
     const auto targetSinger =
         inherit ? m_singingClip->trackSingerInfo() : m_cbSinger->currentSinger();
-    auto *runtime = AppContext::instance<Automation::CoreRuntime>();
+    const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
     // The confirmation describes the current revision, so the command keeps
     // targeting it: a document change while the dialog is open fails instead of
     // clearing pronunciations the user never saw counted.
     const auto context = runtime ? commandContext(*runtime) : Automation::CommandContext{};
-    auto languageRepair = Automation::LanguageRepair::None;
-    if (!confirmLanguageRepair(targetSinger, languageRepair)) {
-        refreshSingerComboPresentation();
-        return;
-    }
-
-    if (runtime && edited && edited == m_singingClip) {
-        if (inherit) {
-            runtime->parameters().useTrackVoiceContext(
-                context, Automation::ClipId(m_singingClip->id()), languageRepair);
-        } else {
-            runtime->parameters().selectClipSingleSpeaker(context, Automation::ClipId(edited->id()),
-                                                          targetSinger, targetSpeaker,
-                                                          languageRepair);
-        }
-    }
-    refreshSingerComboPresentation();
+    auto apply = [runtime, context, clipId, inherit, targetSinger, targetSpeaker](
+                     Automation::LanguageRepair repair) {
+        if (!runtime)
+            return;
+        if (inherit)
+            runtime->parameters().useTrackVoiceContext(context, clipId, repair);
+        else
+            runtime->parameters().selectClipSingleSpeaker(context, clipId, targetSinger,
+                                                          targetSpeaker, repair);
+    };
+    confirmLanguageRepair(targetSinger, std::move(apply));
 }
 
 void ClipEditorToolBarViewPrivate::refreshSingerComboPresentation() {
@@ -758,23 +774,22 @@ void ClipEditorToolBarViewPrivate::onPresetApplied(const QString &presetId) {
         return;
     }
 
-    auto *runtime = AppContext::instance<Automation::CoreRuntime>();
+    const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
     if (!runtime)
         return;
     const auto context = commandContext(*runtime);
     const auto clipId = Automation::ClipId(m_singingClip->id());
-    auto languageRepair = Automation::LanguageRepair::None;
-    if (confirmLanguageRepair(singerInfo, languageRepair)) {
-        runtime->parameters().applyClipSpeakerMix(
-            context, clipId, singerInfo, data.sources.first().speaker, data, languageRepair);
-    }
-
-    refreshSingerComboPresentation();
+    confirmLanguageRepair(singerInfo, [runtime, context, clipId, singerInfo, data](
+                                           Automation::LanguageRepair repair) {
+        if (runtime)
+            runtime->parameters().applyClipSpeakerMix(context, clipId, singerInfo,
+                                                      data.sources.first().speaker, data, repair);
+    });
 }
 
 void ClipEditorToolBarViewPrivate::onManagePresetsAction(const SingerInfo &singerInfo) {
     const SingletonRegistry::Scope scope(m_context);
-    auto *runtime = AppContext::instance<Automation::CoreRuntime>();
+    const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
     if (!m_singingClip || singerInfo.speakers().size() < 2 || !runtime)
         return;
 
@@ -786,18 +801,27 @@ void ClipEditorToolBarViewPrivate::onManagePresetsAction(const SingerInfo &singe
     const auto initialData = clip->singerInfo().identifier() == singerInfo.identifier()
                                  ? clip->speakerMixData()
                                  : SpeakerMixData();
-    SpeakerMixDialog dialog(singerInfo, initialData, parent);
-    dialog.setProjectModal();
-    if (dialog.exec() == QDialog::Accepted && clip && m_singingClip == clip) {
-        const auto data = dialog.speakerMixData();
-        if (!SpeakerMixModel::isSpeakerMixDataSingle(data)) {
-            auto languageRepair = Automation::LanguageRepair::None;
-            if (confirmLanguageRepair(singerInfo, languageRepair)) {
-                runtime->parameters().applyClipSpeakerMix(context, clipId, singerInfo,
-                                                          data.sources.first().speaker, data,
-                                                          languageRepair);
+    auto *dialog = new SpeakerMixDialog(singerInfo, initialData, parent);
+    dialog->setProjectModal();
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    closeWhenClipChanges(*dialog);
+    auto finished = [this, dialog, clip, clipId, singerInfo, context, runtime](int result) {
+        const SingletonRegistry::Scope scope(m_context);
+        if (result == QDialog::Accepted && runtime && clip && m_singingClip == clip) {
+            const auto data = dialog->speakerMixData();
+            if (!SpeakerMixModel::isSpeakerMixDataSingle(data)) {
+                confirmLanguageRepair(singerInfo, [runtime, context, clipId, singerInfo, data](
+                                                       Automation::LanguageRepair repair) {
+                    if (runtime)
+                        runtime->parameters().applyClipSpeakerMix(context, clipId, singerInfo,
+                                                                  data.sources.first().speaker,
+                                                                  data, repair);
+                });
+                return;
             }
         }
-    }
-    refreshSingerComboPresentation();
+        refreshSingerComboPresentation();
+    };
+    connect(dialog, &QDialog::finished, this, std::move(finished), Qt::SingleShotConnection);
+    dialog->show();
 }

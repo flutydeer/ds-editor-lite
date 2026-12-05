@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QVariant>
+#include <functional>
 
 class Clip;
 class SingingClip;
@@ -71,8 +72,6 @@ public:
     void closePopups();
     void refreshSingerComboPresentation();
     void populatePresetMenus();
-    bool confirmLanguageRepair(const SingerInfo &targetSinger,
-                               Automation::LanguageRepair &languageRepair) const;
     void onSingerEdited();
     void onPresetApplied(const QString &presetId);
     void onManagePresetsAction(const SingerInfo &singerInfo);
@@ -93,6 +92,10 @@ signals:
     void relocatingGroup(int group);
 
 private:
+    void confirmLanguageRepair(const SingerInfo &targetSinger,
+                               std::function<void(Automation::LanguageRepair)> apply);
+    template <typename Dialog>
+    void closeWhenClipChanges(Dialog &dialog);
     void restorePopupFocus(bool visible);
 
     ClipEditorToolBarView *q_ptr;

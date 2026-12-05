@@ -285,21 +285,18 @@ void TrackControlView::selectSinger() {
     // The confirmation describes the current revision, so the command keeps
     // targeting it: a document change while the dialog is open fails instead
     // of clearing pronunciations the user never saw counted.
-    auto *runtime = AppContext::instance<Automation::CoreRuntime>();
-    const auto context = runtime ? commandContext(*runtime) : Automation::CommandContext{};
-    const QPointer<TrackControlView> guard(this);
-    const bool confirmed = confirmVoiceLanguageChange(singerInfo);
-    if (!guard || !m_track)
-        return;
-    if (!confirmed) {
+    const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
+    if (!runtime) {
         refreshSingerComboPresentation();
         return;
     }
-    if (runtime) {
-        runtime->parameters().selectTrackSingleSpeaker(context, Automation::TrackId(m_track->id()),
-                                                       singerInfo, speakerInfo);
-    }
-    refreshSingerComboPresentation();
+    const auto context = commandContext(*runtime);
+    const auto trackId = Automation::TrackId(m_track->id());
+    confirmVoiceLanguageChange(singerInfo, [runtime, context, trackId, singerInfo, speakerInfo] {
+        if (runtime)
+            runtime->parameters().selectTrackSingleSpeaker(context, trackId, singerInfo,
+                                                           speakerInfo);
+    });
 }
 
 void TrackControlView::populatePresetMenus() {
@@ -357,30 +354,35 @@ void TrackControlView::onPresetApplied(const QString &presetId) {
         Toast::show(tr("Preset speakers are unavailable"));
         return;
     }
-    auto *runtime = AppContext::instance<Automation::CoreRuntime>();
-    const auto context = runtime ? commandContext(*runtime) : Automation::CommandContext{};
-    const QPointer<TrackControlView> guard(this);
-    const bool confirmed = confirmVoiceLanguageChange(singerInfo);
-    if (!guard || !m_track)
+    const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
+    if (!runtime)
         return;
-    if (!confirmed) {
-        refreshSingerComboPresentation();
-        return;
-    }
-    if (runtime) {
-        runtime->parameters().applyTrackSpeakerMix(context, Automation::TrackId(m_track->id()),
-                                                   singerInfo, data.sources.first().speaker, data);
-    }
-    refreshSingerComboPresentation();
+    const auto context = commandContext(*runtime);
+    const auto trackId = Automation::TrackId(m_track->id());
+    confirmVoiceLanguageChange(singerInfo, [runtime, context, trackId, singerInfo, data] {
+        if (runtime)
+            runtime->parameters().applyTrackSpeakerMix(context, trackId, singerInfo,
+                                                       data.sources.first().speaker, data);
+    });
 }
 
 QWindow *TrackControlView::presentationWindow() const {
     return EditorInputSurface(m_owner.data()).renderWindow();
 }
 
-bool TrackControlView::confirmVoiceLanguageChange(const SingerInfo &targetSinger) const {
-    if (!m_track)
-        return true;
+void TrackControlView::closeWithTrackView(QObject &dialog) const {
+    connect(this, &QObject::destroyed, &dialog, &QObject::deleteLater);
+    connect(m_track.data(), &QObject::destroyed, &dialog, &QObject::deleteLater);
+    connect(m_owner.data(), &QQuickItem::windowChanged, &dialog, &QObject::deleteLater);
+}
+
+void TrackControlView::confirmVoiceLanguageChange(const SingerInfo &targetSinger,
+                                                  std::function<void()> apply) {
+    auto *owner = presentationWindow();
+    if (!m_track || !owner) {
+        refreshSingerComboPresentation();
+        return;
+    }
 
     // Only clips that follow the track move with it, so the confirmation covers
     // exactly the notes the cascade can touch.
@@ -395,8 +397,11 @@ bool TrackControlView::confirmVoiceLanguageChange(const SingerInfo &targetSinger
             notes.append(note);
     }
     const auto impact = LanguageCompatibility::repairImpact(notes, targetSinger);
-    if (impact.isEmpty())
-        return true;
+    if (impact.isEmpty()) {
+        apply();
+        refreshSingerComboPresentation();
+        return;
+    }
 
     QStringList lines;
     if (impact.conflictedNotes > 0) {
@@ -412,52 +417,57 @@ bool TrackControlView::confirmVoiceLanguageChange(const SingerInfo &targetSinger
                          .arg(impact.clearedPronunciations));
     }
 
-    QPointer<MessageDialog> dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'),
-                                                       presentationWindow());
+    auto *dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'), owner);
+    constexpr int continueButton = 1;
     dialog->setProjectModal();
     dialog->addButton(tr("Cancel"), 0, QDialogButtonBox::RejectRole);
-    dialog->addAccentButton(tr("Continue"), 1, QDialogButtonBox::AcceptRole);
-    const auto choice = dialog->exec();
-    if (dialog)
-        dialog->deleteLater();
-    return choice == 1;
+    dialog->addAccentButton(tr("Continue"), continueButton, QDialogButtonBox::AcceptRole);
+    closeWithTrackView(*dialog);
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+    connect(dialog, &QObject::destroyed, this, &TrackControlView::refreshSingerComboPresentation);
+    auto chosen = [this, owner = QPointer(owner), apply = std::move(apply)](int choice) {
+        if (choice != continueButton || !m_track || !owner || owner != presentationWindow())
+            return;
+        const SingletonRegistry::Scope scope(m_context);
+        apply();
+    };
+    connect(dialog, &MessageDialog::buttonChosen, this, std::move(chosen), Qt::SingleShotConnection);
+    dialog->show();
+    dialog->requestActivate();
 }
 
 void TrackControlView::onManagePresetsAction(const SingerInfo &singerInfo) {
     const SingletonRegistry::Scope scope(m_context);
-    if (singerInfo.speakers().size() < 2)
+    const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
+    auto *owner = presentationWindow();
+    if (!m_track || !owner || !runtime || singerInfo.speakers().size() < 2)
         return;
 
-    const auto initialData =
-        m_track && m_track->singerInfo().identifier() == singerInfo.identifier()
-            ? m_track->speakerMixData()
-            : SpeakerMixData();
-    const QPointer<TrackControlView> guard(this);
-    QPointer<SpeakerMixDialog> dialog =
-        new SpeakerMixDialog(singerInfo, initialData, presentationWindow());
+    const auto context = commandContext(*runtime);
+    const auto trackId = Automation::TrackId(m_track->id());
+    const auto initialData = m_track->singerInfo().identifier() == singerInfo.identifier()
+                                 ? m_track->speakerMixData()
+                                 : SpeakerMixData();
+    auto *dialog = new SpeakerMixDialog(singerInfo, initialData, owner);
     dialog->setProjectModal();
-    connect(this, &QObject::destroyed, dialog, &QDialog::reject);
-    const auto result = dialog->exec();
-    if (!dialog)
-        return;
-    const auto data = dialog->speakerMixData();
-    dialog->deleteLater();
-    if (!guard)
-        return;
-    if (result == QDialog::Accepted && m_track) {
-        auto *runtime = AppContext::instance<Automation::CoreRuntime>();
-        const auto context = runtime ? commandContext(*runtime) : Automation::CommandContext{};
-        if (!SpeakerMixModel::isSpeakerMixDataSingle(data) &&
-            confirmVoiceLanguageChange(singerInfo)) {
-            if (!guard || !m_track)
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    closeWithTrackView(*dialog);
+    auto finished = [this, dialog, owner = QPointer(owner), runtime, context, trackId,
+                     singerInfo](int result) {
+        const SingletonRegistry::Scope scope(m_context);
+        if (result == QDialog::Accepted && m_track && owner && owner == presentationWindow()) {
+            const auto data = dialog->speakerMixData();
+            if (!SpeakerMixModel::isSpeakerMixDataSingle(data)) {
+                confirmVoiceLanguageChange(singerInfo, [runtime, context, trackId, singerInfo, data] {
+                    if (runtime)
+                        runtime->parameters().applyTrackSpeakerMix(
+                            context, trackId, singerInfo, data.sources.first().speaker, data);
+                });
                 return;
-            if (runtime) {
-                runtime->parameters().applyTrackSpeakerMix(
-                    context, Automation::TrackId(m_track->id()), singerInfo,
-                    data.sources.first().speaker, data);
             }
         }
-    }
-    if (guard)
         refreshSingerComboPresentation();
+    };
+    connect(dialog, &QDialog::finished, this, std::move(finished), Qt::SingleShotConnection);
+    dialog->show();
 }

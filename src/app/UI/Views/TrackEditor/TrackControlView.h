@@ -5,6 +5,7 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <QColor>
 #include <QPointer>
+#include <functional>
 
 class SingerMenuActions;
 class QQuickItem;
@@ -67,7 +68,8 @@ private:
     void populatePresetMenus();
     void onPresetApplied(const QString &presetId);
     void onManagePresetsAction(const SingerInfo &singer);
-    bool confirmVoiceLanguageChange(const SingerInfo &singer) const;
+    void confirmVoiceLanguageChange(const SingerInfo &singer, std::function<void()> apply);
+    void closeWithTrackView(QObject &dialog) const;
     [[nodiscard]] QWindow *presentationWindow() const;
 
     QPointer<Track> m_track;
