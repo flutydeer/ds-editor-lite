@@ -363,18 +363,17 @@ namespace WindowDialogs {
         QWindow *m_dialog;
     };
 
-    std::vector<std::unique_ptr<QObject>> blockProjectPeers(QWindow &dialog) {
-        std::vector<std::unique_ptr<QObject>> peers;
+    ProjectModalScope::ProjectModalScope(QWindow &dialog, const QObject *requester)
+        : m_execution(requester) {
         auto *owner = dialog.transientParent();
         const auto project = owner ? owner->property("dsProjectWindow") : QVariant{};
         if (project.isValid()) {
             dialog.setProperty("dsProjectModal", true);
             for (auto *peer : QGuiApplication::topLevelWindows()) {
                 if (peer != owner && peer->property("dsProjectWindow") == project)
-                    peers.push_back(std::make_unique<BlockedPeer>(peer, &dialog));
+                    m_blockedPeers.push_back(std::make_unique<BlockedPeer>(peer, &dialog));
             }
         }
-        return peers;
     }
 
     bool blocks(const QWidget *window) {

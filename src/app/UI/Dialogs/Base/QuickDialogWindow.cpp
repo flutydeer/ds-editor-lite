@@ -24,6 +24,8 @@ QuickDialogWindow::QuickDialogWindow(QQmlEngine &engine, WindowDialogs::Owner ow
     initialize(owner);
 }
 
+QuickDialogWindow::~QuickDialogWindow() = default;
+
 void QuickDialogWindow::initialize(WindowDialogs::Owner owner) {
     if (!owner)
         owner = WindowDialogs::defaultOwner();
@@ -129,8 +131,8 @@ QQuickItem *QuickDialogWindow::setBodySource(const QUrl &source, const QVariantM
 
 void QuickDialogWindow::showEvent(QShowEvent *event) {
     QQuickView::showEvent(event);
-    if (m_projectModal)
-        m_blockedPeers = WindowDialogs::blockProjectPeers(*this);
+    if (m_projectModal && !m_modalScope)
+        m_modalScope = std::make_unique<WindowDialogs::ProjectModalScope>(*this, this);
     if (!m_placed) {
         m_placed = true;
         WindowDialogs::centerOnOwner(*this);
@@ -146,7 +148,7 @@ void QuickDialogWindow::setProjectModal() {
 }
 
 void QuickDialogWindow::hideEvent(QHideEvent *event) {
-    m_blockedPeers.clear();
+    m_modalScope.reset();
     QQuickView::hideEvent(event);
 }
 

@@ -165,7 +165,7 @@ Dialog::Dialog(WindowDialogs::Owner parent, const Qt::WindowFlags f)
 }
 
 Dialog::~Dialog() {
-    m_blockedPeers.clear();
+    m_modalScope.reset();
     ThemeManager::instance()->removeWindow(this);
     // Let QWidget tear down the button bar after QDialog clears focus. Deleting
     // it here can send an auto-default button's focus event into a partially
@@ -187,10 +187,11 @@ int Dialog::exec() {
 }
 
 bool Dialog::event(QEvent *event) {
-    if (m_projectModal && event->type() == QEvent::Show && !event->spontaneous() && windowHandle()) {
-        m_blockedPeers = WindowDialogs::blockProjectPeers(*windowHandle());
+    if (m_projectModal && !m_modalScope && event->type() == QEvent::Show &&
+        !event->spontaneous() && windowHandle()) {
+        m_modalScope = std::make_unique<WindowDialogs::ProjectModalScope>(*windowHandle(), this);
     } else if (event->type() == QEvent::Hide) {
-        m_blockedPeers.clear();
+        m_modalScope.reset();
     }
     // Keep the right-edge workaround filter attached to the platform window,
     // re-installing it whenever the native window is recreated (e.g. by

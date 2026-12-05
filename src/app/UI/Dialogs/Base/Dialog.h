@@ -7,7 +7,10 @@
 #include <QVariantMap>
 #include <lite/GUI/Utils/WindowOwner.h>
 #include <memory>
-#include <vector>
+
+namespace WindowDialogs {
+    class ProjectModalScope;
+}
 
 namespace QWK {
     class WidgetWindowAgent;
@@ -88,7 +91,7 @@ private:
 
     QPointer<QObjectCleanupHandler> m_documentDialogs;
     bool m_projectModal = false;
-    std::vector<std::unique_ptr<QObject>> m_blockedPeers;
+    std::unique_ptr<WindowDialogs::ProjectModalScope> m_modalScope;
     QWK::WidgetWindowAgent *m_agent = nullptr;
     DialogTitleBar *m_dialogTitleBar = nullptr;
     QVBoxLayout *m_mainLayout;

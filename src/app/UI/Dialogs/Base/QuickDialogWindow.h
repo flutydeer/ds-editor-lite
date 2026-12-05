@@ -5,12 +5,16 @@
 #include <QQuickView>
 #include <QVariantMap>
 #include <memory>
-#include <vector>
+
+namespace WindowDialogs {
+    class ProjectModalScope;
+}
 
 class QuickDialogWindow : public QQuickView, private IAnimatable {
     Q_OBJECT
 public:
     explicit QuickDialogWindow(WindowDialogs::Owner owner = {});
+    ~QuickDialogWindow() override;
     QQuickItem *bodyItem() const { return m_body; }
     void setProjectModal();
 
@@ -35,5 +39,5 @@ private:
     bool m_nativeFrame = true;
     bool m_placed = false;
     bool m_projectModal = false;
-    std::vector<std::unique_ptr<QObject>> m_blockedPeers;
+    std::unique_ptr<WindowDialogs::ProjectModalScope> m_modalScope;
 };

@@ -21,13 +21,21 @@ namespace WindowDialogs {
         SingletonRegistry::Context m_context;
     };
 
+    class ProjectModalScope {
+    public:
+        ProjectModalScope(QWindow &dialog, const QObject *requester);
+
+    private:
+        DialogExecution m_execution;
+        std::vector<std::unique_ptr<QObject>> m_blockedPeers;
+    };
+
     void setOwner(QDialog &dialog, Owner owner);
     QWindow *presentationWindow(const QWidget *widget);
     void centerOnOwner(QDialog &dialog);
     void centerOnOwner(QWindow &dialog);
     QWindow *blockingWindow(const QWidget *window);
     QWindow *blockingWindow(const QWindow &window);
-    std::vector<std::unique_ptr<QObject>> blockProjectPeers(QWindow &dialog);
     bool blocks(const QWidget *window);
     bool blocks(const QWindow &window);
     int exec(QDialog &dialog);
