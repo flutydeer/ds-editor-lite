@@ -134,7 +134,7 @@ bool StartupDialog::exec() {
     connect(this, &QWindow::visibleChanged, &loop, [&loop](bool visible) {
         if (!visible)
             loop.quit();
-    });
+    }, Qt::QueuedConnection);
     show();
     if (isVisible())
         loop.exec(QEventLoop::DialogExec);

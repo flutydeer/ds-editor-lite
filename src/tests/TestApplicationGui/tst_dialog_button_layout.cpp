@@ -13,7 +13,6 @@
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
-#include <QTimer>
 #include <QtTest/QTest>
 
 namespace {
@@ -186,19 +185,18 @@ void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault() {
             StartupDialog startup(kind, QStringLiteral("Startup"), QStringLiteral("Message"));
             QCOMPARE(startup.status(), QQuickView::Ready);
             bool interacted = false;
-            QTimer::singleShot(1, &startup, [&] {
-                const auto close = qScopeGuard([&] { startup.hide(); });
-                QVERIFY(QTest::qWaitForWindowExposed(&startup));
+            TestSupport::ModalDialogResponse<StartupDialog> answer([&](StartupDialog &prompt) {
+                QVERIFY(QTest::qWaitForWindowExposed(&prompt));
                 if (notice)
                     QVERIFY(TestSupport::clickDialogButton(
-                        startup, QCoreApplication::translate("QPlatformTheme", "OK")));
+                        prompt, QCoreApplication::translate("QPlatformTheme", "OK")));
                 else {
                     const auto cancel = QCoreApplication::translate("QPlatformTheme", "Cancel");
-                    QTRY_VERIFY(startup.activeFocusItem() &&
-                                startup.activeFocusItem()->property("text").toString() == cancel);
-                    QTest::keyClick(&startup, Qt::Key_Return);
+                    QTRY_VERIFY(prompt.activeFocusItem() &&
+                                prompt.activeFocusItem()->property("text").toString() == cancel);
+                    QTest::keyClick(&prompt, Qt::Key_Return);
                 }
-                QVERIFY(!startup.isVisible());
+                QVERIFY(!prompt.isVisible());
                 interacted = true;
             });
             QCOMPARE(startup.exec(), notice);

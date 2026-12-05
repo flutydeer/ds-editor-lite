@@ -36,8 +36,7 @@ namespace TestSupport {
         auto *strip = bar.quickStrip();
         QVERIFY(strip && strip->isVisible() && strip->window());
         const auto position = bar.actionGeometry(menu.menuAction()).center();
-        if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
-            hoverWindowAtGlobal(*strip->window(), strip->mapToGlobal(position).toPoint());
+        hoverWindowAtGlobal(*strip->window(), strip->mapToGlobal(position).toPoint());
         QTest::mouseClick(strip->window(), Qt::LeftButton, Qt::NoModifier,
                           strip->mapToScene(position).toPoint());
         QTRY_VERIFY(bar.menuSurface(&menu));
@@ -61,10 +60,16 @@ namespace TestSupport {
         const QPointer<QAction> guard(&action);
         const QSignalSpy invoked(&action, &QAction::triggered);
         auto *submenu = QuickMenu::fromAction(&action);
-        auto *popup = item->window();
+        const QPointer<QQuickWindow> popup(item->window());
+        // Qt routes cascading menus using the platform cursor when popup windows change.
+        // Keep that cursor at the same row as the press, including on the offscreen platform.
+        QCursor::setPos(popup->mapToGlobal(quickCenter(item)));
+        QCoreApplication::processEvents();
+        if (submenu && bar.menuSurface(submenu))
+            return;
+        QVERIFY2(rowIsClickable() && item->window() == popup, qPrintable(label));
         const auto clickAt = quickCenter(item);
         const auto popupGeometry = popup->geometry();
-        // Mouse events from moving the desktop cursor can dismiss a cascading menu.
         QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, clickAt);
         if (submenu) {
             QTRY_VERIFY2(bar.menuSurface(submenu),

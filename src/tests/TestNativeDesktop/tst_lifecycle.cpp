@@ -124,32 +124,31 @@ namespace {
         const auto restore = qScopeGuard(
             [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogs); });
         for (const bool accept : {false, true}) {
-            bool answered = false;
-            TestSupport::FilePickerResponse response([&](QQuickWindow &picker) {
-                QVERIFY(!picker.transientParent());
-                dockReopen(windows);
-                QVERIFY(!windows.active());
-                if (accept) {
-                    TestSupport::enterFilePath(picker, QFileInfo(paths.first()).absolutePath());
-                    bool extend = false;
-                    for (const auto &path : paths) {
-                        QQuickItem *row = nullptr;
-                        QTRY_VERIFY((row = TestSupport::findQuickItem(picker.contentItem(), [&](QQuickItem *item) {
-                            return item->isVisible() && item->property("fileName") == QFileInfo(path).fileName();
-                        })));
-                        QTest::mouseClick(&picker, Qt::LeftButton, extend ? Qt::ControlModifier : Qt::NoModifier,
-                                          TestSupport::quickCenter(row));
-                        QTRY_VERIFY(row->property("highlighted").toBool());
-                        extend = true;
-                    }
-                    QTest::keyClick(&picker, Qt::Key_Return);
-                } else {
-                    picker.close();
-                }
-                answered = true;
-            });
             triggerFileCommand(menu, "&Open...", 'o');
-            QTRY_VERIFY(answered);
+            QPointer<QQuickWindow> picker;
+            QTRY_VERIFY((picker = qobject_cast<QQuickWindow *>(QGuiApplication::modalWindow())) &&
+                        picker->isExposed() && picker->objectName() == QStringLiteral("filePicker"));
+            QVERIFY(!picker->transientParent());
+            dockReopen(windows);
+            QVERIFY(!windows.active());
+            if (accept) {
+                TestSupport::enterFilePath(*picker, QFileInfo(paths.first()).absolutePath());
+                bool extend = false;
+                for (const auto &path : paths) {
+                    QQuickItem *row = nullptr;
+                    QTRY_VERIFY((row = TestSupport::findQuickItem(picker->contentItem(), [&](QQuickItem *item) {
+                        return item->isVisible() && item->property("fileName") == QFileInfo(path).fileName();
+                    })));
+                    QTest::mouseClick(picker, Qt::LeftButton, extend ? Qt::ControlModifier : Qt::NoModifier,
+                                      TestSupport::quickCenter(row));
+                    QTRY_VERIFY(row->property("highlighted").toBool());
+                    extend = true;
+                }
+                QTest::keyClick(picker, Qt::Key_Return);
+            } else {
+                picker->close();
+            }
+            QTRY_VERIFY(!picker || !picker->isVisible());
             if (accept) {
                 for (const auto &path : paths) {
                     QTRY_VERIFY(windows.findPath(path));
