@@ -19,6 +19,7 @@ Item {
     function addCommand(label: string, commandId: int, role: int, accent: bool) {
         footer.addCommand(label, commandId, role, accent)
     }
+    function commandsWidth(): real { return footer.preferredWidth() }
     function prepareForShow() {
         footer.prepareForShow()
     }

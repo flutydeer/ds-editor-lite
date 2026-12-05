@@ -113,7 +113,8 @@ bool MessageDialog::isCheckBoxChecked() const {
 
 void MessageDialog::appendButton(const QString &text, int id, QDialogButtonBox::ButtonRole role,
                                  bool accent) {
-    m_buttons.append({id, text});
+    if (!m_defaultCommand)
+        m_defaultCommand = id;
     QMetaObject::invokeMethod(bodyItem(), "addCommand", Q_ARG(QString, text), Q_ARG(int, id),
                               Q_ARG(int, int(role)), Q_ARG(bool, accent));
     if (isVisible())
@@ -131,14 +132,12 @@ void MessageDialog::addAccentButton(const QString &text, int id, QDialogButtonBo
 void MessageDialog::fitContent() {
     const auto available = screen()->availableGeometry().size();
     const auto font = QGuiApplication::font();
-    const QFontMetrics metrics(font);
-    int buttonsWidth = 24 + qMax(0, int(m_buttons.size()) - 1) * 12;
-    for (const auto &button : m_buttons)
-        buttonsWidth += metrics.size(Qt::TextShowMnemonic, button.second).width() + 24;
+    qreal commandWidth = 0;
+    QMetaObject::invokeMethod(bodyItem(), "commandsWidth", Q_RETURN_ARG(qreal, commandWidth));
     const auto titleFont = headingFont();
     const QSize choice = m_checkBoxText.isEmpty() ? QSize(0, 0)
                                                    : bodyItem()->property("checkBoxSize").toSize();
-    const int preferred = std::max({buttonsWidth, labelSize(m_heading, titleFont).width() + 24,
+    const int preferred = std::max({qCeil(commandWidth), labelSize(m_heading, titleFont).width() + 24,
                                     labelSize(m_message, font).width() + 24, choice.width() + 24});
     const int maxWidth = qMax(minimumWidth(), qMin(maximumWidth(), available.width()));
     const int targetWidth = qBound(minimumWidth(), qMax(width(), preferred), maxWidth);
@@ -154,7 +153,7 @@ void MessageDialog::fitContent() {
         height += 12 + choice.height();
     else if (!m_message.isEmpty())
         height += bodyItem()->property("messageBottomMargin").toInt();
-    if (!m_buttons.isEmpty())
+    if (m_defaultCommand)
         height += 12 + 52;
     resize(targetWidth, qMin(height, available.height()));
     rootObject()->setSize(size());
@@ -183,10 +182,10 @@ void MessageDialog::keyPressEvent(QKeyEvent *event) {
         event->accept();
         return;
     }
-    if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && !m_buttons.isEmpty()) {
+    if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && m_defaultCommand) {
         auto *focus = activeFocusItem();
         const QVariant command = focus ? focus->property("commandId") : QVariant{};
-        choose(command.isValid() ? command.toInt() : m_buttons.first().first);
+        choose(command.isValid() ? command.toInt() : *m_defaultCommand);
         event->accept();
         return;
     }

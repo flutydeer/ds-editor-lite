@@ -2,6 +2,7 @@
 
 #include "QuickDialogWindow.h"
 #include <QDialogButtonBox>
+#include <optional>
 
 class MessageDialog : public QuickDialogWindow {
     Q_OBJECT
@@ -38,7 +39,7 @@ private:
     QString m_heading;
     QString m_message;
     QString m_checkBoxText;
-    QList<QPair<int, QString>> m_buttons;
+    std::optional<int> m_defaultCommand;
     int m_choice = -1;
     bool m_executing = false;
 };

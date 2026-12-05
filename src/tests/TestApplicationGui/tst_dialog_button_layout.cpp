@@ -136,16 +136,30 @@ void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault() {
     MessageDialog dialog(QStringLiteral("Confirm"), QStringLiteral("Message"));
     dialog.addButton(QStringLiteral("Cancel"), 42, QDialogButtonBox::RejectRole);
     dialog.addAccentButton(QStringLiteral("Proceed"), 7, QDialogButtonBox::AcceptRole);
+    const auto discardText = QStringLiteral("Discard all unsaved changes");
+    dialog.addButton(discardText, 9, QDialogButtonBox::DestructiveRole);
     auto *box = dialog.bodyItem()->findChild<QQuickItem *>(QStringLiteral("DialogButtonBox"));
     QVERIFY(box && box->setProperty("buttonLayout", policy));
     {
         TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &prompt) {
+            const auto dismiss = qScopeGuard([&] {
+                if (prompt.isVisible())
+                    prompt.reject();
+            });
             QVERIFY(QTest::qWaitForWindowExposed(&prompt));
             auto *root = QAccessible::queryAccessibleInterface(&prompt);
             auto *cancel = TestSupport::visibleControl(root, QAccessible::Button, QStringLiteral("Cancel"));
             auto *proceed = TestSupport::visibleControl(root, QAccessible::Button, QStringLiteral("Proceed"));
-            QVERIFY(cancel && proceed);
+            auto *discard = TestSupport::visibleControl(root, QAccessible::Button, discardText);
+            QVERIFY(cancel && proceed && discard);
             QTRY_COMPARE(proceed->rect().center().x() > cancel->rect().center().x(), acceptOnRight);
+            for (const auto *button : {cancel, proceed, discard})
+                QVERIFY(prompt.geometry().contains(button->rect()));
+            const int gap = cancel->rect().left() - discard->rect().right() - 1;
+            QCOMPARE(gap, policy == QDialogButtonBox::MacLayout ? 40 : 12);
+            const QPoint between(discard->rect().right() + gap / 2, cancel->rect().center().y());
+            QTest::mouseClick(&prompt, Qt::LeftButton, Qt::NoModifier, prompt.mapFromGlobal(between));
+            QVERIFY(prompt.isVisible());
             QVERIFY(TestSupport::clickDialogButton(prompt, QStringLiteral("Proceed")));
         });
         QCOMPARE(dialog.exec(), 7);
