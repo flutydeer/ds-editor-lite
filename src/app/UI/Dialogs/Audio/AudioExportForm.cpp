@@ -143,8 +143,11 @@ namespace Audio::Internal {
         int widest = 0;
         for (const auto &label : labels)
             widest = qMax(widest, metrics.boundingRect(label).width());
-        // Two 9-pixel insets and the 28-pixel drop-down, with a divider for editable choices.
-        return widest + 46 + int(editable);
+        // Reserve the outer insets, the label's one-pixel side margins, and the drop-down.
+        constexpr int outerInsets = 2 * 9;
+        constexpr int labelInsets = 2;
+        constexpr int dropDownWidth = 28;
+        return widest + outerInsets + labelInsets + dropDownWidth + int(editable);
     }
 
     QString AudioExportDialog::mnemonic(const QString &label) const {
