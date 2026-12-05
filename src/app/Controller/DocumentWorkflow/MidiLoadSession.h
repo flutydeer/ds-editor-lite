@@ -6,10 +6,10 @@
 #include "Modules/ProjectFormats/UserInput.h"
 #include <lite/ProjectConverters/MidiConverter.h>
 
-#include <QPointer>
+#include <memory>
 
-class MidiConfigPage;
 class IProjectFormatHandler;
+class ProjectImportConfigDialog;
 
 // Open replaces the project, Import appends tracks, and timeline options default to enabled.
 // Channel separation is reprocessed in the background, with stale results dropped by generation id.
@@ -21,9 +21,11 @@ public:
                     ProjectLoadPurpose purpose, quint64 requestId, bool interactive = true,
                     QByteArray encoding = {}, bool importTempo = true,
                     bool importTimeSignature = true, QObject *parent = nullptr);
+    ~MidiLoadSession() override;
 
 private:
     void onStart() override;
+    void onCancel() override;
     Task *createParseTask() override;
     void handleParseResult(Task *task) override;
     Task *createReprocessTask() override;
@@ -36,7 +38,7 @@ private:
     IProjectFormatHandler *m_formatHandler = nullptr;
     ProjectLoadPurpose m_purpose = ProjectLoadPurpose::Open;
     bool m_separateChannels = false;
-    QPointer<MidiConfigPage> m_configPage;
+    std::unique_ptr<ProjectImportConfigDialog> m_configDialog;
     MidiParseData m_parseData;
     bool m_interactive = true;
     QByteArray m_encoding;

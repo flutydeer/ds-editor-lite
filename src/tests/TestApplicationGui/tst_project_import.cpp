@@ -43,10 +43,12 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QMimeData>
+#include <QPointer>
 #include <QScopeGuard>
 #include <QtTest/QTest>
 
 #include <algorithm>
+#include <memory>
 
 namespace {
     void createImportFile(const QString &path, const bool midi, double tempo = 87.0) {
@@ -236,19 +238,19 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     const auto restoreDialogs = qScopeGuard(
         [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
-    MainWindow window;
-    window.resize(1200, 800);
-    window.show();
-    window.requestActivate();
-    QTRY_VERIFY(window.isActive());
+    auto window = std::make_unique<MainWindow>();
     const auto clearWindow = qScopeGuard([] {
         documentWorkflowController->setUi(nullptr);
         trackController->setPresentationWindow(nullptr);
     });
-    auto *menuBar = window.menuView();
+    window->resize(1200, 800);
+    window->show();
+    window->requestActivate();
+    QTRY_VERIFY(window->isActive());
+    auto *menuBar = window->menuView();
     QVERIFY(menuBar);
     menuBar->setNativeMenuBar(false);
-    auto *titleBar = window.titleBar();
+    auto *titleBar = window->titleBar();
     QVERIFY(titleBar);
     titleBar->setInWindowMenu(true);
     QuickMenu *fileMenu = nullptr;
@@ -280,6 +282,10 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
     const auto originalTracks = appModel->tracks();
     const auto originalProjectPath = documentWorkflowController->projectPath();
     historyManager->reset();
+    const auto cancelPending = qScopeGuard([] {
+        if (documentWorkflowController->busy())
+            documentWorkflowController->cancelCurrentOperation();
+    });
 
     const auto importWithConfirmation = [&](const bool accept) {
         bool configured = false;
@@ -291,7 +297,7 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
         });
         TestSupport::ModalDialogResponse<ProjectImportConfigDialog> response([&](ProjectImportConfigDialog &dialog) {
             QVERIFY(dialog.formItem() && QTest::qWaitForWindowExposed(&dialog));
-            QCOMPARE(dialog.transientParent(), &window);
+            QCOMPARE(dialog.transientParent(), window.get());
             QCOMPARE(dialog.modality(), Qt::WindowModal);
             if (midi) {
                 auto *page = qobject_cast<MidiConfigPage *>(dialog.page());
@@ -309,10 +315,6 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
                 QVERIFY(TestSupport::clickDialogButton(dialog, ProjectImportConfigDialog::tr("OK")));
             else
                 QTest::keyClick(&dialog, Qt::Key_Escape);
-        });
-        const auto cancelPending = qScopeGuard([&] {
-            if (documentWorkflowController->busy())
-                documentWorkflowController->cancelCurrentOperation();
         });
         QVERIFY(importAction->isEnabled());
         if (midi && accept) {
@@ -382,6 +384,25 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
     QCOMPARE(appModel->tracks().last()->name(), QStringLiteral("Imported lead"));
     QCOMPARE(appModel->timeline().timeSignatures(), expectedSignatures);
     QCOMPARE(TestSupport::projectSnapshot(*appModel), importedModel);
+
+    if (midi) {
+        const auto importedVersion = runtime.documentVersion();
+        for (const bool destroyOwner : {false, true}) {
+            documentWorkflowController->requestImport(path);
+            QPointer<ProjectImportConfigDialog> dialog;
+            QTRY_VERIFY((dialog = TestSupport::visibleDialogForWindow<ProjectImportConfigDialog>(
+                             *window)));
+            QVERIFY(QTest::qWaitForWindowExposed(dialog.data()));
+            if (destroyOwner)
+                window.reset();
+            else
+                documentWorkflowController->cancelCurrentOperation();
+            QTRY_VERIFY(!documentWorkflowController->busy());
+            QTRY_VERIFY(dialog.isNull());
+            QCOMPARE(runtime.documentVersion(), importedVersion);
+            QCOMPARE(TestSupport::projectSnapshot(*appModel), importedModel);
+        }
+    }
 }
 
 void ApplicationGuiTests::midiChannelSelectionRebuildsTracksBeforeImport_data() {
@@ -406,35 +427,33 @@ void ApplicationGuiTests::midiChannelSelectionRebuildsTracksBeforeImport() {
     const auto before = runtime.documentVersion();
     const auto originalTracks = appModel->tracks();
     historyManager->reset();
-    bool configured = false;
-    TestSupport::ModalDialogResponse<ProjectImportConfigDialog> response([&](ProjectImportConfigDialog &dialog) {
-        auto *page = qobject_cast<MidiConfigPage *>(dialog.page());
-        QVERIFY(page && dialog.formItem() && QTest::qWaitForWindowExposed(&dialog));
-        auto *channels = importControl(dialog, "projectImportSeparateChannels");
-        QVERIFY(channels && channels->property("checked").toBool());
-        QCOMPARE(page->selectedTracks().size(), 2);
-        clickImportControl(dialog, channels);
-        QVERIFY(!channels->property("checked").toBool());
-        QTRY_COMPARE(page->selectedTracks().size(), 1);
-        if (separate) {
-            clickImportControl(dialog, channels);
-            QVERIFY(channels->property("checked").toBool());
-            QTRY_COMPARE(page->selectedTracks().size(), 2);
-        }
-        QCOMPARE(page->separateMidiChannels(), separate);
-        QCOMPARE(runtime.documentVersion(), before);
-        QCOMPARE(appModel->tracks(), originalTracks);
-        QVERIFY(!historyManager->canUndo());
-        configured = true;
-        QTest::keyClick(&dialog, Qt::Key_Return);
-    });
     const auto cancelPending = qScopeGuard([&] {
         if (documentWorkflowController->busy())
             documentWorkflowController->cancelCurrentOperation();
     });
     documentWorkflowController->requestImport(path);
+    ProjectImportConfigDialog *dialog = nullptr;
+    QTRY_VERIFY(
+        (dialog = qobject_cast<ProjectImportConfigDialog *>(QGuiApplication::modalWindow())));
+    auto *page = qobject_cast<MidiConfigPage *>(dialog->page());
+    QVERIFY(page && dialog->formItem() && QTest::qWaitForWindowExposed(dialog));
+    auto *channels = importControl(*dialog, "projectImportSeparateChannels");
+    QVERIFY(channels && channels->property("checked").toBool());
+    QCOMPARE(page->selectedTracks().size(), 2);
+    clickImportControl(*dialog, channels);
+    QVERIFY(!channels->property("checked").toBool());
+    QTRY_COMPARE(page->selectedTracks().size(), 1);
+    if (separate) {
+        clickImportControl(*dialog, channels);
+        QVERIFY(channels->property("checked").toBool());
+        QTRY_COMPARE(page->selectedTracks().size(), 2);
+    }
+    QCOMPARE(page->separateMidiChannels(), separate);
+    QCOMPARE(runtime.documentVersion(), before);
+    QCOMPARE(appModel->tracks(), originalTracks);
+    QVERIFY(!historyManager->canUndo());
+    QTest::keyClick(dialog, Qt::Key_Return);
     QTRY_VERIFY(!documentWorkflowController->busy());
-    QVERIFY(configured);
     QCOMPARE(appModel->tracks().size(), originalTracks.size() + (separate ? 2 : 1));
     QList<int> pitches;
     for (qsizetype index = originalTracks.size(); index < appModel->tracks().size(); ++index) {

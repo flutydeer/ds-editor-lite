@@ -27,8 +27,15 @@ MidiLoadSession::MidiLoadSession(IProjectFormatHandler *formatHandler, QString f
       m_importTimeSignature(importTimeSignature) {
 }
 
+MidiLoadSession::~MidiLoadSession() = default;
+
 void MidiLoadSession::onStart() {
     startParseTask();
+}
+
+void MidiLoadSession::onCancel() {
+    if (m_configDialog)
+        m_configDialog->reject();
 }
 
 void MidiLoadSession::startConfiguration() {
@@ -54,10 +61,10 @@ void MidiLoadSession::startConfiguration() {
         materialize(input);
         return;
     }
-    ProjectImportConfigDialog dialog(m_dialogParent);
-    dialog.setTitle(tr("Configure MIDI Import"));
-    auto *midiPage = qobject_cast<MidiConfigPage *>(m_formatHandler->createConfigPage(&dialog));
-    m_configPage = midiPage;
+    m_configDialog = std::make_unique<ProjectImportConfigDialog>(m_dialogParent);
+    auto *dialog = m_configDialog.get();
+    dialog->setTitle(tr("Configure MIDI Import"));
+    auto *midiPage = qobject_cast<MidiConfigPage *>(m_formatHandler->createConfigPage(dialog));
     midiPage->setTrackInfoList(m_parseData.trackInfos);
     // Tempo / time signature default to enabled for both Open and Import:
     // imports usually merge parts of the same song, where adopting the
@@ -65,27 +72,27 @@ void MidiLoadSession::startConfiguration() {
     midiPage->setImportTempo(true);
     midiPage->setImportTimeSignature(true);
     midiPage->detectCodec();
-    dialog.setPage(midiPage);
+    dialog->setPage(midiPage);
     connect(midiPage, &MidiConfigPage::separateMidiChannelsChanged, this,
             [this](const bool enabled) { requestReprocess(enabled); });
-    dialog.resize(QSize(720, 480).expandedTo(dialog.minimumSize()));
+    dialog->resize(QSize(720, 480).expandedTo(dialog->minimumSize()));
 
-    const auto cancelDialog = connect(this, &IProjectLoadSession::canceled, &dialog,
-                                      &QuickFormDialog::reject);
-    const QPointer session(this);
-    const auto accepted = dialog.exec() == QuickFormDialog::Accepted;
-    QObject::disconnect(cancelDialog);
-    if (!session)
-        return;
-    m_configPage.clear();
-    if (isTerminal())
-        return;
-    if (!accepted) {
-        emitCanceled();
-        return;
-    }
+    if (auto *owner = dialog->transientParent())
+        connect(owner, &QObject::destroyed, this, &MidiLoadSession::cancel);
+    connect(dialog, &QuickFormDialog::finished, this,
+            [this, midiPage](int result) {
+                m_configDialog.release()->deleteLater();
+                if (isTerminal())
+                    return;
+                if (result == QuickFormDialog::Accepted)
+                    materialize(midiPage->collectInput());
+                else
+                    cancel();
+            },
+            Qt::SingleShotConnection);
 
-    materialize(midiPage->collectInput());
+    // Let the application event loop deliver channel reprocessing results to the open form.
+    dialog->show();
 }
 
 Task *MidiLoadSession::createParseTask() {
@@ -112,9 +119,10 @@ void MidiLoadSession::handleReprocessResult(Task *task) {
     auto result = reprocessTask->takeResult();
     if (result.errorMessage.isEmpty()) {
         m_parseData.mediate = std::move(result.mediate);
-        if (m_configPage) {
-            m_configPage->setTrackInfoList(result.trackInfos);
-            m_configPage->detectCodec();
+        if (m_configDialog) {
+            auto *page = static_cast<MidiConfigPage *>(m_configDialog->page());
+            page->setTrackInfoList(result.trackInfos);
+            page->detectCodec();
         }
     }
     // On re-parse errors keep the previous track list; the user can still
