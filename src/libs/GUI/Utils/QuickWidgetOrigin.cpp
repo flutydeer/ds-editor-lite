@@ -104,6 +104,18 @@ namespace {
                 if (widget->isWindow())
                     break;
             }
+            observeWindow();
+        }
+
+        void observeWindow() {
+            auto *handle = host.window()->windowHandle();
+            if (handle == topLevel)
+                return;
+            if (topLevel)
+                topLevel->removeEventFilter(this);
+            topLevel = handle;
+            if (topLevel)
+                topLevel->installEventFilter(this);
         }
 
         void updateOrigin() {
@@ -124,12 +136,27 @@ namespace {
             }
         }
 
-        bool eventFilter(QObject *, QEvent *event) override {
+        bool eventFilter(QObject *watched, QEvent *event) override {
+            if (watched == topLevel) {
+                // Window managers may reposition a modal frame after QWidget::showEvent.
+                if (!originUpdatePending && (event->type() == QEvent::Expose ||
+                                             event->type() == QEvent::Move)) {
+                    originUpdatePending = true;
+                    QMetaObject::invokeMethod(this, [this] {
+                        originUpdatePending = false;
+                        updateOrigin();
+                    }, Qt::QueuedConnection);
+                }
+                return false;
+            }
             switch (event->type()) {
                 case QEvent::ParentChange:
                     observeParents();
                     [[fallthrough]];
                 case QEvent::Show:
+                case QEvent::WinIdChange:
+                    observeWindow();
+                    [[fallthrough]];
                 case QEvent::Move:
                 case QEvent::DevicePixelRatioChange:
                     updateOrigin();
@@ -155,6 +182,8 @@ namespace {
         QQuickItem &item;
         const std::function<void(QPointF)> changed;
         QList<QPointer<QWidget>> parents;
+        QPointer<QWindow> topLevel;
+        bool originUpdatePending = false;
         QPointF origin;
         qreal dpr = 0;
         const bool renderBackground;
