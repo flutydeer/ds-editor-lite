@@ -1241,24 +1241,32 @@ void BootstrapTests::handoffPollsHeartbeatWhilePending() {
         timer->stop();
     primary.noteMainThreadHeartbeat();
 
+    constexpr int stalledHeartbeatAgeMs = 3000;
     SecondaryHandoffOptions options;
     options.interactive = false;
     options.connectTimeoutMs = 1000;
     options.progressDelayMs = 20;
     options.recoveryDelayMs = 100000;
-    options.totalBudgetMs = 4200;
+    // Allow a full poll interval and scheduling margin after the heartbeat becomes stale.
+    options.totalBudgetMs = stalledHeartbeatAgeMs + 2000;
     SecondaryHandoffController secondary(serverName, directory.path(), AppHostMode::Gui);
     const auto result =
         secondary.run(handoffRequest({directory.filePath("stalled.dspx")}), options);
 
     expect(result.outcome == HandoffOutcome::Unknown,
            "a primary that never takes the request must not report success");
-    expect(result.heartbeatAgeMs > 3000,
-           "polling must refresh the heartbeat age past the stalled threshold");
+    const QRegularExpression heartbeatAge(QStringLiteral("heartbeatAgeMs=(\\d+)"));
+    const auto initialHeartbeat = heartbeatAge.match(result.diagnostics);
+    expect(initialHeartbeat.hasMatch() &&
+               initialHeartbeat.captured(1).toLongLong() <= stalledHeartbeatAgeMs,
+           "the handoff receipt must report a fresh heartbeat");
+    expect(result.heartbeatAgeMs > stalledHeartbeatAgeMs,
+           QStringLiteral("polling must report a stalled heartbeat (last age %1 ms)")
+               .arg(result.heartbeatAgeMs));
     expect(result.status.contains(QStringLiteral("not responding"), Qt::CaseInsensitive),
            "the status text must report an unresponsive main thread");
     const QRegularExpression pollCount(QStringLiteral("statusPollCount=(\\d+)"));
-    const auto match = pollCount.match(secondary.diagnostics());
+    const auto match = pollCount.match(result.diagnostics);
     expect(match.hasMatch() && match.captured(1).toInt() >= 2,
            "the pending handoff must be polled repeatedly");
     primary.shutdown();
