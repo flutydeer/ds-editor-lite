@@ -48,6 +48,14 @@ namespace {
         if (@available(macOS 14.4, *)) {
             const auto state = std::make_shared<WindowCaptureState>();
             const auto windowId = static_cast<CGWindowID>(window.windowNumber);
+            // The capture filter can still report an empty content rectangle just after a
+            // dialog is shown. Snapshot its actual AppKit frame on the GUI thread.
+            const NSSize frameSize = window.frame.size;
+            const CGFloat scale = window.backingScaleFactor;
+            if (frameSize.width <= 0 || frameSize.height <= 0 || scale <= 0) {
+                reason = QStringLiteral("The Cocoa window has no drawable frame");
+                return {};
+            }
             // Unlike global shareable-content enumeration, this API is limited
             // to our process and does not ask for Screen Recording permission.
             [SCShareableContent getCurrentProcessShareableContentWithCompletionHandler:^(
@@ -77,12 +85,11 @@ namespace {
                     auto config = [[[SCStreamConfiguration alloc] init] autorelease];
                     // Leave space for the compositor's real shadow. This is
                     // capture padding, not a synthesized border or shadow.
-                    const auto scale = filter.pointPixelScale;
                     const double shadowPadding = includeShadow ? 64.0 : 0.0;
                     config.width = static_cast<size_t>(
-                        std::ceil((filter.contentRect.size.width + 2 * shadowPadding) * scale));
+                        std::ceil((frameSize.width + 2 * shadowPadding) * scale));
                     config.height = static_cast<size_t>(
-                        std::ceil((filter.contentRect.size.height + 2 * shadowPadding) * scale));
+                        std::ceil((frameSize.height + 2 * shadowPadding) * scale));
                     config.captureResolution = SCCaptureResolutionBest;
                     config.scalesToFit = NO;
                     config.preservesAspectRatio = YES;
