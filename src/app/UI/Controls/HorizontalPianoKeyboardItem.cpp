@@ -1,4 +1,4 @@
-#include "HorizontalPianoKeyboardView.h"
+#include "HorizontalPianoKeyboardItem.h"
 
 #include "UI/Controls/PianoPaintUtils.h"
 #include "UI/Utils/ScreenTextImage.h"
@@ -25,24 +25,6 @@ namespace {
 HorizontalPianoKeyboardItem::HorizontalPianoKeyboardItem(QQuickItem *parent)
     : PianoKeyboardItem(parent) {
     setKeyRange(highestKey, lowestKey);
-}
-
-HorizontalPianoKeyboardView::HorizontalPianoKeyboardView(QWidget *parent)
-    : PianoKeyboardBase(new HorizontalPianoKeyboardItem, parent) {
-    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    const auto resizeToKeys = [this] { setFixedSize(sizeHint()); };
-    connect(m_item, &QQuickItem::implicitWidthChanged, this, resizeToKeys);
-    resizeToKeys();
-    connect(m_item, &PianoKeyboardItem::noteOn, this, &HorizontalPianoKeyboardView::noteOn);
-    connect(m_item, &PianoKeyboardItem::noteOff, this, &HorizontalPianoKeyboardView::noteOff);
-}
-
-QSize HorizontalPianoKeyboardView::sizeHint() const {
-    return {qRound(m_item->implicitWidth()), keyboardHeight};
-}
-
-QSize HorizontalPianoKeyboardView::minimumSizeHint() const {
-    return sizeHint();
 }
 
 void HorizontalPianoKeyboardItem::keyRangeChanged() {
@@ -96,7 +78,7 @@ QRectF HorizontalPianoKeyboardItem::blackKeyRect(const int boundary) const {
     constexpr auto blackHeight = static_cast<double>(blackKeyHeight);
     const auto center = boundary * static_cast<double>(whiteKeyWidth);
     // Overhang the top edge by the corner radius so the rounding only shows on
-    // the front corners: the key bed is cut off at the widget's top edge.
+    // the front corners: the key bed is cut off at the item's top edge.
     return {center - blackWidth / 2, -keyRadius, blackWidth, blackHeight + keyRadius};
 }
 

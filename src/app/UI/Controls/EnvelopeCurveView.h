@@ -16,7 +16,7 @@ class QPainter;
 /// Editable ADSR envelope of the MIDI synthesizer. The curve is laid out in a
 /// fixed time window so different settings stay comparable, and three handles
 /// edit it: the attack time, the decay time together with the sustain level,
-/// and the release time. The widget can also play the envelope back for
+/// and the release time. The item can also play the envelope back for
 /// sounding notes, which draws a dot that follows the same curve the
 /// synthesizer shapes.
 class EnvelopeCurveView : public QQuickPaintedItem {
@@ -61,12 +61,12 @@ public:
     /// fades out instead of jumping to the sustain node.
     Q_INVOKABLE void noteOff(int key);
     Q_INVOKABLE void allNotesOff();
-    /// Centre of the playhead dot of \p key in widget coordinates, or a null
+    /// Centre of the playhead dot of \p key in item coordinates, or a null
     /// point when the note is not sounding.
     [[nodiscard]] QPointF voicePosition(int key) const;
 
-    /// Position of an envelope handle in widget coordinates, or a null point
-    /// while the widget has no area to lay the curve out in.
+    /// Position of an envelope handle in item coordinates, or a null point
+    /// while the item has no area to lay the curve out in.
     [[nodiscard]] QPointF handlePosition(Handle handle) const;
 
     /// Replaces the elapsed milliseconds the playhead reads, so a test can step

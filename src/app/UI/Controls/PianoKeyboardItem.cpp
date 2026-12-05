@@ -170,7 +170,6 @@ void PianoKeyboardItem::mousePressEvent(QMouseEvent *event) {
         event->ignore();
         return;
     }
-    emit pointerPressed();
     setPressedKey(keyAtPosition(event->position()));
     event->accept();
 }
@@ -208,7 +207,6 @@ void PianoKeyboardItem::touchEvent(QTouchEvent *event) {
         if (m_touchId < 0 && point.state() == QEventPoint::Pressed) {
             m_touchId = point.id();
             setHoveredKeyIndex(-1);
-            emit pointerPressed();
             setPressedKey(keyAtPosition(point.position()));
             break;
         }

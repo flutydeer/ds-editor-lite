@@ -21,7 +21,6 @@ public:
     void setHighlightColor(const QColor &color);
     void setKeyboardFont(const QFont &font);
     void setHoveredKeyIndex(int key);
-    void hoverAt(const QPointF &position);
     void setHeldKey(int key, bool held);
     void clearHeldKeys();
     bool isKeyHeld(int key) const;
@@ -29,7 +28,6 @@ public:
     void cancelPointer();
 
 signals:
-    void pointerPressed();
     void noteOn(int key);
     void noteOff(int key);
     void wheelScroll(QWheelEvent *event);
@@ -66,6 +64,7 @@ protected:
     QSet<int> m_heldKeys;
 
 private:
+    void hoverAt(const QPointF &position);
     void setPressedKey(int key);
     void updateKey(int key);
     int m_touchId = -1;

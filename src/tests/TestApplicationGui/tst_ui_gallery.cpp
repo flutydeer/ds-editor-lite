@@ -59,7 +59,7 @@
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
-#include "UI/Controls/HorizontalPianoKeyboardView.h"
+#include "UI/Controls/PianoKeyboardItem.h"
 #include "UI/Views/ClipEditor/AudioView/AudioCanvasItem.h"
 #include "../TestSupport/QuickItems.h"
 #include "../TestSupport/EditorContextMenus.h"
@@ -537,15 +537,14 @@ namespace {
     }
 
     void captureKeyboard(PianoKeyboardItem &item, const QDir &output, const QString &name,
-                         QJsonObject &report, const QString &reference,
-                         PianoKeyboardBase *preview = nullptr) {
+                         QJsonObject &report, const QString &reference) {
         auto *surface = item.window();
         QVERIFY(item.isVisible() && surface);
         QSignalSpy rendered(surface, &QQuickWindow::afterRendering);
         item.update();
         QTRY_VERIFY(!rendered.isEmpty());
-        const auto frame = preview ? preview->grab().toImage() : captureQuickViewport(*surface, item);
-        const auto dpr = preview ? preview->devicePixelRatioF() : surface->effectiveDevicePixelRatio();
+        const auto frame = captureQuickViewport(*surface, item);
+        const auto dpr = surface->effectiveDevicePixelRatio();
         if (!reference.isEmpty()) {
             QCOMPARE(dpr, 1.0);
             const QImage original(QDir(reference).filePath(name + ".png"));
@@ -564,20 +563,21 @@ namespace {
         if (QTest::currentTestFailed())
             return;
 
-        HorizontalPianoKeyboardView preview;
-        preview.setWindowFlag(Qt::FramelessWindowHint);
-        preview.setAttribute(Qt::WA_ShowWithoutActivating);
-        auto *theme = ThemeManager::instance();
-        theme->addStyleRoot(&preview);
-        const auto removeStyle = qScopeGuard([&] { theme->removeStyleRoot(&preview); });
+        AppOptionsDialog preview(keyboard->window());
+        preview.setFlag(Qt::WindowDoesNotAcceptFocus);
+        preview.selectOption(AppOptionsGlobal::Midi);
+        preview.resize(900, 600);
         preview.show();
         QVERIFY(QTest::qWaitForWindowExposed(&preview));
-        preview.setHeldKey(60, true);
-        preview.setHeldKey(61, true);
-        auto *previewKeys = qobject_cast<PianoKeyboardItem *>(preview.rootObject());
+        auto *previewKeys = qobject_cast<PianoKeyboardItem *>(TestSupport::settingsItem(
+            preview.bodyItem(), QStringLiteral("midiPreviewKeyboard")));
         QVERIFY(previewKeys);
-        captureKeyboard(*previewKeys, directory, QStringLiteral("midi-keyboard"), report, reference,
-                        &preview);
+        TestSupport::revealSetting(preview, previewKeys);
+        if (QTest::currentTestFailed())
+            return;
+        previewKeys->setHeldKey(60, true);
+        previewKeys->setHeldKey(61, true);
+        captureKeyboard(*previewKeys, directory, QStringLiteral("midi-keyboard"), report, reference);
     }
 
     void writeCanvasViewports(const QDir &directory, const QJsonObject &report) {

@@ -17,7 +17,7 @@
 #include "UI/Dialogs/Options/Pages/AudioPage.h"
 #include "UI/Dialogs/Options/Pages/MidiPage.h"
 #include "UI/Controls/EnvelopeCurveView.h"
-#include "UI/Controls/HorizontalPianoKeyboardView.h"
+#include "UI/Controls/PianoKeyboardItem.h"
 
 #include <lite/GUI/Controls/ComboBox.h>
 #include <lite/GUI/Controls/SvsSeekbar.h>

@@ -1,7 +1,7 @@
-#ifndef HORIZONTALPIANOKEYBOARDVIEW_H
-#define HORIZONTALPIANOKEYBOARDVIEW_H
+#ifndef HORIZONTALPIANOKEYBOARDITEM_H
+#define HORIZONTALPIANOKEYBOARDITEM_H
 
-#include "UI/Controls/PianoKeyboardBase.h"
+#include "PianoKeyboardItem.h"
 
 #include <QList>
 
@@ -31,17 +31,4 @@ private:
     QList<int> m_blackKeysByBoundary;
 };
 
-/// The MIDI settings preview follows the natural width of the horizontal key bed.
-class HorizontalPianoKeyboardView : public PianoKeyboardBase {
-    Q_OBJECT
-public:
-    explicit HorizontalPianoKeyboardView(QWidget *parent = nullptr);
-    [[nodiscard]] QSize sizeHint() const override;
-    [[nodiscard]] QSize minimumSizeHint() const override;
-
-signals:
-    void noteOn(int key);
-    void noteOff(int key);
-};
-
-#endif // HORIZONTALPIANOKEYBOARDVIEW_H
+#endif // HORIZONTALPIANOKEYBOARDITEM_H

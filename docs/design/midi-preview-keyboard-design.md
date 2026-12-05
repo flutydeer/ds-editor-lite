@@ -20,18 +20,15 @@
 | 文件 | 职责 |
 | --- | --- |
 | `UI/Controls/PianoKeyboardItem.h/.cpp` | 共用按键范围、颜色、悬停与按下状态，处理滑奏、释放和滚轮输入 |
-| `UI/Controls/PianoKeyboardBase.h/.cpp` | 在嵌入式窗口承载键盘，传入主题与字体，转发滚轮事件 |
-| `UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h/.cpp` | 竖排键列，几何跟随钢琴卷帘的小数键位范围，绘制带圆角的键带和八度标签，音符投给 `MidiSystem` |
-| `UI/Controls/HorizontalPianoKeyboardView.h/.cpp` | 横向试听键盘，C2–C6 真实钢琴布局，音符通过 `noteOn/noteOff` 信号交给持有者 |
+| `UI/Views/ClipEditor/PianoRoll/PianoRollKeyboardItem.h/.cpp` | 竖排键列，几何跟随钢琴卷帘的小数键位范围，绘制带圆角的键带和八度标签，音符投给 `MidiSystem` |
+| `UI/Controls/HorizontalPianoKeyboardItem.h/.cpp` | 横向试听键盘，布局覆盖 C2–C6，音符经 `noteOn/noteOff` 信号交给 MIDI 设置页 |
 | `UI/Controls/PianoPaintUtils.h` | `isWhiteKey` / `noteName`，两侧共用（原先在 PianoRoll 目录下） |
 
 基类把「音符往哪去」留给子类，竖排键盘继续直接写 `MidiSystem` 的 integrator，横向键盘只发信号。这样控件本身不依赖音频模块，页面决定路由。
 
-横向键盘在音域变化时重建白键表与「白键边界 → 黑键」表，并提供键床的自然尺寸。设置页用这个尺寸居中或滚动显示键床。
+横向键盘在音域变化时重建白键表与「白键边界 → 黑键」表，并提供键床的自然尺寸。设置页把琴键项直接放进 Quick 滚动区，传入当前主题与字体，再以自然尺寸居中或滚动显示键床。
 
-滚轮策略：基类用 `isSignalConnected()` 判断有没有人接 `wheelScroll`。钢琴卷帘接了，就转发并 accept。试听键盘没人接，事件 ignore 后上浮给外层滚动区，页面滚动不受影响。
-
-顺带清掉了 `PianoKeyboardView` 里到达不了的 `Uniform` 样式（`m_style` 私有且无 setter，恒为 `Classic`）以及从未被调用的 `drawHoverOverlay`。
+琴键项发出 `wheelScroll`。钢琴卷帘接收该信号并处理滚轮，设置页将事件交给外层滚动区。
 
 ## 三、键盘几何
 
@@ -78,7 +75,7 @@ MidiMessageIntegrator m_previewMidiIntegrator  ->  MidiNoteSynthesizer m_preview
 - note on 先判、note off 后判：力度 0 的 note on 是 running status 形式的 note off，两者都会命中 `isNoteOff()`。
 - 收到 all-notes-off / all-sound-off 控制消息，或设备停止（`processDeviceStopped`）时发 `allNotesReleased()`，页面清空所有高亮，避免设备没发 note off 时按键一直亮着。
 - 高亮画在与「按下」同一档（alpha 200），优先级：鼠标按下 > 外部按住 > 悬停。绘制顺序与按下高亮一致——白键那层在黑键之下，黑键那层在最后，白键高亮不会染到压在它上面的半个黑键。
-- 监听器在 `MidiPage` 构造时创建并挂接一次，内容 widget（含键盘）在切换语言时重建，连接以键盘为上下文，随旧键盘一起失效。设备停止或没有设备时不会收到任何消息。
+- 监听器在 `MidiPage` 构造时创建并挂接。高亮信号以琴键项为接收者，琴键项销毁时连接自动断开。
 
 ### 滚轮
 
@@ -101,4 +98,3 @@ MidiMessageIntegrator m_previewMidiIntegrator  ->  MidiNoteSynthesizer m_preview
 - `TestApplicationGui / tst_piano_keyboard`：横向键盘的固定尺寸、白键/黑键/黑键下方白键的命中、滑奏序列、按住时隐藏会补 note off、无接收者时滚轮不被消费、外框与黑键顶部裁剪、外部按住高亮的层级；`MidiInputNoteMonitor` 对 note on / note off / 力度 0 的 note on / all-notes-off / all-sound-off 的判定与解挂。
 - `TestApplicationGui / tst_audio_midi_settings`：MIDI 页里能找回键盘与滚动区，点键经页面接线投到实时链（用 `MidiMessageListener` 挂过滤器断言 note on/off），按下后实时合成器的包络等于页面控件的当前值且音高固定在 440Hz，外部输入经 MIDI 系统 integrator 能让键盘进入按住态并在 all-notes-off 后清空，同时配置与文档不受影响。
 - `TestApplicationGui / tst_synth_preview`：打开 premixer 后 `noteOn` 能读到非零样本，`noteOff` 若干块后回到静音，证明实时链确实挂在 `m_testMixer` 上。
-- `TestGuiComponents / tst_theme_qss_contract`：新选择器的 `qproperty-*` 能沿继承链解析到基类。

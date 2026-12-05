@@ -8,7 +8,7 @@
 #include "Modules/Audio/utils/MidiInputNoteMonitor.h"
 #include "Modules/Audio/utils/MidiPortList.h"
 #include "Modules/Audio/utils/SettingPagesSynthHelper.h"
-#include "UI/Controls/HorizontalPianoKeyboardView.h"
+#include "UI/Controls/HorizontalPianoKeyboardItem.h"
 #include "UI/Controls/EnvelopeCurveView.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "UI/Utils/AppColorPalette.h"

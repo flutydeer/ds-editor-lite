@@ -120,15 +120,7 @@
 
 轨道、混音、钢琴卷帘、音素和参数编辑器从主题的 `colors.json` 读取语义色。主题切换时，同一编辑器无论停靠在主窗还是独立显示，都会重新绘制。时间网格使用 `editor.grid.*`，播放线使用 `editor.playhead`，参数曲线使用 `curve.*`。音频波形与分贝刻度的颜色映射见[音频视图设计](../design/audio-view.md#主题)。
 
-## clip-editor.qss
-
-### HorizontalPianoKeyboardView
-
-| 属性 | 语义色 |
-|---|---|
-| whiteKeyColor | `piano.key.white` |
-| blackKeyColor | `piano.key.black` |
-| dividerColor | `piano.key.divider` |
+竖排键列和 MIDI 试听键盘通过 `piano.key.white`、`piano.key.black` 与 `piano.key.divider` 读取白键、黑键与分隔线颜色。
 
 ## dialogs.qss
 
