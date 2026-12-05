@@ -72,6 +72,8 @@ void EditorWorkspaceHost::setTitleBar(MainTitleBar *bar, bool nativeFrame) {
         agent->setSystemButton(QWK::WindowAgentBase::Close, bar->quickSystemButton(Role::Close));
     }
 #ifdef Q_OS_MAC
+    // Release the native title-bar observer with the scene, while its Cocoa view still exists.
+    agent->setParent(m_root);
     agent->setSystemButtonArea(bar->quickTrafficLightArea());
     WindowFrameUtils::mergeTitleBarIntoContent(*this);
 #endif

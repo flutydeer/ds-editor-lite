@@ -73,6 +73,7 @@ void QuickDialogWindow::initializeScene() {
         agent->setup(this);
         agent->setTitleBar(rootObject()->property("titleBar").value<QQuickItem *>());
 #ifdef Q_OS_MAC
+        agent->setParent(rootObject());
         agent->setSystemButtonArea(rootObject()->property("trafficArea").value<QQuickItem *>());
         WindowFrameUtils::mergeTitleBarIntoContent(*this);
 #else
