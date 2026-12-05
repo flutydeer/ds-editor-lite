@@ -1893,8 +1893,7 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
     QVERIFY(runtime.timeline().setTempo(commandContext(), 0, editedTempo));
     QTest::mouseClick(&window, Qt::LeftButton, {}, TestSupport::quickCenter(undo));
     QCOMPARE(context->m_appModel->timeline().tempoAt(0), originalTempo);
-    redo->forceActiveFocus(Qt::TabFocusReason);
-    QTest::keyClick(&window, Qt::Key_Space);
+    QTest::mouseClick(&window, Qt::LeftButton, {}, TestSupport::quickCenter(redo));
     QCOMPARE(context->m_appModel->timeline().tempoAt(0), editedTempo);
     QTest::mouseClick(&window, Qt::LeftButton, {}, TestSupport::quickCenter(save));
     QTRY_VERIFY(historyManager->isOnSavePoint());
