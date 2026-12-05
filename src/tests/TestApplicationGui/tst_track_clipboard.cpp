@@ -183,6 +183,11 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
             } else {
                 QCOMPARE(runtime.documentVersion(), before);
                 QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
+                if (audio) {
+                    QEvent leave(QEvent::Leave);
+                    QCoreApplication::sendEvent(menu.window(), &leave);
+                    QVERIFY(previewItems().isEmpty());
+                }
                 QTest::keyClick(menu.window(), Qt::Key_Escape);
             }
         });

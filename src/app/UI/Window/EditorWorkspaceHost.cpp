@@ -2,7 +2,6 @@
 
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include "UI/Views/Common/EditorShortcutUtils.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -25,7 +24,6 @@ namespace {
 EditorWorkspaceHost::EditorWorkspaceHost() : QQuickView(&sharedEditorQmlEngine(), nullptr) {
     ObjectContext::bind(this);
     setObjectName(QStringLiteral("editorWorkspaceScene"));
-    setProperty(EditorShortcutUtils::kEditorWindowProperty, true);
     setResizeMode(QQuickView::SizeRootObjectToView);
     setSource(QUrl(QStringLiteral("qrc:/ui/EditorWorkspace.qml")));
     m_root = rootObject();

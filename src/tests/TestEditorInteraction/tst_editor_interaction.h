@@ -95,13 +95,8 @@ private slots:
     void wheelAndNativeZoomAnchors();
     void controlWheelPolicies();
     void editingFocusProtectsTextInput();
-    void applicationShortcutOverridesTools_data();
-    void applicationShortcutOverridesTools();
-    void applicationShortcutPreservesTextInput();
-    void applicationShortcutPreservesOtherWindows_data();
-    void applicationShortcutPreservesOtherWindows();
-    void disablingShortcutRestoresButtonInput();
-    void leavingMenuClearsPastePreview();
+    void editorShortcutOverridesFocusedTool();
+    void editorShortcutPreservesOtherWindows();
     void trackListDragReordersOrCancels_data();
     void trackListDragReordersOrCancels();
     void speakerMixDragKeepsWeightsWithTheirSources_data();

@@ -1,8 +1,8 @@
 #ifndef EDITORMENUPREVIEWGUARD_H
 #define EDITORMENUPREVIEWGUARD_H
 
+#include "UI/Utils/QuickMenu.h"
 #include <QAction>
-#include <QEvent>
 #include <QObject>
 
 #include <functional>
@@ -10,23 +10,15 @@
 
 class EditorMenuPreviewGuard final : public QObject {
 public:
-    template<class Menu>
-    EditorMenuPreviewGuard(Menu *menu, QAction *previewAction, std::function<void()> clearCallback)
+    EditorMenuPreviewGuard(QuickMenu *menu, QAction *previewAction,
+                           std::function<void()> clearCallback)
         : QObject(menu), m_previewAction(previewAction), m_clearPreview(std::move(clearCallback)) {
         Q_ASSERT(menu);
-        menu->installEventFilter(this);
-        connect(menu, &Menu::hovered, this, [this](QAction *action) {
+        connect(menu, &QuickMenu::hovered, this, [this](QAction *action) {
             if (action != m_previewAction)
                 this->clearPreview();
         });
-        connect(menu, &Menu::aboutToHide, this, [this] { this->clearPreview(); });
-    }
-
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override {
-        if (event->type() == QEvent::Leave)
-            clearPreview();
-        return QObject::eventFilter(watched, event);
+        connect(menu, &QuickMenu::aboutToHide, this, [this] { this->clearPreview(); });
     }
 
 private:
