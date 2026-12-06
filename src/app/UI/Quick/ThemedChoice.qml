@@ -12,6 +12,7 @@ Basic.ComboBox {
     property color underlyingColor: colors["surface.panel"]
     property bool showIndicator: true
     property int excludedIndex: -1
+    property string enabledRole
     property alias popupType: choicePopup.popupType
     readonly property var optionMetrics: PopupWindowStyle.choiceMetrics(font, displayText)
     property real maximumPopupHeight: Math.max(32, (originRoot?.height ?? 0) - height - 24)
@@ -33,6 +34,14 @@ Basic.ComboBox {
     rightPadding: 28
     topPadding: 0
     bottomPadding: 0
+    Keys.forwardTo: [navigation]
+    ChoiceNavigation {
+        id: navigation
+        popupVisible: choice.popup?.visible ?? false
+        popupContent: choice.popup?.contentItem ?? null
+        currentIndex: choice.currentIndex
+        highlightedIndex: choice.highlightedIndex
+    }
     contentItem: ScreenLabel {
         text: choice.displayText
         font: choice.font
@@ -65,12 +74,17 @@ Basic.ComboBox {
         id: option
         required property int index
         required property var modelData
+        readonly property bool selected: index === navigation.displayedIndex
+        readonly property color fill: selected ? choice.colors["selection.fill"]
+                                      : enabled && hovered
+                                      ? choice.colors["control.fill.hover"] : "transparent"
         width: choice.popup.availableWidth
         height: choice.optionMetrics.rowHeight
         leftPadding: choice.optionMetrics.labelInset
         rightPadding: leftPadding
-        text: modelData
-        enabled: index !== choice.excludedIndex
+        text: choice.textRole ? modelData[choice.textRole] : modelData
+        enabled: index !== choice.excludedIndex && (!choice.enabledRole || modelData[choice.enabledRole])
+        hoverEnabled: true
         font: choice.font
         highlighted: choice.highlightedIndex === index
         contentItem: Text {
@@ -78,12 +92,12 @@ Basic.ComboBox {
             text: option.text
             font: option.font
             color: choice.colors[!option.enabled ? "control.foreground.disabled"
-                                 : option.highlighted ? "accent.default" : "text.primary"]
+                                 : option.selected ? "accent.default" : "text.primary"]
             verticalAlignment: Text.AlignVCenter
             renderType: Text.NativeRendering
         }
         background: Rectangle {
-            color: option.highlighted ? choice.colors["selection.fill"] : "transparent"
+            color: option.fill
             radius: 4
         }
     }

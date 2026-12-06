@@ -40,6 +40,14 @@ Basic.ComboBox {
         currentIndex = Qt.binding(() => storedIndex())
     }
     onActiveFocusChanged: if (activeFocus) form.revealControl(choice)
+    Keys.forwardTo: [navigation]
+    Controls.ChoiceNavigation {
+        id: navigation
+        popupVisible: choice.popup.visible
+        popupContent: items
+        currentIndex: choice.currentIndex
+        highlightedIndex: choice.highlightedIndex
+    }
     readonly property color surface: form.colors[!enabled ? "control.fill.disabled"
                                                  : hovered ? "control.fill.hover" : "control.fill.default"]
     readonly property color foreground: form.colors[enabled ? "control.foreground.default"
@@ -114,12 +122,17 @@ Basic.ComboBox {
         id: entry
         required property int index
         required property var modelData
+        readonly property bool selected: index === navigation.displayedIndex
+        readonly property color fill: selected ? choice.form.colors["selection.fill"]
+                                      : enabled && hovered
+                                      ? choice.form.colors["control.fill.hover"] : "transparent"
         width: ListView.view ? ListView.view.width : choice.width
         implicitHeight: rowLabel.implicitHeight + 8
         leftPadding: 7
         rightPadding: 7
         topPadding: 0
         bottomPadding: 0
+        hoverEnabled: true
         highlighted: choice.highlightedIndex === index
         text: modelData.text
         Accessible.name: text
@@ -127,15 +140,14 @@ Basic.ComboBox {
             id: rowLabel
             text: entry.text
             font: choice.font
-            color: choice.form.colors[choice.currentIndex === entry.index ? "accent.default" : "text.primary"]
-            backgroundColor: entry.highlighted ? Qt.tint(choice.form.colors["surface.popup"], choice.form.colors["control.fill.hover"])
-                                               : choice.form.colors["surface.popup"]
+            color: choice.form.colors[entry.selected ? "accent.default" : "text.primary"]
+            backgroundColor: Qt.tint(choice.form.colors["surface.popup"], entry.fill)
             originRoot: entry.Window.contentItem || entry
             rootOrigin: Qt.point(0,0)
         }
         background: Rectangle {
             radius: 4
-            color: entry.highlighted ? choice.form.colors["control.fill.hover"] : "transparent"
+            color: entry.fill
         }
     }
     popup: Basic.Popup {

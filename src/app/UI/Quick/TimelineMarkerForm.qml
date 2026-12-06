@@ -109,6 +109,13 @@ Item {
                 }
             }
             TapHandler { onTapped: denominator.showOptions() }
+            ChoiceNavigation {
+                id: navigation
+                popupVisible: denominatorMenu.visible
+                popupContent: denominatorMenu.contentItem
+                currentIndex: denominator.currentIndex
+                highlightedIndex: denominatorMenu.currentIndex
+            }
             Basic.Menu {
                 id: denominatorMenu
                 objectName: "denominatorMenu"
@@ -117,9 +124,6 @@ Item {
                 padding: 4
                 font: denominator.font
                 palette.window: form.colors["surface.popup"]
-                palette.windowText: form.colors["text.primary"]
-                palette.highlight: form.colors["control.fill.hover"]
-                palette.highlightedText: form.colors["text.primary"]
                 background: PopupSurface {
                     popup: denominatorMenu
                     color: form.colors["surface.popup"]
@@ -128,11 +132,29 @@ Item {
                 Instantiator {
                     model: denominator.model
                     delegate: Basic.MenuItem {
+                        id: option
                         required property int index
                         required property var modelData
+                        readonly property bool selected: index === navigation.displayedIndex
                         text: modelData
                         checkable: true
                         checked: index === denominator.currentIndex
+                        Keys.forwardTo: [navigation]
+                        palette.windowText: form.colors[selected ? "accent.default" : "text.primary"]
+                        background: Rectangle {
+                            implicitWidth: 200
+                            implicitHeight: 40
+                            x: 1; y: 1
+                            width: option.width - 2
+                            height: option.height - 2
+                            radius: 4
+                            color: option.selected ? form.colors["selection.fill"]
+                                 : option.down ? form.colors["control.fill.pressed"]
+                                 : option.hovered ? form.colors["control.fill.hover"]
+                                 : "transparent"
+                            border.color: option.palette.dark
+                            border.width: Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast && option.highlighted ? 1 : 0
+                        }
                         onTriggered: form.editor.selectDenominator(index)
                     }
                     onObjectAdded: (index, item) => denominatorMenu.insertItem(index, item)

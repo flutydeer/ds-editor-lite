@@ -50,6 +50,7 @@ namespace {
                                   "text.accent",
                                   "border.default",
                                   "border.strong",
+                                  "selection.fill",
                                   "selection.inactiveFill",
                                   "selection.text",
                                   "selection.textFill",

@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
 
 Item {
@@ -77,6 +76,7 @@ Item {
             font: row.editorForm.controlFont
             model: row.options
             textRole: "name"
+            enabledRole: "available"
             currentIndex: row.optionIndex
             Accessible.name: qsTranslate("SpeakerMixList", "Speaker: ")
             onActivated: i => row.editorForm.sources.replaceSource(row.index, i)
@@ -96,16 +96,6 @@ Item {
                 else if (event.key === Qt.Key_Down) choose(currentIndex + 1, 1)
                 else return
                 event.accepted = true
-            }
-            delegate: Basic.ItemDelegate {
-                required property int index
-                required property var modelData
-                width: choice.popup.availableWidth
-                font: choice.font
-                text: modelData.name
-                enabled: modelData.available
-                highlighted: choice.highlightedIndex === index
-                palette.buttonText: row.colors[enabled ? "text.primary" : "control.foreground.disabled"]
             }
         }
         Label { text: qsTranslate("SpeakerMixList", "Position: ") }

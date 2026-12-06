@@ -95,6 +95,14 @@ Item {
         hoverEnabled: true
         wheelEnabled: true
         Accessible.name: title
+        Keys.forwardTo: [navigation]
+        ChoiceNavigation {
+            id: navigation
+            popupVisible: control.popup.visible
+            popupContent: options
+            currentIndex: control.currentIndex
+            highlightedIndex: control.highlightedIndex
+        }
         background: Rectangle {
             color: "transparent"
             border.color: control.visualFocus ? strip.colors["accent.default"] : "transparent"
@@ -122,9 +130,11 @@ Item {
             required property int index
             required property string modelData
             readonly property Item surfaceRoot: Window.window ? Window.window.contentItem : null
+            readonly property bool selected: index === navigation.displayedIndex
             readonly property bool pointerOver: pointer.hovered
-            readonly property color fill: highlighted ? strip.colors["selection.fill"] : pointerOver
-                                         ? strip.colors["control.fill.hover"] : "transparent"
+            readonly property color fill: selected ? strip.colors["selection.fill"]
+                                         : pointerOver ? strip.colors["control.fill.hover"]
+                                         : "transparent"
             width: ListView.view.width
             height: strip.optionHeight
             leftPadding: strip.optionPadding
@@ -142,7 +152,7 @@ Item {
                 backgroundColor: Qt.tint(strip.colors["surface.popup"], option.fill)
                 originRoot: option.surfaceRoot
                 rootOrigin: Qt.point(0, 0)
-                color: option.highlighted
+                color: option.selected
                        ? strip.colors["accent.default"] : option.pointerOver
                        ? strip.colors["text.emphasis"] : strip.colors["text.primary"]
             }
