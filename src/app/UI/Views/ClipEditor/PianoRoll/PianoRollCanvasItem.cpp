@@ -339,7 +339,8 @@ public:
             });
             ObjectContext::connect(clip.data(), &SingingClip::noteInferenceErrorsChanged, q,
                                    [this] {
-                                       if (hoveredKey >= 0 && !primaryPointerDown && q->presented() &&
+                                       if (hoveredKey >= 0 && !primaryPointerDown && !pitchEditing() &&
+                                           q->presented() &&
                                            !inlineEditor->isEditing())
                                            updateHoverToolTips(lastPointerPosition);
                                        else
@@ -503,7 +504,7 @@ public:
         const auto &anchorState = anchorController.state();
         if (!autoPageTurn || !autoPageTurnAvailable || !clip || edgeAutoScroller.isRunning() ||
             appStatus->currentEditObject != AppStatus::EditObjectType::None ||
-            interaction != Interaction::None || pitchEditing || anchorState.dragging ||
+            interaction != Interaction::None || pitchEditing() || anchorState.dragging ||
             anchorState.selecting) {
             return;
         }
@@ -1601,23 +1602,33 @@ public:
             appStatus->currentEditObject = AppStatus::EditObjectType::None;
     }
 
+    bool pitchEditing() const {
+        return pitchStrokeButton != Qt::NoButton;
+    }
+
     void cancelPitchEdit(const bool update = true) {
-        if (!pitchEditing)
+        if (!pitchEditing())
             return;
         clearPitchPreview();
-        pitchEditing = false;
+        pitchStrokeButton = Qt::NoButton;
         pitchMouseMoved = false;
-        pitchEditType = PitchEditType::None;
         finishPitchEdit(EditSessionEndReason::Discard);
         if (update)
             scheduleSnapshot();
     }
 
-    void beginPitchEdit(const QPointF &viewportPosition) {
+    void beginPitchEdit(const QPointF &viewportPosition, Qt::MouseButton button) {
+        if (pitchEditing() || editSessionManager->hasActiveTransaction())
+            return;
         const auto *pitch = clip->params.getParamByName(ParamInfo::Pitch);
         if (!pitch)
             return;
 
+        pitchEditType = DrawCurveEditUtils::strokeMode(
+            button, editMode == ErasePitch || penEraseIntent() == EditorPenEraser::EraseParam,
+            editMode == TracePitch);
+        if (pitchEditType == DrawCurveEditUtils::StrokeMode::None)
+            return;
         clearPitchPreview();
         for (const auto *curve : pitch->curves(Param::Edited)) {
             if (curve->type() == Curve::Draw)
@@ -1628,15 +1639,10 @@ public:
         pitchMouseDownPos = pitchPointAt(viewportPosition);
         pitchPreviousPos = pitchMouseDownPos;
         pitchMouseMoved = false;
-        // A pen erase stroke erases the curve whatever pitch tool is armed:
-        // the tool is not switched, so the intent decides instead.
-        if (editMode == ErasePitch || penEraseIntent() == EditorPenEraser::EraseParam) {
-            pitchEditType = PitchEditType::Erase;
-        } else {
+        if (pitchEditType != DrawCurveEditUtils::StrokeMode::Erase) {
             pitchDrawStroke =
                 DrawCurveEditUtils::beginStroke(pitchPreviewCurves, pitchMouseDownPos);
-            pitchEditType = editMode == TracePitch ? PitchEditType::Trace : PitchEditType::Draw;
-            if (pitchEditType == PitchEditType::Trace) {
+            if (pitchEditType == DrawCurveEditUtils::StrokeMode::Trace) {
                 const auto original = AppModelUtils::getDrawCurves(pitch->curves(Param::Original));
                 pitchTraceSource.capture(original);
             }
@@ -1645,12 +1651,12 @@ public:
         pitchEditSessionId = editSessionManager->beginTransaction(
             AppStatus::EditObjectType::Param, clip->id(), {}, {}, {}, {ParamInfo::Pitch});
         appStatus->currentEditObject = AppStatus::EditObjectType::Param;
-        pitchEditing = true;
+        pitchStrokeButton = button;
         scheduleSnapshot();
     }
 
     void updatePitchEdit(const QPointF &viewportPosition) {
-        if (!pitchEditing || pitchEditType == PitchEditType::None)
+        if (!pitchEditing())
             return;
 
         const auto current = pitchPointAt(viewportPosition);
@@ -1662,11 +1668,11 @@ public:
             DrawCurveEditUtils::strokeTickRange(pitchPreviousPos.x(), current.x());
 
         bool changed = false;
-        if (pitchEditType == PitchEditType::Erase) {
+        if (pitchEditType == DrawCurveEditUtils::StrokeMode::Erase) {
             changed = AppModelUtils::eraseDrawCurveRange(pitchPreviewCurves, startTick, endTick);
         } else {
             DrawCurveEditUtils::ValueProvider valueAtTick;
-            if (pitchEditType == PitchEditType::Trace) {
+            if (pitchEditType == DrawCurveEditUtils::StrokeMode::Trace) {
                 valueAtTick = [this](const int sampleTick) {
                     return pitchTraceSource.valueAt(sampleTick);
                 };
@@ -1687,15 +1693,14 @@ public:
     }
 
     void commitPitchEdit(const QPointF &viewportPosition) {
-        if (!pitchEditing)
+        if (!pitchEditing())
             return;
         updatePitchEdit(viewportPosition);
         if (pitchMouseMoved)
             PianoRollUtils::editPitch(pitchPreviewCurves);
         clearPitchPreview();
-        pitchEditing = false;
+        pitchStrokeButton = Qt::NoButton;
         pitchMouseMoved = false;
-        pitchEditType = PitchEditType::None;
         finishPitchEdit(EditSessionEndReason::Commit);
         scheduleSnapshot();
     }
@@ -1940,6 +1945,10 @@ public:
         // On a precise-pointer press the touch affordance was just cleared
         // (EditorTouchController sees the event first)
         syncNoteHandleFrame();
+        if (editMode == DrawPitch || editMode == ErasePitch || editMode == TracePitch) {
+            beginPitchEdit(event->position(), event->button());
+            return;
+        }
         if (event->button() != Qt::LeftButton) {
             if (pitchTransformEnabled() && event->button() == Qt::RightButton)
                 cancelPitchTransform();
@@ -1964,10 +1973,6 @@ public:
         }
         if (pitchTransformEnabled()) {
             mousePressPitchTransform(event->position());
-            return;
-        }
-        if (editMode == DrawPitch || editMode == ErasePitch || editMode == TracePitch) {
-            beginPitchEdit(event->position());
             return;
         }
         auto *note = editMode == Select ? noteForSelectionAt(event->position())
@@ -2093,7 +2098,7 @@ public:
             mouseMovePitchTransform(event->position());
             return;
         }
-        if (pitchEditing) {
+        if (pitchEditing() && event->buttons().testFlag(pitchStrokeButton)) {
             updatePitchEdit(event->position());
             return;
         }
@@ -2135,7 +2140,14 @@ public:
     }
 
     void mouseRelease(QMouseEvent *event) {
-        if (!clip || event->button() != Qt::LeftButton)
+        if (!clip)
+            return;
+        if (pitchEditing()) {
+            if (event->button() == pitchStrokeButton)
+                commitPitchEdit(event->position());
+            return;
+        }
+        if (event->button() != Qt::LeftButton)
             return;
         if (editMode == EditPitchAnchor) {
             mouseReleaseAnchor(event);
@@ -2143,10 +2155,6 @@ public:
         }
         if (pitchTransformEnabled()) {
             mouseReleasePitchTransform(event->position());
-            return;
-        }
-        if (pitchEditing) {
-            commitPitchEdit(event->position());
             return;
         }
         if (noteErasing) {
@@ -2884,7 +2892,7 @@ private:
         if (!pitch)
             return;
         const auto original = AppModelUtils::getDrawCurves(pitch->curves(Param::Original));
-        const auto edited = pitchEditing || pitchTransformActive()
+        const auto edited = pitchEditing() || pitchTransformActive()
                                 ? pitchPreviewCurves
                                 : AppModelUtils::getDrawCurves(pitch->curves(Param::Edited));
         const auto anchorCoverage = PitchDisplayStrategy::anchorCoverage(anchorOverlayState());
@@ -3416,9 +3424,8 @@ public:
     QPointF rubberBandEnd;
     QList<int> rubberBandBaseSelection;
     QList<PastePreviewNote> pastePreviewNotes;
-    enum class PitchEditType { None, Draw, Erase, Trace };
-    PitchEditType pitchEditType = PitchEditType::None;
-    bool pitchEditing = false;
+    DrawCurveEditUtils::StrokeMode pitchEditType = DrawCurveEditUtils::StrokeMode::None;
+    Qt::MouseButton pitchStrokeButton = Qt::NoButton;
     bool pitchMouseMoved = false;
     quint64 pitchEditSessionId = 0;
     QPoint pitchMouseDownPos;
@@ -3896,7 +3903,7 @@ bool PianoRollCanvasItem::event(QEvent *event) {
     if (type == QEvent::HoverMove || type == QEvent::HoverEnter || type == QEvent::HoverLeave ||
         (type == QEvent::MouseMove && static_cast<QMouseEvent *>(event)->buttons() == Qt::NoButton)) {
         // A scene update can report the stationary system cursor during a grabbed drag.
-        if (d->primaryPointerDown || d->touchController->isGestureActive() ||
+        if (d->primaryPointerDown || d->pitchEditing() || d->touchController->isGestureActive() ||
             d->penController->isStrokeActive()) {
             event->accept();
             return true;
@@ -4021,7 +4028,7 @@ void PianoRollCanvasItem::mouseUngrabEvent() {
     // Quick also releases the grab after an ordinary click. An anchor curve
     // can span several clicks, so a completed click leaves its preview open.
     if (d && (d->primaryPointerDown || d->interaction != Private::Interaction::None ||
-              d->pitchEditing || d->pitchTransformMouseDown || d->noteErasing))
+              d->pitchEditing() || d->pitchTransformMouseDown || d->noteErasing))
         d->abortPointerInteractions();
     EditorCanvasItem::mouseUngrabEvent();
 }
@@ -4116,7 +4123,7 @@ void PianoRollCanvasItem::keyPressEvent(QKeyEvent *event) {
             event->accept();
             return;
         }
-        if (d->pitchEditing) {
+        if (d->pitchEditing()) {
             d->cancelPitchEdit();
             event->accept();
             return;
@@ -4133,7 +4140,7 @@ void PianoRollCanvasItem::hoverEnterEvent(QHoverEvent *event) {
 }
 
 void PianoRollCanvasItem::hoverMoveEvent(QHoverEvent *event) {
-    if (d->primaryPointerDown || d->touchController->isGestureActive()) {
+    if (d->primaryPointerDown || d->pitchEditing() || d->touchController->isGestureActive()) {
         event->accept();
         return;
     }

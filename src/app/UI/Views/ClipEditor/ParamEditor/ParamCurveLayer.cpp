@@ -270,7 +270,7 @@ void ParamCurveLayer::commitAction() {
 
     m_drawStroke = {};
     m_traceSource.clear();
-    m_editType = None;
+    m_editType = StrokeMode::None;
     m_mouseMoved = false;
     cancelRequested = false;
     for (const auto curve : m_drawCurvesEditedBak)
@@ -472,6 +472,9 @@ void ParamCurveLayer::pressAt(const QPointF &position, Qt::MouseButton button) {
         qWarning() << "Ignored curve press while another button is held";
         return;
     }
+    m_editType = DrawCurveEditUtils::strokeMode(button, m_eraseMode, m_traceMode);
+    if (m_editType == StrokeMode::None)
+        return;
     m_mouseDown = true;
     m_mouseDownButton = button;
     cancelRequested = false;
@@ -488,19 +491,10 @@ void ParamCurveLayer::pressAt(const QPointF &position, Qt::MouseButton button) {
     m_mouseDownPos = QPoint(tick, value);
     m_prevPos = m_mouseDownPos;
 
-    if (button == Qt::LeftButton) {
-        if (m_eraseMode) {
-            m_editType = Erase;
-        } else {
-            m_drawStroke = DrawCurveEditUtils::beginStroke(m_drawCurvesEdited, m_mouseDownPos);
-            m_editType = m_traceMode ? Trace : Draw;
-            if (m_editType == Trace)
-                m_traceSource.capture(m_drawCurvesOriginal);
-        }
-    } else if (button == Qt::RightButton) {
-        m_editType = m_eraseMode || m_traceMode ? None : Erase;
-    } else {
-        m_editType = None;
+    if (m_editType != StrokeMode::Erase) {
+        m_drawStroke = DrawCurveEditUtils::beginStroke(m_drawCurvesEdited, m_mouseDownPos);
+        if (m_editType == StrokeMode::Trace)
+            m_traceSource.capture(m_drawCurvesOriginal);
     }
 }
 
@@ -509,7 +503,7 @@ void ParamCurveLayer::moveAt(const QPointF &position) {
         transformMove(position);
         return;
     }
-    if (cancelRequested || m_editType == None || backgroundLayer() || m_mouseDown == false)
+    if (cancelRequested || m_editType == StrokeMode::None || backgroundLayer() || m_mouseDown == false)
         return;
 
     const auto scenePos = (position + m_viewport.topLeft());
@@ -523,11 +517,11 @@ void ParamCurveLayer::moveAt(const QPointF &position) {
         DrawCurveEditUtils::strokeTickRange(m_prevPos.x(), curPos.x());
 
     bool changed = false;
-    if (m_editType == Erase) {
+    if (m_editType == StrokeMode::Erase) {
         changed = AppModelUtils::eraseDrawCurveRange(m_drawCurvesEdited, startTick, endTick);
     } else {
         const DrawCurveEditUtils::ValueProvider valueAtTick =
-            m_editType == Trace
+            m_editType == StrokeMode::Trace
                 ? DrawCurveEditUtils::ValueProvider(
                       [this](const int sampleTick) { return m_traceSource.valueAt(sampleTick); })
                 : DrawCurveEditUtils::ValueProvider(
@@ -559,28 +553,32 @@ void ParamCurveLayer::releaseAt(const QPointF &position, Qt::MouseButton button)
         transformRelease(position, button);
         return;
     }
+    if (!m_mouseDown)
+        return;
     if (button != m_mouseDownButton) {
         qWarning() << "Ignored curve release for a different button";
         return;
     }
-    m_mouseDown = false;
-    m_mouseDownButton = Qt::NoButton;
-    if (!cancelRequested)
+    if (!cancelRequested) {
+        moveAt(position);
         commitAction();
+    }
 }
 
 void ParamCurveLayer::ungrab() {
     if (m_curveTransformKind && m_curveTransform.phase() == CurveTransform::Phase::Transforming)
         cancelCurveTransform(true);
+    else if (!m_curveTransformKind && m_mouseDown)
+        discardAction();
 }
 
 bool ParamCurveLayer::cancelEditState() {
-    const bool hadEdit = m_mouseDown || m_editType != None || m_mouseMoved ||
+    const bool hadEdit = m_mouseDown || m_editType != StrokeMode::None || m_mouseMoved ||
                          m_drawStroke.newCurveCreated || !m_drawCurvesEditedBak.isEmpty();
     if (!hadEdit)
         return false;
 
-    const bool shouldRestoreBackup = m_editType != None || m_mouseMoved ||
+    const bool shouldRestoreBackup = m_editType != StrokeMode::None || m_mouseMoved ||
                                      m_drawStroke.newCurveCreated ||
                                      !m_drawCurvesEditedBak.isEmpty();
     if (shouldRestoreBackup) {
@@ -592,7 +590,7 @@ bool ParamCurveLayer::cancelEditState() {
 
     m_drawStroke = {};
     m_traceSource.clear();
-    m_editType = None;
+    m_editType = StrokeMode::None;
     m_mouseMoved = false;
     cancelRequested = true;
     m_mouseDown = false;

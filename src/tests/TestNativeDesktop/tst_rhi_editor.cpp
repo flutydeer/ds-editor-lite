@@ -3101,6 +3101,18 @@ void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit() {
     historyManager->undo();
     unchanged();
     QVERIFY(!historyManager->canUndo());
+    if (mode == EditorViewGlobal::ErasePitch) {
+        canvas.setEditMode(EditorViewGlobal::DrawPitch);
+        QTest::mousePress(canvas.window(), Qt::RightButton, {}, start);
+        QTest::mouseMove(canvas.window(), finish);
+        QTest::mouseRelease(canvas.window(), Qt::RightButton, {}, finish);
+        QVERIFY(!sampleAt(720));
+        QCOMPARE(sampleAt(200), std::optional<int>(6100));
+        QCOMPARE(sampleAt(1500), std::optional<int>(6100));
+        QVERIFY(historyManager->canUndo());
+        historyManager->undo();
+        unchanged();
+    }
     if (penEraser) {
         QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, start);
         QTest::mouseMove(canvas.window(), finish);

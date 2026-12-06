@@ -86,6 +86,18 @@ namespace {
     }
 }
 
+DrawCurveEditUtils::StrokeMode DrawCurveEditUtils::strokeMode(Qt::MouseButton button, bool erasing,
+                                                              bool tracing) {
+    if (button == Qt::LeftButton) {
+        if (erasing)
+            return StrokeMode::Erase;
+        return tracing ? StrokeMode::Trace : StrokeMode::Draw;
+    }
+    if (button == Qt::RightButton && !erasing && !tracing)
+        return StrokeMode::Erase;
+    return StrokeMode::None;
+}
+
 std::pair<int, int> DrawCurveEditUtils::strokeTickRange(const int previousTick,
                                                         const int currentTick) {
     return std::minmax(previousTick, currentTick);

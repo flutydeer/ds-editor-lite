@@ -138,7 +138,7 @@ private:
     [[nodiscard]] bool curveTransformVerticalDragAreaContains(const QPointF &itemPos) const;
     bool m_showDebugInfo = false;
 
-    enum EditType { Draw, Erase, Trace, None };
+    using StrokeMode = DrawCurveEditUtils::StrokeMode;
 
     bool m_mouseDown = false;
     Qt::MouseButton m_mouseDownButton = Qt::NoButton;
@@ -146,7 +146,7 @@ private:
     QPoint m_prevPos;
     DrawCurveEditUtils::StrokeState m_drawStroke;
     DrawCurveEditUtils::GeneratedCurveSnapshot m_traceSource;
-    EditType m_editType = None;
+    StrokeMode m_editType = StrokeMode::None;
     bool m_eraseMode = false;
     bool m_traceMode = false;
     bool m_baseCurveVisible = true;
