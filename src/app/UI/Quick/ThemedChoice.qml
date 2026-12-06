@@ -106,8 +106,13 @@ Basic.ComboBox {
             x = point.x
             y = point.y
         }
-        onOpened: if (choice.highlightedIndex >= 0)
-            contentItem.positionViewAtIndex(choice.highlightedIndex, ListView.Contain)
+        onOpened: {
+            contentItem.forceLayout()
+            if (!choice.optionMetrics.menuStyle)
+                contentItem.positionViewAtBeginning()
+            if (choice.highlightedIndex >= 0)
+                contentItem.positionViewAtIndex(choice.highlightedIndex, ListView.Contain)
+        }
         background: PopupSurface {
             popup: choicePopup
             initialPosition: Window.window && choicePopup.popupType === Basic.Popup.Window
