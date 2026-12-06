@@ -17,23 +17,41 @@ FocusScope {
     property color checkedInk
     property color underlyingColor
     property bool balanceWidths: false
-    readonly property real balancedWidth: {
+    readonly property var balancedWidths: {
         const revision = delegateRevision
-        if (!balanceWidths || !buttons.count) return 0
-        let remaining = width - (buttons.count - 1)
+        if (!balanceWidths || !buttons.count || width < implicitWidth) return []
+        let remaining = width - (buttons.count - 1) * row.spacing
         const natural = []
         for (let i = 0; i < buttons.count; ++i) {
             const tab = buttons.itemAt(i)
-            if (!tab) return 0
+            if (!tab) return []
             natural.push(tab.implicitWidth)
         }
-        natural.sort((a, b) => b - a)
-        for (let i = 0; i < natural.length; ++i) {
-            const share = remaining / (natural.length - i)
-            if (natural[i] <= share) return share
-            remaining -= natural[i]
+        // Round cumulative edges so the gaps keep their width. If a label does not fit
+        // its share, reserve its natural width and redistribute the remaining pixels.
+        const widths = []
+        const fixed = []
+        let unassigned = natural.length
+        while (unassigned > 0) {
+            const count = unassigned
+            const share = remaining / count
+            let position = 0
+            let edge = 0
+            for (let i = 0; i < natural.length; ++i) {
+                if (fixed[i]) continue
+                const nextEdge = Math.round(++position * share)
+                widths[i] = nextEdge - edge
+                edge = nextEdge
+                if (widths[i] < natural[i]) {
+                    widths[i] = natural[i]
+                    fixed[i] = true
+                    remaining -= widths[i]
+                    --unassigned
+                }
+            }
+            if (unassigned === count) break
         }
-        return 0
+        return widths
     }
     property int currentIndex: -1
     implicitHeight: 38
@@ -41,7 +59,7 @@ FocusScope {
     // Supply the natural width immediately, including before the first layout polish.
     implicitWidth: {
         const revision = delegateRevision
-        let total = Math.max(0, buttons.count - 1)
+        let total = Math.max(0, buttons.count - 1) * row.spacing
         for (let i = 0; i < buttons.count; ++i) {
             const segment = buttons.itemAt(i)
             total += segment ? segment.implicitWidth : 0
@@ -61,6 +79,7 @@ FocusScope {
     }
 
     RowLayout {
+        id: row
         anchors.fill: parent
         spacing: 1
         Repeater {
@@ -72,6 +91,7 @@ FocusScope {
                 id: segment
                 required property int index
                 required property var model
+                readonly property int balancedWidth: bar.balancedWidths[index] ?? 0
                 readonly property color fill: checked ? bar.checkedFill
                                                       : hovered ? bar.hoverFill : bar.restFill
                 text: model.display
@@ -82,10 +102,12 @@ FocusScope {
                 hoverEnabled: true
                 padding: 0
                 implicitWidth: label.implicitWidth + 24
-                Layout.fillWidth: !bar.balancedWidth
+                Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.preferredWidth: Math.max(implicitWidth, bar.balancedWidth)
-                Layout.horizontalStretchFactor: bar.balancedWidth ? -1 : 1
+                Layout.minimumWidth: balancedWidth
+                Layout.preferredWidth: balancedWidth || implicitWidth
+                Layout.maximumWidth: balancedWidth || Number.POSITIVE_INFINITY
+                Layout.horizontalStretchFactor: 1
                 Accessible.role: Accessible.PageTab
                 Accessible.name: text
                 Accessible.selected: checked
