@@ -132,7 +132,7 @@ Basic.ComboBox {
             initialPosition: Window.window && choicePopup.popupType === Basic.Popup.Window
                            ? choice.mapToGlobal(choicePopup.placement()) : null
             color: choice.colors["surface.popup"]
-            border.color: choice.colors["control.border.default"]
+            outline: choice.colors["control.border.default"]
         }
         contentItem: ListView {
             clip: true

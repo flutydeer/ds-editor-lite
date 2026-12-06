@@ -225,7 +225,7 @@ Item {
                 popup: overflowPopup
                 fallbackRadius: 0
                 color: strip.colors["surface.popup"]
-                border.color: strip.colors["control.border.default"]
+                outline: strip.colors["control.border.default"]
             }
             onOpened: {
                 strip.openedGroup = anchor.index;

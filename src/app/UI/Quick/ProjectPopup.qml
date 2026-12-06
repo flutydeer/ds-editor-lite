@@ -304,7 +304,7 @@ FocusScope {
         background: PopupSurface {
             popup: moreMenu
             color: popup.colors["surface.popup"]
-            border.color: popup.colors["control.border.default"]
+            outline: popup.colors["control.border.default"]
         }
         onOpened: {
             if (selectFirst)

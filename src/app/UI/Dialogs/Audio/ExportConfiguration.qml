@@ -181,7 +181,7 @@ ExportForm {
                             background: PopupSurface {
                                 popup: tagMenu
                                 color: page.colors["surface.popup"]
-                                border.color: page.colors["control.border.default"]
+                                outline: page.colors["control.border.default"]
                             }
                             Repeater {
                                 model: ["${projectName}","${sampleRate}","${today}","${trackName}","${trackIndex}"]

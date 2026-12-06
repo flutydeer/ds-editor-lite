@@ -148,6 +148,6 @@ Basic.Menu {
         popup: menu
         initialPosition: menu.openingPosition
         color: menu.strip.popupSurface
-        border.color: menu.strip.popupBorder
+        outline: menu.strip.popupBorder
     }
 }

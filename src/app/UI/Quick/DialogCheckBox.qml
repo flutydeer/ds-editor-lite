@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import DsEditor.Controls
 
 Basic.CheckBox {
     id: box
@@ -16,8 +17,10 @@ Basic.CheckBox {
     spacing: 6
     padding: 0
     leftPadding: indicator.width + spacing
-    implicitWidth: leftPadding + contentItem.implicitWidth
-    implicitHeight: Math.max(indicator.height, contentItem.implicitHeight)
+    // The platform checkbox reserves room for the disabled label's etched edge in either state.
+    readonly property int labelMargin: mnemonicText || text ? ScreenControlStyle.disabledTextMargin : 0
+    implicitWidth: leftPadding + contentItem.implicitWidth + labelMargin
+    implicitHeight: Math.max(indicator.height, contentItem.implicitHeight + labelMargin)
     indicator: ScreenControlShape {
         readonly property bool marked: box.checkState !== Qt.Unchecked
         width: 16

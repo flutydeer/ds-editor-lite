@@ -6,6 +6,7 @@
 
 #include <private/qcssutil_p.h>
 #include <QApplication>
+#include <QEvent>
 #include <QFontMetrics>
 #include <QPainter>
 #include <QPainterPath>
@@ -29,6 +30,10 @@ void registerScreenControls() {
         qmlRegisterType<TextContextTarget>("DsEditor.Controls", 1, 0, "TextContextTarget");
     static const int focusTapObserver =
         qmlRegisterType<FocusTapObserver>("DsEditor.Controls", 1, 0, "FocusTapObserver");
+    static const int style =
+        qmlRegisterSingletonType<ScreenControlStyle>("DsEditor.Controls", 1, 0, "ScreenControlStyle",
+            [](QQmlEngine *, QJSEngine *) { return new ScreenControlStyle; });
+    Q_UNUSED(style)
     Q_UNUSED(focusTapObserver)
     Q_UNUSED(textContextTarget)
     Q_UNUSED(progress)
@@ -37,6 +42,20 @@ void registerScreenControls() {
     Q_UNUSED(meter)
 }
 Q_COREAPP_STARTUP_FUNCTION(registerScreenControls)
+
+ScreenControlStyle::ScreenControlStyle(QObject *parent) : QObject(parent) {
+    QCoreApplication::instance()->installEventFilter(this);
+}
+
+int ScreenControlStyle::disabledTextMargin() const {
+    return QApplication::style()->styleHint(QStyle::SH_EtchDisabledText) ? 1 : 0;
+}
+
+bool ScreenControlStyle::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == QCoreApplication::instance() && event->type() == QEvent::ApplicationPaletteChange)
+        emit disabledTextMarginChanged();
+    return QObject::eventFilter(watched, event);
+}
 
 namespace {
     void alignToWindow(QPainter *painter, QQuickWindow *window, QPointF offset) {

@@ -6,6 +6,20 @@
 
 void registerScreenControls();
 
+class ScreenControlStyle final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(int disabledTextMargin READ disabledTextMargin NOTIFY disabledTextMarginChanged)
+public:
+    explicit ScreenControlStyle(QObject *parent = nullptr);
+    int disabledTextMargin() const;
+
+signals:
+    void disabledTextMarginChanged();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+};
+
 // Screen-aligned text using the application's control font metrics.
 class ScreenLabelRaster : public QQuickPaintedItem {
     Q_OBJECT

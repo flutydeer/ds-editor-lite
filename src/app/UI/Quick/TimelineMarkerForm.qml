@@ -127,7 +127,7 @@ Item {
                 background: PopupSurface {
                     popup: denominatorMenu
                     color: form.colors["surface.popup"]
-                    border.color: form.colors["control.border.default"]
+                    outline: form.colors["control.border.default"]
                 }
                 Instantiator {
                     model: denominator.model

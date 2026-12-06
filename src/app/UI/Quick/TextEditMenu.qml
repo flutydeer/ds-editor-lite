@@ -27,7 +27,7 @@ Basic.Menu {
     background: PopupSurface {
         popup: menu
         color: menu.colors["surface.popup"]
-        border.color: menu.colors["control.border.default"]
+        outline: menu.colors["control.border.default"]
     }
     component Entry: QuickMenuChoice {
         id: entry

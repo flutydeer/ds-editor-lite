@@ -459,7 +459,7 @@ Item {
             popupType: Basic.Popup.Window
             padding: 6
             onClosed: if (sidebar.popupTrack) sidebar.popupTrack.cancelColorPreview()
-            background: PopupSurface { popup: colorMenu; color: sidebar.color("surface.popup"); border.color: sidebar.color("control.border.default") }
+            background: PopupSurface { popup: colorMenu; color: sidebar.color("surface.popup"); outline: sidebar.color("control.border.default") }
             Basic.MenuItem {
                 id: swatchGrid
                 implicitWidth: 104
