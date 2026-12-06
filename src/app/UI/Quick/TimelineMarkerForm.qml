@@ -176,7 +176,10 @@ Item {
             Accessible.name: text
             onPressed: form.editor.recordTap()
             readonly property color baseFill: form.popup ? form.colors["control.fill.default"] : fill
-            readonly property color surfaceFill: Qt.tint(Qt.tint(form.surface, baseFill), baseFill)
+            // The background keeps its hover color while the button face is pressed.
+            underlay: !form.popup && enabled && down
+                ? form.colors[hovered ? "control.fill.hover" : "control.fill.default"] : baseFill
+            readonly property color surfaceFill: Qt.tint(Qt.tint(form.surface, underlay), baseFill)
             property real progress: 0
             readonly property real requestedProgress: form.editor.tapProgress
             readonly property real animationScale: form.editor.animationScale
@@ -212,7 +215,7 @@ Item {
                     fill: tap.baseFill
                     radius: 4; originRoot: form; rootOrigin: form.rootOrigin
                 }
-                TapFill {}
+                TapFill { fill: tap.underlay }
                 TapFill { stroke: tap.visualFocus ? form.colors["accent.default"] : "transparent" }
                 Item {
                     width: tap.progress * parent.width; height: parent.height
