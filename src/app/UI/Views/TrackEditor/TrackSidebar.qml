@@ -12,6 +12,7 @@ Item {
     required property TrackListModel tracks
     required property QtObject presentation
     required property font controlFont
+    readonly property alias keyboardFocusArea: rows
     property var colors: ({})
     property var trackColors: []
     property point windowOrigin

@@ -36,6 +36,11 @@ Item {
 
     signal panelsDragged(bool tracksVisible, bool editorVisible)
 
+    FocusDismissal {
+        anchors.topMargin: titlePane.height
+        fieldsAndListsOnly: true
+    }
+
     function moveDivider(position: real) {
         if (!split)
             return

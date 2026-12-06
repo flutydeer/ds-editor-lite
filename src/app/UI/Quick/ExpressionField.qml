@@ -52,7 +52,7 @@ ThemedTextField {
     onTextEdited: dirty = true
     onActiveFocusChanged: {
         if (!activeFocus) {
-            if (!editContext.visible)
+            if (!editContext.ownsFocus())
                 finish()
         } else if (focusReason === Qt.TabFocusReason || focusReason === Qt.BacktabFocusReason) {
             selectAll()

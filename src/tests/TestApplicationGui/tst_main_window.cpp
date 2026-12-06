@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/QuickItems.h"
 #include "../TestSupport/QuickClipToolbar.h"
+#include "../TestSupport/QuickTrackSidebar.h"
 #include "../TestSupport/OptionsPanelFixture.h"
 #include "../TestSupport/PanelControls.h"
 #include "../TestSupport/WaveFixture.h"
@@ -2300,15 +2301,18 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
         QVERIFY(palette->setProperty("highlight", QColor(Qt::magenta)));
         const auto image = TestSupport::grabQuickItem(*detached, *header);
         const auto tab = tabs->tabRect(1);
-        const auto sample = QPointF(tab.left() + 6, tab.center().y()) * image.devicePixelRatio();
+        const auto dpr = detached->effectiveDevicePixelRatio();
+        const auto tabPoint = QPointF(tab.left() + 6, tab.center().y());
+        const auto sample = (header->mapToScene(tabPoint) * dpr).toPoint() -
+                            (header->mapToScene({}) * dpr).toPoint();
         QImage expected(1, 1, QImage::Format_RGB32);
         auto *theme = ThemeManager::instance();
         expected.fill(theme->semanticColor(QStringLiteral("surface.panel")));
         QPainter painter(&expected);
         painter.fillRect(expected.rect(), theme->semanticColor(QStringLiteral("selection.fill")));
         painter.end();
-        QVERIFY(image.rect().contains(sample.toPoint()));
-        QCOMPARE(image.pixelColor(sample.toPoint()), expected.pixelColor(0, 0));
+        QVERIFY(image.rect().contains(sample));
+        QCOMPARE(image.pixelColor(sample), expected.pixelColor(0, 0));
     }
     QCloseEvent close;
     QApplication::sendEvent(detached, &close);
@@ -2361,6 +2365,55 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QCOMPARE(bottom->clipEditorView()->viewState().editMode, EditorViewGlobal::DrawPitch);
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
+
+    auto *trackList = window.findChild<TrackListView *>();
+    QVERIFY(trackList);
+    auto *sidebar = trackList->rootObject();
+    QQuickItem *trackLabel = nullptr;
+    QTRY_VERIFY((trackLabel = TestSupport::sidebarControl(trackList, 0, QStringLiteral("leTrackName"))) &&
+                trackLabel->isVisible());
+    const auto replaceInlineText = [](QQuickItem *target, QPoint position, const QString &text) {
+        auto *surface = target->window();
+        QVERIFY(surface && QRect(QPoint{}, surface->size()).contains(position));
+        QTest::mouseDClick(surface, Qt::LeftButton, {}, position);
+        QTest::mouseRelease(surface, Qt::LeftButton, {}, position);
+        QQuickItem *field = nullptr;
+        QTRY_VERIFY((field = TestSupport::ClipBar::field(target)));
+        QTest::keySequence(surface, QKeySequence::SelectAll);
+        TestSupport::ClipBar::type(field, text);
+    };
+    replaceInlineText(trackLabel, TestSupport::quickCenter(trackLabel), QStringLiteral("Arrangement"));
+    if (QTest::currentTestFailed())
+        return;
+    auto *append = sidebar->findChild<QQuickItem *>(QStringLiteral("trackAppendSlotView"));
+    QVERIFY(append);
+    const auto sidebarBlank = TestSupport::quickCenter(append);
+    QVERIFY(sidebar->contains(sidebar->mapFromScene(sidebarBlank)));
+    QTest::mouseClick(&window, Qt::LeftButton, {}, sidebarBlank);
+    QTRY_COMPARE(trackLabel->property("text").toString(), QStringLiteral("Arrangement"));
+    QVERIFY(!TestSupport::ClipBar::field(trackLabel));
+
+    QVERIFY(window.setPianoRollEditMode(EditorViewGlobal::Select));
+    const auto *note = singingClip->findNoteById(insertSelectedNote());
+    QVERIFY(note);
+    clickPanelButton(*bottom, "btnPanelDetach");
+    QTRY_VERIFY(detached->isVisible() && canvas->window() == detached);
+    detached->requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), detached);
+    QVERIFY(canvas->setViewScale(1, 1));
+    canvas->centerAt(singingClip->start() + 600, 62);
+    const auto canvasPoint = [&](int offset, int key) {
+        const auto local = TestSupport::pianoPoint(*canvas, singingClip->start() + offset, key);
+        return canvas->mapToScene(local).toPoint();
+    };
+    replaceInlineText(canvas.data(), canvasPoint(600, 62), QStringLiteral("Open"));
+    if (QTest::currentTestFailed())
+        return;
+    QTest::mouseClick(detached, Qt::LeftButton, {}, canvasPoint(960, 64));
+    QTRY_COMPARE(note->lyric(), QStringLiteral("Open"));
+    QTRY_COMPARE(detached->activeFocusItem(), canvas.data());
+    detached->close();
+    QTRY_COMPARE(canvas->window(), &window);
 }
 
 void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar_data() {

@@ -97,7 +97,7 @@ Basic.ComboBox {
                 if (Number.isInteger(parsed) && parsed >= choice.setting.min && parsed <= choice.setting.max)
                     choice.form.controller.commit(choice.setting.key, input.text)
             }
-            onEditingFinished: if (!editContext.visible) editing = false
+            onEditingFinished: if (!editContext.ownsFocus()) editing = false
             Keys.onDownPressed: choice.popup.open()
         }
     }

@@ -33,6 +33,7 @@ Rectangle {
     signal rowPicked(int row, int modifiers)
     signal allRowsRequested()
 
+    FocusDismissal {}
     function updateScrollPosition() { Qt.callLater(table.updateScrollPosition) }
     FontMetrics { id: normalMetrics; font: viewer.controlFont }
 

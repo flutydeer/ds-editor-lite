@@ -8,6 +8,8 @@ Item {
     required property QtObject taskModel
     readonly property var colors: appearance.colors
 
+    FocusDismissal {}
+
     ScreenControlShape {
         anchors.fill: parent
         anchors.bottomMargin: 16

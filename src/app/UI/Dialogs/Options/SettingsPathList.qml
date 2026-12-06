@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import "qrc:/ui" as Controls
 
 Item {
     id: control
@@ -91,7 +90,7 @@ Item {
         list.currentIndex = row
         list.positionViewAtIndex(row, ListView.Contain)
     }
-    function finishEdit(confirm) {
+    function finishEdit(confirm, returnToList) {
         const row = editing
         const value = draft
         if (row < 0)
@@ -99,6 +98,8 @@ Item {
         editing = -1
         if (form.activePathList === control)
             form.activePathList = null
+        if (returnToList)
+            list.forceActiveFocus()
         if (confirm && (row < paths.length || value)) {
             let values = paths.slice()
             if (value)
@@ -107,11 +108,12 @@ Item {
                 values.splice(row, 1)
             save(values, value ? [row] : [])
         }
-        list.forceActiveFocus()
     }
     function dismissTransient(): bool {
         if (editing >= 0) {
-            finishEdit(false)
+            const editor = list.itemAtIndex(editing)?.editor
+            if (!editor?.editContext?.close())
+                finishEdit(false, true)
             return true
         }
         if (dragRow >= 0) {
@@ -153,9 +155,21 @@ Item {
                 }
             }
             TapHandler {
+                id: blankTap
                 acceptedButtons: Qt.LeftButton
+                function isEmptyAt(point) {
+                    const position = list.contentItem.mapFromItem(null, point.scenePosition)
+                    return list.indexAt(position.x, position.y) < 0
+                }
+                onTapped: point => {
+                    if (control.editing < 0 && isEmptyAt(point) &&
+                        !(blankTap.point.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier))) {
+                        control.selected = []
+                        control.anchor = -1
+                    }
+                }
                 onDoubleTapped: function(point) {
-                    if (list.indexAt(point.position.x, point.position.y + list.contentY) < 0)
+                    if (isEmptyAt(point))
                         control.edit(control.paths.length)
                 }
             }
@@ -164,8 +178,9 @@ Item {
                 required property int index
                 objectName: control.setting.name + "Row" + index
                 width: list.width
-                height: Math.max(26, text.implicitHeight + 8)
+                height: Math.max(28, text.implicitHeight + 8)
                 readonly property bool selected: control.selected.includes(index)
+                readonly property alias editor: editorLoader.item
                 color: "transparent"
                 Rectangle {
                     anchors.fill: parent
@@ -181,7 +196,7 @@ Item {
                 Text {
                     id: text
                     visible: control.editing !== row.index
-                    x: 36
+                    x: grip.width + 11
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - 6
                     text: control.paths[row.index] || ""
@@ -208,6 +223,7 @@ Item {
                     onDoubleTapped: control.edit(row.index)
                 }
                 Item {
+                    id: grip
                     objectName: control.setting.name + "Grip" + row.index
                     width: 28
                     height: parent.height
@@ -241,22 +257,27 @@ Item {
                     }
                 }
                 Loader {
-                    anchors.fill: parent
+                    id: editorLoader
+                    anchors.left: grip.right
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
                     active: control.editing === row.index
-                    sourceComponent: Basic.TextField {
+                    sourceComponent: SettingsLineEdit {
                         id: pathEdit
                         objectName: control.setting.name + "Edit"
                         text: control.draft
-                        selectByMouse: true
-                        font: control.form.panel.controlFont
+                        form: control.form
                         onTextEdited: control.draft = pathEdit.text
-                        onAccepted: control.finishEdit(true)
-                        Keys.onEscapePressed: control.finishEdit(false)
-                        onActiveFocusChanged: if (!activeFocus && !editContext.visible && control.editing === row.index) control.finishEdit(true)
-                        Controls.TextEditContext {
-                            id: editContext
-                            editor: pathEdit
-                            onFocusLost: if (control.editing === row.index) control.finishEdit(true)
+                        onAccepted: control.finishEdit(true, true)
+                        Keys.onEscapePressed: control.finishEdit(false, true)
+                        function commitOnFocusLoss() {
+                            if (control.editing === row.index)
+                                control.finishEdit(true, false)
+                        }
+                        onActiveFocusChanged: if (!activeFocus && !editContext.ownsFocus()) commitOnFocusLoss()
+                        Connections {
+                            target: pathEdit.editContext
+                            function onFocusLost() { pathEdit.commitOnFocusLoss() }
                         }
                         Component.onCompleted: Qt.callLater(function() {
                             if (control.editing === row.index) {

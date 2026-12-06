@@ -40,7 +40,7 @@ ThemedChoice {
         renderType: Text.NativeRendering
         background: null
         onTextEdited: choice.textCommitted(text, false)
-        onEditingFinished: if (!editContext.visible) choice.textCommitted(text, true)
+        onEditingFinished: if (!editContext.ownsFocus()) choice.textCommitted(text, true)
         TextEditContext {
             id: editContext
             editor: edit

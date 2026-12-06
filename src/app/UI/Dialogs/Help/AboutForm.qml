@@ -89,7 +89,7 @@ FocusScope {
                 keyboardLink = -1
             }
             onActiveFocusChanged: {
-                if (!activeFocus && !editContext.visible)
+                if (!activeFocus && !editContext.ownsFocus())
                     clearKeyboardLink()
             }
             Keys.onPressed: event => {

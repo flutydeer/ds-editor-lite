@@ -34,6 +34,7 @@
         <file alias="ui/options/DeveloperSettings.qml">../UI/Dialogs/Options/DeveloperSettings.qml</file>
         <file alias="ui/options/GeneralSettings.qml">../UI/Dialogs/Options/GeneralSettings.qml</file>
         <file alias="ui/options/SettingsTextField.qml">../UI/Dialogs/Options/SettingsTextField.qml</file>
+        <file alias="ui/options/SettingsLineEdit.qml">../UI/Dialogs/Options/SettingsLineEdit.qml</file>
         <file alias="ui/options/SettingsFileField.qml">../UI/Dialogs/Options/SettingsFileField.qml</file>
         <file alias="ui/options/SettingsButton.qml">../UI/Dialogs/Options/SettingsButton.qml</file>
         <file alias="ui/options/SettingsPathList.qml">../UI/Dialogs/Options/SettingsPathList.qml</file>
@@ -88,6 +89,7 @@
         <file alias="ui/PhonemeForm.qml">../UI/Dialogs/Note/PhonemeForm.qml</file>
         <file alias="ui/DialogHeader.qml">../UI/Quick/DialogHeader.qml</file>
         <file alias="ui/DialogWindow.qml">../UI/Quick/DialogWindow.qml</file>
+        <file alias="ui/FocusDismissal.qml">../UI/Quick/FocusDismissal.qml</file>
         <file alias="ui/QuickFormPage.qml">../UI/Quick/QuickFormPage.qml</file>
         <file alias="ui/LyricDialogForm.qml">../UI/Dialogs/FillLyric/LyricDialogForm.qml</file>
         <file alias="ui/TaskProgressForm.qml">../UI/Quick/TaskProgressForm.qml</file>

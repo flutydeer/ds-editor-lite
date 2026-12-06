@@ -161,7 +161,11 @@ Item {
                 Keys.onReturnPressed: event => acceptKey(event)
                 Keys.onEnterPressed: event => acceptKey(event)
                 onAccepted: { finish(); boundary.forceActiveFocus() }
-                onActiveFocusChanged: if (!activeFocus) finish()
+                onActiveFocusChanged: if (!activeFocus && !editContext.ownsFocus()) finish()
+                Connections {
+                    target: number.editContext
+                    function onFocusLost() { number.finish() }
+                }
                 Keys.onEscapePressed: event => { visible = false; boundary.forceActiveFocus(); event.accepted = true }
             }
         }

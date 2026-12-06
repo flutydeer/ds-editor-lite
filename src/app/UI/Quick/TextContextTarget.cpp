@@ -75,6 +75,11 @@ QPointF TextContextTarget::caretPosition() const {
     return m_editor->property("cursorRectangle").toRectF().bottomLeft();
 }
 
+bool TextContextTarget::popupHasFocus(QWindow *popup) const {
+    return popup && m_editor && popup != m_editor->window() &&
+           QGuiApplication::focusWindow() == popup;
+}
+
 bool TextContextTarget::restoreEditorFocus(QWindow *popup, bool commandSelected) {
     disconnect(m_focusRecovery);
     if (!m_editor || !m_editor->isVisible() || !m_editor->isEnabled())

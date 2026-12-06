@@ -50,6 +50,7 @@
 #include "UI/Utils/QuickMenu.h"
 #include <QLocale>
 #include <QPointer>
+#include <QQuickItemGrabResult>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStyleHints>
@@ -69,6 +70,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 
 using TestSupport::openOptionsPage;
 
@@ -170,8 +172,13 @@ namespace {
         QTest::mouseDClick(&panel, Qt::LeftButton, {}, position);
         QTest::mouseRelease(&panel, Qt::LeftButton, {}, position);
         QQuickItem *editor = nullptr;
-        QTRY_VERIFY((editor = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("automationAccessRootsEdit"))));
-        TestSupport::enterSettingText(panel, editor, path);
+        QTRY_VERIFY((editor = TestSupport::settingsItem(panel.bodyItem(),
+                                                       QStringLiteral("automationAccessRootsEdit"))) &&
+                    editor->hasActiveFocus());
+        QTest::keySequence(&panel, QKeySequence::SelectAll);
+        TestSupport::typeSettingText(panel, path);
+        QCOMPARE(editor->property("text").toString(), path);
+        QTest::keyClick(&panel, Qt::Key_Return);
     }
 
     void readSavedOptions(QJsonObject &options) {
@@ -232,7 +239,17 @@ void ApplicationGuiTests::generalSettingsKeepSeparateDefaultLyricsForEachLanguag
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(lyric->property("text").toString(), retainedLyric);
-        TestSupport::enterSettingText(panel, lyric, QStringLiteral("doo"));
+        TestSupport::clickSetting(panel, lyric);
+        QVERIFY(lyric->hasActiveFocus());
+        QTest::keySequence(&panel, QKeySequence::SelectAll);
+        TestSupport::typeSettingText(panel, QStringLiteral("doo"));
+        const auto *viewport =
+            TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsPageViewport"));
+        QVERIFY(viewport);
+        QTest::mouseClick(&panel, Qt::LeftButton, {}, viewport->mapToScene({8, 32}).toPoint());
+        QTRY_VERIFY(!lyric->hasActiveFocus());
+        QCOMPARE(appOptions->general()->defaultLyrics.value(QStringLiteral("eng")),
+                 QStringLiteral("doo"));
         chooseLanguage(panel, language, QStringLiteral("cmn"));
         if (QTest::currentTestFailed())
             return;
@@ -300,6 +317,29 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
     auto *lastPath =
         TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalLibreSvipPath"));
     QVERIFY(viewport && lastPath);
+    auto *theme = ThemeManager::instance();
+    const auto inputSurface = theme->semanticColor(QStringLiteral("surface.input")).rgba();
+    const auto underline = theme->semanticColor(QStringLiteral("control.border.focus")).rgba();
+    const auto showsFocusedTextField = [&](QQuickItem &field) {
+        const auto grab = field.grabToImage();
+        if (!grab)
+            return false;
+        QSignalSpy ready(grab.get(), &QQuickItemGrabResult::ready);
+        if (grab->image().isNull() && !ready.wait())
+            return false;
+        const auto image = grab->image();
+        const auto dpr = qreal(image.height()) / field.height();
+        const int rightInset = qRound(5 * dpr);
+        const int bottomBand = qRound(4 * dpr);
+        if (image.width() <= rightInset || image.height() <= bottomBand ||
+            image.pixelColor(image.width() - rightInset, image.height() / 2).rgba() != inputSurface)
+            return false;
+        for (int y = image.height() - bottomBand; y < image.height(); ++y) {
+            if (image.pixelColor(image.width() / 2, y).rgba() == underline)
+                return true;
+        }
+        return false;
+    };
     const auto visibleViewport = [&] {
         return viewport->mapRectToScene(viewport->boundingRect())
             .intersected(QRectF(QPointF{}, panel.size()));
@@ -307,7 +347,6 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
     const auto pathBounds = [&] { return lastPath->mapRectToScene(lastPath->boundingRect()); };
     const auto offset = [&] { return viewport->property("contentY").toReal(); };
     {
-        auto *theme = ThemeManager::instance();
         const auto restoreAnimation = qScopeGuard([theme] {
             const auto *appearance = appOptions->appearance();
             theme->setAnimationSettings(appearance->animationEnabled, appearance->animationTimeScale);
@@ -349,6 +388,14 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
         return;
     clickRow(1);
     clickRow(2, Qt::ShiftModifier);
+    QVERIFY(list->hasActiveFocus());
+    const auto blank = viewport->mapToScene({8, 32}).toPoint();
+    QTest::mouseClick(&panel, Qt::LeftButton, {}, blank);
+    QTRY_VERIFY(!list->hasActiveFocus());
+    QVERIFY(row(1)->property("selected").toBool());
+    QVERIFY(row(2)->property("selected").toBool());
+    QTest::keyClick(&panel, Qt::Key_Delete);
+    QCOMPARE(storedPaths(), initial);
     TestSupport::clickSetting(panel, up);
     QCOMPARE(storedPaths(), (QStringList{b, c, a, d}));
     TestSupport::clickSetting(panel, up);
@@ -359,8 +406,12 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
     QCOMPARE(storedPaths(), (QStringList{a, d}));
     TestSupport::clickSetting(panel, remove);
     QCOMPARE(storedPaths(), (QStringList{a, d}));
+    clickRow(1);
+    const auto listBlank = list->mapToScene({list->width() / 2, list->height() - 10}).toPoint();
+    QTest::mouseClick(&panel, Qt::LeftButton, {}, listBlank);
+    QTRY_VERIFY(!list->hasActiveFocus() && !row(1)->property("selected").toBool());
 
-    const auto editPath = [&](int index, const QString &value, Qt::Key finish) {
+    const auto editPath = [&](int index, const QString &value, std::optional<Qt::Key> finish) {
         TestSupport::revealSetting(panel, list);
         auto *item = index >= 0 ? row(index) : list;
         QVERIFY(item);
@@ -370,21 +421,37 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
                                         .toPoint();
         QTest::mouseDClick(&panel, Qt::LeftButton, {}, position);
         QTest::mouseRelease(&panel, Qt::LeftButton, {}, position);
-        QQuickItem *editor = nullptr;
+        QPointer<QQuickItem> editor;
         QTRY_VERIFY((editor = control(QStringLiteral("Edit"))) && editor->hasActiveFocus());
+        if (!finish) {
+            QVERIFY(showsFocusedTextField(*editor));
+            const auto selected = editor->property("selectedText").toString();
+            QVERIFY(!selected.isEmpty());
+            QGuiApplication::clipboard()->clear();
+            TestSupport::clickTextEditAction(
+                *editor, QCoreApplication::translate("QLineEdit", "&Copy").remove(u'&'));
+            if (QTest::currentTestFailed())
+                return;
+            QCOMPARE(QGuiApplication::clipboard()->text(), selected);
+            QTRY_VERIFY(editor && editor->hasActiveFocus());
+        }
         QTest::keySequence(&panel, QKeySequence::SelectAll);
         if (value.isEmpty())
             QTest::keyClick(&panel, Qt::Key_Backspace);
         else
             TestSupport::typeSettingText(panel, value);
         QCOMPARE(editor->property("text").toString(), value);
-        QTest::keyClick(&panel, finish);
+        if (finish)
+            QTest::keyClick(&panel, *finish);
+        else
+            QTest::mouseClick(&panel, Qt::LeftButton, {}, blank);
         QTRY_VERIFY(!control(QStringLiteral("Edit")));
         QVERIFY(panel.isVisible());
+        QCOMPARE(list->hasActiveFocus(), finish.has_value());
     };
     editPath(1, {}, Qt::Key_Escape);
     QCOMPARE(storedPaths(), (QStringList{a, d}));
-    editPath(1, c, Qt::Key_Return);
+    editPath(1, c, {});
     QCOMPARE(storedPaths(), (QStringList{a, c}));
     editPath(-1, b, Qt::Key_Return);
     QCOMPARE(storedPaths(), (QStringList{a, c, b}));

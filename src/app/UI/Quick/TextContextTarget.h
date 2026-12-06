@@ -22,6 +22,7 @@ public:
     void setHitArea(QQuickItem *hitArea);
     QVariantMap colors() const;
     QVariantMap shortcuts() const;
+    Q_INVOKABLE bool popupHasFocus(QWindow *popup) const;
     Q_INVOKABLE bool restoreEditorFocus(QWindow *popup, bool commandSelected);
 
 signals:

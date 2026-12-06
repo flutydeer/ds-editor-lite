@@ -96,7 +96,7 @@ Item {
             dirty = false
         }
         onAccepted: finish()
-        onEditingFinished: if (!editContext.visible) finish()
+        onEditingFinished: if (!editContext.ownsFocus()) finish()
         Connections {
             target: entry.editContext
             function onFocusLost() { entry.finish() }

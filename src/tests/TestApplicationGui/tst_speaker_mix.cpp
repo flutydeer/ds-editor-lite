@@ -840,19 +840,25 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
         auto *field = SpeakerMixInput::item(dialog, QStringLiteral("mixBoundaryInput-warm"));
         auto *boundary = SpeakerMixInput::item(dialog, QStringLiteral("mixBoundary-warm"));
         QVERIFY(field && boundary);
-        const auto editBoundary = [&](const QString &text, Qt::Key key) {
+        const auto editBoundary = [&](const QString &text, Qt::Key key, bool pasteFromMenu = false) {
             boundary->forceActiveFocus();
             QTest::keyClick(&dialog, Qt::Key_Return);
             QVERIFY(field->hasActiveFocus());
             if (!text.isEmpty()) {
                 QGuiApplication::clipboard()->setText(text);
-                QTest::keySequence(&dialog, QKeySequence::Paste);
+                if (pasteFromMenu) {
+                    TestSupport::clickTextEditAction(
+                        *field, QCoreApplication::translate("QLineEdit", "&Paste").remove(u'&'));
+                    QTRY_VERIFY(field->hasActiveFocus());
+                } else {
+                    QTest::keySequence(&dialog, QKeySequence::Paste);
+                }
             }
             QTest::keyClick(&dialog, key);
             QVERIFY(!field->isVisible());
         };
         const QVector<double> preciseWeights{43.125, 56.875};
-        editBoundary(QLocale().toString(preciseWeights.first(), 'f', 3), Qt::Key_Return);
+        editBoundary(QLocale().toString(preciseWeights.first(), 'f', 3), Qt::Key_Return, true);
         QCOMPARE(bar->getDoubleValues(), preciseWeights);
         editBoundary({}, Qt::Key_Return);
         QCOMPARE(bar->getDoubleValues(), preciseWeights);

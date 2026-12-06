@@ -288,6 +288,11 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     QTest::mouseClick(&window, Qt::LeftButton, {}, center(*cell(1)));
     QTest::mouseClick(&window, Qt::LeftButton, Qt::ControlModifier, center(*cell(0)));
     QCOMPARE(selection->selectedRows().size(), 2);
+    QVERIFY(table->hasActiveFocus());
+    const auto blank = table->mapToScene({table->width() / 2, table->height() - 12}).toPoint();
+    QTest::mouseClick(&window, Qt::LeftButton, {}, blank);
+    QTRY_VERIFY(!table->hasActiveFocus());
+    QCOMPARE(selection->selectedRows().size(), 2);
     QTest::keySequence(&window, QKeySequence::Copy);
     QCOMPARE(QApplication::clipboard()->text(),
              error.toPlainText() + QLatin1Char('\n') + recovered.toPlainText());

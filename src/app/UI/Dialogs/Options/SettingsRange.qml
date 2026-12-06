@@ -157,7 +157,7 @@ Item {
             return Number.isFinite(value) ? Math.round(value * range.factor) : spin.value
         }
         // SpinBox attempts to commit when its focus scope passes focus to the menu.
-        valueFromText: (text, locale) => editContext.visible ? value : parseValue(text)
+        valueFromText: (text, locale) => editContext.ownsFocus() ? value : parseValue(text)
         validator: RegularExpressionValidator { regularExpression: /[^\n]*/ }
         onActiveFocusChanged: if (activeFocus) range.form.revealControl(range)
         function saveValue() {

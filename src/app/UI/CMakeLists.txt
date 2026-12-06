@@ -6,6 +6,7 @@ add_library(EditorGuiCore STATIC
     ../Controller/UndoRedoController.cpp
     ../Model/AppStatus/AppStatus.cpp
     Controls/SingerMenuActions.cpp
+    Quick/FocusTapObserver.cpp
     Quick/ScreenControlRaster.cpp
     Quick/TextContextTarget.cpp
     Utils/EditorQmlEngine.cpp
@@ -65,6 +66,7 @@ qt6_wrap_cpp(EditorGuiCore
     ../Controller/UndoRedoController.h
     ../Model/AppStatus/AppStatus.h
     Controls/SingerMenuActions.h
+    Quick/FocusTapObserver.h
     Quick/ScreenControlRaster.h
     Quick/TextContextTarget.h
     Utils/EditorQmlEngine.h
