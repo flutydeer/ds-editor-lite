@@ -819,13 +819,22 @@ void ApplicationGuiTests::trackHeaderLaneMenuTogglesBothLanes() {
     auto *menuButton = header->rootObject()->findChild<QQuickItem *>(QStringLiteral("btnLaneOptions"));
     QVERIFY(menuButton);
     QVERIFY(QTest::qWaitForWindowExposed(&editor));
-    const auto choose = [&](const QString &name, bool wasChecked) {
+    const auto choose = [&](const QString &name, bool wasChecked,
+                            Qt::Key navigation = Qt::Key_unknown) {
         TestSupport::trackMouseClick(menuButton, Qt::LeftButton, Qt::NoModifier,
                                      menuButton->boundingRect().center());
         QQuickItem *entry = nullptr;
         QTRY_VERIFY((entry = TestSupport::popupControl(name)));
         QCOMPARE(entry->property("marked").toBool(), wasChecked);
-        TestSupport::clickPopupControl(entry);
+        const QPointer<QQuickWindow> popup(entry->window());
+        if (navigation != Qt::Key_unknown) {
+            QTest::keyClick(popup, navigation);
+            QTRY_VERIFY(entry->hasActiveFocus());
+            QTest::keyClick(popup, Qt::Key_Space);
+        } else {
+            TestSupport::clickPopupControl(entry);
+        }
+        QTRY_VERIFY(!popup || !popup->isVisible());
     };
 
     auto *tempoLane = editor.findChild<InfoLaneItem *>(QStringLiteral("tempoLaneView"));
@@ -851,7 +860,7 @@ void ApplicationGuiTests::trackHeaderLaneMenuTogglesBothLanes() {
     choose(QStringLiteral("menu_actionTimeLane"), false);
     QVERIFY(timeLane->isVisible() && timeHeader->isVisible());
     QCOMPARE(appOptions->appearance()->showTimeLane, pianoRollTimeLane);
-    choose(QStringLiteral("menu_actionTimeLane"), true);
+    choose(QStringLiteral("menu_actionTimeLane"), true, Qt::Key_Down);
     QVERIFY(!timeLane->isVisible() && !timeHeader->isVisible());
     QCOMPARE(appOptions->appearance()->showTimeLane, pianoRollTimeLane);
 }

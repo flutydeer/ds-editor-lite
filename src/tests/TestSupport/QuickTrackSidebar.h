@@ -61,11 +61,18 @@ namespace TestSupport {
     inline void clickPopupControl(QQuickItem *item) {
         QVERIFY(item && item->window());
         const QPointer<QQuickItem> entry(item);
-        auto *window = item->window();
-        QTRY_VERIFY(entry && window->isExposed() &&
+        const QPointer<QQuickWindow> window(item->window());
+        QTRY_VERIFY(entry && window && window->isExposed() &&
                     QRect(QPoint(), window->size()).contains(quickCenter(entry)));
-        QCursor::setPos(window->mapToGlobal(quickCenter(entry)));
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, quickCenter(entry));
+        const auto position = window->mapToGlobal(quickCenter(entry));
+        auto *owner = window->transientParent();
+        // A windowed menu grabs input on its owner and forwards it to the row under the pointer.
+        const QPointer<QWindow> receiver(owner && owner->geometry().contains(position)
+                                            ? owner : window.data());
+        const auto target = receiver->mapFromGlobal(position);
+        QTest::mouseMove(receiver, target);
+        QVERIFY(receiver && window && entry && entry->window() == window && window->isVisible());
+        QTest::mouseClick(receiver, Qt::LeftButton, Qt::NoModifier, target);
     }
 
     inline void choosePopupSubmenuAction(const QString &title, const QString &text) {
