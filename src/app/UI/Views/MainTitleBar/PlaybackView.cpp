@@ -94,7 +94,8 @@ PlaybackView::PlaybackView(QObject *parent) : QObject(parent), m_model(appModel)
     connect(m_buttons, SIGNAL(pauseRequested()), this, SIGNAL(pauseTriggered()));
     connect(m_buttons, SIGNAL(loopRequested()), this, SLOT(toggleLoop()));
     connect(m_buttons, SIGNAL(autoPageTurnRequested()), this, SLOT(toggleAutoPageTurn()));
-    connect(m_buttons, SIGNAL(hintRequested(QString)), this, SLOT(showTransportHint(QString)));
+    connect(m_buttons, SIGNAL(hintRequested(QString,QQuickItem*)), m_hint,
+            SLOT(updateHint(QString,QQuickItem*)));
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, m_transport, [this] {
         m_transport->setProperty("colors", transportColors());
         m_transport->setProperty("fieldColors", TransportPopupWindow::colors());
@@ -332,14 +333,6 @@ QVariantMap PlaybackView::transportLabels() const {
         {"loop",         tr("Loop")                                                  },
         {"autoPageTurn", tr("Auto Page Turn")                                        }
     };
-}
-
-void PlaybackView::showTransportHint(const QString &text) {
-    m_hint->setHovered(false);
-    if (!text.isEmpty()) {
-        m_hint->setTitle(text);
-        m_hint->setHovered(true, m_transport);
-    }
 }
 
 void PlaybackView::retranslate() {

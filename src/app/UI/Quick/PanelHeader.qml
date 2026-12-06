@@ -89,7 +89,7 @@ Item {
                 : button.hovered ? header.hoverFill : "transparent"
         }
         onHoveredChanged: header.hintRequested(hovered ? text : "", button)
-        onPressed: header.hintRequested("", button)
+        onPressed: header.hintRequested("", null)
     }
     Row {
         id: actions

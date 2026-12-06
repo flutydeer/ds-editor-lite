@@ -47,7 +47,6 @@ public slots:
 private slots:
     void toggleLoop();
     void toggleAutoPageTurn();
-    void showTransportHint(const QString &text);
 
 private:
     QList<QShortcut *> installShortcuts(QWindow *surface);

@@ -52,7 +52,6 @@ private:
 private slots:
     void toggleMaximized();
     void hidePanel();
-    void showHint(const QString &text, QQuickItem *source);
     void selectionChanged();
 
 private:

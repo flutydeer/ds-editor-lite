@@ -448,30 +448,15 @@ QVariantList ClipEditorToolBarViewPrivate::singerEntries() {
 
 void ClipEditorToolBarViewPrivate::showHint(QQuickItem *source, const QString &title,
                                            const QString &description, const QString &key) {
-    if (!source)
-        return;
-    if (title.isEmpty()) {
-        // A native leave can clear Quick hover while the pointer is still over the button.
-        if (!source->isVisible() || !source->isEnabled()
-            || !source->contains(source->mapFromGlobal(QCursor::pos()))) {
-            cancelHint(source);
-        }
-        return;
+    m_hint->updateHint(title, source);
+    if (!title.isEmpty()) {
+        m_hint->setShortcutKey(key);
+        m_hint->setMessage(description.isEmpty() ? QStringList{} : QStringList{description});
     }
-    m_hintSource = source;
-    m_hint->setHovered(false);
-    m_hint->setTitle(title);
-    m_hint->setShortcutKey(key);
-    m_hint->setMessage(description.isEmpty() ? QStringList{} : QStringList{description});
-    m_hint->setHovered(true, source);
 }
 
 void ClipEditorToolBarViewPrivate::cancelHint(QQuickItem *source) {
-    // Quick can deliver the new button's enter before the old button's leave.
-    if (source == m_hintSource) {
-        m_hintSource.clear();
-        m_hint->setHovered(false);
-    }
+    m_hint->cancelHover(source);
 }
 
 qreal ClipEditorToolBarViewPrivate::overflowPopupOffset(QQuickItem *anchor, qreal height,
@@ -524,8 +509,7 @@ void ClipEditorToolBarViewPrivate::finishEditing() {
 }
 
 void ClipEditorToolBarViewPrivate::closePopups() {
-    m_hintSource.clear();
-    m_hint->setHovered(false);
+    m_hint->cancelHover();
     emit closeRequested();
 }
 

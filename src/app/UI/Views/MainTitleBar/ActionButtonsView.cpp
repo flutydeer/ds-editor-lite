@@ -24,7 +24,8 @@ ActionButtonsView::ActionButtonsView(QObject *parent) : QObject(parent) {
     connect(m_item, SIGNAL(saveRequested()), this, SIGNAL(saveTriggered()));
     connect(m_item, SIGNAL(undoRequested()), this, SIGNAL(undoTriggered()));
     connect(m_item, SIGNAL(redoRequested()), this, SIGNAL(redoTriggered()));
-    connect(m_item, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
+    connect(m_item, SIGNAL(hintRequested(QString,QQuickItem*)), m_hint,
+            SLOT(updateHint(QString,QQuickItem*)));
     connect(m_item, &QQuickItem::visibleChanged, this, [this] {
         if (!m_item->isVisible())
             m_hint->setHovered(false);
@@ -82,12 +83,4 @@ void ActionButtonsView::retranslate() {
     m_undoActionName = historyManager->undoActionName();
     m_redoActionName = historyManager->redoActionName();
     updateProperties(labels());
-}
-
-void ActionButtonsView::showHint(const QString &text) {
-    m_hint->setHovered(false);
-    if (!text.isEmpty()) {
-        m_hint->setTitle(text);
-        m_hint->setHovered(true, m_item);
-    }
 }

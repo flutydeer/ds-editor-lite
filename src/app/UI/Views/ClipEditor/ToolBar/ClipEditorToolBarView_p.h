@@ -108,7 +108,6 @@ private:
     ClipEditorGlobal::PianoRollEditMode m_editMode = ClipEditorGlobal::Select;
     SingerMenuActions *m_cbSinger;
     ToolTipFilter *m_hint;
-    QPointer<QQuickItem> m_hintSource;
     QList<QPointer<QShortcut>> m_shortcuts;
     QVariantMap m_layout;
 };

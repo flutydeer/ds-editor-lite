@@ -56,7 +56,6 @@ private slots:
     void chooseForeground(int index);
     void chooseBackground(int index);
     void chooseEditMode(int mode);
-    void showHint(const QString &text);
     void bindPopupWindow(QQuickItem *content);
     void openSelectorPopup(QQuickItem *selector);
     void popupVisibilityChanged(bool visible);

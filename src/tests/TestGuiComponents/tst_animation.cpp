@@ -201,9 +201,12 @@ void GuiComponentTests::tooltipHoverRestoresUpdatedContent() {
         tip->hideWithAnimation();
     QTRY_VERIFY(tip.isNull());
     const auto changedTitle = QStringLiteral("Changed action");
-    filter.setTitle(changedTitle);
-    filter.setMessage({QStringLiteral("Description after reopening")});
+    QQuickItem nextControl(control);
+    nextControl.setSize(control->size());
     filter.setHovered(true, control);
+    filter.updateHint(changedTitle, &nextControl);
+    filter.setHovered(false, control);
+    filter.setMessage({QStringLiteral("Description after reopening")});
     QTRY_VERIFY(control->findChild<ToolTip *>());
     tip = control->findChild<ToolTip *>();
     QTRY_VERIFY(tip->isVisible());

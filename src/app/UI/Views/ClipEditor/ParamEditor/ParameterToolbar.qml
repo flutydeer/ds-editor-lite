@@ -33,7 +33,7 @@ Item {
     signal bypassRequested()
     signal resumeRequested()
     signal stopRequested()
-    signal hintRequested(string text)
+    signal hintRequested(string text, Item source)
     signal popupWindowAvailable(Item content)
     signal popupOpening(Item selector)
     clip: true
@@ -79,7 +79,7 @@ Item {
         sampling: "label"
         Accessible.ignored: true
         HoverHandler {
-            onHoveredChanged: strip.hintRequested(hovered ? layer.title : "")
+            onHoveredChanged: strip.hintRequested(hovered ? layer.title : "", layer)
         }
     }
 
@@ -217,8 +217,8 @@ Item {
                    : tool.down ? strip.colors["control.fill.pressed"]
                    : tool.hovered ? strip.colors["control.fill.hover"] : "transparent"
         }
-        onHoveredChanged: strip.hintRequested(hovered ? text : "")
-        onPressed: strip.hintRequested("")
+        onHoveredChanged: strip.hintRequested(hovered ? text : "", tool)
+        onPressed: strip.hintRequested("", null)
     }
 
     component MixButton: ParameterTextButton {

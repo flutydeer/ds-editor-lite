@@ -22,7 +22,7 @@ Item {
     signal saveRequested()
     signal undoRequested()
     signal redoRequested()
-    signal hintRequested(string label)
+    signal hintRequested(string label, Item source)
 
     component ActionButton: Basic.Button {
         id: button
@@ -49,8 +49,8 @@ Item {
             color: !button.enabled ? "transparent" : button.down ? strip.pressedColor
                    : button.hovered ? strip.hoverColor : "transparent"
         }
-        onHoveredChanged: strip.hintRequested(hovered ? text : "")
-        onPressed: strip.hintRequested("")
+        onHoveredChanged: strip.hintRequested(hovered ? text : "", button)
+        onPressed: strip.hintRequested("", null)
     }
 
     Row {

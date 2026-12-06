@@ -36,8 +36,8 @@ TabPanelTitleBar::TabPanelTitleBar(QObject *parent)
     connect(m_header, SIGNAL(detachRequested()), this, SIGNAL(detachRequested()), Qt::QueuedConnection);
     connect(m_header, SIGNAL(maximizeRequested()), this, SLOT(toggleMaximized()));
     connect(m_header, SIGNAL(hideRequested()), this, SLOT(hidePanel()));
-    connect(m_header, SIGNAL(hintRequested(QString,QQuickItem*)), this,
-            SLOT(showHint(QString,QQuickItem*)));
+    connect(m_header, SIGNAL(hintRequested(QString,QQuickItem*)), m_hint,
+            SLOT(updateHint(QString,QQuickItem*)));
     connect(appStatus, &AppStatus::trackPanelCollapseStateChanged, this, [this](bool value) {
         m_header->setProperty("maximized", value);
     });
@@ -123,20 +123,12 @@ void TabPanelTitleBar::toggleMaximized() {
 
 void TabPanelTitleBar::hidePanel() { editorViewController->setPanelVisibility(true, false); }
 
-void TabPanelTitleBar::showHint(const QString &text, QQuickItem *source) {
-    m_hint->setHovered(false);
-    if (!text.isEmpty()) {
-        m_hint->setTitle(text);
-        m_hint->setHovered(true, source);
-    }
-}
-
 void TabPanelTitleBar::setDetached(bool detached) {
     if (m_detached == detached)
         return;
     m_detached = detached;
     m_header->setProperty("detached", detached);
-    showHint({}, nullptr);
+    m_hint->cancelHover();
     m_animation->stop();
     m_header->setOpacity(1);
     updateActivationWindow();

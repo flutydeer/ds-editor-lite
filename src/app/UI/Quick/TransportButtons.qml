@@ -23,7 +23,7 @@ Item {
     signal pauseRequested()
     signal loopRequested()
     signal autoPageTurnRequested()
-    signal hintRequested(string label)
+    signal hintRequested(string label, Item source)
 
     component TransportButton: Basic.Button {
         id: button
@@ -73,9 +73,9 @@ Item {
             border.width: button.visualFocus && strip.highContrast ? 1 : 0
             border.color: button.palette.highlight
         }
-        onHoveredChanged: strip.hintRequested(hovered ? hint : "")
-        onHintChanged: if (hovered) strip.hintRequested(hint)
-        onPressed: strip.hintRequested("")
+        onHoveredChanged: strip.hintRequested(hovered ? hint : "", button)
+        onHintChanged: if (hovered) strip.hintRequested(hint, button)
+        onPressed: strip.hintRequested("", null)
     }
 
     Row {

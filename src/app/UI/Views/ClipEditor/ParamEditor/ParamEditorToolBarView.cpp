@@ -99,7 +99,8 @@ ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
         connect(strip, SIGNAL(bypassRequested()), this, SIGNAL(bypassDynamicMix()));
         connect(strip, SIGNAL(resumeRequested()), this, SIGNAL(resumeDynamicMix()));
         connect(strip, SIGNAL(stopRequested()), this, SIGNAL(stopDynamicMix()));
-        connect(strip, SIGNAL(hintRequested(QString)), this, SLOT(showHint(QString)));
+        connect(strip, SIGNAL(hintRequested(QString,QQuickItem*)), m_hint,
+                SLOT(updateHint(QString,QQuickItem*)));
         connect(strip, SIGNAL(popupWindowAvailable(QQuickItem *)), this,
                 SLOT(bindPopupWindow(QQuickItem *)));
         connect(strip, SIGNAL(popupOpening(QQuickItem *)), this,
@@ -297,14 +298,6 @@ void ParamEditorToolBarView::chooseBackground(int index) {
 
 void ParamEditorToolBarView::chooseEditMode(int mode) {
     setEditMode(static_cast<ParamEditorEditMode>(mode));
-}
-
-void ParamEditorToolBarView::showHint(const QString &text) {
-    m_hint->setHovered(false);
-    if (!text.isEmpty()) {
-        m_hint->setTitle(text);
-        m_hint->setHovered(true, m_strip);
-    }
 }
 
 void ParamEditorToolBarView::bindPopupWindow(QQuickItem *content) {

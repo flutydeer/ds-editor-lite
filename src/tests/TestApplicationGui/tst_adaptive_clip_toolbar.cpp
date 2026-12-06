@@ -224,20 +224,18 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
         QVERIFY(tool->window() == &window && tool->isVisible() && tool->isEnabled());
         movePointer(TestSupport::quickCenter(tool));
     };
-    const auto visibleTip = [&]() -> ToolTip * {
-        ToolTip *exposed = nullptr;
-        for (auto *tip : toolbar.findChildren<ToolTip *>()) {
-            if (!tip->isExposed())
-                continue;
-            if (exposed)
-                return nullptr;
-            exposed = tip;
+    const auto visibleHints = [&] {
+        QList<ToolTip *> hints;
+        for (auto *surface : QGuiApplication::topLevelWindows()) {
+            if (auto *tip = qobject_cast<ToolTip *>(surface);
+                tip && tip->transientParent() == &window && tip->isVisible())
+                hints.append(tip);
         }
-        return exposed;
+        return hints;
     };
-    const auto hintsAreHidden = [&] {
-        return std::ranges::none_of(toolbar.findChildren<ToolTip *>(),
-                                    [](const ToolTip *tip) { return tip->isVisible(); });
+    const auto visibleTip = [&]() -> ToolTip * {
+        const auto hints = visibleHints();
+        return hints.size() == 1 && hints.first()->isExposed() ? hints.first() : nullptr;
     };
     movePointer(away);
     hoverTool(eraser);
@@ -262,7 +260,7 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     QCOMPARE(tip->transientParent(), &window);
     QCOMPARE(tip->screen(), window.screen());
     Bar::click(toolbar, pencil);
-    QTRY_VERIFY(hintsAreHidden());
+    QTRY_VERIFY(visibleHints().isEmpty());
     movePointer(away);
 
     strip->setVisible(false);
@@ -275,7 +273,7 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     strip->setVisible(true);
     QTRY_VERIFY((tip = visibleTip()) && tip->title() == pencilTitle);
     movePointer(away);
-    QTRY_VERIFY(hintsAreHidden());
+    QTRY_VERIFY(visibleHints().isEmpty());
 }
 
 void ApplicationGuiTests::clipToolsKeepTheirShapeAtFractionalPositions() {

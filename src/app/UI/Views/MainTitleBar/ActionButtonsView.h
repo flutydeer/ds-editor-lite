@@ -24,9 +24,6 @@ public slots:
     void onUndoRedoChanged(bool canUndo, const QString &undoActionName, bool canRedo,
                            const QString &redoActionName);
 
-private slots:
-    void showHint(const QString &text);
-
 private:
     QVariantMap labels() const;
     QVariantMap colors() const;

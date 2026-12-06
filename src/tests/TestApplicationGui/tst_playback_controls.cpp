@@ -496,7 +496,7 @@ void ApplicationGuiTests::nativeTransportSupportsAccessibleKeyboardAndPointerAct
     QVERIFY(accessible->state().checkable);
     QVERIFY(!accessible->state().checked);
     QSignalSpy toggled(buttons, SIGNAL(loopRequested()));
-    QSignalSpy hints(buttons, SIGNAL(hintRequested(QString)));
+    QSignalSpy hints(buttons, SIGNAL(hintRequested(QString,QQuickItem*)));
     const auto center = loop->mapToScene(loop->boundingRect().center()).toPoint();
     QTest::mouseMove(&window, center);
     QTRY_VERIFY(!hints.isEmpty() && hints.constLast().first() == PlaybackView::tr("Loop"));
