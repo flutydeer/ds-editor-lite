@@ -13,13 +13,26 @@ FocusScope {
     required property var languageCodes
     required property point rootOrigin
     readonly property int formSpacing: 6
+    readonly property int preferredRowButtonWidth: 60
+    readonly property int rowButtonInset: 1
+    readonly property string insertText: qsTranslate("PhonemeNameItemView", "Insert")
+    readonly property string deleteText: qsTranslate("PhonemeNameItemView", "Delete")
+    readonly property real insertButtonWidth: rowButtonWidth(insertMetrics)
+    readonly property real deleteButtonWidth: rowButtonWidth(deleteMetrics)
     readonly property var colors: controller.dialogColors
-    implicitWidth: 400
+    implicitWidth: 400 + insertButtonWidth + deleteButtonWidth - 2 * preferredRowButtonWidth
     implicitHeight: 192 + formSpacing + 28
     FontMetrics { id: fontMetrics; font: form.controlFont }
+    TextMetrics { id: insertMetrics; font: form.controlFont; text: form.insertText }
+    TextMetrics { id: deleteMetrics; font: form.controlFont; text: form.deleteText }
     readonly property int languageLabelWidth: Math.ceil(controller.languageLabels.reduce(
         (width, name) => Math.max(width, fontMetrics.advanceWidth(name)), 0))
     readonly property int languageWidth: languageLabelWidth + 52
+
+    function rowButtonWidth(metrics: TextMetrics): real {
+        const textWidth = Math.max(metrics.advanceWidth, metrics.boundingRect.width)
+        return Math.max(preferredRowButtonWidth, Math.ceil(textWidth) + 2 * rowButtonInset)
+    }
 
     component FormButton: ThemedTextButton {
         colors: form.colors
@@ -31,10 +44,8 @@ FocusScope {
         outlined: false
     }
     component RowButton: FormButton {
-        width: 60
         height: 24
-        leftPadding: 13
-        rightPadding: 13
+        horizontalPadding: form.rowButtonInset
         outlined: true
         clipLabel: true
     }
@@ -147,12 +158,14 @@ FocusScope {
                     spacing: 8
                     RowButton {
                         objectName: "insertPhone"
-                        text: qsTranslate("PhonemeNameItemView", "Insert")
+                        implicitWidth: form.insertButtonWidth
+                        text: form.insertText
                         onClicked: form.controller.phones.insertBlank(phone.index, phone.model.language)
                     }
                     RowButton {
                         objectName: "deletePhone"
-                        text: qsTranslate("PhonemeNameItemView", "Delete")
+                        implicitWidth: form.deleteButtonWidth
+                        text: form.deleteText
                         onClicked: form.controller.phones.removeItem(phone.index)
                     }
                 }

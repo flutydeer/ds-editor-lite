@@ -14,7 +14,11 @@ FocusScope {
     required property point rootOrigin
     readonly property int spacing: 6
     readonly property color surface: colors["surface.window"]
-    readonly property var initialWidths: controller.columnWidths(controlFont)
+    readonly property int headerPadding: 4
+    readonly property int headerDividerWidth: 1
+    readonly property int cellPadding: 7
+    readonly property var initialWidths: controller.columnWidths(
+        controlFont, 2 * headerPadding + headerDividerWidth, 2 * cellPadding)
     readonly property int rowHeight: Math.ceil(metrics.height) + 10
     implicitWidth: 600
     implicitHeight: 320
@@ -79,15 +83,15 @@ FocusScope {
             HoverHandler { id: hover }
             Label {
                 anchors.fill: parent
-                anchors.leftMargin: 4
-                anchors.rightMargin: 5
+                anchors.leftMargin: form.headerPadding
+                anchors.rightMargin: form.headerPadding + form.headerDividerWidth
                 text: heading.display
                 color: form.colors["text.primary"]
                 backgroundColor: heading.color
             }
             Rectangle {
                 anchors.right: parent.right
-                width: 1
+                width: form.headerDividerWidth
                 height: parent.height
                 color: form.colors["border.subtle"]
             }
@@ -209,8 +213,8 @@ FocusScope {
             Accessible.onPressAction: table.select(row)
             Label {
                 anchors.fill: parent
-                anchors.leftMargin: 7
-                anchors.rightMargin: 7
+                anchors.leftMargin: form.cellPadding
+                anchors.rightMargin: form.cellPadding
                 text: cell.display
                 color: form.colors[cell.selected ? "text.accent" : "text.primary"]
                 backgroundColor: cell.color

@@ -25,12 +25,16 @@ Basic.ComboBox {
     implicitWidth: {
         const currentFont = form.panel.controlFont
         const entries = choice.entries
-        return setting.width || form.controller.choiceWidth(setting.key)
+        return setting.width || Math.max(form.controller.choiceWidth(setting.key),
+                                         displayLabel.implicitWidth + leftPadding + rightPadding)
     }
     implicitHeight: 28
     leftPadding: 9
     rightPadding: 29
     font: form.panel.controlFont
+    readonly property real minimumWidth: setting.width || leftPadding + rightPadding
+                                        + Math.ceil(ellipsis.advanceWidth)
+    TextMetrics { id: ellipsis; font: choice.font; text: "\u2026" }
     hoverEnabled: true
     Accessible.name: setting.label
     Accessible.description: typeof setting.help === "function" ? setting.help() : (setting.help || "")
@@ -54,6 +58,7 @@ Basic.ComboBox {
                                                               : "control.foreground.disabled"]
     contentItem: Item {
         Controls.ScreenLabel {
+            id: displayLabel
             anchors.fill: parent
             visible: !choice.setting.editable
             text: choice.displayText

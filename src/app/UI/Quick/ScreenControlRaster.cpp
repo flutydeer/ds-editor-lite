@@ -142,10 +142,12 @@ void ScreenLabelRaster::paint(QPainter *painter) {
         int(alignment) | (m_wrap ? Qt::TextWordWrap : Qt::TextSingleLine) | m_mnemonicFlags);
     // An LCD glyph can cover a pixel just outside its logical advance.
     const auto bounds = boundingRect().adjusted(2, 2, -2, -2);
+    const int textWidth = qRound(bounds.width());
+    // drawText and elidedText can measure mnemonic markers differently across scripts.
     const QString visibleText =
-        m_wrap ? m_text
-               : QFontMetrics(m_font).elidedText(m_text, m_elide, qRound(bounds.width()),
-                                                 m_mnemonicFlags);
+        m_wrap || textWidth >= implicitWidth()
+            ? m_text
+            : QFontMetrics(m_font).elidedText(m_text, m_elide, textWidth, m_mnemonicFlags);
     if (m_clipGlyphs)
         clipToDeviceEdges(*painter, bounds);
     if (m_translucentSurface) {

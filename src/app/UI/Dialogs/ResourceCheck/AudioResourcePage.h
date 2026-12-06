@@ -28,7 +28,7 @@ public:
     [[nodiscard]] bool canRelink() const;
     [[nodiscard]] bool canConfirm() const;
 
-    Q_INVOKABLE QVariantList columnWidths(const QFont &font) const;
+    Q_INVOKABLE QVariantList columnWidths(const QFont &font, int headerInsets, int cellInsets) const;
     Q_INVOKABLE void selectRow(int row);
     Q_INVOKABLE void relink();
     Q_INVOKABLE void confirm();

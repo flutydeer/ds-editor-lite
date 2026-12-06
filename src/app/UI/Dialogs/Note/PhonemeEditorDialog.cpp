@@ -42,7 +42,13 @@ PhonemeEditorDialog::PhonemeEditorDialog(const Note *note, WindowDialogs::Owner 
                                       {"noteLanguage", note->language()},
                                       {"languageCodes", AppGlobal::languageNames},
                                       {"rootOrigin", QPointF{}}});
-    setMinimumSize(QSize(qCeil(form->implicitWidth()) + 24, chromeHeight() + 28));
+    const auto updateMinimumSize = [this, form] {
+        setMinimumSize(QSize(qCeil(form->implicitWidth()) + 24, chromeHeight() + 28));
+        if (isVisible() && width() < minimumWidth())
+            resize(minimumWidth(), height());
+    };
+    connect(form, &QQuickItem::implicitWidthChanged, this, updateMinimumSize);
+    updateMinimumSize();
     fitToForm();
 }
 

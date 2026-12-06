@@ -69,12 +69,19 @@ FocusScope {
         return Qt.font({family: panel.controlFont.family, pixelSize: pixels,
                         weight: panel.controlFont.weight, italic: panel.controlFont.italic})
     }
+    function widestChild(container: Item): real {
+        let width = 0
+        for (const child of container.children)
+            width = Math.max(width, child.minimumWidth ?? 0)
+        return width
+    }
     Flickable {
         id: scroller
         objectName: "optionsPageViewport"
         anchors.fill: parent
         clip: true
-        contentWidth: Math.max(width, form.minimumPageWidth)
+        contentWidth: Math.max(width, form.minimumPageWidth,
+                               form.widestChild(sectionsColumn) + 2 * form.pagePadding)
         contentHeight: sectionsColumn.implicitHeight + 2 * form.pagePadding
                        + (contentWidth > width ? horizontal.height : 0)
         boundsBehavior: Flickable.StopAtBounds
@@ -108,6 +115,9 @@ FocusScope {
                 delegate: Column {
                     id: section
                     required property var modelData
+                    readonly property real minimumWidth: 2 * form.cardPadding + Math.max(
+                        form.widestChild(rows), heading.implicitWidth + (sectionHeader.item
+                            ? form.labelSpacing + sectionHeader.implicitWidth : 0))
                     width: sectionsColumn.width
                     spacing: 6
                     Item {
@@ -156,7 +166,11 @@ FocusScope {
                                     required property var modelData
                                     required property int index
                                     readonly property string help: typeof modelData.help === "function" ? modelData.help() : (modelData.help || "")
-                                    visible: !modelData.showWhen || modelData.showWhen()
+                                    readonly property bool shown: !modelData.showWhen || modelData.showWhen()
+                                    readonly property real labelWidth: modelData.fullWidth || !modelData.label
+                                        ? 0 : title.implicitWidth + form.labelSpacing
+                                    readonly property real minimumWidth: shown ? labelWidth + control.minimumWidth : 0
+                                    visible: shown
                                     width: rows.width
                                     Item {
                                         width: parent.width
@@ -211,8 +225,11 @@ FocusScope {
                                         }
                                         Loader {
                                             id: control
-                                            width: setting.fullWidth ? parent.width : Math.min(implicitWidth, parent.width)
                                             property var setting: row.modelData
+                                            readonly property real minimumWidth: item?.minimumWidth
+                                                ?? (setting.component || setting.fullWidth ? 0 : (item?.implicitWidth ?? 0))
+                                            width: setting.fullWidth ? entry.width
+                                                 : Math.min(implicitWidth, Math.max(0, entry.width - row.labelWidth))
                                             enabled: !setting.enableWhen || setting.enableWhen()
                                             anchors.right: parent.right
                                             y: Math.floor((parent.height - height) / 2)
