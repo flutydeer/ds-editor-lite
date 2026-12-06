@@ -11,8 +11,7 @@ MidiBatchImportDialog::MidiBatchImportDialog(const QByteArray &defaultCodec,
         if (m_options->selectedCodecIndex() < 0)
             m_options->selectCodec(0);
     }
-    setPage(m_options);
-    resize(QSize(360, 200).expandedTo(minimumSize()));
+    setPage(m_options, {360, 200});
 }
 
 QByteArray MidiBatchImportDialog::selectedCodec() const {

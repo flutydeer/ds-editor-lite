@@ -8,20 +8,17 @@ MidiConfigPage::MidiConfigPage(const QList<MidiImportTrackInfo> &trackInfoList, 
     setTrackInfoList(trackInfoList);
 }
 
-void MidiConfigPage::setTrackInfoList(const QList<MidiImportTrackInfo> &trackInfoList) {
-    setAutoDetectedCodec({});
-    ProjectImportConfigPage::setTrackInfoList(trackInfoList);
-}
-
-QStringList MidiConfigPage::codecNames() const {
-    QStringList names;
-    names.reserve(m_codecs.size());
-    for (const auto &codec : m_codecs) {
-        names.append(codec.identifier.compare(m_autoDetectedCodec, Qt::CaseInsensitive) == 0
-                         ? tr("%1 (auto detected)").arg(codec.displayName)
-                         : codec.displayName);
+QVariantList MidiConfigPage::codecOptions() const {
+    QVariantList options;
+    options.reserve(m_codecs.size());
+    for (qsizetype index = 0; index < m_codecs.size(); ++index) {
+        const auto &codec = m_codecs.at(index);
+        const auto label = codec.identifier.compare(m_autoDetectedCodec, Qt::CaseInsensitive) == 0
+                         ? tr("%1 (auto detected)").arg(codec.displayName) : codec.displayName;
+        options.append(QVariantMap{{QStringLiteral("text"), label},
+                                   {QStringLiteral("value"), static_cast<int>(index)}});
     }
-    return names;
+    return options;
 }
 
 int MidiConfigPage::selectedCodecIndex() const {
@@ -109,5 +106,5 @@ void MidiConfigPage::setAutoDetectedCodec(const QByteArray &codec) {
     if (m_autoDetectedCodec == codec)
         return;
     m_autoDetectedCodec = codec;
-    emit codecNamesChanged();
+    emit codecOptionsChanged();
 }

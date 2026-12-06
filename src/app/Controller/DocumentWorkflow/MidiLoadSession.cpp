@@ -72,10 +72,9 @@ void MidiLoadSession::startConfiguration() {
     midiPage->setImportTempo(true);
     midiPage->setImportTimeSignature(true);
     midiPage->detectCodec();
-    dialog->setPage(midiPage);
+    dialog->setPage(midiPage, {720, 480});
     connect(midiPage, &MidiConfigPage::separateMidiChannelsChanged, this,
             [this](const bool enabled) { requestReprocess(enabled); });
-    dialog->resize(QSize(720, 480).expandedTo(dialog->minimumSize()));
 
     if (auto *owner = dialog->transientParent())
         connect(owner, &QObject::destroyed, this, &MidiLoadSession::cancel);
@@ -122,7 +121,6 @@ void MidiLoadSession::handleReprocessResult(Task *task) {
         if (m_configDialog) {
             auto *page = static_cast<MidiConfigPage *>(m_configDialog->page());
             page->setTrackInfoList(result.trackInfos);
-            page->detectCodec();
         }
     }
     // On re-parse errors keep the previous track list; the user can still

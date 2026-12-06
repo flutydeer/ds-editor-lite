@@ -7,6 +7,8 @@ Item {
     required property var importForm
     readonly property int headerHeight: 32
     readonly property int rowHeight: Math.ceil(metrics.height) + 8
+    readonly property int minimumHeight: headerHeight + rowHeight
+    readonly property int preferredMinimumHeight: headerHeight + Math.max(rowHeight, importForm.choiceHeight)
     readonly property string nameHeading: importForm.midi ? qsTranslate("MidiConfigPage", "Name")
                                                    : qsTranslate("DspxConfigPage", "Name")
     readonly property string detailHeading: importForm.midi ? qsTranslate("MidiConfigPage", "Range")
@@ -19,6 +21,16 @@ Item {
     readonly property real countWidth: width - nameWidth - detailWidth
 
     FontMetrics { id: metrics; font: table.importForm.controlFont }
+
+    function rowBackground(overlay: color): color {
+        const surface = importForm.surface
+        // Match the premultiplied blending of the row and its text backdrop.
+        const alpha = Math.round(overlay.a * 255) / 255
+        const channel = (tint, base) => (Math.round(Math.round(tint * 255) * alpha)
+            + Math.round(Math.round(base * 255) * (1 - alpha))) / 255
+        return Qt.rgba(channel(overlay.r, surface.r), channel(overlay.g, surface.g),
+                       channel(overlay.b, surface.b), 1)
+    }
 
     function updateWidths() {
         contentDetailWidth = importForm.controller.trackDetailWidth(importForm.controlFont, detailHeading)
@@ -149,7 +161,7 @@ Item {
             objectName: "projectImportTrack-" + index
             width: list.width
             height: table.rowHeight
-            color: Qt.tint(table.importForm.surface, selected
+            color: table.rowBackground(selected
                 ? colors[hover.hovered ? "selection.hoverFill" : "selection.fill"]
                 : hover.hovered ? colors["control.fill.hover"] : "transparent")
             Accessible.role: Accessible.CheckBox
@@ -163,20 +175,21 @@ Item {
                 table.importForm.controller.toggleTrack(index)
             }
 
-            Basic.Control {
+            Item {
                 id: indicator
                 x: 7
                 y: Math.round((row.height - height) / 2)
                 width: 13
                 height: width
                 Accessible.ignored: true
-                background: ScreenControlShape {
+                ScreenControlShape {
+                    anchors.fill: parent
                     originRoot: table.importForm
                     rootOrigin: table.importForm.rootOrigin
                     radius: 3
-                    fill: row.trackChecked ? indicator.palette.accent : row.colors["surface.input"]
-                    stroke: row.trackChecked ? "transparent" : indicator.palette.mid
-                    opacity: row.trackAvailable ? 1 : 0.6
+                    fill: row.colors[row.trackChecked ? "control.fill.checked" : "surface.input"]
+                    stroke: row.trackChecked ? "transparent"
+                        : row.colors[row.trackAvailable ? "border.default" : "control.border.disabled"]
                 }
                 ScreenPixmapIcon {
                     anchors.fill: parent
@@ -185,7 +198,7 @@ Item {
                     side: 9
                     visible: row.trackChecked
                     glyph: "checkmark_16_filled"
-                    tint: indicator.palette.highlightedText
+                    tint: row.colors["text.onAccent"]
                     nativeSvg: true
                 }
             }

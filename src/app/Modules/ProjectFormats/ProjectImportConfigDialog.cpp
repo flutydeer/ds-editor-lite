@@ -42,7 +42,7 @@ ProjectImportConfigDialog::~ProjectImportConfigDialog() {
     setFormSource({});
 }
 
-void ProjectImportConfigDialog::setPage(ProjectImportConfigPage *page) {
+void ProjectImportConfigDialog::setPage(ProjectImportConfigPage *page, const QSize &requestedSize) {
     if (m_page == page)
         return;
     const bool firstPage = !m_page;
@@ -69,11 +69,20 @@ void ProjectImportConfigDialog::setPage(ProjectImportConfigPage *page) {
     const int chrome = chromeHeight();
     setMinimumSize({qMax(320, formWidth + sideMargins), formHeight + chrome});
     if (firstPage) {
+        const auto frame = frameMargins();
+        const QSize available = screen()->availableGeometry().size()
+            - QSize(frame.left() + frame.right(), frame.top() + frame.bottom());
+        if (requestedSize.isValid()) {
+            const int preferredHeight = qCeil(form->property("preferredMinimumHeight").toReal()) + chrome;
+            resize(requestedSize.expandedTo({0, preferredHeight}).boundedTo(available)
+                       .expandedTo(minimumSize()));
+            return;
+        }
         const QSize preferred(qCeil(form->implicitWidth()) + sideMargins,
                               qCeil(form->implicitHeight()) + chrome);
         const auto display = screen()->geometry().size();
         const QSize initialLimit(display.width() * 2 / 3, display.height() * 2 / 3);
-        resize(preferred.boundedTo(initialLimit).expandedTo(minimumSize()));
+        resize(preferred.boundedTo(initialLimit).boundedTo(available).expandedTo(minimumSize()));
     }
 }
 

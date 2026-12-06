@@ -436,6 +436,13 @@ void ApplicationGuiTests::midiChannelSelectionRebuildsTracksBeforeImport() {
         (dialog = qobject_cast<ProjectImportConfigDialog *>(QGuiApplication::modalWindow())));
     auto *page = qobject_cast<MidiConfigPage *>(dialog->page());
     QVERIFY(page && dialog->formItem() && QTest::qWaitForWindowExposed(dialog));
+    const QByteArray codec = "ISO-8859-1";
+    selectMidiCodec(*dialog, codec);
+    if (QTest::currentTestFailed())
+        return;
+    auto *encoding = importControl(*dialog, "projectImportEncoding");
+    QVERIFY(encoding);
+    const auto visibleCodec = encoding->property("currentIndex").toInt();
     auto *channels = importControl(*dialog, "projectImportSeparateChannels");
     QVERIFY(channels && channels->property("checked").toBool());
     QCOMPARE(page->selectedTracks().size(), 2);
@@ -448,6 +455,8 @@ void ApplicationGuiTests::midiChannelSelectionRebuildsTracksBeforeImport() {
         QTRY_COMPARE(page->selectedTracks().size(), 2);
     }
     QCOMPARE(page->separateMidiChannels(), separate);
+    QCOMPARE(page->selectedCodec().toUpper(), codec);
+    QCOMPARE(encoding->property("currentIndex").toInt(), visibleCodec);
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(appModel->tracks(), originalTracks);
     QVERIFY(!historyManager->canUndo());

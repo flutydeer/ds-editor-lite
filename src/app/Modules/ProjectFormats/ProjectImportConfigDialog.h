@@ -11,7 +11,7 @@ public:
     explicit ProjectImportConfigDialog(WindowDialogs::Owner parent = nullptr);
     ~ProjectImportConfigDialog() override;
 
-    void setPage(ProjectImportConfigPage *page);
+    void setPage(ProjectImportConfigPage *page, const QSize &requestedSize = {});
     [[nodiscard]] ProjectImportConfigPage *page() const;
 
 protected:

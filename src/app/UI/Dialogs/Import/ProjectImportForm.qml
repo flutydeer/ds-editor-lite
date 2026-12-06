@@ -23,8 +23,8 @@ FocusScope {
     readonly property int codecWidth: {
         if (!midi)
             return 0
-        const widestLabel = Math.max(0, ...controller.codecNames.map(
-            name => controlMetrics.boundingRect(name).width))
+        const widestLabel = Math.max(0, ...controller.codecOptions.map(
+            option => controlMetrics.boundingRect(option.text).width))
         const padding = 8
         const border = 1
         const labelMargin = 1
@@ -32,35 +32,36 @@ FocusScope {
         return Math.ceil(widestLabel) + 2 * (padding + border + labelMargin) + arrowWidth
     }
     readonly property int choiceHeight: 28
-    readonly property int checkHeight: Math.max(16, Math.ceil(controlMetrics.height))
-    readonly property int headingHeight: Math.max(16, Math.ceil(headingMetrics.height))
+    readonly property int headingHeight: Math.max(16, Math.ceil(controlMetrics.height))
     readonly property int sectionTop: 17 + sectionInset
     readonly property int sectionPadding: sectionTop + sectionInset
-    readonly property int previewMinimumHeight: Math.ceil(controlMetrics.height) + 14
+    readonly property int previewFrameInset: 3
+    readonly property int previewTextPadding: 4
+    readonly property int previewMinimumHeight: Math.ceil(controlMetrics.height)
+        + 2 * (previewFrameInset + previewTextPadding)
+    readonly property int previewPreferredMinimumHeight: Math.max(66,
+        previewMinimumHeight + 2 * Math.ceil(controlMetrics.lineSpacing))
     // The track view and lyrics preview use the standard scroll area size hint.
     readonly property int scrollAreaPreferredHeight: 192
     readonly property real minimumWidth: Math.max(244,
-        Math.max(tempo.implicitWidth, signature.implicitWidth) + 2 * (inset + options.inset))
+        optionFields.implicitWidth + 2 * (inset + options.inset))
     readonly property real minimumHeight: 2 * inset + options.height
         + (midi ? choiceHeight + controlSpacing : 0)
         + (batch ? 0 : tracks.minimumHeight + controlSpacing)
         + (showPreview ? previewMinimumHeight + sectionPadding + controlSpacing : 0)
-    implicitWidth: Math.max(minimumWidth, batch ? 318 : 422, showPreview
-        ? codecWidth + Math.ceil(controlMetrics.advanceWidth(encodingText)) + controlSpacing + 2 * inset
-        : 0)
+    readonly property real preferredMinimumHeight: showPreview ? minimumHeight
+        + trackList.preferredMinimumHeight - trackList.minimumHeight
+        + previewPreferredMinimumHeight - previewMinimumHeight : minimumHeight
+    implicitWidth: Math.max(minimumWidth, showPreview
+        ? (encoding.item?.implicitWidth ?? 0) + 2 * inset : batch ? 318 : 422)
     implicitHeight: minimumHeight + (batch ? 8
-        : Math.max(0, scrollAreaPreferredHeight - trackList.headerHeight - trackList.rowHeight)
+        : Math.max(0, scrollAreaPreferredHeight - trackList.minimumHeight)
           + (showPreview ? Math.max(0, scrollAreaPreferredHeight - previewMinimumHeight) : 0))
 
     FontMetrics { id: controlMetrics; font: form.controlFont }
-    FontMetrics {
-        id: headingMetrics
-        font.family: form.controlFont.family
-        font.pointSize: 10
-    }
 
     component Check: DialogCheckBox {
-        height: form.checkHeight
+        height: implicitHeight
         font: form.controlFont
         colors: form.colors
         originRoot: form
@@ -79,7 +80,7 @@ FocusScope {
             height: form.headingHeight
             visible: section.title.length > 0
             text: section.title
-            font: headingMetrics.font
+            font: form.controlFont
             color: form.colors["text.primary"]
             backgroundColor: form.surface
             originRoot: form
@@ -128,8 +129,10 @@ FocusScope {
                 originRoot: form
                 rootOrigin: form.rootOrigin
                 underlyingColor: form.surface
-                model: form.controller.codecNames
-                currentIndex: form.controller.selectedCodecIndex
+                model: form.controller.codecOptions
+                textRole: "text"
+                valueRole: "value"
+                currentValue: form.controller.selectedCodecIndex
                 onActivated: index => form.controller.selectCodec(index)
                 wheelEnabled: true
                 maximumPopupHeight: Math.min(360, spaceForPopup)
@@ -151,8 +154,8 @@ FocusScope {
         width: form.width - 2 * x
         y: encoding.y + encoding.height + (encoding.active ? form.controlSpacing : 0)
         height: (form.showPreview ? preview.y : options.y) - y - form.controlSpacing
-        readonly property real minimumHeight: form.sectionPadding + form.checkHeight
-            + form.controlSpacing + trackList.headerHeight + trackList.rowHeight
+        readonly property real minimumHeight: form.sectionPadding + all.height
+            + form.controlSpacing + trackList.minimumHeight
         visible: !form.batch
         title: form.midi ? qsTranslate("MidiConfigPage", "Track Selector")
                          : qsTranslate("DspxConfigPage", "Track Selector")
@@ -192,9 +195,10 @@ FocusScope {
         readonly property real availableSectionsHeight: options.y - tracks.y - 2 * form.controlSpacing
         readonly property real availableTextHeight: availableSectionsHeight - tracks.minimumHeight
             - form.sectionPadding
-        readonly property real textHeight: Math.min(
-            Math.max(form.previewMinimumHeight, availableTextHeight),
-            Math.max(66, Math.round(availableSectionsHeight / 3) - form.sectionPadding))
+        readonly property real preferredTextHeight: Math.min(form.previewPreferredMinimumHeight,
+            availableTextHeight - trackList.preferredMinimumHeight + trackList.minimumHeight)
+        readonly property real textHeight: Math.max(form.previewMinimumHeight, Math.min(availableTextHeight,
+            Math.max(preferredTextHeight, Math.round(availableSectionsHeight / 3) - form.sectionPadding)))
         sourceComponent: Section {
             title: qsTranslate("MidiConfigPage", "Lyrics Preview")
             ScreenControlShape {
@@ -207,7 +211,7 @@ FocusScope {
                 Basic.ScrollView {
                     id: scroll
                     anchors.fill: parent
-                    anchors.margins: 3
+                    anchors.margins: form.previewFrameInset
                     contentWidth: availableWidth
                     clip: true
                     Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
@@ -231,7 +235,7 @@ FocusScope {
                         selectionColor: form.colors["selection.textFill"]
                         selectedTextColor: form.colors["selection.text"]
                         background: null
-                        padding: 4
+                        padding: form.previewTextPadding
                         leftPadding: padding
                         onTextChanged: {
                             if (scroll.contentItem)
@@ -263,7 +267,6 @@ FocusScope {
                 onToggled: form.controller.separateMidiChannels = checked
             }
             Check {
-                id: tempo
                 objectName: "projectImportTempo"
                 text: form.batch ? qsTranslate("MidiBatchImportDialog", "Import tempo")
                                  : form.midi ? qsTranslate("MidiConfigPage", "Import tempo")
@@ -272,7 +275,6 @@ FocusScope {
                 onToggled: form.controller.importTempo = checked
             }
             Check {
-                id: signature
                 objectName: "projectImportTimeSignature"
                 text: form.batch ? qsTranslate("MidiBatchImportDialog", "Import time signature")
                                  : form.midi ? qsTranslate("MidiConfigPage", "Import time signature")
