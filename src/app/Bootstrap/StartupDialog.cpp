@@ -5,6 +5,7 @@
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QPixmap>
+#include <QPointer>
 #include <QQuickItem>
 #include <QScreen>
 #include <QStringList>
@@ -127,18 +128,27 @@ void StartupDialog::setRecoveryActions(bool visible, bool canEndPrimary) {
 }
 
 bool StartupDialog::exec() {
-    if (status() != QQuickView::Ready || m_kind == Kind::Handoff)
+    if (status() != QQuickView::Ready || m_kind == Kind::Handoff || m_modalLoop)
         return false;
     m_accepted = false;
     QEventLoop loop;
-    connect(this, &QWindow::visibleChanged, &loop, [&loop](bool visible) {
-        if (!visible)
-            loop.quit();
-    }, Qt::QueuedConnection);
+    m_modalLoop = &loop;
+    connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
+    const QPointer<StartupDialog> guard(this);
     show();
-    if (isVisible())
+    if (guard && isVisible())
         loop.exec(QEventLoop::DialogExec);
+    if (!guard)
+        return false;
+    m_modalLoop = nullptr;
     return m_accepted;
+}
+
+void StartupDialog::hideEvent(QHideEvent *event) {
+    // QWindow delivers Hide after updating the native modal session.
+    if (m_modalLoop)
+        m_modalLoop->quit();
+    QQuickView::hideEvent(event);
 }
 
 void StartupDialog::chooseHandoffAction(int index) {

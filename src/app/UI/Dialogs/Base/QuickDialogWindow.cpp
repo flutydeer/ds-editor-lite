@@ -110,28 +110,22 @@ QQuickItem *QuickDialogWindow::setBodySource(const QUrl &source, const QVariantM
 }
 
 bool QuickDialogWindow::runModal() {
-    if (m_executing)
+    if (m_modalLoop)
         return false;
-    m_executing = true;
+    QEventLoop loop;
+    m_modalLoop = &loop;
     const auto originalModality = modality();
     if (originalModality == Qt::NonModal)
         setModality(Qt::ApplicationModal);
     const WindowDialogs::DialogExecution execution(this);
-    QEventLoop loop;
-    // Let the native hide finish before interrupting the modal dispatcher.
-    // A nested event pump on Cocoa can consume an earlier wake-up event.
-    connect(this, &QObject::destroyed, &loop, &QEventLoop::quit, Qt::QueuedConnection);
-    connect(this, &QWindow::visibleChanged, &loop, [&loop](bool visible) {
-        if (!visible)
-            loop.quit();
-    }, Qt::QueuedConnection);
+    connect(this, &QObject::destroyed, &loop, &QEventLoop::quit);
     QPointer<QuickDialogWindow> guard(this);
     show();
     if (guard && isVisible())
         loop.exec(QEventLoop::DialogExec);
     if (!guard)
         return false;
-    m_executing = false;
+    m_modalLoop = nullptr;
     if (originalModality == Qt::NonModal)
         setModality(originalModality);
     return !guard.isNull();
@@ -188,6 +182,9 @@ void QuickDialogWindow::setProjectModal(bool enabled) {
 }
 
 void QuickDialogWindow::hideEvent(QHideEvent *event) {
+    // QWindow delivers Hide after updating the native modal session.
+    if (m_modalLoop)
+        m_modalLoop->quit();
     m_modalScope.reset();
     QQuickView::hideEvent(event);
 }

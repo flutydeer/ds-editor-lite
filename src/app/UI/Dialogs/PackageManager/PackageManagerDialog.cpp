@@ -146,20 +146,20 @@ void PackageManagerDialog::verifyPackage() {
         return;
     const auto path = package->path();
     const auto validation = runtime->packages().validatePackage(path);
-    MessageDialog dialog(tr("Verify Package"), {}, this);
-    dialog.setModality(Qt::WindowModal);
-    dialog.addButton(tr("OK"), QDialogButtonBox::Ok, QDialogButtonBox::AcceptRole);
+    auto *dialog = new MessageDialog(tr("Verify Package"), {}, this);
+    dialog->setProjectModal();
+    dialog->addButton(tr("OK"), QDialogButtonBox::Ok, QDialogButtonBox::AcceptRole);
     if (!validation) {
-        dialog.setStatusIcon(MessageDialog::StatusIcon::Critical);
-        dialog.setMessage(validation.getError().message);
+        dialog->setStatusIcon(MessageDialog::StatusIcon::Critical);
+        dialog->setMessage(validation.getError().message);
     } else if (const auto &report = validation.get(); report.items.isEmpty()) {
-        dialog.setStatusIcon(MessageDialog::StatusIcon::Information);
-        dialog.setMessage(tr("No issues found in package:\n%1").arg(path));
+        dialog->setStatusIcon(MessageDialog::StatusIcon::Information);
+        dialog->setMessage(tr("No issues found in package:\n%1").arg(path));
     } else {
-        dialog.setStatusIcon(report.hasErrors ? MessageDialog::StatusIcon::Critical
+        dialog->setStatusIcon(report.hasErrors ? MessageDialog::StatusIcon::Critical
                                                : MessageDialog::StatusIcon::Warning);
-        dialog.setMessage(report.hasErrors ? tr("Package verification failed.")
-                                           : tr("Package verification completed with warnings."));
+        dialog->setMessage(report.hasErrors ? tr("Package verification failed.")
+                                            : tr("Package verification completed with warnings."));
         QStringList lines;
         for (const auto &item : report.items) {
             QString severity;
@@ -185,9 +185,14 @@ void PackageManagerDialog::verifyPackage() {
                 line += tr("\n  Recommendation: %1").arg(item.recommendation);
             lines.append(line);
         }
-        dialog.setDetailedText(lines.join(QStringLiteral("\n\n")));
+        dialog->setDetailedText(lines.join(QStringLiteral("\n\n")));
     }
-    dialog.exec();
+    connect(this, &QWindow::visibleChanged, dialog, [dialog](bool visible) {
+        if (!visible)
+            dialog->reject();
+    });
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+    dialog->show();
 }
 
 void PackageManagerDialog::initUi() {

@@ -274,12 +274,13 @@ void ApplicationGuiTests::packageSearchShowsTheSelectedPackageDetails() {
             for (const auto &issue : validation.get().items)
                 QVERIFY(details.contains(issue.message));
         }
+        const QPointer<MessageDialog> prompt(&message);
         QVERIFY(TestSupport::clickDialogButton(message, PackageManagerDialog::tr("OK")));
-        QVERIFY(!message.isVisible());
+        QVERIFY(!prompt || !prompt->isVisible());
         verified = true;
     });
     clickPackageControl(dialog, verify);
-    QVERIFY(verified);
+    QTRY_VERIFY(verified);
     QVERIFY(!context->m_coreRuntime->documentBusy(before.documentId));
     dialog.requestActivate();
     QTRY_VERIFY(dialog.isActive());

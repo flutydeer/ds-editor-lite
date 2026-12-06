@@ -2,6 +2,8 @@
 
 #include <QQuickView>
 
+class QEventLoop;
+
 class StartupDialog final : public QQuickView {
     Q_OBJECT
 public:
@@ -23,10 +25,14 @@ public slots:
     void chooseHandoffAction(int index);
     void dismiss(bool accepted);
 
+protected:
+    void hideEvent(QHideEvent *event) override;
+
 private:
     void fitHeight();
 
     Kind m_kind;
+    QEventLoop *m_modalLoop = nullptr;
     int m_recoveryWidth = 0;
     bool m_accepted = false;
 };

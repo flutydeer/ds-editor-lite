@@ -6,6 +6,8 @@
 #include <QVariantMap>
 #include <memory>
 
+class QEventLoop;
+
 namespace WindowDialogs {
     class ProjectModalScope;
 }
@@ -44,6 +46,6 @@ private:
     bool m_nativeFrame = true;
     bool m_placed = false;
     bool m_projectModal = false;
-    bool m_executing = false;
+    QEventLoop *m_modalLoop = nullptr;
     std::unique_ptr<WindowDialogs::ProjectModalScope> m_modalScope;
 };

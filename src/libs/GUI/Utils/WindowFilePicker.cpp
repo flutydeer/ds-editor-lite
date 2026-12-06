@@ -2,6 +2,7 @@
 
 #include <QGuiApplication>
 #include <QDir>
+#include <QEvent>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QPalette>
@@ -102,10 +103,7 @@ namespace WindowDialogs {
                 m_host->setTransientParent(owner);
                 m_host->setModality(modality);
                 position(*m_host);
-                connect(m_host.get(), &QWindow::visibleChanged, this, [this](bool visible) {
-                    if (!visible)
-                        finish({});
-                });
+                m_host->installEventFilter(this);
                 QVariantMap properties{{"title", m_title}, {"fallbackColors", pickerColors()},
                                        {"browser", QVariant::fromValue(this)},
                                        {"parentWindow", QVariant::fromValue(m_host.get())},
@@ -190,6 +188,13 @@ namespace WindowDialogs {
             void finished();
 
         private:
+            bool eventFilter(QObject *watched, QEvent *event) override {
+                // QWindow delivers Hide after updating the native modal session.
+                if (watched == m_host.get() && event->type() == QEvent::Hide)
+                    finish({});
+                return QObject::eventFilter(watched, event);
+            }
+
             bool openNative(QWindow *owner, Qt::WindowModality modality) {
                 auto *theme = QGuiApplicationPrivate::platformTheme();
                 if (QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs) ||
@@ -325,7 +330,7 @@ namespace WindowDialogs {
         // Document close and application termination require a decision before returning.
         FilePicker picker(parent, QFileDialogOptions::AnyFile, caption, dir, filter, modality);
         QEventLoop loop;
-        QObject::connect(&picker, &FilePicker::finished, &loop, &QEventLoop::quit, Qt::QueuedConnection);
+        QObject::connect(&picker, &FilePicker::finished, &loop, &QEventLoop::quit);
         picker.open();
         if (!picker.done())
             loop.exec(QEventLoop::DialogExec);

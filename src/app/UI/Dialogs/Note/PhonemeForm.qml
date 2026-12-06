@@ -72,10 +72,6 @@ FocusScope {
                         event.accepted = true
                     }
                 }
-                TapHandler {
-                    acceptedButtons: Qt.RightButton
-                    onTapped: eventPoint => phone.openMenu(eventPoint.position)
-                }
                 HoverHandler { id: hover }
                 Rectangle {
                     anchors.fill: parent
@@ -96,8 +92,7 @@ FocusScope {
                         Layout.preferredHeight: 24
                         ThemedChoice {
                             objectName: "phoneLanguage"
-                            width: form.languageWidth
-                            height: parent.height
+                        anchors.fill: parent
                             colors: form.colors
                             originRoot: form
                             rootOrigin: form.rootOrigin
@@ -107,6 +102,7 @@ FocusScope {
                             currentIndex: form.languageCodes.indexOf(phone.model.language)
                             onActivated: row => phone.model.language = form.languageCodes[row]
                             maximumPopupHeight: Math.min(360, spaceForPopup)
+                        popup.width: Math.max(width, form.languageWidth)
                             popupType: Basic.Popup.Item
                             Accessible.name: qsTranslate("PhonemeEditorDialog", "Language")
                         }

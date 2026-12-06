@@ -124,10 +124,18 @@ namespace {
         const auto restore = qScopeGuard(
             [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogs); });
         for (const bool accept : {false, true}) {
+            const auto *attempt = accept ? "Reopening the picker after cancellation"
+                                         : "Opening the picker after closing the last project";
+            QSignalSpy invoked(menu.actionOpen(), &QAction::triggered);
             triggerFileCommand(menu, "&Open...", 'o');
+            if (QTest::currentTestFailed())
+                return;
+            QTRY_VERIFY2(invoked.size() == 1, attempt);
             QPointer<QQuickWindow> picker;
-            QTRY_VERIFY((picker = qobject_cast<QQuickWindow *>(QGuiApplication::modalWindow())) &&
-                        picker->isExposed() && picker->objectName() == QStringLiteral("filePicker"));
+            QTRY_VERIFY2((picker = qobject_cast<QQuickWindow *>(QGuiApplication::modalWindow())) &&
+                             picker->objectName() == QStringLiteral("filePicker"),
+                         attempt);
+            QVERIFY2(QTest::qWaitForWindowExposed(picker), attempt);
             QVERIFY(!picker->transientParent());
             dockReopen(windows);
             QVERIFY(!windows.active());
@@ -148,7 +156,7 @@ namespace {
             } else {
                 picker->close();
             }
-            QTRY_VERIFY(!picker || !picker->isVisible());
+            QTRY_VERIFY(picker.isNull());
             if (accept) {
                 for (const auto &path : paths) {
                     QTRY_VERIFY(windows.findPath(path));
@@ -455,8 +463,10 @@ void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior() {
         }
         auto *reopenedMenu = reopened->window->menuView();
         QVERIFY(reopenedMenu);
+        const QPointer<MainWindow> reopenedWindow = reopened->window.get();
         triggerFileCommand(*reopenedMenu, "Close", 'w');
         QTRY_VERIFY(services.windowStatus().isEmpty());
+        QTRY_VERIFY(reopenedWindow.isNull());
         if (!dirty) {
             Automation::AutomationAccessPolicy access(AutomationWire::ControlLevel::L3);
             Automation::AutomationFileGuard files;

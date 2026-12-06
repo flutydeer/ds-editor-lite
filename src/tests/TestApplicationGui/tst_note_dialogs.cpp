@@ -360,8 +360,9 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QCOMPARE(dialog->phones()->rowCount({}), 2);
     auto *list = ParameterInputs::find(dialog->formItem(), "phonemeRows");
     QVERIFY(list);
-    const qreal bottom = list->property("contentHeight").toReal();
-    QVERIFY(bottom > 0 && bottom < list->height());
+    qreal bottom = 0;
+    QTRY_VERIFY(rowItem(1) && (bottom = list->property("contentHeight").toReal()) > 0 &&
+                bottom < list->height());
     const auto backgroundPoint = list->mapToScene({list->width() / 2, (bottom + list->height()) / 2});
     const auto frame = dialog->grabWindow();
     QVERIFY(!frame.isNull());
