@@ -695,7 +695,10 @@ void ApplicationGuiTests::exportAdvancedLinkOpensTheAdvancedDialog() {
         QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
         const auto restorePicker = qScopeGuard(
             [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDisabled); });
-        clickControl(exportItem(*advanced, "audioExportBrowse"));
+        auto *browse = exportItem(*advanced, "audioExportBrowse");
+        QVERIFY(browse);
+        browse->forceActiveFocus(Qt::TabFocusReason);
+        clickControl(browse);
         QPointer<QQuickWindow> picker;
         QTRY_VERIFY((picker = qobject_cast<QQuickWindow *>(QGuiApplication::modalWindow())) &&
                     picker->transientParent() == advanced.data());
