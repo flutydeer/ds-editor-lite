@@ -91,10 +91,24 @@ namespace {
                         state->finished.store(true, std::memory_order_release);
                         return;
                     }
-                    config.width = static_cast<size_t>(
-                        std::ceil((extent.width + 2 * shadowPadding) * pixelScale));
-                    config.height = static_cast<size_t>(
-                        std::ceil((extent.height + 2 * shadowPadding) * pixelScale));
+                    // A newly enumerated filter can still describe the previous size after a resize.
+                    // Configuring an output of that size would resample the current window into it.
+                    const auto pixels = [pixelScale](CGFloat points) {
+                        return std::ceil(points * pixelScale);
+                    };
+                    if (matchReference && (pixels(extent.width) != pixels(frameSize.width) ||
+                                           pixels(extent.height) != pixels(frameSize.height))) {
+                        state->error =
+                            QStringLiteral("ScreenCaptureKit frame %1x%2 differs from AppKit %3x%4")
+                                .arg(extent.width).arg(extent.height)
+                                .arg(frameSize.width).arg(frameSize.height);
+                        state->finished.store(true, std::memory_order_release);
+                        return;
+                    }
+                    config.width = static_cast<size_t>(pixels(extent.width + 2 * shadowPadding));
+                    config.height = static_cast<size_t>(pixels(extent.height + 2 * shadowPadding));
+                    const size_t requestedWidth = config.width;
+                    const size_t requestedHeight = config.height;
                     config.captureResolution = SCCaptureResolutionBest;
                     config.scalesToFit = NO;
                     config.preservesAspectRatio = YES;
@@ -114,6 +128,14 @@ namespace {
                                  @autoreleasepool {
                                      if (state->abandoned.load())
                                          return;
+                                     if (image && !captureError && matchReference &&
+                                         (CGImageGetWidth(image) != requestedWidth ||
+                                          CGImageGetHeight(image) != requestedHeight)) {
+                                         state->error = QStringLiteral(
+                                             "ScreenCaptureKit returned an unexpected image size");
+                                         state->finished.store(true, std::memory_order_release);
+                                         return;
+                                     }
                                      if (image && !captureError) {
                                          auto rep = [[[NSBitmapImageRep alloc]
                                              initWithCGImage:image] autorelease];
@@ -295,11 +317,20 @@ bool WindowFrameUtils::captureChrome(QWindow *target, const std::function<QImage
     if (requiredSource.isEmpty() || requireCompositor) {
         const int attempts = requireCompositor ? 3 : 1;
         for (int attempt = 0; attempt < attempts; ++attempt) {
-            if (attempt)
-                [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.15]];
+            if (attempt) {
+                auto *next = [NSDate dateWithTimeIntervalSinceNow:0.15 * attempt];
+                [[NSRunLoop currentRunLoop] runUntilDate:next];
+            }
             if (!live || !live->handle() || live->winId() != nativeId || view.window != window)
                 return false;
+            const auto frameSize = window.frame.size;
             const auto png = captureCompositedWindow(window, fallbackReason, true, requireCompositor);
+            if (!live || !live->handle() || live->winId() != nativeId || view.window != window)
+                return false;
+            if (!NSEqualSizes(frameSize, window.frame.size)) {
+                fallbackReason = QStringLiteral("The window resized during compositor capture");
+                continue;
+            }
             if (!png.isEmpty()) {
                 const bool saved = writePng(png, filePath);
                 if (saved && captureMethod)

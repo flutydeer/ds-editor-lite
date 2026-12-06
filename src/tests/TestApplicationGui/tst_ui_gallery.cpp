@@ -57,6 +57,7 @@
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorCanvas.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
+#include "UI/Views/TrackEditor/TrackListHeaderView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
 #include "UI/Controls/PianoKeyboardItem.h"
 #include "UI/Views/ClipEditor/AudioView/AudioCanvasItem.h"
@@ -1384,7 +1385,7 @@ namespace {
         });
         requireCapture(QTest::qWaitFor([&] { return rendering->started(); }),
                        QStringLiteral("The sample rendering task did not start"));
-        TaskWindow tasks;
+        TaskWindow tasks(&window);
         tasks.resize(660, 220);
         gallery.show(tasks, Module::Diagnostics, QStringLiteral("Tasks from two projects"));
     }
@@ -2298,41 +2299,73 @@ void ApplicationGuiTests::captureUiGallery() try {
         QVERIFY(!action->isChecked());
     }
     auto *trackCanvas = trackEditor->canvas();
+    QVERIFY(trackCanvas);
     auto *trackSurface = trackCanvas->window();
-    QVERIFY(trackCanvas && trackSurface && trackEditor->panelVisible());
-    const auto takeTracks = [&](const QString &title) {
-        QSignalSpy submitted(trackCanvas, &EditorCanvasItem::frameSubmitted);
-        trackCanvas->requestFrame();
-        QTRY_VERIFY(!submitted.isEmpty());
-        gallery.addQuickFrame(captureQuickViewport(*trackSurface, *trackEditor->quickContent()),
-                              Module::Tracks, title);
-    };
-    takeTracks(QStringLiteral("Track arrangement"));
-    {
-        auto *canvas = trackEditor->canvas();
-        QVERIFY(canvas);
-        openClipTitle(*canvas, *audioClip);
-        if (QTest::currentTestFailed())
-            return;
-        auto *field = canvas->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
-        QTRY_VERIFY(field && field->isVisible() && field->hasActiveFocus());
-        QCOMPARE(field->property("text").toString(), audioClip->name());
-        takeTracks(QStringLiteral("Rename a clip in place"));
-        QTest::keyClick(trackSurface, Qt::Key_Escape);
-        QTRY_VERIFY(!field->isVisible());
-    }
-    // The rename gesture can select the audio clip. Reopen the singing clip with no selection.
+    auto *trackContent = trackEditor->quickContent();
+    auto *trackHeader = trackEditor->trackListHeader()->rootObject();
+    QVERIFY(trackSurface && trackContent && trackHeader && trackEditor->panelVisible());
+    QVERIFY(trackEditor->setViewScale(1.0, 1.0));
+    trackCanvas->setScrollOffset({});
     QVERIFY(runtime.windowId());
     const Automation::GuiDocumentCommandContext workspaceContext{
         .documentId = runtime.documentVersion().documentId,
         .windowId = *runtime.windowId(),
     };
     auto &editorState = runtime.facade();
-    QVERIFY(editorState.clearTrackPanelSelection(workspaceContext, true, true, false));
-    QVERIFY(editorState.setSelectedNotes(workspaceContext, clipId, {}));
+    const auto restoreArrangementSelection = [&] {
+        return editorState.clearTrackPanelSelection(workspaceContext, true, true, false) &&
+               editorState.setSelectedNotes(workspaceContext, clipId, {});
+    };
+    QVERIFY(restoreArrangementSelection());
+    const auto parkTrackPointer = [&] {
+        const auto position =
+            trackHeader->mapToScene(trackHeader->boundingRect().center()).toPoint();
+        QCursor::setPos(trackSurface->mapToGlobal(position));
+        QTest::mouseMove(trackSurface, position);
+    };
+    const auto takeTracks = [&](const QString &title) {
+        parkTrackPointer();
+        const auto bars = trackCanvas->findChildren<EditorScrollBar *>();
+        QTRY_VERIFY_WITH_TIMEOUT(std::all_of(bars.cbegin(), bars.cend(), [](const auto *bar) {
+            return !bar->isVisible() || bar->handleHasFaded();
+        }), 6000);
+        QCOMPARE(trackCanvas->scrollOffset(), QPointF());
+        QCOMPARE(appStatus->activeClipId.get(), singingClip->id());
+        QCOMPARE(appStatus->selectedTrackIndex.get(), -1);
+        QVERIFY(appStatus->selectedClips.get().isEmpty());
+        QSignalSpy submitted(trackCanvas, &EditorCanvasItem::frameSubmitted);
+        trackCanvas->requestFrame();
+        QTRY_VERIFY(!submitted.isEmpty());
+        gallery.addQuickFrame(captureQuickViewport(*trackSurface, *trackContent), Module::Tracks,
+                              title);
+    };
+    takeTracks(QStringLiteral("Track arrangement"));
+    if (QTest::currentTestFailed())
+        return;
+    {
+        auto *hints = QGuiApplication::styleHints();
+        const int blink = hints->cursorFlashTime();
+        hints->setCursorFlashTime(0);
+        const auto restoreBlink = qScopeGuard([&] { hints->setCursorFlashTime(blink); });
+        openClipTitle(*trackCanvas, *audioClip);
+        if (QTest::currentTestFailed())
+            return;
+        auto *field = trackCanvas->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+        QTRY_VERIFY(field && field->isVisible() && field->hasActiveFocus());
+        QCOMPARE(field->property("text").toString(), audioClip->name());
+        // Keep the arrangement selection stable while capturing the rename field.
+        // A normal double-click also selects the audio clip on its first press.
+        QVERIFY(restoreArrangementSelection());
+        QCOMPARE(field->property("selectedText").toString(), audioClip->name());
+        takeTracks(QStringLiteral("Rename a clip in place"));
+        if (QTest::currentTestFailed())
+            return;
+        QTest::keyClick(trackSurface, Qt::Key_Escape);
+        QTRY_VERIFY(!field->isVisible());
+    }
 
     auto *projectTitle = window.titleBar()->titleComboBox();
-    QVERIFY(projectTitle && projectTitle->popupWindow());
+    QVERIFY(projectTitle && projectTitle->rootObject() && projectTitle->popupWindow());
     window.raise();
     window.requestActivate();
     QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
@@ -2342,6 +2375,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     gallery.addQuickFrame(projectPopup->grabWindow(), Module::Workspace,
                           QStringLiteral("Project switcher"));
     projectTitle->hidePopup();
+    QTRY_VERIFY(!projectPopup->isVisible());
     for (const auto *name : laneActions) {
         auto *action = window.findChild<QAction *>(name);
         QVERIFY(action);
@@ -2351,6 +2385,8 @@ void ApplicationGuiTests::captureUiGallery() try {
     auto *trackTimeLane = trackEditor->findChild<InfoLaneItem *>(QStringLiteral("timeAxisLaneView"));
     QTRY_VERIFY(trackTimeLane && trackTimeLane->isVisible());
     takeTracks(QStringLiteral("Time, tempo and time signature lanes"));
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     QCOMPARE(appStatus->activeClipId.get(), singingClip->id());
     QCOMPARE(appStatus->selectedTrackIndex.get(), -1);
@@ -2389,6 +2425,13 @@ void ApplicationGuiTests::captureUiGallery() try {
         return pianoCanvas->bottomKeyIndex() <= 58.5 && pianoCanvas->topKeyIndex() >= 64.5;
     };
     QVERIFY(framePitchCurves());
+    window.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
+    parkTrackPointer();
+    const auto *titleButton =
+        projectTitle->rootObject()->findChild<QQuickItem *>(QStringLiteral("projectTitleButton"));
+    QVERIFY(titleButton);
+    QTRY_VERIFY(!titleButton->property("hovered").toBool());
     gallery.take(window, Module::Workspace, QStringLiteral("Editing workspace"),
                  Gallery::Capture::WindowsVisibleFrame);
     auto *timecode = window.findChild<TimeComboBox *>(QStringLiteral("elTime"));
@@ -2530,6 +2573,13 @@ void ApplicationGuiTests::captureUiGallery() try {
     detached->resize(QSize(1280, detached->height()).boundedTo(workArea.size()));
     detached->setFramePosition(detached->framePosition() + workArea.center()
                                - detached->frameGeometry().center());
+    // The native frame can grow before the scene has presented its wider layout.
+    QTRY_COMPARE(detached->rootObject()->size(), QSizeF(detached->size()));
+    {
+        QSignalSpy resizedFrame(detached, &QQuickWindow::frameSwapped);
+        detached->update();
+        QTRY_VERIFY(!resizedFrame.isEmpty());
+    }
     gallery.take(*detached, Module::Mixing, QStringLiteral("Detached mix console"));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     QVERIFY(framePitchCurves());
@@ -2541,7 +2591,16 @@ void ApplicationGuiTests::captureUiGallery() try {
 
     auto *controls = &window;
     LogWindow log(controls);
-    gallery.show(log, Module::Diagnostics, QStringLiteral("Log viewer"));
+    log.show();
+    log.requestActivate();
+    QVERIFY(QTest::qWaitForWindowExposed(&log));
+    auto *logTable = log.rootObject()->findChild<QQuickItem *>(QStringLiteral("logTableView"));
+    auto *messages = log.rootObject()->property("messages").value<QAbstractItemModel *>();
+    QVERIFY(logTable && messages);
+    QTRY_VERIFY(messages->rowCount() > 0 &&
+                logTable->property("bottomRow").toInt() == messages->rowCount() - 1);
+    gallery.take(log, Module::Diagnostics, QStringLiteral("Log viewer"));
+    log.hide();
     {
         window.openAppOptions(AppOptionsGlobal::General);
         QPointer<AppOptionsDialog> panel;
@@ -2620,12 +2679,17 @@ void ApplicationGuiTests::captureUiGallery() try {
          .lyrics = {"la", "la", "la"},
          .selectedByDefault = true}
     };
-    ProjectImportConfigDialog projectImport(controls);
-    projectImport.setPage(new MidiConfigPage(midiTracks));
-    gallery.show(projectImport, Module::Audio, QStringLiteral("Project import - MIDI options"));
-    projectImport.setTitle(QCoreApplication::translate("MidiLoadSession", "Configure MIDI Import"));
-    projectImport.resize(720, 480);
-    gallery.show(projectImport, Module::Audio, QStringLiteral("MIDI converter"));
+    {
+        ProjectImportConfigDialog projectImport(controls);
+        projectImport.setPage(new MidiConfigPage(midiTracks));
+        gallery.show(projectImport, Module::Audio, QStringLiteral("Project import - MIDI options"));
+    }
+    {
+        ProjectImportConfigDialog converter(controls);
+        converter.setTitle(QCoreApplication::translate("MidiLoadSession", "Configure MIDI Import"));
+        converter.setPage(new MidiConfigPage(midiTracks), {720, 480});
+        gallery.show(converter, Module::Audio, QStringLiteral("MIDI converter"));
+    }
     MidiBatchImportDialog batchImport("UTF-8", controls);
     gallery.show(batchImport, Module::Audio, QStringLiteral("Batch MIDI import"));
     ExtractPitchParamDialog pitchSource({audioClip});
@@ -2646,7 +2710,10 @@ void ApplicationGuiTests::captureUiGallery() try {
         QTRY_VERIFY(!search.matches().isEmpty());
         auto *results = form->findChild<QQuickItem *>(QStringLiteral("searchResults"));
         QVERIFY(results);
-        results->forceActiveFocus(Qt::OtherFocusReason);
+        if (QGuiApplication::styleHints()->tabFocusBehavior() == Qt::TabFocusTextControls)
+            query->forceActiveFocus(Qt::OtherFocusReason);
+        else
+            results->forceActiveFocus(Qt::OtherFocusReason);
         gallery.show(search, Module::Lyrics, QStringLiteral("Search lyrics"));
     }
     QList<Note *> notes;

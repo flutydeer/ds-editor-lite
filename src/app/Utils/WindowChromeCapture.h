@@ -4,6 +4,7 @@
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 
 class EditorWorkspaceHost;
+class DocumentWindowManager;
 
 // CI-only screenshot harness.
 //
@@ -20,7 +21,7 @@ namespace WindowChromeCapture {
               const QString &caption, QString &captureMethod,
               WindowFrameUtils::CaptureBounds bounds = WindowFrameUtils::CaptureBounds::Default);
     // Arms the harness for window. Does nothing when the variable is unset.
-    void armIfRequested(EditorWorkspaceHost &window);
+    void armIfRequested(EditorWorkspaceHost &window, DocumentWindowManager &documents);
 }
 
 #endif // WINDOWCHROMECAPTURE_H

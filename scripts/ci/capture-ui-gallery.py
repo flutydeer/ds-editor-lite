@@ -160,6 +160,7 @@ def capture(build, output, qt, *, profile_editors=False):
         report["desktop"] = "Xvfb with Openbox; no compositor or system shadows"
     manifest = root / "capture.json"
     verification_failures = []
+    chrome_profile = tempfile.TemporaryDirectory(prefix="ui-gallery-chrome-")
     try:
         for theme in ("light", "dark"):
             directory = root / theme
@@ -174,6 +175,7 @@ def capture(build, output, qt, *, profile_editors=False):
                     stack.enter_context(linux_desktop(theme, diagnostics, env))
                 for mode in ("1", "0"):
                     capture_env = env | {"LITE_CHROME_CAPTURE": str(directory),
+                                         "DSEL_TEST_DATA_ROOT": chrome_profile.name,
                                          "LITE_FORCE_NATIVE_FRAME": mode}
                     run([str(app)], diagnostics / f"main-{mode}.log", capture_env, binaries, 180)
                 run([str(gallery), "captureUiGallery", "-v1"],
@@ -215,6 +217,7 @@ def capture(build, output, qt, *, profile_editors=False):
         report["complete"] = True
     finally:
         manifest.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        chrome_profile.cleanup()
 
 
 if __name__ == "__main__":

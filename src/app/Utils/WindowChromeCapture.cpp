@@ -1,6 +1,7 @@
 #include "WindowChromeCapture.h"
 
 #include "Model/AppOptions/AppOptions.h"
+#include "UI/Window/DocumentWindowManager.h"
 #include "UI/Window/EditorWorkspaceHost.h"
 #include <QQuickItem>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -62,7 +63,7 @@ bool WindowChromeCapture::save(QQuickWindow &window, const QString &filePath, co
                                                 requiredSource);
 }
 
-void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window) {
+void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window, DocumentWindowManager &documents) {
     const auto directory = qEnvironmentVariable("LITE_CHROME_CAPTURE").trimmed();
     if (directory.isEmpty())
         return;
@@ -78,7 +79,7 @@ void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window) {
         QDir(directory).filePath(QStringLiteral("modules/01-workspace/title-bar-%1").arg(mode));
 
     qInfo("Chrome capture armed: %s.png in %d ms", qPrintable(basePath), delay);
-    QTimer::singleShot(delay, &window, [&window, basePath, directory, mode, nativeFrame] {
+    QTimer::singleShot(delay, &window, [&window, &documents, basePath, directory, mode, nativeFrame] {
         if (!QDir().mkpath(QFileInfo(basePath).absolutePath())) {
             qCritical("Cannot create chrome capture directory: %s", qPrintable(basePath));
             QCoreApplication::exit(2);
@@ -151,6 +152,12 @@ void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window) {
             QCoreApplication::exit(3);
             return;
         }
-        QCoreApplication::quit();
+        // Subsequent captures reopen the same profile in another frame mode.
+        // Closing the document window persists its normal geometry before the process exits.
+        if (documents.terminate(TerminationMode::Exit, TerminationSavePolicy::RejectUnsaved) !=
+            TerminationRequestResult::Accepted) {
+            qCritical("Could not finish the captured document session");
+            QCoreApplication::exit(2);
+        }
     });
 }

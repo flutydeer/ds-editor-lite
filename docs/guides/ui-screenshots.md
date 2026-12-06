@@ -58,7 +58,7 @@ Linux 需要安装 Xvfb、xauth、Openbox，运行：
 xvfb-run -a -s '-screen 0 2560x1600x24' python scripts/ci/capture-ui-gallery.py --build-dir build/Coverage --output build/ui-screenshots --qt-dir /path/to/Qt
 ```
 
-脚本为每个主题启动两次主程序，分别使用系统边框和无边框，再运行 TestApplicationGui 的 captureUiGallery。正常单元测试不执行实际截图，但包含画册分组排版回归测试。
+脚本为整次主窗采集创建独立的临时配置目录。每个主题依次启动系统边框和无边框的主窗，拍摄后通过正常退出流程保存窗口几何，下一次启动从该配置恢复。各主题的其他场景由 TestApplicationGui 的 captureUiGallery 采集。
 
 环境变量：LITE_CAPTURE_THEME 为 light/dark，主程序复用 DS_EDITOR_THEME=lite-light/lite-dark。LITE_CHROME_CAPTURE 指定主窗产物目录，LITE_FORCE_NATIVE_FRAME=1/0 仅覆盖当次边框，LITE_UI_GALLERY 指定画册目录。LITE_CHROME_CAPTURE_DELAY_MS 默认 6000 ms。
 
@@ -92,7 +92,7 @@ python scripts/ci/make-ui-diff.py old.png new.png -o build/review/export.png
 python scripts/ci/make-ui-diff.py build/ui-screenshots/windows/reference build/ui-screenshots/windows -o build/review/windows --old-label main --new-label qt-quick
 ```
 
-用浏览器打开输出目录的 `index.html`，可自行输入最大色差上限，勾选「只看有差异的场景」后点开核验图。仅在一版出现的场景可查看该侧原图。`review.json` 记录输入文件、采集方式、指标和标注矩形的左、上、右、下像素坐标，两端均包含在内。矩形可以延伸到原图外的留白。`sheets/` 保留能独立发送的 PNG。
+用浏览器打开输出目录的 `index.html`，默认按重叠区内的差异像素总数降序排列，也可切换为按最大色差降序。两项指标互为并列时的第二排序依据。可筛选平台、主题和最大色差上限，勾选「只看有差异的场景」后点开核验图。仅在一版出现的场景可查看该侧原图。`review.json` 记录输入文件、采集方式、指标和标注矩形的左、上、右、下像素坐标，两端均包含在内。矩形可以延伸到原图外的留白。`sheets/` 保留能独立发送的 PNG。
 
 两张原图都按左上角对齐并保留原始像素。色差 Δ 取预乘 RGB 和透明度四个通道绝对差的最大值，范围为 0 至 255。完全透明像素中隐藏的 RGB 不计入差异。图中标注重叠区内的差异像素数、占比、最大 Δ、平均 Δ 和均方根 Δ。两图尺寸不同时，右图用斜线标出仅一侧有原图的面积，并分别给出像素数，两图都未覆盖的空角保留灰底。采集方式不一致时，图中还列出两侧的来源。
 
