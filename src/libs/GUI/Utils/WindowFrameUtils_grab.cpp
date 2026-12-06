@@ -245,11 +245,10 @@ namespace {
 #  endif
 
 #  if defined(LITE_HAS_X11_CAPTURE)
-    QPixmap captureX11WithoutCompositor(QWindow *window, QRect captureRect, QString &reason,
-                                        bool clientOnly) {
+    QPixmap captureX11WithoutCompositor(QWindow *window, QString &reason, bool clientOnly) {
         // This deliberately captures the real Openbox frame without shadows.
         // Do not read redirected root contents or retain an overlay fallback.
-        if (QGuiApplication::screens().size() != 1 ||
+        if (!window->screen() || QGuiApplication::screens().size() != 1 ||
             window->screen()->geometry().topLeft() != QPoint(0, 0)) {
             reason = QStringLiteral("X11 capture requires one screen at origin (0,0)");
             return {};
@@ -298,62 +297,15 @@ namespace {
         QPointer<QWindow> target(window);
         const auto nativeId = window->winId();
         const auto rootId = info.root;
-        QRect previousClient(window->mapToGlobal(QPoint()), window->size());
-        window->raise();
-        int stableObservations = 0;
-        // Openbox may finalize decorations or reposition a newly raised dialog.
-        // Track its real geometry instead of rejecting that first adjustment.
-        // Require two stable intervals, with a total wait bounded to 750 ms.
-        for (int attempt = 0; attempt < 3 && stableObservations < 2; ++attempt) {
-            QEventLoop settle;
-            QTimer::singleShot(250, &settle, &QEventLoop::quit);
-            settle.exec(QEventLoop::ExcludeUserInputEvents);
-            if (!target || !target->isVisible() || target->windowState() == Qt::WindowMinimized ||
-                !target->handle() || target->winId() != nativeId) {
-                reason = QStringLiteral("X11 capture target disappeared or changed native window");
-                return {};
-            }
-            const auto currentFrame = target->frameGeometry();
-            const QRect currentClient(target->mapToGlobal(QPoint()), target->size());
-            if (currentFrame == captureRect && currentClient == previousClient)
-                ++stableObservations;
-            else
-                stableObservations = 0;
-            captureRect = currentFrame;
-            previousClient = currentClient;
-        }
-        if (stableObservations < 2) {
-            reason = QStringLiteral("X11 capture target geometry did not stabilize within 750 ms");
-            return {};
-        }
-        auto *screen = target->screen();
-        if (!screen || QGuiApplication::screens().size() != 1 ||
-            screen->geometry().topLeft() != QPoint(0, 0) || captureRect.isEmpty() ||
-            !screen->geometry().contains(captureRect)) {
-            reason = QStringLiteral("stable X11 frame is outside the supported single screen");
-            return {};
-        }
-        // Re-query after stabilization: the original native dimensions may have
-        // changed while the WM applied its final frame and client geometry.
-        const auto scale = screen->devicePixelRatio();
-        XWindowAttributes root{};
-        if (!attributes(display, static_cast<Window>(nativeId), &info) || info.root != rootId ||
-            !attributes(display, rootId, &root) ||
-            root.width != qRound(screen->geometry().width() * scale) ||
-            root.height != qRound(screen->geometry().height() * scale) ||
-            info.width != qRound(target->width() * scale) ||
-            info.height != qRound(target->height() * scale)) {
-            reason = QStringLiteral("stable X11 target/screen dimensions do not match Qt scaling");
-            return {};
-        }
-        // Qt's frameGeometry can briefly expose only the client even after
-        // Openbox has created decorations. Read the WM's physical frame extents
-        // and the actual X11 client origin instead of trusting that cached rect.
-        const auto nativeFrame = [&]() -> QRect {
+        struct NativeGeometry {
+            QRect client;
+            QMargins margins;
+            bool operator==(const NativeGeometry &) const = default;
+        };
+        const auto nativeGeometry = [&]() -> NativeGeometry {
             XWindowAttributes nativeInfo{};
             if (!attributes(display, static_cast<Window>(nativeId), &nativeInfo) ||
-                nativeInfo.root != rootId || nativeInfo.width != qRound(target->width() * scale) ||
-                nativeInfo.height != qRound(target->height() * scale))
+                nativeInfo.root != rootId || nativeInfo.map_state != IsViewable)
                 return {};
             const auto property = internAtom(display, "_NET_FRAME_EXTENTS", True);
             const auto cardinal = internAtom(display, "CARDINAL", True);
@@ -381,22 +333,69 @@ namespace {
             if (!translateCoordinates(display, static_cast<Window>(nativeId), rootId, 0, 0, &x, &y,
                                       &child))
                 return {};
-            const QRect actualClient(qRound(x / scale), qRound(y / scale), target->width(),
-                                     target->height());
-            if (actualClient != QRect(target->mapToGlobal(QPoint()), target->size()))
-                return {};
-            return actualClient.adjusted(-qRound(extents[0] / scale), -qRound(extents[2] / scale),
-                                         qRound(extents[1] / scale), qRound(extents[3] / scale));
+            return {{x, y, nativeInfo.width, nativeInfo.height},
+                    {int(extents[0]), int(extents[2]), int(extents[1]), int(extents[3])}};
         };
-        captureRect = nativeFrame();
+        const auto clientMatchesQt = [&](const QRect &client) {
+            if (!target->screen())
+                return false;
+            const auto scale = target->screen()->devicePixelRatio();
+            return client.size() == target->size() * scale &&
+                   QPoint(qRound(client.x() / scale), qRound(client.y() / scale)) ==
+                       target->mapToGlobal(QPoint());
+        };
+        auto geometry = nativeGeometry();
+        window->raise();
+        int stableObservations = 0;
+        // Qt can receive an older ConfigureNotify after the window manager has
+        // already applied the final placement. Observe the physical frame and
+        // client for two stable intervals while Qt processes its notifications.
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            QEventLoop settle;
+            QTimer::singleShot(250, &settle, &QEventLoop::quit);
+            settle.exec(QEventLoop::ExcludeUserInputEvents);
+            if (!target || !target->isVisible() || target->windowState() == Qt::WindowMinimized ||
+                !target->handle() || target->winId() != nativeId) {
+                reason = QStringLiteral("X11 capture target disappeared or changed native window");
+                return {};
+            }
+            const auto current = nativeGeometry();
+            stableObservations =
+                !current.client.isEmpty() && current == geometry ? stableObservations + 1 : 0;
+            geometry = current;
+            if (stableObservations >= 2 && clientMatchesQt(geometry.client))
+                break;
+        }
+        if (stableObservations < 2) {
+            reason = QStringLiteral("X11 capture target geometry did not stabilize within 750 ms");
+            return {};
+        }
+        auto *screen = target->screen();
+        if (!screen || QGuiApplication::screens().size() != 1 ||
+            screen->geometry().topLeft() != QPoint(0, 0)) {
+            reason = QStringLiteral("X11 capture requires one screen at origin (0,0)");
+            return {};
+        }
+        const auto scale = screen->devicePixelRatio();
+        XWindowAttributes root{};
+        if (!attributes(display, rootId, &root) ||
+            root.width != qRound(screen->geometry().width() * scale) ||
+            root.height != qRound(screen->geometry().height() * scale) ||
+            !clientMatchesQt(geometry.client)) {
+            reason = QStringLiteral("stable X11 target/screen geometry does not match Qt");
+            return {};
+        }
+        const QRect clientRect(target->mapToGlobal(QPoint()), target->size());
+        const auto margins = geometry.margins;
+        const auto captureRect =
+            clientRect.adjusted(-qRound(margins.left() / scale), -qRound(margins.top() / scale),
+                                qRound(margins.right() / scale), qRound(margins.bottom() / scale));
         if (captureRect.isEmpty() || !screen->geometry().contains(captureRect)) {
-            reason =
-                QStringLiteral("X11 native frame extents are unavailable or outside the screen");
+            reason = QStringLiteral("stable X11 frame is outside the supported single screen");
             return {};
         }
         // Probe the target client, not WM-owned decorations, for occlusion.
         // In the isolated CI display this also detects raised fixture windows.
-        const QRect clientRect(target->mapToGlobal(QPoint()), target->size());
         const QPoint center = clientRect.center();
         const QPoint probes[] = {
             clientRect.topLeft(),
@@ -424,7 +423,7 @@ namespace {
         }
         const QPixmap capture = target->screen()->grabWindow(
             0, captureRect.x(), captureRect.y(), captureRect.width(), captureRect.height());
-        if (!target || nativeFrame() != captureRect) {
+        if (!target || nativeGeometry() != geometry || !clientMatchesQt(geometry.client)) {
             reason = QStringLiteral("X11 native frame geometry changed during capture");
             return {};
         }
@@ -519,7 +518,7 @@ namespace {
         }
         if (platform == QStringLiteral("xcb")) {
 #  if defined(LITE_HAS_X11_CAPTURE)
-            return captureX11WithoutCompositor(target, captureRect, reason, clientOnly);
+            return captureX11WithoutCompositor(target, reason, clientOnly);
 #  else
             reason = QStringLiteral("built without X11 capture headers");
             return {};
