@@ -72,6 +72,7 @@
 #include "UI/Window/DocumentWindowManager.h"
 #include "UI/Window/LogWindow.h"
 #include "UI/Window/TaskWindow.h"
+#include "Utils/WindowChromeCapture.h"
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include "UI/Views/Common/EditorScrollBars.h"
@@ -769,7 +770,8 @@ namespace {
             if (report.open(QIODevice::ReadOnly)) {
                 const auto metadata = QJsonDocument::fromJson(report.readAll()).object();
                 method = metadata.value(QStringLiteral("captureMethod")).toString(method);
-                for (const auto key : {"clientFile", "clientCaptureMethod", "clientSize"})
+                for (const auto key : {"clientFile", "clientCaptureMethod", "clientSize",
+                                       "devicePixelRatio", "frameMargins", "contentsRect"})
                     client.insert(key, metadata.value(key));
             }
             const auto moduleDirectory = QStringLiteral("modules/%1").arg(moduleId(module));
@@ -1046,9 +1048,16 @@ namespace {
             const auto bounds = capture == Capture::WindowsVisibleFrame
                                     ? WindowFrameUtils::CaptureBounds::WindowsVisibleFrame
                                     : WindowFrameUtils::CaptureBounds::Default;
-            requireCapture(WindowFrameUtils::captureWindowChrome(window, path, &method, bounds),
+            requireCapture(WindowChromeCapture::save(window, path, moduleId(module), title, method,
+                                                     bounds),
                            QStringLiteral("Screenshot operation failed: %1").arg(title));
-            addImage(module, title, path, method, captureClient(window, path));
+            auto metadata = captureClient(window, path);
+            metadata.insert("devicePixelRatio", window.devicePixelRatio());
+            metadata.insert("contentsRect", rectJson(QRect(QPoint(), window.size())));
+            const auto margins = window.frameMargins();
+            metadata.insert("frameMargins", QJsonArray{margins.left(), margins.top(), margins.right(),
+                                                       margins.bottom()});
+            addImage(module, title, path, method, metadata);
         }
 
         void compareReference(const QDir &reference) const {

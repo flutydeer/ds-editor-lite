@@ -4,10 +4,11 @@
 #include <QQuickWindow>
 
 bool WindowFrameUtils::captureWindowChrome(QQuickWindow &window, const QString &filePath,
-                                          QString *captureMethod, CaptureBounds bounds) {
+                                           QString *captureMethod, CaptureBounds bounds,
+                                           const QString &requiredSource) {
     const QPointer<QQuickWindow> target(&window);
     return captureChrome(&window, [target] { return target ? target->grabWindow() : QImage(); },
-                         filePath, captureMethod, bounds);
+                         filePath, captureMethod, bounds, requiredSource);
 }
 
 // Windows and X11 share the isolated-CI desktop capture path. macOS has its own
@@ -648,7 +649,7 @@ QImage WindowFrameUtils::capturePresentedClient(QQuickWindow &window, QString &r
 
 bool WindowFrameUtils::captureChrome(QWindow *window, const std::function<QImage()> &client,
                                     const QString &filePath, QString *captureMethod,
-                                    CaptureBounds bounds) {
+                                    CaptureBounds bounds, const QString &requiredSource) {
     if (captureMethod)
         *captureMethod = QStringLiteral("failed");
     if (!window || !qApp || QThread::currentThread() != qApp->thread()) {
@@ -657,27 +658,32 @@ bool WindowFrameUtils::captureChrome(QWindow *window, const std::function<QImage
     }
     QString reason;
     const QPointer<QWindow> target(window);
-    const auto desktopImage = captureDesktopWindow(window, bounds, reason);
-    if (!desktopImage.isNull()) {
-        const bool saved = desktopImage.save(filePath);
-        const auto method = QGuiApplication::platformName() == QStringLiteral("windows")
-                                ? QStringLiteral("windows-desktop-window")
-                                : QStringLiteral("x11-window-without-compositor");
-        if (saved && captureMethod)
-            *captureMethod = method;
-        qInfo("Window capture: %s (actual desktop pixels, available system effects only)",
-              saved ? qPrintable(method) : "failed to write PNG");
-        return saved;
+    const auto desktopMethod = QGuiApplication::platformName() == QStringLiteral("windows")
+                                   ? QStringLiteral("windows-desktop-window")
+                                   : QStringLiteral("x11-window-without-compositor");
+    if (requiredSource.isEmpty() || requiredSource == desktopMethod) {
+        const auto desktopImage = captureDesktopWindow(window, bounds, reason);
+        if (!desktopImage.isNull()) {
+            const bool saved = desktopImage.save(filePath);
+            if (saved && captureMethod)
+                *captureMethod = desktopMethod;
+            qInfo("Window capture: %s (actual desktop pixels, available system effects only)",
+                  saved ? qPrintable(desktopMethod) : "failed to write PNG");
+            return saved;
+        }
+        qWarning("Desktop capture unavailable: %s", qPrintable(reason));
     }
-    qWarning("Window capture fallback: %s", qPrintable(reason));
 #  if defined(Q_OS_WIN)
+    const auto printMethod = QStringLiteral("windows-printwindow-frame-qt-client");
     if (target && QGuiApplication::platformName() == QStringLiteral("windows") &&
-        qEnvironmentVariable("LITE_SCREENSHOT_DESKTOP_CAPTURE") == QStringLiteral("1")) {
+        (requiredSource == printMethod ||
+         (requiredSource.isEmpty() &&
+          qEnvironmentVariable("LITE_SCREENSHOT_DESKTOP_CAPTURE") == QStringLiteral("1")))) {
         const auto printedImage = capturePrintedWindow(target, client, reason);
         if (!printedImage.isNull()) {
             const bool saved = printedImage.save(filePath);
             if (saved && captureMethod)
-                *captureMethod = QStringLiteral("windows-printwindow-frame-qt-client");
+                *captureMethod = printMethod;
             qInfo("Window capture: %s",
                   saved ? "windows-printwindow-frame-qt-client" : "failed to write PNG");
             return saved;
@@ -685,6 +691,11 @@ bool WindowFrameUtils::captureChrome(QWindow *window, const std::function<QImage
         qWarning("PrintWindow capture fallback: %s", qPrintable(reason));
     }
 #  endif
+    if (!requiredSource.isEmpty() && requiredSource != QStringLiteral("qt-client-fallback")) {
+        qWarning("Required capture source %s unavailable: %s", qPrintable(requiredSource),
+                 qPrintable(reason));
+        return false;
+    }
     const bool saved = target && client().save(filePath);
     if (captureMethod)
         *captureMethod = saved ? QStringLiteral("qt-client-fallback") : QStringLiteral("failed");

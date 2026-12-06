@@ -3,7 +3,6 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "UI/Window/EditorWorkspaceHost.h"
 #include <QQuickItem>
-#include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QCoreApplication>
@@ -31,6 +30,37 @@ namespace {
         return {margins.left(), margins.top(), margins.right(), margins.bottom()};
     }
 } // namespace
+
+bool WindowChromeCapture::save(QQuickWindow &window, const QString &filePath, const QString &module,
+                               const QString &caption, QString &captureMethod,
+                               WindowFrameUtils::CaptureBounds bounds) {
+    const auto profile = qEnvironmentVariable("LITE_UI_CAPTURE_PROFILE");
+    QString requiredSource;
+    if (!profile.isEmpty()) {
+        QFile file(profile);
+        if (!file.open(QIODevice::ReadOnly)) {
+            qWarning() << "Could not read capture profile" << profile << file.errorString();
+            return false;
+        }
+        const auto catalog = QJsonDocument::fromJson(file.readAll()).object();
+        const auto modules = catalog.value("modules").toObject();
+        if (modules.isEmpty() ||
+            catalog.value("theme").toString() != qEnvironmentVariable("LITE_CAPTURE_THEME")) {
+            qWarning() << "Invalid capture profile for this theme:" << profile;
+            return false;
+        }
+        const auto entry = modules.value(module).toObject().value(caption);
+        if (!entry.isUndefined()) {
+            requiredSource = entry.toObject().value("captureMethod").toString();
+            if (requiredSource.isEmpty()) {
+                qWarning() << "Missing reference capture source for" << module << caption;
+                return false;
+            }
+        }
+    }
+    return WindowFrameUtils::captureWindowChrome(window, filePath, &captureMethod, bounds,
+                                                requiredSource);
+}
 
 void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window) {
     const auto directory = qEnvironmentVariable("LITE_CHROME_CAPTURE").trimmed();
@@ -76,8 +106,10 @@ void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window) {
         };
         const auto imagePath = basePath + QStringLiteral(".png");
         QString captureMethod;
-        const bool captured =
-            WindowFrameUtils::captureWindowChrome(window, imagePath, &captureMethod);
+        const auto caption = nativeFrame ? QStringLiteral("Main window - system frame")
+                                         : QStringLiteral("Main window - frameless");
+        const bool captured = save(window, imagePath, QStringLiteral("01-workspace"), caption,
+                                   captureMethod);
         if (!captured) {
             qCritical("Chrome capture failed: %s", qPrintable(imagePath));
             QCoreApplication::exit(2);

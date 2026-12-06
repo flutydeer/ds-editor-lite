@@ -36,10 +36,10 @@ namespace {
     };
 
     QByteArray captureCompositedWindow(NSWindow *window, QString &reason,
-                                       bool includeShadow = true) {
+                                       bool includeShadow = true, bool matchReference = false) {
         // A failed service must not add a timeout for every gallery item.
         static QString unavailableReason;
-        if (!unavailableReason.isEmpty()) {
+        if (!matchReference && !unavailableReason.isEmpty()) {
             reason = unavailableReason;
             return {};
         }
@@ -84,10 +84,17 @@ namespace {
                     // Leave space for the compositor's real shadow. This is
                     // capture padding, not a synthesized border or shadow.
                     const double shadowPadding = includeShadow ? 64.0 : 0.0;
+                    const auto extent = matchReference ? filter.contentRect.size : frameSize;
+                    const auto pixelScale = matchReference ? filter.pointPixelScale : scale;
+                    if (extent.width <= 0 || extent.height <= 0 || pixelScale <= 0) {
+                        state->error = QStringLiteral("ScreenCaptureKit has no drawable content rectangle");
+                        state->finished.store(true, std::memory_order_release);
+                        return;
+                    }
                     config.width = static_cast<size_t>(
-                        std::ceil((frameSize.width + 2 * shadowPadding) * scale));
+                        std::ceil((extent.width + 2 * shadowPadding) * pixelScale));
                     config.height = static_cast<size_t>(
-                        std::ceil((frameSize.height + 2 * shadowPadding) * scale));
+                        std::ceil((extent.height + 2 * shadowPadding) * pixelScale));
                     config.captureResolution = SCCaptureResolutionBest;
                     config.scalesToFit = NO;
                     config.preservesAspectRatio = YES;
@@ -144,12 +151,13 @@ namespace {
             if (!state->finished.load(std::memory_order_acquire)) {
                 state->abandoned.store(true);
                 reason = QStringLiteral("ScreenCaptureKit timed out after 3000 ms");
-                unavailableReason = reason;
+                if (!matchReference)
+                    unavailableReason = reason;
             } else {
                 reason = state->error;
                 if (!state->png.isEmpty())
                     return state->png;
-                if (state->serviceFailure)
+                if (state->serviceFailure && !matchReference)
                     unavailableReason = reason;
             }
         } else {
@@ -253,12 +261,15 @@ void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &surface) {
 
 bool WindowFrameUtils::captureChrome(QWindow *target, const std::function<QImage()> &client,
                                      const QString &filePath, QString *captureMethod,
-                                     CaptureBounds) {
+                                     CaptureBounds, const QString &requiredSource) {
     if (captureMethod)
         *captureMethod = QStringLiteral("failed");
     if (!target)
         return false;
-    if (QGuiApplication::platformName() != QStringLiteral("cocoa")) {
+    const bool qtClient = requiredSource == QStringLiteral("qt-client-fallback");
+    if (qtClient || QGuiApplication::platformName() != QStringLiteral("cocoa")) {
+        if (!qtClient && !requiredSource.isEmpty())
+            return false;
         const bool saved = client().save(filePath);
         if (saved && captureMethod)
             *captureMethod = QStringLiteral("qt-client-fallback");
@@ -270,7 +281,9 @@ bool WindowFrameUtils::captureChrome(QWindow *target, const std::function<QImage
         return false;
     }
 
-    auto view = reinterpret_cast<NSView *>(target->winId());
+    const QPointer<QWindow> live(target);
+    const auto nativeId = target->winId();
+    auto view = reinterpret_cast<NSView *>(nativeId);
     NSWindow *window = [view window];
     if (!window) {
         qWarning("Chrome capture has no NSWindow");
@@ -278,17 +291,32 @@ bool WindowFrameUtils::captureChrome(QWindow *target, const std::function<QImage
     }
     QString fallbackReason;
 #  if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140400
-    const auto compositedPng = captureCompositedWindow(window, fallbackReason);
-    if (!compositedPng.isEmpty()) {
-        const bool saved = writePng(compositedPng, filePath);
-        if (saved && captureMethod)
-            *captureMethod = QStringLiteral("screencapturekit-window");
-        qInfo("Window capture: %s", saved ? "screencapturekit-window" : "failed to write PNG");
-        return saved;
+    const bool requireCompositor = requiredSource == QStringLiteral("screencapturekit-window");
+    if (requiredSource.isEmpty() || requireCompositor) {
+        const int attempts = requireCompositor ? 3 : 1;
+        for (int attempt = 0; attempt < attempts; ++attempt) {
+            if (attempt)
+                [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.15]];
+            if (!live || !live->handle() || live->winId() != nativeId || view.window != window)
+                return false;
+            const auto png = captureCompositedWindow(window, fallbackReason, true, requireCompositor);
+            if (!png.isEmpty()) {
+                const bool saved = writePng(png, filePath);
+                if (saved && captureMethod)
+                    *captureMethod = QStringLiteral("screencapturekit-window");
+                qInfo("Window capture: %s", saved ? "screencapturekit-window" : "failed to write PNG");
+                return saved;
+            }
+        }
     }
 #  else
     fallbackReason = QStringLiteral("built without the macOS 14.4 capture API");
 #  endif
+    if (!requiredSource.isEmpty() && requiredSource != QStringLiteral("appkit-frame-fallback")) {
+        qWarning("Required capture source %s unavailable: %s", qPrintable(requiredSource),
+                 qPrintable(fallbackReason));
+        return false;
+    }
     qWarning(
         "Window capture fallback: %s; AppKit frame cache has no compositor shadow/corner guarantee",
         qPrintable(fallbackReason));

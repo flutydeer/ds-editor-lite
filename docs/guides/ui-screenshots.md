@@ -23,7 +23,7 @@ Windows、macOS 和 Linux 的 CI 在本平台单元测试通过后，运行独�
 
 Windows/X11 桌面读取只在 LITE_SCREENSHOT_DESKTOP_CAPTURE=1 时启用，面向独立 CI 桌面。桌面捕获及可用的原生窗框捕获均不可用时，明确回退 Qt 客户区截图。不要在含个人信息或其他应用窗口的桌面上开启该选项。
 
-`captureMethod` 记录每张图实际使用的采集方式。对比系统阴影或窗框尺寸时，先检查两张图的采集方式。若一张来自桌面，另一张来自 PrintWindow，可另行比较两者的客户区。
+`captureMethod` 记录每张图实际使用的采集方式。使用静态基准采集时，脚本按主题、模块和场景从基准目录的 `catalog.json` 选择相同的采集范围。Windows 分别重现桌面截图或 PrintWindow 窗框加 Qt 客户区。X11 基准里只有 Qt 客户区的场景也按客户区重拍。macOS 的 ScreenCaptureKit 基准使用原生过滤器报告的大小、缩放和每边 64 点的透明阴影空间。指定来源不可用时，采集会报告失败。窗体仍按自身布局确定大小，客户区与窗框尺寸可结合清单中的 `contentsRect`、`frameMargins` 和 `devicePixelRatio` 核对。
 
 ## 产物包
 
@@ -71,7 +71,7 @@ python scripts/ci/verify-ui-gallery.py build/ui-screenshots/macos/light --theme 
 可直接用产物中的静态基准重做像素对照。例如，以下命令复核 Windows 的浅色画册。
 
 ```bash
-python scripts/ci/verify-ui-gallery.py build/ui-screenshots/windows/light --reference build/ui-screenshots/windows/reference/light --pixel-review-dir build/pixel-review/light
+python scripts/ci/verify-ui-gallery.py build/ui-screenshots/windows/light --reference build/ui-screenshots/windows/reference/light --require-capture-match --pixel-review-dir build/pixel-review/light
 ```
 
 如有同一环境采集的另一套完整画册，可用 `--compare-gallery` 指向含 `ui-review.json` 的主题目录。如果两套画册都记录了客户区原图，`clients/review.md` 还按实际客户区采集方式提供独立对照。

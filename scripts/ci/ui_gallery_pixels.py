@@ -27,6 +27,10 @@ STRONG_DELTA = bytes(int(delta > 8) for delta in range(256))
 REGION_LIMIT = 12
 
 
+def capture_methods_match(before, after):
+    return before == after or frozenset((before, after)) in CONTENT_CAPTURE_PAIRS
+
+
 def scene_index(report):
     scenes = {}
     for section in report["sections"]:
@@ -205,8 +209,7 @@ def collect_review(directory, captures, reference, originals, output, theme, *,
         before_path, after_path = reference / original["file"], directory / capture["file"]
         before, after = open_png(before_path), open_png(after_path)
         reference_method, method = original["captureMethod"], capture["captureMethod"]
-        method_matches = (reference_method == method
-                          or frozenset((reference_method, method)) in CONTENT_CAPTURE_PAIRS)
+        method_matches = capture_methods_match(reference_method, method)
         row = {
             "module": module,
             "caption": caption,

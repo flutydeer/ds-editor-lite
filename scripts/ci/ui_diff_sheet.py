@@ -5,7 +5,7 @@ from math import ceil, log1p, sqrt
 
 from PIL import ExifTags, Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-from ui_gallery_pixels import CONTENT_CAPTURE_PAIRS, connected_regions, pixel_delta
+from ui_gallery_pixels import capture_methods_match, connected_regions, pixel_delta
 
 
 INK = "#192839"
@@ -126,8 +126,7 @@ def make_sheet(old_path, new_path, output, threshold, *, title="", labels=("", "
     rms = sqrt(sum(value * value * count for value, count in enumerate(histogram)) / total)
     old_only = old.width * old.height - total
     new_only = new.width * new.height - total
-    outside_scope = bool(old_method and new_method and old_method != new_method
-                         and frozenset((old_method, new_method)) not in CONTENT_CAPTURE_PAIRS)
+    outside_scope = bool(old_method and new_method and not capture_methods_match(old_method, new_method))
 
     heading, body, zh = fonts()
     if zh:

@@ -26,7 +26,9 @@ def intersects(a, b):
             and a[1] < b[1] + b[3] and b[1] < a[1] + a[3])
 
 
-def verify_reference(directory, reference, report, platform=None):
+def verify_reference(directory, reference, report, platform=None, *, require_capture_match=False):
+    from ui_gallery_pixels import capture_methods_match
+
     catalog = json.loads((reference / "catalog.json").read_text(encoding="utf-8"))
     result = json.loads((directory / "comparison.json").read_text(encoding="utf-8"))
     assert catalog["theme"] == report["theme"] and result["referenceRevision"] == catalog["revision"]
@@ -46,6 +48,9 @@ def verify_reference(directory, reference, report, platform=None):
         assert row["referenceMethod"] == originals[key]["captureMethod"], key
         assert row["file"] == captures[key]["file"], key
         assert row["captureMethod"] == captures[key]["captureMethod"], key
+        if require_capture_match:
+            assert capture_methods_match(row["referenceMethod"], row["captureMethod"]), (
+                f"{key}: expected {row['referenceMethod']}, captured {row['captureMethod']}")
         before = png_size(original)
         after = captures[key]["sourceSize"]
         assert before == [row["referenceWidth"], row["referenceHeight"]], key
@@ -67,7 +72,7 @@ def captured_platform(directory):
 
 
 def verify(directory, theme=None, reference=None, *, compare_gallery=None,
-           pixel_review_dir=None, platform=None):
+           pixel_review_dir=None, platform=None, require_capture_match=False):
     report = json.loads((directory / "ui-review.json").read_text(encoding="utf-8"))
     assert report["complete"], "Gallery capture did not finish successfully"
     assert report["layout"] == "flow", "Wrong gallery layout"
@@ -136,7 +141,8 @@ def verify(directory, theme=None, reference=None, *, compare_gallery=None,
             assert platform == actual_platform, "Wrong platform for the captured gallery"
         platform = platform or actual_platform
         if reference is not None:
-            originals, differences = verify_reference(directory, reference, report, platform)
+            originals, differences = verify_reference(directory, reference, report, platform,
+                                                       require_capture_match=require_capture_match)
         else:
             reference = compare_gallery
             reference_platform = captured_platform(reference)
@@ -159,6 +165,11 @@ if __name__ == "__main__":
     baseline.add_argument("--compare-gallery", type=Path, help="Another gallery with ui-review.json")
     parser.add_argument("--platform", choices=("linux", "macos", "windows"))
     parser.add_argument("--pixel-review-dir", type=Path, help="Output for annotated pixel evidence")
+    parser.add_argument("--require-capture-match", action="store_true",
+                        help="Require each paired reference and candidate to use the same capture scope")
     args = parser.parse_args()
+    if args.require_capture_match and args.reference is None:
+        parser.error("--require-capture-match requires --reference")
     verify(args.directory, args.theme, args.reference, compare_gallery=args.compare_gallery,
-           pixel_review_dir=args.pixel_review_dir, platform=args.platform)
+           pixel_review_dir=args.pixel_review_dir, platform=args.platform,
+           require_capture_match=args.require_capture_match)

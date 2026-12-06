@@ -155,7 +155,7 @@ def capture(build, output, qt, *, profile_editors=False):
     with zipfile.ZipFile(references / "workspace" / (platform_id + ".zip")) as archive:
         archive.extractall(original)
     report = {"platform": platform_id, "system": platform.platform(), "themes": [],
-              "complete": False}
+              "capturePolicy": "reference", "complete": False}
     if system == "Linux":
         report["desktop"] = "Xvfb with Openbox; no compositor or system shadows"
     manifest = root / "capture.json"
@@ -165,7 +165,8 @@ def capture(build, output, qt, *, profile_editors=False):
             directory = root / theme
             diagnostics = directory / "diagnostics"
             diagnostics.mkdir(parents=True, exist_ok=True)
-            env = base_env | {"LITE_CAPTURE_THEME": theme, "DS_EDITOR_THEME": f"lite-{theme}"}
+            env = base_env | {"LITE_CAPTURE_THEME": theme, "DS_EDITOR_THEME": f"lite-{theme}",
+                              "LITE_UI_CAPTURE_PROFILE": str(original / theme / "catalog.json")}
             if profile_editors:
                 env["LITE_CAPTURE_GALLERY_CLIENTS"] = "1"
             with ExitStack() as stack:
@@ -201,7 +202,8 @@ def capture(build, output, qt, *, profile_editors=False):
             try:
                 run([sys.executable, str(Path(__file__).with_name("verify-ui-gallery.py")),
                      str(directory), "--theme", theme, "--reference", str(original / theme),
-                     "--platform", platform_id], diagnostics / "verify.log", env, binaries)
+                     "--platform", platform_id, "--require-capture-match"],
+                    diagnostics / "verify.log", env, binaries)
             except subprocess.CalledProcessError:
                 verification_failures.append(theme)
             else:
