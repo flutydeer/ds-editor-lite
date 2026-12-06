@@ -21,20 +21,28 @@ ExportForm {
         font: page.controlFont
         padding: 10
         topPadding: label.implicitHeight + 8
+        FontMetrics {
+            id: titleMetrics
+            font: group.font
+        }
         label: ScreenLabel {
-            x: 8; y: 0
-            width: implicitWidth + 2; height: implicitHeight
-            text: group.title; font: page.controlFont
+            id: heading
+            x: 0; y: 0
+            width: Math.min(group.width, Math.max(implicitWidth,
+                            Math.ceil(titleMetrics.advanceWidth(group.title + " "))))
+            height: implicitHeight
+            text: group.title; font: group.font
+            horizontalAlignment: Qt.AlignHCenter
             color: page.colors["text.primary"]
             originRoot: page; rootOrigin: page.rootOrigin
             backgroundColor: page.colors["surface.window"]
         }
-        background: ScreenControlShape {
-            y: Math.floor(group.label.height / 2)
-            width: group.width; height: group.height - y
-            radius: 4
-            stroke: page.colors["control.border.default"]
-            originRoot: page; rootOrigin: page.rootOrigin
+        background: Rectangle {
+            x: heading.width
+            y: 8
+            width: Math.max(0, group.width - x)
+            height: 1
+            color: page.colors["border.default"]
         }
         contentItem: ListView {
             id: list

@@ -11,12 +11,11 @@ Item {
     required property string title
     default property alias sectionContent: body.data
     Rectangle {
-        x: 0; y: 8; width: section.width; height: 1
+        x: label.x + label.width + 2
+        y: 8
+        width: Math.max(0, section.width - x)
+        height: 1
         color: section.colors["border.default"]
-    }
-    Rectangle {
-        width: label.implicitWidth + 4; height: label.implicitHeight
-        color: section.colors["surface.window"]
     }
     Ui.ScreenLabel {
         id: label
