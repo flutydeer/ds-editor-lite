@@ -2719,11 +2719,15 @@ void ApplicationGuiTests::captureUiGallery() try {
         QTRY_VERIFY(!search.matches().isEmpty());
         auto *results = form->findChild<QQuickItem *>(QStringLiteral("searchResults"));
         QVERIFY(results);
-        if (QGuiApplication::styleHints()->tabFocusBehavior() == Qt::TabFocusTextControls)
-            query->forceActiveFocus(Qt::OtherFocusReason);
-        else
-            results->forceActiveFocus(Qt::OtherFocusReason);
-        gallery.show(search, Module::Lyrics, QStringLiteral("Search lyrics"));
+        const auto tabFocus = QGuiApplication::styleHints()->tabFocusBehavior();
+        auto *target = tabFocus != Qt::TabFocusAllControls && (tabFocus & Qt::TabFocusTextControls)
+                           ? query : results;
+        search.show();
+        search.requestActivate();
+        QVERIFY(QTest::qWaitForWindowFocused(&search));
+        target->forceActiveFocus(Qt::OtherFocusReason);
+        QTRY_VERIFY(target->hasActiveFocus());
+        gallery.take(search, Module::Lyrics, QStringLiteral("Search lyrics"));
     }
     QList<Note *> notes;
     for (auto *note : singingClip->notes())

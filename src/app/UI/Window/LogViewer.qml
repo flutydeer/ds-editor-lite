@@ -79,7 +79,8 @@ Rectangle {
         ThemedTextField {
             id: search
             objectName: "logSearch"
-            focus: Qt.styleHints.tabFocusBehavior === Qt.TabFocusTextControls
+            focus: Qt.styleHints.tabFocusBehavior !== Qt.TabFocusAllControls
+                   && (Qt.styleHints.tabFocusBehavior & Qt.TabFocusTextControls) !== 0
             colors: viewer.colors
             originRoot: viewer
             underlyingColor: viewer.color
