@@ -77,3 +77,23 @@ python scripts/ci/verify-ui-gallery.py build/ui-screenshots/windows/light --refe
 如有同一环境采集的另一套完整画册，可用 `--compare-gallery` 指向含 `ui-review.json` 的主题目录。如果两套画册都记录了客户区原图，`clients/review.md` 还按实际客户区采集方式提供独立对照。
 
 截图、文件写入或合成失败时停止捕获。像素验证失败时保留该主题的报告，并继续采集另一主题。通用布局验证依据实际产物检查 PNG、主题、分类归档、独占行标题、居中流式布局、图注位置和图块重叠。真实性、状态及文字可读性仍需要结合原图审阅。macOS 无边框主窗的 contentsRect、titleBarRect 和 frameMargins 顶边为 0，系统截图中的透明像素或真实阴影不属于额外布局留白。
+
+## 生成人工核验图
+
+安装上面的 Pillow 依赖即可从现有截图生成核验材料。输入支持 PNG、JPEG、WebP 等单帧图像。单张模式输出一张三栏 PNG，从左到右依次为旧版、新版和像素差异图。
+
+```bash
+python scripts/ci/make-ui-diff.py old.png new.png -o build/review/export.png
+```
+
+批量模式接受两棵截图目录。仓库图库从 `catalog.json` 或 `ui-review.json` 读取单张原图，按平台、主题、模块和场景配对。普通截图目录按相对路径配对，跳过画册总览 `ui-review.png` 和模块拼图 `review.png`。以下命令同时处理 Windows 的深色和浅色截图。
+
+```bash
+python scripts/ci/make-ui-diff.py build/ui-screenshots/windows/reference build/ui-screenshots/windows -o build/review/windows --old-label main --new-label qt-quick
+```
+
+用浏览器打开输出目录的 `index.html`，可自行输入最大色差上限，勾选「只看有差异的场景」后点开核验图。仅在一版出现的场景可查看该侧原图。`review.json` 记录输入文件、采集方式、指标和标注矩形的左、上、右、下像素坐标，两端均包含在内。矩形可以延伸到原图外的留白。`sheets/` 保留能独立发送的 PNG。
+
+两张原图都按左上角对齐并保留原始像素。色差 Δ 取预乘 RGB 和透明度四个通道绝对差的最大值，范围为 0 至 255。完全透明像素中隐藏的 RGB 不计入差异。图中标注重叠区内的差异像素数、占比、最大 Δ、平均 Δ 和均方根 Δ。两图尺寸不同时，右图用斜线标出仅一侧有原图的面积，并分别给出像素数，两图都未覆盖的空角保留灰底。采集方式不一致时，图中还列出两侧的来源。
+
+右图使用全组统一的黑白对数色阶。相对亮度等于 `ln(1 + Δ) / ln(256)`，按 sRGB 编码写入 PNG，Δ 为 0 时显示纯黑，Δ 为 255 时显示纯白。图上的连续色条可用来对应数值。两侧原图使用相同的玫红矩形，框线与内容之间留白，单像素变化也有至少 17 × 17 像素的框。相交的框线合并为更大的矩形。大框内部还有独立变化时，保留互不接触的小框，方便定位。默认连 1 级色差也会圈出。使用 `--threshold N` 可只标注色差超过 N 的区域，右图和指标始终保留完整色差。

@@ -9,6 +9,7 @@ import unittest
 
 from PIL import Image, ImageDraw
 
+from ui_diff_sheet import make_sheet
 import ui_gallery_pixels
 
 spec = importlib.util.spec_from_file_location(
@@ -176,6 +177,33 @@ class PixelReviewTests(unittest.TestCase):
         self.assertEqual(rows["Window decorated"]["status"], "capture-changed")
         for row in rows.values():
             self.assertNotIn("differingPixels", row)
+
+    def test_manual_sheet_groups_small_differences_and_measures_only_shared_pixels(self):
+        old = Image.new("RGBA", (64, 40), (90, 60, 40, 255))
+        new = Image.new("RGBA", (60, 44), (90, 60, 40, 255))
+        old.putpixel((1, 1), (0, 0, 0, 0))
+        new.putpixel((1, 1), (255, 255, 255, 0))
+        new.putpixel((10, 20), (99, 60, 40, 255))
+        new.putpixel((26, 20), (91, 60, 40, 255))
+        new.putpixel((53, 20), (91, 60, 40, 255))
+        old.save(self.before / "panel.png")
+        new.save(self.after / "panel.png")
+        sheet = self.output / "panel.png"
+        metrics = make_sheet(self.before / "panel.png", self.after / "panel.png", sheet, 0)
+        self.assertEqual((metrics["overlapPixels"], metrics["oldOnlyPixels"], metrics["newOnlyPixels"]),
+                         (2400, 160, 240))
+        self.assertEqual((metrics["changedPixels"], metrics["markedPixels"], metrics["maximumDelta"]),
+                         (3, 3, 9))
+        self.assertAlmostEqual(metrics["meanDelta"], 11 / 2400)
+        self.assertAlmostEqual(metrics["rmsDelta"] ** 2, 83 / 2400)
+        first, second = metrics["boxes"]
+        self.assertLess(first[0], 10)
+        self.assertLess(26, first[2])
+        self.assertLess(first[2], second[0])
+        self.assertLess(second[0], 53)
+        self.assertLess(53, second[2])
+        with Image.open(sheet) as image:
+            image.verify()
 
     def test_dialog_background_regression_fails_with_original_evidence_after_capture_changes(self):
         before = Image.new("RGB", (300, 140), "#181b21")

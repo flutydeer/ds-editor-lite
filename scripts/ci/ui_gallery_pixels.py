@@ -86,12 +86,12 @@ class Region:
         }
 
 
-def changed_regions(delta):
+def connected_regions(delta):
+    """Yield eight-connected components of levels 4..255, including binary masks."""
     width, height = delta.size
     pixels = delta.tobytes()
     previous_runs = []
     active = set()
-    complete = []
     for y in range(height):
         row_start = y * width
         runs = []
@@ -114,13 +114,14 @@ def changed_regions(delta):
                 index += 1
             runs.append((left, right, region))
         next_active = {region.root() for _, _, region in runs}
-        complete.extend(region for region in active
-                        if region.parent is None and region not in next_active
-                        and region.worth_reviewing())
+        yield from (region for region in active if region.parent is None and region not in next_active)
         active, previous_runs = next_active, runs
-    complete.extend(region for region in active if region.worth_reviewing())
-    return sorted(complete, key=lambda region: (-region.pixels, -region.strong_pixels,
-                                               region.top, region.left))
+    yield from active
+
+
+def changed_regions(delta):
+    return sorted((region for region in connected_regions(delta) if region.worth_reviewing()),
+                  key=lambda region: (-region.pixels, -region.strong_pixels, region.top, region.left))
 
 
 def pixel_delta(before, after):
