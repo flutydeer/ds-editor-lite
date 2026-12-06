@@ -21,16 +21,19 @@ namespace TestSupport {
     inline void clickLyricRuleControl(QQuickItem *control) {
         QVERIFY(control && control->window());
         auto *window = control->window();
+        QPoint position;
         const auto ready = [&] {
             if (!window->isExposed() || !control->isVisible() || !control->isEnabled())
                 return false;
             // A newly loaded rule form can have its implicit size before the outer panes lay it out.
             polishQuickLayout(*control);
-            return !control->size().isEmpty() &&
-                   QRect(QPoint(), window->size()).contains(quickCenter(control));
+            // Text inputs report the rendered text bounds separately from their hit area.
+            const auto center = QPointF(control->width(), control->height()) / 2;
+            position = control->mapToScene(center).toPoint();
+            return !control->size().isEmpty() && QRect(QPoint(), window->size()).contains(position);
         };
         QTRY_VERIFY2(ready(), qPrintable(control->objectName()));
-        QTest::mouseClick(window, Qt::LeftButton, {}, quickCenter(control));
+        QTest::mouseClick(window, Qt::LeftButton, {}, position);
     }
 
     inline void typeLyricRuleText(QQuickItem *field, const QString &text) {

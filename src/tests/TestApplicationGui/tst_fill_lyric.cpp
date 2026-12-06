@@ -931,10 +931,12 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
         runRulePreview(dialog, baseline);
         if (QTest::currentTestFailed())
             return;
-        dialog.resize(dialog.minimumSize());
         selectLyricRuleTab(dialog.formItem(), LyricDialog::tr("Splitter"));
         if (QTest::currentTestFailed())
             return;
+        const auto minimumSize = dialog.minimumSize();
+        dialog.resize(minimumSize);
+        QTRY_COMPARE(dialog.contentItem()->size(), QSizeF(minimumSize));
         QQuickItem *page = nullptr;
         QTRY_VERIFY((page = lyricRuleControl(dialog.formItem(), QStringLiteral("SplitterConfigTab"))) &&
                     page->isVisible());
