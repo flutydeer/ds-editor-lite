@@ -1191,12 +1191,16 @@ namespace {
                 requireCapture(dialog->transientParent() == &owner,
                                QStringLiteral("Unexpected dialog owner for %1").arg(caption));
                 if (rememberChoice) {
+                    requireCapture(QTest::qWaitForWindowFocused(dialog),
+                                   QStringLiteral("Project choice was not focused: %1").arg(caption));
                     auto *check = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(dialog),
                                                               QAccessible::CheckBox);
                     requireCapture(check,
                                    QStringLiteral("Missing choice checkbox for %1").arg(caption));
                     QTest::mouseClick(dialog, Qt::LeftButton, Qt::NoModifier,
                                       dialog->mapFromGlobal(check->rect().center()));
+                    requireCapture(dialog->isCheckBoxChecked(),
+                                   QStringLiteral("Project choice was not checked: %1").arg(caption));
                     QTest::mouseMove(dialog, QPoint(4, dialog->height() / 2));
                 }
                 gallery.take(*dialog, Module::Workspace, caption);
@@ -2662,11 +2666,16 @@ void ApplicationGuiTests::captureUiGallery() try {
         QTRY_COMPARE(indicator->property("paintedValue").toReal(), dialog.progress());
         gallery.take(dialog, Module::Audio, title);
     };
-    Audio::Internal::AudioExportProgressDialog exportProgress(&exporter, controls);
-    emit exporter.progressChanged(0.45, -1);
-    captureExportProgress(exportProgress, QStringLiteral("Export audio - progress"));
-    exportProgress.showSuccess({QStringLiteral("project.wav")});
-    captureExportProgress(exportProgress, QStringLiteral("Export audio - completed"));
+    {
+        Audio::Internal::AudioExportProgressDialog running(&exporter, controls);
+        emit exporter.progressChanged(0.45, -1);
+        captureExportProgress(running, QStringLiteral("Export audio - progress"));
+    }
+    {
+        Audio::Internal::AudioExportProgressDialog completed(&exporter, controls);
+        completed.showSuccess({QStringLiteral("project.wav")});
+        captureExportProgress(completed, QStringLiteral("Export audio - completed"));
+    }
     Audio::Internal::AudioExportProgressDialog failedExport(&exporter, controls);
     failedExport.showFailure(Audio::AudioExporter::tr("Cannot open file for writing: %1")
                                  .arg(QStringLiteral("Duet.wav")));
