@@ -2499,10 +2499,10 @@ void ApplicationGuiTests::captureUiGallery() try {
         QTest::mouseMove(rootWindow, TestSupport::quickCenter(language));
         QTRY_VERIFY(language->property("highlighted").toBool());
         QTest::keyClick(rootWindow, Qt::Key_Right);
-        QQuickItem *submenu = nullptr;
-        QTRY_VERIFY((submenu = TestSupport::editorContextMenu(rootWindow)));
-        QVERIFY(QTest::qWaitForWindowExposed(submenu->window()));
-        gallery.addQuickFrame(submenu->window()->grabWindow(), Module::Notes,
+        auto *submenu = language->property("subMenu").value<QObject *>();
+        QQuickWindow *submenuWindow = nullptr;
+        QTRY_VERIFY((submenuWindow = TestSupport::openedPopupWindow(submenu)));
+        gallery.addQuickFrame(submenuWindow->grabWindow(), Module::Notes,
                               QStringLiteral("Note language menu"));
     }
     QVERIFY(editor->setParameterEditMode(EditorViewGlobal::ParameterEditMode::Anchor));

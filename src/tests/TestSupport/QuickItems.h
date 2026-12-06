@@ -2,6 +2,7 @@
 
 #include <QContextMenuEvent>
 #include <QImage>
+#include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
@@ -23,6 +24,39 @@ namespace TestSupport {
 
     inline QPoint quickCenter(QQuickItem *item) {
         return item->mapToScene(item->boundingRect().center()).toPoint();
+    }
+
+    inline void polishQuickLayout(QQuickItem &item) {
+        if (auto *parent = item.parentItem())
+            polishQuickLayout(*parent);
+        item.ensurePolished();
+    }
+
+    inline QQuickWindow *openedPopupWindow(QObject *menu) {
+        if (!menu || !menu->property("opened").toBool())
+            return nullptr;
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        auto *window = content ? content->window() : nullptr;
+        return window && window->type() == Qt::Popup && window->isVisible() && window->isExposed()
+                   ? window : nullptr;
+    }
+
+    inline void clickPopupControl(QQuickItem *item) {
+        QVERIFY(item && item->window());
+        const QPointer<QQuickItem> entry(item);
+        const QPointer<QQuickWindow> window(item->window());
+        polishQuickLayout(*entry);
+        QTRY_VERIFY(entry && window && window->isExposed() && !entry->size().isEmpty() &&
+                    QRect(QPoint(), window->size()).contains(quickCenter(entry)));
+        const auto position = window->mapToGlobal(quickCenter(entry));
+        auto *owner = window->transientParent();
+        // Deliver the pointer through the same owner grab as a native menu.
+        const QPointer<QWindow> receiver(owner && owner->geometry().contains(position)
+                                             ? owner : window.data());
+        const auto target = receiver->mapFromGlobal(position);
+        QTest::mouseMove(receiver, target);
+        QVERIFY(receiver && window && entry && entry->window() == window && window->isVisible());
+        QTest::mouseClick(receiver, Qt::LeftButton, Qt::NoModifier, target);
     }
 
     inline void clickTextEditAction(QQuickItem &editor, const QString &text,

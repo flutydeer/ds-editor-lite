@@ -2,6 +2,7 @@
 
 #include "QuickItems.h"
 
+#include <QGuiApplication>
 #include <QKeySequence>
 #include <QtTest/QTest>
 
@@ -20,19 +21,29 @@ namespace TestSupport {
     inline void clickLyricRuleControl(QQuickItem *control) {
         QVERIFY(control && control->window());
         auto *window = control->window();
-        const auto onScreen = [&] { return QRect(QPoint(), window->size()).contains(quickCenter(control)); };
-        QTRY_VERIFY2(window->isExposed() && control->isVisible() && control->isEnabled() &&
-                         !control->size().isEmpty() && onScreen(),
-                     qPrintable(control->objectName()));
+        const auto ready = [&] {
+            if (!window->isExposed() || !control->isVisible() || !control->isEnabled())
+                return false;
+            // A newly loaded rule form can have its implicit size before the outer panes lay it out.
+            polishQuickLayout(*control);
+            return !control->size().isEmpty() &&
+                   QRect(QPoint(), window->size()).contains(quickCenter(control));
+        };
+        QTRY_VERIFY2(ready(), qPrintable(control->objectName()));
         QTest::mouseClick(window, Qt::LeftButton, {}, quickCenter(control));
     }
 
     inline void typeLyricRuleText(QQuickItem *field, const QString &text) {
+        QVERIFY(field && field->window());
+        auto *window = field->window();
+        if (QGuiApplication::focusWindow() != window) {
+            window->requestActivate();
+            QTRY_COMPARE(QGuiApplication::focusWindow(), window);
+        }
         clickLyricRuleControl(field);
         if (QTest::currentTestFailed())
             return;
         QTRY_VERIFY2(field->hasActiveFocus(), qPrintable(field->objectName()));
-        auto *window = field->window();
         QTest::keySequence(window, QKeySequence::SelectAll);
         for (const char key : text.toLatin1())
             QTest::keyClick(window, key);

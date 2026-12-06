@@ -50,31 +50,6 @@ namespace TestSupport {
         return nullptr;
     }
 
-    inline QQuickWindow *openedPopupWindow(QObject *menu) {
-        if (!menu || !menu->property("opened").toBool())
-            return nullptr;
-        auto *content = menu->property("contentItem").value<QQuickItem *>();
-        auto *window = content ? content->window() : nullptr;
-        return window && window->isExposed() && window->type() == Qt::Popup ? window : nullptr;
-    }
-
-    inline void clickPopupControl(QQuickItem *item) {
-        QVERIFY(item && item->window());
-        const QPointer<QQuickItem> entry(item);
-        const QPointer<QQuickWindow> window(item->window());
-        QTRY_VERIFY(entry && window && window->isExposed() &&
-                    QRect(QPoint(), window->size()).contains(quickCenter(entry)));
-        const auto position = window->mapToGlobal(quickCenter(entry));
-        auto *owner = window->transientParent();
-        // A windowed menu grabs input on its owner and forwards it to the row under the pointer.
-        const QPointer<QWindow> receiver(owner && owner->geometry().contains(position)
-                                            ? owner : window.data());
-        const auto target = receiver->mapFromGlobal(position);
-        QTest::mouseMove(receiver, target);
-        QVERIFY(receiver && window && entry && entry->window() == window && window->isVisible());
-        QTest::mouseClick(receiver, Qt::LeftButton, Qt::NoModifier, target);
-    }
-
     inline void choosePopupSubmenuAction(const QString &title, const QString &text) {
         QQuickItem *branch = nullptr;
         QTRY_VERIFY2((branch = popupControl({}, title, true)), qPrintable(title));

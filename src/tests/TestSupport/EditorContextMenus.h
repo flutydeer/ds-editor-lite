@@ -6,10 +6,10 @@
 #include <QtTest/QTest>
 
 namespace TestSupport {
-    inline QQuickItem *editorContextMenu(const QWindow *excluding = nullptr) {
+    inline QQuickItem *editorContextMenu() {
         for (auto *window : QGuiApplication::topLevelWindows()) {
             auto *popup = qobject_cast<QQuickWindow *>(window);
-            if (!popup || popup == excluding || popup->type() != Qt::Popup || !popup->isVisible())
+            if (!popup || popup->type() != Qt::Popup || !popup->isVisible() || !popup->isExposed())
                 continue;
             if (auto *menu = findQuickItem(popup->contentItem(), [](QQuickItem *item) {
                     return item->isVisible() &&
@@ -33,8 +33,8 @@ namespace TestSupport {
     }
 
     inline void clickEditorContextAction(QQuickItem *action) {
-        QVERIFY(action && action->isEnabled() && action->window());
-        QTest::mouseClick(action->window(), Qt::LeftButton, Qt::NoModifier, quickCenter(action));
+        QVERIFY(action && action->isEnabled());
+        clickPopupControl(action);
     }
 
     inline void dismissEditorContextMenu() {

@@ -31,19 +31,13 @@ namespace ParameterInputs {
         return item.window() == &panel ? &panel : nullptr;
     }
 
-    inline void polishInputLayout(QQuickItem &item) {
-        if (auto *parent = item.parentItem())
-            polishInputLayout(*parent);
-        item.ensurePolished();
-    }
-
     inline void click(QQuickWindow &panel, QQuickItem &item) {
         auto *host = hostFor(panel, item);
         QVERIFY(host);
         if (!host->isActive())
             host->requestActivate();
         QTRY_COMPARE(QGuiApplication::focusWindow(), host);
-        polishInputLayout(item);
+        TestSupport::polishQuickLayout(item);
         QVERIFY(item.isVisible() && !item.size().isEmpty() && host->isVisible());
         QTest::mouseClick(host, Qt::LeftButton, Qt::NoModifier,
                           item.mapToScene(item.boundingRect().center()).toPoint());

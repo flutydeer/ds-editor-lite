@@ -136,15 +136,17 @@ void ApplicationGuiTests::noteLanguageMenuChangesOnlyTheSelectedWords() {
     QVERIFY(language && language->isEnabled());
     auto *rootWindow = menu->window();
     QTest::mouseMove(rootWindow, TestSupport::quickCenter(language));
+    QTRY_VERIFY(language->property("highlighted").toBool());
     QTest::keyClick(rootWindow, Qt::Key_Right);
-    QQuickItem *languages = nullptr;
-    QTRY_VERIFY((languages = TestSupport::editorContextMenu(rootWindow)));
+    auto *submenu = language->property("subMenu").value<QObject *>();
+    QQuickWindow *languages = nullptr;
+    QTRY_VERIFY((languages = TestSupport::openedPopupWindow(submenu)));
     QString text = LanguageDisplayUtils::displayName(selectedLanguage);
     if (choice == 1)
         text = PianoRollContextMenuController::tr("Follow singer");
     else if (selectedLanguage == singingClip->singerInfo().defaultLanguage())
         text += PianoRollContextMenuController::tr(" (default)");
-    auto *target = TestSupport::editorContextAction(*languages, text);
+    auto *target = TestSupport::editorContextAction(*languages->contentItem(), text);
     QVERIFY(target && target->isEnabled());
     QVERIFY(!target->property("checked").toBool());
     TestSupport::clickEditorContextAction(target);
