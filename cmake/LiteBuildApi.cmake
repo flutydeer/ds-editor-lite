@@ -234,16 +234,42 @@ function(lite_deploy_application _target)
     endif()
     set(_lite_plugins_root "${_lite_install_root}/plugins")
 
-    # Each library keeps its plugins beside its own library directory, so the tree of dsinfer, wolf
-    # and otter is lib/synthrt-<library>/plugins in the vcpkg tree.
+    # The plugin tree of dsinfer, wolf and otter is installed as lib/plugins/<library>, and the
+    # package exports that location as <LIB>_PLUGINS_DIR plus <LIB>_PLUGINS_DIR_DEBUG when the
+    # install tree has a debug/ prefix. An older package line keeps the same tree inside the
+    # library directory as lib/synthrt-<library>/plugins, so both layouts are probed and the
+    # package export wins. Keeping the older layout works matters because this checkout is paired
+    # with either package line, and a stale probe would silently stage no plugins at all.
     string(REPLACE " " ";" _lite_plugin_libraries "${LITE_LAYOUT_PLUGIN_LIBRARIES}")
     foreach(_library IN LISTS _lite_plugin_libraries)
         string(TOUPPER "${_library}" _lite_plugin_key)
-        set(_lite_plugin_release "${_lite_vcpkg_root}/lib/synthrt-${_library}/plugins")
-        set(_lite_plugin_debug "")
-        if(IS_DIRECTORY "${_lite_vcpkg_root}/debug/lib/synthrt-${_library}/plugins")
-            set(_lite_plugin_debug "${_lite_vcpkg_root}/debug/lib/synthrt-${_library}/plugins")
+        if(NOT DEFINED ${_lite_plugin_key}_PLUGINS_DIR)
+            find_package(${_library} CONFIG QUIET)
         endif()
+
+        set(_lite_plugin_candidates
+            "${${_lite_plugin_key}_PLUGINS_DIR}"
+            "${_lite_vcpkg_root}/lib/plugins/${_library}"
+            "${_lite_vcpkg_root}/lib/synthrt-${_library}/plugins")
+        set(_lite_plugin_release "")
+        foreach(_candidate IN LISTS _lite_plugin_candidates)
+            if(IS_DIRECTORY "${_candidate}")
+                set(_lite_plugin_release "${_candidate}")
+                break()
+            endif()
+        endforeach()
+
+        set(_lite_plugin_debug_candidates
+            "${${_lite_plugin_key}_PLUGINS_DIR_DEBUG}"
+            "${_lite_vcpkg_root}/debug/lib/plugins/${_library}"
+            "${_lite_vcpkg_root}/debug/lib/synthrt-${_library}/plugins")
+        set(_lite_plugin_debug "")
+        foreach(_candidate IN LISTS _lite_plugin_debug_candidates)
+            if(IS_DIRECTORY "${_candidate}")
+                set(_lite_plugin_debug "${_candidate}")
+                break()
+            endif()
+        endforeach()
 
         set(_lite_plugin_tree "${_lite_plugin_release}")
         if(_lite_plugin_debug)
@@ -300,8 +326,9 @@ function(lite_deploy_application _target)
             endif()
         else()
             message(WARNING
-                "No ${_library} plugin tree at ${_lite_plugin_release}; the ${_library} "
-                "plugins will be unavailable at runtime.")
+                "No ${_library} plugin tree in ${_lite_plugin_candidates} nor in "
+                "${_lite_plugin_debug_candidates}; the ${_library} plugins will be unavailable "
+                "at runtime.")
         endif()
     endforeach()
 

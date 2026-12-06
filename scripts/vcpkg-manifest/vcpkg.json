@@ -26,6 +26,8 @@
     "wavpack",
     "libsndfile",
     "tinyexpr",
+    "stduuid",
+    "blake3",
     {
       "name": "synthrt",
       "features": [
