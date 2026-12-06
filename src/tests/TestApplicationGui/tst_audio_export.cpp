@@ -26,6 +26,7 @@
 #include <QDate>
 #include <QFileInfo>
 #include <QFile>
+#include <QFontMetricsF>
 #include <QKeySequence>
 #include <QPointer>
 #include <QScopeGuard>
@@ -667,6 +668,9 @@ void ApplicationGuiTests::exportAdvancedLinkOpensTheAdvancedDialog() {
     const auto configuration = simple->configuration();
     auto *link = exportItem(*simple, "audioExportAdvancedLink");
     QVERIFY(link && link->isVisible());
+    const QFontMetricsF linkFont(link->property("font").value<QFont>());
+    QCOMPARE_GE(link->property("availableWidth").toReal(),
+                linkFont.horizontalAdvance(link->property("text").toString()));
     clickControl(link);
     QVERIFY(started.isEmpty());
     QTRY_VERIFY(simple.isNull());

@@ -26,6 +26,10 @@ ExportForm {
     }
     function reveal(control) {
         const local = control.mapToItem(scroller.contentItem, 0, 0)
+        if (local.x < scroller.contentX) scroller.contentX = Math.max(0, local.x - 6)
+        else if (local.x + control.width > scroller.contentX + scroller.width)
+            scroller.contentX = Math.min(Math.max(0, scroller.contentWidth - scroller.width),
+                                         local.x + control.width - scroller.width + 6)
         if (local.y < scroller.contentY) scroller.contentY = Math.max(0, local.y - 6)
         else if (local.y + control.height > scroller.contentY + scroller.height)
             scroller.contentY = Math.min(Math.max(0, scroller.contentHeight - scroller.height),
@@ -363,7 +367,8 @@ ExportForm {
                 forceLayout()
             }
             spacing: 12
-            readonly property real minimumWidth: Math.max(format.minimumWidth, output.minimumWidth)
+            readonly property real minimumWidth: Math.max(format.minimumWidth, output.minimumWidth,
+                                                          advancedLink.implicitWidth)
             FormatCard { id: format; width: parent.width }
             OutputCard { id: output; width: parent.width }
             Basic.Button {
@@ -372,8 +377,8 @@ ExportForm {
                 text: qsTranslate("Audio::Internal::AudioExportDialog", "Advanced export...")
                 font: page.controlFont
                 padding: 0
+                horizontalPadding: 0
                 implicitHeight: Math.max(26, linkText.implicitHeight)
-                implicitWidth: linkText.implicitWidth
                 background: null
                 contentItem: ScreenLabel {
                     id: linkText
@@ -391,6 +396,7 @@ ExportForm {
     Component {
         id: advancedPage
         Column {
+            id: advanced
             function prepareForSizing() {
                 preset.prepareForSizing()
                 mixer.prepareForSizing()
@@ -399,14 +405,20 @@ ExportForm {
                 forceLayout()
             }
             spacing: 12
+            readonly property real rightMinimum: Math.max(format.minimumWidth, output.minimumWidth)
             readonly property real minimumWidth: Math.max(preset.minimumWidth,
-                mixer.minimumWidth + Math.max(format.minimumWidth, output.minimumWidth) + 12)
+                mixer.minimumWidth + rightMinimum + spacing)
             PresetCard { id: preset; width: parent.width }
             Item {
+                id: columns
                 width: parent.width; height: Math.max(mixer.height, output.y + output.height)
-                readonly property real halfWidth: (width - 12) / 2
-                MixerCard { id: mixer; width: Math.ceil(parent.halfWidth) }
-                FormatCard { id: format; x: mixer.width + 12; width: parent.width - x }
+                readonly property real usableWidth: width - advanced.spacing
+                MixerCard {
+                    id: mixer
+                    width: Math.max(minimumWidth, Math.min(Math.ceil(columns.usableWidth / 2),
+                                                          columns.usableWidth - advanced.rightMinimum))
+                }
+                FormatCard { id: format; x: mixer.width + advanced.spacing; width: parent.width - x }
                 OutputCard { id: output; x: format.x; width: format.width; y: format.height + 12 }
             }
         }
@@ -420,13 +432,14 @@ ExportForm {
         Flickable {
             id: scroller
             width: parent.width; height: Math.max(0, parent.height - outer.fixedHeight)
-            contentWidth: width; contentHeight: formLoader.height + 12
+            contentWidth: Math.max(width, page.minimumContentWidth)
+            contentHeight: formLoader.height + 12
             boundsBehavior: Flickable.StopAtBounds
-            flickableDirection: Flickable.VerticalFlick
+            flickableDirection: Flickable.AutoFlickIfNeeded
             clip: true
             Loader {
                 id: formLoader
-                x: 12; width: Math.max(0, scroller.width - 24)
+                x: 12; width: Math.max(0, scroller.contentWidth - 24)
                 sourceComponent: page.editor.advanced ? advancedPage : simplePage
             }
             Basic.ScrollBar.vertical: Basic.ScrollBar {}
