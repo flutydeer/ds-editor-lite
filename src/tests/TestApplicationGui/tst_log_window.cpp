@@ -182,10 +182,10 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     auto *model = view->property("messages").value<QAbstractItemModel *>();
     auto *selection = view->property("selection").value<QItemSelectionModel *>();
     QVERIFY(search && table && follow && clear && level && tag && model && selection);
+    QTRY_COMPARE(table->property("bottomRow").toInt(), model->rowCount() - 1);
     exerciseTagPicker(window, *tag);
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY(table->property("topRow").toInt() > 0);
     searchText(window, *search, "LogHistory");
     QCOMPARE(model->rowCount(), 80);
     QTRY_COMPARE(table->property("bottomRow").toInt(), 79);

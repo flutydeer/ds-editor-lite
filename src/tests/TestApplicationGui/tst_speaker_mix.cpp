@@ -908,9 +908,9 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
         window.resize(580, 460);
         window.show();
         window.requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(&window));
+        return QTest::qWaitForWindowFocused(&window);
     };
-    show(dialog);
+    QVERIFY(show(dialog));
     const auto saveAs = [&](bool accepted) {
         SpeakerMixInput::click(dialog, QStringLiteral("mixSave"));
         QPointer<QQuickWindow> window;
@@ -922,7 +922,7 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
         for (const auto letter : QByteArrayLiteral("Saved GUI mix"))
             QTest::keyClick(window, letter);
         QTest::keyClick(window, accepted ? Qt::Key_Return : Qt::Key_Escape);
-        QTRY_VERIFY((!window || !window->isVisible()) && dialog.isActive() &&
+        QTRY_VERIFY((!window || !window->isVisible()) && QGuiApplication::focusWindow() == &dialog &&
                     dialog.okEnabled() && dialog.cancelEnabled());
         QTRY_VERIFY(SpeakerMixInput::item(dialog, QStringLiteral("mixSave"))->hasActiveFocus());
     };
@@ -944,24 +944,37 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
     QCOMPARE(edited.sources.size(), 2);
 
     SpeakerMixDialog reopened(singer, edited);
-    show(reopened);
+    QVERIFY(show(reopened));
     auto *list = reopened.findChild<SpeakerMixList *>();
     auto *presets = SpeakerMixInput::item(reopened, QStringLiteral("mixPresets"));
     QVERIFY(list && presets);
     QCOMPARE(presets->property("displayText").toString(), saved->name);
     const auto choose = [&](Qt::Key key) {
+        // QTest sends clicks directly to the window, bypassing native activation.
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &reopened);
         SpeakerMixInput::click(reopened, QStringLiteral("mixPresets"));
         auto *popup = presets->property("popup").value<QObject *>();
         QVERIFY(popup);
-        QTRY_VERIFY(popup->property("opened").toBool() && reopened.isActive() &&
-                    presets->hasActiveFocus());
+        QTRY_VERIFY2(popup->property("opened").toBool() &&
+                         QGuiApplication::focusWindow() == &reopened && presets->hasActiveFocus(),
+                     qPrintable(QStringLiteral("key %1, popup visible %2, opened %3, window focused %4, "
+                                               "choice focused %5")
+                                    .arg(key)
+                                    .arg(popup->property("visible").toBool())
+                                    .arg(popup->property("opened").toBool())
+                                    .arg(QGuiApplication::focusWindow() == &reopened)
+                                    .arg(presets->hasActiveFocus())));
         QTest::keyClick(&reopened, key);
         QTest::keyClick(&reopened, Qt::Key_Return);
         QTRY_VERIFY(!popup->property("visible").toBool());
     };
     choose(Qt::Key_Home);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(reopened.presetIndex(), 0);
     choose(Qt::Key_End);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(presets->property("displayText").toString(), saved->name);
     QCOMPARE(list->getLabels().size(), 3);
     QCOMPARE(list->getValues(), QVector<int>({34, 33, 33}));
@@ -1013,6 +1026,8 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
     QCOMPARE(list->getValues(), QVector<int>({34, 33, 33}));
     QVERIFY(SpeakerMixPresetStore::findPreset(savedId));
     choose(Qt::Key_End);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(presets->property("displayText").toString(), saved->name);
     confirmAction(QStringLiteral("mixDelete"), false);
     QVERIFY(SpeakerMixPresetStore::findPreset(savedId));
