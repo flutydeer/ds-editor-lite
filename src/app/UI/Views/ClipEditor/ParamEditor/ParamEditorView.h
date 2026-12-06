@@ -18,6 +18,7 @@ class SingingClip;
 class ParamEditorCanvas;
 class ParamEditorToolBarView;
 class QQuickItem;
+class MessageDialog;
 
 class ParamEditorView final : public QObject {
     Q_OBJECT
@@ -79,6 +80,7 @@ private:
     void executeEditCommand(EditorInteraction::Command command) const;
 
     SingingClip *m_clip = nullptr;
+    QPointer<MessageDialog> m_stopDynamicMixDialog;
     ParamEditorCanvas *m_canvas;
     ParamEditorInfoArea *m_infoArea;
     ParamEditorToolBarView *m_toolBar;

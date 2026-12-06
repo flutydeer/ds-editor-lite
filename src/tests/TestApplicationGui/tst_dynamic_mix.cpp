@@ -14,6 +14,7 @@
 #include "UI/Views/ClipEditor/ParamEditor/SpeakerMixEditorView.h"
 
 #include <lite/History/HistoryManager.h>
+#include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 
 #include <QApplication>
@@ -378,16 +379,21 @@ void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
     QCOMPARE(singingClip->speakerMixData(), original);
     QVERIFY(!historyManager->canUndo());
 
+    const auto originalTempo = appModel->timeline().tempoAt(0);
+    const auto changedTempo = originalTempo + 7;
     for (bool accept : {false, true}) {
         const auto before = runtime.documentVersion();
-        bool answered = false;
-        TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &dialog) {
-            const auto text =
-                accept ? ParamEditorView::tr("停止使用动态混合") : ParamEditorView::tr("取消");
-            answered = TestSupport::clickDialogButton(dialog, text);
-        });
         ParameterInputs::click(panel, *stop);
-        QVERIFY(answered);
+        QPointer<MessageDialog> dialog;
+        QTRY_VERIFY((dialog = TestSupport::visibleDialogForWindow<MessageDialog>(window)));
+        QCOMPARE(dialog->modality(), Qt::WindowModal);
+        QCOMPARE(runtime.documentVersion(), before);
+        if (accept)
+            QVERIFY(runtime.timeline().setTempo(commandContext(), 0, changedTempo));
+        const auto text =
+            accept ? ParamEditorView::tr("停止使用动态混合") : ParamEditorView::tr("取消");
+        QVERIFY(TestSupport::clickDialogButton(*dialog, text));
+        QTRY_VERIFY(!dialog || !dialog->isVisible());
         if (!accept) {
             QCOMPARE(runtime.documentVersion(), before);
             QCOMPARE(singingClip->speakerMixData(), original);
@@ -409,6 +415,9 @@ void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
         QCOMPARE(mix->workingMixData(), original);
         QTRY_VERIFY(!empty->isVisible() && stop->isVisible() && toggle->isVisible());
         QVERIFY(mix->isEditable());
+        QCOMPARE(appModel->timeline().tempoAt(0), changedTempo);
+        historyManager->undo();
+        QCOMPARE(appModel->timeline().tempoAt(0), originalTempo);
         QVERIFY(!historyManager->canUndo());
     }
 }

@@ -171,6 +171,8 @@ void ParamEditorView::executeEditCommand(const EditorInteraction::Command comman
 }
 
 void ParamEditorView::setDataContext(SingingClip *clip) {
+    if (m_clip != clip && m_stopDynamicMixDialog)
+        m_stopDynamicMixDialog->reject();
     if (m_clip)
         disconnect(m_clip, &SingingClip::voiceContextChanged, this, nullptr);
     m_clip = clip;
@@ -378,30 +380,43 @@ void ParamEditorView::onResumeDynamicMix() const {
 }
 
 void ParamEditorView::onStopDynamicMix() {
-    if (!m_clip || m_clip->usesTrackVoiceContext())
+    if (!m_clip || m_clip->usesTrackVoiceContext() || m_stopDynamicMixDialog)
         return;
 
-    auto data = m_clip->speakerMixData();
-    if (data.dynamicKeyframes.isEmpty())
+    const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
+    const auto data = m_clip->speakerMixData();
+    if (!runtime || data.dynamicKeyframes.isEmpty())
         return;
+    const auto documentId = runtime->documentVersion().documentId;
 
     constexpr int keepDynamicMixButtonId = 0;
     constexpr int stopDynamicMixButtonId = 1;
-    MessageDialog dialog(
+    auto *dialog = new MessageDialog(
         tr("Stop using dynamic speaker mix?"),
         tr("This will delete all dynamic mix keyframes and return this clip to fixed mix."),
         m_quickContent->window());
-    dialog.setHeading(tr("Stop using dynamic speaker mix?"));
-    dialog.setProjectModal();
-    dialog.addAccentButton(tr("停止使用动态混合"), stopDynamicMixButtonId,
-                           QDialogButtonBox::AcceptRole);
-    dialog.addButton(tr("取消"), keepDynamicMixButtonId, QDialogButtonBox::RejectRole);
-    if (dialog.exec() != stopDynamicMixButtonId) {
-        return;
-    }
-
-    data = dataWithDynamicStopped(data);
-    onSpeakerMixEdited(data);
+    m_stopDynamicMixDialog = dialog;
+    dialog->setHeading(tr("Stop using dynamic speaker mix?"));
+    dialog->setProjectModal();
+    dialog->addAccentButton(tr("停止使用动态混合"), stopDynamicMixButtonId,
+                            QDialogButtonBox::AcceptRole);
+    dialog->addButton(tr("取消"), keepDynamicMixButtonId, QDialogButtonBox::RejectRole);
+    connect(this, &QObject::destroyed, dialog, &QObject::deleteLater);
+    connect(m_clip, &QObject::destroyed, dialog, &MessageDialog::reject);
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+    connect(dialog, &MessageDialog::buttonChosen, this,
+            [this, runtime, documentId, target = QPointer(m_clip), data](int choice) {
+                m_stopDynamicMixDialog.clear();
+                if (choice != stopDynamicMixButtonId || !runtime || !target || target != m_clip ||
+                    runtime->documentVersion().documentId != documentId ||
+                    target->usesTrackVoiceContext() || target->speakerMixData() != data)
+                    return;
+                runtime->parameters().replaceClipSpeakerMix(
+                    commandContext(*runtime), Automation::ClipId(target->id()),
+                    dataWithDynamicStopped(data));
+            }, Qt::SingleShotConnection);
+    dialog->show();
+    dialog->requestActivate();
 }
 
 void ParamEditorView::refreshSpeakerMixToolBar() {

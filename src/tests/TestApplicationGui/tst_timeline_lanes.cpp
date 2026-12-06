@@ -12,6 +12,7 @@
 
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
+#include <lite/GUI/Utils/WindowDialogs.h>
 
 #include <QApplication>
 #include <QClipboard>
@@ -49,26 +50,35 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
     const QPoint blank(qRound(3840.0 / 9600 * lane->width()), lane->height() / 2);
     const QPoint marker = blank + QPoint(8, 0);
 
-    const auto editAt = [&](const QPoint &position, bool accept, int value) {
-        bool responded = false;
-        TestSupport::ModalDialogResponse<OKCancelDialog> answer([&](OKCancelDialog &dialog) {
-            QCOMPARE(dialog.transientParent(), &window);
-            auto *form = dialog.formItem();
+    enum class Completion { Close, Cancel, Accept };
+    const auto editAt = [&](const QPoint &position, Completion completion, int value) {
+        const auto scene = lane->mapToScene(position).toPoint();
+        QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier, scene);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, scene);
+        QPointer<OKCancelDialog> dialog;
+        QTRY_VERIFY((dialog = TestSupport::visibleDialogForWindow<OKCancelDialog>(window)));
+        QVERIFY(QTest::qWaitForWindowExposed(dialog));
+        QCOMPARE(dialog->modality(), Qt::WindowModal);
+        QCOMPARE(WindowDialogs::blockingWindow(window), dialog.data());
+        if (completion == Completion::Close) {
+            QVERIFY(dialog->close());
+        } else {
+            auto *form = dialog->formItem();
             QVERIFY(form);
             const auto enterNumber = [&](const QString &name, const QString &expression) {
                 auto *field = form->findChild<QQuickItem *>(name);
                 QVERIFY(field);
-                QTest::mouseClick(&dialog, Qt::LeftButton, {},
+                QTest::mouseClick(dialog, Qt::LeftButton, {},
                                   field->mapToScene(QPointF(12, field->height() / 2)).toPoint());
                 QTRY_VERIFY(field->hasActiveFocus());
                 QApplication::clipboard()->setText(expression);
-                QTest::keySequence(&dialog, QKeySequence::SelectAll);
-                QTest::keySequence(&dialog, QKeySequence::Paste);
+                QTest::keySequence(dialog, QKeySequence::SelectAll);
+                QTest::keySequence(dialog, QKeySequence::Paste);
                 QCOMPARE(field->property("text").toString(), expression);
-                QTest::keyClick(&dialog, Qt::Key_Tab);
+                QTest::keyClick(dialog, Qt::Key_Tab);
             };
             if (timeSignature) {
-                QVERIFY(qobject_cast<EditTimeSignatureDialog *>(&dialog));
+                QVERIFY(qobject_cast<EditTimeSignatureDialog *>(dialog.data()));
                 auto *preset = form->findChild<QQuickItem *>(QStringLiteral("preset6_8"));
                 QTRY_VERIFY(preset && form->contains(
                     preset->mapToItem(form, preset->boundingRect().center())));
@@ -76,24 +86,22 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
                 auto *denominator =
                     form->findChild<QQuickItem *>(QStringLiteral("cbDenominator"));
                 QVERIFY(denominator && denominator->hasActiveFocus());
-                QTest::keyClick(&dialog, Qt::Key_Home);
+                QTest::keyClick(dialog, Qt::Key_Home);
                 for (int i = 0; i < 3; ++i)
-                    QTest::keyClick(&dialog, Qt::Key_Down);
+                    QTest::keyClick(dialog, Qt::Key_Down);
                 QCOMPARE(QLocale().toInt(denominator->property("displayText").toString()), 8);
             } else {
-                QVERIFY(qobject_cast<EditTempoDialog *>(&dialog));
+                QVERIFY(qobject_cast<EditTempoDialog *>(dialog.data()));
                 // The header reports the point's musical position, not its raw tick.
-                QCOMPARE(dialog.description(), QStringLiteral("003:01:000"));
+                QCOMPARE(dialog->description(), QStringLiteral("003:01:000"));
                 enterNumber(QStringLiteral("spinTempo"), QStringLiteral("%1*2").arg(value / 2));
             }
-            auto label = accept ? OKCancelDialog::tr("&OK") : OKCancelDialog::tr("&Cancel");
-            QVERIFY(TestSupport::clickDialogButton(dialog, label.remove(u'&')));
-            responded = true;
-        });
-        const auto scene = lane->mapToScene(position).toPoint();
-        QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier, scene);
-        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, scene);
-        QVERIFY(responded);
+            auto label = completion == Completion::Accept ? OKCancelDialog::tr("&OK")
+                                                         : OKCancelDialog::tr("&Cancel");
+            QVERIFY(TestSupport::clickDialogButton(*dialog, label.remove(u'&')));
+        }
+        QTRY_VERIFY(!dialog || !dialog->isVisible());
+        QVERIFY(!WindowDialogs::blocks(window));
     };
     const int createdValue = timeSignature ? 6 : 150;
     const int editedValue = timeSignature ? 5 : 90;
@@ -117,18 +125,20 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
             }));
         }
     };
-    editAt(blank, false, createdValue);
-    if (QTest::currentTestFailed())
-        return;
-    QCOMPARE(runtime.documentVersion(), before);
-    QCOMPARE(TestSupport::projectSnapshot(*model), original);
-    QVERIFY(!historyManager->canUndo());
-    editAt(blank, true, createdValue);
+    for (const auto completion : {Completion::Close, Completion::Cancel}) {
+        editAt(blank, completion, createdValue);
+        if (QTest::currentTestFailed())
+            return;
+        QCOMPARE(runtime.documentVersion(), before);
+        QCOMPARE(TestSupport::projectSnapshot(*model), original);
+        QVERIFY(!historyManager->canUndo());
+    }
+    editAt(blank, Completion::Accept, createdValue);
     if (QTest::currentTestFailed())
         return;
     checkMarker(createdValue);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-    editAt(marker, true, editedValue);
+    editAt(marker, Completion::Accept, editedValue);
     if (QTest::currentTestFailed())
         return;
     checkMarker(editedValue);
