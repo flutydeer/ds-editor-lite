@@ -17,6 +17,13 @@ function originOffset(root, windowOrigin) {
     return Qt.point(windowOrigin.x - scene.x, windowOrigin.y - scene.y)
 }
 
+// QQuickPaintedItem rounds its quad in logical units, then its texture in device pixels.
+// Match that texel count so nearest sampling cannot drop or repeat part of a glyph.
+function paintedTextureScale(extent, dpr) {
+    const pixels = Math.round(extent) * dpr
+    return pixels > 0 ? Math.round(pixels) / pixels : 1
+}
+
 // Keep the pixel phase of a fixed-width group as its enclosing edge moves.
 function anchoredExtent(origin, extent, dpr) {
     dpr = Math.fround(dpr)

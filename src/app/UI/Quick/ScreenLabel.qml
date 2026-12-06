@@ -27,15 +27,20 @@ Item {
 
     ScreenLabelRaster {
         id: raster
+        readonly property real dpr: Math.fround(Screen.devicePixelRatio)
+        readonly property point originOffset: Geometry.originOffset(label.originRoot, label.rootOrigin)
         readonly property point snap: Geometry.snapOffset(Qt.point(label.screenOrigin.x - 2,
                                                                     label.screenOrigin.y - 2),
-                                                          label.rootOrigin,
-                                                          Screen.devicePixelRatio)
+                                                          originOffset, dpr)
         x: -2 + snap.x
         y: -2 + snap.y
         width: label.width + 4
         height: label.height + 4
-        pixelOffset: Geometry.paintOffset(label.rootOrigin, snap, Screen.devicePixelRatio,
+        pixelOffset: Geometry.paintOffset(originOffset, snap, dpr,
                                           label.alignToScenePixelCenters)
+        transform: Scale {
+            xScale: Geometry.paintedTextureScale(raster.width, raster.dpr)
+            yScale: Geometry.paintedTextureScale(raster.height, raster.dpr)
+        }
     }
 }
