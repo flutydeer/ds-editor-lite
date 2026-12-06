@@ -73,7 +73,7 @@ public:
     void dockPanel();
     QByteArray detachedGeometry() const;
     void finishApplicationExit(TerminationMode mode);
-    void setWorkflowWindow(QWindow *origin);
+    void prepareDocumentWorkflow(QWindow *origin);
     // An empty file selection creates a project. Menu commands use the configured window mode.
     void newOrOpenProject(QWindow *origin, const QStringList &paths = {},
                           std::optional<AppOptionsGlobal::ProjectWindowMode> windowMode = {});

@@ -142,7 +142,7 @@ void MainMenuViewPrivate::refreshRecentProjectsMenu() {
 
 void MainMenuViewPrivate::onImportMidiFile() {
     Q_Q(MainMenuView);
-    m_mainWindow->setWorkflowWindow(q->commandWindow());
+    m_mainWindow->prepareDocumentWorkflow(q->commandWindow());
     const auto lastDir = documentWorkflowController->lastProjectFolder();
     WindowDialogs::chooseFiles(q->commandWindow(), WindowDialogs::FileMode::OpenFiles,
         tr("Select MIDI Files"), lastDir, tr("MIDI File (*.mid *.midi)"),
@@ -156,7 +156,7 @@ void MainMenuViewPrivate::onImportMidiFile() {
 
 void MainMenuViewPrivate::onImportDspxFile() {
     Q_Q(MainMenuView);
-    m_mainWindow->setWorkflowWindow(q->commandWindow());
+    m_mainWindow->prepareDocumentWorkflow(q->commandWindow());
     const auto lastDir = documentWorkflowController->lastProjectFolder();
     WindowDialogs::chooseFiles(q->commandWindow(), WindowDialogs::FileMode::OpenFile,
         tr("Select DiffScope Project File"), lastDir, tr("DiffScope Project File (*.dspx)"),
@@ -168,7 +168,7 @@ void MainMenuViewPrivate::onImportDspxFile() {
 
 void MainMenuViewPrivate::onImportLibreSVIPFile() {
     Q_Q(MainMenuView);
-    m_mainWindow->setWorkflowWindow(q->commandWindow());
+    m_mainWindow->prepareDocumentWorkflow(q->commandWindow());
     // Collect the bridge-layer extensions from the registry so the dialog
     // stays in sync with LibreSVIPFormatHandler::descriptor().
     QStringList patterns;
@@ -519,7 +519,7 @@ void MainMenuViewPrivate::initFileActions() {
     setActionShortcut(actionClose, QKeySequence("Ctrl+W"), Qt::WindowShortcut);
     connect(actionClose, &QAction::triggered, this,
             [this, q, context = AppContext::instance<AppContext>()] {
-                m_mainWindow->setWorkflowWindow(q->commandWindow());
+                m_mainWindow->prepareDocumentWorkflow(q->commandWindow());
                 if (auto *manager = DocumentWindowManager::instance()) {
                     if (manager->keepsRunningWithoutWindows()) {
                         if (auto *owner = q->commandWindow())
@@ -540,7 +540,7 @@ void MainMenuViewPrivate::initFileActions() {
     setMenuIcon(actionSave, QStringLiteral(":/svg/icons/save_16_regular.svg"));
     setActionShortcut(actionSave, QKeySequence("Ctrl+S"), Qt::WindowShortcut);
     connect(actionSave, &QAction::triggered, this, [this, q] {
-        m_mainWindow->setWorkflowWindow(q->commandWindow());
+        m_mainWindow->prepareDocumentWorkflow(q->commandWindow());
         documentWorkflowController->requestSave();
     });
 
@@ -549,7 +549,7 @@ void MainMenuViewPrivate::initFileActions() {
                 QSize(20, 20));
     setActionShortcut(actionSaveAs, QKeySequence("Ctrl+Shift+S"), Qt::WindowShortcut);
     connect(actionSaveAs, &QAction::triggered, this, [this, q] {
-        m_mainWindow->setWorkflowWindow(q->commandWindow());
+        m_mainWindow->prepareDocumentWorkflow(q->commandWindow());
         documentWorkflowController->requestSaveAs();
     });
 

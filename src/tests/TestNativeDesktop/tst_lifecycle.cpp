@@ -604,7 +604,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
         EditorWorkspaceHost *editors[] = {a.window.get(), detached};
         for (auto *origin : editors) {
             auto *peer = origin == editors[0] ? editors[1] : editors[0];
-            a.window->setWorkflowWindow(origin);
+            a.window->prepareDocumentWorkflow(origin);
             TestSupport::ModalDialogResponse<MessageDialog> cancel([&](MessageDialog &prompt) {
                 QVERIFY(isSaveConfirmation(prompt));
                 QVERIFY(QTest::qWaitForWindowFocused(&prompt));
@@ -648,7 +648,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     }
     QVERIFY(detached->isVisible());
     if (restart)
-        a.window->setWorkflowWindow(detached);
+        a.window->prepareDocumentWorkflow(detached);
     else
         a.window->dockPanel();
     const QWindow *firstPromptOwner = restart ? static_cast<QWindow *>(detached) : a.window.get();

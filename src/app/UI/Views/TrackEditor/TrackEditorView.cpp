@@ -376,6 +376,8 @@ void TrackEditorView::executeEditCommand(const EditorInteraction::Command comman
 }
 
 TrackEditorView::~TrackEditorView() {
+    // Hiding the sidebar normally submits its edit. Destruction must not change the document.
+    m_trackListView->trackModel()->cancelEditing();
     m_quickContent->setVisible(false);
     attachQuickPresentation(nullptr);
     editorViewController->unregisterInteractionArea(this);

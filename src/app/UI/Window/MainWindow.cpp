@@ -48,6 +48,7 @@
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
+#include "UI/Views/TrackEditor/TrackListView.h"
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 
 #include <QApplication>
@@ -275,8 +276,12 @@ WindowDialogs::Owner MainWindow::documentWorkflowOwner() {
     return m_workflowWindow && m_workflowWindow->isVisible() ? m_workflowWindow.data() : this;
 }
 
-void MainWindow::setWorkflowWindow(QWindow *origin) {
+void MainWindow::prepareDocumentWorkflow(QWindow *origin) {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
     m_workflowWindow = origin ? origin : this;
+    // Include the active track rename before the workflow checks or snapshots the document.
+    if (!documentWorkflowController->busy())
+        m_trackEditorView->trackList()->trackModel()->finishEditing();
 }
 
 std::optional<AppOptionsGlobal::ProjectWindowMode>
@@ -327,7 +332,7 @@ void MainWindow::newOrOpenProject(QWindow *origin, const QStringList &paths,
     const SingletonRegistry::Scope scope(ObjectContext::of(this));
     auto *manager = DocumentWindowManager::instance();
     if (!manager) {
-        setWorkflowWindow(origin);
+        prepareDocumentWorkflow(origin);
         if (paths.isEmpty())
             documentWorkflowController->requestNew();
         else
@@ -353,7 +358,7 @@ void MainWindow::newOrOpenProject(QWindow *origin, const QStringList &paths,
         return;
     }
 
-    setWorkflowWindow(origin);
+    prepareDocumentWorkflow(origin);
     auto mode = windowMode.value_or(appOptions->general()->projectWindowMode);
     if (mode == AppOptionsGlobal::ProjectWindowMode::Ask) {
         const auto choice = chooseProjectWindow(paths.isEmpty() ? QString{} : *firstNew,
@@ -808,7 +813,7 @@ void MainWindow::attachBottomPanel() {
 void MainWindow::closeEvent(QCloseEvent *event) {
     if (!m_documentCloseApproved) {
         event->ignore();
-        setWorkflowWindow(this);
+        prepareDocumentWorkflow(this);
         if (auto *manager = DocumentWindowManager::instance()) {
             if (auto *entry = manager->find(AppContext::instance<AppContext>()))
                 manager->close(*entry, TerminationSavePolicy::Prompt,

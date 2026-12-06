@@ -287,6 +287,30 @@ namespace {
         activateMainMenuAction(window, "A&ppearance...");
     }
 
+    QQuickItem *trackNameLabel(TrackListView *trackList) {
+        auto *label = TestSupport::sidebarControl(trackList, 0, QStringLiteral("leTrackName"));
+        return label && label->isVisible() ? label : nullptr;
+    }
+
+    void replaceInlineText(QQuickItem *target, QPoint position, const QString &text) {
+        auto *surface = target->window();
+        QVERIFY(surface && QRect(QPoint{}, surface->size()).contains(position));
+        QTest::mouseDClick(surface, Qt::LeftButton, {}, position);
+        QTest::mouseRelease(surface, Qt::LeftButton, {}, position);
+        QQuickItem *field = nullptr;
+        QTRY_VERIFY((field = TestSupport::ClipBar::field(target)) && field->hasActiveFocus());
+        QTest::keySequence(surface, QKeySequence::SelectAll);
+        TestSupport::ClipBar::type(field, text);
+    }
+
+    void typeTrackName(MainWindow &window, const QString &text) {
+        auto *trackList = window.findChild<TrackListView *>();
+        QVERIFY(trackList);
+        QQuickItem *label = nullptr;
+        QTRY_VERIFY((label = trackNameLabel(trackList)));
+        replaceInlineText(label, TestSupport::quickCenter(label), text);
+    }
+
     void clickPanelTab(BottomPanelView &panel, const QString &name) {
         auto *tabs = panel.titleBar();
         int index = -1;
@@ -318,12 +342,15 @@ void ApplicationGuiTests::cancelingMainWindowClosePreservesTheEditableDocument()
         return;
     auto &runtime = *context->m_coreRuntime;
     auto *track = context->m_appModel->tracks().first();
-    QVERIFY(runtime.project().renameTrack(commandContext(), Automation::TrackId(track->id()),
-                                          QStringLiteral("Unsaved close decision")));
-    QVERIFY(!historyManager->isOnSavePoint());
-    const auto version = runtime.documentVersion();
-    const auto before = TestSupport::projectSnapshot(*context->m_appModel);
-    const auto *undo = historyManager->nextUndoEntry();
+    const auto renamed = QStringLiteral("Unsaved close decision");
+    auto version = runtime.documentVersion();
+    typeTrackName(*host.window, renamed);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(historyManager->isOnSavePoint());
+    QCOMPARE(runtime.documentVersion(), version);
+    auto before = TestSupport::projectSnapshot(*context->m_appModel);
+    const ActionSequence *undo = nullptr;
     QSignalSpy approved(documentWorkflowController,
                         &DocumentWorkflowController::terminationApproved);
     const auto nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
@@ -334,6 +361,12 @@ void ApplicationGuiTests::cancelingMainWindowClosePreservesTheEditableDocument()
     bool pickerCanceled = false;
     TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &dialog) {
         QVERIFY(!answered);
+        QCOMPARE(track->name(), renamed);
+        QCOMPARE(runtime.documentVersion().revision, version.revision + 1);
+        version = runtime.documentVersion();
+        before = TestSupport::projectSnapshot(*context->m_appModel);
+        undo = historyManager->nextUndoEntry();
+        QVERIFY(undo);
         QVERIFY(TestSupport::visibleControl(QAccessible::queryAccessibleInterface(&dialog),
                                             QAccessible::Button, MainWindow::tr("Don't save")));
         const auto label = cancelSavePicker ? MainWindow::tr("Save") : MainWindow::tr("Cancel");
@@ -1827,11 +1860,12 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
     QCOMPARE(historyManager->nextUndoEntry(), edit);
     QVERIFY(documentWorkflowController->recentProjectFiles().contains(
         documentWorkflowController->projectPath()));
-    QVERIFY(runtime.project().renameTrack(commandContext(), Automation::TrackId(track->id()),
-                                          QStringLiteral("Saved again")));
-    activateMainMenuAction(window, "&Save");
+    typeTrackName(window, QStringLiteral("Saved again"));
     if (QTest::currentTestFailed())
         return;
+    QCOMPARE(track->name(), QStringLiteral("Saved from the menu"));
+    QTest::keySequence(&window, QKeySequence::Save);
+    QTRY_COMPARE(track->name(), QStringLiteral("Saved again"));
     QTRY_VERIFY(historyManager->isOnSavePoint());
     QVERIFY(!QGuiApplication::modalWindow());
 
@@ -2248,14 +2282,16 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext_dat
 
 void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QFETCH(bool, useNativeFrame);
-    MainWindowFixture host(MainWindowFixture::MenuPlacement::InWindow, useNativeFrame);
-    host.show();
+    const auto committedTrackName = QStringLiteral("Arrangement");
+    auto host = std::make_unique<MainWindowFixture>(MainWindowFixture::MenuPlacement::InWindow,
+                                                    useNativeFrame);
+    host->show();
     if (QTest::currentTestFailed())
         return;
     createPianoRollProject();
     if (QTest::currentTestFailed())
         return;
-    auto &window = *host.window;
+    auto &window = *host->window;
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
     auto *workspace = &window;
@@ -2369,29 +2405,36 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     auto *trackList = window.findChild<TrackListView *>();
     QVERIFY(trackList);
     auto *sidebar = trackList->rootObject();
-    QQuickItem *trackLabel = nullptr;
-    QTRY_VERIFY((trackLabel = TestSupport::sidebarControl(trackList, 0, QStringLiteral("leTrackName"))) &&
-                trackLabel->isVisible());
-    const auto replaceInlineText = [](QQuickItem *target, QPoint position, const QString &text) {
-        auto *surface = target->window();
-        QVERIFY(surface && QRect(QPoint{}, surface->size()).contains(position));
-        QTest::mouseDClick(surface, Qt::LeftButton, {}, position);
-        QTest::mouseRelease(surface, Qt::LeftButton, {}, position);
-        QQuickItem *field = nullptr;
-        QTRY_VERIFY((field = TestSupport::ClipBar::field(target)));
-        QTest::keySequence(surface, QKeySequence::SelectAll);
-        TestSupport::ClipBar::type(field, text);
-    };
-    replaceInlineText(trackLabel, TestSupport::quickCenter(trackLabel), QStringLiteral("Arrangement"));
-    if (QTest::currentTestFailed())
-        return;
     auto *append = sidebar->findChild<QQuickItem *>(QStringLiteral("trackAppendSlotView"));
     QVERIFY(append);
-    const auto sidebarBlank = TestSupport::quickCenter(append);
-    QVERIFY(sidebar->contains(sidebar->mapFromScene(sidebarBlank)));
+    TestSupport::polishQuickLayout(*append);
+    const auto visibleAppend = [&] {
+        auto visible = append->mapRectToScene(append->boundingRect());
+        for (auto *ancestor = append->parentItem(); ancestor; ancestor = ancestor->parentItem()) {
+            if (ancestor->clip())
+                visible &= ancestor->mapRectToScene(ancestor->clipRect());
+        }
+        return visible.intersected(QRectF(QPointF{}, window.size()));
+    };
+    auto blank = visibleAppend();
+    // On a short screen the splitter can leave the whole footer below the sidebar viewport.
+    const bool needsTrackSpace = blank.height() < 2;
+    if (needsTrackSpace) {
+        QVERIFY(window.setEditorPanelVisibility(true, false));
+        QTRY_VERIFY((blank = visibleAppend()).height() >= 2);
+    }
+    const auto sidebarBlank = blank.center().toPoint();
+    QVERIFY(blank.contains(sidebarBlank));
+    QQuickItem *trackLabel = nullptr;
+    QTRY_VERIFY((trackLabel = trackNameLabel(trackList)));
+    replaceInlineText(trackLabel, TestSupport::quickCenter(trackLabel), committedTrackName);
+    if (QTest::currentTestFailed())
+        return;
     QTest::mouseClick(&window, Qt::LeftButton, {}, sidebarBlank);
-    QTRY_COMPARE(trackLabel->property("text").toString(), QStringLiteral("Arrangement"));
+    QTRY_COMPARE(trackLabel->property("text").toString(), committedTrackName);
     QVERIFY(!TestSupport::ClipBar::field(trackLabel));
+    if (needsTrackSpace)
+        QVERIFY(window.setEditorPanelVisibility(true, true));
 
     QVERIFY(window.setPianoRollEditMode(EditorViewGlobal::Select));
     const auto *note = singingClip->findNoteById(insertSelectedNote());
@@ -2414,6 +2457,16 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QTRY_COMPARE(detached->activeFocusItem(), canvas.data());
     detached->close();
     QTRY_COMPARE(canvas->window(), &window);
+
+    window.requestActivate();
+    QTRY_VERIFY(window.isActive());
+    typeTrackName(window, QStringLiteral("Uncommitted name"));
+    if (QTest::currentTestFailed())
+        return;
+    host.reset();
+    const auto *track = context->m_appModel->findTrackById(trackId.value());
+    QVERIFY(track);
+    QCOMPARE(track->name(), committedTrackName);
 }
 
 void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar_data() {
