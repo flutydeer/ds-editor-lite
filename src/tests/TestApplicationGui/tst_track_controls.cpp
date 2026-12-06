@@ -39,6 +39,7 @@
 #include <QContextMenuEvent>
 #include <QCursor>
 #include <QImage>
+#include <QQuickItemGrabResult>
 #include <QPixmap>
 #include <QKeySequence>
 #include <QMouseEvent>
@@ -440,6 +441,12 @@ static void exerciseWorkspaceMixerGestures(AppContext *context, bool master, Mix
             });
             QVERIFY(trackNumber && trackNumber->isVisible());
             QVERIFY(trackNumber->height() >= QFontMetrics(enlarged).height());
+            const auto grab = trackNumber->grabToImage();
+            QVERIFY(grab);
+            QSignalSpy ready(grab.get(), &QQuickItemGrabResult::ready);
+            QVERIFY(!grab->image().isNull() || ready.wait());
+            const auto image = grab->image();
+            QCOMPARE(image.pixelColor(image.width() / 2, image.height() - 1).alpha(), 0);
         }
 
         auto *label = TestSupport::findQuickItem(stripFor(channel), [](QQuickItem *item) {

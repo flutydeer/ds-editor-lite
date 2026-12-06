@@ -146,17 +146,16 @@ void ScreenLabelRaster::paint(QPainter *painter) {
         m_wrap ? m_text
                : QFontMetrics(m_font).elidedText(m_text, m_elide, qRound(bounds.width()),
                                                  m_mnemonicFlags);
-    if (!m_translucentSurface && m_surface.isValid() && m_surface.alpha() == 255) {
-        // LCD text needs the solid color directly behind the glyphs.
-        painter->fillRect(painter->boundingRect(bounds, flags, visibleText).adjusted(-2, -2, 2, 2),
-                          m_surface);
-    }
     if (m_clipGlyphs)
         clipToDeviceEdges(*painter, bounds);
-    if (m_translucentSurface)
+    if (m_translucentSurface) {
         drawOverTranslucentSurface(*painter, bounds, flags, visibleText, m_surface);
-    else
-        ScreenTextImage::drawText(*painter, bounds, flags, visibleText, m_screenMaskOnAlpha);
+    } else {
+        // The backdrop supplies the LCD glyph colors. The control paints its own edges.
+        const bool opaqueBackdrop = m_surface.isValid() && m_surface.alpha() == 255;
+        ScreenTextImage::drawText(*painter, bounds, flags, visibleText,
+                                  m_screenMaskOnAlpha && !opaqueBackdrop, m_surface);
+    }
 }
 
 ScreenProgressRaster::ScreenProgressRaster(QQuickItem *parent) : QQuickPaintedItem(parent) {
