@@ -10,6 +10,7 @@ Item {
     property var heading: null
     property var description: null
     readonly property alias formPane: pane
+    readonly property alias commandLayout: footer.buttonLayout
     readonly property real chromeHeight: header.height + formMargins.top + formMargins.bottom
                                         + (footer.visible ? footer.height + 12 : 0)
     readonly property point origin: Geometry.screenOrigin(shell, shell.Window.contentItem, Qt.point(0, 0))

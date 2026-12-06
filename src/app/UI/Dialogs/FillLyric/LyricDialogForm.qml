@@ -11,11 +11,12 @@ Item {
     readonly property alias lyricPane: lyricPane
     readonly property point pageOrigin: Geometry.screenOrigin(pages, form, rootOrigin)
 
+    FontMetrics { id: tabMetrics; font: form.controlFont }
     SegmentedTabs {
         id: tabs
         objectName: "lyricTabs"
         width: Math.min(implicitWidth, parent.width)
-        height: 28
+        height: Math.round(tabMetrics.ascent) + Math.round(tabMetrics.descent) + 12
         currentIndex: 0
         x: Math.floor((parent.width - width - 2) / 2)
         tabs: form.tabModel

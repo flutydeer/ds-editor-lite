@@ -181,11 +181,17 @@ namespace Audio::Internal {
 
     void AudioExportProgressDialog::refreshActions() {
         if (m_uiState == UiState::Running) {
-            setCommands({{int(Action::OpenFolder), tr("Open Folder"), QDialogButtonBox::ActionRole,
-                          true, false},
-                         {int(Action::Close), tr("Close"), QDialogButtonBox::RejectRole, false, false},
-                         {int(Action::Cancel), tr("Cancel"), QDialogButtonBox::RejectRole, false,
-                          !m_cancelPending}});
+            QList<Command> commands{
+                {int(Action::OpenFolder), tr("Open Folder"), QDialogButtonBox::ActionRole, true,
+                 false},
+                {int(Action::Close), tr("Close"), QDialogButtonBox::RejectRole, false, false},
+                {int(Action::Cancel), tr("Cancel"), QDialogButtonBox::RejectRole, false,
+                 !m_cancelPending}};
+            const auto layout = bodyItem()->property("commandLayout").toInt();
+            // Quick preserves insertion order within each role.
+            if (layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout)
+                commands.swapItemsAt(1, 2);
+            setCommands(commands);
             setDefaultCommand(int(Action::Cancel));
             return;
         }

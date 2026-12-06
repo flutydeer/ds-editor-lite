@@ -41,6 +41,9 @@ Q_SIGNALS:
     void packageCountChanged();
     void installAvailabilityChanged();
 
+protected:
+    void placeInitialWindow() override;
+
 private slots:
     void onModuleStatusChanged(AppStatus::ModuleType module, AppStatus::ModuleStatus status);
     void onSelectionChanged();

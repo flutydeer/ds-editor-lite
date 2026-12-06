@@ -210,8 +210,7 @@ FocusScope {
 
             Ui.ScreenLabel {
                 id: version
-                anchors.right: parent.right
-                anchors.rightMargin: 8
+                x: parent.width - 8 - Math.round(detailMetrics.advanceWidth(text))
                 y: 10 + titleMetrics.ascent
                 width: implicitWidth
                 height: detailMetrics.height
