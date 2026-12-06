@@ -4,7 +4,6 @@
 import argparse
 from collections import Counter
 from html import escape
-from itertools import groupby
 import json
 from pathlib import Path
 import re
@@ -107,73 +106,101 @@ def previous_sheets(output):
 
 def write_index(path, rows, threshold, labels):
     counts = Counter(row["status"] for row in rows)
+    def ranking(row):
+        metrics = row.get("metrics")
+        return (not metrics, -metrics["changedPixels"] if metrics else 0,
+                -metrics["maximumDelta"] if metrics else 0,
+                row["platform"], row["theme"], row["module"], row["caption"])
+
+    ranked = sorted(rows, key=ranking)
+    groups = sorted({(row["platform"], row["theme"]) for row in rows})
+    group_ids = {key: f"g{i}" for i, key in enumerate(groups)}
     page = ['<!doctype html><html lang="zh-CN"><meta charset="utf-8">',
             '<meta name="viewport" content="width=device-width,initial-scale=1">',
             '<title>UI 差异核验</title><style>',
             'body{font:16px/1.55 system-ui,sans-serif;color:#192839;margin:2rem auto;max-width:80rem;padding:0 1rem}'
             'table{border-collapse:collapse;width:100%;margin:0 0 2rem}td,th{text-align:left;padding:.4rem .65rem;'
             'border-bottom:1px solid #dce2e7}th{background:#edf2f5;position:sticky;top:0}a{color:#174c88}'
-            'nav a{margin-right:1.2rem}td:nth-last-child(-n+4){font-variant-numeric:tabular-nums}'
+            'td:nth-last-child(-n+4){font-variant-numeric:tabular-nums}'
             'h2{margin:2rem 0 .5rem}p{color:#44566a}</style>',
             '<h1>UI 差异核验</h1>',
             f'<p>旧版　{escape(labels[0])}　　新版　{escape(labels[1])}</p>',
             f'<p>已配对 {counts["paired"]} 张　仅旧版 {counts["old-only"]} 张　仅新版 {counts["new-only"]} 张。'
             f'点击场景查看原尺寸三栏图。玫红矩形标出色差大于 {threshold} 的区域。'
             '右图采用统一的黑白对数色阶，色差越大越亮。斜线表示仅一侧有原图的范围。'
-            '百分比以重叠区域为分母。</p>',
+            '面积只统计重叠区内有色差的物理像素，每个像素计一次。最大色差取预乘 RGBA 通道差的最大值（0–255）。</p>',
+            '<label>降序排列 <select id="sort"><option value="area">差异面积</option>'
+            '<option value="peak">最大色差</option></select></label>　'
+            '<label>平台与主题 <select id="group"><option value="">全部</option>']
+    for key in groups:
+        page.append(f'<option value="{group_ids[key]}">{escape(" / ".join(filter(None, key)) or "截图")}</option>')
+    page.extend(['</select></label>　'
             '<label>最大色差 Δ 上限 <input id="limit" type="number" min="0" max="255" step="1" placeholder="不限"></label>　'
             '<label><input id="changed" type="checkbox">只看有差异的场景</label>　'
-            '<output id="matches" aria-live="polite"></output>']
-    groups = [(key, list(group)) for key, group in groupby(rows, lambda row: (row["platform"], row["theme"]))]
-    names = [" / ".join(filter(None, key)) or "截图" for key, _ in groups]
-    page.append('<nav>' + ''.join(f'<a href="#g{i}">{escape(name)}</a>' for i, name in enumerate(names)) + '</nav>')
-    for i, (_, group) in enumerate(groups):
-        page.append(f'<section><h2 id="g{i}">{escape(names[i])}</h2><table><thead><tr><th>模块</th><th>场景</th>'
-                    '<th>几何与采集</th><th>差异像素</th><th>占比</th><th>平均色差</th><th>最大色差</th>'
-                    '</tr></thead><tbody>')
-        for row in group:
-            metrics = row.get("metrics")
-            peak, changed = "", True
-            if metrics:
-                notes = []
-                if metrics["oldSize"] != metrics["newSize"]:
-                    notes.append("尺寸变化")
-                if metrics["captureScopeChanged"]:
-                    notes.append("采集范围待核")
-                count = metrics["changedPixels"]
-                peak = metrics["maximumDelta"]
-                changed = bool(count or metrics["oldSize"] != metrics["newSize"])
-                cells = (f'<td>{"、".join(notes) or "—"}</td><td>{count:,}</td>'
-                         f'<td>{escape(percentage(count, metrics["overlapPixels"]))}</td>'
-                         f'<td>{metrics["meanDelta"]:.3f}</td><td>{peak}</td>')
-            else:
-                side = "仅旧版" if row["status"] == "old-only" else "仅新版"
-                cells = f'<td colspan="5">{side}</td>'
-            url = escape(quote(row["file"]))
-            page.append(f'<tr data-peak="{peak}" data-changed="{int(changed)}"><td>{escape(row["module"])}</td>'
-                        f'<td><a href="{url}">{escape(row["caption"])}</a>'
-                        f'</td>{cells}</tr>')
-        page.append('</tbody></table></section>')
+            '<output id="matches" aria-live="polite"></output>',
+            '<table><thead><tr><th>平台与主题</th><th>模块</th><th>场景</th>'
+            '<th>几何与采集</th><th>差异面积（px）</th><th>占比</th><th>平均色差</th><th>最大色差</th>'
+            '</tr></thead><tbody>'])
+    for row in ranked:
+        metrics = row.get("metrics")
+        count, peak, changed = "", "", True
+        if metrics:
+            notes = []
+            if metrics["oldSize"] != metrics["newSize"]:
+                old_w, old_h = metrics["oldSize"]
+                new_w, new_h = metrics["newSize"]
+                notes.append(f'{old_w}×{old_h} → {new_w}×{new_h}')
+                notes.append(f'仅旧 {metrics["oldOnlyPixels"]:,} px，仅新 {metrics["newOnlyPixels"]:,} px')
+            if metrics["captureScopeChanged"]:
+                notes.append("采集范围待核")
+            count, peak = metrics["changedPixels"], metrics["maximumDelta"]
+            changed = bool(count or metrics["oldSize"] != metrics["newSize"])
+            cells = (f'<td>{"<br>".join(notes) or "—"}</td><td>{count:,}</td>'
+                     f'<td>{escape(percentage(count, metrics["overlapPixels"]))}</td>'
+                     f'<td>{metrics["meanDelta"]:.3f}</td><td>{peak}</td>')
+        else:
+            side = "仅旧版" if row["status"] == "old-only" else "仅新版"
+            cells = f'<td colspan="5">{side}</td>'
+        key = (row["platform"], row["theme"])
+        url = escape(quote(row["file"]))
+        page.append(f'<tr data-area="{count}" data-peak="{peak}" data-changed="{int(changed)}" '
+                    f'data-group="{group_ids[key]}"><td>{escape(" / ".join(filter(None, key)))}</td>'
+                    f'<td>{escape(row["module"])}</td><td><a href="{url}">{escape(row["caption"])}</a>'
+                    f'</td>{cells}</tr>')
+    page.append('</tbody></table>')
     page.append('''<script>
 const limit = document.getElementById("limit");
 const changed = document.getElementById("changed");
+const group = document.getElementById("group");
+const sort = document.getElementById("sort");
+const body = document.querySelector("tbody");
+const rows = [...body.rows];
 function filterScenes() {
     const maximum = limit.valueAsNumber;
     let visible = 0;
-    for (const section of document.querySelectorAll("section")) {
-        for (const row of section.querySelectorAll("tbody tr")) {
-            const aboveLimit = Number.isFinite(maximum) &&
-                (row.dataset.peak === "" || Number(row.dataset.peak) > maximum);
-            row.hidden = aboveLimit || (changed.checked && row.dataset.changed === "0");
-            if (!row.hidden) visible++;
-        }
-        section.hidden = !section.querySelector("tbody tr:not([hidden])");
-        document.querySelector('nav a[href="#' + section.querySelector("h2").id + '"]').hidden = section.hidden;
+    for (const row of rows) {
+        const aboveLimit = Number.isFinite(maximum) &&
+            (row.dataset.peak === "" || Number(row.dataset.peak) > maximum);
+        row.hidden = aboveLimit || (changed.checked && row.dataset.changed === "0") ||
+            (group.value !== "" && row.dataset.group !== group.value);
+        if (!row.hidden) visible++;
     }
-    document.getElementById("matches").textContent = limit.value || changed.checked ? visible + " 个场景" : "";
+    document.getElementById("matches").textContent = visible + " 个场景";
 }
+function orderScenes() {
+    const metric = sort.value;
+    const secondary = metric === "peak" ? "area" : "peak";
+    const value = (row, key) => row.dataset[key] === "" ? -1 : Number(row.dataset[key]);
+    body.append(...rows.slice().sort((a, b) => value(b, metric) - value(a, metric) ||
+                                             value(b, secondary) - value(a, secondary)));
+}
+if ([...group.options].some(option => option.value === location.hash.slice(1)))
+    group.value = location.hash.slice(1);
+group.addEventListener("change", filterScenes);
+sort.addEventListener("change", orderScenes);
 limit.addEventListener("input", filterScenes);
 changed.addEventListener("change", filterScenes);
+filterScenes();
 </script>''')
     path.write_text('\n'.join(page) + '\n</html>\n', encoding="utf-8")
 
