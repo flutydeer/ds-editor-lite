@@ -1,19 +1,16 @@
 #ifndef PROGRESSDIALOG_H
 #define PROGRESSDIALOG_H
 
-#include "Dialog.h"
+#include "QuickFormDialog.h"
 
 #include <lite/Tasking/TaskGlobal.h>
 
-class Button;
-class ProgressIndicator;
-
-class ProgressDialog : public Dialog {
+class ProgressDialog : public QuickFormDialog {
     Q_OBJECT
 
 public:
     explicit ProgressDialog(bool cancellable = true, bool canHide = true,
-                            QWidget *parent = nullptr);
+                            WindowDialogs::Owner parent = nullptr);
 
     void forceClose();
     void setProgressRange(double minimum, double maximum) const;
@@ -22,19 +19,25 @@ public:
     void setProgressStatus(TaskGlobal::Status status) const;
     void setCancellationEnabled(bool enabled);
 
+public slots:
+    void reject() override;
+
 signals:
     void canceled();
 
 protected:
-    void closeEvent(QCloseEvent *event) override;
     virtual void onCanceled();
 
+private slots:
+    void fitHeight();
+
 private:
+    void updateCommands();
     bool m_canHide;
+    const bool m_hasCancel;
     bool m_cancellable;
-    Button *m_btnHide = nullptr;
-    Button *m_btnCancel = nullptr;
-    ProgressIndicator *m_progressBar = nullptr;
+    int m_requiredHeight = 0;
+    QQuickItem *m_progressBar = nullptr;
 };
 
 #endif // PROGRESSDIALOG_H

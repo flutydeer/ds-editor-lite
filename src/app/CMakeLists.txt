@@ -14,7 +14,7 @@ if(MSVC)
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS
-    Core Widgets Network HttpServer Concurrent StateMachine LinguistTools GuiPrivate ShaderTools
+    Core Widgets Quick QuickControls2 Network HttpServer Concurrent StateMachine LinguistTools GuiPrivate ShaderTools
 )
 find_package(OpenGL)
 find_package(QWindowKit CONFIG REQUIRED)
@@ -65,7 +65,7 @@ foreach(_component IN ITEMS
 endforeach()
 
 list(REMOVE_ITEM _src "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
-add_library(EditorRuntime OBJECT ${_src})
+add_library(EditorRuntime OBJECT ${_src} Bootstrap/StartupDialog.qrc)
 set_target_properties(EditorRuntime PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON)
 target_include_directories(EditorRuntime PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}" "${LITE_BUILD_INCLUDE_DIR}" ${INTERVAL_TREE_INCLUDE_DIRS})
@@ -77,6 +77,7 @@ endif()
 target_link_libraries(EditorRuntime PUBLIC
         Qt6::Core
         Qt6::Widgets
+        Qt6::Quick
         Qt6::Network
         Qt6::HttpServer
         Qt6::Concurrent
@@ -95,8 +96,8 @@ target_link_libraries(EditorRuntime PUBLIC
         talcs::Widgets
         opendspx::converter
         opendspx::serializer
-        QWindowKit::Widgets
-        qtmediate::Widgets
+        QWindowKit::Quick
+        qtmediate::Core
         curve-util::curve-util
         lite::Core
         lite::ADT
@@ -125,22 +126,6 @@ lite_add_application(${PROJECT_NAME}
     QT_AUTOGEN
     SOURCES main.cpp
     LINKS_PRIVATE EditorRuntime
-)
-
-qt_add_shaders(EditorRuntime "editor_rhi_shaders"
-    BASE
-        UI/Views/Common/shaders
-    PREFIX
-        "/editor_rhi"
-    FILES
-        UI/Views/Common/shaders/solid.vert
-        UI/Views/Common/shaders/solid.frag
-        UI/Views/Common/shaders/texture.vert
-        UI/Views/Common/shaders/texture.frag
-        UI/Views/Common/shaders/scene.vert
-        UI/Views/Common/shaders/scene.frag
-        UI/Views/Common/shaders/overlay.vert
-        UI/Views/Common/shaders/overlay.frag
 )
 
 if(APPLE)

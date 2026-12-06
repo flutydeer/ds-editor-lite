@@ -1,115 +1,150 @@
 #include "PopupInlineEditLabel.h"
-
-#include <QApplication>
+#include "QuickInlineTextEdit.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
+#include "TransportPopupWindow.h"
+#include <lite/Support/ObjectContext.h>
 #include <QCursor>
-#include <QFrame>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QMouseEvent>
-#include <QStyle>
-#include <QTimer>
+#include <QScopedValueRollback>
+#include <QStyleHints>
+#include <QWindow>
+#include <QtMath>
+#include <utility>
 
-PopupInlineEditLabel::PopupInlineEditLabel(QWidget *parent) : InlineEditLabel(parent) {
-    m_clickTimer = new QTimer(this);
-    m_clickTimer->setSingleShot(true);
-    connect(m_clickTimer, &QTimer::timeout, this, &PopupInlineEditLabel::showPopup);
+PopupInlineEditLabel::PopupInlineEditLabel(QObject *owner)
+    : QObject(owner), m_owner(owner), m_context(SingletonRegistry::current()) {
+    ObjectContext::bind(this);
+    m_clickTimer.setSingleShot(true);
+    connect(&m_clickTimer, &QTimer::timeout, this, &PopupInlineEditLabel::openPopup);
 }
 
-void PopupInlineEditLabel::setPopupWidget(QFrame *popup) {
+void PopupInlineEditLabel::setText(const QString &text) {
+    if (m_text != text) {
+        m_text = text;
+        emit textChanged();
+    }
+}
+
+void PopupInlineEditLabel::setPopupWindow(TransportPopupWindow *popup) {
     m_popup = popup;
-    if (!m_popup)
-        return;
-    // The popup is a child so it shares this widget's lifetime, but it becomes
-    // its own top-level window (Qt::Popup) once shown.
-    m_popup->installEventFilter(this);
+    popup->QObject::setParent(this);
+    popup->installEventFilter(this);
 }
 
-QFrame *PopupInlineEditLabel::popupWidget() const {
-    return m_popup;
-}
-
-void PopupInlineEditLabel::preparePopup() {
-}
-
-void PopupInlineEditLabel::mousePressEvent(QMouseEvent *event) {
-    if (event->button() == Qt::RightButton) {
-        m_clickTimer->stop();
-        if (isPopupVisible()) {
-            m_hidingPopupFromCombo = true;
-            hidePopup();
-            m_hidingPopupFromCombo = false;
-        } else {
-            showPopup();
-        }
-        event->accept();
-        return;
-    }
-    if (event->button() != Qt::LeftButton) {
-        InlineEditLabel::mousePressEvent(event);
-        return;
-    }
-
-    if (isPopupVisible()) {
-        m_hidingPopupFromCombo = true;
-        hidePopup();
-        m_hidingPopupFromCombo = false;
-    } else {
-        m_clickTimer->start(QApplication::doubleClickInterval());
-    }
-    event->accept();
-}
-
-void PopupInlineEditLabel::mouseDoubleClickEvent(QMouseEvent *event) {
-    if (event->button() != Qt::LeftButton) {
-        InlineEditLabel::mouseDoubleClickEvent(event);
-        return;
-    }
-
-    m_clickTimer->stop();
-    hidePopup();
-    InlineEditLabel::mouseDoubleClickEvent(event);
-}
-
-bool PopupInlineEditLabel::eventFilter(QObject *watched, QEvent *event) {
-    if (m_popup && watched == m_popup &&
-        (event->type() == QEvent::Hide || event->type() == QEvent::Close)) {
-        if (!m_hidingPopupFromCombo && (QGuiApplication::mouseButtons() & Qt::LeftButton) &&
-            rect().contains(mapFromGlobal(QCursor::pos())))
-            m_ignoreNextShow = true;
-        setPopupVisible(false);
-    }
-    return InlineEditLabel::eventFilter(watched, event);
-}
-
-void PopupInlineEditLabel::showPopup() {
-    if (m_ignoreNextShow) {
-        m_ignoreNextShow = false;
-        setPopupVisible(false);
-        return;
-    }
-    if (!m_popup || m_popup->isVisible())
-        return;
-
-    emit popupAboutToShow();
-    preparePopup();
-    setPopupVisible(true);
-    presentPopup(mapToGlobal(QPoint(0, height())));
-}
-
-void PopupInlineEditLabel::hidePopup() {
-    if (m_popup && m_popup->isVisible())
-        m_popup->close();
-    setPopupVisible(false);
-}
-
-bool PopupInlineEditLabel::isPopupVisible() const {
+bool PopupInlineEditLabel::popupOpen() const {
     return m_popup && m_popup->isVisible();
 }
 
-void PopupInlineEditLabel::setPopupVisible(const bool visible) {
-    if (property("popupVisible").toBool() == visible)
+void PopupInlineEditLabel::press(QQuickItem *anchor, bool immediate) {
+    if (!anchor || !m_popup)
         return;
-    setProperty("popupVisible", visible);
-    style()->unpolish(this);
-    style()->polish(this);
-    update();
+    m_clickTimer.stop();
+    m_anchor = anchor;
+    if (popupOpen()) {
+        const QScopedValueRollback closing(m_closingFromAnchor, true);
+        m_popup->close();
+    } else if (immediate) {
+        openPopup();
+    } else {
+        m_clickTimer.start(QGuiApplication::styleHints()->mouseDoubleClickInterval());
+    }
+}
+
+void PopupInlineEditLabel::openPopup() {
+    if (std::exchange(m_ignoreNextOpen, false) || !m_anchor || popupOpen())
+        return;
+    const SingletonRegistry::Scope scope(m_context);
+    m_popup->setPresentationAnchor(m_anchor);
+    emit popupAboutToShow();
+    preparePopup();
+    presentPopup(m_anchor->mapToGlobal(QPointF(0, m_anchor->height())).toPoint());
+}
+
+bool PopupInlineEditLabel::editing() const {
+    return m_editor && m_editor->isEditing();
+}
+
+void PopupInlineEditLabel::beginEditing(QQuickItem *anchor, const QFont &font, const QString &name,
+                                        bool leading, bool trailing) {
+    if (!anchor || editing())
+        return;
+    m_anchor = anchor;
+    m_clickTimer.stop();
+    m_ignoreNextOpen = false;
+    if (popupOpen()) {
+        const QScopedValueRollback closing(m_closingFromAnchor, true);
+        m_popup->close();
+    }
+    if (!m_editor) {
+        m_editor = new QuickInlineTextEdit(anchor);
+        connect(m_editor, &QuickInlineTextEdit::textSubmitted, this,
+                [this](const QString &draft) { endEditing(draft, true); });
+        connect(m_editor, &QuickInlineTextEdit::editCancelled, this,
+                [this] { endEditing({}, false); });
+        const auto resize = [this, anchor] {
+            if (editing())
+                m_editor->setGeometry(anchor->boundingRect());
+        };
+        connect(anchor, &QQuickItem::widthChanged, this, resize);
+        connect(anchor, &QQuickItem::heightChanged, this, resize);
+    }
+    const auto palette = TransportPopupWindow::colors();
+    const auto color = [&](const QString &name) { return palette.value(name).value<QColor>(); };
+    QuickInlineTextEdit::Style style;
+    style.foreground = color(QStringLiteral("text.primary"));
+    style.background = color(QStringLiteral("surface.input"));
+    style.underline = color(QStringLiteral("control.border.focus"));
+    style.selection = color(QStringLiteral("selection.textFill"));
+    style.selectedText = color(QStringLiteral("selection.text"));
+    // Leave two inner pixels per side and space for the caret in the inline editor.
+    const int editWidth = qRound(QFontMetricsF(font).horizontalAdvance(m_text)) + 5;
+    style.horizontalPadding = qBound(0, qFloor((anchor->width() - editWidth) / 2), 12);
+    style.radius = leading ? 4 : 0;
+    style.rightRadius = trailing ? 4 : 0;
+    style.horizontalAlignment = Qt::AlignHCenter;
+    style.accessibleName = name;
+    m_initialText = m_text;
+    if (!m_editor->showAt(anchor->boundingRect(), m_text, font, style))
+        return;
+    emit editingChanged();
+    qApp->installEventFilter(this);
+    const SingletonRegistry::Scope scope(m_context);
+    emit editingStarted();
+}
+
+void PopupInlineEditLabel::endEditing(const QString &draft, bool submit) {
+    qApp->removeEventFilter(this);
+    emit editingChanged();
+    if (submit && draft != m_initialText) {
+        const SingletonRegistry::Scope scope(m_context);
+        submitText(draft);
+    }
+}
+
+bool PopupInlineEditLabel::eventFilter(QObject *object, QEvent *event) {
+    if (object == m_popup && event->type() == QEvent::Hide && m_anchor) {
+        const bool pressedAnchor = QGuiApplication::mouseButtons().testFlag(Qt::LeftButton) &&
+                                   m_anchor->contains(m_anchor->mapFromGlobal(QCursor::pos()));
+        if (pressedAnchor && !m_closingFromAnchor)
+            m_ignoreNextOpen = true;
+        if (pressedAnchor || m_closingFromAnchor)
+            m_popup->restoreOwnerFocus();
+    }
+    const auto type = event->type();
+    if (editing() && (type == QEvent::MouseButtonPress || type == QEvent::Wheel ||
+                      type == QEvent::Hide) && !m_editor->menuVisible()) {
+        auto *owner = quickItemWindow(m_anchor);
+        if (type == QEvent::MouseButtonPress) {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            const auto *surface = qobject_cast<QWindow *>(object);
+            if ((surface && surface != owner && surface != m_anchor->window()) ||
+                !m_editor->contains(mouse->globalPosition()))
+                m_editor->submit();
+        } else if (type == QEvent::Wheel || object == m_owner || object == owner) {
+            m_editor->submit();
+        }
+    }
+    return QObject::eventFilter(object, event);
 }

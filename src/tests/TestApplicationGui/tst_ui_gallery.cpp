@@ -1,19 +1,35 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/PresentationMarker.h"
+#include "TransportInput.h"
+#include "UI/Views/Common/TimelineMarkerPopup.h"
+#include "UI/Views/TrackEditor/TrackCanvasItem.h"
+#include "UI/Views/TrackEditor/InfoLane/InfoLaneItem.h"
+#include "../TestSupport/OptionsPanelFixture.h"
+#include <QStyleHints>
+#include <QStyle>
+#ifdef Q_OS_WIN
+#  include "PresentedClientCapture.h"
+#  include <QtGui/private/qguiapplication_p.h>
+#endif
+#include "QuickParameterInputs.h"
+#include "EditorFrameProfile.h"
 
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/WaveFixture.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/PlaybackController.h"
+#include "Controller/AudioDecodingController.h"
+#include "Model/AppOptions/AppOptions.h"
+#include "Model/AppStatus/AppStatus.h"
 #include "Model/Utils/ParamUtils.h"
 #include "Modules/Audio/AudioExporter.h"
 #include "Modules/Audio/AudioSettings.h"
 #include "Modules/ProjectConverters/MidiBatchImportDialog.h"
 #include "Modules/ProjectConverters/MidiConfigPage.h"
-#include "Modules/ProjectConverters/MidiConverterDialog.h"
 #include "Modules/ProjectFormats/ProjectImportConfigDialog.h"
-#include "Modules/FillLyric/Controls/PhonicTextEdit.h"
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
 #include "UI/Dialogs/Audio/AudioExportDialog.h"
 #include "UI/Dialogs/Audio/AudioExportProgressDialog.h"
@@ -22,40 +38,45 @@
 #include "UI/Dialogs/Base/TaskDialog.h"
 #include "UI/Dialogs/Extractor/ExtractPitchParamDialog.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
+#include "LyricInput.h"
+#include "../TestSupport/LyricRuleItems.h"
 #include "UI/Dialogs/Help/AboutDialog.h"
 #include "UI/Dialogs/Note/PhonemeEditorDialog.h"
 #include "UI/Dialogs/Note/QuantizeDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "UI/Dialogs/PackageManager/PackageManagerDialog.h"
-#include "UI/Dialogs/ResourceCheck/AudioResourcePage.h"
 #include "UI/Dialogs/ResourceCheck/ResourceCheckDialog.h"
 #include "UI/Dialogs/Search/SearchDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
+#include "../TestSupport/SpeakerMixInput.h"
 #include "UI/Dialogs/Timeline/EditTempoDialog.h"
+#include "UI/Views/MainTitleBar/TempoComboBox.h"
+#include "UI/Views/MainTitleBar/TimeSignatureComboBox.h"
 #include "UI/Dialogs/Timeline/EditTimeSignatureDialog.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
-#include "UI/Views/ClipEditor/CommonParamEditorView.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
-#include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
+#include "UI/Views/ClipEditor/ParamEditor/ParamEditorCanvas.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
-#include "UI/Views/TrackEditor/TracksGraphicsView.h"
-#include "UI/Views/TrackEditor/GraphicsItem/AbstractClipView.h"
-#include "UI/Views/TrackEditor/InfoLane/TimeAxisLaneView.h"
+#include "UI/Views/TrackEditor/TrackListHeaderView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
-#include "UI/Views/ClipEditor/PianoRoll/GhostNoteOverlay.h"
-#include "UI/Views/MainTitleBar/FilePopupWidget.h"
+#include "UI/Controls/PianoKeyboardItem.h"
+#include "UI/Views/ClipEditor/AudioView/AudioCanvasItem.h"
+#include "../TestSupport/QuickItems.h"
+#include "../TestSupport/EditorContextMenus.h"
+#include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
+#include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/TimeComboBox.h"
-#include "UI/Views/MainTitleBar/TimePopupWidget.h"
+#include "UI/Views/MainTitleBar/TimecodePopup.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Window/DetachedPanelWindow.h"
+#include "UI/Window/EditorWorkspaceHost.h"
 #include "UI/Window/DocumentWindowManager.h"
 #include "UI/Window/LogWindow.h"
 #include "UI/Window/TaskWindow.h"
+#include "Utils/WindowChromeCapture.h"
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
+#include "UI/Views/Common/EditorScrollBars.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -66,9 +87,9 @@
 #include <lite/Tasking/Task.h>
 #include <lite/Tasking/TaskManager.h>
 
-#include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFileInfo>
 #include <QFontMetrics>
@@ -79,22 +100,19 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QListWidget>
-#include <QLineEdit>
 #include <QMouseEvent>
 #include <QContextMenuEvent>
-#include <QCheckBox>
-#include <QMenu>
-#include <QPlainTextEdit>
+#include "../TestSupport/WindowDialogs.h"
 #include <QPainter>
 #include <QScopeGuard>
+#include <QSignalSpy>
 #include <QScopedValueRollback>
-#include <QTabWidget>
 #include <QTimer>
 #include <QTemporaryDir>
-#include <QLayout>
 #include <QRegularExpression>
 #include <QStringList>
+#include <QtMath>
+#include <rhi/qrhi.h>
 
 #include <numbers>
 #include <memory>
@@ -104,6 +122,565 @@
 #include <exception>
 
 namespace {
+    void captureTransport(MainWindow &window, const QDir &output) {
+        auto *playback = window.titleBar()->playbackView();
+        QVERIFY(playback);
+        window.raise();
+        window.requestActivate();
+        QTRY_VERIFY(window.isActive());
+        auto *chrome = window.titleBar();
+        QVERIFY(chrome && chrome->quickTitleBarItem());
+        QTRY_COMPARE(chrome->quickTitleBarItem()->opacity(), 1.0);
+        auto *time = playback->findChild<TimeComboBox *>(QStringLiteral("elTime"));
+        QVERIFY(time);
+        auto *readout = TransportInput::readout(time);
+        const auto *bar = playback->quickTransportItem();
+        auto *input = bar->window();
+        QVERIFY(readout && readout->isVisible());
+        QCOMPARE(input, &window);
+        const auto timePos = readout->mapToItem(bar, QPointF());
+        const auto start = bar->mapToScene(QPointF(0, timePos.y()));
+        const QRectF controls(start, QSizeF(timePos.x() - 1, readout->height()));
+        QVERIFY(!controls.isEmpty());
+        QVERIFY(output.mkpath(QStringLiteral("transport")));
+        const auto *rhi = input->rhi();
+        qInfo() << "Transport scene graph" << (rhi ? rhi->backendName() : "software") << "DPR"
+                << input->effectiveDevicePixelRatio();
+        const auto save = [&](const QString &state) {
+            QCoreApplication::processEvents();
+            const auto path = output.filePath("transport/" + state + ".png");
+            QVERIFY(TestSupport::grabQuickRect(*input, controls).save(path));
+        };
+        const auto loop = appStatus->loopSettings.get();
+        const bool autoPage = appStatus->trackAutoPageTurnEnabled;
+        const bool available = appStatus->trackAutoPageTurnAvailable;
+        const auto restore = qScopeGuard([&] {
+            playback->onPlaybackStatusChanged(playbackController->playbackStatus());
+            appStatus->loopSettings = loop;
+            appStatus->trackAutoPageTurnEnabled = autoPage;
+            appStatus->trackAutoPageTurnAvailable = available;
+        });
+        QTest::mouseMove(&window, QPoint(2, 2));
+        appStatus->loopSettings = LoopSettings{};
+        appStatus->trackAutoPageTurnEnabled = false;
+        appStatus->trackAutoPageTurnAvailable = true;
+        playback->onPlaybackStatusChanged(PlaybackGlobal::Stopped);
+        save(QStringLiteral("stopped"));
+        playback->onPlaybackStatusChanged(PlaybackGlobal::Playing);
+        save(QStringLiteral("playing"));
+        playback->onPlaybackStatusChanged(PlaybackGlobal::Paused);
+        save(QStringLiteral("paused"));
+        playback->onPlaybackStatusChanged(PlaybackGlobal::Stopped);
+        appStatus->loopSettings = LoopSettings(true, 480, 1920);
+        appStatus->trackAutoPageTurnEnabled = true;
+        save(QStringLiteral("loop-and-auto-page"));
+        appStatus->trackAutoPageTurnAvailable = false;
+        save(QStringLiteral("short-page"));
+        appStatus->loopSettings = LoopSettings{};
+        appStatus->trackAutoPageTurnEnabled = false;
+        appStatus->trackAutoPageTurnAvailable = true;
+        auto *button = bar->findChild<QQuickItem *>(QStringLiteral("btnStop"));
+        QVERIFY(button && button->isVisible());
+        auto *native = &window;
+        const auto global = button->mapToGlobal(button->boundingRect().center());
+        const auto stopCenter = native->mapFromGlobal(global).toPoint();
+        QCursor::setPos(global.toPoint());
+        QTest::mouseMove(native, stopCenter);
+        QTRY_VERIFY(button->property("hovered").toBool());
+        save(QStringLiteral("hover"));
+        QTest::mousePress(native, Qt::LeftButton, {}, stopCenter);
+        QTRY_VERIFY(button->property("down").toBool());
+        save(QStringLiteral("pressed"));
+        const QPoint outside(2, chrome->height() + 45);
+        QCursor::setPos(native->mapToGlobal(outside));
+        QTest::mouseRelease(native, Qt::LeftButton, {}, outside);
+        QTest::mouseMove(native, outside);
+        button->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(native, Qt::Key_Tab);
+        save(QStringLiteral("keyboard-focus"));
+    }
+
+    void comparePixels(const QImage &before, const QImage &after, QJsonObject &details,
+                       QImage *difference = nullptr) {
+        const auto size = before.size().expandedTo(after.size());
+        int different = 0, overEight = 0, maximum = 0;
+        for (int y = 0; y < size.height(); ++y) {
+            const auto *a = y < before.height()
+                                ? reinterpret_cast<const QRgb *>(before.constScanLine(y)) : nullptr;
+            const auto *b = y < after.height()
+                                ? reinterpret_cast<const QRgb *>(after.constScanLine(y)) : nullptr;
+            auto *out = difference ? reinterpret_cast<QRgb *>(difference->scanLine(y)) : nullptr;
+            for (int x = 0; x < size.width(); ++x) {
+                const bool inA = a && x < before.width(), inB = b && x < after.width();
+                int delta = inA == inB ? 0 : 255;
+                if (inA && inB)
+                    delta = std::max({std::abs(qRed(a[x]) - qRed(b[x])),
+                                      std::abs(qGreen(a[x]) - qGreen(b[x])),
+                                      std::abs(qBlue(a[x]) - qBlue(b[x]))});
+                different += delta > 0;
+                overEight += delta > 8;
+                maximum = std::max(maximum, delta);
+                if (out) {
+                    const auto shade = std::min(255, 4 * delta);
+                    out[x] = qRgb(shade, shade, shade);
+                }
+            }
+        }
+        details.insert("differingPixels", different);
+        details.insert("pixelsOver8", overEight);
+        details.insert("maximumChannelDelta", maximum);
+        details.insert("referenceWidth", before.width());
+        details.insert("referenceHeight", before.height());
+    }
+
+    void compareCanvas(const QImage &candidate, const QString &referencePath,
+                       const QString &differencePath, QJsonObject &details) {
+        const auto before = QImage(referencePath).convertToFormat(QImage::Format_RGB32);
+        QVERIFY2(!before.isNull(), qPrintable(referencePath));
+        const auto after = candidate.convertToFormat(QImage::Format_RGB32);
+        QImage difference(before.size().expandedTo(after.size()), QImage::Format_RGB32);
+        comparePixels(before, after, details, &difference);
+        QVERIFY(difference.save(differencePath));
+    }
+
+    void saveCanvas(const QImage &frame, const QDir &output, const QString &name,
+                    QJsonObject details, QJsonObject &report, const QString &reference) {
+        QVERIFY(!frame.isNull());
+        QVERIFY(frame.save(output.filePath(name + QStringLiteral(".png"))));
+        if (!reference.isEmpty())
+            compareCanvas(frame, QDir(reference).filePath(name + QStringLiteral(".png")),
+                          output.filePath(name + QStringLiteral("-difference.png")), details);
+        details.insert("width", frame.width());
+        details.insert("height", frame.height());
+        report.insert(name, details);
+    }
+
+    using TestSupport::pianoPoint;
+
+    QRect scenePixels(const QRectF &bounds, qreal dpr) {
+        const auto topLeft = (bounds.topLeft() * dpr).toPoint();
+        const auto bottomRight = (bounds.bottomRight() * dpr).toPoint();
+        return {topLeft, QSize(bottomRight.x() - topLeft.x(), bottomRight.y() - topLeft.y())};
+    }
+
+    QImage captureQuickViewport(QQuickWindow &surface, const QQuickItem &viewport) {
+        return TestSupport::grabQuickItem(surface, viewport);
+    }
+
+    void openClipTitle(TrackCanvasItem &canvas, const Clip &clip) {
+        auto *item = &canvas;
+        auto *surface = canvas.window();
+        QVERIFY(surface);
+        surface->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), surface);
+        QTRY_VERIFY(item->clipPresentation(clip.id()).has_value());
+        const auto title =
+            item->clipPresentation(clip.id())->titleViewportRect.intersected(item->boundingRect());
+        QVERIFY(!title.isEmpty());
+        const auto point = item->mapToScene(title.center()).toPoint();
+        QTest::mouseDClick(surface, Qt::LeftButton, {}, point);
+    }
+
+    void captureClipTitle(TrackEditorView &owner, const Clip &clip,
+                          const QDir &directory, QJsonObject &report) {
+        auto *hints = QGuiApplication::styleHints();
+        const int blink = hints->cursorFlashTime();
+        hints->setCursorFlashTime(0);
+        const auto restore = qScopeGuard([&] { hints->setCursorFlashTime(blink); });
+        auto *canvas = owner.canvas();
+        auto *surface = canvas->window();
+        QVERIFY(canvas && surface);
+        auto *viewport = canvas;
+        QVERIFY(viewport && viewport->isVisible());
+        const auto dpr = surface->effectiveDevicePixelRatio();
+        const auto canvasBounds = viewport->mapRectToScene(viewport->boundingRect());
+        const auto canvasArea = scenePixels(canvasBounds, dpr);
+        QImage frame;
+        QImage presented;
+        QJsonObject details;
+        std::function<void(bool, QImage &)> captureState;
+        const auto recordField = [&](const QQuickItem &input) {
+            const auto field = input.mapRectToItem(viewport, input.boundingRect());
+            const auto bounds = input.mapRectToScene(input.boundingRect());
+            details.insert("fieldX", field.x());
+            details.insert("fieldY", field.y());
+            details.insert("windowX", bounds.x());
+            details.insert("windowY", bounds.y());
+#ifdef Q_OS_WIN
+            if (QGuiApplication::platformName() != QStringLiteral("windows"))
+                return;
+            const QRect area((bounds.topLeft() * dpr).toPoint(), frame.size());
+            const auto selectionColor =
+                ThemeManager::instance()->semanticColor(QStringLiteral("selection.textFill"));
+            const auto hasSelection = [selectionColor](const QImage &image, int row) {
+                int matches = 0;
+                for (int n = 2; n <= 6; ++n) {
+                    const auto color = image.pixelColor(n * image.width() / 8, row);
+                    const int delta = std::max({qAbs(color.red() - selectionColor.red()),
+                                                qAbs(color.green() - selectionColor.green()),
+                                                qAbs(color.blue() - selectionColor.blue())});
+                    matches += delta <= 4;
+                }
+                return matches >= 4;
+            };
+            // Use the selected text inside the field, away from the rasterized top edge.
+            int selectionRow = qCeil(dpr);
+            while (selectionRow < frame.height() && !hasSelection(frame, selectionRow))
+                ++selectionRow;
+            QVERIFY2(selectionRow < frame.height(), "The clip title selection was not rendered");
+            captureState = [surface, area, canvasArea, hasSelection, selectionRow, &directory,
+                            &details](bool editing, QImage &result) {
+                surface->update();
+                QGuiApplication::sync();
+                const auto sample = [&] {
+                    QString reason;
+                    const auto screen = capturePresentedClient(*surface, reason);
+                    if (screen.isNull()) {
+                        details.insert("presentationCapture", reason);
+                        return true;
+                    }
+                    if (!screen.rect().contains(area))
+                        return false;
+                    result = screen.copy(area);
+                    // The desktop may still be showing the frame before the edit changed.
+                    if (hasSelection(result, selectionRow) != editing)
+                        return false;
+                    if (!editing && screen.rect().contains(canvasArea)) {
+                        const auto path = directory.filePath(QStringLiteral("tracks-presented.png"));
+                        return screen.copy(canvasArea).save(path);
+                    }
+                    return true;
+                };
+                QTRY_VERIFY2_WITH_TIMEOUT(sample(), "The expected clip title state was not presented", 3000);
+            };
+            captureState(true, presented);
+#endif
+        };
+        {
+            openClipTitle(*canvas, clip);
+            if (QTest::currentTestFailed())
+                return;
+            auto *input = viewport->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+            QVERIFY(input && input->isVisible() && input->property("text").toString() == clip.name());
+            const auto close = qScopeGuard([&] { canvas->cancelClipTitleEditing(); });
+            QCOMPARE(input->property("selectedText").toString(), clip.name());
+            QSignalSpy drawn(canvas, &EditorCanvasItem::frameSubmitted);
+            canvas->requestFrame();
+            QTRY_VERIFY(!drawn.isEmpty());
+            frame = captureQuickViewport(*surface, *input);
+            QVERIFY(!frame.isNull());
+            details.insert("cursorWidth", QApplication::style()->pixelMetric(QStyle::PM_TextCursorWidth));
+            recordField(*input);
+            if (QTest::currentTestFailed())
+                return;
+        }
+        details.insert("dpr", dpr);
+        const QString reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
+        saveCanvas(frame, directory, QStringLiteral("clip-title"), details, report, reference);
+        QTest::mouseMove(surface, QPoint(1, 1));
+        const auto bars = canvas->findChildren<EditorScrollBar *>();
+        QTRY_VERIFY_WITH_TIMEOUT(std::all_of(bars.cbegin(), bars.cend(), [](const auto *bar) {
+            return !bar->isVisible() || bar->handleHasFaded();
+        }), 6000);
+        QSignalSpy submitted(canvas, &EditorCanvasItem::frameSubmitted);
+        canvas->requestFrame();
+        QTRY_VERIFY(!submitted.isEmpty());
+        const auto client = surface->grabWindow();
+        QVERIFY(client.rect().contains(canvasArea));
+        saveCanvas(client.copy(canvasArea), directory, QStringLiteral("tracks-client"),
+                   {{"dpr", dpr}, {"windowX", canvasBounds.x()}, {"windowY", canvasBounds.y()}},
+                   report,
+                   QFileInfo::exists(QDir(reference).filePath(QStringLiteral("tracks-client.png")))
+                       ? reference : QString());
+        if (!presented.isNull()) {
+            saveCanvas(presented, directory, QStringLiteral("clip-title-presented"), details, report,
+                       QFileInfo::exists(QDir(reference).filePath(QStringLiteral("clip-title-presented.png")))
+                           ? reference : QString());
+            QImage underlay;
+            captureState(false, underlay);
+            if (!underlay.isNull())
+                QVERIFY(underlay.save(directory.filePath(QStringLiteral("clip-title-backdrop.png"))));
+        }
+    }
+
+    QImage presentedClientFrame(QQuickWindow &window, QJsonObject &report);
+
+    void capturePianoInlineText(ClipEditorView &editor, const Note &note,
+                                const QDir &directory, QJsonObject &report) {
+        auto *viewport = editor.findChild<PianoRollCanvasItem *>();
+        QVERIFY(viewport);
+        auto *surface = viewport->window();
+        QVERIFY(viewport && viewport->isVisible() && surface && surface->isVisible());
+        const auto tick = note.localStart() + note.length() / 2.0;
+        const auto noteHeight = ClipEditorGlobal::noteHeight * viewport->scaleY();
+        const auto noteCenter = [&] { return pianoPoint(*viewport, tick, note.keyIndex()); };
+        const QPoint pronunciationOffset(0, qRound(noteHeight / 2) + 7);
+        const auto previous = editor.viewState();
+        const bool needsCenter = !viewport->contains(noteCenter()) ||
+                                 !viewport->contains(noteCenter() + pronunciationOffset);
+        const auto restoreViewport = qScopeGuard([&] {
+            if (needsCenter)
+                editor.centerAt(previous.centerTick, previous.centerKeyIndex);
+        });
+        if (needsCenter) {
+            QVERIFY(editor.centerAt(tick, note.keyIndex()));
+            QTRY_VERIFY(viewport->contains(noteCenter() + pronunciationOffset));
+        }
+        const auto dpr = surface->effectiveDevicePixelRatio();
+        auto *hints = QGuiApplication::styleHints();
+        const auto blink = hints->cursorFlashTime();
+        hints->setCursorFlashTime(0);
+        const auto restore = qScopeGuard([&] { hints->setCursorFlashTime(blink); });
+        for (const bool pronunciation : {false, true}) {
+            const auto point = noteCenter() + (pronunciation ? pronunciationOffset : QPoint{});
+            QVERIFY(viewport->contains(point));
+            const auto scenePoint = viewport->mapToScene(point).toPoint();
+            QTest::mouseDClick(surface, Qt::LeftButton, {}, scenePoint);
+            QTest::mouseRelease(surface, Qt::LeftButton, {}, scenePoint);
+            auto *field =
+                viewport->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+            QTRY_VERIFY(field && field->isVisible() && field->hasActiveFocus());
+            const auto expected = pronunciation ? note.pronunciation().result() : note.lyric();
+            QVERIFY(!expected.isEmpty());
+            QCOMPARE(field->property("text").toString(), expected);
+            const auto logical = field->mapRectToScene(field->boundingRect());
+            const auto pixels = scenePixels(logical, dpr);
+            const auto close = qScopeGuard([&] { QTest::keyClick(surface, Qt::Key_Escape); });
+            const QString name = pronunciation ? QStringLiteral("pronunciation-edit")
+                                               : QStringLiteral("lyric-edit");
+            for (const bool selected : {true, false}) {
+                if (!selected)
+                    QTest::keyClick(surface, Qt::Key_End);
+                QCoreApplication::processEvents();
+                QSignalSpy drawn(viewport, &EditorCanvasItem::frameSubmitted);
+                viewport->requestFrame();
+                QTRY_VERIFY(!drawn.isEmpty());
+                // Use the client's raster origin for both captures at fractional display scales.
+                const auto frame = surface->grabWindow();
+                QVERIFY(frame.rect().contains(pixels));
+                const auto state = selected ? name + "-selected" : name;
+                const auto reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
+                const auto crop = frame.copy(pixels).convertToFormat(QImage::Format_RGB32);
+                QJsonObject details{{"dpr", dpr}, {"windowX", logical.x()}, {"windowY", logical.y()}};
+                surface->update();
+                QGuiApplication::sync();
+                QImage presented;
+                const auto ready = [&] {
+                    const auto client = presentedClientFrame(*surface, details);
+                    if (client.isNull())
+                        return true;
+                    if (!client.rect().contains(pixels))
+                        return false;
+                    presented = client.copy(pixels).convertToFormat(QImage::Format_RGB32);
+                    // Wait for both the field fill and the active selection state to be displayed.
+                    const auto matches = [&](int x) {
+                        const auto mid = crop.height() / 2;
+                        const auto expected = crop.pixelColor(x, mid);
+                        const auto actual = presented.pixelColor(x, mid);
+                        return std::max({qAbs(actual.red() - expected.red()),
+                                         qAbs(actual.green() - expected.green()),
+                                         qAbs(actual.blue() - expected.blue())}) <= 4;
+                    };
+                    return matches(crop.width() / 2) && matches(qRound(6 * dpr));
+                };
+                QTRY_VERIFY2_WITH_TIMEOUT(ready(), "The piano roll text field was not presented", 3000);
+                saveCanvas(crop, directory, state, details, report, reference);
+                if (!presented.isNull())
+                    saveCanvas(presented, directory, state + "-presented", details, report, reference);
+            }
+        }
+    }
+
+    template <class Canvas>
+    void captureCanvas(QObject &owner, const QDir &output, const QString &name,
+                       QJsonObject &report, bool includeClient = false) {
+        auto *viewport = owner.findChild<Canvas *>();
+        QVERIFY(viewport);
+        auto *item = viewport;
+        auto *surface = item->window();
+        QSignalSpy submitted(viewport, &Canvas::frameSubmitted);
+        QVERIFY(item && item->isVisible() && surface && surface->isVisible());
+        viewport->requestFrame();
+        QTRY_VERIFY(!submitted.isEmpty());
+        const auto *device = surface->rhi();
+        if (!device)
+            QCOMPARE(surface->rendererInterface()->graphicsApi(),
+                     QSGRendererInterface::Software);
+        const auto frame = captureQuickViewport(*surface, *item);
+        QJsonObject details{{"startTick", viewport->startTick()}, {"endTick", viewport->endTick()},
+                            {"dpr", surface->effectiveDevicePixelRatio()},
+                            {"api", device ? QString::fromLatin1(device->backendName())
+                                           : QStringLiteral("Qt Quick software")}};
+        if constexpr (requires { viewport->topKeyIndex(); viewport->bottomKeyIndex(); }) {
+            details.insert("topKey", viewport->topKeyIndex());
+            details.insert("bottomKey", viewport->bottomKeyIndex());
+        }
+        const auto reference = qEnvironmentVariable("LITE_EDITOR_CANVAS_REFERENCE");
+        saveCanvas(frame, output, name, details, report, reference);
+        if (includeClient) {
+            const auto dpr = surface->effectiveDevicePixelRatio();
+            const auto pixels = scenePixels(item->mapRectToScene(item->boundingRect()), dpr);
+            const auto client = surface->grabWindow();
+            QVERIFY(client.rect().contains(pixels));
+            const auto clientName = name + QStringLiteral("-client");
+            saveCanvas(client.copy(pixels), output, clientName, details, report,
+                       QFileInfo::exists(QDir(reference).filePath(clientName + ".png"))
+                           ? reference : QString());
+        }
+    }
+
+    void captureKeyboard(PianoKeyboardItem &item, const QDir &output, const QString &name,
+                         QJsonObject &report, const QString &reference) {
+        auto *surface = item.window();
+        QVERIFY(item.isVisible() && surface);
+        QSignalSpy rendered(surface, &QQuickWindow::afterRendering);
+        item.update();
+        QTRY_VERIFY(!rendered.isEmpty());
+        const auto frame = captureQuickViewport(*surface, item);
+        const auto dpr = surface->effectiveDevicePixelRatio();
+        if (!reference.isEmpty()) {
+            QCOMPARE(dpr, 1.0);
+            const QImage original(QDir(reference).filePath(name + ".png"));
+            QVERIFY(!original.isNull());
+            QCOMPARE(frame.size(), original.size());
+        }
+        saveCanvas(frame, output, name, {{"dpr", dpr}}, report, reference);
+    }
+
+    void captureEditorKeyboards(ClipEditorView &editor, const QDir &directory,
+                                QJsonObject &report, const QString &reference = {}) {
+        auto *keyboard = editor.findChild<PianoKeyboardItem *>();
+        QVERIFY(keyboard);
+        keyboard->setHoveredKeyIndex(60);
+        captureKeyboard(*keyboard, directory, QStringLiteral("piano-keyboard"), report, reference);
+        if (QTest::currentTestFailed())
+            return;
+
+        AppOptionsDialog preview(keyboard->window());
+        preview.setFlag(Qt::WindowDoesNotAcceptFocus);
+        preview.selectOption(AppOptionsGlobal::Midi);
+        preview.resize(900, 600);
+        preview.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&preview));
+        auto *previewKeys = qobject_cast<PianoKeyboardItem *>(TestSupport::settingsItem(
+            preview.bodyItem(), QStringLiteral("midiPreviewKeyboard")));
+        QVERIFY(previewKeys);
+        TestSupport::revealSetting(preview, previewKeys);
+        if (QTest::currentTestFailed())
+            return;
+        previewKeys->setHeldKey(60, true);
+        previewKeys->setHeldKey(61, true);
+        captureKeyboard(*previewKeys, directory, QStringLiteral("midi-keyboard"), report, reference);
+    }
+
+    void writeCanvasViewports(const QDir &directory, const QJsonObject &report) {
+        QFile manifest(directory.filePath(QStringLiteral("viewports.json")));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        const auto bytes = QJsonDocument(report).toJson();
+        QCOMPARE(manifest.write(bytes), bytes.size());
+    }
+
+    QImage presentedClientFrame(QQuickWindow &window, QJsonObject &report) {
+        QString reason, method;
+#ifdef Q_OS_WIN
+        QImage frame = capturePresentedClient(window, reason);
+        method = QStringLiteral("windows-graphics-capture");
+        if (frame.isNull() && qEnvironmentVariable("LITE_SCREENSHOT_DESKTOP_CAPTURE") == "1") {
+            report.insert("graphicsCaptureFailure", reason);
+            frame = WindowFrameUtils::capturePresentedClient(window, reason);
+            method = QStringLiteral("windows-desktop-client");
+        }
+#else
+        const QImage frame = WindowFrameUtils::capturePresentedClient(window, reason);
+#  ifdef Q_OS_MACOS
+        method = QStringLiteral("screencapturekit-client");
+#  else
+        method = QStringLiteral("x11-client-without-compositor");
+#  endif
+#endif
+        report.insert("available", !frame.isNull());
+        if (!frame.isNull())
+            report.insert("method", method);
+        else
+            report.insert("reason", reason);
+        return frame;
+    }
+
+    void capturePresentedEditor(EditorWorkspaceHost &window, const QDir &output) {
+        const QString folder = QStringLiteral("presented-client");
+        QVERIFY(output.mkpath(folder));
+        const QDir files(output.filePath(folder));
+        QJsonObject report;
+        QCoreApplication::processEvents();
+        window.update();
+        QGuiApplication::sync();
+        QImage frame = presentedClientFrame(window, report);
+        bool synchronized = true;
+        if (!frame.isNull()) {
+            TestSupport::PresentationMarker marker(*window.contentItem());
+            marker.setPosition(QPointF(window.width() / 2, window.height() / 2));
+            const auto awaitMarker = [&](bool visible) {
+                window.update();
+                QGuiApplication::sync();
+                return QTest::qWaitFor([&] {
+                    frame = presentedClientFrame(window, report);
+                    return !frame.isNull() && marker.presentIn(frame) == visible;
+                }, 3000);
+            };
+            const auto appeared = awaitMarker(true);
+            marker.setVisible(false);
+            const auto disappeared = awaitMarker(false);
+            synchronized = appeared && disappeared;
+            report.insert("presentationSynchronized", synchronized);
+        }
+        if (!frame.isNull()) {
+            const auto reference = window.grabWindow().convertToFormat(QImage::Format_RGB32);
+            const auto presented = frame.convertToFormat(QImage::Format_RGB32);
+            QCOMPARE(presented.size(), reference.size());
+            QVERIFY(reference.save(files.filePath(QStringLiteral("qt-client.png"))));
+            QVERIFY(frame.save(files.filePath(report.value("method").toString() + ".png")));
+            QImage difference(reference.size(), QImage::Format_RGB32);
+            comparePixels(reference, presented, report, &difference);
+            QVERIFY(difference.save(files.filePath(QStringLiteral("difference.png"))));
+            QJsonArray regions;
+            const auto scale = window.effectiveDevicePixelRatio();
+            const auto recordRegion = [&](const QQuickItem *item) {
+                if (!item->isVisible() || item->window() != &window)
+                    return;
+                const auto physical = scenePixels(item->mapRectToScene(item->boundingRect()), scale);
+                const auto bounds = reference.rect().intersected(physical);
+                if (bounds.isEmpty())
+                    return;
+                QJsonObject region{
+                    {"class",  item->metaObject()->className()},
+                    {"name",   item->objectName()             },
+                    {"x",      bounds.x()                     },
+                    {"y",      bounds.y()                     },
+                    {"width",  bounds.width()                 },
+                    {"height", bounds.height()                }
+                };
+                comparePixels(reference.copy(bounds), presented.copy(bounds), region);
+                regions.append(region);
+            };
+            const auto visit = [&](auto &&self, const QQuickItem *item) -> void {
+                if (!item->isVisible())
+                    return;
+                if (!item->objectName().isEmpty() || qobject_cast<const EditorCanvasItem *>(item))
+                    recordRegion(item);
+                for (auto *child : item->childItems())
+                    self(self, child);
+            };
+            visit(visit, window.contentItem());
+            report.insert("regions", regions);
+        }
+        QSaveFile manifest(files.filePath(QStringLiteral("capture.json")));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        const auto bytes = QJsonDocument(report).toJson();
+        QCOMPARE(manifest.write(bytes), bytes.size());
+        QVERIFY(manifest.commit());
+        QVERIFY2(synchronized, "The display did not present the current editor page");
+    }
+
     // Keep the real task widget at a reproducible progress point during capture.
     class GalleryTask final : public Task {
     protected:
@@ -169,9 +746,19 @@ namespace {
             throw std::runtime_error(message.toStdString());
     }
 
+    void resizeLyricGalleryDialog(LyricDialog &dialog) {
+        constexpr QSize captureSize(960, 640);
+        dialog.resize(captureSize);
+        requireCapture(QTest::qWaitFor([&] {
+                           const auto *root = dialog.rootObject();
+                           return dialog.size() == captureSize && root &&
+                               root->size() == QSizeF(captureSize);
+                       }), QStringLiteral("The lyric dialog did not lay out its capture size"));
+    }
+
     class Gallery {
     public:
-        enum class Capture { NativeWindow, WindowsVisibleFrame, WidgetContent };
+        enum class Capture { NativeWindow, WindowsVisibleFrame };
 
         explicit Gallery(const QString &outputDirectory) : m_output(outputDirectory) {
         }
@@ -180,16 +767,18 @@ namespace {
             const QFileInfo sourceInfo(m_output.filePath(name));
             QFile report(sourceInfo.dir().filePath(sourceInfo.completeBaseName() + ".json"));
             QString method = QStringLiteral("reference-image");
+            QJsonObject client;
             if (report.open(QIODevice::ReadOnly)) {
-                method = QJsonDocument::fromJson(report.readAll())
-                             .object()
-                             .value(QStringLiteral("captureMethod"))
-                             .toString(method);
+                const auto metadata = QJsonDocument::fromJson(report.readAll()).object();
+                method = metadata.value(QStringLiteral("captureMethod")).toString(method);
+                for (const auto key : {"clientFile", "clientCaptureMethod", "clientSize",
+                                       "devicePixelRatio", "frameMargins", "contentsRect"})
+                    client.insert(key, metadata.value(key));
             }
             const auto moduleDirectory = QStringLiteral("modules/%1").arg(moduleId(module));
             if (QDir::cleanPath(sourceInfo.absolutePath()) ==
                 QDir::cleanPath(QDir(m_output.filePath(moduleDirectory)).absolutePath())) {
-                addImage(module, title, sourceInfo.filePath(), method);
+                addImage(module, title, sourceInfo.filePath(), method, client);
                 return;
             }
             const auto path = imagePath(module, title);
@@ -205,55 +794,26 @@ namespace {
             requireCapture(source.error() == QFileDevice::NoError, source.errorString());
             requireCapture(destination.write(bytes) == bytes.size(), destination.errorString());
             requireCapture(destination.commit(), destination.errorString());
-            addImage(module, title, path, method);
+            addImage(module, title, path, method, client);
         }
 
-        void take(QWidget &widget, const Module module, const QString &title,
-                  const Capture capture = Capture::NativeWindow) {
-            // QWidget::grab renders the panel directly, even when its native host
-            // is occluded. Only compositor captures require an exposed window.
-            if (capture != Capture::WidgetContent)
-                requireCapture(QTest::qWaitForWindowExposed(widget.window()),
-                               QStringLiteral("Screenshot operation failed: %1").arg(title));
-            requireCapture(QTest::qWaitFor([&] { return widget.isVisible(); }),
-                           QStringLiteral("Widget was not visible: %1").arg(title));
-            // Tab/preview switches can resize a native window. Complete Qt layout
-            // and repaint before allowing the compositor to capture its next frame.
-            QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-            if (widget.layout())
-                widget.layout()->activate();
-            widget.repaint();
-            QTest::qWait(300);
-            requireCapture(
-                m_output.mkpath(QStringLiteral("modules/%1").arg(moduleId(module))),
-                QStringLiteral("Screenshot directory, image allocation or summary write failed"));
+        void show(QQuickWindow &window, Module module, const QString &title) {
+            const auto hide = qScopeGuard([&] { window.hide(); });
+            captureWindow(window, module, title, Capture::NativeWindow, true);
+        }
+
+        void take(QQuickWindow &window, Module module, const QString &title,
+                  Capture capture = Capture::NativeWindow) {
+            captureWindow(window, module, title, capture, false);
+        }
+
+        void addQuickFrame(const QImage &frame, Module module, const QString &title) {
+            requireCapture(m_output.mkpath(QStringLiteral("modules/%1").arg(moduleId(module))),
+                           QStringLiteral("Screenshot directory creation failed"));
             const auto path = imagePath(module, title);
-            QString method;
-            if (capture == Capture::WidgetContent) {
-                // Custom editor panels and popups do not need a repeated host window.
-                // Keep exactly their rendered contents, without adding decorative chrome.
-                requireCapture(widget.grab().save(path),
-                               QStringLiteral("Screenshot operation failed: %1").arg(title));
-                method = QStringLiteral("qt-widget-content");
-            } else {
-                requireCapture(widget.isWindow(),
-                               QStringLiteral("Screenshot operation failed: %1").arg(title));
-                const auto bounds = capture == Capture::WindowsVisibleFrame
-                                        ? WindowFrameUtils::CaptureBounds::WindowsVisibleFrame
-                                        : WindowFrameUtils::CaptureBounds::Default;
-                requireCapture(
-                    WindowFrameUtils::captureWindowChrome(&widget, path, &method, bounds),
-                    QStringLiteral("Screenshot operation failed: %1").arg(title));
-            }
-            qInfo().noquote() << "Captured" << title << "using" << method << "to" << path;
-            addImage(module, title, path, method);
-        }
-
-        void show(QWidget &window, const Module module, const QString &title) {
-            window.show();
-            window.activateWindow();
-            take(window, module, title);
-            window.hide();
+            requireCapture(!frame.isNull() && frame.save(path),
+                           QStringLiteral("Screenshot operation failed: %1").arg(title));
+            addImage(module, title, path, QStringLiteral("qt-quick-window"));
         }
 
         void writeSheet() const {
@@ -409,7 +969,7 @@ namespace {
                     painter.drawText(placement.caption,
                                      Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
                                      entry.title);
-                    imageReports.append(QJsonObject{
+                    QJsonObject shot{
                         {"caption",       entry.title                                   },
                         {"file",          m_output.relativeFilePath(entry.path)         },
                         {"captureMethod", entry.captureMethod                           },
@@ -418,7 +978,10 @@ namespace {
                         {"imageRect",     rectJson(placement.image)                     },
                         {"captionRect",   rectJson(placement.caption)                   },
                         {"row",           placement.row                                 }
-                    });
+                    };
+                    for (auto it = entry.client.begin(); it != entry.client.end(); ++it)
+                        shot.insert(it.key(), it.value());
+                    imageReports.append(shot);
                 }
                 sectionReports.append(QJsonObject{
                     {"id",          moduleId(section.module)                                             },
@@ -453,12 +1016,121 @@ namespace {
             const auto json = QJsonDocument(report).toJson();
             requireCapture(manifest.write(json) == json.size(), manifest.errorString());
             requireCapture(manifest.commit(), manifest.errorString());
+            const auto reference = qEnvironmentVariable("LITE_UI_GALLERY_REFERENCE");
+            if (!reference.isEmpty())
+                compareReference(QDir(reference));
             qInfo("Wrote %lld screenshots in %lld UI modules to ui-review.png",
                   static_cast<long long>(m_entries.size()),
                   static_cast<long long>(sections.size()));
         }
 
     private:
+        void captureWindow(QQuickWindow &window, Module module, const QString &title,
+                           Capture capture, bool showWindow) {
+            bool frameQueued = false;
+            QObject observer;
+            // The software render loop can submit the first frame during exposure.
+            QObject::connect(&window, &QQuickWindow::frameSwapped, &observer,
+                             [&frameQueued] { frameQueued = true; });
+            if (showWindow) {
+                window.show();
+                window.requestActivate();
+            }
+            requireCapture(QTest::qWaitForWindowExposed(&window),
+                           QStringLiteral("Window was not exposed: %1").arg(title));
+            if (!frameQueued)
+                window.update();
+            requireCapture(QTest::qWaitFor([&] { return frameQueued; }),
+                           QStringLiteral("Window did not present a frame: %1").arg(title));
+            requireCapture(m_output.mkpath(QStringLiteral("modules/%1").arg(moduleId(module))),
+                           QStringLiteral("Screenshot directory creation failed"));
+            const auto path = imagePath(module, title);
+            QString method;
+            const auto bounds = capture == Capture::WindowsVisibleFrame
+                                    ? WindowFrameUtils::CaptureBounds::WindowsVisibleFrame
+                                    : WindowFrameUtils::CaptureBounds::Default;
+            requireCapture(WindowChromeCapture::save(window, path, moduleId(module), title, method,
+                                                     bounds),
+                           QStringLiteral("Screenshot operation failed: %1").arg(title));
+            auto metadata = captureClient(window, path);
+            metadata.insert("devicePixelRatio", window.devicePixelRatio());
+            metadata.insert("contentsRect", rectJson(QRect(QPoint(), window.size())));
+            const auto margins = window.frameMargins();
+            metadata.insert("frameMargins", QJsonArray{margins.left(), margins.top(), margins.right(),
+                                                       margins.bottom()});
+            addImage(module, title, path, method, metadata);
+        }
+
+        void compareReference(const QDir &reference) const {
+            QFile source(reference.filePath(QStringLiteral("catalog.json")));
+            requireCapture(source.open(QIODevice::ReadOnly), source.errorString());
+            const auto catalog = QJsonDocument::fromJson(source.readAll()).object();
+            auto remaining = catalog.value("modules").toObject();
+            requireCapture(!remaining.isEmpty() && catalog.value("theme").toString() == captureTheme(),
+                           QStringLiteral("Missing or mismatched gallery reference: %1").arg(source.fileName()));
+            QJsonArray compared, added;
+            for (const auto &entry : m_entries) {
+                const auto module = moduleId(entry.module);
+                auto originals = remaining.value(module).toObject();
+                const auto original = originals.take(entry.title).toObject();
+                const auto relative = m_output.relativeFilePath(entry.path);
+                QJsonObject details{{"module", module}, {"caption", entry.title}, {"file", relative}};
+                if (original.isEmpty()) {
+                    added.append(details);
+                    continue;
+                }
+                remaining.insert(module, originals);
+                const auto originalPath = reference.filePath(original.value("file").toString());
+                const auto before = QImage(originalPath).convertToFormat(QImage::Format_RGB32);
+                const auto after = QImage(entry.path).convertToFormat(QImage::Format_RGB32);
+                requireCapture(!before.isNull() && !after.isNull(),
+                               QStringLiteral("Cannot compare gallery images for %1").arg(entry.title));
+                QImage difference(before.size().expandedTo(after.size()), QImage::Format_RGB32);
+                comparePixels(before, after, details, &difference);
+                const auto diff = QStringLiteral("differences/") + relative;
+                requireCapture(m_output.mkpath(QFileInfo(diff).path()) &&
+                                   difference.save(m_output.filePath(diff)),
+                               QStringLiteral("Cannot save difference for %1").arg(entry.title));
+                details.insert("difference", diff);
+                details.insert("reference", m_output.relativeFilePath(originalPath));
+                details.insert("referenceMethod", original.value("captureMethod"));
+                details.insert("captureMethod", entry.captureMethod);
+                details.insert("width", after.width());
+                details.insert("height", after.height());
+                compared.append(details);
+            }
+            for (auto it = remaining.begin(); it != remaining.end();) {
+                if (it.value().toObject().isEmpty())
+                    it = remaining.erase(it);
+                else
+                    ++it;
+            }
+            const QJsonObject report{{"referenceRevision", catalog.value("revision")},
+                                     {"compared", compared}, {"added", added}, {"missing", remaining}};
+            QSaveFile file(m_output.filePath(QStringLiteral("comparison.json")));
+            requireCapture(file.open(QIODevice::WriteOnly), file.errorString());
+            const auto json = QJsonDocument(report).toJson();
+            requireCapture(file.write(json) == json.size() && file.commit(), file.errorString());
+        }
+
+        QJsonObject captureClient(QQuickWindow &window, const QString &path) const {
+            if (!qEnvironmentVariableIntValue("LITE_CAPTURE_GALLERY_CLIENTS"))
+                return {};
+            QJsonObject details;
+            auto frame = presentedClientFrame(window, details);
+            auto method = details.value(QStringLiteral("method")).toString();
+            if (frame.isNull()) {
+                frame = window.grabWindow();
+                method = QStringLiteral("qt-quick-client");
+            }
+            const auto relative = QStringLiteral("clients/") + m_output.relativeFilePath(path);
+            requireCapture(!frame.isNull() && m_output.mkpath(QFileInfo(relative).path()) &&
+                               frame.save(m_output.filePath(relative)),
+                           QStringLiteral("Could not save window client for %1").arg(path));
+            return {{"clientFile", relative}, {"clientCaptureMethod", method},
+                    {"clientSize", QJsonArray{frame.width(), frame.height()}}};
+        }
+
         QString imagePath(const Module module, const QString &title) const {
             auto slug = title.toLower();
             slug.replace(QRegularExpression(QStringLiteral("[^a-z0-9]+")), "-");
@@ -475,7 +1147,7 @@ namespace {
         }
 
         void addImage(const Module module, const QString &title, const QString &path,
-                      const QString &captureMethod) {
+                      const QString &captureMethod, QJsonObject client = {}) {
             QImage image(path);
             requireCapture(!image.isNull(),
                            QStringLiteral("Screenshot operation failed: %1").arg(path));
@@ -485,7 +1157,8 @@ namespace {
             if (image.width() > maximumSize.width() || image.height() > maximumSize.height())
                 image = image.scaled(maximumSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
             image.setDevicePixelRatio(1);
-            m_entries.append({module, title, path, captureMethod, sourceSize, std::move(image)});
+            m_entries.append({module, title, path, captureMethod, sourceSize, std::move(image),
+                              std::move(client)});
         }
 
         struct Entry {
@@ -495,6 +1168,7 @@ namespace {
             QString captureMethod;
             QSize sourceSize;
             QImage image;
+            QJsonObject client;
         };
 
         QDir m_output;
@@ -508,19 +1182,26 @@ namespace {
         std::exception_ptr failure;
         QTimer capture;
         QObject::connect(&capture, &QTimer::timeout, &owner, [&] {
-            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            auto *dialog = qobject_cast<MessageDialog *>(QGuiApplication::modalWindow());
             if (!dialog)
                 return;
             capture.stop();
             const auto dismiss = qScopeGuard([dialog] { dialog->reject(); });
             try {
-                requireCapture(dialog->parentWidget() == &owner,
+                requireCapture(dialog->transientParent() == &owner,
                                QStringLiteral("Unexpected dialog owner for %1").arg(caption));
                 if (rememberChoice) {
-                    auto *check = dialog->findChild<QCheckBox *>();
-                    requireCapture(check && check->isVisible(),
+                    requireCapture(QTest::qWaitForWindowFocused(dialog),
+                                   QStringLiteral("Project choice was not focused: %1").arg(caption));
+                    auto *check = TestSupport::visibleControl(QAccessible::queryAccessibleInterface(dialog),
+                                                              QAccessible::CheckBox);
+                    requireCapture(check,
                                    QStringLiteral("Missing choice checkbox for %1").arg(caption));
-                    check->click();
+                    QTest::mouseClick(dialog, Qt::LeftButton, Qt::NoModifier,
+                                      dialog->mapFromGlobal(check->rect().center()));
+                    requireCapture(dialog->isCheckBoxChecked(),
+                                   QStringLiteral("Project choice was not checked: %1").arg(caption));
+                    QTest::mouseMove(dialog, QPoint(4, dialog->height() / 2));
                 }
                 gallery.take(*dialog, Module::Workspace, caption);
                 captured = true;
@@ -535,6 +1216,97 @@ namespace {
         requireCapture(captured, QStringLiteral("No dialog was shown for %1").arg(caption));
     }
 
+    void captureMarkerEditors(Gallery &gallery, MainWindow &window, bool includePopups = false) {
+        EditTempoDialog tempoDialog(480, 120.0, &window);
+        gallery.show(tempoDialog, Module::Tracks, QStringLiteral("Edit tempo"));
+        EditTimeSignatureDialog signatureDialog(1, 4, 4, &window);
+        gallery.show(signatureDialog, Module::Tracks, QStringLiteral("Edit time signature"));
+        if (!includePopups)
+            return;
+        const auto capturePopup = [&](auto *anchor, const QString &title) {
+            requireCapture(anchor, QStringLiteral("Missing transport control: %1").arg(title));
+            window.raise();
+            window.requestActivate();
+            requireCapture(QTest::qWaitFor([&] {
+                               return QGuiApplication::focusWindow() == &window;
+                           }),
+                           QStringLiteral("Transport window was not active for %1").arg(title));
+            TransportInput::click(anchor, Qt::RightButton);
+            auto *popup = anchor->template findChild<TimelineMarkerPopup *>();
+            requireCapture(popup && QTest::qWaitForWindowExposed(popup),
+                           QStringLiteral("Transport popup did not open: %1").arg(title));
+            gallery.addQuickFrame(popup->grabWindow(), Module::Tracks, title);
+            popup->close();
+        };
+        capturePopup(window.findChild<TempoComboBox *>(), QStringLiteral("Tempo popup"));
+        capturePopup(window.findChild<TimeSignatureComboBox *>(),
+                     QStringLiteral("Time signature popup"));
+    }
+
+    void captureTransportReadouts(Gallery &gallery, MainWindow &window) {
+        auto *view = window.titleBar()->playbackView();
+        auto *time = window.findChild<TimeComboBox *>(QStringLiteral("elTime"));
+        auto *tempo = window.findChild<TempoComboBox *>(QStringLiteral("elTempo"));
+        auto *meter = window.findChild<TimeSignatureComboBox *>(QStringLiteral("elTimeSignature"));
+        requireCapture(view && time && tempo && meter,
+                       QStringLiteral("Missing transport readouts"));
+        auto *strip = view->quickTransportItem();
+        requireCapture(strip && strip->window() == &window && strip->isVisible(),
+                       QStringLiteral("Transport controls were not shown in the editor window"));
+#ifdef Q_OS_WIN
+        const auto nativeCapture = [&](auto &host, const QString &name, const QRect &region = {}) {
+            QString reason;
+            const auto frame = capturePresentedClient(host, reason);
+            requireCapture(!frame.isNull(), reason);
+            const QDir output(qEnvironmentVariable("LITE_UI_GALLERY"));
+            requireCapture(output.mkpath(QStringLiteral("native")),
+                           QStringLiteral("Cannot create native capture directory"));
+            const auto shot = region.isEmpty() ? frame : frame.copy(region);
+            requireCapture(shot.save(output.filePath("native/" + name + ".png")),
+                           QStringLiteral("Cannot save native transport capture"));
+        };
+        const auto bounds =
+            scenePixels(strip->mapRectToScene(strip->boundingRect()), window.effectiveDevicePixelRatio());
+#endif
+        playbackController->setPosition(1200);
+        window.requestActivate();
+        requireCapture(QTest::qWaitFor(
+                           [&] { return QGuiApplication::focusWindow() == &window; }),
+                       QStringLiteral("Transport window was not active"));
+        gallery.addQuickFrame(captureQuickViewport(window, *strip), Module::Workspace,
+                              QStringLiteral("Transport fields"));
+#ifdef Q_OS_WIN
+        nativeCapture(window, QStringLiteral("fields"), bounds);
+#endif
+        const auto captureEdit = [&](auto *field, const QString &title) {
+            TransportInput::click(field, Qt::LeftButton, true);
+            requireCapture(QTest::qWaitFor([&] {
+                               auto *input = TransportInput::editor(field);
+                               return input && input->hasActiveFocus();
+                           }),
+                           QStringLiteral("Field was not editable: %1").arg(title));
+            gallery.addQuickFrame(captureQuickViewport(window, *strip), Module::Workspace, title);
+#ifdef Q_OS_WIN
+            nativeCapture(window, field->objectName(), bounds);
+#endif
+            QTest::keyClick(&window, Qt::Key_Escape);
+        };
+        captureEdit(time, QStringLiteral("Editing transport time"));
+        captureEdit(tempo, QStringLiteral("Editing transport tempo"));
+        captureEdit(meter, QStringLiteral("Editing transport meter"));
+        TransportInput::click(time, Qt::RightButton);
+        auto *popup = time->findChild<TimecodePopup *>();
+        requireCapture(popup && QTest::qWaitForWindowExposed(popup),
+                       QStringLiteral("Timecode popup did not open"));
+        gallery.addQuickFrame(popup->grabWindow(), Module::Workspace,
+                              QStringLiteral("Timecode popup"));
+#ifdef Q_OS_WIN
+        nativeCapture(*popup, QStringLiteral("timecode-popup"));
+#endif
+        QTest::keyClick(popup, Qt::Key_Escape);
+        requireCapture(QTest::qWaitFor([&] { return !popup->isVisible() && !popup->isExposed(); }),
+                       QStringLiteral("Escape did not dismiss the timecode popup"));
+    }
     void captureProjectWindows(Gallery &gallery, AppContext &process) {
         using AppOptionsGlobal::ProjectWindowMode;
         const QScopedValueRollback choice(process.m_appOptions->general()->projectWindowMode,
@@ -550,13 +1322,13 @@ namespace {
             requireCapture(bool(runtime.documents().commitOpenedDocument(
                                {.expected = runtime.documentVersion()}, draft, {}, name, true)),
                            QStringLiteral("Could not prepare project %1").arg(name));
-            requireCapture(entry.window->windowTitle() == name,
+            requireCapture(entry.window->title() == name,
                            QStringLiteral("Project window did not show %1").arg(name));
             return entry;
         };
         auto &lead = createProject(QStringLiteral("Moonlight"));
         auto &window = *lead.window;
-        auto *menuBar = window.findChild<MainMenuView *>();
+        auto *menuBar = window.menuView();
         requireCapture(menuBar, QStringLiteral("Project menu bar is missing"));
 
         captureProjectPrompt(gallery, window, QStringLiteral("New project - choose a window"),
@@ -566,7 +1338,9 @@ namespace {
                              [&] { window.newOrOpenProject(&window, {score}); });
         captureProjectPrompt(
             gallery, window, QStringLiteral("Open multiple projects"),
-            [&] { window.newOrOpenProject(&window, {score, QStringLiteral("Chorus.dspx")}); }, true);
+            [&] {
+                window.newOrOpenProject(&window, {score, QStringLiteral("Chorus.dspx")});
+            }, true);
 
         const auto editProject = [](DocumentWindowManager::Document &entry) {
             const SingletonRegistry::Scope scope(entry.context->services());
@@ -757,42 +1531,426 @@ void ApplicationGuiTests::uiGalleryCaptureFailuresStopImmediately() {
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.close();
     Gallery failedCapture(blocked.path());
-    QWidget widget;
-    widget.resize(50, 50);
-    widget.show();
-    QVERIFY_EXCEPTION_THROWN(failedCapture.take(widget, Module::Workspace,
-                                                QStringLiteral("Cannot save"),
-                                                Gallery::Capture::WidgetContent),
+    QVERIFY_EXCEPTION_THROWN(failedCapture.addQuickFrame(image, Module::Workspace,
+                                                         QStringLiteral("Cannot save")),
                              std::runtime_error);
     QVERIFY(!QFileInfo::exists(blocked.filePath("ui-review.json")));
+}
+
+void ApplicationGuiTests::captureTitleBarTransportStates(const QString &output) {
+    TestSupport::MainWindowFixture host(
+        TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
+    host.show();
+    if (QTest::currentTestFailed())
+        return;
+    captureTransport(*host.window, QDir(output));
+    const auto baseline = qEnvironmentVariable("LITE_TRANSPORT_REFERENCE");
+    if (baseline.isEmpty() || QTest::currentTestFailed())
+        return;
+    const QDir reference(baseline);
+    const QDir images(QDir(output).filePath("transport"));
+    const auto names = reference.entryList({"*.png"}, QDir::Files);
+    QVERIFY(!names.isEmpty());
+    QJsonObject states;
+    for (const auto &name : names) {
+        const auto frame = QImage(images.filePath(name));
+        QVERIFY2(!frame.isNull(), qPrintable(name));
+        const auto state = QFileInfo(name).completeBaseName();
+        QJsonObject metrics;
+        compareCanvas(frame, reference.filePath(name), images.filePath(state + "-difference.png"),
+                      metrics);
+        states.insert(state, metrics);
+    }
+    QSaveFile manifest(images.filePath("comparison.json"));
+    QVERIFY(manifest.open(QIODevice::WriteOnly));
+    const auto data = QJsonDocument(states).toJson();
+    QCOMPARE(manifest.write(data), data.size());
+    QVERIFY(manifest.commit());
+}
+
+void ApplicationGuiTests::captureProjectTitleStates(const QString &output) {
+    TestSupport::MainWindowFixture host(
+        TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
+    host.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto &window = *host.window;
+    auto *title = window.titleBar()->titleComboBox();
+    auto *surface = title->rootObject()->window();
+    QVERIFY(surface && title->rootObject()->isVisible());
+    auto *chrome = window.titleBar();
+    QVERIFY(chrome);
+    window.raise();
+    window.requestActivate();
+    QTRY_VERIFY(window.isActive());
+    QTRY_COMPARE(chrome->quickTitleBarItem()->opacity(), 1.0);
+    const QDir dir(QDir(output).filePath(QStringLiteral("project-title")));
+    QVERIFY(dir.mkpath("."));
+    QJsonObject states;
+    const auto capture = [&](const QString &state) {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        QCoreApplication::processEvents();
+        const auto quickFrame = window.grabWindow();
+        QVERIFY(!quickFrame.isNull());
+        window.update();
+        QGuiApplication::sync();
+        const auto *selector = title->rootObject();
+        const auto crop = scenePixels(selector->mapRectToScene(selector->boundingRect()),
+                                      window.effectiveDevicePixelRatio());
+        QVERIFY(quickFrame.rect().contains(crop));
+        const auto quickCrop = quickFrame.copy(crop).convertToFormat(QImage::Format_RGB32);
+        QVERIFY(quickCrop.save(dir.filePath(state + ".png")));
+        QJsonObject details;
+        const auto actual = presentedClientFrame(window, details);
+        if (!actual.isNull()) {
+            QCOMPARE(actual.size(), quickFrame.size());
+            const auto pixels = actual.copy(crop).convertToFormat(QImage::Format_RGB32);
+            QVERIFY(pixels.save(dir.filePath(state + "-presented.png")));
+            comparePixels(quickCrop, pixels, details);
+        }
+        states.insert(state, details);
+    };
+    window.setTitle(QStringLiteral("Nocturne & Piano"));
+    QTest::mouseMove(&window, QPoint(2, qRound(title->rootObject()->height()) + 45));
+    capture(QStringLiteral("idle"));
+    const auto center = title->rootObject()->boundingRect().center();
+    const auto hoverPosition = title->rootObject()->mapToScene(center).toPoint();
+    QTest::mouseMove(&window, hoverPosition);
+    capture(QStringLiteral("hover"));
+    title->showPopup();
+    QTRY_VERIFY(title->popupWindow()->isVisible());
+    capture(QStringLiteral("expanded"));
+    title->hidePopup();
+    QTest::mouseMove(&window, QPoint(2, qRound(title->rootObject()->height()) + 45));
+    title->rootObject()->setEnabled(false);
+    capture(QStringLiteral("disabled"));
+    title->rootObject()->setEnabled(true);
+    window.setTitle(QStringLiteral("Nocturne - %1").arg(QStringLiteral("Piano ").repeated(24)));
+    QTRY_VERIFY(title->visibleTitle() != window.title());
+    capture(QStringLiteral("elided"));
+    QSaveFile manifest(dir.filePath("capture.json"));
+    QVERIFY(manifest.open(QIODevice::WriteOnly));
+    const auto bytes = QJsonDocument(states).toJson();
+    QCOMPARE(manifest.write(bytes), bytes.size());
+    QVERIFY(manifest.commit());
+
+    QTemporaryDir projectDirectory;
+    QVERIFY(projectDirectory.isValid());
+    auto &runtime = *context->m_coreRuntime;
+    const auto settings = runtime.settings().getSettings();
+    QVERIFY(settings);
+    const auto restoreSettings = qScopeGuard([&] {
+        QVERIFY(runtime.settings().updateGeneral({}, settings.get().general));
+    });
+    QVERIFY(runtime.settings().clearRecentProjectFiles({}));
+    const auto path = projectDirectory.filePath(QStringLiteral("Duet.dspx"));
+    QVERIFY(runtime.documents().saveDocument(commandContext(), path));
+    QVERIFY(runtime.settings().addRecentProjectFile({}, path));
+    title->showPopup();
+    auto *popup = title->popupWindow();
+    QVERIFY(QTest::qWaitForWindowExposed(popup));
+    QVERIFY(popup->grabWindow().save(dir.filePath("project-switcher.png")));
+    auto *list = popup->rootObject()->findChild<QQuickItem *>("filePopupRecentList");
+    QVERIFY(list);
+    const auto rows = list->childItems();
+    const auto current = std::ranges::find_if(rows, [&](const QQuickItem *row) {
+        return row->property("fullPath").toString() == path;
+    });
+    QVERIFY(current != rows.end());
+    auto *more = (*current)->findChild<QQuickItem *>("filePopupMoreButton");
+    QVERIFY(more && more->isVisible());
+    const auto global = more->mapToGlobal(more->boundingRect().center());
+    QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, popup->mapFromGlobal(global).toPoint());
+    auto *menu = popup->rootObject()->findChild<QObject *>("filePopupMoreMenu");
+    QVERIFY(menu);
+    QTRY_VERIFY(menu->property("visible").toBool());
+    auto *remove = menu->findChild<QQuickItem *>("removeRecentProject");
+    QVERIFY(remove && !remove->isEnabled());
+    auto *menuWindow = remove->window();
+    QVERIFY(menuWindow && menuWindow->transientParent() == popup);
+    QVERIFY(QTest::qWaitForWindowExposed(menuWindow));
+    QVERIFY(menuWindow->grabWindow().save(dir.filePath("recent-project-more.png")));
+    QTest::keyClick(menuWindow, Qt::Key_Escape);
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    title->hidePopup();
 }
 
 void ApplicationGuiTests::captureUiGallery() try {
     const auto output = qEnvironmentVariable("LITE_UI_GALLERY");
     if (output.isEmpty())
         QSKIP("Set LITE_UI_GALLERY to generate the UI review artifact");
+#ifdef Q_OS_WIN
+    using WindowsApplication = QNativeInterface::Private::QWindowsApplication;
+    auto *windows = qGuiApp->nativeInterface<WindowsApplication>();
+    const auto previous = windows ? windows->windowActivationBehavior()
+                                  : WindowsApplication::DefaultActivateWindow;
+    const auto restoreActivation = qScopeGuard([windows, previous] {
+        if (windows)
+            windows->setWindowActivationBehavior(previous);
+    });
+    // A native popup closes on application deactivation, including during its first frame.
+    if (windows)
+        windows->setWindowActivationBehavior(WindowsApplication::AlwaysActivateWindow);
+#endif
     QVERIFY(QDir().mkpath(output));
+    if (qEnvironmentVariableIntValue("LITE_CAPTURE_TITLE_CONTROLS")) {
+        captureTitleBarTransportStates(output);
+        if (!QTest::currentTestFailed())
+            captureProjectTitleStates(output);
+        return;
+    }
     Gallery gallery(output);
+
+    const auto capturePackages = [&gallery](WindowDialogs::Owner owner) {
+        PackageManagerDialog packages(owner);
+        packages.show();
+        packages.requestActivate();
+        QCursor::setPos(packages.mapToGlobal(QPoint(10, 10)));
+        gallery.take(packages, Module::Packages, QStringLiteral("Installed packages"));
+        QTRY_VERIFY(packages.packages()->rowCount() > 0);
+        packages.selectPackage(0);
+        QTRY_COMPARE(packages.currentPackageRow(), 0);
+        gallery.take(packages, Module::Packages, QStringLiteral("Package details"));
+    };
+    if (qEnvironmentVariableIsSet("LITE_CAPTURE_PACKAGE_MANAGER")) {
+        QTRY_COMPARE(appStatus->inferEngineEnvStatus.get(), AppStatus::ModuleStatus::Ready);
+        QTRY_COMPARE(appStatus->packageModuleStatus.get(), AppStatus::ModuleStatus::Ready);
+        capturePackages(nullptr);
+        if (!QTest::currentTestFailed())
+            gallery.writeSheet();
+        return;
+    }
+
+    if (qEnvironmentVariableIsSet("LITE_CAPTURE_AUDIO_RESOURCES")) {
+        auto draft = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+        Automation::TrackDraftDto track;
+        track.name = QStringLiteral("Guide audio");
+        for (const auto &name : {QStringLiteral("Guide waveform"), QStringLiteral("Room sound")}) {
+            Automation::ClipDraftDto clip;
+            clip.type = Automation::ClipDraftDto::Type::Audio;
+            clip.properties.name = name;
+            clip.properties.start = track.clips.size() * 480;
+            clip.properties.length = clip.properties.clipLen = 480;
+            clip.audioPath = QStringLiteral("/Projects/Duet/Recordings/%1.wav").arg(name);
+            track.clips.append(clip);
+        }
+        draft.tracks = {track};
+        auto &runtime = *context->m_coreRuntime;
+        QVERIFY(runtime.documents().commitNewDocument(commandContext(), draft));
+        QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+        const auto &clips = appModel->tracks().first()->clips();
+        QCOMPARE(clips.count(), 2);
+        auto clip = clips.begin();
+        auto *matched = qobject_cast<AudioClip *>(*clip++);
+        QVERIFY(matched);
+        QTRY_COMPARE(matched->pathStatus(), AudioClip::PathStatus::Missing);
+        matched->setPathStatus(AudioClip::PathStatus::Unconfirmed);
+        const int missing = (*clip)->id();
+        ResourceCheckDialog resources({missing}, {matched->id()});
+        resources.resize(1000, 560);
+        resources.show();
+        resources.requestActivate();
+        QVERIFY(QTest::qWaitForWindowExposed(&resources) &&
+                QTest::qWaitForWindowActive(&resources));
+        auto *body = resources.formItem();
+        QVERIFY(body);
+        const auto take = [&](const QString &title) {
+            const auto bounds = body->mapRectToScene(body->boundingRect())
+                                    .marginsAdded(QMarginsF(12, 12, 12, 0));
+            gallery.addQuickFrame(TestSupport::grabQuickRect(resources, bounds), Module::Packages,
+                                  title);
+            if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
+                gallery.take(resources, Module::Packages, title + QStringLiteral(" - window"));
+        };
+        take(QStringLiteral("Audio resources"));
+        QTest::mouseClick(&resources, Qt::LeftButton, {}, body->mapToScene(QPointF(14, 44)).toPoint());
+        take(QStringLiteral("Missing audio selected"));
+        QTest::keyClick(&resources, Qt::Key_Down);
+        take(QStringLiteral("Matched audio selected"));
+        gallery.writeSheet();
+        return;
+    }
+
+    const bool captureLyricRulePages = qEnvironmentVariableIsSet("LITE_CAPTURE_LYRIC_RULE_PAGES");
+    if (captureLyricRulePages || qEnvironmentVariableIsSet("LITE_CAPTURE_FILL_LYRIC")) {
+        createLyricSelection(480, true);
+        if (QTest::currentTestFailed())
+            return;
+        QList<Note *> notes;
+        for (auto *note : singingClip->notes())
+            notes.append(note);
+        for (bool expanded : {false, true}) {
+            if (captureLyricRulePages && !expanded)
+                continue;
+            const QScopedValueRollback showText(appOptions->fillLyric()->baseVisible, true);
+            const QScopedValueRollback showPreview(appOptions->fillLyric()->extVisible, expanded);
+            LyricDialog dialog(singingClip, notes, singingClip->singerIdentifier(),
+                               std::make_shared<FillLyric::LyricLanguageContext>(
+                                   QStringList{TestSupport::fixtureLanguage()},
+                                   TestSupport::fixtureLanguage(), QString{}));
+            dialog.resize(960, 640);
+            dialog.show();
+            dialog.requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(&dialog));
+            auto *form = dialog.formItem();
+            QVERIFY(form);
+            if (captureLyricRulePages) {
+                const QStringList titles{LyricDialog::tr("Splitter"), LyricDialog::tr("Tagger")};
+                const QStringList names{QStringLiteral("SplitterConfigTab"),
+                                        QStringLiteral("TaggerConfigTab")};
+                for (int index = 0; index < titles.size(); ++index) {
+                    TestSupport::selectLyricRuleTab(form, titles.at(index));
+                    if (QTest::currentTestFailed())
+                        return;
+                    QCOMPARE(dialog.currentTab(), index + 1);
+                    resizeLyricGalleryDialog(dialog);
+                    QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
+                    const auto title = QStringLiteral("Fill lyrics - %1").arg(titles.at(index));
+                    gallery.take(dialog, Module::Lyrics, title);
+                    auto *view = TestSupport::lyricRuleControl(form, names.at(index));
+                    auto *list = LyricInput::item(view, QStringLiteral("lyricRuleList"));
+                    QVERIFY(view && list);
+                    list->forceActiveFocus();
+                    QTest::keyClick(&dialog, Qt::Key_Home);
+                    QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
+                    gallery.take(dialog, Module::Lyrics, title + QStringLiteral(" - Built-in"));
+                    LyricInput::click(view, LyricInput::item(view, QStringLiteral("addLyricRule")));
+                    if (titles.at(index) == LyricDialog::tr("Tagger"))
+                        LyricInput::click(view, LyricInput::item(view, QStringLiteral("addTaggerEntry")));
+                    QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
+                    gallery.take(dialog, Module::Lyrics, title + QStringLiteral(" - Custom"));
+                }
+                continue;
+            }
+            auto *input = dialog.findChild<FillLyric::LyricInputItem *>();
+            QVERIFY(input);
+            input->setLyricText(QStringLiteral("la la la"));
+            dialog.setLangNotes();
+            QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
+            const auto name =
+                expanded ? QStringLiteral("Lyric preview") : QStringLiteral("Lyric input");
+            const auto bounds = form->mapRectToScene(form->boundingRect())
+                                    .marginsAdded(QMarginsF(12, 12, 12, 0));
+            gallery.addQuickFrame(TestSupport::grabQuickRect(dialog, bounds), Module::Lyrics, name);
+#ifdef Q_OS_WIN
+            QString reason;
+            const auto image = capturePresentedClient(dialog, reason);
+            QVERIFY2(!image.isNull(), qPrintable(reason));
+            QDir path(output);
+            QVERIFY(path.mkpath(QStringLiteral("native")));
+            QVERIFY(image.copy(scenePixels(bounds, dialog.effectiveDevicePixelRatio()))
+                        .save(path.filePath(QStringLiteral("native/%1.png").arg(name))));
+#endif
+        }
+        gallery.writeSheet();
+        return;
+    }
+    if (qEnvironmentVariableIsSet("LITE_CAPTURE_SPEAKER_MIX")) {
+        const SpeakerInfo bright(QStringLiteral("bright"), QStringLiteral("Bright"));
+        const SpeakerInfo warm(QStringLiteral("warm"), QStringLiteral("Warm"));
+        const SpeakerInfo air(QStringLiteral("air"), QStringLiteral("Air"));
+        const SingerInfo singer(
+            {QStringLiteral("fixture"), QStringLiteral("gallery"), QVersionNumber(1)},
+            QStringLiteral("Gallery"), {bright, warm, air});
+        SpeakerMixModel::SpeakerMixData partial;
+        partial.mode = SpeakerMixModel::SingerSourceMode::FixedMix;
+        partial.sources = {{air}, {bright}};
+        partial.fixedWeights = {0.37};
+        const auto capture = [&](const QString &name, const SpeakerMixModel::SpeakerMixData &mix) {
+            SpeakerMixDialog dialog(singer, mix);
+            dialog.resize(552, 436);
+            dialog.show();
+            dialog.requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(&dialog));
+            QCursor::setPos(dialog.mapToGlobal(QPoint(10, 10)));
+            const auto *body = dialog.formItem();
+            QVERIFY(body);
+            const auto bounds = body->mapRectToScene(body->boundingRect())
+                                    .marginsAdded(QMarginsF(12, 12, 12, 0));
+            gallery.addQuickFrame(TestSupport::grabQuickRect(dialog, bounds), Module::Mixing, name);
+#ifdef Q_OS_WIN
+            QString reason;
+            const auto image = capturePresentedClient(dialog, reason);
+            QVERIFY2(!image.isNull(), qPrintable(reason));
+            const QDir dir(output);
+            QVERIFY(dir.mkpath(QStringLiteral("native")));
+            QVERIFY(image.copy(scenePixels(bounds, dialog.effectiveDevicePixelRatio()))
+                        .save(dir.filePath(QStringLiteral("native/%1.png").arg(name))));
+            if (name == QStringLiteral("All voices") &&
+                qEnvironmentVariableIsSet("LITE_CAPTURE_SPEAKER_PROMPTS")) {
+                for (const auto &kind : {QStringLiteral("name"), QStringLiteral("confirm")}) {
+                    if (kind == QStringLiteral("name"))
+                        SpeakerMixInput::click(dialog, QStringLiteral("mixSave"));
+                    else {
+                        SpeakerMixInput::click(dialog, QStringLiteral("mixMore"));
+                        SpeakerMixInput::click(dialog, QStringLiteral("mixInitialize"));
+                    }
+                    QPointer<QQuickWindow> prompt;
+                    QTRY_VERIFY((prompt = SpeakerMixInput::prompt(dialog)) &&
+                                QGuiApplication::focusWindow() == prompt);
+                    const auto frame = capturePresentedClient(*prompt, reason);
+                    QVERIFY2(!frame.isNull(), qPrintable(reason));
+                    QVERIFY(
+                        frame.save(dir.filePath(QStringLiteral("native/prompt-%1.png").arg(kind))));
+                    QTest::keyClick(prompt, Qt::Key_Escape);
+                    QTRY_VERIFY(!prompt || !prompt->isVisible());
+                }
+            }
+#endif
+        };
+        capture(QStringLiteral("All voices"), {});
+        capture(QStringLiteral("Custom mix"), partial);
+        gallery.writeSheet();
+        return;
+    }
+    if (qEnvironmentVariableIsSet("LITE_CAPTURE_TRANSPORT_FIELDS")) {
+        TestSupport::MainWindowFixture host(
+            TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
+        host.show();
+        if (QTest::currentTestFailed())
+            return;
+        captureTransportReadouts(gallery, *host.window);
+        gallery.writeSheet();
+        return;
+    }
+    if (qEnvironmentVariableIsSet("LITE_CAPTURE_TIMELINE_MARKERS")) {
+        TestSupport::MainWindowFixture host(
+            TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
+        host.show();
+        if (QTest::currentTestFailed())
+            return;
+        captureMarkerEditors(gallery, *host.window, true);
+        gallery.writeSheet();
+        return;
+    }
+    const auto canvasMode = qEnvironmentVariable("LITE_CAPTURE_EDITOR_CANVASES");
+    const bool keyboardReferenceMode = canvasMode == QStringLiteral("keyboard-reference");
+    QVERIFY(canvasMode.isEmpty() || canvasMode == QStringLiteral("quick") || keyboardReferenceMode);
     const auto nativeReference = QStringLiteral("modules/01-workspace/title-bar-native-frame.png");
     const auto framelessReference = QStringLiteral("modules/01-workspace/title-bar-frameless.png");
-    if (qEnvironmentVariableIsSet("LITE_SCREENSHOT_DESKTOP_CAPTURE") ||
-        QFileInfo::exists(QDir(output).filePath(nativeReference))) {
+    if (canvasMode.isEmpty() && (qEnvironmentVariableIsSet("LITE_SCREENSHOT_DESKTOP_CAPTURE") ||
+                                 QFileInfo::exists(QDir(output).filePath(nativeReference)))) {
         gallery.addReference(Module::Workspace, QStringLiteral("Main window - system frame"),
                              nativeReference);
         gallery.addReference(Module::Workspace, QStringLiteral("Main window - frameless"),
                              framelessReference);
     }
 
-    captureProjectWindows(gallery, *context);
+    if (canvasMode.isEmpty())
+        captureProjectWindows(gallery, *context);
     TestSupport::MainWindowFixture host(
         TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
     createLyricSelection(480, true);
     if (QTest::currentTestFailed())
         return;
-    view->setDataContext(nullptr);
-    view.reset();
-    scene.reset();
-    host.show();
+    QSize clientSize;
+    if (keyboardReferenceMode) {
+        const auto extent = qEnvironmentVariable("LITE_KEYBOARD_REFERENCE_CLIENT_SIZE").split('x');
+        QCOMPARE(extent.size(), 2);
+        clientSize = {extent.front().toInt(), extent.back().toInt()};
+        QVERIFY(!clientSize.isEmpty());
+    }
+    host.show(clientSize);
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
@@ -961,6 +2119,180 @@ void ApplicationGuiTests::captureUiGallery() try {
                 30000);
     };
 
+    if (!canvasMode.isEmpty()) {
+        QJsonObject report;
+        const QDir directory(output);
+        QTRY_COMPARE(audioDecodingController->loadState(audioClip),
+                     AppGlobal::AudioClipLoadState::Loaded);
+        QVERIFY(window.setEditorPanelVisibility(true, true));
+        QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
+        editor->onActiveClipChanged(singingClip->id());
+        QVERIFY(editor->setRegionVisibility(true, true));
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        QVERIFY(trackEditor->setViewScale(2.0, 1.0));
+        QVERIFY(trackEditor->centerAt(1920, 1.0));
+        QVERIFY(editor->setViewScale(2.0, 1.0));
+        QVERIFY(editor->centerAt(1920, 61.0));
+        if (keyboardReferenceMode) {
+            QCOMPARE(window.size(), clientSize);
+            const auto reference = qEnvironmentVariable("LITE_KEYBOARD_REFERENCE");
+            QVERIFY(!reference.isEmpty());
+            QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
+            report.insert("client", QJsonObject{{"width", window.width()},
+                                                 {"height", window.height()},
+                                                 {"dpr", window.effectiveDevicePixelRatio()}});
+            captureEditorKeyboards(*editor, directory, report, reference);
+            if (!QTest::currentTestFailed())
+                writeCanvasViewports(directory, report);
+            return;
+        }
+        playbackController->setPosition(960);
+        captureCanvas<TrackCanvasItem>(*trackEditor, directory,
+                                                           QStringLiteral("tracks"), report);
+        QVERIFY(editor->setEditMode(EditorViewGlobal::Select));
+        appStatus->selectedNotes = QList<int>{};
+        captureCanvas<PianoRollCanvasItem>(
+            *editor, directory, QStringLiteral("notes"), report);
+        capturePresentedEditor(window, directory);
+        appStatus->selectedNotes = QList<int>{(*singingClip->notes().begin())->id()};
+        captureCanvas<PianoRollCanvasItem>(
+            *editor, directory, QStringLiteral("selected-note"), report);
+        QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
+        captureCanvas<PianoRollCanvasItem>(
+            *editor, directory, QStringLiteral("pitch-anchors"), report);
+        QVERIFY(editor->setEditMode(EditorViewGlobal::Select));
+        capturePianoInlineText(*editor, **singingClip->notes().begin(), directory, report);
+        QVERIFY(editor->setEditMode(EditorViewGlobal::EditPitchAnchor));
+        captureEditorKeyboards(*editor, directory, report);
+        if (QTest::currentTestFailed())
+            return;
+        editor->onActiveClipChanged(audioClip->id());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        QVERIFY(editor->setTimeViewport(960, 2.0));
+        captureCanvas<AudioCanvasItem>(
+            *editor, directory, QStringLiteral("waveform"), report, true);
+        {
+            auto *toggle = window.findChild<QAction *>(QStringLiteral("actionTimeLane"));
+            auto *timeLane = trackEditor->findChild<InfoLaneItem *>(QStringLiteral("timeAxisLaneView"));
+            QVERIFY(toggle && timeLane);
+            const auto originallyChecked = toggle->isChecked();
+            const auto restoreLane = qScopeGuard([&] {
+                if (toggle->isChecked() != originallyChecked)
+                    toggle->trigger();
+                QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+            });
+            if (!originallyChecked)
+                toggle->trigger();
+            auto *lane = timeLane;
+            QTRY_VERIFY(lane && lane->isVisible() && lane->window());
+            QSignalSpy drawn(lane->window(), &QQuickWindow::afterRendering);
+            lane->update();
+            QTRY_VERIFY(!drawn.isEmpty());
+            capturePresentedEditor(window, QDir(directory.filePath(QStringLiteral("audio"))));
+        }
+        captureClipTitle(*trackEditor, *audioClip, directory, report);
+        writeCanvasViewports(directory, report);
+        const auto profilePath = qEnvironmentVariable("LITE_EDITOR_FRAME_PROFILE");
+        const auto pitchProfilePath = qEnvironmentVariable("LITE_EDITOR_PITCH_FRAME_PROFILE");
+        if (profilePath.isEmpty() && pitchProfilePath.isEmpty()) {
+            QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
+            editor->onActiveClipChanged(singingClip->id());
+            emit bottom->detachRequested();
+            auto *detached = window.detachedPanelWindow();
+            QVERIFY(detached && QTest::qWaitForWindowExposed(detached));
+            QVERIFY(bottom->quickContent());
+            QCOMPARE(bottom->quickContent()->window(), detached);
+            capturePresentedEditor(*detached, QDir(directory.filePath(QStringLiteral("detached"))));
+            detached->close();
+            QTRY_VERIFY(!detached->isVisible());
+        }
+        if (!profilePath.isEmpty() || !pitchProfilePath.isEmpty()) {
+            constexpr int noteCount = 1536, spacing = 30;
+            constexpr int clipLength = noteCount * spacing;
+            Automation::ClipDraftDto dense;
+            dense.type = Automation::ClipDraftDto::Type::Singing;
+            dense.properties.name = QStringLiteral("Keyboard and pitch");
+            dense.properties.length = dense.properties.clipLen = clipLength;
+            dense.notes.reserve(noteCount);
+            for (int index = 0; index < noteCount; ++index) {
+                Automation::NoteDraftDto note;
+                note.localStart = index * spacing;
+                note.length = spacing - 3;
+                note.keyIndex = 48 + index % 24;
+                note.lyric = index % 2 ? QStringLiteral("la") : QStringLiteral("na");
+                note.language = QStringLiteral("eng");
+                dense.notes.append(note);
+            }
+            Automation::TrackDraftDto track;
+            track.clips.append(std::move(dense));
+            const auto trackIndex = context->m_appModel->tracks().size();
+            QVERIFY(runtime.project().insertTrack(commandContext(), trackIndex, track));
+            const auto &clips = context->m_appModel->tracks().last()->clips();
+            QCOMPARE(clips.count(), 1);
+            auto *clip = qobject_cast<SingingClip *>(*clips.begin());
+            QVERIFY(clip);
+            QCOMPARE(clip->notes().count(), noteCount);
+            QVERIFY(window.setEditorPanelVisibility(false, true));
+            editor->onActiveClipChanged(clip->id());
+            QVERIFY(editor->setRegionVisibility(true, false));
+            auto *canvas = editor->findChild<PianoRollCanvasItem *>();
+            QTRY_VERIFY(canvas && canvas->isVisible());
+            auto *surface = canvas->window();
+            QVERIFY(surface && surface->isVisible());
+            std::unique_ptr<QQuickWindow> nativeWindow;
+            if (qEnvironmentVariableIntValue("LITE_EDITOR_FRAME_PROFILE_NATIVE_WINDOW")) {
+                nativeWindow = std::make_unique<QQuickWindow>();
+                nativeWindow->setTitle(QStringLiteral("Editor frame profile"));
+                nativeWindow->setScreen(surface->screen());
+                nativeWindow->setFlags(Qt::Window | Qt::FramelessWindowHint);
+                const auto size = canvas->size();
+                nativeWindow->setGeometry(QRect(canvas->mapToGlobal(QPointF()).toPoint(),
+                                                size.toSize()));
+                canvas = new PianoRollCanvasItem(nativeWindow->contentItem());
+                canvas->setSize(size);
+                canvas->setCanvasFont(QGuiApplication::font());
+                canvas->setDataContext(clip);
+                canvas->setTrackColorIndex(context->m_appModel->tracks().last()->colorIndex());
+                window.hide();
+                nativeWindow->show();
+                QVERIFY(QTest::qWaitForWindowExposed(nativeWindow.get()));
+                nativeWindow->requestActivate();
+            }
+            QVERIFY(canvas->accessibleLabel().contains(clip->name()));
+            const auto surfaceType = QStringLiteral("QQuickWindow");
+            if (!profilePath.isEmpty()) {
+                recordEditorFrameProfile(*canvas, profilePath, clipLength,
+                                         {{"notes", noteCount}, {"surface", surfaceType}});
+            }
+            if (!pitchProfilePath.isEmpty()) {
+                Automation::CurveDraftDto contour;
+                for (int tick = 0; tick < clipLength; tick += contour.step) {
+                    const auto phase = 2 * std::numbers::pi * tick / 1440.0;
+                    contour.values.append(qRound(6000 + 420 * std::sin(phase) +
+                                                 36 * std::sin(13 * phase)));
+                }
+                Automation::CurveDraftDto guide;
+                guide.type = Automation::CurveDraftDto::Type::Anchor;
+                for (int tick = 0; tick < clipLength; tick += 240)
+                    guide.nodes.append({tick, contour.values.at(tick / contour.step) + 50,
+                                        AnchorNode::Hermite});
+                const auto denseId = Automation::ClipId(clip->id());
+                QVERIFY(runtime.parameters().replaceParameter(commandContext(), denseId,
+                                                              ParamInfo::Pitch, Param::Original,
+                                                              {contour}));
+                QVERIFY(runtime.parameters().replaceParameter(commandContext(), denseId,
+                                                              ParamInfo::Pitch, Param::Edited,
+                                                              {guide}));
+                canvas->setEditMode(ClipEditorGlobal::DrawPitch);
+                recordEditorFrameProfile(*canvas, pitchProfilePath, clipLength,
+                                         {{"notes", noteCount}, {"surface", surfaceType},
+                                          {"pitchSamples", contour.values.size()},
+                                          {"anchorNodes", guide.nodes.size()}});
+            }
+        }
+        return;
+    }
+
     QVERIFY(window.setEditorPanelVisibility(true, false));
     const auto laneActions = {"actionTimeLane", "actionTempoLane", "actionTimeSignatureLane"};
     for (const auto *name : laneActions) {
@@ -970,58 +2302,118 @@ void ApplicationGuiTests::captureUiGallery() try {
             action->trigger();
         QVERIFY(!action->isChecked());
     }
-    gallery.take(*trackEditor, Module::Tracks, QStringLiteral("Track arrangement"),
-                 Gallery::Capture::WidgetContent);
+    auto *trackCanvas = trackEditor->canvas();
+    QVERIFY(trackCanvas);
+    auto *trackSurface = trackCanvas->window();
+    auto *trackContent = trackEditor->quickContent();
+    auto *trackHeader = trackEditor->trackListHeader()->rootObject();
+    QVERIFY(trackSurface && trackContent && trackHeader && trackEditor->panelVisible());
+    QVERIFY(trackEditor->setViewScale(1.0, 1.0));
+    trackCanvas->setScrollOffset({});
+    QVERIFY(runtime.windowId());
+    const Automation::GuiDocumentCommandContext workspaceContext{
+        .documentId = runtime.documentVersion().documentId,
+        .windowId = *runtime.windowId(),
+    };
+    auto &editorState = runtime.facade();
+    const auto restoreArrangementSelection = [&] {
+        return editorState.clearTrackPanelSelection(workspaceContext, true, true, false) &&
+               editorState.setSelectedNotes(workspaceContext, clipId, {});
+    };
+    QVERIFY(restoreArrangementSelection());
+    const auto parkTrackPointer = [&] {
+        const auto position =
+            trackHeader->mapToScene(trackHeader->boundingRect().center()).toPoint();
+        QCursor::setPos(trackSurface->mapToGlobal(position));
+        QTest::mouseMove(trackSurface, position);
+    };
+    const auto takeTracks = [&](const QString &title) {
+        parkTrackPointer();
+        const auto bars = trackCanvas->findChildren<EditorScrollBar *>();
+        QTRY_VERIFY_WITH_TIMEOUT(std::all_of(bars.cbegin(), bars.cend(), [](const auto *bar) {
+            return !bar->isVisible() || bar->handleHasFaded();
+        }), 6000);
+        QCOMPARE(trackCanvas->scrollOffset(), QPointF());
+        QCOMPARE(appStatus->activeClipId.get(), singingClip->id());
+        QCOMPARE(appStatus->selectedTrackIndex.get(), -1);
+        QVERIFY(appStatus->selectedClips.get().isEmpty());
+        QSignalSpy submitted(trackCanvas, &EditorCanvasItem::frameSubmitted);
+        trackCanvas->requestFrame();
+        QTRY_VERIFY(!submitted.isEmpty());
+        gallery.addQuickFrame(captureQuickViewport(*trackSurface, *trackContent), Module::Tracks,
+                              title);
+    };
+    takeTracks(QStringLiteral("Track arrangement"));
+    if (QTest::currentTestFailed())
+        return;
     {
-        auto *canvas = trackEditor->findChild<TracksGraphicsView *>();
-        auto *clip = trackEditor->findClipItemById(audioClip->id());
-        QVERIFY(canvas && clip && !clip->titleBandRect().isEmpty());
-        const auto point = canvas->mapFromScene(clip->mapToScene(clip->titleBandRect().center()));
-        QVERIFY(canvas->viewport()->rect().contains(point));
-        QTest::mouseDClick(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, point);
-        QTest::mouseRelease(canvas->viewport(), Qt::LeftButton, Qt::NoModifier, point);
-        QTRY_VERIFY(clip->isTitleEditing());
-        auto *input = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-        QVERIFY(input && input->text() == audioClip->name());
-        gallery.take(*trackEditor, Module::Tracks, QStringLiteral("Rename a clip in place"),
-                     Gallery::Capture::WidgetContent);
-        QTest::keyClick(input, Qt::Key_Escape);
-        QTRY_VERIFY(!clip->isTitleEditing());
+        auto *hints = QGuiApplication::styleHints();
+        const int blink = hints->cursorFlashTime();
+        hints->setCursorFlashTime(0);
+        const auto restoreBlink = qScopeGuard([&] { hints->setCursorFlashTime(blink); });
+        openClipTitle(*trackCanvas, *audioClip);
+        if (QTest::currentTestFailed())
+            return;
+        auto *field = trackCanvas->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+        QTRY_VERIFY(field && field->isVisible() && field->hasActiveFocus());
+        QCOMPARE(field->property("text").toString(), audioClip->name());
+        // Keep the arrangement selection stable while capturing the rename field.
+        // A normal double-click also selects the audio clip on its first press.
+        QVERIFY(restoreArrangementSelection());
+        QCOMPARE(field->property("selectedText").toString(), audioClip->name());
+        takeTracks(QStringLiteral("Rename a clip in place"));
+        if (QTest::currentTestFailed())
+            return;
+        QTest::keyClick(trackSurface, Qt::Key_Escape);
+        QTRY_VERIFY(!field->isVisible());
     }
-    auto *projectTitle = window.findChild<TitleBarComboBox *>();
-    QVERIFY(projectTitle && projectTitle->popupWidget());
+
+    auto *projectTitle = window.titleBar()->titleComboBox();
+    QVERIFY(projectTitle && projectTitle->rootObject() && projectTitle->popupWindow());
+    window.raise();
+    window.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
     projectTitle->showPopup();
-    gallery.take(*projectTitle->popupWidget(), Module::Workspace,
-                 QStringLiteral("Project switcher"), Gallery::Capture::WidgetContent);
+    auto *projectPopup = projectTitle->popupWindow();
+    QVERIFY(QTest::qWaitForWindowExposed(projectPopup));
+    gallery.addQuickFrame(projectPopup->grabWindow(), Module::Workspace,
+                          QStringLiteral("Project switcher"));
     projectTitle->hidePopup();
+    QTRY_VERIFY(!projectPopup->isVisible());
     for (const auto *name : laneActions) {
         auto *action = window.findChild<QAction *>(name);
         QVERIFY(action);
         if (!action->isChecked())
             action->trigger();
     }
-    auto *trackTimeLane = trackEditor->findChild<TimeAxisLaneView *>();
+    auto *trackTimeLane = trackEditor->findChild<InfoLaneItem *>(QStringLiteral("timeAxisLaneView"));
     QTRY_VERIFY(trackTimeLane && trackTimeLane->isVisible());
-    gallery.take(*trackEditor, Module::Tracks,
-                 QStringLiteral("Time, tempo and time signature lanes"),
-                 Gallery::Capture::WidgetContent);
+    takeTracks(QStringLiteral("Time, tempo and time signature lanes"));
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    editor->onActiveClipChanged(singingClip->id());
+    QCOMPARE(appStatus->activeClipId.get(), singingClip->id());
+    QCOMPARE(appStatus->selectedTrackIndex.get(), -1);
+    QVERIFY(appStatus->selectedClips.get().isEmpty());
     QTRY_VERIFY(editor->hasActiveSingingClip());
     QVERIFY(editor->setRegionVisibility(true, true));
     QVERIFY(editor->setParameterForeground(ParamInfo::Breathiness));
     QVERIFY(editor->setParameterBackground(ParamInfo::Tension));
-    auto *piano = editor->findChild<PianoRollGraphicsView *>();
-    QVERIFY(piano);
-    auto *pianoTimeLane = editor->findChild<TimeAxisLaneView *>();
-    QTRY_VERIFY(pianoTimeLane && pianoTimeLane->isVisible());
-    GhostNoteOverlay *ghostNotes = nullptr;
-    for (auto *item : piano->scene()->items()) {
-        if (auto *ghost = dynamic_cast<GhostNoteOverlay *>(item))
-            ghostNotes = ghost;
-    }
-    QVERIFY(ghostNotes);
-    QTRY_VERIFY(ghostNotes->isVisible());
+    auto *pianoCanvas = editor->findChild<PianoRollCanvasItem *>();
+    QVERIFY(pianoCanvas);
+    auto *pianoTimeItem = editor->findChild<InfoLaneItem *>(QStringLiteral("pianoRollTimeLane"));
+    QTRY_VERIFY(pianoTimeItem && pianoTimeItem->isVisible());
+    QTRY_VERIFY(pianoCanvas && pianoCanvas->isVisible());
+    const auto takeQuickItem = [&](QQuickItem &item, Module module, const QString &caption) {
+        auto *surface = item.window();
+        QVERIFY(surface && surface->isVisible() && item.isVisible());
+        gallery.addQuickFrame(captureQuickViewport(*surface, item), module, caption);
+    };
+    const auto takeEditor = [&](Module module, const QString &caption) {
+        auto *item = bottom->quickContent();
+        QVERIFY(item);
+        takeQuickItem(*item, module, caption);
+    };
     const auto framePitchCurves = [&] {
         // Settle panel resizing before centering. Otherwise a small desktop can
         // leave the upper pitch anchors outside the resized piano viewport.
@@ -1029,39 +2421,58 @@ void ApplicationGuiTests::captureUiGallery() try {
         QTest::qWait(100);
         if (!window.centerPianoRollAt(1440, 61.5) || !editor->setPitchViewport(61.5, 1.0))
             return false;
-        const auto span = piano->topKeyIndex() - piano->bottomKeyIndex();
+        const auto span = pianoCanvas->topKeyIndex() - pianoCanvas->bottomKeyIndex();
         if (span < 8.0 && !editor->setPitchViewport(61.5, std::max(0.1, span / 8.0)))
             return false;
-        qInfo() << "Gallery pitch viewport:" << piano->bottomKeyIndex() << piano->topKeyIndex();
-        return piano->bottomKeyIndex() <= 58.5 && piano->topKeyIndex() >= 64.5;
+        qInfo() << "Gallery pitch viewport:" << pianoCanvas->bottomKeyIndex()
+                << pianoCanvas->topKeyIndex();
+        return pianoCanvas->bottomKeyIndex() <= 58.5 && pianoCanvas->topKeyIndex() >= 64.5;
     };
     QVERIFY(framePitchCurves());
+    window.requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
+    parkTrackPointer();
+    const auto *titleButton =
+        projectTitle->rootObject()->findChild<QQuickItem *>(QStringLiteral("projectTitleButton"));
+    QVERIFY(titleButton);
+    QTRY_VERIFY(!titleButton->property("hovered").toBool());
     gallery.take(window, Module::Workspace, QStringLiteral("Editing workspace"),
                  Gallery::Capture::WindowsVisibleFrame);
+    auto *timecode = window.findChild<TimeComboBox *>(QStringLiteral("elTime"));
+    QVERIFY(timecode);
     {
-        auto *timecode = window.findChild<TimeComboBox *>(QStringLiteral("elTime"));
-        QVERIFY(timecode && timecode->isVisible());
-        auto *popup = timecode->findChild<TimePopupWidget *>();
+        auto *readout = TransportInput::readout(timecode);
+        QVERIFY(readout && readout->isVisible());
+        QCOMPARE(readout->window(), &window);
+        auto *popup = timecode->findChild<TimecodePopup *>();
         QVERIFY(popup);
         const auto position = playbackController->position();
+        const auto restore = qScopeGuard([&] {
+            popup->close();
+            playbackController->setPosition(position);
+        });
         playbackController->setPosition(1200);
-        QTest::mouseClick(timecode, Qt::LeftButton);
+        window.requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
+        TransportInput::click(timecode, Qt::RightButton);
         QTRY_VERIFY(popup->isVisible());
-        gallery.take(*popup, Module::Workspace, QStringLiteral("Timecode popup"),
-                     Gallery::Capture::WidgetContent);
-        QTest::mouseClick(timecode, Qt::LeftButton);
-        QTRY_VERIFY(!popup->isVisible());
-        playbackController->setPosition(position);
+        QVERIFY(QTest::qWaitForWindowExposed(popup));
+        QCOMPARE(popup->transientParent(), &window);
+        gallery.addQuickFrame(popup->grabWindow(), Module::Workspace,
+                              QStringLiteral("Timecode popup"));
     }
     QVERIFY(window.setEditorPanelVisibility(false, true));
+    QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
     QVERIFY(framePitchCurves());
     auto *parameters = editor->findChild<ParamEditorView *>();
     QVERIFY(parameters);
-    auto *parameterPrompt = parameters->findChild<QWidget *>("speakerMixEmptyState");
+    auto *parameterCanvas = parameters->canvasItem();
+    QVERIFY(parameterCanvas);
+    auto *parameterPrompt = ParameterInputs::find(parameterCanvas, "speakerMixEmptyState");
     QVERIFY(parameterPrompt);
     QTRY_VERIFY(!parameterPrompt->isVisible());
-    parameters->graphicsView()->setForegroundBaseCurveVisible(true);
-    parameters->graphicsView()->setBackgroundBaseCurveVisible(true);
+    parameterCanvas->setForegroundBaseCurveVisible(true);
+    parameterCanvas->setBackgroundBaseCurveVisible(true);
     // Representative tools for Final, Draw and Anchor display styles. Other
     // tools share those static appearances and do not need duplicate pictures.
     const std::pair<EditorViewGlobal::PianoRollEditMode, const char *> pianoStyles[] = {
@@ -1078,171 +2489,197 @@ void ApplicationGuiTests::captureUiGallery() try {
         verifyGeneratedParameters();
         if (QTest::currentTestFailed())
             return;
-        gallery.take(*bottom, Module::Notes, QString::fromLatin1(caption),
-                     Gallery::Capture::WidgetContent);
+        takeEditor(Module::Notes, QString::fromLatin1(caption));
     }
     // Shape and Scale share the range/shoulder/percentage overlay. Show one
     // alongside pitch modulation instead of duplicating every armed tool.
     QVERIFY(editor->setEditMode(EditorViewGlobal::ModulatePitch));
     QVERIFY(editor->setParameterEditMode(EditorViewGlobal::ParameterEditMode::Scale));
-    const auto selectTransformRange = [&](TimeGraphicsView &graphics, double value) {
-        CommonParamEditorView *foreground = nullptr;
-        for (auto *item : graphics.scene()->items()) {
-            auto *candidate = dynamic_cast<CommonParamEditorView *>(item);
-            if (candidate && !candidate->transparentMouseEvents()) {
-                foreground = candidate;
-                break;
-            }
-        }
-        QVERIFY(foreground);
-        const auto point = [&](int tick) {
-            const auto visible = graphics.visibleRect();
-            const auto ratio =
-                (tick - graphics.startTick()) / (graphics.endTick() - graphics.startTick());
-            return graphics.mapFromScene(QPointF(visible.left() + ratio * visible.width(),
-                                                 foreground->sceneYForValue(value)));
+    const auto selectTransformRange = [](QQuickItem &viewport, QPoint start, QPoint end) {
+        QVERIFY(viewport.contains(start) && viewport.contains(end));
+        auto *surface = viewport.window();
+        QVERIFY(surface && surface->isVisible());
+        const auto before = captureQuickViewport(*surface, viewport);
+        QVERIFY(!before.isNull());
+        const auto first = viewport.mapToScene(start).toPoint();
+        const auto last = viewport.mapToScene(end).toPoint();
+        QTest::mousePress(surface, Qt::LeftButton, {}, first);
+        QMouseEvent move(QEvent::MouseMove, QPointF(last), viewport.mapToGlobal(end),
+                         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(surface, &move);
+        QTest::mouseRelease(surface, Qt::LeftButton, {}, last);
+        const auto transformed = [&] {
+            const auto frame = captureQuickViewport(*surface, viewport);
+            return !frame.isNull() && before != frame;
         };
-        const auto start = point(480);
-        const auto end = point(1080);
-        QVERIFY(graphics.viewport()->rect().contains(start));
-        QVERIFY(graphics.viewport()->rect().contains(end));
-        const auto before = graphics.viewport()->grab().toImage();
-        QTest::mousePress(graphics.viewport(), Qt::LeftButton, Qt::NoModifier, start);
-        QMouseEvent move(QEvent::MouseMove, QPointF(end),
-                         QPointF(graphics.viewport()->mapToGlobal(end)), Qt::NoButton,
-                         Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(graphics.viewport(), &move);
-        QTest::mouseRelease(graphics.viewport(), Qt::LeftButton, Qt::NoModifier, end);
-        QCoreApplication::processEvents();
-        QVERIFY(before != graphics.viewport()->grab().toImage());
+        QTRY_VERIFY(transformed());
     };
-    selectTransformRange(*piano, 6000);
+    selectTransformRange(*pianoCanvas, pianoPoint(*pianoCanvas, 480, 60),
+                         pianoPoint(*pianoCanvas, 1080, 60));
     if (QTest::currentTestFailed())
         return;
-    selectTransformRange(*parameters->graphicsView(), -40000);
+    const auto *layer = parameterCanvas->foregroundLayer();
+    QVERIFY(layer);
+    const auto parameterPoint = [&](int tick) {
+        const auto visible = parameterCanvas->visibleRect();
+        const auto ratio = (tick - parameterCanvas->startTick()) /
+                           (parameterCanvas->endTick() - parameterCanvas->startTick());
+        return QPointF(ratio * visible.width(), layer->sceneYForValue(-40000) - visible.top())
+            .toPoint();
+    };
+    selectTransformRange(*parameterCanvas, parameterPoint(480),
+                         parameterPoint(1080));
     if (QTest::currentTestFailed())
         return;
-    gallery.take(*bottom, Module::Notes, QStringLiteral("Pitch and parameter transform ranges"),
-                 Gallery::Capture::WidgetContent);
+    takeEditor(Module::Notes, QStringLiteral("Pitch and parameter transform ranges"));
     QVERIFY(editor->setEditMode(EditorViewGlobal::Select));
     {
         const auto *note = *singingClip->notes().begin();
-        const auto point = piano->mapFromScene(
-            QPointF(piano->tickToSceneX(note->localStart() + note->length() / 2.0),
-                    PianoRollCoord::keyIndexToCenterY(
-                        note->keyIndex(), ClipEditorGlobal::noteHeight * piano->scaleY())));
-        QVERIFY(piano->viewport()->rect().contains(point));
-        std::exception_ptr captureFailure;
-        bool captured = false;
-        QTimer captureLanguageMenu;
-        captureLanguageMenu.setSingleShot(true);
-        connect(&captureLanguageMenu, &QTimer::timeout, piano, [&] {
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            const auto closeMenu = qScopeGuard([&] { menu->close(); });
-            try {
-                const auto title = PianoRollContextMenuController::tr("Language");
-                const auto actions = menu->actions();
-                const auto action = std::find_if(actions.cbegin(), actions.cend(),
-                                                 [&](auto *item) { return item->text() == title; });
-                QVERIFY(action != actions.cend() && (*action)->menu());
-                auto *submenu = (*action)->menu();
-                const auto closeSubmenu = qScopeGuard([&] { submenu->close(); });
-                submenu->popup(menu->mapToGlobal(menu->actionGeometry(*action).topRight()));
-                gallery.take(*submenu, Module::Notes, QStringLiteral("Note language menu"),
-                             Gallery::Capture::WidgetContent);
-                captured = true;
-            } catch (...) {
-                captureFailure = std::current_exception();
-            }
-        });
-        QContextMenuEvent event(QContextMenuEvent::Mouse, point,
-                                piano->viewport()->mapToGlobal(point));
-        captureLanguageMenu.start(0);
-        QApplication::sendEvent(piano->viewport(), &event);
-        if (captureFailure)
-            std::rethrow_exception(captureFailure);
-        QVERIFY(captured);
+        const auto point = pianoPoint(*pianoCanvas, note->localStart() + note->length() / 2.0,
+                                      note->keyIndex());
+        QVERIFY(pianoCanvas->contains(point));
+        auto *surface = pianoCanvas->window();
+        QVERIFY(surface && pianoCanvas->isVisible());
+        QContextMenuEvent event(QContextMenuEvent::Mouse,
+                                pianoCanvas->mapToScene(point).toPoint(),
+                                pianoCanvas->mapToGlobal(point).toPoint());
+        QApplication::sendEvent(surface, &event);
+        const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        auto *language = TestSupport::editorContextAction(
+            *menu, PianoRollContextMenuController::tr("Language"));
+        QVERIFY(language && language->isEnabled());
+        const auto closeSubmenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        auto *rootWindow = menu->window();
+        QTest::mouseMove(rootWindow, TestSupport::quickCenter(language));
+        QTRY_VERIFY(language->property("highlighted").toBool());
+        QTest::keyClick(rootWindow, Qt::Key_Right);
+        auto *submenu = language->property("subMenu").value<QObject *>();
+        QQuickWindow *submenuWindow = nullptr;
+        QTRY_VERIFY((submenuWindow = TestSupport::openedPopupWindow(submenu)));
+        gallery.addQuickFrame(submenuWindow->grabWindow(), Module::Notes,
+                              QStringLiteral("Note language menu"));
     }
     QVERIFY(editor->setParameterEditMode(EditorViewGlobal::ParameterEditMode::Anchor));
-    editor->onActiveClipChanged(audioClip->id());
-    gallery.take(*bottom, Module::Audio, QStringLiteral("Audio waveform"),
-                 Gallery::Capture::WidgetContent);
-    editor->onActiveClipChanged(singingClip->id());
+    QVERIFY(editorState.setActiveClip(workspaceContext, Automation::ClipId(audioClip->id())));
+    auto *audioCanvas = editor->findChild<AudioCanvasItem *>();
+    QTRY_VERIFY(audioCanvas && audioCanvas->isVisible());
+    takeEditor(Module::Audio, QStringLiteral("Audio waveform"));
+    QVERIFY(editorState.setActiveClip(workspaceContext, clipId));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
-    gallery.take(*bottom, Module::Mixing, QStringLiteral("Mix console"),
-                 Gallery::Capture::WidgetContent);
+    takeEditor(Module::Mixing, QStringLiteral("Mix console"));
 
     emit bottom->detachRequested();
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isVisible());
     const auto workArea = detached->screen()->availableGeometry().adjusted(8, 8, -8, -8);
     detached->resize(QSize(1280, detached->height()).boundedTo(workArea.size()));
-    detached->move(workArea.center() - detached->rect().center());
+    detached->setFramePosition(detached->framePosition() + workArea.center()
+                               - detached->frameGeometry().center());
+    // The native frame can grow before the scene has presented its wider layout.
+    QTRY_COMPARE(detached->rootObject()->size(), QSizeF(detached->size()));
+    {
+        QSignalSpy resizedFrame(detached, &QQuickWindow::frameSwapped);
+        detached->update();
+        QTRY_VERIFY(!resizedFrame.isEmpty());
+    }
     gallery.take(*detached, Module::Mixing, QStringLiteral("Detached mix console"));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     QVERIFY(framePitchCurves());
+    QTest::mouseMove(detached, QPoint(detached->width() / 2, 8));
     gallery.take(*detached, Module::Notes, QStringLiteral("Detached piano roll and parameters"));
     detached->close();
     QVERIFY(!detached->isVisible());
     QVERIFY(window.setEditorPanelVisibility(true, true));
 
-    LogWindow log(&window);
-    gallery.show(log, Module::Diagnostics, QStringLiteral("Log viewer"));
+    auto *controls = &window;
+    LogWindow log(controls);
+    log.show();
+    log.requestActivate();
+    QVERIFY(QTest::qWaitForWindowExposed(&log));
+    auto *logTable = log.rootObject()->findChild<QQuickItem *>(QStringLiteral("logTableView"));
+    auto *messages = log.rootObject()->property("messages").value<QAbstractItemModel *>();
+    QVERIFY(logTable && messages);
+    QTRY_VERIFY(messages->rowCount() > 0 &&
+                logTable->property("bottomRow").toInt() == messages->rowCount() - 1);
+    gallery.take(log, Module::Diagnostics, QStringLiteral("Log viewer"));
+    log.hide();
     {
         window.openAppOptions(AppOptionsGlobal::General);
-        auto *dialog = qobject_cast<Dialog *>(QApplication::activeModalWidget());
-        QVERIFY(dialog);
-        const auto dismiss = qScopeGuard([&] { dialog->reject(); });
-        auto *sidebar = dialog->findChild<QListWidget *>("AppOptionsDialogTabListWidget");
-        QVERIFY(sidebar && sidebar->count() > 0);
-        for (int page = 0; page < sidebar->count(); ++page) {
-            sidebar->setCurrentRow(page);
-            gallery.take(*dialog, Module::Settings, sidebar->item(page)->text());
+        QPointer<AppOptionsDialog> panel;
+        QTRY_VERIFY((panel = qobject_cast<AppOptionsDialog *>(QGuiApplication::modalWindow())));
+        const auto dismiss = qScopeGuard([&] {
+            if (panel)
+                panel->close();
+        });
+        for (int page = 0; page < panel->pageNames().size(); ++page) {
+            panel->setCurrentPage(page);
+            gallery.take(*panel, Module::Settings, panel->pageNames().at(page));
             if (page == AppOptionsGlobal::Midi - 1) {
-                auto *keyboard = dialog->findChild<QWidget *>("midiPreviewKeyboard");
+                auto *keyboard = TestSupport::settingsItem(panel->bodyItem(),
+                                                           QStringLiteral("midiPreviewKeyboard"));
                 QVERIFY(keyboard);
-                gallery.take(*keyboard, Module::Settings, QStringLiteral("MIDI preview keyboard"),
-                             Gallery::Capture::WidgetContent);
+                TestSupport::revealSetting(*panel, keyboard);
+                if (QTest::currentTestFailed())
+                    return;
+                gallery.addQuickFrame(TestSupport::grabQuickItem(*panel, *keyboard),
+                                      Module::Settings, QStringLiteral("MIDI preview keyboard"));
             }
         }
-        sidebar->setCurrentRow(AppOptionsGlobal::Automation - 1);
-        auto *toolset = dialog->findChild<QAbstractButton *>("automationOpenToolsetButton");
+        panel->selectOption(AppOptionsGlobal::Automation);
+        auto *toolset = TestSupport::settingsItem(panel->bodyItem(),
+                                                  QStringLiteral("automationOpenToolsetButton"));
         QVERIFY(toolset && toolset->isEnabled());
-        toolset->click();
-        gallery.take(*dialog, Module::Settings, QStringLiteral("Automation custom toolset"));
+        TestSupport::clickSetting(*panel, toolset);
+        auto *back = TestSupport::settingsItem(panel->bodyItem(),
+                                               QStringLiteral("automationCloseToolsetButton"));
+        QTRY_VERIFY(back && back->isVisible() && back->isEnabled());
+        gallery.take(*panel, Module::Settings, QStringLiteral("Automation custom toolset"));
     }
 
-    const auto show = [&](QWidget &&dialog, const Module module, const QString &title) {
-        gallery.show(dialog, module, title);
-    };
-    show(AboutDialog(&window), Module::Workspace, QStringLiteral("About"));
     {
-        PackageManagerDialog packages(&window);
-        packages.show();
-        packages.activateWindow();
-        gallery.take(packages, Module::Packages, QStringLiteral("Installed packages"));
-        auto *list = packages.findChild<QListView *>("PackageManagerDialogPackageListView");
-        QVERIFY(list && list->model());
-        QTRY_VERIFY(list->model()->rowCount() > 0);
-        list->setCurrentIndex(list->model()->index(0, 0));
-        gallery.take(packages, Module::Packages, QStringLiteral("Package details"));
+        AboutDialog about(controls);
+        gallery.show(about, Module::Workspace, QStringLiteral("About"));
     }
-    show(Audio::Internal::AudioExportDialog(&window), Module::Audio,
-         QStringLiteral("Export audio - simple"));
-    show(Audio::Internal::AudioExportDialog(Audio::Internal::AudioExportDialog::Variant::Advanced,
-                                            &window),
-         Module::Audio, QStringLiteral("Export audio - advanced"));
+    capturePackages(controls);
+    if (QTest::currentTestFailed())
+        return;
+    {
+        AudioExportDialog simpleExport(controls);
+        gallery.show(simpleExport, Module::Audio, QStringLiteral("Export audio - simple"));
+    }
+    {
+        AudioExportDialog advancedExport(AudioExportDialog::Variant::Advanced, controls);
+        gallery.show(advancedExport, Module::Audio, QStringLiteral("Export audio - advanced"));
+    }
     Audio::AudioExporter exporter(nullptr);
-    Audio::Internal::AudioExportProgressDialog exportProgress(&exporter, &window);
-    emit exporter.progressChanged(0.45, -1);
-    gallery.show(exportProgress, Module::Audio, QStringLiteral("Export audio - progress"));
-    exportProgress.showSuccess({QStringLiteral("project.wav")});
-    gallery.show(exportProgress, Module::Audio, QStringLiteral("Export audio - completed"));
-    Audio::Internal::AudioExportProgressDialog failedExport(&exporter, &window);
+    const auto captureExportProgress = [&](Audio::Internal::AudioExportProgressDialog &dialog,
+                                           const QString &title) {
+        dialog.show();
+        const auto hide = qScopeGuard([&] { dialog.hide(); });
+        dialog.requestActivate();
+        auto *indicator = TestSupport::findQuickItem(dialog.formItem(), [](const QQuickItem *item) {
+            return item->objectName() == QStringLiteral("audioExportProgress");
+        });
+        QVERIFY(indicator);
+        QTRY_COMPARE(indicator->property("paintedValue").toReal(), dialog.progress());
+        gallery.take(dialog, Module::Audio, title);
+    };
+    {
+        Audio::Internal::AudioExportProgressDialog running(&exporter, controls);
+        emit exporter.progressChanged(0.45, -1);
+        captureExportProgress(running, QStringLiteral("Export audio - progress"));
+    }
+    {
+        Audio::Internal::AudioExportProgressDialog completed(&exporter, controls);
+        completed.showSuccess({QStringLiteral("project.wav")});
+        captureExportProgress(completed, QStringLiteral("Export audio - completed"));
+    }
+    Audio::Internal::AudioExportProgressDialog failedExport(&exporter, controls);
     failedExport.showFailure(Audio::AudioExporter::tr("Cannot open file for writing: %1")
                                  .arg(QStringLiteral("Duet.wav")));
-    gallery.show(failedExport, Module::Audio, QStringLiteral("Export audio - failed"));
+    captureExportProgress(failedExport, QStringLiteral("Export audio - failed"));
 
     const QList<MidiImportTrackInfo> midiTracks{
         {.name = "Lead",
@@ -1251,86 +2688,89 @@ void ApplicationGuiTests::captureUiGallery() try {
          .lyrics = {"la", "la", "la"},
          .selectedByDefault = true}
     };
-    ProjectImportConfigDialog projectImport(&window);
-    projectImport.setPage(new MidiConfigPage(midiTracks));
-    gallery.show(projectImport, Module::Audio, QStringLiteral("Project import - MIDI options"));
-    show(MidiConverterDialog(midiTracks, &window), Module::Audio, QStringLiteral("MIDI converter"));
-    show(MidiBatchImportDialog("UTF-8", &window), Module::Audio,
-         QStringLiteral("Batch MIDI import"));
-    show(ExtractPitchParamDialog({audioClip}), Module::Audio,
-         QStringLiteral("Extract pitch - source selection"));
-    ResourceCheckDialog resources(&window);
-    resources.addPage(new AudioResourcePage({}, {audioClip->id()}));
-    resources.finalizePages();
+    {
+        ProjectImportConfigDialog projectImport(controls);
+        projectImport.setPage(new MidiConfigPage(midiTracks));
+        gallery.show(projectImport, Module::Audio, QStringLiteral("Project import - MIDI options"));
+    }
+    {
+        ProjectImportConfigDialog converter(controls);
+        converter.setTitle(QCoreApplication::translate("MidiLoadSession", "Configure MIDI Import"));
+        converter.setPage(new MidiConfigPage(midiTracks), {720, 480});
+        gallery.show(converter, Module::Audio, QStringLiteral("MIDI converter"));
+    }
+    MidiBatchImportDialog batchImport("UTF-8", controls);
+    gallery.show(batchImport, Module::Audio, QStringLiteral("Batch MIDI import"));
+    ExtractPitchParamDialog pitchSource({audioClip});
+    gallery.show(pitchSource, Module::Audio, QStringLiteral("Extract pitch - source selection"));
+    ResourceCheckDialog resources({}, {audioClip->id()}, controls);
     resources.resize(1100, 600);
     gallery.show(resources, Module::Packages, QStringLiteral("Audio resource check"));
 
-    show(EditTempoDialog(480, 120.0, &window), Module::Tracks, QStringLiteral("Edit tempo"));
-    show(EditTimeSignatureDialog(1, 4, 4, &window), Module::Tracks,
-         QStringLiteral("Edit time signature"));
-    show(QuantizeDialog(&window), Module::Notes, QStringLiteral("Quantize notes"));
+    captureMarkerEditors(gallery, window);
+    QuantizeDialog quantize(controls);
+    gallery.show(quantize, Module::Notes, QStringLiteral("Quantize notes"));
     {
-        SearchDialog search(singingClip, &window);
-        auto *query = search.findChild<QLineEdit *>();
-        auto *results = search.findChild<QListWidget *>();
-        QVERIFY(query && results);
-        query->setText(TestSupport::fixtureLyric());
-        QTRY_VERIFY(results->count() > 0);
+        SearchDialog search(singingClip, controls);
+        auto *form = search.formItem();
+        QVERIFY(form);
+        auto *query = form->findChild<QQuickItem *>(QStringLiteral("searchQuery"));
+        QVERIFY(query && query->setProperty("text", TestSupport::fixtureLyric()));
+        QTRY_VERIFY(!search.matches().isEmpty());
+        auto *results = form->findChild<QQuickItem *>(QStringLiteral("searchResults"));
+        QVERIFY(results);
+        if (QGuiApplication::styleHints()->tabFocusBehavior() == Qt::TabFocusTextControls)
+            query->forceActiveFocus(Qt::OtherFocusReason);
+        else
+            results->forceActiveFocus(Qt::OtherFocusReason);
         gallery.show(search, Module::Lyrics, QStringLiteral("Search lyrics"));
     }
     QList<Note *> notes;
     for (auto *note : singingClip->notes())
         notes.append(note);
     QVERIFY(!notes.isEmpty());
-    show(PhonemeEditorDialog(notes.first(), &window), Module::Lyrics,
-         QStringLiteral("Edit phonemes"));
+    PhonemeEditorDialog phonemes(notes.first(), controls);
+    gallery.show(phonemes, Module::Lyrics, QStringLiteral("Edit phonemes"));
     {
         LyricDialog lyrics(singingClip, notes, singingClip->singerIdentifier(),
                            std::make_shared<FillLyric::LyricLanguageContext>(
                                QStringList{TestSupport::fixtureLanguage()},
                                TestSupport::fixtureLanguage(), QString()),
-                           &window);
+                           controls);
         lyrics.show();
-        lyrics.activateWindow();
-        auto *input = lyrics.findChild<FillLyric::PhonicTextEdit *>();
-        QVERIFY(input);
-        input->setPlainText(QStringLiteral("la la la"));
-        lyrics.resize(960, 640);
+        lyrics.requestActivate();
+        auto *base = lyrics.findChild<FillLyric::LyricInputItem *>();
+        QVERIFY(base);
+        base->setLyricText(QStringLiteral("la la la"));
+        resizeLyricGalleryDialog(lyrics);
         gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics"));
-        bool previewToggled = false;
-        for (auto *button : lyrics.findChildren<QAbstractButton *>()) {
-            if (button->text() == QStringLiteral("Lyric Prev") ||
-                button->text() == QStringLiteral("Fold Preview")) {
-                button->click();
-                lyrics.resize(960, 640);
-                gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics - preview"));
-                previewToggled = true;
-                break;
+        auto *toggle = LyricInput::item(base, QStringLiteral("lyricTogglePreview"));
+        QVERIFY(toggle);
+        LyricInput::click(base, toggle);
+        resizeLyricGalleryDialog(lyrics);
+        gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics - preview"));
+        auto *form = lyrics.formItem();
+        QVERIFY(form);
+        for (const auto &title : {LyricDialog::tr("Splitter"), LyricDialog::tr("Tagger"),
+                                  LyricDialog::tr("Test"), LyricDialog::tr("Help")}) {
+            TestSupport::selectLyricRuleTab(form, title);
+            if (QTest::currentTestFailed())
+                return;
+            resizeLyricGalleryDialog(lyrics);
+            if (title == LyricDialog::tr("Test")) {
+                auto *test = TestSupport::lyricRuleControl(form, QStringLiteral("RuleTestTab"));
+                auto *input = LyricInput::item(test, QStringLiteral("testInputEdit"));
+                auto *run = LyricInput::item(test, QStringLiteral("runLyricRuleTest"));
+                auto *result = LyricInput::item(test, QStringLiteral("testSplitOutput"));
+                QVERIFY(input && run && result);
+                input->setProperty("text", QStringLiteral("la la la"));
+                LyricInput::click(test, run);
+                QTRY_VERIFY(!result->property("text").toString().isEmpty());
+                QTest::mouseMove(&lyrics, QPoint(12, 12));
+                QTRY_VERIFY(!run->property("hovered").toBool());
             }
-        }
-        QVERIFY(previewToggled);
-        auto *tabs = lyrics.findChild<QTabWidget *>();
-        QVERIFY(tabs && tabs->count() > 1);
-        for (int i = 1; i < tabs->count(); ++i) {
-            tabs->setCurrentIndex(i);
-            if (auto *testInput =
-                    tabs->currentWidget()->findChild<QPlainTextEdit *>("testInputEdit")) {
-                testInput->setPlainText(QStringLiteral("la la la"));
-                bool tested = false;
-                for (auto *button : tabs->currentWidget()->findChildren<QAbstractButton *>()) {
-                    if (button->text() == QStringLiteral("Run Test")) {
-                        button->click();
-                        tested = true;
-                        break;
-                    }
-                }
-                QVERIFY(tested);
-                auto *result = tabs->currentWidget()->findChild<QPlainTextEdit *>("testOutputEdit");
-                QVERIFY(result && !result->toPlainText().isEmpty());
-            }
-            lyrics.resize(960, 640);
             gallery.take(lyrics, Module::Lyrics,
-                         QStringLiteral("Fill lyrics - %1").arg(tabs->tabText(i)));
+                         QStringLiteral("Fill lyrics - %1").arg(title));
         }
     }
     SingerInfo singer({QStringLiteral("mix-test"), QStringLiteral("gallery"), QVersionNumber(1, 0)},
@@ -1357,21 +2797,21 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(!paramUtils->isSupportedBySinger(ParamInfo::MouthOpening, singingClip->singerInfo()));
     QVERIFY(editor->setParameterForeground(ParamInfo::MouthOpening));
     QTRY_VERIFY(parameterPrompt->isVisible());
-    gallery.take(*parameters, Module::Notes, QStringLiteral("Unsupported parameter"),
-                 Gallery::Capture::WidgetContent);
+    auto *parameterPane = parameters->quickContent();
+    takeQuickItem(*parameterPane, Module::Notes, QStringLiteral("Unsupported parameter"));
     QVERIFY(editor->setParameterForeground(ParamInfo::SpeakerMix));
-    auto *mixEmpty = editor->findChild<QWidget *>("speakerMixEmptyState");
-    QVERIFY(mixEmpty);
-    QTRY_VERIFY(mixEmpty->isVisible());
-    auto *mixEditor = editor->findChild<ParamEditorView *>();
-    QVERIFY(mixEditor);
-    QTRY_VERIFY(mixEditor->isVisible());
-    gallery.take(*mixEditor, Module::Mixing, QStringLiteral("Enable dynamic speaker mix"),
-                 Gallery::Capture::WidgetContent);
-    auto *enableDynamicMix = mixEmpty->findChild<QAbstractButton *>();
+    QTRY_VERIFY(parameterPrompt->isVisible());
+    takeQuickItem(*parameterPane, Module::Mixing,
+                  QStringLiteral("Enable dynamic speaker mix"));
+    auto *enableDynamicMix =
+        ParameterInputs::find(parameterPrompt, "parameterEmptyStateAction");
     QVERIFY(enableDynamicMix && enableDynamicMix->isVisible() && enableDynamicMix->isEnabled());
-    QTest::mouseClick(enableDynamicMix, Qt::LeftButton);
-    QTRY_VERIFY(!mixEmpty->isVisible());
+    auto *mixSurface = enableDynamicMix->window();
+    QVERIFY(mixSurface && mixSurface->isVisible());
+    mixSurface->requestActivate();
+    QTRY_COMPARE(QGuiApplication::focusWindow(), mixSurface);
+    QTest::mouseClick(mixSurface, Qt::LeftButton, {}, TestSupport::quickCenter(enableDynamicMix));
+    QTRY_VERIFY(!parameterPrompt->isVisible());
     QCOMPARE(singingClip->speakerMixData().mode, SpeakerMixModel::SingerSourceMode::DynamicMix);
     mix = singingClip->speakerMixData();
     mix.dynamicKeyframes = {
@@ -1381,26 +2821,26 @@ void ApplicationGuiTests::captureUiGallery() try {
     };
     QVERIFY(
         runtime.parameters().applyClipSpeakerMix(commandContext(), clipId, singer, bright, mix));
-    gallery.take(*mixEditor, Module::Mixing, QStringLiteral("Dynamic speaker mix"),
-                 Gallery::Capture::WidgetContent);
-    show(SpeakerMixDialog(singer, {}, &window), Module::Mixing, QStringLiteral("Speaker mix"));
+    takeQuickItem(*parameterPane, Module::Mixing, QStringLiteral("Dynamic speaker mix"));
+    SpeakerMixDialog speakerMix(singer, {}, controls);
+    gallery.show(speakerMix, Module::Mixing, QStringLiteral("Speaker mix"));
 
     MessageDialog cleanup(QStringLiteral("Clean Up Cache"),
                           QStringLiteral("This will delete 3 cache files not used by the current "
                                          "project. Files used by undo history and current playback "
                                          "will be kept."),
-                          &window);
+                          controls);
     cleanup.addButton(QStringLiteral("Cancel"), 0, QDialogButtonBox::RejectRole);
     cleanup.addAccentButton(QStringLiteral("Clean Up"), 1, QDialogButtonBox::AcceptRole);
     gallery.show(cleanup, Module::Settings, QStringLiteral("Clean up cache confirmation"));
-    TaskDialog task(nullptr, true, true, &window);
-    task.setTitle(QStringLiteral("Processing project"));
-    task.setMessage(QStringLiteral("Preparing audio resources"));
+    TaskDialog task(nullptr, true, true, controls);
+    task.setHeading(QStringLiteral("Processing project"));
+    task.setDescription(QStringLiteral("Preparing audio resources"));
     task.setProgressRange(0, 100);
     task.setProgressValue(45);
     gallery.show(task, Module::Diagnostics, QStringLiteral("Task progress"));
-    show(RestartDialog(QStringLiteral("Restart the editor to apply the settings."), true, &window),
-         Module::Settings, QStringLiteral("Restart prompt"));
+    RestartDialog restart(QStringLiteral("Restart the editor to apply the settings."), true, controls);
+    gallery.show(restart, Module::Settings, QStringLiteral("Restart prompt"));
     gallery.writeSheet();
 } catch (const std::exception &error) {
 

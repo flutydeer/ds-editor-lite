@@ -5,8 +5,9 @@
 #include <QObject>
 #include <QStyle>
 #include <QTextDocument>
+#include <QApplication>
 
-NoteErrorToolTipController::NoteErrorToolTipController(QWidget *parent)
+NoteErrorToolTipController::NoteErrorToolTipController(QObject *parent)
     : m_toolTip(std::make_unique<ToolTip>(QString(), parent)) {
     m_hoverTimer.setSingleShot(true);
     QObject::connect(&m_hoverTimer, &QTimer::timeout, [this] { showPending(); });
@@ -55,7 +56,7 @@ void NoteErrorToolTipController::hoverFor(const int noteId, const QString &title
     // The same delays QToolTip itself honours: the wake-up delay raises a card
     // from nothing, the fall-asleep delay applies while a card is still on
     // screen, possibly mid fade-out on its way to another badge
-    const auto *style = m_toolTip->style();
+    const auto *style = QApplication::style();
     m_hoverTimer.start(style->styleHint(m_toolTip->isVisible() ? QStyle::SH_ToolTip_FallAsleepDelay
                                                                : QStyle::SH_ToolTip_WakeUpDelay));
 }

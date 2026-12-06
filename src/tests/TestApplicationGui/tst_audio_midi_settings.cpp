@@ -2,6 +2,7 @@
 #include "../TestSupport/OptionsPanelFixture.h"
 #include "../TestSupport/FileWriteBlocker.h"
 #include "../TestSupport/FixtureAudioDriver.h"
+#include "../TestSupport/QuickItems.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -17,12 +18,8 @@
 #include "UI/Dialogs/Options/Pages/AudioPage.h"
 #include "UI/Dialogs/Options/Pages/MidiPage.h"
 #include "UI/Controls/EnvelopeCurveView.h"
-#include "UI/Controls/HorizontalPianoKeyboardView.h"
+#include "UI/Controls/PianoKeyboardItem.h"
 
-#include <lite/GUI/Controls/ComboBox.h>
-#include <lite/GUI/Controls/SvsSeekbar.h>
-#include <lite/GUI/Controls/SvsExpressionSpinBox.h>
-#include <lite/GUI/Controls/SvsExpressionDoubleSpinBox.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/History/HistoryManager.h>
 #include <TalcsCore/AudioBuffer.h>
@@ -37,20 +34,14 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QKeySequence>
-#include <QLineEdit>
-#include <QListWidget>
 #include <QLocale>
-#include <QPushButton>
 #include <QScopeGuard>
-#include <QScrollArea>
 #include <QSignalSpy>
 #include <QFile>
 #include <QDir>
 #include <QtTest/QTest>
-#include <QAbstractItemView>
-#include <QMessageBox>
 #include <QTimer>
-#include <QToolButton>
+#include <QTouchEvent>
 
 #include <cmath>
 #include <memory>
@@ -105,80 +96,30 @@ namespace {
     using TestSupport::FixtureAudioDevice;
     using TestSupport::FixtureAudioDriver;
 
-    template <typename SpinBox>
-    void enterNumber(IOptionPage &page, SpinBox *spin, const QString &text) {
-        QVERIFY(spin);
-        page.ensureWidgetVisible(spin);
-        QCoreApplication::processEvents();
-        QVERIFY(spin->isEnabled());
-        auto *editor = spin->template findChild<QLineEdit *>();
-        QVERIFY(editor);
-        QTest::mouseClick(editor, Qt::LeftButton);
-        QTRY_VERIFY2(
-            editor->hasFocus(),
-            qPrintable(
-                QStringLiteral("input=%1 focus=%2 popup=%3 visible-center=%4")
-                    .arg(spin->objectName(),
-                         QApplication::focusWidget() ? QApplication::focusWidget()->objectName()
-                                                     : QStringLiteral("none"),
-                         QApplication::activePopupWidget()
-                             ? QString::fromLatin1(
-                                   QApplication::activePopupWidget()->metaObject()->className())
-                             : QStringLiteral("none"))
-                    .arg(editor->visibleRegion().contains(editor->rect().center()))));
-        QTest::keySequence(editor, QKeySequence::SelectAll);
-        QTest::keyClicks(editor, text);
-        QTest::keyClick(editor, Qt::Key_Tab);
+
+
+    void chooseValue(AppOptionsDialog &panel, QQuickItem *choice, const QVariant &value) {
+        QVERIFY(choice);
+        TestSupport::chooseSetting(panel, choice, TestSupport::settingIndex(choice, value));
+        QCOMPARE(choice->property("selectedValue"), value);
     }
 
-    void chooseValue(IOptionPage &page, ComboBox *combo, const QVariant &value,
-                     bool expectSelected = true) {
-        QVERIFY(combo);
-        const auto index = combo->findData(value);
+    void chooseUnavailableValue(AppOptionsDialog &panel, QQuickItem *choice, const QVariant &value) {
+        const int index = TestSupport::settingIndex(choice, value);
         QVERIFY(index >= 0);
-        page.ensureWidgetVisible(combo);
-        QCoreApplication::processEvents();
-        QTest::mouseClick(combo, Qt::LeftButton);
-        auto *items = combo->view();
-        QTRY_VERIFY(items->isVisible());
-        QTest::keyClick(items, Qt::Key_Home);
-        for (int row = 0; row < index; ++row)
-            QTest::keyClick(items, Qt::Key_Down);
-        QTest::keyClick(items, Qt::Key_Return);
-        if (expectSelected)
-            QTRY_COMPARE(combo->currentIndex(), index);
-        QTRY_VERIFY(!items->isVisible());
-        // Offscreen popup activation can leave its host window without keyboard focus.
-        combo->window()->activateWindow();
-        QTRY_VERIFY(combo->window()->isActiveWindow());
-    }
-
-    void chooseUnavailableValue(IOptionPage &page, ComboBox *combo, const QVariant &value) {
-        const auto name = combo->itemText(combo->findData(value));
+        QString name;
+        QVERIFY(QMetaObject::invokeMethod(choice, "textAt", Q_RETURN_ARG(QString, name), Q_ARG(int, index)));
         QVERIFY(!name.isEmpty());
-        bool warned = false;
-        QTimer dismiss;
-        dismiss.setInterval(10);
-        QObject::connect(&dismiss, &QTimer::timeout, &page, [&] {
-            auto *warning = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
-            if (!warning)
-                return;
-            dismiss.stop();
-            const auto closeOnFailure = qScopeGuard([&] {
-                if (warning->isVisible())
-                    warning->reject();
-            });
-            QCOMPARE(warning->icon(), QMessageBox::Warning);
-            QVERIFY(warning->text().contains(name));
-            auto *button = warning->button(QMessageBox::Ok);
-            QVERIFY(button);
-            QTest::mouseClick(button, Qt::LeftButton);
-            warned = true;
-        });
-        dismiss.start();
-        chooseValue(page, combo, value, false);
-        dismiss.stop();
-        QVERIFY(warned);
+        TestSupport::chooseSetting(panel, choice, index);
+        auto *active = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsContent1"));
+        QVERIFY(active);
+        auto *warning = active->findChild<QObject *>(QStringLiteral("settingsErrorDialog"));
+        QVERIFY(warning);
+        QTRY_VERIFY(warning->property("visible").toBool());
+        auto *label = warning->property("contentItem").value<QQuickItem *>();
+        QVERIFY(label && label->property("text").toString().contains(name));
+        QTest::keyClick(&panel, Qt::Key_Escape);
+        QTRY_VERIFY(!warning->property("visible").toBool());
     }
 
     /// A MIDI system whose port enumeration the test drives.
@@ -264,22 +205,20 @@ void ApplicationGuiTests::audioDeviceChoicesApplyThroughThePage() {
         openOptionsPage(panel, AppOptionsGlobal::Audio);
         if (QTest::currentTestFailed())
             return;
-        auto *page = panel.findChild<AudioPage *>();
-        QVERIFY(page);
-        auto *drivers = page->findChild<ComboBox *>("audioDriver");
-        auto *devices = page->findChild<ComboBox *>("audioDevice");
-        auto *buffer = page->findChild<ComboBox *>("audioBufferSize");
-        auto *rate = page->findChild<ComboBox *>("audioSampleRate");
-        auto *controlPanel = page->findChild<QPushButton *>("audioDeviceControlPanel");
+        auto *drivers = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDriver"));
+        auto *devices = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDevice"));
+        auto *buffer = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioBufferSize"));
+        auto *rate = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioSampleRate"));
+        auto *controlPanel = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDeviceControlPanel"));
         QVERIFY(drivers && devices && buffer && rate && controlPanel);
         const auto beforeDriver = runtime.settings().getSettings();
         QVERIFY(beforeDriver);
         driver->available = false;
-        chooseUnavailableValue(*page, drivers, driver->name());
+        chooseUnavailableValue(panel, drivers, driver->name());
         if (QTest::currentTestFailed())
             return;
         QVERIFY(!deviceContext->driver());
-        QVERIFY(drivers->currentData().isNull());
+        QVERIFY(drivers->property("selectedValue").isNull());
         QVERIFY(!devices->isEnabled() && !buffer->isEnabled() && !rate->isEnabled());
         QVERIFY(!controlPanel->isEnabled());
         const auto afterDriverFailure = runtime.settings().getSettings();
@@ -288,65 +227,64 @@ void ApplicationGuiTests::audioDeviceChoicesApplyThroughThePage() {
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(historyManager->nextUndoEntry(), undo);
         driver->available = true;
-        chooseValue(*page, drivers, driver->name());
+        chooseValue(panel, drivers, driver->name());
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(deviceContext->driver(), driver.get());
         QVERIFY(deviceContext->device() && deviceContext->device()->isOpen());
         QVERIFY(devices->isEnabled() && buffer->isEnabled() && rate->isEnabled());
-        QCOMPARE(devices->currentData().toString(),
+        QCOMPARE(devices->property("selectedValue").toString(),
                  defaultDeviceAvailable ? QString{} : QStringLiteral("Output A"));
         if (defaultDeviceAvailable) {
-            chooseValue(*page, devices, QStringLiteral("Output B"));
+            chooseValue(panel, devices, QStringLiteral("Output B"));
             if (QTest::currentTestFailed())
                 return;
             QCOMPARE(deviceContext->device()->name(), QStringLiteral("Output B"));
             QVERIFY(!AudioSettings::deviceName().isEmpty());
-            chooseValue(*page, devices, QString{});
+            chooseValue(panel, devices, QString{});
             if (QTest::currentTestFailed())
                 return;
             QCOMPARE(deviceContext->device()->name(), QStringLiteral("Output A"));
             QVERIFY(AudioSettings::deviceName().isEmpty());
             emit driver->deviceChanged();
-            QTRY_COMPARE(devices->currentData().toString(), QString{});
+            QTRY_COMPARE(devices->property("selectedValue").toString(), QString{});
         }
         auto *previousOutput = deviceContext->device();
-        const auto previousChoice = devices->currentData();
+        const auto previousChoice = devices->property("selectedValue");
         const auto beforeDevice = runtime.settings().getSettings();
         QVERIFY(beforeDevice);
         driver->unavailableDevice = QStringLiteral("Output B");
-        chooseUnavailableValue(*page, devices, driver->unavailableDevice);
+        chooseUnavailableValue(panel, devices, driver->unavailableDevice);
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(deviceContext->device(), previousOutput);
-        QCOMPARE(devices->currentData(), previousChoice);
+        QCOMPARE(devices->property("selectedValue"), previousChoice);
         const auto afterDeviceFailure = runtime.settings().getSettings();
         QVERIFY(afterDeviceFailure);
         QCOMPARE(afterDeviceFailure.get().audio, beforeDevice.get().audio);
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(historyManager->nextUndoEntry(), undo);
         driver->unavailableDevice.clear();
-        chooseValue(*page, devices, QStringLiteral("Output B"));
+        chooseValue(panel, devices, QStringLiteral("Output B"));
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(deviceContext->device()->name(), QStringLiteral("Output B"));
-        chooseValue(*page, buffer, QVariant::fromValue(qint64(256)));
+        chooseValue(panel, buffer, QVariant::fromValue(qint64(256)));
         if (QTest::currentTestFailed())
             return;
-        chooseValue(*page, rate, 44100.0);
+        chooseValue(panel, rate, 44100.0);
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(deviceContext->adoptedBufferSize(), qint64(256));
         QCOMPARE(deviceContext->adoptedSampleRate(), 44100.0);
         driver->availableDevices.append(QStringLiteral("Output C"));
         emit driver->deviceChanged();
-        QTRY_VERIFY(devices->findData(QStringLiteral("Output C")) >= 0);
-        QCOMPARE(devices->currentData().toString(), QStringLiteral("Output B"));
-        QCOMPARE(buffer->currentData().value<qint64>(), qint64(256));
-        QCOMPARE(rate->currentData().toDouble(), 44100.0);
+        QTRY_VERIFY(TestSupport::settingIndex(devices, QStringLiteral("Output C")) >= 0);
+        QCOMPARE(devices->property("selectedValue").toString(), QStringLiteral("Output B"));
+        QCOMPARE(buffer->property("selectedValue").value<qint64>(), qint64(256));
+        QCOMPARE(rate->property("selectedValue").toDouble(), 44100.0);
         QVERIFY(controlPanel->isEnabled());
-        page->ensureWidgetVisible(controlPanel);
-        QTest::mouseClick(controlPanel, Qt::LeftButton);
+        TestSupport::clickSetting(panel, controlPanel);
         auto *selected = dynamic_cast<FixtureAudioDevice *>(deviceContext->device());
         QVERIFY(selected);
         QCOMPARE(selected->controlPanelRequests, 1);
@@ -445,64 +383,62 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
     const auto *beforeUndo = historyManager->nextUndoEntry();
     const auto readAhead = originalReadAhead == 4096 ? 8192 : 4096;
     const auto playhead = original.get().audio.playheadBehavior == 1 ? 2 : 1;
+    constexpr auto steppedPan = 0.26f;
     QSignalSpy readAheadChanged(output, &AbstractOutputSystem::fileBufferingReadAheadSizeChanged);
     {
         AppOptionsDialog panel;
         openOptionsPage(panel, AppOptionsGlobal::Audio);
         if (QTest::currentTestFailed())
             return;
-        auto *page = panel.findChild<AudioPage *>();
-        QVERIFY(page);
-        auto *device = page->findChild<ComboBox *>("audioDevice");
-        auto *buffer = page->findChild<ComboBox *>("audioBufferSize");
-        auto *rate = page->findChild<ComboBox *>("audioSampleRate");
-        auto *test = page->findChild<QPushButton *>("audioDeviceTest");
-        auto *controlPanel = page->findChild<QPushButton *>("audioDeviceControlPanel");
+        auto *device = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDevice"));
+        auto *buffer = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioBufferSize"));
+        auto *rate = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioSampleRate"));
+        auto *test = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDeviceTest"));
+        auto *controlPanel = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDeviceControlPanel"));
         QVERIFY(device && buffer && rate && test && controlPanel);
         QVERIFY(!test->isEnabled());
         if (!outputContext->driver()) {
-            QCOMPARE(device->count(), 0);
-            QCOMPARE(buffer->count(), 0);
-            QCOMPARE(rate->count(), 0);
+            QCOMPARE(device->property("count").toInt(), 0);
+            QCOMPARE(buffer->property("count").toInt(), 0);
+            QCOMPARE(rate->property("count").toInt(), 0);
             QVERIFY(!device->isEnabled());
             QVERIFY(!buffer->isEnabled());
             QVERIFY(!rate->isEnabled());
             QVERIFY(!controlPanel->isEnabled());
-            auto *driver = page->findChild<ComboBox *>("audioDriver");
+            auto *driver = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDriver"));
             QVERIFY(driver && driver->isEnabled());
         }
-        auto *gain = page->findChild<SVS::ExpressionDoubleSpinBox *>("audioDeviceGain");
-        auto *gainSlider = page->findChild<SVS::SeekBar *>("audioDeviceGainSlider");
-        auto *pan = page->findChild<SVS::ExpressionSpinBox *>("audioDevicePan");
-        auto *panSlider = page->findChild<SVS::SeekBar *>("audioDevicePanSlider");
-        auto *hotPlug = page->findChild<ComboBox *>("audioHotPlugMode");
-        auto *playheadChoice = page->findChild<ComboBox *>("audioPlayheadBehavior");
-        auto *fileBuffer = page->findChild<SVS::ExpressionSpinBox *>("audioFileReadAhead");
+        auto *gain = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDeviceGain"));
+        auto *gainSlider = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDeviceGainSlider"));
+        auto *pan = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDevicePan"));
+        auto *panSlider = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioDevicePanSlider"));
+        auto *hotPlug = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioHotPlugMode"));
+        auto *playheadChoice = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioPlayheadBehavior"));
+        auto *fileBuffer = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("audioFileReadAhead"));
         QVERIFY(gain && gainSlider && pan && panSlider && hotPlug && playheadChoice && fileBuffer);
-        enterNumber(*page, gain, QLocale().toString(-6.0));
+        TestSupport::enterSettingText(panel, gain->property("contentItem").value<QQuickItem *>(), QLocale().toString(-6.0));
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(gain->value(), -6.0);
-        QVERIFY(std::abs(gainSlider->displayValue() + 6.0) < 1e-4);
+        QCOMPARE(gain->property("numericValue").toDouble(), -6.0);
+        QVERIFY(std::abs(gainSlider->property("displayValue").toDouble() + 6.0) < 1e-4);
         QVERIFY(std::abs(mixer->gain() - 0.50118723f) < 1e-6f);
-        page->ensureWidgetVisible(gainSlider);
-        gainSlider->setFocus();
-        QTRY_VERIFY(gainSlider->hasFocus());
-        QTest::keyClick(gainSlider, Qt::Key_End);
-        QTRY_COMPARE(gain->value(), 6.0);
-        QVERIFY(std::abs(gainSlider->displayValue() - 6.0) < 1e-4);
+        gainSlider->forceActiveFocus();
+        QVERIFY(gainSlider->hasActiveFocus());
+        QTest::keyClick(&panel, Qt::Key_End);
+        QCOMPARE(gain->property("numericValue").toDouble(), 6.0);
+        QVERIFY(std::abs(gainSlider->property("displayValue").toDouble() - 6.0) < 1e-4);
         QVERIFY(std::abs(mixer->gain() - 1.9952623f) < 1e-6f);
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(historyManager->nextUndoEntry(), beforeUndo);
-        enterNumber(*page, gain, QLocale().toString(-6.0));
+        TestSupport::enterSettingText(panel, gain->property("contentItem").value<QQuickItem *>(), QLocale().toString(-6.0));
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(gain->value(), -6.0);
+        QCOMPARE(gain->property("numericValue").toDouble(), -6.0);
         QVERIFY(std::abs(mixer->gain() - 0.50118723f) < 1e-6f);
-        enterNumber(*page, pan, QStringLiteral("25"));
+        TestSupport::enterSettingText(panel, pan->property("contentItem").value<QQuickItem *>(), QStringLiteral("25"));
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(panSlider->value(), 25.0);
+        QCOMPARE(panSlider->property("value").toDouble(), 25.0);
         QCOMPARE(mixer->pan(), 0.25f);
         {
             auto *theme = ThemeManager::instance();
@@ -512,25 +448,57 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
             for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
                 QVERIFY(theme->applyTheme(id));
                 // QSS serializes theme colors to 8-bit RGBA.
-                QTRY_COMPARE(gainSlider->property("trackInactiveColor").value<QColor>().rgba(),
-                             theme->semanticColor(QStringLiteral("slider.track.inactive")).rgba());
-                QCOMPARE(gain->value(), -6.0);
-                QCOMPARE(panSlider->value(), 25.0);
+                QCOMPARE(gainSlider->property("trackInactiveColor").value<QColor>().rgba(),
+                         theme->semanticColor(QStringLiteral("slider.track.inactive")).rgba());
+                QCOMPARE(gain->property("numericValue").toDouble(), -6.0);
+                QCOMPARE(panSlider->property("value").toDouble(), 25.0);
                 QCOMPARE(mixer->pan(), 0.25f);
                 QCOMPARE(runtime.documentVersion(), before);
             }
         }
-        page->ensureWidgetVisible(panSlider);
-        QTest::mouseClick(panSlider, Qt::LeftButton, Qt::NoModifier,
-                          QPoint(panSlider->width() * 5 / 8, panSlider->height() / 2));
-        panSlider->setFocus();
-        QTRY_VERIFY(panSlider->hasFocus());
-        QTest::keyClick(panSlider, Qt::Key_Right);
-        QCOMPARE(pan->value(), 26);
-        QCOMPARE(mixer->pan(), 0.26f);
-        chooseValue(*page, hotPlug, talcs::OutputContext::None);
-        chooseValue(*page, playheadChoice, playhead);
-        enterNumber(*page, fileBuffer, QString::number(readAhead));
+        TestSupport::revealSetting(panel, panSlider);
+        const auto pointAt = [&](qreal x) {
+            return panSlider->mapToScene({x, panSlider->height() / 2}).toPoint();
+        };
+        const auto thumb = pointAt(panSlider->width() * 5 / 8);
+        const auto right = pointAt(panSlider->width() - 3);
+        QTest::mouseClick(&panel, Qt::RightButton, {}, right);
+        QCOMPARE(pan->property("numericValue").toInt(), 25);
+        const auto storedPan = [&] { return AudioSettings::devicePan(); };
+        QCOMPARE(storedPan(), 0.25);
+        QTest::mousePress(&panel, Qt::LeftButton, {}, thumb);
+        auto release = qScopeGuard([&] { QTest::mouseRelease(&panel, Qt::LeftButton, {}, right); });
+        QTest::mouseMove(&panel, right);
+        QTRY_COMPARE(pan->property("numericValue").toInt(), 100);
+        QCOMPARE(mixer->pan(), 1.0f);
+        QCOMPARE(storedPan(), 0.25);
+        QTest::mouseRelease(&panel, Qt::LeftButton, {}, right);
+        release.dismiss();
+        QCOMPARE(storedPan(), 1.0);
+        QVERIFY(panSlider->hasActiveFocus());
+        QTest::keyClick(&panel, Qt::Key_Right);
+        QCOMPARE(storedPan(), 1.0);
+        QTest::mouseDClick(&panel, Qt::LeftButton, {}, right);
+        QCOMPARE(storedPan(), 0.0);
+        QTest::keyClick(&panel, Qt::Key_PageUp);
+        // The settings persist the mixer's float value as a double.
+        QCOMPARE_EQ(storedPan(), static_cast<double>(0.1f));
+        QTest::keyClick(&panel, Qt::Key_Home);
+        QCOMPARE(storedPan(), -1.0);
+        QTest::keyClick(&panel, Qt::Key_Space);
+        QCOMPARE(storedPan(), 0.0);
+
+        TestSupport::enterSettingText(panel, pan->property("contentItem").value<QQuickItem *>(),
+                                      QStringLiteral("25"));
+        if (QTest::currentTestFailed())
+            return;
+        panSlider->forceActiveFocus();
+        QTest::keyClick(&panel, Qt::Key_Right);
+        QCOMPARE(pan->property("numericValue").toInt(), 26);
+        QCOMPARE_EQ(mixer->pan(), steppedPan);
+        chooseValue(panel, hotPlug, int(talcs::OutputContext::None));
+        chooseValue(panel, playheadChoice, playhead);
+        TestSupport::enterSettingText(panel, fileBuffer->property("contentItem").value<QQuickItem *>(), QString::number(readAhead));
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(output->fileBufferingReadAheadSize(), originalReadAhead);
@@ -543,14 +511,14 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
     const auto applied = runtime.settings().getSettings();
     QVERIFY(applied);
     QVERIFY(std::abs(applied.get().audio.deviceGain - 0.50118723) < 1e-6);
-    QVERIFY(std::abs(applied.get().audio.devicePan - 0.26) < 1e-6);
+    QCOMPARE_EQ(applied.get().audio.devicePan, static_cast<double>(steppedPan));
     QCOMPARE(applied.get().audio.fileBufferingReadAheadSize, qint64(readAhead));
     QCOMPARE(applied.get().audio.playheadBehavior, playhead);
     {
         AppOptions stored;
         const auto &audio = stored.audio()->obj;
         QVERIFY(std::abs(audio.value("deviceGain").toDouble() - 0.50118723) < 1e-6);
-        QVERIFY(std::abs(audio.value("devicePan").toDouble() - 0.26) < 1e-6);
+        QCOMPARE_EQ(audio.value("devicePan").toDouble(), static_cast<double>(steppedPan));
         QCOMPARE(audio.value("fileBufferingReadAheadSize").toInteger(), qint64(readAhead));
         QCOMPARE(audio.value("playheadBehavior").toInt(), playhead);
         QCOMPARE(audio.value("hotPlugNotificationMode").toInt(), int(talcs::OutputContext::None));
@@ -560,15 +528,15 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
         openOptionsPage(reopened, AppOptionsGlobal::Audio);
         if (QTest::currentTestFailed())
             return;
-        auto *gain = reopened.findChild<SVS::ExpressionDoubleSpinBox *>("audioDeviceGain");
-        auto *pan = reopened.findChild<SVS::ExpressionSpinBox *>("audioDevicePan");
-        auto *buffer = reopened.findChild<SVS::ExpressionSpinBox *>("audioFileReadAhead");
-        auto *behavior = reopened.findChild<ComboBox *>("audioPlayheadBehavior");
+        auto *gain = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("audioDeviceGain"));
+        auto *pan = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("audioDevicePan"));
+        auto *buffer = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("audioFileReadAhead"));
+        auto *behavior = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("audioPlayheadBehavior"));
         QVERIFY(gain && pan && buffer && behavior);
-        QCOMPARE(gain->value(), -6.0);
-        QCOMPARE(pan->value(), 26);
-        QCOMPARE(buffer->value(), readAhead);
-        QCOMPARE(behavior->currentData().toInt(), playhead);
+        QCOMPARE(gain->property("numericValue").toDouble(), -6.0);
+        QCOMPARE(pan->property("numericValue").toInt(), 26);
+        QCOMPARE(buffer->property("numericValue").toInt(), readAhead);
+        QCOMPARE(behavior->property("selectedValue").toInt(), playhead);
     }
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(historyManager->nextUndoEntry(), beforeUndo);
@@ -612,38 +580,37 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
             return;
         auto *page = panel.findChild<MidiPage *>();
         QVERIFY(page);
-        auto *sineTile = page->findChild<QToolButton *>("midiWaveSine");
-        auto *squareTile = page->findChild<QToolButton *>("midiWaveSquare");
-        auto *amplitude = page->findChild<SVS::ExpressionDoubleSpinBox *>("midiAmplitude");
-        auto *attack = page->findChild<SVS::ExpressionSpinBox *>("midiAttack");
-        auto *decay = page->findChild<SVS::ExpressionSpinBox *>("midiDecay");
-        auto *sustain = page->findChild<SVS::ExpressionSpinBox *>("midiSustain");
-        auto *release = page->findChild<SVS::ExpressionSpinBox *>("midiRelease");
-        auto *envelope = page->findChild<EnvelopeCurveView *>("midiEnvelopeView");
+        auto *sineTile = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiWaveSine"));
+        auto *squareTile = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiWaveSquare"));
+        auto *amplitude = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiAmplitude"));
+        auto *attack = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiAttack"));
+        auto *decay = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiDecay"));
+        auto *sustain = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiSustain"));
+        auto *release = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiRelease"));
+        auto *envelope = qobject_cast<EnvelopeCurveView *>(TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiEnvelopeView")));
         auto *helper = page->findChild<SettingPageSynthHelper *>();
         QVERIFY(sineTile && squareTile && amplitude && attack && decay && sustain && release &&
                 envelope && helper);
 
         // The waveform tiles are exclusive and drive the live preview chain.
-        page->ensureWidgetVisible(squareTile);
-        QCoreApplication::processEvents();
-        QTest::mouseClick(squareTile, Qt::LeftButton);
-        QVERIFY(squareTile->isChecked());
-        QVERIFY(!sineTile->isChecked());
+        TestSupport::clickSetting(panel, squareTile);
+        QVERIFY(squareTile->property("checked").toBool());
+        QVERIFY(!sineTile->property("checked").toBool());
         QCOMPARE(helper->m_cachedGenerator, int(talcs::NoteSynthesizer::Square));
 
-        enterNumber(*page, amplitude, QLocale().toString(-12.0));
-        enterNumber(*page, attack, QStringLiteral("15"));
-        enterNumber(*page, decay, QStringLiteral("250"));
-        enterNumber(*page, sustain, QStringLiteral("35"));
-        enterNumber(*page, release, QStringLiteral("25"));
+        TestSupport::enterSettingText(panel, amplitude->property("contentItem").value<QQuickItem *>(), QLocale().toString(-12.0));
+        TestSupport::enterSettingText(panel, attack->property("contentItem").value<QQuickItem *>(),
+                                      QStringLiteral("45/3"));
+        TestSupport::enterSettingText(panel, decay->property("contentItem").value<QQuickItem *>(), QStringLiteral("250"));
+        TestSupport::enterSettingText(panel, sustain->property("contentItem").value<QQuickItem *>(), QStringLiteral("35"));
+        TestSupport::enterSettingText(panel, release->property("contentItem").value<QQuickItem *>(), QStringLiteral("25"));
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(amplitude->value(), -12.0);
-        QCOMPARE(attack->value(), 15);
-        QCOMPARE(decay->value(), 250);
-        QCOMPARE(sustain->value(), 35);
-        QCOMPARE(release->value(), 25);
+        QCOMPARE(amplitude->property("numericValue").toDouble(), -12.0);
+        QCOMPARE(attack->property("numericValue").toInt(), 15);
+        QCOMPARE(decay->property("numericValue").toInt(), 250);
+        QCOMPARE(sustain->property("numericValue").toInt(), 35);
+        QCOMPARE(release->property("numericValue").toInt(), 25);
         QVERIFY(std::abs(helper->m_testMixer.gain() - 0.25118864f) < 1e-6f);
         QCOMPARE(helper->m_testSynthesizer.decayRatio(), 0.35);
         // The curve shows the values the boxes carry.
@@ -652,43 +619,106 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         QCOMPARE(envelope->sustain(), 0.35);
         QCOMPARE(envelope->release(), 25);
 
+        auto *attackEdit = attack->property("contentItem").value<QQuickItem *>();
+        QVERIFY(attackEdit);
+        const auto overArrow = attack->mapToScene({attack->width() - 16, attack->height() / 2});
+        TestSupport::clickTextEditAction(
+            *attackEdit, QCoreApplication::translate("SVS::ExpressionSpinBox", "Step Up"),
+            overArrow.toPoint());
+        QCOMPARE(envelope->attack(), 16);
+        QTRY_VERIFY(attackEdit->hasActiveFocus());
+        TestSupport::clickTextEditAction(
+            *attackEdit, QCoreApplication::translate("SVS::ExpressionSpinBox", "Step Down"));
+        QCOMPARE(envelope->attack(), 15);
+
+        // The left and right step buttons still control the same envelope.
+        const auto clickStep = [&](int rightInset) {
+            const auto at = attack->mapToScene({attack->width() - rightInset, attack->height() / 2});
+            QTest::mouseClick(&panel, Qt::LeftButton, {}, at.toPoint());
+        };
+        clickStep(40);
+        QCOMPARE(envelope->attack(), 16);
+        clickStep(16);
+        QCOMPARE(envelope->attack(), 15);
+
         // Dragging the sustain node edits the same value as the box.
-        page->ensureWidgetVisible(envelope);
-        QCoreApplication::processEvents();
+        TestSupport::revealSetting(panel, envelope);
         const auto sustainNode = envelope->handlePosition(EnvelopeCurveView::Handle::DecaySustain);
         QVERIFY(!sustainNode.isNull());
         const auto raisedNode = sustainNode - QPointF(0, 20);
-        QTest::mousePress(envelope, Qt::LeftButton, {}, sustainNode.toPoint());
-        QTest::mouseMove(envelope, raisedNode.toPoint());
-        QTest::mouseRelease(envelope, Qt::LeftButton, {}, raisedNode.toPoint());
-        QVERIFY(sustain->value() > 35);
-        QCOMPARE(envelope->sustain(), sustain->value() / 100.0);
-        QCOMPARE(decay->value(), 250);
+        QTest::mousePress(&panel, Qt::LeftButton, {}, envelope->mapToScene(sustainNode).toPoint());
+        QTest::mouseMove(&panel, envelope->mapToScene(raisedNode).toPoint());
+        QTest::mouseRelease(&panel, Qt::LeftButton, {}, envelope->mapToScene(raisedNode).toPoint());
+        QVERIFY(sustain->property("numericValue").toInt() > 35);
+        QCOMPARE(envelope->sustain(), sustain->property("numericValue").toInt() / 100.0);
+        QCOMPARE(decay->property("numericValue").toInt(), 250);
 
         // The box drives the curve back to the typed value.
-        enterNumber(*page, sustain, QStringLiteral("35"));
+        TestSupport::enterSettingText(panel, sustain->property("contentItem").value<QQuickItem *>(), QStringLiteral("35"));
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(sustain->value(), 35);
+        QCOMPARE(sustain->property("numericValue").toInt(), 35);
         QCOMPARE(envelope->sustain(), 0.35);
 
         // The page's keyboard is a C2-C6 bed of fixed 20px white keys, wired to
         // the live preview chain rather than the persisted MIDI system.
-        auto *keyboard = page->findChild<HorizontalPianoKeyboardView *>();
-        auto *keyboardScroll = page->findChild<QScrollArea *>("midiPreviewKeyboardScroll");
-        QVERIFY(keyboard);
-        QVERIFY(keyboardScroll);
+        auto *keyboard = qobject_cast<PianoKeyboardItem *>(TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiPreviewKeyboard")));
+        auto *keyboardScroll = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiPreviewKeyboardScroll"));
+        auto *viewport = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsPageViewport"));
+        QVERIFY(keyboard && keyboardScroll && viewport);
         QVERIFY(keyboardScroll->isAncestorOf(keyboard));
-        QCOMPARE(keyboard->sizeHint(), QSize(580, 64));
-        page->ensureWidgetVisible(keyboard);
-        QCoreApplication::processEvents();
+        QCOMPARE(keyboard->size(), QSizeF(580, 64));
+        const auto expandedWidth = viewport->width();
+        panel.resize(900, panel.height());
+        QTRY_VERIFY(viewport->width() < expandedWidth);
+        QCOMPARE(viewport->property("contentWidth").toReal(), viewport->width());
+        QVERIFY(keyboardScroll->width() >= keyboard->width());
+        TestSupport::revealSetting(panel, keyboard);
         PreviewNoteReceipt receipt(helper->m_previewMidiIntegrator);
         // C4 is white key 14 of the bed.
-        QTest::mouseClick(keyboard, Qt::LeftButton, Qt::NoModifier, QPoint(14 * 20 + 10, 48));
+        QTest::mouseClick(&panel, Qt::LeftButton, {}, keyboard->mapToScene(QPointF(14 * 20 + 10, 48)).toPoint());
         QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{
                                      {60, true },
                                      {60, false}
         }));
+        // A glissando that starts on a key must not scroll a narrow keyboard.
+        panel.resize(700, panel.height());
+        QTRY_VERIFY(keyboardScroll->width() < keyboard->width());
+        TestSupport::revealSetting(panel, keyboard);
+        const auto contentX = keyboardScroll->property("contentX").toReal();
+        const auto c4 = keyboard->mapToScene(QPointF(290, 48)).toPoint();
+        const auto b3 = keyboard->mapToScene(QPointF(270, 48)).toPoint();
+        const auto a3 = keyboard->mapToScene(QPointF(250, 48)).toPoint();
+        {
+            receipt.events.clear();
+            auto *touch = QTest::createTouchDevice();
+            auto gesture = QTest::touchEvent(&panel, touch, false);
+            gesture.press(0, c4).commit();
+            auto releaseTouch = qScopeGuard([&] { gesture.release(0, c4).commit(); });
+            QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}}));
+            // Quick can coalesce touch moves until the next frame.
+            gesture.move(0, b3).commit();
+            QTRY_COMPARE(receipt.events.size(), 3);
+            gesture.move(0, a3).commit();
+            QTRY_COMPARE(receipt.events.size(), 5);
+            gesture.release(0, a3).commit();
+            releaseTouch.dismiss();
+            QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{
+                {60, true}, {60, false}, {59, true}, {59, false}, {57, true}, {57, false}
+            }));
+
+            receipt.events.clear();
+            gesture.press(1, c4).commit();
+            auto releaseCancelledTouch = qScopeGuard([&] { gesture.release(1, c4).commit(); });
+            QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}}));
+            QTouchEvent cancel(QEvent::TouchCancel, touch);
+            QApplication::sendEvent(&panel, &cancel);
+            QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}, {60, false}}));
+            gesture.release(1, c4).commit();
+            releaseCancelledTouch.dismiss();
+            QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}, {60, false}}));
+            QCOMPARE(keyboardScroll->property("contentX").toReal(), contentX);
+        }
         // The press syncs the unsaved control values into the live chain.
         const auto previewConfig = helper->m_previewMidiSynthesizer.noteSynthesizer()->config();
         const auto scoreConfig = helper->m_testSynthesizer.config();
@@ -706,9 +736,9 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         auto *midiIntegrator = AudioSystem::midiSystem()->integrator();
         QVERIFY(midiIntegrator);
         midiIntegrator->messageCallback(talcs::MidiMessage::noteOn(1, 64, 0.8f));
-        QTRY_VERIFY(keyboard->isKeyHeld(64));
+        QVERIFY(keyboard->isKeyHeld(64));
         midiIntegrator->messageCallback(talcs::MidiMessage::allNotesOff(1));
-        QTRY_VERIFY(!keyboard->isKeyHeld(64));
+        QVERIFY(!keyboard->isKeyHeld(64));
 
         // An attached keyboard plays through the input synthesizer, so the page
         // mirrors the unsaved values there while it is open.
@@ -725,7 +755,24 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         QCOMPARE(unchanged.get().audio.midiSynthesizerAttackMilliseconds,
                  original.get().audio.midiSynthesizerAttackMilliseconds);
         QCOMPARE(unchanged.get().audio.midiSynthesizerFrequencyOfA, storedFrequency);
-        panel.close();
+        TestSupport::FileWriteBlocker blocked(appOptions->configPath());
+        QVERIFY(blocked.block());
+        auto *closeButton = panel.rootObject()->property("closeButton").value<QQuickItem *>();
+        if (closeButton && closeButton->isVisible()) {
+            const auto position = closeButton->mapToScene(closeButton->boundingRect().center());
+            QTest::mouseClick(&panel, Qt::LeftButton, {}, position.toPoint());
+        } else {
+            QVERIFY(!panel.close());
+        }
+        auto *midiContent = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsContent2"));
+        auto *error = TestSupport::settingsItem(midiContent, QStringLiteral("settingsWriteError"));
+        QTRY_VERIFY(error && error->isVisible() && !error->property("text").toString().isEmpty());
+        QVERIFY(panel.isVisible());
+        const auto rejected = runtime.settings().getSettings();
+        QVERIFY(rejected);
+        QCOMPARE(rejected.get().audio, unchanged.get().audio);
+        QVERIFY(blocked.restore());
+        QVERIFY(panel.close());
     }
     QCOMPARE(midi->generator(), int(talcs::NoteSynthesizer::Square));
     QCOMPARE(midi->amplitudeDecibel(), -12.0);
@@ -760,30 +807,30 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
             return;
         auto *page = reopened.findChild<MidiPage *>();
         QVERIFY(page);
-        auto *squareTile = page->findChild<QToolButton *>("midiWaveSquare");
-        auto *triangleTile = page->findChild<QToolButton *>("midiWaveTriangle");
-        auto *amplitude = page->findChild<SVS::ExpressionDoubleSpinBox *>("midiAmplitude");
-        auto *attack = page->findChild<SVS::ExpressionSpinBox *>("midiAttack");
-        auto *decay = page->findChild<SVS::ExpressionSpinBox *>("midiDecay");
-        auto *sustain = page->findChild<SVS::ExpressionSpinBox *>("midiSustain");
-        auto *release = page->findChild<SVS::ExpressionSpinBox *>("midiRelease");
-        auto *reset = page->findChild<QPushButton *>("midiSynthReset");
+        auto *squareTile = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiWaveSquare"));
+        auto *triangleTile = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiWaveTriangle"));
+        auto *amplitude = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiAmplitude"));
+        auto *attack = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiAttack"));
+        auto *decay = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiDecay"));
+        auto *sustain = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiSustain"));
+        auto *release = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiRelease"));
+        auto *reset = TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("midiSynthReset"));
         auto *helper = page->findChild<SettingPageSynthHelper *>();
         QVERIFY(squareTile && triangleTile && amplitude && attack && decay && sustain && release &&
                 reset && helper);
-        QVERIFY(squareTile->isChecked());
-        QCOMPARE(attack->value(), 15);
-        QCOMPARE(sustain->value(), 35);
+        QVERIFY(squareTile->property("checked").toBool());
+        QCOMPARE(attack->property("numericValue").toInt(), 15);
+        QCOMPARE(sustain->property("numericValue").toInt(), 35);
 
         // Restoring the defaults covers the waveform, the amplitude and the
         // envelope, and closing the page persists them.
-        QTest::mouseClick(reset, Qt::LeftButton);
-        QVERIFY(triangleTile->isChecked());
-        QCOMPARE(amplitude->value(), -9.0);
-        QCOMPARE(attack->value(), 10);
-        QCOMPARE(decay->value(), 1000);
-        QCOMPARE(sustain->value(), 50);
-        QCOMPARE(release->value(), 50);
+        TestSupport::clickSetting(reopened, reset);
+        QVERIFY(triangleTile->property("checked").toBool());
+        QCOMPARE(amplitude->property("numericValue").toDouble(), -9.0);
+        QCOMPARE(attack->property("numericValue").toInt(), 10);
+        QCOMPARE(decay->property("numericValue").toInt(), 1000);
+        QCOMPARE(sustain->property("numericValue").toInt(), 50);
+        QCOMPARE(release->property("numericValue").toInt(), 50);
         QCOMPARE(helper->m_cachedGenerator, int(talcs::NoteSynthesizer::Triangle));
         QVERIFY(std::abs(helper->m_testMixer.gain() - 0.3548134f) < 1e-6f);
         reopened.close();
@@ -800,20 +847,24 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
 }
 
 void ApplicationGuiTests::midiEnvelopeCurveHandleDrags() {
-    EnvelopeCurveView view;
+    QQuickWindow window;
+    window.resize(600, 160);
+    EnvelopeCurveView view(window.contentItem());
     view.setDefaults(10, 1000, 0.5, 50);
     view.setAttack(20);
     view.setDecay(400);
     view.setSustain(0.5);
     view.setRelease(40);
-    view.resize(600, 160);
+    view.setSize(QSizeF(600, 160));
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
 
-    const auto drag = [&view](const EnvelopeCurveView::Handle handle, const QPointF &offset) {
+    const auto drag = [&view, &window](const EnvelopeCurveView::Handle handle, const QPointF &offset) {
         const auto from = view.handlePosition(handle);
         const auto to = from + offset;
-        QTest::mousePress(&view, Qt::LeftButton, {}, from.toPoint());
-        QTest::mouseMove(&view, to.toPoint());
-        QTest::mouseRelease(&view, Qt::LeftButton, {}, to.toPoint());
+        QTest::mousePress(&window, Qt::LeftButton, {}, from.toPoint());
+        QTest::mouseMove(&window, to.toPoint());
+        QTest::mouseRelease(&window, Qt::LeftButton, {}, to.toPoint());
     };
 
     // The attack and the release only take the horizontal movement.
@@ -857,7 +908,7 @@ void ApplicationGuiTests::midiEnvelopeCurveHandleDrags() {
 
     // A double click on the decay node restores the decay and the sustain, and
     // leaves the other two values alone.
-    QTest::mouseDClick(&view, Qt::LeftButton, {},
+    QTest::mouseDClick(&window, Qt::LeftButton, {},
                        view.handlePosition(EnvelopeCurveView::Handle::DecaySustain).toPoint());
     QCOMPARE(view.decay(), 1000);
     QCOMPARE(view.sustain(), 0.5);
@@ -875,7 +926,7 @@ void ApplicationGuiTests::midiEnvelopeCurvePlayheadFollowsTheCurve() {
     view.setDecay(300);
     view.setSustain(0.5);
     view.setRelease(100);
-    view.resize(600, 160);
+    view.setSize(QSizeF(600, 160));
     view.setElapsedTimeSource([&clock] { return clock; });
 
     const auto peakNode = view.handlePosition(EnvelopeCurveView::Handle::Attack);

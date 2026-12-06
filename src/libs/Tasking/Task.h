@@ -71,12 +71,16 @@ public:
         m_priority.store(priority, std::memory_order_release);
     }
 
-    [[nodiscard]] const TaskStatus &status() const {
+    [[nodiscard]] TaskStatus status() const {
+        const QReadLocker lock(&m_statusLock);
         return m_status;
     }
 
     void setStatus(const TaskStatus &status) {
-        m_status = status;
+        {
+            const QWriteLocker lock(&m_statusLock);
+            m_status = status;
+        }
         emit statusUpdated(status);
     }
 
@@ -125,10 +129,10 @@ private:
         try {
             runTask();
         } catch (const std::exception &error) {
-            qCritical("Unhandled exception in task '%s': %s", qPrintable(m_status.title),
+            qCritical("Unhandled exception in task '%s': %s", qPrintable(status().title),
                       error.what());
         } catch (...) {
-            qCritical("Unhandled non-standard exception in task '%s'", qPrintable(m_status.title));
+            qCritical("Unhandled non-standard exception in task '%s'", qPrintable(status().title));
         }
         const auto publishCompletion = [this] {
             const SingletonRegistry::Scope scope(m_context);

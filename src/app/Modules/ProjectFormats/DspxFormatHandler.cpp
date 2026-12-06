@@ -29,6 +29,6 @@ IProjectLoadSession *DspxFormatHandler::createSession(const ProjectLoadRequest &
                                      request.importTimeSignature, parent);
 }
 
-IProjectConfigPage *DspxFormatHandler::createConfigPage(QWidget *parent) {
+ProjectImportConfigPage *DspxFormatHandler::createConfigPage(QObject *parent) {
     return new DspxConfigPage({}, parent);
 }

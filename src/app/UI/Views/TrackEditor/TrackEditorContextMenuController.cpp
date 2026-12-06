@@ -7,11 +7,12 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "Model/ClipboardDataModel/DecodedClipboardPayload.h"
 #include "Modules/Audio/AudioContext.h"
-#include "Modules/Import/AudioFilePreparer.h"
 #include "Modules/Extractors/MidiExtractController.h"
+#include "UI/Utils/QuickMenu.h"
+#include "UI/Views/Common/EditorContextMenuPresenter.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/Common/EditorMenuPreviewGuard.h"
 
-#include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Utils/IconUtils.h>
 #include <lite/MusicBase/TimelineSnapUtils.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -22,12 +23,13 @@
 #include "UI/Utils/AudioFilePicker.h"
 #include <TalcsFormat/AbstractAudioFormatIO.h>
 
+#include <QAction>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QMimeData>
-#include <QWidget>
+#include <QWindow>
 
 #include <memory>
 
@@ -79,16 +81,20 @@ namespace {
 
 } // namespace
 
-TrackEditorContextMenuController::TrackEditorContextMenuController(QWidget *owner)
+TrackEditorContextMenuController::TrackEditorContextMenuController(TrackEditorView *owner)
     : QObject(owner), m_owner(owner) {
 }
 
 void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &context,
+                                                QQuickItem *menuAnchor,
                                                 ITrackEditorPreviewHost *previewHost) {
-    if (!m_owner || context.trackIndex < 0 || context.trackIndex >= appModel->tracks().size())
+    if (!m_owner || !menuAnchor || context.trackIndex < 0 ||
+        context.trackIndex >= appModel->tracks().size())
         return;
 
-    Menu menu(m_owner);
+    auto actions = std::make_unique<QuickMenu>();
+    auto &menu = *actions;
+    const QPointer<QQuickItem> anchor(menuAnchor);
     QAction *previewAction = nullptr;
     if (context.target == TrackEditorMenuContext::Target::Background) {
         auto *create = menu.addAction(tr("New singing clip"));
@@ -116,8 +122,8 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
             // must match the position pasteClips() will actually use.
             const auto previewTick = context.snappedTick;
             connect(paste, &QAction::hovered, this,
-                    [previewHost, previewData, previewTick, context] {
-                        if (previewHost) {
+                    [anchor, previewHost, previewData, previewTick, context] {
+                        if (anchor && previewHost) {
                             previewHost->showTrackPastePreview(previewData, previewTick,
                                                                context.trackIndex);
                         }
@@ -190,8 +196,8 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
         previewAction = splitClip;
         if (splitValid) {
             connect(splitClip, &QAction::hovered, this,
-                    [previewHost, trackIndex = context.trackIndex, splitTick] {
-                        if (previewHost)
+                    [anchor, previewHost, trackIndex = context.trackIndex, splitTick] {
+                        if (anchor && previewHost)
                             previewHost->showTrackSplitPreview({trackIndex, splitTick});
                     });
             connect(splitClip, &QAction::triggered, this,
@@ -201,13 +207,13 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
         }
     }
 
-    new EditorMenuPreviewGuard(&menu, previewAction, [previewHost] {
-        if (previewHost) {
+    new EditorMenuPreviewGuard(&menu, previewAction, [anchor, previewHost] {
+        if (anchor && previewHost) {
             previewHost->clearTrackPastePreview();
             previewHost->clearTrackSplitPreview();
         }
     });
-    menu.exec(context.globalPos);
+    EditorContextMenuPresenter::popup(std::move(actions), menuAnchor, context.globalPos);
 }
 
 void TrackEditorContextMenuController::cutSelection() const {
@@ -240,8 +246,7 @@ void TrackEditorContextMenuController::deleteSelection(const QList<int> &clipIds
 }
 
 int TrackEditorContextMenuController::gridStepAt(int tick) const {
-    const auto *view = qobject_cast<const TrackEditorView *>(m_owner);
-    return view ? view->currentGridStep(tick) : 1;
+    return m_owner ? m_owner->currentGridStep(tick) : 1;
 }
 
 void TrackEditorContextMenuController::selectAll() const {
@@ -256,37 +261,23 @@ void TrackEditorContextMenuController::selectAll() const {
 }
 
 void TrackEditorContextMenuController::insertAudioClip(const int trackIndex, const int tick) const {
-    QString fileName;
-    QVariant userData;
-    QString entryClassName;
-    auto io = AudioFilePicker::getOpenAudioFileIO(AudioContext::instance()->formatManager(),
-                                                  fileName, userData, entryClassName, m_owner,
-                                                  tr("Select an Audio File"), QStringLiteral("."));
-    if (fileName.isNull() || trackIndex < 0 || trackIndex >= appModel->tracks().size()) {
-        // The dialog-probed IO is only used for preparation; drop it when the
-        // selection is abandoned.
-        delete io;
+    QPointer<Track> target = appModel->tracks().value(trackIndex);
+    if (!target)
         return;
-    }
-    // Selection and preparation are separated: the dialog picks the file and
-    // probes the format, then the shared AudioFilePreparer pipeline decodes
-    // and commits it (same path as drag-and-drop in later phases).
-    const auto workspace = AudioFilePreparer::makeWorkspace(userData, entryClassName);
-    trackController->onAddAudioClip(fileName, io, workspace,
-                                    appModel->tracks().at(trackIndex)->id(), tick);
+    AudioFilePicker::open(AudioContext::instance()->formatManager(), quickItemWindow(m_owner->quickContent()),
+        tr("Select an Audio File"), QStringLiteral("."), [target, tick](AudioFilePicker::Selection file) {
+            if (target && appModel->findTrackById(target->id()) == target)
+                trackController->onAddAudioClip(file.path, file.io.release(), file.workspace, target->id(), tick);
+        });
 }
 
 void TrackEditorContextMenuController::relocateAudioClip(const int clipId) const {
-    if (!qobject_cast<AudioClip *>(appModel->findClipById(clipId)))
+    QPointer<AudioClip> target = qobject_cast<AudioClip *>(appModel->findClipById(clipId));
+    if (!target)
         return;
-    QString fileName;
-    QVariant userData;
-    QString entryClassName;
-    auto io = AudioFilePicker::getOpenAudioFileIO(AudioContext::instance()->formatManager(),
-                                                  fileName, userData, entryClassName, m_owner,
-                                                  tr("Select an Audio File"), QStringLiteral("."));
-    if (fileName.isNull())
-        return;
-    trackController->onRelocateAudioClip(
-        clipId, fileName, io, AudioFilePreparer::makeWorkspace(userData, entryClassName));
+    AudioFilePicker::open(AudioContext::instance()->formatManager(), quickItemWindow(m_owner->quickContent()),
+        tr("Select an Audio File"), QStringLiteral("."), [target, clipId](AudioFilePicker::Selection file) {
+            if (target && appModel->findClipById(clipId) == target)
+                trackController->onRelocateAudioClip(clipId, file.path, file.io.release(), file.workspace);
+        });
 }

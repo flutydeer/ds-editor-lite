@@ -31,7 +31,7 @@ flowchart LR
 - `Stylus`、`Airbrush`、`Puck`：仍走 `EditorPenController` 的 tablet 路径。笔尖、侧键、反端的现有语义不变。
 - `TouchPad`：系统鼠标事件负责点击和按下拖动，滚动与捏合走滚轮和 `QNativeGestureEvent`。原始触点只用于判轴，不执行触摸屏编辑动作，`EditorPointer::isTouchDevice()` 只认 `TouchScreen`。
 
-macOS 的 Qt Cocoa 后端还会发送设备类型为 `TouchPad` 的 `QTouchEvent`。`EditorTouchController` 和通用控件的 `TouchClaimFilter` 在处理触点前只接纳 `TouchScreen`，避免把触摸板上的接触、移动重复转换成点击、拖动或触摸屏缩放。这个检查也覆盖 `TouchCancel`，触摸板结束手势不能取消正在进行的触摸屏编辑。
+macOS 的 Qt Cocoa 后端还会发送设备类型为 `TouchPad` 的 `QTouchEvent`。`EditorTouchController` 只接纳 `TouchScreen` 的触点和取消事件，触摸板结束手势时，正在进行的触屏编辑可以继续。
 
 编辑器的 `EditorWheelController` 接受触摸板原始触点，以便 Qt 继续投递后续触点。它复用一份 `EditorTouchGesture` 状态机观察双指变化，只读取 `zoomAxes()` 的主导轴判定，忽略状态机产生的单指、平移和缩放动作。系统鼠标、滚轮和原生捏合仍分别拥有点击、滚动和缩放，原始触点不会重复驱动视口。Legacy 的轨道窗、钢琴窗及其 RHI 后端共用这个入口。
 

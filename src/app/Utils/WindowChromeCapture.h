@@ -1,7 +1,10 @@
 #ifndef WINDOWCHROMECAPTURE_H
 #define WINDOWCHROMECAPTURE_H
 
-class QWidget;
+#include <lite/GUI/Utils/WindowFrameUtils.h>
+
+class EditorWorkspaceHost;
+class DocumentWindowManager;
 
 // CI-only screenshot harness.
 //
@@ -14,8 +17,11 @@ class QWidget;
 // there once the window has settled, then quits. LITE_FORCE_NATIVE_FRAME picks
 // the frame mode for that run without touching the saved config.
 namespace WindowChromeCapture {
+    bool save(QQuickWindow &window, const QString &filePath, const QString &module,
+              const QString &caption, QString &captureMethod,
+              WindowFrameUtils::CaptureBounds bounds = WindowFrameUtils::CaptureBounds::Default);
     // Arms the harness for window. Does nothing when the variable is unset.
-    void armIfRequested(QWidget &window);
+    void armIfRequested(EditorWorkspaceHost &window, DocumentWindowManager &documents);
 }
 
 #endif // WINDOWCHROMECAPTURE_H

@@ -24,6 +24,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_main_menu_overflow.cpp
     tst_title_bar_layout.cpp
     tst_ui_gallery.cpp
+    EditorFrameProfile.cpp
     tst_dialog_button_layout.cpp
     tst_resources.cpp
     tst_main_window.cpp
@@ -37,7 +38,6 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_track_controls.cpp
     tst_playback_controls.cpp
     tst_timeline_lanes.cpp
-    tst_pitch_modulation.cpp
     tst_piano_clipboard_scroll.cpp
     tst_lyric_grid.cpp
     tst_track_menus.cpp
@@ -45,7 +45,8 @@ lite_add_test(${PROJECT_NAME} SOURCES
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport)
 if(WIN32)
-    target_link_libraries(${PROJECT_NAME} PRIVATE ole32)
+    target_sources(${PROJECT_NAME} PRIVATE PresentedClientCapture_win.cpp)
+    target_link_libraries(${PROJECT_NAME} PRIVATE ole32 psapi windowsapp d3d11 dwmapi)
 endif()
 # Reuse the workflow suite's external conversion subprocess fixture.
 add_dependencies(${PROJECT_NAME} DsEditorLite TestApplicationWorkflows)
@@ -60,7 +61,13 @@ if(APPLE)
 endif()
 if(APPLE)
     # Exercise menu and touch focus restoration through the macOS window system.
-    lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 600)
+    lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 600 FUNCTION_TIMEOUT 120)
+elseif(WIN32)
+    # Both GUI suites use the Windows graphics device, including offscreen rendering.
+    lite_register_test(${PROJECT_NAME} CATEGORY gui GUI RESOURCE_LOCK desktop
+        TIMEOUT 900 FUNCTION_TIMEOUT 120)
+    # Start the longest suite alongside the independent tests on a fresh CI runner.
+    set_tests_properties(${PROJECT_NAME} PROPERTIES COST 600)
 else()
-    lite_register_test(${PROJECT_NAME} CATEGORY gui GUI TIMEOUT 600)
+    lite_register_test(${PROJECT_NAME} CATEGORY gui GUI TIMEOUT 600 FUNCTION_TIMEOUT 120)
 endif()

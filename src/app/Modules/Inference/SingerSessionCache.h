@@ -138,6 +138,24 @@ public:
         return result;
     }
 
+    bool dropIdlePackage(const QString &packageId) {
+        HandleList handles;
+        {
+            std::lock_guard lock(m_mutex);
+            for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it) {
+                if (it.key().packageId == packageId &&
+                    it->live.use_count() > (it->resident ? 1 : 0)) {
+                    return false;
+                }
+            }
+            for (auto it = m_entries.begin(); it != m_entries.end(); ++it) {
+                if (it.key().packageId == packageId && it->resident)
+                    handles.push_back(std::move(it->resident));
+            }
+        }
+        return true;
+    }
+
     HandleList clear() {
         HandleList handles;
         {

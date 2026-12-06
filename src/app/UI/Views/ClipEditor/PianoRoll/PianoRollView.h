@@ -7,33 +7,30 @@
 
 #include <lite/History/HistoryFocus.h>
 
-#include <QWidget>
+#include <QObject>
 
-class PhonemeView;
-class QLabel;
+#include <memory>
+
+class PhonemeItem;
 class SingingClip;
-class PianoRollGraphicsScene;
-class PianoRollGraphicsView;
-class PianoRollRhiWidget;
+class PianoRollCanvasItem;
 class PianoRollContextMenuController;
-class PianoKeyboardView;
-class TempoLaneView;
-class TimeSignatureLaneView;
-class TimeAxisLaneView;
-class InfoLaneHeaderView;
-class DividerLine;
-class QVBoxLayout;
+class PianoRollKeyboardItem;
+class InfoLaneItem;
 class QWheelEvent;
-class QHideEvent;
-class QShowEvent;
-class TimelineView;
+class QQuickItem;
+class TimelineItem;
 
-class PianoRollView final : public QWidget {
+class PianoRollView final : public QObject {
     Q_OBJECT
 
 public:
-    explicit PianoRollView(QWidget *parent = nullptr);
+    explicit PianoRollView(QObject *parent = nullptr);
     ~PianoRollView() override;
+    void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickContent() const;
+    static constexpr int minimumHeight() { return 128; }
+    [[nodiscard]] bool hasEditorFocus() const;
     void setDataContext(SingingClip *clip) const;
     void setTrackColorIndex(int index) const;
     [[nodiscard]] PianoRollViewState viewState() const;
@@ -59,16 +56,11 @@ signals:
     void scaleChanged(double horizontal, double vertical);
     void horizontalBarValueChanged(int value);
 
-protected:
-    void changeEvent(QEvent *event) override;
-    void hideEvent(QHideEvent *event) override;
-    void showEvent(QShowEvent *event) override;
-
 private:
-    void createLegacyBackend();
-    void connectLegacyBackend();
-    void connectRhiBackend();
-    void fallbackToLegacy();
+    void connectCanvas();
+    void updatePresentationVisibility() const;
+    void layoutQuickPresentation() const;
+    void refreshQuickAppearance() const;
     void executeEditCommand(EditorInteraction::Command command) const;
     void updateAutoPageTurnButtonView(bool available);
     void updateInfoLanesVisibility() const;
@@ -78,26 +70,20 @@ private:
     [[nodiscard]] double topKeyIndex() const;
     [[nodiscard]] double bottomKeyIndex() const;
 
-    PianoRollGraphicsScene *m_scene = nullptr;
-    PianoRollGraphicsView *m_graphicsView = nullptr;
-    PianoRollRhiWidget *m_rhiView = nullptr;
+    struct QuickPresentation;
+    std::unique_ptr<QuickPresentation> m_quick;
+    PianoRollCanvasItem *m_canvas;
     PianoRollContextMenuController *m_contextMenuController = nullptr;
-    QWidget *m_editorWidget = nullptr;
-    PianoKeyboardView *m_keyboardView = nullptr;
-    TimelineView *m_timelineView = nullptr;
-    PhonemeView *m_phonemeView = nullptr;
-    TempoLaneView *m_tempoLane = nullptr;
-    TimeSignatureLaneView *m_timeSignatureLane = nullptr;
-    TimeAxisLaneView *m_timeLane = nullptr;
-    InfoLaneHeaderView *m_tempoLaneHeader = nullptr;
-    InfoLaneHeaderView *m_timeSignatureLaneHeader = nullptr;
-    InfoLaneHeaderView *m_timeLaneHeader = nullptr;
-    DividerLine *m_laneBottomDivider = nullptr;
-    DividerLine *m_laneBottomDividerLeft = nullptr;
-    QLabel *m_lbTip = nullptr;
-    QVBoxLayout *m_rightLayout = nullptr;
+    PianoRollKeyboardItem *m_keyboardView = nullptr;
+    TimelineItem *m_timelineView = nullptr;
+    PhonemeItem *m_phonemeView = nullptr;
+    InfoLaneItem *m_tempoLane = nullptr;
+    InfoLaneItem *m_timeSignatureLane = nullptr;
+    InfoLaneItem *m_timeLane = nullptr;
+    InfoLaneItem *m_tempoLaneHeader = nullptr;
+    InfoLaneItem *m_timeSignatureLaneHeader = nullptr;
+    InfoLaneItem *m_timeLaneHeader = nullptr;
     mutable SingingClip *m_clip = nullptr;
-    mutable int m_trackColorIndex = 0;
     mutable ClipEditorGlobal::PianoRollEditMode m_editMode = ClipEditorGlobal::Select;
 };
 

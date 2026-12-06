@@ -1,16 +1,19 @@
 #ifndef ACTIONBUTTONSVIEW_H
 #define ACTIONBUTTONSVIEW_H
 
-#include <QSize>
-#include <QWidget>
+#include <QObject>
+#include <QVariantMap>
 
-class ToolButton;
+class QQuickItem;
+class ToolTipFilter;
 
-class ActionButtonsView final : public QWidget {
+class ActionButtonsView final : public QObject {
     Q_OBJECT
 
 public:
-    explicit ActionButtonsView(QWidget *parent = nullptr);
+    explicit ActionButtonsView(QObject *parent = nullptr);
+    [[nodiscard]] QQuickItem *rootObject() const { return m_item; }
+    void retranslate();
 
 signals:
     void saveTriggered();
@@ -21,18 +24,12 @@ public slots:
     void onUndoRedoChanged(bool canUndo, const QString &undoActionName, bool canRedo,
                            const QString &redoActionName);
 
-protected:
-    void changeEvent(QEvent *event) override;
-
 private:
-    void retranslateUi();
-
-    int m_contentHeight = 30;
-    QSize m_iconSize = QSize(16, 16);
-
-    ToolButton *m_btnSave;
-    ToolButton *m_btnUndo;
-    ToolButton *m_btnRedo;
+    QVariantMap labels() const;
+    QVariantMap colors() const;
+    void updateProperties(const QVariantMap &properties);
+    QQuickItem *m_item;
+    ToolTipFilter *m_hint;
     QString m_undoActionName;
     QString m_redoActionName;
 };

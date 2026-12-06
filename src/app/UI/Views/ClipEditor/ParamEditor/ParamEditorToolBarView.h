@@ -1,37 +1,46 @@
-#ifndef PARAMEDITORTOOLBARVIEW_H
-#define PARAMEDITORTOOLBARVIEW_H
+#pragma once
 
-#include <lite/ProjectModel/AppModel/Params.h>
 #include "ParamEditorEditMode.h"
-#include "SpeakerMixToolBarView.h"
 
-#include <QWidget>
+#include <QObject>
+#include <QPointer>
 
-class ComboBox;
-class ToolButton;
-class IconLabel;
-class QStackedWidget;
-class SingingClip;
-class ParamEditToolBarView;
+class ToolTipFilter;
+class QQuickItem;
+class QWindow;
 
-class ParamEditorToolBarView final : public QWidget {
+enum class SpeakerMixDynamicUiState { Unavailable, NotEnabled, Active, Bypassed };
+
+class ParamEditorToolBarView final : public QObject {
     Q_OBJECT
-
 public:
-    explicit ParamEditorToolBarView(QWidget *parent = nullptr);
+    explicit ParamEditorToolBarView(QObject *parent = nullptr);
+    ~ParamEditorToolBarView() override;
+    void attachQuickPresentation(QQuickItem *slot);
 
-    void setSpeakerMixMode(bool on);
     void setSpeakers(const QStringList &names, const QList<QColor> &colors);
     void setSpeakerMixDynamicState(SpeakerMixDynamicUiState state);
-    [[nodiscard]] ParamInfo::Name foreground() const;
-    [[nodiscard]] ParamInfo::Name background() const;
-    [[nodiscard]] ParamEditorEditMode editMode() const;
+
+    [[nodiscard]] ParamInfo::Name foreground() const {
+        return m_foreground;
+    }
+
+    [[nodiscard]] ParamInfo::Name background() const {
+        return m_background;
+    }
+
+    [[nodiscard]] ParamEditorEditMode editMode() const {
+        return m_mode;
+    }
+
     [[nodiscard]] bool supportsEditMode(ParamEditorEditMode mode) const;
     bool setForeground(ParamInfo::Name name);
     bool setBackground(ParamInfo::Name name);
     bool setParameterPair(ParamInfo::Name foreground, ParamInfo::Name background);
-    bool swapParameters();
     bool setEditMode(ParamEditorEditMode mode);
+
+public slots:
+    bool swapParameters();
 
 signals:
     void foregroundChanged(ParamInfo::Name name);
@@ -44,26 +53,25 @@ signals:
     void stopDynamicMix();
 
 private slots:
-    void onForegroundSelectionChanged(int index);
-    void onBackgroundSelectionChanged(int index);
-    void onSwap();
+    void chooseForeground(int index);
+    void chooseBackground(int index);
+    void chooseEditMode(int mode);
+    void bindPopupWindow(QQuickItem *content);
+    void openSelectorPopup(QQuickItem *selector);
+    void popupVisibilityChanged(bool visible);
 
 private:
-    void changeEvent(QEvent *event) override;
-    void refreshEditModeVisibility();
-    void retranslateUi();
-
-    SingingClip *m_clip = nullptr;
-    IconLabel *lbForegroundParam;
-    ComboBox *cbForegroundParam;
-    IconLabel *lbBackgroundParam;
-    ComboBox *cbBackgroundParam;
-    ToolButton *m_btnSwap = nullptr;
-    QStackedWidget *m_toolBarStack = nullptr;
-    ParamEditToolBarView *m_paramEditToolBar = nullptr;
-    SpeakerMixToolBarView *m_speakerMixToolBar = nullptr;
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    [[nodiscard]] QWindow *popupOwner() const;
+    void placeSelectorPopup(QQuickItem *selector);
+    void refreshSelection();
+    void updateMetrics();
+    void updateTheme();
+    ParamInfo::Name m_foreground;
+    ParamInfo::Name m_background;
+    ParamEditorEditMode m_mode = ParamEditorEditMode::Draw;
+    ToolTipFilter *m_hint;
+    QQuickItem *m_strip = nullptr;
+    QPointer<QQuickItem> m_openSelector;
+    QPointer<QWindow> m_openPopup;
 };
-
-
-
-#endif // PARAMEDITORTOOLBARVIEW_H

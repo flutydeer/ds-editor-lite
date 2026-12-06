@@ -39,6 +39,14 @@ void PhonemeNameListModel::removeItem(int row) {
     endRemoveRows();
 }
 
+void PhonemeNameListModel::insertBlank(int row, const QString &language) {
+    insertItem(row, PhonemeNameItemModel(language, {}, false));
+}
+
+QHash<int, QByteArray> PhonemeNameListModel::roleNames() const {
+    return {{LanguageRole, "language"}, {NameRole, "phoneName"}, {IsOnsetRole, "isOnset"}};
+}
+
 void PhonemeNameListModel::updateItem(int row, const PhonemeNameItemModel &item) {
     if (row < 0 || row >= m_items.size())
         return;

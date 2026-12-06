@@ -915,9 +915,14 @@ namespace DsConnector {
 
     void ConnectorRuntime::bootstrapChanged() {
         const auto &observation = m_bootstrap->observation();
+        // The bootstrap socket can report shutdown before HTTP delivers the termination reply.
+        const auto editorStopping = observation.snapshot &&
+                                    observation.snapshot->result.state ==
+                                        SingleInstanceAutomationState::EditorStopping;
         if (!observation.connected) {
             clearEditorState(observation.error.isEmpty() ? QStringLiteral("bootstrap_disconnected")
-                                                         : observation.error);
+                                                         : observation.error,
+                             editorStopping);
             emit statusChanged();
             return;
         }
@@ -937,19 +942,19 @@ namespace DsConnector {
         if (snapshot.result.state == SingleInstanceAutomationState::ServerReady) {
             beginHandshake(snapshot);
         } else {
-            clearEditorState(editorUnavailableCode());
+            clearEditorState(editorUnavailableCode(), editorStopping);
         }
         emit statusChanged();
     }
 
-    void ConnectorRuntime::clearEditorState(const QString &error) {
+    void ConnectorRuntime::clearEditorState(const QString &error, const bool drainTerminationReplies) {
         ++m_handshakeEpoch;
         m_handshakeRetryTimer->stop();
         m_handshakeTarget.reset();
         m_handshakeInProgress = false;
         m_handshakeRefreshPending = false;
         m_handshakeRetryAttempt = 0;
-        m_upstream->clearEndpoint(error);
+        m_upstream->clearEndpoint(error, drainTerminationReplies);
         m_actualTools = {};
         m_editorContract = {};
         clearToolCaches();

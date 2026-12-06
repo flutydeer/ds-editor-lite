@@ -1,46 +1,33 @@
-#ifndef SEARCHDIALOG_H
-#define SEARCHDIALOG_H
+#pragma once
 
-#include <QCheckBox>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QLineEdit>
-#include <QListWidget>
-#include <QPushButton>
-#include <QRadioButton>
-
-#include "UI/Dialogs/Base/Dialog.h"
+#include "UI/Dialogs/Base/QuickFormDialog.h"
 #include <lite/ProjectModel/AppModel/SingingClip.h>
+#include <QPointer>
 
-class SearchDialog final : public Dialog {
+class SearchDialog final : public QuickFormDialog {
     Q_OBJECT
+    Q_PROPERTY(QStringList matches READ matches NOTIFY resultsChanged)
+    Q_PROPERTY(QString resultCountText READ resultCountText NOTIFY resultsChanged)
+    Q_PROPERTY(int currentRow READ currentRow NOTIFY currentRowChanged)
 public:
-    explicit SearchDialog(SingingClip *singingClip, QWidget *parent = nullptr);
-    ~SearchDialog() override;
+    explicit SearchDialog(SingingClip *clip, WindowDialogs::Owner parent = nullptr);
+    [[nodiscard]] const QStringList &matches() const { return m_matches; }
+    [[nodiscard]] QString resultCountText() const;
+    [[nodiscard]] int currentRow() const { return m_currentRow; }
+    Q_INVOKABLE void search(const QString &text, const QString &mode, bool caseSensitive, bool regex);
+    Q_INVOKABLE void selectRow(int row);
+    Q_INVOKABLE void step(int direction);
 
-private Q_SLOTS:
-    void onSearchTextChanged();
-    void onItemSelectionChanged(int row) const;
-    void onPrevClicked() const;
-    void onNextClicked() const;
+signals:
+    void resultsChanged();
+    void currentRowChanged();
+
+protected:
+    void placeInitialWindow() override;
 
 private:
-    void updateButtonState() const;
-
     QPointer<SingingClip> m_clip;
-    QLineEdit *lineEditSearch;
-    QListWidget *resultListWidget;
-
-    QLabel *labelInfo;
-    QPushButton *btnPrev;
-    QPushButton *btnNext;
-
-    QRadioButton *startWithRadioButton;
-    QRadioButton *fullSearchRadioButton;
-    QRadioButton *fuzzySearchRadioButton;
-    QCheckBox *caseSensitiveCheckBox;
-    QCheckBox *regexCheckBox;
-    QString searchText;
+    QStringList m_matches;
+    QList<int> m_noteIds;
+    int m_currentRow = -1;
 };
-
-#endif // SEARCHDIALOG_H

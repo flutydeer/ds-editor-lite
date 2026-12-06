@@ -22,7 +22,7 @@
 | 精密触控板 | `EditorWheelController`：pixelDelta 即时平移，松手滑行与捏合惯性。有原始触点时复用 `EditorTouchGesture` 的主导轴判定，锚点含 x 与 y |
 | 滚轮 | 既有离散滚轮逻辑，平滑与否由外观设置里的动画开关决定 |
 | 鼠标 | 既有逻辑，完全不变 |
-| 触摸（对话框/滚动容器） | `SmoothScroller` 挂接的 `QScroller`：单指拖动滚动、抬手惯性滑行；拖动型控件经 `TouchClaimFilter` 认领后继续走自己的鼠标逻辑，见第十三节 |
+| 触摸（对话框和滚动容器） | Qt Quick 处理单指滚动与惯性，排序把手和调值控件各自处理拖动，见第十三节 |
 
 **触摸只吞平台合成的那一半。** Windows 会把主触点提升为传统鼠标消息，`QWindowsPointerHandler::translateMouseEvent()` 原样转发，只打上 `Qt::MouseEventSynthesizedBySystem` 标记。真机日志证实：单指拖动同时产生完整的 `QTouchEvent` 流和一份 `mouse press/move/release dev=TouchScreen source=BySystem`。不吞的后果有两层——单指编辑跑两遍，双指导航时被提升的主触点仍在驱动交互层，于是一边缩放一边拖动内容。
 
@@ -76,7 +76,7 @@ EditorSystemGestureSuppressor
 | `TimeGraphicsView` | Legacy 后端的公共实现。触摸的导航部分对全部子类通用；钢笔层在基类回答"不响应" |
 | `PianoRollGraphicsView` | 覆盖触摸的命中三态判定与空白拖动策略；覆盖笔的工具策略表 |
 | `TracksGraphicsView` | 覆盖空白拖动策略与中止逻辑，命中三态沿用基类 |
-| `ParamEditorGraphicsView` | 触摸永远工具驱动；笔的工具策略表 |
+| `ParamEditorCanvas` | 触摸永远工具驱动；笔的工具策略表 |
 | `PianoRollRhiWidget` | RHI 钢琴卷帘，两类都覆盖 |
 | `TracksRhiWidget` | RHI 轨道编排区，两类都是"不响应" |
 
@@ -180,7 +180,7 @@ EditorSystemGestureSuppressor
 
 ### 手指只做导航（「用手指绘制参数」关闭时）
 
-通用页「笔和触控」卡片里的**用手指绘制参数**（`general.drawParamWithFinger`，默认关）关掉之后，参数面板（`ParamEditorGraphicsView`）与钢琴卷帘的五个音高工具（画音高、锚点编辑、擦音高、烘焙音高、调制音高）把手指降级为纯导航指针：
+通用页「笔和触控」卡片里的**用手指绘制参数**（`general.drawParamWithFinger`，默认关）关掉之后，参数面板（`ParamEditorCanvas`）与钢琴卷帘的五个音高工具（画音高、锚点编辑、擦音高、烘焙音高、调制音高）把手指降级为纯导航指针：
 
 | 手指动作 | 结果 |
 | --- | --- |
@@ -478,7 +478,7 @@ if (!claimed && !EditorPenStroke::needsTranslation(sample))
 | 锚点编辑 `EditPitchAnchor` | **不响应** | 整段笔画吞掉 |
 | 调制音高 `ModulatePitch` | **不响应** | 整段笔画吞掉 |
 | 区间选择 `IntervalSelect` | **不响应** | 整段笔画吞掉 |
-| 参数编辑器 `Draw`/`Erase`/`Trace` | 擦参数 | `ParamEditorGraphicsView.cpp:236-237` 的等价路径 |
+| 参数编辑器 `Draw`/`Erase`/`Trace` | 擦参数 | `ParamEditorItem::beginPenEraserStroke()` |
 | 参数编辑器 `Shape`/`Scale`/`Anchor` | **不响应** | 整段笔画吞掉 |
 | 轨道编排区（两套后端） | **不响应** | 整段笔画吞掉 |
 
@@ -810,145 +810,31 @@ pen swallowed platform context menu at (712,190)        吞掉平台给侧键补
 - **菜单开着时按侧键只关菜单、不擦除**，反端同理，见 11-A。这是被接受的现状，不是回归。
 - 悬停垫片的非 Windows 实现来自源码推断，未在 X11/macOS 真机上验证，见 11-D。
 - 笔尖的长按圆环与触摸的长按方块是同一个系统开关，垫片只在窗口属于编辑器时才应答。**对话框或文本字段里的长按**仍然会看到系统圆环与系统菜单，见第三节。这是有意的范围收窄，不是遗漏。
-- `PhonemeView`、标尺、钢琴键盘没有开启 `WA_AcceptTouchEvents`，走 Qt 默认的触摸转鼠标合成。这些视图的悬停提示在触摸下不会出现，属于无 hover 的正常降级。MIDI 设置页的试听键盘同属这一类，但它在按下时钉住祖先 scroller（与推子/声像同款），手指按住琴键拖动只滑奏不滚页面，且只认单指。
+- 触屏手指没有悬停状态。钢琴键盘、标尺和音素区域的悬停提示由指针悬停事件触发。
+- 外部文件拖入轨道时，边缘滚动读取系统指针位置。使用触屏拖入文件时，投放指示依赖平台同步接触点与指针位置。
 - 触控板路径由 `EditorWheelController` 处理（不再使用 Direct Manipulation，见第一节与 `input-device-routing-design.md`），触控板用户需回归确认平滑滚动、捏合与松手惯性正常。
 - 双指以上（三指及更多）不识别，多余的手指会被忽略直到全部抬起。
 - 触摸长按菜单由应用自己拥有（判定 450 毫秒、抬手时弹出），系统那套方块与约 1 秒阈值已关闭，见第三节。
 
-## 十三、对话框滚动区域的触摸滚动与控件认领
+## 十三、对话框与列表的触摸滚动
 
-编辑器之外的可滚动容器（选项页、包管理器、搜索、导出、说话人混音等）原本没有触摸路径：单指被 Qt 合成成鼠标左键拖动（`QScrollArea` 不响应），双指 pan 被 Qt 的 Windows 后端翻译成没有动量相位的合成滚轮。由 `SmoothScroller::attachTo()` 统一安装触摸惯性滚动。
+选项页、搜索和各业务列表由 Qt Quick 的 `Flickable`、`ListView` 或 `TableView` 处理触摸。内容超出视口时，单指拖动滚动，快速扫动松手后可以继续滑行。采用 `Flickable.StopAtBounds` 的视图在内容边缘停止。列表项在轻点时才选中，起拖后由滚动容器取得该触点。
 
-### 机制
+### 排序把手
 
-- `attachTo(area, TouchKinetic::Enabled)`（默认值，现有挂接点零改动）：viewport 设 `WA_AcceptTouchEvents` 并 `QScroller::grabGesture(viewport, QScroller::TouchGesture)`。`QScroller` 走手势系统（`QFlickGestureRecognizer`），产出的 `QScrollPrepareEvent/QScrollEvent` 由 `QAbstractScrollArea` 原生处理，直接驱动滚动条。`DecelerationFactor` 调到 0.30——**它是阻尼而非时长**：`createScrollingSegments()` 把速度换算成 `deltaTime = v / factor` 与 `deltaPos = 0.5 × pixelPerMeter × v² / factor`，故值越大滑得越近、收得越快，值越小甩得越远（Qt 默认 0.125 偏“松”）。
-- 越界橡皮筋在 Qt 里分两条**独立预算**，必须成对调：只收紧一侧的话，一次甩动能把页面扔得比手指能推的更远。**手指按住时**（`setContentPositionHelperDragging()`）页面位移 = 手指越界行程 × `OvershootDragResistanceFactor`，再以 `viewport × OvershootDragDistanceFactor` 夹顶——前者管“硬度”（同样行程换来多少位移），后者管硬上限。**抬手后**（`createScrollingSegments()`）弹跳深度以 `viewport × OvershootScrollDistanceFactor` 封顶，回弹动画时长 = `OvershootScrollTime × 0.7`。当前取值：`kTouchOvershootMaxDistanceFactor` 0.25 **同时供两侧**距离上限（Qt 默认 drag 1.0 / scroll 0.5，flick 侧偏大正是“甩得比拖得深”的成因）、`kTouchOvershootDragResistanceFactor` 0.25（Qt 默认 0.5）、`kTouchOvershootScrollTime` 0.35（Qt 默认 0.7，回弹约 0.25 s 收住）。任一距离因子置 0 即彻底关闭该侧越界。
-- 回弹缓动也走 `ScrollingCurve`，但它同时决定滑行主曲线，而滑行距离推导只对 `OutQuad` 严格成立（见 `qscroller.cpp` 注释），故不要用它调回弹手感——要更紧就继续降 `kTouchOvershootScrollTime`。以上常量均在 `SmoothScroller.cpp`。
-- 两个距离旋钮分工要干净：`DecelerationFactor` 管整体阻尼（轻甩与硬甩等比缩放），`MaximumVelocity` 管释放速度上限（只压硬甩）。若"轻甩合适但硬甩仍偏远"，该动的是后者——距离 ∝ `v²`，`MaximumVelocity` 从 0.5 降到 0.3 会让硬甩行程变成约 0.36 倍而完全不动轻甩；继续加 `DecelerationFactor` 则会把轻甩一起压死。
-- 点按语义不丢：Qt 对"未被接受"的触摸合成鼠标（`source=MouseEventSynthesizedByQt`），落在按钮/下拉框/列表项上的点按照常点击。
-- 惯性互斥：滚轮（无修饰键）与**真实**鼠标按下会 `QScroller::stop()` 停掉滑行。合成鼠标按下必须放行——每条未接受的 `TouchBegin` 后面都跟着一份合成 `MousePress`，而 `QFlickGestureRecognizer` 对触摸型 scroller 的任何 `MousePress` 都是 `Ignore`，真正会坏事的是自己在这时调 `stop()`（press 后立即回 inactive，拖动全部失效）。判据 `source() == MouseEventNotSynthesized`。OverlayScrollBar 被拖动时经 `sliderPressed` 信号停滑行。
-- 惯性断言无法在 offscreen 测试里验证：offscreen 的 `physicalDotsPerInch` 是负数，`pixelPerMeter` 为负导致速度计算退化成 NaN，滑行永远不触发（拖动正常）。惯性以真机为准。
+- 设置里的包扫描路径和自动化访问根目录共用 `SettingsPathList`。轻点行体选中，拖动行体滚动列表或外层设置页。左侧把手接收鼠标和触摸拖动，拖动时显示目标位置，松手后保存顺序。系统取消和 Esc 会撤回排序，下一次仍可从把手起拖。
+- 填写歌词的分割与标注规则由行体点选、左侧把手重排。拖到列表边缘可以继续滚动，取消手势会丢弃顺序预览。说话人混音列表用各行左侧把手调整来源顺序。
+- 轨道头左侧的序号区域接收重排手势。预览与插入位置随指针更新，拖至边缘时自动滚动。把手之外拖动列表时，垂直位置与编排画布同步。系统中断会撤回此次重排。
 
-### 控件认领（单所有者仲裁）
+### 调值与试听
 
-Qt Widgets 没有拦截协议：触摸流（→viewport→QScroller）与子控件的合成鼠标流是两条独立的路。认领解决"从滑块上拖动，页面滚动与滑块跳值同时发生"：Qt 只对**未被接受**的触摸合成鼠标，滑块整块接受触摸即可同时掐断两条路。`TouchClaimFilter::install(target)`：
+混音台的轨道通道可横向滚动，母线固定在右侧。轨道背景和推子轨道的空白处可起手滚动，推子从拇指起拖，声像条可从任意位置起拖。调值过程中音频引擎即时预览，松手提交一次工程修改。系统取消、控件隐藏或窗口分离时，未提交的预览恢复到工程值。双击推子拇指或声像条可恢复 0 dB 或中央，触摸也可在推子轨道上双点恢复。
 
-- target 设 `WA_AcceptTouchEvents`，整块认领自己的触摸流；
-- `TouchBegin/Update/End/Cancel` 逐点转译成左键 `QMouseEvent`（press/move/release）`sendEvent` 给 target，**复用控件既有鼠标逻辑**（`SVS::SeekBar` 的轨道跳值、拖拽、`SpeakerMixList` 把手的 `startDrag` 全部原样工作），不加任何控件子类；
-- accept 之后事件不再上浮、不再合成鼠标，viewport 的 QScroller 收不到这条流。
+音频设置的增益和声像滑块在拖动中即时试听，松手后保存。MIDI 设置页的琴键接收从键面开始的单指滑奏，拖过不同键时更新试听音符。系统取消会释放仍按住的琴键。
 
-还有一个 Qt 层面的坑：**手势管理器在 `QApplication::notify` 最前端、先于一切控件事件过滤器**，并且按父链收集手势上下文——不是只看触点下的那个控件（`QGestureManager::filterEvent(QWidget*)` 会一路向上取所有 `gestureContext`）。所以认领控件的触摸仍会喂给**每一个**祖先 viewport 的 QScroller（实测认领拖滑块时页面同时滚走）。对策：认领在 `TouchBegin` 转译完按下后，把祖先链上**所有** `QAbstractScrollArea` viewport 的 scroller 都 `stop()` 回 Inactive；后续 `InputMove` 对 Inactive 状态是空操作，scroller 被钉死，控件独占手势。
+## 十四、下拉列表的触摸选择
 
-**必须走完整条链，不能在第一个匹配处返回**：`QWidget::isAncestorOf()` 对**自身也返回真**（`qwidget.cpp:8931`）。当认领目标是**某个 viewport 本身**时（列表认领自己的 viewport，如 `PathListWidget`），`viewport()->isAncestorOf(target)` 在它自己的滚动区域上就成立，于是"就近匹配即 return"停在列表自己的 scroller（它甚至还不存在），外层页面的 scroller 从未被停过，表现为**条目一边重排、页面一边跟着滚**。另外用 `hasScroller()` 先探再停，避免为停一个不存在的 scroller 而凭空创建它。
-
-认领的自动安装：`SmoothScroller` 在 attach 与 `ChildAdded`（`QScrollArea::setWidget` 把内容挂在 viewport 上，语言切换重建内容会再次触发）时递归扫描内容树，命中 `SVS::SeekBar`、`QSlider` 即安装；`SmoothScroller::installClaim(widget)` 供显式调用。
-
-### 拖动把手：DragHandle + 落点门槛认领 + 拖拽控制器
-
-列表排序在触摸下与滚动天然抢手势——把手之外的地方起拖会一边改顺序一边滚页面（包扫描路径就是这个症状）。由三件共享设施统一解决，鼠标与触摸都只允许从把手起拖：
-
-- `DragHandle`（`IconLabel` 子类，`src/libs/GUI/Controls/DragHandle.h`）：握把图标、`setSquareSize`、`SizeAllCursor` 与**触摸认领**都收敛在它自己的构造函数里，`setDragEnabled(bool)` 用一个谓词开关认领而无需卸载事件过滤器。列表一律用 `qobject_cast<DragHandle*>` 识别把手，取代此前"`qobject_cast<QLabel*>` ＋ `cursor().shape() == Qt::SizeAllCursor` 嗅探"的脆弱判据。
-- `TouchClaimFilter` 的**落点门槛**：`install(target, hitTest)` 可传 `std::function<bool(const QPointF&)>`，在 `TouchBegin` 分支按落点决定认领与否。命中则照旧回放鼠标并钉死祖先 scroller；未命中则置 `m_rejected` 并让**整条流放行不消费**——吞掉 release 会把 Qt 为点按合成的那份按下吊死。谓词为空＝整块认领，既有调用点零改动。
-
-  **只靠 `TouchEnd/Cancel` 清门闩是不够的**：被拒绝的那串触摸通常会被**祖先接走**（"落到行体就滚页面"正是如此），它的 release 就投给祖先而不会再回到这个控件，于是 `m_rejected` 永远清不掉——**此后所有触摸都不再被认领，把手彻底失灵**。所以门闩在**下一次 `TouchBegin`** 上也清（新的一次按下是一个新的流，重新判定即可）。单测为此专门断言"先拒绝一次再命中一次"。
-- `ItemViewReorderController`：按下 → 位移超过 `QApplication::startDragDistance()` → 发 `dragRequested(row)`；视图侧覆写 `startDrag()` 并用 `consumeDragArm()` 只放行这一路，从而**拦截基类自己发起的拖拽**。两种把手形态共用它：子控件把手（`findChildren<DragHandle*>` + `indexAt`）与 delegate 画在 item 矩形内的把手（视图注入 `HandleHitTest`）。
-
-**为什么不能靠 `setDragEnabled(false)` 拦基类拖拽**：`QAbstractItemView::dragDropMode()` 是**计算属性**（`qabstractitemview.cpp:1576`），`dragEnabled=false && acceptDrops=true` 会返回 `DropOnly`；而 `dropEvent`（同文件 :2205）依赖它决定是否强制 `MoveAction`，退化成 `DropOnly` 后 drop 取 `event->dropAction()`，内部模型会**插入副本而不是移动**，排序直接坏掉。必须保留 `dragEnabled(true)` ＋ `InternalMove`，改拦 `startDrag`。
-
-**"未认领的触摸仍会被 Qt 合成鼠标"已由单测确认**（`TestTouchScrollClaim` 断言 `source() == MouseEventSynthesizedByQt`）：门槛拒绝后，行体点选与内联编辑照常，这也是门槛方案能成立的前提。
-
-**delegate 画把手而非 `setItemWidget`**：路径行是可内联编辑的纯文本项，item widget 既会与编辑器打架，也会被 Up/Down 按钮用的 `takeItem`/`insertItem` 丢掉；delegate 绘制的把手随模型增删移动自然跟随。把手槽宽 28px（`PathItemDelegate::kGutterWidth`），内联编辑器经 `updateEditorGeometry` 左移让位。
-
-### 启用与豁免清单
-
-| 挂接点 | 触摸滚动 | 说明 |
-| --- | --- | --- |
-| 选项 9 页（`IOptionPage`）、包管理器列表与详情、搜索、导出源列表、提取剪辑列表、资源页树、`ComboBox` 弹层 | 启用 | 滑块经自动认领 |
-| `PathEditor`（通用设置页的包扫描路径、自动化页的访问根目录） | 启用 | 把手由 `PathItemDelegate` 画在行左 28px 槽位，认领装在列表 **viewport** 上、以同一命中测试为门槛；行体拖动滚**外层选项页**（未给列表自身挂 scroller） |
-| `RuleListWidget`（FillLyric 规则列表） | 启用 | 行内把手为 `DragHandle`，`InternalMove` → `orderChanged` → `rebuildItemWidgets` 重建后由控制器经 `ChildAdded` 自动重新挂接 |
-| `SpeakerMixList` | 启用 | 把手为 `DragHandle` 并自带认领；列表保留自己的 `eventFilter` 与自绘 drop 指示器，`m_dragActive` 防重入（触摸转译的 move 会在 `QDrag` 模态循环内重入，嵌套 `startDrag`） |
-| `G2pListWidget`（`GListWidget`） | 豁免 | 内置 `InternalMove` 拖拽排序与单指拖动冲突；如需启用，加 `DragHandle` 即可解除 |
-| `LyricWrapView` | 豁免 | 左键拖动是框选扫选，不能被滚动抢走 |
-| `AppOptionsDialog` 侧栏 | 启用 | 滑块经自动认领 |
-| `TrackListView`（轨道头） | 启用 | 把手为轨道序号标签，认领装在列表 **viewport** 上、以 `isInDragArea` 为门槛；触摸重排**绕开 QDrag**，详见下文「轨道头的触摸重排」 |
-| `MixConsoleView`（混音台通道列表） | 启用 | 7 项永不滚动的子区不挂 scroller，避免改变滚轮行为；通道条单指横滚，推子/声像不认领、控件自接管，详见下文「混音台的推子与声像」 |
-
-### 轨道头的触摸重排（TrackListView）
-
-把手为轨道序号标签，认领装在列表 **viewport** 上、以 `isInDragArea` 为门槛；把手外的触摸滚动列表并同步画布；自身 `QScroller` 抓 **viewport** 键（Qt 按 grab 目标原样为键，`stopAncestorScroller` 只停 viewport 键）。
-
-触摸重排**绕开 QDrag**，由认领重放的触摸流直接驱动插入指示与提交，重放事件携带真实触摸设备（`QTouchEvent::pointingDevice()`），视图以 `device()->type() == TouchScreen` 识别触摸起拖；鼠标与笔照走 QDrag（光标本就跟随、笔原生移动光标）。原因是 Windows 触摸拖放的平台限制：`QDrag::exec()` 走 OLE `DoDragDrop`，而 OLE 对投放目标的评估位置是**鼠标光标**——触摸不移动光标，Qt `qwindowsdrag.cpp` 的 workaround（注释自述 "Workaround for DoDragDrop() not working with touch/pen input"）只在拖拽**启动**时把光标一次性踢到手指位置，轨道头上评估点全程冻结在按下处（`DragOver pt=` 不变、`grfKeyState=0`），插入索引恒无效，表现为"拖到哪里都不接受、没有指示线"。同一机制在对话框列表（声线混合）的长拖上未复现（OLE 位置随手指移动 150px+），主窗口与对话框为何分叉（顶层窗口触摸注册差异是嫌疑）未完全钉死，勿断言对话框也有此问题。
-
-- 触摸重排接入 `EdgeAutoScroller` 边缘自动滚动（基类 autoScroll 在绕开基类 move 的路径上永远不会武装），拖到列表上/下边缘时列表自动滚动、指示器随滚动逐帧刷新。
-- 认领过滤器带**取消通知**（`install` 第三参）：系统抢走触摸（`TouchCancel`）时先通知视图再照常回放 release，视图跳过 `moveDraggedTrack` 只做状态清理，中断的换位不提交、指示器与选中状态干净复位。
-- 已知取舍：触摸拖动没有跟手的半透明行浮层（浮层来自被绕开的 QDrag pixmap 机制，声线混合走 QDrag 所以有），当前仅插入白线跟随；如需补齐，用跟随手指的悬浮 widget 实现。
-
-同一平台的第二个坑：`startDoDragDrop` 注入的 `SendInput` 带 `LEFTDOWN` 且**永不释放**——触摸拖放之后系统一直认为左键按下，此后真实鼠标的每次移动都带幻影 `MK_LBUTTON`。视图若在松手后仍保留拖拽布防（陈旧 `m_canStartDrag` + 基类残留 pressedIndex），幻影移动会反复满足拖拽启动条件：`startDrag → QDrag::exec → startDoDragDrop` 门禁秒失败（E_FAIL、`resultEffect=0xCCCCCCCC`）无限循环，UI 线程被吃光呈白屏假死。因此拖拽布防必须随松手一律解除（`m_canStartDrag` 在 `mouseReleaseEvent` 清零），基类拖拽路径只在真实按住期间可达。
-
-### 混音台的推子与声像（MixConsoleView）
-
-`QScroller` 抓通道列表 viewport：通道条背景与推子轨道单指横滚带惯性（垂直范围为空、只走水平轴），**轨道触摸=滚动列表**、不钉 scroller、不留死区；母线通道在列表 viewport 之外，触摸原生可用。下方同步横滚条不是 OverlayScrollBar 也不在 area 子树（`attachTo` 现有 `sliderPressed` 挂接覆盖不到），`SmoothScroller::stopGlide()` 因此转为公开、由 `MixConsoleView` 自行连接：滑行中拖动横滚条先停滑行再跟随，否则两者抢同一根滚动条。
-
-推子与声像是自绘 `QWidget`（非 `QSlider`），自动扫描既不覆盖 item view 也不认识它们。**触摸驱动它们的最终形态是不认领、不重放、控件自己接管**：Qt 对未认领触摸合成的鼠标流继续原生驱动控件既有鼠标逻辑，控件在自己的 `mousePressEvent` 里调用 `TouchClaimFilter::stopAncestorScrollers()`（由认领过滤器的私有逻辑提升为公共静态）把祖先链上所有 QScroller 钉回 Inactive——触摸起手落在推子拇指/声像上=手势归控件，落在别处（含 Fader 轨道）=照常滚动；真实鼠标不驱动 TouchGesture scroller，该调用对鼠标是空操作（顺带补上"滚动滑行中用鼠标按住推子"停滑行的缺口）。
-
-认领形态在此**不可用**：子控件自认领、viewport 认领+重放目标解析两种形态在真机上都收不到拖动流，已拆除；认领投递在本机输入路径上的可靠性机制未钉死，**勿再对"纯拖动调值"型控件使用认领**——认领保留给需要**原始触摸流**的场景（轨道头触摸重排需 device 标记与完整流）。
-
-触摸语义服从鼠标同款安全规则（`device()->type()==TouchScreen` 判据，合成流携带触摸设备）：
-
-- **Fader 只有从拇指起拖才动，轨道触摸不跳值**——误触造成音量突变有损伤听力风险；声像任意位置按下即拖（本无跳值语义、无听力风险）。鼠标与笔（精确指针）同规则：鼠标拖推子仍只能从拇指起拖、按轨道不跳值。
-- **Δ 相对调值（虚拟拖动原点）**：鼠标路径靠 `QCursor::setPos` 把光标物理放到当前值位置，触摸没有光标可放——press 记偏移（声像 `panToX(当前值) − 按下x`、Fader 拇指 `拇指中心y − 按下y` 存入 `grabOffsetX/Y`），move 统一加上再走原换算式，数值跟随手指 Δ 相对变化，按下与首移都不跳变；鼠标路径 `grabOffset` 恒为 0（物理原点已由 setPos 完成）。触摸路径**跳过 `QCursor::setPos` 与 `mouseMoveBarrier`**（barrier 本为吞 setPos 生成的真实鼠标 move，触摸拖里只会吞掉第一条真实拖动 move）。
-- **触摸双击重置**：Qt 把双击的第二次按下替换为 `MouseButtonDblClick`（原始 press 不投递），"press-press 400ms 窗口"式重置收不到干净的双击；两个控件的 `mouseDoubleClickEvent` 增加触摸分支直接 `resetValue()`（双击是刻意手势、重置到 0dB/中心是安全默认值，任意位置可触发），脏双击（Qt 不认定为双击的两次快速点按）仍走 press-press 窗口。
-- **多点触控（同时推两个推子）不支持**：合成鼠标流只有一根光标；原生触摸需认领流，而认领投递可靠性未钉死，待探针取证（`developer.logTouchEvents` 看认领后事件是否到达控件）再评估原生触摸层——控件内部已是"位置→值"纯函数，届时为受控增量。
-- 从通道条背景起手滑动会让该通道带选中高亮（与轨道头同款取舍）；普通垂直滚轮在该列表本就无动作，Shift+滚轮从原生跳步变为平滑动画。
-
-### 与编辑器仲裁模型的关系及已知限制
-
-编辑器画布是自研手势层，对话框是 `QScroller` + 整块认领，两套互不重叠（编辑器视图自设 `WA_AcceptTouchEvents`，不经 `SmoothScroller`）。与 Android 的"方向 slop + 中途移交"相比，v1 整块认领的代价：从滑块上不能起手滚动页面（Android 在无移交场景下同款）；点按型控件上起手拖动会有按压高亮但松开在别处不误触发；文本框上拖动会边滚边选中文字。模拟移交（发现纵向 slop 先到就把滑块弹回起始值、改驱父滚动条）明确不做，涉及面太大；方向裁决的缺口如真机实测硌手再议。单测见 `src/tests/TestTouchScrollClaim/`。
-
-### 真机回归清单（触摸平板）
-
-1. 选项各页单指拖动滚动、抬手惯性滑行；滚轮/按下/拖 OverlayScrollBar 能停住滑行。
-2. 拖到首尾后不松手继续拖：越界位移明显变短（同行程约为旧行为的一半），最多约 1/4 视口即不再跟着手指走。内容不足一屏的页面不越界。
-3. 在首尾处甩动或从越界位置松手：弹跳深度不超过 1/4 视口，回弹在约 0.25 s 内干脆收住，不生硬也不拖沓。
-4. 拖 `SVS::SeekBar` 调值（含轨道跳值），页面不滚；双指 pan 照常滚动。
-5. 按钮、下拉框、复选框、列表项点按照常；`ComboBox` 弹层触摸滚动。
-6. 包管理器、搜索、导出、提取、资源页、说话人混音各列表滚动与点选；说话人把手拖动排序不与滚动叠加。
-7. G2p 列表 DnD 排序、`LyricWrapView` 框选与 Ctrl+滚轮缩放不回归（豁免项）。
-8. 笔（笔尖/反端/侧键）、鼠标、触摸板路径全部不回归；长按右键菜单照常。
-9. 包扫描路径（通用设置）与访问根目录（自动化）：从**把手**拖动可改顺序且**页面纹丝不动**；从行体拖动只滚页面、不改顺序；**先拖一次行体再拖把手，把手照样能起拖**（门闩不能永久失效）；双击行进内联编辑、清空后离开删行；拖目录文件进列表照常追加。鼠标同样只能从把手起拖（Move Up/Down 按钮兜底）。
-10. FillLyric 规则列表（分割 / 标注两个 Tab）：行体单指可滚动列表；从把手拖动改顺序、页面不滚；**拖完一次后仍能继续从把手拖动**（`InternalMove` 会重建 item widget，这是最容易回归的一点）；勾选框与名称不错位。
-11. 声线混合：把手拖动排序、权重重分配与自绘插入指示器照常；关闭来源编辑后把手变灰且拖不动。
-12. 轨道头：从轨道序号把手**拖过任意距离**（跨多行、拖到列表外再拖回）可排序，插入白线全程跟手，列表与画布**纹丝不动**；拖到列表上/下边缘时列表自动滚动、指示器随滚动逐帧刷新；多次拖放后晃动真实鼠标不卡死；点按把手只选中不移动；把手外触摸滚动列表且画布同步；鼠标从把手起拖照常、行体按下不拖。已知取舍：触摸拖动暂无跟手半透明行浮层。重排中途用系统手势（如屏幕边缘）抢走触摸，换位**不得**被提交、指示器与选中状态干净复位（认领过滤器的取消通知路径）。
-13. 混音台：通道条背景与推子轨道单指横滚、抬手惯性、回弹手感与对话框一致（**轨道触摸=滚动列表**，不跳值、不留死区）；手指从推子**拇指**起拖才调值、拖动时列表纹丝不动（轨道起拖不调值——与鼠标同款防误触设计）；声像任意位置按下拖动、列表纹丝不动；**触摸拖动按 Δ 相对调值：按下与首次移动都不跳变**（虚拟拖动原点，等效鼠标 setPos 行为）；**触摸双击（推子/声像任意位置）重置 0dB/中心**；点按静音/独奏照常；双击增益/声像数值进内联编辑，触摸键盘弹出后编辑框必须存活（第十七节契约）；滑行中按住下方横滚条立即停住并跟随手指；母线通道（列表外）推子/声像触摸拖动照常；鼠标滚轮行为不变（普通垂直滚轮在该列表本就无动作，Shift+滚轮从原生跳步变为平滑动画）；鼠标拖推子仍只能从拇指起拖、按轨道不跳值，笔=精确指针同鼠标路径；滚动滑行中用鼠标按住推子能停住滑行；从通道条背景起手滑动会让该通道带选中高亮（与轨道头同款取舍）。多点触控双推子不支持（见「混音台的推子与声像」）。
-
-**单测覆盖缺口**：`src/tests/TestTouchScrollClaim/` 覆盖认领几何、豁免开关与惯性滑行，但**"滚轮停掉滑行"这条断不出**。手工构造的 `QWheelEvent` 是非自发事件，实测（Qt 6.11.2 offscreen）它根本到不了 viewport 的事件过滤器——在同一 viewport 上并列装的 identity 过滤器也收不到，滚动条也不动；改投窗口 handle 只能间歇性送达，无法承载断言。真实滚轮事件是自发的，会正常到达 viewport 过滤器，故该行为只能真机验证（见下方清单第 1 项）。测试中以 `SKIP` 显式标注，不要把它改回断言。
-
-## 十四、ComboBox 弹层的触摸选择语义
-
-业务下拉框（量化、采样率、字体等）与 LogWindow 两个原生 `QComboBox` 的弹层挂了触摸惯性滚动（`ComboBox::initUi` 的 `SmoothScroller`）也滚不动，手指拖动表现为"逐项高亮、松手即选中并关闭"。根因有两层：
-
-### 机制（实测 + 源码核实）
-
-- **弹层根本收不到触摸事件**：`QWidgetWindow::handleTouchEvent`（`qwidgetwindow.cpp:705`）在**存在活动弹窗时对触摸事件一律 `ignore()`**（注释写明：让 QGuiApplication 把触摸合成成鼠标，再由 `handleMouseEvent` 正确转发进弹层）。因此 `QScroller::TouchGesture` 抓在弹层 viewport 上**永远等不到输入**——这不是参数没调好，是 Qt 的投递策略。单测探针实证：press 后 scroller 状态仍为 Inactive、viewport 的事件过滤器 0 条触摸。
-- 于是弹层能看到的触摸衍生流**只有合成鼠标**：Qt 的 `ByQt` 合成（`qguiapplication.cpp` `processTouchEvent`）+ Windows 的 `BySystem` legacy 鼠标（`qwindowspointerhandler.cpp` `translateMouseEvent`，`nomousefromtouch` 不能开——会杀掉触摸长按菜单，见第五节）。两者各来一份 press/move/release（**同一触摸有两份合成 press**）。
-- 合成鼠标驱动 `QAbstractItemView` 逐项高亮；release 走 `QComboBoxPrivateContainer::eventFilter` 的关闭分支（`qcombobox.cpp:1022-1035`：release 落在 view 内且 currentIndex 有效 → `hidePopup()` + `itemSelected(currentIndex)`）——**任何拖动松手都变成"选中松手处条目并关闭弹层"**。容器过滤器同时挂在 view 与 viewport 上（`qcombobox.cpp:868-869`），在 viewport 层丢弃即可同时拦住两条投递路。
-- 默认 `DragStartDistance` 是 5 mm（`qscrollerproperties.cpp:27`），对弹层这种小列表太迟钝。
-
-### 契约（`ComboPopupTouchFilter::install(QComboBox*)`，`src/libs/GUI/Controls/`）
-
-弹层 viewport 上的事件过滤器（幂等，须在最终 view 设定后调用；`ComboBox::initUi` 与 `LogWindow` 两处挂接）：
-
-- **拦截一切 `source() != MouseEventNotSynthesized` 的鼠标事件**（press/move/release/dblclick，含 ByQt 与 BySystem），**用它们直接喂 `QScroller::handleInput()`**（InputPress/InputMove/InputRelease，坐标为 viewport 本地、时间戳用事件自带）——复用与全应用一致的惯性物理。真实鼠标与笔不受影响（Windows 上笔的鼠标流 `source=MouseEventNotSynthesized`，第六节第 6 条），点按选中、拖动逐项选择照旧。
-- **轻点重放**：流结束时若相对按下点的 `(delta / pixelPerMeter).manhattanLength()` ≤ 2 mm（与 `qscroller.cpp` 的 `moveStarted` 同一判式），把释放位置重放为 `NotSynthesized` 的 `MousePress+MouseRelease`——走 Qt 原生的 activated / 容器关闭路径，弹层照常选中并收起。位移超阈值（`m_moved` 闩锁，拖出又拖回起点也不算轻点）则整条流归 QScroller，不重放。
-- **阈值与 `DragStartDistance` 对齐**：`install()` 把弹层 scroller 的 `DragStartDistance` 设为同一个 2 mm（Qt 默认 5 mm 太钝），任何一条流要么轻点要么滚动，没有死区。`pixelPerMeter` 用 `screen()->physicalDotsPerInch()/0.0254`；报告不出合理 DPI 的平台回退 96 DPI 的像素阈值。
-- **双份合成流去重**：流进行中的第二个 press（另一来源的合成）不得重置 `m_pressPosition`/`m_moved`；流结束后的多余 release 直接丢弃。release 一律先喂 `handleInput(InputRelease)`（Dragging→滑行、Pressed→回 Inactive）再做轻点判定，scroller 状态永不滞留。
-- 触摸事件万一被投到弹层（非 Windows 平台）则整流接受并 `stop()` scroller，保证合成鼠标流是唯一驱动源。
-- 已知限制：弹层内**触摸长按不再弹上下文菜单**（合成右键被一并丢弃；combo 项本无上下文菜单）；弹层外不受影响。OverlayScrollBar 在容器层不在 viewport 上，其触摸拖动仍走合成鼠标路径，照常可用。惯性滑行中轻点 = 重放点击先经 SmoothScroller 停滑行，即移动端"点一下停住并选中"。
-- 行为覆盖由真机回归承担：曾有配套单测 `src/tests/TestComboPopupTouch/`，但它依赖弹层真实显示并持有前台焦点，在非前台会话（CI、后台终端）中弹层即关、断言空转失败，已移除。
-
-### 真机回归（并入第十三节清单第 5 项）
-
-`ComboBox` 弹层（量化 / 采样率 / 字体 / LogWindow 级别与标签）：轻点选中并关闭；拖动滚动带惯性、松手不选中；惯性中轻点停住并选中；鼠标点选与拖动逐项选择、滚轮平滑照旧；笔尖点选与拖动照旧。弹层内触摸长按菜单消失无体感损失。
+日志标签和设置页的下拉弹层用 Qt Quick `ListView` 显示选项。手指可拖动长列表，松手时保留已有选择和弹层，轻点条目后才应用选择并关闭。Esc 关闭弹层并保留原值。键盘或鼠标同样可以浏览并选择条目。
 
 ## 十五、钢琴卷帘内联歌词编辑器的触摸转发
 
@@ -985,33 +871,15 @@ Qt Widgets 没有拦截协议：触摸流（→viewport→QScroller）与子控�
 
 双击打开；快速单击定位光标无菜单；按住 0.6 s / 2 s 松手瞬间弹编辑菜单；按住后拖动选择无菜单；点编辑器外提交退出；长按画布音符菜单照旧；鼠标与笔行为不变。
 
-## 十六、拖拽浮层的定位：指针正上方
+## 十六、拖拽浮层定位
 
-### 问题
+音素时长和说话人混合比例使用独立的 Qt Quick 提示窗口。鼠标、触摸和触控笔共用定位规则，卡片优先显示在接触点正上方并水平居中。工具栏的鼠标悬停提示跟随控件的原生窗口，音符歌词提示以音符矩形上缘为锚点。
 
-音素时长读数（`PhonemeView`）与 speaker mix 百分比（`SpeakerMixEditorView`）的拖拽/悬停 tooltip，原来把 `ToolTip` 的 **widget 原点** 直接放在 `QCursor::pos()`。`ToolTip` 是带 16 px 外边距的顶层窗口，可见卡片因此落在指针右下约 (+24, +20)——鼠标下勉强能用，触摸或笔一按下就被指尖整块压住。更糟的是坐标来源本身就是错的（见第四节）：`QCursor::pos()` 不跟手指走，触摸拖拽时卡片出现在上一次鼠标停留处，与正在编辑的位置毫无关系。
+- `ToolTip::pointerClearance()` 通过屏幕的 `physicalDotsPerInch()` 把 10 mm 换算成逻辑像素。屏幕缺少有效物理尺寸时按 96 DPI 计算，且净空至少为 24 个逻辑像素。歌词提示和其他矩形锚点共用相同的放置逻辑，净空为 4 个逻辑像素。
+- 提示窗口优先选用调用方提供的屏幕，其次选锚点所在的屏幕，最后回到主屏。上方空间不足时优先翻到下方，最终位置限制在屏幕可用范围内。
+- `PhonemeItem` 和 `SpeakerMixEditorView` 使用输入事件中的屏幕坐标。说话人混合读数在两次输入之间使用最近一次收到的位置。连续读数关闭淡入，更新位置时保留窗口当前的可见性和透明度。
 
-### 契约
-
-- **指针锚定**。`ToolTip::showAbovePointer(QPoint)` / `moveAbovePointer(QPoint)`：可见卡片在指针**正上方、水平居中**，间距由 `ToolTip::pointerClearance()` 给出。`show`/`move` 分开，是为了"已显示时每帧跟随"不去碰可见性与透明度。
-- **间距按毫米定义**，取 10 mm（成人食指接触斑 8–10 mm，指针报的是斑中心，再加余量让开指腹）。换算用 `physicalDotsPerInch() / 25.4`；屏幕报不出物理尺寸时（offscreen / 虚拟屏会报负数）回退 96 DPI，并取 `max(24, …)` 兜底。**不要再除 `devicePixelRatio()`**——Qt 的 `physicalDotsPerInch` 已经是 device-independent dots（`qscreen.cpp` 用逻辑尺寸除以物理尺寸），`QScrollerPrivate::setDpiFromWidget()` 与 `ComboPopupTouchFilter::pixelPerMeter()` 都是这个约定。
-- **几何计算单一来源**。三个入口都走私有的 `positionAbove(anchorPos, screen, gapPx)`：指针锚点（10 mm）与既有的矩形锚点 `showAbove(QRect)`（4 px，服务于鼠标 hover 的歌词 tooltip）共用同一段计算，只差间距。**间距不共用**是正确的切法——歌词 tooltip 在触摸下根本不触发，改成让开手指是超出范围的视觉回归。
-- **上方放不下就翻到下方**，两边都放不下才交给 `clampToScreen()`。单纯钳到屏幕顶会把卡片重新塞回手指底下，那正是净空要防的事。另加 `resolveScreen()`：显式屏幕 → `screenAt()` → `primaryScreen()` 三级兜底（跨屏缝隙里 `screenAt` 会返回 null）。
-- **坐标一律取事件自带**，不再读 `QCursor::pos()`：`QMouseEvent::globalPosition()`、`QGraphicsSceneMouseEvent::screenPos()`、`QGraphicsSceneHoverEvent::screenPos()`。合成触摸流同样携带正确的全局坐标（`EditorTouchController::sendSyntheticMouse()` 用 `mapToGlobal`；Qt 自己合成的那条用 `touchPoint->globalPosition()`），所以触摸下拿到的就是实时接触点。手上没有事件的定位函数（`SpeakerMixEditorView` 的几个 `*ToolTip()`）读新增的 `m_lastPointerScreenPos`，由 press / move / release / hoverMove 四个入口刷新——与 `TimeGraphicsView::m_lastPointerPosition` 同一套路，只是这里必须存**屏幕**坐标，因为 `ToolTip` 是顶层窗口。
-- **拖拽与悬浮读数关闭动画**（`setAnimationEnabled(false)`）：值每帧都在变，淡入永远不落定。`NoteLyricToolTipController` 原本就是这么做的，两个视图的创建点现在对齐。
-- **三种输入不做分流**（鼠标 / 触摸 / 笔），行为一致，因此不需要 `EditorPointer` 判断。
-- **不在范围内**：`ToolTipFilter` 与未装 filter 的原生 `QToolTip` 都是鼠标 hover，手指不产生悬停，保持原位（指针右下）。`NoteLyricToolTipController` 已经锚在音符矩形上方，是正确的形态。
-- **遗留**：`TracksRhiWidget::onExternalDropScrollFrame()` 仍读 `QCursor::pos()`（外部文件拖入时的边缘自动滚动）。它不是浮层定位问题，同属第四节的根因，触摸下投放指示器会停在陈旧位置；改法会牵动自动滚动行为，单独处理。
-
-### 测试
-
-`src/tests/TestToolTipPointerAnchor`（纯几何断言，不需要真触摸）：居中、净空等于 `pointerClearance()` 且不低于 24 px、内容变宽后重新居中、左边缘钳制、顶部翻转为下方、关动画后不淡入、`moveAbovePointer` 不改变可见性与透明度、矩形锚点仍是 4 px（回归）、显式 null 屏幕的兜底。断言全部写成相对关系，不依赖屏幕尺寸与 DPI。
-
-事件接线（各视图把 `screenPos()` 喂给 tooltip）没有自动化覆盖——`QGraphicsSceneMouseEvent` 没有公开构造函数，把 `SpeakerMixEditorView` 及其依赖拖进测试代价过大——列为真机回归。
-
-### 真机回归（触摸 / 笔 / 鼠标）
-
-触摸拖音素边界、触摸拖 speaker mix 分割线、笔悬停分割线：卡片都在接触点正上方且随接触点移动，不再压在指尖下；把接触点拖到屏幕顶部附近会翻到下方；鼠标三条路径观感一致（从"指针右下角"变为"指针上方"）。
+`TestGuiComponents` 覆盖净空、屏幕钳制、翻转、内容改宽后的重新居中，以及在弹出菜单出现时关闭悬停卡片。真机可通过拖动音素边界、拖动混合分割线和使用触控笔悬停，检查实际接触点与读数的相对位置。
 
 ## 十七、内联编辑器与 Windows 触摸键盘
 

@@ -5,6 +5,7 @@
 
 #include <QElapsedTimer>
 #include <QPointF>
+#include <QPointer>
 #include <QTimer>
 
 #include <lite/GUI/Controls/WheelInputController.h>
@@ -14,7 +15,7 @@ class EditorViewportController;
 class QEvent;
 class QNativeGestureEvent;
 class QPointingDevice;
-class QWidget;
+class QQuickItem;
 class QWheelEvent;
 
 // Wheel and precision-touchpad input for the editor views.
@@ -37,12 +38,11 @@ public:
     // and zoom targets to the viewport controller. `touchTarget` receives the
     // touchpad pan and pinch strokes.
     EditorWheelController(EditorViewportController *viewport, EditorTouchTarget *touchTarget,
-                          QWidget *widget);
-    // Legacy TimeGraphicsView family: the view owns its WheelInputController
-    // and its wheel routing; this controller adds the precision-touchpad
-    // behavior on top of that input.
+                          QQuickItem *surface);
+    // For editors that own their wheel targets, coordinate the existing wheel
+    // routing with precision-touchpad gestures on the same input surface.
     EditorWheelController(EditorTouchTarget *touchTarget, WheelInputController &viewInput,
-                          QWidget *widget);
+                          QQuickItem *surface);
 
     bool handleWheel(QWheelEvent *event);
     bool handleNativeGesture(QNativeGestureEvent *event);
@@ -52,6 +52,7 @@ public:
     bool horizontalScroll(QWheelEvent *event);
     bool verticalScroll(QWheelEvent *event);
     void stop();
+    void cancelGesture();
 
 private:
     void initializeGlide();
@@ -77,7 +78,7 @@ private:
 
     EditorViewportController *m_viewport;
     EditorTouchTarget *m_touchTarget;
-    QWidget *m_widget;
+    QPointer<QQuickItem> m_surface;
     WheelInputController m_ownedInput;
     WheelInputController *m_input = nullptr;
 

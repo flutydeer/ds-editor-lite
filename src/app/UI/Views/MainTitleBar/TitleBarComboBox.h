@@ -1,41 +1,48 @@
 #ifndef TITLEBARCOMBOBOX_H
 #define TITLEBARCOMBOBOX_H
 
-#include <QToolButton>
+#include <QFont>
+#include <QObject>
+#include <QSize>
 
-class FilePopupWidget;
-class QMouseEvent;
+class ProjectPopupWindow;
+class QQuickItem;
+class ToolTipFilter;
 
-class TitleBarComboBox : public QToolButton {
+class TitleBarComboBox : public QObject {
     Q_OBJECT
 
 public:
-    explicit TitleBarComboBox(QWidget *parent = nullptr);
+    explicit TitleBarComboBox(QObject *parent = nullptr);
     ~TitleBarComboBox() override;
 
     void setTitle(const QString &title);
+    void setFont(const QFont &font);
+    const QFont &font() const { return m_font; }
+    [[nodiscard]] QQuickItem *rootObject() const { return m_item; }
     // The title as it is painted at the current width: complete while the
     // selector has room for it, elided from the right once it is squeezed.
     [[nodiscard]] QString visibleTitle() const;
-    [[nodiscard]] FilePopupWidget *popupWidget() const;
-    [[nodiscard]] QSize sizeHint() const override;
-    [[nodiscard]] QSize minimumSizeHint() const override;
+    [[nodiscard]] ProjectPopupWindow *popupWindow() const;
+    [[nodiscard]] QSize sizeHint() const;
+    [[nodiscard]] QSize minimumSizeHint() const;
 
-    void showPopup();
+    void showPopup(bool keyboard = false);
     void hidePopup();
 
-protected:
-    void paintEvent(QPaintEvent *event) override;
-    void mousePressEvent(QMouseEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
+signals:
+    void fontChanged();
+
+private slots:
+    void togglePopup(bool keyboard);
+    void showTitleHint(bool hovered);
 
 private:
-    void setPopupVisible(bool visible);
-
-    FilePopupWidget *m_popup = nullptr;
+    QQuickItem *m_item = nullptr;
+    ProjectPopupWindow *m_popup = nullptr;
+    ToolTipFilter *m_hint = nullptr;
     QString m_title;
-    bool m_ignoreNextShow = false;
-    bool m_hidingPopupFromCombo = false;
+    QFont m_font;
 };
 
 #endif // TITLEBARCOMBOBOX_H

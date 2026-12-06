@@ -55,19 +55,8 @@ static void log_report_callback(const int level, const srt::core::LogContext &ct
     }
 }
 
-static bool packageIsSelected(const ds::session::LoadedVoicebankInfo &package,
-                              const QSet<SingerIdentifier> &identifiers) {
-    const auto packageId = QString::fromStdString(package.packageId);
-    const auto packageVersion =
-        QVersionNumber::fromString(QString::fromStdString(package.version.toString()));
-    return std::any_of(identifiers.cbegin(), identifiers.cend(),
-                       [&packageId, &packageVersion](const SingerIdentifier &identifier) {
-                           return identifier.packageId == packageId &&
-                                  QVersionNumber::compare(identifier.packageVersion,
-                                                          packageVersion) == 0;
-                       });
-}
-
+// Package registration and removal both mutate the runtime's inference specs.
+static std::mutex voicebankPackageMutex;
 static constexpr int kSingerSessionScanIntervalMilliseconds = 10'000;
 
 InferEngine::InferEngine(QObject *parent) : QObject(parent) {
@@ -330,6 +319,7 @@ std::shared_ptr<ds::session::ModelSetHandle>
         qCritical() << "acquireSingerSession: inference runtime is not ready" << identifier;
         return {};
     }
+    const std::lock_guard packageLock(voicebankPackageMutex);
     return m_singerSessions.acquire(identifier, [&identifier] {
         auto &session = SynthrtEngine::instance().session();
         auto exp = session.ensureModelSet(identifier);
@@ -465,39 +455,67 @@ void InferEngine::releaseDeselectedSingerSessionsAsync(SingerSessionHandleList h
         // A superseded selection must not submit a fresh unload. Work already
         // started is not forcibly terminated; active handles still protect
         // their users, and a later maintenance pass re-acquires what is needed.
+        QHash<QString, QList<stdc::VersionNumber>> selectedVersions;
+        {
+            std::lock_guard selectionLock(m_singerSessionSelectionMutex);
+            for (const auto &identifier : std::as_const(m_latestSingerSelection))
+                selectedVersions[identifier.packageId].append(
+                    VersionUtils::qt_to_stdc(identifier.packageVersion));
+        }
+        const std::lock_guard packageLock(voicebankPackageMutex);
         auto &session = SynthrtEngine::instance().session();
+        const auto loadedPackages = session.loadedVoicebanks();
+        QHash<QString, QList<const ds::session::LoadedVoicebankInfo *>> versionsByPackage;
+        for (const auto &package : loadedPackages)
+            versionsByPackage[QString::fromStdString(package.packageId)].append(&package);
+
         std::size_t unloadedPackages = 0;
         std::size_t packagesInUse = 0;
-        for (const auto &package : session.loadedVoicebanks()) {
-            // Re-validate before EVERY new unload admission, not just once
-            // before the loop. A selection published while an earlier unload
-            // was running may have made this package wanted again.
+        for (auto group = versionsByPackage.cbegin(); group != versionsByPackage.cend(); ++group) {
             if (generation != m_selectionGeneration.load(std::memory_order_acquire) ||
                 m_disposed.load(std::memory_order_acquire))
                 break;
-            QSet<SingerIdentifier> currentSelection;
-            {
-                std::lock_guard selectionLock(m_singerSessionSelectionMutex);
-                currentSelection = m_latestSingerSelection;
-            }
-            if (generation != m_selectionGeneration.load(std::memory_order_acquire))
-                break;
-            // The selection mutex is NOT held across unloadVoicebank: that call
-            // can load or destroy model resources and must never block the GUI.
-            if (packageIsSelected(package, currentSelection)) {
+            const auto selected = selectedVersions.value(group.key());
+            const auto isSelected = [&selected](const ds::session::LoadedVoicebankInfo *loaded) {
+                return std::any_of(selected.cbegin(), selected.cend(), [&](const auto &version) {
+                    return version.isEmpty() || version == loaded->version;
+                });
+            };
+            if (std::all_of(group->cbegin(), group->cend(), isSelected))
+                continue;
+
+            // Unloading a package removes the runtime specs shared by all its versions.
+            // Retire idle cached handles together so selected versions can be loaded again.
+            const bool retiringVersionInUse =
+                std::any_of(group->cbegin(), group->cend(), [&](const auto *version) {
+                    return !isSelected(version) && version->activeHandleCount > 0;
+                });
+            if (retiringVersionInUse || !m_singerSessions.dropIdlePackage(group.key())) {
+                ++packagesInUse;
                 continue;
             }
-
-            auto result = session.unloadVoicebank(package.packageId, package.version);
-            if (result) {
-                ++unloadedPackages;
-            } else if (result.error().code() == srt::core::ErrorCode::PackageInUse) {
+            // Tasks can also acquire versions that are outside the resident cache.
+            const auto remaining = session.loadedVoicebanks();
+            if (std::any_of(remaining.cbegin(), remaining.cend(), [&](const auto &version) {
+                    return version.packageId == group->first()->packageId &&
+                           version.activeHandleCount > 0;
+                })) {
                 ++packagesInUse;
-            } else if (result.error().code() != srt::core::ErrorCode::RuntimePackageNotLoaded) {
-                qWarning().noquote().nospace()
-                    << "retainSingerSessions: failed to unload package "
-                    << QString::fromStdString(package.packageId) << ": "
-                    << QString::fromUtf8(result.error().messageWithLocation());
+                continue;
+            }
+            if (generation != m_selectionGeneration.load(std::memory_order_acquire) ||
+                m_disposed.load(std::memory_order_acquire))
+                break;
+            // Remove every version's load record before another task can acquire the package.
+            for (const auto *version : *group) {
+                auto result = session.unloadVoicebank(version->packageId, version->version);
+                if (result) {
+                    ++unloadedPackages;
+                } else if (result.error().code() != srt::core::ErrorCode::RuntimePackageNotLoaded) {
+                    qWarning().noquote().nospace()
+                        << "retainSingerSessions: failed to unload package " << group.key()
+                        << ": " << QString::fromUtf8(result.error().messageWithLocation());
+                }
             }
         }
         if (releasedSessions > 0 || unloadedPackages > 0) {

@@ -1,8 +1,9 @@
 #include "WindowChromeCapture.h"
 
 #include "Model/AppOptions/AppOptions.h"
-#include "UI/Views/MainTitleBar/MainTitleBar.h"
-#include <lite/GUI/Utils/WindowFrameUtils.h>
+#include "UI/Window/DocumentWindowManager.h"
+#include "UI/Window/EditorWorkspaceHost.h"
+#include <QQuickItem>
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QCoreApplication>
@@ -10,7 +11,6 @@
 #include <QFileInfo>
 #include <QLoggingCategory>
 #include <QTimer>
-#include <QWidget>
 #include <QFile>
 #include <QSaveFile>
 #include <QGuiApplication>
@@ -20,8 +20,7 @@
 #include <QWindow>
 
 namespace {
-    // Long enough for the first paint, the theme style sheet and the initial
-    // document to settle on a cold CI runner.
+    // Let the first paint and initial document settle on a cold CI runner.
     constexpr int kDefaultDelayMs = 6000;
 
     QJsonArray rectJson(const QRect &rect) {
@@ -33,7 +32,38 @@ namespace {
     }
 } // namespace
 
-void WindowChromeCapture::armIfRequested(QWidget &window) {
+bool WindowChromeCapture::save(QQuickWindow &window, const QString &filePath, const QString &module,
+                               const QString &caption, QString &captureMethod,
+                               WindowFrameUtils::CaptureBounds bounds) {
+    const auto profile = qEnvironmentVariable("LITE_UI_CAPTURE_PROFILE");
+    QString requiredSource;
+    if (!profile.isEmpty()) {
+        QFile file(profile);
+        if (!file.open(QIODevice::ReadOnly)) {
+            qWarning() << "Could not read capture profile" << profile << file.errorString();
+            return false;
+        }
+        const auto catalog = QJsonDocument::fromJson(file.readAll()).object();
+        const auto modules = catalog.value("modules").toObject();
+        if (modules.isEmpty() ||
+            catalog.value("theme").toString() != qEnvironmentVariable("LITE_CAPTURE_THEME")) {
+            qWarning() << "Invalid capture profile for this theme:" << profile;
+            return false;
+        }
+        const auto entry = modules.value(module).toObject().value(caption);
+        if (!entry.isUndefined()) {
+            requiredSource = entry.toObject().value("captureMethod").toString();
+            if (requiredSource.isEmpty()) {
+                qWarning() << "Missing reference capture source for" << module << caption;
+                return false;
+            }
+        }
+    }
+    return WindowFrameUtils::captureWindowChrome(window, filePath, &captureMethod, bounds,
+                                                requiredSource);
+}
+
+void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window, DocumentWindowManager &documents) {
     const auto directory = qEnvironmentVariable("LITE_CHROME_CAPTURE").trimmed();
     if (directory.isEmpty())
         return;
@@ -49,7 +79,7 @@ void WindowChromeCapture::armIfRequested(QWidget &window) {
         QDir(directory).filePath(QStringLiteral("modules/01-workspace/title-bar-%1").arg(mode));
 
     qInfo("Chrome capture armed: %s.png in %d ms", qPrintable(basePath), delay);
-    QTimer::singleShot(delay, &window, [&window, basePath, mode, nativeFrame] {
+    QTimer::singleShot(delay, &window, [&window, &documents, basePath, directory, mode, nativeFrame] {
         if (!QDir().mkpath(QFileInfo(basePath).absolutePath())) {
             qCritical("Cannot create chrome capture directory: %s", qPrintable(basePath));
             QCoreApplication::exit(2);
@@ -57,36 +87,49 @@ void WindowChromeCapture::armIfRequested(QWidget &window) {
         }
         // Observe the production window without merging or relaying it out here.
         // In particular, the native-frame reference must keep its native title bar.
-        const auto *handle = window.windowHandle();
-        const auto *titleBar = window.findChild<MainTitleBar *>();
-        const auto titleBarRect =
-            titleBar ? QRect(titleBar->mapTo(&window, QPoint()), titleBar->size()) : QRect();
+        const auto *titleBar = window.titlePane();
+        const auto titleBarRect = titleBar->mapRectToScene(titleBar->boundingRect()).toAlignedRect();
+        const QRect client(QPoint(), window.size());
         QJsonObject geometry{
-            {QStringLiteral("mode"),             mode                                      },
-            {QStringLiteral("themeId"),          ThemeManager::instance()->currentThemeId()},
-            {QStringLiteral("platform"),         QGuiApplication::platformName()           },
-            {QStringLiteral("devicePixelRatio"), window.devicePixelRatioF()                },
-            {QStringLiteral("fullScreen"),       window.isFullScreen()                     },
-            {QStringLiteral("maximized"),        window.isMaximized()                      },
-            {QStringLiteral("widgetRect"),       rectJson(window.rect())                   },
-            {QStringLiteral("contentsRect"),     rectJson(window.contentsRect())           },
-            {QStringLiteral("contentsMargins"),  marginsJson(window.contentsMargins())     },
-            {QStringLiteral("respectsSafeArea"),
-             window.testAttribute(Qt::WA_ContentsMarginsRespectsSafeArea)                  },
-            {QStringLiteral("safeAreaMargins"),
-             marginsJson(handle ? handle->safeAreaMargins() : QMargins())                  },
-            {QStringLiteral("frameMargins"),
-             marginsJson(handle ? handle->frameMargins() : QMargins())                     },
-            {QStringLiteral("titleBarRect"),     rectJson(titleBarRect)                    }
+            {QStringLiteral("mode"), mode},
+            {QStringLiteral("themeId"), ThemeManager::instance()->currentThemeId()},
+            {QStringLiteral("platform"), QGuiApplication::platformName()},
+            {QStringLiteral("devicePixelRatio"), window.devicePixelRatio()},
+            {QStringLiteral("fullScreen"), window.visibility() == QWindow::FullScreen},
+            {QStringLiteral("maximized"), window.visibility() == QWindow::Maximized},
+            {QStringLiteral("widgetRect"), rectJson(client)},
+            {QStringLiteral("contentsRect"), rectJson(client)},
+            {QStringLiteral("contentsMargins"), marginsJson({})},
+            {QStringLiteral("respectsSafeArea"), false},
+            {QStringLiteral("safeAreaMargins"), marginsJson(window.safeAreaMargins())},
+            {QStringLiteral("frameMargins"), marginsJson(window.frameMargins())},
+            {QStringLiteral("titleBarRect"), rectJson(titleBarRect)}
         };
         const auto imagePath = basePath + QStringLiteral(".png");
         QString captureMethod;
-        const bool captured =
-            WindowFrameUtils::captureWindowChrome(&window, imagePath, &captureMethod);
+        const auto caption = nativeFrame ? QStringLiteral("Main window - system frame")
+                                         : QStringLiteral("Main window - frameless");
+        const bool captured = save(window, imagePath, QStringLiteral("01-workspace"), caption,
+                                   captureMethod);
         if (!captured) {
             qCritical("Chrome capture failed: %s", qPrintable(imagePath));
             QCoreApplication::exit(2);
             return;
+        }
+        if (qEnvironmentVariableIntValue("LITE_CAPTURE_GALLERY_CLIENTS")) {
+            const auto clientFile =
+                QStringLiteral("clients/modules/01-workspace/title-bar-%1.png").arg(mode);
+            const auto clientPath = QDir(directory).filePath(clientFile);
+            const auto clientImage = window.grabWindow();
+            if (!QDir().mkpath(QFileInfo(clientPath).absolutePath()) || !clientImage.save(clientPath)) {
+                qCritical("Could not save the editor client: %s", qPrintable(clientPath));
+                QCoreApplication::exit(2);
+                return;
+            }
+            geometry.insert(QStringLiteral("clientFile"), clientFile);
+            geometry.insert(QStringLiteral("clientCaptureMethod"), QStringLiteral("qt-quick-client"));
+            geometry.insert(QStringLiteral("clientSize"),
+                            QJsonArray{clientImage.width(), clientImage.height()});
         }
         geometry.insert(QStringLiteral("captureMethod"), captureMethod);
         const auto json = QJsonDocument(geometry).toJson();
@@ -103,13 +146,18 @@ void WindowChromeCapture::armIfRequested(QWidget &window) {
 
         // Keep the image and report on failure so CI artifacts explain the gap.
         if (QGuiApplication::platformName() == QStringLiteral("cocoa") && !nativeFrame &&
-            !window.isFullScreen() &&
-            (!handle || !titleBar || window.contentsRect().top() != 0 || titleBarRect.top() != 0 ||
-             handle->frameMargins().top() != 0)) {
+            window.visibility() != QWindow::FullScreen &&
+            (titleBarRect.top() != 0 || window.frameMargins().top() != 0)) {
             qCritical("Frameless chrome still reserves space above the custom title bar");
             QCoreApplication::exit(3);
             return;
         }
-        QCoreApplication::quit();
+        // Subsequent captures reopen the same profile in another frame mode.
+        // Closing the document window persists its normal geometry before the process exits.
+        if (documents.terminate(TerminationMode::Exit, TerminationSavePolicy::RejectUnsaved) !=
+            TerminationRequestResult::Accepted) {
+            qCritical("Could not finish the captured document session");
+            QCoreApplication::exit(2);
+        }
     });
 }

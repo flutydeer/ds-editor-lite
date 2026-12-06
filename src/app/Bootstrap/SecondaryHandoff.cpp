@@ -2,26 +2,22 @@
 
 #include "AppHostMode.h"
 #include "SingleInstanceIdentity.h"
+#include "StartupDialog.h"
 
-#include <QApplication>
 #include <QClipboard>
 #include <QCoreApplication>
-#include <QDialog>
 #include <QDir>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QGuiApplication>
-#include <QHBoxLayout>
-#include <QLabel>
 #include <QLocalSocket>
 #include <QLockFile>
-#include <QMessageBox>
-#include <QPushButton>
 #include <QScopeGuard>
 #include <QTextStream>
 #include <QTimer>
 #include <QUuid>
-#include <QVBoxLayout>
+
+#include <memory>
 
 #ifdef Q_OS_WIN
 #  include <windows.h>
@@ -243,73 +239,16 @@ namespace {
         request.targetRequestId = targetRequestId;
         return request;
     }
+
+    bool canEndPrimary(const SecondaryHandoffOptions &options) {
+#ifdef Q_OS_WIN
+        return options.allowTerminateRecovery;
+#else
+        Q_UNUSED(options);
+        return false;
+#endif
+    }
 }
-
-// A deliberately small, self-contained dialog. It must not reference
-// AppContext, inference or audio: the primary may be stuck before those exist.
-class HandoffFeedbackDialog final : public QDialog {
-public:
-    explicit HandoffFeedbackDialog(QWidget *parent = nullptr) : QDialog(parent) {
-        setWindowTitle(QObject::tr("Opening in the running instance"));
-        setModal(false);
-        auto *layout = new QVBoxLayout(this);
-        m_status = new QLabel(QObject::tr("Waiting for the running instance..."), this);
-        m_status->setWordWrap(true);
-        layout->addWidget(m_status);
-        m_details = new QLabel(this);
-        m_details->setWordWrap(true);
-        m_details->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        layout->addWidget(m_details);
-        auto *buttonRow = new QHBoxLayout;
-        m_continue = new QPushButton(QObject::tr("Keep waiting"), this);
-        m_cancel = new QPushButton(QObject::tr("Cancel pending handoff"), this);
-        m_copy = new QPushButton(QObject::tr("Copy diagnostics"), this);
-        m_terminate = new QPushButton(QObject::tr("End previous instance and retry"), this);
-        buttonRow->addWidget(m_continue);
-        buttonRow->addWidget(m_cancel);
-        buttonRow->addWidget(m_copy);
-        buttonRow->addWidget(m_terminate);
-        layout->addLayout(buttonRow);
-        setRecoveryVisible(false);
-    }
-
-    void setStatus(const QString &text) {
-        m_status->setText(text);
-    }
-    void setDetails(const QString &text) {
-        m_details->setText(text);
-    }
-    void setRecoveryVisible(const bool visible) {
-        m_continue->setVisible(visible);
-        m_cancel->setVisible(visible);
-        m_copy->setVisible(visible);
-        m_terminate->setVisible(visible);
-    }
-    void setTerminateEnabled(const bool enabled) {
-        m_terminate->setEnabled(enabled);
-    }
-
-    QPushButton *continueButton() const {
-        return m_continue;
-    }
-    QPushButton *cancelButton() const {
-        return m_cancel;
-    }
-    QPushButton *copyButton() const {
-        return m_copy;
-    }
-    QPushButton *terminateButton() const {
-        return m_terminate;
-    }
-
-private:
-    QLabel *m_status = nullptr;
-    QLabel *m_details = nullptr;
-    QPushButton *m_continue = nullptr;
-    QPushButton *m_cancel = nullptr;
-    QPushButton *m_copy = nullptr;
-    QPushButton *m_terminate = nullptr;
-};
 
 SecondaryHandoffController::SecondaryHandoffController(QString serverName,
                                                        QString dataDirectory,
@@ -332,19 +271,21 @@ void SecondaryHandoffController::publishStatus(const QString &status) {
     if (!m_options.interactive)
         QTextStream(stderr) << "single-instance handoff: " << status << Qt::endl;
     else if (m_feedback)
-        m_feedback->setStatus(status);
+        m_feedback->setMessage(status);
 }
 
 void SecondaryHandoffController::refreshFeedback() {
     if (!m_feedback)
         return;
-    m_feedback->setStatus(m_status);
+    m_feedback->setMessage(m_status);
     m_feedback->setDetails(m_diagnostics);
 }
 
 HandoffResult SecondaryHandoffController::run(const SingleInstanceRequest &startupRequest,
                                              const SecondaryHandoffOptions &options) {
     m_options = options;
+    m_options.interactive = options.interactive && m_ownHostMode == AppHostMode::Gui &&
+                            qobject_cast<QGuiApplication *>(QCoreApplication::instance());
     m_result = {};
     m_finished = false;
     m_statusPollCount = 0;
@@ -367,6 +308,7 @@ HandoffResult SecondaryHandoffController::run(const SingleInstanceRequest &start
     handoff.command = SingleInstanceCommand::ApplicationHandoff;
     handoff.handoffVersion = SingleInstanceProtocol::handoffVersion;
 
+    std::unique_ptr<StartupDialog> feedback;
     QEventLoop loop;
     m_stopLoop = [&loop] { loop.quit(); };
 
@@ -427,36 +369,48 @@ HandoffResult SecondaryHandoffController::run(const SingleInstanceRequest &start
 
     m_progressTimer = new QTimer(this);
     m_progressTimer->setSingleShot(true);
-    QObject::connect(m_progressTimer, &QTimer::timeout, &loop, [this, &loop] {
+    QObject::connect(m_progressTimer, &QTimer::timeout, &loop, [this, &loop, &feedback] {
         publishStatus(stateText(HandoffRequestState::Pending, m_stage, m_heartbeatAgeMs,
                                 m_primaryHostMode, m_ownHostMode == AppHostMode::Gui));
-        if (m_options.interactive && !m_feedback) {
-            m_feedback = new HandoffFeedbackDialog;
-            refreshFeedback();
-            m_feedback->show();
-            QObject::connect(m_feedback->cancelButton(), &QPushButton::clicked, &loop,
-                             [this] { cancelPendingRequest(); });
-            QObject::connect(m_feedback->copyButton(), &QPushButton::clicked, &loop, [this] {
-                if (auto *gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
-                    if (auto *clipboard = gui->clipboard())
-                        clipboard->setText(m_diagnostics);
-                } else {
-                    QTextStream(stderr) << m_diagnostics << Qt::endl;
-                }
-            });
-            QObject::connect(m_feedback->continueButton(), &QPushButton::clicked, &loop,
-                             [this] {
-                                 m_budgetTimer->start(m_options.totalBudgetMs);
-                                 m_recoveryTimer->start(m_options.recoveryDelayMs);
-                             });
-            QObject::connect(m_feedback->terminateButton(), &QPushButton::clicked, &loop,
-                             [this] {
-                                 if (recoverStuckPrimary())
-                                     finish(HandoffOutcome::Failed,
-                                            QObject::tr("The previous instance was ended. "
-                                                        "Restarting the handoff."));
-                             });
+        if (!m_options.interactive || feedback || m_finished)
+            return;
+        feedback = std::make_unique<StartupDialog>(
+            StartupDialog::Kind::Handoff, QObject::tr("Opening in the running instance"),
+            QObject::tr("Waiting for the running instance..."));
+        if (feedback->status() != QQuickView::Ready) {
+            appendDiagnostic(QStringLiteral("progressWindow"), QStringLiteral("unavailable"));
+            return;
         }
+        if (m_finished)
+            return;
+        m_feedback = feedback.get();
+        refreshFeedback();
+        m_feedback->setRecoveryActions(m_recoveryOffered, canEndPrimary(m_options));
+        using Action = StartupDialog::HandoffAction;
+        QObject::connect(m_feedback, &StartupDialog::handoffAction, &loop, [this](Action action) {
+            if (m_finished)
+                return;
+            switch (action) {
+                case Action::KeepWaiting:
+                    m_budgetTimer->start(m_options.totalBudgetMs);
+                    m_recoveryTimer->start(m_options.recoveryDelayMs);
+                    break;
+                case Action::CancelPending:
+                    cancelPendingRequest();
+                    break;
+                case Action::CopyDiagnostics:
+                    if (auto *clipboard = QGuiApplication::clipboard())
+                        clipboard->setText(m_diagnostics);
+                    break;
+                case Action::EndAndRetry:
+                    if (recoverStuckPrimary())
+                        finish(HandoffOutcome::Failed,
+                               QObject::tr("The previous instance was ended. "
+                                           "Restarting the handoff."));
+                    break;
+            }
+        });
+        m_feedback->show();
     });
     m_progressTimer->start(m_options.progressDelayMs);
 
@@ -472,12 +426,7 @@ HandoffResult SecondaryHandoffController::run(const SingleInstanceRequest &start
             return;
         }
         if (m_feedback) {
-            m_feedback->setRecoveryVisible(true);
-#ifndef Q_OS_WIN
-            m_feedback->setTerminateEnabled(false);
-#else
-            m_feedback->setTerminateEnabled(m_options.allowTerminateRecovery);
-#endif
+            m_feedback->setRecoveryActions(true, canEndPrimary(m_options));
             refreshFeedback();
         }
     });
@@ -503,8 +452,10 @@ HandoffResult SecondaryHandoffController::run(const SingleInstanceRequest &start
     m_statusPollTimer->start(1000);
 
     connectToPrimary();
-    loop.exec();
+    if (!m_finished)
+        loop.exec();
 
+    m_feedback = nullptr;
     m_stopLoop = {};
     return m_result;
 }
@@ -593,9 +544,11 @@ void SecondaryHandoffController::finish(const HandoffOutcome outcome, QString er
         QObject::disconnect(m_socket, nullptr, nullptr, nullptr);
         m_socket->abort();
     }
+    // A handoff can finish while a recovery warning is keeping a nested event loop open.
+    if (m_recoveryPrompt)
+        m_recoveryPrompt->hide();
     if (m_feedback) {
         m_feedback->hide();
-        m_feedback->deleteLater();
         m_feedback = nullptr;
     }
     if (!m_options.interactive) {
@@ -719,10 +672,21 @@ void SecondaryHandoffController::applyQueriedState(
 }
 
 bool SecondaryHandoffController::recoverStuckPrimary() {
+    using Kind = StartupDialog::Kind;
+    const auto prompt = [this](Kind kind, const QString &title, const QString &message) {
+        if (m_finished || m_recoveryPrompt)
+            return false;
+        StartupDialog dialog(kind, title, message, m_feedback);
+        if (m_finished)
+            return false;
+        m_recoveryPrompt = &dialog;
+        const auto reset = qScopeGuard([this] { m_recoveryPrompt = nullptr; });
+        return dialog.exec();
+    };
 #ifndef Q_OS_WIN
-    QMessageBox::information(nullptr, QObject::tr("Manual recovery required"),
-                             QObject::tr("Ending the previous instance is only supported on "
-                                         "Windows. Please close it manually."));
+    prompt(Kind::Information, QObject::tr("Manual recovery required"),
+           QObject::tr("Ending the previous instance is only supported on "
+                       "Windows. Please close it manually."));
     return false;
 #else
     if (!m_options.allowTerminateRecovery || m_finished)
@@ -740,19 +704,13 @@ bool SecondaryHandoffController::recoverStuckPrimary() {
     appendDiagnostic(QStringLiteral("recoveryTargetPid"), QString::number(target.pid));
     appendDiagnostic(QStringLiteral("recoveryTargetPath"), target.executablePath);
 
-    const auto warning = QMessageBox::warning(
-        nullptr, QObject::tr("End the previous instance?"),
-        QObject::tr("The previous instance has not responded. Ending it may discard unsaved "
-                    "project changes. This cannot be undone.\n\nOnly continue if you have "
-                    "confirmed that no work needs to be saved."),
-        QMessageBox::Cancel | QMessageBox::Yes, QMessageBox::Cancel);
-    if (warning != QMessageBox::Yes)
+    if (!prompt(Kind::ConfirmWarning, QObject::tr("End the previous instance?"),
+                QObject::tr("The previous instance has not responded. Ending it may discard unsaved "
+                            "project changes. This cannot be undone.\n\nOnly continue if you have "
+                            "confirmed that no work needs to be saved.")))
         return false;
-    const auto confirmation = QMessageBox::warning(
-        nullptr, QObject::tr("Confirm ending the previous instance"),
-        QObject::tr("Confirm a second time: end the previous instance and retry the handoff?"),
-        QMessageBox::Cancel | QMessageBox::Yes, QMessageBox::Cancel);
-    if (confirmation != QMessageBox::Yes)
+    if (!prompt(Kind::ConfirmWarning, QObject::tr("Confirm ending the previous instance"),
+                QObject::tr("Confirm a second time: end the previous instance and retry the handoff?")))
         return false;
 
     // The original handoff may have completed while the dialogs were open.
@@ -786,19 +744,17 @@ bool SecondaryHandoffController::recoverStuckPrimary() {
     if (!captureLockOwner(m_dataDirectory, confirmedTarget, error) ||
         !sameIdentity(target, confirmedTarget)) {
         appendDiagnostic(QStringLiteral("recovery"), QStringLiteral("target_changed"));
-        QMessageBox::information(
-            nullptr, QObject::tr("Recovery cancelled"),
-            QObject::tr("The running instance changed while you were confirming. No process "
-                        "was ended. Please check the running instances manually."));
+        prompt(Kind::Information, QObject::tr("Recovery cancelled"),
+               QObject::tr("The running instance changed while you were confirming. No process "
+                           "was ended. Please check the running instances manually."));
         return false;
     }
 
     if (!terminateVerifiedPrimary(confirmedTarget, error)) {
         appendDiagnostic(QStringLiteral("recovery"), error);
-        QMessageBox::information(nullptr, QObject::tr("Manual recovery required"),
-                                 QObject::tr("The previous instance could not be ended safely "
-                                             "(%1). Please close it manually.")
-                                     .arg(error));
+        prompt(Kind::Information, QObject::tr("Manual recovery required"),
+               QObject::tr("The previous instance could not be ended safely "
+                           "(%1). Please close it manually.").arg(error));
         return false;
     }
     appendDiagnostic(QStringLiteral("recovery"), QStringLiteral("primary_terminated"));

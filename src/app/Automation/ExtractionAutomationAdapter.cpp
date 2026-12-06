@@ -205,11 +205,8 @@ namespace Automation {
                 QObject::connect(
                     task, &Task::finished, connectionContext,
                     [self, task] { self->handleExtractionFinished(task); }, Qt::QueuedConnection);
-                if (m_input.showProgressDialog) {
-                    auto *dialog = new TaskDialog(task, true, true);
-                    dialog->setCancelCallback(m_callbacks.cancelRequested);
-                    dialog->show();
-                }
+                if (m_input.showProgressDialog)
+                    TaskDialog::showForTask(*task, {}, m_callbacks.cancelRequested);
                 if (m_callbacks.progress) {
                     m_callbacks.progress(progressFromStatus(task->status()),
                                          task->status().message);
@@ -342,11 +339,8 @@ namespace Automation {
                 QObject::connect(
                     task, &Task::finished, connectionContext,
                     [self, task] { self->handleExtractionFinished(task); }, Qt::QueuedConnection);
-                if (m_input.showProgressDialog) {
-                    auto *dialog = new TaskDialog(task, true, true);
-                    dialog->setCancelCallback(m_callbacks.cancelRequested);
-                    dialog->show();
-                }
+                if (m_input.showProgressDialog)
+                    TaskDialog::showForTask(*task, {}, m_callbacks.cancelRequested);
                 if (m_callbacks.progress) {
                     m_callbacks.progress(progressFromStatus(task->status()),
                                          task->status().message);

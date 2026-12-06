@@ -1,54 +1,28 @@
-#ifndef MIXCONSOLEVIEW_H
-#define MIXCONSOLEVIEW_H
+#pragma once
 
-#include <lite/ProjectModel/AppModel/AppModel.h>
 #include "UI/Views/Common/TabPanelPage.h"
 
-#include <QWidget>
+class MixConsoleModel;
 
-class Track;
-class QListWidget;
-class QScrollBar;
-class ChannelView;
-class QShowEvent;
-
-class MixConsoleView : public TabPanelPage {
+class MixConsoleView final : public TabPanelPage {
     Q_OBJECT
-
 public:
-    [[nodiscard]] QString tabId() const override;
-    [[nodiscard]] QString tabName() const override;
-    [[nodiscard]] AppGlobal::PanelType panelType() const override;
-    [[nodiscard]] QWidget *toolBar() override;
-    [[nodiscard]] QWidget *content() override;
-    [[nodiscard]] bool isToolBarVisible() const override;
+    explicit MixConsoleView(QObject *parent = nullptr);
+    ~MixConsoleView() override;
+    QString tabId() const override;
+    QString tabName() const override;
+    AppGlobal::PanelType panelType() const override;
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override { return sizeHint(); }
+    void attachQuickContent(QQuickItem *slot) override;
+    QQuickItem *quickContent() const { return m_content; }
 
-    explicit MixConsoleView(QWidget *parent = nullptr);
-
-public slots:
-    void onModelChanged();
-    void onTrackChanged(AppModel::TrackChangeType type, qsizetype index, Track *track);
-    void onTrackMoved(qsizetype from, qsizetype to);
-    void onMasterControlChanged(const TrackControl &control);
-
-private slots:
-    void onTrackInserted(Track *dsTrack, qsizetype trackIndex);
-    void onTrackRemoved(qsizetype index);
-
-protected:
-    void changeEvent(QEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
-    void showEvent(QShowEvent *event) override;
+    MixConsoleModel *mixModel() const {
+        return m_model;
+    }
 
 private:
-    void updateItemSizeHints() const;
-    void onTrackPropertyChanged() const;
-
-    QListWidget *m_channelListView;
-    QScrollBar *m_hScrollBar;
-    ChannelView *m_masterChannel;
-    QWidget *m_placeHolder;
+    void refreshStyle();
+    QQuickItem *m_content = nullptr;
+    MixConsoleModel *m_model;
 };
-
-
-#endif // MIXCONSOLEVIEW_H

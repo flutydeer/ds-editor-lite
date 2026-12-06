@@ -5,7 +5,7 @@
     {
       "name": "qwindowkit",
       "features": [
-        "widgets"
+        "quick"
       ]
     },
     "qbreakpad",

@@ -39,7 +39,7 @@ private:
     int m_warnGapCount = 0;
     qint64 m_paintTimeUs = 0;
     bool m_lastEventWasPaint = false;
-    QString m_lastPaintWidgetClass;
+    QString m_lastPaintClass;
     QHash<QString, int> m_paintByClass;
     QHash<QString, qint64> m_paintTimeByClass;
 };

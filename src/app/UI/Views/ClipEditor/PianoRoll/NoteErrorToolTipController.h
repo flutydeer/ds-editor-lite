@@ -8,7 +8,7 @@
 #include <memory>
 
 class ToolTip;
-class QWidget;
+class QObject;
 
 // Tooltip explaining why a note is excluded from inference. The title carries
 // the error category, the body the specific one-line explanation. Anchored
@@ -17,7 +17,7 @@ class QWidget;
 // out of the shared ToolTip, while a tap on the badge shows immediately
 class NoteErrorToolTipController final {
 public:
-    explicit NoteErrorToolTipController(QWidget *parent);
+    explicit NoteErrorToolTipController(QObject *parent);
     ~NoteErrorToolTipController();
 
     // Show without delay: an explicit tap on the badge is intent, not hover

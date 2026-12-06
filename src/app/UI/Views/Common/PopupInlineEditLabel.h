@@ -1,53 +1,58 @@
-#ifndef POPUPINLINEEDITLABEL_H
-#define POPUPINLINEEDITLABEL_H
+#pragma once
 
-#include <lite/GUI/Controls/InlineEditLabel.h>
+#include <lite/Core/SingletonRegistry.h>
+#include <QObject>
+#include <QPointer>
+#include <QQuickItem>
+#include <QTimer>
 
-class QFrame;
-class QMouseEvent;
-class QTimer;
+class QuickInlineTextEdit;
+class TransportPopupWindow;
 
-// Inline editor with a Qt::Popup companion: a single left click opens the
-// popup, a double click edits the label in place, and the right button toggles
-// the popup. The click arbitration and the popup's open/close bookkeeping are
-// identical for the tempo, time signature and transport time fields, so they
-// live here once instead of being copied per field.
-class PopupInlineEditLabel : public InlineEditLabel {
+class PopupInlineEditLabel : public QObject {
     Q_OBJECT
-
+    Q_PROPERTY(QString text READ text NOTIFY textChanged)
+    Q_PROPERTY(bool editing READ editing NOTIFY editingChanged)
 public:
-    explicit PopupInlineEditLabel(QWidget *parent = nullptr);
-    ~PopupInlineEditLabel() override = default;
+    explicit PopupInlineEditLabel(QObject *owner);
 
+    QString text() const {
+        return m_text;
+    }
+
+    void setText(const QString &text);
+    bool popupOpen() const;
+    bool editing() const;
+    Q_INVOKABLE void press(QQuickItem *anchor, bool immediate);
+    Q_INVOKABLE void beginEditing(QQuickItem *anchor, const QFont &font, const QString &name,
+                                  bool leading, bool trailing);
 signals:
-    // Emitted right before the popup is shown, so the owner can snapshot the
-    // state the popup is about to edit (the playhead keeps moving).
     void popupAboutToShow();
+    void editingStarted();
+    void editingChanged();
+    void textChanged();
 
 protected:
-    // Subclasses hand their popup over once, in their constructor.
-    void setPopupWidget(QFrame *popup);
-    [[nodiscard]] QFrame *popupWidget() const;
-    // Refreshes the popup content from the owner's current state.
-    virtual void preparePopup();
-    // Positions and shows the popup; subclasses forward to their popup's
-    // showAt() so each popup keeps its own screen clamping.
-    virtual void presentPopup(const QPoint &globalPos) = 0;
+    void setPopupWindow(TransportPopupWindow *popup);
 
-    void showPopup();
-    void hidePopup();
-    [[nodiscard]] bool isPopupVisible() const;
-    void setPopupVisible(bool visible);
+    virtual void preparePopup() {
+    }
 
-    void mousePressEvent(QMouseEvent *event) override;
-    void mouseDoubleClickEvent(QMouseEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
+    virtual void presentPopup(const QPoint &position) = 0;
+    virtual void submitText(const QString &text) = 0;
+    bool eventFilter(QObject *object, QEvent *event) override;
 
 private:
-    QFrame *m_popup = nullptr;
-    QTimer *m_clickTimer = nullptr;
-    bool m_ignoreNextShow = false;
-    bool m_hidingPopupFromCombo = false;
+    void openPopup();
+    void endEditing(const QString &draft, bool submit);
+    QObject *const m_owner;
+    const SingletonRegistry::Context m_context;
+    QPointer<TransportPopupWindow> m_popup;
+    QPointer<QQuickItem> m_anchor;
+    QPointer<QuickInlineTextEdit> m_editor;
+    QTimer m_clickTimer;
+    QString m_text;
+    QString m_initialText;
+    bool m_ignoreNextOpen = false;
+    bool m_closingFromAnchor = false;
 };
-
-#endif // POPUPINLINEEDITLABEL_H

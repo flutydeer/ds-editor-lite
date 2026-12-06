@@ -3,23 +3,19 @@
 
 #include "UI/Dialogs/Base/OKCancelDialog.h"
 
-class QListWidget;
 class AudioClip;
 
 class ExtractPitchParamDialog : public OKCancelDialog {
     Q_OBJECT
 
 public:
-    explicit ExtractPitchParamDialog(const QList<AudioClip *> &clips, QWidget *parent = nullptr);
+    explicit ExtractPitchParamDialog(const QList<AudioClip *> &clips, WindowDialogs::Owner parent = nullptr);
+    ~ExtractPitchParamDialog() override;
     int selectedClipId = -1;
-
-private slots:
-    void onSelectionChanged(int row);
+    Q_INVOKABLE void selectSource(int row);
 
 private:
-    QListWidget *clipList;
+    QList<int> m_clipIds;
 };
-
-
 
 #endif // EXTRACTPITCHPARAMDIALOG_H

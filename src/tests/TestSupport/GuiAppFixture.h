@@ -15,6 +15,7 @@
 
 #include <QApplication>
 #include <QScreen>
+#include <QWindow>
 #include <QTemporaryDir>
 #include <QStringList>
 #include <QtTest/QTest>
@@ -22,11 +23,10 @@
 #include <memory>
 
 namespace TestSupport {
-    inline void placeWindowOnScreen(QWidget &window, const QSize &preferredSize) {
-        // Keep native cursor input inside the desktop, including window decorations.
+    inline void placeWindowOnScreen(QWindow &window, const QSize &preferredSize) {
         const auto available = window.screen()->availableGeometry().adjusted(40, 40, -40, -40);
         window.resize(preferredSize.boundedTo(available.size()));
-        window.move(available.topLeft());
+        window.setFramePosition(available.topLeft());
     }
 }
 
@@ -106,6 +106,11 @@ public:
     }
 
     bool initialize(bool closeOutput = true) {
+        return attachToApplication(closeOutput) && context->initializeDefaultDocument(&error);
+    }
+
+    // Use when the test installs its own document during setup.
+    bool attachToApplication(bool closeOutput = true) {
         context = AppContext::s_self;
         if (!context || !directory.isValid()) {
             error = QStringLiteral("The suite application or document sandbox is unavailable");
@@ -120,7 +125,7 @@ public:
                 return false;
             }
         }
-        return context->initializeDefaultDocument(&error);
+        return true;
     }
 
     QTemporaryDir directory;

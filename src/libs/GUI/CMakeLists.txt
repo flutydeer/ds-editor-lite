@@ -3,10 +3,8 @@ project(GUI LANGUAGES CXX)
 # Generic, app-agnostic GUI toolkit: reusable controls, the theme system, the
 # animation framework, base interfaces and rendering utilities. Organized into
 # Controls/Theme/Animation/Base/Utils subfolders; consumed as <lite/GUI/.../Xxx.h>.
-qm_find_qt(Gui Svg)
-
-# SvsExpression{,Double}SpinBox evaluate math expressions via tinyexpr.
-find_package(unofficial-tinyexpr CONFIG REQUIRED)
+qm_find_qt(Gui Svg Quick)
+find_package(Qt6 REQUIRED COMPONENTS GuiPrivate QuickDialogs2)
 
 if(APPLE)
     file(GLOB_RECURSE _src CONFIGURE_DEPENDS
@@ -19,19 +17,23 @@ endif()
 
 lite_add_library(GUI STATIC QT_AUTOGEN SOURCES ${_src})
 add_library(lite::GUI ALIAS GUI)
+qt_add_resources(GUI lite_gui_file_picker
+    PREFIX "/lite/gui"
+    BASE Utils
+    FILES Utils/FolderPicker.qml Utils/FilePicker.qml Utils/FileListSelection.qml Utils/PickerAppearance.qml
+)
 
 target_link_libraries(GUI PUBLIC
     Qt${QT_VERSION_MAJOR}::Core
     Qt${QT_VERSION_MAJOR}::Gui
     Qt${QT_VERSION_MAJOR}::Widgets
     Qt${QT_VERSION_MAJOR}::Svg
-    qtmediate::Widgets
-    unofficial::tinyexpr::tinyexpr
+    Qt${QT_VERSION_MAJOR}::Quick
     lite::Core
     lite::ADT
     lite::Support
-    lite::Tasking
 )
+target_link_libraries(GUI PRIVATE Qt6::GuiPrivate)
 
 # WindowFrameUtils_win uses the Windows DWM API for frame effects.
 if(WIN32)

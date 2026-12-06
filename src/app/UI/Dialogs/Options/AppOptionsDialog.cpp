@@ -2,15 +2,17 @@
 
 #include <QApplication>
 #include <QEvent>
-#include <QHBoxLayout>
-#include <QListWidget>
-#include <QPainter>
-#include <QSignalBlocker>
-#include <QStackedWidget>
-#include <QStyledItemDelegate>
-#include <QVBoxLayout>
+#include <QCloseEvent>
+#include <QFontMetrics>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QShortcut>
+#include <QStyle>
+#include <QStyleOption>
+#include "Model/AppOptions/AppOptions.h"
 
-#include <lite/GUI/Utils/IconUtils.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/AutomationWire/PublicToolContract.h>
 
@@ -21,164 +23,193 @@
 #include "Pages/GeneralPage.h"
 #include "Pages/InferencePage.h"
 #include "Pages/MidiPage.h"
-#include "UI/Dialogs/Base/Dialog.h"
 
 namespace {
+    constexpr int sidebarWidth = 176;
+}
 
-    // Re-tints the sidebar icon at paint time to match the item text color:
-    // text.primary normally, text.accent while selected, mirroring the ::item QSS
-    // color rules so icon and label always read as one element.
-    class AppOptionsSidebarDelegate final : public QStyledItemDelegate {
-    public:
-        using QStyledItemDelegate::QStyledItemDelegate;
-
-        void paint(QPainter *painter, const QStyleOptionViewItem &option,
-                   const QModelIndex &index) const override {
-            QStyleOptionViewItem opt = option;
-            initStyleOption(&opt, index);
-            const bool selected = (opt.state & QStyle::State_Selected) != 0;
-            const auto svgPath = index.data(Qt::UserRole).toString();
-            if (!svgPath.isEmpty()) {
-                auto color = ThemeManager::instance()->semanticColor(
-                    selected ? QStringLiteral("text.accent") : QStringLiteral("text.primary"));
-                if (!color.isValid())
-                    color = QColor(240, 240, 240, 255);
-                opt.icon = IconUtils::createTintedSvgIcon(svgPath, QSize(20, 20), color);
-            }
-            const auto *widget = opt.widget;
-            QStyle *style = widget ? widget->style() : QApplication::style();
-            style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
-        }
-    };
-
-} // namespace
-
-AppOptionsDialog::AppOptionsDialog(QWidget *parent) : QWidget(parent) {
+AppOptionsDialog::AppOptionsDialog(WindowDialogs::Owner owner, InferencePage::GpuDetector gpuDetector)
+    : QuickDialogWindow(owner), m_gpuDetector(std::move(gpuDetector)) {
     for (const auto &contract : AutomationWire::publicToolContracts()) {
         if (contract.minimumControlLevel != AutomationWire::ControlLevel::L0)
             m_automationCustomPermissionOperationIds.append(contract.operationId);
     }
     setObjectName(QStringLiteral("AppOptionsDialog"));
-    setFocusPolicy(Qt::ClickFocus);
-
-    m_tabList = new QListWidget;
-    m_tabList->setFixedWidth(160);
-    m_tabList->setIconSize(QSize(20, 20));
-    m_tabList->setObjectName("AppOptionsDialogTabListWidget");
-    m_tabList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    // Icons follow the item text color (see delegate at the top of this file).
-    m_tabList->setItemDelegate(new AppOptionsSidebarDelegate(m_tabList));
-
-    // The sidebar is a dedicated container owning the sidebar background;
-    // the list itself stays transparent and unpadded (box-model padding on a
-    // scroll area caused a spurious scrollbar).
-    m_sidebar = new QWidget;
-    m_sidebar->setObjectName(QStringLiteral("AppOptionsSidebar"));
-    m_sidebar->setAttribute(Qt::WA_StyledBackground);
-    const auto sidebarLayout = new QVBoxLayout(m_sidebar);
-    sidebarLayout->setContentsMargins(8, 8, 8, 8);
-    sidebarLayout->addWidget(m_tabList);
-    // The list's raw sizeHint (content-based) can exceed its fixed width and
-    // would stretch the sidebar; pin the sidebar to list width + margins so
-    // the background hugs the list.
-    m_sidebar->setFixedWidth(m_tabList->minimumWidth() + sidebarLayout->contentsMargins().left() +
-                             sidebarLayout->contentsMargins().right());
-
-    m_pageContent = new QStackedWidget;
-    m_pageContent->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Expanding);
-    m_pageContent->setMinimumWidth(600);
-
-    retranslateUi();
-    m_pages.resize(m_tabList->count());
-
-    const auto body = new QWidget;
-    body->setContentsMargins({});
-    const auto bodyLayout = new QHBoxLayout;
-    bodyLayout->addWidget(m_sidebar);
-    bodyLayout->addWidget(m_pageContent);
-    bodyLayout->setContentsMargins({});
-    bodyLayout->setSpacing(0);
-    body->setLayout(bodyLayout);
-
-    const auto mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins({});
-    mainLayout->setSpacing(0);
-    mainLayout->addWidget(body);
-
-    connect(m_tabList, &QListWidget::currentRowChanged, this,
-            &AppOptionsDialog::onSelectionChanged);
+    setMinimumWidth(sidebarWidth + 600);
+    m_pages.resize(pageNames().size());
+    connect(appOptions, &AppOptions::optionsChanged, this, [this](AppOptionsGlobal::Option option) {
+        if (option == AppOptionsGlobal::All || option == AppOptionsGlobal::Appearance)
+            emit animationScaleChanged();
+    });
+    setBodySource(QUrl(QStringLiteral("qrc:/ui/options/OptionsPanel.qml")), {
+        {"panel",        QVariant::fromValue(this)},
+        {"sidebarWidth", sidebarWidth             }
+    });
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &AppOptionsDialog::appearanceChanged);
+    auto *find = new QShortcut(QKeySequence::Find, this);
+    connect(find, &QShortcut::activated, this, [this] {
+        if (auto *root = bodyItem())
+            QMetaObject::invokeMethod(root, "openSearch");
+    });
+    setTitle(tr("Options"));
 }
 
-void AppOptionsDialog::showStandaloneDialog(const AppOptionsGlobal::Option option, QWidget *parent) {
-    auto *dialog = new Dialog(parent);
-    auto *panel = new AppOptionsDialog(dialog);
-    panel->selectOption(option);
+AppOptionsDialog::~AppOptionsDialog() {
+    setBodySource({});
+}
 
-    dialog->setModal(true);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    // The Dialog base leaves a 12px inset around the body; the options layout
-    // is flush by design (sidebar owns its background, pages carry their own
-    // 16px content margins), so drop it here.
-    dialog->body()->setContentsMargins({});
-    const auto bodyLayout = new QHBoxLayout(dialog->body());
-    bodyLayout->setContentsMargins({});
-    bodyLayout->setSpacing(0);
-    bodyLayout->addWidget(panel);
+QVariantList AppOptionsDialog::nativePages() const {
+    QVariantList pages;
+    for (auto *page : m_pages)
+        pages.append(QVariant::fromValue<QObject *>(page));
+    return pages;
+}
 
+QStringList AppOptionsDialog::pageNames() const {
+    return {tr("General"),          tr("Audio"),     tr("MIDI"),
+            tr("Appearance"),       tr("Inference"), tr("Automation"),
+            tr("Developer Options")};
+}
+
+qreal AppOptionsDialog::animationScale() const {
+    const auto *settings = appOptions->appearance();
+    return settings->animationEnabled ? settings->animationTimeScale : 0;
+}
+
+QFont AppOptionsDialog::controlFont() const {
+    return QGuiApplication::font();
+}
+
+int AppOptionsDialog::categoryContentHeight(const QString &text, const QFont &font,
+                                           const int iconSize) const {
+    QStyleOptionViewItem item;
+    item.features = QStyleOptionViewItem::HasDisplay | QStyleOptionViewItem::HasDecoration;
+    item.state = QStyle::State_Enabled;
+    item.font = font;
+    item.fontMetrics = QFontMetrics(font);
+    item.text = text;
+    item.decorationSize = QSize(iconSize, iconSize);
+    return QApplication::style()->sizeFromContents(QStyle::CT_ItemViewItem, &item, {}).height();
+}
+
+QVariantMap AppOptionsDialog::colors() const {
+    QVariantMap result;
+    const auto *theme = ThemeManager::instance();
+    for (const auto key : {"slider.track.inactive",
+                           "slider.track.active",
+                           "slider.thumb.fill",
+                           "slider.thumb.border",
+                           "surface.raised",
+                           "text.emphasis",
+                           "icon.secondary",
+                           "control.border.hover",
+                           "control.border.pressed",
+                           "surface.window",
+                           "surface.input",
+                           "surface.sidebar",
+                           "surface.panel",
+                           "surface.popup",
+                           "tooltip.background",
+                           "tooltip.border",
+                           "tooltip.text",
+                           "scrollbar.handle",
+                           "scrollbar.handleHover",
+                           "scrollbar.handlePressed",
+                           "text.primary",
+                           "text.secondary",
+                           "text.accent",
+                           "accent.subtle",
+                           "accent.default",
+                           "selection.fill",
+                           "control.fill.default",
+                           "control.fill.hover",
+                           "control.fill.pressed",
+                           "control.fill.disabled",
+                           "control.foreground.disabled",
+                           "control.border.default",
+                           "control.foreground.default",
+                           "control.foreground.pressed",
+                           "switch.trackOn.disabled",
+                           "switch.trackOff.disabled",
+                           "switch.thumbOn.disabled",
+                           "switch.thumbOff.disabled",
+                           "switch.trackOn",
+                           "switch.trackOff",
+                           "switch.thumbOn",
+                           "switch.thumbOff",
+                           "border.subtle",
+                           "status.error",
+                           "border.strong",
+                           "selection.textFill",
+                           "selection.text",
+                           "control.border.focus"})
+        result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
+    return result;
+}
+
+void AppOptionsDialog::showStandaloneDialog(const AppOptionsGlobal::Option option,
+                                            WindowDialogs::Owner owner) {
+    auto *dialog = new AppOptionsDialog(owner);
+    dialog->selectOption(option);
+    dialog->setModality(Qt::ApplicationModal);
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
     dialog->resize(900, 600);
     dialog->show();
+    dialog->requestActivate();
 }
 
-void AppOptionsDialog::onSelectionChanged(const int index) {
-    if (auto *page = ensurePage(index))
-        m_pageContent->setCurrentWidget(page);
+void AppOptionsDialog::setCurrentPage(int index) {
+    if (index < 0 || index >= m_pages.size() || m_currentPage == index)
+        return;
+    ensurePage(index);
+    m_currentPage = index;
+    emit currentPageChanged();
 }
 
-IOptionPage *AppOptionsDialog::ensurePage(const int index) {
+OptionPageModel *AppOptionsDialog::ensurePage(const int index) {
     if (index < 0 || index >= m_pages.size())
         return nullptr;
     if (m_pages.at(index))
         return m_pages.at(index);
 
-    IOptionPage *page = nullptr;
+    OptionPageModel *page = nullptr;
     switch (static_cast<AppOptionsGlobal::Option>(index + 1)) {
         case AppOptionsGlobal::General:
-            page = new GeneralPage;
-            break;
-        case AppOptionsGlobal::Audio:
-            page = new AudioPage;
-            break;
-        case AppOptionsGlobal::Midi:
-            page = new MidiPage;
+            page = new GeneralPage(this);
             break;
         case AppOptionsGlobal::Appearance:
-            page = new AppearancePage;
+            page = new AppearancePage(this);
+            break;
+        case AppOptionsGlobal::Audio:
+            page = new AudioPage(this);
+            break;
+        case AppOptionsGlobal::Midi:
+            page = new MidiPage(this);
             break;
         case AppOptionsGlobal::Inference:
-            page = new InferencePage;
+            page = new InferencePage(this, std::move(m_gpuDetector));
             break;
         case AppOptionsGlobal::Automation: {
-            auto *automationPage = new AutomationPage;
+            auto *automationPage = new AutomationPage(this);
             automationPage->setCustomPermissionOperationIds(
                 m_automationCustomPermissionOperationIds);
             page = automationPage;
             break;
         }
         case AppOptionsGlobal::DeveloperOptions:
-            page = new DeveloperPage;
+            page = new DeveloperPage(this);
             break;
         default:
             return nullptr;
     }
 
     m_pages[index] = page;
-    m_pageContent->addWidget(page);
     return page;
 }
 
 void AppOptionsDialog::selectOption(const AppOptionsGlobal::Option option) {
-    const auto pageIndex = option >= 1 ? option - 1 : 0; // Skip enum "All"
-    m_tabList->setCurrentRow(pageIndex);
+    setCurrentPage(option >= 1 ? option - 1 : 0);
 }
 
 void AppOptionsDialog::setAutomationCustomPermissionOperationIds(QStringList operationIds) {
@@ -190,55 +221,88 @@ void AppOptionsDialog::setAutomationCustomPermissionOperationIds(QStringList ope
         page->setCustomPermissionOperationIds(m_automationCustomPermissionOperationIds);
 }
 
-void AppOptionsDialog::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        retranslateUi();
+bool AppOptionsDialog::moveFormFocus(bool forward) {
+    auto *current = activeFocusItem();
+    while (current && !current->property("settingsTabStop").toBool())
+        current = current->parentItem();
+    if (!current)
+        return false;
+    auto *popup = current->property("popup").value<QObject *>();
+    if (popup && popup->property("visible").toBool())
+        return false;
+
+    QList<QQuickItem *> stops;
+    const auto visit = [&](const auto &visit, QQuickItem *item) -> void {
+        if (!item || !item->isVisible() || !item->isEnabled())
+            return;
+        if (item->property("settingsTabStop").toBool()) {
+            stops.append(item);
+            return;
+        }
+        for (auto *child : item->childItems())
+            visit(visit, child);
+    };
+    visit(visit, bodyItem());
+    const auto index = stops.indexOf(current);
+    if (index < 0 || stops.size() < 2)
+        return false;
+    const auto next = (index + stops.size() + (forward ? 1 : -1)) % stops.size();
+    stops.at(next)->forceActiveFocus(forward ? Qt::TabFocusReason : Qt::BacktabFocusReason);
+    return true;
 }
 
-void AppOptionsDialog::retranslateUi() {
-    // The wrapping Dialog (the panel's window) owns the title bar; the title
-    // must be set on it so DialogTitleBar picks it up via WindowTitleChange.
-    window()->setWindowTitle(tr("Options"));
-
-    // 16px regular Fluent glyphs, one per sidebar page (index-aligned with
-    // pageNames). Icons keep the default action palette so they follow the
-    // current theme tokens like every other menu icon.
-    // 20px regular Fluent glyphs, one per sidebar page (index-aligned with
-    // pageNames). Larger than the 16px menu versions so they read better in
-    // the 160px sidebar; colors still follow theme tokens.
-    static const char *const pageIconPaths[] = {
-        ":/svg/icons/settings_20_regular.svg",   // General
-        ":/svg/icons/speaker_2_20_regular.svg",  // Audio
-        ":/svg/icons/midi_20_regular.svg",       // MIDI
-        ":/svg/icons/color_20_regular.svg",      // Appearance
-        ":/svg/icons/sparkle_20_regular.svg",    // Inference
-        ":/svg/icons/flow_20_regular.svg",       // Automation
-        ":/svg/icons/code_20_regular.svg",       // Developer Options
-    };
-
-    const QStringList pageNames = {tr("General"),          tr("Audio"),     tr("MIDI"),
-                                   tr("Appearance"),       tr("Inference"), tr("Automation"),
-                                   tr("Developer Options")};
-    const QSignalBlocker blocker(m_tabList);
-    const auto currentRow = m_tabList->currentRow();
-    if (m_tabList->count() != pageNames.size()) {
-        m_tabList->clear();
-        for (int i = 0; i < pageNames.size(); ++i) {
-            auto *item = new QListWidgetItem(
-                IconUtils::createTintedSvgIcon(QLatin1String(pageIconPaths[i]), QSize(20, 20),
-                                               IconUtils::defaultActionPalette()),
-                pageNames.at(i));
-            item->setData(Qt::UserRole, QLatin1String(pageIconPaths[i]));
-            m_tabList->addItem(item);
+bool AppOptionsDialog::event(QEvent *event) {
+    if (event->type() == QEvent::KeyPress) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if ((key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab) &&
+            !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) &&
+            moveFormFocus(key->key() == Qt::Key_Tab &&
+                          !key->modifiers().testFlag(Qt::ShiftModifier))) {
+            event->accept();
+            return true;
         }
-    } else {
-        for (int i = 0; i < pageNames.size(); ++i) {
-            m_tabList->item(i)->setText(pageNames.at(i));
-            m_tabList->item(i)->setIcon(IconUtils::createTintedSvgIcon(
-                QLatin1String(pageIconPaths[i]), QSize(20, 20), IconUtils::defaultActionPalette()));
-            m_tabList->item(i)->setData(Qt::UserRole, QLatin1String(pageIconPaths[i]));
+        if (key->matches(QKeySequence::Cancel) && bodyItem()) {
+            bool dismissed = false;
+            QMetaObject::invokeMethod(bodyItem(), "dismissTransient", Q_RETURN_ARG(bool, dismissed));
+            if (!dismissed)
+                close();
+            event->accept();
+            return true;
+        }
+    } else if (event->type() == QEvent::LanguageChange) {
+        setTitle(tr("Options"));
+        emit pageNamesChanged();
+        for (auto *page : m_pages) {
+            if (page)
+                emit page->labelsChanged();
+        }
+        engine()->retranslate();
+    } else if (event->type() == QEvent::ApplicationFontChange ||
+               event->type() == QEvent::ApplicationPaletteChange) {
+        emit appearanceChanged();
+    }
+    return QuickDialogWindow::event(event);
+}
+
+bool AppOptionsDialog::finish() {
+    for (qsizetype index = 0; index < m_pages.size(); ++index) {
+        if (auto *model = m_pages.at(index); model && !model->finish()) {
+            setCurrentPage(int(index));
+            return false;
         }
     }
-    m_tabList->setCurrentRow(currentRow);
+    return true;
+}
+
+void AppOptionsDialog::closeEvent(QCloseEvent *event) {
+    if (finish())
+        QuickDialogWindow::closeEvent(event);
+    else
+        event->ignore();
+}
+
+void AppOptionsDialog::showEvent(QShowEvent *event) {
+    if (m_currentPage < 0)
+        setCurrentPage(0);
+    QuickDialogWindow::showEvent(event);
 }

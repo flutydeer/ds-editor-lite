@@ -8,27 +8,27 @@
 #include "Interface/EditorViewState.h"
 #include "UnsupportedParameterPromptState.h"
 
-#include <QWidget>
+#include <QPointer>
+#include <QObject>
 
 #include <optional>
 
 class ParamEditorInfoArea;
 class SingingClip;
-class ParamEditorGraphicsView;
+class ParamEditorCanvas;
 class ParamEditorToolBarView;
-class Button;
-class QLabel;
-class QResizeEvent;
-class QVBoxLayout;
+class QQuickItem;
+class MessageDialog;
 
-class ParamEditorView final : public QWidget {
+class ParamEditorView final : public QObject {
     Q_OBJECT
 
 public:
-    explicit ParamEditorView(QWidget *parent = nullptr);
+    explicit ParamEditorView(QObject *parent = nullptr);
     ~ParamEditorView() override;
     void setDataContext(SingingClip *clip);
-    [[nodiscard]] ParamEditorGraphicsView *graphicsView() const;
+    void setTrackColorIndex(int index);
+    [[nodiscard]] ParamEditorCanvas *canvasItem() const;
     [[nodiscard]] ParameterEditorViewState viewState() const;
     [[nodiscard]] bool hasDataContext() const;
     bool setForegroundParameter(ParamInfo::Name name);
@@ -40,14 +40,14 @@ public:
     // return to the defaults configured in AppOptions.
     void resetDocumentScopedToolState();
     bool focusEditor();
+    [[nodiscard]] bool hasEditorFocus() const;
+    void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickContent() const { return m_quickContent; }
+    static constexpr int minimumHeight() { return 128; }
 
 public slots:
     void onForegroundChanged(ParamInfo::Name name);
     void onBackgroundChanged(ParamInfo::Name name);
-
-protected:
-    void changeEvent(QEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
 
 private slots:
     void onPreviousKeyframe() const;
@@ -59,6 +59,7 @@ private slots:
     void onResumeDynamicMix() const;
     void onStopDynamicMix();
     void refreshSpeakerMixToolBar();
+    void syncQuickOrigins();
 
 private:
     enum class EmptyStateKind { None, SpeakerMix, UnsupportedParameter };
@@ -71,7 +72,6 @@ private:
                        EmptyStateAction action = EmptyStateAction::None,
                        ParamInfo::Name parameter = ParamInfo::Unknown);
     void hideEmptyState();
-    void updateEmptyStateGeometry();
     static bool hasFixedMixBase(const SpeakerMixModel::SpeakerMixData &data);
     static SpeakerMixModel::SpeakerMixData
         dataWithDynamicEnabled(const SpeakerMixModel::SpeakerMixData &data);
@@ -80,15 +80,12 @@ private:
     void executeEditCommand(EditorInteraction::Command command) const;
 
     SingingClip *m_clip = nullptr;
-    ParamEditorGraphicsView *m_graphicsView;
+    QPointer<MessageDialog> m_stopDynamicMixDialog;
+    ParamEditorCanvas *m_canvas;
     ParamEditorInfoArea *m_infoArea;
     ParamEditorToolBarView *m_toolBar;
-    QWidget *m_emptyState = nullptr;
-    QVBoxLayout *m_emptyStateLayout = nullptr;
-    QLabel *m_emptyStateTitle = nullptr;
-    QLabel *m_emptyStateMessage = nullptr;
-    Button *m_emptyStateActionButton = nullptr;
-    QString m_emptyStateMessageText;
+    QQuickItem *m_emptyState = nullptr;
+    QQuickItem *m_quickContent = nullptr;
     EmptyStateKind m_emptyStateKind = EmptyStateKind::None;
     EmptyStateAction m_emptyStateAction = EmptyStateAction::None;
     ParamInfo::Name m_emptyStateParameter = ParamInfo::Unknown;

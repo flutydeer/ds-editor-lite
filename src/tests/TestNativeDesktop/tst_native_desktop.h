@@ -4,7 +4,9 @@
 #include "../TestSupport/ProjectSnapshot.h"
 
 #include <QObject>
+#include <QScopeGuard>
 #include <QStringList>
+#include <chrono>
 #include <memory>
 
 class GuiAppFixture;
@@ -19,15 +21,11 @@ class NativeDesktopTests final : public QObject {
 public:
     NativeDesktopTests();
     ~NativeDesktopTests() override;
-#ifdef Q_OS_MACOS
     static void initMain();
-#endif
 
 private slots:
     void initTestCase();
     void cleanupTestCase();
-    void visibilityAndCollapsedPane();
-    void reparentAndDestructionKeepGripOwnership();
     void customWindowButtonsKeepTheDetachedPanelAndDocument();
     void mainWindowSplitterDragRestoresPanelSizes();
     void closingMainWindowWaitsForBackgroundTasks_data();
@@ -41,8 +39,6 @@ private slots:
     void detachedPlaybackAndProjectClipboard();
     void exitRemembersTheLastEditorGeometry_data();
     void exitRemembersTheLastEditorGeometry();
-    void dragGrip_data();
-    void dragGrip();
     void effectiveDurationPolicy();
     void dialogTitleBarRuntimeUpdate();
     void progressAndTapTempoLevels();
@@ -51,11 +47,14 @@ private slots:
     void rhiGhostReferencesUpdateFramesWithoutOwningEdits_data();
     void rhiGhostReferencesUpdateFramesWithoutOwningEdits();
     void rhiThemeAndDockingPreserveBothEditorsAndTheirDocument();
+    void quickRoundedNotesPreservePenCoverageAndDrawOrder();
     void rhiNoteDrawingCommitsAndUndoUpdatesInteraction_data();
     void rhiNoteDrawingCommitsAndUndoUpdatesInteraction();
     void rhiNoteMoveCanBeCanceledAndThenCommitted_data();
     void rhiNoteMoveCanBeCanceledAndThenCommitted();
+    void rhiCtrlDraggingANoteCopiesTheSelection_data();
     void rhiCtrlDraggingANoteCopiesTheSelection();
+    void rhiNoteDragKeepsScrollingUntilTheGestureEnds_data();
     void rhiNoteDragKeepsScrollingUntilTheGestureEnds();
     void rhiMultiNoteSelectionAndMoveCommitAtomically();
     void rhiNoteResizeUndoRestoresTheHitRegion_data();
@@ -75,9 +74,10 @@ private slots:
     void rhiTouchpadPinchLocksTheAxisWithoutEditing_data();
     void rhiTouchpadPinchLocksTheAxisWithoutEditing();
     void rhiTrackNavigationKeepsTheCanvasAndTrackListAligned();
-    void trackRubberBandScrollsPastPartiallyVisibleClips_data();
     void trackRubberBandScrollsPastPartiallyVisibleClips();
     void rhiTrackWaveformAndTitleStayAlignedAtHighZoom();
+    void quickWaveformColumnsMatchCosmeticPenPixels();
+    void quickAudioCanvasDrawsIndependentStereoPeaks();
     void rhiTrackClipTitleRenamesInline();
     void rhiTrackClipTitleSurvivesDocumentReplacement();
     void rhiPitchModulationUsesTheInferredBaseline();
@@ -111,7 +111,9 @@ private slots:
     void configuredMidiLoopbackFeedsLiveSynthesizer();
 
 private:
-    void runIsolatedDesktopCase(const QString &audioDriver = {});
+    void runIsolatedDesktopCase(
+        std::chrono::seconds interactionTimeout = std::chrono::seconds(20));
+    [[nodiscard]] static QScopeGuard<void (*)()> beginIsolatedDesktopInteraction();
     bool eventFilter(QObject *object, QEvent *event) override;
     std::unique_ptr<GuiAppFixture> application;
     std::unique_ptr<TestSupport::ClipboardSnapshot> savedClipboard;

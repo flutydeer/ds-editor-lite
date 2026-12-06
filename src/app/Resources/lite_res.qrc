@@ -1,5 +1,124 @@
 <RCC>
     <qresource prefix="/">
+        <file alias="ui/packages/PackageManagerForm.qml">../UI/Dialogs/PackageManager/PackageManagerForm.qml</file>
+        <file alias="ui/packages/PackageListPane.qml">../UI/Dialogs/PackageManager/PackageListPane.qml</file>
+        <file alias="ui/packages/PackageDetailsPane.qml">../UI/Dialogs/PackageManager/PackageDetailsPane.qml</file>
+        <file alias="ui/options/SettingsStroke.qml">../UI/Dialogs/Options/SettingsStroke.qml</file>
+        <file alias="ui/TransportBar.qml">../UI/Quick/TransportBar.qml</file>
+        <file alias="ui/TransportReadout.qml">../UI/Quick/TransportReadout.qml</file>
+        <file alias="ui/TransportTimecode.qml">../UI/Quick/TransportTimecode.qml</file>
+        <file alias="ui/PresetPrompt.qml">../UI/Quick/PresetPrompt.qml</file>
+        <file alias="ui/LyricInputForm.qml">../Modules/FillLyric/Views/LyricInputForm.qml</file>
+        <file alias="ui/LyricRuleTest.qml">../Modules/FillLyric/Views/LyricRuleTest.qml</file>
+        <file alias="ui/LyricRuleConfig.qml">../Modules/FillLyric/Views/LyricRuleConfig.qml</file>
+        <file alias="ui/LyricRuleList.qml">../Modules/FillLyric/Views/LyricRuleList.qml</file>
+        <file alias="ui/LyricRuleWarning.qml">../Modules/FillLyric/Views/LyricRuleWarning.qml</file>
+        <file alias="ui/SplitterRuleConfig.qml">../Modules/FillLyric/Views/SplitterRuleConfig.qml</file>
+        <file alias="ui/TaggerRuleConfig.qml">../Modules/FillLyric/Views/TaggerRuleConfig.qml</file>
+        <file alias="ui/RuleSection.qml">../Modules/FillLyric/Views/RuleSection.qml</file>
+        <file alias="ui/RuleTextArea.qml">../Modules/FillLyric/Views/RuleTextArea.qml</file>
+        <file alias="ui/LyricPreview.qml">../Modules/FillLyric/Views/LyricPreview.qml</file>
+        <file alias="ui/SpeakerMixForm.qml">../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml</file>
+        <file alias="ui/SpeakerMixRow.qml">../UI/Dialogs/SpeakerMix/SpeakerMixRow.qml</file>
+        <file alias="ui/TimelineMarkerForm.qml">../UI/Quick/TimelineMarkerForm.qml</file>
+        <file alias="ui/ExpressionField.qml">../UI/Quick/ExpressionField.qml</file>
+        <file alias="ui/options/SettingsSwitch.qml">../UI/Dialogs/Options/SettingsSwitch.qml</file>
+        <file alias="ui/options/SettingsIconButton.qml">../UI/Dialogs/Options/SettingsIconButton.qml</file>
+        <file alias="ui/options/SettingsHorizontalScrollBar.qml">../UI/Dialogs/Options/SettingsHorizontalScrollBar.qml</file>
+        <file alias="ui/options/AutomationSettings.qml">../UI/Dialogs/Options/AutomationSettings.qml</file>
+        <file alias="ui/options/AutomationToolset.qml">../UI/Dialogs/Options/AutomationToolset.qml</file>
+        <file alias="ui/options/MidiSettings.qml">../UI/Dialogs/Options/MidiSettings.qml</file>
+        <file alias="ui/options/AudioSettings.qml">../UI/Dialogs/Options/AudioSettings.qml</file>
+        <file alias="ui/options/InferenceSettings.qml">../UI/Dialogs/Options/InferenceSettings.qml</file>
+        <file alias="ui/options/SettingsRange.qml">../UI/Dialogs/Options/SettingsRange.qml</file>
+        <file alias="ui/options/DeveloperSettings.qml">../UI/Dialogs/Options/DeveloperSettings.qml</file>
+        <file alias="ui/options/GeneralSettings.qml">../UI/Dialogs/Options/GeneralSettings.qml</file>
+        <file alias="ui/options/SettingsTextField.qml">../UI/Dialogs/Options/SettingsTextField.qml</file>
+        <file alias="ui/options/SettingsLineEdit.qml">../UI/Dialogs/Options/SettingsLineEdit.qml</file>
+        <file alias="ui/options/SettingsFileField.qml">../UI/Dialogs/Options/SettingsFileField.qml</file>
+        <file alias="ui/options/SettingsButton.qml">../UI/Dialogs/Options/SettingsButton.qml</file>
+        <file alias="ui/options/SettingsPathList.qml">../UI/Dialogs/Options/SettingsPathList.qml</file>
+        <file alias="ui/options/AppearanceSettings.qml">../UI/Dialogs/Options/AppearanceSettings.qml</file>
+        <file alias="ui/options/OptionsForm.qml">../UI/Dialogs/Options/OptionsForm.qml</file>
+        <file alias="ui/options/SettingsChoice.qml">../UI/Dialogs/Options/SettingsChoice.qml</file>
+        <file alias="ui/options/OptionsPanel.qml">../UI/Dialogs/Options/OptionsPanel.qml</file>
+        <file alias="ui/DocumentActions.qml">../UI/Quick/DocumentActions.qml</file>
+        <file alias="ui/TrackListHeader.qml">../UI/Views/TrackEditor/TrackListHeader.qml</file>
+        <file alias="ui/TrackSidebar.qml">../UI/Views/TrackEditor/TrackSidebar.qml</file>
+        <file alias="ui/QuickActionMenu.qml">../UI/Quick/QuickActionMenu.qml</file>
+        <file alias="ui/QuickMenuChoice.qml">../UI/Quick/QuickMenuChoice.qml</file>
+        <file alias="ui/PopupSurface.qml">../UI/Quick/PopupSurface.qml</file>
+        <file alias="ui/EditorScrollBar.qml">../UI/Quick/EditorScrollBar.qml</file>
+        <file alias="ui/PianoRollAccessibility.qml">../UI/Quick/PianoRollAccessibility.qml</file>
+        <file alias="ui/ProjectTitle.qml">../UI/Quick/ProjectTitle.qml</file>
+        <file alias="ui/ProjectPopup.qml">../UI/Quick/ProjectPopup.qml</file>
+        <file alias="ui/MainMenuStrip.qml">../UI/Quick/MainMenuStrip.qml</file>
+        <file alias="ui/ApplicationMenuPopup.qml">../UI/Quick/ApplicationMenuPopup.qml</file>
+        <file alias="ui/EditorContextMenu.qml">../UI/Quick/EditorContextMenu.qml</file>
+        <file alias="ui/MenuContents.js">../UI/Quick/MenuContents.js</file>
+        <file alias="ui/ApplicationMenuRow.qml">../UI/Quick/ApplicationMenuRow.qml</file>
+        <file alias="ui/WindowCaption.qml">../UI/Quick/WindowCaption.qml</file>
+        <file alias="ui/SystemWindowButton.qml">../UI/Quick/SystemWindowButton.qml</file>
+        <file alias="ui/WindowTitleLayout.qml">../UI/Quick/WindowTitleLayout.qml</file>
+        <file alias="ui/InlineTextEdit.qml">../UI/Quick/InlineTextEdit.qml</file>
+        <file alias="ui/TransportButtons.qml">../UI/Quick/TransportButtons.qml</file>
+        <file alias="ui/EditorWorkspace.qml">../UI/Window/EditorWorkspace.qml</file>
+        <file alias="ui/EditorPanel.qml">../UI/Views/Common/EditorPanel.qml</file>
+        <file alias="ui/AudioEditorPane.qml">../UI/Views/ClipEditor/AudioView/AudioEditorPane.qml</file>
+        <file alias="ui/ParameterValueLabels.qml">../UI/Views/ClipEditor/ParamEditor/ParameterValueLabels.qml</file>
+        <file alias="ui/ClipEditorToolbar.qml">../UI/Views/ClipEditor/ToolBar/ClipEditorToolbar.qml</file>
+        <file alias="ui/ParameterToolbar.qml">../UI/Views/ClipEditor/ParamEditor/ParameterToolbar.qml</file>
+        <file alias="ui/ScreenGeometry.js">../UI/Quick/ScreenGeometry.js</file>
+        <file alias="ui/ScreenControlShape.qml">../UI/Quick/ScreenControlShape.qml</file>
+        <file alias="ui/ScreenPixmapIcon.qml">../UI/Quick/ScreenPixmapIcon.qml</file>
+        <file alias="ui/PixelAlignedImage.qml">../UI/Quick/PixelAlignedImage.qml</file>
+        <file alias="ui/ScreenToolTip.qml">../UI/Quick/ScreenToolTip.qml</file>
+        <file alias="ui/HoverToolTip.qml">../UI/Quick/HoverToolTip.qml</file>
+        <file alias="ui/ChannelToggle.qml">../UI/Quick/ChannelToggle.qml</file>
+        <file alias="ui/MixConsole.qml">../UI/Views/MixConsole/MixConsole.qml</file>
+        <file alias="ui/MixerStrip.qml">../UI/Views/MixConsole/MixerStrip.qml</file>
+        <file alias="ui/ScreenLabel.qml">../UI/Quick/ScreenLabel.qml</file>
+        <file alias="ui/SearchLyrics.qml">../UI/Dialogs/Search/SearchLyrics.qml</file>
+        <file alias="ui/DialogCheckBox.qml">../UI/Quick/DialogCheckBox.qml</file>
+        <file alias="ui/QuantizeForm.qml">../UI/Dialogs/Note/QuantizeForm.qml</file>
+        <file alias="ui/PitchSourceList.qml">../UI/Dialogs/Extractor/PitchSourceList.qml</file>
+        <file alias="ui/AudioResourceTable.qml">../UI/Dialogs/ResourceCheck/AudioResourceTable.qml</file>
+        <file alias="ui/ProjectImportForm.qml">../UI/Dialogs/Import/ProjectImportForm.qml</file>
+        <file alias="ui/ProjectImportTrackList.qml">../UI/Dialogs/Import/ProjectImportTrackList.qml</file>
+        <file alias="ui/AboutForm.qml">../UI/Dialogs/Help/AboutForm.qml</file>
+        <file alias="ui/PhonemeForm.qml">../UI/Dialogs/Note/PhonemeForm.qml</file>
+        <file alias="ui/DialogHeader.qml">../UI/Quick/DialogHeader.qml</file>
+        <file alias="ui/DialogWindow.qml">../UI/Quick/DialogWindow.qml</file>
+        <file alias="ui/FocusDismissal.qml">../UI/Quick/FocusDismissal.qml</file>
+        <file alias="ui/QuickFormPage.qml">../UI/Quick/QuickFormPage.qml</file>
+        <file alias="ui/LyricDialogForm.qml">../UI/Dialogs/FillLyric/LyricDialogForm.qml</file>
+        <file alias="ui/TaskProgressForm.qml">../UI/Quick/TaskProgressForm.qml</file>
+        <file alias="ui/MessageForm.qml">../UI/Quick/MessageForm.qml</file>
+        <file alias="ui/DialogCommandBar.qml">../UI/Quick/DialogCommandBar.qml</file>
+        <file alias="ui/export/ExportForm.qml">../UI/Dialogs/Audio/ExportForm.qml</file>
+        <file alias="ui/export/ExportConfiguration.qml">../UI/Dialogs/Audio/ExportConfiguration.qml</file>
+        <file alias="ui/export/ExportCard.qml">../UI/Dialogs/Audio/ExportCard.qml</file>
+        <file alias="ui/export/ExportRow.qml">../UI/Dialogs/Audio/ExportRow.qml</file>
+        <file alias="ui/export/ExportChoice.qml">../UI/Dialogs/Audio/ExportChoice.qml</file>
+        <file alias="ui/export/ExportTrackList.qml">../UI/Dialogs/Audio/ExportTrackList.qml</file>
+        <file alias="ui/export/ExportDryRun.qml">../UI/Dialogs/Audio/ExportDryRun.qml</file>
+        <file alias="ui/export/ExportProgress.qml">../UI/Dialogs/Audio/ExportProgress.qml</file>
+        <file alias="ui/SegmentedTabs.qml">../UI/Quick/SegmentedTabs.qml</file>
+        <file alias="ui/PanelHeader.qml">../UI/Quick/PanelHeader.qml</file>
+        <file alias="ui/LogViewer.qml">../UI/Window/LogViewer.qml</file>
+        <file alias="ui/TaskList.qml">../UI/Window/TaskList.qml</file>
+        <file alias="ui/TaskProgressBar.qml">../UI/Quick/TaskProgressBar.qml</file>
+        <file alias="ui/ThemedTextButton.qml">../UI/Quick/ThemedTextButton.qml</file>
+        <file alias="ui/ThemedTextField.qml">../UI/Quick/ThemedTextField.qml</file>
+        <file alias="ui/TextEditContext.qml">../UI/Quick/TextEditContext.qml</file>
+        <file alias="ui/TextEditMenu.qml">../UI/Quick/TextEditMenu.qml</file>
+        <file alias="ui/ThemedChoice.qml">../UI/Quick/ThemedChoice.qml</file>
+        <file alias="ui/ChoiceNavigation.qml">../UI/Quick/ChoiceNavigation.qml</file>
+        <file alias="ui/ParameterTextButton.qml">../UI/Views/ClipEditor/ParamEditor/ParameterTextButton.qml</file>
+        <file alias="ui/ParameterEmptyState.qml">../UI/Views/ClipEditor/ParamEditor/ParameterEmptyState.qml</file>
+        <file alias="ui/ParameterEditorPane.qml">../UI/Views/ClipEditor/ParamEditor/ParameterEditorPane.qml</file>
+        <file alias="ui/PianoRollEditorPane.qml">../UI/Views/ClipEditor/PianoRollEditorPane.qml</file>
+        <file alias="ui/ClipEditorPane.qml">../UI/Views/ClipEditor/ClipEditorPane.qml</file>
         <file>svg/app/diffsinger.svg</file>
         <file>images/dspx.png</file>
         <file>svg/checkbox/check-line.svg</file>
@@ -191,14 +310,6 @@
         <file>theme/lite-dark/app-color-palette.json</file>
         <file>theme/lite-dark/base.qss</file>
         <file>theme/lite-dark/controls.qss</file>
-        <file>theme/lite-dark/popups.qss</file>
-        <file>theme/lite-dark/title-bar.qss</file>
-        <file>theme/lite-dark/track-editor.qss</file>
-        <file>theme/lite-dark/clip-editor.qss</file>
-        <file>theme/lite-dark/mix-console.qss</file>
-        <file>theme/lite-dark/windows.qss</file>
-        <file>theme/lite-dark/dialogs.qss</file>
-
         <file>theme/lite-dark/lyricwrapview.qss</file>
 
         <file>theme/lite-light/manifest.json</file>
@@ -206,13 +317,6 @@
         <file>theme/lite-light/app-color-palette.json</file>
         <file>theme/lite-light/base.qss</file>
         <file>theme/lite-light/controls.qss</file>
-        <file>theme/lite-light/popups.qss</file>
-        <file>theme/lite-light/title-bar.qss</file>
-        <file>theme/lite-light/track-editor.qss</file>
-        <file>theme/lite-light/clip-editor.qss</file>
-        <file>theme/lite-light/mix-console.qss</file>
-        <file>theme/lite-light/windows.qss</file>
-        <file>theme/lite-light/dialogs.qss</file>
         <file>theme/lite-light/lyricwrapview.qss</file>
 
         <!-- ======== Fonts ======== -->

@@ -1,56 +1,34 @@
-#ifndef PIANOROLLTOOLBARVIEW_H
-#define PIANOROLLTOOLBARVIEW_H
+#pragma once
 
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
+#include <QObject>
+#include <QSize>
 
-#include <QWidget>
-
-class SeekBar;
-class QAbstractButton;
 class Clip;
-class Button;
-
-using namespace ClipEditorGlobal;
-
 class ClipEditorToolBarViewPrivate;
+class SingerMenuActions;
+class QQuickItem;
 
-class ClipEditorToolBarView final : public QWidget {
+class ClipEditorToolBarView final : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QColor iconColor READ iconColor WRITE setIconColor)
-    Q_PROPERTY(QColor iconDisabledColor READ iconDisabledColor WRITE setIconDisabledColor)
-    Q_PROPERTY(QColor iconOnColor READ iconOnColor WRITE setIconOnColor)
-    Q_PROPERTY(QColor iconOnDisabledColor READ iconOnDisabledColor WRITE setIconOnDisabledColor)
-
 public:
-    explicit ClipEditorToolBarView(QWidget *parent = nullptr);
+    explicit ClipEditorToolBarView(QObject *parent = nullptr);
+    ~ClipEditorToolBarView() override;
+    void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickContent() const;
     void setDataContext(Clip *clip);
-    [[nodiscard]] PianoRollEditMode editMode() const;
-    [[nodiscard]] bool supportsEditMode(PianoRollEditMode mode) const;
-    bool setEditMode(PianoRollEditMode mode);
-
+    [[nodiscard]] ClipEditorGlobal::PianoRollEditMode editMode() const;
+    [[nodiscard]] bool supportsEditMode(ClipEditorGlobal::PianoRollEditMode mode) const;
+    bool setEditMode(ClipEditorGlobal::PianoRollEditMode mode);
+    [[nodiscard]] QSize sizeHint() const;
+    [[nodiscard]] QSize minimumSizeHint() const;
+    [[nodiscard]] SingerMenuActions *singerActions() const;
 signals:
-    void editModeChanged(PianoRollEditMode mode);
-
-protected:
-    bool event(QEvent *event) override;
-    void changeEvent(QEvent *event) override;
+    void editModeChanged(ClipEditorGlobal::PianoRollEditMode mode);
+    void sizeHintsChanged();
 
 private:
-    Q_DECLARE_PRIVATE(ClipEditorToolBarView)
-    ClipEditorToolBarViewPrivate *d_ptr;
-
-    // Theme color accessors (QSS-overridable via qproperty-*); setters
-    // re-tint the already-generated button icons
-    [[nodiscard]] QColor iconColor() const;
-    void setIconColor(const QColor &color);
-    [[nodiscard]] QColor iconDisabledColor() const;
-    void setIconDisabledColor(const QColor &color);
-    [[nodiscard]] QColor iconOnColor() const;
-    void setIconOnColor(const QColor &color);
-    [[nodiscard]] QColor iconOnDisabledColor() const;
-    void setIconOnDisabledColor(const QColor &color);
+    ClipEditorToolBarViewPrivate *d = nullptr;
+    QQuickItem *m_content = nullptr;
+    QMetaObject::Connection m_screenChanged;
 };
-
-
-
-#endif // PIANOROLLTOOLBARVIEW_H

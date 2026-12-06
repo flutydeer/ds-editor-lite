@@ -10,10 +10,7 @@
 
 struct EditorRhiSolidVertex;
 
-// RHI counterpart of WaveformRenderUtils::renderWaveform. The QGraphics
-// backends paint the sampled waveform with QPainter, the RHI backends have to
-// build the same shapes as vertex triangles, so both renderers share one
-// sampler and only differ in how the geometry is emitted.
+// Tessellates sampled audio into scene graph triangles for the track and audio views.
 namespace WaveformRhiUtils {
     // Sample positions are in logical scene pixels. Subtract logicalOrigin before tessellation.
     // The clip rect and the shader's camera offset are in the resulting physical coordinates.

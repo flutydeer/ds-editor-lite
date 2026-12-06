@@ -4,7 +4,7 @@
 
 相邻音符共享边界时（前一音符的结束 tick 等于后一音符的起始 tick），拖动这条边界想同时改变两个音符的长度是歌唱剪辑的高频操作：一个被拉长，另一个同步被缩短。此前拖动任一侧边界只改被按住的音符，用户需要先拖长一个、再拖短另一个，且两步都要手动对齐到同一 tick。
 
-本文描述按住 Shift 拖动音符左/右边缘时，与该侧相邻音符联动调整共享边界的完整链路。该行为覆盖所有本就支持音符大小调整的编辑模式（选择、区间选择、绘图），实现落在公共交互入口，Legacy 与 RHI 两个渲染后端行为一致。
+本文描述按住 Shift 拖动音符左/右边缘时，与该侧相邻音符联动调整共享边界的完整链路。该行为覆盖所有本就支持音符大小调整的编辑模式（选择、区间选择、绘图），均通过钢琴卷帘画布的音符边缘命中处理。
 
 ## 行为定义
 
@@ -48,27 +48,11 @@
 - `src/libs/ProjectModel/Utils/NoteResizeUtils.h` 新增 `clampJointBoundaryDelta(leftNoteLength, rightNoteLength, requestedDelta, minimumLength)`，即上述约束交集，区间倒置返回 0
 - `src/app/UI/Views/ClipEditor/PianoRoll/NoteAdjacencyUtils.h` 新增 `nextNote/prevNote`（`std::lower_bound` 于有序音符列表）、`strictlyAdjacent` 与 `neighborForEdge`（返回邻居加是否严格相邻；null note/clip 安全返回空）
 
-### Legacy 后端（QGraphicsView）
+### 钢琴卷帘画布
 
-覆盖选择、区间选择（与选择共用 `SelectNoteHandler`）、绘图（`DrawNoteHandler`），三者都经 `NoteInteractionController::prepareForEditingNotes` 进入 resize：
+`PianoRollCanvasItem` 按下时先判定所点边缘的邻接关系，再更新选择。合法的共享边界会记录邻居 id，以普通单选开始本次拖动。间隙或重叠处保留原选择，悬停显示禁止光标。
 
-- 控制器新增 `setDataContext(SingingClip*)`（随 `moveToSingingClipState`/`moveToNullClipState` 同步）与 `m_jointNeighborId` 状态；按下时先以临时边缘做 Shift 邻接判定，非法直接返回（无选择变更），合法记邻居 id 并降级为 Plain 选择后再按 settle 后的把手状态解析最终边缘
-- `resizeLeftSelectedNote/resizeRightSelectedNote` 在联动时同时设置邻居 NoteView 的 start/length offset（邻居按 id 经 `findNoteViewById` 解析，新增公有方法）
-- `updateNoteDragAt` 联动分支用 `jointBoundaryDelta` 计算 delta；编辑会话的音符 id 列表追加邻居
-- `publishNoteEditPreview` 追加邻居预览条目，轨道侧缩略图同步显示两音符移动
-- `commitAction` 联动时调 `handleNoteSharedBoundaryResized`；`discardAction`/`commitAction` 重置邻居 offset 并清联动状态
-- `onHoverMove` 悬停光标按 Shift + 邻接判定给 `SizeHorCursor`/`ForbiddenCursor`
-
-### RHI 后端（PianoRollRhiWidget）
-
-`mousePress` 的统一交互分类同样覆盖三种模式：
-
-- 新增 `jointResizeActive`/`jointNeighborId` 状态，`resetNoteInteraction` 清空
-- 按下在 `updateNoteSelection` 之前判定：非法直接 return，合法以 `Qt::NoModifier` 走 Plain 选择并记录邻居
-- `updateNoteCursor` 增加 modifiers 参数，Shift 时做同款判定
-- `updateInteractionDelta` 联动分支用 `jointBoundaryDelta`；`beginNoteEditSession` 追加邻居 id
-- `noteDrawSceneRect` 为邻居 id 增加方向对应的几何偏移（左边缘联动加长邻居，右边缘联动平移+缩短邻居）
-- `publishNoteEditPreview` 追加邻居条目；`mouseRelease` 联动时调 `onResizeNotesSharedBoundary`
+移动时按两条音符的最小长度计算允许的位移。`noteDrawSceneRect()` 与 `publishNoteEditPreview()` 分别更新钢琴卷帘和轨道缩略图中的两条预览。松开时调用 `ClipController::onResizeNotesSharedBoundary`，取消则丢弃这两条预览。
 
 ### 提交命令链
 

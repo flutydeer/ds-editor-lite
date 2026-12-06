@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | 钢琴卷帘（legacy 后端 `PianoRollGraphicsView`） | `TimeGraphicsView::armEdgeAutoScroll` | 矩形框选 H+V；框选模式（BeamSelect）H；音符/整体移动 H+V；绘制、擦除、锚点等 handler 拖动按需 |
 | 轨道视图 `TracksGraphicsView` | 同上（继承 `TimeGraphicsView`） | 拖动/移动 clip H+V |
-| 参数编辑器 `ParamEditorGraphicsView` | 同上 | 曲线编辑按需 |
+| 参数编辑器 `ParamEditorCanvas` | 同上 | 曲线编辑按需 |
 | 轨道视图 RHI 后端 `TracksRhiWidget` | 独立实现（外部拖入文件），见下文 | 仅垂直 |
 | 钢琴卷帘 RHI 后端 `PianoRollRhiWidget` | 暂无此机制 | — |
 

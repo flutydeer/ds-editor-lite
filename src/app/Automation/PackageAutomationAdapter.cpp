@@ -58,7 +58,7 @@ namespace Automation {
                 if (trackSinger != track->singerInfo() || trackSpeaker != track->speakerInfo()) {
                     ++resolvedPairs;
                     if (apply)
-                        track->setSingerAndSpeakerInfo(trackSinger, trackSpeaker);
+                        track->setVoiceContext(trackSinger, trackSpeaker, track->speakerMixData());
                 }
                 const auto effectiveSinger = apply ? track->singerInfo() : trackSinger;
                 const auto effectiveSpeaker = apply ? track->speakerInfo() : trackSpeaker;
@@ -79,7 +79,8 @@ namespace Automation {
                         ownSpeaker != singingClip->ownSpeakerInfo()) {
                         ++resolvedPairs;
                         if (apply)
-                            singingClip->setOwnSingerAndSpeaker(ownSinger, ownSpeaker);
+                            singingClip->setOwnVoiceContext(ownSinger, ownSpeaker,
+                                                            singingClip->ownSpeakerMixData());
                     }
                 }
             }

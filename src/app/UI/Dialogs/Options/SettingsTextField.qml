@@ -1,0 +1,32 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+SettingsLineEdit {
+    id: field
+    readonly property bool settingsTabStop: true
+    required property var setting
+    objectName: setting.name
+    implicitWidth: setting.width || 80
+    Accessible.name: setting.label
+    Accessible.description: setting.help || ""
+    property bool dirty: false
+    Connections {
+        target: field.editContext
+        function onFocusLost() { field.finishEdit() }
+    }
+    Binding on text {
+        when: !field.dirty
+        value: String(form.settingValues[setting.key] ?? "")
+        restoreMode: Binding.RestoreNone
+    }
+    onTextEdited: dirty = true
+    function finishEdit() {
+        if (!dirty)
+            return
+        form.errorText = ""
+        form.controller.commit(setting.key, text)
+        dirty = false
+    }
+    onEditingFinished: if (!editContext.ownsFocus()) finishEdit()
+    onActiveFocusChanged: if (activeFocus) form.revealControl(field)
+}

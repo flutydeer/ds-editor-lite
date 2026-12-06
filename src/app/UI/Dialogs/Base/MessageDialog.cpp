@@ -1,80 +1,230 @@
 #include "MessageDialog.h"
-#include <QCheckBox>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QPushButton>
-#include <QVBoxLayout>
 
-MessageDialog::MessageDialog(const QString &title, const QString &message, QWidget *parent)
-    : Dialog(parent) {
-    setWindowTitle(title);
-    setModal(true);
-    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+#include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Utils/QuickIconSource.h"
+#include "UI/Utils/WindowControlAppearance.h"
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QFontMetrics>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QKeySequence>
+#include <QQuickItem>
+#include <QScreen>
+#include <QStyle>
+#include <QTextDocument>
+#include <algorithm>
 
-    // The Dialog base does not install a layout on body(); icon rows and the
-    // optional checkbox land here. The body itself already carries 12px margins.
-    const auto bodyLayout = new QVBoxLayout(body());
-    bodyLayout->setContentsMargins(0, 0, 0, 0);
-    bodyLayout->setSpacing(12);
 
-    setMessage(message);
+MessageDialog::MessageDialog(const QString &title, const QString &message, WindowDialogs::Owner parent)
+    : QuickDialogWindow(sharedEditorQmlEngine(), parent), m_message(message) {
+    setTitle(title);
+    connect(this, &QuickDialogWindow::closed, this, [this] { emit buttonChosen(m_choice); });
+    setModality(Qt::ApplicationModal);
+    setMinimumWidth(320);
+    resize(320, 120);
+    setBodySource(QUrl(QStringLiteral("qrc:/ui/MessageForm.qml")),
+                  {{"dialog", QVariant::fromValue(this)}, {"colors", dialogControlColors()},
+                   {"controlFont", QGuiApplication::font()}});
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, &MessageDialog::refreshText);
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this,
+            &MessageDialog::refreshText);
+    refreshText();
 }
 
-void MessageDialog::showEvent(QShowEvent *event) {
-    Dialog::showEvent(event);
-    // QWidget's initial size hint can use a different width than the final window
-    // (for example when constrained by a narrow screen or an explicit width).
-    // Recompute the wrapped text height at the actual width before it is painted.
-    layout()->activate();
-    const int requiredHeight = layout()->totalHeightForWidth(width());
-    if (requiredHeight > height())
-        resize(width(), requiredHeight);
+void MessageDialog::setHeading(const QString &heading) {
+    m_heading = heading;
+    refreshText();
 }
 
-QCheckBox *MessageDialog::addCheckBox(const QString &text) {
-    if (m_checkBox)
-        return nullptr;
-    m_checkBox = new QCheckBox(text, this);
-    if (const auto bodyLayout = qobject_cast<QVBoxLayout *>(body()->layout()))
-        bodyLayout->addWidget(m_checkBox);
-    return m_checkBox;
+void MessageDialog::showNotice(const QString &title, const QString &heading, const QString &message,
+                               const QString &closeText, WindowDialogs::Owner parent) {
+    auto *dialog = new MessageDialog(title, message, parent);
+    dialog->setHeading(heading);
+    dialog->setModality(Qt::NonModal);
+    dialog->setShowWithoutActivating();
+    dialog->addAccentButton(closeText, QDialogButtonBox::Close, QDialogButtonBox::RejectRole);
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+    dialog->show();
+}
+
+void MessageDialog::setMessage(const QString &message) {
+    m_message = message;
+    refreshText();
+}
+
+void MessageDialog::setStatusIcon(StatusIcon icon) {
+    m_statusIcon = icon;
+    refreshStatusIcon();
+    if (isVisible())
+        fitContent();
+}
+
+void MessageDialog::refreshStatusIcon() {
+    auto pixmap = QStyle::SP_MessageBoxInformation;
+    switch (m_statusIcon) {
+        case StatusIcon::Information:
+            break;
+        case StatusIcon::Warning:
+            pixmap = QStyle::SP_MessageBoxWarning;
+            break;
+        case StatusIcon::Critical:
+            pixmap = QStyle::SP_MessageBoxCritical;
+            break;
+        case StatusIcon::None:
+            bodyItem()->setProperty("statusIconSource", QUrl{});
+            bodyItem()->setProperty("statusIconSize", 0);
+            return;
+    }
+    const auto *style = QApplication::style();
+    const int size = style->pixelMetric(QStyle::PM_MessageBoxIconSize);
+    const auto source = quickIconSource(style->standardIcon(pixmap), QSize(size, size),
+                                        devicePixelRatio(), QIcon::Normal);
+    bodyItem()->setProperty("statusIconSource", QUrl(source));
+    bodyItem()->setProperty("statusIconSize", source.isEmpty() ? 0 : size);
+}
+
+void MessageDialog::setDetailedText(const QString &text) {
+    bodyItem()->setProperty("detailedText", text);
+    setDetailsExpanded(false);
+}
+
+void MessageDialog::setDetailsExpanded(bool expanded) {
+    bodyItem()->setProperty("detailsExpanded", expanded);
+    if (isVisible())
+        fitContent();
+}
+
+void MessageDialog::refreshText() {
+    const auto colors = dialogControlColors();
+    const auto ink = colors.value(QStringLiteral("text.primary")).value<QColor>();
+    bodyItem()->setProperty("colors", colors);
+    bodyItem()->setProperty("controlFont", QGuiApplication::font());
+    bodyItem()->setProperty("heading", dialogLabelDescription(m_heading, dialogHeadingFont(), ink));
+    bodyItem()->setProperty("description", dialogLabelDescription(m_message, QGuiApplication::font(), ink));
+    if (m_statusIcon != StatusIcon::None)
+        refreshStatusIcon();
+    if (isVisible())
+        fitContent();
+}
+
+void MessageDialog::addCheckBox(const QString &text) {
+    if (m_checkBoxText.isEmpty()) {
+        m_checkBoxText = text;
+        bodyItem()->setProperty("checkBoxText", text);
+        if (isVisible())
+            fitContent();
+    }
 }
 
 bool MessageDialog::isCheckBoxChecked() const {
-    return m_checkBox && m_checkBox->isChecked();
+    return bodyItem()->property("checked").toBool();
 }
 
-void MessageDialog::addButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role) {
-    auto *button = new Button(text, this);
-    if (buttons.isEmpty())
-        button->setDefault(true);
-    buttonBar()->addButton(button, role);
-
-    buttons[buttonId] = button;
-
-    connect(button, &QPushButton::clicked, this,
-            [this, buttonId] { handleButtonClicked(buttonId); });
+void MessageDialog::appendButton(const QString &text, int id, QDialogButtonBox::ButtonRole role,
+                                 bool accent) {
+    if (!m_defaultCommand)
+        m_defaultCommand = id;
+    QMetaObject::invokeMethod(bodyItem(), "addCommand", Q_ARG(QString, text), Q_ARG(int, id),
+                              Q_ARG(int, int(role)), Q_ARG(bool, accent));
+    if (isVisible())
+        fitContent();
 }
 
-void MessageDialog::addAccentButton(const QString &text, int buttonId,
-                                  QDialogButtonBox::ButtonRole role) {
-    auto *button = new AccentButton(text, this);
-    if (buttons.isEmpty())
-        button->setDefault(true);
-    buttonBar()->addButton(button, role);
-
-    buttons[buttonId] = button;
-
-    connect(button, &QPushButton::clicked, this,
-            [this, buttonId] { handleButtonClicked(buttonId); });
+void MessageDialog::addButton(const QString &text, int id, QDialogButtonBox::ButtonRole role) {
+    appendButton(text, id, role, false);
 }
 
-void MessageDialog::handleButtonClicked(const int buttonId) {
-    clickedButtonId = buttonId;
-    accept();
+void MessageDialog::addAccentButton(const QString &text, int id, QDialogButtonBox::ButtonRole role) {
+    appendButton(text, id, role, true);
+}
+
+void MessageDialog::fitContent() {
+    const auto available = screen()->availableGeometry().size();
+    const auto font = QGuiApplication::font();
+    qreal commandWidth = 0;
+    QMetaObject::invokeMethod(bodyItem(), "commandsWidth", Q_RETURN_ARG(qreal, commandWidth));
+    const auto titleFont = dialogHeadingFont();
+    const QSize choice = m_checkBoxText.isEmpty() ? QSize(0, 0)
+                                                   : bodyItem()->property("checkBoxSize").toSize();
+    const int iconSize = bodyItem()->property("statusIconSize").toInt();
+    const int summaryMargins = 24 + (iconSize ? iconSize + 8 : 0);
+    const int preferred = std::max({qCeil(commandWidth),
+                                    dialogLabelSize(m_heading, titleFont).width() + summaryMargins,
+                                    dialogLabelSize(m_message, font).width() + summaryMargins,
+                                    choice.width() + 24});
+    const int maxWidth = qMax(minimumWidth(), qMin(maximumWidth(), available.width()));
+    const int targetWidth = qBound(minimumWidth(), qMax(width(), preferred), maxWidth);
+    // The window's minimum width can exceed the form's preferred measure. Preserve its
+    // initial text height while allowing narrower screens to take additional lines.
+    const int lineWidth = qMax(1, qMin(preferred, targetWidth) - summaryMargins);
+    const auto *titleBar = rootObject()->property("titleBar").value<QQuickItem *>();
+    int summaryHeight = 12 + dialogLabelSize(m_heading, titleFont, lineWidth).height() +
+                        dialogLabelSize(m_message, font, lineWidth).height();
+    if (!m_heading.isEmpty() && !m_message.isEmpty())
+        summaryHeight += 8;
+    int height = qRound(titleBar->height()) + qMax(summaryHeight, 12 + iconSize);
+    if (!m_checkBoxText.isEmpty())
+        height += 12 + choice.height();
+    else if (!m_message.isEmpty())
+        height += bodyItem()->property("messageBottomMargin").toInt();
+    height += qCeil(bodyItem()->property("detailControlsHeight").toReal());
+    if (m_defaultCommand)
+        height += 12 + 52;
+    resize(targetWidth, qMin(height, available.height()));
+    rootObject()->setSize(size());
+}
+
+void MessageDialog::showEvent(QShowEvent *event) {
+    m_choice = -1;
+    fitContent();
+    QuickDialogWindow::showEvent(event);
+    QMetaObject::invokeMethod(bodyItem(), "prepareForShow");
+}
+
+void MessageDialog::choose(int buttonId) {
+    if (!isVisible())
+        return;
+    m_choice = buttonId;
+    dismissWindow();
+}
+
+void MessageDialog::closeEvent(QCloseEvent *event) {
+    reject();
+    event->accept();
+}
+
+void MessageDialog::reject() {
+    choose(-1);
+}
+
+bool MessageDialog::event(QEvent *event) {
+    if (event->type() == QEvent::DevicePixelRatioChange && m_statusIcon != StatusIcon::None)
+        refreshStatusIcon();
+    const bool keyPress = event->type() == QEvent::KeyPress;
+    if (keyPress)
+        event->ignore();
+    const QPointer<MessageDialog> guard(this);
+    const bool handled = QuickDialogWindow::event(event);
+    if (!guard || !keyPress || event->isAccepted())
+        return handled;
+    auto *key = static_cast<QKeyEvent *>(event);
+    if (key->matches(QKeySequence::Cancel)) {
+        event->accept();
+        reject();
+        return true;
+    }
+    if (m_defaultCommand && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)) {
+        auto *focus = activeFocusItem();
+        const QVariant command = focus ? focus->property("commandId") : QVariant{};
+        event->accept();
+        choose(command.isValid() ? command.toInt() : *m_defaultCommand);
+        return true;
+    }
+    return handled;
 }
 
 int MessageDialog::exec() {
-    Dialog::exec();
-    return clickedButtonId;
+    return runModal() ? m_choice : -1;
 }
