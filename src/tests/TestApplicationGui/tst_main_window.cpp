@@ -2652,6 +2652,9 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
         appOptions->window()->setDetachedPanelGeometry(previousGeometry);
         appOptions->saveAndNotify(AppOptionsGlobal::Window);
     });
+    auto *screen = QGuiApplication::primaryScreen();
+    QVERIFY(screen);
+    const auto available = screen->availableGeometry();
 
     QSize expectedSize;
     {
@@ -2666,7 +2669,8 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
             return;
         auto *detached = first.window->detachedPanelWindow();
         QVERIFY(detached && detached->isVisible());
-        detached->setGeometry(QRect(QPoint(80, 80), QSize(1000, 480)));
+        const auto client = available.adjusted(40, 60, -40, -40);
+        detached->setGeometry(QRect(client.topLeft(), QSize(1000, 480).boundedTo(client.size())));
         QCoreApplication::processEvents();
         expectedSize = detached->size();
         QVERIFY(expectedSize.isValid());
@@ -2702,10 +2706,7 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
     const auto maximized = QByteArray::fromHex(
         "01d9d0cb0003000000000000000000000000031f0000031f0000002c00000038"
         "00000477000001c70000000002000000032000000002000000020000031d0000031d");
-    auto *screen = QGuiApplication::screens().value(0);
-    QVERIFY(screen);
     const auto screenWidth = screen->geometry().width();
-    const auto legacySize = QSize(1100, 400).boundedTo(screen->availableGeometry().size());
     const auto forScreenWidth = [](QByteArray record, int width) {
         // The big-endian display width follows the screen index and two state bytes.
         constexpr qsizetype savedScreenWidthOffset = 46;
@@ -2730,9 +2731,27 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
         QCOMPARE(window.windowState(), record.state);
         if (record.state == Qt::WindowMaximized)
             window.showNormal();
-        const QSize expected = record.restoresSize ? legacySize : QSize(600, 300);
-        QTRY_COMPARE(window.size(), expected.boundedTo(screen->availableGeometry().size()));
+        if (record.restoresSize) {
+            QTRY_COMPARE(window.width(), available.width() <= 1100 ? available.width() - 2 : 1100);
+            if (available.height() > 480)
+                QTRY_COMPARE(window.height(), 400);
+            QTRY_VERIFY2(available.contains(window.geometry()),
+                         qPrintable(QDebug::toString(window.geometry())));
+        } else {
+            QTRY_COMPARE(window.size(), QSize(600, 300).boundedTo(available.size()));
+        }
     }
+
+    QWindow atScreenSize;
+    atScreenSize.setScreen(screen);
+    atScreenSize.setGeometry(available);
+    QWindow reopened;
+    WindowPlacement restored(reopened);
+    restored.restoreOrPlace(WindowPlacement(atScreenSize).saveGeometry());
+    QVERIFY(reopened.width() < available.width());
+    QVERIFY(reopened.height() < available.height());
+    QVERIFY(reopened.y() > available.top());
+    QVERIFY(available.contains(reopened.geometry()));
 }
 
 void ApplicationGuiTests::detachedPanelWindowIsRegisteredForFrameEffects() {

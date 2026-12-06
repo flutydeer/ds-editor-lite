@@ -4,6 +4,7 @@
 #include <QCursor>
 #include <QEvent>
 #include <QScreen>
+#include <QStyle>
 #include <QDataStream>
 #include <QIODevice>
 #include <QWindow>
@@ -82,7 +83,7 @@ bool WindowPlacement::restoreGeometry(const QByteArray &geometry) {
         stream >> screenWidth;
     if (major >= 3)
         stream >> client;
-    const QRect target = !maximized && !fullScreen && client.isValid() ? client : normal;
+    QRect target = !maximized && !fullScreen && client.isValid() ? client : normal;
     if (stream.status() != QDataStream::Ok || !target.isValid())
         return false;
 
@@ -94,6 +95,26 @@ bool WindowPlacement::restoreGeometry(const QByteArray &geometry) {
     const qreal width = screen->geometry().width();
     if (screenWidth > 0 && (screenWidth < width * 0.8 || screenWidth > width * 1.25))
         return false;
+    // Stored rectangles describe the client. Leave room for the system caption even when
+    // switching frame modes, and keep a window restored to normal distinct from a maximized one.
+    const QRect available = availableGeometry(screen);
+    const auto *style = qobject_cast<QApplication *>(QCoreApplication::instance())
+                            ? QApplication::style() : nullptr;
+    const int captionHeight = style ? style->pixelMetric(QStyle::PM_TitleBarHeight)
+                                    : m_window.frameMargins().top();
+    const QRect clientArea = available.adjusted(0, qMax(0, captionHeight), 0, 0);
+    if (clientArea.width() > 2 && clientArea.height() > 2) {
+        if (target.width() >= clientArea.width())
+            target.setWidth(clientArea.width() - 2);
+        if (target.height() >= clientArea.height())
+            target.setHeight(clientArea.height() - 2);
+        if (!clientArea.contains(target)) {
+            const int xInset = qMin(1, (clientArea.width() - target.width()) / 2);
+            const int yInset = qMin(1, (clientArea.height() - target.height()) / 2);
+            target = constrainedGeometry(target, clientArea.adjusted(xInset, yInset,
+                                                                     -xInset, -yInset));
+        }
+    }
     m_normalGeometry = target;
     m_window.setScreen(screen);
     m_window.setGeometry(target);
