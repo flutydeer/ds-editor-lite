@@ -1,12 +1,16 @@
 #include "AppOptionsDialog.h"
 
+#include <QApplication>
 #include <QEvent>
 #include <QCloseEvent>
+#include <QFontMetrics>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QShortcut>
+#include <QStyle>
+#include <QStyleOption>
 #include "Model/AppOptions/AppOptions.h"
 
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -75,6 +79,18 @@ qreal AppOptionsDialog::animationScale() const {
 
 QFont AppOptionsDialog::controlFont() const {
     return QGuiApplication::font();
+}
+
+int AppOptionsDialog::categoryContentHeight(const QString &text, const QFont &font,
+                                           const int iconSize) const {
+    QStyleOptionViewItem item;
+    item.features = QStyleOptionViewItem::HasDisplay | QStyleOptionViewItem::HasDecoration;
+    item.state = QStyle::State_Enabled;
+    item.font = font;
+    item.fontMetrics = QFontMetrics(font);
+    item.text = text;
+    item.decorationSize = QSize(iconSize, iconSize);
+    return QApplication::style()->sizeFromContents(QStyle::CT_ItemViewItem, &item, {}).height();
 }
 
 QVariantMap AppOptionsDialog::colors() const {

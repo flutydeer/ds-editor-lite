@@ -177,7 +177,12 @@ Rectangle {
                             objectName: "optionsCategory" + index
                             width: rows.width
                             visible: root.matches(index)
-                            height: visible ? 36 : 0
+                            readonly property int iconSize: 20
+                            readonly property int outerMargin: 2
+                            readonly property int contentPadding: 4
+                            height: visible ? 2 * (outerMargin + contentPadding)
+                                + root.panel.categoryContentHeight(text, root.panel.controlFont,
+                                                                   iconSize) : 0
                             focusPolicy: Qt.NoFocus
                             hoverEnabled: true
                             padding: 0
@@ -196,8 +201,8 @@ Rectangle {
                             background: Item {
                                 Controls.ScreenControlShape {
                                     anchors.fill: parent
-                                    anchors.topMargin: 2
-                                    anchors.bottomMargin: 2
+                                    anchors.topMargin: tab.outerMargin
+                                    anchors.bottomMargin: tab.outerMargin
                                     fill: tab.surface
                                     radius: 6
                                     originRoot: root
@@ -206,17 +211,21 @@ Rectangle {
                             }
                             contentItem: Item {
                                 Controls.PixelAlignedImage {
-                                    x: 7
+                                    x: tab.contentPadding + 3
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 20
-                                    height: 20
-                                    source: "image://editor-icons/" + root.icons[tab.index] + "/20/" +
-                                            tab.ink.toString().slice(1) + "/" + Screen.devicePixelRatio
+                                    width: tab.iconSize
+                                    height: tab.iconSize
+                                    source: "image://editor-icons/" + root.icons[tab.index]
+                                            + "/" + tab.iconSize + "/" + tab.ink.toString().slice(1)
+                                            + "/" + Screen.devicePixelRatio
                                 }
                                 Controls.ScreenLabel {
                                     x: 33
+                                    // Item-view text centers integer row and font heights separately.
+                                    y: Math.floor(parent.height / 2) - Math.floor(height / 2)
                                     width: parent.width - x - 4
-                                    height: parent.height
+                                    height: implicitHeight
+                                    verticalAlignment: Qt.AlignTop
                                     text: tab.text
                                     font: root.panel.controlFont
                                     color: tab.ink

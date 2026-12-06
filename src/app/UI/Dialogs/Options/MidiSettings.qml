@@ -213,7 +213,9 @@ OptionsForm {
                 id: keyboardArea
                 objectName: "midiPreviewKeyboardScroll"
                 readonly property real visibleWidth: Math.max(0, midiForm.viewportWidth - midiForm.horizontalInsets)
-                width: Math.min(parent.width, visibleWidth)
+                // Center the bed in the card while keeping its right edge in the visible page.
+                width: visibleWidth < bed.width ? visibleWidth
+                                                : Math.min(parent.width, 2 * visibleWidth - bed.width)
                 height: implicitHeight
                 implicitHeight: bed.height + (contentWidth > width ? horizontal.height : 0)
                 contentWidth: bed.width

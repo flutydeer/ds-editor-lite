@@ -36,6 +36,8 @@ public:
     QStringList pageNames() const;
     QVariantMap colors() const;
     QFont controlFont() const;
+    Q_INVOKABLE int categoryContentHeight(const QString &text, const QFont &font,
+                                          int iconSize) const;
     qreal animationScale() const;
 
 signals:

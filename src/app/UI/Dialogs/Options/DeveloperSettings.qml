@@ -86,8 +86,7 @@ OptionsForm {
                 columnWidthProvider: column => column === 0 ? form.controller.keyColumnWidth : Math.max(60, tree.width - form.controller.keyColumnWidth)
                 delegate: Basic.TreeViewDelegate {
                     id: entry
-                    required property var model
-                    text: model.display || ""
+                    text: entry.model.display || ""
                     indentation: 10
                     implicitHeight: Math.max(22, label.implicitHeight + 4)
                     font: form.panel.controlFont
