@@ -2579,6 +2579,13 @@ void ApplicationGuiTests::captureUiGallery() try {
                                - detached->frameGeometry().center());
     // The native frame can grow before the scene has presented its wider layout.
     QTRY_COMPARE(detached->rootObject()->size(), QSizeF(detached->size()));
+    // Keep the pointer in the empty bottom margin for both detached views.
+    const QPoint margin(detached->width() / 2, detached->height() - 1);
+    QCursor::setPos(detached->mapToGlobal(margin));
+    QTest::mouseMove(detached, margin);
+    QTRY_VERIFY(!TestSupport::findQuickItem(detached->menuView()->quickStrip(), [](auto *item) {
+        return item->property("highlighted").toBool();
+    }));
     {
         QSignalSpy resizedFrame(detached, &QQuickWindow::frameSwapped);
         detached->update();
@@ -2587,7 +2594,6 @@ void ApplicationGuiTests::captureUiGallery() try {
     gallery.take(*detached, Module::Mixing, QStringLiteral("Detached mix console"));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
     QVERIFY(framePitchCurves());
-    QTest::mouseMove(detached, QPoint(detached->width() / 2, 8));
     gallery.take(*detached, Module::Notes, QStringLiteral("Detached piano roll and parameters"));
     detached->close();
     QVERIFY(!detached->isVisible());
