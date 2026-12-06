@@ -33,10 +33,14 @@ FocusScope {
         }
         return activePathList ? activePathList.dismissTransient() : false
     }
-    function scrollToTop() { scroller.contentY = 0 }
+    function scrollToTop() {
+        scrollBars.stopWheelMotion()
+        scroller.contentY = 0
+    }
     function revealControl(control) {
         if (!control)
             return
+        scrollBars.stopWheelMotion()
         const position = control.mapToItem(scroller.contentItem, 0, 0)
         const y = position.y
         if (y < scroller.contentY + 6)
@@ -75,11 +79,14 @@ FocusScope {
                        + (contentWidth > width ? horizontal.height : 0)
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.AutoFlickIfNeeded
+        onMovementStarted: scrollBars.stopWheelMotion()
+        onVisibleChanged: if (!visible) scrollBars.stopWheelMotion()
         Basic.ScrollBar.horizontal: SettingsHorizontalScrollBar {
             id: horizontal
             colors: form.colors
             policy: scroller.contentWidth > scroller.width ? Basic.ScrollBar.AlwaysOn
                                                           : Basic.ScrollBar.AlwaysOff
+            onPressedChanged: if (pressed) scrollBars.stopWheelMotion()
         }
         Column {
             id: sectionsColumn
@@ -262,7 +269,9 @@ FocusScope {
         }
     }
     OptionPageScrollBars {
+        id: scrollBars
         anchors.fill: scroller
+        viewport: scroller
         contentHeight: scroller.contentHeight
         contentY: scroller.contentY
         onScrollRequested: offset => scroller.contentY = offset

@@ -12,7 +12,6 @@
 
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
-#include <lite/Support/SystemUtils.h>
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
@@ -268,6 +267,8 @@ void MainMenuView::setPresentationWindow(QWindow *surface) {
         delete shortcut.data();
     m_presentationShortcuts.clear();
     m_presentationWindow = surface;
+    if (m_quickStrip)
+        m_quickStrip->setProperty("windowBlocked", surface && WindowDialogs::blocks(*surface));
     if (m_native)
         m_native->attach(commandWindow());
     if (!surface)
@@ -295,6 +296,13 @@ void MainMenuView::setPresentationWindow(QWindow *surface) {
 }
 
 bool MainMenuView::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == commandWindow() && m_quickStrip &&
+        (event->type() == QEvent::WindowBlocked || event->type() == QEvent::WindowUnblocked)) {
+        const bool blocked = event->type() == QEvent::WindowBlocked;
+        m_quickStrip->setProperty("windowBlocked", blocked);
+        if (blocked)
+            QMetaObject::invokeMethod(m_quickStrip, "dismissMenu");
+    }
     if (watched == commandWindow() && event->type() == QEvent::PlatformSurface && m_native) {
         const auto *surface = static_cast<QPlatformSurfaceEvent *>(event);
         if (surface->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated)
@@ -385,11 +393,6 @@ void MainMenuView::updateAppearance() {
         strip->setProperty("popupBorder", theme->semanticColor(QStringLiteral("control.border.default")));
         strip->setProperty("separatorColor", theme->semanticColor(QStringLiteral("control.fill.disabled")));
         strip->setProperty("iconColor", d_ptr->m_iconColor);
-#ifdef Q_OS_WIN
-        strip->setProperty("nativePopupFrame",
-                           SystemUtils::isWindows11() &&
-                               QGuiApplication::platformName() == QStringLiteral("windows"));
-#endif
     }
     updateQuickStrip();
 }

@@ -8,7 +8,10 @@ Basic.TextField {
     required property Item originRoot
     property point rootOrigin: Qt.point(0, 0)
     property color underlyingColor: colors["surface.panel"]
-    readonly property color surface: colors[activeFocus ? "surface.input" : "control.fill.default"]
+    property var menuStep: null
+    readonly property alias editContext: context
+    readonly property bool editingFocus: activeFocus || editContext.visible
+    readonly property color surface: colors[editingFocus ? "surface.input" : "control.fill.default"]
     implicitHeight: 28
     leftPadding: 11
     rightPadding: 9
@@ -20,7 +23,7 @@ Basic.TextField {
     placeholderTextColor: "transparent"
     selectionColor: colors["selection.textFill"]
     selectedTextColor: colors["selection.text"]
-    Basic.ContextMenu.menu: TextEditMenu { editor: field; colors: field.colors }
+    TextEditContext { id: context; editor: field; step: field.menuStep }
     FontMetrics { id: metrics; font: field.font }
     ScreenLabel {
         x: field.leftPadding
@@ -42,6 +45,6 @@ Basic.TextField {
         rootOrigin: field.rootOrigin
         fill: field.surface
         stroke: field.colors["control.border.default"]
-        bottomStroke: field.colors[field.activeFocus ? "control.border.focus" : "border.strong"]
+        bottomStroke: field.colors[field.editingFocus ? "control.border.focus" : "border.strong"]
     }
 }

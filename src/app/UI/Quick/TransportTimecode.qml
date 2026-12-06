@@ -17,14 +17,7 @@ Item {
     implicitHeight: formatBar.y + formatBar.height + edge
 
     function dismissMenu(): bool {
-        for (const field of [musical, elapsed]) {
-            const menu = field.Basic.ContextMenu.menu
-            if (menu && menu.visible) {
-                menu.close()
-                return true
-            }
-        }
-        return false
+        return musical.editContext.close() || elapsed.editContext.close()
     }
 
     function discardEditing() {
@@ -81,7 +74,7 @@ Item {
             y: entry.baselineOffset - metrics.ascent
             width: Math.min(implicitWidth, Math.max(0, entry.width - entry.leftPadding - entry.rightPadding))
             height: Math.max(Math.round(metrics.height), Math.ceil(metrics.boundingRect(text).height))
-            visible: !entry.activeFocus && !entry.dirty
+            visible: !entry.editingFocus && !entry.dirty
             text: entry.displayText
             font: entry.font
             color: form.colors["control.foreground.default"]
@@ -103,7 +96,11 @@ Item {
             dirty = false
         }
         onAccepted: finish()
-        onEditingFinished: finish()
+        onEditingFinished: if (!editContext.visible) finish()
+        Connections {
+            target: entry.editContext
+            function onFocusLost() { entry.finish() }
+        }
     }
 
     PositionEntry {

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import DsEditor.Controls
 import "ScreenGeometry.js" as Geometry
 
 Basic.ComboBox {
@@ -12,6 +13,7 @@ Basic.ComboBox {
     property bool showIndicator: true
     property int excludedIndex: -1
     property alias popupType: choicePopup.popupType
+    readonly property var optionMetrics: PopupWindowStyle.choiceMetrics(font, displayText)
     property real maximumPopupHeight: Math.max(32, (originRoot?.height ?? 0) - height - 24)
     readonly property real spaceForPopup: {
         const content = choice.Window.contentItem
@@ -64,7 +66,9 @@ Basic.ComboBox {
         required property int index
         required property var modelData
         width: choice.popup.availableWidth
-        height: Math.max(24, optionLabel.implicitHeight + 8)
+        height: choice.optionMetrics.rowHeight
+        leftPadding: choice.optionMetrics.labelInset
+        rightPadding: leftPadding
         text: modelData
         enabled: index !== choice.excludedIndex
         font: choice.font
@@ -74,24 +78,40 @@ Basic.ComboBox {
             text: option.text
             font: option.font
             color: choice.colors[!option.enabled ? "control.foreground.disabled"
-                                 : choice.currentIndex === option.index ? "text.accent" : "text.primary"]
+                                 : option.highlighted ? "accent.default" : "text.primary"]
             verticalAlignment: Text.AlignVCenter
             renderType: Text.NativeRendering
         }
         background: Rectangle {
-            color: option.highlighted ? choice.colors["control.fill.hover"] : "transparent"
+            color: option.highlighted ? choice.colors["selection.fill"] : "transparent"
             radius: 4
         }
     }
     popup: Basic.Popup {
         id: choicePopup
         y: choice.height
-        width: choice.width
-        height: Math.min(choice.maximumPopupHeight, contentItem.implicitHeight + 2 * padding)
+        implicitWidth: choice.width
+        width: implicitWidth
+        readonly property int visibleRows: choice.optionMetrics.menuStyle ? choice.count : Math.min(10, choice.count)
+        implicitHeight: Math.min(choice.maximumPopupHeight, visibleRows * choice.optionMetrics.rowHeight + 2 * padding)
+        height: implicitHeight
         padding: 4
         margins: 8
-        background: Rectangle {
-            radius: 6
+        function placement(): point {
+            const point = PopupWindowStyle.below(choice, Qt.size(width, height))
+            return Qt.point(point.x, point.y + (point.y >= choice.height ? -1 : 1))
+        }
+        onAboutToShow: if (popupType === Basic.Popup.Window) {
+            const point = placement()
+            x = point.x
+            y = point.y
+        }
+        onOpened: if (choice.highlightedIndex >= 0)
+            contentItem.positionViewAtIndex(choice.highlightedIndex, ListView.Contain)
+        background: PopupSurface {
+            popup: choicePopup
+            initialPosition: Window.window && choicePopup.popupType === Basic.Popup.Window
+                           ? choice.mapToGlobal(choicePopup.placement()) : null
             color: choice.colors["surface.popup"]
             border.color: choice.colors["control.border.default"]
         }

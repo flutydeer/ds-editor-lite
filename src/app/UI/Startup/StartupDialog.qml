@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Ui
 
 FocusScope {
     id: form
@@ -90,6 +91,7 @@ FocusScope {
                     leftPadding: 0
                     readOnly: true
                     selectByMouse: true
+                    Ui.TextEditContext { editor: messageText }
                     activeFocusOnTab: false
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap

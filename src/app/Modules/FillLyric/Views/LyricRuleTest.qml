@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "qrc:/ui" as Ui
 
@@ -48,7 +47,7 @@ FocusScope {
             objectName: result.buttonName
             anchors.right: parent.right
             text: result.buttonText
-            Basic.ToolTip.text: result.tip; Basic.ToolTip.visible: hovered
+            Ui.HoverToolTip { colors: page.colors; text: result.tip; pressed: go.down }
             onClicked: result.editRules()
         }
         Area {

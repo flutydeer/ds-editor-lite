@@ -424,6 +424,10 @@ void ApplicationGuiTests::mainMenuQuantizationUsesTheChosenScopeAndOptions() {
     bool answered = false;
     TestSupport::ModalDialogResponse<QuantizeDialog> response([&](QuantizeDialog &shown) {
         auto *dialog = &shown;
+        QVERIFY(QTest::qWaitForWindowFocused(dialog));
+        const auto *strip = window.menuView()->quickStrip();
+        for (const auto *heading : strip->childItems())
+            QVERIFY(!heading->property("highlighted").toBool());
         auto *form = dialog->formItem();
         QVERIFY(form);
         const auto control = [form](const char *name) {
@@ -2774,6 +2778,9 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
             QTest::keyClick(about, Qt::Key_Tab);
             QCOMPARE(description->property("selectedText").toString(),
                      QStringLiteral("apache.org/licenses"));
+            TestSupport::clickTextEditAction(
+                *description, QCoreApplication::translate("QLineEdit", "&Copy").remove(u'&'));
+            QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("apache.org/licenses"));
             QVERIFY(TestSupport::clickDialogButton(*about, AboutDialog::tr("OK")));
         } else if (QLatin1StringView(label) == "Manage packages") {
             auto *packages = qobject_cast<PackageManagerDialog *>(modal.data());

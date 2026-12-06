@@ -298,16 +298,28 @@ void ApplicationGuiTests::clipToolsKeepTheirShapeAtFractionalPositions() {
         const QImage frame = window.grabWindow();
         QVERIFY(!frame.isNull());
         QVERIFY(saveToolbarEvidence(window, QStringLiteral("icon-phase-%1").arg(shift)));
+        const QStringList adjacentTools{QStringLiteral("btnArrow"), QStringLiteral("btnBeam"),
+                                        QStringLiteral("btnNotePencil"),
+                                        QStringLiteral("btnNoteEraser"),
+                                        QStringLiteral("btnNoteSplit"),
+                                        QStringLiteral("btnPitchAnchor")};
+        const auto background = frame.pixelColor(0, 0);
+        for (qsizetype i = 1; i < adjacentTools.size(); ++i) {
+            auto *left = Bar::control(toolbar, adjacentTools[i - 1]);
+            auto *right = Bar::control(toolbar, adjacentTools[i]);
+            QVERIFY(left && right && left->isVisible() && right->isVisible());
+            const auto boundary = left->mapToScene({left->width(), 5});
+            const int center = qRound((boundary.x() + 0.5) * dpr);
+            const int y = qRound(boundary.y() * dpr);
+            const int margin = qRound(2 * dpr) + 1;
+            int gap = 0;
+            for (int x = center - margin; x <= center + margin; ++x)
+                gap += frame.pixelColor(x, y) == background;
+            QCOMPARE(gap, qRound(dpr));
+        }
         for (const auto &name : {QStringLiteral("btnArrow"), QStringLiteral("btnNoteSplit")}) {
             auto *button = Bar::control(toolbar, name);
             QVERIFY(button && button->isVisible());
-            if (name == QStringLiteral("btnNoteSplit")) {
-                // A square button fills the whole last column before the group separator.
-                const auto bounds = button->mapRectToScene(button->boundingRect());
-                const int right = qRound(bounds.right() * dpr) - 1;
-                const int y = qRound((bounds.top() + 5) * dpr);
-                QCOMPARE(frame.pixelColor(right, y), frame.pixelColor(right - 3, y));
-            }
             const QPointF center = button->mapToScene(button->boundingRect().center()) * dpr;
             const int margin = qRound(10 * dpr);
             const QRect crop(center.toPoint() - QPoint(margin, margin),

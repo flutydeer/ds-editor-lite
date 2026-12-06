@@ -5,6 +5,7 @@ import "ScreenGeometry.js" as Geometry
 Item {
     id: slot
     property alias source: bitmap.source
+    property alias mirror: bitmap.mirror
     readonly property alias status: bitmap.status
     property Item originRoot
     property point rootOrigin

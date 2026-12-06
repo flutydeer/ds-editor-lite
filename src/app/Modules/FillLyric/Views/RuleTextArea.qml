@@ -24,6 +24,7 @@ Ui.ScreenControlShape {
             id: input
             Accessible.name: frame.accessibleName
             selectByMouse: true
+            Ui.TextEditContext { editor: input }
             font.family: frame.controlFont.family
             font.pointSize: 9
             wrapMode: TextEdit.Wrap

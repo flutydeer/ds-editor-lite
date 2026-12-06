@@ -46,6 +46,7 @@
         <file alias="ui/TrackSidebar.qml">../UI/Views/TrackEditor/TrackSidebar.qml</file>
         <file alias="ui/QuickActionMenu.qml">../UI/Quick/QuickActionMenu.qml</file>
         <file alias="ui/QuickMenuChoice.qml">../UI/Quick/QuickMenuChoice.qml</file>
+        <file alias="ui/PopupSurface.qml">../UI/Quick/PopupSurface.qml</file>
         <file alias="ui/EditorScrollBar.qml">../UI/Quick/EditorScrollBar.qml</file>
         <file alias="ui/PianoRollAccessibility.qml">../UI/Quick/PianoRollAccessibility.qml</file>
         <file alias="ui/ProjectTitle.qml">../UI/Quick/ProjectTitle.qml</file>
@@ -71,6 +72,7 @@
         <file alias="ui/ScreenPixmapIcon.qml">../UI/Quick/ScreenPixmapIcon.qml</file>
         <file alias="ui/PixelAlignedImage.qml">../UI/Quick/PixelAlignedImage.qml</file>
         <file alias="ui/ScreenToolTip.qml">../UI/Quick/ScreenToolTip.qml</file>
+        <file alias="ui/HoverToolTip.qml">../UI/Quick/HoverToolTip.qml</file>
         <file alias="ui/ChannelToggle.qml">../UI/Quick/ChannelToggle.qml</file>
         <file alias="ui/MixConsole.qml">../UI/Views/MixConsole/MixConsole.qml</file>
         <file alias="ui/MixerStrip.qml">../UI/Views/MixConsole/MixerStrip.qml</file>
@@ -106,6 +108,7 @@
         <file alias="ui/TaskProgressBar.qml">../UI/Quick/TaskProgressBar.qml</file>
         <file alias="ui/ThemedTextButton.qml">../UI/Quick/ThemedTextButton.qml</file>
         <file alias="ui/ThemedTextField.qml">../UI/Quick/ThemedTextField.qml</file>
+        <file alias="ui/TextEditContext.qml">../UI/Quick/TextEditContext.qml</file>
         <file alias="ui/TextEditMenu.qml">../UI/Quick/TextEditMenu.qml</file>
         <file alias="ui/ThemedChoice.qml">../UI/Quick/ThemedChoice.qml</file>
         <file alias="ui/ParameterTextButton.qml">../UI/Views/ClipEditor/ParamEditor/ParameterTextButton.qml</file>

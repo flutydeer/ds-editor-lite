@@ -44,9 +44,7 @@ FocusScope {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         Layout.maximumWidth: implicitWidth
-        Basic.ToolTip.visible: hovered
-        Basic.ToolTip.delay: Qt.styleHints.mousePressAndHoldInterval
-        Basic.ToolTip.text: hint
+        HoverToolTip { colors: root.colors; text: choice.hint; pressed: choice.down }
         Accessible.description: hint
         indicator: PixelAlignedImage {
             width: root.radioSize
@@ -67,14 +65,13 @@ FocusScope {
         onToggled: if (checked) root.refresh()
     }
     component Flag: DialogCheckBox {
+        id: flag
         required property string hint
         colors: root.colors
         originRoot: root
         rootOrigin: root.rootOrigin
         font: root.controlFont
-        Basic.ToolTip.visible: hovered
-        Basic.ToolTip.delay: Qt.styleHints.mousePressAndHoldInterval
-        Basic.ToolTip.text: hint
+        HoverToolTip { colors: root.colors; text: flag.hint; pressed: flag.down }
         Accessible.name: hint
         onToggled: root.refresh()
     }
@@ -121,18 +118,19 @@ FocusScope {
                 selectedTextColor: root.colors["selection.text"]
                 selectByMouse: true
                 renderType: Text.NativeRendering
+                TextEditContext { id: editContext; editor: query }
                 focus: true
                 Accessible.name: qsTranslate("SearchDialog", "Search Lyrics")
                 background: Rectangle {
                     radius: 4
-                    color: root.colors[query.activeFocus ? "surface.input" : "control.fill.default"]
+                    color: root.colors[query.activeFocus || editContext.visible ? "surface.input" : "control.fill.default"]
                     border.color: root.colors["control.border.default"]
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: parent.width - 6
                         anchors.bottom: parent.bottom
                         height: 1
-                        color: root.colors[query.activeFocus ? "control.border.focus" : "border.strong"]
+                        color: root.colors[query.activeFocus || editContext.visible ? "control.border.focus" : "border.strong"]
                     }
                 }
                 onTextChanged: root.refresh()

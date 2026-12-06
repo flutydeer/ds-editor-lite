@@ -38,6 +38,8 @@ ColumnLayout {
     onVisibleChanged: if (!visible) finishDrag(false)
 
     component ToolButton: Ui.ThemedTextButton {
+        id: tool
+        required property string hint
         colors: panel.colors
         originRoot: panel.form
         rootOrigin: panel.form.rootOrigin
@@ -47,6 +49,8 @@ ColumnLayout {
         font.family: panel.form.controlFont.family
         font.pixelSize: 16
         font.bold: true
+        Accessible.name: hint
+        Ui.HoverToolTip { colors: panel.colors; text: tool.hint; pressed: tool.down }
     }
 
     RowLayout {
@@ -54,18 +58,14 @@ ColumnLayout {
         ToolButton {
             objectName: "addLyricRule"
             text: "+"
-            Accessible.name: qsTranslate("FillLyric::RuleListPanel", "Add rule")
-            Basic.ToolTip.text: Accessible.name
-            Basic.ToolTip.visible: hovered
+            hint: qsTranslate("FillLyric::RuleListPanel", "Add rule")
             onClicked: panel.editor.addRule()
         }
         ToolButton {
             objectName: "removeLyricRule"
             text: "-"
             enabled: panel.editor.canRemove
-            Accessible.name: qsTranslate("FillLyric::RuleListPanel", "Remove rule")
-            Basic.ToolTip.text: Accessible.name
-            Basic.ToolTip.visible: hovered
+            hint: qsTranslate("FillLyric::RuleListPanel", "Remove rule")
             onClicked: panel.editor.removeRule()
         }
         Item { Layout.fillWidth: true }
@@ -271,9 +271,10 @@ ColumnLayout {
                     tint: panel.colors["icon.primary"]
                     originRoot: panel.form
                     rootOrigin: panel.form.rootOrigin
-                    Basic.ToolTip.text: qsTranslate("FillLyric::RuleListPanel", "Built-in rule (read-only)")
-                    Basic.ToolTip.visible: lockHover.hovered
-                    HoverHandler { id: lockHover }
+                    Ui.HoverToolTip {
+                        colors: panel.colors
+                        text: qsTranslate("FillLyric::RuleListPanel", "Built-in rule (read-only)")
+                    }
                 }
                 Rectangle {
                     objectName: "lyricRuleDropIndicator"

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Controls
 
 Item {
     id: control
@@ -251,7 +252,12 @@ Item {
                         onTextEdited: control.draft = pathEdit.text
                         onAccepted: control.finishEdit(true)
                         Keys.onEscapePressed: control.finishEdit(false)
-                        onActiveFocusChanged: if (!activeFocus && control.editing === row.index) control.finishEdit(true)
+                        onActiveFocusChanged: if (!activeFocus && !editContext.visible && control.editing === row.index) control.finishEdit(true)
+                        Controls.TextEditContext {
+                            id: editContext
+                            editor: pathEdit
+                            onFocusLost: if (control.editing === row.index) control.finishEdit(true)
+                        }
                         Component.onCompleted: Qt.callLater(function() {
                             if (control.editing === row.index) {
                                 pathEdit.forceActiveFocus()

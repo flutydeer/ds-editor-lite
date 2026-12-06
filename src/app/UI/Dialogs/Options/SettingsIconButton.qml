@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Controls
 
 SettingsButton {
     id: button
@@ -10,8 +10,11 @@ SettingsButton {
     width: 28
     height: 28
     Accessible.name: label
-    Basic.ToolTip.text: label
-    Basic.ToolTip.visible: hovered
+    Controls.HoverToolTip {
+        colors: button.form.colors
+        text: button.label
+        pressed: button.down
+    }
     contentItem: Item {
         Image {
             anchors.centerIn: parent

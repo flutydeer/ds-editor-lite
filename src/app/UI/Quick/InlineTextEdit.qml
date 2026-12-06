@@ -10,12 +10,11 @@ TextField {
     property real fieldPadding: 4
     property bool fullBorder: false
     property string fieldName
-    // The Controls menu is deferred until the field joins a window.
-    readonly property bool menuVisible: visible && ContextMenu.menu.visible
+    readonly property bool menuVisible: visible && context.visible
     function popupAt(position) {
-        if (!menuVisible)
-            field.ContextMenu.menu.popup(field, position)
+        context.popupAt(position)
     }
+    TextEditContext { id: context; editor: field }
 
     objectName: "inlineEditTextField"
     visible: false

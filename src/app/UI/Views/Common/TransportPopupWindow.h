@@ -1,11 +1,11 @@
 #pragma once
 
+#include "EditorPopupWindow.h"
 #include <QFont>
 #include <QPointer>
-#include <QQuickView>
 #include <QVariantMap>
 
-class TransportPopupWindow : public QQuickView {
+class TransportPopupWindow : public EditorPopupWindow {
     Q_OBJECT
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
@@ -22,7 +22,6 @@ signals:
 protected:
     void showFormAt(const QPoint &globalPosition, const QUrl &source,
                     const QVariantMap &properties);
-    bool event(QEvent *event) override;
     bool eventFilter(QObject *object, QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;

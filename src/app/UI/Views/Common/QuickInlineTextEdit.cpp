@@ -1,5 +1,6 @@
 #include "QuickInlineTextEdit.h"
 #include "QuickInlineTextVisual.h"
+#include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 
 #include <QQmlComponent>
@@ -42,6 +43,7 @@ bool QuickInlineTextEdit::ensureField() {
         }
         engine = m_ownedEngine.get();
     }
+    installEditorQuickIcons(*engine);
     QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/ui/InlineTextEdit.qml")));
     auto *object = component.create();
     m_field = qobject_cast<QQuickItem *>(object);

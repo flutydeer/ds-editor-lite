@@ -12,7 +12,6 @@ Item {
     required property font controlFont
     readonly property point windowOrigin: Geometry.screenOrigin(strip, null, Qt.point(0, 0))
     property bool mirrored: false
-    property bool systemPopupBorder: false
     readonly property var geometry: commands.layout
     readonly property var specs: commands.controls
     property int openedGroup: -1
@@ -52,10 +51,40 @@ Item {
         }
     }
 
-    component Shape: ScreenControlShape {
+    component Shape: Item {
+        id: shape
         required property Item surface
-        originRoot: surface.Window.window && surface.Window.window !== strip.Window.window ? surface.Window.window.contentItem : strip
-        rootOrigin: surface.Window.window === strip.Window.window ? strip.windowOrigin : Qt.point(0, 0)
+        required property bool roundLeft
+        required property bool roundRight
+        required property color fill
+        property color underlay: "transparent"
+        property color stroke: "transparent"
+        readonly property real dpr: Math.fround(Screen.devicePixelRatio)
+        readonly property real sceneX: Geometry.screenOrigin(shape, null, Qt.point(0, 0)).x
+        readonly property real leftPaintEdge: roundLeft ? 0 : gapEdge(sceneX, true)
+        readonly property real rightPaintEdge: roundRight ? width : gapEdge(sceneX + width, false)
+
+        function gapEdge(edge: real, afterGap: bool): real {
+            const spacing = strip.geometry.itemSpacing
+            const deviceWidth = Math.round(spacing * dpr)
+            const center = (edge + (afterGap ? -spacing / 2 : spacing / 2)) * dpr
+            // Snap a single center and width for both controls bordering the gap.
+            return (Math.round(center - deviceWidth / 2) + (afterGap ? deviceWidth : 0)) / dpr - sceneX
+        }
+
+        ScreenControlShape {
+            x: shape.leftPaintEdge
+            width: Math.max(0, shape.rightPaintEdge - x)
+            height: shape.height
+            originRoot: shape.surface.Window.window && shape.surface.Window.window !== strip.Window.window
+                        ? shape.surface.Window.window.contentItem : strip
+            rootOrigin: originRoot === strip ? strip.windowOrigin : Qt.point(0, 0)
+            fill: shape.fill
+            underlay: shape.underlay
+            stroke: shape.stroke
+            radius: 4
+            squareEdges: (shape.roundLeft ? 0 : Qt.LeftEdge) | (shape.roundRight ? 0 : Qt.RightEdge)
+        }
     }
 
     component ButtonFace: Basic.Button {
@@ -101,11 +130,11 @@ Item {
         onPressed: strip.commands.cancelHint(button)
         background: Shape {
             surface: button.surface
+            roundLeft: button.roundLeft
+            roundRight: button.roundRight
             underlay: button.backgroundInk.a < 1 ? strip.colors["toolbarFill"] : "transparent"
             fill: button.backgroundInk
             stroke: button.visualFocus && Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast ? strip.colors["accent.default"] : "transparent"
-            radius: 4
-            squareEdges: (button.roundLeft ? 0 : Qt.LeftEdge) | (button.roundRight ? 0 : Qt.RightEdge)
         }
         contentItem: Item {
             ScreenLabel {
@@ -192,12 +221,11 @@ Item {
                     event.accepted = true
                 }
             }
-            background: ScreenControlShape {
-                originRoot: overflowContent.Window.window ? overflowContent.Window.window.contentItem : strip
-                rootOrigin: Qt.point(0,0)
-                radius: 0
-                fill: strip.colors["surface.popup"]
-                stroke: strip.systemPopupBorder ? "transparent" : strip.colors["control.border.default"]
+            background: PopupSurface {
+                popup: overflowPopup
+                fallbackRadius: 0
+                color: strip.colors["surface.popup"]
+                border.color: strip.colors["control.border.default"]
             }
             onOpened: {
                 strip.openedGroup = anchor.index;
@@ -277,7 +305,7 @@ Item {
                 if (!singerLoader.item)
                     return;
                 singerLoader.item.setEntries(strip.commands.singerEntries());
-                singerLoader.item.popup(0, height);
+                singerLoader.item.openBelow(cell);
             }
             Loader {
                 id: faceLoader
@@ -363,9 +391,9 @@ Item {
                         strip.commands.showHint(quant, hovered ? cell.spec.title : "", "", "")
                     background: Shape {
                         surface: cell
+                        roundLeft: cell.placement.roundLeft
+                        roundRight: cell.placement.roundRight
                         fill: strip.colors["toolbarFill"]
-                        radius: 4
-                        squareEdges: (cell.placement.roundLeft ? 0 : Qt.LeftEdge) | (cell.placement.roundRight ? 0 : Qt.RightEdge)
                     }
                     contentItem: ScreenLabel {
                         text: quant.displayText

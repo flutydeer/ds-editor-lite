@@ -25,7 +25,7 @@ ThemedTextField {
         y: field.baselineOffset - metrics.ascent
         width: Math.max(0, field.width - field.leftPadding - field.rightPadding)
         height: Math.max(Math.round(metrics.height), Math.ceil(metrics.boundingRect(text).height))
-        visible: !field.activeFocus && !field.selectedText.length && !field.preeditText.length
+        visible: !field.editingFocus && !field.selectedText.length && !field.preeditText.length
         text: field.displayText
         font: field.font
         color: field.colors["control.foreground.default"]
@@ -52,7 +52,7 @@ ThemedTextField {
     onTextEdited: dirty = true
     onActiveFocusChanged: {
         if (!activeFocus) {
-            if (!contextMenu?.visible)
+            if (!editContext.visible)
                 finish()
         } else if (focusReason === Qt.TabFocusReason || focusReason === Qt.BacktabFocusReason) {
             selectAll()
@@ -72,9 +72,6 @@ ThemedTextField {
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
             step(event.key === Qt.Key_PageUp ? 10 : -10)
-            event.accepted = true
-        } else if (event.key === Qt.Key_Menu) {
-            field.Basic.ContextMenu.menu.popup()
             event.accepted = true
         }
     }
@@ -116,33 +113,12 @@ ThemedTextField {
             event.accepted = true
         }
     }
-    Basic.ContextMenu.menu: TextEditMenu {
-        id: contextMenu
-        editor: field
-        colors: field.colors
-        onClosed: Qt.callLater(() => {
-            if (!field.activeFocus)
-                field.finish()
-        })
-        Basic.MenuSeparator {}
-        QuickMenuChoice {
-            colors: field.colors
-            menuFont: field.font
-            text: qsTranslate("SVS::ExpressionSpinBox", "Step Up")
-            glyph: "chevron_up_16_regular"
-            onTriggered: field.step(1)
-        }
-        QuickMenuChoice {
-            colors: field.colors
-            menuFont: field.font
-            text: qsTranslate("SVS::ExpressionSpinBox", "Step Down")
-            glyph: "chevron_down_16_regular"
-            onTriggered: field.step(-1)
-        }
+    menuStep: steps => field.step(steps)
+    Connections {
+        target: field.editContext
+        function onFocusLost() { field.finish() }
     }
     function dismissMenu(): bool {
-        if (!contextMenu?.visible) return false
-        contextMenu.close()
-        return true
+        return editContext.close()
     }
 }

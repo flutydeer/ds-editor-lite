@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
+import DsEditor.Controls
 import "ScreenGeometry.js" as Geometry
 
 Item {
@@ -21,8 +22,9 @@ Item {
     property color menuHover
     property color popupBorder
     property color separatorColor
-    property bool nativePopupFrame: false
+    property bool windowBlocked: false
     property var liveMenu: null
+    property var sessionMenus: []
     property int activeIndex: -1
     property bool menuOpen: false
     property bool showMnemonics: false
@@ -34,22 +36,31 @@ Item {
         const anchor = buttons.itemAt(index)
         if (!anchor || !source || !presenter)
             return
-        if (liveMenu && liveMenu.opened && liveMenu.sourceMenu !== source) {
-            activeIndex = index
-            liveMenu.switchTo(source, anchor, keyboard)
+        if (liveMenu && liveMenu.sourceMenu === source) {
+            if (keyboard)
+                liveMenu.firstEnabled()
             return
         }
-        if (liveMenu)
-            liveMenu.close()
-        const popup = tree.createObject(strip, {
-            strip: strip, presenter: presenter, sourceMenu: source, topLevel: true,
-            selectFirst: keyboard, title: anchor.text
-        })
+        const previous = liveMenu
+        let popup = sessionMenus.find(menu => menu.sourceMenu === source)
+        if (!popup) {
+            popup = tree.createObject(strip, {
+                strip: strip, presenter: presenter, sourceMenu: source, topLevel: true
+            })
+            sessionMenus.push(popup)
+        }
+        popup.title = anchor.text
+        popup.selectFirst = keyboard
+        popup.replacing = false
+        popup.rebuild()
         liveMenu = popup
         menuOpen = true
         activeIndex = index
-        popup.rebuild()
-        popup.popup(anchor, Qt.point(0, anchor.height))
+        if (previous) {
+            previous.replacing = true
+            previous.dismiss()
+        }
+        popup.openAt(anchor, PopupWindowStyle.below(anchor, Qt.size(popup.width, popup.height)))
     }
     function adjacent(direction: int) {
         for (let step = 1; step <= entries.length; ++step) {
@@ -65,6 +76,9 @@ Item {
             liveMenu = null
             menuOpen = false
             activeIndex = -1
+            for (const menu of sessionMenus)
+                menu.destroy()
+            sessionMenus = []
         }
     }
     function dismissMenu() {
@@ -88,15 +102,12 @@ Item {
             hoverEnabled: true
             focusPolicy: Qt.NoFocus
             padding: 0
-            readonly property bool highlighted: strip.activeIndex === index || (hovered && !strip.menuOpen)
+            readonly property bool highlighted: !strip.windowBlocked && (strip.activeIndex === index
+                || (hovered && !strip.menuOpen && strip.Window.active))
             Accessible.role: Accessible.MenuItem
             Accessible.name: modelData.accessibleText
             Accessible.onPressAction: strip.menuRequested(index, false)
             onPressed: strip.menuRequested(index, false)
-            onHoveredChanged: {
-                if (hovered && strip.menuOpen && strip.activeIndex !== index)
-                    strip.menuRequested(index, true)
-            }
             background: ScreenControlShape {
                 originRoot: strip
                 rootOrigin: strip.windowOrigin

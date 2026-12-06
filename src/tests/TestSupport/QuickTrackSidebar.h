@@ -60,7 +60,12 @@ namespace TestSupport {
 
     inline void clickPopupControl(QQuickItem *item) {
         QVERIFY(item && item->window());
-        QTest::mouseClick(item->window(), Qt::LeftButton, Qt::NoModifier, quickCenter(item));
+        const QPointer<QQuickItem> entry(item);
+        auto *window = item->window();
+        QTRY_VERIFY(entry && window->isExposed() &&
+                    QRect(QPoint(), window->size()).contains(quickCenter(entry)));
+        QCursor::setPos(window->mapToGlobal(quickCenter(entry)));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, quickCenter(entry));
     }
 
     inline void choosePopupSubmenuAction(const QString &title, const QString &text) {

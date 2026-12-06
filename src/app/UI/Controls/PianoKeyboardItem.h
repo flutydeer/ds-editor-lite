@@ -38,6 +38,7 @@ protected:
     virtual void keyRangeChanged();
 
     void paint(QPainter *painter) final;
+    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) final;
     void hoverMoveEvent(QHoverEvent *event) override;
     void hoverEnterEvent(QHoverEvent *event) override;
     void hoverLeaveEvent(QHoverEvent *event) override;
@@ -63,6 +64,7 @@ protected:
     QSet<int> m_heldKeys;
 
 private:
+    [[nodiscard]] QPointF textureOffset() const;
     void hoverAt(const QPointF &position);
     void setPressedKey(int key);
     int m_touchId = -1;

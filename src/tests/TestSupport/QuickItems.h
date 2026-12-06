@@ -4,7 +4,9 @@
 #include <QImage>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QtTest/QTest>
+#include <optional>
 
 namespace TestSupport {
     template <typename Predicate>
@@ -23,17 +25,28 @@ namespace TestSupport {
         return item->mapToScene(item->boundingRect().center()).toPoint();
     }
 
-    inline void clickTextEditAction(QQuickItem &editor, const QString &text) {
+    inline void clickTextEditAction(QQuickItem &editor, const QString &text,
+                                    std::optional<QPoint> rightClick = std::nullopt) {
         auto *window = editor.window();
         QVERIFY(window);
-        const auto position = quickCenter(&editor);
-        QContextMenuEvent event(QContextMenuEvent::Mouse, position, window->mapToGlobal(position));
-        QCoreApplication::sendEvent(window, &event);
+        if (rightClick) {
+            QTest::mouseClick(window, Qt::RightButton, {}, *rightClick);
+        } else {
+            const auto position = quickCenter(&editor);
+            QContextMenuEvent event(QContextMenuEvent::Mouse, position, window->mapToGlobal(position));
+            QCoreApplication::sendEvent(window, &event);
+        }
         QObject *menu = nullptr;
         const auto name = editor.objectName() + QStringLiteral("EditMenu");
         QTRY_VERIFY((menu = editor.findChild<QObject *>(name)) &&
                     menu->property("opened").toBool());
         auto *content = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        if (rightClick && content->window() != window && window->screen()) {
+            const auto global = window->mapToGlobal(*rightClick);
+            if (window->screen()->availableGeometry().right() - global.x() > content->width() + 18)
+                QVERIFY(qAbs(content->mapToGlobal({0, 0}).x() - global.x()) <= 12);
+        }
         const auto action = [content, &text] {
             return findQuickItem(content, [&](QQuickItem *item) {
                 return item->isVisible() && item->property("text").toString() == text;

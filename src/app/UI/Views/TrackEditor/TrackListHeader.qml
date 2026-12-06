@@ -75,7 +75,8 @@ Item {
         text: root.options.text
         glyph: "more_horizontal_24_regular"
         Accessible.role: Accessible.ButtonMenu
-        onClicked: laneMenu.popup(optionsButton, 0, optionsButton.height)
+        down: pressed || laneMenu.visible
+        onClicked: laneMenu.openBelow(optionsButton)
     }
 
     component LaneChoice: QuickMenuChoice {
@@ -84,24 +85,20 @@ Item {
         text: command.text
         colors: root.colors
         menuFont: root.controlFont
+        leftPadding: 28
         marked: command.checked
         Accessible.checkable: true
         Accessible.checked: marked
         onTriggered: command.trigger()
     }
-    Basic.Menu {
+    QuickActionMenu {
         id: laneMenu
+        controlFont: root.controlFont
+        colors: root.colors
         FontMetrics { id: measure; font: root.controlFont }
-        width: 12 + Math.max(114, 44 + Math.max(measure.advanceWidth(root.timeLane.text),
-                         measure.advanceWidth(root.tempoLane.text), measure.advanceWidth(root.signatureLane.text)))
+        measuredWidth: rowWidth(Math.ceil(Math.max(measure.advanceWidth(root.timeLane.text),
+                             measure.advanceWidth(root.tempoLane.text), measure.advanceWidth(root.signatureLane.text))), false, 20)
         objectName: "laneVisibilityMenu"
-        popupType: Basic.Popup.Window
-        padding: 6
-        font: root.controlFont
-        background: Rectangle {
-            color: root.colors["surface.popup"]
-            border.color: root.colors["control.border.default"]
-        }
         LaneChoice { command: root.timeLane }
         LaneChoice { command: root.tempoLane }
         LaneChoice { command: root.signatureLane }

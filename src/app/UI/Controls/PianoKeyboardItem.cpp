@@ -5,6 +5,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QQuickWindow>
+#include <QSGTransformNode>
 #include <QTouchEvent>
 #include <QWheelEvent>
 
@@ -16,6 +17,8 @@ PianoKeyboardItem::PianoKeyboardItem(QQuickItem *parent)
     setKeepMouseGrab(true);
     setAcceptHoverEvents(true);
     setAntialiasing(true);
+    setSmooth(false);
+    setFlag(ItemObservesViewport);
 }
 
 PianoKeyboardItem::~PianoKeyboardItem() {
@@ -124,9 +127,38 @@ void PianoKeyboardItem::paint(QPainter *painter) {
             !qFuzzyCompare(float(dpr), float(transform.m22())))
             painter->scale(dpr / transform.m11(), dpr / transform.m22());
     }
+    painter->translate(-textureOffset());
     painter->setFont(m_keyboardFont);
     painter->setRenderHint(QPainter::Antialiasing);
     paintKeyboard(*painter);
+}
+
+QSGNode *PianoKeyboardItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) {
+    auto *root = static_cast<QSGTransformNode *>(oldNode);
+    auto *keys = QQuickPaintedItem::updatePaintNode(root ? root->firstChild() : nullptr, data);
+    if (!keys) {
+        delete root;
+        return nullptr;
+    }
+    if (!root) {
+        root = new QSGTransformNode;
+        root->appendChildNode(keys);
+    }
+    // Snap the texture to device pixels. Painting with the inverse offset preserves the
+    // coverage of key edges at their logical positions.
+    const auto offset = textureOffset();
+    QMatrix4x4 alignment;
+    alignment.translate(offset.x(), offset.y());
+    root->setMatrix(alignment);
+    return root;
+}
+
+QPointF PianoKeyboardItem::textureOffset() const {
+    if (!window())
+        return {};
+    const auto dpr = window()->effectiveDevicePixelRatio();
+    const auto origin = mapToScene({}) * dpr;
+    return (QPointF(origin.toPoint()) - origin) / dpr;
 }
 
 void PianoKeyboardItem::hoverEnterEvent(QHoverEvent *event) {
@@ -232,6 +264,8 @@ void PianoKeyboardItem::wheelEvent(QWheelEvent *event) {
 
 void PianoKeyboardItem::itemChange(ItemChange change, const ItemChangeData &data) {
     QQuickPaintedItem::itemChange(change, data);
+    if (change == ItemDevicePixelRatioHasChanged || change == ItemTransformHasChanged)
+        update();
     if ((change == ItemVisibleHasChanged && !data.boolValue) ||
         (change == ItemSceneChange && !data.window))
         cancelPointer();

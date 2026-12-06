@@ -2,6 +2,7 @@
 #include "../TestSupport/OptionsPanelFixture.h"
 #include "../TestSupport/FileWriteBlocker.h"
 #include "../TestSupport/FixtureAudioDriver.h"
+#include "../TestSupport/QuickItems.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -618,6 +619,18 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         QCOMPARE(envelope->sustain(), 0.35);
         QCOMPARE(envelope->release(), 25);
 
+        auto *attackEdit = attack->property("contentItem").value<QQuickItem *>();
+        QVERIFY(attackEdit);
+        const auto overArrow = attack->mapToScene({attack->width() - 16, attack->height() / 2});
+        TestSupport::clickTextEditAction(
+            *attackEdit, QCoreApplication::translate("SVS::ExpressionSpinBox", "Step Up"),
+            overArrow.toPoint());
+        QCOMPARE(envelope->attack(), 16);
+        QTRY_VERIFY(attackEdit->hasActiveFocus());
+        TestSupport::clickTextEditAction(
+            *attackEdit, QCoreApplication::translate("SVS::ExpressionSpinBox", "Step Down"));
+        QCOMPARE(envelope->attack(), 15);
+
         // The left and right step buttons still control the same envelope.
         const auto clickStep = [&](int rightInset) {
             const auto at = attack->mapToScene({attack->width() - rightInset, attack->height() / 2});
@@ -651,10 +664,15 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         // the live preview chain rather than the persisted MIDI system.
         auto *keyboard = qobject_cast<PianoKeyboardItem *>(TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiPreviewKeyboard")));
         auto *keyboardScroll = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("midiPreviewKeyboardScroll"));
-        QVERIFY(keyboard);
-        QVERIFY(keyboardScroll);
+        auto *viewport = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsPageViewport"));
+        QVERIFY(keyboard && keyboardScroll && viewport);
         QVERIFY(keyboardScroll->isAncestorOf(keyboard));
         QCOMPARE(keyboard->size(), QSizeF(580, 64));
+        const auto expandedWidth = viewport->width();
+        panel.resize(900, panel.height());
+        QTRY_VERIFY(viewport->width() < expandedWidth);
+        QCOMPARE(viewport->property("contentWidth").toReal(), viewport->width());
+        QVERIFY(keyboardScroll->width() >= keyboard->width());
         TestSupport::revealSetting(panel, keyboard);
         PreviewNoteReceipt receipt(helper->m_previewMidiIntegrator);
         // C4 is white key 14 of the bed.

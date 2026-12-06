@@ -64,6 +64,7 @@
 #include <QTemporaryDir>
 #include <QTouchEvent>
 #include <QUuid>
+#include <QWheelEvent>
 #include <QtTest/QTest>
 
 #include <algorithm>
@@ -242,6 +243,12 @@ void ApplicationGuiTests::generalSettingsKeepSeparateDefaultLyricsForEachLanguag
         QCOMPARE(lyric->property("text").toString(), QStringLiteral("doo"));
         QCOMPARE(appOptions->general()->defaultLyrics.value(QStringLiteral("cmn")),
                  QStringLiteral("啦"));
+        QVERIFY(!lyric->hasActiveFocus());
+        const auto lyricPosition = lyric->mapToScene({lyric->width() - 6, lyric->height() / 2});
+        TestSupport::clickTextEditAction(
+            *lyric, QCoreApplication::translate("QLineEdit", "Select All"), lyricPosition.toPoint());
+        QTRY_VERIFY(lyric->hasActiveFocus());
+        QCOMPARE(lyric->property("selectedText").toString(), QStringLiteral("doo"));
         panel.close();
     }
     AppOptions reopenedOptions;
@@ -288,6 +295,35 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
     openOptionsPage(panel, AppOptionsGlobal::General);
     if (QTest::currentTestFailed())
         return;
+    auto *viewport =
+        TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsPageViewport"));
+    auto *lastPath =
+        TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalLibreSvipPath"));
+    QVERIFY(viewport && lastPath);
+    const auto visibleViewport = [&] {
+        return viewport->mapRectToScene(viewport->boundingRect())
+            .intersected(QRectF(QPointF{}, panel.size()));
+    };
+    const auto pathBounds = [&] { return lastPath->mapRectToScene(lastPath->boundingRect()); };
+    const auto offset = [&] { return viewport->property("contentY").toReal(); };
+    {
+        auto *theme = ThemeManager::instance();
+        const auto restoreAnimation = qScopeGuard([theme] {
+            const auto *appearance = appOptions->appearance();
+            theme->setAnimationSettings(appearance->animationEnabled, appearance->animationTimeScale);
+        });
+        theme->setAnimationSettings(true, 1.0);
+        panel.resize(900, 600);
+        QTRY_VERIFY(viewport->mapToScene({0, viewport->height()}).y() <= panel.height());
+        QTRY_VERIFY(pathBounds().top() > visibleViewport().bottom());
+        QCOMPARE(offset(), 0.0);
+        const auto position = viewport->mapToScene({8, 80}).toPoint();
+        QWheelEvent burst(position, panel.mapToGlobal(position), {}, {0, -360},
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(&panel, &burst);
+        QTRY_COMPARE(offset(), viewport->property("contentHeight").toReal() - viewport->height());
+        QVERIFY(visibleViewport().contains(pathBounds()));
+    }
     auto *paths = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalPackagePaths"));
     QVERIFY(paths);
     const auto control = [paths](const QString &suffix) {
@@ -365,16 +401,9 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
                       QUrl::fromLocalFile(d)});
     QCOMPARE(storedPaths(), initial);
 
-    auto *viewport =
-        TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsPageViewport"));
-    QVERIFY(viewport);
     const auto expandedHeight = viewport->height();
     panel.resize(920, 520);
     QTRY_VERIFY(viewport->height() < expandedHeight);
-    const auto visibleViewport = [&] {
-        return viewport->mapRectToScene(viewport->boundingRect())
-            .intersected(QRectF(QPointF{}, panel.size()));
-    };
     const auto revealListRows = [&] {
         TestSupport::revealSetting(panel, list);
         const auto visibleList =
@@ -399,7 +428,6 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
     const int endY = std::min(scrollStart.y() + std::max(64, dragDistance + 40),
                               static_cast<int>(visibleViewport().bottom()) - 4);
     QVERIFY(endY - scrollStart.y() > dragDistance + 20);
-    const auto offset = [&] { return viewport->property("contentY").toReal(); };
     const auto beforeScroll = offset();
     QVERIFY(beforeScroll > 20);
     {

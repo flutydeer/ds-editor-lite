@@ -18,7 +18,7 @@ ThemedChoice {
     implicitWidth: form.editor.choiceWidth(model, acceptsText, font)
     popupType: Basic.Popup.Window
     maximumPopupHeight: Math.max(120, Screen.height - 80)
-    displayText: acceptsText ? (edit.activeFocus ? "" : inputText) : currentText
+    displayText: acceptsText ? (edit.activeFocus || editContext.visible ? "" : inputText) : currentText
     Basic.TextField {
         id: edit
         visible: choice.acceptsText
@@ -31,7 +31,7 @@ ThemedChoice {
         topPadding: 0
         bottomPadding: 0
         font: choice.font
-        color: activeFocus ? choice.colors["control.foreground.default"] : "transparent"
+        color: activeFocus || editContext.visible ? choice.colors["control.foreground.default"] : "transparent"
         selectionColor: choice.colors["selection.textFill"]
         selectedTextColor: choice.colors["selection.text"]
         text: choice.inputText
@@ -40,7 +40,12 @@ ThemedChoice {
         renderType: Text.NativeRendering
         background: null
         onTextEdited: choice.textCommitted(text, false)
-        onEditingFinished: choice.textCommitted(text, true)
+        onEditingFinished: if (!editContext.visible) choice.textCommitted(text, true)
+        TextEditContext {
+            id: editContext
+            editor: edit
+            onFocusLost: choice.textCommitted(edit.text, true)
+        }
         onActiveFocusChanged: if (activeFocus) choice.form.reveal(choice)
     }
     onActiveFocusChanged: if (activeFocus) form.reveal(choice)

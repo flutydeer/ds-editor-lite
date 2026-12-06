@@ -1,14 +1,14 @@
 #pragma once
 
+#include "UI/Views/Common/EditorPopupWindow.h"
 #include <QPointer>
-#include <QQuickView>
 #include <QVariantList>
 #include <functional>
 
 class DocumentWorkflowController;
 class TitleBarComboBox;
 
-class ProjectPopupWindow final : public QQuickView {
+class ProjectPopupWindow final : public EditorPopupWindow {
     Q_OBJECT
     Q_PROPERTY(QVariantList recentProjects MEMBER m_recentProjects NOTIFY recentProjectsChanged)
     Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
@@ -26,8 +26,6 @@ public:
     Q_INVOKABLE void requestRecentProject(const QString &path);
     Q_INVOKABLE void revealRecentProject(const QString &path);
     Q_INVOKABLE void removeRecentProject(const QString &path);
-    Q_INVOKABLE void prepareMenuSurface(QQuickItem *content) const;
-    Q_INVOKABLE void applyMenuFrame(QQuickItem *content) const;
 
 signals:
     void recentProjectsChanged();
@@ -37,7 +35,6 @@ signals:
     void recentProjectRequested(const QString &path);
 
 protected:
-    bool event(QEvent *event) override;
     bool eventFilter(QObject *receiver, QEvent *event) override;
     void hideEvent(QHideEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;

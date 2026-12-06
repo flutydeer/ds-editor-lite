@@ -33,6 +33,9 @@ Item {
     readonly property real fixedWidth: firstX + trailingWidth + actions.width
         + beforeSelector.width + beforeCaption.width + beforeActions.width
     readonly property real flexibleWidth: width - fixedWidth
+    readonly property real trailingStart: width - trailingWidth
+    readonly property real trailingPixelOffset: !mirrored && trailingStart >= actions.leading + actions.width
+        ? Geometry.anchoredExtent(sceneOrigin.x, width, Screen.devicePixelRatio) - width : 0
     readonly property real minimumWidth: fixedWidth + menu.minimum + selector.minimum + caption.minimum
     readonly property real preferredForWidth: fixedWidth + menu.preferred + selector.width + caption.minimum
     implicitWidth: fixedWidth + menu.preferred + selector.preferred + caption.minimum
@@ -89,13 +92,15 @@ Item {
     component Slot: Item {
         required property real leading
         property bool available: true
+        property bool trailingControl: false
         readonly property Item control: children.length ? children[0] : null
         readonly property bool present: available && control !== null
         readonly property real minimum: present ? Math.max(0, control.Layout.minimumWidth) : 0
         readonly property real preferred: present ? control.implicitWidth : 0
         visible: present
         width: preferred
-        x: bar.mirrored ? bar.width - leading - width : leading
+        x: bar.mirrored ? bar.width - leading - width
+                        : leading + (trailingControl ? bar.trailingPixelOffset : 0)
         height: Math.min(bar.height, control && !control.Layout.fillHeight
                          && control.implicitHeight > 0 ? control.implicitHeight : bar.height)
         y: Math.floor((bar.height - height) / 2)
@@ -157,9 +162,10 @@ Item {
     Slot { id: actions; leading: beforeActions.leading + beforeActions.width }
     Slot {
         id: playback
-        leading: Math.max(actions.leading + actions.width, bar.width - bar.trailingWidth)
+        leading: Math.max(actions.leading + actions.width, bar.trailingStart)
+        trailingControl: true
     }
-    Slot { id: minimize; leading: playback.leading + playback.width + bar.trailingGap }
-    Slot { id: maximize; leading: minimize.leading + minimize.width }
-    Slot { id: close; leading: maximize.leading + maximize.width }
+    Slot { id: minimize; leading: playback.leading + playback.width + bar.trailingGap; trailingControl: true }
+    Slot { id: maximize; leading: minimize.leading + minimize.width; trailingControl: true }
+    Slot { id: close; leading: maximize.leading + maximize.width; trailingControl: true }
 }

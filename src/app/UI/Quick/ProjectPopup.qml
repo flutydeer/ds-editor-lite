@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import DsEditor.Controls
 
 FocusScope {
     id: popup
@@ -35,7 +36,7 @@ FocusScope {
         moreMenu.opener = anchor
         moreMenu.selectFirst = keyboard
         anchor.forceActiveFocus(Qt.PopupFocusReason)
-        moreMenu.popup(anchor, Qt.point(0, anchor.height))
+        moreMenu.popup(anchor, PopupWindowStyle.below(anchor, Qt.size(moreMenu.width, moreMenu.height)))
     }
 
     function focusControl(item: Item, reason: int) {
@@ -299,15 +300,13 @@ FocusScope {
             currentIndex: moreMenu.currentIndex
             interactive: false
             keyNavigationEnabled: false
-            Window.onWindowChanged: popup.controller.prepareMenuSurface(entries)
         }
-        background: Rectangle {
+        background: PopupSurface {
+            popup: moreMenu
             color: popup.colors["surface.popup"]
-            border.width: popup.controller.nativePopupFrame ? 0 : 1
             border.color: popup.colors["control.border.default"]
         }
         onOpened: {
-            popup.controller.applyMenuFrame(contentItem)
             if (selectFirst)
                 currentIndex = 0
         }

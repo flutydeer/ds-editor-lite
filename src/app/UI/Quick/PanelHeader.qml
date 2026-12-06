@@ -93,7 +93,8 @@ Item {
     }
     Row {
         id: actions
-        x: header.width - header.actionsWidth - 8
+        x: Geometry.anchoredExtent(header.windowOrigin.x, header.width, Screen.devicePixelRatio)
+           - header.actionsWidth - 8
         y: Math.floor((header.height - 28) / 2)
         spacing: 6
         visible: !header.detached

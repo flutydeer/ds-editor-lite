@@ -181,10 +181,14 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QTest::mouseClick(tempoPopup, Qt::LeftButton, {},
                       spin->mapToScene(QPointF(12, spin->height() / 2)).toPoint());
     QTRY_VERIFY(spin->hasActiveFocus());
-    QTest::keySequence(tempoPopup, QKeySequence::SelectAll);
+    auto *keyWindow = QGuiApplication::focusWindow();
+    QVERIFY(keyWindow);
+    if (QGuiApplication::platformName() == QStringLiteral("windows"))
+        QCOMPARE(keyWindow, first.window.get());
+    QTest::keySequence(keyWindow, QKeySequence::SelectAll);
     for (const char key : QByteArray("100+50"))
-        QTest::keyClick(tempoPopup, key);
-    QTest::keyClick(tempoPopup, Qt::Key_Return);
+        QTest::keyClick(keyWindow, key);
+    QTest::keyClick(keyWindow, Qt::Key_Return);
     QCOMPARE(context->m_appModel->timeline().tempoAt(0), 150.0);
     QCOMPARE(context->m_appModel->timeline().tempoAt(1920), 90.0);
     QCOMPARE(tempo->text(), Tempo::formatValue(90));

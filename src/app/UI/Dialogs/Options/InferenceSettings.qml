@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui" as Controls
 
 OptionsForm {
     id: inferenceForm
@@ -41,11 +42,13 @@ OptionsForm {
         Row {
             spacing: 6
             TextEdit {
+                id: cacheStats
                 objectName: "inferenceCacheStats"
                 anchors.verticalCenter: parent.verticalCenter
                 text: inferenceForm.controller.values.cacheText
                 readOnly: true
                 selectByMouse: true
+                Controls.TextEditContext { editor: cacheStats }
                 color: inferenceForm.colors["text.primary"]
                 font: inferenceForm.panel.controlFont
                 renderType: Text.NativeRendering

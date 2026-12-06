@@ -8,13 +8,12 @@ import "qrc:/ui" as Controls
 OptionsForm {
     id: midiForm
     readonly property int valueWidth: 92
-    readonly property int minimumParameterWidth: 158
     readonly property int parameterSpacing: 14
     readonly property int parameterLabelSpacing: 6
     function parameterColumnWidth(parameter) {
-        return Math.max(minimumParameterWidth, valueWidth + 2 * parameterLabelSpacing
-                        + Math.ceil(parameterMetrics.advanceWidth(parameter.label))
-                        + Math.ceil(unitMetrics.advanceWidth(parameter.unit)))
+        return valueWidth + 2 * parameterLabelSpacing
+            + Math.ceil(parameterMetrics.advanceWidth(parameter.label))
+            + Math.ceil(unitMetrics.advanceWidth(parameter.unit))
     }
     minimumPageWidth: horizontalInsets + (parameters.length - 1) * parameterSpacing
         + parameters.reduce((width, parameter) => width + parameterColumnWidth(parameter), 0)
@@ -214,8 +213,7 @@ OptionsForm {
                 id: keyboardArea
                 objectName: "midiPreviewKeyboardScroll"
                 readonly property real visibleWidth: Math.max(0, midiForm.viewportWidth - midiForm.horizontalInsets)
-                // Center in the card where the bed can still fit inside the visible page.
-                width: visibleWidth < bed.width ? visibleWidth : Math.min(parent.width, 2 * visibleWidth - bed.width)
+                width: Math.min(parent.width, visibleWidth)
                 height: implicitHeight
                 implicitHeight: bed.height + (contentWidth > width ? horizontal.height : 0)
                 contentWidth: bed.width
@@ -225,7 +223,7 @@ OptionsForm {
                 flickableDirection: Flickable.HorizontalFlick
                 Item {
                     id: bed
-                    x: Math.max(0, (keyboardArea.width - width) / 2)
+                    x: Math.max(0, Math.floor((keyboardArea.width - width) / 2))
                     width: implicitWidth
                     height: implicitHeight
                     Component.onCompleted: midiForm.controller.attachKeyboard(bed)

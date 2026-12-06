@@ -121,6 +121,7 @@ Rectangle {
                 placeholderTextColor: root.colors["text.secondary"]
                 selectByMouse: true
                 leftPadding: 8
+                Controls.TextEditContext { editor: search }
                 background: Rectangle {
                     color: root.colors["surface.input"]
                     border.color: root.colors["accent.default"]

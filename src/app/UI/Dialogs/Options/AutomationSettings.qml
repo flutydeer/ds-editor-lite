@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Controls
 
 FocusScope {
     id: automation
@@ -101,8 +102,10 @@ FocusScope {
         onClicked: automation.controller.trigger(operation)
     }
     component StatusValue: TextEdit {
+        id: value
         readOnly: true
         selectByMouse: true
+        Controls.TextEditContext { editor: value }
         color: access.colors["text.secondary"]
         font: access.labelFont(12)
         renderType: Text.NativeRendering

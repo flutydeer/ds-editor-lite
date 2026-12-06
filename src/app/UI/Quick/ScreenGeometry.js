@@ -17,6 +17,12 @@ function originOffset(root, windowOrigin) {
     return Qt.point(windowOrigin.x - scene.x, windowOrigin.y - scene.y)
 }
 
+// Keep the pixel phase of a fixed-width group as its enclosing edge moves.
+function anchoredExtent(origin, extent, dpr) {
+    dpr = Math.fround(dpr)
+    return Math.round((origin + extent) * dpr) / dpr - origin
+}
+
 // The reference origin and each child texture can have different pixel phases.
 function snapOffset(origin, root, dpr) {
     dpr = Math.fround(dpr)

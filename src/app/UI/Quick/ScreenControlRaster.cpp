@@ -1,4 +1,5 @@
 #include "ScreenControlRaster.h"
+#include "TextContextTarget.h"
 #include "UI/Utils/ScreenTextImage.h"
 #include <lite/GUI/Controls/LevelMeterItem.h>
 
@@ -23,6 +24,9 @@ void registerScreenControls() {
         qmlRegisterType<ScreenShapeRaster>("DsEditor.Controls", 1, 0, "ScreenShapeRaster");
     static const int progress =
         qmlRegisterType<ScreenProgressRaster>("DsEditor.Controls", 1, 0, "ScreenProgressRaster");
+    static const int textContextTarget =
+        qmlRegisterType<TextContextTarget>("DsEditor.Controls", 1, 0, "TextContextTarget");
+    Q_UNUSED(textContextTarget)
     Q_UNUSED(progress)
     Q_UNUSED(label)
     Q_UNUSED(shape)

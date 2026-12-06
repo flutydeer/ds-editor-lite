@@ -1,9 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Controls
 
 Basic.TextField {
-    id: editor
+    id: field
     readonly property bool settingsTabStop: true
     required property Item form
     required property var setting
@@ -23,30 +24,36 @@ Basic.TextField {
     Accessible.name: setting.label
     Accessible.description: setting.help || ""
     property bool dirty: false
+    Controls.TextEditContext {
+        id: context
+        editor: field
+        onFocusLost: field.finishEdit()
+    }
     Binding on text {
-        when: !editor.dirty
+        when: !field.dirty
         value: String(form.settingValues[setting.key] ?? "")
         restoreMode: Binding.RestoreNone
     }
     onTextEdited: dirty = true
-    onEditingFinished: {
+    function finishEdit() {
         if (!dirty)
             return
         form.errorText = ""
         form.controller.commit(setting.key, text)
         dirty = false
     }
-    onActiveFocusChanged: if (activeFocus) form.revealControl(editor)
+    onEditingFinished: if (!context.visible) finishEdit()
+    onActiveFocusChanged: if (activeFocus) form.revealControl(field)
     background: Rectangle {
         radius: 4
-        color: form.colors[editor.activeFocus ? "surface.input" : "control.fill.default"]
+        color: form.colors[field.activeFocus || context.visible ? "surface.input" : "control.fill.default"]
         border.color: form.colors["control.border.default"]
         Rectangle {
             anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
             width: parent.width - 6
             height: 1
-            color: form.colors[editor.activeFocus ? "control.border.focus" : "border.strong"]
+            color: form.colors[field.activeFocus || context.visible ? "control.border.focus" : "border.strong"]
         }
     }
 }

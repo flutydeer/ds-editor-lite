@@ -24,13 +24,11 @@
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
-#include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/Voice/LanguageCompatibility.h>
 #include <lite/Support/ObjectContext.h>
-#include <lite/Support/SystemUtils.h>
 #include <QGuiApplication>
 #include <QCursor>
 #include <QDialogButtonBox>
@@ -245,11 +243,6 @@ void ClipEditorToolBarViewPrivate::updateTheme() {
         root->setProperty("controlFont", QGuiApplication::font());
         root->setProperty("colors", controlPalette());
         root->setProperty("mirrored", QGuiApplication::layoutDirection() == Qt::RightToLeft);
-#ifdef Q_OS_WIN
-        root->setProperty("systemPopupBorder",
-                          SystemUtils::isWindows11() && ThemeManager::instance()->colorType()!=ThemeManager::ThemeColorType::Light &&
-                              QGuiApplication::platformName() == QStringLiteral("windows"));
-#endif
     }
 }
 
@@ -502,26 +495,6 @@ void ClipEditorToolBarViewPrivate::ownPopup(QQuickItem *content) {
     ObjectContext::bind(popup);
     connect(popup, &QWindow::visibleChanged, this,
             &ClipEditorToolBarViewPrivate::restorePopupFocus, Qt::UniqueConnection);
-#ifdef Q_OS_WIN
-    const auto *theme = ThemeManager::instance();
-    if (QGuiApplication::platformName() == QStringLiteral("windows") && SystemUtils::isWindows11()
-        && theme->colorType() != ThemeManager::ThemeColorType::Light) {
-        const auto color = theme->semanticColor(QStringLiteral("surface.popup"));
-        if (color.alpha() == 255) {
-            popup->setColor(color);
-            if (!popup->handle()) {
-                auto format=popup->format();
-                format.setAlphaBufferSize(0);
-                popup->setFormat(format);
-            }
-        }
-    }
-#endif
-    if (popup->isVisible()) {
-        WindowFrameUtils::applyPopupEffects(*popup);
-        if (!popup->isActive())
-            popup->requestActivate();
-    }
 }
 
 void ClipEditorToolBarViewPrivate::restorePopupFocus(bool visible) {

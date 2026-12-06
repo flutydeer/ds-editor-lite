@@ -1,9 +1,10 @@
 #include "MainMenuPopupPresenter.h"
 #include "MainMenuView.h"
+#include "MainTitleBar.h"
 #include "UI/Utils/ApplicationMenuSpec.h"
 #include "UI/Utils/QuickMenu.h"
+#include "UI/Window/EditorWorkspaceHost.h"
 
-#include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/Support/ObjectContext.h>
 #include <QAction>
@@ -33,28 +34,14 @@ QVariantMap MainMenuPopupPresenter::prepare(QObject *source) {
     return applicationMenuSpec(*menu, window ? window->devicePixelRatio() : 1, m_bar.font());
 }
 
-void MainMenuPopupPresenter::prepareOpaqueSurface(QQuickItem *content, const QColor &color) {
-    auto *window = content ? content->window() : nullptr;
-    if (!window || window->type() != Qt::Popup || window->handle() || color.alpha() != 255)
-        return;
-    // Let the compositor apply its rounded outline once to a solid menu surface.
-    window->setColor(color);
-    auto format = window->format();
-    format.setAlphaBufferSize(0);
-    window->setFormat(format);
-}
-
 void MainMenuPopupPresenter::presented(QObject *source, QQuickItem *content) {
     const SingletonRegistry::Scope scope(ObjectContext::of(this));
     if (auto *menu = qobject_cast<QuickMenu *>(source); menu && content) {
         if (m_open.isEmpty())
             qGuiApp->installEventFilter(this);
         m_open.insert(menu, content);
-        if (auto *window = content->window()) {
+        if (auto *window = content->window())
             ObjectContext::bind(window);
-            if (window->flags().testFlag(Qt::Popup))
-                WindowFrameUtils::applyPopupEffects(*window);
-        }
     }
 }
 
@@ -122,7 +109,7 @@ bool MainMenuPopupPresenter::eventFilter(QObject *watched, QEvent *event) {
     if (type != QEvent::MouseMove && type != QEvent::MouseButtonPress && type != QEvent::TouchBegin)
         return false;
     auto *window = qobject_cast<QWindow *>(watched);
-    if (!window || (window != m_bar.commandWindow() && !ownsPopup(window)))
+    if (!window)
         return false;
     if (type == QEvent::MouseButtonPress &&
         static_cast<QMouseEvent *>(event)->button() != Qt::LeftButton)
@@ -132,9 +119,29 @@ bool MainMenuPopupPresenter::eventFilter(QObject *watched, QEvent *event) {
         if (item && item->contains(item->mapFromGlobal(position)))
             return false;
     }
-    // Consume a press on its heading before the popup can replay it to the menu bar.
-    if (!m_bar.handleMenuBarPointer(position, type != QEvent::MouseMove))
+    const bool pressed = type != QEvent::MouseMove;
+    auto *owner = m_bar.commandWindow();
+    auto *underPointer = QGuiApplication::topLevelAt(position.toPoint());
+    if (pressed && underPointer && underPointer != owner && !ownsPopup(underPointer)) {
+        auto *workspace = qobject_cast<EditorWorkspaceHost *>(underPointer);
+        auto *other = workspace && workspace->titleBar() ? workspace->titleBar()->menuView() : nullptr;
+        if (!other || other->commandWindow() != underPointer || !other->isInWindowMenu() ||
+            WindowDialogs::blocks(*underPointer))
+            return false;
+        auto *strip = other->quickStrip();
+        if (!strip || !other->actionAt(strip->mapFromGlobal(position).toPoint()))
+            return false;
+        // The native grab still delivers this press to the first document.
+        m_previousQuickFocus.clear();
+        m_hasFocusSnapshot = false;
+        QMetaObject::invokeMethod(m_bar.quickStrip(), "dismissMenu");
+        underPointer->raise();
+        underPointer->requestActivate();
+        other->handleMenuBarPointer(position, true);
+    } else if ((window != owner && !ownsPopup(window)) ||
+               !m_bar.handleMenuBarPointer(position, pressed)) {
         return false;
+    }
     event->accept();
     return true;
 }

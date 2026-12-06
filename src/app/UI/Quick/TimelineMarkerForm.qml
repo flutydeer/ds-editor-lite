@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import DsEditor.Controls
 
 Item {
     id: form
@@ -95,7 +96,7 @@ Item {
                 if (denominatorMenu.visible) denominatorMenu.close()
                 else {
                     denominator.forceActiveFocus(Qt.PopupFocusReason)
-                    denominatorMenu.popup(denominator, 0, denominator.height)
+                    denominatorMenu.popup(denominator, PopupWindowStyle.below(denominator, Qt.size(denominatorMenu.width, denominatorMenu.height)))
                     denominatorMenu.currentIndex = denominator.currentIndex
                 }
             }
@@ -119,8 +120,8 @@ Item {
                 palette.windowText: form.colors["text.primary"]
                 palette.highlight: form.colors["control.fill.hover"]
                 palette.highlightedText: form.colors["text.primary"]
-                background: Rectangle {
-                    radius: 6
+                background: PopupSurface {
+                    popup: denominatorMenu
                     color: form.colors["surface.popup"]
                     border.color: form.colors["control.border.default"]
                 }

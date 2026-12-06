@@ -15,6 +15,7 @@
 #include <QPixmap>
 #include <QProxyStyle>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QStyle>
 #include <algorithm>
 
@@ -128,6 +129,9 @@ static void verifyMenuNavigation(MenuBarProbe &probe) {
     QTRY_VERIFY(bar.menuSurface(file));
     QTest::keyClick(bar.menuSurface(file)->window(), Qt::Key_Escape);
     QTRY_VERIFY(!bar.menuSurface(file));
+    const auto previousPosition = owner->position();
+    const auto bounds = owner->screen()->availableGeometry();
+    owner->setY(bounds.bottom() - bar.sizeHint().height() * 2);
     TestSupport::openMainMenu(bar, *file);
     if (QTest::currentTestFailed())
         return;
@@ -137,8 +141,20 @@ static void verifyMenuNavigation(MenuBarProbe &probe) {
     const auto next = strip->mapToGlobal(bar.actionGeometry(edit->menuAction()).center());
     QTest::mouseMove(grabber, grabber->mapFromGlobal(next).toPoint());
     QTRY_VERIFY(bar.menuSurface(edit));
+    const auto attachedToHeading = [&] {
+        const auto *pane = bar.menuSurface(edit);
+        if (!pane || !pane->window())
+            return false;
+        const auto heading = bar.actionGeometry(edit->menuAction()).toRectF();
+        const auto top = strip->mapToGlobal(heading.topLeft()).y();
+        const auto bottom = strip->mapToGlobal(heading.bottomLeft()).y();
+        const auto frame = pane->window()->geometry().toRectF();
+        return qAbs(frame.top() - bottom) <= 1 || qAbs(frame.bottom() - top) <= 1;
+    };
+    QTRY_VERIFY(attachedToHeading());
     QTest::mouseClick(owner, Qt::LeftButton, Qt::NoModifier, owner->mapFromGlobal(next).toPoint());
     QTRY_VERIFY(!bar.menuSurface(edit));
+    owner->setPosition(previousPosition);
 
     TestSupport::openMainMenu(bar, *file);
     if (QTest::currentTestFailed())

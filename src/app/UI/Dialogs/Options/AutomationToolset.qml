@@ -14,15 +14,20 @@ Rectangle {
     property string errorText: ""
     signal backRequested()
     color: colors["surface.window"]
-    function scrollToTop() { viewport.contentY = 0 }
+    function scrollToTop() {
+        scrollBars.stopWheelMotion()
+        toolList.contentY = 0
+    }
     function revealControl(control) {
         if (control === back)
             return
-        const y = control.mapToItem(viewport.contentItem, 0, 0).y
-        if (y < viewport.contentY + 6)
-            viewport.contentY = Math.max(0, y - 6)
-        else if (y + control.height > viewport.contentY + viewport.height - 6)
-            viewport.contentY = Math.min(Math.max(0, viewport.contentHeight - viewport.height), y + control.height - viewport.height + 6)
+        scrollBars.stopWheelMotion()
+        const y = control.mapToItem(toolList.contentItem, 0, 0).y
+        if (y < toolList.contentY + 6)
+            toolList.contentY = Math.max(0, y - 6)
+        else if (y + control.height > toolList.contentY + toolList.height - 6)
+            toolList.contentY = Math.min(Math.max(0, toolList.contentHeight - toolList.height),
+                                         y + control.height - toolList.height + 6)
     }
     Connections {
         target: controller
@@ -51,7 +56,7 @@ Rectangle {
         }
     }
     Flickable {
-        id: viewport
+        id: toolList
         objectName: "automationToolsetListScroll"
         anchors.top: header.bottom; anchors.topMargin: 6
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
@@ -59,9 +64,11 @@ Rectangle {
         contentWidth: width
         contentHeight: cards.implicitHeight + 16
         boundsBehavior: Flickable.StopAtBounds
+        onMovementStarted: scrollBars.stopWheelMotion()
+        onVisibleChanged: if (!visible) scrollBars.stopWheelMotion()
         Column {
             id: cards
-            x: 16; width: viewport.width - 32; spacing: 6
+            x: 16; width: toolList.width - 32; spacing: 6
             Basic.Label {
                 visible: tools.errorText.length > 0
                 text: tools.errorText
@@ -150,9 +157,11 @@ Rectangle {
         }
     }
     OptionPageScrollBars {
-        anchors.fill: viewport
-        contentHeight: viewport.contentHeight
-        contentY: viewport.contentY
-        onScrollRequested: offset => viewport.contentY = offset
+        id: scrollBars
+        anchors.fill: toolList
+        viewport: toolList
+        contentHeight: toolList.contentHeight
+        contentY: toolList.contentY
+        onScrollRequested: offset => toolList.contentY = offset
     }
 }

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import DsEditor.Controls
 import DsEditor.Options
 import ".."
 import "../options"
@@ -57,9 +58,7 @@ ExportForm {
             fill: tool.down ? page.colors["control.fill.pressed"]
                   : tool.hovered ? page.colors["control.fill.hover"] : "transparent"
         }
-        Basic.ToolTip.text: hint
-        Basic.ToolTip.visible: hovered
-        Basic.ToolTip.delay: Qt.styleHints.mousePressAndHoldInterval
+        HoverToolTip { colors: page.colors; text: tool.hint; pressed: tool.down }
     }
     component Mixing: Choice {
         objectName: "audioExportMixing"
@@ -169,14 +168,23 @@ ExportForm {
                     Tool {
                         id: tags; objectName: "audioExportTemplateButton"; glyph: "chevron_down_16_regular"
                         hint: qsTranslate("Audio::Internal::AudioExportDialog", "Insert a template tag")
-                        onClicked: tagMenu.popup(tags, 0, tags.height)
+                        onClicked: tagMenu.popup(tags, PopupWindowStyle.below(tags, Qt.size(tagMenu.width, tagMenu.height)))
                         Basic.Menu {
                             id: tagMenu
                             popupType: Basic.Popup.Window
+                            font: page.controlFont
+                            padding: 6
+                            background: PopupSurface {
+                                popup: tagMenu
+                                color: page.colors["surface.popup"]
+                                border.color: page.colors["control.border.default"]
+                            }
                             Repeater {
                                 model: ["${projectName}","${sampleRate}","${today}","${trackName}","${trackIndex}"]
-                                delegate: Basic.MenuItem {
+                                delegate: QuickMenuChoice {
                                     required property string modelData
+                                    colors: page.colors
+                                    menuFont: tagMenu.font
                                     text: modelData
                                     onTriggered: {
                                         const at = Math.min(name.selectionStart, name.selectionEnd)
@@ -227,7 +235,7 @@ ExportForm {
                 implicitWidth: 0; implicitHeight: previewLabel.implicitHeight
                 clip: true
                 ScreenLabel {
-                    id: previewLabel; anchors.fill: parent; visible: !selection.activeFocus
+                    id: previewLabel; anchors.fill: parent; visible: !selection.activeFocus && !selectionMenu.visible
                     text: preview.text; font: page.labelFont(12)
                     horizontalAlignment: implicitWidth > width ? Qt.AlignLeft : Qt.AlignRight
                     elide: Qt.ElideNone; clipGlyphs: true
@@ -243,9 +251,10 @@ ExportForm {
                     text: preview.text; font: page.labelFont(12)
                     horizontalAlignment: contentWidth > width ? TextInput.AlignLeft : TextInput.AlignRight
                     verticalAlignment: TextInput.AlignVCenter; renderType: Text.NativeRendering
-                    color: activeFocus ? page.colors["text.secondary"] : "transparent"
+                    color: activeFocus || selectionMenu.visible ? page.colors["text.secondary"] : "transparent"
                     selectionColor: page.colors["selection.textFill"]
                     selectedTextColor: page.colors["selection.text"]
+                    TextEditContext { id: selectionMenu; editor: selection }
                 }
                 ScreenToolTip {
                     parent: preview; colors: page.colors; pointerPosition: previewHover.point.position

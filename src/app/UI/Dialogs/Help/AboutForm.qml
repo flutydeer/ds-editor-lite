@@ -70,6 +70,11 @@ FocusScope {
             wrapMode: TextEdit.WordWrap
             readOnly: true
             selectByMouse: true
+            TextEditContext {
+                id: editContext
+                editor: description
+                onFocusLost: description.clearKeyboardLink()
+            }
             activeFocusOnTab: true
             onLinkActivated: link => Qt.openUrlExternally(link)
 
@@ -84,7 +89,7 @@ FocusScope {
                 keyboardLink = -1
             }
             onActiveFocusChanged: {
-                if (!activeFocus)
+                if (!activeFocus && !editContext.visible)
                     clearKeyboardLink()
             }
             Keys.onPressed: event => {

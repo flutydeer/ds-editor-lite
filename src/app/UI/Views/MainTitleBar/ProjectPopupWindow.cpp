@@ -3,8 +3,6 @@
 #include "TitleBarComboBox.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
-#include "UI/Utils/EditorQmlEngine.h"
-#include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
@@ -44,7 +42,7 @@ namespace {
 }
 
 ProjectPopupWindow::ProjectPopupWindow(TitleBarComboBox &selector)
-    : QQuickView(&sharedEditorQmlEngine(), nullptr), m_selector(selector) {
+    : m_selector(selector) {
     QObject::setParent(&selector);
     const SingletonRegistry::Scope scope(ObjectContext::of(&selector));
     ObjectContext::bind(this);
@@ -55,9 +53,6 @@ ProjectPopupWindow::ProjectPopupWindow(TitleBarComboBox &selector)
         connect(m_workflow, &DocumentWorkflowController::documentIdentityChanged,
                 this, &ProjectPopupWindow::refreshRecentProjects);
     }
-    setFlags(Qt::Popup | Qt::NoDropShadowWindowHint);
-    setResizeMode(SizeRootObjectToView);
-    installEditorQuickIcons(*engine());
     if (nativePopupFrame())
         makeOpaque(*this);
     else
@@ -146,11 +141,9 @@ void ProjectPopupWindow::showAt(QQuickItem &anchor, bool keyboard) {
     syncGeometry();
     show();
     raise();
-    requestActivate();
     if (nativePopupFrame())
         WindowFrameUtils::applyPopupEffects(*this);
     QMetaObject::invokeMethod(content, "focusInitialControl", Q_ARG(bool, keyboard));
-    qGuiApp->installEventFilter(this);
 }
 
 void ProjectPopupWindow::syncGeometry() {
@@ -177,17 +170,9 @@ void ProjectPopupWindow::dismiss(bool restoreFocus) {
     close();
 }
 
-bool ProjectPopupWindow::event(QEvent *event) {
-    if (event->type() == QEvent::WindowDeactivate && isVisible()) {
-        QMetaObject::invokeMethod(this, [this] {
-            if (isVisible() && !belongsTo(QGuiApplication::focusWindow(), this))
-                dismiss(false);
-        }, Qt::QueuedConnection);
-    }
-    return QQuickView::event(event);
-}
-
 bool ProjectPopupWindow::eventFilter(QObject *receiver, QEvent *event) {
+    if (EditorPopupWindow::eventFilter(receiver, event))
+        return true;
     const auto type = event->type();
     auto *window = qobject_cast<QWindow *>(receiver);
     if (!window || !isVisible())
@@ -209,10 +194,9 @@ bool ProjectPopupWindow::eventFilter(QObject *receiver, QEvent *event) {
 }
 
 void ProjectPopupWindow::hideEvent(QHideEvent *event) {
-    qGuiApp->removeEventFilter(this);
     if (auto *content = rootObject())
         QMetaObject::invokeMethod(content, "closeMoreMenu");
-    QQuickView::hideEvent(event);
+    EditorPopupWindow::hideEvent(event);
     if (m_restoreFocus)
         QMetaObject::invokeMethod(this, &ProjectPopupWindow::restoreEditorFocus,
                                   Qt::QueuedConnection);
@@ -274,16 +258,4 @@ void ProjectPopupWindow::removeRecentProject(const QString &path) {
         if (m_workflow && !isCurrentPath(path))
             m_workflow->removeRecentProjectFile(path);
     }, Qt::QueuedConnection);
-}
-
-void ProjectPopupWindow::prepareMenuSurface(QQuickItem *content) const {
-    auto *window = content ? content->window() : nullptr;
-    if (window && window != this && nativePopupFrame())
-        makeOpaque(*window);
-}
-
-void ProjectPopupWindow::applyMenuFrame(QQuickItem *content) const {
-    auto *window = content ? content->window() : nullptr;
-    if (window && window != this && nativePopupFrame())
-        WindowFrameUtils::applyPopupEffects(*window);
 }

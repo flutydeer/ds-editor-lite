@@ -218,6 +218,7 @@ FocusScope {
                         font: form.controlFont
                         readOnly: true
                         selectByMouse: true
+                        TextEditContext { editor: lyrics }
                         wrapMode: TextEdit.Wrap
                         textFormat: TextEdit.PlainText
                         renderType: Text.NativeRendering

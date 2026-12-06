@@ -6,9 +6,7 @@
 #include "UI/Utils/QuickMenu.h"
 
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/ObjectContext.h>
-#include <lite/Support/SystemUtils.h>
 #include <QAction>
 #include <QGuiApplication>
 #include <QEvent>
@@ -76,10 +74,6 @@ bool EditorContextMenuPresenter::open(QPointF globalPosition) {
         {"popupBorder", theme.semanticColor(QStringLiteral("control.border.default"))},
         {"separatorColor", theme.semanticColor(QStringLiteral("control.fill.disabled"))},
     };
-#ifdef Q_OS_WIN
-    properties.insert("nativePopupFrame", SystemUtils::isWindows11() &&
-                                             QGuiApplication::platformName() == QStringLiteral("windows"));
-#endif
     auto *object = component.createWithInitialProperties(properties);
     m_root = qobject_cast<QQuickItem *>(object);
     if (!m_root) {
@@ -103,16 +97,6 @@ QVariantMap EditorContextMenuPresenter::prepare(QObject *source) {
     return {};
 }
 
-void EditorContextMenuPresenter::prepareOpaqueSurface(QQuickItem *content, const QColor &color) {
-    auto *window = content ? content->window() : nullptr;
-    if (!window || window->type() != Qt::Popup || window->handle() || color.alpha() != 255)
-        return;
-    window->setColor(color);
-    auto format = window->format();
-    format.setAlphaBufferSize(0);
-    window->setFormat(format);
-}
-
 void EditorContextMenuPresenter::presented(QObject *source, QQuickItem *content) {
     const SingletonRegistry::Scope scope(m_context);
     if (!content)
@@ -120,7 +104,6 @@ void EditorContextMenuPresenter::presented(QObject *source, QQuickItem *content)
     content->setObjectName(QStringLiteral("editorContextMenuContent"));
     if (auto *window = content->window(); window && window->type() == Qt::Popup) {
         ObjectContext::bind(window);
-        WindowFrameUtils::applyPopupEffects(*window);
         if (source == m_menu)
             window->installEventFilter(this);
     }

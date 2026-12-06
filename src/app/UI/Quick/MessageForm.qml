@@ -114,6 +114,7 @@ Item {
                     border.color: form.colors["control.border.default"]
                 }
                 Basic.TextArea {
+                    id: textArea
                     objectName: "messageDetails"
                     font: form.controlFont
                     text: form.detailedText
@@ -125,6 +126,7 @@ Item {
                     wrapMode: TextEdit.Wrap
                     readOnly: true
                     selectByMouse: true
+                    TextEditContext { editor: textArea }
                     padding: 8
                     background: null
                 }

@@ -12,11 +12,10 @@ Item {
     required property color menuHover
     required property color popupBorder
     required property color separatorColor
-    property bool nativePopupFrame: false
 
     function openAt(position) {
         popup.rebuild()
-        popup.popup(host, position)
+        popup.openAt(host, position)
     }
     function closePopup() { popup.close() }
 

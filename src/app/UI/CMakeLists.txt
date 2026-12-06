@@ -7,6 +7,7 @@ add_library(EditorGuiCore STATIC
     ../Model/AppStatus/AppStatus.cpp
     Controls/SingerMenuActions.cpp
     Quick/ScreenControlRaster.cpp
+    Quick/TextContextTarget.cpp
     Utils/EditorQmlEngine.cpp
     Utils/QuickMenu.cpp
     Utils/WaveformRenderUtils.cpp
@@ -65,6 +66,7 @@ qt6_wrap_cpp(EditorGuiCore
     ../Model/AppStatus/AppStatus.h
     Controls/SingerMenuActions.h
     Quick/ScreenControlRaster.h
+    Quick/TextContextTarget.h
     Utils/EditorQmlEngine.h
     Utils/QuickMenu.h
     Views/Common/EdgeAutoScroller.h

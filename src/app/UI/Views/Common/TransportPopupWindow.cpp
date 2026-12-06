@@ -1,7 +1,5 @@
 #include "TransportPopupWindow.h"
-#include "UI/Utils/EditorQmlEngine.h"
 
-#include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
@@ -16,14 +14,11 @@
 #include <algorithm>
 
 TransportPopupWindow::TransportPopupWindow(QObject *owner)
-    : QQuickView(&sharedEditorQmlEngine(), nullptr), m_owner(owner) {
-    installEditorQuickIcons(*engine());
+    : m_owner(owner) {
     QObject::setParent(owner);
     ObjectContext::bind(this);
     if (owner)
         owner->installEventFilter(this);
-    setFlags(Qt::Popup | Qt::NoDropShadowWindowHint);
-    setResizeMode(SizeRootObjectToView);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TransportPopupWindow::appearanceChanged);
     connect(this, &TransportPopupWindow::appearanceChanged, this,
@@ -61,7 +56,7 @@ bool TransportPopupWindow::eventFilter(QObject *object, QEvent *event) {
         else if (event->type() == QEvent::LanguageChange || event->type() == QEvent::LocaleChange)
             emit languageChanged();
     }
-    return QQuickView::eventFilter(object, event);
+    return EditorPopupWindow::eventFilter(object, event);
 }
 
 void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &source,
@@ -90,7 +85,6 @@ void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &sourc
     fitFormAtAnchor();
     show();
     raise();
-    requestActivate();
     WindowFrameUtils::applyPopupEffects(*this);
 }
 
@@ -112,19 +106,6 @@ void TransportPopupWindow::fitFormAtAnchor(const QSize &minimum) {
     const QRect bounds(position, popupSize);
     if (bounds != geometry())
         setGeometry(bounds);
-}
-
-bool TransportPopupWindow::event(QEvent *event) {
-    if (event->type() == QEvent::WindowDeactivate && isVisible()) {
-        QTimer::singleShot(0, this, [this] {
-            for (auto *window = QGuiApplication::focusWindow(); window;
-                 window = window->transientParent())
-                if (window == this)
-                    return;
-            close();
-        });
-    }
-    return QQuickView::event(event);
 }
 
 void TransportPopupWindow::mousePressEvent(QMouseEvent *event) {

@@ -127,6 +127,7 @@ Item {
         readonly property bool settingsTabStop: true
         objectName: range.setting.name
         readonly property real numericValue: value / range.factor
+        readonly property bool editingFocus: activeFocus || editContext.visible
         anchors.right: parent.right
         anchors.rightMargin: range.spinEndMargin
         width: implicitWidth
@@ -151,21 +152,40 @@ Item {
         textFromValue: (value, locale) => range.setting.special && value === from
                                          ? range.setting.special
                                          : range.formatNumber(value / range.factor, locale)
-        valueFromText: function(text, locale) {
+        function parseValue(text) {
             const value = range.form.controller.evaluateExpression(text)
             return Number.isFinite(value) ? Math.round(value * range.factor) : spin.value
         }
+        // SpinBox attempts to commit when its focus scope passes focus to the menu.
+        valueFromText: (text, locale) => editContext.visible ? value : parseValue(text)
         validator: RegularExpressionValidator { regularExpression: /[^\n]*/ }
         onActiveFocusChanged: if (activeFocus) range.form.revealControl(range)
-        onValueModified: {
-            range.save(value / range.factor)
+        function saveValue() {
+            if (value !== Math.round(range.current * range.factor))
+                range.save(value / range.factor)
             value = Qt.binding(() => Math.round(range.current * range.factor))
         }
+        onValueModified: saveValue()
+        function finishEdit(steps) {
+            value = parseValue(number.text) + steps * stepSize
+            saveValue()
+            number.text = Qt.binding(() => spin.displayText)
+        }
+        Controls.TextEditContext {
+            id: editContext
+            editor: number
+            hitArea: spin
+            step: steps => spin.finishEdit(steps)
+            onFocusLost: spin.finishEdit(0)
+        }
         contentItem: TextInput {
+            id: number
             objectName: spin.objectName + "Edit"
             text: spin.displayText
             font: spin.font
             color: range.form.colors["text.primary"]
+            selectionColor: range.form.colors["selection.textFill"]
+            selectedTextColor: range.form.colors["selection.text"]
             verticalAlignment: Text.AlignVCenter
             selectByMouse: true
             renderType: Text.NativeRendering
@@ -200,7 +220,7 @@ Item {
         down.indicator: StepArrow { increase: false; icon: "chevron_down_16_regular" }
         background: Controls.ScreenControlShape {
             radius: 4
-            fill: range.form.colors[spin.activeFocus ? "surface.input" : "control.fill.default"]
+            fill: range.form.colors[spin.editingFocus ? "surface.input" : "control.fill.default"]
             stroke: range.form.colors["control.border.default"]
             originRoot: range.form
             rootOrigin: range.form.screenOrigin
@@ -209,7 +229,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: parent.width - 6
                 height: 1
-                color: range.form.colors[spin.activeFocus ? "control.border.focus" : "border.strong"]
+                color: range.form.colors[spin.editingFocus ? "control.border.focus" : "border.strong"]
             }
         }
     }

@@ -87,6 +87,7 @@ FocusScope {
                 textFormat: TextEdit.PlainText
                 renderType: Text.NativeRendering
                 selectByMouse: true
+                Ui.TextEditContext { editor: input }
                 text: form.editor.lyricText
                 onTextChanged: if (form.editor.lyricText !== text) form.editor.lyricText = text
                 WheelHandler {
@@ -103,12 +104,16 @@ FocusScope {
         height: Math.max(count.implicitHeight, form.editor.toTableVisible ? 20 : 0)
         Label { id: count; anchors.top: parent.top; anchors.bottom: parent.bottom; text: form.editor.noteCount }
         FormButton {
+            id: toPreview
             objectName: "lyricToPreview"
             anchors.right: parent.right
             visible: form.editor.toTableVisible
             width: 40; height: 20; text: ">>"
-            Basic.ToolTip.text: qsTranslate("LyricInputItem", "split lyric to preview dialog")
-            Basic.ToolTip.visible: hovered
+            Ui.HoverToolTip {
+                colors: form.colors
+                text: qsTranslate("LyricInputItem", "split lyric to preview dialog")
+                pressed: toPreview.down
+            }
             onClicked: form.editor.toTableRequested()
         }
     }
@@ -177,8 +182,11 @@ FocusScope {
                     Accessible.name: qsTranslate("LyricInputItem", "Lyric Language :")
                     model: form.editor.languages
                     currentIndex: form.editor.languageIndex
-                    Basic.ToolTip.text: qsTranslate("LyricInputItem", "The chosen language ranks first. Characters the lyric engine cannot identify fall back to it.")
-                    Basic.ToolTip.visible: hovered
+                    Ui.HoverToolTip {
+                        colors: form.colors
+                        text: qsTranslate("LyricInputItem", "The chosen language ranks first. Characters the lyric engine cannot identify fall back to it.")
+                        pressed: language.down || language.popup.visible
+                    }
                     onActivated: index => form.editor.chooseLanguage(index)
                 }
             }

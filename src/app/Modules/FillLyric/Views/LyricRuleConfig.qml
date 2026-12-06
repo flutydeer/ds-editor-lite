@@ -90,11 +90,11 @@ FocusScope {
                 onClicked: config.editor.applyConfig()
             }
             Action {
+                id: test
                 objectName: "jumpToLyricRuleTest"
                 minimumLabelWidth: 70
                 text: config.testText
-                Basic.ToolTip.text: config.testTip
-                Basic.ToolTip.visible: hovered
+                Ui.HoverToolTip { colors: config.colors; text: config.testTip; pressed: test.down }
                 onClicked: config.editor.jumpToTestRequested()
             }
         }

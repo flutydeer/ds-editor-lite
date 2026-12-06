@@ -10,13 +10,15 @@ Basic.Menu {
     required property QtObject presenter
     required property QtObject sourceMenu
     property bool topLevel: false
+    property bool replacing: false
+    property var openingPosition: null
     property bool prepared: false
     property bool selectFirst: false
     property var spec: ({})
     readonly property point contentOrigin: Qt.point(leftPadding, topPadding)
     popupType: Basic.Popup.Window
     cascade: true
-    modal: true
+    modal: false
     dim: false
     focus: true
     margins: 0
@@ -24,34 +26,33 @@ Basic.Menu {
     rightPadding: spec.right ?? 0
     topPadding: spec.top ?? 0
     bottomPadding: spec.bottom ?? 0
-    width: Math.max(1, spec.width ?? 1)
-    height: Math.max(1, Math.min(Screen.desktopAvailableHeight, spec.height ?? 1))
+    implicitWidth: Math.max(1, spec.width ?? 1)
+    implicitHeight: Math.max(1, Math.min(Screen.desktopAvailableHeight, spec.height ?? 1))
     delegate: ApplicationMenuRow { menuOwner: menu }
 
     function rebuild() {
         spec = presenter.prepare(sourceMenu)
-        MenuContents.replace(menu, spec.rows ?? [], createRow, createSubmenu,
-                             (item, row) => { item.entry = row })
+        const rows = spec.rows ?? []
+        const sameActions = rows.length === count && rows.every((row, index) => {
+            const item = itemAt(index)
+            return row.separator ? "rowHeight" in item : item.entry?.command === row.command
+        })
+        if (sameActions) {
+            rows.forEach((row, index) => {
+                if (row.separator)
+                    itemAt(index).rowHeight = row.height
+                else
+                    itemAt(index).entry = row
+            })
+        } else {
+            MenuContents.replace(menu, rows, createRow, createSubmenu,
+                                 (item, row) => { item.entry = row })
+        }
         prepared = true
     }
-    function switchTo(source: QtObject, anchor: Item, keyboard: bool) {
-        for (let i = 0; i < count; ++i) {
-            const nested = itemAt(i).subMenu
-            if (nested && nested.visible)
-                nested.close()
-        }
-        presenter.dismissed(sourceMenu, contentItem, false)
-        sourceMenu = source
-        title = anchor.text
-        selectFirst = keyboard
-        rebuild()
-        currentIndex = -1
-        popup(anchor, Qt.point(0, anchor.height))
-        // The popup owns key handling when there is no highlighted row.
-        contentItem.parent.forceActiveFocus(Qt.PopupFocusReason)
-        presenter.presented(sourceMenu, contentItem)
-        if (keyboard)
-            firstEnabled()
+    function openAt(anchor: Item, position: point) {
+        openingPosition = anchor.mapToGlobal(position)
+        popup(anchor, position)
     }
     function createRow(row) {
         return row.separator
@@ -88,12 +89,13 @@ Basic.Menu {
             firstEnabled()
     }
     onClosed: {
-        presenter.dismissed(sourceMenu, contentItem)
+        if (topLevel)
+            presenter.dismissed(sourceMenu, contentItem, !replacing)
+        else
+            presenter.dismissed(sourceMenu, contentItem)
         prepared = false
-        if (topLevel) {
+        if (topLevel)
             strip.finishedMenu(menu)
-            destroy()
-        }
     }
     Component { id: rowComponent; ApplicationMenuRow { menuOwner: menu } }
     Component {
@@ -124,10 +126,6 @@ Basic.Menu {
     }
     contentItem: ListView {
         id: options
-        Window.onWindowChanged: {
-            if (menu.strip && menu.strip.nativePopupFrame)
-                menu.presenter.prepareOpaqueSurface(options, menu.strip.popupSurface)
-        }
         model: menu.contentModel
         // The menu moves focus between rows and the list follows as a viewport.
         currentIndex: -1
@@ -146,10 +144,10 @@ Basic.Menu {
             event.accepted = true
         }
     }
-    background: Rectangle {
-        radius: menu.strip.nativePopupFrame ? 0 : 6
+    background: PopupSurface {
+        popup: menu
+        initialPosition: menu.openingPosition
         color: menu.strip.popupSurface
-        border.width: menu.strip.nativePopupFrame ? 0 : 1
         border.color: menu.strip.popupBorder
     }
 }

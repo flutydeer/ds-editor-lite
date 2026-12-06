@@ -41,7 +41,7 @@ Item {
         hintedSinger = null
         popupTrack = track
         originalColor = track.paletteIndex
-        trackMenu.popup(sidebar, point)
+        trackMenu.openAt(sidebar, point)
     }
     function openSingers(track, button) {
         if (!track || singers.visible) return
@@ -50,7 +50,7 @@ Item {
         popupTrack = track
         singers.opener = button
         singers.setEntries(track.singerMenu())
-        singers.popup(button, 0, button.height)
+        singers.openBelow(button)
     }
     function revealRow(index) {
         if (index < 0 || index >= tracks.trackCount)
@@ -428,7 +428,9 @@ Item {
         controlFont: sidebar.controlFont
         colors: sidebar.colors
         FontMetrics { id: menuMetrics; font: sidebar.controlFont }
-        width: 12 + Math.max(114, menuMetrics.advanceWidth(insertChoice.text) + 44, menuMetrics.advanceWidth(colorMenu.title) + 58)
+        measuredWidth: rowWidth(Math.ceil(Math.max(menuMetrics.advanceWidth(insertChoice.text),
+                                                   menuMetrics.advanceWidth(removeChoice.text),
+                                                   menuMetrics.advanceWidth(colorMenu.title))), true, 20)
         QuickMenuChoice {
             id: insertChoice
             colors: sidebar.colors
@@ -439,6 +441,7 @@ Item {
             onTriggered: if (sidebar.popupTrack) sidebar.popupTrack.insertAfter()
         }
         QuickMenuChoice {
+            id: removeChoice
             colors: sidebar.colors
             menuFont: sidebar.controlFont
             objectName: "removeTrack"
@@ -450,11 +453,12 @@ Item {
             id: colorMenu
             width: swatchGrid.implicitWidth + leftPadding + rightPadding
             objectName: "trackColorMenu"
+            readonly property string glyph: "color_16_regular"
             title: qsTranslate("TrackControlView", "Track color")
             popupType: Basic.Popup.Window
             padding: 6
             onClosed: if (sidebar.popupTrack) sidebar.popupTrack.cancelColorPreview()
-            background: Rectangle { color: sidebar.color("surface.popup"); border.color: sidebar.color("control.border.default") }
+            background: PopupSurface { popup: colorMenu; color: sidebar.color("surface.popup"); border.color: sidebar.color("control.border.default") }
             Basic.MenuItem {
                 id: swatchGrid
                 implicitWidth: 104
