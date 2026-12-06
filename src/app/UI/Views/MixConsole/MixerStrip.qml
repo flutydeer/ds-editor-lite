@@ -207,7 +207,8 @@ Item {
     Item {
         id: indexArea
         y: strip.height - 1 - height
-        width: strip.width - 1; height: 20
+        width: strip.width - 1
+        height: Math.max(20, indexLabel.implicitHeight)
         visible: strip.channel && !strip.channel.master
         ScreenControlShape {
             anchors.fill: parent
@@ -216,8 +217,10 @@ Item {
             squareEdges: Qt.TopEdge
         }
         Label {
+            id: indexLabel
             anchors.fill: parent
             objectName: "lbIndex"
+            clip: true
             backgroundColor: strip.channel ? strip.channel.indexColor : "transparent"
             color: strip.channel ? strip.channel.indexTextColor : "transparent"
             text: strip.number.toLocaleString(Qt.locale(), "f", 0)

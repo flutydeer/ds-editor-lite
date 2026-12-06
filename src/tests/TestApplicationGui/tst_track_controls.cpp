@@ -33,6 +33,7 @@
 
 #include <QAccessible>
 #include <QApplication>
+#include <QFontMetrics>
 #include <QInputMethodEvent>
 #include <QLocale>
 #include <QContextMenuEvent>
@@ -424,7 +425,7 @@ static void exerciseWorkspaceMixerGestures(AppContext *context, bool master, Mix
             const auto original = QApplication::font();
             const auto restoreFont = qScopeGuard([&] { QApplication::setFont(original); });
             auto enlarged = original;
-            enlarged.setPixelSize(qMax(original.pixelSize(), 13) + 4);
+            enlarged.setPixelSize(qMax(original.pixelSize(), 20) + 4);
             QApplication::setFont(enlarged);
             for (const auto *control : {arrangement->trackList()->rootObject(),
                                         arrangement->trackListHeader()->rootObject(),
@@ -434,6 +435,11 @@ static void exerciseWorkspaceMixerGestures(AppContext *context, bool master, Mix
                          enlarged.pixelSize());
             }
             QCOMPARE(arrangement->canvas()->canvasFont().pixelSize(), enlarged.pixelSize());
+            auto *trackNumber = TestSupport::findQuickItem(stripFor(channel), [](QQuickItem *item) {
+                return item->objectName() == QStringLiteral("lbIndex");
+            });
+            QVERIFY(trackNumber && trackNumber->isVisible());
+            QVERIFY(trackNumber->height() >= QFontMetrics(enlarged).height());
         }
 
         auto *label = TestSupport::findQuickItem(stripFor(channel), [](QQuickItem *item) {

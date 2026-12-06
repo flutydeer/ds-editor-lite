@@ -1,4 +1,5 @@
 import QtQuick
+import DsEditor.Controls
 
 Item {
     id: workspace
@@ -90,6 +91,7 @@ Item {
         height: workspace.dividerHeight
         visible: workspace.split
         cursorShape: Qt.SplitVCursor
+        hoverEnabled: true
         preventStealing: true
         acceptedButtons: Qt.LeftButton
         Accessible.role: Accessible.Splitter
@@ -101,6 +103,12 @@ Item {
             if (pressed)
                 workspace.moveDivider(mapToItem(workspace, mouse.x, mouse.y).y
                                       - pressOffset - titlePane.height)
+        }
+        SplitterHighlight {
+            width: parent.width
+            height: 2
+            anchors.verticalCenter: parent.verticalCenter
+            highlighted: divider.containsMouse || divider.pressed
         }
     }
 }

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
+import DsEditor.Controls
 import "qrc:/ui" as Ui
 
 FocusScope {
@@ -45,10 +46,10 @@ FocusScope {
             id: panes
             Layout.fillWidth: true
             Layout.fillHeight: true
-            handle: Rectangle {
+            handle: SplitterHighlight {
                 implicitWidth: 4
-                color: Basic.SplitHandle.pressed || Basic.SplitHandle.hovered
-                       ? config.colors["border.default"] : "transparent"
+                color: config.colors["border.default"]
+                highlighted: Basic.SplitHandle.pressed || Basic.SplitHandle.hovered
             }
             Ui.LyricRuleList {
                 Basic.SplitView.minimumWidth: 112

@@ -15,6 +15,7 @@
 #include "Modules/Import/DocumentImportController.h"
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
 #include "UI/Controls/LevelMeterManager.h"
+#include "UI/Controls/SplitterHighlightItem.h"
 #include "AppContext.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
@@ -46,15 +47,34 @@ namespace {
         explicit TrackSplitterHandle(QQuickItem *parent) : QQuickItem(parent) {
             setCursor(Qt::SplitHCursor);
             setAcceptedMouseButtons(Qt::LeftButton);
+            setAcceptHoverEvents(true);
             setKeepMouseGrab(true);
-            setZ(1);
+            setZ(2);
         }
 
         std::function<void(qreal)> moveSplitter;
 
     private:
+        void geometryChange(const QRectF &next, const QRectF &previous) override {
+            QQuickItem::geometryChange(next, previous);
+            m_highlight.setX(splitterHitWidth / 2 - 1);
+            m_highlight.setSize({2, next.height()});
+        }
+
+        void hoverEnterEvent(QHoverEvent *) override {
+            m_hovered = true;
+            updateHighlight();
+        }
+
+        void hoverLeaveEvent(QHoverEvent *) override {
+            m_hovered = false;
+            updateHighlight();
+        }
+
         void mousePressEvent(QMouseEvent *event) override {
             m_pressOffset = parentItem()->mapFromScene(event->scenePosition()).x() - x();
+            m_pressed = true;
+            updateHighlight();
             event->accept();
         }
 
@@ -64,7 +84,23 @@ namespace {
             event->accept();
         }
 
+        void mouseReleaseEvent(QMouseEvent *event) override {
+            m_hovered = contains(event->position());
+            mouseUngrabEvent();
+            event->accept();
+        }
+
+        void mouseUngrabEvent() override {
+            m_pressed = false;
+            updateHighlight();
+        }
+
+        void updateHighlight() { m_highlight.setHighlighted(m_hovered || m_pressed); }
+
+        SplitterHighlightItem m_highlight{this};
         qreal m_pressOffset = 0;
+        bool m_hovered = false;
+        bool m_pressed = false;
     };
 }
 

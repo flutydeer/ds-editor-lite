@@ -86,8 +86,6 @@ void PianoRollEditorView::ensureQuickPresentation() {
         const auto *theme = ThemeManager::instance();
         m_quickContent->setProperty(
             "backgroundColor", theme->semanticColor(QStringLiteral("piano.roll.background")));
-        m_quickContent->setProperty(
-            "dividerColor", theme->semanticColor(QStringLiteral("selection.border")));
     };
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, updateAppearance);
     updateAppearance();

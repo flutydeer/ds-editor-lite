@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 
 Item {
     id: form
@@ -63,12 +64,11 @@ Item {
                     resizeBy(activeTranslation.x)
             }
         }
-        Rectangle {
+        SplitterHighlight {
             anchors.horizontalCenter: parent.horizontalCenter
             width: 2
             height: parent.height
-            color: form.colors["accent.subtle"]
-            visible: drag.active || hover.hovered
+            highlighted: drag.active || hover.hovered
         }
     }
 }

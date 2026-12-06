@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 
 Item {
     id: pane
@@ -7,7 +8,6 @@ Item {
     required property int pianoMinimumHeight
     required property int parameterMinimumHeight
     property color backgroundColor
-    property color dividerColor
     property bool showPiano: true
     property bool showParameters: true
     property real parameterExtent: parameterMinimumHeight
@@ -78,12 +78,11 @@ Item {
                     resizeBy(activeTranslation.y)
             }
         }
-        Rectangle {
+        SplitterHighlight {
             width: parent.width
             height: 2
             anchors.verticalCenter: parent.verticalCenter
-            color: pane.dividerColor
-            visible: hover.hovered || drag.active
+            highlighted: hover.hovered || drag.active
         }
     }
 }
