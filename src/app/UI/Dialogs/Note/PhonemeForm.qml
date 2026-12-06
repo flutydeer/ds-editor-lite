@@ -17,8 +17,9 @@ FocusScope {
     implicitWidth: 400
     implicitHeight: 192 + formSpacing + 28
     FontMetrics { id: fontMetrics; font: form.controlFont }
-    readonly property int languageWidth: Math.ceil(controller.languageLabels.reduce(
-        (width, name) => Math.max(width, fontMetrics.advanceWidth(name)), 0)) + 52
+    readonly property int languageLabelWidth: Math.ceil(controller.languageLabels.reduce(
+        (width, name) => Math.max(width, fontMetrics.advanceWidth(name)), 0))
+    readonly property int languageWidth: languageLabelWidth + 52
 
     component FormButton: ThemedTextButton {
         colors: form.colors
@@ -78,40 +79,40 @@ FocusScope {
                     radius: 6
                     color: hover.hovered ? form.colors["control.fill.default"] : "transparent"
                 }
-                RowLayout {
+                Row {
+                    id: fields
                     anchors.left: parent.left
                     anchors.leftMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
                     width: Math.max(0, Math.min(actions.x - x - spacing,
                                     form.languageWidth + 80 + onset.implicitWidth + 2 * spacing))
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: form.languageWidth
-                        Layout.minimumWidth: 0
-                        Layout.preferredHeight: 24
-                        ThemedChoice {
-                            objectName: "phoneLanguage"
-                        anchors.fill: parent
-                            colors: form.colors
-                            originRoot: form
-                            rootOrigin: form.rootOrigin
-                            underlyingColor: form.colors["surface.window"]
-                            font: form.controlFont
-                            model: form.controller.languageLabels
-                            currentIndex: form.languageCodes.indexOf(phone.model.language)
-                            onActivated: row => phone.model.language = form.languageCodes[row]
-                            maximumPopupHeight: Math.min(360, spaceForPopup)
-                        popup.width: Math.max(width, form.languageWidth)
-                            popupType: Basic.Popup.Item
-                            Accessible.name: qsTranslate("PhonemeEditorDialog", "Language")
-                        }
+                    readonly property real inputWidth: Math.max(0, width - onset.implicitWidth - 2 * spacing)
+                    ThemedChoice {
+                        id: language
+                        objectName: "phoneLanguage"
+                        width: fields.inputWidth - nameField.width
+                        height: 24
+                        colors: form.colors
+                        originRoot: form
+                        rootOrigin: form.rootOrigin
+                        underlyingColor: form.colors["surface.window"]
+                        font: form.controlFont
+                        model: form.controller.languageLabels
+                        currentIndex: form.languageCodes.indexOf(phone.model.language)
+                        onActivated: row => phone.model.language = form.languageCodes[row]
+                        maximumPopupHeight: Math.min(360, spaceForPopup)
+                        popup.width: Math.max(language.width, form.languageWidth)
+                        popupType: Basic.Popup.Item
+                        Accessible.name: qsTranslate("PhonemeEditorDialog", "Language")
                     }
                     ThemedTextField {
+                        id: nameField
                         objectName: "phoneName"
-                        Layout.preferredWidth: 80
-                        Layout.minimumWidth: 80
-                        Layout.preferredHeight: 24
+                        readonly property real spaceAfterLanguage: fields.inputWidth - form.languageLabelWidth
+                                                                  - language.leftPadding - language.rightPadding
+                        width: Math.min(fields.inputWidth, Math.max(48, Math.min(80, spaceAfterLanguage)))
+                        height: 24
                         colors: form.colors
                         originRoot: form
                         rootOrigin: form.rootOrigin
@@ -122,8 +123,8 @@ FocusScope {
                         Accessible.name: qsTranslate("PhonemeEditorDialog", "Phoneme")
                     }
                     Item {
-                        Layout.preferredWidth: onset.implicitWidth
-                        Layout.preferredHeight: 24
+                        width: onset.implicitWidth
+                        height: 24
                         DialogCheckBox {
                             id: onset
                             objectName: "phoneOnset"
