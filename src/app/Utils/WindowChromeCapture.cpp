@@ -138,8 +138,29 @@ void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window, DocumentWi
         QDir(directory).filePath(QStringLiteral("modules/01-workspace/title-bar-%1").arg(mode));
 
     qInfo("Chrome capture armed: %s.png in %d ms", qPrintable(basePath), delay);
-    QTimer::singleShot(0, &window, [&window] { movePointerAway(window); });
+    QTimer::singleShot(0, &window, [&window] {
+        window.raise();
+        window.requestActivate();
+        movePointerAway(window);
+    });
     QTimer::singleShot(delay, &window, [&window, &documents, basePath, directory, mode, nativeFrame] {
+        if (!window.isActive()) {
+            QEventLoop activation;
+            QObject::connect(&window, &QWindow::activeChanged, &activation, [&] {
+                if (window.isActive())
+                    activation.quit();
+            });
+            QTimer::singleShot(3000, &activation, &QEventLoop::quit);
+            window.raise();
+            window.requestActivate();
+            if (!window.isActive())
+                activation.exec(QEventLoop::ExcludeUserInputEvents);
+            if (!window.isActive()) {
+                qCritical("Main window did not activate for the screenshot");
+                QCoreApplication::exit(2);
+                return;
+            }
+        }
         if (!QDir().mkpath(QFileInfo(basePath).absolutePath())) {
             qCritical("Cannot create chrome capture directory: %s", qPrintable(basePath));
             QCoreApplication::exit(2);

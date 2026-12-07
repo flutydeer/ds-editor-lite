@@ -1,5 +1,5 @@
 #include "tst_application_gui.h"
-#include "../TestSupport/PresentationMarker.h"
+#include <lite/GUI/Utils/PresentationMarker.h>
 #include "TransportInput.h"
 #include "UI/Views/Common/TimelineMarkerPopup.h"
 #include "UI/Views/TrackEditor/TrackCanvasItem.h"
@@ -31,6 +31,7 @@
 #include "Modules/ProjectConverters/MidiConfigPage.h"
 #include "Modules/ProjectFormats/ProjectImportConfigDialog.h"
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
+#include "Modules/FillLyric/Views/LyricPreviewItem.h"
 #include "UI/Dialogs/Audio/AudioExportDialog.h"
 #include "UI/Dialogs/Audio/AudioExportProgressDialog.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
@@ -602,7 +603,7 @@ namespace {
         QImage frame = presentedClientFrame(window, report);
         bool synchronized = true;
         if (!frame.isNull()) {
-            TestSupport::PresentationMarker marker(*window.contentItem());
+            WindowCapture::PresentationMarker marker(*window.contentItem());
             marker.setPosition(QPointF(window.width() / 2, window.height() / 2));
             const auto awaitMarker = [&](bool visible) {
                 window.update();
@@ -739,6 +740,28 @@ namespace {
                            return dialog.size() == captureSize && root &&
                                root->size() == QSizeF(captureSize);
                        }), QStringLiteral("The lyric dialog did not lay out its capture size"));
+    }
+
+    void selectLyricGalleryTab(LyricDialog &dialog, int index, const QString &title) {
+        dialog.setCurrentTab(index);
+        resizeLyricGalleryDialog(dialog);
+        auto *tabs = TestSupport::lyricRuleControl(dialog.formItem(), QStringLiteral("lyricTabs"));
+        requireCapture(QTest::qWaitFor([&] {
+                           return dialog.currentTab() == index &&
+                               TestSupport::findQuickItem(tabs, [&title](const QQuickItem *item) {
+                                   return item->isVisible() && item->property("checked").toBool() &&
+                                       item->property("text").toString() == title;
+                               });
+                       }), QStringLiteral("The lyric gallery tab was not selected: %1").arg(title));
+    }
+
+    void activateLyricGalleryButton(QQuickItem *page, const QString &name) {
+        QQuickItem *button = nullptr;
+        requireCapture(QTest::qWaitFor([&] {
+                           button = LyricInput::item(page, name);
+                           return button && button->isVisible() && button->isEnabled();
+                       }) && QMetaObject::invokeMethod(button, "click"),
+                       QStringLiteral("Could not activate lyric gallery button %1").arg(name));
     }
 
     class Gallery {
@@ -1755,65 +1778,68 @@ void ApplicationGuiTests::captureUiGallery() try {
         QList<Note *> notes;
         for (auto *note : singingClip->notes())
             notes.append(note);
-        for (bool expanded : {false, true}) {
-            if (captureLyricRulePages && !expanded)
-                continue;
-            const QScopedValueRollback showText(appOptions->fillLyric()->baseVisible, true);
-            const QScopedValueRollback showPreview(appOptions->fillLyric()->extVisible, expanded);
-            LyricDialog dialog(singingClip, notes, singingClip->singerIdentifier(),
-                               std::make_shared<FillLyric::LyricLanguageContext>(
-                                   QStringList{TestSupport::fixtureLanguage()},
-                                   TestSupport::fixtureLanguage(), QString{}));
-            dialog.resize(960, 640);
-            dialog.show();
-            dialog.requestActivate();
-            QVERIFY(QTest::qWaitForWindowActive(&dialog));
-            auto *form = dialog.formItem();
-            QVERIFY(form);
-            if (captureLyricRulePages) {
-                const QStringList titles{LyricDialog::tr("Splitter"), LyricDialog::tr("Tagger")};
-                const QStringList names{QStringLiteral("SplitterConfigTab"),
-                                        QStringLiteral("TaggerConfigTab")};
-                for (int index = 0; index < titles.size(); ++index) {
-                    TestSupport::selectLyricRuleTab(form, titles.at(index));
-                    if (QTest::currentTestFailed())
-                        return;
-                    QCOMPARE(dialog.currentTab(), index + 1);
-                    resizeLyricGalleryDialog(dialog);
-                    const auto title = QStringLiteral("Fill lyrics - %1").arg(titles.at(index));
-                    gallery.take(dialog, Module::Lyrics, title);
-                    auto *view = TestSupport::lyricRuleControl(form, names.at(index));
-                    auto *list = LyricInput::item(view, QStringLiteral("lyricRuleList"));
-                    QVERIFY(view && list);
-                    list->forceActiveFocus();
-                    QTest::keyClick(&dialog, Qt::Key_Home);
-                    QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
-                    gallery.take(dialog, Module::Lyrics, title + QStringLiteral(" - Built-in"));
-                    LyricInput::click(view, LyricInput::item(view, QStringLiteral("addLyricRule")));
-                    if (titles.at(index) == LyricDialog::tr("Tagger"))
-                        LyricInput::click(view, LyricInput::item(view, QStringLiteral("addTaggerEntry")));
-                    gallery.take(dialog, Module::Lyrics, title + QStringLiteral(" - Custom"));
-                }
-                continue;
+        const QScopedValueRollback showText(appOptions->fillLyric()->baseVisible, true);
+        const QScopedValueRollback showPreview(appOptions->fillLyric()->extVisible,
+                                              captureLyricRulePages);
+        LyricDialog dialog(singingClip, notes, singingClip->singerIdentifier(),
+                           std::make_shared<FillLyric::LyricLanguageContext>(
+                               QStringList{TestSupport::fixtureLanguage()},
+                               TestSupport::fixtureLanguage(), QString{}));
+        dialog.resize(960, 640);
+        dialog.show();
+        dialog.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&dialog));
+        resizeLyricGalleryDialog(dialog);
+        auto *form = dialog.formItem();
+        QVERIFY(form);
+        if (captureLyricRulePages) {
+            const QStringList titles{LyricDialog::tr("Splitter"), LyricDialog::tr("Tagger")};
+            const QStringList names{QStringLiteral("SplitterConfigTab"),
+                                    QStringLiteral("TaggerConfigTab")};
+            for (int index = 0; index < titles.size(); ++index) {
+                selectLyricGalleryTab(dialog, index + 1, titles.at(index));
+                const auto title = QStringLiteral("Fill lyrics - %1").arg(titles.at(index));
+                auto *view = TestSupport::lyricRuleControl(form, names.at(index));
+                auto *list = LyricInput::item(view, QStringLiteral("lyricRuleList"));
+                QVERIFY(view && list);
+                gallery.take(dialog, Module::Lyrics, title);
+                list->forceActiveFocus();
+                QTest::keyClick(&dialog, Qt::Key_Home);
+                QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
+                gallery.take(dialog, Module::Lyrics, title + QStringLiteral(" - Built-in"));
+                activateLyricGalleryButton(view, QStringLiteral("addLyricRule"));
+                if (titles.at(index) == LyricDialog::tr("Tagger"))
+                    activateLyricGalleryButton(view, QStringLiteral("addTaggerEntry"));
+                gallery.take(dialog, Module::Lyrics, title + QStringLiteral(" - Custom"));
             }
+        } else {
             auto *input = dialog.findChild<FillLyric::LyricInputItem *>();
-            QVERIFY(input);
+            auto *preview = dialog.findChild<FillLyric::LyricPreviewItem *>();
+            QVERIFY(input && preview);
             input->setLyricText(QStringLiteral("la la la"));
             dialog.setLangNotes();
-            const auto name =
-                expanded ? QStringLiteral("Lyric preview") : QStringLiteral("Lyric input");
-            const auto bounds = form->mapRectToScene(form->boundingRect())
-                                    .marginsAdded(QMarginsF(12, 12, 12, 0));
-            gallery.takeQuick(dialog, Module::Lyrics, name, bounds);
+            for (const bool expanded : {false, true}) {
+                if (expanded) {
+                    activateLyricGalleryButton(input, QStringLiteral("lyricTogglePreview"));
+                    resizeLyricGalleryDialog(dialog);
+                    QTRY_VERIFY(!preview->cellLists().isEmpty());
+                }
+                QTRY_COMPARE(preview->isVisible(), expanded);
+                const auto name =
+                    expanded ? QStringLiteral("Lyric preview") : QStringLiteral("Lyric input");
+                const auto bounds = form->mapRectToScene(form->boundingRect())
+                                        .marginsAdded(QMarginsF(12, 12, 12, 0));
+                gallery.takeQuick(dialog, Module::Lyrics, name, bounds);
 #ifdef Q_OS_WIN
-            QString reason;
-            const auto image = capturePresentedClient(dialog, reason);
-            QVERIFY2(!image.isNull(), qPrintable(reason));
-            QDir path(output);
-            QVERIFY(path.mkpath(QStringLiteral("native")));
-            QVERIFY(image.copy(scenePixels(bounds, dialog.effectiveDevicePixelRatio()))
-                        .save(path.filePath(QStringLiteral("native/%1.png").arg(name))));
+                QString reason;
+                const auto image = capturePresentedClient(dialog, reason);
+                QVERIFY2(!image.isNull(), qPrintable(reason));
+                QDir path(output);
+                QVERIFY(path.mkpath(QStringLiteral("native")));
+                QVERIFY(image.copy(scenePixels(bounds, dialog.effectiveDevicePixelRatio()))
+                            .save(path.filePath(QStringLiteral("native/%1.png").arg(name))));
 #endif
+            }
         }
         gallery.writeSheet();
         return;
@@ -2698,6 +2724,8 @@ void ApplicationGuiTests::captureUiGallery() try {
     PhonemeEditorDialog phonemes(notes.first(), controls);
     gallery.show(phonemes, Module::Lyrics, QStringLiteral("Edit phonemes"));
     {
+        const QScopedValueRollback showText(appOptions->fillLyric()->baseVisible, true);
+        const QScopedValueRollback showPreview(appOptions->fillLyric()->extVisible, false);
         LyricDialog lyrics(singingClip, notes, singingClip->singerIdentifier(),
                            std::make_shared<FillLyric::LyricLanguageContext>(
                                QStringList{TestSupport::fixtureLanguage()},
@@ -2706,32 +2734,36 @@ void ApplicationGuiTests::captureUiGallery() try {
         lyrics.show();
         lyrics.requestActivate();
         auto *base = lyrics.findChild<FillLyric::LyricInputItem *>();
-        QVERIFY(base);
+        auto *preview = lyrics.findChild<FillLyric::LyricPreviewItem *>();
+        QVERIFY(base && preview);
         base->setLyricText(QStringLiteral("la la la"));
         resizeLyricGalleryDialog(lyrics);
+        QVERIFY(!preview->isVisible());
         gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics"));
-        auto *toggle = LyricInput::item(base, QStringLiteral("lyricTogglePreview"));
-        QVERIFY(toggle);
-        LyricInput::click(base, toggle);
+
+        activateLyricGalleryButton(base, QStringLiteral("lyricTogglePreview"));
         resizeLyricGalleryDialog(lyrics);
+        QTRY_VERIFY(preview->isVisible() && !preview->size().isEmpty() &&
+                    !preview->cellLists().isEmpty());
         gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics - preview"));
         auto *form = lyrics.formItem();
         QVERIFY(form);
-        for (const auto &title : {LyricDialog::tr("Splitter"), LyricDialog::tr("Tagger"),
-                                  LyricDialog::tr("Test"), LyricDialog::tr("Help")}) {
-            TestSupport::selectLyricRuleTab(form, title);
-            if (QTest::currentTestFailed())
-                return;
-            resizeLyricGalleryDialog(lyrics);
+        const QStringList titles{LyricDialog::tr("Splitter"), LyricDialog::tr("Tagger"),
+                                 LyricDialog::tr("Test"), LyricDialog::tr("Help")};
+        for (int index = 0; index < titles.size(); ++index) {
+            const auto &title = titles.at(index);
+            selectLyricGalleryTab(lyrics, index + 1, title);
             if (title == LyricDialog::tr("Test")) {
                 auto *test = TestSupport::lyricRuleControl(form, QStringLiteral("RuleTestTab"));
+                QVERIFY(test);
                 auto *input = LyricInput::item(test, QStringLiteral("testInputEdit"));
-                auto *run = LyricInput::item(test, QStringLiteral("runLyricRuleTest"));
-                auto *result = LyricInput::item(test, QStringLiteral("testSplitOutput"));
-                QVERIFY(input && run && result);
-                input->setProperty("text", QStringLiteral("la la la"));
-                LyricInput::click(test, run);
-                QTRY_VERIFY(!result->property("text").toString().isEmpty());
+                auto *split = LyricInput::item(test, QStringLiteral("testSplitOutput"));
+                auto *tags = LyricInput::item(test, QStringLiteral("testTagOutput"));
+                QVERIFY(input && split && tags);
+                QVERIFY(input->setProperty("text", QStringLiteral("la la la")));
+                activateLyricGalleryButton(test, QStringLiteral("runLyricRuleTest"));
+                QTRY_VERIFY(!split->property("text").toString().isEmpty() &&
+                            !tags->property("text").toString().isEmpty());
             }
             gallery.take(lyrics, Module::Lyrics,
                          QStringLiteral("Fill lyrics - %1").arg(title));

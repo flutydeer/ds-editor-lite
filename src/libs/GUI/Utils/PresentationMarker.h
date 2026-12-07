@@ -6,8 +6,13 @@
 #include <QQuickPaintedItem>
 #include <QQuickWindow>
 #include <QScreen>
+#include <functional>
 
-namespace TestSupport {
+namespace WindowCapture {
+    // Return original compositor bytes after the newly submitted scene becomes visible.
+    QByteArray capturePresentedFrame(QQuickWindow &window,
+                                     const std::function<QByteArray()> &readFrame, QString &reason);
+
     class PresentationMarker final : public QQuickPaintedItem {
     public:
         explicit PresentationMarker(QQuickItem &parent) : QQuickPaintedItem(&parent) {
@@ -17,8 +22,25 @@ namespace TestSupport {
 
         bool presentIn(const QImage &frame) const {
             const auto dpr = window()->effectiveDevicePixelRatio();
-            return matches(frame, (mapToScene(QPointF(3, 3)) * dpr).toPoint(), first) &&
-                   matches(frame, (mapToScene(QPointF(9, 3)) * dpr).toPoint(), second);
+            const auto a = (mapToScene(QPointF(3, 3)) * dpr).toPoint();
+            const auto b = (mapToScene(QPointF(9, 3)) * dpr).toPoint();
+            return matches(frame, a, first) && matches(frame, b, second);
+        }
+
+        // The native capture includes a title bar and compositor shadow around the client.
+        bool presentInWindowFrame(const QImage &frame) const {
+            const auto dpr = window()->effectiveDevicePixelRatio();
+            const auto padding = frame.size() - window()->size() * dpr;
+            const auto a = (mapToScene(QPointF(3, 3)) * dpr).toPoint();
+            const auto b = (mapToScene(QPointF(9, 3)) * dpr).toPoint();
+            for (int y = 0; y <= padding.height(); ++y) {
+                for (int x = 0; x <= padding.width(); ++x) {
+                    const QPoint offset(x, y);
+                    if (matches(frame, offset + a, first) && matches(frame, offset + b, second))
+                        return true;
+                }
+            }
+            return false;
         }
 
         bool presentedOnScreen() const {
@@ -44,7 +66,7 @@ namespace TestSupport {
             if (!frame.rect().contains(at))
                 return false;
             const auto actual = frame.pixelColor(at);
-            return qAbs(actual.red() - expected.red()) <= 8 &&
+            return actual.alpha() >= 247 && qAbs(actual.red() - expected.red()) <= 8 &&
                    qAbs(actual.green() - expected.green()) <= 8 &&
                    qAbs(actual.blue() - expected.blue()) <= 8;
         }

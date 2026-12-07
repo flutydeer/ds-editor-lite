@@ -1,4 +1,5 @@
 #include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/GUI/Utils/PresentationMarker.h>
 
 #include <lite/GUI/Theme/ThemeManager.h>
 
@@ -281,7 +282,7 @@ void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &surface) {
         window.contentLayoutRect.size.height);
 }
 
-bool WindowFrameUtils::captureChrome(QWindow *target, const std::function<QImage()> &client,
+bool WindowFrameUtils::captureChrome(QQuickWindow *target, const std::function<QImage()> &client,
                                      const QString &filePath, QString *captureMethod,
                                      CaptureBounds, const QString &requiredSource) {
     if (captureMethod)
@@ -311,6 +312,9 @@ bool WindowFrameUtils::captureChrome(QWindow *target, const std::function<QImage
         qWarning("Chrome capture has no NSWindow");
         return false;
     }
+    const auto sameWindow = [&] {
+        return live && live->handle() && live->winId() == nativeId && view.window == window;
+    };
     QString fallbackReason;
 #  if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140400
     const bool requireCompositor = requiredSource == QStringLiteral("screencapturekit-window");
@@ -321,11 +325,17 @@ bool WindowFrameUtils::captureChrome(QWindow *target, const std::function<QImage
                 auto *next = [NSDate dateWithTimeIntervalSinceNow:0.15 * attempt];
                 [[NSRunLoop currentRunLoop] runUntilDate:next];
             }
-            if (!live || !live->handle() || live->winId() != nativeId || view.window != window)
+            if (!sameWindow())
                 return false;
             const auto frameSize = window.frame.size;
-            const auto png = captureCompositedWindow(window, fallbackReason, true, requireCompositor);
-            if (!live || !live->handle() || live->winId() != nativeId || view.window != window)
+            const auto png = WindowCapture::capturePresentedFrame(*target, [&]() -> QByteArray {
+                if (!sameWindow()) {
+                    fallbackReason = QStringLiteral("Window changed during ScreenCaptureKit capture");
+                    return {};
+                }
+                return captureCompositedWindow(window, fallbackReason, true, requireCompositor);
+            }, fallbackReason);
+            if (!sameWindow())
                 return false;
             if (!NSEqualSizes(frameSize, window.frame.size)) {
                 fallbackReason = QStringLiteral("The window resized during compositor capture");
@@ -368,19 +378,34 @@ bool WindowFrameUtils::captureChrome(QWindow *target, const std::function<QImage
           bounds.size.width, bounds.size.height, clientRect.size.width, clientRect.size.height,
           topInset, view.safeAreaInsets.top, window.screen.safeAreaInsets.top,
           static_cast<unsigned long>(window.styleMask));
-    NSBitmapImageRep *rep = [frameView bitmapImageRepForCachingDisplayInRect:bounds];
-    if (!rep) {
-        qWarning("Chrome capture could not allocate an AppKit bitmap");
+    QString cacheError;
+    const auto bytes = WindowCapture::capturePresentedFrame(*target, [&]() -> QByteArray {
+        @autoreleasepool {
+            if (!sameWindow() || [[window contentView] superview] != frameView ||
+                !NSEqualRects(frameView.bounds, bounds)) {
+                cacheError = QStringLiteral("Window changed during AppKit frame capture");
+                return {};
+            }
+            NSBitmapImageRep *rep = [frameView bitmapImageRepForCachingDisplayInRect:bounds];
+            if (!rep) {
+                cacheError = QStringLiteral("Could not allocate an AppKit frame bitmap");
+                return {};
+            }
+            [frameView cacheDisplayInRect:bounds toBitmapImageRep:rep];
+            NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+            if (!png) {
+                cacheError = QStringLiteral("Could not encode the AppKit frame bitmap");
+                return {};
+            }
+            return QByteArray(static_cast<const char *>(png.bytes),
+                              static_cast<qsizetype>(png.length));
+        }
+    }, cacheError);
+    if (bytes.isEmpty()) {
+        qWarning("AppKit frame capture failed: %s", qPrintable(cacheError));
         return false;
     }
-    [frameView cacheDisplayInRect:bounds toBitmapImageRep:rep];
-    NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-    if (!png)
-        return false;
-
-    const bool saved = writePng(
-        QByteArray(static_cast<const char *>(png.bytes), static_cast<qsizetype>(png.length)),
-        filePath);
+    const bool saved = writePng(bytes, filePath);
     if (saved && captureMethod)
         *captureMethod = QStringLiteral("appkit-frame-fallback");
     qInfo("Window capture: %s", saved ? "appkit-frame-fallback" : "failed to write PNG");

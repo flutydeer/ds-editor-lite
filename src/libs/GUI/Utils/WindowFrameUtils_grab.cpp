@@ -649,7 +649,7 @@ QImage WindowFrameUtils::capturePresentedClient(QQuickWindow &window, QString &r
     return captureDesktopWindow(&window, CaptureBounds::Default, reason, true).toImage();
 }
 
-bool WindowFrameUtils::captureChrome(QWindow *window, const std::function<QImage()> &client,
+bool WindowFrameUtils::captureChrome(QQuickWindow *window, const std::function<QImage()> &client,
                                     const QString &filePath, QString *captureMethod,
                                     CaptureBounds bounds, const QString &requiredSource) {
     if (captureMethod)

@@ -2,7 +2,7 @@
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/MainMenuControls.h"
 #include "../TestSupport/PanelControls.h"
-#include "../TestSupport/PresentationMarker.h"
+#include <lite/GUI/Utils/PresentationMarker.h>
 #include "Automation/CoreRuntime.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Window/DetachedPanelWindow.h"
@@ -244,7 +244,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     auto *panelHeader = bottom->titleBar()->quickContent();
     QCOMPARE(panelHeader->window(), static_cast<QQuickWindow *>(detached));
 #ifdef Q_OS_WIN
-    TestSupport::PresentationMarker marker(*panelHeader);
+    WindowCapture::PresentationMarker marker(*panelHeader);
     marker.setPosition({18, 6});
     const bool desktopCapture = QTest::qWaitFor([&] { return marker.presentedOnScreen(); }, 2000);
 #endif

@@ -54,7 +54,7 @@ public:
     [[nodiscard]] static QImage capturePresentedClient(QQuickWindow &window, QString &reason);
 
 private:
-    static bool captureChrome(QWindow *window, const std::function<QImage()> &client,
+    static bool captureChrome(QQuickWindow *window, const std::function<QImage()> &client,
                               const QString &filePath, QString *captureMethod, CaptureBounds bounds,
                               const QString &requiredSource);
 };
