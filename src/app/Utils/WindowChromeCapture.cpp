@@ -18,6 +18,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QWindow>
+#include <QCursor>
+#include <QEventLoop>
+#include <QPointer>
+#include <QRegion>
+#include <QScreen>
 
 namespace {
     // Let the first paint and initial document settle on a cold CI runner.
@@ -31,6 +36,59 @@ namespace {
         return {margins.left(), margins.top(), margins.right(), margins.bottom()};
     }
 } // namespace
+
+void WindowChromeCapture::movePointerAway(QQuickWindow &window) {
+    const QPointer<QQuickWindow> target(&window);
+    QRegion occupied;
+    for (const auto *topLevel : QGuiApplication::topLevelWindows()) {
+        if (topLevel->isVisible())
+            occupied += topLevel->frameGeometry().adjusted(-4, -4, 4, 4);
+    }
+    if (occupied.contains(QCursor::pos()) && window.screen()) {
+        QRect largest;
+        for (const auto *screen : QGuiApplication::screens()) {
+            const auto desktop = QRegion(screen->availableGeometry()).subtracted(occupied);
+            for (const auto &area : desktop) {
+                if (qint64(area.width()) * area.height() >
+                    qint64(largest.width()) * largest.height())
+                    largest = area;
+            }
+        }
+        const auto screen = window.screen()->availableGeometry();
+        // A full-screen window can cover the desktop. Keep the native pointer off the title bar.
+        QCursor::setPos(largest.isEmpty() ? QPoint(screen.right(), screen.center().y())
+                                         : largest.center());
+        QGuiApplication::sync();
+    }
+    // Synthetic test input can leave Quick's last hover position inside the window
+    // even when the system pointer is already elsewhere.
+    QEvent leave(QEvent::Leave);
+    if (target)
+        QCoreApplication::sendEvent(target, &leave);
+}
+
+bool WindowChromeCapture::prepareFrame(QQuickWindow &window) {
+    const QPointer<QQuickWindow> target(&window);
+    movePointerAway(window);
+    if (!target || !target->isExposed())
+        return false;
+    QEventLoop loop;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+    QObject::connect(target, &QObject::destroyed, &loop, &QEventLoop::quit);
+    // An older frame may already be in flight. Wait for a swap following the next scene sync.
+    QObject::connect(&window, &QQuickWindow::afterSynchronizing, &loop, [&] {
+        QObject::connect(&window, &QQuickWindow::frameSwapped, &loop, &QEventLoop::quit,
+                         Qt::QueuedConnection);
+    }, Qt::ConnectionType(Qt::DirectConnection | Qt::SingleShotConnection));
+    timeout.start(5000);
+    window.update();
+    loop.exec();
+    if (!timeout.isActive())
+        qWarning() << "Capture timed out waiting for a frame";
+    return target && target->isExposed() && timeout.isActive();
+}
 
 bool WindowChromeCapture::save(QQuickWindow &window, const QString &filePath, const QString &module,
                                const QString &caption, QString &captureMethod,
@@ -59,8 +117,9 @@ bool WindowChromeCapture::save(QQuickWindow &window, const QString &filePath, co
             }
         }
     }
-    return WindowFrameUtils::captureWindowChrome(window, filePath, &captureMethod, bounds,
-                                                requiredSource);
+    return prepareFrame(window) &&
+           WindowFrameUtils::captureWindowChrome(window, filePath, &captureMethod, bounds,
+                                                 requiredSource);
 }
 
 void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window, DocumentWindowManager &documents) {
@@ -79,6 +138,7 @@ void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window, DocumentWi
         QDir(directory).filePath(QStringLiteral("modules/01-workspace/title-bar-%1").arg(mode));
 
     qInfo("Chrome capture armed: %s.png in %d ms", qPrintable(basePath), delay);
+    QTimer::singleShot(0, &window, [&window] { movePointerAway(window); });
     QTimer::singleShot(delay, &window, [&window, &documents, basePath, directory, mode, nativeFrame] {
         if (!QDir().mkpath(QFileInfo(basePath).absolutePath())) {
             qCritical("Cannot create chrome capture directory: %s", qPrintable(basePath));

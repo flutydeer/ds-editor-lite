@@ -17,6 +17,8 @@ class DocumentWindowManager;
 // there once the window has settled, then quits. LITE_FORCE_NATIVE_FRAME picks
 // the frame mode for that run without touching the saved config.
 namespace WindowChromeCapture {
+    void movePointerAway(QQuickWindow &window);
+    bool prepareFrame(QQuickWindow &window);
     bool save(QQuickWindow &window, const QString &filePath, const QString &module,
               const QString &caption, QString &captureMethod,
               WindowFrameUtils::CaptureBounds bounds = WindowFrameUtils::CaptureBounds::Default);
