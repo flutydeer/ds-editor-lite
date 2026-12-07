@@ -2329,7 +2329,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         takeTracks(QStringLiteral("Rename a clip in place"));
         if (QTest::currentTestFailed())
             return;
-        QTest::keyClick(trackSurface, Qt::Key_Escape);
+        trackCanvas->cancelClipTitleEditing();
         QTRY_VERIFY(!field->isVisible());
     }
 

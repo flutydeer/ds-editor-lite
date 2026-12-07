@@ -535,6 +535,9 @@ namespace {
         backdrop.setColor(qEnvironmentVariable("LITE_CAPTURE_THEME") == QStringLiteral("light")
                              ? QColor(244, 244, 244)
                              : QColor(30, 30, 30));
+        // Raising an owned dialog can also raise its owner. Keep the backdrop above
+        // that owner and below the dialog so the shadow has a uniform background.
+        backdrop.setTransientParent(window->transientParent());
         backdrop.setScreen(screen);
         backdrop.setGeometry(captureRect);
         backdrop.show();
