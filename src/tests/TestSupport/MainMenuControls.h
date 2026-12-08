@@ -15,6 +15,18 @@
 #include <QTest>
 
 namespace TestSupport {
+    inline QAction *findMainMenuCommand(const MainMenuView &menu, const QString &label) {
+        for (auto *entry : menu.topLevelMenuActions()) {
+            if (auto *submenu = QuickMenu::fromAction(entry)) {
+                for (auto *action : submenu->actions()) {
+                    if (action->text().remove(u'&').startsWith(label))
+                        return action;
+                }
+            }
+        }
+        return nullptr;
+    }
+
     inline void resizeInlineMenu(MainMenuView &menu, int width) {
         auto *strip = menu.quickStrip();
         QVERIFY(strip && strip->parentItem());

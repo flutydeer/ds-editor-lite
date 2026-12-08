@@ -2867,22 +2867,8 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
     auto *menu = detached->menuView();
     QVERIFY(menu);
 
-    const auto findCommand = [menu](const QString &label) -> QAction * {
-        for (auto *entry : menu->topLevelMenuActions()) {
-            auto *submenu = QuickMenu::fromAction(entry);
-            if (!submenu)
-                continue;
-            for (auto *action : submenu->actions()) {
-                auto text = action->text();
-                text.remove(QLatin1Char('&'));
-                if (text.startsWith(label))
-                    return action;
-            }
-        }
-        return nullptr;
-    };
     for (const auto *label : {"General", "Manage packages", "About..."}) {
-        auto *action = findCommand(QString::fromLatin1(label));
+        auto *action = TestSupport::findMainMenuCommand(*menu, QString::fromLatin1(label));
         QVERIFY2(action, label);
         action->trigger();
         QPointer<QWindow> modal;

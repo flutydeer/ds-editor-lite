@@ -15,6 +15,7 @@
 #include "EditorFrameProfile.h"
 
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/MainMenuControls.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/WaveFixture.h"
@@ -732,19 +733,16 @@ namespace {
             throw std::runtime_error(message.toStdString());
     }
 
-    void resizeLyricGalleryDialog(LyricDialog &dialog) {
-        constexpr QSize captureSize(960, 640);
-        dialog.resize(captureSize);
+    void waitForLyricGalleryLayout(LyricDialog &dialog) {
         requireCapture(QTest::qWaitFor([&] {
                            const auto *root = dialog.rootObject();
-                           return dialog.size() == captureSize && root &&
-                               root->size() == QSizeF(captureSize);
-                       }), QStringLiteral("The lyric dialog did not lay out its capture size"));
+                           return root && root->size() == QSizeF(dialog.size());
+                       }), QStringLiteral("The lyric dialog did not lay out its content"));
     }
 
     void selectLyricGalleryTab(LyricDialog &dialog, int index, const QString &title) {
         dialog.setCurrentTab(index);
-        resizeLyricGalleryDialog(dialog);
+        waitForLyricGalleryLayout(dialog);
         auto *tabs = TestSupport::lyricRuleControl(dialog.formItem(), QStringLiteral("lyricTabs"));
         requireCapture(QTest::qWaitFor([&] {
                            return dialog.currentTab() == index &&
@@ -1396,7 +1394,6 @@ namespace {
         requireCapture(QTest::qWaitFor([&] { return rendering->started(); }),
                        QStringLiteral("The sample rendering task did not start"));
         TaskWindow tasks(&window);
-        tasks.resize(660, 220);
         gallery.show(tasks, Module::Diagnostics, QStringLiteral("Tasks from two projects"));
     }
 } // namespace
@@ -1702,20 +1699,30 @@ void ApplicationGuiTests::captureUiGallery() try {
     }
     Gallery gallery(output);
 
-    const auto capturePackages = [&gallery](WindowDialogs::Owner owner) {
-        PackageManagerDialog packages(owner);
-        packages.show();
-        packages.requestActivate();
-        gallery.take(packages, Module::Packages, QStringLiteral("Installed packages"));
-        QTRY_VERIFY(packages.packages()->rowCount() > 0);
-        packages.selectPackage(0);
-        QTRY_COMPARE(packages.currentPackageRow(), 0);
-        gallery.take(packages, Module::Packages, QStringLiteral("Package details"));
+    const auto capturePackages = [&gallery](MainWindow &window) {
+        const auto label = QCoreApplication::translate("MainMenuViewPrivate", "Manage packages");
+        auto *command = TestSupport::findMainMenuCommand(*window.menuView(), label);
+        QVERIFY(command && command->isEnabled());
+        command->trigger();
+        QPointer<PackageManagerDialog> packages;
+        QTRY_VERIFY((packages = qobject_cast<PackageManagerDialog *>(QGuiApplication::modalWindow())));
+        const auto dismiss = qScopeGuard([&] {
+            if (packages)
+                packages->close();
+        });
+        QCOMPARE(packages->transientParent(), &window);
+        QTRY_VERIFY(packages->packages()->rowCount() > 0);
+        gallery.take(*packages, Module::Packages, QStringLiteral("Installed packages"));
+        packages->selectPackage(0);
+        QTRY_COMPARE(packages->currentPackageRow(), 0);
+        gallery.take(*packages, Module::Packages, QStringLiteral("Package details"));
     };
     if (qEnvironmentVariableIsSet("LITE_CAPTURE_PACKAGE_MANAGER")) {
-        QTRY_COMPARE(appStatus->inferEngineEnvStatus.get(), AppStatus::ModuleStatus::Ready);
-        QTRY_COMPARE(appStatus->packageModuleStatus.get(), AppStatus::ModuleStatus::Ready);
-        capturePackages(nullptr);
+        DocumentWindowManager windows(*context);
+        auto &document = windows.createDocument();
+        QVERIFY(QTest::qWaitForWindowExposed(document.window.get()));
+        const SingletonRegistry::Scope scope(document.context->services());
+        capturePackages(*document.window);
         if (!QTest::currentTestFailed())
             gallery.writeSheet();
         return;
@@ -1785,11 +1792,10 @@ void ApplicationGuiTests::captureUiGallery() try {
                            std::make_shared<FillLyric::LyricLanguageContext>(
                                QStringList{TestSupport::fixtureLanguage()},
                                TestSupport::fixtureLanguage(), QString{}));
-        dialog.resize(960, 640);
         dialog.show();
         dialog.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&dialog));
-        resizeLyricGalleryDialog(dialog);
+        waitForLyricGalleryLayout(dialog);
         auto *form = dialog.formItem();
         QVERIFY(form);
         if (captureLyricRulePages) {
@@ -1821,7 +1827,7 @@ void ApplicationGuiTests::captureUiGallery() try {
             for (const bool expanded : {false, true}) {
                 if (expanded) {
                     activateLyricGalleryButton(input, QStringLiteral("lyricTogglePreview"));
-                    resizeLyricGalleryDialog(dialog);
+                    waitForLyricGalleryLayout(dialog);
                     QTRY_VERIFY(!preview->cellLists().isEmpty());
                 }
                 QTRY_COMPARE(preview->isVisible(), expanded);
@@ -1936,8 +1942,11 @@ void ApplicationGuiTests::captureUiGallery() try {
 
     if (canvasMode.isEmpty())
         captureProjectWindows(gallery, *context);
-    TestSupport::MainWindowFixture host(
-        TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
+    const QScopedValueRollback nativeFrame(appOptions->appearance()->useNativeFrame, false);
+    const QScopedValueRollback detachEnabled(appOptions->developer()->enablePanelDetach, true);
+    DocumentWindowManager documents(*context);
+    auto &window = *documents.createDocument().window;
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
     createLyricSelection(480, true);
     if (QTest::currentTestFailed())
         return;
@@ -1947,11 +1956,10 @@ void ApplicationGuiTests::captureUiGallery() try {
         QCOMPARE(extent.size(), 2);
         clientSize = {extent.front().toInt(), extent.back().toInt()};
         QVERIFY(!clientSize.isEmpty());
+        window.resize(clientSize);
+        QTRY_COMPARE(window.rootObject()->size(), QSizeF(clientSize));
     }
-    host.show(clientSize);
-    if (QTest::currentTestFailed())
-        return;
-    auto &window = *host.window;
+    QVERIFY(window.setEditorPanelVisibility(true, true));
     auto *trackEditor = window.findChild<TrackEditorView *>();
     QVERIFY(trackEditor);
     auto *bottom = window.findChild<BottomPanelView *>();
@@ -2558,11 +2566,6 @@ void ApplicationGuiTests::captureUiGallery() try {
     emit bottom->detachRequested();
     auto *detached = window.detachedPanelWindow();
     QVERIFY(detached && detached->isVisible());
-    const auto workArea = detached->screen()->availableGeometry().adjusted(8, 8, -8, -8);
-    detached->resize(QSize(1280, detached->height()).boundedTo(workArea.size()));
-    detached->setFramePosition(detached->framePosition() + workArea.center()
-                               - detached->frameGeometry().center());
-    // The native frame can grow before the scene has presented its wider layout.
     QTRY_COMPARE(detached->rootObject()->size(), QSizeF(detached->size()));
     WindowChromeCapture::movePointerAway(*detached);
     const auto highlightedMenu = [&] {
@@ -2630,7 +2633,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         AboutDialog about(controls);
         gallery.show(about, Module::Workspace, QStringLiteral("About"));
     }
-    capturePackages(controls);
+    capturePackages(window);
     if (QTest::currentTestFailed())
         return;
     {
@@ -2692,7 +2695,6 @@ void ApplicationGuiTests::captureUiGallery() try {
     ExtractPitchParamDialog pitchSource({audioClip});
     gallery.show(pitchSource, Module::Audio, QStringLiteral("Extract pitch - source selection"));
     ResourceCheckDialog resources({}, {audioClip->id()}, controls);
-    resources.resize(1100, 600);
     gallery.show(resources, Module::Packages, QStringLiteral("Audio resource check"));
 
     captureMarkerEditors(gallery, window);
@@ -2737,12 +2739,12 @@ void ApplicationGuiTests::captureUiGallery() try {
         auto *preview = lyrics.findChild<FillLyric::LyricPreviewItem *>();
         QVERIFY(base && preview);
         base->setLyricText(QStringLiteral("la la la"));
-        resizeLyricGalleryDialog(lyrics);
+        waitForLyricGalleryLayout(lyrics);
         QVERIFY(!preview->isVisible());
         gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics"));
 
         activateLyricGalleryButton(base, QStringLiteral("lyricTogglePreview"));
-        resizeLyricGalleryDialog(lyrics);
+        waitForLyricGalleryLayout(lyrics);
         QTRY_VERIFY(preview->isVisible() && !preview->size().isEmpty() &&
                     !preview->cellLists().isEmpty());
         gallery.take(lyrics, Module::Lyrics, QStringLiteral("Fill lyrics - preview"));
