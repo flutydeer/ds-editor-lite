@@ -1,45 +1,62 @@
-#ifndef EDITORTOUCHPADMOTION_H
-#define EDITORTOUCHPADMOTION_H
+#pragma once
 
 #include <QPointF>
 
+#include <array>
 #include <optional>
 
-// Measures navigation motion from a precision touchpad's two-contact frames.
+// Turns the two contacts of one precision touchpad frame into viewport motion.
 //
-// Platforms report the pad contacts in surface units, which Windows calls
-// himetric: one unit is 0.01 mm of pad surface. A span change between the two
-// contacts is a ratio and therefore unit free, while centroid travel has to be
-// scaled into logical pixels, which is what kPixelsPerContactUnit does.
+// The pad reports each contact's position on its own surface, so the centroid of
+// the two contacts drives panning and the distance between them drives zooming.
+// Both carry a few percent of frame to frame jitter: a two-finger pan that moves
+// the centroid by hundreds of units still wobbles the distance between the
+// contacts by around two percent, in alternating directions, every frame. Using
+// the raw ratio therefore turns a pan into constant zooming.
 //
-// Keeping the arithmetic free of platform headers is what makes it testable
-// without hardware; the platform source feeds it raw frames.
+// So a stroke is classified before any zoom is emitted. Zoom requires the change
+// in contact distance to be both dominant over the travel of the centroid and
+// monotonic across a short window, because jitter reverses sign every few frames
+// while a pinch does not. Panning needs no such gate: it applies on every frame,
+// which keeps it immediate.
 class EditorTouchpadMotion {
 public:
     struct Delta {
-        // Centroid travel since the previous frame, in logical pixels, in the
-        // direction the content should move.
         QPointF pan;
-        // Span ratio since the previous frame. 1.0 means unchanged.
         double zoom = 1.0;
     };
 
-    // One unit is 0.01 mm. At 0.08 a millimetre of finger travel pans about
-    // eight logical pixels, which tracks a stock touchpad scroll.
+    // Logical pixels per 0.01 mm of centroid travel on the pad surface.
     static constexpr double kPixelsPerContactUnit = 0.08;
-    // Spans below this (2 mm) make the ratio mostly noise.
+    // Contact distances below this are too short to measure a ratio from.
     static constexpr double kMinSpanUnits = 200.0;
+    // Samples compared when classifying, the minimum share of the contact
+    // distance that has to change, how far that change has to outweigh the
+    // centroid travel, and how many of the samples have to agree on direction.
+    static constexpr int kClassificationFrames = 5;
+    static constexpr double kZoomScoreMinimum = 0.015;
+    static constexpr double kZoomScoreDominance = 1.5;
+    static constexpr int kConsistentDeltas = 3;
+    // A zoom step smaller than this is jitter rather than intent.
+    static constexpr double kZoomDeadZone = 0.002;
+    static constexpr double kMaxZoomStep = 1.08;
 
-    // Deltas for one frame, or nothing for the frame that establishes the
-    // reference and for a frame whose span is too small to measure.
     [[nodiscard]] std::optional<Delta> update(const QPointF &first, const QPointF &second);
-    // Forget the reference, for the start of a new stroke.
     void reset();
 
 private:
-    bool m_hasReference = false;
-    QPointF m_centroid;
-    double m_span = 0.0;
-};
+    struct Sample {
+        QPointF centroid;
+        double span = 0.0;
+    };
 
-#endif // EDITORTOUCHPADMOTION_H
+    void push(const Sample &sample);
+    [[nodiscard]] bool classifiesAsPinch() const;
+
+    bool m_hasReference = false;
+    // Newest sample last. Only the newest kClassificationFrames entries matter.
+    std::array<Sample, kClassificationFrames> m_history{};
+    int m_count = 0;
+    bool m_pinch = false;
+    double m_zoomReference = 0.0;
+};

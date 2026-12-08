@@ -4,6 +4,7 @@
 
 #include <QTest>
 
+#include <array>
 #include <cmath>
 
 namespace {
@@ -35,16 +36,41 @@ void EditorInteractionTests::touchpadCentroidTravelBecomesPanInLogicalPixels() {
 }
 
 // Fingers moving apart report the span ratio, which is what the viewport
-// multiplies its zoom by.
+// multiplies its zoom by. The stroke has to be recognised as a pinch first, so
+// the catch is that the change is reported from the frame the classification
+// settles on.
 void EditorInteractionTests::touchpadSpanRatioBecomesZoom() {
     EditorTouchpadMotion motion;
-    (void) motion.update({-kSpan / 2.0, 0.0}, {kSpan / 2.0, 0.0});
+    double spread = kSpan / 2.0;
+    (void) motion.update({-spread, 0.0}, {spread, 0.0});
 
-    // The span doubles, the centroid stays put.
-    const auto delta = motion.update({-kSpan, 0.0}, {kSpan, 0.0});
-    QVERIFY(delta.has_value());
-    QCOMPARE(delta->zoom, 2.0);
-    QVERIFY(delta->pan.isNull());
+    double zoom = 1.0;
+    for (int frame = 0; frame < EditorTouchpadMotion::kClassificationFrames; ++frame) {
+        spread *= 1.1;
+        const auto delta = motion.update({-spread, 0.0}, {spread, 0.0});
+        QVERIFY(delta.has_value());
+        QVERIFY(delta->pan.isNull());
+        if (delta->zoom != 1.0)
+            zoom = delta->zoom;
+    }
+    QVERIFY(zoom > 1.0);
+}
+
+// The pad jitters the distance between the contacts by a couple of percent while
+// the fingers travel together. That must never register as zooming: it is the
+// signal a two-finger pan is made of.
+void EditorInteractionTests::touchpadSpanJitterDuringAPanDoesNotZoom() {
+    EditorTouchpadMotion motion;
+    (void) motion.update({0.0, 0.0}, {kSpan, 0.0});
+
+    const std::array<double, 6> jitter{1.02, 0.98, 1.01, 0.985, 1.025, 0.99};
+    for (int index = 0; index < int(jitter.size()); ++index) {
+        const double spread = kSpan * jitter[index] / 2.0;
+        const double travel = 200.0 * (index + 1);
+        const auto delta = motion.update({travel, -spread}, {travel, spread});
+        QVERIFY(delta.has_value());
+        QCOMPARE(delta->zoom, 1.0);
+    }
 }
 
 // A swipe keeps the span, so it must not leak a zoom the user did not make.
