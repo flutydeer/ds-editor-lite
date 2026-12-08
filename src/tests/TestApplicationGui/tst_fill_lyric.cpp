@@ -911,6 +911,7 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
     const auto original = snapshot.get().fillLyric;
     const auto restore = qScopeGuard([&] { runtime.settings().updateFillLyric({}, original); });
     auto settings = original;
+    settings.extensionVisible = false;
     settings.customSplitterRules.clear();
     settings.splitterOrder.clear();
     QVERIFY(runtime.settings().updateFillLyric({}, settings));
@@ -945,9 +946,20 @@ void ApplicationGuiTests::lyricRuleEditingChangesThePreviewAndPersists() {
         auto *list = lyricRuleControl(page, QStringLiteral("lyricRuleList"));
         QVERIFY(add && apply && list);
         clickLyricRuleControl(add);
-        auto *name = lyricRuleControl(page, QStringLiteral("splitterRuleName"));
-        auto *pattern = lyricRuleControl(page, QStringLiteral("splitterRulePatterns"));
-        QVERIFY(name && pattern);
+        if (QTest::currentTestFailed())
+            return;
+        QQuickItem *name = nullptr;
+        QQuickItem *pattern = nullptr;
+        QTRY_VERIFY((name = lyricRuleControl(page, QStringLiteral("splitterRuleName"))) &&
+                    name->isVisible() &&
+                    (pattern = lyricRuleControl(page, QStringLiteral("splitterRulePatterns"))) &&
+                    pattern->isVisible());
+        {
+            // The detail Loader can expose its fields before the new layout reaches the scene.
+            QSignalSpy detailsSynced(&dialog, &QQuickWindow::afterSynchronizing);
+            dialog.update();
+            QTRY_VERIFY(!detailsSynced.isEmpty());
+        }
         typeLyricRuleText(name, QStringLiteral("split-a"));
         typeLyricRuleText(pattern, QStringLiteral("(a"));
         if (QTest::currentTestFailed())
