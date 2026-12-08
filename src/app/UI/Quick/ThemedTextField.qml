@@ -29,7 +29,9 @@ Basic.TextField {
         x: field.leftPadding
         y: Math.floor((field.height - height + 1) / 2)
         width: Math.max(0, field.width - field.leftPadding - field.rightPadding)
-        height: Math.max(Math.round(metrics.height), Math.ceil(metrics.boundingRect(text).height))
+        // Round ascent and descent separately when centering the text in whole pixels.
+        height: Math.max(Math.round(metrics.ascent) + Math.round(metrics.descent),
+                         Math.round(metrics.boundingRect(text).height))
         visible: !field.length && !field.preeditText.length
         text: field.placeholderText
         font: field.font
