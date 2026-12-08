@@ -73,6 +73,30 @@ void EditorInteractionTests::touchpadSpanJitterDuringAPanDoesNotZoom() {
     }
 }
 
+// The platform sends one pointer message per contact and each of them carries the
+// whole frame, so a frame can reach the tracker twice. The repeat must not read as
+// a frame where the contacts did not move, which would break the run of consistent
+// changes a pinch is recognised by.
+void EditorInteractionTests::touchpadAFrameDeliveredTwiceStillPinches() {
+    EditorTouchpadMotion motion;
+    double spread = kSpan / 2.0;
+    (void) motion.update({-spread, 0.0}, {spread, 0.0});
+
+    double zoom = 1.0;
+    for (int frame = 0; frame < EditorTouchpadMotion::kClassificationFrames; ++frame) {
+        spread *= 1.12;
+        const auto first = motion.update({-spread, 0.0}, {spread, 0.0});
+        const auto repeat = motion.update({-spread, 0.0}, {spread, 0.0});
+        QVERIFY(first.has_value());
+        QVERIFY(repeat.has_value());
+        QCOMPARE(repeat->zoom, 1.0);
+        QVERIFY(repeat->pan.isNull());
+        if (first->zoom != 1.0)
+            zoom = first->zoom;
+    }
+    QVERIFY(zoom > 1.0);
+}
+
 // A swipe keeps the span, so it must not leak a zoom the user did not make.
 void EditorInteractionTests::touchpadAParallelSwipeDoesNotZoom() {
     EditorTouchpadMotion motion;

@@ -178,6 +178,7 @@ private slots:
     void touchpadCentroidTravelBecomesPanInLogicalPixels();
     void touchpadSpanRatioBecomesZoom();
     void touchpadSpanJitterDuringAPanDoesNotZoom();
+    void touchpadAFrameDeliveredTwiceStillPinches();
     void touchpadAParallelSwipeDoesNotZoom();
     void touchpadTinySpansAreIgnored();
     void touchpadResetForgetsTheReference();
