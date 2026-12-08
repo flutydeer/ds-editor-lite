@@ -250,10 +250,13 @@ QSGNode *QuickInlineTextVisual::updatePaintNode(QSGNode *old, UpdatePaintNodeDat
     if (!node)
         node = new TextImageNode(window());
     if (node->key != m_image.cacheKey()) {
-        if (auto *texture = window()->createTextureFromImage(m_image)) {
-            node->image->setTexture(texture);
-            node->key = m_image.cacheKey();
+        auto *texture = window()->createTextureFromImage(m_image);
+        if (!texture) {
+            delete node;
+            return nullptr;
         }
+        node->image->setTexture(texture);
+        node->key = m_image.cacheKey();
     }
     node->image->setRect(m_rect);
     return node;

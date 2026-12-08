@@ -218,14 +218,12 @@ namespace {
 
     class CanvasNode final : public QSGNode {
     public:
-        explicit CanvasNode(QQuickWindow *window) : background(window->createRectangleNode()) {
+        explicit CanvasNode(QQuickWindow *window)
+            : background(window->createRectangleNode()),
+              software(window->rendererInterface()->graphicsApi() == QSGRendererInterface::Software) {
             appendChildNode(background);
             appendChildNode(physicalLayer);
             physicalLayer->appendChildNode(content);
-            if (window->rendererInterface()->graphicsApi() == QSGRendererInterface::Software) {
-                rasterNode = window->createImageNode();
-                physicalLayer->appendChildNode(rasterNode);
-            }
             physicalLayer->appendChildNode(playhead);
         }
 
@@ -235,7 +233,7 @@ namespace {
             if (pixels.isEmpty())
                 return;
             QMatrix4x4 scale;
-            if (rasterNode) {
+            if (software) {
                 // The raster paint device applies its DPR directly to logical coordinates.
                 scale.scale(1.0 / dpr, 1.0 / dpr);
             } else {
@@ -247,20 +245,24 @@ namespace {
         }
 
         void setScene(QQuickWindow *window, const EditorRhiFrameData &frame, const QSize &size) {
-            if (rasterNode) {
+            if (software) {
                 const auto image = rasterizeEditorCanvas(frame, size);
-                if (image.isNull()) {
-                    rasterNode->setRect({});
+                auto *texture = image.isNull() ? nullptr : window->createTextureFromImage(image);
+                if (!texture) {
+                    delete rasterNode;
+                    rasterNode = nullptr;
                     background->setColor(frame.clearColor);
                     return;
                 }
-                auto texture = std::unique_ptr<QSGTexture>(window->createTextureFromImage(image));
-                if (texture) {
-                    background->setColor(Qt::transparent);
-                    rasterNode->setTexture(texture.get());
-                    rasterNode->setRect(QRectF(QPointF(), size));
-                    rasterTexture = std::move(texture);
+                if (!rasterNode) {
+                    rasterNode = window->createImageNode();
+                    rasterNode->setOwnsTexture(true);
                 }
+                rasterNode->setTexture(texture);
+                rasterNode->setRect(QRectF(QPointF(), size));
+                if (!rasterNode->parent())
+                    physicalLayer->insertChildNodeBefore(rasterNode, playhead);
+                background->setColor(Qt::transparent);
                 return;
             }
             background->setColor(frame.clearColor);
@@ -364,7 +366,7 @@ namespace {
         QSGTransformNode *content = new QSGTransformNode;
         QSGNode *playhead = new QSGNode;
         QSGImageNode *rasterNode = nullptr;
-        std::unique_ptr<QSGTexture> rasterTexture;
+        const bool software;
         QHash<int, TexturePage> pages;
         quint64 revision = 0;
 
