@@ -579,7 +579,7 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
         dialog.setFormMargins({});
         auto *form = dialog.setFormSource(sourceUrl, {{"editor", QVariant::fromValue(editor)},
                                                     {"controlFont", QGuiApplication::font()}});
-        dialog.resize(1000, 550);
+        TestSupport::placeWindowOnScreen(dialog, {1000, 550});
         dialog.show();
         dialog.requestActivate();
         return form;
@@ -607,6 +607,7 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
     auto *window = &dialog;
     QVERIFY(list && handle && target);
     const auto source = TestSupport::quickCenter(handle);
+    QVERIFY(TestSupport::lyricRuleVisibleArea(*handle).contains(source));
     QTest::mouseMove(window, source);
     QTest::mouseClick(window, Qt::LeftButton, {}, source);
     QTRY_COMPARE(list->property("currentIndex").toInt(), 0);
@@ -628,6 +629,7 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
 
     const auto destination =
         target->mapToScene(QPointF(handle->width() / 2, target->height() - 3)).toPoint();
+    QVERIFY(TestSupport::lyricRuleVisibleArea(*target).contains(destination));
     auto *device = touch ? QTest::createTouchDevice() : nullptr;
     auto *indicator = lyricRuleControl(target, QStringLiteral("lyricRuleDropIndicator"));
     const auto drag = [&](bool cancel) {
@@ -670,9 +672,9 @@ void EditorInteractionTests::lyricRuleDragPreservesEditsAndChangesPriority() {
     QTRY_COMPARE(rowName(form, 0), secondName);
     QCOMPARE(rowName(form, 1), firstName);
     QCOMPARE(applied.size(), 0);
-    auto *apply = lyricRuleControl(form, QStringLiteral("applyLyricRules"));
-    QVERIFY(apply);
-    QTest::mouseClick(window, Qt::LeftButton, {}, TestSupport::quickCenter(apply));
+    TestSupport::clickLyricRuleControl(lyricRuleControl(form, QStringLiteral("applyLyricRules")));
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(applied.size(), 1);
     AppOptions reopened;
     if (tagger) {

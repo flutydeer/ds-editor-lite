@@ -76,6 +76,14 @@ namespace {
         QQuickItem *page = nullptr;
         QTRY_VERIFY((page = lyricRuleControl(dialog.formItem(), QStringLiteral("TaggerConfigTab"))) &&
                     page->isVisible());
+        // Switching from the compact lyric page expands this window to the right.
+        // Keep both sides of the form in reach for the mouse interactions below.
+        const auto workArea = dialog.screen()->availableGeometry();
+        auto frame = dialog.frameGeometry();
+        if (!workArea.contains(frame)) {
+            frame.moveCenter(workArea.center());
+            dialog.setFramePosition(frame.topLeft());
+        }
     }
 
     void selectEndRule(QQuickItem &page, Qt::Key key) {
@@ -108,6 +116,8 @@ namespace {
         auto *indicator = choice->property("indicator").value<QQuickItem *>();
         QVERIFY(indicator);
         clickLyricRuleControl(indicator);
+        if (QTest::currentTestFailed())
+            return;
         auto *popup = choice->property("popup").value<QObject *>();
         QVERIFY(popup);
         auto *list = popup->property("contentItem").value<QQuickItem *>();

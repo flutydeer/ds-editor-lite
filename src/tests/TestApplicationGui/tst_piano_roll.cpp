@@ -20,7 +20,6 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "UI/Window/MainWindow.h"
-#include "../TestSupport/PointerInput.h"
 
 #include <lite/GUI/Controls/ToolTip.h>
 #include <lite/History/HistoryManager.h>
@@ -32,7 +31,6 @@
 #include <QtTest/QTest>
 #include <QApplication>
 #include <QClipboard>
-#include <QCursor>
 #include <QMouseEvent>
 #include <QContextMenuEvent>
 #include <QInputMethodEvent>
@@ -661,11 +659,14 @@ void ApplicationGuiTests::inlineLyricsCommitNavigateAndCancel() {
         }
         return false;
     };
-    const auto previousCursor = QCursor::pos();
-    const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(previousCursor); });
-    TestSupport::hoverWindowAtGlobal(*window, window->mapToGlobal(pointFor(720, 62)));
+    const auto notePoint = pointFor(720, 62);
+    const auto emptyPoint = pointFor(1800, 64);
+    QVERIFY(canvas->contains(canvas->mapFromScene(notePoint)));
+    QVERIFY(canvas->contains(canvas->mapFromScene(emptyPoint)));
+    QTest::mouseMove(window, emptyPoint);
+    QTest::mouseMove(window, notePoint);
     QTRY_VERIFY(lyricIsShown());
-    TestSupport::hoverWindowAtGlobal(*window, window->mapToGlobal(pointFor(1800, 64)));
+    QTest::mouseMove(window, emptyPoint);
     QTRY_VERIFY(!lyricIsShown());
     QCOMPARE(runtime.documentVersion(), beforeHover);
     QCOMPARE(historyManager->nextUndoEntry(), beforeHoverUndo);

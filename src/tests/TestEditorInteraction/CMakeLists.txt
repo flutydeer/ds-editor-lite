@@ -20,6 +20,5 @@ if(APPLE)
         LITE_TEST_APPLICATION_PLUGIN_ROOT="$<TARGET_BUNDLE_DIR:DsEditorLite>/Contents/PlugIns")
 endif()
 lite_register_test(${PROJECT_NAME} CATEGORY gui GUI TIMEOUT 60)
-# Offscreen ignores QDrag; minimal supports Qt's in-process drag loop.
 set_property(TEST ${PROJECT_NAME} APPEND PROPERTY ENVIRONMENT_MODIFICATION
-    "QT_QPA_PLATFORM=set:minimal:enable_fonts" "QT_STYLE_OVERRIDE=set:Fusion")
+    "QT_STYLE_OVERRIDE=set:Fusion")
