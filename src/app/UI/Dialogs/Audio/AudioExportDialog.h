@@ -4,7 +4,9 @@
 #include "Modules/Audio/AudioExporter.h"
 #include "Automation/AutomationTypes.h"
 #include "AudioExportFormWindow.h"
+#include <lite/GUI/Utils/WindowDialogs.h>
 #include <QPointer>
+#include <memory>
 
 class QShowEvent;
 class QQuickWindow;
@@ -103,6 +105,7 @@ namespace Audio::Internal {
         QPointer<QQuickWindow> m_presetPrompt;
         bool m_keepOpen = false;
         Automation::DocumentId m_documentId;
+        std::unique_ptr<WindowDialogs::DialogExecution> m_warningExecution;
         QPointer<AudioExportProgressDialog> m_progressDialog;
         QStringList m_exportedFiles;
         ExportOutcome m_exportOutcome = ExportOutcome::None;
@@ -120,10 +123,11 @@ namespace Audio::Internal {
         void initializeStateMachine();
         void showConfiguration();
         void runExport();
+        void confirmExportWarnings(AudioExporter::Warning remaining);
+        void startExport();
         void handleProgressDismissed();
         void saveExporterSettings() const;
         void saveLastConfiguration() const;
-        bool askWarningBeforeExport(AudioExporter::Warning warning, bool canIgnore = false);
     };
 }
 

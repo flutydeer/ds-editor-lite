@@ -96,22 +96,61 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::runExport() {
-        if (m_progressDialog)
+        if (m_warningExecution || m_progressDialog)
             return;
+        m_warningExecution = std::make_unique<WindowDialogs::DialogExecution>(this);
+        confirmExportWarnings(m_audioExporter->warning());
+    }
+
+    void AudioExportDialog::confirmExportWarnings(AudioExporter::Warning remaining) {
         const SingletonRegistry::Scope scope(ObjectContext::of(this));
-        const QPointer<AudioExportDialog> guard(this);
-        const auto warning = m_audioExporter->warning();
+        const auto ignored = AudioSettings::audioExporterIgnoredWarningFlag();
         for (const auto flag : {AudioExporter::W_LossyFormat, AudioExporter::W_UnrecognizedTemplate,
                                 AudioExporter::W_NoFile, AudioExporter::W_WillOverwrite,
                                 AudioExporter::W_DuplicatedFile}) {
-            if (!warning.testFlag(flag))
+            if (!remaining.testFlag(flag) || (ignored & flag))
                 continue;
+            remaining.setFlag(flag, false);
+            const auto message = AudioExporter::warningText(flag).first() + "\n\n" +
+                                 tr("Continue to export?");
+            auto *dialog = new MessageDialog(tr("Warning"), message, this);
+            dialog->QObject::setParent(this);
+            dialog->setModality(Qt::WindowModal);
+            constexpr int proceed = 0;
+            dialog->addAccentButton(tr("Continue"), proceed, QDialogButtonBox::AcceptRole);
+            dialog->addButton(tr("Cancel"), 1, QDialogButtonBox::RejectRole);
             const bool canIgnore = flag == AudioExporter::W_LossyFormat ||
                                    flag == AudioExporter::W_UnrecognizedTemplate;
-            if (!askWarningBeforeExport(flag, canIgnore) || !guard)
-                return;
+            if (canIgnore)
+                dialog->addCheckBox(tr("Don't ask again"));
+            connect(this, &QWindow::visibleChanged, dialog, [dialog](bool visible) {
+                if (!visible)
+                    dialog->reject();
+            });
+            auto chosen = [this, dialog, flag, remaining, canIgnore](int choice) {
+                dialog->deleteLater();
+                if (choice != proceed || !isVisible()) {
+                    m_warningExecution.reset();
+                    return;
+                }
+                const SingletonRegistry::Scope scope(ObjectContext::of(this));
+                if (canIgnore && dialog->isCheckBoxChecked())
+                    AudioSettings::setAudioExporterIgnoredWarningFlag(
+                        AudioSettings::audioExporterIgnoredWarningFlag() | flag);
+                confirmExportWarnings(remaining);
+            };
+            // Let the button release and native sheet dismissal finish before continuing.
+            connect(dialog, &MessageDialog::buttonChosen, dialog, std::move(chosen),
+                    Qt::QueuedConnection);
+            dialog->show();
+            return;
         }
+        m_warningExecution.reset();
+        startExport();
+    }
 
+    void AudioExportDialog::startExport() {
+        const QPointer<AudioExportDialog> guard(this);
         m_exportedFiles = m_audioExporter->dryRun();
         m_exportOutcome = ExportOutcome::None;
         auto *owner = transientParent() ? transientParent() : this;
@@ -192,29 +231,6 @@ namespace Audio::Internal {
 
     void AudioExportDialog::saveLastConfiguration() const {
         AudioSettings::setAudioExporterLastConfig(m_audioExporter->config().toVariantMap());
-    }
-
-    bool AudioExportDialog::askWarningBeforeExport(const AudioExporter::Warning warning,
-                                                   const bool canIgnored) {
-        if (AudioSettings::audioExporterIgnoredWarningFlag() & warning)
-            return true;
-        MessageDialog dialog(
-            tr("Warning"),
-            AudioExporter::warningText(warning)[0] + "\n\n" + tr("Continue to export?"), this);
-        constexpr int continueButtonId = 0;
-        dialog.setModality(Qt::WindowModal);
-        constexpr int cancelButtonId = 1;
-        dialog.addAccentButton(tr("Continue"), continueButtonId, QDialogButtonBox::AcceptRole);
-        dialog.addButton(tr("Cancel"), cancelButtonId, QDialogButtonBox::RejectRole);
-        if (canIgnored)
-            dialog.addCheckBox(tr("Don't ask again"));
-        if (dialog.exec() == continueButtonId) {
-            if (canIgnored && dialog.isCheckBoxChecked())
-                AudioSettings::setAudioExporterIgnoredWarningFlag(
-                    AudioSettings::audioExporterIgnoredWarningFlag() | warning);
-            return true;
-        }
-        return false;
     }
 
 }

@@ -995,23 +995,23 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     QCOMPARE(readExisting(), existingContents);
     QCOMPARE(runtime.documentVersion(), before);
 
-    bool allowOverwrite = false;
-    int confirmations = 0;
-    TestSupport::ModalDialogResponse<MessageDialog> answerWarning(
-        [&](MessageDialog &warning) {
-            QCOMPARE(warning.transientParent(), &dialog);
-            QCOMPARE(warning.modality(), Qt::WindowModal);
-            QCOMPARE(readExisting(), existingContents);
-            const auto choice = AudioExportDialog::tr(allowOverwrite ? "Continue" : "Cancel");
-            QVERIFY(TestSupport::clickDialogButton(warning, choice));
-            ++confirmations;
-        },
-        [](const MessageDialog &warning) {
-            return warning.message().contains(AudioExportDialog::tr("Continue to export?"));
-        });
-    if (verifyOverwriteRejection) {
+    const auto answerOverwrite = [&](bool allow) {
         clickControl(start);
-        QCOMPARE(confirmations, 1);
+        MessageDialog *warning = nullptr;
+        QTRY_VERIFY((warning = TestSupport::visibleDialogForWindow<MessageDialog>(dialog)));
+        QVERIFY(warning->message().contains(AudioExportDialog::tr("Continue to export?")));
+        QCOMPARE(warning->modality(), Qt::WindowModal);
+        QVERIFY(runtime.documentBusy(before.documentId));
+        QVERIFY(started.isEmpty());
+        QCOMPARE(readExisting(), existingContents);
+        const auto choice = AudioExportDialog::tr(allow ? "Continue" : "Cancel");
+        QVERIFY(TestSupport::clickDialogButton(*warning, choice));
+    };
+    if (verifyOverwriteRejection) {
+        answerOverwrite(false);
+        if (QTest::currentTestFailed())
+            return;
+        QTRY_VERIFY(!runtime.documentBusy(before.documentId));
         QVERIFY(started.isEmpty());
         QVERIFY(dialog.isVisible());
         QCOMPARE(readExisting(), existingContents);
@@ -1108,10 +1108,10 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
         }
         QVERIFY(found);
     };
-    allowOverwrite = true;
-    clickControl(start);
-    QCOMPARE(confirmations, verifyOverwriteRejection ? 2 : 1);
-    QCOMPARE(started.size(), 1);
+    answerOverwrite(true);
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(started.size(), 1);
     deadline.start(15000);
     QTRY_VERIFY_WITH_TIMEOUT(!progress || progress->isTerminal() || timedOut, 15000);
     deadline.stop();
