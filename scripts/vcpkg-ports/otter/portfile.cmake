@@ -3,7 +3,7 @@
 vcpkg_from_git(
     OUT_SOURCE_PATH SOURCE_PATH
     URL https://github.com/diffscope/otter.git
-    REF 9248c3cdef1921705e208813d409effee45fddcb
+    REF 1e50bc7e99798296ce4ff6466eba2d266d437482
     HEAD_REF main
 )
 
