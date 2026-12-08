@@ -247,8 +247,10 @@ namespace WindowDialogs {
                 if (m_owner)
                     window.setScreen(m_owner->screen());
                 const auto area = window.screen()->availableGeometry();
-                QRect geometry({}, QSize(640, 448).boundedTo(area.size()));
+                QRect geometry({}, QSize(640, 448));
                 geometry.moveCenter(area.center());
+                geometry.moveTopLeft({qMax(geometry.left(), area.left()),
+                                      qMax(geometry.top(), area.top())});
                 window.setGeometry(geometry);
                 centerOnOwner(window);
             }

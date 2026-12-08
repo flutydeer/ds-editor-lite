@@ -66,7 +66,6 @@ namespace Audio::Internal {
         void setPhase(const QString &phase);
         void setProgress(double value);
         void refreshActions();
-        void fitToContent();
         void enterTerminalState(UiState state);
         void requestCancel();
         void dismissTerminal();

@@ -11,6 +11,7 @@ namespace Audio::Internal {
 
     protected:
         bool event(QEvent *event) override;
+        void updateMinimumFormHeight();
 
     private:
         QVariantMap exportColors() const;

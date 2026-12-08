@@ -1,7 +1,6 @@
 #include "TimelineMarkerDialog.h"
 
 #include <QQuickItem>
-#include <QScreen>
 #include <QtMath>
 #include <utility>
 
@@ -31,10 +30,8 @@ void TimelineMarkerDialog::showEvent(QShowEvent *event) {
 void TimelineMarkerDialog::growToFormWidth() {
     const auto *form = formItem();
     const int requested = width() + qCeil(form->implicitWidth() - form->width());
-    const auto *display = screen();
-    const int fitted = display ? qMin(requested, display->availableGeometry().width()) : requested;
-    if (fitted > width())
-        resize(fitted, height());
+    if (requested > width())
+        resize(requested, height());
 }
 
 void TimelineMarkerDialog::accept() {

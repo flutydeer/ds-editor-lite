@@ -16,7 +16,6 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QItemSelectionModel>
-#include <QScreen>
 #include <QTextDocument>
 #include <QTextStream>
 
@@ -57,17 +56,6 @@ PackageManagerDialog::PackageManagerDialog(WindowDialogs::Owner parent) : QuickF
 
 PackageManagerDialog::~PackageManagerDialog() {
     setFormSource({});
-}
-
-void PackageManagerDialog::placeInitialWindow() {
-    if (const auto *display = screen()) {
-        const auto available = display->availableGeometry().marginsRemoved(frameMargins()).size();
-        if (!available.isEmpty()) {
-            setMinimumWidth(qMin(minimumWidth(), available.width()));
-            resize(size().boundedTo(available));
-        }
-    }
-    QuickFormDialog::placeInitialWindow();
 }
 
 QAbstractItemModel *PackageManagerDialog::packages() const {

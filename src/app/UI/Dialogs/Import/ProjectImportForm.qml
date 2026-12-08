@@ -49,9 +49,6 @@ FocusScope {
         + (midi ? choiceHeight + controlSpacing : 0)
         + (batch ? 0 : tracks.minimumHeight + controlSpacing)
         + (showPreview ? previewMinimumHeight + sectionPadding + controlSpacing : 0)
-    readonly property real preferredMinimumHeight: showPreview ? minimumHeight
-        + trackList.preferredMinimumHeight - trackList.minimumHeight
-        + previewPreferredMinimumHeight - previewMinimumHeight : minimumHeight
     implicitWidth: Math.max(minimumWidth, showPreview
         ? (encoding.item?.implicitWidth ?? 0) + 2 * inset : batch ? 318 : 422)
     implicitHeight: minimumHeight + (batch ? 8

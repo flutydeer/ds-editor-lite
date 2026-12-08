@@ -6,6 +6,7 @@
 #include <QEvent>
 #include <QQuickItem>
 #include <QStyle>
+#include <QtMath>
 
 namespace Audio::Internal {
     QQuickItem *AudioExportFormWindow::setExportFormSource(const QUrl &source,
@@ -24,6 +25,11 @@ namespace Audio::Internal {
             form->setProperty("motionDuration", appearance->motionDuration());
         });
         return form;
+    }
+
+    void AudioExportFormWindow::updateMinimumFormHeight() {
+        const int contentHeight = qCeil(formItem()->property("minimumContentHeight").toReal());
+        setMinimumHeight(chromeHeight() + contentHeight);
     }
 
     QVariantMap AudioExportFormWindow::exportColors() const {

@@ -8,8 +8,6 @@
 
 #include <QApplication>
 #include <QQuickItem>
-#include <QScreen>
-#include <QtMath>
 
 #include <utility>
 
@@ -23,7 +21,6 @@ namespace Audio::Internal {
         setTitle(WindowFrameUtils::composeWindowTitle(m_projectName, tr("Export Audio")));
         setHeading(tr("Export Audio"));
         setMinimumWidth(420);
-        resize(420, 120);
         setProjectModal();
         setShowWithoutActivating();
 
@@ -31,12 +28,15 @@ namespace Audio::Internal {
         auto *form = setExportFormSource(QUrl(QStringLiteral("qrc:/ui/export/ExportProgress.qml")),
                                          {{"exporter", QVariant::fromValue(this)}});
         refreshActions();
+        // A layout change grows the window only if the current height cannot fit the new minimum.
         connect(form, &QQuickItem::implicitHeightChanged, this,
-                &AudioExportProgressDialog::fitToContent);
-        connect(this, &QWindow::screenChanged, this, &AudioExportProgressDialog::fitToContent);
-        connect(this, &QuickFormDialog::dialogColorsChanged, this,
-                &AudioExportProgressDialog::fitToContent);
-        fitToContent();
+                &AudioExportProgressDialog::updateMinimumFormHeight);
+        connect(this, &QuickFormDialog::formMetricsChanged, this,
+                &AudioExportProgressDialog::updateMinimumFormHeight);
+        rootObject()->setWidth(minimumWidth());
+        updateMinimumFormHeight();
+        resize(minimumWidth(), minimumHeight());
+        rootObject()->setSize(size());
 
         connect(this, &QuickFormDialog::commandTriggered, this, [this](int id) {
             switch (static_cast<Action>(id)) {
@@ -85,16 +85,6 @@ namespace Audio::Internal {
                     Q_UNUSED(sourceIndex);
                     appendWarning(message);
                 });
-    }
-
-    void AudioExportProgressDialog::fitToContent() {
-        const auto *form = formItem();
-        const int chrome = chromeHeight();
-        const int desired = chrome + qCeil(form->implicitHeight());
-        const int limit = screen() ? screen()->availableGeometry().height() : desired;
-        setMinimumHeight(qMin(limit, chrome + qCeil(form->property("minimumContentHeight").toReal())));
-        resize(width(), qMin(limit, desired));
-        rootObject()->setSize(size());
     }
 
     void AudioExportProgressDialog::setPhase(const QString &phase) {
@@ -174,7 +164,6 @@ namespace Audio::Internal {
         setProjectModal(false);
 
         refreshActions();
-        fitToContent();
         if (visible)
             show();
     }

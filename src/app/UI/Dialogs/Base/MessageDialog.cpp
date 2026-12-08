@@ -141,7 +141,6 @@ void MessageDialog::addAccentButton(const QString &text, int id, QDialogButtonBo
 }
 
 void MessageDialog::fitContent() {
-    const auto available = screen()->availableGeometry().size();
     const auto font = QGuiApplication::font();
     qreal commandWidth = 0;
     QMetaObject::invokeMethod(bodyItem(), "commandsWidth", Q_RETURN_ARG(qreal, commandWidth));
@@ -150,14 +149,18 @@ void MessageDialog::fitContent() {
                                                    : bodyItem()->property("checkBoxSize").toSize();
     const int iconSize = bodyItem()->property("statusIconSize").toInt();
     const int summaryMargins = 24 + (iconSize ? iconSize + 8 : 0);
-    const int preferred = std::max({qCeil(commandWidth),
+    const int controlsWidth = qMax(qCeil(commandWidth), choice.width() + 24);
+    const int preferred = std::max({controlsWidth,
                                     dialogLabelSize(m_heading, titleFont).width() + summaryMargins,
-                                    dialogLabelSize(m_message, font).width() + summaryMargins,
-                                    choice.width() + 24});
-    const int maxWidth = qMax(minimumWidth(), qMin(maximumWidth(), available.width()));
-    const int targetWidth = qBound(minimumWidth(), qMax(width(), preferred), maxWidth);
-    // The window's minimum width can exceed the form's preferred measure. Preserve its
-    // initial text height while allowing narrower screens to take additional lines.
+                                    dialogLabelSize(m_message, font).width() + summaryMargins});
+    // Ordinary dialogs wrap at two thirds of the full screen before applying control minima.
+    const int preferredWidthLimit = m_statusIcon == StatusIcon::None
+                                        ? screen()->geometry().width() * 2 / 3
+                                        : screen()->availableGeometry().width();
+    const int fittedWidth = qMax(controlsWidth, qMin(preferred, preferredWidthLimit));
+    const int maxWidth = qMax(minimumWidth(), maximumWidth());
+    const int targetWidth = qBound(minimumWidth(), qMax(width(), fittedWidth), maxWidth);
+    // Reflow at the chosen width if it is narrower than the label's preferred measure.
     const int lineWidth = qMax(1, qMin(preferred, targetWidth) - summaryMargins);
     const auto *titleBar = rootObject()->property("titleBar").value<QQuickItem *>();
     int summaryHeight = 12 + dialogLabelSize(m_heading, titleFont, lineWidth).height() +
@@ -172,7 +175,7 @@ void MessageDialog::fitContent() {
     height += qCeil(bodyItem()->property("detailControlsHeight").toReal());
     if (m_defaultCommand)
         height += 12 + 52;
-    resize(targetWidth, qMin(height, available.height()));
+    resize(targetWidth, height);
     rootObject()->setSize(size());
 }
 

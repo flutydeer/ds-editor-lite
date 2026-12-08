@@ -57,8 +57,11 @@ namespace Audio::Internal {
                     1);
         setConfiguration(m_audioExporter->config());
         setFormMargins({0, 12, 0, 0});
-        setExportFormSource(QUrl(QStringLiteral("qrc:/ui/export/ExportConfiguration.qml")),
-                            {{"editor", QVariant::fromValue(this)}});
+        auto *form = setExportFormSource(
+            QUrl(QStringLiteral("qrc:/ui/export/ExportConfiguration.qml")),
+            {{"editor", QVariant::fromValue(this)}});
+        connect(form, &QQuickItem::implicitHeightChanged, this,
+                &AudioExportDialog::updateMinimumFormHeight);
         QList<Command> commands{
             {int(Action::Export), tr("Export"), QDialogButtonBox::AcceptRole, true},
             {int(Action::Cancel), tr("Cancel"), QDialogButtonBox::RejectRole},
@@ -119,21 +122,21 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::fitToContent() {
-        const auto screenSize = (screen() ? screen() : QGuiApplication::primaryScreen())
-                                    ->availableGeometry().size();
         auto *form = formItem();
         QMetaObject::invokeMethod(form, "prepareForSizing");
         const int minimum = qCeil(form->property("minimumContentWidth").toReal());
-        const auto limit = qMax(1, screenSize.width() - 80);
-        setMinimumWidth(qMin(limit, qMax(320, minimum)));
-        const auto target = qMin(limit, qMax(qCeil(form->implicitWidth()), minimum));
-        rootObject()->setWidth(target);
+        const int desiredWidth = qMax(qCeil(form->implicitWidth()), minimum);
+        const auto workArea = screen() ? screen()->availableGeometry() : QRect();
+        const int widthLimit = workArea.isValid() ? qMax(1, workArea.width() - 80) : desiredWidth;
+        setMinimumWidth(qMin(widthLimit, minimum));
+        const int targetWidth = qMin(widthLimit, desiredWidth);
+        rootObject()->setWidth(targetWidth);
         QMetaObject::invokeMethod(form, "prepareForSizing");
-        const auto chrome = chromeHeight();
-        const auto maximumHeight = int(screenSize.height() * 0.9);
-        setMinimumHeight(qMin(maximumHeight, chrome +
-                              qCeil(form->property("minimumContentHeight").toReal())));
-        resize(target, qMin(maximumHeight, qCeil(form->implicitHeight()) + chrome));
+        updateMinimumFormHeight();
+        const int desiredHeight = qCeil(form->implicitHeight()) + chromeHeight();
+        const int targetHeight = workArea.isValid()
+            ? qMin(int(workArea.height() * 0.9), desiredHeight) : desiredHeight;
+        resize(targetWidth, qMax(minimumHeight(), targetHeight));
         rootObject()->setSize(size());
     }
 

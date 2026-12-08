@@ -26,11 +26,9 @@ namespace {
     constexpr int kMinimumLyricCompactWidth = 300;
 
     void resizeLyricWindow(QWindow &window, QSize requested, QSize formMinimum) {
-        const QSize available = window.screen()->availableSize();
-        const QSize minimum = formMinimum.boundedTo(available);
-        window.setMinimumSize(minimum);
+        window.setMinimumSize(formMinimum);
         if (!window.windowStates().testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen))
-            window.resize(requested.expandedTo(minimum).boundedTo(available));
+            window.resize(requested.expandedTo(formMinimum));
     }
 
     QList<LangNote> lyricNotes(const SingingClip &clip, const QList<Note *> &notes) {
@@ -58,7 +56,7 @@ LyricDialog::LyricDialog(SingingClip *clip, const QList<Note *> &notes, SingerId
     updateTranslations();
     setDefaultCommand(-1);
 
-    const auto size = screen()->availableSize();
+    const auto size = QApplication::primaryScreen()->availableSize();
     resizeLyricWindow(*this, {int(size.width() * 0.6), int(size.height() * 0.6)}, {720, 450});
 
     const bool lyricExtVisible = appOptions->fillLyric()->extVisible;
@@ -199,7 +197,7 @@ void LyricDialog::shrinkWindowRight(const int &newWidth) {
 }
 
 void LyricDialog::expandWindowRight() {
-    const auto size = screen()->availableSize();
+    const auto size = QApplication::primaryScreen()->availableSize();
     resizeLyricWindow(*this, {int(size.width() * 0.6), height()}, {720, 450});
 }
 

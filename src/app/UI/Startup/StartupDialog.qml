@@ -12,7 +12,6 @@ FocusScope {
     required property url icon
     required property string message
     required property var actionLabels
-    required property int maximumTextHeight
     property string details
     property bool recoveryVisible: false
     property bool canEndPrimary: false
@@ -66,6 +65,7 @@ FocusScope {
         RowLayout {
             visible: !form.handoff || !!form.details
             Layout.fillWidth: true
+            Layout.fillHeight: true
             Layout.margins: 11
             Layout.topMargin: form.handoff ? 0 : 11
             Layout.bottomMargin: form.handoff && form.recoveryVisible ? 6 : 11
@@ -82,7 +82,9 @@ FocusScope {
             Basic.ScrollView {
                 id: viewport
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(messageText.implicitHeight, form.maximumTextHeight)
+                Layout.fillHeight: true
+                Layout.preferredHeight: messageText.implicitHeight
+                Layout.maximumHeight: messageText.implicitHeight
                 contentWidth: availableWidth
                 Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
                 Basic.TextArea {

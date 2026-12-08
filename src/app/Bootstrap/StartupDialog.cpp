@@ -52,8 +52,16 @@ namespace {
         int messageWidth = 0;
         for (const auto &line : message.split(u'\n'))
             messageWidth = qMax(messageWidth, metrics.horizontalAdvance(line));
-        const int preferred = qMin(messageWidth + 73, qMin(500, available / 2));
-        return qMin(available, qMax(240, qMax(preferred, metrics.horizontalAdvance(title) + 50)));
+
+        // Match the message box's screen-relative line wrapping and title limits.
+#ifdef Q_OS_MACOS
+        const int softLimit = qMin(420, available / 2);
+#else
+        const int softLimit = qMin(500, available / 2);
+#endif
+        const int hardLimit = available <= 1024 ? available : qMin(1000, available - 480);
+        const int preferred = qMin(messageWidth + 73, softLimit);
+        return qMin(hardLimit, qMax(240, qMax(preferred, metrics.horizontalAdvance(title) + 50)));
     }
 }
 
@@ -81,7 +89,7 @@ StartupDialog::StartupDialog(Kind kind, const QString &title, const QString &mes
         for (const auto &label : actions)
             m_recoveryWidth += qMax(73, qCeil(metrics.horizontalAdvance(label)) + 9);
     }
-    const auto initialWidth = handoff ? qMin(394, available.width())
+    const auto initialWidth = handoff ? qMin(394, screen()->geometry().width() * 2 / 3)
                                       : noticeWidth(title, message, available.width());
     setMinimumWidth(qMin(240, initialWidth));
     resize(initialWidth, 96);
@@ -91,8 +99,7 @@ StartupDialog::StartupDialog(Kind kind, const QString &title, const QString &mes
                           {QStringLiteral("confirmation"), kind == Kind::ConfirmWarning},
                           {QStringLiteral("icon"), statusIcon(kind, screen()->devicePixelRatio())},
                           {QStringLiteral("message"), message},
-                          {QStringLiteral("actionLabels"), actions},
-                          {QStringLiteral("maximumTextHeight"), qMax(48, available.height() - 160)}});
+                          {QStringLiteral("actionLabels"), actions}});
     setSource(QUrl(QStringLiteral("qrc:/startup/StartupDialog.qml")));
     if (auto *form = rootObject()) {
         fitHeight();
@@ -104,8 +111,11 @@ StartupDialog::StartupDialog(Kind kind, const QString &title, const QString &mes
 }
 
 void StartupDialog::fitHeight() {
-    const auto height = qCeil(rootObject()->implicitHeight());
-    resize(width(), qMin(qMax(height, 64), screen()->availableGeometry().height()));
+    int height = qCeil(rootObject()->implicitHeight());
+    // The handoff dialog uses the top-level size hint before it is shown.
+    if (m_kind == Kind::Handoff && !isVisible())
+        height = qMin(height, screen()->geometry().height() * 2 / 3);
+    resize(width(), qMax(height, 64));
 }
 
 void StartupDialog::setMessage(const QString &message) {
@@ -121,7 +131,7 @@ void StartupDialog::setDetails(const QString &details) {
 void StartupDialog::setRecoveryActions(bool visible, bool canEndPrimary) {
     if (auto *form = rootObject()) {
         if (visible && width() < m_recoveryWidth)
-            resize(qMin(screen()->availableGeometry().width(), m_recoveryWidth), height());
+            resize(m_recoveryWidth, height());
         form->setProperty("canEndPrimary", canEndPrimary);
         form->setProperty("recoveryVisible", visible);
     }
