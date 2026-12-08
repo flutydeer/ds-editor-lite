@@ -671,6 +671,7 @@ void ApplicationGuiTests::exportAdvancedLinkOpensTheAdvancedDialog() {
     const QFontMetricsF linkFont(link->property("font").value<QFont>());
     QCOMPARE_GE(link->property("availableWidth").toReal(),
                 linkFont.horizontalAdvance(link->property("text").toString()));
+    link->forceActiveFocus(Qt::TabFocusReason);
     clickControl(link);
     QVERIFY(started.isEmpty());
     QTRY_VERIFY(simple.isNull());
