@@ -23,21 +23,28 @@ flowchart LR
   Mouse --> mousePath[既有鼠标和离散滚轮动画]
   TouchScreen --> touchPath[EditorTouchController]
   Pen --> penPath[EditorPenController]
-  TouchPad --> padPath[EditorWheelController]
+  TouchPad --> padSource[EditorTouchpadPointerSource]
+  padSource --> padPath[EditorWheelController]
 ```
 
 - `Mouse`：不吞。离散滚轮在动画开时做动画，关时即时跳变。
 - `TouchScreen`：`QTouchEvent` 交给 `EditorTouchController`。平台把主触点提升成的鼠标是重复流，按设备类型吞掉——不看 `source()`，它在 Windows 上是粘滞的（触点之前若有鼠标或触摸板的 `WM_POINTER`，被提升的触摸鼠标会以 `MouseEventNotSynthesized` 进来）。
 - `Stylus`、`Airbrush`、`Puck`：仍走 `EditorPenController` 的 tablet 路径。笔尖、侧键、反端的现有语义不变。
-- `TouchPad`：系统鼠标事件负责点击和按下拖动，滚动与捏合走滚轮和 `QNativeGestureEvent`。原始触点只用于判轴，不执行触摸屏编辑动作，`EditorPointer::isTouchDevice()` 只认 `TouchScreen`。
+- `TouchPad`：单指移动由系统交给鼠标路径，负责点击和按下拖动。双指平移与捏合由 `EditorTouchpadPointerSource` 取原始触点后交给 `EditorWheelController`。触摸板的触点不执行触摸屏编辑动作，`EditorPointer::isTouchDevice()` 只认 `TouchScreen`。
 
-macOS 的 Qt Cocoa 后端还会发送设备类型为 `TouchPad` 的 `QTouchEvent`。`EditorTouchController` 和通用控件的 `TouchClaimFilter` 在处理触点前只接纳 `TouchScreen`，避免把触摸板上的接触、移动重复转换成点击、拖动或触摸屏缩放。这个检查也覆盖 `TouchCancel`，触摸板结束手势不能取消正在进行的触摸屏编辑。
+macOS 的 Qt Cocoa 后端会发送设备类型为 `TouchPad` 的 `QTouchEvent`。`EditorTouchController` 和通用控件的 `TouchClaimFilter` 在处理触点前只接纳 `TouchScreen`，避免把触摸板上的接触、移动重复转换成点击、拖动或触摸屏缩放。这个检查也覆盖 `TouchCancel`，触摸板结束手势不能取消正在进行的触摸屏编辑。
 
-编辑器的 `EditorWheelController` 接受触摸板原始触点，以便 Qt 继续投递后续触点。它复用一份 `EditorTouchGesture` 状态机观察双指变化，只读取 `zoomAxes()` 的主导轴判定，忽略状态机产生的单指、平移和缩放动作。系统鼠标、滚轮和原生捏合仍分别拥有点击、滚动和缩放，原始触点不会重复驱动视口。Legacy 的轨道窗、钢琴窗及其 RHI 后端共用这个入口。
+编辑器的 `EditorWheelController` 是触摸板平移与捏合的落点。它复用一份 `EditorTouchGesture` 状态机观察双指变化，只读取 `zoomAxes()` 的主导轴判定，忽略状态机产生的单指、平移和缩放动作。点击、滚动与缩放各由一条路径拥有，不会重复驱动视口。
 
-## 精确式触摸板（EditorWheelController）
+## 精确式触摸板
 
-Qt 在窗口没有 `Activate` 时，把 `PT_TOUCHPAD` 交成带 `pixelDelta` 和滚动相位的 `QWheelEvent`，把捏合交成 `QNativeGestureEvent`。触摸板逻辑收口在 `src/app/UI/Views/Common/EditorWheelController.cpp`，Legacy 与两个 RHI 后端的 `event()` 调用同一份实现，不要在各视图复制。
+Windows 在窗口未登记为触摸板能力窗口时，把触摸板的两指手势折算成鼠标滚轮消息。这样的 `QWheelEvent` 只有 `angleDelta`，`pixelDelta` 为零，`phase()` 恒为 `NoScrollPhase`，全程不产生 `QNativeGestureEvent`，也不产生 `QTouchEvent`。捏合因此退化成离散滚轮档，表现为一格一格的跳变。
+
+编辑器自己接管这条输入。`EditorTouchpadPointerSource` 在视图所属的顶层窗口上调用 `RegisterTouchpadCapableWindow(hwnd, TRUE)`，此后系统把双指手势作为 `WM_POINTER` 消息送到该窗口。每帧用 `GetPointerFrameTouchpadInfo` 取各触点位置，其中 `ptHimetricLocation` 是设备表面的逐指坐标，单位为 0.01 mm，两个触点的位置互不相同且逐帧变化。`rcContact` 与 `pressure` 由系统留空，不使用。
+
+`EditorTouchpadMotion` 把一帧换算成两个量。质心位移乘固定系数换成逻辑像素用于平移，两指间距在相邻帧的比值用于缩放，比值无量纲，不需要知道触摸板尺寸，间距过小的帧按噪声丢弃。测量结果以视图已经认识的两种事件投递：平移是带 `pixelDelta` 与滚动相位的 `QWheelEvent`，缩放由 `Begin`、`Zoom`、`End` 三段 `QNativeGestureEvent` 组成。
+
+处理逻辑收口在 `EditorWheelController`，Legacy 与两个 RHI 后端的 `event()` 调用同一份实现，不要在各视图复制。只有落在已登记视图上的双指帧会被消费，光标在别处时消息原样放行，系统仍按滚轮处理，侧栏与列表因此保持自己的滚动手感。只有单触点的帧一律放行，那是光标移动而不是手势。
 
 平移：
 
@@ -68,9 +75,11 @@ Qt 在窗口没有 `Activate` 时，把 `PT_TOUCHPAD` 交成带 `pixelDelta` 和
 - 全仓库不出现 `WITH_DIRECT_MANIPULATION`、`QWDMH`、`registerDirectManipulation`、`enableDirectManipulation`、`enableTouchGestures`。
 - 鼠标滚轮仍受动画开关控制；精确式触摸板的像素平移不走这档动画。
 - 钢琴卷帘、参数编辑器、轨道编排区的捏合都走 `EditorWheelController`，锚点含 x 和 y。有原始触点时按主导轴缩放，两个渲染后端行为一致。
+- 触摸板双指帧被消费后，同一次手势不再产生滚轮事件。单指移动仍走鼠标，落点与按下拖动不受影响。
+- 光标不在已登记视图上时，双指手势保持系统滚轮行为。
 - 触摸板原始触点独自到达时不能点击、拖动或移动视口。回归覆盖 X/Y/XY、触点与原生手势到达顺序、松手惯性、取消和下一次手势重新判轴。
 - `ScrollEnd` 有编辑器惯性，`ScrollMomentum` 不叠加，新输入能停掉滑行。
 - 吞合成鼠标看设备类型，不看 `source()`；自己的 `sendSyntheticMouse` 不会被吞掉。
 - `isTouchDevice` 不含 `TouchPad`。
 - 触控板用户回归确认平滑滚动、捏合与松手惯性正常。
-- `package-dml-portable` 的 `DsEditorLite` 能配置并链接通过；TouchProbe 不提供 Direct Manipulation 开关。
+- `package-dml-portable` 的 `DsEditorLite` 能配置并链接通过；TouchProbe 不提供 Direct Manipulation 开关，但提供触摸板能力窗口开关。
