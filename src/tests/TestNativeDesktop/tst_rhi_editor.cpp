@@ -1120,11 +1120,10 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
         touch.stationary(0).release(1, second + delta).commit();
         touch.release(0, first - delta).commit();
         sendNative(Qt::EndNativeGesture);
-        QTRY_VERIFY(canvas.scaleX() > 1.25 || canvas.scaleY() > 1.25);
-        if (!axes.testFlag(Qt::Horizontal))
-            QCOMPARE(canvas.scaleX(), 1.0);
-        if (!axes.testFlag(Qt::Vertical))
-            QCOMPARE(canvas.scaleY(), 1.0);
+        // Zoom stops with the gesture: only panning coasts.
+        QTest::qWait(60);
+        QCOMPARE(canvas.scaleX(), axes.testFlag(Qt::Horizontal) ? 1.25 : 1.0);
+        QCOMPARE(canvas.scaleY(), axes.testFlag(Qt::Vertical) ? 1.25 : 1.0);
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
         QVERIFY(!historyManager->canUndo());

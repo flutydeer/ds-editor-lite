@@ -23,10 +23,6 @@ namespace {
     constexpr int glideIntervalMs = 16;
     constexpr double glideDecayPerSecond = 3.6;
     constexpr double panGlideStopSpeed = 20.0;
-    // A pinch slower than this is a deliberate zoom, not a flick to glide; a
-    // glide whose rate has decayed below this has effectively stopped.
-    constexpr double zoomGlideMinRate = 0.05;
-    constexpr double zoomGlideStopRate = 0.02;
     // Weight kept on the previous velocity estimate, the same smoothing the
     // touch pan uses.
     constexpr double velocitySmoothing = 0.55;
@@ -184,14 +180,12 @@ bool EditorWheelController::handleTouchpadEvent(QEvent *event) {
 
 void EditorWheelController::beginNativeZoom(const QPointingDevice *device) {
     stopPanGlide();
-    stopZoomGlide();
     m_touchTarget->stopTouchViewportAnimation();
     m_nativeZoomActive = true;
     m_zoomDevice = device;
     m_zoomUsesContacts = device == m_touchpadDevice && m_touchpadGesture.activePointCount() > 0;
     m_zoomAxes = m_zoomUsesContacts ? m_touchpadGesture.zoomAxes() : Qt::Orientations{};
     m_pendingZoomFactor = 1.0;
-    m_zoomLastMs = now();
 }
 
 void EditorWheelController::applyPendingZoom() {
@@ -235,20 +229,10 @@ bool EditorWheelController::handleNativeGesture(QNativeGestureEvent *event) {
             m_zoomAnchor = m_widget->mapFromGlobal(event->globalPosition().toPoint());
             m_pendingZoomFactor *= factor;
             applyPendingZoom();
-            const auto timestamp = now();
-            const auto dt = static_cast<double>(timestamp - m_zoomLastMs) / 1000.0;
-            m_zoomLastMs = timestamp;
-            if (dt > 0.0) {
-                const auto instant = std::log(factor) / dt;
-                m_zoomRate = m_zoomRate * velocitySmoothing + instant * (1.0 - velocitySmoothing);
-            }
             return true;
         }
         case Qt::EndNativeGesture:
-            // A fast pinch keeps settling for a short while, with the same
-            // decay as the pan glide; anchored where the fingers left.
-            if (m_nativeZoomActive && m_zoomAxes && std::abs(m_zoomRate) >= zoomGlideMinRate)
-                startZoomGlide();
+            // Zoom stops with the fingers: only panning coasts.
             m_nativeZoomActive = false;
             m_pendingZoomFactor = 1.0;
             return true;
@@ -280,7 +264,6 @@ bool EditorWheelController::verticalScroll(QWheelEvent *event) {
 
 void EditorWheelController::stop() {
     stopPanGlide();
-    stopZoomGlide();
     m_nativeZoomActive = false;
     m_pendingZoomFactor = 1.0;
     m_input->stop();
@@ -288,11 +271,10 @@ void EditorWheelController::stop() {
 
 void EditorWheelController::noteWheelInput(const QWheelEvent *event,
                                            const WheelInputController::Action resolvedAction) {
-    // Anything that is not the touchpad stroke in progress cancels both
-    // glides. The stroke itself has to keep the velocity its ScrollUpdate
+    // Anything that is not the touchpad stroke in progress cancels the pan
+    // glide. The stroke itself has to keep the velocity its ScrollUpdate
     // events accumulate: clearing it on the way in makes ScrollEnd start a
     // glide at zero, and the first frame then stops immediately.
-    stopZoomGlide();
     if (event->deviceType() != QInputDevice::DeviceType::TouchPad) {
         stopPanGlide();
         return;
@@ -360,28 +342,12 @@ void EditorWheelController::stopPanGlide(const bool forgetVelocity) {
     m_panGliding = false;
     if (forgetVelocity)
         m_panVelocity = {};
-    if (!m_zoomGliding)
-        m_glideTimer.stop();
-}
-
-void EditorWheelController::startZoomGlide() {
-    m_zoomGliding = true;
-    m_glideLastMs = now();
-    m_glideTimer.setInterval(editorGlideIntervalMs(m_widget, glideIntervalMs));
-    m_glideTimer.start();
-}
-
-void EditorWheelController::stopZoomGlide() {
-    m_zoomGliding = false;
-    m_zoomRate = 0.0;
-    if (!m_panGliding)
-        m_glideTimer.stop();
+    m_glideTimer.stop();
 }
 
 void EditorWheelController::onGlideFrame() {
     if (!m_widget || !m_widget->isVisible()) {
         stopPanGlide();
-        stopZoomGlide();
         return;
     }
     const auto timestamp = now();
@@ -390,19 +356,10 @@ void EditorWheelController::onGlideFrame() {
     if (dt <= 0.0)
         return;
 
-    if (m_panGliding) {
-        m_touchTarget->panTouchViewportBy(m_panVelocity * dt);
-        m_panVelocity *= std::exp(-glideDecayPerSecond * dt);
-        if (std::hypot(m_panVelocity.x(), m_panVelocity.y()) < panGlideStopSpeed)
-            stopPanGlide();
-    }
-    if (m_zoomGliding) {
-        const auto factor = std::exp(m_zoomRate * dt);
-        zoomBy(factor);
-        m_zoomRate *= std::exp(-glideDecayPerSecond * dt);
-        if (std::abs(m_zoomRate) < zoomGlideStopRate)
-            stopZoomGlide();
-    }
+    m_touchTarget->panTouchViewportBy(m_panVelocity * dt);
+    m_panVelocity *= std::exp(-glideDecayPerSecond * dt);
+    if (std::hypot(m_panVelocity.x(), m_panVelocity.y()) < panGlideStopSpeed)
+        stopPanGlide();
 }
 
 qint64 EditorWheelController::now() const {
