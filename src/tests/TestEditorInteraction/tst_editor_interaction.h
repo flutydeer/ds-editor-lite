@@ -174,6 +174,13 @@ private slots:
     void penTheParameterEditorTableHasNoGaps();
     void penTheArrangementCanvasRespondsToNothing();
 
+    void touchpadTheFirstFrameOnlyEstablishesTheReference();
+    void touchpadCentroidTravelBecomesPanInLogicalPixels();
+    void touchpadSpanRatioBecomesZoom();
+    void touchpadAParallelSwipeDoesNotZoom();
+    void touchpadTinySpansAreIgnored();
+    void touchpadResetForgetsTheReference();
+
 private:
     std::unique_ptr<GuiAppFixture> application;
 };

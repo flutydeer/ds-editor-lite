@@ -1,6 +1,7 @@
 #include "EditorWheelController.h"
 
 #include "EditorTouchTarget.h"
+#include "EditorTouchpadPointerSource.h"
 #include "EditorViewportController.h"
 #include <lite/Support/ObjectContext.h>
 
@@ -34,6 +35,7 @@ EditorWheelController::EditorWheelController(EditorViewportController *viewport,
                                              EditorTouchTarget *touchTarget, QWidget *widget)
     : m_viewport(viewport), m_touchTarget(touchTarget), m_widget(widget),
       m_input(&m_ownedInput) {
+    EditorTouchpadPointerSource::addWidget(m_widget);
     const auto installScrollTarget = [this](const Qt::Orientation orientation,
                                             const double viewportFraction) {
         m_input->setScrollTarget(
@@ -107,6 +109,7 @@ EditorWheelController::EditorWheelController(EditorViewportController *viewport,
 EditorWheelController::EditorWheelController(EditorTouchTarget *touchTarget,
                                              WheelInputController &viewInput, QWidget *widget)
     : m_viewport(nullptr), m_touchTarget(touchTarget), m_widget(widget), m_input(&viewInput) {
+    EditorTouchpadPointerSource::addWidget(m_widget);
     initializeGlide();
 }
 
