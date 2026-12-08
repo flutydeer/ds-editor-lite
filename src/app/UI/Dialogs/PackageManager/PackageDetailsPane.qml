@@ -237,7 +237,6 @@ Item {
                 visible: !card.useQuickText
                 text: card.rich ? "" : card.text
                 wrap: true
-                verticalAlignment: Qt.AlignTop
                 font: pane.controlFont
                 color: pane.colors["text.primary"]
                 backgroundColor: card.fill

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import QtQuick.Layouts
 import "qrc:/ui" as Ui
 import "qrc:/ui/ScreenGeometry.js" as Geometry
 
@@ -12,13 +13,18 @@ FocusScope {
     readonly property point rootOrigin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
     readonly property var colors: editor.colors
     readonly property color surface: colors["surface.window"]
-    implicitWidth: actions.width + 6 + previewButton.implicitWidth
+    implicitWidth: actions.implicitWidth
     implicitHeight: 350
     component FormButton: Ui.ThemedTextButton {
         font: form.controlFont
         colors: form.colors
         originRoot: form; rootOrigin: form.rootOrigin
         underlyingColor: form.surface
+    }
+    component ActionButton: FormButton {
+        Layout.fillWidth: true
+        Layout.minimumWidth: contentItem.implicitWidth + leftPadding + rightPadding
+        Layout.maximumWidth: implicitWidth
     }
     component Label: Ui.ScreenLabel {
         font: form.controlFont
@@ -36,26 +42,29 @@ FocusScope {
         underlyingColor: form.surface
     }
     Rectangle { anchors.fill: parent; color: form.surface }
-    Row {
+    RowLayout {
         id: actions
-        spacing: 6
-        FormButton {
+        width: parent.width
+        // Set the button gaps explicitly so the stretch adds no extra spacing.
+        spacing: 0
+        ActionButton {
             objectName: "lyricImportLrc"
             text: qsTranslate("LyricInputItem", "Import Lrc")
             onClicked: form.editor.onBtnImportLrcClicked()
         }
-        FormButton {
+        ActionButton {
+            Layout.leftMargin: 6
             objectName: "lyricReread"
             text: qsTranslate("LyricInputItem", "Reread Note")
             onClicked: form.editor.reReadNoteRequested()
         }
-    }
-    FormButton {
-        id: previewButton
-        objectName: "lyricTogglePreview"
-        anchors.right: parent.right
-        text: form.editor.previewText
-        onClicked: form.editor.lyricPrevRequested()
+        Item { Layout.fillWidth: true }
+        ActionButton {
+            Layout.leftMargin: 6
+            objectName: "lyricTogglePreview"
+            text: form.editor.previewText
+            onClicked: form.editor.lyricPrevRequested()
+        }
     }
     Ui.ScreenControlShape {
         id: textFrame

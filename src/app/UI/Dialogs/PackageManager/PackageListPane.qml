@@ -9,6 +9,11 @@ FocusScope {
     property point rootOrigin
     readonly property var colors: controller.packageColors
     readonly property color surface: colors["surface.window"]
+    // Keep the row layout in whole-pixel font metrics.
+    readonly property int rowHeight: 16
+        + Math.round(titleMetrics.ascent) + Math.round(titleMetrics.descent)
+        + Math.round(detailMetrics.ascent) + Math.round(detailMetrics.descent)
+    readonly property int detailTop: 10 + Math.round(titleMetrics.ascent)
 
     FontMetrics { id: titleMetrics; font.family: pane.controlFont.family; font.pixelSize: 13 }
     FontMetrics { id: detailMetrics; font.family: pane.controlFont.family; font.pixelSize: 12 }
@@ -125,7 +130,7 @@ FocusScope {
             if (!count)
                 return
             let row = pane.controller.currentPackageRow
-            const pageSize = Math.max(1, Math.floor(height / (16 + titleMetrics.height + detailMetrics.height)))
+            const pageSize = Math.max(1, Math.floor(height / pane.rowHeight))
             switch (event.key) {
             case Qt.Key_Up: row = Math.max(0, row - 1); break
             case Qt.Key_Down: row = Math.min(count - 1, row + 1); break
@@ -149,7 +154,7 @@ FocusScope {
             readonly property color fill: pane.colors[selected ? "selection.fill" : "accent.subtle"]
             readonly property color backdrop: selected || hover.hovered ? Qt.tint(pane.surface, fill) : pane.surface
             width: list.width
-            height: 16 + titleMetrics.height + detailMetrics.height
+            height: pane.rowHeight
             Accessible.role: Accessible.ListItem
             Accessible.name: packageId
             Accessible.description: packageVendor + " " + packageVersion
@@ -187,7 +192,7 @@ FocusScope {
 
             Ui.ScreenLabel {
                 x: 8
-                y: 10 + titleMetrics.ascent
+                y: pane.detailTop
                 width: Math.max(0, version.x - x - 4)
                 height: detailMetrics.height
                 text: row.packageVendor
@@ -202,7 +207,7 @@ FocusScope {
             Ui.ScreenLabel {
                 id: version
                 x: parent.width - 8 - Math.round(detailMetrics.advanceWidth(text))
-                y: 10 + titleMetrics.ascent
+                y: pane.detailTop
                 width: implicitWidth
                 height: detailMetrics.height
                 text: row.packageVersion
