@@ -16,6 +16,8 @@ std::optional<EditorTouchpadMotion::Delta> EditorTouchpadMotion::update(const QP
     }
 
     const Sample previous = m_history[m_count - 1];
+    if (sample.span == previous.span && sample.centroid == previous.centroid)
+        return Delta{}; // the same frame delivered a second time
     push(sample);
 
     if (sample.span < kMinSpanUnits || previous.span < kMinSpanUnits) {
@@ -79,13 +81,18 @@ bool EditorTouchpadMotion::classifiesAsPinch() const {
         return false;
 
     // Jitter reverses direction every few frames, a deliberate pinch does not:
-    // count how many of the consecutive changes agree with the net change.
+    // count how many of the consecutive changes agree with the net change and
+    // reject the stroke when more than one of them runs against it. Frames that
+    // leave the distance untouched are neither, so they cannot break a pinch.
     const int direction = spanChange > 0.0 ? 1 : -1;
     int consistent = 0;
+    int opposing = 0;
     for (int index = 1; index < m_count; ++index) {
         const double step = m_history[index].span - m_history[index - 1].span;
         if (step * direction > 0.0)
             ++consistent;
+        else if (step * direction < 0.0)
+            ++opposing;
     }
-    return consistent >= kConsistentDeltas;
+    return consistent >= kConsistentDeltas && opposing <= 1;
 }

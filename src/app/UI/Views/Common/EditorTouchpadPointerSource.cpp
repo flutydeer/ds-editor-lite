@@ -8,6 +8,7 @@
 
 #ifdef Q_OS_WIN
 #  include <QAbstractNativeEventFilter>
+#  include <QAbstractScrollArea>
 #  include <QApplication>
 #  include <QCursor>
 #  include <QElapsedTimer>
@@ -121,6 +122,7 @@ namespace {
             bool panBegun = false;
             bool zoomBegun = false;
             qint64 lastFrameMs = 0;
+            UINT32 lastFrameId = 0;
         };
 
         // The pad reports its two-finger frames only to windows that asked for
@@ -143,13 +145,26 @@ namespace {
         // The view under the cursor. Resolving through the widget tree covers
         // both a native view widget and a plain scroll area whose contacts
         // arrive on the top level window.
+        // Returns the widget that receives the synthesized events, or null when
+        // the gesture is not over an editor view.
+        //
+        // The registered view is only the gate: wheel and native gesture events
+        // reach it through the child that owns the input surface. For a scroll
+        // area that child is the viewport, everywhere else it is the widget under
+        // the cursor. Sending to the registered view directly leaves the event
+        // ignored, which is why the delivery target is resolved separately.
         QWidget *targetWidget() const {
-            for (QWidget *widget = QApplication::widgetAt(QCursor::pos()); widget;
-                 widget = widget->parentWidget()) {
-                if (m_widgets.contains(widget))
-                    return widget;
+            QWidget *underCursor = QApplication::widgetAt(QCursor::pos());
+            QWidget *owner = underCursor;
+            while (owner && !m_widgets.contains(owner))
+                owner = owner->parentWidget();
+            if (!owner)
+                return nullptr;
+            if (auto *area = qobject_cast<QAbstractScrollArea *>(owner)) {
+                if (QWidget *viewport = area->viewport())
+                    return viewport;
             }
-            return nullptr;
+            return underCursor;
         }
 
         bool handlePointer(const MSG *msg) {
@@ -176,6 +191,14 @@ namespace {
                 return strokeWasActive;
             }
 
+            const UINT32 frameId = contacts[0].pointerInfo.frameId;
+            if (m_stroke.active && frameId == m_stroke.lastFrameId) {
+                // Every contact of a frame arrives as its own message and each
+                // of them carries the whole frame. One sample per frame is what
+                // the motion tracker expects, so the rest are dropped here.
+                return true;
+            }
+
             QWidget *target = targetWidget();
             if (!target) {
                 // The gesture did not start over an editor view, so the platform
@@ -199,6 +222,7 @@ namespace {
             }
 
             m_stroke.lastFrameMs = timestamp;
+            m_stroke.lastFrameId = frameId;
             const auto delta = m_stroke.motion.update(firstPosition, secondPosition);
             if (delta)
                 applyDelta(*delta);

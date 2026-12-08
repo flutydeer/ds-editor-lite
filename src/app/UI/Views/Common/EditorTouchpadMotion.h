@@ -19,6 +19,10 @@
 // monotonic across a short window, because jitter reverses sign every few frames
 // while a pinch does not. Panning needs no such gate: it applies on every frame,
 // which keeps it immediate.
+//
+// Samples come one per frame. A frame that arrives twice is ignored, because the
+// platform sends one pointer message per contact and each of them carries the
+// whole frame.
 class EditorTouchpadMotion {
 public:
     struct Delta {

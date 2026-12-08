@@ -1142,6 +1142,60 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
     }
 }
 
+// A two-finger pan reaches the editor as a wheel stroke carrying pixel deltas
+// from a touchpad device. Build the same four events and require the piano roll
+// to follow them, without touching the document.
+void NativeDesktopTests::rhiTouchpadStrokeScrollsWithoutEditing() {
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("RHI widgets require a native window backend");
+    GuiDocumentFixture fixture;
+    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    auto &runtime = *fixture.context->m_coreRuntime;
+    const auto before = runtime.documentVersion();
+    const auto model = TestSupport::projectSnapshot(*fixture.context->m_appModel);
+    historyManager->reset();
+
+    PianoRollRhiWidget canvas;
+    auto *clip = dynamic_cast<SingingClip *>(
+        *fixture.context->m_appModel->tracks().first()->clips().begin());
+    QVERIFY(clip);
+    canvas.setDataContext(clip);
+    canvas.setApi(QRhiWidget::Api::Null);
+    TestSupport::placeWindowOnScreen(canvas, {900, 450});
+    canvas.show();
+    canvas.activateWindow();
+    QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+    QTRY_VERIFY(canvas.isActiveWindow());
+    QVERIFY(canvas.setViewScale(1, 1));
+    QVERIFY(canvas.centerAt(1920, 60));
+    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
+    canvas.update();
+    QTRY_VERIFY(!frames.isEmpty());
+
+    const QPointingDevice pad(QStringLiteral("precision touchpad"), 0x50545050,
+                              QInputDevice::DeviceType::TouchPad,
+                              QPointingDevice::PointerType::Finger,
+                              QInputDevice::Capability::Position, 2, 0);
+    const auto position = canvas.rect().center();
+    const auto global = canvas.mapToGlobal(position);
+    const auto sendStroke = [&](Qt::ScrollPhase phase, const QPoint &pixel) {
+        QWheelEvent event(position, global, pixel, {}, Qt::NoButton, Qt::NoModifier, phase, false,
+                          Qt::MouseEventNotSynthesized, &pad);
+        QApplication::sendEvent(&canvas, &event);
+    };
+
+    const auto beforeTick = canvas.startTick();
+    sendStroke(Qt::ScrollBegin, QPoint(-20, 0));
+    sendStroke(Qt::ScrollUpdate, QPoint(-20, 0));
+    sendStroke(Qt::ScrollUpdate, QPoint(-20, 0));
+    QTRY_VERIFY(canvas.startTick() > beforeTick);
+    sendStroke(Qt::ScrollEnd, QPoint());
+
+    QCOMPARE(runtime.documentVersion(), before);
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
+    QVERIFY(!historyManager->canUndo());
+}
+
 void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction_data() {
     QTest::addColumn<bool>("doubleClick");
     QTest::addColumn<bool>("touch");
