@@ -3,7 +3,7 @@
 vcpkg_from_git(
     OUT_SOURCE_PATH SOURCE_PATH
     URL https://github.com/diffscope/synthrt.git
-    REF f6476669500df09e44c0f4615880b10d9b90914b
+    REF dfeb142f12f2c9ea9495ddde6fb47b499616d160
     HEAD_REF main
 )
 
@@ -39,22 +39,6 @@ vcpkg_cmake_configure(
 )
 
 vcpkg_cmake_install()
-
-# The build copies the runtime DLLs of its dependencies into bin so that a plain build-tree install
-# runs (x_vcpkg_install_local_dependencies). vcpkg installs every dependency in its own port and
-# rejects the duplicates, and the host stages those DLLs from the dependency ports themselves, so
-# only the libraries of this port stay in bin.
-foreach(_synthrt_bin IN ITEMS "${CURRENT_PACKAGES_DIR}/bin" "${CURRENT_PACKAGES_DIR}/debug/bin")
-    if(EXISTS "${_synthrt_bin}")
-        file(GLOB _synthrt_runtime_files "${_synthrt_bin}/*")
-        foreach(_synthrt_file IN LISTS _synthrt_runtime_files)
-            get_filename_component(_synthrt_name "${_synthrt_file}" NAME)
-            if(NOT _synthrt_name MATCHES "^synthrt")
-                file(REMOVE "${_synthrt_file}")
-            endif()
-        endforeach()
-    endif()
-endforeach()
 
 # Fix up synthrt and synthrt-dsinfer without removing their shared lib/cmake parent. The inference
 # library, its CMake package and its install directory are all named synthrt-dsinfer, while the
