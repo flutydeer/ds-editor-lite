@@ -44,7 +44,7 @@ public:
     // unavailable. This mixed-source image does not guarantee DWM effects. The
     // final fallback is Qt client content. captureMethod reports the source.
     // A required source must succeed on its own. An empty source permits fallbacks.
-    // WindowsVisibleFrame crops a Windows desktop capture to the DWM frame bounds.
+    // WindowsVisibleFrame captures the on-screen DWM frame and requires the complete client.
     // No screen-recording permission is requested.
     [[nodiscard]] static bool captureWindowChrome(QQuickWindow &window, const QString &filePath,
                                                  QString *captureMethod = nullptr,

@@ -25,6 +25,7 @@ bool WindowFrameUtils::captureWindowChrome(QQuickWindow &window, const QString &
 #  include <QScopeGuard>
 #  include <QImage>
 #  include <QLibrary>
+#  include <QDebug>
 
 #  if defined(Q_OS_WIN)
 #    include <Windows.h>
@@ -460,8 +461,7 @@ namespace {
     }
 #  endif
 
-    QPixmap captureDesktopWindow(QWindow *window,
-                                 [[maybe_unused]] WindowFrameUtils::CaptureBounds bounds,
+    QPixmap captureDesktopWindow(QWindow *window, WindowFrameUtils::CaptureBounds bounds,
                                  QString &reason, bool clientOnly = false) {
         // Root capture can contain overlapping windows. It is deliberately
         // opt-in for the isolated screenshot CI process, never a local default.
@@ -493,26 +493,29 @@ namespace {
             if (moved && target)
                 target->setFramePosition(originalPosition);
         });
-        QRect captureRect = window->frameGeometry().adjusted(-shadowMargin, -shadowMargin,
-                                                             shadowMargin, shadowMargin);
         const auto available = screen->availableGeometry();
-        if (captureRect.width() > available.width() || captureRect.height() > available.height()) {
-            reason = QStringLiteral("window with shadow margin (%1x%2) exceeds available screen "
-                                    "(%3x%4)")
-                         .arg(captureRect.width())
-                         .arg(captureRect.height())
-                         .arg(available.width())
-                         .arg(available.height());
+        const bool cropWindow =
+            platform == QStringLiteral("windows") &&
+            (clientOnly || bounds == WindowFrameUtils::CaptureBounds::WindowsVisibleFrame);
+        const QMargins padding(shadowMargin, shadowMargin, shadowMargin, shadowMargin);
+        // A frame or client crop needs the entire client on screen. Its surrounding
+        // desktop pixels are discarded, so they need not fit in the work area.
+        const QRect required = cropWindow ? window->geometry() : window->frameGeometry() + padding;
+        if (required.width() > available.width() || required.height() > available.height()) {
+            reason = QStringLiteral("required capture area (%1x%2) exceeds available screen (%3x%4)")
+                         .arg(required.width()).arg(required.height())
+                         .arg(available.width()).arg(available.height());
             return {};
         }
-        if (!available.contains(captureRect)) {
-            const auto delta = available.center() - captureRect.center();
+        if (!available.contains(required)) {
+            const auto delta = available.center() - required.center();
             window->setFramePosition(originalPosition + delta);
             moved = true;
-            captureRect = window->frameGeometry().adjusted(-shadowMargin, -shadowMargin,
-                                                           shadowMargin, shadowMargin);
         }
-        if (!screen->geometry().contains(captureRect)) {
+        const auto targetFrame = window->frameGeometry();
+        const auto padded = targetFrame + padding;
+        const auto captureRect = cropWindow ? padded.intersected(available) : padded;
+        if (captureRect.isEmpty() || !screen->geometry().contains(captureRect)) {
             reason = QStringLiteral("window manager did not place target within the screen");
             return {};
         }
@@ -549,9 +552,7 @@ namespace {
         QEventLoop settle;
         QTimer::singleShot(250, &settle, &QEventLoop::quit);
         settle.exec(QEventLoop::ExcludeUserInputEvents);
-        if (!target || !target->isVisible() ||
-            target->frameGeometry().adjusted(-shadowMargin, -shadowMargin, shadowMargin,
-                                             shadowMargin) != captureRect) {
+        if (!target || !target->isVisible() || target->frameGeometry() != targetFrame) {
             reason = QStringLiteral("target disappeared or moved during capture setup");
             return {};
         }
@@ -571,7 +572,8 @@ namespace {
         };
         for (const auto &point : probes) {
             auto *hit = QGuiApplication::topLevelAt(point);
-            if (hit != &backdrop) {
+            const bool targetAtDesktopEdge = captureRect != padded && hit == target;
+            if (hit != &backdrop && !targetAtDesktopEdge) {
                 reason = QStringLiteral("capture backdrop is obscured or incorrectly stacked at "
                                         "(%1,%2): hit %3, backdrop geometry (%4,%5 %6x%7)")
                              .arg(point.x())
@@ -613,25 +615,25 @@ namespace {
             // scales its screen-relative logical origin before reading the desktop.
             const auto desktopOrigin = QPoint(monitor.rcMonitor.left, monitor.rcMonitor.top) +
                                        origin * image.devicePixelRatio();
-            QRect crop = frame.translated(-desktopOrigin);
-            if (clientOnly) {
-                RECT client{};
-                POINT clientOrigin{};
-                if (!GetClientRect(hwnd, &client) || !ClientToScreen(hwnd, &clientOrigin)) {
-                    reason = QStringLiteral("Windows client geometry is unavailable");
-                    return {};
-                }
-                crop = QRect(QPoint(clientOrigin.x, clientOrigin.y) - desktopOrigin,
-                             QSize(client.right - client.left, client.bottom - client.top));
-                if (crop.size() != window->size() * image.devicePixelRatio()) {
-                    reason = QStringLiteral("Windows client and Qt dimensions differ");
-                    return {};
-                }
-            }
-            if (!image.rect().contains(crop)) {
-                reason = QStringLiteral("visible Windows frame is outside the captured pixels");
+            RECT client{};
+            POINT clientOrigin{};
+            if (!GetClientRect(hwnd, &client) || !ClientToScreen(hwnd, &clientOrigin)) {
+                reason = QStringLiteral("Windows client geometry is unavailable");
                 return {};
             }
+            const QRect clientPixels(QPoint(clientOrigin.x, clientOrigin.y) - desktopOrigin,
+                                     QSize(client.right - client.left, client.bottom - client.top));
+            const QRect nativeFrame = frame.translated(-desktopOrigin);
+            // DWM can extend a native border beyond a client that fills the screen.
+            const QRect crop = (clientOnly ? clientPixels : nativeFrame).intersected(image.rect());
+            if (clientPixels.size() != window->size() * image.devicePixelRatio() ||
+                !crop.contains(clientPixels)) {
+                reason = QStringLiteral("desktop capture does not contain the complete Windows client");
+                return {};
+            }
+            if (!clientOnly && crop != nativeFrame)
+                qInfo() << "Windows frame clipped at the desktop edge:" << nativeFrame
+                        << "visible" << crop << "client" << clientPixels;
             qInfo("Windows desktop frame: (%d,%d %dx%d) within %dx%d capture", crop.x(), crop.y(),
                   crop.width(), crop.height(), image.width(), image.height());
             return image.copy(crop);
