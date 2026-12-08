@@ -93,8 +93,7 @@ bool PackageManagerDialog::installAvailable() const {
 QVariantMap PackageManagerDialog::packageColors() const {
     auto colors = dialogColors();
     const auto *theme = ThemeManager::instance();
-    for (const auto key : {"accent.subtle", "border.subtle", "selection.fill",
-                           "scrollbar.handlePressed", "text.emphasis"}) {
+    for (const auto key : {"accent.subtle", "border.subtle", "selection.fill", "text.emphasis"}) {
         const auto token = QString::fromLatin1(key);
         colors.insert(token, theme->semanticColor(token));
     }

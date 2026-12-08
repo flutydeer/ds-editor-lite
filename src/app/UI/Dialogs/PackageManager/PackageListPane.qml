@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "qrc:/ui" as Ui
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: pane
@@ -120,14 +119,6 @@ FocusScope {
         currentIndex: pane.controller.currentPackageRow
         Accessible.role: Accessible.List
 
-        function syncScrollbar() {
-            bar.setMetrics(Math.max(0, Math.round(contentHeight - height)),
-                           Math.max(1, Math.round(height)), 20, Math.round(contentY - originY))
-        }
-
-        onContentYChanged: syncScrollbar()
-        onContentHeightChanged: syncScrollbar()
-        onHeightChanged: syncScrollbar()
         onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
 
         Keys.onPressed: event => {
@@ -227,26 +218,10 @@ FocusScope {
         }
     }
 
-    Ui.EditorScrollBar {
-        id: bar
-        anchors.right: parent.right
-        anchors.top: list.top
-        anchors.bottom: list.bottom
-        width: 12
-        orientation: Qt.Vertical
-        visible: maximumValue > 0
+    PackageScrollBar {
+        viewport: list
         menuColors: pane.colors
-        handleFill: pane.colors["scrollbar.handle"]
-        handleHover: pane.colors["scrollbar.handleHover"]
-        handlePressed: pane.colors["scrollbar.handlePressed"]
-        readonly property point origin: Geometry.screenOrigin(bar, pane, pane.rootOrigin)
-        readonly property point snap: Geometry.snapOffset(origin, pane.rootOrigin, Screen.devicePixelRatio)
-        pixelOffset: Geometry.paintOffset(pane.rootOrigin, snap, Screen.devicePixelRatio)
-        onInteractionStarted: list.cancelFlick()
-        onValueChanged: {
-            if (Math.abs(list.contentY - list.originY - value) > 0.5)
-                list.contentY = value + list.originY
-        }
+        originRoot: pane
+        rootOrigin: pane.rootOrigin
     }
-    Component.onCompleted: list.syncScrollbar()
 }

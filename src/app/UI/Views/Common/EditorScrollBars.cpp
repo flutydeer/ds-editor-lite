@@ -38,6 +38,14 @@ EditorScrollBar::EditorScrollBar(QQuickItem *parent)
           setOpacity(m_persistent || handleVisibility() > 0 ? 1 : 0);
           update();
       }) {
+    setImplicitSize(thickness, thickness);
+    auto *theme = ThemeManager::instance();
+    const auto updateInk = [this, theme] {
+        const auto ink = theme->semanticColor(QStringLiteral("scrollbar.handleEmphasis"));
+        setHandleColor(ink.isValid() ? ink : QColor(Qt::white));
+    };
+    connect(theme, &ThemeManager::themeChanged, this, updateInk);
+    updateInk();
     setOpacity(0);
     connect(this, &EditorScrollBar::metricsChanged, this, &QQuickItem::update);
     setSmooth(false);
@@ -94,12 +102,17 @@ void EditorScrollBar::paint(QPainter *painter) {
     const bool pressed = m_interaction == Interaction::Drag;
     const bool hovered = m_pointerInside && m_pointer >= axisPosition(rect.topLeft()) &&
                          m_pointer <= axisPosition(rect.bottomRight());
-    const auto inset = pressed || hovered ? 5 : 6;
     const auto radius = pressed || hovered ? 3 : 2;
+    const auto inset = [radius](qreal extent) {
+        // A short thumb still needs a visible center after its padding is applied.
+        return std::clamp(extent / 2 - radius, qreal(0), qreal(thickness) / 2 - radius);
+    };
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
     painter->setBrush(pressed ? m_handlePressed : hovered ? m_handleHover : m_handleFill);
-    painter->drawRoundedRect(rect.adjusted(inset, inset, -inset, -inset), radius, radius);
+    const auto dx = inset(rect.width());
+    const auto dy = inset(rect.height());
+    painter->drawRoundedRect(rect.adjusted(dx, dy, -dx, -dy), radius, radius);
 }
 
 void EditorScrollBar::setMetrics(int maximum, int page, int singleStep, int value) {
@@ -428,10 +441,8 @@ EditorScrollBars::EditorScrollBars(QQuickItem &viewport)
         }
         bar->setParent(this);
         bar->setVisible(false);
-        const auto updateColor = [bar] {
+        const auto updateMenuColors = [bar] {
             auto *theme = ThemeManager::instance();
-            const auto color = theme->semanticColor(QStringLiteral("scrollbar.handleEmphasis"));
-            bar->setHandleColor(color.isValid() ? color : QColor(Qt::white));
             if (bar->metaObject()->indexOfProperty("menuColors") >= 0) {
                 QVariantMap palette;
                 for (const auto key : {"surface.popup", "control.border.default", "text.primary",
@@ -441,8 +452,8 @@ EditorScrollBars::EditorScrollBars(QQuickItem &viewport)
                 bar->setProperty("menuColors", palette);
             }
         };
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, bar, updateColor);
-        updateColor();
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, bar, updateMenuColors);
+        updateMenuColors();
         connect(bar, &EditorScrollBar::valueChanged, this, [this] {
             if (!m_updating) {
                 m_offset = {qreal(m_horizontal->value()), qreal(m_vertical->value())};

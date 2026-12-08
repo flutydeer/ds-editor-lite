@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "qrc:/ui" as Ui
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 Item {
     id: pane
@@ -93,7 +92,7 @@ Item {
                 id: actions
                 anchors.right: parent.right
                 anchors.rightMargin: 28
-                anchors.verticalCenter: parent.verticalCenter
+                y: Math.floor((parent.height - height) / 2)
                 spacing: 8
                 ActionButton {
                     objectName: "openPackageWebsite"
@@ -130,15 +129,6 @@ Item {
             flickableDirection: Flickable.VerticalFlick
             contentHeight: cards.implicitHeight + 2 * cards.y
 
-            function syncScrollbar() {
-                bar.setMetrics(Math.max(0, Math.round(contentHeight - height)),
-                               Math.max(1, Math.round(height)), 20, Math.round(contentY))
-            }
-            onContentYChanged: syncScrollbar()
-            onContentHeightChanged: syncScrollbar()
-            onHeightChanged: syncScrollbar()
-            Component.onCompleted: syncScrollbar()
-
             Column {
                 id: cards
                 x: 21
@@ -162,26 +152,11 @@ Item {
             }
         }
 
-        Ui.EditorScrollBar {
-            id: bar
-            anchors.right: parent.right
-            anchors.top: scroll.top
-            anchors.bottom: scroll.bottom
-            width: 12
-            orientation: Qt.Vertical
-            visible: maximumValue > 0
+        PackageScrollBar {
+            viewport: scroll
             menuColors: pane.colors
-            handleFill: pane.colors["scrollbar.handle"]
-            handleHover: pane.colors["scrollbar.handleHover"]
-            handlePressed: pane.colors["scrollbar.handlePressed"]
-            readonly property point origin: Geometry.screenOrigin(bar, pane.originRoot, pane.rootOrigin)
-            readonly property point snap: Geometry.snapOffset(origin, pane.rootOrigin, Screen.devicePixelRatio)
-            pixelOffset: Geometry.paintOffset(pane.rootOrigin, snap, Screen.devicePixelRatio)
-            onInteractionStarted: scroll.cancelFlick()
-            onValueChanged: {
-                if (Math.abs(scroll.contentY - value) > 0.5)
-                    scroll.contentY = value
-            }
+            originRoot: pane.originRoot
+            rootOrigin: pane.rootOrigin
         }
     }
 
@@ -237,7 +212,7 @@ Item {
             id: panel
             y: heading.height + 6
             width: parent.width
-            height: 32 + (card.useQuickText ? quickText.height : plain.height)
+            height: 32 + (card.useQuickText ? quickText.implicitHeight : plain.implicitHeight)
             Ui.ScreenControlShape {
                 anchors.fill: parent
                 visible: panel.height <= 1024
@@ -276,7 +251,6 @@ Item {
                 x: 16
                 y: 16
                 width: parent.width - 32
-                height: card.useQuickText ? implicitHeight : 0
                 visible: card.useQuickText
                 text: card.useQuickText ? card.text : ""
                 textFormat: card.rich ? Text.RichText : Text.PlainText

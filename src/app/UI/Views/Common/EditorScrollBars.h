@@ -52,6 +52,7 @@ public:
     }
 
     Q_INVOKABLE void setMetrics(int maximum, int page, int singleStep, int value);
+    Q_INVOKABLE void showActivity() { OverlayScrollBarVisual::showActivity(); }
 
     bool persistent() const {
         return m_persistent;
