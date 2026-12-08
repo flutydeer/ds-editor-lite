@@ -163,11 +163,12 @@ public:
     bool scanInto(srt::SynthUnit &unit, const std::vector<fs::path> &paths,
                   std::vector<lite::synthrt::SingerEntry> &entries,
                   std::vector<srt::PackageHandle> &opened,
-                  std::vector<lite::synthrt::PackageProblem> &problems) {
+                  std::vector<lite::synthrt::PackageProblem> &problems,
+                  lite::synthrt::ScanStats &stats) {
         bool complete = true;
         for (const auto &path : paths) {
             try {
-                auto scanned = lite::synthrt::scan(unit, {path}, opened, problems);
+                auto scanned = lite::synthrt::scan(unit, {path}, opened, problems, stats);
                 for (auto &entry : scanned) {
                     entries.push_back(std::move(entry));
                 }
@@ -214,7 +215,9 @@ public:
         std::vector<lite::synthrt::SingerEntry> entries;
         std::vector<srt::PackageHandle> opened;
         std::vector<lite::synthrt::PackageProblem> problems;
-        if (scanInto(bootstrap->unit(), toPaths(voicebankPaths), entries, opened, problems)) {
+        lite::synthrt::ScanStats stats;
+        if (scanInto(bootstrap->unit(), toPaths(voicebankPaths), entries, opened, problems,
+                     stats)) {
             catalog = std::move(entries);
             packages = std::move(opened);
         }
@@ -430,9 +433,20 @@ srt::Expected<std::vector<lite::synthrt::SingerEntry>>
         std::vector<lite::synthrt::SingerEntry> entries;
         std::vector<srt::PackageHandle> opened;
         std::vector<lite::synthrt::PackageProblem> failures;
-        if (!_impl->scanInto(runtime->unit(), searchPaths, entries, opened, failures)) {
+        lite::synthrt::ScanStats stats;
+        if (!_impl->scanInto(runtime->unit(), searchPaths, entries, opened, failures, stats)) {
             const auto error = srt::Error(std::make_error_code(std::errc::io_error),
                                           failures.back().reason);
+            if (problems)
+                *problems = std::move(failures);
+            return error;
+        }
+        // Packages that all failed to open leave nothing to publish. An empty root is a valid
+        // empty catalog, so only a root with packages can fail this way.
+        if (stats.discovered > 0 && stats.failed == stats.discovered) {
+            const auto error = srt::Error(std::make_error_code(std::errc::io_error),
+                                          "all " + std::to_string(stats.discovered) +
+                                              " packages failed to load: " + stats.firstFailure);
             if (problems)
                 *problems = std::move(failures);
             return error;

@@ -8,6 +8,7 @@
 #include <cctype>
 #include <map>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -429,14 +430,89 @@ namespace lite::synthrt {
         });
     }
 
+    namespace {
+        /// Analysis contracts this build hosts, in the order that diagnostics name them.
+        std::span<const AnalysisContract> hostedAnalysisContracts() {
+            static const AnalysisContract contracts[] = {
+                {otter::Api::F0::L1::Contract.interfaceId(),
+                 [](::srt::InferenceSpec &spec)
+                     -> ::srt::Expected<std::unique_ptr<otter::AnalysisExecutive>> {
+                     auto created = otter::Api::F0::L1::Executive::create(spec);
+                     if (!created) {
+                         return created.takeError();
+                     }
+                     return std::unique_ptr<otter::AnalysisExecutive>(created.take());
+                 }},
+                {otter::Api::Note::L1::Contract.interfaceId(),
+                 [](::srt::InferenceSpec &spec)
+                     -> ::srt::Expected<std::unique_ptr<otter::AnalysisExecutive>> {
+                     auto created = otter::Api::Note::L1::Executive::create(spec);
+                     if (!created) {
+                         return created.takeError();
+                     }
+                     return std::unique_ptr<otter::AnalysisExecutive>(created.take());
+                 }},
+            };
+            return contracts;
+        }
+
+        /// Singer pipelines declare their models in the dsinfer namespace, so an inference
+        /// contribution outside that namespace is not an analyzer and needs no report.
+        constexpr std::string_view analysisContractNamespace = "org.openvpi.otter.inference.";
+
+        /// Hosted contracts as diagnostics name them, e.g. "F0 and Note".
+        std::string hostedAnalysisContractNames() {
+            std::string names;
+            for (const auto &contract : hostedAnalysisContracts()) {
+                const auto &identifier = contract.interfaceName;
+                const auto separator = identifier.rfind('.');
+                const auto name = separator == std::string_view::npos
+                                      ? identifier
+                                      : identifier.substr(separator + 1);
+                if (!names.empty()) {
+                    names += " and ";
+                }
+                names += name;
+            }
+            return names;
+        }
+
+        /// The package stays installed and listed, so the reason names the missing contract.
+        std::string unsupportedAnalysisContractReason(const std::string &interfaceName,
+                                                      const std::string &packageId) {
+            return "this build supports only " + hostedAnalysisContractNames() +
+                   " analysis contracts, the " + interfaceName + " contribution of " + packageId +
+                   " stays unavailable";
+        }
+
+        void reportUnsupportedAnalysisContract(const srt::PackageHandle &package,
+                                               std::vector<PackageProblem> &problems) {
+            for (auto *spec : package.contributions(srt::InferenceCategory::NAME)) {
+                const auto &interfaceName = spec->triplet().interfaceId();
+                if (!interfaceName.starts_with(analysisContractNamespace) ||
+                    isAnalysisContract(interfaceName)) {
+                    continue;
+                }
+                problems.push_back({package.path(), unsupportedAnalysisContractReason(
+                                                        interfaceName, package.id())});
+                return;
+            }
+        }
+    }
+
     std::vector<SingerEntry> scan(srt::SynthUnit &unit, const std::vector<fs::path> &paths,
                                   std::vector<srt::PackageHandle> &opened,
-                                  std::vector<PackageProblem> &problems) {
+                                  std::vector<PackageProblem> &problems, ScanStats &stats) {
         std::vector<SingerEntry> result;
         const auto loadPackage = [&](const fs::path &path) {
+            ++stats.discovered;
             auto handle = unit.openPackage(path, srt::SynthUnit::Load);
             if (!handle) {
-                problems.push_back({path, handle.error().toString()});
+                auto reason = handle.error().toString();
+                ++stats.failed;
+                if (stats.failed == 1)
+                    stats.firstFailure = reason;
+                problems.push_back({path, std::move(reason)});
                 return;
             }
             auto package = handle.take();
@@ -444,6 +520,7 @@ namespace lite::synthrt {
                     return existing.id() == package.id() && existing.version() == package.version();
                 }))
                 return;
+            reportUnsupportedAnalysisContract(package, problems);
             for (auto *spec : package.contributions(srt::SingerCategory::NAME)) {
                 auto *singer = spec->as<srt::SingerSpec>();
                 if (singer == nullptr) {
@@ -523,27 +600,7 @@ namespace lite::synthrt {
     }
 
     const AnalysisContract *findAnalysisContract(std::string_view interfaceName) {
-        static const AnalysisContract contracts[] = {
-            {otter::Api::F0::L1::Contract.interfaceId(),
-             [](::srt::InferenceSpec &spec)
-                 -> ::srt::Expected<std::unique_ptr<otter::AnalysisExecutive>> {
-                 auto created = otter::Api::F0::L1::Executive::create(spec);
-                 if (!created) {
-                     return created.takeError();
-                 }
-                 return std::unique_ptr<otter::AnalysisExecutive>(created.take());
-             }},
-            {otter::Api::Note::L1::Contract.interfaceId(),
-             [](::srt::InferenceSpec &spec)
-                 -> ::srt::Expected<std::unique_ptr<otter::AnalysisExecutive>> {
-                 auto created = otter::Api::Note::L1::Executive::create(spec);
-                 if (!created) {
-                     return created.takeError();
-                 }
-                 return std::unique_ptr<otter::AnalysisExecutive>(created.take());
-             }},
-        };
-        for (const auto &contract : contracts) {
+        for (const auto &contract : hostedAnalysisContracts()) {
             if (contract.interfaceName == interfaceName) {
                 return &contract;
             }
