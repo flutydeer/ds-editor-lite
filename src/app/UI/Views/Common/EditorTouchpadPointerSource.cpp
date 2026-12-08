@@ -114,6 +114,10 @@ namespace {
             bool active = false;
             QPointer<QWidget> target;
             EditorTouchpadMotion motion;
+            // Wheel events carry whole pixels, and a slow pan moves the centroid
+            // by less than one per frame: the remainder is carried so that
+            // motion is not rounded away frame after frame.
+            QPointF panRemainder;
             bool panBegun = false;
             bool zoomBegun = false;
             qint64 lastFrameMs = 0;
@@ -202,10 +206,13 @@ namespace {
         }
 
         void applyDelta(const EditorTouchpadMotion::Delta &delta) {
-            if (!delta.pan.isNull()) {
+            m_stroke.panRemainder += delta.pan;
+            const QPoint pan = m_stroke.panRemainder.toPoint();
+            m_stroke.panRemainder -= QPointF(pan);
+            if (!pan.isNull()) {
                 const auto phase = m_stroke.panBegun ? Qt::ScrollUpdate : Qt::ScrollBegin;
                 m_stroke.panBegun = true;
-                sendWheel(delta.pan, phase);
+                sendWheel(QPointF(pan), phase);
             }
             if (std::abs(delta.zoom - 1.0) < kZoomDeadZone)
                 return;
