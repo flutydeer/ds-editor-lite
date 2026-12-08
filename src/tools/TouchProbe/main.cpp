@@ -381,12 +381,25 @@ namespace {
             return m_pressAndHoldBlocked;
         }
 
+        // Registering the window as touchpad-capable is what turns the pad's
+        // two-finger pan and zoom into WM_POINTER messages instead of a
+        // synthesized wheel stream, so the arm stamp carries its state too.
+        void setTouchpadCapable(const bool on) {
+            m_touchpadCapable = on;
+            logArm();
+        }
+
+        [[nodiscard]] bool touchpadCapable() const {
+            return m_touchpadCapable;
+        }
+
         // Prefixed to every raw message, so the log says which mechanisms were
         // disabled at the moment the message arrived.
         [[nodiscard]] QString armState() const {
-            return QStringLiteral("G=%1 Q=%2")
+            return QStringLiteral("G=%1 Q=%2 TP=%3")
                 .arg(m_gestureConfigBlocked ? QStringLiteral("on") : QStringLiteral("off"),
-                     m_pressAndHoldBlocked ? QStringLiteral("on") : QStringLiteral("off"));
+                     m_pressAndHoldBlocked ? QStringLiteral("on") : QStringLiteral("off"),
+                     m_touchpadCapable ? QStringLiteral("on") : QStringLiteral("off"));
         }
 
         void logRaw(const QString &line) {
@@ -395,11 +408,14 @@ namespace {
         }
 
         void logArm() {
-            log(QStringLiteral("=== arm: SetGestureConfig=%1  press-and-hold query=%2")
+            log(QStringLiteral("=== arm: SetGestureConfig=%1  press-and-hold query=%2  "
+                               "touchpad-capable=%3")
                     .arg(m_gestureConfigBlocked ? QStringLiteral("GC_ALLGESTURES blocked")
                                                 : QStringLiteral("untouched"),
                          m_pressAndHoldBlocked ? QStringLiteral("TABLET_DISABLE_PRESSANDHOLD")
-                                               : QStringLiteral("untouched")));
+                                               : QStringLiteral("untouched"),
+                         m_touchpadCapable ? QStringLiteral("registered")
+                                           : QStringLiteral("not registered")));
             update();
         }
 
@@ -502,17 +518,38 @@ namespace {
             update();
         }
 
+        // QWheelEvent carries modifiers as a flag set, and the raw log is easier
+        // to read with the two that matter spelled out.
+        static QString modifierLabel(const Qt::KeyboardModifiers modifiers) {
+            QString label;
+            if (modifiers.testFlag(Qt::ControlModifier))
+                label += QStringLiteral("Ctrl+");
+            if (modifiers.testFlag(Qt::ShiftModifier))
+                label += QStringLiteral("Shift+");
+            if (modifiers.testFlag(Qt::AltModifier))
+                label += QStringLiteral("Alt+");
+            if (label.isEmpty())
+                return QStringLiteral("none");
+            label.chop(1);
+            return label;
+        }
+
         void wheelEvent(QWheelEvent *event) override {
             noteDevice(event->device());
             appendPoint(DeviceKind::Wheel, -3, event->position());
-            log(QStringLiteral("wheel    dev=%1 angle=(%2,%3) pixel=(%4,%5) phase=%6 inverted=%7")
+            // The modifier tells a pinch (the touchpad stack turns it into
+            // Ctrl+wheel) apart from a plain two-finger pan, which otherwise both
+            // arrive here as wheel events.
+            log(QStringLiteral("wheel    dev=%1 angle=(%2,%3) pixel=(%4,%5) phase=%6 inverted=%7 "
+                               "mods=%8 %9")
                     .arg(deviceTypeName(event->device()))
                     .arg(event->angleDelta().x())
                     .arg(event->angleDelta().y())
                     .arg(event->pixelDelta().x())
                     .arg(event->pixelDelta().y())
                     .arg(static_cast<int>(event->phase()))
-                    .arg(event->inverted()));
+                    .arg(event->inverted())
+                    .arg(modifierLabel(event->modifiers()), armState()));
             event->accept();
             update();
         }
@@ -780,6 +817,9 @@ namespace {
         // start off, which is the state every other Windows application is in.
         bool m_gestureConfigBlocked = false;
         bool m_pressAndHoldBlocked = false;
+        // Whether the window is registered with the precision touchpad stack,
+        // which only succeeds where the system exports the registration call.
+        bool m_touchpadCapable = false;
         // When the current touch contact began, so the log can bracket a human
         // hold with its measured duration.
         qint64 m_touchDownMs = -1;
@@ -934,6 +974,17 @@ namespace {
             });
             updatePressAndHoldButton();
 
+            m_touchpadButton = new QPushButton(this);
+            m_touchpadButton->setCheckable(true);
+            connect(m_touchpadButton, &QPushButton::toggled, this, [this](const bool on) {
+                // The registration call is the mechanism, so it happens here and
+                // its answer decides what the button reports: a refused
+                // registration must not read as enabled.
+                applyTouchpadCapable(on);
+                updateTouchpadButton();
+            });
+            updateTouchpadButton();
+
             m_statusLabel = new QLabel(this);
             m_statusLabel->setText(m_canvas->logPath());
             m_statusLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -944,6 +995,7 @@ namespace {
             controls->addWidget(m_acceptTabletButton);
             controls->addWidget(m_gestureConfigButton);
             controls->addWidget(m_pressAndHoldButton);
+            controls->addWidget(m_touchpadButton);
             controls->addWidget(m_statusLabel, 1);
 
             auto *layout = new QVBoxLayout(this);
@@ -953,6 +1005,12 @@ namespace {
 
         [[nodiscard]] ProbeCanvas *canvas() const {
             return m_canvas;
+        }
+
+        // Lets a scripted run start already registered instead of clicking the
+        // switch. The native window must exist, which show() has already ensured.
+        void registerTouchpad() {
+            m_touchpadButton->setChecked(true);
         }
 
     protected:
@@ -975,6 +1033,9 @@ namespace {
                     return;
                 case Qt::Key_Q:
                     m_pressAndHoldButton->toggle();
+                    return;
+                case Qt::Key_T:
+                    m_touchpadButton->toggle();
                     return;
                 case Qt::Key_F:
                     isFullScreen() ? showNormal() : showFullScreen();
@@ -1010,6 +1071,18 @@ namespace {
                 m_pressAndHoldButton->isChecked()
                     ? QStringLiteral("Hold query: TABLET_DISABLE_PRESSANDHOLD (Q)")
                     : QStringLiteral("Hold query: DefWindowProc answers (Q)"));
+        }
+
+        // The switch is the request, the canvas flag is what the system actually
+        // granted, and the label shows both so a refused registration stays
+        // visible instead of looking like a working one.
+        void updateTouchpadButton() {
+            if (!m_touchpadButton->isChecked())
+                m_touchpadButton->setText(QStringLiteral("Touchpad: off (T)"));
+            else if (m_canvas->touchpadCapable())
+                m_touchpadButton->setText(QStringLiteral("Touchpad: registered (T)"));
+            else
+                m_touchpadButton->setText(QStringLiteral("Touchpad: registration refused (T)"));
         }
 
 #if defined(Q_OS_WIN)
@@ -1061,6 +1134,40 @@ namespace {
             m_canvas->logRaw(
                 QStringLiteral("api      GetGestureConfig failed err=%1").arg(GetLastError()));
         }
+
+        // RegisterTouchpadCapableWindow is documented for Windows 11 and absent
+        // from older SDK headers, so it is resolved at runtime and a missing
+        // export is reported instead of assumed away. Registering is what makes
+        // the pad's pan and zoom arrive as WM_POINTER: unregistered windows get
+        // nothing but the wheel stream the system synthesizes for them.
+        void applyTouchpadCapable(const bool enable) {
+            const HWND hwnd = reinterpret_cast<HWND>(winId());
+            static const auto registerWindow = [] {
+                using Proc = BOOL(WINAPI *)(HWND, BOOL);
+                const HMODULE user32 = GetModuleHandleW(L"user32.dll");
+                if (user32 == nullptr)
+                    return static_cast<Proc>(nullptr);
+                return reinterpret_cast<Proc>(
+                    GetProcAddress(user32, "RegisterTouchpadCapableWindow"));
+            }();
+            if (registerWindow == nullptr) {
+                m_canvas->logRaw(QStringLiteral(
+                    "api      RegisterTouchpadCapableWindow: not exported by this system"));
+                m_canvas->setTouchpadCapable(false);
+                return;
+            }
+            SetLastError(0);
+            const BOOL ok = registerWindow(hwnd, enable ? TRUE : FALSE);
+            const DWORD error = ok ? 0 : GetLastError();
+            m_canvas->logRaw(
+                QStringLiteral("api      RegisterTouchpadCapableWindow(hwnd=0x%1, %2) -> %3%4")
+                    .arg(reinterpret_cast<quintptr>(hwnd), 0, 16)
+                    .arg(enable ? QStringLiteral("TRUE") : QStringLiteral("FALSE"))
+                    .arg(ok ? QStringLiteral("TRUE") : QStringLiteral("FALSE"))
+                    .arg(ok ? QString() : QStringLiteral(" err=%1").arg(error)));
+            m_canvas->setTouchpadCapable(enable && ok != FALSE);
+            m_canvas->setFocus();
+        }
 #endif
 
         ProbeCanvas *m_canvas = nullptr;
@@ -1068,6 +1175,7 @@ namespace {
         QPushButton *m_acceptTabletButton = nullptr;
         QPushButton *m_gestureConfigButton = nullptr;
         QPushButton *m_pressAndHoldButton = nullptr;
+        QPushButton *m_touchpadButton = nullptr;
         QLabel *m_statusLabel = nullptr;
     };
 
@@ -1107,7 +1215,16 @@ namespace {
             const auto *msg = static_cast<const MSG *>(message);
             switch (msg->message) {
                 case WM_POINTERDOWN:
+                case WM_POINTERUPDATE:
                 case WM_POINTERUP:
+                    // Touchpad pan and zoom only arrive at all once the window is
+                    // registered as touchpad-capable, and consuming them here is
+                    // what stops the system from turning them back into the wheel
+                    // messages DefWindowProc would synthesize.
+                    if (observeTouchpadPointer(msg))
+                        return true;
+                    if (msg->message == WM_POINTERUPDATE)
+                        return false;
                     observePointer(msg);
                     return false;
                 case WM_GESTURE:
@@ -1149,6 +1266,138 @@ namespace {
                                                         : "WM_POINTERUP"),
                                       pointerTypeLabel(type))
                                  .arg(static_cast<int>(type)));
+        }
+
+        // Logs a touchpad pointer message and reports whether it was one, so the
+        // caller can consume it. The frame count is how many fingers the pad
+        // reports for the same frame, which is what gesture code would iterate.
+        bool observeTouchpadPointer(const MSG *msg) {
+            const quint32 pointerId = GET_POINTERID_WPARAM(msg->wParam);
+            POINTER_INPUT_TYPE type = PT_POINTER;
+            if (!GetPointerType(pointerId, &type) || type != PT_TOUCHPAD)
+                return false;
+
+            POINTER_INFO info = {};
+            if (!GetPointerInfo(pointerId, &info)) {
+                m_canvas->logRaw(QStringLiteral("raw      %1 ptr=%2 GetPointerInfo failed err=%3")
+                                     .arg(pointerMessageName(msg->message))
+                                     .arg(pointerId)
+                                     .arg(GetLastError()));
+                return true;
+            }
+
+            UINT32 frameCount = 0;
+            GetPointerFrameInfo(pointerId, &frameCount, nullptr);
+
+            // The message source is an independent second signal: a registered
+            // window is told IMDT_TOUCHPAD here, while the pointer type alone
+            // would not distinguish the pad from a touchscreen.
+            INPUT_MESSAGE_SOURCE source = {};
+            const QString sourceLabel = GetCurrentInputMessageSource(&source)
+                                            ? inputDeviceTypeLabel(source.deviceType)
+                                            : QStringLiteral("none");
+
+            m_canvas->logRaw(
+                QStringLiteral("raw      %1 ptr=%2 frame=%3 flags=0x%4 contacts=%5 "
+                               "pos=(%6,%7) src=%8")
+                    .arg(pointerMessageName(msg->message))
+                    .arg(pointerId)
+                    .arg(info.frameId)
+                    .arg(info.pointerFlags, 0, 16)
+                    .arg(frameCount)
+                    .arg(info.ptPixelLocation.x)
+                    .arg(info.ptPixelLocation.y)
+                    .arg(sourceLabel));
+            logTouchpadFrame(pointerId, info.frameId);
+            return true;
+        }
+
+        // Contact geometry comes from the touchpad-specific variant, because the
+        // generic pointer APIs report only the cursor position for a pad pointer
+        // and both fingers then look identical. One line per frame: a frame
+        // carries every contact, and consecutive messages repeat the same frame.
+        void logTouchpadFrame(const quint32 pointerId, const quint32 frameId) {
+            if (frameId == m_lastTouchpadFrame)
+                return;
+            m_lastTouchpadFrame = frameId;
+
+            using GetPointerFrameTouchpadInfoFn =
+                BOOL(WINAPI *)(UINT32, UINT32 *, POINTER_TOUCH_INFO *);
+            static const auto frameTouchpadInfo = [] {
+                const HMODULE user32 = GetModuleHandleW(L"user32.dll");
+                if (user32 == nullptr)
+                    return static_cast<GetPointerFrameTouchpadInfoFn>(nullptr);
+                return reinterpret_cast<GetPointerFrameTouchpadInfoFn>(
+                    GetProcAddress(user32, "GetPointerFrameTouchpadInfo"));
+            }();
+            if (frameTouchpadInfo == nullptr) {
+                m_canvas->logRaw(QStringLiteral(
+                    "raw      GetPointerFrameTouchpadInfo: not exported by this system"));
+                return;
+            }
+
+            constexpr UINT32 maxContacts = 8;
+            POINTER_TOUCH_INFO contacts[maxContacts] = {};
+            UINT32 count = maxContacts;
+            if (!frameTouchpadInfo(pointerId, &count, contacts) || count == 0)
+                return;
+
+            QString line = QStringLiteral("frame    %1 contacts=%2").arg(frameId).arg(count);
+            for (UINT32 i = 0; i < count && i < maxContacts; ++i) {
+                const POINTER_TOUCH_INFO &contact = contacts[i];
+                // touchMask says which of the optional fields the pad actually
+                // filled in: without it a zero rectangle cannot be told apart
+                // from an unreported one.
+                line += QStringLiteral("  [id=%1 mask=0x%2 px=(%3,%4) rawpx=(%5,%6) "
+                                       "he=(%7,%8) rawhe=(%9,%10) rc=(%11,%12,%13,%14) p=%15]")
+                            .arg(contact.pointerInfo.pointerId)
+                            .arg(contact.touchMask, 0, 16)
+                            .arg(contact.pointerInfo.ptPixelLocation.x)
+                            .arg(contact.pointerInfo.ptPixelLocation.y)
+                            .arg(contact.pointerInfo.ptPixelLocationRaw.x)
+                            .arg(contact.pointerInfo.ptPixelLocationRaw.y)
+                            .arg(contact.pointerInfo.ptHimetricLocation.x)
+                            .arg(contact.pointerInfo.ptHimetricLocation.y)
+                            .arg(contact.pointerInfo.ptHimetricLocationRaw.x)
+                            .arg(contact.pointerInfo.ptHimetricLocationRaw.y)
+                            .arg(contact.rcContact.left)
+                            .arg(contact.rcContact.top)
+                            .arg(contact.rcContact.right)
+                            .arg(contact.rcContact.bottom)
+                            .arg(contact.pressure);
+            }
+            m_canvas->logRaw(line);
+        }
+
+        static QString pointerMessageName(const UINT message) {
+            switch (message) {
+                case WM_POINTERDOWN:
+                    return QStringLiteral("WM_POINTERDOWN");
+                case WM_POINTERUPDATE:
+                    return QStringLiteral("WM_POINTERUPDATE");
+                case WM_POINTERUP:
+                    return QStringLiteral("WM_POINTERUP");
+                default:
+                    return QStringLiteral("WM_0x%1").arg(message, 0, 16);
+            }
+        }
+
+        static QString inputDeviceTypeLabel(const INPUT_MESSAGE_DEVICE_TYPE type) {
+            // INPUT_MESSAGE_DEVICE_TYPE is a flag set, and these are its values.
+            switch (static_cast<int>(type)) {
+                case 0x1:
+                    return QStringLiteral("IMDT_KEYBOARD");
+                case 0x2:
+                    return QStringLiteral("IMDT_MOUSE");
+                case 0x4:
+                    return QStringLiteral("IMDT_TOUCH");
+                case 0x8:
+                    return QStringLiteral("IMDT_PEN");
+                case 0x10:
+                    return QStringLiteral("IMDT_TOUCHPAD");
+                default:
+                    return QStringLiteral("IMDT_0x%1").arg(static_cast<int>(type), 0, 16);
+            }
         }
 
         bool answerSystemGestureQuery(qintptr *result) {
@@ -1226,6 +1475,9 @@ namespace {
 
         ProbeCanvas *m_canvas = nullptr;
         POINTER_INPUT_TYPE m_pointerType = PT_POINTER;
+        // Last touchpad frame described in the log, so each frame is printed once
+        // even though both of its contacts arrive as separate messages.
+        quint32 m_lastTouchpadFrame = 0;
     };
 #endif
 
@@ -1243,6 +1495,10 @@ int main(int argc, char *argv[]) {
     application.installNativeEventFilter(&penRawState);
     SystemGestureFilter systemGesture(window.canvas());
     application.installNativeEventFilter(&systemGesture);
+
+    // Starting already registered skips the switch for scripted runs.
+    if (application.arguments().contains(QStringLiteral("--touchpad")))
+        window.registerTouchpad();
 #endif
 
     return QApplication::exec();
