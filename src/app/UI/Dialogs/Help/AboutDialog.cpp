@@ -72,14 +72,15 @@ AboutDialog::AboutDialog(WindowDialogs::Owner parent)
 }
 
 void AboutDialog::fitContent() {
-    // Automatic top-level sizing uses the full screen geometry.
-    const auto display = screen()->geometry();
     const auto preferredWidth = qCeil(bodyItem()->implicitWidth());
-    const int fittedWidth = qMax(minimumWidth(), qMin(preferredWidth, display.width() * 2 / 3));
+    const int widthLimit = screen()->geometry().width() * 2 / 3;
+    const int fittedWidth = qMax(minimumWidth(), qMin(preferredWidth, widthLimit));
     rootObject()->setWidth(fittedWidth);
     const auto *titleBar = rootObject()->property("titleBar").value<QQuickItem *>();
-    const int height = qCeil(titleBar->height() + bodyItem()->implicitHeight());
-    resize(fittedWidth, qMin(height, display.height() * 2 / 3));
+    const int contentHeight = qCeil(titleBar->height() + bodyItem()->implicitHeight());
+    const int availableHeight =
+        screen()->availableGeometry().marginsRemoved(frameMargins()).height();
+    resize(fittedWidth, availableHeight > 0 ? qMin(contentHeight, availableHeight) : contentHeight);
     rootObject()->setSize(size());
 }
 

@@ -66,24 +66,23 @@ void QuickDialogWindow::initializeScene() {
     if (!rootObject())
         qFatal("The dialog window could not be loaded");
     connect(rootObject(), SIGNAL(closeRequested()), this, SLOT(close()), Qt::QueuedConnection);
-    if (!m_nativeFrame) {
-        auto *agent = new QWK::QuickWindowAgent(this);
-        agent->setup(this);
-        agent->setTitleBar(rootObject()->property("titleBar").value<QQuickItem *>());
-#ifdef Q_OS_MAC
-        agent->setParent(rootObject());
-        agent->setSystemButtonArea(rootObject()->property("trafficArea").value<QQuickItem *>());
-        WindowFrameUtils::mergeTitleBarIntoContent(*this);
-#else
-        agent->setSystemButton(QWK::WindowAgentBase::Close,
-                               rootObject()->property("closeButton").value<QQuickItem *>());
-#ifdef Q_OS_WIN
-        // Install the non-client frame before the form requests its initial client size.
-        create();
-#endif
-#endif
-    }
+    if (!m_nativeFrame && QGuiApplication::platformName() != QStringLiteral("windows"))
+        installCustomFrame();
     updateAppearance();
+}
+
+void QuickDialogWindow::installCustomFrame() {
+    auto *agent = new QWK::QuickWindowAgent(this);
+    agent->setup(this);
+    agent->setTitleBar(rootObject()->property("titleBar").value<QQuickItem *>());
+#ifdef Q_OS_MAC
+    agent->setParent(rootObject());
+    agent->setSystemButtonArea(rootObject()->property("trafficArea").value<QQuickItem *>());
+    WindowFrameUtils::mergeTitleBarIntoContent(*this);
+#else
+    agent->setSystemButton(QWK::WindowAgentBase::Close,
+                           rootObject()->property("closeButton").value<QQuickItem *>());
+#endif
 }
 
 void QuickDialogWindow::updateAppearance() {
@@ -156,6 +155,15 @@ void QuickDialogWindow::showEvent(QShowEvent *event) {
         m_modalScope = std::make_unique<WindowDialogs::ProjectModalScope>(*this, this);
     if (!m_placed) {
         m_placed = true;
+        if (!m_nativeFrame && rootObject() &&
+            QGuiApplication::platformName() == QStringLiteral("windows")) {
+            // Keep the client size Windows allocated when replacing the native caption
+            // before the first presentation.
+            const auto allocatedClient = size();
+            installCustomFrame();
+            if (windowState() == Qt::WindowNoState)
+                resize(allocatedClient);
+        }
         placeInitialWindow();
     }
     WindowFrameUtils::applyFrameEffects(*this);

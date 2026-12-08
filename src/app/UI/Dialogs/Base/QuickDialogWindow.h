@@ -39,6 +39,7 @@ protected:
 private:
     void initialize(WindowDialogs::Owner owner, Frame frame);
     void initializeScene();
+    void installCustomFrame();
     void updateAppearance();
     void afterSetAnimationEnabled(bool) override { updateAppearance(); }
     void afterSetTimeScale(double) override { updateAppearance(); }
