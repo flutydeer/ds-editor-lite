@@ -1,5 +1,6 @@
 #include "EditorTouchController.h"
 
+#include "EditorGlideTiming.h"
 #include "EditorPointerUtils.h"
 #include "EditorSystemGestureSuppressor.h"
 #include "EditorTouchProbe.h"
@@ -140,6 +141,7 @@ EditorTouchController::EditorTouchController(EditorTouchTarget *target, QWidget 
             [this] { dispatch(m_gesture.longPressTimeout(now())); });
 
     m_inertiaTimer->setInterval(inertiaIntervalMs);
+    m_inertiaTimer->setTimerType(Qt::PreciseTimer);
     connect(m_inertiaTimer, &QTimer::timeout, this, &EditorTouchController::onInertiaFrame);
 }
 
@@ -684,6 +686,7 @@ void EditorTouchController::startInertia(const QPointF &velocity) {
     }
     m_inertiaVelocity = velocity;
     m_inertiaTimestamp = now();
+    m_inertiaTimer->setInterval(editorGlideIntervalMs(m_widget, inertiaIntervalMs));
     m_inertiaTimer->start();
 }
 

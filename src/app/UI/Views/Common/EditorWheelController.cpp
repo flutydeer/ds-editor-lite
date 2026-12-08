@@ -1,5 +1,6 @@
 #include "EditorWheelController.h"
 
+#include "EditorGlideTiming.h"
 #include "EditorTouchTarget.h"
 #include "EditorTouchpadPointerSource.h"
 #include "EditorViewportController.h"
@@ -116,6 +117,7 @@ EditorWheelController::EditorWheelController(EditorTouchTarget *touchTarget,
 void EditorWheelController::initializeGlide() {
     m_clock.start();
     m_glideTimer.setInterval(glideIntervalMs);
+    m_glideTimer.setTimerType(Qt::PreciseTimer);
     ObjectContext::connect(&m_glideTimer, &QTimer::timeout, &m_glideTimer,
                            [this] { onGlideFrame(); });
 }
@@ -350,6 +352,7 @@ void EditorWheelController::startPanGlide() {
     // ends the glide on its first frame.
     m_panGliding = true;
     m_glideLastMs = now();
+    m_glideTimer.setInterval(editorGlideIntervalMs(m_widget, glideIntervalMs));
     m_glideTimer.start();
 }
 
@@ -364,6 +367,7 @@ void EditorWheelController::stopPanGlide(const bool forgetVelocity) {
 void EditorWheelController::startZoomGlide() {
     m_zoomGliding = true;
     m_glideLastMs = now();
+    m_glideTimer.setInterval(editorGlideIntervalMs(m_widget, glideIntervalMs));
     m_glideTimer.start();
 }
 
