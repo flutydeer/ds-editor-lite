@@ -182,6 +182,11 @@ private slots:
     void touchpadAParallelSwipeDoesNotZoom();
     void touchpadTinySpansAreIgnored();
     void touchpadResetForgetsTheReference();
+    void touchpadGestureLockFramesAScrollOnce();
+    void touchpadGestureLockHoldsUnderThePanSlop();
+    void touchpadGestureLockLatchesZoomAndDropsTranslation();
+    void touchpadGestureLockAccumulatesScaleUnderTheStep();
+    void touchpadGestureLockFinishReportsTheOpenStreams();
 
 private:
     std::unique_ptr<GuiAppFixture> application;

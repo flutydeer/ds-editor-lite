@@ -1,5 +1,6 @@
 #include "EditorTouchpadPointerSource.h"
 
+#include "EditorTouchpadGestureLock.h"
 #include "EditorTouchpadMotion.h"
 
 #include <QList>
@@ -11,13 +12,17 @@
 #  include <QAbstractScrollArea>
 #  include <QApplication>
 #  include <QCursor>
+#  include <QDebug>
 #  include <QElapsedTimer>
 #  include <QNativeGestureEvent>
 #  include <QPointingDevice>
+#  include <QTouchEvent>
 #  include <QWheelEvent>
 #  include <QWindow>
 
 #  include <windows.h>
+
+#  include <interactioncontext.h>
 
 #  include <cmath>
 
@@ -50,6 +55,21 @@ namespace {
         return function;
     }
 
+    // Interaction Context is the system gesture recogniser. Its first generation
+    // entry points are exported by name from NInput.dll and are linked through
+    // ninput.lib. A pad the recogniser does not report falls back to the contact
+    // tracker in EditorTouchpadMotion.
+    //
+    // The touchpad specific variants, ProcessPointerFramesInteractionContext2 and
+    // BufferPointerPacketsInteractionContext2, are the documented entry points for
+    // pad input. They would carry the contact geometry of POINTER_TYPE_INFO, but
+    // they ship as unnamed ordinals 2507 and 2508, are declared by no installed SDK
+    // header and are absent from ninput.lib, so they cannot be linked. They are the
+    // upgrade path once a pad that reports contact area is available to compare
+    // against.
+
+    constexpr UINT32 kHimetricUnits = 0;
+
     // The report descriptors in this project cap the pad at five contacts.
     constexpr UINT32 kMaxContacts = 5;
     // A longer gap between frames means the previous stroke ended without a
@@ -57,6 +77,9 @@ namespace {
     constexpr qint64 kStrokeGapMs = 120;
     // A frame that changes the span by less than this is jitter, not a pinch.
     constexpr double kZoomDeadZone = 0.002;
+    // Contacts that travel this far, in himetric units, without a single output
+    // from the recogniser mean it does not understand this pad.
+    constexpr double kUnrecognisedTravelUnits = 150.0;
 
     // One device for every synthesized event: controllers key their stroke
     // bookkeeping on the device identity, and the device type is what tells
@@ -111,10 +134,27 @@ namespace {
         }
 
     private:
+        // Interaction Context, created on first use and reused by every stroke.
+        // Each stroke starts with a reset, so the accumulated transform of the
+        // previous one cannot leak into the next.
+        struct Interaction {
+            HINTERACTIONCONTEXT context = nullptr;
+
+            [[nodiscard]] bool available() const {
+                return context != nullptr;
+            }
+        };
+
         struct Stroke {
             bool active = false;
             QPointer<QWidget> target;
             EditorTouchpadMotion motion;
+            EditorTouchpadGestureLock::Lock lock;
+            // Frames the recogniser reported on. A stroke that moves the contacts
+            // without producing any means this pad is not one it understands.
+            int interactionOutputs = 0;
+            QPointF startFirst;
+            QPointF startSecond;
             // Wheel events carry whole pixels, and a slow pan moves the centroid
             // by less than one per frame: the remainder is carried so that
             // motion is not rounded away frame after frame.
@@ -123,6 +163,12 @@ namespace {
             bool zoomBegun = false;
             qint64 lastFrameMs = 0;
             UINT32 lastFrameId = 0;
+            // The contacts are also forwarded as a touch stream, which is what
+            // decides whether a pinch scales one axis or both.
+            int firstId = -1;
+            int secondId = -1;
+            QPointF first;
+            QPointF second;
         };
 
         // The pad reports its two-finger frames only to windows that asked for
@@ -219,14 +265,119 @@ namespace {
                 m_stroke = Stroke{};
                 m_stroke.active = true;
                 m_stroke.target = target;
+                m_stroke.firstId = int(first.pointerId);
+                m_stroke.secondId = int(second.pointerId);
+                m_stroke.first = firstPosition;
+                m_stroke.second = secondPosition;
+                m_stroke.startFirst = firstPosition;
+                m_stroke.startSecond = secondPosition;
+                beginStrokeInteraction();
+                sendTouch(QEvent::TouchBegin, QEventPoint::State::Pressed,
+                          QEventPoint::State::Pressed);
             }
 
             m_stroke.lastFrameMs = timestamp;
             m_stroke.lastFrameId = frameId;
+            m_stroke.first = firstPosition;
+            m_stroke.second = secondPosition;
+            sendTouch(QEvent::TouchUpdate, QEventPoint::State::Updated,
+                      QEventPoint::State::Updated);
+            if (m_interaction.available()) {
+                feedInteraction(first, second);
+                return true;
+            }
             const auto delta = m_stroke.motion.update(firstPosition, secondPosition);
             if (delta)
                 applyDelta(*delta);
             return true;
+        }
+
+        bool ensureInteraction() {
+            if (m_interaction.context)
+                return true;
+
+            if (FAILED(CreateInteractionContext(&m_interaction.context))) {
+                m_interaction.context = nullptr;
+                qWarning() << "Interaction Context is unavailable, touchpad gestures fall back to"
+                              " contact tracking";
+                return false;
+            }
+
+            // Rails and translation inertia come from the recogniser, which keeps
+            // them in step with the system touchpad settings. Scaling inertia is
+            // deliberately not configured: a pinch ends with the fingers, and the
+            // wheel controller glides pans itself, so two momentums would fight.
+            const INTERACTION_CONTEXT_CONFIGURATION configuration{
+                INTERACTION_ID_MANIPULATION,
+                INTERACTION_CONFIGURATION_FLAG_MANIPULATION |
+                    INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_X |
+                    INTERACTION_CONFIGURATION_FLAG_MANIPULATION_TRANSLATION_Y |
+                    INTERACTION_CONFIGURATION_FLAG_MANIPULATION_SCALING |
+                    INTERACTION_CONFIGURATION_FLAG_MANIPULATION_RAILS_X |
+                    INTERACTION_CONFIGURATION_FLAG_MANIPULATION_RAILS_Y};
+            SetInteractionConfigurationInteractionContext(m_interaction.context, 1, &configuration);
+            // Himetric keeps the recogniser in the units the pad reports, and
+            // unfiltered pointers let every contact frame through without being
+            // registered one by one.
+            SetPropertyInteractionContext(m_interaction.context,
+                                          INTERACTION_CONTEXT_PROPERTY_MEASUREMENT_UNITS,
+                                          kHimetricUnits);
+            SetPropertyInteractionContext(m_interaction.context,
+                                          INTERACTION_CONTEXT_PROPERTY_FILTER_POINTERS, FALSE);
+            RegisterOutputCallbackInteractionContext(m_interaction.context,
+                                                     &Source::interactionOutput, this);
+            return true;
+        }
+
+        void releaseInteraction() {
+            if (m_interaction.context)
+                DestroyInteractionContext(m_interaction.context);
+            m_interaction.context = nullptr;
+        }
+
+        void beginStrokeInteraction() {
+            if (ensureInteraction())
+                ResetInteractionContext(m_interaction.context);
+            if (m_interaction.available())
+                m_stroke.lock.begin();
+        }
+
+        void feedInteraction(const POINTER_INFO &first, const POINTER_INFO &second) {
+            const POINTER_INFO frame[2]{first, second};
+            if (ProcessPointerFramesInteractionContext(m_interaction.context, 1, 2, frame) != S_OK)
+                endStroke();
+        }
+
+        static void CALLBACK interactionOutput(void *clientData,
+                                               const INTERACTION_CONTEXT_OUTPUT *output) {
+            auto *source = static_cast<Source *>(clientData);
+            if (source && output)
+                source->handleInteractionOutput(*output);
+        }
+
+        void handleInteractionOutput(const INTERACTION_CONTEXT_OUTPUT &output) {
+            if (!m_stroke.active || output.interactionId != INTERACTION_ID_MANIPULATION)
+                return;
+            ++m_stroke.interactionOutputs;
+
+            // The recogniser reports a cumulative transform per interaction, so the
+            // tracker sees the total and derives each frame's share itself.
+            const auto &manipulation = output.arguments.manipulation;
+            EditorTouchpadGestureLock::Frame frame;
+            frame.translationX = manipulation.cumulative.translationX;
+            frame.translationY = manipulation.cumulative.translationY;
+            frame.scale = manipulation.cumulative.scale;
+            frame.inertia = (output.interactionFlags & INTERACTION_FLAG_INERTIA) != 0;
+
+            const auto step = m_stroke.lock.update(frame);
+            if (step.endScroll) {
+                sendWheel(QPointF(), Qt::ScrollEnd);
+                m_stroke.panBegun = false;
+            }
+            EditorTouchpadMotion::Delta delta;
+            delta.pan = step.pan * EditorTouchpadMotion::kPixelsPerContactUnit;
+            delta.zoom = step.zoom;
+            applyDelta(delta);
         }
 
         void applyDelta(const EditorTouchpadMotion::Delta &delta) {
@@ -255,7 +406,39 @@ namespace {
                 sendWheel(QPointF(), Qt::ScrollEnd);
             if (m_stroke.zoomBegun)
                 sendGesture(Qt::EndNativeGesture, 0.0);
+            if (m_stroke.firstId >= 0)
+                sendTouch(QEvent::TouchEnd, QEventPoint::State::Released,
+                          QEventPoint::State::Released);
+            // A pad the recogniser does not report leaves no output at all, which
+            // would silently drop panning for good. Moving contacts without a
+            // single output is that case, so the contact tracker takes over.
+            const double travel = (m_stroke.first - m_stroke.startFirst).manhattanLength() +
+                                  (m_stroke.second - m_stroke.startSecond).manhattanLength();
+            if (m_interaction.available() && m_stroke.interactionOutputs == 0 &&
+                travel > kUnrecognisedTravelUnits) {
+                releaseInteraction();
+                qWarning() << "The interaction recogniser does not report this touchpad, gestures"
+                              " fall back to contact tracking";
+            }
             m_stroke = Stroke{};
+        }
+
+        // The same contacts, as a touch stream. EditorWheelController reads the
+        // dominant axis from it and waits for that decision before scaling, the
+        // same way it does for a touchscreen pinch. Without these events a pad
+        // pinch has no contacts, so it would always scale both axes.
+        void sendTouch(const QEvent::Type type, const QEventPoint::State firstState,
+                       const QEventPoint::State secondState) {
+            QWidget *target = m_stroke.target.data();
+            if (!target)
+                return;
+            QList<QEventPoint> points;
+            points.append(QEventPoint(m_stroke.firstId, firstState, m_stroke.first,
+                                      target->mapToGlobal(m_stroke.first.toPoint())));
+            points.append(QEventPoint(m_stroke.secondId, secondState, m_stroke.second,
+                                      target->mapToGlobal(m_stroke.second.toPoint())));
+            QTouchEvent event(type, touchpadDevice(), Qt::NoModifier, points);
+            QCoreApplication::sendEvent(target, &event);
         }
 
         void sendWheel(const QPointF &pixelDelta, const Qt::ScrollPhase phase) {
@@ -285,6 +468,7 @@ namespace {
         QList<HWND> m_registered;
         QElapsedTimer m_clock;
         Stroke m_stroke;
+        Interaction m_interaction;
     };
 
     Source *source() {
