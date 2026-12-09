@@ -188,6 +188,7 @@ private slots:
     void touchpadResetForgetsTheReference();
     void touchpadGestureLockFramesAScrollOnce();
     void touchpadGestureLockHoldsUnderThePanSlop();
+    void touchpadGestureLockAccumulatesPanUnderTheSlop();
     void touchpadGestureLockLatchesZoomAndDropsTranslation();
     void touchpadGestureLockAccumulatesScaleUnderTheStep();
     void touchpadGestureLockFinishReportsTheOpenStreams();

@@ -90,6 +90,31 @@ void EditorInteractionTests::touchpadGestureLockAccumulatesScaleUnderTheStep() {
     QCOMPARE(lock.modality(), Modality::Zoom);
 }
 
+// The slop is a hold measured from where the gesture started, not a floor on each
+// frame's travel: a slow pan whose frames each move less than the slop still
+// starts scrolling once their total crosses it, and the held travel is not lost.
+void EditorInteractionTests::touchpadGestureLockAccumulatesPanUnderTheSlop() {
+    Lock lock;
+    lock.begin();
+
+    const double perFrame = EditorTouchpadGestureLock::kPanSlop / 4.0;
+    double travel = 0.0;
+    for (int frame = 0; frame < 3; ++frame) {
+        travel += perFrame;
+        const auto step = lock.update(Frame{travel, 0.0, 1.0});
+        QVERIFY(!step.beginScroll);
+        QCOMPARE(step.pan, QPointF());
+        QCOMPARE(lock.modality(), Modality::None);
+    }
+
+    travel += perFrame * 2.0;
+    const auto started = lock.update(Frame{travel, 0.0, 1.0});
+    QVERIFY(started.beginScroll);
+    QVERIFY(std::abs(started.pan.x() - travel) < 1e-9);
+    QCOMPARE(started.pan.y(), 0.0);
+    QCOMPARE(lock.modality(), Modality::Scroll);
+}
+
 void EditorInteractionTests::touchpadGestureLockFinishReportsTheOpenStreams() {
     Lock lock;
     lock.begin();

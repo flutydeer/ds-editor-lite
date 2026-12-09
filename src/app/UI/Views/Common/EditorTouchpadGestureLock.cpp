@@ -7,6 +7,7 @@ namespace EditorTouchpadGestureLock {
     void Lock::begin() {
         m_modality = Modality::None;
         m_last = Frame{};
+        m_pendingPan = QPointF();
         m_pendingScale = 1.0;
     }
 
@@ -29,6 +30,7 @@ namespace EditorTouchpadGestureLock {
             m_modality = Modality::Zoom;
             step.zoom = m_pendingScale;
             m_pendingScale = 1.0;
+            m_pendingPan = QPointF();
             return step;
         }
 
@@ -36,12 +38,19 @@ namespace EditorTouchpadGestureLock {
             return step;
 
         if (m_modality == Modality::None) {
-            if (std::hypot(pan.x(), pan.y()) < kPanSlop)
+            m_pendingPan += pan;
+            if (std::hypot(m_pendingPan.x(), m_pendingPan.y()) < kPanSlop)
                 return step;
             m_modality = Modality::Scroll;
             step.beginScroll = true;
             m_pendingScale = 1.0;
+            // The travel held back under the slop goes out with the first frame of
+            // the scroll instead of being dropped.
+            step.pan = m_pendingPan;
+            m_pendingPan = QPointF();
+            return step;
         }
+
         step.pan = pan;
         return step;
     }

@@ -40,7 +40,10 @@ namespace EditorTouchpadGestureLock {
     inline constexpr double kScaleStep = 0.002;
 
     // Translation below this stays a hold instead of becoming a scroll, which keeps
-    // contact noise from nudging the view. One himetric unit is 0.01 mm.
+    // contact noise from nudging the view. The threshold applies to the distance
+    // travelled since the gesture started, not to one frame: the platform reports a
+    // cumulative transform, and a slow pan whose frames each move less than this
+    // still scrolls once their total crosses it. One himetric unit is 0.01 mm.
     inline constexpr double kPanSlop = 12.0;
 
     // What the gesture has committed to. A gesture starts undecided and stays
@@ -60,6 +63,9 @@ namespace EditorTouchpadGestureLock {
     private:
         Modality m_modality = Modality::None;
         Frame m_last;
+        // Travel held back under the initial slop, waiting for the gesture to
+        // commit to scrolling.
+        QPointF m_pendingPan;
         double m_pendingScale = 1.0;
     };
 
