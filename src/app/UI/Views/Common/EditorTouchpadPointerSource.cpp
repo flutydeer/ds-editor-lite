@@ -16,7 +16,6 @@
 #  include <QElapsedTimer>
 #  include <QNativeGestureEvent>
 #  include <QPointingDevice>
-#  include <QTouchEvent>
 #  include <QWheelEvent>
 #  include <QWindow>
 
@@ -80,6 +79,9 @@ namespace {
     // Contacts that travel this far, in himetric units, without a single output
     // from the recogniser mean it does not understand this pad.
     constexpr double kUnrecognisedTravelUnits = 150.0;
+    // Frames the recogniser may stay silent while the contacts move before the
+    // device is called unrecognised. Six frames are about a tenth of a second.
+    constexpr int kUnrecognisedFrames = 6;
 
     // One device for every synthesized event: controllers key their stroke
     // bookkeeping on the device identity, and the device type is what tells
@@ -90,6 +92,13 @@ namespace {
             QStringLiteral("precision touchpad"), 0x50545050, QInputDevice::DeviceType::TouchPad,
             QPointingDevice::PointerType::Finger, QInputDevice::Capability::Position, 2, 0);
         return device;
+    }
+
+    // Axis of the pinch in flight. The controller reads it while it applies the
+    // native gesture events this source sends, so the two never disagree.
+    Qt::Orientations &strokeZoomAxes() {
+        static Qt::Orientations axes;
+        return axes;
     }
 
     class Source final : public QObject, public QAbstractNativeEventFilter {
@@ -163,12 +172,6 @@ namespace {
             bool zoomBegun = false;
             qint64 lastFrameMs = 0;
             UINT32 lastFrameId = 0;
-            // The contacts are also forwarded as a touch stream, which is what
-            // decides whether a pinch scales one axis or both.
-            int firstId = -1;
-            int secondId = -1;
-            QPointF first;
-            QPointF second;
         };
 
         // The pad reports its two-finger frames only to windows that asked for
@@ -265,23 +268,13 @@ namespace {
                 m_stroke = Stroke{};
                 m_stroke.active = true;
                 m_stroke.target = target;
-                m_stroke.firstId = int(first.pointerId);
-                m_stroke.secondId = int(second.pointerId);
-                m_stroke.first = firstPosition;
-                m_stroke.second = secondPosition;
                 m_stroke.startFirst = firstPosition;
                 m_stroke.startSecond = secondPosition;
                 beginStrokeInteraction();
-                sendTouch(QEvent::TouchBegin, QEventPoint::State::Pressed,
-                          QEventPoint::State::Pressed);
             }
 
             m_stroke.lastFrameMs = timestamp;
             m_stroke.lastFrameId = frameId;
-            m_stroke.first = firstPosition;
-            m_stroke.second = secondPosition;
-            sendTouch(QEvent::TouchUpdate, QEventPoint::State::Updated,
-                      QEventPoint::State::Updated);
             if (m_interaction.available()) {
                 feedInteraction(first, second);
                 return true;
@@ -293,6 +286,8 @@ namespace {
         }
 
         bool ensureInteraction() {
+            if (m_interactionRejected)
+                return false;
             if (m_interaction.context)
                 return true;
 
@@ -336,16 +331,46 @@ namespace {
         }
 
         void beginStrokeInteraction() {
+            m_framesWithoutOutput = 0;
             if (ensureInteraction())
                 ResetInteractionContext(m_interaction.context);
             if (m_interaction.available())
                 m_stroke.lock.begin();
         }
 
+        // A recogniser that reports nothing while the contacts are clearly moving
+        // does not understand this device. Detection happens mid stroke rather than
+        // at the end of one, so the same stroke keeps working through the contact
+        // tracker instead of leaving the gesture dead.
+        void rejectInteraction(const POINTER_INFO &contact) {
+            if (m_interactionRejected)
+                return;
+            m_interactionRejected = true;
+            releaseInteraction();
+            qWarning() << "The interaction recogniser reports nothing for this touchpad, gestures"
+                          " fall back to contact tracking. Contact flags"
+                       << Qt::hex << contact.pointerFlags << "type" << contact.pointerType
+                       << "frames" << m_framesWithoutOutput;
+        }
+
         void feedInteraction(const POINTER_INFO &first, const POINTER_INFO &second) {
             const POINTER_INFO frame[2]{first, second};
-            if (ProcessPointerFramesInteractionContext(m_interaction.context, 1, 2, frame) != S_OK)
-                endStroke();
+            const int before = m_stroke.interactionOutputs;
+            if (ProcessPointerFramesInteractionContext(m_interaction.context, 1, 2, frame) !=
+                S_OK) {
+                rejectInteraction(first);
+                return;
+            }
+            m_framesWithoutOutput =
+                m_stroke.interactionOutputs == before ? m_framesWithoutOutput + 1 : 0;
+
+            const QPointF firstTravel(first.ptHimetricLocation.x - m_stroke.startFirst.x(),
+                                      first.ptHimetricLocation.y - m_stroke.startFirst.y());
+            const QPointF secondTravel(second.ptHimetricLocation.x - m_stroke.startSecond.x(),
+                                       second.ptHimetricLocation.y - m_stroke.startSecond.y());
+            const double travel = firstTravel.manhattanLength() + secondTravel.manhattanLength();
+            if (m_framesWithoutOutput >= kUnrecognisedFrames && travel > kUnrecognisedTravelUnits)
+                rejectInteraction(first);
         }
 
         static void CALLBACK interactionOutput(void *clientData,
@@ -377,6 +402,9 @@ namespace {
             EditorTouchpadMotion::Delta delta;
             delta.pan = step.pan * EditorTouchpadMotion::kPixelsPerContactUnit;
             delta.zoom = step.zoom;
+            // The recogniser reports one scale without saying which axis it acts on,
+            // so a pad pinch through it scales both.
+            delta.axes = Qt::Horizontal | Qt::Vertical;
             applyDelta(delta);
         }
 
@@ -391,6 +419,7 @@ namespace {
             }
             if (std::abs(delta.zoom - 1.0) < kZoomDeadZone)
                 return;
+            strokeZoomAxes() = delta.axes;
             if (!m_stroke.zoomBegun) {
                 m_stroke.zoomBegun = true;
                 sendGesture(Qt::BeginNativeGesture, 0.0);
@@ -406,39 +435,8 @@ namespace {
                 sendWheel(QPointF(), Qt::ScrollEnd);
             if (m_stroke.zoomBegun)
                 sendGesture(Qt::EndNativeGesture, 0.0);
-            if (m_stroke.firstId >= 0)
-                sendTouch(QEvent::TouchEnd, QEventPoint::State::Released,
-                          QEventPoint::State::Released);
-            // A pad the recogniser does not report leaves no output at all, which
-            // would silently drop panning for good. Moving contacts without a
-            // single output is that case, so the contact tracker takes over.
-            const double travel = (m_stroke.first - m_stroke.startFirst).manhattanLength() +
-                                  (m_stroke.second - m_stroke.startSecond).manhattanLength();
-            if (m_interaction.available() && m_stroke.interactionOutputs == 0 &&
-                travel > kUnrecognisedTravelUnits) {
-                releaseInteraction();
-                qWarning() << "The interaction recogniser does not report this touchpad, gestures"
-                              " fall back to contact tracking";
-            }
+            strokeZoomAxes() = {};
             m_stroke = Stroke{};
-        }
-
-        // The same contacts, as a touch stream. EditorWheelController reads the
-        // dominant axis from it and waits for that decision before scaling, the
-        // same way it does for a touchscreen pinch. Without these events a pad
-        // pinch has no contacts, so it would always scale both axes.
-        void sendTouch(const QEvent::Type type, const QEventPoint::State firstState,
-                       const QEventPoint::State secondState) {
-            QWidget *target = m_stroke.target.data();
-            if (!target)
-                return;
-            QList<QEventPoint> points;
-            points.append(QEventPoint(m_stroke.firstId, firstState, m_stroke.first,
-                                      target->mapToGlobal(m_stroke.first.toPoint())));
-            points.append(QEventPoint(m_stroke.secondId, secondState, m_stroke.second,
-                                      target->mapToGlobal(m_stroke.second.toPoint())));
-            QTouchEvent event(type, touchpadDevice(), Qt::NoModifier, points);
-            QCoreApplication::sendEvent(target, &event);
         }
 
         void sendWheel(const QPointF &pixelDelta, const Qt::ScrollPhase phase) {
@@ -469,6 +467,10 @@ namespace {
         QElapsedTimer m_clock;
         Stroke m_stroke;
         Interaction m_interaction;
+        // Sessions remember a pad the recogniser never reports on, so no stroke
+        // pays for rediscovering it.
+        bool m_interactionRejected = false;
+        int m_framesWithoutOutput = 0;
     };
 
     Source *source() {
@@ -485,6 +487,23 @@ namespace EditorTouchpadPointerSource {
         source()->addWidget(widget);
 #else
         Q_UNUSED(widget)
+#endif
+    }
+
+    const QPointingDevice *deviceIdentity() {
+#ifdef Q_OS_WIN
+        return touchpadDevice();
+#else
+        return nullptr;
+#endif
+    }
+
+    Qt::Orientations currentZoomAxes() {
+#ifdef Q_OS_WIN
+        const Qt::Orientations axes = strokeZoomAxes();
+        return axes ? axes : Qt::Orientations{Qt::Horizontal | Qt::Vertical};
+#else
+        return Qt::Horizontal | Qt::Vertical;
 #endif
     }
 

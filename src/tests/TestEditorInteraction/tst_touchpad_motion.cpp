@@ -77,6 +77,102 @@ void EditorInteractionTests::touchpadSpanJitterDuringAPanDoesNotZoom() {
 // whole frame, so a frame can reach the tracker twice. The repeat must not read as
 // a frame where the contacts did not move, which would break the run of consistent
 // changes a pinch is recognised by.
+// A pinch on the diagonal is asking for both axes, and the angle says so without
+// any dependence on how far apart the contacts started.
+void EditorInteractionTests::touchpadDiagonalPinchScalesBothAxes() {
+    EditorTouchpadMotion motion;
+    double offset = 1000.0;
+    (void) motion.update({-offset, -offset}, {offset, offset});
+
+    Qt::Orientations axes;
+    for (int frame = 0; frame < 8; ++frame) {
+        offset *= 1.06;
+        const auto delta = motion.update({-offset, -offset}, {offset, offset});
+        if (delta && delta->axes)
+            axes = delta->axes;
+    }
+    QVERIFY(axes == (Qt::Horizontal | Qt::Vertical));
+}
+
+// The three bands are equal thirds of the quadrant, so the boundaries sit at the
+// documented angles rather than wherever the hand happens to be.
+void EditorInteractionTests::touchpadPinchBandsSplitTheQuadrantEvenly() {
+    const auto axesAt = [](const double degrees) {
+        EditorTouchpadMotion motion;
+        constexpr double kDegreesPerRadian = 57.29577951308232;
+        const double radians = degrees / kDegreesPerRadian;
+        const QPointF direction(std::cos(radians), std::sin(radians));
+        double radius = 1500.0;
+        (void) motion.update(-direction * radius, direction * radius);
+
+        Qt::Orientations axes;
+        for (int frame = 0; frame < 8; ++frame) {
+            radius *= 1.06;
+            const auto delta = motion.update(-direction * radius, direction * radius);
+            if (delta && delta->axes)
+                axes = delta->axes;
+        }
+        return axes;
+    };
+
+    QVERIFY(axesAt(10.0) == Qt::Horizontal);
+    QVERIFY(axesAt(25.0) == Qt::Horizontal);
+    QVERIFY(axesAt(45.0) == (Qt::Horizontal | Qt::Vertical));
+    QVERIFY(axesAt(65.0) == Qt::Vertical);
+    QVERIFY(axesAt(80.0) == Qt::Vertical);
+}
+
+// A pinch owns the rest of the stroke: the contacts still travel, and that travel
+// must not reach the viewport once the pinch is recognised.
+void EditorInteractionTests::touchpadAPinchSuppressesPanForTheRestOfTheStroke() {
+    EditorTouchpadMotion motion;
+    double spread = kSpan / 2.0;
+    (void) motion.update({-spread, 0.0}, {spread, 0.0});
+
+    double travel = 0.0;
+    bool zoomed = false;
+    for (int frame = 0; frame < 12; ++frame) {
+        spread *= 1.12;
+        travel += 60.0;
+        const auto delta = motion.update({travel - spread, 0.0}, {travel + spread, 0.0});
+        if (!delta)
+            continue;
+        if (delta->zoom != 1.0)
+            zoomed = true;
+        if (zoomed)
+            QCOMPARE(delta->pan, QPointF());
+    }
+    QVERIFY(zoomed);
+}
+
+void EditorInteractionTests::touchpadPinchScalesTheAxisTheContactsSeparateAlong() {
+    // The contacts separate along one axis, so that axis is the one the pinch
+    // scales. The pad reports nothing else: the geometry is the whole answer.
+    EditorTouchpadMotion horizontal;
+    double spread = 1500.0;
+    (void) horizontal.update({-spread, 0.0}, {spread, 0.0});
+    Qt::Orientations horizontalAxes;
+    for (int frame = 0; frame < 8; ++frame) {
+        spread *= 1.06;
+        const auto delta = horizontal.update({-spread, 0.0}, {spread, 0.0});
+        if (delta && delta->axes)
+            horizontalAxes = delta->axes;
+    }
+    QVERIFY(horizontalAxes == Qt::Horizontal);
+
+    EditorTouchpadMotion vertical;
+    spread = 1500.0;
+    (void) vertical.update({0.0, -spread}, {0.0, spread});
+    Qt::Orientations verticalAxes;
+    for (int frame = 0; frame < 8; ++frame) {
+        spread *= 1.06;
+        const auto delta = vertical.update({0.0, -spread}, {0.0, spread});
+        if (delta && delta->axes)
+            verticalAxes = delta->axes;
+    }
+    QVERIFY(verticalAxes == Qt::Vertical);
+}
+
 void EditorInteractionTests::touchpadAFrameDeliveredTwiceStillPinches() {
     EditorTouchpadMotion motion;
     double spread = kSpan / 2.0;

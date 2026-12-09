@@ -1,6 +1,8 @@
 #ifndef EDITORTOUCHPADPOINTERSOURCE_H
 #define EDITORTOUCHPADPOINTERSOURCE_H
 
+#include <QPointingDevice>
+
 class QWidget;
 
 // Precision touchpad navigation for the editor views.
@@ -20,6 +22,17 @@ namespace EditorTouchpadPointerSource {
     // Registers one editor view. Idempotent, and safe to call before the widget
     // has a native window: the registration follows the window on show.
     void addWidget(QWidget *widget);
+
+    // The device every synthesized event is stamped with. A controller that sees
+    // this identity is handling a gesture from this source rather than a real
+    // platform device.
+    const QPointingDevice *deviceIdentity();
+
+    // Axis the stroke in flight has settled on, empty until the contacts have
+    // moved enough to tell the axes apart. A pad pinch can scale one axis or both,
+    // and the platform reports the scale without saying which: the geometry of the
+    // two contacts is the only thing that answers it.
+    Qt::Orientations currentZoomAxes();
 
 } // namespace EditorTouchpadPointerSource
 

@@ -94,6 +94,8 @@ private:
     Qt::Orientations m_zoomAxes;
     bool m_nativeZoomActive = false;
     bool m_zoomUsesContacts = false;
+    // The pinch came from EditorTouchpadPointerSource, which publishes the axis.
+    bool m_zoomUsesPad = false;
     double m_pendingZoomFactor = 1.0;
 };
 

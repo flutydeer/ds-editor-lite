@@ -25,7 +25,12 @@ std::optional<EditorTouchpadMotion::Delta> EditorTouchpadMotion::update(const QP
         return std::nullopt;
     }
 
-    const bool pinch = classifiesAsPinch();
+    // A stroke is one kind of gesture. Once the contacts are recognised as a pinch
+    // the stroke stays a pinch until they lift, and panning stops: otherwise the
+    // content slides under the fingers and the zoom anchor drifts, which is the
+    // difference between a pinch that feels attached to the fingers and one that
+    // does not. Browsers latch the same way, and there the latch is one way.
+    const bool pinch = m_pinch || classifiesAsPinch();
     if (pinch != m_pinch) {
         m_pinch = pinch;
         // Start measuring the ratio from the frame the classification changed on,
@@ -34,16 +39,66 @@ std::optional<EditorTouchpadMotion::Delta> EditorTouchpadMotion::update(const QP
     }
 
     Delta delta;
-    delta.pan = (sample.centroid - previous.centroid) * kPixelsPerContactUnit;
+    if (!m_pinch)
+        delta.pan = (sample.centroid - previous.centroid) * kPixelsPerContactUnit;
     if (!m_pinch || m_zoomReference < kMinSpanUnits)
         return delta;
 
+    updateAxes(first, second);
+    delta.axes = m_axes;
+
     const double zoom = sample.span / m_zoomReference;
+    if (!m_axesDecided) {
+        // Which axis the pinch scales is not known yet, so the stroke keeps
+        // panning and the reference follows the contacts. Scaling from an
+        // undecided axis would scale both and jump when the axis becomes known.
+        m_zoomReference = sample.span;
+        return delta;
+    }
     if (std::abs(zoom - 1.0) < kZoomDeadZone)
         return delta;
     delta.zoom = std::clamp(zoom, 1.0 / kMaxZoomStep, kMaxZoomStep);
     m_zoomReference = sample.span;
     return delta;
+}
+
+// Which axis the pinch is scaling, from the direction of the line between the
+// contacts. A pinch done side by side runs along x, one done one above the other
+// runs along y, and a diagonal one scales both. The platform reports a single
+// scale and never says which axis it acts on.
+void EditorTouchpadMotion::updateAxes(const QPointF &first, const QPointF &second) {
+    const double dx = std::abs(second.x() - first.x());
+    const double dy = std::abs(second.y() - first.y());
+    if (dx < kAxisMinSpanUnits && dy < kAxisMinSpanUnits)
+        return;
+
+    const double angle = std::atan2(dy, dx);
+    if (m_axisAngleCount == 0)
+        m_axisAngle = angle;
+    else
+        m_axisAngle += (angle - m_axisAngle) * kAxisSmoothing;
+    ++m_axisAngleCount;
+
+    constexpr double kDegreesPerRadian = 57.29577951308232;
+    const double degrees = m_axisAngle * kDegreesPerRadian;
+    Qt::Orientations candidate;
+    if (degrees <= kAxisBandDegrees)
+        candidate = Qt::Horizontal;
+    else if (degrees >= 90.0 - kAxisBandDegrees)
+        candidate = Qt::Vertical;
+    else
+        candidate = Qt::Horizontal | Qt::Vertical;
+
+    if (candidate == m_axisCandidate) {
+        ++m_axisAgreement;
+    } else {
+        m_axisCandidate = candidate;
+        m_axisAgreement = 1;
+    }
+    if (!m_axesDecided && m_axisAgreement >= kAxisAgreeFrames) {
+        m_axes = candidate;
+        m_axesDecided = true;
+    }
 }
 
 void EditorTouchpadMotion::reset() {
@@ -52,6 +107,12 @@ void EditorTouchpadMotion::reset() {
     m_count = 0;
     m_pinch = false;
     m_zoomReference = 0.0;
+    m_axisAngle = 0.0;
+    m_axisAngleCount = 0;
+    m_axisCandidate = {};
+    m_axisAgreement = 0;
+    m_axesDecided = false;
+    m_axes = {};
 }
 
 void EditorTouchpadMotion::push(const Sample &sample) {

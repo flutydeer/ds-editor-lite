@@ -179,6 +179,10 @@ private slots:
     void touchpadSpanRatioBecomesZoom();
     void touchpadSpanJitterDuringAPanDoesNotZoom();
     void touchpadAFrameDeliveredTwiceStillPinches();
+    void touchpadPinchScalesTheAxisTheContactsSeparateAlong();
+    void touchpadAPinchSuppressesPanForTheRestOfTheStroke();
+    void touchpadDiagonalPinchScalesBothAxes();
+    void touchpadPinchBandsSplitTheQuadrantEvenly();
     void touchpadAParallelSwipeDoesNotZoom();
     void touchpadTinySpansAreIgnored();
     void touchpadResetForgetsTheReference();

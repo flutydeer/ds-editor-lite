@@ -30,8 +30,7 @@ namespace {
 
 EditorWheelController::EditorWheelController(EditorViewportController *viewport,
                                              EditorTouchTarget *touchTarget, QWidget *widget)
-    : m_viewport(viewport), m_touchTarget(touchTarget), m_widget(widget),
-      m_input(&m_ownedInput) {
+    : m_viewport(viewport), m_touchTarget(touchTarget), m_widget(widget), m_input(&m_ownedInput) {
     EditorTouchpadPointerSource::addWidget(m_widget);
     const auto installScrollTarget = [this](const Qt::Orientation orientation,
                                             const double viewportFraction) {
@@ -183,14 +182,22 @@ void EditorWheelController::beginNativeZoom(const QPointingDevice *device) {
     m_touchTarget->stopTouchViewportAnimation();
     m_nativeZoomActive = true;
     m_zoomDevice = device;
-    m_zoomUsesContacts = device == m_touchpadDevice && m_touchpadGesture.activePointCount() > 0;
-    m_zoomAxes = m_zoomUsesContacts ? m_touchpadGesture.zoomAxes() : Qt::Orientations{};
+    // The pad source reports the scale without saying which axis it acts on, so it
+    // publishes the axis it read from the contact geometry alongside the events.
+    m_zoomUsesPad = device && device == EditorTouchpadPointerSource::deviceIdentity();
+    m_zoomUsesContacts =
+        !m_zoomUsesPad && device == m_touchpadDevice && m_touchpadGesture.activePointCount() > 0;
+    m_zoomAxes = m_zoomUsesPad
+                     ? EditorTouchpadPointerSource::currentZoomAxes()
+                     : (m_zoomUsesContacts ? m_touchpadGesture.zoomAxes() : Qt::Orientations{});
     m_pendingZoomFactor = 1.0;
 }
 
 void EditorWheelController::applyPendingZoom() {
     if (!m_nativeZoomActive)
         return;
+    if (m_zoomUsesPad)
+        m_zoomAxes = EditorTouchpadPointerSource::currentZoomAxes();
     if (!m_zoomAxes) {
         // Platforms without raw contacts retain native uniform zoom. When
         // contacts are available, wait for the shared threshold before scaling.
@@ -207,8 +214,8 @@ void EditorWheelController::applyPendingZoom() {
 
 void EditorWheelController::zoomBy(const double factor) {
     m_touchTarget->zoomTouchViewportBy(m_zoomAxes.testFlag(Qt::Horizontal) ? factor : 1.0,
-                                     m_zoomAxes.testFlag(Qt::Vertical) ? factor : 1.0,
-                                     m_zoomAnchor);
+                                       m_zoomAxes.testFlag(Qt::Vertical) ? factor : 1.0,
+                                       m_zoomAnchor);
 }
 
 bool EditorWheelController::handleNativeGesture(QNativeGestureEvent *event) {
