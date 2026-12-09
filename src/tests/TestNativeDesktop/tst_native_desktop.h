@@ -74,6 +74,7 @@ private slots:
     void rhiPianoViewportChangesReachTheNextFrame();
     void rhiTouchpadPinchLocksTheAxisWithoutEditing_data();
     void rhiTouchpadPinchLocksTheAxisWithoutEditing();
+    void rhiTouchpadStrokeScrollsWithoutEditing();
     void rhiTrackNavigationKeepsTheCanvasAndTrackListAligned();
     void trackRubberBandScrollsPastPartiallyVisibleClips_data();
     void trackRubberBandScrollsPastPartiallyVisibleClips();

@@ -19,7 +19,7 @@
 | 触摸（手指） | `EditorTouchController` 手势层，见第三节。平台自行合成的鼠标事件会被吞掉 |
 | 触控笔笔尖 | 不做特殊处理。控件不接受 `QTabletEvent`，由 Qt 合成鼠标事件，走既有鼠标逻辑（与改动前完全一致，双击、悬停提示、光标形状都在 Qt 手里） |
 | 触控笔反端 / 笔杆侧键 | `EditorPenController` 钢笔层：反端与"侧键+拖动"合成为带擦除意图的左键笔画，侧键原地点击合成为右键点击（上下文菜单），不适合擦除的工具整段吞掉，平台给侧键补的那份右键菜单也一并吞掉，见第五节 |
-| 精密触控板 | `EditorWheelController`：pixelDelta 即时平移，松手滑行与捏合惯性。有原始触点时复用 `EditorTouchGesture` 的主导轴判定，锚点含 x 与 y |
+| 精密触控板 | `EditorTouchpadPointerSource` 取原始触点，先交给 Interaction Context，识别器不认这块板时由 `EditorTouchpadMotion` 计算：质心位移即时平移，松手后滑行，一笔之内捏合一旦成立就锁死为缩放并停止平移。缩放轴按两指连线夹角等分三段判定，缩放不带走手惯性，锚点含 x 与 y |
 | 滚轮 | 既有离散滚轮逻辑，平滑与否由外观设置里的动画开关决定 |
 | 鼠标 | 既有逻辑，完全不变 |
 | 触摸（对话框/滚动容器） | `SmoothScroller` 挂接的 `QScroller`：单指拖动滚动、抬手惯性滑行；拖动型控件经 `TouchClaimFilter` 认领后继续走自己的鼠标逻辑，见第十三节 |
@@ -30,7 +30,7 @@
 
 ### 不使用 Direct Manipulation
 
-编辑器不注册、不链接 Windows Direct Manipulation。`Activate(hwnd)` 会按整扇窗口接管输入：触屏触点被系统交出去后没有任何视口认领，指针帧停在按下位置，双指因此卡死。精确式触摸板的平移、捏合与惯性由 `EditorWheelController` 完成（见上表），设置兼容与"不允许加回来"的约束见 `docs/design/input-device-routing-design.md`。
+编辑器不链接 Windows Direct Manipulation。`Activate(hwnd)` 只把窗口登记进 DM 的管线，问题出在两处。viewport 处于 `RUNNING` 或 `INERTIA` 时 DM 自己做命中测试，命中区域的输入应用再也看不到。`SetContact` 之前必须 `DeferContact`，漏掉则指针帧停在按下位置。即使按文档补上 `EXPLICITHITTEST` 与 `INPUT` 模式，DM 仍在窗口与应用之间插入系统仲裁者与 delegate 线程，而它提供的识别能力 Interaction Context 已经全部提供且不碰窗口，所以触摸板的平移与捏合改由 Interaction Context 尝试识别，它不认的触摸板由 `EditorTouchpadMotion` 接管，投递与松手滑行仍归 `EditorWheelController`。设置兼容与不可回退的约束见 `docs/design/input-device-routing-design.md`。
 
 ### 必须吞掉平台合成的鼠标事件
 
@@ -38,7 +38,7 @@
 
 - `TouchScreen`：平台从我们正在处理的那路触摸提升出的重复鼠标，接受并吞掉
 - `Mouse`：放行，走既有鼠标路径
-- `TouchPad`：放行，走滚轮与原生手势路径，不进手势层
+- `TouchPad`：放行。双指手势由原生指针源消费，经 Interaction Context 识别后交给 `EditorWheelController`，不进手势层
 - 笔设备：放行，由钢笔层处理
 
 手势层自己合成的鼠标事件也携带触摸设备，但由 `sendSyntheticMouse` 同步发送，发送期间用成员标志放行，不会吃掉自己的按下、移动与抬起。
