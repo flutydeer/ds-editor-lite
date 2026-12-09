@@ -104,6 +104,9 @@ namespace {
     class Source final : public QObject, public QAbstractNativeEventFilter {
     public:
         Source() {
+            // Frame timestamps are measured from here, and an unstarted
+            // QElapsedTimer has no defined value.
+            m_clock.start();
             QApplication::instance()->installNativeEventFilter(this);
         }
 
