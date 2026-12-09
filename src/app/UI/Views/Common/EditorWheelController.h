@@ -71,8 +71,6 @@ private:
     // that is still being measured passes false, so ScrollEnd can glide with
     // the speed those updates accumulated.
     void stopPanGlide(bool forgetVelocity = true);
-    void startZoomGlide();
-    void stopZoomGlide();
     void onGlideFrame();
     [[nodiscard]] qint64 now() const;
 
@@ -90,16 +88,15 @@ private:
     // The system is gliding on its own (ScrollMomentum); its increments are
     // applied but no glide of our own may be started on top of them.
     bool m_systemMomentum = false;
-    bool m_zoomGliding = false;
-    double m_zoomRate = 0.0; // ln(factor) per second, smoothed
     QPointF m_zoomAnchor;
-    qint64 m_zoomLastMs = 0;
     EditorTouchGesture m_touchpadGesture;
     const QPointingDevice *m_touchpadDevice = nullptr;
     const QPointingDevice *m_zoomDevice = nullptr;
     Qt::Orientations m_zoomAxes;
     bool m_nativeZoomActive = false;
     bool m_zoomUsesContacts = false;
+    // The pinch came from EditorTouchpadPointerSource, which publishes the axis.
+    bool m_zoomUsesPad = false;
     double m_pendingZoomFactor = 1.0;
 };
 

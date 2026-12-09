@@ -162,6 +162,26 @@ private slots:
     void penTheParameterEditorTableHasNoGaps();
     void penTheArrangementCanvasRespondsToNothing();
 
+    void touchpadTheFirstFrameOnlyEstablishesTheReference();
+    void touchpadCentroidTravelBecomesPanInLogicalPixels();
+    void touchpadSpanRatioBecomesZoom();
+    void touchpadSpanJitterDuringAPanDoesNotZoom();
+    void touchpadAFrameDeliveredTwiceStillPinches();
+    void touchpadPinchScalesTheAxisTheContactsSeparateAlong();
+    void touchpadAPinchSuppressesPanForTheRestOfTheStroke();
+    void touchpadDiagonalPinchScalesBothAxes();
+    void touchpadPinchBandsSplitTheQuadrantEvenly();
+    void touchpadAParallelSwipeDoesNotZoom();
+    void touchpadTinySpansAreIgnored();
+    void touchpadResetForgetsTheReference();
+    void touchpadTheLivePairIgnoresLiftedContacts();
+    void touchpadGestureLockFramesAScrollOnce();
+    void touchpadGestureLockHoldsUnderThePanSlop();
+    void touchpadGestureLockAccumulatesPanUnderTheSlop();
+    void touchpadGestureLockLatchesZoomAndDropsTranslation();
+    void touchpadGestureLockAccumulatesScaleUnderTheStep();
+    void touchpadGestureLockFinishReportsTheOpenStreams();
+
 private:
     std::unique_ptr<GuiAppFixture> application;
 };

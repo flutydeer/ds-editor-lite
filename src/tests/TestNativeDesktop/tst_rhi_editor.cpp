@@ -1312,11 +1312,13 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     QVERIFY(failed.isEmpty());
 }
 
-void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing_data() {
+void NativeDesktopTests::touchpadGesturesNavigateWithoutEditing_data() {
     QTest::addColumn<bool>("tracks");
     QTest::addColumn<Qt::Orientations>("axes");
     for (const bool tracks : {false, true}) {
         const auto editor = tracks ? "tracks" : "piano";
+        QTest::newRow(qPrintable(QStringLiteral("%1-pan").arg(editor)))
+            << tracks << Qt::Orientations{};
         QTest::newRow(qPrintable(QStringLiteral("%1-horizontal").arg(editor)))
             << tracks << Qt::Orientations(Qt::Horizontal);
         QTest::newRow(qPrintable(QStringLiteral("%1-vertical").arg(editor)))
@@ -1326,7 +1328,7 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing_data() {
     }
 }
 
-void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
+void NativeDesktopTests::touchpadGesturesNavigateWithoutEditing() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
     QFETCH(bool, tracks);
@@ -1353,6 +1355,23 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
         auto *device = QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad,
                                               QInputDevice::Capability::Position |
                                                   QInputDevice::Capability::MouseEmulation);
+        const auto position = canvas.boundingRect().toRect().center();
+        const auto global = canvas.mapToGlobal(position);
+        if (!axes) {
+            const auto beforeTick = canvas.startTick();
+            const auto pan = [&](Qt::ScrollPhase phase, QPoint pixels = {}) {
+                QWheelEvent wheel(canvas.mapToScene(position), global, pixels, {}, Qt::NoButton,
+                                  Qt::NoModifier, phase, false, Qt::MouseEventNotSynthesized, device);
+                QCoreApplication::sendEvent(&surface, &wheel);
+            };
+            pan(Qt::ScrollBegin, {-20, 0});
+            pan(Qt::ScrollUpdate, {-20, 0});
+            pan(Qt::ScrollUpdate, {-20, 0});
+            QVERIFY(canvas.startTick() > beforeTick);
+            pan(Qt::ScrollEnd);
+            QVERIFY(failed.isEmpty());
+            return;
+        }
         auto touch = QTest::touchEvent(canvas.window(), device, false);
         const auto cleanup = qScopeGuard([&] {
             QTouchEvent cancel(QEvent::TouchCancel, device);
@@ -1362,8 +1381,6 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
         const QPoint second(450, 320);
         const QPoint delta(axes.testFlag(Qt::Horizontal) ? 40 : 0,
                            axes.testFlag(Qt::Vertical) ? 40 : 0);
-        const auto position = canvas.boundingRect().toRect().center();
-        const auto global = canvas.mapToGlobal(position);
         const auto tickAtPosition = [&] {
             return canvas.startTick() +
                    (canvas.endTick() - canvas.startTick()) * position.x() / canvas.width();
@@ -1391,14 +1408,10 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
         touch.stationary(0).release(1, second + delta).commit();
         touch.release(0, first - delta).commit();
         sendNative(Qt::EndNativeGesture);
-        QTRY_VERIFY(canvas.scaleX() > 1.25 || canvas.scaleY() > 1.25);
-        if (!axes.testFlag(Qt::Horizontal))
-            QCOMPARE(canvas.scaleX(), 1.0);
-        if (!axes.testFlag(Qt::Vertical))
-            QCOMPARE(canvas.scaleY(), 1.0);
-        QCOMPARE(runtime.documentVersion(), before);
-        QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
-        QVERIFY(!historyManager->canUndo());
+        // Zoom stops with the gesture: only panning coasts.
+        QTest::qWait(60);
+        QCOMPARE(canvas.scaleX(), axes.testFlag(Qt::Horizontal) ? 1.25 : 1.0);
+        QCOMPARE(canvas.scaleY(), axes.testFlag(Qt::Vertical) ? 1.25 : 1.0);
         QVERIFY(failed.isEmpty());
     };
     if (tracks) {
@@ -1413,6 +1426,9 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
         canvas.setDataContext(clip);
         exercise(surface, canvas, 60);
     }
+    QCOMPARE(runtime.documentVersion(), before);
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
+    QVERIFY(!historyManager->canUndo());
 }
 
 void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction_data() {
