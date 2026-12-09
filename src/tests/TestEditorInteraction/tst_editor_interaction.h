@@ -186,6 +186,7 @@ private slots:
     void touchpadAParallelSwipeDoesNotZoom();
     void touchpadTinySpansAreIgnored();
     void touchpadResetForgetsTheReference();
+    void touchpadTheLivePairIgnoresLiftedContacts();
     void touchpadGestureLockFramesAScrollOnce();
     void touchpadGestureLockHoldsUnderThePanSlop();
     void touchpadGestureLockAccumulatesPanUnderTheSlop();

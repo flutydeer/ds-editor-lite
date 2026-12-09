@@ -1,5 +1,6 @@
 #include "EditorTouchpadPointerSource.h"
 
+#include "EditorTouchpadFrame.h"
 #include "EditorTouchpadGestureLock.h"
 #include "EditorTouchpadMotion.h"
 
@@ -234,16 +235,41 @@ namespace {
             if (!frameFunction(pointerId, &count, contacts))
                 return false;
 
-            if (count < 2) {
-                // One contact left is the end of a two-finger gesture rather
-                // than the start of cursor motion: consume the lift so the
-                // platform does not turn it into a wheel step.
+            const UINT32 frameId = contacts[0].pointerInfo.frameId;
+            if (m_endedFrameId != 0 && frameId == m_endedFrameId) {
+                // A report reaches the window once per contact, so the messages
+                // that follow the report which ended the stroke belong to that
+                // same report and are consumed with it.
+                return true;
+            }
+
+            // A contact that lifted stays in this report with POINTER_FLAG_UP
+            // set, so the record count still names the fingers that just left.
+            EditorTouchpadFrame::Contact frameContacts[kMaxContacts];
+            for (UINT32 index = 0; index < count; ++index) {
+                const POINTER_INFO &info = contacts[index].pointerInfo;
+                frameContacts[index].position =
+                    QPointF(info.ptHimetricLocation.x, info.ptHimetricLocation.y);
+                frameContacts[index].down = (info.pointerFlags & POINTER_FLAG_UP) == 0;
+            }
+
+            int firstIndex = 0;
+            int secondIndex = 0;
+            if (!EditorTouchpadFrame::livePair(frameContacts, int(count), firstIndex,
+                                               secondIndex)) {
+                // Fewer than two fingers are down, which is the end of a
+                // two-finger gesture rather than the start of cursor motion.
+                // Both fingers can lift in one report, so this is also the frame
+                // that ends a stroke whose contacts left together, and ending it
+                // there is what lets the controller start the glide. The lift is
+                // consumed so the platform does not turn it into a wheel step.
                 const bool strokeWasActive = m_stroke.active;
+                if (strokeWasActive)
+                    m_endedFrameId = frameId;
                 endStroke();
                 return strokeWasActive;
             }
 
-            const UINT32 frameId = contacts[0].pointerInfo.frameId;
             if (m_stroke.active && frameId == m_stroke.lastFrameId) {
                 // Every contact of a frame arrives as its own message and each
                 // of them carries the whole frame. One sample per frame is what
@@ -259,10 +285,10 @@ namespace {
                 return false;
             }
 
-            const POINTER_INFO &first = contacts[0].pointerInfo;
-            const POINTER_INFO &second = contacts[1].pointerInfo;
-            const QPointF firstPosition(first.ptHimetricLocation.x, first.ptHimetricLocation.y);
-            const QPointF secondPosition(second.ptHimetricLocation.x, second.ptHimetricLocation.y);
+            const POINTER_INFO &first = contacts[firstIndex].pointerInfo;
+            const POINTER_INFO &second = contacts[secondIndex].pointerInfo;
+            const QPointF &firstPosition = frameContacts[firstIndex].position;
+            const QPointF &secondPosition = frameContacts[secondIndex].position;
 
             const qint64 timestamp = m_clock.elapsed();
             if (m_stroke.active && timestamp - m_stroke.lastFrameMs > kStrokeGapMs)
@@ -468,6 +494,10 @@ namespace {
         QList<QPointer<QWidget>> m_widgets;
         QList<HWND> m_registered;
         QElapsedTimer m_clock;
+        // Frame that ended the last stroke this source owned. The remaining
+        // messages of that frame are consumed with it. Zero is no frame, since
+        // frame ids start at one.
+        UINT32 m_endedFrameId = 0;
         Stroke m_stroke;
         Interaction m_interaction;
         // Sessions remember a pad the recogniser never reports on, so no stroke
