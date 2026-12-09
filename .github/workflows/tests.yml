@@ -189,10 +189,10 @@ jobs:
             build_dir=build/Coverage
             xvfb-run -a -s '-screen 0 2560x1600x24' \
               "$gallery_python" scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
-                --output "$PWD/build/ui-screenshots"
+                --output "$PWD/build/ui-screenshots" --require-reference-sizes
           else
             "$gallery_python" scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
-              --output "$PWD/build/ui-screenshots"
+              --output "$PWD/build/ui-screenshots" --require-reference-sizes
           fi
       - name: Upload UI screenshot package
         if: always() && steps.screenshots.outcome != 'skipped'

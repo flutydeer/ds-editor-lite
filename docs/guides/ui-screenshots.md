@@ -23,7 +23,7 @@ Windows、macOS 和 Linux 的 CI 在本平台单元测试通过后，运行独�
 
 Windows/X11 桌面读取只在 LITE_SCREENSHOT_DESKTOP_CAPTURE=1 时启用，面向独立 CI 桌面。桌面捕获及可用的原生窗框捕获均不可用时，明确回退 Qt 客户区截图。不要在含个人信息或其他应用窗口的桌面上开启该选项。
 
-`captureMethod` 记录每张图实际使用的采集方式。使用静态基准采集时，脚本按主题、模块和场景从基准目录的 `catalog.json` 选择相同的采集范围。Windows 分别重现桌面截图或 PrintWindow 窗框加 Qt 客户区。X11 基准里只有 Qt 客户区的场景也按客户区重拍。macOS 的 ScreenCaptureKit 基准使用原生过滤器报告的大小、缩放和每边 64 点的透明阴影空间。指定来源不可用时，采集会报告失败。窗体仍按自身布局确定大小，客户区与窗框尺寸可结合清单中的 `contentsRect`、`frameMargins` 和 `devicePixelRatio` 核对。
+`captureMethod` 记录每张图实际使用的采集方式。使用静态基准采集时，脚本按主题、模块和场景从基准目录的 `catalog.json` 选择相同的采集范围。Windows 分别重现桌面截图或 PrintWindow 窗框加 Qt 客户区。X11 基准里只有 Qt 客户区的场景也按客户区重拍。macOS 的 ScreenCaptureKit 基准使用原生过滤器报告的大小、缩放和每边 64 点的透明阴影空间。指定来源不可用时，采集会报告失败。主编辑区、分离窗、填词窗、任务窗和资源检查窗在拍摄前按基准夹具设置窗体大小。客户区与窗框尺寸可结合清单中的 `contentsRect`、`frameMargins` 和 `devicePixelRatio` 核对。
 
 ## 产物包
 
@@ -36,6 +36,8 @@ Tests 工作流沿用测试诊断产物的命名风格，上传 `<triplet>-ui-sc
 - diagnostics/：运行、画册验证及 Linux 窗管日志。
 
 `comparison.json` 与 `differences/` 保留迁移前静态截图与当前截图的原始配对和差图。脚本将对应平台的基准包解压到产物的 `reference/` 目录。`pixel-review/review.md` 将尺寸变化、采集来源变化和可直接对照的像素差异列在前面。配对保留两张原图的像素尺寸。同尺寸、同采集范围的截图按连片像素统计，报告附原图坐标及标注差图。少量孤立差异保留统计，供人工判断。新增场景列出当前原图。
+
+平台目录中的 `size-review.csv` 按正式图库编号列出两个主题的每张原图、冻结基准和当前 PNG 的宽高、状态与原因。CI 在两套主题采集结束后汇总，缺失、无法读取或有未解释尺寸差异的基准场景会使截图检查失败。CI 实测过的系统窗框变化及其来源见[界面像素基准](../../src/tests/TestApplicationGui/references/workspace/README.md)。
 
 四个代表性 Dialog 的正文必须保留对应主题的基准背景色，分别为「About」「Unsaved project confirmation」「Edit tempo」和「Restart prompt」。验证从该主题的「About」原图取正文主色，并对各图的正文内区核验颜色覆盖。窗口边框来源或尺寸改变时仍检查正文颜色。其他配对的视觉差异可在报告中审阅，漏图、错配或损坏会使验证失败。
 

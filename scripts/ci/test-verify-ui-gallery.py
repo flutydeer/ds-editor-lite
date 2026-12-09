@@ -1,6 +1,7 @@
 """The artifact verifier accepts arbitrary gallery inventories, not a snapshot list."""
 
 import importlib.util
+import csv
 import json
 from pathlib import Path
 import struct
@@ -11,6 +12,7 @@ from PIL import Image, ImageDraw
 
 from ui_diff_sheet import make_sheet
 import ui_gallery_pixels
+from ui_gallery_sizes import write_size_report
 
 spec = importlib.util.spec_from_file_location(
     "gallery_verifier", Path(__file__).with_name("verify-ui-gallery.py"))
@@ -65,20 +67,35 @@ class GalleryVerificationTests(unittest.TestCase):
     def test_missing_images_and_unpaired_reference_scenes_fail_verification(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            self.make_gallery(root, [("workspace", ["Editing"])])
-            reference = root / "reference"
-            reference.mkdir()
+            directory = root / "light"
+            self.make_gallery(directory, [("workspace", ["Editing"])])
+            reference = root / "reference/light"
+            reference.mkdir(parents=True)
             original = {"file": "editing.png", "captureMethod": "test-capture"}
             catalog = {"theme": "light", "revision": "test-revision",
                        "modules": {"workspace": {"Editing": original}}}
             (reference / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
             result = {"referenceRevision": "test-revision", "compared": [], "missing": {}, "added": []}
-            (root / "comparison.json").write_text(json.dumps(result), encoding="utf-8")
+            (directory / "comparison.json").write_text(json.dumps(result), encoding="utf-8")
             with self.assertRaisesRegex(AssertionError, "Editing"):
-                verifier.verify(root, "light", reference)
-            (root / "modules/workspace/sample-0.png").unlink()
+                verifier.verify(directory, "light", reference)
+
+            dark = root / "reference/dark"
+            dark.mkdir()
+            for folder in (dark, reference):
+                Image.new("RGB", (319, 40)).save(folder / "editing.png")
+            numbered = {("linux", theme, "workspace", "Editing"): (number, original)
+                        for theme, number in (("dark", "0001"), ("light", "0002"))}
+            self.assertEqual(write_size_report(root, "linux", numbered, {"light"}),
+                             {"missing": 1, "unexplained": 1})
+            with (root / "size-review.csv").open(encoding="utf-8-sig", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual([(r["id"], r["oldWidth"], r["newWidth"]) for r in rows],
+                             [("0001", "319", ""), ("0002", "319", "320")])
+
+            (directory / "modules/workspace/sample-0.png").unlink()
             with self.assertRaises(FileNotFoundError):
-                verifier.verify(root)
+                verifier.verify(directory)
 
     def test_raw_galleries_can_be_paired_without_a_ci_catalog(self):
         with tempfile.TemporaryDirectory() as temporary:

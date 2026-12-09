@@ -5,14 +5,8 @@ import collections
 import argparse
 import json
 from pathlib import Path
-import struct
 
-
-def png_size(path):
-    with path.open("rb") as image:
-        header = image.read(24)
-    assert header[:8] == b"\x89PNG\r\n\x1a\n", f"Not a PNG: {path}"
-    return list(struct.unpack(">II", header[16:24]))
+from ui_gallery_sizes import png_size
 
 
 def contains(outer, inner):
