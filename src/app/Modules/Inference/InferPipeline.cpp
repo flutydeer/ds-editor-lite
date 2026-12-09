@@ -1,6 +1,8 @@
 #include "InferPipeline.h"
 #include <lite/Support/ObjectContext.h>
 
+#include "Modules/Inference/InferLogging.h"
+
 #include "States/InferDurationState.h"
 #include "States/UpdateDurationState.h"
 #include "States/AwaitingEditSessionApplyState.h"
@@ -27,7 +29,7 @@ InferPipeline::InferPipeline(InferPiece &piece, bool acousticInferenceRequested)
       stateMachine(this) {
     // Queued transitions and task completions must resolve services in this piece's document.
     ObjectContext::bind(this);
-    qDebug() << "InferPipeline created: pieceId =" << m_piece.id();
+    qCDebug(logInferState) << "InferPipeline created: pieceId =" << m_piece.id();
     initStates();
     initTransitions();
 
@@ -36,7 +38,7 @@ InferPipeline::InferPipeline(InferPiece &piece, bool acousticInferenceRequested)
 }
 
 InferPipeline::~InferPipeline() {
-    qDebug() << "InferPipeline destroyed: pieceId =" << m_piece.id();
+    qCDebug(logInferState) << "InferPipeline destroyed: pieceId =" << m_piece.id();
 }
 
 int InferPipeline::pieceId() const {

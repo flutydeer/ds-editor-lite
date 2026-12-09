@@ -15,7 +15,6 @@ namespace FillLyric {
 
     public:
         explicit LyricTab(const QList<LangNote> &langNotes, SingerIdentifier singer,
-                          const srt::g2p::LanguageService &languageService,
                           LyricLanguageContextPtr languageContext,
                           const LyricTabConfig &config = {}, QWidget *parent = nullptr);
         ~LyricTab() override;

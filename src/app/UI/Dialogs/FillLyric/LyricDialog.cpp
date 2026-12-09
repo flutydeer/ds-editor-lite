@@ -50,8 +50,7 @@ LyricDialog::LyricDialog(SingingClip *clip, QList<Note *> note, SingerIdentifier
 
     m_dialogLanguageContext = std::move(languageContext);
     m_lyricWidget = new FillLyric::LyricTab(
-        m_langNotes, std::move(singer), SynthrtEngine::instance().languageService(),
-        m_dialogLanguageContext,
+        m_langNotes, std::move(singer), m_dialogLanguageContext,
         {appOptions->fillLyric()->baseVisible, lyricExtVisible,
          appOptions->fillLyric()->textEditFontSize, appOptions->fillLyric()->skipSlur,
          appOptions->fillLyric()->splitMode, appOptions->fillLyric()->viewFontSize});

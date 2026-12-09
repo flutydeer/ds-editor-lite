@@ -21,7 +21,9 @@
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Controls/Toast.h>
 #include "UI/Controls/TwoLevelComboBox.h"
+#include "UI/Controls/SingerMenuUnavailablePackages.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
+#include "UI/Dialogs/PackageManager/PackageManagerDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "Utils/LanguageDisplayUtils.h"
 #include <lite/GUI/Utils/IconUtils.h>
@@ -142,6 +144,15 @@ ClipEditorToolBarView::ClipEditorToolBarView(QWidget *parent)
     d->m_cbSinger->setToolTip(tr("Clip Singer"));
 
     d->m_cbSinger->setShowInheritItem(true);
+    // Connect before the initial setItems so unavailable-package rows appear on the first
+    // population.
+    connect(d->m_cbSinger, &TwoLevelComboBox::itemsPopulated, d, [d] {
+        SingerMenuUnavailablePackages::append(
+            d->m_cbSinger->mainMenu(), packageManager->installedPackages().failedPackages, [] {
+                PackageManagerDialog dialog;
+                dialog.exec();
+            });
+    });
     if (appStatus->packageModuleStatus == AppStatus::ModuleStatus::Ready) {
         d->m_cbSinger->setItems(packageManager->installedPackages().successfulPackages);
     } else {

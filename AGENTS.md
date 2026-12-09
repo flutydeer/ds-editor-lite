@@ -14,7 +14,7 @@ DS Editor Lite is a C++20 / Qt 6 Widgets desktop application (singing voice edit
 ### 前置条件
 
 - **Visual Studio 2026**：安装"使用 C++ 的桌面开发"工作负荷，包含 MSVC v145 生成工具和 Windows 11 SDK。
-- **Qt 6**：安装 Qt 6.11.1+，选择 MSVC 2022 64-bit、Qt State Machines 和 Qt HTTP Server 组件。
+- **Qt 6**：安装 Qt 6.12.0+，选择 MSVC 2022 64-bit、Qt State Machines 和 Qt HTTP Server 组件。
 - **vcpkg**：克隆到项目同级目录或全局安装，详见下方 vcpkg 安装步骤。
 
 ### 配置和构建（Windows presets 主线）
@@ -40,7 +40,7 @@ call "C:\Program Files\Microsoft Visual Studio\18\*\VC\Auxiliary\Build\vcvarsall
 #### 2. 设置 Qt 环境变量（每次新会话都需要）
 
 ```cmd
-set QT_DIR=C:\Qt\6.11.1\msvc2022_64
+set QT_DIR=C:\Qt\6.12.0\msvc2022_64
 set Qt6_DIR=%QT_DIR%
 set CMAKE_PREFIX_PATH=%QT_DIR%
 set VCPKG_KEEP_ENV_VARS=QT_DIR;Qt6_DIR;Qt6GuiTools_DIR;CMAKE_PREFIX_PATH
@@ -83,12 +83,16 @@ cmake --build build --target DsEditorLite
 
 #### 更新 vcpkg 依赖
 
-当 `scripts/vcpkg-manifest/vcpkg.json` 发生变更（如新增依赖或版本升级）时，需要重新安装以使本地的 `vcpkg/installed` 与 manifest 同步。重新运行 vcpkg install 命令即可，vcpkg 会自动对比差异并增量更新：
+当 `scripts/vcpkg-manifest/vcpkg.json` 发生变更（如新增依赖或版本升级）时，需要重新安装以使本地的
+`vcpkg/installed` 与 manifest 同步。安装目录必须是 `vcpkg/installed`：preset 中的
+`VCPKG_INSTALLED_DIR` 指向该目录，安装到其他位置时 CMake 找不到依赖。
 
 ```cmd
 cd vcpkg
 vcpkg install --x-manifest-root=../scripts/vcpkg-manifest --x-install-root=./installed --triplet=x64-windows
 ```
+
+vcpkg 对比差异并增量更新：端口所固定的提交变更时触发重建；依赖的源码变更而端口不变时不触发重建，此时须删除整个依赖树后重新安装。
 
 也可使用 `docs/dev-scripts/` 下的辅助脚本（复制到项目根目录并修改 Qt 路径后使用）。
 
@@ -145,8 +149,9 @@ src/
   3rdparty/     # curve-util; qtmediate (Git submodule - UI framework)
   tests/        # Test targets (opt-in via LITE_BUILD_TESTS)
   tools/        # Auxiliary tools
+cmake/          # CMake utilities (LiteBuildApi, OrtRuntimeGate, LiteDsinfer,
+                #   LitePackagingLayoutCheck, ProductMetadata, GenerateProductMetadata)
 scripts/
-  cmake/        # CMake utilities (LiteBuildApi, OrtRuntimeGate, winrc, etc.)
   vcpkg/        # Git submodule - vcpkg overlay ports/triplets
   vcpkg-manifest/ # vcpkg.json
 docs/           # Chinese-language dev docs (design/ = 已完成的设计契约, plans/ = 进行中方案, guides/ = 开发指南, theme/ = 主题文档, archive/ = 历史归档)
@@ -218,11 +223,11 @@ Write for readers who have no knowledge of the conversation or implementation pr
 
 ## Key dependencies
 
-Qt 6 (Widgets, Core5Compat, Concurrent, StateMachine, OpenGLWidgets), talcs (audio), opendspx (file format), QWindowKit (frameless window), dsinfer (DNN inference), libsndfile, yaml-cpp, language-manager/LangCore (G2p/linguistics).
+Qt 6 (Widgets, Core5Compat, Concurrent, StateMachine, OpenGLWidgets), talcs (audio), opendspx (file format), QWindowKit (frameless window), dsinfer (DNN inference), SDL2, libsndfile, yaml-cpp, wolf (G2p/linguistics).
 
 ## Gotchas
 
 - Windows build requires MSVC (not MinGW). Needs `dwmapi.lib` and a recent Windows SDK for DWM APIs.
 - `CMAKE_AUTOMOC/AUTORCC/AUTOUIC` are ON for the app target - Qt meta-object files are generated at build time.
 - `NOMINMAX` is defined project-wide - do not rely on Windows `min`/`max` macros.
-- vcpkg overlay ports are in `scripts/vcpkg/ports` (submodule), not upstream vcpkg.
+- vcpkg overlay ports have two sources, both outside upstream vcpkg: this repository's `scripts/vcpkg-ports` (synthrt, wolf, otter, wolf-lang-packages), which is searched first, and the shared overlay submodule `scripts/vcpkg/ports`, which is searched second.

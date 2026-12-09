@@ -2,6 +2,7 @@
   "language": "cmn",
   "tagger": [
     { "type": "dict", "value": ["ds-zh-pinyin-lite.txt"], "tag": "pinyin" },
+    { "type": "regex", "value": ["((?i)(?:zh|ch|sh|[bpmfdtnlgkhjqxrzcsyw])?(?:iang|iong|uang|uai|ian|iao|uan|ang|eng|ong|ing|ai|ei|ao|ou|an|en|er|ia|ie|iu|in|ua|uo|ui|un|üe|üan|ün|a|o|e|i|u|ü|v)[1-5]?)"], "tag": "pinyin" },
     { "type": "regex", "value": ["([\\p{Han}])"], "tag": "hanzi" }
   ]
 }

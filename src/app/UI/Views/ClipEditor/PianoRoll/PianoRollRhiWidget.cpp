@@ -1168,7 +1168,8 @@ public:
         if (field == InlineEditField::Lyric) {
             auto lyric = text.trimmed();
             if (lyric.isEmpty())
-                lyric = appOptions->general()->defaultLyricForLanguage(note->language());
+                // Empty edits restore the default for the note's effective singing language.
+                lyric = appOptions->general()->defaultLyricForLanguage(note->resolvedLanguage());
             if (lyric != note->lyric())
                 clipController->onNoteLyricEdited(noteId, lyric);
         } else if (field == InlineEditField::Pronunciation) {

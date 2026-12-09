@@ -1,7 +1,7 @@
 @echo off
 
 @Rem 根据实际情况修改
-set QT_DIR=C:\Apps\Qt\6.8.2\msvc2022_64
+set QT_DIR=C:\Apps\Qt\6.12.0\msvc2022_64
 set Qt6_DIR=%QT_DIR%
 set CMAKE_PREFIX_PATH=%QT_DIR%
 set VCPKG_KEEP_ENV_VARS=QT_DIR;Qt6_DIR;Qt6GuiTools_DIR;CMAKE_PREFIX_PATH

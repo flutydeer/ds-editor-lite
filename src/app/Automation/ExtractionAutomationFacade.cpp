@@ -113,6 +113,14 @@ namespace Automation {
           m_project(project), m_notes(notes), m_services(std::move(services)) {
     }
 
+    ExtractionAutomationFacade::~ExtractionAutomationFacade() {
+        // Cancel queued jobs and expire their callbacks before destroying the facade.
+        m_lifetime.reset();
+        for (auto &record : m_jobs)
+            record.job->cancel();
+        m_jobs.clear();
+    }
+
     AutomationResult<TaskAcceptedResult>
         ExtractionAutomationFacade::startPitch(const CommandContext &context,
                                                const ClipId audioClipId, const ClipId singingClipId,
@@ -255,13 +263,27 @@ namespace Automation {
                 }
 
                 const auto *audio = static_cast<const AudioClip *>(resolvedAudio.get().clip);
+                const auto &timeline = session.model()->timeline();
+                // Pass the visible file span and its project origin, as for pitch extraction.
+                const int visibleStartTick = audio->start() + audio->clipStart();
+                const double visibleStartMs = timeline.tickToMs(visibleStartTick);
+                const double trimStartMs = audio->hasRealTimeAnchor()
+                                               ? audio->trimStartMs()
+                                               : visibleStartMs - timeline.tickToMs(audio->start());
+                const double visibleLengthMs =
+                    audio->hasRealTimeAnchor()
+                        ? audio->playLengthMs()
+                        : timeline.tickToMs(visibleStartTick + audio->clipLen()) - visibleStartMs;
                 MidiExtractionInput input;
                 input.audioClipId = audioClipId;
                 input.audioPath = audio->path();
                 input.sourceAsset = audioAssetSnapshotDto(*audio);
-                input.timeline = session.model()->timeline();
+                input.timeline = timeline;
                 input.audioClipStartTick = audio->start();
                 input.audioClipLengthTick = audio->length();
+                input.audioMaterialOriginMs = visibleStartMs - trimStartMs;
+                input.audioVisibleStartMs = visibleStartMs;
+                input.audioVisibleEndMs = visibleStartMs + visibleLengthMs;
                 input.modelId = options.modelId;
                 input.defaultLanguage = options.defaultLanguage;
                 input.defaultLyric = options.defaultLyric;
@@ -373,8 +395,13 @@ namespace Automation {
             notifyFinished(taskId, baseDocument.documentId, observer);
             return;
         }
-        if (!m_tasks.markRunning(taskId))
+        if (!m_tasks.markRunning(taskId)) {
+            // A concurrent cancellation may reject markRunning; still notify the observer of
+            // completion.
+            m_tasks.cancel(taskId);
+            notifyFinished(taskId, baseDocument.documentId, observer);
             return;
+        }
         ExtractionJobCallbacks callbacks;
         callbacks.progress = [self = QPointer(this), taskId](AutomationTaskProgress progress,
                                                              const QString &message) {
@@ -404,8 +431,13 @@ namespace Automation {
             notifyFinished(taskId, baseDocument.documentId, observer);
             return;
         }
-        if (!m_tasks.markRunning(taskId))
+        if (!m_tasks.markRunning(taskId)) {
+            // A concurrent cancellation may reject markRunning; still notify the observer of
+            // completion.
+            m_tasks.cancel(taskId);
+            notifyFinished(taskId, baseDocument.documentId, observer);
             return;
+        }
         ExtractionJobCallbacks callbacks;
         callbacks.progress = [self = QPointer(this), taskId](AutomationTaskProgress progress,
                                                              const QString &message) {
@@ -515,7 +547,8 @@ namespace Automation {
         QList<NoteDraftDto> extractedNotes;
         int createdNoteIndex = 0;
         for (const auto &note : result.notes) {
-            if (note.localStart < 0 ||
+            // The project interval tree rejects zero-length notes.
+            if (note.localStart < 0 || note.length <= 0 ||
                 (input.minimumNoteLength && note.length < *input.minimumNoteLength))
                 continue;
             extractedNotes.append({
