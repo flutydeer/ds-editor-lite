@@ -34,7 +34,7 @@ flowchart LR
 - `Mouse`：不吞。离散滚轮在动画开时做动画，关时即时跳变。
 - `TouchScreen`：`QTouchEvent` 交给 `EditorTouchController`。平台把主触点提升成的鼠标是重复流，按设备类型吞掉——不看 `source()`，它在 Windows 上是粘滞的（触点之前若有鼠标或触摸板的 `WM_POINTER`，被提升的触摸鼠标会以 `MouseEventNotSynthesized` 进来）。
 - `Stylus`、`Airbrush`、`Puck`：仍走 `EditorPenController` 的 tablet 路径。笔尖、侧键、反端的现有语义不变。
-- `TouchPad`：单指移动由系统交给鼠标路径，负责点击和按下拖动。双指平移与捏合由 `EditorTouchpadPointerSource` 取原始触点，交给 Interaction Context 识别后送进 `EditorWheelController`。触摸板的触点不执行触摸屏编辑动作，`EditorPointer::isTouchDevice()` 只认 `TouchScreen`。
+- `TouchPad`：单指移动由系统交给鼠标路径，负责点击和按下拖动。双指平移与捏合由 `EditorTouchpadPointerSource` 取原始触点，先交给 Interaction Context，识别器不认这块板时改由 `EditorTouchpadMotion` 计算，再送进 `EditorWheelController`。触摸板的触点不执行触摸屏编辑动作，`EditorPointer::isTouchDevice()` 只认 `TouchScreen`。
 
 macOS 的 Qt Cocoa 后端会发送设备类型为 `TouchPad` 的 `QTouchEvent`。`EditorTouchController` 和通用控件的 `TouchClaimFilter` 在处理触点前只接纳 `TouchScreen`，避免把触摸板上的接触、移动重复转换成点击、拖动或触摸屏缩放。这个检查也覆盖 `TouchCancel`，触摸板结束手势不能取消正在进行的触摸屏编辑。
 
@@ -46,15 +46,22 @@ Windows 在窗口未登记为触摸板能力窗口时，把触摸板的两指手
 
 编辑器自己接管这条输入。`EditorTouchpadPointerSource` 在视图所属的顶层窗口上调用 `RegisterTouchpadCapableWindow(hwnd, TRUE)`，此后系统把双指手势作为 `WM_POINTER` 消息送到该窗口。每帧用 `GetPointerFrameTouchpadInfo` 取各触点位置，其中 `ptHimetricLocation` 是设备表面的逐指坐标，单位为 0.01 mm，两个触点的位置互不相同且逐帧变化。`rcContact` 与 `pressure` 由系统留空，不使用。
 
-`EditorTouchpadPointerSource` 把每帧的触点原样送进 Interaction Context，后者回报**一个**操纵的累计变换，平移与缩放同时给出，系统不做二者取一。取一的判定在 `EditorTouchpadGestureLock`：缩放一旦成立，这次手势就锁成缩放，其后平台附带报出的平移全部丢弃，直到触点离开。这与浏览器的行为一致——Edge 与 Chrome 在触摸板上同样把一次手势锁成滚动或缩放，并且缩放是终态，缩放期间不再平移，否则内容会在手指下滑动，缩放焦点跟着漂移。
+触点先交给 Interaction Context，这是系统的手势识别器。它回报**一个**操纵的累计变换，平移与缩放同时给出，系统不做二者取一，取一的判定在 `EditorTouchpadGestureLock`：缩放一旦成立，这次手势就锁成缩放，其后平台附带报出的平移全部丢弃，直到触点离开。这与浏览器的行为一致——Edge 与 Chrome 在触摸板上同样把一次手势锁成滚动或缩放，并且缩放是终态，缩放期间不再平移，否则内容会在手指下滑动，缩放焦点跟着漂移。
 
 识别器的配置为 `MANIPULATION`、`TRANSLATION_X`、`TRANSLATION_Y`、`SCALING`、`RAILS_X`、`RAILS_Y`，单位为 himetric。`RAILS` 提供轴向导轨，斜向拖动会被系统收成单轴。**不配置 `SCALING_INERTIA`**：缩放随手指停下。**也不配置 `TRANSLATION_INERTIA`**，松手滑行继续由 `EditorWheelController` 负责，两段惯性叠加会让滑行距离翻倍。
 
-结果仍以视图已经认识的两种事件投递：平移是带 `pixelDelta` 与滚动相位的 `QWheelEvent`，缩放由 `Begin`、`Zoom`、`End` 三段 `QNativeGestureEvent` 组成。
+**识别器并不总是认得出这块触摸板。** 虚拟触摸板的触点不带接触面积（`rcContact` 为空），实测识别器对它一次回报都没有。因此每笔手势都会检查：触点明显移动而连续 6 帧（约 0.1 秒）没有任何回报，就当这块板子识别器不认，**同一笔立刻**转由 `EditorTouchpadMotion` 处理，并在整个会话内记住这个结论，后续笔画不再重复尝试。识别器创建失败（`CreateInteractionContext` 返回错误）同样落到这条路上。
 
-识别器不可用时（`CreateInteractionContext` 失败，或某块触摸板它完全不认，表现为触点移动却没有一次回报）退回 `EditorTouchpadMotion`：质心位移乘固定系数换成逻辑像素，两指间距的帧间比值换缩放，用连续若干帧的一致性把捏合与抖动区分开。两条路产出的都是同样两种 Qt 事件，`EditorWheelController` 无需区分。
+`EditorTouchpadMotion` 是默认路径，也是实测真正跑起来的那条。它把质心位移乘固定系数换成逻辑像素用于平移，把两指间距的帧间比值用于缩放（比值无量纲，不需要知道触摸板尺寸，间距过小的帧按噪声丢弃）。两条规则约束它：
 
-触摸板专用的 `ProcessPointerFramesInteractionContext2` 与 `BufferPointerPacketsInteractionContext2` 才是文档指定的触摸板入口，它们能带上 `POINTER_TYPE_INFO` 的接触几何。但这两个函数只以无名序号 2507、2508 导出，任何已装 SDK 的头文件都没有声明，`ninput.lib` 里也没有符号，因此当前无法链接，只能按序号 `GetProcAddress`。升级它们的前提是拿到一块会报告接触面积（`rcContact`）的触摸板，用于比对识别结果是否真的变化。
+- **一笔只做一件事。** 连续 5 帧的间距变化要主导质心位移、且方向一致，才认定为捏合；认定之后这笔手势**保持**为捏合，平移从那一刻起不再投递，直到双指离开。抖动会正负交替，捏合不会，所以抖动仍不会被误判。
+- **轴向由两指连线的角度决定。** 各轴间距的相对变化不可靠——基值小的那个轴会把手的轻微旋转放大成很大的相对变化，噪声反而压过意图。改用连线相对水平轴的角度后与基值无关：0° 到 30° 只缩 X，60° 到 90° 只缩 Y，中间 30° 到 60° 缩双轴。角度先做平滑，连续 3 帧落在同一档才定案，定案后整笔不变。角度在判出之前不投递缩放，但参考值继续跟随，所以定案瞬间不会跳。
+
+轴结果由 `EditorTouchpadPointerSource::currentZoomAxes()` 发布，控制器在应用原生手势时读取，两个轴各自独立乘，只缩 X 时 Y 的比例恒为 1。
+
+两条路产出的都是同样两种 Qt 事件，`EditorWheelController` 无需区分：平移是带 `pixelDelta` 与滚动相位的 `QWheelEvent`，缩放由 `Begin`、`Zoom`、`End` 三段 `QNativeGestureEvent` 组成。
+
+触摸板专用的 `ProcessPointerFramesInteractionContext2` 与 `BufferPointerPacketsInteractionContext2` 才是文档指定的触摸板入口，它们能带上 `POINTER_TYPE_INFO` 的接触几何。但这两个函数只以无名序号 2507、2508 导出，任何已装 SDK 的头文件都没有声明，`ninput.lib` 里也没有符号，因此当前无法链接，只能按序号 `GetProcAddress`。升级它们的前提是拿到一块会报告接触面积的触摸板，用于比对识别结果是否真的变化。
 
 处理逻辑收口在 `EditorWheelController`，Legacy 与两个 RHI 后端的 `event()` 调用同一份实现，不要在各视图复制。只有落在已登记视图上的双指帧会被消费，光标在别处时消息原样放行，系统仍按滚轮处理，侧栏与列表因此保持自己的滚动手感。只有单触点的帧一律放行，那是光标移动而不是手势。
 
@@ -68,7 +75,7 @@ Windows 在窗口未登记为触摸板能力窗口时，把触摸板的两指手
 捏合：
 
 - 处理 `BeginNativeGesture`、`ZoomNativeGesture`、`EndNativeGesture`，倍率采用系统提供的缩放量，锚点是事件位置映射到控件后的 x 和 y。
-- 有原始触点时，直接采用 `EditorTouchGesture` 的累计对数缩放量、阈值与主导轴比例，选择 X、Y 或 XY。判定前暂存原生缩放量，判定后一次应用，手势内保持选定的轴。只有原生手势、没有原始触点的平台保留原有双轴缩放。
+- 轴向按事件来源分两种。来自 `EditorTouchpadPointerSource` 的手势读它发布的夹角判定，两个轴各自独立乘。来自 Qt 触点的推手（触屏与 macOS 触摸板）沿用 `EditorTouchGesture` 的累计对数缩放量、阈值与主导轴比例，判定前暂存原生缩放量，判定后一次应用，手势内保持选定的轴。只有原生手势、没有触点的平台保留原有双轴缩放。
 - `EndNativeGesture` 不启动任何惯性。缩放随手指停下，只有平移会在松手后滑行。
 - `BeginNativeGesture` 停掉进行中的平移惯性。触摸取消、窗口隐藏和失焦清除触点与尚未应用的缩放量，下一次手势重新判轴。
 
