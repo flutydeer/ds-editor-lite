@@ -20,8 +20,9 @@ FocusScope {
     readonly property var initialWidths: controller.columnWidths(
         controlFont, 2 * headerPadding + headerDividerWidth, 2 * cellPadding)
     readonly property int rowHeight: Math.ceil(metrics.height) + 10
-    implicitWidth: 600
-    implicitHeight: 320
+    // The table's preferred size includes its header and scroll bars.
+    implicitWidth: Math.max(256, buttons.implicitWidth)
+    implicitHeight: 192 + spacing + buttons.implicitHeight
 
     FontMetrics { id: metrics; font: form.controlFont }
 

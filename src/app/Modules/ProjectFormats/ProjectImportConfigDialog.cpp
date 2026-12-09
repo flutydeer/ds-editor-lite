@@ -5,7 +5,6 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QQuickItem>
-#include <QScreen>
 #include <QtMath>
 
 namespace {
@@ -73,11 +72,7 @@ void ProjectImportConfigDialog::setPage(ProjectImportConfigPage *page, const QSi
             resize(requestedSize.expandedTo(minimumSize()));
             return;
         }
-        const QSize preferred(qCeil(form->implicitWidth()) + sideMargins,
-                              qCeil(form->implicitHeight()) + chrome);
-        const auto display = screen()->geometry().size();
-        const QSize initialLimit(display.width() * 2 / 3, display.height() * 2 / 3);
-        resize(preferred.boundedTo(initialLimit).expandedTo(minimumSize()));
+        resizeToFormHint();
     }
 }
 

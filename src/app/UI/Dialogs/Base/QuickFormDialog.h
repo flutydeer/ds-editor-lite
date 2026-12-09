@@ -30,7 +30,7 @@ public:
     QQuickItem *formItem() const { return m_form; }
     void setCommands(const QList<Command> &commands);
     void setDefaultCommand(int id);
-    int chromeHeight() const;
+    int chromeHeight(int preferredWidth = -1) const;
     int exec();
     int result() const { return m_result; }
     QVariantMap dialogColors() const;
@@ -48,6 +48,7 @@ signals:
     void formMetricsChanged();
 
 protected:
+    void resizeToFormHint();
     void showEvent(QShowEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     bool event(QEvent *event) override;

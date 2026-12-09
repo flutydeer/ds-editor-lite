@@ -29,7 +29,7 @@ FocusScope {
         const border = 1
         const labelMargin = 1
         const arrowWidth = 28
-        return Math.ceil(widestLabel) + 2 * (padding + border + labelMargin) + arrowWidth
+        return Math.round(widestLabel) + 2 * (padding + border + labelMargin) + arrowWidth
     }
     readonly property int choiceHeight: 28
     readonly property int headingHeight: Math.max(16, Math.ceil(controlMetrics.height))

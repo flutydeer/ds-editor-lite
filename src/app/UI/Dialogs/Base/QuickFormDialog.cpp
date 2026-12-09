@@ -10,6 +10,8 @@
 #include <QKeySequence>
 #include <QMetaProperty>
 #include <QQuickItem>
+#include <QScreen>
+#include <QtMath>
 #include <utility>
 
 namespace {
@@ -145,14 +147,18 @@ void QuickFormDialog::updateCommands() {
     QMetaObject::invokeMethod(bodyItem(), "setCommands", Q_ARG(QVariant, definitions), Q_ARG(int, defaultId));
 }
 
-int QuickFormDialog::chromeHeight() const {
+int QuickFormDialog::chromeHeight(int preferredWidth) const {
     const int titleHeight = rootObject()
         ? qRound(rootObject()->property("titleBar").value<QQuickItem *>()->height()) : 0;
-    const int available = qMax(1, qMax(width(), minimumWidth()) - 24);
-    const auto labelHeight = [available](const QString &text, const QFont &font) {
+    const int windowWidth = preferredWidth >= 0 ? preferredWidth : qMax(width(), minimumWidth());
+    const int available = qMax(1, windowWidth - 24);
+    const auto labelHeight = [available, preferredWidth](const QString &text, const QFont &font) {
+        const int wrapped = dialogLabelSize(text, font, available).height();
+        if (preferredWidth >= 0)
+            return wrapped;
         // A dialog can ask for its size before the first layout pass. Keep the
         // preferred paragraph height even when the window's minimum width is larger.
-        return qMax(dialogLabelSize(text, font).height(), dialogLabelSize(text, font, available).height());
+        return qMax(dialogLabelSize(text, font).height(), wrapped);
     };
     int headerHeight = 0;
     if (!m_heading.isEmpty() || !m_description.isEmpty()) {
@@ -163,6 +169,19 @@ int QuickFormDialog::chromeHeight() const {
     }
     return titleHeight + headerHeight + m_margins.top() + m_margins.bottom() +
            (m_commands.isEmpty() ? 0 : 12 + 52);
+}
+
+void QuickFormDialog::resizeToFormHint() {
+    const int labelWidth = qMax(dialogLabelSize(m_heading, dialogHeadingFont()).width(),
+                                dialogLabelSize(m_description, QGuiApplication::font()).width());
+    const int formWidth = qCeil(m_form->implicitWidth()) + m_margins.left() + m_margins.right();
+    const int preferredWidth = qMax(formWidth, labelWidth + 24);
+    // Reflow the two labels at their shared layout width before applying the window minimum.
+    const QSize preferred(preferredWidth,
+                          qCeil(m_form->implicitHeight()) + chromeHeight(preferredWidth));
+    const auto display = screen()->size();
+    const QSize initialLimit(display.width() * 2 / 3, display.height() * 2 / 3);
+    resize(preferred.boundedTo(initialLimit).expandedTo(minimumSize()));
 }
 
 void QuickFormDialog::showEvent(QShowEvent *event) {

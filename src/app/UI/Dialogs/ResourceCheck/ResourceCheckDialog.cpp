@@ -5,7 +5,6 @@
 
 #include <QGuiApplication>
 #include <QQuickItem>
-#include <QtMath>
 
 ResourceCheckDialog::ResourceCheckDialog(const QList<int> &missingClipIds,
                                          const QList<int> &unconfirmedClipIds,
@@ -17,7 +16,6 @@ ResourceCheckDialog::ResourceCheckDialog(const QList<int> &missingClipIds,
     setDescription(tr("The following resources could not be found on this device. You can relink "
                       "them now, or close this dialog and relink from the clip context menu later."));
     setMinimumSize(QSize(720, 400));
-    resize(minimumSize());
     setModality(Qt::WindowModal);
     setFormMargins(QMargins(12, 12, 12, 0));
     setCommands({{Accepted, tr("Close"), QDialogButtonBox::RejectRole, true}});
@@ -31,5 +29,5 @@ ResourceCheckDialog::ResourceCheckDialog(const QList<int> &missingClipIds,
                                 {"rootOrigin", QPointF{}}});
     connect(this, &QuickFormDialog::dialogColorsChanged, form,
             [this, form] { form->setProperty("colors", dialogColors()); });
-    resize(QSize(720, qCeil(form->implicitHeight()) + chromeHeight()).expandedTo(minimumSize()));
+    resizeToFormHint();
 }
