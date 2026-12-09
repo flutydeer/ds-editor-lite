@@ -168,7 +168,9 @@ namespace {
         auto *row = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("automationAccessRootsRow0"));
         QVERIFY(row);
         TestSupport::clickSetting(panel, row);
-        const auto position = row->mapToScene(row->boundingRect().center()).toPoint();
+        if (QTest::currentTestFailed())
+            return;
+        const auto position = TestSupport::visibleSettingBounds(*row).center().toPoint();
         QTest::mouseDClick(&panel, Qt::LeftButton, {}, position);
         QTest::mouseRelease(&panel, Qt::LeftButton, {}, position);
         QQuickItem *editor = nullptr;
@@ -375,7 +377,7 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
     QVERIFY(list && up && down && remove);
     const auto row = [&](int index) { return control(QStringLiteral("Row%1").arg(index)); };
     const auto center = [](const QQuickItem *item) {
-        return item->mapToScene(item->boundingRect().center()).toPoint();
+        return TestSupport::visibleSettingBounds(*item).center().toPoint();
     };
     const auto clickRow = [&](int index, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
         auto *item = row(index);

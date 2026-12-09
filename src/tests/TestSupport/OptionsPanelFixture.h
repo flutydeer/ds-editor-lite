@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
+#include "QuickItems.h"
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QPointer>
@@ -22,10 +23,18 @@ namespace TestSupport {
     inline void revealSetting(AppOptionsDialog &panel, QQuickItem *control) {
         QVERIFY(control);
         QVERIFY(control->isVisible());
-        for (auto *item = control; item; item = item->parentItem())
-            item->ensurePolished();
+        polishQuickLayout(*control);
         QVERIFY(QMetaObject::invokeMethod(panel.bodyItem(), "revealControl",
                                           Q_ARG(QQuickItem *, control)));
+    }
+
+    inline QRectF visibleSettingBounds(const QQuickItem &control) {
+        auto rect = control.mapRectToScene(control.boundingRect());
+        for (auto *parent = control.parentItem(); parent; parent = parent->parentItem()) {
+            if (parent->clip())
+                rect = rect.intersected(parent->mapRectToScene(parent->boundingRect()));
+        }
+        return rect.intersected(QRectF(QPointF{}, control.window()->size()));
     }
 
     inline void clickSetting(AppOptionsDialog &panel, QQuickItem *control) {
@@ -37,9 +46,9 @@ namespace TestSupport {
         revealSetting(panel, control);
         if (QTest::currentTestFailed())
             return;
-        const auto position = control->mapToScene(control->boundingRect().center()).toPoint();
-        QVERIFY2(QRect(QPoint{}, panel.size()).contains(position), qPrintable(control->objectName()));
-        QTest::mouseClick(&panel, Qt::LeftButton, {}, position);
+        const auto visible = visibleSettingBounds(*control);
+        QVERIFY2(!visible.isEmpty(), qPrintable(control->objectName()));
+        QTest::mouseClick(&panel, Qt::LeftButton, {}, visible.center().toPoint());
     }
 
     inline QVariant settingValueAt(QQuickItem *choice, int index) {
@@ -94,13 +103,15 @@ namespace TestSupport {
         panel.resize(920, 720);
         panel.show();
         panel.requestActivate();
-        QTRY_VERIFY(panel.isActive());
+        QTRY_VERIFY(panel.isActive() && panel.isExposed() && !panel.contentItem()->size().isEmpty());
         const int index = static_cast<int>(option) - 1;
         auto *tab =
             settingsItem(panel.bodyItem(), QStringLiteral("optionsCategory%1").arg(index));
         QVERIFY(tab && tab->isVisible());
-        QTest::mouseClick(&panel, Qt::LeftButton, {},
-                          tab->mapToScene(tab->boundingRect().center()).toPoint());
+        polishQuickLayout(*tab);
+        const auto visible = visibleSettingBounds(*tab);
+        QVERIFY(!visible.isEmpty());
+        QTest::mouseClick(&panel, Qt::LeftButton, {}, visible.center().toPoint());
         QCOMPARE(panel.currentPage(), index);
     }
 }
