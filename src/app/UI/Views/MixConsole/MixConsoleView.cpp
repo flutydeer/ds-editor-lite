@@ -52,7 +52,10 @@ namespace {
                                 "meter.critical",
                                 "meter.readout",
                                 "meter.peakHold",
-                                "meter.readoutBack"}) {
+                                "meter.readoutBack",
+                                "scrollbar.handle",
+                                "scrollbar.handleHover",
+                                "scrollbar.handlePressed"}) {
             const auto name = QString::fromLatin1(key);
             result.insert(name, theme->semanticColor(name));
         }

@@ -179,7 +179,11 @@ Item {
                 currentIndex: control.highlightedIndex
                 highlightRangeMode: ListView.ApplyRange
                 boundsBehavior: Flickable.StopAtBounds
-                Basic.ScrollBar.vertical: Basic.ScrollBar {}
+                ViewportOverlayBar {
+                    viewport: options
+                    geometryHost: options.parent
+                    menuColors: strip.colors
+                }
             }
             background: ScreenControlShape {
                 radius: 6

@@ -108,10 +108,14 @@ ExportForm {
             anchors.top: bar.bottom
             anchors.topMargin: 12
             anchors.bottom: parent.bottom
-            width: parent.width
+            width: Math.max(0, parent.width - warningBar.gutter)
             clip: true
             model: form.exporter.warnings
-            Basic.ScrollBar.vertical: Basic.ScrollBar {}
+            Basic.ScrollBar.vertical: ScrollAreaBar {
+                id: warningBar
+                viewport: warnings
+                colors: form.colors
+            }
             delegate: RowLayout {
                 required property string modelData
                 width: warnings.width

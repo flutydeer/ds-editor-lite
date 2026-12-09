@@ -73,12 +73,11 @@ FocusScope {
         width: parent.width
         originRoot: form; rootOrigin: form.rootOrigin
         fill: form.colors["surface.input"]; stroke: form.colors["control.border.default"]
-        Basic.ScrollView {
+        Ui.FormScrollView {
             id: scroll
             anchors.fill: parent
             anchors.margins: 3
-            clip: true
-            contentWidth: availableWidth
+            colors: form.colors
             Basic.TextArea {
                 id: input
                 objectName: "lyricInput"

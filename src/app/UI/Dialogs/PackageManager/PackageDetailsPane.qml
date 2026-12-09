@@ -152,7 +152,7 @@ Item {
             }
         }
 
-        PackageScrollBar {
+        Ui.ViewportOverlayBar {
             viewport: scroll
             menuColors: pane.colors
             originRoot: pane.originRoot

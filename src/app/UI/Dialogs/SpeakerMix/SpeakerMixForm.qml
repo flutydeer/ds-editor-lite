@@ -173,12 +173,16 @@ FocusScope {
         anchors.topMargin: 12
         anchors.bottom: barSlot.top
         anchors.bottomMargin: 12
-        width: parent.width
+        width: Math.max(0, parent.width - rowScroll.gutter)
         clip: true
         model: form.sources
         currentIndex: -1
         boundsBehavior: Flickable.StopAtBounds
-        Basic.ScrollBar.vertical: Basic.ScrollBar {}
+        Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
+            id: rowScroll
+            viewport: rows
+            colors: form.colors
+        }
         readonly property int rowHeight: 36
         property int dragIndex: -1
         property real dragY: -1

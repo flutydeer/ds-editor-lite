@@ -218,8 +218,8 @@ Rectangle {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.leftMargin: 5
-            anchors.rightMargin: 5
-            anchors.bottomMargin: 5
+            anchors.rightMargin: 5 + scroll.gutter
+            anchors.bottomMargin: 5 + horizontal.gutter
             clip: true
             model: viewer.messages
             selectionModel: viewer.selection
@@ -372,28 +372,22 @@ Rectangle {
                     }
                 }
             }
-            Basic.ScrollBar.horizontal: Basic.ScrollBar {
+            Basic.ScrollBar.horizontal: ScrollAreaBar {
                 id: horizontal
-                parent: tableFrame
-                anchors.left: table.left
-                anchors.right: table.right
-                anchors.rightMargin: scroll.visible ? scroll.width : 0
-                anchors.bottom: table.bottom
-                visible: size < 1
+                viewport: table
+                colors: viewer.colors
+                needed: table.contentWidth > table.width
             }
             Controls.ContextMenu.menu: viewer.selection.hasSelection ? copyMenu : null
         }
-        Basic.ScrollBar {
+        ScrollAreaBar {
             id: scroll
+            viewport: table
+            colors: viewer.colors
             orientation: Qt.Vertical
-            width: 16
-            padding: 0
-            hoverEnabled: true
-            anchors.top: table.top
-            anchors.right: table.right
-            anchors.bottom: table.bottom
-            anchors.bottomMargin: horizontal.visible ? horizontal.height : 0
-            visible: table.contentHeight > table.height
+            headerItem: header
+            needed: table.contentHeight > tableFrame.height - 10 - header.height
+                    - (table.contentWidth > tableFrame.width - 10 ? horizontal.extent : 0)
             readonly property real travel: Math.max(0, table.contentHeight - table.height)
             size: Math.min(1, Math.max(1, Math.floor(table.height / viewer.rowExtent)) / Math.max(1, table.rows))
             position: travel > 0 ? Math.max(0, Math.min(1, table.rowOffset() / travel)) * (1 - size) : 0

@@ -21,6 +21,14 @@ ExportForm {
         font: page.controlFont
         padding: 10
         topPadding: label.implicitHeight + 8
+        Binding on rightPadding {
+            value: group.padding + verticalBar.gutter
+            delayed: true
+        }
+        bottomPadding: padding + horizontalBar.gutter
+        readonly property real widestFile: files ? rows.reduce((width, row) =>
+            Math.max(width, Math.ceil(titleMetrics.advanceWidth(row.path)) + 22
+                            + (row.warning ? 20 : 0)), 0) : 0
         FontMetrics {
             id: titleMetrics
             font: group.font
@@ -48,7 +56,21 @@ ExportForm {
             id: list
             clip: true
             model: group.rows
-            Basic.ScrollBar.vertical: Basic.ScrollBar {}
+            contentWidth: Math.max(width, group.widestFile)
+            flickableDirection: Flickable.HorizontalAndVerticalFlick
+            Basic.ScrollBar.vertical: ScrollAreaBar {
+                id: verticalBar
+                viewport: list
+                colors: page.colors
+                needed: list.contentHeight > group.height - group.topPadding - group.padding
+                        - (group.widestFile > group.width - 2 * group.padding ? horizontalBar.extent : 0)
+            }
+            Basic.ScrollBar.horizontal: ScrollAreaBar {
+                id: horizontalBar
+                viewport: list
+                colors: page.colors
+                needed: group.widestFile > list.width
+            }
             delegate: Item {
                 id: entry
                 required property var modelData
@@ -56,7 +78,7 @@ ExportForm {
                 readonly property string text: group.files ? modelData.path : modelData
                 readonly property string warning: group.files ? modelData.warning : text
                 objectName: (group.files ? "audioExportPlanFile-" : "audioExportPlanWarning-") + index
-                width: list.width
+                width: list.contentWidth
                 height: Math.max(16, description.implicitHeight) + 4
                 Accessible.role: Accessible.ListItem
                 Accessible.name: text

@@ -223,8 +223,9 @@ FocusScope {
         }
     }
 
-    PackageScrollBar {
+    Ui.ViewportOverlayBar {
         viewport: list
+        geometryHost: pane
         menuColors: pane.colors
         originRoot: pane
         rootOrigin: pane.rootOrigin

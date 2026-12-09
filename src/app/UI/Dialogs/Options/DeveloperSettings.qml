@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Ui
 
 OptionsForm {
     id: form
@@ -36,6 +37,7 @@ OptionsForm {
     Component {
         id: engineState
         Rectangle {
+            id: treeFrame
             color: form.colors["surface.input"]
             border.color: form.colors["control.border.default"]
             radius: 4
@@ -46,6 +48,7 @@ OptionsForm {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.margins: 1
+                anchors.rightMargin: 1 + verticalBar.gutter
                 height: 28
                 syncView: tree
                 clip: true
@@ -76,6 +79,8 @@ OptionsForm {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.margins: 1
+                anchors.rightMargin: 1 + verticalBar.gutter
+                anchors.bottomMargin: 1 + horizontalBar.gutter
                 clip: true
                 activeFocusOnTab: true
                 keyNavigationEnabled: true
@@ -103,8 +108,20 @@ OptionsForm {
                         elide: Text.ElideRight
                     }
                 }
-                Basic.ScrollBar.vertical: Basic.ScrollBar {}
-                Basic.ScrollBar.horizontal: Basic.ScrollBar {}
+                Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
+                    id: verticalBar
+                    viewport: tree
+                    colors: form.colors
+                    headerItem: header
+                    needed: tree.contentHeight > treeFrame.height - tree.y - 1
+                            - (form.controller.keyColumnWidth + 60 > treeFrame.width - 2 ? horizontalBar.extent : 0)
+                }
+                Basic.ScrollBar.horizontal: Ui.ScrollAreaBar {
+                    id: horizontalBar
+                    viewport: tree
+                    colors: form.colors
+                    needed: form.controller.keyColumnWidth + 60 > tree.width
+                }
                 Component.onCompleted: expandRecursively()
                 Connections {
                     target: tree.model

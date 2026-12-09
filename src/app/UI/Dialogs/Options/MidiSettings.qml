@@ -208,7 +208,7 @@ OptionsForm {
     Component {
         id: preview
         Item {
-            implicitHeight: keyboardArea.implicitHeight
+            implicitHeight: keyboardArea.height + horizontal.gutter
             Flickable {
                 id: keyboardArea
                 objectName: "midiPreviewKeyboardScroll"
@@ -216,8 +216,7 @@ OptionsForm {
                 // Center the bed in the card while keeping its right edge in the visible page.
                 width: visibleWidth < bed.width ? visibleWidth
                                                 : Math.min(parent.width, 2 * visibleWidth - bed.width)
-                height: implicitHeight
-                implicitHeight: bed.height
+                height: bed.height
                 contentWidth: bed.width
                 contentHeight: height
                 clip: true
@@ -230,17 +229,11 @@ OptionsForm {
                     height: implicitHeight
                     Component.onCompleted: midiForm.controller.attachKeyboard(bed)
                 }
-                Basic.ScrollBar.horizontal: SettingsHorizontalScrollBar {
-                    id: keyboardBar
+                Basic.ScrollBar.horizontal: Controls.ScrollAreaBar {
+                    id: horizontal
+                    viewport: keyboardArea
                     colors: midiForm.colors
-                    policy: keyboardArea.contentWidth > keyboardArea.width ? Basic.ScrollBar.AlwaysOn
-                                                                          : Basic.ScrollBar.AlwaysOff
-                    // Keep the keys playable up to the visible scroll track.
-                    containmentMask: Item {
-                        y: keyboardBar.topPadding
-                        width: keyboardBar.width
-                        height: keyboardBar.height - y
-                    }
+                    needed: keyboardArea.contentWidth > keyboardArea.width
                 }
             }
         }

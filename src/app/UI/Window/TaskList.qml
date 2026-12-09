@@ -7,12 +7,14 @@ Item {
     required property QtObject appearance
     required property QtObject taskModel
     readonly property var colors: appearance.colors
+    readonly property int footerMargin: 16
+    readonly property int rowWidthHint: taskModel.preferredRowWidth
 
     FocusDismissal {}
 
     ScreenControlShape {
         anchors.fill: parent
-        anchors.bottomMargin: 16
+        anchors.bottomMargin: surface.footerMargin
         originRoot: surface
         rootOrigin: Qt.point(0, 0)
         fill: "transparent"
@@ -26,29 +28,30 @@ Item {
         objectName: "taskList"
         anchors.fill: parent
         anchors.topMargin: 1
-        anchors.rightMargin: 1
-        anchors.bottomMargin: 16
+        anchors.rightMargin: 1 + vertical.gutter
+        anchors.bottomMargin: surface.footerMargin + horizontal.gutter
         clip: true
         model: surface.taskModel
         currentIndex: -1
         keyNavigationEnabled: true
         activeFocusOnTab: true
         boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.HorizontalAndVerticalFlick
+        contentWidth: count ? Math.max(width, surface.rowWidthHint) : width
         Accessible.role: Accessible.List
 
-        Basic.ScrollBar.vertical: Basic.ScrollBar {
-            id: scroll
-            implicitWidth: 16
-            visible: size < 1
-            padding: 5
-            hoverEnabled: true
-            contentItem: Rectangle {
-                color: surface.colors[scroll.pressed ? "scrollbar.handlePressed"
-                                  : scroll.hovered ? "scrollbar.handleHover" : "scrollbar.handle"]
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: scroll.hovered ? 6 : 4
-                radius: width / 2
-            }
+        Basic.ScrollBar.vertical: ScrollAreaBar {
+            id: vertical
+            viewport: list
+            colors: surface.colors
+            needed: list.contentHeight > surface.height - list.anchors.topMargin - surface.footerMargin
+                    - (surface.rowWidthHint > surface.width - 1 ? horizontal.extent : 0)
+        }
+        Basic.ScrollBar.horizontal: ScrollAreaBar {
+            id: horizontal
+            viewport: list
+            colors: surface.colors
+            needed: list.contentWidth > list.width
         }
 
         delegate: Basic.ItemDelegate {
@@ -65,7 +68,7 @@ Item {
                                                        : "transparent"
             readonly property color rowColor: Qt.tint(surface.colors["surface.window"], rowTint)
             objectName: "taskRow"
-            width: list.width
+            width: list.contentWidth
             height: 72
             topPadding: 12
             leftPadding: 17

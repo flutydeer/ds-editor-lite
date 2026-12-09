@@ -442,7 +442,12 @@ ExportForm {
                 x: 12; width: Math.max(0, scroller.contentWidth - 24)
                 sourceComponent: page.editor.advanced ? advancedPage : simplePage
             }
-            Basic.ScrollBar.vertical: Basic.ScrollBar {}
+            ViewportOverlayBar {
+                viewport: scroller
+                menuColors: page.colors
+                originRoot: page
+                rootOrigin: page.rootOrigin
+            }
         }
         DialogCheckBox {
             id: keepOpen

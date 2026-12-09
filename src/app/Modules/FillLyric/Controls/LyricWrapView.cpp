@@ -206,8 +206,10 @@ namespace FillLyric {
             return;
         qreal top = 0;
         qsizetype count = 0;
+        // Wrap across the frame minus the scroll bar. The viewport clips the two border pixels.
+        const auto width = m_viewport->property("rowLayoutWidth").toReal();
         for (auto *row : m_rows) {
-            row->layout(top, m_viewport->width());
+            row->layout(top, width);
             top = row->bounds().bottom();
             count += row->m_cells.size();
         }

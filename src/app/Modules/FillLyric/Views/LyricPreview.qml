@@ -44,10 +44,11 @@ FocusScope {
         fill: root.colors["surface.input"]
         stroke: root.colors["border.default"]
         Item {
-            id: viewport
+            id: gridViewport
             objectName: "lyricGridViewport"
             x: 1; y: 1
-            width: Math.max(0, parent.width - 2)
+            readonly property real rowLayoutWidth: Math.max(0, frame.width - bar.extent)
+            width: Math.max(0, rowLayoutWidth - 2 * x)
             height: Math.max(0, parent.height - 2)
             clip: true
             focus: true
@@ -58,13 +59,13 @@ FocusScope {
                 id: pixels
                 objectName: "lyricGridRaster"
                 readonly property real dpr: Math.fround(Screen.devicePixelRatio)
-                readonly property point nominal: Geometry.screenOrigin(viewport, root, root.rootOrigin)
+                readonly property point nominal: Geometry.screenOrigin(gridViewport, root, root.rootOrigin)
                 readonly property point snap: Geometry.snapOffset(nominal, root.rootOrigin, dpr)
                 readonly property point paintOffset: Geometry.paintOffset(root.rootOrigin, snap, dpr)
                 x: snap.x; y: snap.y
                 z: 1
-                width: Math.ceil((viewport.width - x) * dpr) / dpr
-                height: Math.ceil((viewport.height - y) * dpr) / dpr
+                width: Math.ceil((gridViewport.width - x) * dpr) / dpr
+                height: Math.ceil((gridViewport.height - y) * dpr) / dpr
                 onPaintOffsetChanged: root.editor.setRasterOffset(paintOffset)
             }
             MouseArea {
@@ -72,7 +73,7 @@ FocusScope {
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onPressed: event => {
-                    viewport.forceActiveFocus(Qt.MouseFocusReason)
+                    gridViewport.forceActiveFocus(Qt.MouseFocusReason)
                     root.editor.press(Qt.point(event.x, event.y), event.button, event.modifiers)
                 }
                 onPositionChanged: event => root.editor.movePointer(Qt.point(event.x, event.y), event.buttons, event.modifiers)
@@ -103,20 +104,15 @@ FocusScope {
                 }
             }
         }
-        Basic.ScrollBar {
+        Ui.ScrollAreaBar {
             id: bar
-            anchors.top: viewport.top
-            anchors.bottom: viewport.bottom
-            anchors.right: viewport.right
-            width: 8
+            viewport: gridViewport
+            colors: root.colors
             orientation: Qt.Vertical
-            policy: Basic.ScrollBar.AsNeeded
-            visible: size < 1
-            size: root.editor.contentHeight > 0 ? Math.min(1, viewport.height / root.editor.contentHeight) : 1
+            needed: true
+            size: root.editor.contentHeight > 0 ? Math.min(1, gridViewport.height / root.editor.contentHeight) : 1
             position: root.editor.contentHeight > 0 ? root.editor.scrollOffset / root.editor.contentHeight : 0
             onPositionChanged: if (pressed) root.editor.scrollOffset = position * root.editor.contentHeight
-            contentItem: Rectangle { radius: width / 2; color: root.colors["border.strong"]; opacity: bar.hovered || bar.pressed ? 0.9 : 0.65 }
-            background: null
         }
     }
     Ui.ScreenLabel {
@@ -133,7 +129,7 @@ FocusScope {
         const entries = root.editor.menuAt(point)
         if (entries.length) {
             menu.setEntries(entries)
-            menu.popup(viewport, point)
+            menu.popup(gridViewport, point)
         }
     }
     Ui.QuickActionMenu {
@@ -148,15 +144,15 @@ FocusScope {
     Basic.Popup {
         id: edit
         objectName: "lyricCellEditor"
-        parent: viewport
+        parent: gridViewport
         modal: true
         focus: true
         padding: 0
         closePolicy: Basic.Popup.CloseOnEscape | Basic.Popup.CloseOnPressOutside
-        width: Math.min(viewport.width, Math.max(38, measure.advanceWidth(field.text) + 8 * measure.advanceWidth(" ")))
+        width: Math.min(gridViewport.width, Math.max(38, measure.advanceWidth(field.text) + 8 * measure.advanceWidth(" ")))
         height: field.implicitHeight
         FontMetrics { id: measure; font: root.gridFont }
-        onClosed: { root.editor.cancelEdit(); viewport.forceActiveFocus(Qt.PopupFocusReason) }
+        onClosed: { root.editor.cancelEdit(); gridViewport.forceActiveFocus(Qt.PopupFocusReason) }
         background: null
         contentItem: Ui.ThemedTextField {
             id: field
@@ -199,7 +195,7 @@ FocusScope {
         }
         onAccepted: root.editor.commitEdit(syllableText.text)
         onRejected: root.editor.cancelEdit()
-        onClosed: viewport.forceActiveFocus(Qt.PopupFocusReason)
+        onClosed: gridViewport.forceActiveFocus(Qt.PopupFocusReason)
     }
     Connections {
         target: root.editor
@@ -211,7 +207,7 @@ FocusScope {
         }
         function onEditRequested(bounds, text) {
             field.text = text
-            edit.x = Math.max(0, Math.min(bounds.x, viewport.width - edit.width))
+            edit.x = Math.max(0, Math.min(bounds.x, gridViewport.width - edit.width))
             edit.y = bounds.y + (bounds.height - edit.height) / 2
             edit.open()
             field.forceActiveFocus(Qt.PopupFocusReason)

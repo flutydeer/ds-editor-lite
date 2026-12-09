@@ -85,6 +85,7 @@ ColumnLayout {
             objectName: "lyricRuleList"
             anchors.fill: parent
             anchors.margins: 1
+            anchors.rightMargin: 1 + scrollBar.gutter
             clip: true
             activeFocusOnTab: true
             keyNavigationEnabled: false
@@ -94,8 +95,11 @@ ColumnLayout {
             model: panel.editor.rules
             currentIndex: panel.editor.currentRow
             Accessible.role: Accessible.List
-            Basic.ScrollBar.vertical: Basic.ScrollBar {
-                visible: size < 1
+            Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
+                id: scrollBar
+                viewport: list
+                colors: panel.colors
+                needed: list.contentHeight > list.height
             }
 
             function revealCurrentRule() {

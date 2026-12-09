@@ -13,15 +13,19 @@
 
 namespace {
     class TaskListModel final : public QAbstractListModel {
+        Q_OBJECT
+        Q_PROPERTY(int preferredRowWidth READ preferredRowWidth NOTIFY rowWidthsChanged)
     public:
-        explicit TaskListModel(QObject *parent) : QAbstractListModel(parent) {
+        explicit TaskListModel(TaskWindow *window) : QAbstractListModel(window) {
+            // Tasks queued before the list is attached have its initial 640px layout width.
+            constexpr int initialListWidth = 640;
             for (auto *task : taskManager->tasks())
-                insertTask(task, rowCount());
+                insertTask(task, rowCount(), initialListWidth);
             connect(taskManager, &TaskManager::taskChanged, this,
-                    [this](TaskManager::TaskChangeType change, Task *task, qsizetype row) {
+                    [this, window](TaskManager::TaskChangeType change, Task *task, qsizetype row) {
                         const auto position = static_cast<int>(row);
                         if (change == TaskManager::Added)
-                            insertTask(task, position);
+                            insertTask(task, position, window->width());
                         else
                             removeTask(position);
                     });
@@ -29,6 +33,13 @@ namespace {
 
         int rowCount(const QModelIndex &parent = {}) const override {
             return parent.isValid() ? 0 : static_cast<int>(m_rows.size());
+        }
+
+        int preferredRowWidth() const {
+            int width = 0;
+            for (const auto &row : m_rows)
+                width = qMax(width, row.preferredWidth);
+            return width;
         }
 
         QHash<int, QByteArray> roleNames() const override {
@@ -63,16 +74,20 @@ namespace {
             }
         }
 
+    signals:
+        void rowWidthsChanged();
+
     private:
         enum Role { Title = Qt::UserRole + 1, Message, Range, Progress, Indeterminate, Status };
 
         struct Row {
             QString projectName;
             TaskStatus status;
+            int preferredWidth;
             QMetaObject::Connection statusUpdates;
         };
 
-        void insertTask(Task *task, int row) {
+        void insertTask(Task *task, int row, int listWidth) {
             QString projectName;
             {
                 const SingletonRegistry::Scope scope(ObjectContext::of(task));
@@ -80,8 +95,9 @@ namespace {
                     projectName = workflow->projectName();
             }
             beginInsertRows({}, row, row);
-            m_rows.insert(row, {projectName, task->status(), {}});
+            m_rows.insert(row, {projectName, task->status(), qMax(0, listWidth - 4), {}});
             endInsertRows();
+            emit rowWidthsChanged();
 
             const QPersistentModelIndex entry(index(row, 0));
             m_rows[row].statusUpdates =
@@ -103,6 +119,7 @@ namespace {
             disconnect(m_rows.at(row).statusUpdates);
             m_rows.removeAt(row);
             endRemoveRows();
+            emit rowWidthsChanged();
         }
 
         QList<Row> m_rows;
@@ -149,3 +166,5 @@ void TaskWindow::showEvent(QShowEvent *event) {
 void TaskWindow::retranslateUi() {
     setTitle(tr("Background Tasks - %1").arg(QGuiApplication::applicationDisplayName()));
 }
+
+#include "TaskWindow.moc"

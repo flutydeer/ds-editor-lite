@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic as Basic
 import ".."
 
 ListView {
@@ -101,5 +100,10 @@ ListView {
             }
         }
     }
-    Basic.ScrollBar.vertical: Basic.ScrollBar {}
+    ViewportOverlayBar {
+        viewport: list
+        menuColors: list.form.colors
+        originRoot: list.form
+        rootOrigin: list.form.rootOrigin
+    }
 }

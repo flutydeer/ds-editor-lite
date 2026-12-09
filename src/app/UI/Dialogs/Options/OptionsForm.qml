@@ -79,6 +79,7 @@ FocusScope {
         id: scroller
         objectName: "optionsPageViewport"
         anchors.fill: parent
+        anchors.bottomMargin: horizontal.gutter
         clip: true
         contentWidth: Math.max(width, form.minimumPageWidth,
                                form.widestChild(sectionsColumn) + 2 * form.pagePadding)
@@ -87,15 +88,11 @@ FocusScope {
         flickableDirection: Flickable.AutoFlickIfNeeded
         onMovementStarted: scrollBars.stopWheelMotion()
         onVisibleChanged: if (!visible) scrollBars.stopWheelMotion()
-        Basic.ScrollBar.horizontal: SettingsHorizontalScrollBar {
-            parent: form
-            anchors.left: scroller.left
-            anchors.right: scroller.right
-            anchors.rightMargin: scroller.contentHeight > scroller.height ? height : 0
-            anchors.bottom: scroller.bottom
+        Basic.ScrollBar.horizontal: Controls.ScrollAreaBar {
+            id: horizontal
+            viewport: scroller
             colors: form.colors
-            policy: scroller.contentWidth > scroller.width ? Basic.ScrollBar.AlwaysOn
-                                                          : Basic.ScrollBar.AlwaysOff
+            needed: scroller.contentWidth > scroller.width
             onPressedChanged: if (pressed) scrollBars.stopWheelMotion()
         }
         Column {

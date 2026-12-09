@@ -25,7 +25,7 @@ Item {
         objectName: "channelListView"
         x: 0; y: 0
         width: Math.max(0, root.width - root.channelWidth)
-        height: root.height
+        height: Math.max(0, root.height - scrollbar.height)
         model: root.channels
         orientation: ListView.Horizontal
         boundsBehavior: Flickable.StopAtBounds
@@ -57,7 +57,7 @@ Item {
         objectName: "masterChannel"
         x: strips.width; y: 0
         width: root.channelWidth
-        height: root.height
+        height: strips.height
         channel: root.channels.master
         number: 0
         sceneRoot: root
@@ -66,23 +66,19 @@ Item {
         id: scrollbar
         objectName: "mixerScrollBar"
         orientation: Qt.Horizontal
+        persistent: true
         menuColors: root.colors
-        anchors.left: strips.left
-        anchors.right: strips.right
-        anchors.bottom: strips.bottom
-        height: 16
-        visible: maximumValue > 0
+        handleFill: root.colors["scrollbar.handle"]
+        handleHover: root.colors["scrollbar.handleHover"]
+        handlePressed: root.colors["scrollbar.handlePressed"]
+        x: 0; y: strips.height
+        width: strips.width; height: 16
+        enabled: maximumValue > 0
         readonly property point origin: Geometry.screenOrigin(scrollbar, root, root.windowOrigin)
         readonly property point snap: Geometry.snapOffset(origin, root.windowOrigin, Screen.devicePixelRatio)
         pixelOffset: Geometry.paintOffset(root.windowOrigin, snap, Screen.devicePixelRatio)
         onInteractionStarted: root.stopScrolling()
         onValueChanged: { if (Math.abs(strips.contentX - value) > 0.5) strips.contentX = value }
-        HoverHandler {
-            parent: strips
-            enabled: scrollbar.visible
-            onHoveredChanged: if (hovered) scrollbar.showActivity()
-            onPointChanged: if (hovered) scrollbar.showActivity()
-        }
     }
     Component.onCompleted: Qt.callLater(strips.syncBar)
 }

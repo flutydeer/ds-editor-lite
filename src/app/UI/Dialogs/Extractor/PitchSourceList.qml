@@ -16,26 +16,15 @@ FocusScope {
     readonly property int rowHeight: Math.ceil(metrics.height) + 8
     readonly property int longest: Math.ceil(labels.reduce(
         (width, label) => Math.max(width, metrics.advanceWidth(label)), 0)) + 22
-    readonly property int barSize: 16
+    readonly property bool needsVertical: labels.length * rowHeight >
+        height - (longest > width ? horizontal.extent : 0)
     FontMetrics { id: metrics; font: form.controlFont }
 
-    component Bar: Basic.ScrollBar {
-        id: bar
-        padding: 6
-        policy: Basic.ScrollBar.AlwaysOn
-        hoverEnabled: true
-        background: null
-        contentItem: Rectangle {
-            implicitWidth: 4
-            implicitHeight: 4
-            radius: 2
-            color: form.colors[bar.hovered || bar.pressed ? "scrollbar.handleHover" : "scrollbar.handle"]
-        }
-    }
     ListView {
         id: sources
         objectName: "pitchSourceList"
-        anchors.fill: parent
+        width: Math.max(0, form.width - vertical.gutter)
+        height: Math.max(0, form.height - horizontal.gutter)
         clip: true
         focus: true
         activeFocusOnTab: true
@@ -125,25 +114,17 @@ FocusScope {
             HoverHandler { id: hover }
             TapHandler { onTapped: sources.select(row.index) }
         }
-        Basic.ScrollBar.vertical: Bar {
+        Basic.ScrollBar.vertical: ScrollAreaBar {
             id: vertical
-            parent: form
-            anchors.top: sources.top
-            anchors.right: sources.right
-            anchors.bottom: sources.bottom
-            anchors.bottomMargin: horizontal.visible ? horizontal.height : 0
-            width: form.barSize
-            visible: sources.contentHeight > sources.height
+            viewport: sources
+            colors: form.colors
+            needed: form.needsVertical
         }
-        Basic.ScrollBar.horizontal: Bar {
+        Basic.ScrollBar.horizontal: ScrollAreaBar {
             id: horizontal
-            parent: form
-            anchors.left: sources.left
-            anchors.right: sources.right
-            anchors.rightMargin: vertical.visible ? vertical.width : 0
-            anchors.bottom: sources.bottom
-            height: form.barSize
-            visible: sources.contentWidth > sources.width
+            viewport: sources
+            colors: form.colors
+            needed: form.longest > sources.width
         }
     }
 }

@@ -205,13 +205,11 @@ FocusScope {
                 fill: form.colors["surface.input"]
                 stroke: form.colors["control.border.default"]
                 radius: 4
-                Basic.ScrollView {
+                FormScrollView {
                     id: scroll
                     anchors.fill: parent
                     anchors.margins: form.previewFrameInset
-                    contentWidth: availableWidth
-                    clip: true
-                    Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
+                    colors: form.colors
                     Basic.TextArea {
                         id: lyrics
                         objectName: "projectImportLyricsPreview"

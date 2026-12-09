@@ -177,7 +177,11 @@ Basic.ComboBox {
             model: choice.popup.visible ? choice.delegateModel : null
             currentIndex: choice.highlightedIndex
             highlightMoveDuration: 0
-            Basic.ScrollBar.vertical: Basic.ScrollBar {}
+            Controls.ViewportOverlayBar {
+                viewport: items
+                geometryHost: items.parent
+                menuColors: choice.form.colors
+            }
         }
         background: Rectangle {
             radius: 6

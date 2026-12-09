@@ -684,7 +684,6 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         // A glissando that starts on a key must not scroll a narrow keyboard.
         panel.resize(700, panel.height());
         QTRY_VERIFY(keyboardScroll->width() < keyboard->width());
-        QCOMPARE(keyboardScroll->height(), keyboard->height());
         TestSupport::revealSetting(panel, keyboard);
         const auto contentX = keyboardScroll->property("contentX").toReal();
         const auto c4 = keyboard->mapToScene(QPointF(290, 48)).toPoint();
@@ -723,7 +722,7 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         // Drag the bottom track to the end and play the revealed C6.
         receipt.events.clear();
         const auto trackPoint = [&](qreal x) {
-            return keyboardScroll->mapToScene({x, keyboardScroll->height() - 8}).toPoint();
+            return keyboardScroll->mapToScene({x, keyboardScroll->height() + 8}).toPoint();
         };
         QTest::mousePress(&panel, Qt::LeftButton, {}, trackPoint(keyboardScroll->width() / 2));
         QTest::mouseMove(&panel, trackPoint(keyboardScroll->width() - 1));

@@ -17,6 +17,7 @@ FocusScope {
     property bool ready: false
     readonly property var colors: controller.dialogColors
     readonly property color ink: colors["control.foreground.default"]
+    FontMetrics { id: resultMetrics; font: root.controlFont }
     property point rootOrigin
     function refresh() {
         if (ready)
@@ -166,52 +167,57 @@ FocusScope {
             StepButton { objectName: "previous"; text: qsTranslate("SearchDialog", "Previous"); onClicked: root.controller.step(-1) }
             StepButton { objectName: "next"; text: qsTranslate("SearchDialog", "Next"); onClicked: root.controller.step(1) }
         }
-        ListView {
-            id: list
-            objectName: "searchResults"
+        FormScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
-            activeFocusOnTab: true
-            boundsBehavior: Flickable.StopAtBounds
-            keyNavigationEnabled: false
-            model: root.controller.matches
-            currentIndex: root.controller.currentRow
-            Accessible.role: Accessible.List
-            Basic.ScrollBar.vertical: Basic.ScrollBar {}
-            Keys.onUpPressed: root.controller.selectRow(currentIndex - 1)
-            Keys.onDownPressed: root.controller.selectRow(currentIndex + 1)
-            Keys.onPressed: event => {
-                if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
-                    root.controller.selectRow(event.key === Qt.Key_Home ? 0 : count - 1)
-                    event.accepted = true
+            colors: root.colors
+            minimumContentWidth: root.controller.matches.reduce((width, text) =>
+                Math.max(width, Math.ceil(resultMetrics.advanceWidth(text)) + 22), 0)
+            ListView {
+                id: list
+                objectName: "searchResults"
+                clip: true
+                activeFocusOnTab: true
+                boundsBehavior: Flickable.StopAtBounds
+                keyNavigationEnabled: false
+                flickableDirection: Flickable.AutoFlickIfNeeded
+                model: root.controller.matches
+                currentIndex: root.controller.currentRow
+                Accessible.role: Accessible.List
+                Keys.onUpPressed: root.controller.selectRow(currentIndex - 1)
+                Keys.onDownPressed: root.controller.selectRow(currentIndex + 1)
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                        root.controller.selectRow(event.key === Qt.Key_Home ? 0 : count - 1)
+                        event.accepted = true
+                    }
                 }
-            }
-            onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
-            delegate: Basic.ItemDelegate {
-                id: result
-                required property int index
-                required property string modelData
-                width: ListView.view.width
-                height: root.resultHeight
-                leftPadding: 11
-                rightPadding: 8
-                topPadding: 0
-                bottomPadding: 0
-                Accessible.name: modelData
-                Accessible.role: Accessible.ListItem
-                Accessible.selected: ListView.isCurrentItem
-                contentItem: Caption {
-                    text: result.modelData
-                    elide: Qt.ElideRight
-                    backgroundColor: Qt.tint(root.colors["surface.window"], result.background.color)
+                onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
+                delegate: Basic.ItemDelegate {
+                    id: result
+                    required property int index
+                    required property string modelData
+                    width: list.contentWidth
+                    height: root.resultHeight
+                    leftPadding: 11
+                    rightPadding: 8
+                    topPadding: 0
+                    bottomPadding: 0
+                    Accessible.name: modelData
+                    Accessible.role: Accessible.ListItem
+                    Accessible.selected: ListView.isCurrentItem
+                    contentItem: Caption {
+                        text: result.modelData
+                        elide: Qt.ElideRight
+                        backgroundColor: Qt.tint(root.colors["surface.window"], result.background.color)
+                    }
+                    background: Rectangle {
+                        radius: 6
+                        color: result.ListView.isCurrentItem ? root.colors["selection.inactiveFill"]
+                             : result.hovered ? root.colors["control.fill.hover"] : "transparent"
+                    }
+                    onClicked: { list.forceActiveFocus(Qt.MouseFocusReason); root.controller.selectRow(index) }
                 }
-                background: Rectangle {
-                    radius: 6
-                    color: result.ListView.isCurrentItem ? root.colors["selection.inactiveFill"]
-                         : result.hovered ? root.colors["control.fill.hover"] : "transparent"
-                }
-                onClicked: { list.forceActiveFocus(Qt.MouseFocusReason); root.controller.selectRow(index) }
             }
         }
     }

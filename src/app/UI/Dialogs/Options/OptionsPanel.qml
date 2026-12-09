@@ -140,7 +140,7 @@ Rectangle {
                 readonly property bool settingsTabStop: true
                 objectName: "optionsNavigation"
                 width: parent.width
-                height: rows.implicitHeight
+                height: Math.min(rows.implicitHeight, Math.max(0, root.height - 16 - search.height))
                 focus: true
                 activeFocusOnTab: true
                 Accessible.role: Accessible.PageTabList
@@ -166,72 +166,93 @@ Rectangle {
                     event.accepted = true
                 }
                 Timer { id: prefixTimeout; interval: 1000; onTriggered: root.prefix = "" }
-                Column {
-                    id: rows
-                    width: parent.width
-                    Repeater {
-                        model: root.icons.length
-                        delegate: Basic.ItemDelegate {
-                            id: tab
-                            required property int index
-                            objectName: "optionsCategory" + index
-                            width: rows.width
-                            visible: root.matches(index)
-                            readonly property int iconSize: 20
-                            readonly property int outerMargin: 2
-                            readonly property int contentPadding: 4
-                            height: visible ? 2 * (outerMargin + contentPadding)
-                                + root.panel.categoryContentHeight(text, root.panel.controlFont,
-                                                                   iconSize) : 0
-                            focusPolicy: Qt.NoFocus
-                            hoverEnabled: true
-                            padding: 0
-                            text: root.panel.pageNames[index]
-                            readonly property bool selected: root.panel.currentPage === index
-                            readonly property color ink: root.colors[selected ? "text.accent" : "text.primary"]
-                            readonly property color surface: selected ? root.colors["selection.fill"]
-                                                           : hovered ? root.colors["accent.subtle"] : "transparent"
-                            Accessible.role: Accessible.PageTab
-                            Accessible.name: text
-                            Accessible.selected: selected
-                            onClicked: {
-                                root.panel.currentPage = index
-                                navigation.forceActiveFocus(Qt.MouseFocusReason)
-                            }
-                            background: Item {
-                                Controls.ScreenControlShape {
-                                    anchors.fill: parent
-                                    anchors.topMargin: tab.outerMargin
-                                    anchors.bottomMargin: tab.outerMargin
-                                    fill: tab.surface
-                                    radius: 6
-                                    originRoot: root
-                                    rootOrigin: root.windowOrigin
+                Controls.FormScrollView {
+                    id: navigationScroll
+                    anchors.fill: parent
+                    colors: root.colors
+                    focusPolicy: Qt.NoFocus
+                    function revealCurrent() {
+                        const tab = categories.itemAt(root.panel.currentPage)
+                        if (!tab || !tab.visible) return
+                        const view = contentItem
+                        if (tab.y < view.contentY)
+                            view.contentY = tab.y
+                        else if (tab.y + tab.height > view.contentY + view.height)
+                            view.contentY = Math.max(0, tab.y + tab.height - view.height)
+                    }
+                    onHeightChanged: Qt.callLater(revealCurrent)
+                    Connections {
+                        target: root.panel
+                        function onCurrentPageChanged() { Qt.callLater(navigationScroll.revealCurrent) }
+                    }
+                    Column {
+                        id: rows
+                        width: navigationScroll.availableWidth
+                        Repeater {
+                            id: categories
+                            model: root.icons.length
+                            delegate: Basic.ItemDelegate {
+                                id: tab
+                                required property int index
+                                objectName: "optionsCategory" + index
+                                width: rows.width
+                                visible: root.matches(index)
+                                readonly property int iconSize: 20
+                                readonly property int outerMargin: 2
+                                readonly property int contentPadding: 4
+                                height: visible ? 2 * (outerMargin + contentPadding)
+                                    + root.panel.categoryContentHeight(text, root.panel.controlFont,
+                                                                       iconSize) : 0
+                                focusPolicy: Qt.NoFocus
+                                hoverEnabled: true
+                                padding: 0
+                                text: root.panel.pageNames[index]
+                                readonly property bool selected: root.panel.currentPage === index
+                                readonly property color ink: root.colors[selected ? "text.accent" : "text.primary"]
+                                readonly property color surface: selected ? root.colors["selection.fill"]
+                                                               : hovered ? root.colors["accent.subtle"] : "transparent"
+                                Accessible.role: Accessible.PageTab
+                                Accessible.name: text
+                                Accessible.selected: selected
+                                onClicked: {
+                                    root.panel.currentPage = index
+                                    navigation.forceActiveFocus(Qt.MouseFocusReason)
                                 }
-                            }
-                            contentItem: Item {
-                                Controls.PixelAlignedImage {
-                                    x: tab.contentPadding + 3
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: tab.iconSize
-                                    height: tab.iconSize
-                                    source: "image://editor-icons/" + root.icons[tab.index]
-                                            + "/" + tab.iconSize + "/" + tab.ink.toString().slice(1)
-                                            + "/" + Screen.devicePixelRatio
+                                background: Item {
+                                    Controls.ScreenControlShape {
+                                        anchors.fill: parent
+                                        anchors.topMargin: tab.outerMargin
+                                        anchors.bottomMargin: tab.outerMargin
+                                        fill: tab.surface
+                                        radius: 6
+                                        originRoot: root
+                                        rootOrigin: root.windowOrigin
+                                    }
                                 }
-                                Controls.ScreenLabel {
-                                    x: 33
-                                    // Item-view text centers integer row and font heights separately.
-                                    y: Math.floor(parent.height / 2) - Math.floor(height / 2)
-                                    width: parent.width - x - 4
-                                    height: implicitHeight
-                                    verticalAlignment: Qt.AlignTop
-                                    text: tab.text
-                                    font: root.panel.controlFont
-                                    color: tab.ink
-                                    backgroundColor: Qt.tint(root.colors["surface.sidebar"], tab.surface)
-                                    originRoot: root
-                                    rootOrigin: root.windowOrigin
+                                contentItem: Item {
+                                    Controls.PixelAlignedImage {
+                                        x: tab.contentPadding + 3
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: tab.iconSize
+                                        height: tab.iconSize
+                                        source: "image://editor-icons/" + root.icons[tab.index]
+                                                + "/" + tab.iconSize + "/" + tab.ink.toString().slice(1)
+                                                + "/" + Screen.devicePixelRatio
+                                    }
+                                    Controls.ScreenLabel {
+                                        x: 33
+                                        // Item-view text centers integer row and font heights separately.
+                                        y: Math.floor(parent.height / 2) - Math.floor(height / 2)
+                                        width: parent.width - x - 4
+                                        height: implicitHeight
+                                        verticalAlignment: Qt.AlignTop
+                                        text: tab.text
+                                        font: root.panel.controlFont
+                                        color: tab.ink
+                                        backgroundColor: Qt.tint(root.colors["surface.sidebar"], tab.surface)
+                                        originRoot: root
+                                        rootOrigin: root.windowOrigin
+                                    }
                                 }
                             }
                         }

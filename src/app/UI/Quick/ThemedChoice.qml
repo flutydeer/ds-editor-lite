@@ -135,12 +135,17 @@ Basic.ComboBox {
             outline: choice.colors["control.border.default"]
         }
         contentItem: ListView {
+            id: options
             clip: true
             implicitHeight: contentHeight
             model: choice.popup.visible ? choice.delegateModel : null
             currentIndex: choice.highlightedIndex
             highlightMoveDuration: 0
-            Basic.ScrollBar.vertical: Basic.ScrollBar {}
+            ViewportOverlayBar {
+                viewport: options
+                geometryHost: options.parent
+                menuColors: choice.colors
+            }
         }
     }
 }

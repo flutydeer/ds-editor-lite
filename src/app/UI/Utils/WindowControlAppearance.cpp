@@ -29,7 +29,8 @@ QVariantMap dialogControlColors() {
                            "surface.input", "surface.popup", "surface.raised", "surface.window",
                            "surface.panel", "text.primary", "text.secondary", "text.accent",
                            "accent.subtle", "tooltip.text", "tooltip.background", "tooltip.border",
-                           "scrollbar.handle", "scrollbar.handleHover", "accent.default", "accent.hover",
+                           "scrollbar.handle", "scrollbar.handleHover", "scrollbar.handlePressed",
+                           "accent.default", "accent.hover",
                            "accent.pressed", "text.onAccent", "overlay.scrim",
                            "control.foreground.checkedPressed", "control.foreground.checkedDisabled"})
         result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));

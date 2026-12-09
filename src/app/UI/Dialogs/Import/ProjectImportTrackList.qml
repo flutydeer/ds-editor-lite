@@ -16,9 +16,9 @@ Item {
     readonly property string countHeading: importForm.midi ? qsTranslate("MidiConfigPage", "Note Count")
                                                     : qsTranslate("DspxConfigPage", "Note Count")
     property real contentDetailWidth
-    readonly property real detailWidth: Math.min(width / 2, contentDetailWidth + 15)
-    readonly property real nameWidth: Math.floor((width - detailWidth) / 2)
-    readonly property real countWidth: width - nameWidth - detailWidth
+    readonly property real detailWidth: Math.min(list.width / 2, contentDetailWidth + 15)
+    readonly property real nameWidth: Math.floor((list.width - detailWidth) / 2)
+    readonly property real countWidth: list.width - nameWidth - detailWidth
 
     FontMetrics { id: metrics; font: table.importForm.controlFont }
 
@@ -94,6 +94,7 @@ Item {
         anchors.top: headings.bottom
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.rightMargin: bar.gutter
         anchors.bottom: parent.bottom
         model: table.importForm.controller
         currentIndex: table.importForm.controller.currentTrack
@@ -238,17 +239,11 @@ Item {
             }
         }
 
-        Basic.ScrollBar.vertical: Basic.ScrollBar {
+        Basic.ScrollBar.vertical: ScrollAreaBar {
             id: bar
-            padding: 6
-            visible: size < 1
-            background: null
-            contentItem: Rectangle {
-                implicitWidth: 4
-                radius: 2
-                color: table.importForm.colors[bar.hovered || bar.pressed
-                                         ? "scrollbar.handleHover" : "scrollbar.handle"]
-            }
+            viewport: list
+            colors: table.importForm.colors
+            headerItem: headings
         }
     }
 }

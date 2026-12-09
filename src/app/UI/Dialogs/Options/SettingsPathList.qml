@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Ui
 
 Item {
     id: control
@@ -10,6 +11,10 @@ Item {
     implicitWidth: setting.width || 366
     implicitHeight: 192
     readonly property var paths: form.settingValues[setting.key] || []
+    FontMetrics { id: metrics; font: control.form.panel.controlFont }
+    // The path delegate includes its 28px grip allowance and 50px of styled text insets.
+    readonly property real widestPath: paths.reduce((width, path) =>
+        Math.max(width, Math.ceil(metrics.advanceWidth(path)) + 78), 0)
     property var selected: []
     property int anchor: -1
     property int editing: -1
@@ -134,6 +139,9 @@ Item {
             objectName: control.setting.name + "List"
             anchors.fill: parent
             anchors.margins: 4
+            anchors.rightMargin: 4 + verticalBar.gutter
+            anchors.bottomMargin: 4 + horizontalBar.gutter
+            contentWidth: Math.max(width, control.widestPath)
             clip: true
             activeFocusOnTab: true
             boundsBehavior: Flickable.StopAtBounds
@@ -141,7 +149,19 @@ Item {
             model: control.paths.length + (control.editing === control.paths.length ? 1 : 0)
             Accessible.role: Accessible.List
             Accessible.name: control.setting.label
-            Basic.ScrollBar.vertical: Basic.ScrollBar {}
+            Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
+                id: verticalBar
+                viewport: list
+                colors: control.form.colors
+                needed: list.contentHeight > list.parent.height - 8
+                        - (control.widestPath > list.parent.width - 8 ? horizontalBar.extent : 0)
+            }
+            Basic.ScrollBar.horizontal: Ui.ScrollAreaBar {
+                id: horizontalBar
+                viewport: list
+                colors: control.form.colors
+                needed: control.widestPath > list.width
+            }
             Keys.onDeletePressed: control.removeSelection()
             Keys.onPressed: function(event) {
                 if (event.key === Qt.Key_F2 && currentIndex >= 0) {
@@ -177,7 +197,7 @@ Item {
                 id: row
                 required property int index
                 objectName: control.setting.name + "Row" + index
-                width: list.width
+                width: list.contentWidth
                 height: Math.max(28, text.implicitHeight + 8)
                 readonly property bool selected: control.selected.includes(index)
                 readonly property alias editor: editorLoader.item

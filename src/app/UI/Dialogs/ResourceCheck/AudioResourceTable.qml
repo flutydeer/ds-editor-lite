@@ -45,21 +45,6 @@ FocusScope {
         implicitWidth: contentItem.implicitWidth + 24
     }
 
-    component Bar: Basic.ScrollBar {
-        id: bar
-        padding: 6
-        hoverEnabled: true
-        policy: Basic.ScrollBar.AsNeeded
-        visible: size < 1
-        background: null
-        contentItem: Rectangle {
-            implicitWidth: 4
-            implicitHeight: 4
-            radius: 2
-            color: form.colors[bar.hovered || bar.pressed ? "scrollbar.handleHover" : "scrollbar.handle"]
-        }
-    }
-
     Basic.HorizontalHeaderView {
         id: header
         objectName: "audioResourceHeader"
@@ -104,9 +89,10 @@ FocusScope {
         objectName: "audioResourceTable"
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.rightMargin: verticalBar.gutter
         anchors.top: header.bottom
         anchors.bottom: buttons.top
-        anchors.bottomMargin: form.spacing
+        anchors.bottomMargin: form.spacing + horizontalBar.gutter
         model: form.controller
         selectionModel: ItemSelectionModel {}
         selectionBehavior: TableView.SelectRows
@@ -221,8 +207,20 @@ FocusScope {
                 backgroundColor: cell.color
             }
         }
-        Basic.ScrollBar.vertical: Bar {}
-        Basic.ScrollBar.horizontal: Bar {}
+        Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
+            id: verticalBar
+            viewport: table
+            colors: form.colors
+            headerItem: header
+            needed: table.contentHeight > buttons.y - form.spacing - table.y
+                    - (table.contentWidth > form.width ? horizontalBar.extent : 0)
+        }
+        Basic.ScrollBar.horizontal: Ui.ScrollAreaBar {
+            id: horizontalBar
+            viewport: table
+            colors: form.colors
+            needed: table.contentWidth > table.width
+        }
     }
 
     Row {

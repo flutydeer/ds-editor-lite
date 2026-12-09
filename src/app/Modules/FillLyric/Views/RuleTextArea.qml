@@ -15,11 +15,10 @@ Ui.ScreenControlShape {
     signal edited(string value)
     fill: colors["surface.input"]
     stroke: colors["control.border.default"]
-    Basic.ScrollView {
+    Ui.FormScrollView {
         anchors.fill: parent
         anchors.margins: 3
-        contentWidth: availableWidth
-        clip: true
+        colors: frame.colors
         Basic.TextArea {
             id: input
             Accessible.name: frame.accessibleName

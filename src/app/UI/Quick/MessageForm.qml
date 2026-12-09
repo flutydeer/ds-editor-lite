@@ -105,9 +105,8 @@ Item {
             width: Math.max(0, details.width - 24)
             height: 100
             active: form.detailedText.length > 0 && form.detailsExpanded
-            sourceComponent: Basic.ScrollView {
-                contentWidth: availableWidth
-                clip: true
+            sourceComponent: FormScrollView {
+                colors: form.colors
                 background: Rectangle {
                     radius: 4
                     color: form.colors["surface.input"]

@@ -1,18 +1,20 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui" as Ui
-import "qrc:/ui/ScreenGeometry.js" as Geometry
+import "ScreenGeometry.js" as Geometry
 
-Ui.EditorScrollBar {
+EditorScrollBar {
     id: bar
     required property Flickable viewport
-    required property Item originRoot
-    required property point rootOrigin
-    anchors.right: viewport.right
+    property Item geometryHost: viewport
+    property Item originRoot: Window.contentItem || viewport
+    property point rootOrigin: Qt.point(0, 0)
+    parent: geometryHost
+    anchors.right: parent.right
     anchors.top: viewport.top
     anchors.bottom: viewport.bottom
     orientation: Qt.Vertical
-    visible: maximumValue > 0
+    visible: maximumValue > 0 && viewport.visible
+    enabled: viewport.enabled
     readonly property point origin: Geometry.screenOrigin(bar, originRoot, rootOrigin)
     readonly property point snap: Geometry.snapOffset(origin, rootOrigin, Screen.devicePixelRatio)
     pixelOffset: Geometry.paintOffset(rootOrigin, snap, Screen.devicePixelRatio)
