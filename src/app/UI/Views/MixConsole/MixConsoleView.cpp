@@ -4,11 +4,10 @@
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Controls/MixerSliderItem.h>
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQmlEngine>
-#include <QStyle>
 #include <qqml.h>
 
 namespace {
@@ -53,10 +52,7 @@ namespace {
                                 "meter.critical",
                                 "meter.readout",
                                 "meter.peakHold",
-                                "meter.readoutBack",
-                                "scrollbar.handle",
-                                "scrollbar.handleHover",
-                                "scrollbar.handlePressed"}) {
+                                "meter.readoutBack"}) {
             const auto name = QString::fromLatin1(key);
             result.insert(name, theme->semanticColor(name));
         }
@@ -84,7 +80,6 @@ MixConsoleView::MixConsoleView(QObject *parent)
     m_content = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {"channels", QVariant::fromValue(m_model)},
         {"controlFont", QGuiApplication::font()},
-        {"masterBottomSpace", QApplication::style()->pixelMetric(QStyle::PM_ScrollBarExtent)},
         {"colors", mixerColors()},
     }));
     if (!m_content)

@@ -47,7 +47,7 @@ FocusScope {
             id: viewport
             objectName: "lyricGridViewport"
             x: 1; y: 1
-            width: Math.max(0, parent.width - 2 - bar.width)
+            width: Math.max(0, parent.width - 2)
             height: Math.max(0, parent.height - 2)
             clip: true
             focus: true
@@ -107,7 +107,7 @@ FocusScope {
             id: bar
             anchors.top: viewport.top
             anchors.bottom: viewport.bottom
-            anchors.right: parent.right; anchors.rightMargin: 1
+            anchors.right: viewport.right
             width: 8
             orientation: Qt.Vertical
             policy: Basic.ScrollBar.AsNeeded

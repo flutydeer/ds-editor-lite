@@ -8,7 +8,7 @@ Ui.EditorScrollBar {
     required property Flickable viewport
     required property Item originRoot
     required property point rootOrigin
-    anchors.right: parent.right
+    anchors.right: viewport.right
     anchors.top: viewport.top
     anchors.bottom: viewport.bottom
     orientation: Qt.Vertical

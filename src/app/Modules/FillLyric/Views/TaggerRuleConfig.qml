@@ -137,8 +137,9 @@ Ui.LyricRuleConfig {
                 property int entryToReveal: -1
                 contentWidth: availableWidth
                 contentHeight: entryRows.implicitHeight
-                rightPadding: effectiveScrollBarWidth
                 clip: true
+                Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
+                Basic.ScrollBar.vertical.visible: contentHeight > availableHeight
 
                 function revealBottom() {
                     const view = contentItem

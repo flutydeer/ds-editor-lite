@@ -83,13 +83,16 @@ FocusScope {
         contentWidth: Math.max(width, form.minimumPageWidth,
                                form.widestChild(sectionsColumn) + 2 * form.pagePadding)
         contentHeight: sectionsColumn.implicitHeight + 2 * form.pagePadding
-                       + (contentWidth > width ? horizontal.height : 0)
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.AutoFlickIfNeeded
         onMovementStarted: scrollBars.stopWheelMotion()
         onVisibleChanged: if (!visible) scrollBars.stopWheelMotion()
         Basic.ScrollBar.horizontal: SettingsHorizontalScrollBar {
-            id: horizontal
+            parent: form
+            anchors.left: scroller.left
+            anchors.right: scroller.right
+            anchors.rightMargin: scroller.contentHeight > scroller.height ? height : 0
+            anchors.bottom: scroller.bottom
             colors: form.colors
             policy: scroller.contentWidth > scroller.width ? Basic.ScrollBar.AlwaysOn
                                                           : Basic.ScrollBar.AlwaysOff

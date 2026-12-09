@@ -39,6 +39,7 @@ Item {
         Basic.ScrollBar.vertical: Basic.ScrollBar {
             id: scroll
             implicitWidth: 16
+            visible: size < 1
             padding: 5
             hoverEnabled: true
             contentItem: Rectangle {
@@ -47,7 +48,6 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: scroll.hovered ? 6 : 4
                 radius: width / 2
-                visible: scroll.size < 1
             }
         }
 
@@ -65,7 +65,7 @@ Item {
                                                        : "transparent"
             readonly property color rowColor: Qt.tint(surface.colors["surface.window"], rowTint)
             objectName: "taskRow"
-            width: list.width - (scroll.size < 1 ? scroll.width : 0)
+            width: list.width
             height: 72
             topPadding: 12
             leftPadding: 17

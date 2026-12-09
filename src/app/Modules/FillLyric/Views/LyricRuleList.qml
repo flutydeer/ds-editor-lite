@@ -95,8 +95,7 @@ ColumnLayout {
             currentIndex: panel.editor.currentRow
             Accessible.role: Accessible.List
             Basic.ScrollBar.vertical: Basic.ScrollBar {
-                id: scrollBar
-                policy: Basic.ScrollBar.AsNeeded
+                visible: size < 1
             }
 
             function revealCurrentRule() {
@@ -161,7 +160,7 @@ ColumnLayout {
                 readonly property color surface: rowHover.hovered ? panel.colors["control.fill.hover"]
                     : selected ? panel.colors["selection.fill"] : panel.colors["surface.sunken"]
                 objectName: "lyricRuleRow" + index
-                width: list.width - (scrollBar.size < 1 ? scrollBar.width : 0)
+                width: list.width
                 height: 32
                 Accessible.role: Accessible.ListItem
                 Accessible.name: ruleName

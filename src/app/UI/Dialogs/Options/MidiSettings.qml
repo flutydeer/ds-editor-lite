@@ -217,7 +217,7 @@ OptionsForm {
                 width: visibleWidth < bed.width ? visibleWidth
                                                 : Math.min(parent.width, 2 * visibleWidth - bed.width)
                 height: implicitHeight
-                implicitHeight: bed.height + (contentWidth > width ? horizontal.height : 0)
+                implicitHeight: bed.height
                 contentWidth: bed.width
                 contentHeight: height
                 clip: true
@@ -231,10 +231,16 @@ OptionsForm {
                     Component.onCompleted: midiForm.controller.attachKeyboard(bed)
                 }
                 Basic.ScrollBar.horizontal: SettingsHorizontalScrollBar {
-                    id: horizontal
+                    id: keyboardBar
                     colors: midiForm.colors
                     policy: keyboardArea.contentWidth > keyboardArea.width ? Basic.ScrollBar.AlwaysOn
                                                                           : Basic.ScrollBar.AlwaysOff
+                    // Keep the keys playable up to the visible scroll track.
+                    containmentMask: Item {
+                        y: keyboardBar.topPadding
+                        width: keyboardBar.width
+                        height: keyboardBar.height - y
+                    }
                 }
             }
         }

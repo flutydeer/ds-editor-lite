@@ -218,7 +218,7 @@ Rectangle {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.leftMargin: 5
-            anchors.rightMargin: scroll.visible ? scroll.width + 5 : 5
+            anchors.rightMargin: 5
             anchors.bottomMargin: 5
             clip: true
             model: viewer.messages
@@ -372,7 +372,15 @@ Rectangle {
                     }
                 }
             }
-            Basic.ScrollBar.horizontal: Basic.ScrollBar {}
+            Basic.ScrollBar.horizontal: Basic.ScrollBar {
+                id: horizontal
+                parent: tableFrame
+                anchors.left: table.left
+                anchors.right: table.right
+                anchors.rightMargin: scroll.visible ? scroll.width : 0
+                anchors.bottom: table.bottom
+                visible: size < 1
+            }
             Controls.ContextMenu.menu: viewer.selection.hasSelection ? copyMenu : null
         }
         Basic.ScrollBar {
@@ -381,10 +389,10 @@ Rectangle {
             width: 16
             padding: 0
             hoverEnabled: true
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: 5
+            anchors.top: table.top
+            anchors.right: table.right
+            anchors.bottom: table.bottom
+            anchors.bottomMargin: horizontal.visible ? horizontal.height : 0
             visible: table.contentHeight > table.height
             readonly property real travel: Math.max(0, table.contentHeight - table.height)
             size: Math.min(1, Math.max(1, Math.floor(table.height / viewer.rowExtent)) / Math.max(1, table.rows))

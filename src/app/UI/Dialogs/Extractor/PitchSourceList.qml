@@ -17,9 +17,6 @@ FocusScope {
     readonly property int longest: Math.ceil(labels.reduce(
         (width, label) => Math.max(width, metrics.advanceWidth(label)), 0)) + 22
     readonly property int barSize: 16
-    readonly property bool needsVertical: labels.length * rowHeight >
-        height - (longest > width ? barSize : 0)
-    readonly property bool needsHorizontal: longest > width - (needsVertical ? barSize : 0)
     FontMetrics { id: metrics; font: form.controlFont }
 
     component Bar: Basic.ScrollBar {
@@ -38,8 +35,7 @@ FocusScope {
     ListView {
         id: sources
         objectName: "pitchSourceList"
-        width: form.width - (vertical.visible ? vertical.width : 0)
-        height: form.height - (horizontal.visible ? horizontal.height : 0)
+        anchors.fill: parent
         clip: true
         focus: true
         activeFocusOnTab: true
@@ -132,18 +128,22 @@ FocusScope {
         Basic.ScrollBar.vertical: Bar {
             id: vertical
             parent: form
-            x: sources.width
-            height: sources.height
+            anchors.top: sources.top
+            anchors.right: sources.right
+            anchors.bottom: sources.bottom
+            anchors.bottomMargin: horizontal.visible ? horizontal.height : 0
             width: form.barSize
-            visible: form.needsVertical
+            visible: sources.contentHeight > sources.height
         }
         Basic.ScrollBar.horizontal: Bar {
             id: horizontal
             parent: form
-            y: sources.height
-            width: sources.width
+            anchors.left: sources.left
+            anchors.right: sources.right
+            anchors.rightMargin: vertical.visible ? vertical.width : 0
+            anchors.bottom: sources.bottom
             height: form.barSize
-            visible: form.needsHorizontal
+            visible: sources.contentWidth > sources.width
         }
     }
 }

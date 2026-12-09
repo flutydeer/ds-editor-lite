@@ -684,6 +684,7 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         // A glissando that starts on a key must not scroll a narrow keyboard.
         panel.resize(700, panel.height());
         QTRY_VERIFY(keyboardScroll->width() < keyboard->width());
+        QCOMPARE(keyboardScroll->height(), keyboard->height());
         TestSupport::revealSetting(panel, keyboard);
         const auto contentX = keyboardScroll->property("contentX").toReal();
         const auto c4 = keyboard->mapToScene(QPointF(290, 48)).toPoint();
@@ -719,6 +720,19 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
             QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{60, true}, {60, false}}));
             QCOMPARE(keyboardScroll->property("contentX").toReal(), contentX);
         }
+        // Drag the bottom track to the end and play the revealed C6.
+        receipt.events.clear();
+        const auto trackPoint = [&](qreal x) {
+            return keyboardScroll->mapToScene({x, keyboardScroll->height() - 8}).toPoint();
+        };
+        QTest::mousePress(&panel, Qt::LeftButton, {}, trackPoint(keyboardScroll->width() / 2));
+        QTest::mouseMove(&panel, trackPoint(keyboardScroll->width() - 1));
+        QTest::mouseRelease(&panel, Qt::LeftButton, {}, trackPoint(keyboardScroll->width() - 1));
+        QVERIFY(receipt.events.isEmpty());
+        QVERIFY(keyboardScroll->property("atXEnd").toBool());
+        QTest::mouseClick(&panel, Qt::LeftButton, {},
+                          keyboardScroll->mapToScene({keyboardScroll->width() - 10, 48}).toPoint());
+        QCOMPARE(receipt.events, (QList<PreviewNoteEvent>{{84, true}, {84, false}}));
         // The press syncs the unsaved control values into the live chain.
         const auto previewConfig = helper->m_previewMidiSynthesizer.noteSynthesizer()->config();
         const auto scoreConfig = helper->m_testSynthesizer.config();
