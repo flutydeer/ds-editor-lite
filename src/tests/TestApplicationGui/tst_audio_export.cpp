@@ -149,51 +149,47 @@ namespace {
         auto *runtime = AppContext::instance<Automation::CoreRuntime>();
         QVERIFY(runtime);
         const auto document = runtime->documentVersion().documentId;
-        bool inspected = false;
-        TestSupport::ModalDialogResponse<QuickFormDialog> inspect([&](QuickFormDialog &preview) {
-            QCOMPARE(preview.transientParent(), &dialog);
-            QCOMPARE(preview.modality(), Qt::WindowModal);
-            QVERIFY(runtime->documentBusy(document));
-            QVERIFY(QTest::qWaitForWindowExposed(&preview));
-            auto *files = exportItem(preview, "audioExportPlanFiles");
-            auto *warnings = exportItem(preview, "audioExportPlanWarnings");
-            QVERIFY(files);
-            QCOMPARE(files->property("count").toInt(), expectedFiles.size());
-            for (int i = 0; i < expectedFiles.size(); ++i) {
-                QQuickItem *entry = nullptr;
-                QTRY_VERIFY((entry = exportItem(preview, QStringLiteral("audioExportPlanFile-%1").arg(i))));
-                QCOMPARE(QDir::fromNativeSeparators(entry->property("text").toString()),
-                         expectedFiles.at(i));
-                if (expectedWarnings &
-                    (AudioExporter::W_WillOverwrite | AudioExporter::W_DuplicatedFile)) {
-                    auto *icon = entry->findChild<QQuickItem *>("audioExportPlanWarningIcon");
-                    QVERIFY(icon && icon->isVisible());
-                    QVERIFY(!entry->property("warning").toString().isEmpty());
-                }
-            }
-            const auto messages = AudioExporter::warningText(expectedWarnings);
-            if (!messages.isEmpty()) {
-                QVERIFY(warnings && warnings->isVisible());
-                QCOMPARE(warnings->property("count").toInt(), messages.size());
-                for (int i = 0; i < messages.size(); ++i) {
-                    QQuickItem *entry = nullptr;
-                    QTRY_VERIFY((entry =
-                        exportItem(preview, QStringLiteral("audioExportPlanWarning-%1").arg(i))));
-                    QCOMPARE(entry->property("text").toString(), messages.at(i));
-                }
-            }
-            if (expectedWarnings) {
-                QVERIFY(TestSupport::clickDialogButton(preview, AudioExportDialog::tr("OK")));
-            } else {
-                QTest::keyClick(&preview, Qt::Key_Return);
-                QVERIFY(!preview.isVisible());
-            }
-            inspected = true;
-        }, [](const QuickFormDialog &preview) {
-            return preview.title() == AudioExportDialog::tr("Dry Run");
-        });
         clickControl(exportButton(dialog, AudioExportDialog::tr("Dry &Run")));
-        QVERIFY(inspected);
+        QPointer<QuickFormDialog> preview =
+            TestSupport::visibleDialogForWindow<QuickFormDialog>(dialog);
+        QVERIFY(preview);
+        QCOMPARE(preview->title(), AudioExportDialog::tr("Dry Run"));
+        QCOMPARE(preview->modality(), Qt::WindowModal);
+        QVERIFY(runtime->documentBusy(document));
+        QVERIFY(QTest::qWaitForWindowExposed(preview.data()));
+        auto *files = exportItem(*preview, "audioExportPlanFiles");
+        auto *warnings = exportItem(*preview, "audioExportPlanWarnings");
+        QVERIFY(files);
+        QCOMPARE(files->property("count").toInt(), expectedFiles.size());
+        for (int i = 0; i < expectedFiles.size(); ++i) {
+            QQuickItem *entry = nullptr;
+            QTRY_VERIFY((entry =
+                exportItem(*preview, QStringLiteral("audioExportPlanFile-%1").arg(i))));
+            QCOMPARE(QDir::fromNativeSeparators(entry->property("text").toString()),
+                     expectedFiles.at(i));
+            if (expectedWarnings &
+                (AudioExporter::W_WillOverwrite | AudioExporter::W_DuplicatedFile)) {
+                auto *icon = entry->findChild<QQuickItem *>("audioExportPlanWarningIcon");
+                QVERIFY(icon && icon->isVisible());
+                QVERIFY(!entry->property("warning").toString().isEmpty());
+            }
+        }
+        const auto messages = AudioExporter::warningText(expectedWarnings);
+        if (!messages.isEmpty()) {
+            QVERIFY(warnings && warnings->isVisible());
+            QCOMPARE(warnings->property("count").toInt(), messages.size());
+            for (int i = 0; i < messages.size(); ++i) {
+                QQuickItem *entry = nullptr;
+                QTRY_VERIFY((entry =
+                    exportItem(*preview, QStringLiteral("audioExportPlanWarning-%1").arg(i))));
+                QCOMPARE(entry->property("text").toString(), messages.at(i));
+            }
+        }
+        if (expectedWarnings)
+            QVERIFY(TestSupport::clickDialogButton(*preview, AudioExportDialog::tr("OK")));
+        else
+            QTest::keyClick(preview.data(), Qt::Key_Return);
+        QTRY_VERIFY(!preview || !preview->isVisible());
         QVERIFY(!runtime->documentBusy(document));
     }
 }
@@ -501,6 +497,13 @@ void ApplicationGuiTests::exportSourcesAndMixingUpdateFilePlan() {
     QVERIFY(!controls.exporter->warning());
     QCOMPARE(controls.exporter->dryRun(), QStringList({output.filePath("stems_1_Lead.wav"),
                                                        output.filePath("stems_2_Harmony.wav")}));
+    clickControl(exportButton(dialog, AudioExportDialog::tr("Dry &Run")));
+    QPointer<QuickFormDialog> preview =
+        TestSupport::visibleDialogForWindow<QuickFormDialog>(dialog);
+    QVERIFY(preview && runtime.documentBusy(before.documentId));
+    dialog.reject();
+    QVERIFY(!preview || !preview->isVisible());
+    QVERIFY(!runtime.documentBusy(before.documentId));
     QCOMPARE(started.count(), 0);
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());

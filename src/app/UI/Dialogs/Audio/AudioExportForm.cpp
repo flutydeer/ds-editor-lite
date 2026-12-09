@@ -508,10 +508,15 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::showDryRunResult() {
-        AudioExportFormWindow dialog(this, QuickDialogWindow::Frame::Native);
-        dialog.setModality(Qt::WindowModal);
-        dialog.setTitle(tr("Dry Run"));
-        dialog.setFormMargins({});
+        if (auto *open = WindowDialogs::blockingWindow(*this)) {
+            open->requestActivate();
+            return;
+        }
+        auto *dialog = new AudioExportFormWindow(this, QuickDialogWindow::Frame::Native);
+        dialog->QObject::setParent(this);
+        dialog->setProjectModal();
+        dialog->setTitle(tr("Dry Run"));
+        dialog->setFormMargins({});
 
         const auto paths = m_audioExporter->dryRun();
         QHash<QString, int> occurrences;
@@ -529,14 +534,19 @@ namespace Audio::Internal {
                 {"warning", AudioExporter::warningText(warning).join('\n')}
             });
         }
-        auto *form = dialog.setExportFormSource(
+        auto *form = dialog->setExportFormSource(
             QUrl(QStringLiteral("qrc:/ui/export/ExportDryRun.qml")),
             {{"files", files}, {"warnings", AudioExporter::warningText(m_audioExporter->warning())}});
-        connect(form, SIGNAL(accepted()), &dialog, SLOT(accept()));
-        dialog.setMinimumSize({qCeil(form->property("minimumContentWidth").toReal()),
-                               qCeil(form->property("minimumContentHeight").toReal())});
-        dialog.resize(600, 400);
+        connect(form, SIGNAL(accepted()), dialog, SLOT(accept()));
+        connect(this, &QWindow::visibleChanged, dialog, [dialog](bool visible) {
+            if (!visible)
+                dialog->reject();
+        });
+        connect(dialog, &QuickFormDialog::finished, dialog, &QObject::deleteLater);
+        dialog->setMinimumSize({qCeil(form->property("minimumContentWidth").toReal()),
+                                qCeil(form->property("minimumContentHeight").toReal())});
+        dialog->resize(600, 400);
         form->forceActiveFocus();
-        dialog.exec();
+        dialog->show();
     }
 }
