@@ -245,24 +245,26 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     QVERIFY(clipTarget ? combo != nullptr : sidebar && sidebar->trackAt(0));
     auto *commands = clipTarget ? toolbar->singerActions() : sidebar->trackAt(0)->singerActions();
     TestSupport::showQuickEditorWindow(host, {1100, clipTarget ? 48 : 400});
-    QTRY_VERIFY(clipTarget ? combo->isVisible() && combo->isEnabled()
-                           : TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger")) != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
     const auto followTrackLabel = QCoreApplication::translate("TwoLevelComboBox", "Follow Track");
     historyManager->reset();
-    if (clipTarget)
+    if (clipTarget) {
+        QTRY_VERIFY(combo->isVisible() && combo->isEnabled());
         QVERIFY(combo->property("text").toString().startsWith(followTrackLabel + " ("));
-    if (!clipTarget) {
-        auto *field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"));
+    } else {
+        QQuickItem *field = nullptr;
+        QTRY_VERIFY((field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"))) &&
+                    field->isVisible() && field->isEnabled());
         auto *hint = sidebar->rootObject()->findChild<QObject *>(QStringLiteral("trackSingerHint"));
         auto *menu = sidebar->rootObject()->findChild<QObject *>(QStringLiteral("trackSingerMenu"));
-        QVERIFY(field && hint && menu);
+        QVERIFY(hint && menu);
         const auto before = runtime.documentVersion();
+        const auto away = sidebar->rootObject()->mapToScene(QPointF(1, 1)).toPoint();
+        TestSupport::hoverWindowAtGlobal(host, host.mapToGlobal(away));
         const auto fieldPoint = TestSupport::quickCenter(field);
         QVERIFY(sidebar->rootObject()->contains(sidebar->rootObject()->mapFromScene(fieldPoint)));
         QVERIFY(QGuiApplication::screenAt(host.mapToGlobal(fieldPoint)));
-        TestSupport::hoverWindowAtGlobal(host, sidebar->rootObject()->mapToGlobal(QPointF(1, 1)).toPoint());
         TestSupport::hoverWindowAtGlobal(host, host.mapToGlobal(fieldPoint));
         QTRY_VERIFY(hint->property("opened").toBool());
         QCOMPARE(hint->property("text").toString(), commands->currentText());
@@ -290,7 +292,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         QTRY_VERIFY(!menu->property("visible").toBool() && host.isActive() &&
                     (host.activeFocusItem() == sidebar->rootObject() ||
                      sidebar->rootObject()->isAncestorOf(host.activeFocusItem())));
-        TestSupport::hoverWindowAtGlobal(host, sidebar->rootObject()->mapToGlobal(QPointF(1, 1)).toPoint());
+        TestSupport::hoverWindowAtGlobal(host, host.mapToGlobal(away));
         QVERIFY(!hint->property("visible").toBool());
 
         field->forceActiveFocus(Qt::TabFocusReason);

@@ -215,10 +215,8 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     const auto movePointer = [&](QPoint position) {
         const auto global = window.mapToGlobal(position);
         QVERIFY(window.screen()->availableGeometry().contains(global));
-        // Cocoa posts cursor moves asynchronously. Wait before delivering the Qt move.
-        QCursor::setPos(global);
-        QTRY_COMPARE(QCursor::pos(), global);
-        QTest::mouseMove(&window, window.mapFromGlobal(global));
+        TestSupport::hoverWindowAtGlobal(window, global);
+        QCOMPARE(QCursor::pos(), global);
     };
     const auto hoverTool = [&](QQuickItem *tool) {
         QVERIFY(tool->window() == &window && tool->isVisible() && tool->isEnabled());

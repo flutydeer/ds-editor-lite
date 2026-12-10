@@ -2793,11 +2793,7 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     QSignalSpy hoverCleared(&canvas, &PianoRollCanvasItem::keyHoverCleared);
     QSignalSpy keyHovered(&canvas, &PianoRollCanvasItem::keyHovered);
     const auto hoverAt = [&](const QPoint &position) {
-        QCursor::setPos(canvas.mapToGlobal(position).toPoint());
-        QCoreApplication::processEvents();
-        QMouseEvent move(QEvent::MouseMove, position, canvas.mapToGlobal(position), Qt::NoButton,
-                         Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(canvas.window(), &move);
+        TestSupport::hoverWindowAtGlobal(*canvas.window(), canvas.mapToGlobal(position).toPoint());
     };
     hoverAt(fixture.pointFor(720, 60));
     QTRY_VERIFY2(tooltip->isVisible(), qPrintable(recentInput.join('\n')));
