@@ -73,21 +73,37 @@ bool WindowChromeCapture::prepareFrame(QQuickWindow &window) {
     if (!target || !target->isExposed())
         return false;
     QEventLoop loop;
+    bool synchronized = false;
+    bool presented = false;
     QTimer timeout;
     timeout.setSingleShot(true);
     QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
     QObject::connect(target, &QObject::destroyed, &loop, &QEventLoop::quit);
-    // An older frame may already be in flight. Wait for a swap following the next scene sync.
-    QObject::connect(&window, &QQuickWindow::afterSynchronizing, &loop, [&] {
-        QObject::connect(&window, &QQuickWindow::frameSwapped, &loop, &QEventLoop::quit,
-                         Qt::QueuedConnection);
-    }, Qt::ConnectionType(Qt::DirectConnection | Qt::SingleShotConnection));
+    // Both notifications arrive on the GUI thread in render order.
+    QObject::connect(target, &QQuickWindow::afterSynchronizing, &loop, [&] { synchronized = true; },
+                     Qt::QueuedConnection);
+    QObject::connect(target, &QQuickWindow::frameSwapped, &loop, [&] {
+        if (synchronized) {
+            presented = true;
+            loop.quit();
+        }
+    }, Qt::QueuedConnection);
+    // An exposed window can skip a requested frame while its surface is changing.
+    QTimer retry;
+    QObject::connect(&retry, &QTimer::timeout, &loop, [&] {
+        if (target && target->isExposed())
+            target->update();
+        else
+            loop.quit();
+    });
+    retry.start(250);
     timeout.start(5000);
     window.update();
     loop.exec();
-    if (!timeout.isActive())
-        qWarning() << "Capture timed out waiting for a frame";
-    return target && target->isExposed() && timeout.isActive();
+    if (!presented && target && target->isExposed())
+        qWarning() << "Capture did not receive" << (synchronized ? "a frame swap" : "a scene sync")
+                   << "for" << target->title() << target->size();
+    return presented && target && target->isExposed();
 }
 
 bool WindowChromeCapture::save(QQuickWindow &window, const QString &filePath, const QString &module,
@@ -117,8 +133,16 @@ bool WindowChromeCapture::save(QQuickWindow &window, const QString &filePath, co
             }
         }
     }
-    return prepareFrame(window) &&
-           WindowFrameUtils::captureWindowChrome(window, filePath, &captureMethod, bounds,
+    const QPointer<QQuickWindow> target(&window);
+    if (QGuiApplication::platformName() == QStringLiteral("cocoa") &&
+        requiredSource != QStringLiteral("qt-client-fallback")) {
+        // Cocoa frame capture observes the marker appear and disappear in the native pixels.
+        movePointerAway(window);
+    } else if (!prepareFrame(window)) {
+        return false;
+    }
+    return target && target->isExposed() &&
+           WindowFrameUtils::captureWindowChrome(*target, filePath, &captureMethod, bounds,
                                                  requiredSource);
 }
 
