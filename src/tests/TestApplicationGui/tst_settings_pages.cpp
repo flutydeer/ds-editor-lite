@@ -1266,7 +1266,8 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
         const auto response = QJsonDocument::fromJson(body).object();
         QVERIFY2(response.contains(QStringLiteral("result")), body.constData());
         const auto result = response.value(QStringLiteral("result")).toObject();
-        QCOMPARE(result.value(QStringLiteral("isError")).toBool(), !allowed);
+        const bool succeeded = !result.value(QStringLiteral("isError")).toBool();
+        QVERIFY2(succeeded == allowed, body.constData());
         if (allowed) {
             QVERIFY2(result.value(QStringLiteral("structuredContent"))
                          .toObject()

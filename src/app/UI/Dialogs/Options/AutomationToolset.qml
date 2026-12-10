@@ -114,7 +114,12 @@ Rectangle {
                                 form: tools
                                 glyph: group.expanded ? "chevron_down_16_regular" : "chevron_right_16_regular"
                                 label: group.expanded ? qsTranslate("AutomationPage", "Collapse tool group") : qsTranslate("AutomationPage", "Expand tool group")
-                                onClicked: group.expanded = !group.expanded
+                                onClicked: {
+                                    group.expanded = !group.expanded
+                                    // Finish both layouts before another click reaches a neighboring group.
+                                    groupItems.forceLayout()
+                                    cards.forceLayout()
+                                }
                             }
                             SettingsSwitch {
                                 id: groupSwitch
