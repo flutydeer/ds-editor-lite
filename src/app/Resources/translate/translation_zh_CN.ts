@@ -1886,7 +1886,7 @@ Right drag: Erase</source>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="195"/>
         <source>Backup Folder</source>
-        <translation>备份文件夹</translation>
+        <translation>备份目录</translation>
     </message>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="197"/>
