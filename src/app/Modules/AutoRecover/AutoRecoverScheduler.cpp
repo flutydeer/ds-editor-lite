@@ -112,16 +112,17 @@ bool AutoRecoverScheduler::canSchedule() const {
     if (m_context->m_appOptions == nullptr || m_context->m_appOptions->general() == nullptr ||
         !m_context->m_appOptions->general()->autoRecoveryEnabled)
         return false;
-    if (auto *manager = DocumentWindowManager::instance()) {
-        if (manager->terminating() || manager->documentClosing(m_context))
-            return false;
-    }
     return true;
 }
 
-bool AutoRecoverScheduler::documentBusy() const {
-    const auto *runtime = m_context->m_coreRuntime.get();
-    return runtime != nullptr && runtime->documentBusy(runtime->documentVersion().documentId);
+bool AutoRecoverScheduler::documentBlocked() const {
+    if (const auto *runtime = m_context->m_coreRuntime.get()) {
+        if (runtime->documentBusy(runtime->documentVersion().documentId))
+            return true;
+    }
+    if (auto *manager = DocumentWindowManager::instance())
+        return manager->terminating() || manager->documentClosing(m_context);
+    return false;
 }
 
 int AutoRecoverScheduler::currentDelayMs() const {
@@ -153,14 +154,11 @@ void AutoRecoverScheduler::armTimer(const int delayMs) {
 void AutoRecoverScheduler::onArmTimeout() {
     if (!isDirty() || !canSchedule())
         return;
-    if (m_write != nullptr) {
-        // The previous publication is still running; let it finish and check again afterwards.
-        armTimer(m_quietMs);
-        return;
-    }
-    if (documentBusy()) {
-        // A replacement or a long task owns the document. Retry instead of dropping the backup
-        // for the rest of the session.
+    // Everything below is temporary: an exit prompt, a replacement or a long task all end, and a
+    // single-shot timer that returns here would leave the unsaved work unprotected for the rest of
+    // the session if the user goes on after cancelling.
+    if (m_write != nullptr || documentBlocked()) {
+        // The previous publication is still running, or the document is not writable right now.
         armTimer(m_quietMs);
         return;
     }
