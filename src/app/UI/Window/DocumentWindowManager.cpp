@@ -186,10 +186,14 @@ DocumentWindowManager::Document &DocumentWindowManager::createDocument() {
                 if (!busy)
                     tryOfferRecovery();
             });
-    // The backup is only released once the recovered content actually reached the document.
+    // The backup is only released once the recovered content actually reached the document. The
+    // restored document is dirty from the start and never returns to its save point, so the
+    // fingerprint of the file it is now based on has to be recorded here.
     connect(documentWorkflowController, &DocumentWorkflowController::restoreCommitted, this,
-            [this](const QString &backupPath) {
+            [this, &document](const QString &backupPath) {
                 AutoRecover::removeBackup(QFileInfo(backupPath).completeBaseName());
+                if (auto *scheduler = document.context->autoRecover())
+                    scheduler->captureBaseline();
                 Toast::show(tr("Restored from automatic backup"));
             });
     activate(document);

@@ -144,6 +144,27 @@ void DocumentIOTests::unchangedBaselineKeepsRecordedPath() {
     QCOMPARE(candidate.restorePath, originalPath);
 }
 
+// A backup that cannot prove the file still holds the content it was encoded from must not claim
+// the path: the user decides whether to keep the link when restoring.
+void DocumentIOTests::backupWithoutBaselineDetachesRecoveredPath() {
+    QTemporaryDir root;
+    const ScopedDataRoot dataRoot(root.path());
+    const auto content = projectContent();
+    QVERIFY(!content.isEmpty());
+    const auto originalPath = root.filePath(QStringLiteral("Unanchored.dspx"));
+    writeFile(originalPath, QByteArrayLiteral("{}"));
+
+    const auto metadata = metadataFor(newBackupId(), originalPath);
+    storeBackup(metadata, content);
+
+    const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
+    QCOMPARE(report.candidates.size(), 1);
+    const auto &candidate = report.candidates.first();
+    QVERIFY(candidate.state == AutoRecover::CandidateState::FileModified);
+    QVERIFY(candidate.restorePath.isEmpty());
+    QCOMPARE(candidate.metadata.originalPath, originalPath);
+}
+
 void DocumentIOTests::changedFileDetachesRecoveredPath() {
     QTemporaryDir root;
     const ScopedDataRoot dataRoot(root.path());

@@ -31,6 +31,11 @@ public:
     // middle of a burst of edits.
     void setTimings(int firstSnapshotDelayMs, int snapshotIntervalMs, int quietMs);
 
+    // Records the fingerprint of the file the document is based on. A restored document starts
+    // dirty and never returns to its save point, so the clean-history refresh cannot anchor it and
+    // the next backup would look like it no longer matches its file.
+    void captureBaseline();
+
 signals:
     void backupWritten(const QString &backupId);
 

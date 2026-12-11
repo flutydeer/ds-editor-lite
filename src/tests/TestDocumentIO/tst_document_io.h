@@ -52,6 +52,7 @@ private slots:
     void unchangedFileIsNotOffered();
     void unchangedBaselineKeepsRecordedPath();
     void changedFileDetachesRecoveredPath();
+    void backupWithoutBaselineDetachesRecoveredPath();
     void pathOpenedElsewhereDetachesRecoveredPath();
     void unreadableBackupIsHiddenButKept();
     void leftoverMetadataIsRemoved();

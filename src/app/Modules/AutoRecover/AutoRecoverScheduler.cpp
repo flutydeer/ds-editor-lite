@@ -161,18 +161,21 @@ void AutoRecoverScheduler::refreshBaseline() {
     const auto *runtime = m_context->m_coreRuntime.get();
     if (runtime == nullptr || isDirty())
         return;
+    captureBaseline();
+}
+
+void AutoRecoverScheduler::captureBaseline() {
+    m_baselinePath.clear();
+    m_hasBaseline = false;
+    const auto *runtime = m_context->m_coreRuntime.get();
+    if (runtime == nullptr)
+        return;
     const auto &path = runtime->documentPath();
-    if (path.isEmpty()) {
-        m_baselinePath.clear();
-        m_hasBaseline = false;
+    if (path.isEmpty())
         return;
-    }
     const QFileInfo file(path);
-    if (!file.isFile()) {
-        m_baselinePath.clear();
-        m_hasBaseline = false;
+    if (!file.isFile())
         return;
-    }
     m_baselinePath = path;
     m_hasBaseline = true;
     m_baselineSize = file.size();
