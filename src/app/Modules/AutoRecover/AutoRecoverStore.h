@@ -92,6 +92,9 @@ namespace AutoRecover {
     // Backups that still hold content, used by the automatic recovery switch before it deletes
     // everything.
     [[nodiscard]] QList<BackupMetadata> pendingBackups();
+    // Everything removeAll() would delete, including entries hidden because their content could not
+    // be parsed. Interrupted writes are not counted: nothing was ever readable there.
+    [[nodiscard]] int storedBackupCount();
     void removeAll();
 
     // Classifies every backup on disk, removes leftovers, unchanged copies, superseded snapshots

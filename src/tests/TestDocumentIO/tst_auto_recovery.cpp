@@ -367,3 +367,22 @@ void DocumentIOTests::restoringRechecksTheOriginalFileFingerprint() {
     QVERIFY(QFile::remove(originalPath));
     QCOMPARE(AutoRecover::restorablePath(candidate), originalPath);
 }
+
+void DocumentIOTests::hiddenBackupStillRequiresTheDeletionConfirmation() {
+    QTemporaryDir root;
+    const ScopedDataRoot dataRoot(root.path());
+
+    const auto metadata = metadataFor(newBackupId(), {});
+    storeBackup(metadata, QByteArrayLiteral("not a project"));
+
+    // The parser cannot read it, so it is hidden from the recovery dialog instead of deleted.
+    const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
+    QCOMPARE(report.unreadable, 1);
+    QVERIFY(AutoRecover::pendingBackups().isEmpty());
+    // Turning the switch off deletes the whole directory, so the confirmation counts it too.
+    QCOMPARE(AutoRecover::storedBackupCount(), 1);
+
+    // An interrupted write is not a backup anyone made, so it needs no confirmation.
+    writeFile(AutoRecover::contentPath(newBackupId()), QByteArrayLiteral("orphan"));
+    QCOMPARE(AutoRecover::storedBackupCount(), 1);
+}

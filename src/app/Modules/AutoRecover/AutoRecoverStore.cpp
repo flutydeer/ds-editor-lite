@@ -219,6 +219,28 @@ namespace AutoRecover {
         return result;
     }
 
+    int storedBackupCount() {
+        int count = 0;
+        const QDir dir(directoryPath());
+        if (!dir.exists())
+            return 0;
+        const auto entries =
+            dir.entryInfoList({QStringLiteral("*") + QLatin1String(kMetadataSuffix)}, QDir::Files);
+        for (const auto &entry : entries) {
+            const auto backupId = entry.completeBaseName();
+            const auto metadata = readMetadata(entry.absoluteFilePath());
+            if (!metadata || metadata->backupId != backupId)
+                continue;
+            const auto content = QFileInfo(contentPath(backupId));
+            // The same interrupted write the scan discards: no backup ever existed here.
+            if (!content.isFile() || content.size() <= 0 ||
+                entry.lastModified() < content.lastModified())
+                continue;
+            ++count;
+        }
+        return count;
+    }
+
     void removeAll() {
         QDir dir(directoryPath());
         if (dir.exists())

@@ -30,15 +30,17 @@ GeneralPage::GeneralPage(QWidget *parent) : IOptionPage(parent) {
 }
 
 bool GeneralPage::confirmDisablingAutoRecovery() {
-    const auto pending = AutoRecover::pendingBackups();
-    if (!pending.isEmpty()) {
+    // Counts what removeAll() is about to delete, including backups hidden because the parser
+    // could not read them: they are kept on purpose, so their loss needs the same confirmation.
+    const auto pending = AutoRecover::storedBackupCount();
+    if (pending > 0) {
         // Turning the switch off is the only place that throws backups away on the user's behalf,
         // so the confirmation names that consequence instead of asking a generic question.
         MessageDialog dialog(
             tr("Disable automatic recovery"),
             tr("Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved "
                "content cannot be recovered.")
-                .arg(pending.size()),
+                .arg(pending),
             window());
         dialog.setProjectModal();
         dialog.addButton(tr("Cancel"), -1, QDialogButtonBox::RejectRole);

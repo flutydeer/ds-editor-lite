@@ -54,6 +54,7 @@ private slots:
     void changedFileDetachesRecoveredPath();
     void backupWithoutBaselineDetachesRecoveredPath();
     void restoringRechecksTheOriginalFileFingerprint();
+    void hiddenBackupStillRequiresTheDeletionConfirmation();
     void pathOpenedElsewhereDetachesRecoveredPath();
     void unreadableBackupIsHiddenButKept();
     void leftoverMetadataIsRemoved();

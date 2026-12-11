@@ -293,7 +293,7 @@ AutoRecoverScheduler ──编码──▶ QByteArray
 
 关闭开关的流程固定为四步。
 
-1. `modifyOption()` 先检查备份目录里的待处理条目数。只有残骸时不算数，直接删掉残骸并关闭开关，不弹任何界面。
+1. `modifyOption()` 先数一遍这次关闭会删掉多少条备份。计入全部成对存在的备份，包括因解析失败被隐藏的条目，因为它们同样会被删掉，也同样可能是那份未保存改动的唯一副本。只有写入残骸时不算数，直接删掉残骸并关闭开关，不弹任何界面。
 2. 存在待处理条目时，用应用内 `MessageDialog` 弹出 `Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved content cannot be recovered.`，按钮为 `Cancel` 与 `Disable and Delete`。文案要写出「删除」这件事，不能让用户对着「确定」猜后果。
 3. 用户选 `Cancel`，用 `QSignalBlocker` 把开关拨回开启态并直接返回，不写配置。这与同页既有的「落盘失败恢复正式值」是同一套做法（[GeneralPage.cpp](../../src/app/UI/Dialogs/Options/Pages/GeneralPage.cpp#L53)）。
 4. 用户选 `Disable and Delete`，先关闭可能仍打开的恢复对话框，再删除全部备份，最后关闭开关并写配置。顺序不能反，否则对话框里会留下已删除条目的指针。
