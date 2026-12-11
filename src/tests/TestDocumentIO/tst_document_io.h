@@ -47,4 +47,14 @@ private slots:
     void selectionAndGeometry();
     void facadeCommitUndoRedo();
     void preparedBatchCommitBoundaries();
+    void unnamedBackupIsRecoverableWithoutPath();
+    void deletedOriginalFileKeepsRecordedPath();
+    void unchangedFileIsNotOffered();
+    void unchangedBaselineKeepsRecordedPath();
+    void changedFileDetachesRecoveredPath();
+    void pathOpenedElsewhereDetachesRecoveredPath();
+    void unreadableBackupIsHiddenButKept();
+    void leftoverMetadataIsRemoved();
+    void newestBackupWinsForSameFile();
+    void expiredBackupIsRemoved();
 };

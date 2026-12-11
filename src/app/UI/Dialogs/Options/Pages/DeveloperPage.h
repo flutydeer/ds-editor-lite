@@ -23,6 +23,8 @@ private:
     Button *m_btnOpenConfigFolder;
     Button *m_btnOpenLogFolder;
     Button *m_btnOpenDumpFolder;
+    Button *m_btnOpenRecoveryFolder;
+    ComboBox *m_cbxRecoveryRetention;
     SwitchButton *m_swEnableDiagnostics;
     SwitchButton *m_swShowLogWindow;
     SwitchButton *m_swShowTimelineDebugInfo;

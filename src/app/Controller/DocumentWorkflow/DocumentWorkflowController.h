@@ -21,7 +21,7 @@ class QState;
 class QStateMachine;
 class Track;
 
-enum class DocumentOperation { New, Open, Import, Save, SaveAs };
+enum class DocumentOperation { New, Open, Import, Save, SaveAs, Restore };
 enum class TerminationMode { Exit, Restart };
 enum class TerminationSavePolicy { Prompt, RejectUnsaved, Discard };
 enum class TerminationRequestResult { Accepted, Busy, UnsavedChanges };
@@ -45,6 +45,11 @@ public:
     void requestNew();
     void requestOpen(const QString &path);
     void requestImport(const QString &path);
+    // Loads a recovery backup into this document. The document takes the given identity instead of
+    // the backup file's path and starts off its save point, so the user keeps whatever the backup
+    // captured and the next save follows the normal workflow.
+    void requestRestore(const QString &backupPath, const QString &restorePath,
+                        const QString &projectName);
     void requestSave();
     void requestSaveAs();
     TerminationRequestResult
@@ -76,6 +81,9 @@ public:
 signals:
     void busyChanged(bool busy);
     void documentIdentityChanged();
+    // Emitted after a recovery backup was applied to the document. The backup file itself is only
+    // released at this point, so a failed restore keeps its recoverable content.
+    void restoreCommitted(const QString &backupPath);
     void recentProjectFilesChanged(const QStringList &filePaths);
     void terminationApproved(TerminationMode mode);
 
@@ -115,10 +123,13 @@ private:
         std::optional<DocumentOperation> operation;
         std::optional<TerminationMode> termination;
         QString filePath;
+        QString restorePath;
+        QString restoreProjectName;
     };
 
     void initializeStateMachine();
-    void begin(DocumentOperation operation, const QString &filePath = {});
+    void begin(DocumentOperation operation, const QString &filePath = {},
+               const QString &restorePath = {}, const QString &restoreProjectName = {});
     void validatePendingRequest();
     void askSaveDecision();
     void askSavePath();

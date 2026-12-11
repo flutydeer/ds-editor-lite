@@ -7,6 +7,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_lifecycle.cpp
     tst_midi_import.cpp
     tst_publication.cpp
+    tst_auto_recovery.cpp
     test_main.cpp
 )
 target_include_directories(${PROJECT_NAME} PRIVATE ../../app)

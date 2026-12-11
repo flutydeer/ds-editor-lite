@@ -31,6 +31,7 @@
 #include "Modules/Extractors/PitchExtractController.h"
 #include "Modules/Extractors/MidiExtractController.h"
 #include "Modules/ProjectConverters/DspxProjectConverterUi.h"
+#include "Modules/AutoRecover/AutoRecoverScheduler.h"
 #include "Modules/Import/DocumentImportController.h"
 #include "UI/Window/DocumentWindowManager.h"
 #include "Controller/AppController.h"
@@ -506,6 +507,11 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
             m_guiContext->documentWorkflowInstance,
             [](const QString &message) { Toast::show(message); });
     }
+
+    // Recovery snapshots belong to the editing host: the Headless host has no unsaved work to
+    // protect, and its document is never edited interactively.
+    if (m_guiContext)
+        m_autoRecover = std::make_unique<AutoRecoverScheduler>(this);
 }
 
 AppHostMode AppContext::hostMode() const {
@@ -514,6 +520,10 @@ AppHostMode AppContext::hostMode() const {
 
 bool AppContext::hasGui() const {
     return m_guiContext != nullptr;
+}
+
+AutoRecoverScheduler *AppContext::autoRecover() const {
+    return m_autoRecover.get();
 }
 
 bool AppContext::initializeDefaultDocument(QString *error) {
@@ -644,6 +654,7 @@ AppContext::~AppContext() {
         shutdownMonitor.setStage(ShutdownMonitor::Stage::ContextTasksDrained);
 
     // Audio system
+    m_autoRecover.reset();
     m_projectAudio.reset();
     m_audio.reset();
 

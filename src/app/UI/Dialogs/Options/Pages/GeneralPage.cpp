@@ -3,6 +3,8 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "Modules/AutoRecover/AutoRecoverStore.h"
+#include "UI/Window/DocumentWindowManager.h"
 #include <lite/GUI/Controls/CardView.h>
 #include <lite/GUI/Controls/ComboBox.h>
 #include <lite/GUI/Controls/DirSelector.h>
@@ -11,6 +13,7 @@
 #include <lite/GUI/Controls/OptionListCard.h>
 #include <lite/GUI/Controls/PathEditor.h>
 #include <lite/GUI/Controls/SwitchButton.h>
+#include <lite/GUI/Utils/WindowDialogs.h>
 #include "UI/Views/Common/LanguageComboBox.h"
 #include "Global/AppOptionsGlobal.h"
 #include "Utils/UiLanguageManager.h"
@@ -24,6 +27,24 @@
 
 GeneralPage::GeneralPage(QWidget *parent) : IOptionPage(parent) {
     initializePage();
+}
+
+bool GeneralPage::confirmDisablingAutoRecovery() {
+    const auto pending = AutoRecover::pendingBackups();
+    if (!pending.isEmpty()) {
+        const auto answer = WindowDialogs::question(
+            this, tr("Disable automatic recovery"),
+            tr("Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved "
+               "content cannot be recovered.")
+                .arg(pending.size()));
+        if (answer != QMessageBox::Yes)
+            return false;
+    }
+    // The dialog can only offer what still exists on disk.
+    if (auto *manager = DocumentWindowManager::instance())
+        manager->dismissRecoveryDialog();
+    AutoRecover::removeAll();
+    return true;
 }
 
 void GeneralPage::modifyOption() {
@@ -45,6 +66,13 @@ void GeneralPage::modifyOption() {
     settings.pitchModelPath = m_fsRmvpePath->path();
     settings.libreSvipPath = m_fsLibreSVIPPath->path();
     settings.drawParamWithFinger = m_swFingerDrawParam->value();
+    settings.autoRecoveryEnabled = m_swAutoRecovery->value();
+    if (previous.autoRecoveryEnabled && !settings.autoRecoveryEnabled &&
+        !confirmDisablingAutoRecovery()) {
+        const QSignalBlocker blocker(m_swAutoRecovery);
+        m_swAutoRecovery->setValue(previous.autoRecoveryEnabled);
+        return;
+    }
     if (runtime->settings().updateGeneral({}, settings))
         return;
 
@@ -58,6 +86,7 @@ void GeneralPage::modifyOption() {
     const QSignalBlocker pitchPath(m_fsRmvpePath);
     const QSignalBlocker converterPath(m_fsLibreSVIPPath);
     const QSignalBlocker fingerDrawing(m_swFingerDrawParam);
+    const QSignalBlocker autoRecovery(m_swAutoRecovery);
     m_cbUiLanguage->setCurrentIndex(m_cbUiLanguage->findData(previous.uiLanguage));
     m_cbProjectWindow->setCurrentIndex(
         m_cbProjectWindow->findData(QVariant::fromValue(previous.projectWindowMode)));
@@ -69,6 +98,7 @@ void GeneralPage::modifyOption() {
     m_fsRmvpePath->setPath(previous.pitchModelPath);
     m_fsLibreSVIPPath->setPath(previous.libreSvipPath);
     m_swFingerDrawParam->setValue(previous.drawParamWithFinger);
+    m_swAutoRecovery->setValue(previous.autoRecoveryEnabled);
 }
 
 QWidget *GeneralPage::createContentWidget() {
@@ -115,6 +145,16 @@ QWidget *GeneralPage::createContentWidget() {
         tr("When off, a finger on the parameter panel or the piano roll's pitch tools only "
            "scrolls the timeline. Pen and mouse are unaffected."),
         m_swFingerDrawParam);
+
+    m_swAutoRecovery = new SwitchButton(option->autoRecoveryEnabled);
+    connect(m_swAutoRecovery, &SwitchButton::toggled, this, &GeneralPage::modifyOption);
+
+    const auto recoveryCard = new OptionListCard(tr("Recovery"));
+    recoveryCard->addItem(
+        tr("Enable automatic recovery"),
+        tr("Unsaved changes are backed up periodically and can be restored after the application "
+           "closes unexpectedly."),
+        m_swAutoRecovery);
 
     const auto langKey = option->defaultSingingLanguage;
     m_cbDefaultSingingLanguage = new LanguageComboBox(langKey);
@@ -186,6 +226,7 @@ QWidget *GeneralPage::createContentWidget() {
     const auto mainLayout = new QVBoxLayout;
     mainLayout->addWidget(applicationCard);
     mainLayout->addWidget(penTouchCard);
+    mainLayout->addWidget(recoveryCard);
     mainLayout->addWidget(singingCard);
     mainLayout->addWidget(packagePathsCard);
     mainLayout->addWidget(modelCard);

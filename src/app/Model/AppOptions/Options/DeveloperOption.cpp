@@ -12,6 +12,7 @@ void DeveloperOption::load(const QJsonObject &object) {
     load_logTouchEvents(object);
     load_enablePanelDetach(object);
     load_hideMainMenuInWindow(object);
+    load_autoRecoveryRetentionDays(object);
     editorRenderBackend = editorRenderBackendFromString(
         object.value(QLatin1String(kEditorRenderBackendKey)).toString());
 }
@@ -25,6 +26,7 @@ void DeveloperOption::save(QJsonObject &object) {
         serialize_logTouchEvents(),
         serialize_enablePanelDetach(),
         serialize_hideMainMenuInWindow(),
+        serialize_autoRecoveryRetentionDays(),
         {QLatin1String(kEditorRenderBackendKey), editorRenderBackendToString(editorRenderBackend)},
     };
 }

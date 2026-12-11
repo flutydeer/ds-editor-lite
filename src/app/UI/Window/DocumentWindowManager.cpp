@@ -7,21 +7,35 @@
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
 #include "MainWindow.h"
 #include "DetachedPanelWindow.h"
+#include "Modules/AutoRecover/AutoRecoverScanTask.h"
+#include "Modules/AutoRecover/AutoRecoverScheduler.h"
+#include "UI/Dialogs/Recovery/DocumentRecoveryDialog.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "Model/AppOptions/Options/DeveloperOption.h"
 #include "Controller/PlaybackController.h"
 #include <lite/History/HistoryManager.h>
+#include <lite/GUI/Controls/Toast.h>
 #include <lite/Tasking/TaskManager.h>
 #include <lite/Tasking/Task.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
 
 #include <QApplication>
 #include <QEvent>
+#include <QFileInfo>
 #include <QScopedValueRollback>
 #include <QScopeGuard>
+#include <QSet>
+
+#include <algorithm>
 
 namespace {
     DocumentWindowManager *manager = nullptr;
+
+    void discardAutoRecover(const DocumentWindowManager::Document &document) {
+        if (auto *scheduler = document.context->autoRecover())
+            scheduler->discardBackup();
+    }
 }
 
 DocumentWindowManager::Document::~Document() {
@@ -165,6 +179,19 @@ DocumentWindowManager::Document &DocumentWindowManager::createDocument() {
                 if (!busy && document.openingTask.isNull())
                     document.openingPath.clear();
             });
+    // The recovery offer waits for the startup load: a document that is still busy keeps the scan
+    // from starting, and the transition to idle retries it.
+    connect(documentWorkflowController, &DocumentWorkflowController::busyChanged, this,
+            [this](const bool busy) {
+                if (!busy)
+                    tryOfferRecovery();
+            });
+    // The backup is only released once the recovered content actually reached the document.
+    connect(documentWorkflowController, &DocumentWorkflowController::restoreCommitted, this,
+            [this](const QString &backupPath) {
+                AutoRecover::removeBackup(QFileInfo(backupPath).completeBaseName());
+                Toast::show(tr("Restored from automatic backup"));
+            });
     activate(document);
     return document;
 }
@@ -270,6 +297,116 @@ void DocumentWindowManager::open(const QStringList &paths, Document *firstTarget
     }
 }
 
+void DocumentWindowManager::offerRecoveredDocuments() {
+    if (m_terminating || m_recoveryRequested)
+        return;
+    m_recoveryRequested = true;
+    tryOfferRecovery();
+}
+
+void DocumentWindowManager::tryOfferRecovery() {
+    if (!m_recoveryRequested || m_recoveryScanStarted || m_terminating)
+        return;
+    // Waiting for every document to finish loading keeps the dialog from covering the project the
+    // user asked to open on the command line.
+    for (const auto &entry : m_documents) {
+        if (entry->closing)
+            continue;
+        const auto &runtime = *entry->context->m_coreRuntime;
+        if (runtime.documentBusy(runtime.documentVersion().documentId))
+            return;
+    }
+    m_recoveryScanStarted = true;
+
+    QSet<QString> openPaths;
+    for (const auto &entry : m_documents) {
+        if (entry->closing)
+            continue;
+        const auto &path = entry->context->m_coreRuntime->documentPath();
+        if (!path.isEmpty())
+            openPaths.insert(DocumentWorkflowPathUtils::normalizedProjectPath(path));
+    }
+
+    const auto retentionDays =
+        m_process.m_appOptions->developer()->autoRecoveryRetentionDays;
+    auto *task = new AutoRecoverScanTask(openPaths, retentionDays);
+    connect(task, &Task::finished, this, [this, task] { onRecoveryScanFinished(task); });
+    connect(task, &Task::finished, QCoreApplication::instance(), [task] {
+        taskManager->removeTask(task);
+        task->deleteLater();
+    });
+    taskManager->addTask(task);
+    taskManager->startTask(task);
+}
+
+void DocumentWindowManager::onRecoveryScanFinished(AutoRecoverScanTask *task) {
+    if (m_terminating)
+        return;
+    const auto report = task->takeReport();
+    if (!report.candidates.isEmpty())
+        presentRecovery(report.candidates);
+}
+
+void DocumentWindowManager::presentRecovery(
+    const QList<AutoRecover::RecoveryCandidate> &candidates) {
+    QWidget *parent = m_active != nullptr && m_active->window ? m_active->window.get() : nullptr;
+    if (parent == nullptr)
+        return;
+    auto *dialog = new DocumentRecoveryDialog(candidates, parent);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    m_recoveryDialog = dialog;
+    connect(dialog, &QDialog::accepted, this, [this, dialog] {
+        if (dialog->deleteRequested()) {
+            for (const auto &candidate : dialog->candidates())
+                AutoRecover::removeBackup(candidate.metadata.backupId);
+            return;
+        }
+        restoreDocuments(dialog->selectedCandidates());
+    });
+    dialog->show();
+}
+
+void DocumentWindowManager::dismissRecoveryDialog() {
+    if (m_recoveryDialog != nullptr)
+        m_recoveryDialog->close();
+}
+
+bool DocumentWindowManager::documentClosing(const AppContext *context) const {
+    for (const auto &entry : m_documents) {
+        if (entry->context == context)
+            return entry->closing;
+    }
+    return false;
+}
+
+void DocumentWindowManager::restoreDocuments(
+    const QList<AutoRecover::RecoveryCandidate> &candidates) {
+    if (candidates.isEmpty() || m_terminating)
+        return;
+
+    // A single backup replaces the pristine startup document instead of opening next to it.
+    Document *reuse = nullptr;
+    if (candidates.size() == 1 && m_active != nullptr && m_active->window != nullptr) {
+        const auto &history = *m_active->context->m_historyManager;
+        if (m_active->context->m_coreRuntime->documentPath().isEmpty() && history.isOnSavePoint() &&
+            !history.canUndo())
+            reuse = m_active;
+    }
+
+    for (const auto &candidate : candidates) {
+        auto &document = reuse != nullptr ? *reuse : createDocument();
+        reuse = nullptr;
+        const SingletonRegistry::Scope scope(document.context->services());
+        if (!candidate.restorePath.isEmpty()) {
+            document.openingPath =
+                DocumentWorkflowPathUtils::normalizedProjectPath(candidate.restorePath);
+        }
+        documentWorkflowController->requestRestore(
+            AutoRecover::contentPath(candidate.metadata.backupId), candidate.restorePath,
+            candidate.metadata.projectName);
+    }
+}
+
 bool DocumentWindowManager::isLastProject(const Document &document) const {
     return std::none_of(m_documents.begin(), m_documents.end(), [&document](const auto &entry) {
         return entry.get() != &document && !entry->closing;
@@ -284,8 +421,13 @@ bool DocumentWindowManager::confirmClose(Document &document, TerminationSavePoli
     if (document.closing || runtime.documentBusy(version.documentId))
         return false;
     if (document.context->m_historyManager->isOnSavePoint() ||
-        policy == TerminationSavePolicy::Discard)
+        policy == TerminationSavePolicy::Discard) {
+        // Discarding is the user's final answer about this document, so its recovery backup goes
+        // away with it.
+        if (!document.context->m_historyManager->isOnSavePoint())
+            discardAutoRecover(document);
         return true;
+    }
     if (policy == TerminationSavePolicy::RejectUnsaved || !document.window)
         return false;
     auto *workflow = documentWorkflowController;
@@ -295,7 +437,10 @@ bool DocumentWindowManager::confirmClose(Document &document, TerminationSavePoli
         case SaveDecision::Cancel:
             return false;
         case SaveDecision::Discard:
-            return runtime.documentVersion() == version;
+            if (runtime.documentVersion() != version)
+                return false;
+            discardAutoRecover(document);
+            return true;
         case SaveDecision::Save:
             break;
     }
