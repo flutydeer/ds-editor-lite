@@ -237,6 +237,12 @@ namespace AutoRecover {
             QString contentFile;
         };
 
+        // Inventory the content before the metadata. A snapshot published by a live document while
+        // this scan runs writes its content after this listing, so it can never be mistaken for a
+        // leftover and deleted while its metadata is still being committed.
+        const auto contentFiles =
+            dir.entryInfoList({QStringLiteral("*") + QLatin1String(kContentSuffix)}, QDir::Files);
+
         QList<Entry> entries;
         const auto metadataFiles =
             dir.entryInfoList({QStringLiteral("*") + QLatin1String(kMetadataSuffix)}, QDir::Files);
@@ -264,8 +270,6 @@ namespace AutoRecover {
         }
 
         // Content without metadata cannot be named, dated or restored, so it is a leftover too.
-        const auto contentFiles =
-            dir.entryInfoList({QStringLiteral("*") + QLatin1String(kContentSuffix)}, QDir::Files);
         for (const auto &contentFile : contentFiles) {
             if (entries.end() !=
                 std::find_if(entries.begin(), entries.end(), [&](const Entry &entry) {
