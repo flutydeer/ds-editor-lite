@@ -104,7 +104,9 @@ AutoRecoverScheduler ──编码──▶ QByteArray
 
 快照器为所属文档维护一份「上次干净时的磁盘指纹」，内容为工程文件的 size 与 mtime。填充时机是文档变干净的那一刻（保存成功、打开完成、撤销回到保存点），并且推迟到事件循环的下一轮取，因为换代期间文档路径还是旧的，同步取会把上一份文件的指纹记到新文档上。
 
-未命名工程没有指纹，这是合法的空值。
+恢复出来的文档从落地那一刻就是脏的，永远回不到保存点，等不到上面那个填充时机。因此恢复提交后要立刻按当时的磁盘状态补记一次指纹，否则它写出的备份没有基线，下次扫描无法证明原文件没变，会被判成「文件已变更」并把路径摘掉。
+
+未命名工程没有指纹，这是合法的空值。备份没有基线时同样按「无法证明文件未变」处理，宁可让用户自己决定是否保留路径。
 
 ### 3.6 清理挂钩
 
@@ -228,11 +230,13 @@ AutoRecoverScheduler ──编码──▶ QByteArray
 
 - 窗口标题 `Document Recovery`
 - 头标题 `Found %1 unsaved document(s)`
-- 头说明 `These documents were not closed normally. You can restore them from the last automatic backup.`
-- 头说明第二句只在存在「文件已变更」条目时追加：`Marked entries had their file modified after the backup and will not be linked to it.`
+- 头说明 `These documents were not closed normally. You can restore them from the last automatic backup.` 加一句 `Backups you keep here are offered again the next time the application starts.`
+- 头说明最后一句只在存在「文件已变更」条目时追加：`Entries whose file was modified after the backup are restored without that file, so saving asks for a new location.`
 - 列表：`QTreeWidget`，每行三段信息，工程名、位置（「文件已变更」条目显示 `The file changed after this backup`，未命名工程显示 `Not saved to a file`，其余显示原文件路径）、备份时间（显示为 `14:32 (37 min ago)`）
-- 底部：`Recover`（AccentButton，主按钮）与 `Ignore and Delete`（次按钮）。没有勾选时主按钮灰显
-- 关闭窗口（X 或 Esc）不改变任何数据，效果等于稍后处理
+- 底部三个按钮：`Recover`（AccentButton，主按钮）、`Ignore and Delete`、`Remind Me Later`（RejectRole）。没有勾选时主按钮灰显
+- 关闭窗口（X 或 Esc）与 `Remind Me Later` 等价，都不改变任何数据
+
+三个按钮把用户的三种意图摆明：现在恢复、现在不要并保留、现在不要并且删掉。「下次再说」原本只能靠关窗口表达，界面上看不出来，所以给它一个正式按钮。
 
 异常标记不单独占一列。绝大多数行没有标记，独立列会留下大片空白。标记改用「位置」那段文字承载，因为「文件已变更」条目本来就没有可显示的原路径，提醒正好落在用户找路径的位置。
 
@@ -245,8 +249,8 @@ AutoRecoverScheduler ──编码──▶ QByteArray
 | 操作 | 结果 |
 | --- | --- |
 | 勾选后点 `Recover` | 对话框立即关闭，逐项加载。每个条目加载成功后才删除对应备份 |
-| 关闭窗口 | 不做任何改动，备份保留，下次启动仍会提示 |
-| 点 `Ignore and Delete` | 经 `WindowDialogs::question` 二次确认后删除列表中的全部备份 |
+| 点 `Remind Me Later` 或关闭窗口 | 不做任何改动，备份保留，下次启动仍会提示 |
+| 点 `Ignore and Delete` | 经应用内确认对话框（`MessageDialog`，按钮为 `Cancel` 与 `Delete`）确认后删除列表中的全部备份 |
 | 某一项加载失败 | 跳过该项并保留其备份，原因由打开流程既有的错误提示说明，其余条目继续 |
 | 恢复过程中进程再次崩溃 | 未删除的备份仍在，下次仍可恢复 |
 
@@ -284,9 +288,9 @@ AutoRecoverScheduler ──编码──▶ QByteArray
 关闭开关的流程固定为四步。
 
 1. `modifyOption()` 先检查备份目录里的待处理条目数。只有残骸时不算数，直接删掉残骸并关闭开关，不弹任何界面。
-2. 存在待处理条目时，`WindowDialogs::question` 弹出 `Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved content cannot be recovered.`
-3. 用户选择否，用 `QSignalBlocker` 把开关拨回开启态并直接返回，不写配置。这与同页既有的「落盘失败恢复正式值」是同一套做法（[GeneralPage.cpp](../../src/app/UI/Dialogs/Options/Pages/GeneralPage.cpp#L53)）。
-4. 用户选择是，先关闭可能仍打开的恢复对话框，再删除全部备份，最后关闭开关并写配置。顺序不能反，否则对话框里会留下已删除条目的指针。
+2. 存在待处理条目时，用应用内 `MessageDialog` 弹出 `Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved content cannot be recovered.`，按钮为 `Cancel` 与 `Disable and Delete`。文案要写出「删除」这件事，不能让用户对着「确定」猜后果。
+3. 用户选 `Cancel`，用 `QSignalBlocker` 把开关拨回开启态并直接返回，不写配置。这与同页既有的「落盘失败恢复正式值」是同一套做法（[GeneralPage.cpp](../../src/app/UI/Dialogs/Options/Pages/GeneralPage.cpp#L53)）。
+4. 用户选 `Disable and Delete`，先关闭可能仍打开的恢复对话框，再删除全部备份，最后关闭开关并写配置。顺序不能反，否则对话框里会留下已删除条目的指针。
 
 ### 7.2 开发者页
 

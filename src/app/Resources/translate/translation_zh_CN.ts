@@ -1806,290 +1806,290 @@ Right drag: Erase</source>
 <context>
     <name>DeveloperPage</name>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="138"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="139"/>
         <source>Legacy (QGraphicsView)</source>
         <translation>旧版 (QGraphicsView)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="141"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="142"/>
         <source>Experimental (QRhiWidget)</source>
         <translation>实验性 (QRhiWidget)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="149"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="150"/>
         <source>The editor rendering backend will change after restarting the app. Do you want to restart now?</source>
         <translation>编辑器渲染后端将在重启应用后生效。是否现在重启？</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="155"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="159"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="163"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="179"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="156"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="160"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="164"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="180"/>
         <source>Open Folder...</source>
         <translation>打开目录...</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="168"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="169"/>
         <source>7 days</source>
         <translation>7 天</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="169"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="170"/>
         <source>30 days</source>
         <translation>30 天</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="170"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="171"/>
         <source>90 days</source>
         <translation>90 天</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="171"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="172"/>
         <source>Keep until the size limit</source>
         <translation>保留到容量上限</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="183"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="184"/>
         <source>App Data</source>
         <translation>应用数据</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="184"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="185"/>
         <source>Config File</source>
         <translation>配置文件</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="185"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="186"/>
         <source>Log Folder</source>
         <translation>日志目录</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="186"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="187"/>
         <source>Dump Folder</source>
         <translation>转储目录</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="188"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="189"/>
         <source>Document Recovery</source>
         <translation>文档恢复</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="190"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="191"/>
         <source>Keep unhandled backups</source>
         <translation>未处理备份的保留时长</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="191"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="192"/>
         <source>Backups of documents that were not closed normally are kept this long. Entries you handle in the recovery dialog are deleted immediately.</source>
         <translation>未正常关闭的文档备份会保留这么久。在恢复对话框中处理过的条目会立即删除。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="194"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="195"/>
         <source>Backup Folder</source>
         <translation>备份文件夹</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="196"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="197"/>
         <source>Diagnostics</source>
         <translation>诊断</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="197"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="198"/>
         <source>Enable diagnostic output</source>
         <translation>启用诊断输出</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="198"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="199"/>
         <source>Print event loop performance statistics to debug output</source>
         <translation>将事件循环性能统计信息打印到调试输出</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="200"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="201"/>
         <source>Show log window</source>
         <translation>显示日志窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="201"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="202"/>
         <source>Open a standalone window that shows application logs with level, tag and text filters</source>
         <translation>打开独立窗口，以等级、标签和文本筛选方式显示应用日志</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="204"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="205"/>
         <source>Show timeline debug overlay</source>
         <translation>显示时间线调试叠加层</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="205"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="206"/>
         <source>Display piece boundaries and range overlays on the timeline</source>
         <translation>在时间线上显示分段边界与范围叠加层</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="207"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="208"/>
         <source>Show clip debug info</source>
         <translation>显示剪辑调试信息</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="208"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="209"/>
         <source>Display clip ID and detailed time info on track clips</source>
         <translation>在轨道剪辑上显示剪辑 ID 与详细时间信息</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="211"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="212"/>
         <source>Log touch events</source>
         <translation>记录触摸事件</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="212"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="213"/>
         <source>Record every touch event the editor receives, with point states and gesture phase. Filter the log window by the EditorTouchController tag</source>
         <translation>记录编辑器收到的每个触摸事件，含触点状态与手势阶段，可在日志窗口按 EditorTouchController 标签筛选</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="216"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="217"/>
         <source>Experimental</source>
         <translation>实验性</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="218"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="219"/>
         <source>Enable panel detach</source>
         <translation>启用面板分离</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="219"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="220"/>
         <source>Show the detach button on panel title bars to separate panels into standalone windows</source>
         <translation>在面板标题栏上显示分离按钮，将面板分离为独立窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="222"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="223"/>
         <source>Hide the main menu bar in the window</source>
         <translation>在窗口中隐藏主菜单栏</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="223"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="224"/>
         <source>Drop the menu bar section from the title bar to preview the macOS chrome, where the menu lives in the system menu bar</source>
         <translation>从标题栏移除菜单栏区段，以预览 macOS 外观：那里的菜单位于系统菜单栏</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="226"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="227"/>
         <source>Editor rendering backend</source>
         <translation>编辑器渲染后端</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="227"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="228"/>
         <source>Applies to the track editor and piano roll after restart</source>
         <translation>重启后应用于轨道编辑器和钢琴卷帘</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="232"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="233"/>
         <source>Inference Engine State</source>
         <translation>推理引擎状态</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="236"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="237"/>
         <source>Key</source>
         <translation>键</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="236"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="237"/>
         <source>Value</source>
         <translation>值</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="271"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="272"/>
         <source>Yes</source>
         <translation>是</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="272"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="273"/>
         <source>No</source>
         <translation>否</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="275"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="406"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="276"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="407"/>
         <source>engine</source>
         <translation>引擎</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="279"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="409"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="280"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="410"/>
         <source>initialized</source>
         <translation>已初始化</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="284"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="285"/>
         <source>diagnostics</source>
         <translation>诊断</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="286"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="287"/>
         <source>Engine is initializing. Runtime details are unavailable.</source>
         <translation>引擎正在初始化，暂无法获取运行时详情。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="290"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="291"/>
         <source>plugins</source>
         <translation>插件</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="315"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="316"/>
         <source>package</source>
         <translation>包</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="319"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="320"/>
         <source>search paths</source>
         <translation>搜索路径</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="330"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="331"/>
         <source>loaded packages</source>
         <translation>已加载的包</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="336"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="337"/>
         <source>loaded singers</source>
         <translation>已加载的歌手</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="351"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="352"/>
         <source>id</source>
         <translation>ID</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="355"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="383"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="356"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="384"/>
         <source>name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="359"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="391"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="360"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="392"/>
         <source>api level</source>
         <translation>API 级别</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="363"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="364"/>
         <source>architecture</source>
         <translation>架构</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="367"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="395"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="368"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="396"/>
         <source>path</source>
         <translation>路径</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="370"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="371"/>
         <source>inferences</source>
         <translation>推理</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="387"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="388"/>
         <source>class name</source>
         <translation>类名</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="410"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="411"/>
         <source>InferEngine is not created (null pointer)</source>
         <translation>推理引擎未创建（空指针）</translation>
     </message>
@@ -2163,89 +2163,109 @@ Right drag: Erase</source>
 <context>
     <name>DocumentRecoveryDialog</name>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="23"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="24"/>
         <source>Untitled project</source>
         <translation>未命名工程</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="31"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="32"/>
         <source>%1 (just now)</source>
         <translation>%1（刚刚）</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="33"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="34"/>
         <source>%1 (%2 min ago)</source>
         <translation>%1（%2 分钟前）</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="35"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="36"/>
         <source>%1 (%2 h ago)</source>
         <translation>%1（%2 小时前）</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="43"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="44"/>
         <source>Document Recovery</source>
         <translation>文档恢复</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="44"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="45"/>
         <source>Found %1 unsaved document(s)</source>
         <translation>发现 %1 个未保存的文档</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="45"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="46"/>
         <source>These documents were not closed normally. You can restore them from the last automatic backup.</source>
         <translation>这些文档未正常关闭，可以从上一次自动备份恢复。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="53"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="49"/>
+        <source>Backups you keep here are offered again the next time the application starts.</source>
+        <translation>保留在这里的备份会在下次启动程序时再次提示。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="56"/>
         <source>Entries whose file was modified after the backup are restored without that file, so saving asks for a new location.</source>
         <translation>文件在备份之后被修改过的条目，恢复时不关联该文件，保存时会要求另选位置。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="62"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="65"/>
         <source>Project</source>
         <translation>工程</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="62"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="65"/>
         <source>Location</source>
         <translation>位置</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="62"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="65"/>
         <source>Backup</source>
         <translation>备份时间</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="79"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="82"/>
         <source>Recover</source>
         <translation>恢复</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="80"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="83"/>
         <source>Ignore and Delete</source>
         <translation>忽略并删除</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="103"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="84"/>
+        <source>Remind Me Later</source>
+        <translation>稍后处理</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="109"/>
         <source>The file changed after this backup</source>
         <translation>文件在此备份之后被修改过</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="105"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="111"/>
         <source>Not saved to a file</source>
         <translation>未保存为文件</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="130"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="138"/>
         <source>Delete automatic backups</source>
         <translation>删除自动备份</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="131"/>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="139"/>
         <source>Delete %1 automatic backup(s)? Their unsaved content will be lost.</source>
         <translation>删除 %1 个自动备份？其中未保存的内容将会丢失。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="143"/>
+        <source>Cancel</source>
+        <translation type="unfinished">取消</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="144"/>
+        <source>Delete</source>
+        <translation type="unfinished">删除</translation>
     </message>
 </context>
 <context>
@@ -2256,7 +2276,7 @@ Right drag: Erase</source>
         <translation>已从自动备份恢复</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/DocumentWindowManager.cpp" line="458"/>
+        <location filename="../../UI/Window/DocumentWindowManager.cpp" line="472"/>
         <source>Failed to save project</source>
         <translation>工程保存失败</translation>
     </message>
@@ -2264,62 +2284,62 @@ Right drag: Erase</source>
 <context>
     <name>DocumentWorkflowController</name>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="253"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="255"/>
         <source>New Project %1</source>
         <translation>新工程 %1</translation>
     </message>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="253"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="255"/>
         <source>New Project</source>
         <translation>新工程</translation>
     </message>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="466"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="471"/>
         <source>File not found</source>
         <translation>文件未找到</translation>
     </message>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="466"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="471"/>
         <source>File does not exist: %1</source>
         <translation>文件不存在：%1</translation>
     </message>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="481"/>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="636"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="486"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="641"/>
         <source>Unsupported file</source>
         <translation>不支持的文件</translation>
     </message>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="481"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="486"/>
         <source>Unrecognized file format: %1</source>
         <translation>无法识别的文件格式：%1</translation>
     </message>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="610"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="615"/>
         <source>Failed to save project</source>
         <translation>保存工程失败</translation>
     </message>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="636"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="641"/>
         <source>This operation is not supported.</source>
         <translation>不支持此操作。</translation>
     </message>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="690"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="695"/>
         <source>Applying project...</source>
         <translation>正在应用工程...</translation>
     </message>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="504"/>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="676"/>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="700"/>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="830"/>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="851"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="509"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="681"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="705"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="848"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="869"/>
         <source>Failed to apply project</source>
         <translation>应用工程失败</translation>
     </message>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="700"/>
+        <location filename="../../Controller/DocumentWorkflow/DocumentWorkflowController.cpp" line="705"/>
         <source>The prepared project is empty.</source>
         <translation>准备好的工程为空。</translation>
     </message>
@@ -3118,147 +3138,157 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>GeneralPage</name>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="137"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="146"/>
         <source>When creating or opening a project</source>
         <translation>新建或打开工程时</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="130"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="139"/>
         <source>Always Ask</source>
         <translation>总是询问</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="131"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="140"/>
         <source>Current Window</source>
         <translation>当前窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="133"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="142"/>
         <source>New Window</source>
         <translation>新窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="198"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="207"/>
         <source>Package Search Paths (needs restart)</source>
         <translation>包搜索路径（需要重启）</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="222"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="231"/>
         <source>Game Model Dir</source>
         <translation>GAME 模型目录</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="110"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="119"/>
         <source>Auto Detect</source>
         <translation>自动检测</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="36"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="38"/>
         <source>Disable automatic recovery</source>
         <translation>关闭自动恢复</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="37"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="39"/>
         <source>Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved content cannot be recovered.</source>
         <translation>关闭自动恢复会删除现有的 %1 个备份，其中未保存的内容将无法找回。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="124"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="44"/>
+        <source>Cancel</source>
+        <translation type="unfinished">取消</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="45"/>
+        <source>Disable and Delete</source>
+        <translation>关闭并删除</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="133"/>
         <source>Application</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="125"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="134"/>
         <source>UI Language</source>
         <translation>UI 语言</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="125"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="134"/>
         <source>Language used by the application interface</source>
         <translation>应用界面使用的语言</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="152"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="161"/>
         <source>Recovery</source>
         <translation>恢复</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="154"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="163"/>
         <source>Enable automatic recovery</source>
         <translation>启用自动恢复</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="155"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="164"/>
         <source>Unsaved changes are backed up periodically and can be restored after the application closes unexpectedly.</source>
         <translation>未保存的改动会定期备份，程序意外退出后可以恢复。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="177"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="186"/>
         <source>New Note Language</source>
         <translation>新音符语种</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="178"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="187"/>
         <source>Preselected for notes created in the piano roll and when importing. It is not applied to existing notes, and a note stays unspecified when its singer cannot use it.</source>
         <translation>在钢琴卷创建和导入音符时预选。它不会套用到已有音符，歌手无法使用的语种也不会写入音符。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="181"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="190"/>
         <source>Default Lyric</source>
         <translation>默认歌词</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="182"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="191"/>
         <source>Placeholder lyric for new notes in the selected language.</source>
         <translation>所选语种下新音符的占位歌词。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="201"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="210"/>
         <source>ONNX Files (*.onnx);;All Files (*)</source>
         <translation>ONNX 文件 (*.onnx);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="205"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="214"/>
         <source>Directories</source>
         <translation>目录</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="217"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="226"/>
         <source>Executable (*.exe)</source>
         <translation>可执行文件 (*.exe)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="221"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="230"/>
         <source>Model</source>
         <translation>模型</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="223"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="232"/>
         <source>Rmvpe Model Path</source>
         <translation>RMVPE 模型路径</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="224"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="233"/>
         <source>LibreSVIP Path</source>
         <translation>LibreSVIP 路径</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="175"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="184"/>
         <source>Singing</source>
         <translation>演唱</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="142"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="151"/>
         <source>Pen and Touch</source>
         <translation>笔和触控</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="144"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="153"/>
         <source>Draw parameters with finger</source>
         <translation>用手指绘制参数</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="145"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="154"/>
         <source>When off, a finger on the parameter panel or the piano roll&apos;s pitch tools only scrolls the timeline. Pen and mouse are unaffected.</source>
         <translation>关闭时，单指在参数面板与钢琴卷帘的音高工具上只滚动时间轴。笔和鼠标不受影响。</translation>
     </message>

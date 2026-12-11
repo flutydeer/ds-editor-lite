@@ -14,8 +14,9 @@ class QTreeWidget;
 // Lists the recovery backups left behind by an abnormal exit and lets the user restore them.
 //
 // The list only contains entries the user still has to decide about: backups that turned out to be
-// unreadable, unchanged or obsolete never reach this dialog. Closing the window keeps everything
-// for the next start, because nothing here is destructive until the user asks for it.
+// unreadable, unchanged or obsolete never reach this dialog. Nothing here is destructive until the
+// user asks for it, so the dialog offers to keep the backups and decide on a later start instead of
+// restoring or deleting them now.
 class DocumentRecoveryDialog final : public Dialog {
     Q_OBJECT
 
@@ -38,6 +39,7 @@ private:
     QTreeWidget *m_tree = nullptr;
     AccentButton *m_btnRecover = nullptr;
     Button *m_btnDelete = nullptr;
+    Button *m_btnLater = nullptr;
     bool m_deleteRequested = false;
 };
 

@@ -13,7 +13,7 @@
 #include <lite/GUI/Controls/OptionListCard.h>
 #include <lite/GUI/Controls/PathEditor.h>
 #include <lite/GUI/Controls/SwitchButton.h>
-#include <lite/GUI/Utils/WindowDialogs.h>
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Views/Common/LanguageComboBox.h"
 #include "Global/AppOptionsGlobal.h"
 #include "Utils/UiLanguageManager.h"
@@ -32,12 +32,18 @@ GeneralPage::GeneralPage(QWidget *parent) : IOptionPage(parent) {
 bool GeneralPage::confirmDisablingAutoRecovery() {
     const auto pending = AutoRecover::pendingBackups();
     if (!pending.isEmpty()) {
-        const auto answer = WindowDialogs::question(
-            this, tr("Disable automatic recovery"),
+        // Turning the switch off is the only place that throws backups away on the user's behalf,
+        // so the confirmation names that consequence instead of asking a generic question.
+        MessageDialog dialog(
+            tr("Disable automatic recovery"),
             tr("Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved "
                "content cannot be recovered.")
-                .arg(pending.size()));
-        if (answer != QMessageBox::Yes)
+                .arg(pending.size()),
+            window());
+        dialog.setProjectModal();
+        dialog.addButton(tr("Cancel"), -1, QDialogButtonBox::RejectRole);
+        dialog.addButton(tr("Disable and Delete"), 1, QDialogButtonBox::DestructiveRole);
+        if (dialog.exec() != 1)
             return false;
     }
     // The dialog can only offer what still exists on disk, and a publication that is still

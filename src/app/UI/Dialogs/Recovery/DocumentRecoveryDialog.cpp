@@ -1,8 +1,9 @@
 #include "DocumentRecoveryDialog.h"
 
+#include "UI/Dialogs/Base/MessageDialog.h"
+
 #include <lite/GUI/Controls/AccentButton.h>
 #include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Utils/WindowDialogs.h>
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -44,6 +45,8 @@ DocumentRecoveryDialog::DocumentRecoveryDialog(QList<AutoRecover::RecoveryCandid
     setTitle(tr("Found %1 unsaved document(s)").arg(m_candidates.size()));
     auto message = tr("These documents were not closed normally. You can restore them from the "
                       "last automatic backup.");
+    message += u' ';
+    message += tr("Backups you keep here are offered again the next time the application starts.");
     const bool hasModifiedFile =
         std::any_of(m_candidates.cbegin(), m_candidates.cend(), [](const auto &candidate) {
             return candidate.state == AutoRecover::CandidateState::FileModified;
@@ -78,10 +81,13 @@ DocumentRecoveryDialog::DocumentRecoveryDialog(QList<AutoRecover::RecoveryCandid
 
     m_btnRecover = new AccentButton(tr("Recover"));
     m_btnDelete = new Button(tr("Ignore and Delete"));
+    m_btnLater = new Button(tr("Remind Me Later"));
     connect(m_btnRecover, &Button::clicked, this, &Dialog::accept);
     connect(m_btnDelete, &Button::clicked, this, &DocumentRecoveryDialog::onDeleteClicked);
-    setNegativeButton(m_btnDelete, QDialogButtonBox::ActionRole);
+    connect(m_btnLater, &Button::clicked, this, &Dialog::reject);
     setPositiveButton(m_btnRecover, QDialogButtonBox::AcceptRole);
+    setNegativeButton(m_btnLater, QDialogButtonBox::RejectRole);
+    setNeutralButton(m_btnDelete, QDialogButtonBox::DestructiveRole);
 
     connect(m_tree, &QTreeWidget::itemChanged, this,
             [this] { updateRecoverButton(); });
@@ -126,10 +132,17 @@ const QList<AutoRecover::RecoveryCandidate> &DocumentRecoveryDialog::candidates(
 }
 
 void DocumentRecoveryDialog::onDeleteClicked() {
-    const auto answer = WindowDialogs::question(
-        this, tr("Delete automatic backups"),
-        tr("Delete %1 automatic backup(s)? Their unsaved content will be lost.").arg(m_candidates.size()));
-    if (answer != QMessageBox::Yes)
+    // Deleting is the only destructive choice in this flow, so the confirmation uses the
+    // application's dialog and names the consequence instead of a generic OK button.
+    MessageDialog dialog(
+        tr("Delete automatic backups"),
+        tr("Delete %1 automatic backup(s)? Their unsaved content will be lost.")
+            .arg(m_candidates.size()),
+        this);
+    dialog.setProjectModal();
+    dialog.addButton(tr("Cancel"), -1, QDialogButtonBox::RejectRole);
+    dialog.addButton(tr("Delete"), 1, QDialogButtonBox::DestructiveRole);
+    if (dialog.exec() != 1)
         return;
     m_deleteRequested = true;
     accept();
