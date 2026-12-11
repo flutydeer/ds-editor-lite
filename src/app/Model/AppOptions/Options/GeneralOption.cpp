@@ -85,6 +85,7 @@ void GeneralOption::load(const QJsonObject &object) {
         speakerMixPresets = object[speakerMixPresetsKey];
 
     load_drawParamWithFinger(object);
+    load_autoRecoveryEnabled(object);
 
     if (object.contains(gameDirKey))
         gameDir = object[gameDirKey].toString();
@@ -108,6 +109,7 @@ void GeneralOption::save(QJsonObject &object) {
         {recentProjectFilesKey,     QJsonArray::fromStringList(recentProjectFiles)},
         {speakerMixPresetsKey,      speakerMixPresets                             },
         serialize_drawParamWithFinger(),
+        serialize_autoRecoveryEnabled(),
         serialize_gameDir(),
         serialize_rmvpePath(),
         serialize_libreSVIPPath()

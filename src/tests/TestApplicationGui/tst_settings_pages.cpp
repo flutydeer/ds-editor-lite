@@ -14,6 +14,8 @@
 #include "UI/Dialogs/Options/Pages/AutomationPage.h"
 #include "UI/Dialogs/Options/Pages/InferencePage.h"
 #include "Modules/Inference/ExecutionProvider.h"
+#include "Modules/AutoRecover/AutoRecoverScheduler.h"
+#include "Modules/AutoRecover/AutoRecoverStore.h"
 #include "UI/Dialogs/Options/Pages/GeneralPage.h"
 #include "UI/Dialogs/Options/Pages/AppearancePage.h"
 #include "UI/Dialogs/Options/Pages/DeveloperPage.h"
@@ -203,7 +205,7 @@ void ApplicationGuiTests::experimentalSettingsPersistWhenRestartIsDeferred() {
         QVERIFY(engineState);
         engineStateModel = engineState->model();
         QVERIFY(engineStateModel);
-        auto *backend = page->findChild<ComboBox *>();
+        auto *backend = page->findChild<ComboBox *>("developerEditorRenderBackend");
         QVERIFY(backend);
         page->ensureWidgetVisible(backend);
         const auto config = appOptions->configPath();
@@ -256,7 +258,7 @@ void ApplicationGuiTests::experimentalSettingsPersistWhenRestartIsDeferred() {
         return;
     auto *page = reopened.findChild<DeveloperPage *>();
     QVERIFY(page);
-    auto *backend = page->findChild<ComboBox *>();
+    auto *backend = page->findChild<ComboBox *>("developerEditorRenderBackend");
     QVERIFY(backend);
     QCOMPARE(backend->currentData().toInt(), experimental);
     QVERIFY(!reopened.findChild<RestartDialog *>());
@@ -1699,4 +1701,83 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
     QVERIFY(!clean->isEnabled());
     QVERIFY(QFileInfo::exists(otherPath));
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::enablingRecoveryProtectsUnsavedWork() {
+    auto &runtime = *context->m_coreRuntime;
+    const auto settings = runtime.settings().getSettings();
+    QVERIFY(settings);
+    auto general = settings.get().general;
+    const auto restoreOptions = qScopeGuard(
+        [&] { QVERIFY(runtime.settings().updateGeneral({}, settings.get().general)); });
+    auto *scheduler = context->autoRecover();
+    QVERIFY(scheduler);
+    // Snapshots have to happen inside the test instead of thirty seconds later.
+    scheduler->setTimings(20, 20, 5);
+    const auto restoreTimings = qScopeGuard([scheduler] { scheduler->setTimings(30000, 300000, 1000); });
+
+    general.autoRecoveryEnabled = false;
+    QVERIFY(runtime.settings().updateGeneral({}, general));
+
+    Automation::TrackDraftDto track;
+    track.name = QStringLiteral("Unsaved work");
+    QVERIFY(runtime.project().insertTrack(commandContext(), 0, track));
+    QVERIFY(!historyManager->isOnSavePoint());
+    // Nothing may be written while the option is off, even with the short test timings.
+    QTest::qWait(200);
+    QVERIFY(AutoRecover::pendingBackups().isEmpty());
+
+    // Switching the option back on has to protect the work that is already unsaved.
+    general.autoRecoveryEnabled = true;
+    QVERIFY(runtime.settings().updateGeneral({}, general));
+    QTRY_VERIFY_WITH_TIMEOUT(!AutoRecover::pendingBackups().isEmpty(), 5000);
+}
+
+// Returning to the save point must not adopt changes another program made to the project file: the
+// baseline belongs to the last load or save, so a later crash still detaches from that file.
+void ApplicationGuiTests::undoToSavePointKeepsTheSavedFileBaseline() {
+    auto &runtime = *context->m_coreRuntime;
+    auto *scheduler = context->autoRecover();
+    QVERIFY(scheduler);
+    scheduler->setTimings(20, 20, 5);
+    const auto restoreTimings =
+        qScopeGuard([scheduler] { scheduler->setTimings(30000, 300000, 1000); });
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto projectPath = directory.filePath(QStringLiteral("Baseline.dspx"));
+    QVERIFY(runtime.documents().saveDocument(commandContext(), projectPath));
+    QVERIFY(historyManager->isOnSavePoint());
+    const auto savedSize = QFileInfo(projectPath).size();
+    QVERIFY(savedSize > 0);
+
+    Automation::TrackDraftDto firstEdit;
+    firstEdit.name = QStringLiteral("First edit");
+    QVERIFY(runtime.project().insertTrack(commandContext(), 0, firstEdit));
+    QVERIFY(!historyManager->isOnSavePoint());
+
+    // Another program rewrites the project file while this document stays open.
+    {
+        QFile file(projectPath);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QVERIFY(file.write(QByteArrayLiteral("{}")) == 2);
+    }
+    QVERIFY(QFileInfo(projectPath).size() != savedSize);
+
+    historyManager->undo();
+    QVERIFY(historyManager->isOnSavePoint());
+    // The transition back to the save point is where the file used to be read again.
+    QTest::qWait(100);
+
+    Automation::TrackDraftDto secondEdit;
+    secondEdit.name = QStringLiteral("Second edit");
+    QVERIFY(runtime.project().insertTrack(commandContext(), 0, secondEdit));
+    QTRY_VERIFY_WITH_TIMEOUT(!AutoRecover::pendingBackups().isEmpty(), 5000);
+    const auto backups = AutoRecover::pendingBackups();
+    const auto written = std::find_if(backups.cbegin(), backups.cend(), [&](const auto &metadata) {
+        return QFileInfo(metadata.originalPath).fileName() == QFileInfo(projectPath).fileName();
+    });
+    QVERIFY(written != backups.cend());
+    QVERIFY(written->hasBaseline);
+    QCOMPARE(written->baselineSize, savedSize);
 }

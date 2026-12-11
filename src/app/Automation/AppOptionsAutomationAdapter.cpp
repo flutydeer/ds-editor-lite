@@ -51,6 +51,7 @@ namespace Automation {
                 .libreSvipPath = value->libreSVIPPath,
                 .drawParamWithFinger = value->drawParamWithFinger,
                 .projectWindowMode = value->projectWindowMode,
+                .autoRecoveryEnabled = value->autoRecoveryEnabled,
             };
         }
 
@@ -66,6 +67,7 @@ namespace Automation {
             target->libreSVIPPath = value.libreSvipPath;
             target->drawParamWithFinger = value.drawParamWithFinger;
             target->projectWindowMode = value.projectWindowMode;
+            target->autoRecoveryEnabled = value.autoRecoveryEnabled;
         }
 
         AppearanceSettingsDto captureAppearance(AppOptions *options) {
@@ -157,6 +159,7 @@ namespace Automation {
                                                DeveloperOption::EditorRenderBackend::RhiExperimental
                                            ? EditorRenderBackend::RhiExperimental
                                            : EditorRenderBackend::Legacy,
+                .autoRecoveryRetentionDays = value->autoRecoveryRetentionDays,
             };
         }
 
@@ -173,6 +176,7 @@ namespace Automation {
                 value.editorRenderBackend == EditorRenderBackend::RhiExperimental
                     ? DeveloperOption::EditorRenderBackend::RhiExperimental
                     : DeveloperOption::EditorRenderBackend::Legacy;
+            target->autoRecoveryRetentionDays = value.autoRecoveryRetentionDays;
         }
 
         G2pLanguageSettingsDto captureG2pLanguage(AppOptions *options) {

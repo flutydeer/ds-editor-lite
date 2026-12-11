@@ -319,6 +319,9 @@ int main(int argc, char *argv[]) {
                 coordinator.enableAdmission();
                 logStage(QStringLiteral("event_loop_ready"));
             });
+            // Offered after the startup document finished loading, so a project given on the
+            // command line stays in front of the recovery dialog.
+            windows.offerRecoveredDocuments();
             WindowChromeCapture::armIfRequested(w);
 
             const auto time = static_cast<double>(mstimer.nsecsElapsed()) / 1000000.0;

@@ -13,6 +13,7 @@
 #include <lite/GUI/Controls/SwitchButton.h>
 #include <lite/Support/StringUtils.h>
 #include "Utils/AppDumpDirectory.h"
+#include "Utils/AppAutoRecoverDirectory.h"
 #include "Utils/AppLogDirectory.h"
 
 #include <synthrt/Core/Core/Runtime.h>
@@ -81,6 +82,7 @@ bool DeveloperPage::applyOptions() {
                 static_cast<int>(DeveloperOption::EditorRenderBackend::RhiExperimental)
             ? Automation::EditorRenderBackend::RhiExperimental
             : Automation::EditorRenderBackend::Legacy;
+    settings.autoRecoveryRetentionDays = m_cbxRecoveryRetention->currentData().toInt();
     if (runtime->settings().updateDeveloper({}, settings))
         return true;
 
@@ -132,6 +134,7 @@ QWidget *DeveloperPage::createContentWidget() {
     connect(m_swHideMainMenuInWindow, &SwitchButton::toggled, this, &DeveloperPage::modifyOption);
 
     m_cbxEditorRenderBackend = new ComboBox;
+    m_cbxEditorRenderBackend->setObjectName("developerEditorRenderBackend");
     m_cbxEditorRenderBackend->addItem(
         tr("Legacy (QGraphicsView)"),
         static_cast<int>(DeveloperOption::EditorRenderBackend::Legacy));
@@ -162,10 +165,34 @@ QWidget *DeveloperPage::createContentWidget() {
     connect(m_btnOpenDumpFolder, &Button::clicked, this,
             [] { AppDumpDirectory::openDumpDirectory(); });
 
+    m_cbxRecoveryRetention = new ComboBox;
+    m_cbxRecoveryRetention->addItem(tr("7 days"), 7);
+    m_cbxRecoveryRetention->addItem(tr("30 days"), 30);
+    m_cbxRecoveryRetention->addItem(tr("90 days"), 90);
+    m_cbxRecoveryRetention->addItem(tr("Keep until the size limit"), 0);
+    {
+        const auto index = m_cbxRecoveryRetention->findData(option->autoRecoveryRetentionDays);
+        m_cbxRecoveryRetention->setCurrentIndex(index >= 0 ? index : 1);
+    }
+    connect(m_cbxRecoveryRetention, &ComboBox::currentIndexChanged, this,
+            &DeveloperPage::modifyOption);
+
+    m_btnOpenRecoveryFolder = new Button(tr("Open Folder..."), this);
+    connect(m_btnOpenRecoveryFolder, &Button::clicked, this,
+            [] { AppAutoRecoverDirectory::openAutoRecoverDirectory(); });
+
     const auto appDataCard = new OptionListCard(tr("App Data"));
     appDataCard->addItem(tr("Config File"), m_btnOpenConfigFolder);
     appDataCard->addItem(tr("Log Folder"), m_btnOpenLogFolder);
     appDataCard->addItem(tr("Dump Folder"), m_btnOpenDumpFolder);
+
+    const auto recoveryCard = new OptionListCard(tr("Document Recovery"));
+    recoveryCard->addItem(
+        tr("Keep unhandled backups"),
+        tr("Backups of documents that were not closed normally are kept this long. Entries you "
+           "handle in the recovery dialog are deleted immediately."),
+        m_cbxRecoveryRetention);
+    recoveryCard->addItem(tr("Backup Folder"), m_btnOpenRecoveryFolder);
 
     const auto diagnosticsCard = new OptionListCard(tr("Diagnostics"));
     diagnosticsCard->addItem(tr("Enable diagnostic output"),
@@ -407,6 +434,7 @@ QWidget *DeveloperPage::createContentWidget() {
     // page always ends flush with the last card.
     mainLayout->addWidget(appDataCard, 0);
     mainLayout->addWidget(diagnosticsCard, 0);
+    mainLayout->addWidget(recoveryCard, 0);
     mainLayout->addWidget(experimentalCard, 0);
     mainLayout->addWidget(inferStateCard, 1);
     mainLayout->setContentsMargins({});

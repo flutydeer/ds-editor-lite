@@ -12,6 +12,7 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/ProjectModel/AppModel/Clip.h>
+#include <lite/ProjectModel/AppModel/AudioClip.h>
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include <lite/History/HistoryManager.h>
@@ -138,6 +139,13 @@ void DocumentWorkflowController::requestNew() {
 
 void DocumentWorkflowController::requestOpen(const QString &path) {
     begin(DocumentOperation::Open, path);
+}
+
+void DocumentWorkflowController::requestRestore(const QString &backupPath,
+                                                const QString &restorePath,
+                                                const QString &projectName,
+                                                const QString &referenceDirectory) {
+    begin(DocumentOperation::Restore, backupPath, restorePath, projectName, referenceDirectory);
 }
 
 void DocumentWorkflowController::requestImport(const QString &path) {
@@ -418,9 +426,15 @@ void DocumentWorkflowController::initializeStateMachine() {
     m_machine->start();
 }
 
-void DocumentWorkflowController::begin(const DocumentOperation operation, const QString &filePath) {
+void DocumentWorkflowController::begin(const DocumentOperation operation, const QString &filePath,
+                                       const QString &restorePath,
+                                       const QString &restoreProjectName,
+                                       const QString &restoreReferenceDirectory) {
     if (!m_machine->isRunning()) {
-        QTimer::singleShot(0, this, [this, operation, filePath] { begin(operation, filePath); });
+        QTimer::singleShot(0, this, [this, operation, filePath, restorePath, restoreProjectName,
+                                     restoreReferenceDirectory] {
+            begin(operation, filePath, restorePath, restoreProjectName, restoreReferenceDirectory);
+        });
         return;
     }
     // Once the host has committed the exit, no new document decision may start: it
@@ -440,6 +454,9 @@ void DocumentWorkflowController::begin(const DocumentOperation operation, const 
     }
     m_pending.operation = operation;
     m_pending.filePath = filePath;
+    m_pending.restorePath = restorePath;
+    m_pending.restoreProjectName = restoreProjectName;
+    m_pending.restoreReferenceDirectory = restoreReferenceDirectory;
     m_busy = true;
     emit busyChanged(true);
     emit beginRequested();
@@ -448,7 +465,8 @@ void DocumentWorkflowController::begin(const DocumentOperation operation, const 
 void DocumentWorkflowController::validatePendingRequest() {
     const bool hasPreparedProject = !std::holds_alternative<std::monostate>(m_prepared);
     if (!hasPreparedProject && (m_pending.operation == DocumentOperation::Open ||
-                                m_pending.operation == DocumentOperation::Import)) {
+                                m_pending.operation == DocumentOperation::Import ||
+                                m_pending.operation == DocumentOperation::Restore)) {
         if (!QFile::exists(m_pending.filePath)) {
             m_error = {tr("File not found"), tr("File does not exist: %1").arg(m_pending.filePath)};
             m_validationResult = ValidationResult::Fail;
@@ -457,10 +475,10 @@ void DocumentWorkflowController::validatePendingRequest() {
         }
         const auto suffix = QFileInfo(m_pending.filePath).suffix().toLower();
         bool supported = false;
-        if (m_pending.operation == DocumentOperation::Open) {
+        if (m_pending.operation != DocumentOperation::Import) {
             const auto handler = projectFormatRegistry->resolveByPath(m_pending.filePath);
             supported = handler != nullptr && handler->descriptor().canOpen;
-        } else if (m_pending.operation == DocumentOperation::Import) {
+        } else {
             const auto handler = projectFormatRegistry->resolveByPath(m_pending.filePath);
             supported = handler != nullptr && handler->descriptor().canImport;
         }
@@ -474,7 +492,8 @@ void DocumentWorkflowController::validatePendingRequest() {
 
     const bool needsGuard = m_pending.termination.has_value() ||
                             m_pending.operation == DocumentOperation::New ||
-                            m_pending.operation == DocumentOperation::Open;
+                            m_pending.operation == DocumentOperation::Open ||
+                            m_pending.operation == DocumentOperation::Restore;
     if (needsGuard && !m_skipSaveGuard) {
         auto *runtime = automationRuntime();
         const auto context = workflowCommitContext(runtime, m_pending.generationAnchor);
@@ -793,25 +812,45 @@ bool DocumentWorkflowController::commitReplace(ReplaceProjectPayload &&payload,
                                                const Automation::CommandContext &context) {
     auto *runtime = automationRuntime();
     const bool isNew = m_pending.operation == DocumentOperation::New;
+    const bool isRestore = m_pending.operation == DocumentOperation::Restore;
     const auto operationId = isNew ? Automation::OperationIds::documents::commit_new
                                    : Automation::OperationIds::documents::commit_open;
-    const bool saved = isNew || payload.sourceKind == ProjectSourceKind::Native;
+    // A restored document keeps its recorded identity instead of the backup file's path, and it
+    // starts off its save point so the next save publishes the recovered content.
+    const auto restoredPath = m_pending.restorePath;
+    const bool native = payload.sourceKind == ProjectSourceKind::Native;
+    const bool saved = !isRestore && (isNew || native);
+    const auto path = isRestore ? restoredPath : (native ? payload.sourcePath : QString());
+    const auto name = isRestore ? m_pending.restoreProjectName
+                                : (native ? QFileInfo(payload.sourcePath).fileName()
+                                          : payload.displayName);
+    const auto sourcePath = isRestore ? restoredPath : payload.sourcePath;
+    if (isRestore) {
+        // The loader anchored audio references on the backup folder. The content was encoded
+        // against the original project folder, so restore that anchor before the model is
+        // committed, otherwise the next save rewrites every relative audio path from the wrong
+        // directory.
+        const auto &referenceDirectory = m_pending.restoreReferenceDirectory;
+        for (const auto &track : payload.model.tracks) {
+            for (auto *clip : track->clips()) {
+                if (auto *audio = qobject_cast<AudioClip *>(clip))
+                    audio->setReferenceDirectory(referenceDirectory);
+            }
+        }
+    }
     const auto draft = Automation::documentDraftDto(payload.model, payload.loopSettings);
     Automation::AutomationResult<Automation::MutationResult> result =
-        isNew
-            ? runtime->documents().commitNewDocument(context, draft)
-            : runtime->documents().commitOpenedDocument(
-                  context, draft,
-                  payload.sourceKind == ProjectSourceKind::Native ? payload.sourcePath : QString(),
-                  payload.sourceKind == ProjectSourceKind::Native
-                      ? QFileInfo(payload.sourcePath).fileName()
-                      : payload.displayName,
-                  saved, payload.sourcePath);
+        isNew ? runtime->documents().commitNewDocument(context, draft)
+              : runtime->documents().commitOpenedDocument(context, draft, path, name, saved,
+                                                          sourcePath);
     if (!result) {
         logWorkflowFailure(m_pending.requestId, operationId, result.getError());
         m_error = {tr("Failed to apply project"), result.getError().message};
         return false;
     }
+
+    if (isRestore)
+        emit restoreCommitted(m_pending.filePath);
 
     return true;
 }

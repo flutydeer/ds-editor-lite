@@ -26,6 +26,8 @@ namespace Automation {
         bool drawParamWithFinger = false;
         AppOptionsGlobal::ProjectWindowMode projectWindowMode =
             AppOptionsGlobal::ProjectWindowMode::Ask;
+        // Appended last so existing designated initializers keep compiling.
+        bool autoRecoveryEnabled = true;
 
         friend bool operator==(const GeneralSettingsDto &, const GeneralSettingsDto &) = default;
     };
@@ -87,6 +89,8 @@ namespace Automation {
         bool enablePanelDetach = false;
         bool hideMainMenuInWindow = false;
         EditorRenderBackend editorRenderBackend = EditorRenderBackend::Legacy;
+        // Appended last so existing designated initializers keep compiling.
+        int autoRecoveryRetentionDays = 30;
 
         friend bool operator==(const DeveloperSettingsDto &,
                                const DeveloperSettingsDto &) = default;
