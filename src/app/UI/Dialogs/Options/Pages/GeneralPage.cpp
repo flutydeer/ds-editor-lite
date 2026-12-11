@@ -40,9 +40,12 @@ bool GeneralPage::confirmDisablingAutoRecovery() {
         if (answer != QMessageBox::Yes)
             return false;
     }
-    // The dialog can only offer what still exists on disk.
-    if (auto *manager = DocumentWindowManager::instance())
+    // The dialog can only offer what still exists on disk, and a publication that is still
+    // running must not put the deleted content back.
+    if (auto *manager = DocumentWindowManager::instance()) {
         manager->dismissRecoveryDialog();
+        manager->discardRecoveryBackups();
+    }
     AutoRecover::removeAll();
     return true;
 }

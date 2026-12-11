@@ -371,6 +371,13 @@ void DocumentWindowManager::dismissRecoveryDialog() {
         m_recoveryDialog->close();
 }
 
+void DocumentWindowManager::discardRecoveryBackups() {
+    for (const auto &entry : m_documents) {
+        if (auto *scheduler = entry->context->autoRecover())
+            scheduler->discardBackup();
+    }
+}
+
 bool DocumentWindowManager::documentClosing(const AppContext *context) const {
     for (const auto &entry : m_documents) {
         if (entry->context == context)
@@ -401,9 +408,16 @@ void DocumentWindowManager::restoreDocuments(
             document.openingPath =
                 DocumentWorkflowPathUtils::normalizedProjectPath(candidate.restorePath);
         }
+        // The backup encoded audio paths relative to the original project folder, not to the
+        // backup folder the loader saw.
+        const auto &metadata = candidate.metadata;
+        const auto referenceDirectory =
+            QFileInfo(metadata.originalPath.isEmpty() ? candidate.restorePath
+                                                      : metadata.originalPath)
+                .absolutePath();
         documentWorkflowController->requestRestore(
-            AutoRecover::contentPath(candidate.metadata.backupId), candidate.restorePath,
-            candidate.metadata.projectName);
+            AutoRecover::contentPath(metadata.backupId), candidate.restorePath,
+            metadata.projectName, referenceDirectory);
     }
 }
 

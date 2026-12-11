@@ -12,6 +12,7 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/ProjectModel/AppModel/Clip.h>
+#include <lite/ProjectModel/AppModel/AudioClip.h>
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include <lite/History/HistoryManager.h>
@@ -142,8 +143,9 @@ void DocumentWorkflowController::requestOpen(const QString &path) {
 
 void DocumentWorkflowController::requestRestore(const QString &backupPath,
                                                 const QString &restorePath,
-                                                const QString &projectName) {
-    begin(DocumentOperation::Restore, backupPath, restorePath, projectName);
+                                                const QString &projectName,
+                                                const QString &referenceDirectory) {
+    begin(DocumentOperation::Restore, backupPath, restorePath, projectName, referenceDirectory);
 }
 
 void DocumentWorkflowController::requestImport(const QString &path) {
@@ -426,10 +428,12 @@ void DocumentWorkflowController::initializeStateMachine() {
 
 void DocumentWorkflowController::begin(const DocumentOperation operation, const QString &filePath,
                                        const QString &restorePath,
-                                       const QString &restoreProjectName) {
+                                       const QString &restoreProjectName,
+                                       const QString &restoreReferenceDirectory) {
     if (!m_machine->isRunning()) {
-        QTimer::singleShot(0, this, [this, operation, filePath, restorePath, restoreProjectName] {
-            begin(operation, filePath, restorePath, restoreProjectName);
+        QTimer::singleShot(0, this, [this, operation, filePath, restorePath, restoreProjectName,
+                                     restoreReferenceDirectory] {
+            begin(operation, filePath, restorePath, restoreProjectName, restoreReferenceDirectory);
         });
         return;
     }
@@ -452,6 +456,7 @@ void DocumentWorkflowController::begin(const DocumentOperation operation, const 
     m_pending.filePath = filePath;
     m_pending.restorePath = restorePath;
     m_pending.restoreProjectName = restoreProjectName;
+    m_pending.restoreReferenceDirectory = restoreReferenceDirectory;
     m_busy = true;
     emit busyChanged(true);
     emit beginRequested();
@@ -820,6 +825,19 @@ bool DocumentWorkflowController::commitReplace(ReplaceProjectPayload &&payload,
                                 : (native ? QFileInfo(payload.sourcePath).fileName()
                                           : payload.displayName);
     const auto sourcePath = isRestore ? restoredPath : payload.sourcePath;
+    if (isRestore) {
+        // The loader anchored audio references on the backup folder. The content was encoded
+        // against the original project folder, so restore that anchor before the model is
+        // committed, otherwise the next save rewrites every relative audio path from the wrong
+        // directory.
+        const auto &referenceDirectory = m_pending.restoreReferenceDirectory;
+        for (const auto &track : payload.model.tracks) {
+            for (auto *clip : track->clips()) {
+                if (auto *audio = qobject_cast<AudioClip *>(clip))
+                    audio->setReferenceDirectory(referenceDirectory);
+            }
+        }
+    }
     const auto draft = Automation::documentDraftDto(payload.model, payload.loopSettings);
     Automation::AutomationResult<Automation::MutationResult> result =
         isNew ? runtime->documents().commitNewDocument(context, draft)

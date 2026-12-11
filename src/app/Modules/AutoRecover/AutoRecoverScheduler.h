@@ -42,7 +42,8 @@ private:
     void takeSnapshot();
     void refreshBaseline();
     [[nodiscard]] bool isDirty() const;
-    [[nodiscard]] bool writingAllowed() const;
+    [[nodiscard]] bool canSchedule() const;
+    [[nodiscard]] bool documentBusy() const;
     [[nodiscard]] int currentDelayMs() const;
 
     AppContext *m_context;

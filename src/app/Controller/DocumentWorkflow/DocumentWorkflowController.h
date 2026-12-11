@@ -47,9 +47,11 @@ public:
     void requestImport(const QString &path);
     // Loads a recovery backup into this document. The document takes the given identity instead of
     // the backup file's path and starts off its save point, so the user keeps whatever the backup
-    // captured and the next save follows the normal workflow.
+    // captured and the next save follows the normal workflow. The reference directory is the folder
+    // the backup encoded its audio paths against, which is the original project folder rather than
+    // the backup folder.
     void requestRestore(const QString &backupPath, const QString &restorePath,
-                        const QString &projectName);
+                        const QString &projectName, const QString &referenceDirectory);
     void requestSave();
     void requestSaveAs();
     TerminationRequestResult
@@ -125,11 +127,13 @@ private:
         QString filePath;
         QString restorePath;
         QString restoreProjectName;
+        QString restoreReferenceDirectory;
     };
 
     void initializeStateMachine();
     void begin(DocumentOperation operation, const QString &filePath = {},
-               const QString &restorePath = {}, const QString &restoreProjectName = {});
+               const QString &restorePath = {}, const QString &restoreProjectName = {},
+               const QString &restoreReferenceDirectory = {});
     void validatePendingRequest();
     void askSaveDecision();
     void askSavePath();

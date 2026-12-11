@@ -63,6 +63,9 @@ public:
     void offerRecoveredDocuments();
     // Closes the recovery offer, e.g. when the settings page deletes the backups it lists.
     void dismissRecoveryDialog();
+    // Drops the backup of every document, including publications still running in the background.
+    // Used before the settings page deletes the whole backup folder.
+    void discardRecoveryBackups();
     // True while the window that hosts this document is being closed. Unlike find(), this also
     // reports the document that is already leaving, which is when a recovery snapshot must stop.
     [[nodiscard]] bool documentClosing(const AppContext *context) const;

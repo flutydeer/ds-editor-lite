@@ -78,6 +78,10 @@ void AutoRecoverScheduler::discardBackup() {
     m_supersededBackupId.clear();
     m_firstSnapshotPending = true;
     m_backoffFactor = 1;
+    // A document that is still dirty needs its backup back once the caller's reason for dropping
+    // it is over, e.g. when the switch was turned off and on again.
+    if (isDirty() && canSchedule())
+        armTimer(currentDelayMs());
 }
 
 bool AutoRecoverScheduler::isDirty() const {
@@ -85,7 +89,7 @@ bool AutoRecoverScheduler::isDirty() const {
     return history != nullptr && !history->isOnSavePoint();
 }
 
-bool AutoRecoverScheduler::writingAllowed() const {
+bool AutoRecoverScheduler::canSchedule() const {
     const auto *runtime = m_context->m_coreRuntime.get();
     if (runtime == nullptr || runtime->shutdownCommitted())
         return false;
@@ -93,13 +97,16 @@ bool AutoRecoverScheduler::writingAllowed() const {
     if (m_context->m_appOptions == nullptr || m_context->m_appOptions->general() == nullptr ||
         !m_context->m_appOptions->general()->autoRecoveryEnabled)
         return false;
-    if (runtime->documentBusy(runtime->documentVersion().documentId))
-        return false;
     if (auto *manager = DocumentWindowManager::instance()) {
         if (manager->terminating() || manager->documentClosing(m_context))
             return false;
     }
     return true;
+}
+
+bool AutoRecoverScheduler::documentBusy() const {
+    const auto *runtime = m_context->m_coreRuntime.get();
+    return runtime != nullptr && runtime->documentBusy(runtime->documentVersion().documentId);
 }
 
 int AutoRecoverScheduler::currentDelayMs() const {
@@ -118,9 +125,9 @@ void AutoRecoverScheduler::onHistoryChanged() {
         QTimer::singleShot(0, this, &AutoRecoverScheduler::refreshBaseline);
         return;
     }
-    if (!writingAllowed())
-        return;
-    if (!m_armTimer.isActive())
+    // Arm even while the document is busy: a restore commits its dirty history in the middle of
+    // the workflow, and no later signal would start the first backup otherwise.
+    if (canSchedule() && !m_armTimer.isActive())
         armTimer(currentDelayMs());
 }
 
@@ -129,10 +136,16 @@ void AutoRecoverScheduler::armTimer(const int delayMs) {
 }
 
 void AutoRecoverScheduler::onArmTimeout() {
-    if (!isDirty() || !writingAllowed())
+    if (!isDirty() || !canSchedule())
         return;
     if (m_write != nullptr) {
         // The previous publication is still running; let it finish and check again afterwards.
+        armTimer(m_quietMs);
+        return;
+    }
+    if (documentBusy()) {
+        // A replacement or a long task owns the document. Retry instead of dropping the backup
+        // for the rest of the session.
         armTimer(m_quietMs);
         return;
     }
@@ -248,6 +261,6 @@ void AutoRecoverScheduler::onWriteFinished(AutoRecoverWriteTask *task) {
         m_backoffFactor = 1;
     }
 
-    if (isDirty() && writingAllowed() && !m_armTimer.isActive())
+    if (isDirty() && canSchedule() && !m_armTimer.isActive())
         armTimer(currentDelayMs());
 }
