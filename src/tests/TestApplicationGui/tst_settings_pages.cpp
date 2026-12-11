@@ -14,6 +14,8 @@
 #include "UI/Dialogs/Options/Pages/AutomationPage.h"
 #include "UI/Dialogs/Options/Pages/InferencePage.h"
 #include "Modules/Inference/ExecutionProvider.h"
+#include "Modules/AutoRecover/AutoRecoverScheduler.h"
+#include "Modules/AutoRecover/AutoRecoverStore.h"
 #include "UI/Dialogs/Options/Pages/GeneralPage.h"
 #include "UI/Dialogs/Options/Pages/AppearancePage.h"
 #include "UI/Dialogs/Options/Pages/DeveloperPage.h"
@@ -1699,4 +1701,34 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
     QVERIFY(!clean->isEnabled());
     QVERIFY(QFileInfo::exists(otherPath));
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::enablingRecoveryProtectsUnsavedWork() {
+    auto &runtime = *context->m_coreRuntime;
+    const auto settings = runtime.settings().getSettings();
+    QVERIFY(settings);
+    auto general = settings.get().general;
+    const auto restoreOptions = qScopeGuard(
+        [&] { QVERIFY(runtime.settings().updateGeneral({}, settings.get().general)); });
+    auto *scheduler = context->autoRecover();
+    QVERIFY(scheduler);
+    // Snapshots have to happen inside the test instead of thirty seconds later.
+    scheduler->setTimings(20, 20, 5);
+    const auto restoreTimings = qScopeGuard([scheduler] { scheduler->setTimings(30000, 300000, 1000); });
+
+    general.autoRecoveryEnabled = false;
+    QVERIFY(runtime.settings().updateGeneral({}, general));
+
+    Automation::TrackDraftDto track;
+    track.name = QStringLiteral("Unsaved work");
+    QVERIFY(runtime.project().insertTrack(commandContext(), 0, track));
+    QVERIFY(!historyManager->isOnSavePoint());
+    // Nothing may be written while the option is off, even with the short test timings.
+    QTest::qWait(200);
+    QVERIFY(AutoRecover::pendingBackups().isEmpty());
+
+    // Switching the option back on has to protect the work that is already unsaved.
+    general.autoRecoveryEnabled = true;
+    QVERIFY(runtime.settings().updateGeneral({}, general));
+    QTRY_VERIFY_WITH_TIMEOUT(!AutoRecover::pendingBackups().isEmpty(), 5000);
 }

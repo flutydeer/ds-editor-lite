@@ -45,6 +45,21 @@ AutoRecoverScheduler::AutoRecoverScheduler(AppContext *context, QObject *parent)
         connect(history, &HistoryManager::savePointChanged, this,
                 &AutoRecoverScheduler::onHistoryChanged);
     }
+    if (m_context->m_appOptions != nullptr) {
+        // History signals alone cannot recover a document whose work became unsaved while the
+        // option was off: switching it back on has to arm the snapshots that are missing.
+        connect(m_context->m_appOptions, &AppOptions::optionsChanged, this,
+                [this](const AppOptionsGlobal::Option option) {
+                    if (option != AppOptionsGlobal::General && option != AppOptionsGlobal::All)
+                        return;
+                    if (!canSchedule()) {
+                        m_armTimer.stop();
+                        return;
+                    }
+                    if (isDirty() && !m_armTimer.isActive())
+                        armTimer(currentDelayMs());
+                });
+    }
     onHistoryChanged();
 }
 
