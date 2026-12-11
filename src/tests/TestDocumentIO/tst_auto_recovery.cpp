@@ -341,3 +341,29 @@ void DocumentIOTests::expiredBackupIsRemoved() {
     QCOMPARE(report.expired, 1);
     QVERIFY(!QFileInfo::exists(AutoRecover::contentPath(metadata.backupId)));
 }
+
+void DocumentIOTests::restoringRechecksTheOriginalFileFingerprint() {
+    QTemporaryDir root;
+    const ScopedDataRoot dataRoot(root.path());
+    const auto content = projectContent();
+    QVERIFY(!content.isEmpty());
+    const auto originalPath = root.filePath(QStringLiteral("Edited.dspx"));
+    writeFile(originalPath, content);
+
+    auto metadata = metadataFor(newBackupId(), originalPath);
+    recordBaseline(metadata, originalPath);
+    storeBackup(metadata, content);
+
+    AutoRecover::RecoveryCandidate candidate;
+    candidate.metadata = metadata;
+    candidate.restorePath = originalPath;
+    QCOMPARE(AutoRecover::restorablePath(candidate), originalPath);
+
+    // Another program rewrites the file while the recovery dialog waits for an answer.
+    writeFile(originalPath, content.left(content.size() / 2));
+    QVERIFY(AutoRecover::restorablePath(candidate).isEmpty());
+
+    // A file that disappeared keeps its path: writing the recovered document there loses nothing.
+    QVERIFY(QFile::remove(originalPath));
+    QCOMPARE(AutoRecover::restorablePath(candidate), originalPath);
+}

@@ -412,4 +412,16 @@ namespace AutoRecover {
         return report;
     }
 
+    QString restorablePath(const RecoveryCandidate &candidate) {
+        if (candidate.restorePath.isEmpty())
+            return {};
+        const QFileInfo original(candidate.restorePath);
+        // A file that is gone can be written again in its place without losing anything.
+        if (!original.isFile())
+            return candidate.restorePath;
+        if (baselineMatches(candidate.metadata, original))
+            return candidate.restorePath;
+        return {};
+    }
+
 }

@@ -408,20 +408,21 @@ void DocumentWindowManager::restoreDocuments(
         auto &document = reuse != nullptr ? *reuse : createDocument();
         reuse = nullptr;
         const SingletonRegistry::Scope scope(document.context->services());
-        if (!candidate.restorePath.isEmpty()) {
-            document.openingPath =
-                DocumentWorkflowPathUtils::normalizedProjectPath(candidate.restorePath);
+        // The scan approved this path before the dialog opened. Ask again: the file may have been
+        // rewritten in the meantime, and attaching to it would let a save overwrite those changes.
+        const auto restorePath = AutoRecover::restorablePath(candidate);
+        if (!restorePath.isEmpty()) {
+            document.openingPath = DocumentWorkflowPathUtils::normalizedProjectPath(restorePath);
         }
         // The backup encoded audio paths relative to the original project folder, not to the
         // backup folder the loader saw.
         const auto &metadata = candidate.metadata;
         const auto referenceDirectory =
-            QFileInfo(metadata.originalPath.isEmpty() ? candidate.restorePath
-                                                      : metadata.originalPath)
+            QFileInfo(metadata.originalPath.isEmpty() ? restorePath : metadata.originalPath)
                 .absolutePath();
-        documentWorkflowController->requestRestore(
-            AutoRecover::contentPath(metadata.backupId), candidate.restorePath,
-            metadata.projectName, referenceDirectory);
+        documentWorkflowController->requestRestore(AutoRecover::contentPath(metadata.backupId),
+                                                   restorePath, metadata.projectName,
+                                                   referenceDirectory);
     }
 }
 

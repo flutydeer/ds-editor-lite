@@ -99,6 +99,11 @@ namespace AutoRecover {
     // decide about. Touches the file system only, so it runs off the GUI thread.
     [[nodiscard]] ScanReport scan(const QSet<QString> &openPaths, int retentionDays);
 
+    // The path a candidate may still be restored to. The scan approves it from the fingerprint it
+    // read, but another program can rewrite the file while the dialog waits for an answer, so the
+    // restore asks again here and drops the path instead of letting a save overwrite those changes.
+    [[nodiscard]] QString restorablePath(const RecoveryCandidate &candidate);
+
 }
 
 #endif // AUTORECOVERSTORE_H
