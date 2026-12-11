@@ -1732,3 +1732,52 @@ void ApplicationGuiTests::enablingRecoveryProtectsUnsavedWork() {
     QVERIFY(runtime.settings().updateGeneral({}, general));
     QTRY_VERIFY_WITH_TIMEOUT(!AutoRecover::pendingBackups().isEmpty(), 5000);
 }
+
+// Returning to the save point must not adopt changes another program made to the project file: the
+// baseline belongs to the last load or save, so a later crash still detaches from that file.
+void ApplicationGuiTests::undoToSavePointKeepsTheSavedFileBaseline() {
+    auto &runtime = *context->m_coreRuntime;
+    auto *scheduler = context->autoRecover();
+    QVERIFY(scheduler);
+    scheduler->setTimings(20, 20, 5);
+    const auto restoreTimings =
+        qScopeGuard([scheduler] { scheduler->setTimings(30000, 300000, 1000); });
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto projectPath = directory.filePath(QStringLiteral("Baseline.dspx"));
+    QVERIFY(runtime.documents().saveDocument(commandContext(), projectPath));
+    QVERIFY(historyManager->isOnSavePoint());
+    const auto savedSize = QFileInfo(projectPath).size();
+    QVERIFY(savedSize > 0);
+
+    Automation::TrackDraftDto firstEdit;
+    firstEdit.name = QStringLiteral("First edit");
+    QVERIFY(runtime.project().insertTrack(commandContext(), 0, firstEdit));
+    QVERIFY(!historyManager->isOnSavePoint());
+
+    // Another program rewrites the project file while this document stays open.
+    {
+        QFile file(projectPath);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QVERIFY(file.write(QByteArrayLiteral("{}")) == 2);
+    }
+    QVERIFY(QFileInfo(projectPath).size() != savedSize);
+
+    historyManager->undo();
+    QVERIFY(historyManager->isOnSavePoint());
+    // The transition back to the save point is where the file used to be read again.
+    QTest::qWait(100);
+
+    Automation::TrackDraftDto secondEdit;
+    secondEdit.name = QStringLiteral("Second edit");
+    QVERIFY(runtime.project().insertTrack(commandContext(), 0, secondEdit));
+    QTRY_VERIFY_WITH_TIMEOUT(!AutoRecover::pendingBackups().isEmpty(), 5000);
+    const auto backups = AutoRecover::pendingBackups();
+    const auto written = std::find_if(backups.cbegin(), backups.cend(), [&](const auto &metadata) {
+        return QFileInfo(metadata.originalPath).fileName() == QFileInfo(projectPath).fileName();
+    });
+    QVERIFY(written != backups.cend());
+    QVERIFY(written->hasBaseline);
+    QCOMPARE(written->baselineSize, savedSize);
+}

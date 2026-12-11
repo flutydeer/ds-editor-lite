@@ -31,9 +31,10 @@ public:
     // middle of a burst of edits.
     void setTimings(int firstSnapshotDelayMs, int snapshotIntervalMs, int quietMs);
 
-    // Records the fingerprint of the file the document is based on. A restored document starts
-    // dirty and never returns to its save point, so the clean-history refresh cannot anchor it and
-    // the next backup would look like it no longer matches its file.
+    // Records the fingerprint of the file the document is based on; called after every document
+    // commit, so a load, a save and a restore all anchor their own file. Returning to the save
+    // point does not: the file may have been rewritten by another program in the meantime, and
+    // reading it there would present those changes as this document's own baseline.
     void captureBaseline();
 
 signals:
@@ -45,7 +46,6 @@ private:
     void onWriteFinished(AutoRecoverWriteTask *task);
     void armTimer(int delayMs);
     void takeSnapshot();
-    void refreshBaseline();
     [[nodiscard]] bool isDirty() const;
     [[nodiscard]] bool canSchedule() const;
     [[nodiscard]] bool documentBlocked() const;
@@ -59,6 +59,9 @@ private:
     // previous content readable.
     QString m_backupId;
     QString m_supersededBackupId;
+    // Identity of this document session, written into every backup it publishes. Scanning compares
+    // it to tell a leftover of our own interrupted publication from another session's history.
+    QString m_sessionId;
     AutoRecoverWriteTask *m_write = nullptr;
 
     QString m_baselinePath;

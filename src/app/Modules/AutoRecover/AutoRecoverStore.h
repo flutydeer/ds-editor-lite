@@ -29,6 +29,10 @@ namespace AutoRecover {
         QString backupId;
         // Empty for a project that was never saved to a file.
         QString originalPath;
+        // Editor session that wrote this backup. A later snapshot of one session fully contains
+        // the earlier one, so only same-session copies may be discarded as duplicates. Older
+        // builds wrote no such field, and an empty value means the session is unknown.
+        QString sessionId;
         QString projectName;
         QDateTime writtenAt;
         QString appVersion;
@@ -67,7 +71,11 @@ namespace AutoRecover {
         int unchanged = 0;
         int unreadable = 0;
         int expired = 0;
+        // Same-session snapshots replaced by a newer one and removed.
         int duplicates = 0;
+        // Independent histories of a file another backup already claims; they are offered without
+        // that path instead of being deleted.
+        int detached = 0;
     };
 
     [[nodiscard]] QString directoryPath();
@@ -86,9 +94,9 @@ namespace AutoRecover {
     [[nodiscard]] QList<BackupMetadata> pendingBackups();
     void removeAll();
 
-    // Classifies every backup on disk, removes leftovers, unchanged copies, duplicates and expired
-    // backups, and returns the entries the user still has to decide about. Touches the file system
-    // only, so it runs off the GUI thread.
+    // Classifies every backup on disk, removes leftovers, unchanged copies, superseded snapshots
+    // of one editor session and expired backups, and returns the entries the user still has to
+    // decide about. Touches the file system only, so it runs off the GUI thread.
     [[nodiscard]] ScanReport scan(const QSet<QString> &openPaths, int retentionDays);
 
 }

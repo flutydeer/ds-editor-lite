@@ -130,6 +130,7 @@ private slots:
     void switchingUiLanguagePreservesSettingsAndTheOpenDocument();
     void experimentalSettingsPersistWhenRestartIsDeferred();
     void enablingRecoveryProtectsUnsavedWork();
+    void undoToSavePointKeepsTheSavedFileBaseline();
     void automationAccessInputsPersistAndRejectMissingFolders();
     void automationCustomToolsetInputsPersistAndExportPermissions();
     void automationServerReconfigurationUpdatesAccessAndConnectionDetails();

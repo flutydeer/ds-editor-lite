@@ -36,6 +36,7 @@ namespace {
 
 AutoRecoverScheduler::AutoRecoverScheduler(AppContext *context, QObject *parent)
     : QObject(parent), m_context(context) {
+    m_sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     m_armTimer.setSingleShot(true);
     m_idleTimer.setSingleShot(true);
     connect(&m_armTimer, &QTimer::timeout, this, &AutoRecoverScheduler::onArmTimeout);
@@ -138,7 +139,6 @@ void AutoRecoverScheduler::onHistoryChanged() {
 
     if (!isDirty()) {
         discardBackup();
-        QTimer::singleShot(0, this, &AutoRecoverScheduler::refreshBaseline);
         return;
     }
     // Arm even while the document is busy: a restore commits its dirty history in the middle of
@@ -168,13 +168,6 @@ void AutoRecoverScheduler::onArmTimeout() {
         return;
     }
     takeSnapshot();
-}
-
-void AutoRecoverScheduler::refreshBaseline() {
-    const auto *runtime = m_context->m_coreRuntime.get();
-    if (runtime == nullptr || isDirty())
-        return;
-    captureBaseline();
 }
 
 void AutoRecoverScheduler::captureBaseline() {
@@ -220,6 +213,7 @@ void AutoRecoverScheduler::takeSnapshot() {
     AutoRecover::BackupMetadata metadata;
     metadata.backupId = m_backupId;
     metadata.originalPath = path;
+    metadata.sessionId = m_sessionId;
     metadata.writtenAt = QDateTime::currentDateTime();
     metadata.appVersion = QString::fromLatin1(LiteProductMetadata::Version);
     metadata.contentSize = content.size();

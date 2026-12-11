@@ -56,6 +56,8 @@ private slots:
     void pathOpenedElsewhereDetachesRecoveredPath();
     void unreadableBackupIsHiddenButKept();
     void leftoverMetadataIsRemoved();
-    void newestBackupWinsForSameFile();
+    void newerSnapshotOfTheSameSessionReplacesTheOlderBackup();
+    void independentSessionsKeepBothBackupsForOneFile();
+    void backupsWithoutSessionAreKeptForTheSameFile();
     void expiredBackupIsRemoved();
 };

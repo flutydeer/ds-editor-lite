@@ -24,6 +24,7 @@ namespace {
     constexpr auto kSchemaKey = "schema";
     constexpr auto kBackupIdKey = "backupId";
     constexpr auto kOriginalPathKey = "originalPath";
+    constexpr auto kSessionIdKey = "sessionId";
     constexpr auto kProjectNameKey = "projectName";
     constexpr auto kWrittenAtKey = "writtenAt";
     constexpr auto kAppVersionKey = "appVersion";
@@ -68,6 +69,7 @@ namespace {
         object[kSchemaKey] = metadata.schema;
         object[kBackupIdKey] = metadata.backupId;
         object[kOriginalPathKey] = metadata.originalPath;
+        object[kSessionIdKey] = metadata.sessionId;
         object[kProjectNameKey] = metadata.projectName;
         object[kWrittenAtKey] = metadata.writtenAt.toString(Qt::ISODateWithMs);
         object[kAppVersionKey] = metadata.appVersion;
@@ -92,6 +94,7 @@ namespace {
             return std::nullopt;
         metadata.backupId = object[kBackupIdKey].toString();
         metadata.originalPath = object[kOriginalPathKey].toString();
+        metadata.sessionId = object[kSessionIdKey].toString();
         metadata.projectName = object[kProjectNameKey].toString();
         metadata.writtenAt = QDateTime::fromString(object[kWrittenAtKey].toString(),
                                                    Qt::ISODateWithMs);
@@ -357,25 +360,45 @@ namespace AutoRecover {
             report.candidates.append(candidate);
         }
 
-        // One entry per original file: the newest backup already contains every earlier edit.
+        // A snapshot supersedes another only when both came from one editor session: the scheduler
+        // removes the older file as soon as the newer one commits, so a pair left from the same
+        // session is the remains of a crash between that commit and the removal. Backups written by
+        // different sessions are independent histories of the same file - the user may have chosen
+        // to handle an older one later - so they are all offered, and only the newest may claim the
+        // original path.
         std::sort(report.candidates.begin(), report.candidates.end(),
                   [](const RecoveryCandidate &lhs, const RecoveryCandidate &rhs) {
                       return lhs.metadata.writtenAt > rhs.metadata.writtenAt;
                   });
         QList<RecoveryCandidate> unique;
-        for (const auto &candidate : report.candidates) {
-            const bool named = !candidate.metadata.originalPath.isEmpty();
-            const bool duplicated =
-                named && std::any_of(unique.cbegin(), unique.cend(), [&](const auto &existing) {
-                    return sameFilePath(existing.metadata.originalPath,
-                                        candidate.metadata.originalPath);
-                });
-            if (!duplicated) {
+        for (auto &candidate : report.candidates) {
+            if (candidate.metadata.originalPath.isEmpty()) {
                 unique.append(candidate);
                 continue;
             }
-            removeBackup(candidate.metadata.backupId);
-            ++report.duplicates;
+            const auto sharesPath = [&](const RecoveryCandidate &existing) {
+                return sameFilePath(existing.metadata.originalPath,
+                                    candidate.metadata.originalPath);
+            };
+            const bool superseded =
+                !candidate.metadata.sessionId.isEmpty() &&
+                std::any_of(unique.cbegin(), unique.cend(), [&](const auto &existing) {
+                    return sharesPath(existing) &&
+                           existing.metadata.sessionId == candidate.metadata.sessionId;
+                });
+            if (superseded) {
+                removeBackup(candidate.metadata.backupId);
+                ++report.duplicates;
+                continue;
+            }
+            if (std::any_of(unique.cbegin(), unique.cend(), sharesPath)) {
+                // The path belongs to the newest backup of it. This independent history keeps its
+                // content and restores detached, like any other candidate that cannot own the path.
+                candidate.restorePath.clear();
+                candidate.state = CandidateState::FileModified;
+                ++report.detached;
+            }
+            unique.append(candidate);
         }
         report.candidates = unique;
 
@@ -384,7 +407,8 @@ namespace AutoRecover {
                                << "unchanged=" << report.unchanged
                                << "unreadable=" << report.unreadable
                                << "expired=" << report.expired
-                               << "duplicates=" << report.duplicates;
+                               << "duplicates=" << report.duplicates
+                               << "detached=" << report.detached;
         return report;
     }
 

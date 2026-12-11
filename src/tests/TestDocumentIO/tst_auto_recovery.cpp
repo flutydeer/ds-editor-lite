@@ -238,12 +238,77 @@ void DocumentIOTests::leftoverMetadataIsRemoved() {
     QVERIFY(!QFileInfo::exists(AutoRecover::metadataPath(metadata.backupId)));
 }
 
-void DocumentIOTests::newestBackupWinsForSameFile() {
+// A crash between committing a snapshot and removing the one it replaces leaves two files of one
+// session. The newer content contains every edit of the older one, so it may replace it.
+void DocumentIOTests::newerSnapshotOfTheSameSessionReplacesTheOlderBackup() {
     QTemporaryDir root;
     const ScopedDataRoot dataRoot(root.path());
     const auto content = projectContent();
     QVERIFY(!content.isEmpty());
     const auto originalPath = root.filePath(QStringLiteral("Repeated.dspx"));
+    writeFile(originalPath, QByteArrayLiteral("{}"));
+
+    auto older = metadataFor(newBackupId(), originalPath);
+    recordBaseline(older, originalPath);
+    older.sessionId = QStringLiteral("session-a");
+    older.writtenAt = QDateTime::currentDateTime().addSecs(-3600);
+    auto newer = metadataFor(newBackupId(), originalPath);
+    recordBaseline(newer, originalPath);
+    newer.sessionId = older.sessionId;
+    storeBackup(older, content);
+    storeBackup(newer, content);
+
+    const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
+    QCOMPARE(report.candidates.size(), 1);
+    QCOMPARE(report.candidates.first().metadata.backupId, newer.backupId);
+    QCOMPARE(report.duplicates, 1);
+    QCOMPARE(report.detached, 0);
+    QVERIFY(!QFileInfo::exists(AutoRecover::contentPath(older.backupId)));
+}
+
+// A backup from another session is a different history of the same file: the newer one cannot prove
+// it contains the older one's edits, so both are offered and only the newest keeps the path.
+void DocumentIOTests::independentSessionsKeepBothBackupsForOneFile() {
+    QTemporaryDir root;
+    const ScopedDataRoot dataRoot(root.path());
+    const auto deferredContent = projectContent();
+    QVERIFY(!deferredContent.isEmpty());
+    auto laterContent = deferredContent;
+    laterContent.append('\n');
+    const auto originalPath = root.filePath(QStringLiteral("Deferred.dspx"));
+    writeFile(originalPath, QByteArrayLiteral("{}"));
+
+    auto deferred = metadataFor(newBackupId(), originalPath);
+    recordBaseline(deferred, originalPath);
+    deferred.sessionId = QStringLiteral("session-a");
+    deferred.writtenAt = QDateTime::currentDateTime().addSecs(-3600);
+    auto later = metadataFor(newBackupId(), originalPath);
+    recordBaseline(later, originalPath);
+    later.sessionId = QStringLiteral("session-b");
+    storeBackup(deferred, deferredContent);
+    storeBackup(later, laterContent);
+
+    const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
+    QCOMPARE(report.candidates.size(), 2);
+    QCOMPARE(report.duplicates, 0);
+    QCOMPARE(report.detached, 1);
+    QCOMPARE(report.candidates.at(0).metadata.backupId, later.backupId);
+    QVERIFY(report.candidates.at(0).state == AutoRecover::CandidateState::Recoverable);
+    QCOMPARE(report.candidates.at(0).restorePath, originalPath);
+    QCOMPARE(report.candidates.at(1).metadata.backupId, deferred.backupId);
+    QVERIFY(report.candidates.at(1).state == AutoRecover::CandidateState::FileModified);
+    QVERIFY(report.candidates.at(1).restorePath.isEmpty());
+    // The deferred content is the only copy of the earlier work, so it survives the scan.
+    QVERIFY(QFileInfo::exists(AutoRecover::contentPath(deferred.backupId)));
+}
+
+// Backups written before the session id existed cannot prove a shared lineage either.
+void DocumentIOTests::backupsWithoutSessionAreKeptForTheSameFile() {
+    QTemporaryDir root;
+    const ScopedDataRoot dataRoot(root.path());
+    const auto content = projectContent();
+    QVERIFY(!content.isEmpty());
+    const auto originalPath = root.filePath(QStringLiteral("Legacy.dspx"));
     writeFile(originalPath, QByteArrayLiteral("{}"));
 
     auto older = metadataFor(newBackupId(), originalPath);
@@ -255,10 +320,10 @@ void DocumentIOTests::newestBackupWinsForSameFile() {
     storeBackup(newer, content);
 
     const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
-    QCOMPARE(report.candidates.size(), 1);
-    QCOMPARE(report.candidates.first().metadata.backupId, newer.backupId);
-    QCOMPARE(report.duplicates, 1);
-    QVERIFY(!QFileInfo::exists(AutoRecover::contentPath(older.backupId)));
+    QCOMPARE(report.candidates.size(), 2);
+    QCOMPARE(report.duplicates, 0);
+    QCOMPARE(report.detached, 1);
+    QVERIFY(QFileInfo::exists(AutoRecover::contentPath(older.backupId)));
 }
 
 void DocumentIOTests::expiredBackupIsRemoved() {

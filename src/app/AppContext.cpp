@@ -173,6 +173,11 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
         }
         if (auto *workflow = guiDocumentWorkflowController())
             workflow->handleDocumentCommitted(info, recentFilesChanged);
+        // The recovery baseline follows the file the document is committed to, so a load, a save
+        // and a restore each anchor their own file. Nothing else refreshes it: re-reading the file
+        // when a later edit returns to the save point would record changes another program made.
+        if (auto *scheduler = autoRecover())
+            scheduler->captureBaseline();
     };
     Automation::PlaybackRuntimeServices playbackServices;
     playbackServices.snapshot = [this] {
