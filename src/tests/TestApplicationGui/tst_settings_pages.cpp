@@ -203,7 +203,7 @@ void ApplicationGuiTests::experimentalSettingsPersistWhenRestartIsDeferred() {
         QVERIFY(engineState);
         engineStateModel = engineState->model();
         QVERIFY(engineStateModel);
-        auto *backend = page->findChild<ComboBox *>();
+        auto *backend = page->findChild<ComboBox *>("developerEditorRenderBackend");
         QVERIFY(backend);
         page->ensureWidgetVisible(backend);
         const auto config = appOptions->configPath();
@@ -256,7 +256,7 @@ void ApplicationGuiTests::experimentalSettingsPersistWhenRestartIsDeferred() {
         return;
     auto *page = reopened.findChild<DeveloperPage *>();
     QVERIFY(page);
-    auto *backend = page->findChild<ComboBox *>();
+    auto *backend = page->findChild<ComboBox *>("developerEditorRenderBackend");
     QVERIFY(backend);
     QCOMPARE(backend->currentData().toInt(), experimental);
     QVERIFY(!reopened.findChild<RestartDialog *>());

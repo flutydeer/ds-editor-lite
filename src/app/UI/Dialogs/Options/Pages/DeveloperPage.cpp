@@ -134,6 +134,7 @@ QWidget *DeveloperPage::createContentWidget() {
     connect(m_swHideMainMenuInWindow, &SwitchButton::toggled, this, &DeveloperPage::modifyOption);
 
     m_cbxEditorRenderBackend = new ComboBox;
+    m_cbxEditorRenderBackend->setObjectName("developerEditorRenderBackend");
     m_cbxEditorRenderBackend->addItem(
         tr("Legacy (QGraphicsView)"),
         static_cast<int>(DeveloperOption::EditorRenderBackend::Legacy));
