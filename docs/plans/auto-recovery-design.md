@@ -287,7 +287,7 @@ AutoRecoverScheduler ──编码──▶ QByteArray
 
 ### 7.1 通用页开关
 
-在 `GeneralPage` 新增一张 `Recovery` 卡片，放一个 `SwitchButton`，文案 `Enable automatic recovery`，说明 `Unsaved changes are backed up periodically and can be restored after the application closes unexpectedly.`，默认开启。选项存放在 `GeneralOption`，写法与同页其他项一致（`LITE_OPTION_ITEM`）。
+在 `GeneralPage` 新增一张 `Recovery` 卡片，放一个 `SwitchButton`，文案 `Enable automatic recovery`，说明 `Unsaved changes are backed up periodically and can be restored after the application closes unexpectedly.`，默认开启。卡片排在页面最后，日常调整的设置（界面语言、笔触、歌唱、路径、模型）都在它上面。选项存放在 `GeneralOption`，写法与同页其他项一致（`LITE_OPTION_ITEM`）。
 
 关闭开关的流程固定为四步。
 

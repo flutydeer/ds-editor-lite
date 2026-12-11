@@ -155,16 +155,6 @@ QWidget *GeneralPage::createContentWidget() {
            "scrolls the timeline. Pen and mouse are unaffected."),
         m_swFingerDrawParam);
 
-    m_swAutoRecovery = new SwitchButton(option->autoRecoveryEnabled);
-    connect(m_swAutoRecovery, &SwitchButton::toggled, this, &GeneralPage::modifyOption);
-
-    const auto recoveryCard = new OptionListCard(tr("Recovery"));
-    recoveryCard->addItem(
-        tr("Enable automatic recovery"),
-        tr("Unsaved changes are backed up periodically and can be restored after the application "
-           "closes unexpectedly."),
-        m_swAutoRecovery);
-
     const auto langKey = option->defaultSingingLanguage;
     m_cbDefaultSingingLanguage = new LanguageComboBox(langKey);
     m_previousLanguage = langKey;
@@ -232,13 +222,23 @@ QWidget *GeneralPage::createContentWidget() {
     modelCard->addItem(tr("Rmvpe Model Path"), m_fsRmvpePath);
     modelCard->addItem(tr("LibreSVIP Path"), m_fsLibreSVIPPath);
 
+    m_swAutoRecovery = new SwitchButton(option->autoRecoveryEnabled);
+    connect(m_swAutoRecovery, &SwitchButton::toggled, this, &GeneralPage::modifyOption);
+
+    const auto recoveryCard = new OptionListCard(tr("Recovery"));
+    recoveryCard->addItem(
+        tr("Enable automatic recovery"),
+        tr("Unsaved changes are backed up periodically and can be restored after the application "
+           "closes unexpectedly."),
+        m_swAutoRecovery);
+
     const auto mainLayout = new QVBoxLayout;
     mainLayout->addWidget(applicationCard);
     mainLayout->addWidget(penTouchCard);
-    mainLayout->addWidget(recoveryCard);
     mainLayout->addWidget(singingCard);
     mainLayout->addWidget(packagePathsCard);
     mainLayout->addWidget(modelCard);
+    mainLayout->addWidget(recoveryCard);
     mainLayout->addStretch();
     mainLayout->setContentsMargins({});
 
