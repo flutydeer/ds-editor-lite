@@ -5,7 +5,7 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppOptions/Options/DeveloperOption.h"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QMouseEvent>
@@ -13,9 +13,11 @@
 #include <QPixmap>
 #include <QScreen>
 #include <QTabletEvent>
-#include <QWidget>
+#include <QQuickItem>
 
 #include <lite/GUI/Utils/IconUtils.h>
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
+#include <lite/Support/ObjectContext.h>
 
 namespace {
     // How long a hover sighting stays valid. The pen state can change without
@@ -100,13 +102,8 @@ namespace {
     }
 }
 
-EditorPenController::EditorPenController(EditorPenTarget *target, QWidget *widget,
-                                         QWidget *eventTarget, QObject *parent)
-    : QObject(parent ? parent : widget), m_target(target), m_widget(widget),
-      m_eventTarget(eventTarget ? eventTarget : widget),
-      // Installed once for the whole process, inert until the first editor
-      // widget asks for it.
-      m_hover(EditorPenHoverWatcher::instance()) {
+EditorPenController::EditorPenController(EditorPenTarget *target, QQuickItem *item)
+    : QObject(item), m_target(target), m_surface(item), m_hover(EditorPenHoverWatcher::instance()) {
     m_clock.start();
     connect(m_hover, &EditorPenHoverWatcher::changed, this, [this] {
         // Remember when the barrel was last seen down. During hover no Qt event
@@ -200,6 +197,25 @@ EditorPenStroke::Sample EditorPenController::sampleFrom(const QTabletEvent *even
     return sample;
 }
 
+bool EditorPenController::handleWindowTablet(QQuickItem &item, QEvent *event) {
+    if (event->type() != QEvent::TabletPress && event->type() != QEvent::TabletMove &&
+        event->type() != QEvent::TabletRelease)
+        return false;
+    const auto *pen = static_cast<QTabletEvent *>(event);
+    const auto position = item.mapFromScene(pen->position());
+    if (!isStrokeActive() && (!item.isVisible() || !item.contains(position)))
+        return false;
+    const SingletonRegistry::Scope scope(ObjectContext::of(&item));
+    QTabletEvent local(event->type(), pen->pointingDevice(), position, pen->globalPosition(),
+                       pen->pressure(), pen->xTilt(), pen->yTilt(), pen->tangentialPressure(),
+                       pen->rotation(), pen->z(), pen->modifiers(), pen->button(), pen->buttons());
+    local.setTimestamp(pen->timestamp());
+    if (!handleEvent(&local))
+        return false;
+    event->accept();
+    return true;
+}
+
 bool EditorPenController::handleEvent(QEvent *event) {
     switch (event->type()) {
         case QEvent::TabletPress:
@@ -258,7 +274,7 @@ bool EditorPenController::handleEvent(QEvent *event) {
 }
 
 bool EditorPenController::handleTabletEvent(QTabletEvent *event) {
-    if (!m_target || !m_widget)
+    if (!m_target || !m_surface)
         return false;
 
     const auto sample = sampleFrom(event);
@@ -479,49 +495,36 @@ void EditorPenController::dispatch(const EditorPenStroke::Intents &intents) {
 void EditorPenController::sendSyntheticMouse(const QEvent::Type type, const QPointF &position,
                                              const Qt::MouseButton button,
                                              const Qt::MouseButtons buttons) {
-    auto *target = m_eventTarget ? m_eventTarget.data() : m_widget.data();
-    if (!target)
+    if (!m_surface)
         return;
-    const auto global = target->mapToGlobal(position);
+    const auto global = m_surface->mapToGlobal(position);
     // The pen device travels with the event, the same way the touch device
     // does, so the rest of the codebase can tell where a stream came from.
-    QMouseEvent event(type, position, position, global, button, buttons,
-                      QApplication::keyboardModifiers(),
+    QMouseEvent event(type, position, m_surface->mapToScene(position), global, button, buttons,
+                      QGuiApplication::keyboardModifiers(),
                       m_device ? m_device : QPointingDevice::primaryPointingDevice());
-    QCoreApplication::sendEvent(target, &event);
+    QCoreApplication::sendEvent(m_surface, &event);
 }
 
 void EditorPenController::postContextMenu(const QPointF &position) {
-    auto *target = m_eventTarget ? m_eventTarget.data() : m_widget.data();
-    if (!target)
+    if (!m_surface)
         return;
-    const auto global = target->mapToGlobal(position).toPoint();
+    const auto global = m_surface->mapToGlobal(position).toPoint();
     QCoreApplication::postEvent(
-        target, new QContextMenuEvent(QContextMenuEvent::Other, position.toPoint(), global,
-                                      QApplication::keyboardModifiers()));
-}
-
-QWidget *EditorPenController::cursorWidget() const {
-    // The cursor goes on the widget the pointer events arrive at: the viewport
-    // for the legacy QGraphicsView family, the widget itself for the RHI
-    // editors. It has to be that one, because a widget that has a cursor of its
-    // own overrides the one it inherits: writing here never destroys a cursor
-    // the view set for its own hover states, and clearing it hands control
-    // straight back.
-    return m_eventTarget ? m_eventTarget.data() : m_widget.data();
+        m_surface, new QContextMenuEvent(QContextMenuEvent::Other, position.toPoint(), global,
+                                         QGuiApplication::keyboardModifiers()));
 }
 
 void EditorPenController::refreshHoverCursor(const QPointF &position) {
     m_lastHoverPosition = position;
     m_lastHoverMs = m_clock.elapsed();
-    auto *target = cursorWidget();
-    if (!showsEraseHint() || !target || !target->isVisible()) {
+    if (!showsEraseHint() || !quickItemWindowVisible(m_surface)) {
         clearHoverCursor();
         return;
     }
     if (m_hoverCursorApplied)
         return;
-    target->setCursor(eraseCursor());
+    m_surface->setCursor(eraseCursor());
     m_hoverCursorApplied = true;
 }
 
@@ -529,8 +532,8 @@ void EditorPenController::clearHoverCursor() {
     if (!m_hoverCursorApplied)
         return;
     m_hoverCursorApplied = false;
-    if (auto *target = cursorWidget())
-        target->unsetCursor();
+    if (m_surface)
+        m_surface->unsetCursor();
 }
 
 void EditorPenController::cancel() {

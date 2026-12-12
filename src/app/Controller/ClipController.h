@@ -9,6 +9,7 @@
 #include "Automation/ProjectAutomationDtos.h"
 #include "Model/ClipboardDataModel/NotesParamsInfo.h"
 #include <lite/Core/Singleton.h>
+#include <lite/GUI/Utils/WindowOwner.h>
 
 #include <QObject>
 
@@ -61,7 +62,7 @@ public slots:
     void onResizeNotesSharedBoundary(int leftNoteId, int rightNoteId, int deltaTick,
                                      int minimumLength) const;
     void onAdjustPhonemeOffset(int noteId, const QList<int> &offsets) const;
-    void onResetPhonemeOffsets(QWidget *parent) const;
+    void onResetPhonemeOffsets(WindowDialogs::Owner parent) const;
     void selectNotes(const QList<int> &notesId, bool unselectOther);
     void unselectNotes(const QList<int> &notesId);
     void onParamEdited(ParamInfo::Name name, const QList<Curve *> &curves) const;
@@ -73,8 +74,8 @@ public slots:
     void onNotePhonemesEdited(int noteId, const QList<PhonemeName> &phonemeNames);
     void onDeleteSelectedNotes();
     void onSelectAllNotes();
-    void onFillLyric(QWidget *parent);
-    void onSearchLyric(QWidget *parent);
+    void onFillLyric(WindowDialogs::Owner parent);
+    void onSearchLyric(WindowDialogs::Owner parent);
 
 private:
     Q_DECLARE_PRIVATE(ClipController);

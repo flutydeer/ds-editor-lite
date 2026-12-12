@@ -3,68 +3,87 @@
 
 #include "Modules/Audio/AudioExporter.h"
 #include "Automation/AutomationTypes.h"
-
-#include "UI/Dialogs/Base/Dialog.h"
-
+#include "AudioExportFormWindow.h"
+#include <lite/GUI/Utils/WindowDialogs.h>
 #include <QPointer>
+#include <memory>
 
 class QShowEvent;
-
-namespace Audio {
-    class AudioExporter;
-}
+class QQuickWindow;
 
 namespace Core {
     class IProjectWindow;
 }
 
-class QLabel;
-class QLineEdit;
-class QComboBox;
-class QPushButton;
-class QListWidget;
-class QCheckBox;
-class QScrollArea;
-class QStateMachine;
-class QVBoxLayout;
-class QIntValidator;
-class Button;
-class ComboBox;
-class OptionListCard;
-class OptionsCardItem;
-class SwitchButton;
-class ToolButton;
-
 namespace Audio::Internal {
-
     class AudioExportProgressDialog;
 
-    // Two entry points edit the same configuration. Both variants carry the format
-    // card, the output file card and the preview, while the advanced variant adds
-    // presets, the track list with mute and solo, the file name template tools, the
-    // dry run and the keep-open option.
-    class AudioExportDialog : public Dialog {
+    class AudioExportDialog : public AudioExportFormWindow {
         Q_OBJECT
+        Q_PROPERTY(bool advanced READ advanced CONSTANT)
+        Q_PROPERTY(QVariantMap values READ values NOTIFY formChanged)
+        Q_PROPERTY(QStringList trackNames READ trackNames CONSTANT)
+        Q_PROPERTY(QStringList sampleRates READ sampleRates CONSTANT)
+        Q_PROPERTY(QString projectName READ projectName CONSTANT)
+        Q_PROPERTY(QString projectDirectory READ projectDirectory CONSTANT)
+        Q_PROPERTY(bool keepOpen MEMBER m_keepOpen NOTIFY keepOpenChanged)
     public:
         enum class Variant { Simple, Advanced };
 
-        explicit AudioExportDialog(QWidget *parent = nullptr)
+        explicit AudioExportDialog(WindowDialogs::Owner parent = nullptr)
             : AudioExportDialog(Variant::Simple, nullptr, parent) {
         }
-        explicit AudioExportDialog(Variant variant, QWidget *parent = nullptr)
+
+        explicit AudioExportDialog(Variant variant, WindowDialogs::Owner parent = nullptr)
             : AudioExportDialog(variant, nullptr, parent) {
         }
-        explicit AudioExportDialog(Core::IProjectWindow *windowHandle, QWidget *parent = nullptr)
+
+        explicit AudioExportDialog(Core::IProjectWindow *windowHandle, WindowDialogs::Owner parent = nullptr)
             : AudioExportDialog(Variant::Simple, windowHandle, parent) {
         }
+
         explicit AudioExportDialog(Variant variant, Core::IProjectWindow *windowHandle,
-                                   QWidget *parent = nullptr);
+                                   WindowDialogs::Owner parent = nullptr);
         ~AudioExportDialog() override;
 
-        //! Applies a configuration handed over by the other variant.
+        static void openForOwner(Variant variant, WindowDialogs::Owner owner);
         void setConfiguration(const AudioExporterConfig &config);
-        //! The configuration as shown, with the pending edits applied.
         [[nodiscard]] AudioExporterConfig configuration();
+
+        [[nodiscard]] bool advanced() const {
+            return m_variant == Variant::Advanced;
+        }
+
+        [[nodiscard]] QVariantMap values() const;
+
+        [[nodiscard]] const QStringList &trackNames() const {
+            return m_trackNames;
+        }
+
+        [[nodiscard]] QStringList sampleRates() const;
+        [[nodiscard]] QString projectName() const;
+        [[nodiscard]] QString projectDirectory() const;
+        Q_INVOKABLE void setFileType(int index);
+        Q_INVOKABLE void setChannel(int index);
+        Q_INVOKABLE void setSampleRate(const QString &text);
+        Q_INVOKABLE void setEncoderOption(int index);
+        Q_INVOKABLE void setQuality(const QString &text, bool finished);
+        Q_INVOKABLE void setCompression(int level);
+        Q_INVOKABLE void setFileName(const QString &text);
+        Q_INVOKABLE void setDirectory(const QString &text);
+        Q_INVOKABLE void setMixing(int index);
+        Q_INVOKABLE void setMuteSolo(bool enabled);
+        Q_INVOKABLE void setSourceOption(int index);
+        Q_INVOKABLE void setSelectedTracks(const QList<int> &indexes);
+        Q_INVOKABLE void selectPreset(int index);
+        Q_INVOKABLE void savePreset();
+        Q_INVOKABLE void deletePreset();
+        Q_INVOKABLE void browseFile();
+        Q_INVOKABLE void openAdvancedDialog();
+        Q_INVOKABLE int choiceWidth(const QStringList &labels, bool editable, const QFont &font) const;
+        Q_INVOKABLE QVariantMap trackAppearance(qreal devicePixelRatio, const QFont &font,
+                                               const QColor &ink) const;
+        Q_INVOKABLE QString mnemonic(const QString &label) const;
 
     signals:
         void exportStarted();
@@ -72,104 +91,44 @@ namespace Audio::Internal {
         void exportFinished();
         void exportFailed();
         void exportDismissed();
+        void formChanged();
+        void keepOpenChanged();
 
     private:
+        enum class Action { Export, Cancel, DryRun };
         enum class ExportOutcome { None, Succeeded, Failed };
-
-        // The encoder row edits one parameter whose meaning depends on the file
-        // type (see AudioExporterConfig::mp3BitratesForSampleRate).
-        enum class EncoderParameter { None, BitDepth, Quality, Bitrate };
-
         const Variant m_variant;
-
-        // Window chrome, built once.
-        QPushButton *m_advancedLink;
-        QScrollArea *m_cardsScroll;
-        QWidget *m_warningCard;
-        QLabel *m_warningLabel;
-        Button *m_dryRunButton;
-        QIntValidator *m_qualityValidator;
-
-        // Cards of the variant. Widgets the simple variant does not offer stay
-        // null.
-        OptionListCard *m_presetCard;
-        OptionListCard *m_mixerCard;
-        OptionListCard *m_formatCard;
-        OptionListCard *m_outputCard;
-
-        ComboBox *m_presetComboBox;
-        QPushButton *m_presetDeleteButton;
-        ComboBox *m_fileTypeComboBox;
-        ComboBox *m_formatSampleRateComboBox;
-        ComboBox *m_formatMonoComboBox;
-        OptionsCardItem *m_encoderItem;
-        ComboBox *m_encoderComboBox;
-        EncoderParameter m_encoderParameter = EncoderParameter::None;
-        OptionsCardItem *m_compressionItem;
-        ComboBox *m_compressionComboBox;
-        QLineEdit *m_fileNameEdit;
-        QLabel *m_fileNameSuffixLabel;
-        QLineEdit *m_fileDirectoryEdit;
-        ComboBox *m_mixingOptionComboBox;
-        QLabel *m_fileNamePreviewLabel;
-        QCheckBox *m_keepOpenCheckBox;
-        SwitchButton *m_enableMuteSoloSwitch;
-        ComboBox *m_sourceComboBox;
-        QListWidget *m_sourceListWidget;
-
-        int m_presetSelectionIndex = 0;
-
         AudioExporter *m_audioExporter;
+        QStringList m_trackNames;
+        QString m_fileName, m_sampleRateText, m_qualityText;
+        int m_presetSelectionIndex = 0;
+        QPointer<QQuickWindow> m_presetPrompt;
+        bool m_keepOpen = false;
         Automation::DocumentId m_documentId;
-        QStateMachine *m_stateMachine;
+        std::unique_ptr<WindowDialogs::DialogExecution> m_warningExecution;
         QPointer<AudioExportProgressDialog> m_progressDialog;
         QStringList m_exportedFiles;
         ExportOutcome m_exportOutcome = ExportOutcome::None;
 
-        static QStringList projectTrackList();
-
-        void buildChrome();
-        OptionListCard *createPresetCard();
-        OptionListCard *createMixerCard();
-        OptionListCard *createFormatCard();
-        OptionListCard *createOutputCard(bool includeMixingOption);
-        void rebuildCards();
-        [[nodiscard]] bool advanced() const {
-            return m_variant == Variant::Advanced;
-        }
-        void openAdvancedDialog();
         void showEvent(QShowEvent *event) override;
-        bool eventFilter(QObject *watched, QEvent *event) override;
+        void showOwnedWindow();
         void fitToContent();
         void loadConfiguration();
-        [[nodiscard]] int rememberedPresetIndex() const;
-
-        void repopulateEncoderParameter();
-        void commitEncoderText();
-        void updateCompressionRow();
-        void updateFileNameSuffix();
-
-        QString composedFileName() const;
-        void updatePreview();
-        void updateWarningCard();
-
-        void browseFile();
+        int rememberedPresetIndex() const;
+        void requestPresetName(const QString &initial);
+        void storePreset(const QString &name);
+        void applyConfig(AudioExporterConfig config);
+        QString composedFileName(const AudioExporterConfig &config) const;
         void showDryRunResult();
-        void updateConfig();
-        void updateView();
         void initializeStateMachine();
         void showConfiguration();
-
-        bool skipUpdateFlag = false;
-
         void runExport();
+        void confirmExportWarnings(AudioExporter::Warning remaining);
+        void startExport();
         void handleProgressDismissed();
         void saveExporterSettings() const;
         void saveLastConfiguration() const;
-
-        bool askWarningBeforeExport(AudioExporter::Warning warning, bool canIgnored = false);
     };
-
 }
 
 using AudioExportDialog = Audio::Internal::AudioExportDialog;

@@ -8,30 +8,14 @@
 #include <TalcsMidi/MidiMessageIntegrator.h>
 #include <TalcsMidi/MidiNoteSynthesizer.h>
 
-namespace SVS {
-    class SeekBar;
-    class ExpressionSpinBox;
-    class ExpressionDoubleSpinBox;
-}
-
 class SettingPageSynthHelper : public QObject, public talcs::NoteSynthesizerDetector {
     Q_OBJECT
 public:
     explicit SettingPageSynthHelper(QObject *parent = nullptr);
     ~SettingPageSynthHelper() override;
-    /// Wires the controls of a settings page to the live preview chain. The
-    /// decay ratio controls carry the ratio in whole percents while the
-    /// synthesizer takes it as a factor.
-    void initialize(SVS::SeekBar *amplitudeSlider, SVS::ExpressionDoubleSpinBox *amplitudeSpinBox,
-                    SVS::SeekBar *attackSlider, SVS::ExpressionSpinBox *attackSpinBox,
-                    SVS::SeekBar *decaySlider, SVS::ExpressionSpinBox *decaySpinBox,
-                    SVS::SeekBar *decayRatioSlider, SVS::ExpressionSpinBox *decayRatioSpinBox,
-                    SVS::SeekBar *releaseSlider, SVS::ExpressionSpinBox *releaseSpinBox,
-                    QWidget *previewButton = nullptr);
 
-    /// Switches the preview waveform. The page owns the selector, so the change
-    /// does not come from a combo box the helper could watch.
-    void setGenerator(int generator);
+    void initializePreview();
+    void updatePreviewParameters();
 
     void detectInterval(qint64 intervalLength) override;
     talcs::NoteSynthesizerDetectorMessage nextMessage() override;

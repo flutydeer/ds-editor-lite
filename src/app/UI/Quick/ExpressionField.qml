@@ -1,0 +1,125 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import DsEditor.Theme
+import QtQuick.Controls.Basic as Basic
+
+ThemedTextField {
+    id: field
+    required property string formattedValue
+    required property var commitValue
+    required property int stepModifier
+    property bool popup: false
+    property Item nextFocusItem: null
+    property bool dirty: false
+    signal stepped(int steps)
+    signal confirmed()
+    leftPadding: 11
+    rightPadding: 54
+    implicitWidth: Math.ceil(metrics.advanceWidth(formattedValue)) + leftPadding + rightPadding + 1
+    verticalAlignment: popup ? TextInput.AlignTop : TextInput.AlignVCenter
+    topPadding: popup ? Math.floor((height - Math.round(metrics.height) + 1) / 2) : 0
+    FontMetrics { id: metrics; font: field.font }
+    color: readout.visible ? "transparent" : Theme.controlForegroundDefault
+    ScreenLabel {
+        id: readout
+        x: field.leftPadding
+        y: field.baselineOffset - metrics.ascent
+        width: Math.max(0, field.width - field.leftPadding - field.rightPadding)
+        height: Math.max(Math.round(metrics.height), Math.ceil(metrics.boundingRect(text).height))
+        visible: !field.editingFocus && !field.selectedText.length && !field.preeditText.length
+        text: field.displayText
+        font: field.font
+        color: Theme.controlForegroundDefault
+        backgroundColor: Qt.tint(field.underlyingColor, field.surface)
+        originRoot: field.originRoot
+        rootOrigin: field.rootOrigin
+    }
+    function finish(): bool {
+        if (!dirty) return true
+        const ok = commitValue(text)
+        dirty = false
+        return ok
+    }
+    function discard() { dirty = false }
+    function step(amount) {
+        finish()
+        stepped(amount)
+    }
+    Binding on text {
+        when: !field.dirty
+        value: field.formattedValue
+        restoreMode: Binding.RestoreNone
+    }
+    onTextEdited: dirty = true
+    onActiveFocusChanged: {
+        if (!activeFocus) {
+            if (!editContext.ownsFocus())
+                finish()
+        } else if (focusReason === Qt.TabFocusReason || focusReason === Qt.BacktabFocusReason) {
+            selectAll()
+        }
+    }
+    onAccepted: if (finish()) confirmed()
+    Keys.onTabPressed: function(event) {
+        finish()
+        if (nextFocusItem) nextFocusItem.forceActiveFocus(Qt.TabFocusReason)
+        else event.accepted = false
+    }
+    Keys.onUpPressed: event => step(event.modifiers & stepModifier ? 10 : 1)
+    Keys.onDownPressed: event => step(event.modifiers & stepModifier ? -10 : -1)
+    Accessible.role: Accessible.SpinBox
+    Accessible.onIncreaseAction: step(1)
+    Accessible.onDecreaseAction: step(-1)
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
+            step(event.key === Qt.Key_PageUp ? 10 : -10)
+            event.accepted = true
+        }
+    }
+    component Arrow: Basic.Button {
+        id: arrow
+        required property bool up
+        objectName: field.objectName + (up ? "Up" : "Down")
+        width: 24; height: 22
+        anchors.verticalCenter: parent.verticalCenter
+        hoverEnabled: true; autoRepeat: true
+        focusPolicy: Qt.NoFocus
+        Accessible.name: up ? qsTranslate("SVS::ExpressionSpinBox", "Step Up") : qsTranslate("SVS::ExpressionSpinBox", "Step Down")
+        onClicked: field.step(up ? 1 : -1)
+        contentItem: ScreenPixmapIcon {
+            originRoot: field.originRoot
+            rootOrigin: field.rootOrigin
+            glyph: arrow.up ? "chevron_up_16_regular" : "chevron_down_16_regular"
+            tint: Theme.controlForegroundDefault
+            nativeSvg: true
+        }
+        background: ScreenControlShape {
+            fill: arrow.pressed ? Theme.controlFillPressed :
+                  arrow.hovered ? Theme.controlFillHover : "transparent"
+            radius: 4
+            originRoot: field.originRoot; rootOrigin: field.rootOrigin
+        }
+    }
+    Arrow { up: true; anchors.right: parent.right; anchors.rightMargin: 28 }
+    Arrow { up: false; anchors.right: parent.right; anchors.rightMargin: 4 }
+    WheelHandler {
+        property int remainder: 0
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: function(event) {
+            const horizontalWheel = Qt.platform.os === "osx" && (event.modifiers & Qt.ShiftModifier) && !event.angleDelta.y
+            remainder += horizontalWheel ? event.angleDelta.x : event.angleDelta.y
+            const steps = Math.trunc(remainder / 120)
+            remainder -= steps * 120
+            if (steps) field.step(event.modifiers & field.stepModifier ? 10 * steps : steps)
+            event.accepted = true
+        }
+    }
+    menuStep: steps => field.step(steps)
+    Connections {
+        target: field.editContext
+        function onFocusLost() { field.finish() }
+    }
+    function dismissMenu(): bool {
+        return editContext.close()
+    }
+}

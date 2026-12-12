@@ -1,27 +1,117 @@
 #pragma once
 
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
-
-#include <lite/GUI/Theme/ThemeManager.h>
-
-#include <QListWidget>
+#include "QuickItems.h"
+#include <QGuiApplication>
+#include <QInputMethodEvent>
+#include <QPointer>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QtTest/QTest>
 
 namespace TestSupport {
+    inline QQuickItem *settingsItem(QQuickItem *parent, const QString &name) {
+        if (!parent || parent->objectName() == name)
+            return parent;
+        for (auto *child : parent->childItems()) {
+            if (auto *match = settingsItem(child, name))
+                return match;
+        }
+        return nullptr;
+    }
+
+    inline void revealSetting(AppOptionsDialog &panel, QQuickItem *control) {
+        QVERIFY(control);
+        QVERIFY(control->isVisible());
+        polishQuickLayout(*control);
+        QVERIFY(QMetaObject::invokeMethod(panel.bodyItem(), "revealControl",
+                                          Q_ARG(QQuickItem *, control)));
+    }
+
+    inline QRectF visibleSettingBounds(const QQuickItem &control) {
+        auto rect = control.mapRectToScene(control.boundingRect());
+        for (auto *parent = control.parentItem(); parent; parent = parent->parentItem()) {
+            if (parent->clip())
+                rect = rect.intersected(parent->mapRectToScene(parent->boundingRect()));
+        }
+        return rect.intersected(QRectF(QPointF{}, control.window()->size()));
+    }
+
+    inline void clickSetting(AppOptionsDialog &panel, QQuickItem *control) {
+        QVERIFY(control && control->isEnabled());
+        if (QGuiApplication::focusWindow() != &panel) {
+            panel.requestActivate();
+            QTRY_VERIFY(QGuiApplication::focusWindow() == &panel);
+        }
+        revealSetting(panel, control);
+        if (QTest::currentTestFailed())
+            return;
+        const auto visible = visibleSettingBounds(*control);
+        QVERIFY2(!visible.isEmpty(), qPrintable(control->objectName()));
+        QTest::mouseClick(&panel, Qt::LeftButton, {}, visible.center().toPoint());
+    }
+
+    inline QVariant settingValueAt(QQuickItem *choice, int index) {
+        QVariant value;
+        QMetaObject::invokeMethod(choice, "settingValueAt", Q_RETURN_ARG(QVariant, value),
+                                  Q_ARG(int, index));
+        return value;
+    }
+
+    inline int settingIndex(QQuickItem *choice, const QVariant &value) {
+        for (int row = 0; row < choice->property("count").toInt(); ++row) {
+            if (settingValueAt(choice, row) == value)
+                return row;
+        }
+        return -1;
+    }
+
+    inline void chooseSetting(AppOptionsDialog &panel, QQuickItem *control, int row) {
+        QVERIFY(row >= 0);
+        clickSetting(panel, control);
+        if (QTest::currentTestFailed())
+            return;
+        QPointer<QObject> popup = control->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("opened").toBool() && panel.isActive() &&
+                    control->hasActiveFocus());
+        QTest::keyClick(&panel, Qt::Key_Home);
+        for (int i = 0; i < row; ++i)
+            QTest::keyClick(&panel, Qt::Key_Down);
+        QTest::keyClick(&panel, Qt::Key_Return);
+        QTRY_VERIFY(!popup || !popup->property("visible").toBool());
+    }
+
+    inline void typeSettingText(AppOptionsDialog &panel, const QString &text) {
+        QInputMethodEvent edit;
+        edit.setCommitString(text);
+        QCoreApplication::sendEvent(&panel, &edit);
+    }
+
+    inline void enterSettingText(AppOptionsDialog &panel, QQuickItem *editor, const QString &text) {
+        clickSetting(panel, editor);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(editor->hasActiveFocus());
+        QTest::keySequence(&panel, QKeySequence::SelectAll);
+        typeSettingText(panel, text);
+        QCOMPARE(editor->property("text").toString(), text);
+        QTest::keyClick(&panel, Qt::Key_Return);
+    }
+
     inline void openOptionsPage(AppOptionsDialog &panel, AppOptionsGlobal::Option option) {
-        // Product windows supply this style root to the options panel.
-        ThemeManager::instance()->addStyleRoot(&panel);
         panel.resize(920, 720);
         panel.show();
-        panel.activateWindow();
-        QTRY_VERIFY(panel.isVisible());
-        QTRY_VERIFY(panel.isActiveWindow());
-        auto *tabs = panel.findChild<QListWidget *>("AppOptionsDialogTabListWidget");
-        QVERIFY(tabs);
-        auto *item = tabs->item(static_cast<int>(option) - 1);
-        QVERIFY(item);
-        QTest::mouseClick(tabs->viewport(), Qt::LeftButton, Qt::NoModifier,
-                          tabs->visualItemRect(item).center());
-        QTRY_COMPARE(tabs->currentItem(), item);
+        panel.requestActivate();
+        QTRY_VERIFY(panel.isActive() && panel.isExposed() && !panel.contentItem()->size().isEmpty());
+        const int index = static_cast<int>(option) - 1;
+        auto *tab =
+            settingsItem(panel.bodyItem(), QStringLiteral("optionsCategory%1").arg(index));
+        QVERIFY(tab && tab->isVisible());
+        polishQuickLayout(*tab);
+        const auto visible = visibleSettingBounds(*tab);
+        QVERIFY(!visible.isEmpty());
+        QTest::mouseClick(&panel, Qt::LeftButton, {}, visible.center().toPoint());
+        QCOMPARE(panel.currentPage(), index);
     }
 }

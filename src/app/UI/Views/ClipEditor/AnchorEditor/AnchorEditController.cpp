@@ -73,6 +73,9 @@ namespace AnchorEditor {
         auto *node = anchorNodeAt(scenePos);
         if (m_state.editing) {
             if (node) {
+                // A single provisional anchor only joins a curve after a visible merge preview.
+                if (!m_provisionalCurve)
+                    updateMergeCandidate(scenePos);
                 if (m_state.showMergePreview && node == m_state.mergeEndpointNode) {
                     if (beginMutation()) {
                         mergeCurves(m_state.mergeCandidateCurve);

@@ -23,6 +23,8 @@ private slots:
     void hairlineDeduplication();
     void shortStrokeEndCaps();
     void subpixelOverlayCoverage();
+    void presentsGeometryTextAndPlaybackInDrawOrder();
+    void largeCanvasRetainsLayerCoverageAcrossAllRows();
     void antialiasedCircle();
     void audioLoadHintRing();
     void amplitudeMapping();

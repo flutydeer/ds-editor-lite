@@ -6,9 +6,6 @@
 #include <lite/Support/Log.h>
 #include <lite/Support/SystemUtils.h>
 
-#include <QMWidgets/ccombobox.h>
-#include <QMWidgets/cmenu.h>
-
 #include <QApplication>
 #include <QCoreApplication>
 #include <QResource>
@@ -27,9 +24,11 @@ namespace AppEnvironment {
         // output log to file
         qInstallMessageHandler(Log::handler);
         qputenv("QT_ASSUME_STDERR_HAS_CONSOLE", "1");
-        if (hostMode != AppHostMode::Gui)
-            return;
+        if (hostMode == AppHostMode::Gui)
+            configureGuiPlatform();
+    }
 
+    void configureGuiPlatform() {
 #ifdef Q_OS_MACOS
         installMacReopenDelegate();
 #endif
@@ -46,6 +45,9 @@ namespace AppEnvironment {
         QCoreApplication::setApplicationVersion(QString::fromLatin1(LiteProductMetadata::Version));
         if (hostMode != AppHostMode::Gui)
             return;
+#ifdef Q_OS_WIN
+        installWindowsGraphicsCleanup();
+#endif
 
         QApplication::setEffectEnabled(Qt::UI_AnimateTooltip, false);
         QApplication::setApplicationDisplayName(
@@ -59,9 +61,6 @@ namespace AppEnvironment {
             QApplication::setStyle(QStyleFactory::create("windows"));
         else
             QApplication::setStyle(QStyleFactory::create("windowsvista"));
-        CMenu::setDefaultCornerPreference(CMenu::Round);
-        CComboBox::setDefaultCornerPreference(CComboBox::Round);
-
         auto f = QFont();
         f.setHintingPreference(QFont::PreferNoHinting);
         f.setPixelSize(13);

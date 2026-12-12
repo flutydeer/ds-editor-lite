@@ -1,462 +1,132 @@
-#include "Modules/FillLyric/Controls/CellList.h"
-#include "Modules/FillLyric/Controls/LyricCell.h"
-
-#include <QCoreApplication>
-#include <QMenu>
-#include <QStyleOptionGraphicsItem>
-#include <qgraphicssceneevent.h>
-
-#include "Modules/FillLyric/Controls/LyricWrapView.h"
-#include "Modules/FillLyric/Utils/G2pService.h"
-#include "Modules/FillLyric/Utils/QssParser.h"
+#include "CellList.h"
+#include "LyricWrapView.h"
+#include <QPainter>
 
 namespace FillLyric {
-    class LyricWrapView;
+    namespace {
+        constexpr qreal lineMargin = 5;
+        constexpr qreal handleWidth = 13;
+        constexpr qreal handleMargin = 4;
+    }
 
-    CellList::CellList(const qreal &x, const qreal &y, const QList<LangNote *> &noteList,
-                       QGraphicsScene *scene, QGraphicsView *view, QList<CellList *> *cellLists,
-                       LyricLanguageContextPtr languageContext, G2pService *g2pService)
-        : m_view(view), m_scene(scene), m_cellQss(new CellQss()), m_cellLists(cellLists),
-          m_languageContext(std::move(languageContext)), m_g2pService(g2pService) {
-        this->setPos(x, y);
-        m_scene->addItem(this);
-        setFlag(ItemIsSelectable);
+    CellList::CellList(const QList<LangNote> &notes, LyricWrapView *view)
+        : QObject(view), m_view(view) {
+        m_cells.reserve(notes.size());
+        for (const auto &note : notes)
+            m_cells.append(new LyricCell(note, this));
+    }
 
-        this->setCellQss();
+    void CellList::measure(const QFont &font, const QFont &syllableFont) {
+        for (auto *cell : m_cells)
+            cell->measure(font, syllableFont);
+    }
 
-        m_splitter = new SplitterItem(0, 0, m_curWidth, m_view, this);
-        if (y <= 0)
-            m_splitter->hide();
-        else
-            m_splitter->show();
-
-        m_handle = new HandleItem(m_view, this);
-        m_handle->setPos(0, m_splitter->margin());
-
-        for (const auto &note : noteList) {
-            const auto lyricCell =
-                new LyricCell(deltaX(), this->y() + deltaY(), note, m_view, m_cellQss, &m_cells);
-            m_cells.append(lyricCell);
-            m_scene->addItem(lyricCell);
-            this->connectCell(lyricCell);
+    void CellList::layout(qreal top, qreal width) {
+        const qreal start = handleWidth + 3;
+        qreal x = start;
+        qreal y = top + (top > 0 ? lineMargin + 2 : lineMargin / 2);
+        for (auto *cell : m_cells) {
+            const auto size = cell->bounds().size();
+            if (x + size.width() > width) {
+                x = start;
+                y += size.height();
+            }
+            cell->position = {x, y};
+            x += size.width();
         }
-        this->updateCellPos();
-        m_handle->setHeight(m_height);
-
-        connect(m_handle, &HandleItem::contextMenuRequested, this, &CellList::showContextMenu);
-        connect(m_handle, &HandleItem::selectAll, this, &CellList::selectList);
+        m_bounds = {0, top, width,
+                    y - top + lineMargin +
+                        (m_cells.isEmpty() ? 0 : m_cells.last()->bounds().height())};
     }
 
-    QRectF CellList::boundingRect() const {
-        return {0, deltaY(), m_curWidth, m_height};
+    QRectF CellList::handleRect() const {
+        return {handleMargin, y() + lineMargin + handleMargin, handleWidth - 2 * handleMargin,
+                m_bounds.height() - 2 * handleMargin};
     }
 
-    void CellList::paint(QPainter *painter, const QStyleOptionGraphicsItem *option,
-                         QWidget *widget) {
-        painter->setPen(Qt::NoPen);
-        if (option->state & QStyle::State_Selected) {
-            painter->setBrush(m_selectedFillBrush);
+    void CellList::draw(QPainter &painter, const QRectF &visible, const CellQss &style,
+                        const QFont &font, const QFont &syllableFont, const LyricCell *hovered,
+                        bool hoverHandle) const {
+        if (rowSelected)
+            painter.fillRect(m_bounds.translated(0, y() > 0 ? lineMargin + 2 : lineMargin / 2),
+                             style.selectedLine);
+        if (y() > 0)
+            painter.fillRect(QRectF(lineMargin, y() + lineMargin, m_bounds.width() - lineMargin, 1),
+                             style.splitter.color());
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(style.handleBrush.at(handleSelected ? 2 : hoverHandle ? 1 : 0));
+        painter.drawRoundedRect(handleRect().adjusted(0, handleMargin / 2, 0, -handleMargin / 2),
+                                handleMargin / 2, handleMargin / 2);
+        const auto first = std::lower_bound(
+            m_cells.cbegin(), m_cells.cend(), visible.top(),
+            [](const LyricCell *cell, qreal top) { return cell->bounds().bottom() < top; });
+        for (auto it = first; it != m_cells.cend() && (*it)->position.y() <= visible.bottom();
+             ++it) {
+            const auto *cell = *it;
+            cell->draw(painter, font, syllableFont, style, cell == hovered);
+        }
+    }
+
+    LyricCell *CellList::cellAt(const QPointF &position) const {
+        const auto first = std::lower_bound(
+            m_cells.cbegin(), m_cells.cend(), position.y(),
+            [](const LyricCell *cell, qreal y) { return cell->bounds().bottom() < y; });
+        for (auto it = first; it != m_cells.cend() && (*it)->position.y() <= position.y(); ++it)
+            if ((*it)->contains(position))
+                return *it;
+        return nullptr;
+    }
+
+    void CellList::selectCells(const QPointF &start, const QPointF &end) {
+        for (auto *cell : m_cells) {
+            const auto rect = cell->bounds();
+            const bool afterStart =
+                start.y() < rect.top() || (start.y() < rect.bottom() && start.x() < rect.right());
+            const bool beforeEnd =
+                end.y() > rect.bottom() || (end.y() >= rect.top() && rect.left() < end.x());
+            cell->selected = afterStart && beforeEnd;
+        }
+    }
+
+    void CellList::editLyric(LyricCell *cell, const QString &text) {
+        if (cell->lyric() == text)
+            return;
+        QList<LangNote> notes;
+        notes.reserve(m_cells.size());
+        for (const auto *entry : m_cells)
+            notes.append(*entry->note());
+        notes[m_cells.indexOf(cell)].lyric = text;
+        if (m_view->g2pService() && m_view->languageContext()) {
+            const auto results = m_view->g2pService()->convert(notes, *m_view->languageContext());
+            for (qsizetype index = 0; index < results.size(); ++index) {
+                auto *note = m_cells[index]->note();
+                const auto &result = results.at(index);
+                note->lyric = notes.at(index).lyric;
+                note->language = result.language;
+                note->g2pId = result.g2pId;
+                note->syllable = result.pronunciation;
+                note->candidates = result.candidates;
+            }
         } else {
-            painter->setBrush(Qt::NoBrush);
+            cell->note()->lyric = text;
         }
-        painter->drawRect(boundingRect());
+        m_view->measureRow(this);
     }
 
-    void CellList::contextMenuEvent(QGraphicsSceneContextMenuEvent *event) {
-        if (!m_scene->selectedItems().empty())
-            return;
-        for (const auto &cell : m_cells) {
-            if (cell->y() <= event->scenePos().y() &&
-                cell->y() + cell->height() >= event->scenePos().y() &&
-                cell->x() + cell->width() >= event->scenePos().x()) {
-                return;
-            }
-        }
-        this->showContextMenu(event->screenPos());
-    }
-
-    void CellList::clear() {
-        for (auto &m_cell : m_cells) {
-            delete m_cell;
-            m_cell = nullptr;
-        }
-        m_cells.clear();
-        delete m_handle;
-        m_handle = nullptr;
-        delete m_splitter;
-        m_splitter = nullptr;
-        delete m_cellQss;
-        m_cellQss = nullptr;
-    }
-
-    CellList::~CellList() {
-        delete m_cellQss;
-        m_cellQss = nullptr;
-        qDeleteAll(m_cells);
-        m_cells.clear();
-    }
-
-    qreal CellList::deltaX() const {
-        return m_handle->width() + 3;
-    }
-
-    qreal CellList::deltaY() const {
-        return m_splitter->deltaY();
-    }
-
-    void CellList::setBaseY(const qreal &y) {
-        if (y <= 0)
-            m_splitter->hide();
-        else
-            m_splitter->show();
-
-        m_handle->setPos(0, m_splitter->margin());
-        this->setPos(x(), y);
-    }
-
-    qreal CellList::height() const {
-        return m_height;
-    }
-
-    qreal CellList::cellWidth() const {
-        return m_curWidth;
-    }
-
-    QGraphicsView *CellList::view() const {
-        return m_view;
-    }
-
-    void CellList::highlight() {
-        this->setSelected(true);
-    }
-
-    void CellList::selectCells(const QPointF &startPos, const QPointF &endPos) {
-        qreal x = this->x() + deltaX();
-        qreal y = this->y() + m_splitter->deltaY();
-
-        for (const auto cell : m_cells) {
-            const auto cellWidth = cell->width();
-            if (x + cellWidth > m_curWidth) {
-                x = deltaX();
-                y += cell->height();
-            }
-
-            if (startPos.y() >= y && startPos.y() < y + cell->height()) {
-                if (startPos.x() < x + cellWidth) {
-                    if (endPos.y() > y && endPos.y() <= y + cell->height()) {
-                        if (x < endPos.x())
-                            cell->setSelected(true);
-                        else
-                            cell->setSelected(false);
-                    } else
-                        cell->setSelected(true);
-                } else
-                    cell->setSelected(false);
-            } else if (startPos.y() < y && endPos.y() > y) {
-                if (endPos.y() > y + cell->height())
-                    cell->setSelected(true);
-                else if (endPos.y() > y && endPos.y() <= y + cell->height()) {
-                    if (x < endPos.x())
-                        cell->setSelected(true);
-                    else
-                        cell->setSelected(false);
-                } else
-                    cell->setSelected(false);
-            } else {
-                cell->setSelected(false);
-            }
-            x += cellWidth;
-        }
-    }
-
-    LyricCell *CellList::createNewCell() {
-        const auto lyricCell =
-            new LyricCell(0, this->y() + deltaY(), new LangNote(), m_view, m_cellQss, &m_cells);
-        this->updateRect(lyricCell);
-        return lyricCell;
-    }
-
-    void CellList::appendCell(LyricCell *cell) {
-        this->connectCell(cell);
-        m_cells.append(cell);
-        m_scene->addItem(cell);
-        this->updateCellPos();
-    }
-
-    void CellList::removeCell(LyricCell *cell) {
-        const auto index = m_cells.indexOf(cell);
-        if (0 <= index && index < m_cells.size()) {
-            this->disconnectCell(cell);
-            m_cells.removeAt(index);
-            m_scene->removeItem(cell);
-            this->updateCellPos();
-        }
-    }
-
-    void CellList::insertCell(const int &index, LyricCell *cell) {
-        if (index < 0 || index > m_cells.size())
-            return;
-        connectCell(cell);
-        m_cells.insert(index, cell);
-        m_scene->addItem(cell);
-        updateCellPos();
-    }
-
-    void CellList::addToScene() {
-        for (const auto &cell : m_cells) {
-            m_scene->addItem(cell);
-        }
-        if (!m_scene->items().contains(m_splitter)) {
-            m_splitter->setParentItem(this);
-        }
-        if (!m_scene->items().contains(m_handle)) {
-            m_handle->setParentItem(this);
-        }
-        if (!m_scene->items().contains(this))
-            m_scene->addItem(this);
-    }
-
-    void CellList::removeFromScene() {
-        for (const auto &cell : m_cells) {
-            m_scene->removeItem(cell);
-        }
-        m_scene->removeItem(m_splitter);
-        m_scene->removeItem(m_handle);
-        m_scene->removeItem(this);
-    }
-
-    void CellList::setWidth(const qreal &width) {
-        m_curWidth = width;
-        m_splitter->setWidth(width);
-        this->updateCellPos();
-    }
-
-    void CellList::updateSplitter(const qreal &width) {
-        m_curWidth = width;
-        m_splitter->setWidth(width);
-    }
-
-    QFont CellList::syllableFont() const {
-        QFont font(m_font);
-        if (font.pointSize() >= 3)
-            font.setPointSize(font.pointSize() - 3);
-        return font;
-    }
-
-    void CellList::setFont(const QFont &font) {
-        m_font = font;
-        this->recalcCellRects();
-        this->updateCellPos();
-    }
-
-    void CellList::updateFontOnly(const QFont &font) {
-        m_font = font;
-        this->recalcCellRects();
-    }
-
-    void CellList::recalcCellRects() {
-        const auto lMetric = QFontMetrics(m_font);
-        const auto sMetric = QFontMetrics(syllableFont());
-
-        const auto minLRect = lMetric.boundingRect("0");
-        const auto minSRect = sMetric.boundingRect("0");
-
-        for (const auto &cell : m_cells) {
-            const auto lRect = lMetric.boundingRect(cell->lyric());
-            const auto sRect = sMetric.boundingRect(cell->syllable());
-
-            cell->setLyricRect(lRect.height() > 0 ? lRect : minLRect);
-            cell->setSyllableRect(sRect.height() > 0 ? sRect : minSRect);
-            cell->setFont(m_font);
-        }
-    }
-
-    void CellList::updateRect(LyricCell *cell) {
-        const auto lMetric = QFontMetrics(m_font);
-        const auto sMetric = QFontMetrics(syllableFont());
-
-        const auto lyric = cell->lyric().isEmpty() ? " " : cell->lyric();
-        const auto lRect = lMetric.boundingRect(lyric);
-        const auto syllable = cell->syllable().isEmpty() ? " " : cell->syllable();
-        const auto sRect = sMetric.boundingRect(syllable);
-
-        cell->setLyricRect(lRect);
-        cell->setSyllableRect(sRect);
-        cell->setFont(m_font);
-        cell->update();
-
-        this->updateCellPos();
-    }
-
-    void CellList::updateCellPos() {
-        qreal x = deltaX();
-        qreal y = this->y() + m_splitter->deltaY();
-
-        for (const auto cell : m_cells) {
-            const auto cellWidth = cell->width();
-            if (x + cellWidth > m_curWidth) {
-                x = deltaX();
-                y += cell->height();
-            }
-            cell->setPos(x, y);
-            x += cellWidth;
-        }
-
-        auto height = y - this->y() + m_splitter->margin();
-        if (!m_cells.isEmpty())
-            height += m_cells[0]->height();
-
-        if (m_height != height) {
-            m_height = height;
-            m_handle->setHeight(m_height);
-            Q_EMIT this->heightChanged();
-        }
-        Q_EMIT this->cellPosChanged();
-    }
-
-    void CellList::connectCell(LyricCell *cell) {
-        // A transferred cell must use its destination row for subsequent menu actions.
-        cell->m_cells = &m_cells;
-        cell->setQss(m_cellQss);
-        connect(cell, &LyricCell::updateWidth, this, &CellList::updateCellPos);
-        connect(cell, &LyricCell::updateLyric, this, &CellList::editCell);
-
-        connect(cell, &LyricCell::changeSyllable, this, &CellList::changeSyllable);
-
-        connect(cell, &LyricCell::deleteLine, this, [this] { Q_EMIT requestDeleteLine(this); });
-        connect(cell, &LyricCell::deleteCell, this, &CellList::deleteCell);
-        connect(cell, &LyricCell::addPrevCell, this, &CellList::addPrevCell);
-        connect(cell, &LyricCell::addNextCell, this, &CellList::addNextCell);
-        connect(cell, &LyricCell::linebreak, this, &CellList::linebreak);
-    }
-
-    void CellList::disconnectCell(const LyricCell *cell) const {
-        cell->disconnect(this);
-    }
-
-    void CellList::selectList() const {
-        for (const auto &cell : m_cells) {
-            cell->setSelected(true);
-        }
-    }
-
-    void CellList::editCell(LyricCell *cell, const QString &lyric) {
-        const auto cellIndex = m_cells.indexOf(cell);
-
-        QList<LangNote> tempNotes;
-        tempNotes.reserve(m_cells.size());
-        for (const auto &lyricCell : m_cells) {
-            tempNotes.append(*lyricCell->note());
-        }
-        tempNotes[cellIndex].lyric = lyric;
-
-        const auto g2pResults = m_g2pService->convert(tempNotes, *m_languageContext);
-        for (int i = 0; i < m_cells.size(); i++) {
-            auto *note = m_cells[i]->note();
-            const auto &res = g2pResults[i];
-            const bool changed = (note->language != res.language) || (note->g2pId != res.g2pId) ||
-                                 (note->syllable != res.pronunciation) ||
-                                 (note->lyric != tempNotes[i].lyric);
-            if (changed) {
-                note->lyric = tempNotes[i].lyric;
-                note->language = res.language;
-                note->g2pId = res.g2pId;
-                note->syllable = res.pronunciation;
-                note->candidates = res.candidates;
-            }
-        }
-
-        this->updateRect(cell);
-    }
-
-    void CellList::changeSyllable(LyricCell *cell, const QString &syllable) {
-        cell->note()->syllableRevised = syllable;
+    void CellList::changeSyllable(LyricCell *cell, const QString &text) {
+        cell->note()->syllableRevised = text;
         cell->note()->revised = true;
-        this->updateRect(cell);
+        m_view->measureRow(this);
+    }
+
+    void CellList::insertEmpty(qsizetype index) {
+        auto *cell = new LyricCell({}, this);
+        m_cells.insert(index, cell);
+        m_view->measureRow(this);
     }
 
     void CellList::clearCell(LyricCell *cell) {
-        cell->clear();
+        *cell->note() = LangNote();
+        cell->measure(m_view->font(), m_view->syllableFont());
     }
-
-    void CellList::deleteCell(LyricCell *cell) {
-        this->removeCell(cell);
-        delete cell;
-    }
-
-    void CellList::addPrevCell(LyricCell *cell) {
-        this->insertCell(static_cast<int>(m_cells.indexOf(cell)), createNewCell());
-    }
-
-    void CellList::addNextCell(LyricCell *cell) {
-        this->insertCell(static_cast<int>(m_cells.indexOf(cell)) + 1, createNewCell());
-    }
-
-    void CellList::linebreak(LyricCell *cell) const {
-        Q_EMIT this->linebreakSignal(static_cast<int>(m_cells.indexOf(cell)));
-    }
-
-    void CellList::showContextMenu(const QPointF &pos) {
-        QMenu menu(m_view);
-        menu.setAttribute(Qt::WA_TranslucentBackground);
-        menu.setWindowFlags(menu.windowFlags() | Qt::FramelessWindowHint |
-                            Qt::NoDropShadowWindowHint);
-
-        this->highlight();
-        menu.addAction(tr("append cell"), this,
-                       [this] { this->appendCell(this->createNewCell()); });
-        menu.addSeparator();
-        menu.addAction(tr("delete line"), this, [this] { Q_EMIT requestDeleteLine(this); });
-        menu.addAction(tr("add prev line"), this, [this] { Q_EMIT requestAddPrevLine(this); });
-        menu.addAction(tr("add next line"), this, [this] { Q_EMIT requestAddNextLine(this); });
-        menu.addSeparator();
-        if (m_cellLists->indexOf(this) != 0)
-            menu.addAction(tr("move up"), this, [this] { Q_EMIT requestMoveUpLine(this); });
-        if (m_cellLists->indexOf(this) != m_cellLists->count() - 1)
-            menu.addAction(tr("move down"), this, [this] { Q_EMIT requestMoveDownLine(this); });
-        menu.exec(pos.toPoint());
-    }
-
-    void CellList::setCellQss() const {
-        const auto cellBackBrush = QssParser::propertyValue(m_view, "cellBackgroundBrush");
-        const auto brushes = QssParser::parseBrushes(cellBackBrush, 3);
-        if (brushes.size() == 3) {
-            for (int i = 0; i < 3; i++)
-                m_cellQss->cellBackgroundBrush[i] = brushes[i];
-        }
-
-        const auto lyricPen =
-            QssParser::parsePens(QssParser::propertyValue(m_view, "cellLyricPen"), 4);
-        if (lyricPen.size() == 4)
-            m_cellQss->cellLyricPen = {lyricPen[0], lyricPen[1], lyricPen[2], lyricPen[3]};
-
-        const auto syllablePen =
-            QssParser::parsePens(QssParser::propertyValue(m_view, "cellSyllablePen"), 4);
-        if (syllablePen.size() == 4)
-            m_cellQss->cellSyllablePen = {syllablePen[0], syllablePen[1], syllablePen[2],
-                                          syllablePen[3]};
-
-        const auto borderPen =
-            QssParser::parsePens(QssParser::propertyValue(m_view, "cellBorderPen"), 3);
-        if (borderPen.size() == 3)
-            m_cellQss->cellBorderPen = {borderPen[0], borderPen[1], borderPen[2]};
-    }
-
-    void CellList::repaintItems() {
-        m_selectedFillBrush = QBrush();
-        const auto selectedFill = QssParser::parseBrushes(
-            QssParser::propertyValue(m_view, "cellListSelectedFillBrush"), 1);
-        if (!selectedFill.isEmpty())
-            m_selectedFillBrush = selectedFill[0];
-
-        if (m_handle)
-            m_handle->setQss();
-        if (m_splitter)
-            m_splitter->setQss();
-        for (const auto &cell : m_cells) {
-            cell->setQss(m_cellQss);
-            cell->update();
-        }
-        this->update();
-    }
-} // namespace FillLyric
+}

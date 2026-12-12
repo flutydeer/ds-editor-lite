@@ -1,32 +1,21 @@
 #include "PackageManagerDialog.h"
-#include <lite/GUI/Utils/WindowDialogs.h>
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Model/AppStatus/AppStatus.h"
 
-#include <lite/PackageManager/PackageManager.h>
-#include <lite/PackageManager/Tasks/GetInstalledPackagesTask.h>
-#include <lite/Tasking/TaskManager.h>
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ItemViewTouchFilter.h>
-#include <lite/GUI/Controls/LineEdit.h>
-#include <lite/GUI/Controls/OverlayScrollBar.h>
-#include <lite/GUI/Controls/OverlaySplitter.h>
-#include <lite/GUI/Controls/SmoothScroller.h>
-#include "UI/Dialogs/PackageManager/PackageDetailsContent.h"
-#include "UI/Dialogs/PackageManager/PackageDetailsHeader.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/PackageManager/PackageFilterProxyModel.h"
-#include "UI/Dialogs/PackageManager/PackageItemDelegate.h"
 #include "UI/Dialogs/PackageManager/PackageListModel.h"
-#include <lite/GUI/Theme/ThemeManager.h>
+#include "Utils/UiLanguageManager.h"
+#include <lite/Support/ObjectContext.h>
 
 #include <QCoreApplication>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QListView>
-#include <QMessageBox>
-#include <QScrollArea>
-#include <QStackedWidget>
+#include <QDesktopServices>
+#include <QFile>
+#include <QFileInfo>
+#include <QItemSelectionModel>
+#include <QTextDocument>
+#include <QTextStream>
 
 namespace {
     PackageInfo fromAutomationDto(const Automation::PackageDto &package) {
@@ -41,11 +30,60 @@ namespace {
         result.setLocalizedLicense(package.localizedLicense);
         return result;
     }
+
+    QString packageReadme(const PackageInfo &package) {
+        if (package.readme().isEmpty())
+            return QCoreApplication::translate("ReadMeCard", "No readme file.");
+
+        QFile file(QFileInfo(package.path(), package.readme()).absoluteFilePath());
+        if (file.size() > 64 * 1024)
+            return QCoreApplication::translate("ReadMeCard", "File is too large to read.");
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+            return QCoreApplication::translate("ReadMeCard", "Failed to open file.");
+
+        QTextStream contents(&file);
+        return contents.readAll();
+    }
 }
 
-PackageManagerDialog::PackageManagerDialog(QWidget *parent) : Dialog(parent) {
-    setWindowModality(Qt::ApplicationModal);
+PackageManagerDialog::PackageManagerDialog(WindowDialogs::Owner parent) : QuickFormDialog(parent) {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
+    setModality(Qt::ApplicationModal);
     initUi();
+}
+
+PackageManagerDialog::~PackageManagerDialog() {
+    setFormSource({});
+}
+
+QAbstractItemModel *PackageManagerDialog::packages() const {
+    return proxyModel;
+}
+
+int PackageManagerDialog::currentPackageRow() const {
+    return selection->currentIndex().row();
+}
+
+QVariantMap PackageManagerDialog::packageDetails() const {
+    return details;
+}
+
+QString PackageManagerDialog::packageCountText() const {
+    return packageCount < 0 ? QString{} : tr("Installed (%L1)").arg(packageCount);
+}
+
+bool PackageManagerDialog::installAvailable() const {
+    return canInstall;
+}
+
+void PackageManagerDialog::filterPackages(const QString &pattern) {
+    proxyModel->setFilterString(pattern);
+}
+
+void PackageManagerDialog::selectPackage(int row) {
+    const auto index = proxyModel->index(row, 0);
+    if (index.isValid())
+        selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
 }
 
 void PackageManagerDialog::onModuleStatusChanged(AppStatus::ModuleType module,
@@ -56,137 +94,116 @@ void PackageManagerDialog::onModuleStatusChanged(AppStatus::ModuleType module,
         onInferenceModuleReady();
 }
 
-void PackageManagerDialog::updatePackageCount(int count) {
-    lbPackageCount->setText(tr("Installed (%L1)").arg(count));
+const PackageInfo *PackageManagerDialog::selectedPackage() const {
+    const auto source = proxyModel->mapToSource(selection->currentIndex());
+    return source.isValid() ? &listModel->getPackage(source) : nullptr;
 }
 
-void PackageManagerDialog::updatePackageList(QList<PackageInfo> packages) {
-    listModel->setPackages(std::move(packages));
-
-    proxyModel->setSourceModel(listModel);
-    listView->setModel(proxyModel);
-}
-
-void PackageManagerDialog::onSelectionChanged(const QModelIndex &current,
-                                              const QModelIndex &previous) const {
-    if (!current.isValid()) {
-        detailsHeader->onPackageChanged(nullptr);
-        detailsContent->onPackageChanged(nullptr);
-        detailsPanel->setCurrentIndex(PackageUnselected);
-        return;
+void PackageManagerDialog::onSelectionChanged() {
+    details.clear();
+    if (const auto *package = selectedPackage()) {
+        const auto selected = selection->currentIndex();
+        auto description = package->displayDescription(UiLanguageManager::currentBcp47Candidates());
+        if (description.isEmpty())
+            description = QCoreApplication::translate("DescriptionCard", "No description.");
+        const auto readme = packageReadme(*package);
+        details = {{QStringLiteral("id"), selected.data(PackageListModel::IdRole)},
+                   {QStringLiteral("vendor"), selected.data(PackageListModel::VendorRole)},
+                   {QStringLiteral("version"), selected.data(PackageListModel::VersionRole)},
+                   {QStringLiteral("websiteAvailable"), !package->url().isEmpty()},
+                   {QStringLiteral("description"), description},
+                   {QStringLiteral("descriptionRich"), Qt::mightBeRichText(description)},
+                   {QStringLiteral("readme"), readme},
+                   {QStringLiteral("readmeRich"), Qt::mightBeRichText(readme)}};
     }
-    const QModelIndex sourceIndex = proxyModel->mapToSource(current);
-    // Suppress repaints while the cards change content: setText posts its
-    // repaint request ahead of the layout-invalidation chain, so the label
-    // would otherwise be painted with its previous geometry (clipped when the
-    // new text is taller, vertically centered with gaps when it is shorter)
-    // for a frame before the chain unwinds.
-    detailsPanel->setUpdatesEnabled(false);
-    detailsHeader->onPackageChanged(&listModel->getPackage(sourceIndex));
-    detailsContent->onPackageChanged(&listModel->getPackage(sourceIndex));
-    // The card updates above only post their layout-invalidation chain: each
-    // activation posts the next level's LayoutRequest, and sendPostedEvents
-    // does not deliver events posted during its own run, so one pass only
-    // unwinds a single layout level. Drain the whole chain: the stack switch
-    // below lays the details panel out synchronously and must read the new
-    // package's size hints, not the previous package's.
-    for (int i = 0; i < 8; ++i)
-        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-    if (auto package = &listModel->getPackage(sourceIndex))
-        detailsPanel->setCurrentIndex(PackageSelected);
-    else
-        detailsPanel->setCurrentIndex(PackageUnselected);
-    detailsPanel->setUpdatesEnabled(true);
+    emit currentPackageChanged();
+    emit packageDetailsChanged();
 }
 
-void PackageManagerDialog::onVerifyPackageRequested(const PackageInfo &package) {
+void PackageManagerDialog::openPackageWebsite() const {
+    if (const auto *package = selectedPackage(); package && !package->url().isEmpty())
+        QDesktopServices::openUrl(package->url());
+}
+
+void PackageManagerDialog::verifyPackage() {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
+    const auto *package = selectedPackage();
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
-    if (!runtime)
+    if (!package || package->isEmpty() || !runtime)
         return;
-    const auto validation = runtime->packages().validatePackage(package.path());
+    const auto path = package->path();
+    const auto validation = runtime->packages().validatePackage(path);
+    auto *dialog = new MessageDialog(tr("Verify Package"), {}, this);
+    dialog->setProjectModal();
+    dialog->addButton(tr("OK"), QDialogButtonBox::Ok, QDialogButtonBox::AcceptRole);
     if (!validation) {
-        WindowDialogs::critical(this, tr("Verify Package"), validation.getError().message);
-        return;
+        dialog->setStatusIcon(MessageDialog::StatusIcon::Critical);
+        dialog->setMessage(validation.getError().message);
+    } else if (const auto &report = validation.get(); report.items.isEmpty()) {
+        dialog->setStatusIcon(MessageDialog::StatusIcon::Information);
+        dialog->setMessage(tr("No issues found in package:\n%1").arg(path));
+    } else {
+        dialog->setStatusIcon(report.hasErrors ? MessageDialog::StatusIcon::Critical
+                                               : MessageDialog::StatusIcon::Warning);
+        dialog->setMessage(report.hasErrors ? tr("Package verification failed.")
+                                            : tr("Package verification completed with warnings."));
+        QStringList lines;
+        for (const auto &item : report.items) {
+            QString severity;
+            switch (item.severity) {
+                case Automation::PackageValidationSeverity::Error:
+                    severity = tr("Error");
+                    break;
+                case Automation::PackageValidationSeverity::Warning:
+                    severity = tr("Warning");
+                    break;
+                case Automation::PackageValidationSeverity::Info:
+                default:
+                    severity = tr("Info");
+                    break;
+            }
+            QString line = QStringLiteral("[%1] ").arg(severity);
+            if (!item.path.isEmpty())
+                line += item.path + QStringLiteral(": ");
+            line += item.message;
+            if (!item.actualValue.isEmpty())
+                line += tr("\n  Actual: %1").arg(item.actualValue);
+            if (!item.recommendation.isEmpty())
+                line += tr("\n  Recommendation: %1").arg(item.recommendation);
+            lines.append(line);
+        }
+        dialog->setDetailedText(lines.join(QStringLiteral("\n\n")));
     }
-    const auto &report = validation.get();
-
-    if (report.items.isEmpty()) {
-        WindowDialogs::information(this, tr("Verify Package"),
-                                   tr("No issues found in package:\n%1").arg(package.path()));
-        return;
-    }
-
-    QStringList lines;
-    for (const auto &item : report.items) {
-        QString severity;
-        switch (item.severity) {
-            case Automation::PackageValidationSeverity::Error:
-                severity = tr("Error");
-                break;
-            case Automation::PackageValidationSeverity::Warning:
-                severity = tr("Warning");
-                break;
-            case Automation::PackageValidationSeverity::Info:
-            default:
-                severity = tr("Info");
-                break;
-        }
-        QString line = QStringLiteral("[%1] ").arg(severity);
-        if (!item.path.isEmpty()) {
-            line += item.path + QStringLiteral(": ");
-        }
-        line += item.message;
-        if (!item.actualValue.isEmpty()) {
-            line += tr("\n  Actual: %1").arg(item.actualValue);
-        }
-        if (!item.recommendation.isEmpty()) {
-            line += tr("\n  Recommendation: %1").arg(item.recommendation);
-        }
-        lines.append(line);
-    }
-
-    QMessageBox messageBox(report.hasErrors ? QMessageBox::Critical : QMessageBox::Warning,
-                           tr("Verify Package"),
-                           report.hasErrors ? tr("Package verification failed.")
-                                            : tr("Package verification completed with warnings."),
-                           QMessageBox::Ok, this);
-    messageBox.setDetailedText(lines.join(QStringLiteral("\n\n")));
-    messageBox.setWindowModality(Qt::WindowModal);
-    WindowDialogs::exec(messageBox);
+    connect(this, &QWindow::visibleChanged, dialog, [dialog](bool visible) {
+        if (!visible)
+            dialog->reject();
+    });
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+    dialog->show();
 }
 
 void PackageManagerDialog::initUi() {
-    auto mainLayout = new QHBoxLayout;
-    auto splitter = new OverlaySplitter(Qt::Horizontal);
-    splitter->setChildrenCollapsible(false);
-    splitter->addWidget(buildPackagePanel());
-    splitter->addWidget(buildDetailsPanel());
-    splitter->setStretchFactor(0, 0);
-    splitter->setStretchFactor(1, 1);
-    splitter->setSizes({280, 1});
-    mainLayout->addWidget(splitter);
-    mainLayout->setContentsMargins({});
-    mainLayout->setSpacing(0);
-    body()->setContentsMargins({});
-    body()->setLayout(mainLayout);
-
     listModel = new PackageListModel(this);
     proxyModel = new PackageFilterProxyModel(this);
     proxyModel->setSourceModel(listModel);
-    listView->setModel(proxyModel);
+    selection = new QItemSelectionModel(proxyModel, this);
 
-    connect(listView->selectionModel(), &QItemSelectionModel::currentChanged, this,
+    setFormMargins({});
+    setFormSource(QUrl(QStringLiteral("qrc:/ui/packages/PackageManagerForm.qml")),
+                  {{"controller", QVariant::fromValue(this)}});
+
+    connect(selection, &QItemSelectionModel::currentChanged, this,
+            &PackageManagerDialog::onSelectionChanged);
+    connect(proxyModel, &QAbstractItemModel::rowsInserted, this,
+            &PackageManagerDialog::currentPackageChanged);
+    connect(proxyModel, &QAbstractItemModel::rowsRemoved, this,
+            &PackageManagerDialog::currentPackageChanged);
+    connect(proxyModel, &QAbstractItemModel::layoutChanged, this,
+            &PackageManagerDialog::currentPackageChanged);
+    connect(proxyModel, &QAbstractItemModel::modelReset, this,
             &PackageManagerDialog::onSelectionChanged);
 
-    connect(leSearch, &QLineEdit::textChanged, proxyModel,
-            &PackageFilterProxyModel::setFilterString);
-
-    // Repaint existing items so the delegate picks up the new theme colors
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, listView,
-            [this] { listView->viewport()->update(); });
-
     if (appStatus->inferEngineEnvStatus != AppStatus::ModuleStatus::Ready) {
-        btnInstall->setEnabled(false);
         connect(appStatus, &AppStatus::moduleStatusChanged, this,
                 &PackageManagerDialog::onModuleStatusChanged);
     } else
@@ -194,15 +211,17 @@ void PackageManagerDialog::initUi() {
 
     resize(1280, 768);
     setMinimumWidth(960);
-    setWindowTitle(tr("Package Manager"));
+    setTitle(tr("Package Manager"));
 }
 
 void PackageManagerDialog::onInferenceModuleReady() {
-    btnInstall->setEnabled(true);
+    canInstall = true;
+    emit installAvailabilityChanged();
     loadPackageList();
 }
 
 void PackageManagerDialog::loadPackageList() {
+    const SingletonRegistry::Scope scope(ObjectContext::of(this));
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime)
         return;
@@ -212,146 +231,7 @@ void PackageManagerDialog::loadPackageList() {
     QList<PackageInfo> packages;
     for (const auto &package : packageResult.get())
         packages.append(fromAutomationDto(package));
-    if (packages.isEmpty()) {
-        listView->setModel(nullptr);
-        lbPackageCount->setText(tr("Installed (%L1)").arg(0));
-    }
-    updatePackageCount(packages.size());
-    updatePackageList(std::move(packages));
-}
-
-QWidget *PackageManagerDialog::buildPackagePanel() {
-    btnInstall = new Button(tr("&Install..."));
-    lbPackageCount = new QLabel();
-    lbPackageCount->setObjectName("lbPackageCount");
-
-    leSearch = new LineEdit;
-    leSearch->setPlaceholderText(tr("Search..."));
-    leSearch->setClearButtonEnabled(true);
-
-    auto actionBar = new QHBoxLayout;
-    actionBar->addWidget(btnInstall);
-    actionBar->addStretch();
-    actionBar->addWidget(lbPackageCount);
-
-    listView = new QListView;
-    listView->setObjectName("PackageManagerDialogPackageListView");
-    listView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    // Package names are elided by the delegate instead of scrolling horizontally
-    listView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    listView->setItemDelegate(new PackageItemDelegate(listView));
-    listView->setContentsMargins({});
-    OverlayScrollBar *listBar = nullptr;
-    {
-        // Overlay scrollbar: the native bar is disabled (no space reserved)
-        listBar = OverlayScrollBar::install(listView, Qt::Vertical);
-        // Animate mouse-wheel scrollbar movement with OutCubic; touchpad passes through
-        auto *smoothScroller = new SmoothScroller(this);
-        smoothScroller->attachTo(listView);
-        // Touch scrolling must not select the item under the finger; taps still select
-        ItemViewTouchFilter::install(listView);
-    }
-
-    auto layout = new QVBoxLayout;
-    layout->addLayout(actionBar);
-    layout->addWidget(leSearch);
-    layout->addWidget(listView);
-    layout->setContentsMargins({});
-
-    auto panel = new QWidget;
-    panel->setObjectName("PackageManagerDialogPackagePanel");
-    panel->setAttribute(Qt::WA_StyledBackground);
-    panel->setLayout(layout);
-    panel->setContentsMargins({12, 12, 12, 0});
-    panel->setMinimumWidth(280);
-    // Pin the bar to the panel's right wall so it rests in the gutter between the
-    // item edge and the divider instead of on top of the items
-    if (listBar)
-        listBar->setGeometryHost(panel);
-    return panel;
-}
-
-QWidget *PackageManagerDialog::buildDetailsPanel() {
-    detailsHeader = new PackageDetailsHeader;
-    detailsContent = new PackageDetailsContent;
-    connect(detailsHeader, &PackageDetailsHeader::verifyRequested, this,
-            &PackageManagerDialog::onVerifyPackageRequested);
-
-    auto contentLayout = new QVBoxLayout;
-    contentLayout->addWidget(detailsContent);
-    contentLayout->addStretch();
-    // The scroll viewport spans the details column edge to edge: the column's
-    // 12px side margins live here so the whole area around the cards (gutters
-    // included) is part of the scrollable page, and the overlay scrollbar pins
-    // to the window's right edge. The margins are scrollable content - a gap
-    // on the root layout would stay visible under the header while scrolled.
-    contentLayout->setContentsMargins({12, 12, 12, 12});
-    contentLayout->setSpacing(0);
-
-    auto contentWidget = new QWidget;
-    contentWidget->setObjectName("PackageManagerDialogDetailsContentWidget");
-    contentWidget->setLayout(contentLayout);
-    contentWidget->setContentsMargins({});
-    // A wordWrap QLabel's sizeHint wraps its text at a heuristic ("golden ratio")
-    // width, so the page's minimumSizeHint height ends up taller than its real
-    // heightForWidth at the viewport width. QScrollArea (widgetResizable) starts
-    // sizing the page from that minimum (updateScrollBars: p.expandedTo(min)),
-    // which would leave a permanent gap below the last card. Pin the explicit
-    // minimum down so the page height comes from heightForWidth alone.
-    contentWidget->setMinimumHeight(1);
-
-    detailsPanelContent = new QScrollArea;
-    detailsPanelContent->setObjectName("PackageManagerDialogDetailsScrollArea");
-    detailsPanelContent->setWidgetResizable(true);
-    detailsPanelContent->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    detailsPanelContent->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    detailsPanelContent->setWidget(contentWidget);
-    detailsPanelContent->viewport()->setContentsMargins({});
-    {
-        // Overlay scrollbar: the native bar is disabled (no space reserved)
-        OverlayScrollBar::install(detailsPanelContent, Qt::Vertical);
-        // Animate mouse-wheel scrollbar movement with OutCubic; touchpad passes through
-        auto *smoothScroller = new SmoothScroller(this);
-        smoothScroller->attachTo(detailsPanelContent);
-    }
-
-    auto mainLayout = new QVBoxLayout;
-    mainLayout->addWidget(detailsHeader);
-    mainLayout->addWidget(detailsPanelContent);
-    // No side margins and no spacing here: the scroll area must span the
-    // column edge to edge and sit flush under the header (see contentLayout
-    // above); the header carries its own side margins.
-    mainLayout->setContentsMargins({});
-    mainLayout->setSpacing(0);
-
-    auto detailsWidget = new QWidget;
-    detailsWidget->setObjectName("PackageManagerDialogDetailsWidget");
-    detailsWidget->setLayout(mainLayout);
-    detailsWidget->setContentsMargins({});
-    detailsWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-
-    detailsPanelPlaceholder = buildDetailsPanelPlaceholder();
-
-    detailsPanel = new QStackedWidget;
-    detailsPanel->addWidget(detailsPanelPlaceholder);
-    detailsPanel->addWidget(detailsWidget);
-    detailsPanel->setCurrentWidget(detailsPanelPlaceholder);
-
-    return detailsPanel;
-}
-
-QWidget *PackageManagerDialog::buildDetailsPanelPlaceholder() {
-    auto label = new QLabel(tr("Select a package to view details"));
-    label->setObjectName("lbPackageDetailsPlaceholder");
-    label->setAlignment(Qt::AlignCenter);
-    label->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-
-    auto layout = new QVBoxLayout;
-    layout->addWidget(label);
-    layout->setContentsMargins({12, 0, 12, 0});
-
-    detailsPanelPlaceholder = new QWidget;
-    detailsPanelPlaceholder->setLayout(layout);
-    detailsPanelPlaceholder->setContentsMargins({});
-    return detailsPanelPlaceholder;
+    packageCount = static_cast<int>(packages.size());
+    listModel->setPackages(std::move(packages));
+    emit packageCountChanged();
 }

@@ -1,36 +1,47 @@
 #include "ProgressDialog.h"
+#include "UI/Quick/TaskAppearance.h"
 
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ProgressIndicator.h>
+#include <QQuickItem>
 
-#include <QCloseEvent>
-#include <QHBoxLayout>
+namespace {
+    enum Action { Hide, Cancel };
+}
 
-ProgressDialog::ProgressDialog(const bool cancellable, const bool canHide, QWidget *parent)
-    : Dialog(parent), m_canHide(canHide), m_cancellable(cancellable) {
-    setAttribute(Qt::WA_ShowWithoutActivating);
+ProgressDialog::ProgressDialog(const bool cancellable, const bool canHide, WindowDialogs::Owner parent)
+    : QuickFormDialog(parent), m_canHide(canHide), m_hasCancel(cancellable), m_cancellable(cancellable) {
+    setShowWithoutActivating();
     setMinimumWidth(360);
+    if (!canHide && !cancellable)
+        setFlag(Qt::WindowCloseButtonHint, false);
+    updateCommands();
+    setFormSource(QUrl(QStringLiteral("qrc:/ui/TaskProgressForm.qml")),
+                  {{"dialog", QVariant::fromValue(this)},
+                   {"appearance", QVariant::fromValue(new TaskAppearance(*this))}});
+    connect(this, &QuickFormDialog::formMetricsChanged, this, &ProgressDialog::fitHeight);
+    connect(this, &QuickFormDialog::commandTriggered, this, [this](int action) {
+        if (action == Hide)
+            accept();
+        else if (m_cancellable)
+            onCanceled();
+    });
+    fitHeight();
+}
 
-    m_progressBar = new ProgressIndicator(this);
-    m_progressBar->setIndeterminate(true);
+void ProgressDialog::updateCommands() {
+    QList<Command> commands;
+    if (m_canHide)
+        commands.append({Hide, tr("Hide"), QDialogButtonBox::AcceptRole});
+    if (m_hasCancel)
+        commands.append({Cancel, tr("Cancel"), QDialogButtonBox::RejectRole, false, m_cancellable});
+    setCommands(commands);
+}
 
-    if (cancellable) {
-        m_btnCancel = new Button(tr("Cancel"), this);
-        setNegativeButton(m_btnCancel);
-        connect(m_btnCancel, &Button::clicked, this, [this] { onCanceled(); });
-    }
-    if (canHide) {
-        m_btnHide = new Button(tr("Hide"), this);
-        setPositiveButton(m_btnHide);
-        connect(m_btnHide, &Button::clicked, this, &ProgressDialog::accept);
-    } else if (!cancellable) {
-        setWindowFlags(windowFlags() & ~Qt::WindowCloseButtonHint);
-    }
-
-    const auto mainLayout = new QHBoxLayout;
-    mainLayout->addWidget(m_progressBar);
-    mainLayout->setContentsMargins({});
-    body()->setLayout(mainLayout);
+void ProgressDialog::fitHeight() {
+    const bool followSize = !m_requiredHeight || height() <= m_requiredHeight;
+    m_requiredHeight = chromeHeight() + qCeil(formItem()->implicitHeight());
+    setMinimumHeight(m_requiredHeight);
+    if (followSize)
+        resize(qMax(minimumWidth(), width()), m_requiredHeight);
 }
 
 void ProgressDialog::forceClose() {
@@ -38,38 +49,36 @@ void ProgressDialog::forceClose() {
     accept();
 }
 
-void ProgressDialog::setProgressRange(const double minimum, const double maximum) const {
-    m_progressBar->setMinimum(minimum);
-    m_progressBar->setMaximum(maximum);
+void ProgressDialog::setProgress(double minimum, double maximum, double value, bool indeterminate,
+                                 TaskGlobal::Status status) {
+    const QPointF range(minimum, maximum);
+    if (m_range == range && m_progress == value && m_indeterminate == indeterminate &&
+        m_status == status)
+        return;
+    m_range = range;
+    m_progress = value;
+    m_indeterminate = indeterminate;
+    m_status = status;
+    emit progressChanged();
 }
 
-void ProgressDialog::setProgressValue(const double value) const {
-    m_progressBar->setValue(value);
-}
-
-void ProgressDialog::setProgressIndeterminate(const bool indeterminate) const {
-    m_progressBar->setIndeterminate(indeterminate);
-}
-
-void ProgressDialog::setProgressStatus(const TaskGlobal::Status status) const {
-    m_progressBar->setTaskStatus(status);
+void ProgressDialog::setProgressIndeterminate(bool indeterminate) {
+    if (m_indeterminate == indeterminate)
+        return;
+    m_indeterminate = indeterminate;
+    emit progressChanged();
 }
 
 void ProgressDialog::setCancellationEnabled(const bool enabled) {
     m_cancellable = enabled;
-    if (m_btnCancel)
-        m_btnCancel->setEnabled(enabled);
+    updateCommands();
 }
 
-void ProgressDialog::closeEvent(QCloseEvent *event) {
-    if (m_canHide) {
-        Dialog::closeEvent(event);
-    } else if (m_cancellable) {
+void ProgressDialog::reject() {
+    if (m_canHide)
+        QuickFormDialog::reject();
+    else if (m_cancellable)
         onCanceled();
-        event->ignore();
-    } else {
-        event->ignore();
-    }
 }
 
 void ProgressDialog::onCanceled() {

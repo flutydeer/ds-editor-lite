@@ -1,107 +1,58 @@
 #include "TrackListHeaderView.h"
 
 #include "Controller/TrackController.h"
-#include "Global/TracksEditorGlobal.h"
-#include <lite/GUI/Controls/Menu.h>
-#include <lite/GUI/Controls/ToolButton.h>
-#include <lite/GUI/Controls/ToolTipFilter.h>
+#include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Utils/QuickIconProvider.h"
+#include <lite/GUI/Utils/IconUtils.h>
 
-#include <QHBoxLayout>
 #include <QAction>
-#include <QEvent>
-#include <QMenu>
-#include <QPainter>
-#include <QPushButton>
-#include <QSignalBlocker>
+#include <QQmlComponent>
+#include <QQuickItem>
 
-TrackListHeaderView::TrackListHeaderView(QWidget *parent) : QWidget(parent) {
-    setAttribute(Qt::WA_StyledBackground);
-    setObjectName("trackListHeaderView");
-    setFixedHeight(TracksEditorGlobal::trackViewHeaderHeight);
+TrackListHeaderView::TrackListHeaderView(QObject *parent)
+    : QObject(parent), m_add(new QAction(this)), m_options(new QAction(this)),
+      m_time(new QAction(this)), m_tempo(new QAction(this)), m_signature(new QAction(this)) {
+    setObjectName(QStringLiteral("trackListHeaderView"));
+    auto &engine = sharedEditorQmlEngine();
+    installEditorQuickIcons(engine);
 
-    const auto btnNewTrack = new ToolButton;
-    m_btnNewTrack = btnNewTrack;
-    btnNewTrack->setObjectName("btnNewTrack");
-    btnNewTrack->setFixedSize(28, 28);
-    btnNewTrack->setActionIcon(QStringLiteral(":/svg/icons/add_16_regular.svg"));
-    btnNewTrack->setToolTip(tr("New Track"));
-    btnNewTrack->installEventFilter(new ToolTipFilter(btnNewTrack));
-    connect(btnNewTrack, &QPushButton::clicked, trackController, &TrackController::onNewTrack);
+    m_time->setObjectName(QStringLiteral("actionTimeLane"));
+    m_tempo->setObjectName(QStringLiteral("actionTempoLane"));
+    m_signature->setObjectName(QStringLiteral("actionTimeSignatureLane"));
+    for (auto *action : {m_time, m_tempo, m_signature})
+        action->setCheckable(true);
+    m_tempo->setChecked(true);
+    m_signature->setChecked(true);
+    connect(m_add, &QAction::triggered, trackController, &TrackController::onNewTrack);
+    connect(m_time, &QAction::toggled, this, &TrackListHeaderView::timeLaneToggled);
+    connect(m_tempo, &QAction::toggled, this, &TrackListHeaderView::tempoLaneToggled);
+    connect(m_signature, &QAction::toggled, this, &TrackListHeaderView::timeSignatureLaneToggled);
+    updateLabels();
 
-    // Both info lanes are toggled from a single overflow-style menu instead of
-    // dedicating one toolbar slot to each of them.
-    m_laneMenu = new Menu(this);
-    m_laneMenu->setObjectName("laneVisibilityMenu");
-
-    // The seconds axis sits directly under the bar/beat ruler, so it leads the
-    // menu the same way it leads the row order.
-    m_actionTimeLane = m_laneMenu->addAction(tr("Time (s) Track"));
-    m_actionTimeLane->setObjectName("actionTimeLane");
-    m_actionTimeLane->setCheckable(true);
-    m_actionTimeLane->setChecked(false);
-
-    m_actionTempoLane = m_laneMenu->addAction(tr("Tempo Track"));
-    m_actionTempoLane->setObjectName("actionTempoLane");
-    m_actionTempoLane->setCheckable(true);
-    m_actionTempoLane->setChecked(true);
-
-    m_actionTimeSignatureLane = m_laneMenu->addAction(tr("Time Signature Track"));
-    m_actionTimeSignatureLane->setObjectName("actionTimeSignatureLane");
-    m_actionTimeSignatureLane->setCheckable(true);
-    m_actionTimeSignatureLane->setChecked(true);
-
-    connect(m_actionTempoLane, &QAction::toggled, this,
-            &TrackListHeaderView::tempoLaneToggled);
-    connect(m_actionTimeSignatureLane, &QAction::toggled, this,
-            &TrackListHeaderView::timeSignatureLaneToggled);
-    connect(m_actionTimeLane, &QAction::toggled, this, &TrackListHeaderView::timeLaneToggled);
-
-    const auto btnLaneOptions = new ToolButton;
-    m_btnLaneOptions = btnLaneOptions;
-    btnLaneOptions->setObjectName("btnLaneOptions");
-    btnLaneOptions->setFixedSize(28, 28);
-    btnLaneOptions->setActionIcon(
-        QStringLiteral(":/svg/icons/more_horizontal_24_regular.svg"));
-    const auto laneVisibilityText = tr("Lane Visibility");
-    btnLaneOptions->setToolTip(laneVisibilityText);
-    btnLaneOptions->setAccessibleName(laneVisibilityText);
-    btnLaneOptions->installEventFilter(new ToolTipFilter(btnLaneOptions));
-    btnLaneOptions->setMenu(m_laneMenu);
-
-    const auto mainLayout = new QHBoxLayout;
-    mainLayout->addWidget(btnNewTrack);
-    mainLayout->addSpacerItem(new QSpacerItem(20, 20, QSizePolicy::Expanding));
-    mainLayout->addWidget(btnLaneOptions);
-    mainLayout->setContentsMargins(4, 4, 4, 4);
-
-    setLayout(mainLayout);
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/TrackListHeader.qml")));
+    m_root = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
+        {"newTrack", QVariant::fromValue(m_add)}, {"options", QVariant::fromValue(m_options)},
+        {"timeLane", QVariant::fromValue(m_time)}, {"tempoLane", QVariant::fromValue(m_tempo)},
+        {"signatureLane", QVariant::fromValue(m_signature)}
+    }));
+    if (!m_root)
+        qFatal("%s", qPrintable(component.errorString()));
+    m_root->setParent(this);
+    connect(&engine, &EditorQmlEngine::languageChanged, this, &TrackListHeaderView::updateLabels);
 }
 
-bool TrackListHeaderView::tempoLaneVisible() const {
-    return m_actionTempoLane->isChecked();
+TrackListHeaderView::~TrackListHeaderView() {
+    delete m_root;
 }
 
-bool TrackListHeaderView::timeSignatureLaneVisible() const {
-    return m_actionTimeSignatureLane->isChecked();
+void TrackListHeaderView::updateLabels() {
+    m_add->setText(tr("New Track"));
+    m_options->setText(tr("Lane Visibility"));
+    m_time->setText(tr("Time (s) Track"));
+    m_tempo->setText(tr("Tempo Track"));
+    m_signature->setText(tr("Time Signature Track"));
 }
 
-bool TrackListHeaderView::timeLaneVisible() const {
-    return m_actionTimeLane->isChecked();
-}
-
-void TrackListHeaderView::paintEvent(QPaintEvent *event) {
-    QWidget::paintEvent(event);
-}
-
-void TrackListHeaderView::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange) {
-        m_btnNewTrack->setToolTip(tr("New Track"));
-        const auto laneVisibilityText = tr("Lane Visibility");
-        m_btnLaneOptions->setToolTip(laneVisibilityText);
-        m_btnLaneOptions->setAccessibleName(laneVisibilityText);
-        m_actionTempoLane->setText(tr("Tempo Track"));
-        m_actionTimeSignatureLane->setText(tr("Time Signature Track"));
-        m_actionTimeLane->setText(tr("Time (s) Track"));
-    }
-}
+bool TrackListHeaderView::tempoLaneVisible() const { return m_tempo->isChecked(); }
+bool TrackListHeaderView::timeSignatureLaneVisible() const { return m_signature->isChecked(); }
+bool TrackListHeaderView::timeLaneVisible() const { return m_time->isChecked(); }

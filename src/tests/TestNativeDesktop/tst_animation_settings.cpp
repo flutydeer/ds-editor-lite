@@ -2,17 +2,20 @@
 
 #include <QtTest/QTest>
 #include "../TestSupport/TestAssertions.h"
-#include "UI/Dialogs/Base/DialogTitleBar.h"
+#include "Model/AppOptions/AppOptions.h"
+#include "UI/Dialogs/Base/ProgressDialog.h"
+#include "UI/Dialogs/Base/QuickFormDialog.h"
+#include "UI/Dialogs/Timeline/EditTempoDialog.h"
 
 #include <lite/GUI/Animation/IAnimatable.h>
-#include <lite/GUI/Controls/ProgressIndicator.h>
-#include <lite/GUI/Controls/TapTempoButton.h>
 #include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QAbstractAnimation>
 #include <QApplication>
-#include <QGraphicsOpacityEffect>
+#include <QScopeGuard>
+#include <QLineEdit>
+#include <QQuickItem>
 #include <QScreen>
 #include <QVariantAnimation>
 
@@ -66,34 +69,31 @@ void NativeDesktopTests::effectiveDurationPolicy() {
 void NativeDesktopTests::dialogTitleBarRuntimeUpdate() {
     AnimationSettingsReset fixture;
     auto *theme = ThemeManager::instance();
-    theme->setAnimationSettings(true, 2.0);
+    auto *appearance = appOptions->appearance();
+    const auto previousFrame = appearance->nativeFrameOverride;
+    const auto restoreFrame = qScopeGuard([&] { appearance->nativeFrameOverride = previousFrame; });
+    appearance->nativeFrameOverride = false;
 
-    QWidget window;
-    window.setAttribute(Qt::WA_DontShowOnScreen);
-    DialogTitleBar titleBar(&window);
-    auto *animation = titleBar.findChild<QVariantAnimation *>();
-    auto *opacityEffect = qobject_cast<QGraphicsOpacityEffect *>(titleBar.graphicsEffect());
-    expect(animation && opacityEffect, "dialog title bar should expose its opacity animation");
-    if (!animation || !opacityEffect)
-        return;
+    QuickFormDialog dialog;
+    dialog.resize(320, 120);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    auto *title = dialog.rootObject()->findChild<QQuickItem *>(QStringLiteral("DialogTitleBar"));
+    QVERIFY(title);
 
-    QEvent deactivateEvent(QEvent::WindowDeactivate);
-    QApplication::sendEvent(&window, &deactivateEvent);
-    expect(animation->duration() == 600, "dialog deactivation should scale the 300 ms transition");
-    expect(animation->state() == QAbstractAnimation::Running,
-           "dialog deactivation should animate while enabled");
-
-    theme->setAnimationSettings(false, 2.0);
-    expect(animation->state() == QAbstractAnimation::Stopped,
-           "disabling animations should stop an active title transition");
-    expect(qFuzzyCompare(opacityEffect->opacity(), 0.5),
-           "disabling animations should snap the title to its inactive endpoint");
-
-    theme->setAnimationSettings(true, 1.0);
-    QEvent activateEvent(QEvent::WindowActivate);
-    QApplication::sendEvent(&window, &activateEvent);
-    expect(animation->duration() == 100,
-           "re-enabling animations should restore the unscaled title transition");
+    QEvent activate(QEvent::WindowActivate);
+    QEvent deactivate(QEvent::WindowDeactivate);
+    theme->setAnimationSettings(false, 1);
+    QApplication::sendEvent(&dialog, &activate);
+    QCOMPARE(title->opacity(), 1.0);
+    theme->setAnimationSettings(true, 2);
+    QApplication::sendEvent(&dialog, &deactivate);
+    QVERIFY(title->opacity() > 0.5);
+    theme->setAnimationSettings(false, 2);
+    QCOMPARE(title->opacity(), 0.5);
+    theme->setAnimationSettings(true, 1);
+    QApplication::sendEvent(&dialog, &activate);
+    QTRY_COMPARE(title->opacity(), 1.0);
 }
 
 void NativeDesktopTests::progressAndTapTempoLevels() {
@@ -101,24 +101,32 @@ void NativeDesktopTests::progressAndTapTempoLevels() {
     auto *theme = ThemeManager::instance();
     theme->setAnimationSettings(true, 2.0);
 
-    ProgressIndicator progress;
-    progress.setValue(75);
-    expect(!qFuzzyCompare(progress.property("apparentValue").toDouble(), 75.0),
-           "determinate progress should animate instead of snapping when enabled");
-
+    ProgressDialog progress;
+    progress.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&progress));
+    auto *bar = progress.formItem()->findChild<QQuickItem *>(QStringLiteral("taskProgressBar"));
+    QVERIFY(bar);
+    progress.setProgress(0, 100, 75, false);
+    QCOMPARE(bar->property("value").toReal(), 75.0);
+    QVERIFY(bar->property("paintedPosition").toReal() < 0.75);
     theme->setAnimationSettings(false, 2.0);
-    expect(qFuzzyCompare(progress.property("apparentValue").toDouble(), 75.0),
-           "progress should snap to its target when animation is disabled");
+    QCOMPARE(bar->property("paintedPosition").toReal(), 0.75);
+    progress.forceClose();
 
     theme->setAnimationSettings(true, 2.0);
-    TapTempoButton tapTempo;
-    tapTempo.setProgress(0.75);
-    expect(!qFuzzyCompare(tapTempo.progress(), 0.75),
-           "tap-tempo should animate instead of snapping when animation is enabled");
-
+    qint64 now = 0;
+    EditTempoDialog tempo(0, 120, {}, [&] { return now; });
+    QVERIFY(tempo.formItem());
+    auto *editor = tempo.findChild<TimelineMarkerEditor *>();
+    auto *tap = tempo.formItem()->findChild<QQuickItem *>(QStringLiteral("btnTapTempo"));
+    QVERIFY(editor && tap);
+    for (int i = 0; i < 13; ++i) {
+        editor->recordTap();
+        now += 500;
+    }
+    QVERIFY(tap->property("progress").toReal() < 0.75);
     theme->setAnimationSettings(false, 2.0);
-    expect(qFuzzyCompare(tapTempo.progress(), 0.75),
-           "tap-tempo should snap to its target when animation is disabled");
+    QCOMPARE(tap->property("progress").toReal(), 0.75);
 }
 
 void NativeDesktopTests::toolTipImmediateCompletion() {
@@ -127,7 +135,6 @@ void NativeDesktopTests::toolTipImmediateCompletion() {
     theme->setAnimationSettings(true, 2.0);
 
     ToolTip toolTip(QStringLiteral("Animation settings"));
-    toolTip.setAttribute(Qt::WA_DontShowOnScreen);
 
     toolTip.showAt(QPoint());
     expect(!qFuzzyCompare(toolTip.windowOpacity(), 1.0),
@@ -152,11 +159,19 @@ void NativeDesktopTests::toolTipAnchorScreenClamping() {
     if (!screen)
         return;
 
-    ToolTip toolTip(QStringLiteral("Anchored tooltip"));
-    toolTip.setAttribute(Qt::WA_DontShowOnScreen);
+    QLineEdit editor;
+    editor.show();
+    editor.raise();
+    editor.activateWindow();
+    editor.setFocus();
+    QTRY_VERIFY(editor.hasFocus());
+    ToolTip toolTip(QStringLiteral("Anchored tooltip"), &editor);
     toolTip.setAnimationEnabled(false);
     const auto available = screen->availableGeometry();
     toolTip.showAbove({available.topLeft(), QSize(8, 8)});
+    QTRY_VERIFY(toolTip.isExposed());
+    QCOMPARE(QGuiApplication::focusWindow(), editor.windowHandle());
+    QVERIFY(editor.hasFocus());
 
     const auto geometry = toolTip.frameGeometry();
     expect(geometry.left() >= available.left() && geometry.top() >= available.top(),

@@ -2,7 +2,7 @@
 #define LYRIC_TAB_UTILS_QSS_PARSER_H
 
 #include <QBrush>
-#include <QGraphicsView>
+#include <QObject>
 #include <QPen>
 #include <QStringList>
 #include <QVector>
@@ -13,7 +13,7 @@ namespace FillLyric {
         // single "#RRGGBB"/"#AARRGGBB" literals or "${token}" theme tokens.
         QVector<QBrush> parseBrushes(const QString &value, int count);
         QVector<QPen> parsePens(const QString &value, int count);
-        QString propertyValue(const QGraphicsView *view, const QString &propertyName);
+        QString propertyValue(const QObject *view, const QString &propertyName);
     } // namespace QssParser
 } // namespace FillLyric
 

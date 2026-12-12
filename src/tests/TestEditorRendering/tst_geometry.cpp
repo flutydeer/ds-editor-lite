@@ -4,10 +4,11 @@
 #include "UI/Views/Common/AudioLoadHint.h"
 #include "UI/Views/Common/EditorRhiGeometry.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
+#include "UI/Views/Common/EditorCanvasFrame.h"
+#include "UI/Views/Common/EditorCanvasRaster.h"
+#include "UI/Views/TrackEditor/TrackClipPaintCache.h"
 
 #include <QCoreApplication>
-#include <QImage>
-#include <QPainter>
 #include <QTextStream>
 
 #include <algorithm>
@@ -27,8 +28,7 @@ namespace {
     }
 }
 
-// The title band is shared by both arrangement backends: the legacy item, the
-// RHI glyph layout and the inline rename all read these numbers.
+// The title band determines the painted strip and the inline rename target.
 void EditorRenderingTests::clipTitleBandGeometry() {
     using namespace EditorItemGeometry;
 
@@ -120,27 +120,24 @@ void EditorRenderingTests::minimumItemGeometry() {
                      [](const EditorRhiSolidVertex &value) { return value.coverage == 0.0f; })),
         "a narrow rounded item must retain antialiased corner coverage");
 
-    QImage legacyClipImage(32, 80, QImage::Format_ARGB32_Premultiplied);
-    legacyClipImage.fill(Qt::transparent);
-    const auto legacyClipRect = EditorItemGeometry::clipPaintRect(QRectF(14.0, 4.0, 0.25, 72.0));
-    const auto legacyClipRadius = EditorItemGeometry::adaptiveCornerRadius(
-        legacyClipRect, EditorItemGeometry::clipCornerRadius);
-    {
-        QPainter painter(&legacyClipImage);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(Qt::white, EditorItemGeometry::clipBorderWidth));
-        painter.setBrush(Qt::white);
-        painter.drawRoundedRect(legacyClipRect, legacyClipRadius, legacyClipRadius);
-    }
-    QRect legacyClipPixels;
-    for (auto y = 0; y < legacyClipImage.height(); ++y) {
-        for (auto x = 0; x < legacyClipImage.width(); ++x) {
-            if (qAlpha(legacyClipImage.pixel(x, y)) != 0)
-                legacyClipPixels |= QRect(x, y, 1, 1);
-        }
-    }
-    QVERIFY2((legacyClipPixels.width() >= 2 && legacyClipPixels.width() <= 4),
-             "the Legacy narrow clip must remain visible without overlapping corner flares");
+    TrackClipPaintCache cache;
+    EditorRhiFrameData frame;
+    frame.clearColor = Qt::black;
+    const QSize viewport(32, 80);
+    const auto narrow = EditorItemGeometry::clipPaintRect(QRectF(14, 4, 0.25, 72));
+    cache.append(frame.solidVertices, narrow, {}, QRectF(QPointF(), viewport),
+                 {Qt::white, {}, Qt::white,
+                  EditorItemGeometry::adaptiveCornerRadius(narrow, EditorItemGeometry::clipCornerRadius),
+                  0, EditorItemGeometry::clipBorderWidth});
+    frame.drawList.finish(frame.solidVertices.size());
+    const auto narrowClip = rasterizeEditorCanvas(frame, viewport);
+    QRect ink;
+    for (int y = 0; y < narrowClip.height(); ++y)
+        for (int x = 0; x < narrowClip.width(); ++x)
+            if (qRed(narrowClip.pixel(x, y)) > 0)
+                ink |= QRect(x, y, 1, 1);
+    QVERIFY2(ink.width() >= 2 && ink.width() <= 4,
+             "a one-tick clip must remain visible without flaring at the corners");
 
     QVector<EditorRhiSolidVertex> minimumRoundedNote;
     EditorRhiGeometry::appendRoundedRect(minimumRoundedNote, minimumNoteRect,
@@ -368,7 +365,7 @@ void EditorRenderingTests::audioLoadHintRing() {
     QCOMPARE(scaled.ringRadius, block.ringRadius * 2.0);
     QCOMPARE(scaled.ringCenter.x(), block.ringCenter.x() * 2.0);
 
-    // The arc keeps the sweep of the ProgressIndicator ring, its points sit on the layout's circle,
+    // The arc's points sit on the layout's circle,
     // and it ends where headDegrees() says, measured clockwise from twelve o'clock
     const QPointF center(30.0, 30.0);
     constexpr double radius = 5.0;

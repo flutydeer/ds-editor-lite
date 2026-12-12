@@ -10,11 +10,11 @@
 
 class QEvent;
 class QScreen;
-class QWidget;
+class QWindow;
 
 class WindowPlacement final : public QObject {
 public:
-    explicit WindowPlacement(QWidget &window);
+    explicit WindowPlacement(QWindow &window);
     ~WindowPlacement() override;
 
     // Restores geometry when available, otherwise places the window on the
@@ -29,6 +29,7 @@ protected:
 private:
     void connectScreen(QScreen *screen);
     void syncScreens();
+    bool restoreGeometry(const QByteArray &geometry);
     void scheduleCorrection();
     void ensureVisible();
     void placeDefault(const QSize &preferredSize);
@@ -37,7 +38,8 @@ private:
     [[nodiscard]] static QRect constrainedGeometry(const QRect &geometry,
                                                    const QRect &availableGeometry);
 
-    QWidget &m_window;
+    QWindow &m_window;
+    QRect m_normalGeometry;
     QSet<QScreen *> m_connectedScreens;
     QTimer m_correctionTimer;
 };

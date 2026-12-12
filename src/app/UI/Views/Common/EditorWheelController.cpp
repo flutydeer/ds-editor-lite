@@ -4,16 +4,18 @@
 #include "EditorTouchTarget.h"
 #include "EditorTouchpadPointerSource.h"
 #include "EditorViewportController.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <lite/Support/ObjectContext.h>
 
 #include <QInputDevice>
 #include <QNativeGestureEvent>
 #include <QObject>
-#include <QWidget>
+#include <QQuickItem>
 #include <QWheelEvent>
 #include <QTouchEvent>
 
 #include <cmath>
+#include <utility>
 
 namespace {
     // The glide constants the two-finger touch pan uses (EditorTouchController):
@@ -29,9 +31,10 @@ namespace {
 } // namespace
 
 EditorWheelController::EditorWheelController(EditorViewportController *viewport,
-                                             EditorTouchTarget *touchTarget, QWidget *widget)
-    : m_viewport(viewport), m_touchTarget(touchTarget), m_widget(widget), m_input(&m_ownedInput) {
-    EditorTouchpadPointerSource::addWidget(m_widget);
+                                             EditorTouchTarget *touchTarget,
+                                             QQuickItem *surface)
+    : m_viewport(viewport), m_touchTarget(touchTarget), m_surface(surface),
+      m_input(&m_ownedInput) {
     const auto installScrollTarget = [this](const Qt::Orientation orientation,
                                             const double viewportFraction) {
         m_input->setScrollTarget(
@@ -103,13 +106,15 @@ EditorWheelController::EditorWheelController(EditorViewportController *viewport,
 }
 
 EditorWheelController::EditorWheelController(EditorTouchTarget *touchTarget,
-                                             WheelInputController &viewInput, QWidget *widget)
-    : m_viewport(nullptr), m_touchTarget(touchTarget), m_widget(widget), m_input(&viewInput) {
-    EditorTouchpadPointerSource::addWidget(m_widget);
+                                             WheelInputController &viewInput,
+                                             QQuickItem *surface)
+    : m_viewport(nullptr), m_touchTarget(touchTarget), m_surface(surface),
+      m_input(&viewInput) {
     initializeGlide();
 }
 
 void EditorWheelController::initializeGlide() {
+    EditorTouchpadPointerSource::addSurface(m_surface);
     m_clock.start();
     m_glideTimer.setInterval(glideIntervalMs);
     m_glideTimer.setTimerType(Qt::PreciseTimer);
@@ -124,9 +129,7 @@ bool EditorWheelController::handleWheel(QWheelEvent *event) {
 
 bool EditorWheelController::handleTouchpadEvent(QEvent *event) {
     if (event->type() == QEvent::WindowDeactivate || event->type() == QEvent::Hide) {
-        m_touchpadGesture.cancelled();
-        m_touchpadDevice = nullptr;
-        stop();
+        cancelGesture();
         return false;
     }
     if (event->type() != QEvent::TouchBegin && event->type() != QEvent::TouchUpdate &&
@@ -219,7 +222,7 @@ void EditorWheelController::zoomBy(const double factor) {
 }
 
 bool EditorWheelController::handleNativeGesture(QNativeGestureEvent *event) {
-    if (!event || !m_touchTarget || !m_widget)
+    if (!event || !m_touchTarget || !m_surface)
         return false;
     switch (event->gestureType()) {
         case Qt::BeginNativeGesture:
@@ -233,7 +236,7 @@ bool EditorWheelController::handleNativeGesture(QNativeGestureEvent *event) {
                 return true;
             if (!m_nativeZoomActive || m_zoomDevice != event->pointingDevice())
                 beginNativeZoom(event->pointingDevice());
-            m_zoomAnchor = m_widget->mapFromGlobal(event->globalPosition().toPoint());
+            m_zoomAnchor = m_surface->mapFromGlobal(event->globalPosition());
             m_pendingZoomFactor *= factor;
             applyPendingZoom();
             return true;
@@ -274,6 +277,12 @@ void EditorWheelController::stop() {
     m_nativeZoomActive = false;
     m_pendingZoomFactor = 1.0;
     m_input->stop();
+}
+
+void EditorWheelController::cancelGesture() {
+    m_touchpadGesture.cancelled();
+    m_touchpadDevice = nullptr;
+    stop();
 }
 
 void EditorWheelController::noteWheelInput(const QWheelEvent *event,
@@ -335,13 +344,13 @@ void EditorWheelController::trackPanVelocity(const QWheelEvent *event) {
 }
 
 void EditorWheelController::startPanGlide() {
-    if (!m_touchTarget || !m_widget)
+    if (!m_touchTarget || !m_surface)
         return;
     // No separate start threshold: a speed already below the stop threshold
     // ends the glide on its first frame.
     m_panGliding = true;
     m_glideLastMs = now();
-    m_glideTimer.setInterval(editorGlideIntervalMs(m_widget, glideIntervalMs));
+    m_glideTimer.setInterval(editorGlideIntervalMs(m_surface, glideIntervalMs));
     m_glideTimer.start();
 }
 
@@ -353,7 +362,7 @@ void EditorWheelController::stopPanGlide(const bool forgetVelocity) {
 }
 
 void EditorWheelController::onGlideFrame() {
-    if (!m_widget || !m_widget->isVisible()) {
+    if (!quickItemWindowVisible(m_surface)) {
         stopPanGlide();
         return;
     }

@@ -1,48 +1,18 @@
-#ifndef GENERALPAGE_H
-#define GENERALPAGE_H
+#pragma once
 
-#include "IOptionPage.h"
+#include "../OptionPageModel.h"
+#include <QUrl>
 
-#include <QMap>
-
-class ComboBox;
-class LineEdit;
-class LanguageComboBox;
-class DirSelector;
-class FileSelector;
-class PathEditor;
-class SwitchButton;
-
-class GeneralPage : public IOptionPage {
+class GeneralPage final : public OptionPageModel {
     Q_OBJECT
-
 public:
-    explicit GeneralPage(QWidget *parent = nullptr);
-
-protected:
-    void modifyOption() override;
-    QWidget *createContentWidget() override;
+    explicit GeneralPage(AppOptionsDialog *host);
+    OptionValues values() const override;
+    OptionValues choices() const override;
+    bool commit(Setting::Key key, const QVariant &value) override;
+    void browse(Setting::Key key) override;
+    QStringList droppedPaths(Setting::Key key, const QList<QUrl> &urls) const override;
 
 private:
-    // Asks before deleting the backups left by earlier crashes, and returns false when the user
-    // cancels the switch-off.
-    bool confirmDisablingAutoRecovery();
-
-    ComboBox *m_cbUiLanguage;
-    ComboBox *m_cbProjectWindow;
-    LanguageComboBox *m_cbDefaultSingingLanguage;
-    LineEdit *m_leDefaultLyric;
-    QString m_previousLanguage;
-    QMap<QString, QString> m_defaultLyrics;
-
-    PathEditor *m_packageSearchPaths;
-
-    FileSelector *m_fsGameDir;
-    FileSelector *m_fsRmvpePath;
-    FileSelector *m_fsLibreSVIPPath;
-
-    SwitchButton *m_swFingerDrawParam;
-    SwitchButton *m_swAutoRecovery;
+    bool apply(Setting::Key key, const QVariant &value);
 };
-
-#endif // GENERALPAGE_H

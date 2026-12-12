@@ -415,10 +415,8 @@ void ApplicationServicesTests::developerSettings() {
         [&runtime](const auto &context, const auto &value) {
             return runtime.settings().updateDeveloper(context, value);
         },
-        [](auto &value) { value.enableDiagnostics = true; },
-        [](auto &value) {
-            value.editorRenderBackend = static_cast<Automation::EditorRenderBackend>(99);
-        },
+        [](auto &value) { value.autoRecoveryRetentionDays = 0; },
+        [](auto &value) { value.autoRecoveryRetentionDays = -1; },
         [](auto &value) { value.showLogWindow = true; });
     const auto snapshot = runtime.settings().getSettings();
     QVERIFY(snapshot);

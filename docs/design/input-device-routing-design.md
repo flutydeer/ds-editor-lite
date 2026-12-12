@@ -25,18 +25,21 @@ flowchart LR
   Mouse --> mousePath[既有鼠标和离散滚轮动画]
   TouchScreen --> touchPath[EditorTouchController]
   Pen --> penPath[EditorPenController]
-  TouchPad --> padSource[EditorTouchpadPointerSource]
+  TouchPad -->|Windows 原始帧| padSource[EditorTouchpadPointerSource]
   padSource --> padRecognizer[Interaction Context]
   padRecognizer --> padLock[EditorTouchpadGestureLock]
   padLock --> padPath[EditorWheelController]
+  padSource -->|识别器不可用| motion[EditorTouchpadMotion]
+  motion --> padPath
+  TouchPad -->|Qt 滚轮与原生手势| padPath
 ```
 
 - `Mouse`：不吞。离散滚轮在动画开时做动画，关时即时跳变。
 - `TouchScreen`：`QTouchEvent` 交给 `EditorTouchController`。平台把主触点提升成的鼠标是重复流，按设备类型吞掉——不看 `source()`，它在 Windows 上是粘滞的（触点之前若有鼠标或触摸板的 `WM_POINTER`，被提升的触摸鼠标会以 `MouseEventNotSynthesized` 进来）。
 - `Stylus`、`Airbrush`、`Puck`：仍走 `EditorPenController` 的 tablet 路径。笔尖、侧键、反端的现有语义不变。
-- `TouchPad`：单指移动由系统交给鼠标路径，负责点击和按下拖动。双指平移与捏合由 `EditorTouchpadPointerSource` 取原始触点，先交给 Interaction Context，识别器不认这块板时改由 `EditorTouchpadMotion` 计算，再送进 `EditorWheelController`。触摸板的触点不执行触摸屏编辑动作，`EditorPointer::isTouchDevice()` 只认 `TouchScreen`。
+- `TouchPad` 的单指移动、点击和按下拖动由系统交给鼠标路径。在支持原始触点的 Windows 系统上，`EditorTouchpadPointerSource` 把双指帧交给 Interaction Context，识别器不可用时由 `EditorTouchpadMotion` 计算。其他平台使用 Qt 提供的滚轮与原生手势事件。
 
-macOS 的 Qt Cocoa 后端会发送设备类型为 `TouchPad` 的 `QTouchEvent`。`EditorTouchController` 和通用控件的 `TouchClaimFilter` 在处理触点前只接纳 `TouchScreen`，避免把触摸板上的接触、移动重复转换成点击、拖动或触摸屏缩放。这个检查也覆盖 `TouchCancel`，触摸板结束手势不能取消正在进行的触摸屏编辑。
+macOS 的 Qt Cocoa 后端还会发送设备类型为 `TouchPad` 的 `QTouchEvent`。`EditorTouchController` 只接纳 `TouchScreen` 的触点和取消事件，触摸板结束手势时，正在进行的触屏编辑可以继续。
 
 编辑器的 `EditorWheelController` 是触摸板平移与捏合的落点。它复用一份 `EditorTouchGesture` 状态机观察双指变化，只读取 `zoomAxes()` 的主导轴判定，忽略状态机产生的单指、平移和缩放动作。点击、滚动与缩放各由一条路径拥有，不会重复驱动视口。
 
@@ -65,13 +68,13 @@ Windows 在窗口未登记为触摸板能力窗口时，把触摸板的两指手
 
 触摸板专用的 `ProcessPointerFramesInteractionContext2` 与 `BufferPointerPacketsInteractionContext2` 才是文档指定的触摸板入口，它们能带上 `POINTER_TYPE_INFO` 的接触几何。但这两个函数只以无名序号 2507、2508 导出，任何已装 SDK 的头文件都没有声明，`ninput.lib` 里也没有符号，因此当前无法链接，只能按序号 `GetProcAddress`。升级它们的前提是拿到一块会报告接触面积的触摸板，用于比对识别结果是否真的变化。
 
-处理逻辑收口在 `EditorWheelController`，Legacy 与两个 RHI 后端的 `event()` 调用同一份实现，不要在各视图复制。只有落在已登记视图上的双指帧会被消费，光标在别处时消息原样放行，系统仍按滚轮处理，侧栏与列表因此保持自己的滚动手感。只有单触点的帧一律放行，那是光标移动而不是手势。
+双指手势开始时，`EditorTouchpadPointerSource` 在接收消息的 Quick 窗口内查找光标命中的画布，将这笔手势交给它的 `EditorWheelController`。画布移入分离窗口后，登记随画布迁移。在侧栏与列表上开始的手势仍由系统处理。单指移动保持系统光标行为。
 
 平移：
 
-- `pixelDelta` 即时改视口，并按最近一段时间的位移记下速度；
-- `ScrollEnd` 用与双指平移同一套衰减做松手滑行（间隔 16 ms、衰减 3.6/秒、低于 20 px/s 停止），不另起一套手感；
-- 新的滚轮、原生手势或鼠标按下停掉滑行；
+- `pixelDelta` 即时改视口，并按最近一段时间的位移记下速度。
+- `ScrollEnd` 以每秒 3.6 的指数衰减启动滑行，速度低于 20 px/s 时停止。定时器按画布所在屏幕的刷新率取 6 到 16 ms 的间隔，缺少刷新率时使用 16 ms。每帧位移按实际经过的时间计算。
+- 新的滚轮、原生手势或鼠标按下停掉滑行。
 - `ScrollMomentum` 相位是系统自己在滑：只应用这些增量，不再启动编辑器的滑行，避免两段惯性叠加。
 
 捏合：
@@ -95,7 +98,7 @@ Windows 在窗口未登记为触摸板能力窗口时，把触摸板的两指手
 
 - 全仓库不出现 `WITH_DIRECT_MANIPULATION`、`QWDMH`、`registerDirectManipulation`、`enableDirectManipulation`、`enableTouchGestures`。
 - 鼠标滚轮仍受动画开关控制；精确式触摸板的像素平移不走这档动画。
-- 钢琴卷帘、参数编辑器、轨道编排区的捏合都走 `EditorWheelController`，锚点含 x 和 y。有原始触点时按主导轴缩放，两个渲染后端行为一致。
+- 钢琴卷帘、参数编辑器和轨道编排区共用 `EditorWheelController`。捏合保留光标下的横、纵坐标，有原始触点时按手势判定的轴缩放。
 - 触摸板双指帧被消费后，同一次手势不再产生滚轮事件。单指移动仍走鼠标，落点与按下拖动不受影响。
 - 一次手势只做一件事。`EditorTouchpadGestureLock` 保证缩放成立之后手势内不再平移，缩放是终态，平移无法把已经成立的手势改回滚动。单测覆盖滚动定格、锁定、缩放期丢平移、缩放可反向且不回到滚动。
 - 抬手帧结束手势。两指同帧抬起（记录仍在、`POINTER_FLAG_UP` 置位）的那一帧发出 `ScrollEnd` 并启动滑行。慢速平移累计跨过初始死区后才开始滚动，被压住的位移随首帧发出。单测覆盖这两条。

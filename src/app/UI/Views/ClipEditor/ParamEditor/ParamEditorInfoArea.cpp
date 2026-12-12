@@ -1,35 +1,51 @@
 #include "ParamEditorInfoArea.h"
+#include "ParamValueAxis.h"
+#include "../QuickSlotLayout.h"
+#include "UI/Utils/EditorQmlEngine.h"
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
 
 #include <lite/ProjectModel/AppModel/ParamProperties.h>
+#include <QCoreApplication>
+#include <QQmlComponent>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <qqml.h>
 
-#include <QLabel>
-#include <QVBoxLayout>
+static void registerParameterAxis() {
+    qmlRegisterType<ParamValueAxis>("DsEditor.Parameters", 1, 0, "ParameterValueAxis");
+}
+Q_COREAPP_STARTUP_FUNCTION(registerParameterAxis)
 
-ParamEditorInfoArea::ParamEditorInfoArea(QWidget *parent) : QWidget(parent) {
-    setAttribute(Qt::WA_StyledBackground);
-    m_lbMax = new QLabel;
-    m_lbMax->setAlignment(Qt::AlignRight);
+ParamEditorInfoArea::ParamEditorInfoArea(QObject *parent) : QObject(parent) {
+    QQmlComponent component(&sharedEditorQmlEngine(),
+                            QUrl(QStringLiteral("qrc:/ui/ParameterValueLabels.qml")));
+    m_axis = qobject_cast<ParamValueAxis *>(component.create());
+    if (!m_axis)
+        qFatal("%s", qPrintable(component.errorString()));
+    m_axis->setParent(this);
+}
 
-    m_lbMin = new QLabel;
-    m_lbMin->setAlignment(Qt::AlignRight);
+void ParamEditorInfoArea::attachQuickPresentation(QQuickItem *slot) {
+    fillQuickSlot(*m_axis, *slot);
+}
 
-    const auto mainLayout = new QVBoxLayout();
-    mainLayout->setContentsMargins({4, 0, 4, 0});
-    mainLayout->setSpacing(0);
-    mainLayout->addWidget(m_lbMax);
-    mainLayout->addStretch();
-    mainLayout->addWidget(m_lbMin);
-    setLayout(mainLayout);
+void ParamEditorInfoArea::syncQuickOrigin() {
+    if (m_axis->window())
+        setOrigin(quickItemWindowOrigin(*m_axis));
+}
+
+void ParamEditorInfoArea::setOrigin(QPointF origin) {
+    const auto *surface = m_axis->window();
+    const qreal dpr = qreal(float(surface->effectiveDevicePixelRatio()));
+    const auto pixels = origin * dpr;
+    m_axis->setPixelOffset((pixels - QPointF(pixels.toPoint())) / dpr);
 }
 
 void ParamEditorInfoArea::setParamProperties(const ParamProperties &properties) {
-    m_paramProperties = &properties;
-    m_lbMax->setText(m_paramProperties->valueToString(m_paramProperties->maximum, true, 1));
-    m_lbMin->setText(m_paramProperties->valueToString(m_paramProperties->minimum, true, 1));
+    m_axis->setValues(properties.valueToString(properties.maximum, true, 1),
+                      properties.valueToString(properties.minimum, true, 1));
 }
 
 void ParamEditorInfoArea::clearParamProperties() {
-    m_paramProperties = nullptr;
-    m_lbMax->clear();
-    m_lbMin->clear();
+    m_axis->setValues({}, {});
 }

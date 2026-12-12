@@ -1,13 +1,13 @@
 #include "Modules/FillLyric/LyricTab.h"
-#include <lite/GUI/Utils/WindowDialogs.h>
+#include "UI/Dialogs/Base/MessageDialog.h"
 
 #include "Modules/FillLyric/Controls/CellList.h"
 #include "Modules/FillLyric/Controls/LyricCell.h"
 
 #include <algorithm>
 
-#include <QFileDialog>
-#include <QMessageBox>
+#include <QApplication>
+#include <QStyle>
 
 #include "Modules/FillLyric/Utils/G2pService.h"
 
@@ -28,45 +28,41 @@ namespace FillLyric {
     LyricTab::LyricTab(const QList<LangNote> &langNotes, SingerIdentifier singer,
                        const srt::g2p::LanguageService &languageService,
                        LyricLanguageContextPtr languageContext, const LyricTabConfig &config,
-                       QWidget *parent)
-        : QWidget(parent), m_g2pService(std::move(singer), languageService) {
+                       QQuickItem *parent)
+        : QQuickItem(parent), m_g2pService(std::move(singer), languageService),
+          m_inputVisible(config.lyricBaseVisible), m_previewVisible(config.lyricExtVisible) {
         m_languageContext = std::move(languageContext);
         for (const auto &langNote : langNotes) {
             m_langNotes.append(new LangNote(langNote));
             m_declaredLanguages.append(langNote.language);
         }
 
-        m_lyricBaseWidget = new LyricBaseWidget(config, m_languageContext, this);
-        m_lyricExtWidget =
-            new LyricExtWidget(&m_notesCount, config, m_languageContext, &m_g2pService);
+        m_input = new LyricInputItem(config, m_languageContext, this);
+        m_preview =
+            new LyricPreviewItem(&m_notesCount, config, m_languageContext, &m_g2pService, this);
+        connect(m_input, &QQuickItem::implicitWidthChanged, this, &LyricTab::layoutPanes);
+        connect(qGuiApp, &QGuiApplication::layoutDirectionChanged, this, &LyricTab::layoutPanes);
 
-        m_lyricLayout = new QHBoxLayout();
-        m_lyricLayout->setContentsMargins(0, 0, 0, 0);
-        m_lyricLayout->addWidget(m_lyricBaseWidget, 1);
-        m_lyricLayout->addWidget(m_lyricExtWidget, 2);
+        connect(m_input, &LyricInputItem::modifyOption, this, &LyricTab::modifyOption);
+        connect(m_preview, &LyricPreviewItem::modifyOption, this, &LyricTab::modifyOption);
 
-        m_mainLayout = new QVBoxLayout(this);
-        m_mainLayout->setContentsMargins(0, 10, 0, 10);
-        m_mainLayout->addLayout(m_lyricLayout);
-
-        connect(m_lyricBaseWidget, &LyricBaseWidget::modifyOption, this, &LyricTab::modifyOption);
-        connect(m_lyricExtWidget, &LyricExtWidget::modifyOption, this, &LyricTab::modifyOption);
-
-        connect(m_lyricBaseWidget, &LyricBaseWidget::reReadNoteRequested, this,
+        connect(m_input, &LyricInputItem::reReadNoteRequested, this,
                 [this] { setLangNotes(false); });
-        connect(m_lyricBaseWidget, &LyricBaseWidget::toTableRequested, this,
+        connect(m_input, &LyricInputItem::toTableRequested, this,
                 &LyricTab::onBtnToTableClicked);
-        connect(m_lyricExtWidget, &LyricExtWidget::insertTextRequested, this,
+        connect(m_preview, &LyricPreviewItem::insertTextRequested, this,
                 &LyricTab::onBtnInsertTextClicked);
 
-        connect(m_lyricBaseWidget, &LyricBaseWidget::lyricPrevRequested, this, [this] {
-            m_lyricExtWidget->setVisible(!m_lyricExtWidget->isVisible());
-            if (m_lyricExtWidget->isVisible() && !m_previewInitialized)
+        connect(m_input, &LyricInputItem::lyricPrevRequested, this, [this] {
+            m_previewVisible = !m_previewVisible;
+            m_preview->setVisible(m_previewVisible);
+            layoutPanes();
+            if (m_previewVisible && !m_previewInitialized)
                 initializeOriginalNotesPreview();
-            m_lyricBaseWidget->setToTableVisible(m_lyricExtWidget->isVisible());
-            m_lyricBaseWidget->setLyricPrevText(m_lyricExtWidget->isVisible() ? tr("Fold Preview")
+            m_input->setToTableVisible(m_previewVisible);
+            m_input->setLyricPrevText(m_previewVisible ? tr("Fold Preview")
                                                                               : tr("Lyric Prev"));
-            if (m_lyricExtWidget->isVisible()) {
+            if (m_previewVisible) {
                 Q_EMIT this->expandWindowRight();
             } else {
                 Q_EMIT this->shrinkWindowRight();
@@ -74,9 +70,11 @@ namespace FillLyric {
             modifyOption();
         });
 
-        connect(m_lyricExtWidget, &LyricExtWidget::foldLeftRequested, this, [this] {
-            m_lyricBaseWidget->setVisible(!m_lyricBaseWidget->isVisible());
-            m_lyricExtWidget->setFoldLeftText(m_lyricBaseWidget->isVisible() ? tr("Fold Left")
+        connect(m_preview, &LyricPreviewItem::foldLeftRequested, this, [this] {
+            m_inputVisible = !m_inputVisible;
+            m_input->setVisible(m_inputVisible);
+            layoutPanes();
+            m_preview->setFoldLeftText(m_inputVisible ? tr("Fold Left")
                                                                              : tr("Expand Left"));
             modifyOption();
         });
@@ -85,28 +83,52 @@ namespace FillLyric {
         const bool extVisible = config.lyricExtVisible;
 
         if (!baseVisible) {
-            m_lyricBaseWidget->setVisible(baseVisible);
-            m_lyricExtWidget->setFoldLeftText(tr("Expand Left"));
+            m_input->setVisible(baseVisible);
+            m_preview->setFoldLeftText(tr("Expand Left"));
         }
 
         if (!extVisible) {
-            m_lyricExtWidget->setVisible(extVisible);
-            m_lyricBaseWidget->setToTableVisible(false);
-            m_lyricBaseWidget->setLyricPrevText(tr("Lyric Prev"));
+            m_preview->setVisible(extVisible);
+            m_input->setToTableVisible(false);
+            m_input->setLyricPrevText(tr("Lyric Prev"));
         } else {
-            m_lyricBaseWidget->setLyricPrevText(tr("Fold Preview"));
+            m_input->setLyricPrevText(tr("Fold Preview"));
         }
 
-        m_lyricBaseWidget->setSkipSlur(config.baseSkipSlur);
-        connect(m_lyricBaseWidget, &LyricBaseWidget::splitOptionChanged, this,
+        m_input->setSkipSlur(config.baseSkipSlur);
+        connect(m_input, &LyricInputItem::splitOptionChanged, this,
                 [this] { setLangNotes(false); });
-        connect(m_lyricBaseWidget, &LyricBaseWidget::languageChoiceChanged, this,
+        connect(m_input, &LyricInputItem::languageChoiceChanged, this,
                 &LyricTab::onLanguageChoiceChanged);
     }
 
     LyricTab::~LyricTab() {
         qDeleteAll(m_langNotes);
         m_langNotes.clear();
+    }
+
+    int LyricTab::paneSpacing() {
+        return qMax(0, QApplication::style()->pixelMetric(QStyle::PM_LayoutHorizontalSpacing));
+    }
+
+    void LyricTab::layoutPanes() {
+        const int gap = m_inputVisible && m_previewVisible ? paneSpacing() : 0;
+        const qreal available = qMax(0.0, width() - gap);
+        const qreal inputWidth = !m_inputVisible ? 0 : !m_previewVisible ? available
+            : qMin(available, qMax(m_input->implicitWidth(), qreal(qRound(available / 3))));
+        const qreal previewWidth = available - inputWidth;
+        const auto panelHeight = qMax(0.0, height() - 20);
+        const bool rtl = QGuiApplication::layoutDirection() == Qt::RightToLeft;
+        m_input->setPosition({rtl ? previewWidth + gap : 0, 10});
+        m_preview->setPosition({rtl ? 0 : inputWidth + gap, 10});
+        m_input->setSize({inputWidth, panelHeight});
+        m_preview->setSize({previewWidth, panelHeight});
+    }
+
+    void LyricTab::geometryChange(const QRectF &geometry, const QRectF &previous) {
+        QQuickItem::geometryChange(geometry, previous);
+        if (geometry.size() != previous.size())
+            layoutPanes();
     }
 
     const LyricLanguageContext &LyricTab::languageContext() const {
@@ -157,40 +179,49 @@ namespace FillLyric {
 
         QList<LangNote> langNotes;
         for (const auto &langNote : m_langNotes) {
-            if (m_lyricBaseWidget->skipSlur() &&
+            if (m_input->skipSlur() &&
                 (langNote->g2pId == kSlurLyric || langNote->lyric == "-"))
                 continue;
             langNotes.append(*langNote);
         }
 
         m_notesCount = static_cast<int>(langNotes.size());
-        m_lyricExtWidget->wrapView()->init({langNotes});
+        m_preview->init({langNotes});
         m_previewInitialized = true;
     }
 
     void LyricTab::onLanguageChoiceChanged() {
-        if (!confirmPreviewRebuild()) {
-            m_lyricBaseWidget->revertLanguageChoice();
-            Q_EMIT languageChoiceChanged();
-            return;
-        }
-        setLangNotes(false);
-        Q_EMIT languageChoiceChanged();
+        const auto apply = [this](bool confirmed) {
+            if (confirmed)
+                setLangNotes(false);
+            else
+                m_input->revertLanguageChoice();
+            emit languageChoiceChanged();
+        };
+        if (m_previewVisible && previewHasRevisions())
+            confirm(tr("Changing the language rebuilds the preview and discards your revisions. Continue?"),
+                    false, apply);
+        else
+            apply(true);
     }
 
-    bool LyricTab::confirmPreviewRebuild() const {
-        if (!m_lyricExtWidget->isVisible() || !previewHasRevisions())
-            return true;
-        const auto answer = WindowDialogs::question(
-            window(), tr("Preview Lyric"),
-            tr("Changing the language rebuilds the preview and discards your revisions. "
-               "Continue?"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-        return answer == QMessageBox::Yes;
+    void LyricTab::confirm(const QString &question, bool defaultYes, std::function<void(bool)> answer) {
+        auto *dialog = new MessageDialog(tr("Preview Lyric"), question, window());
+        dialog->setModality(Qt::WindowModal);
+        const auto add = [dialog](bool yes) {
+            dialog->addButton(QCoreApplication::translate("QPlatformTheme", yes ? "&Yes" : "&No"),
+                              int(yes), yes ? QDialogButtonBox::YesRole : QDialogButtonBox::NoRole);
+        };
+        add(defaultYes);
+        add(!defaultYes);
+        connect(dialog, &MessageDialog::buttonChosen, this,
+                [answer = std::move(answer)](int id) { answer(id == 1); });
+        connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+        dialog->show();
     }
 
     bool LyricTab::previewHasRevisions() const {
-        for (const auto *cellList : m_lyricExtWidget->wrapView()->cellLists()) {
+        for (const auto *cellList : m_preview->cellLists()) {
             for (const auto *cell : cellList->m_cells) {
                 if (cell->note()->revised)
                     return true;
@@ -200,64 +231,62 @@ namespace FillLyric {
     }
 
     void LyricTab::setLangNotes(const bool warn) {
-        const bool skipSlurRes = m_lyricBaseWidget->skipSlur();
+        const bool skipSlurRes = m_input->skipSlur();
 
-        bool setLangNotes = false;
         if (warn) {
-            const QMessageBox::StandardButton res = WindowDialogs::question(
-                window(), tr("Preview Lyric"), tr("Split the lyric into Preview window?"),
-                QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-            if (res == QMessageBox::Yes)
-                setLangNotes = true;
+            confirm(tr("Split the lyric into Preview window?"), true, [this, skipSlurRes](bool yes) {
+                if (yes)
+                    setLangNotes(false);
+                else {
+                    m_input->setSkipSlur(!skipSlurRes);
+                    modifyOption();
+                }
+            });
+            return;
         }
 
-        if (!warn || setLangNotes) {
-            QStringList lyrics;
-            const auto currentText = m_lyricBaseWidget->lyricText();
-            if (currentText.trimmed().isEmpty()) {
-                // The dialog opens before the text is populated, so the first
-                // rebuild starts from the notes it was opened with.
-                for (const auto &langNote : m_langNotes) {
-                    if (skipSlurRes && (langNote->g2pId == kSlurLyric || langNote->lyric == "-"))
+        QStringList lyrics;
+        const auto currentText = m_input->lyricText();
+        if (currentText.trimmed().isEmpty()) {
+            // The dialog opens before the text is populated, so the first
+            // rebuild starts from the notes it was opened with.
+            for (const auto &langNote : m_langNotes) {
+                if (skipSlurRes && (langNote->g2pId == kSlurLyric || langNote->lyric == "-"))
+                    continue;
+                lyrics.append(langNote->lyric);
+            }
+        } else {
+            // Re-split the text on screen, so lyrics typed since the last
+            // split survive a language change instead of being replaced by
+            // the notes they were derived from.
+            qDeleteAll(m_langNotes);
+            m_langNotes.clear();
+            m_declaredLanguages.clear();
+            const auto split = m_input->splitLyric(currentText);
+            for (const auto &line : split) {
+                for (const auto &langNote : line) {
+                    m_langNotes.append(new LangNote(langNote));
+                    m_declaredLanguages.append(langNote.language);
+                    if (skipSlurRes &&
+                        (langNote.g2pId == kSlurLyric || langNote.lyric == "-"))
                         continue;
-                    lyrics.append(langNote->lyric);
-                }
-            } else {
-                // Re-split the text on screen, so lyrics typed since the last
-                // split survive a language change instead of being replaced by
-                // the notes they were derived from.
-                qDeleteAll(m_langNotes);
-                m_langNotes.clear();
-                m_declaredLanguages.clear();
-                const auto split = m_lyricBaseWidget->splitLyric(currentText);
-                for (const auto &line : split) {
-                    for (const auto &langNote : line) {
-                        m_langNotes.append(new LangNote(langNote));
-                        m_declaredLanguages.append(langNote.language);
-                        if (skipSlurRes &&
-                            (langNote.g2pId == kSlurLyric || langNote.lyric == "-"))
-                            continue;
-                        lyrics.append(langNote.lyric);
-                    }
+                    lyrics.append(langNote.lyric);
                 }
             }
-            m_notesCount = static_cast<int>(lyrics.size());
-            m_lyricBaseWidget->setLyricText(lyrics.join(" "));
-            m_previewInitialized = false;
-            resetOriginalNotesG2p();
-            if (m_lyricExtWidget->isVisible())
-                initializeOriginalNotesPreview();
-        } else {
-            m_lyricBaseWidget->setSkipSlur(!skipSlurRes);
-            modifyOption();
         }
+        m_notesCount = static_cast<int>(lyrics.size());
+        m_input->setLyricText(lyrics.join(" "));
+        m_previewInitialized = false;
+        resetOriginalNotesG2p();
+        if (m_previewVisible)
+            initializeOriginalNotesPreview();
     }
 
     QList<QList<LangNote>> LyricTab::exportLangNotes() const {
-        if (m_lyricExtWidget->isVisible()) {
+        if (m_previewVisible) {
             return this->modelExport();
         }
-        auto langNotes = m_lyricBaseWidget->splitLyric(m_lyricBaseWidget->lyricText());
+        auto langNotes = m_input->splitLyric(m_input->lyricText());
 
         QList<QList<LangNote>> result;
         for (auto &notes : langNotes) {
@@ -276,7 +305,7 @@ namespace FillLyric {
     }
 
     QList<QList<LangNote>> LyricTab::modelExport() const {
-        const auto cellLists = m_lyricExtWidget->wrapView()->cellLists();
+        const auto cellLists = m_preview->cellLists();
 
         QList<QList<LangNote>> noteList;
         for (const auto &cellList : cellLists) {
@@ -291,36 +320,34 @@ namespace FillLyric {
     }
 
     bool LyricTab::exportSkipSlur() const {
-        return m_lyricBaseWidget->skipSlur();
+        return m_input->skipSlur();
     }
 
     void LyricTab::onBtnInsertTextClicked() {
-        const QString text = m_lyricBaseWidget->lyricText();
+        const QString text = m_input->lyricText();
         if (text.isEmpty())
             return;
-        m_lyricExtWidget->wrapView()->init(
+        m_preview->init(
             LyricSplitter::splitAuto(text, toStdVector(languageContext().priorityLanguages())));
         m_previewInitialized = true;
     }
 
     void LyricTab::onBtnToTableClicked() {
-        const QString text = m_lyricBaseWidget->lyricText();
-        const auto splitRes = m_lyricBaseWidget->splitLyric(text);
+        const QString text = m_input->lyricText();
+        const auto splitRes = m_input->splitLyric(text);
 
-        const QMessageBox::StandardButton res = WindowDialogs::question(
-            window(), tr("Preview Lyric"), tr("Split the lyric into Preview window?"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-
-        if (res == QMessageBox::Yes) {
-            m_lyricExtWidget->wrapView()->init(splitRes);
-            m_previewInitialized = true;
-        }
+        confirm(tr("Split the lyric into Preview window?"), true, [this, splitRes](bool yes) {
+            if (yes) {
+                m_preview->init(splitRes);
+                m_previewInitialized = true;
+            }
+        });
     }
 
     void LyricTab::modifyOption() {
         Q_EMIT this->modifyOptionSignal(
-            {m_lyricBaseWidget->isVisible(), m_lyricExtWidget->isVisible(),
-             m_lyricBaseWidget->fontSize(), m_lyricBaseWidget->skipSlur(),
-             m_lyricBaseWidget->splitMode(), m_lyricExtWidget->fontSize()});
+            {m_inputVisible, m_previewVisible,
+             m_input->fontSize(), m_input->skipSlur(),
+             m_input->splitMode(), m_preview->fontSize()});
     }
 } // namespace FillLyric

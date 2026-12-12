@@ -1,50 +1,26 @@
 #include "LogWindow.h"
+#include <lite/GUI/Utils/WindowDialogs.h>
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
-#include <lite/GUI/Controls/ComboPopupTouchFilter.h>
-#include <lite/GUI/Utils/WindowDialogs.h>
-#include <lite/Support/LogBus.h>
-#include "Model/AppOptions/AppOptions.h"
+#include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/Support/LogBus.h>
+#include <lite/Support/ObjectContext.h>
 
 #include <QApplication>
-#include <QBrush>
-#include <QCheckBox>
 #include <QClipboard>
 #include <QCloseEvent>
-#include <QComboBox>
-#include <QEvent>
-#include <QHBoxLayout>
-#include <QHeaderView>
-#include <QKeySequence>
-#include <QLineEdit>
-#include <QMenu>
-#include <QPushButton>
-#include <QScrollBar>
-#include <QShortcut>
-#include <QStyledItemDelegate>
-#include <QTableView>
-#include <QVBoxLayout>
-
+#include <QItemSelectionModel>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QScopedValueRollback>
+#include <QStyle>
+#include <QStyleOption>
+#include <QTextLayout>
 #include <algorithm>
 
-namespace {
-    /// Keeps the per-level foreground color when a row is selected
-    class LogItemDelegate final : public QStyledItemDelegate {
-    public:
-        using QStyledItemDelegate::QStyledItemDelegate;
-
-    protected:
-        void initStyleOption(QStyleOptionViewItem *option,
-                             const QModelIndex &index) const override {
-            QStyledItemDelegate::initStyleOption(option, index);
-            if (const auto foreground = index.data(Qt::ForegroundRole);
-                foreground.canConvert<QBrush>())
-                option->palette.setBrush(QPalette::HighlightedText, foreground.value<QBrush>());
-        }
-    };
-}
 
 LogWindowModel::LogWindowModel(QObject *parent) : QAbstractTableModel(parent) {
 }
@@ -83,22 +59,35 @@ QVariant LogWindowModel::data(const QModelIndex &index, const int role) const {
         QColor color;
         switch (message.level) {
             case Log::Debug:
-                color = theme->semanticColor(QStringLiteral("status.success"));
+                color = theme->semanticColor(ThemeToken::StatusSuccess);
                 break;
             case Log::Info:
-                color = theme->semanticColor(QStringLiteral("status.info"));
+                color = theme->semanticColor(ThemeToken::StatusInfo);
                 break;
             case Log::Warning:
-                color = theme->semanticColor(QStringLiteral("status.warning"));
+                color = theme->semanticColor(ThemeToken::StatusWarning);
                 break;
             case Log::Error:
             case Log::Fatal:
-                color = theme->semanticColor(QStringLiteral("status.error"));
+                color = theme->semanticColor(ThemeToken::StatusError);
                 break;
         }
         return color;
     }
     return {};
+}
+
+QHash<int, QByteArray> LogWindowModel::roleNames() const {
+    auto roles = QAbstractTableModel::roleNames();
+    roles.insert(Qt::ForegroundRole, QByteArrayLiteral("levelColor"));
+    return roles;
+}
+
+void LogWindowModel::refreshAppearance() {
+    if (!m_messages.isEmpty())
+        emit dataChanged(index(0, 0), index(m_messages.size() - 1, ColumnCount - 1),
+                         {Qt::ForegroundRole});
+    emit headerDataChanged(Qt::Horizontal, 0, ColumnCount - 1);
 }
 
 QVariant LogWindowModel::headerData(const int section, const Qt::Orientation orientation,
@@ -133,7 +122,7 @@ void LogWindowModel::appendMessage(const Log::LogMessage &message) {
 
     if (!message.tag.isEmpty() && !m_knownTags.contains(message.tag)) {
         m_knownTags.insert(message.tag);
-        emit tagAdded(message.tag);
+        emit knownTagsChanged();
     }
 }
 
@@ -171,10 +160,6 @@ void LogFilterProxyModel::setSearchText(const QString &text) {
     invalidateRowsFilter();
 }
 
-void LogFilterProxyModel::invalidateFilters() {
-    invalidateRowsFilter();
-}
-
 bool LogFilterProxyModel::filterAcceptsRow(const int sourceRow,
                                            const QModelIndex &sourceParent) const {
     Q_UNUSED(sourceParent)
@@ -191,140 +176,78 @@ bool LogFilterProxyModel::filterAcceptsRow(const int sourceRow,
     return true;
 }
 
-LogWindow::LogWindow(QWidget *parent) : Window(parent) {
-    setWindowFlags(Qt::Window);
-
-    m_model = new LogWindowModel(this);
-    m_proxyModel = new LogFilterProxyModel(this);
+LogWindow::LogWindow(QWindow *owner)
+    : m_model(new LogWindowModel(this)), m_proxyModel(new LogFilterProxyModel(this)),
+      m_selection(new QItemSelectionModel(m_proxyModel, this)) {
+    ObjectContext::bind(this);
+    setFlags(Qt::Window);
+    if (owner) {
+        setIcon(owner->icon());
+        setTransientParent(owner);
+    }
     m_proxyModel->setSourceModel(m_model);
-
-    m_cbLevel = new QComboBox;
-    // Raw QComboBox popups need the touch treatment installed explicitly
-    // (tap selects, drag scrolls); the ComboBox subclass does it in initUi().
-    ComboPopupTouchFilter::install(m_cbLevel);
-    for (const auto level : {Log::Debug, Log::Info, Log::Warning, Log::Error, Log::Fatal})
-        m_cbLevel->addItem({}, level);
-    connect(m_cbLevel, &QComboBox::currentIndexChanged, this, [this](const int index) {
-        m_proxyModel->setMinimumLevel(
-            static_cast<Log::LogLevel>(m_cbLevel->itemData(index).toInt()));
-    });
-
-    m_cbTag = new QComboBox;
-    ComboPopupTouchFilter::install(m_cbTag);
-    m_cbTag->addItem({}); // "All tags"
-    m_cbTag->setMinimumWidth(160);
-    connect(m_cbTag, &QComboBox::currentIndexChanged, this, [this](const int index) {
-        m_proxyModel->setTagFilter(index <= 0 ? QString() : m_cbTag->currentText());
-    });
-
-    m_leSearch = new QLineEdit;
-    m_leSearch->setClearButtonEnabled(true);
-    connect(m_leSearch, &QLineEdit::textChanged, m_proxyModel, &LogFilterProxyModel::setSearchText);
-
-    m_btnClear = new QPushButton;
-    connect(m_btnClear, &QPushButton::clicked, m_model, &LogWindowModel::clear);
-
-    m_chkAutoScroll = new QCheckBox;
-    m_chkAutoScroll->setChecked(true);
-    connect(m_chkAutoScroll, &QCheckBox::toggled, this, [this](const bool checked) {
-        m_followTail = checked;
-        scrollToBottomIfFollowing();
-    });
-
-    m_tableView = new QTableView;
-    m_tableView->setModel(m_proxyModel);
-    m_tableView->setItemDelegate(new LogItemDelegate(m_tableView));
-    m_tableView->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_tableView->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_tableView->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_tableView->setShowGrid(false);
-    m_tableView->setWordWrap(false);
-    m_tableView->verticalHeader()->setVisible(false);
-    m_tableView->verticalHeader()->setDefaultSectionSize(22);
-    m_tableView->horizontalHeader()->setStretchLastSection(true);
-    m_tableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-    // Left-align header text to line up with column contents
-    m_tableView->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    // Do not bold the header of the selected column
-    m_tableView->horizontalHeader()->setHighlightSections(false);
-    // Right-click menu: copy selected rows / message text only
-    m_tableView->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(m_tableView, &QTableView::customContextMenuRequested, this, [this](const QPoint &pos) {
-        if (!m_tableView->selectionModel()->hasSelection())
-            return;
-        QMenu menu(m_tableView);
-        menu.addAction(tr("Copy"), QKeySequence::Copy, this, &LogWindow::copySelectedRows);
-        menu.addAction(tr("Copy Message Only"), this, &LogWindow::copySelectedMessages);
-        const WindowDialogs::DialogExecution execution(&menu);
-        menu.exec(m_tableView->viewport()->mapToGlobal(pos));
-    });
-    m_tableView->setColumnWidth(LogWindowModel::TimeColumn, 100);
-    m_tableView->setColumnWidth(LogWindowModel::LevelColumn, 48);
-    m_tableView->setColumnWidth(LogWindowModel::TagColumn, 180);
-
-    // Monospaced log font with CJK-capable fallback
     QFont logFont;
     logFont.setFamilies({QStringLiteral("Cascadia Code"), QStringLiteral("Microsoft YaHei UI")});
-    m_tableView->setFont(logFont);
-    m_tableView->setObjectName("logTableView");
-
-    // Repaint existing rows so per-level colors pick up the new theme
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](const QString &) {
-        m_proxyModel->invalidateFilters();
-        m_tableView->viewport()->update();
+    QStyleOption layout;
+    layout.state |= QStyle::State_Window;
+    const auto *style = qobject_cast<QApplication *>(QCoreApplication::instance())
+                            ? QApplication::style()
+                            : nullptr;
+    const auto metric = [&](QStyle::PixelMetric id, int fallback) {
+        return style ? style->pixelMetric(id, &layout) : fallback;
+    };
+    const auto headerMargin = metric(QStyle::PM_HeaderMargin, 4);
+    const int rowHeight =
+        qMax(22, QFontMetrics(QGuiApplication::font()).height() + 2 * headerMargin);
+    QTextLayout lineMetrics(QStringLiteral("Hg"), logFont);
+    lineMetrics.beginLayout();
+    lineMetrics.createLine().setLineWidth(100);
+    lineMetrics.endLayout();
+    installEditorQuickIcons(*engine());
+    setResizeMode(SizeRootObjectToView);
+    setInitialProperties({
+        {"controller", QVariant::fromValue(this)},
+        {"messages", QVariant::fromValue(m_proxyModel)},
+        {"selection", QVariant::fromValue(m_selection)},
+        {"logFont", logFont},
+        {"windowMargin", metric(QStyle::PM_LayoutLeftMargin, 11)},
+        {"spacing", metric(QStyle::PM_LayoutHorizontalSpacing, 6)},
+        {"rowExtent", rowHeight},
+        {"rowTextTop", (rowHeight - lineMetrics.boundingRect().size().toSize().height()) / 2}
     });
-
-    // Scrolling away from the bottom pauses following; reaching the bottom resumes it.
-    // The checkbox mirrors the state and can toggle it explicitly.
-    connect(m_tableView->verticalScrollBar(), &QScrollBar::valueChanged, this,
-            [this](const int value) {
-                m_chkAutoScroll->setChecked(value >= m_tableView->verticalScrollBar()->maximum());
-            });
-
-    const auto copyShortcut = new QShortcut(QKeySequence::Copy, this);
-    connect(copyShortcut, &QShortcut::activated, this, &LogWindow::copySelectedRows);
-
-    const auto toolbarLayout = new QHBoxLayout;
-    toolbarLayout->addWidget(m_cbLevel);
-    toolbarLayout->addWidget(m_cbTag);
-    toolbarLayout->addWidget(m_leSearch, 1);
-    toolbarLayout->addWidget(m_chkAutoScroll);
-    toolbarLayout->addWidget(m_btnClear);
-
-    const auto mainLayout = new QVBoxLayout;
-    mainLayout->addLayout(toolbarLayout);
-    mainLayout->addWidget(m_tableView);
-    setLayout(mainLayout);
+    setSource(QUrl(QStringLiteral("qrc:/ui/LogViewer.qml")));
+    auto *view = rootObject();
+    if (!view)
+        qFatal("The log viewer could not be loaded");
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, &LogWindow::updateTheme);
     resize(1280, 640);
-
+    updateTheme();
     retranslateUi();
 
-    // Backfill history, then follow live messages (queued: messages come from any thread)
     for (const auto &message : LogBus::instance()->recentMessages())
-        onMessageLogged(message);
-    connect(LogBus::instance(), &LogBus::messageLogged, this, &LogWindow::onMessageLogged,
+        m_model->appendMessage(message);
+    connect(LogBus::instance(), &LogBus::messageLogged, m_model, &LogWindowModel::appendMessage,
             Qt::QueuedConnection);
-    connect(m_model, &LogWindowModel::tagAdded, this, &LogWindow::onTagAdded);
-    for (const auto &tag : m_model->knownTags())
-        m_cbTag->addItem(tag);
 }
 
-void LogWindow::changeEvent(QEvent *event) {
-    Window::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
+bool LogWindow::event(QEvent *event) {
+    const auto type = event->type();
+    const auto accepted = QQuickView::event(event);
+    if (type == QEvent::LanguageChange && rootObject())
         retranslateUi();
+    return accepted;
 }
 
 void LogWindow::showEvent(QShowEvent *event) {
-    Window::showEvent(event);
-    scrollToBottomIfFollowing();
+    QQuickView::showEvent(event);
+    WindowFrameUtils::applyFrameEffects(*this);
+    QMetaObject::invokeMethod(rootObject(), "updateScrollPosition");
 }
 
 void LogWindow::closeEvent(QCloseEvent *event) {
-    // Only a user-initiated close (clicking the close button) turns the developer
-    // option off. During app shutdown Qt closes child windows programmatically
-    // (non-spontaneous); the option must survive that so the window reopens on restart.
-    if (event->spontaneous()) {
+    // Closing the window from the system frame changes the preference. Closing
+    // it during project or application teardown preserves it for the next session.
+    if (!m_closingFromApplication && event->spontaneous() && !QCoreApplication::closingDown()) {
         if (auto *runtime = AppContext::instance<Automation::CoreRuntime>()) {
             const auto snapshot = runtime->settings().getSettings();
             if (snapshot && snapshot.get().developer.showLogWindow) {
@@ -334,62 +257,71 @@ void LogWindow::closeEvent(QCloseEvent *event) {
             }
         }
     }
-    Window::closeEvent(event);
+    QQuickView::closeEvent(event);
+}
+
+bool LogWindow::close() {
+    // QWindow::close also delivers a spontaneous platform close event.
+    const QScopedValueRollback guard(m_closingFromApplication, true);
+    return QQuickView::close();
+}
+
+void LogWindow::updateTheme() {
+    setColor(ThemeManager::instance()->semanticColor(ThemeToken::SurfaceWindow));
+    m_model->refreshAppearance();
+    if (isVisible())
+        WindowFrameUtils::applyFrameEffects(*this);
 }
 
 void LogWindow::retranslateUi() {
-    setWindowTitle(tr("Log - %1").arg(QGuiApplication::applicationDisplayName()));
-    const QStringList levelNames{tr("Debug"), tr("Info"), tr("Warning"), tr("Error"), tr("Fatal")};
-    for (int i = 0; i < levelNames.size() && i < m_cbLevel->count(); i++)
-        m_cbLevel->setItemText(i, levelNames.at(i));
-    m_cbTag->setItemText(0, tr("All tags"));
-    m_leSearch->setPlaceholderText(tr("Search message or tag"));
-    m_chkAutoScroll->setText(tr("Auto-scroll"));
-    m_btnClear->setText(tr("Clear"));
+    setTitle(tr("Log - %1").arg(QGuiApplication::applicationDisplayName()));
+    engine()->retranslate();
+    m_model->refreshAppearance();
 }
 
-void LogWindow::onMessageLogged(const Log::LogMessage &message) {
-    m_model->appendMessage(message);
-    scrollToBottomIfFollowing();
+void LogWindow::selectLevel(int index) {
+    if (index >= Log::Debug && index <= Log::Fatal)
+        m_proxyModel->setMinimumLevel(static_cast<Log::LogLevel>(index));
 }
 
-void LogWindow::onTagAdded(const QString &tag) {
-    // Keep tag list sorted, index 0 is "All tags"
-    int insertPos = 1;
-    while (insertPos < m_cbTag->count() &&
-           QString::compare(m_cbTag->itemText(insertPos), tag, Qt::CaseInsensitive) < 0)
-        insertPos++;
-    m_cbTag->insertItem(insertPos, tag);
+void LogWindow::selectRow(int row, int modifiers) {
+    const auto index = m_proxyModel->index(row, 0);
+    if (!index.isValid())
+        return;
+    const bool extend = modifiers & Qt::ShiftModifier;
+    const bool add = modifiers & Qt::ControlModifier;
+    if (!extend || !m_anchor.isValid())
+        m_anchor = index;
+    const auto from = extend ? qMin(m_anchor.row(), row) : row;
+    const auto to = extend ? qMax(m_anchor.row(), row) : row;
+    const QItemSelection rows(m_proxyModel->index(from, 0),
+                              m_proxyModel->index(to, m_proxyModel->columnCount() - 1));
+    m_selection->select(rows,
+                        add ? (extend ? QItemSelectionModel::Select : QItemSelectionModel::Toggle)
+                            : QItemSelectionModel::ClearAndSelect);
+    m_selection->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
 }
 
-void LogWindow::copySelectedRows() const {
-    auto selection = m_tableView->selectionModel()->selectedRows();
-    // selectedRows() follows selection order; sort to keep the displayed order
-    std::sort(selection.begin(), selection.end(),
-              [](const QModelIndex &a, const QModelIndex &b) { return a.row() < b.row(); });
+void LogWindow::selectAllRows() {
+    const auto last =
+        m_proxyModel->index(m_proxyModel->rowCount() - 1, m_proxyModel->columnCount() - 1);
+    if (last.isValid())
+        m_selection->select(QItemSelection(m_proxyModel->index(0, 0), last),
+                            QItemSelectionModel::ClearAndSelect);
+}
+
+void LogWindow::copySelection(bool messageOnly) const {
+    auto selected = m_selection->selectedRows();
+    std::sort(selected.begin(), selected.end(),
+              [](const auto &a, const auto &b) { return a.row() < b.row(); });
     QStringList lines;
-    for (const auto &proxyIndex : selection) {
-        const auto sourceIndex = m_proxyModel->mapToSource(proxyIndex);
-        lines.append(m_model->messageAt(sourceIndex.row()).toPlainText());
+    for (const auto &index : selected) {
+        const auto source = m_proxyModel->mapToSource(index);
+        if (source.isValid()) {
+            const auto &message = m_model->messageAt(source.row());
+            lines.append(messageOnly ? message.text : message.toPlainText());
+        }
     }
     if (!lines.isEmpty())
-        QApplication::clipboard()->setText(lines.join('\n'));
-}
-
-void LogWindow::copySelectedMessages() const {
-    auto selection = m_tableView->selectionModel()->selectedRows();
-    std::sort(selection.begin(), selection.end(),
-              [](const QModelIndex &a, const QModelIndex &b) { return a.row() < b.row(); });
-    QStringList lines;
-    for (const auto &proxyIndex : selection) {
-        const auto sourceIndex = m_proxyModel->mapToSource(proxyIndex);
-        lines.append(m_model->messageAt(sourceIndex.row()).text);
-    }
-    if (!lines.isEmpty())
-        QApplication::clipboard()->setText(lines.join('\n'));
-}
-
-void LogWindow::scrollToBottomIfFollowing() {
-    if (m_followTail && isVisible())
-        m_tableView->scrollToBottom();
+        QGuiApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
 }

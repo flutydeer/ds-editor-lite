@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "LyricInput.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -12,16 +13,15 @@
 #include <lite/SynthrtEngine/SynthrtEngine.h>
 
 #include <QApplication>
-#include <QContextMenuEvent>
+#include "../TestSupport/QuickItems.h"
 #include <QCursor>
-#include <QMenu>
 #include <QPointer>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QTimer>
 #include <QWindow>
 #include <QWheelEvent>
-#include <QScrollBar>
 #include <QtTest/QTest>
 
 namespace {
@@ -53,80 +53,84 @@ namespace {
                 line.append(LangNote(word, QStringLiteral("eng"), kUnknownG2pId));
             notes.append(line);
         }
-        grid.resize(800, 400);
+        auto *window = grid.window();
+        QVERIFY(window);
+        window->resize(800, 400);
+        grid.setSize(QSizeF(window->size()));
         grid.init(notes);
-        grid.show();
-        grid.activateWindow();
-        grid.setFocus();
-        QTRY_VERIFY(grid.isActiveWindow());
-        QTRY_VERIFY(grid.hasFocus());
+        window->show();
+        window->requestActivate();
+        grid.forceActiveFocus();
+        QTRY_VERIFY(window->isActive() && grid.hasActiveFocus());
         QCOMPARE(words(grid), rows);
     }
 
     QPoint cellPosition(FillLyric::LyricWrapView &grid, int line, int column) {
-        return grid.mapFromScene(
-            grid.cellLists().at(line)->m_cells.at(column)->lyricRect().center());
+        return grid
+            .mapContentToView(grid.cellLists().at(line)->m_cells.at(column)->lyricRect().center())
+            .toPoint();
     }
 
     QPoint handlePosition(FillLyric::LyricWrapView &grid, int line) {
-        for (auto *item : grid.cellLists().at(line)->childItems()) {
-            if (auto *handle = dynamic_cast<FillLyric::HandleItem *>(item))
-                return grid.mapFromScene(handle->sceneBoundingRect().center());
-        }
-        return {-1, -1};
+        return grid.mapContentToView(grid.cellLists().at(line)->handleRect().center()).toPoint();
     }
 
     QList<int> selectedLines(const FillLyric::LyricWrapView &grid) {
         QList<int> selected;
-        const auto lines = grid.cellLists();
-        for (int index = 0; index < lines.size(); ++index) {
-            for (auto *item : lines.at(index)->childItems()) {
-                if (dynamic_cast<FillLyric::HandleItem *>(item) && item->isSelected())
-                    selected.append(index);
-            }
-        }
+        for (auto *row : grid.selectedRows())
+            selected.append(grid.cellLists().indexOf(row));
         return selected;
     }
 
     void clickAt(FillLyric::LyricWrapView &grid, const QPoint &position,
                  Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
-        QVERIFY(grid.viewport()->rect().contains(position));
-        QTest::mouseClick(grid.viewport(), Qt::LeftButton, modifiers, position);
+        QVERIFY(grid.viewportRect().contains(position));
+        QTest::mouseClick(grid.window(), Qt::LeftButton, modifiers,
+                          grid.mapToScene(position).toPoint());
     }
 
     void chooseMenu(FillLyric::LyricWrapView &grid, const QPoint &position, const QString &text) {
-        QVERIFY(grid.viewport()->rect().contains(position));
-        bool entered = false;
-        QTimer action;
-        action.setSingleShot(true);
-        QObject::connect(&action, &QTimer::timeout, &grid, [&] {
-            QPointer<QMenu> menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            const auto closeMenu = qScopeGuard([&] {
-                if (menu)
-                    menu->close();
+        QVERIFY(grid.viewportRect().contains(position));
+        auto *window = grid.window();
+        QVERIFY(window);
+        const auto scenePoint = grid.mapToScene(position).toPoint();
+        QTest::mouseMove(window, scenePoint);
+        QTest::mouseClick(window, Qt::RightButton, {}, scenePoint);
+        auto *popup = grid.findChild<QObject *>(QStringLiteral("lyricGridMenu"));
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        auto *content = popup->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        // The visible menu uses a ListView. Place its entries even if the host already rendered.
+        QVERIFY(QMetaObject::invokeMethod(content, "forceLayout"));
+        const auto matchesCommand = [&text](QQuickItem *item) {
+            return item->objectName() == QStringLiteral("quickMenuAction") &&
+                   item->property("text").toString() == text;
+        };
+        QQuickItem *command = nullptr;
+        QTRY_VERIFY2((command = TestSupport::findQuickItem(content, matchesCommand)) &&
+                         command->isEnabled() && command->isVisible(),
+                     qPrintable(text));
+        const auto eligibleArea = [&] {
+            const auto available = window->screen()->availableGeometry();
+            const QRectF display(window->mapFromGlobal(available.topLeft()), available.size());
+            return command->mapRectToScene(command->boundingRect())
+                .intersected(content->mapRectToScene(content->boundingRect()))
+                .intersected(grid.mapRectToScene(grid.boundingRect()))
+                .intersected(display);
+        };
+        QTRY_VERIFY2(!eligibleArea().isEmpty(), qPrintable(text));
+        QTest::mouseMove(window, eligibleArea().center().toPoint());
+        QVERIFY2(popup->property("opened").toBool() && !eligibleArea().isEmpty(), qPrintable(text));
+        const auto center = eligibleArea().center().toPoint();
+        {
+            QTest::mousePress(window, Qt::LeftButton, {}, center);
+            const auto release = qScopeGuard([&] {
+                QTest::mouseRelease(window, Qt::LeftButton, {}, center);
             });
-            entered = true;
-            QAction *selected = nullptr;
-            for (auto *candidate : menu->actions()) {
-                if (candidate->text() == text)
-                    selected = candidate;
-            }
-            QVERIFY2(selected, qPrintable(text));
-            QVERIFY(selected->isEnabled());
-            QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier,
-                              menu->actionGeometry(selected).center());
-        });
-        const auto previousCursor = QCursor::pos();
-        const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(previousCursor); });
-        const auto global = grid.viewport()->mapToGlobal(position);
-        QCursor::setPos(global);
-        QTest::mouseMove(grid.windowHandle(), grid.mapFromGlobal(global));
-        QContextMenuEvent event(QContextMenuEvent::Mouse, position, global);
-        action.start(0);
-        QApplication::sendEvent(grid.viewport(), &event);
-        action.stop();
-        QVERIFY(entered);
+            QVERIFY2(command->property("down").toBool(), qPrintable(text));
+        }
+        QTRY_VERIFY(!popup->property("visible").toBool());
     }
 
     QString cellMenuText(const char *text) {
@@ -175,7 +179,8 @@ void ApplicationGuiTests::lyricGridSelectionDeletesOnlyChosenWords() {
     const auto original = TestSupport::projectSnapshot(*context->m_appModel);
     FillLyric::G2pService g2p(singingClip->singerIdentifier(),
                               SynthrtEngine::instance().languageService());
-    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p);
+    QQuickWindow window;
+    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p, window.contentItem());
     showGrid(grid, {
                        {"one", "two", "three"},
                        {"four", "five"},
@@ -184,7 +189,8 @@ void ApplicationGuiTests::lyricGridSelectionDeletesOnlyChosenWords() {
     if (QTest::currentTestFailed())
         return;
     if (selection == QStringLiteral("wrapped-drag")) {
-        grid.resize(120, 600);
+        window.resize(120, 600);
+        grid.setSize(QSizeF(window.size()));
         QTRY_VERIFY(cellPosition(grid, 0, 2).y() > cellPosition(grid, 0, 0).y());
     }
     QSignalSpy countChanged(&grid, &FillLyric::LyricWrapView::noteCountChanged);
@@ -197,12 +203,11 @@ void ApplicationGuiTests::lyricGridSelectionDeletesOnlyChosenWords() {
     } else if (selection == QStringLiteral("last")) {
         clickAt(grid, cellPosition(grid, 2, 0));
     } else if (selection == QStringLiteral("drag") || selection == QStringLiteral("wrapped-drag")) {
-        const auto start = cellPosition(grid, 1, 0);
-        const auto finish = cellPosition(grid, 0, 1);
-        QTest::mousePress(grid.viewport(), Qt::LeftButton, Qt::NoModifier, start);
-        QTest::mouseMove(grid.windowHandle(),
-                         grid.mapFromGlobal(grid.viewport()->mapToGlobal(finish)));
-        QTest::mouseRelease(grid.viewport(), Qt::LeftButton, Qt::NoModifier, finish);
+        const auto start = grid.mapToScene(cellPosition(grid, 1, 0)).toPoint();
+        const auto finish = grid.mapToScene(cellPosition(grid, 0, 1)).toPoint();
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(&window, finish);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, finish);
     } else {
         clickAt(grid, cellPosition(grid, 0, 1));
         if (selection == QStringLiteral("shift"))
@@ -213,7 +218,7 @@ void ApplicationGuiTests::lyricGridSelectionDeletesOnlyChosenWords() {
     if (menu)
         chooseMenu(grid, handlePosition(grid, 0), FillLyric::LyricWrapView::tr("delete lines"));
     else
-        QTest::keyClick(&grid, Qt::Key_Delete);
+        QTest::keyClick(&window, Qt::Key_Delete);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(words(grid), expected);
@@ -247,7 +252,8 @@ void ApplicationGuiTests::lyricGridMovesSelectedLinesTogether() {
         return;
     FillLyric::G2pService g2p(singingClip->singerIdentifier(),
                               SynthrtEngine::instance().languageService());
-    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p);
+    QQuickWindow window;
+    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p, window.contentItem());
     const Rows original{{"one"}, {"two"}, {"three"}, {"four"}};
     showGrid(grid, original);
     if (QTest::currentTestFailed())
@@ -265,7 +271,7 @@ void ApplicationGuiTests::lyricGridMovesSelectedLinesTogether() {
             chooseMenu(grid, handlePosition(grid, grid.cellLists().indexOf(firstSelected)),
                        FillLyric::LyricWrapView::tr(up ? "move up" : "move down"));
         else
-            QTest::keyClick(&grid, up ? Qt::Key_Up : Qt::Key_Down);
+            QTest::keyClick(&window, up ? Qt::Key_Up : Qt::Key_Down);
     };
     move(true);
     if (QTest::currentTestFailed())
@@ -283,14 +289,17 @@ void ApplicationGuiTests::lyricGridMovesSelectedLinesTogether() {
         QVERIFY(grid.cellLists().at(index - 1)->y() < grid.cellLists().at(index)->y());
     if (menu) {
         const auto blankPosition = [&] {
-            const auto rect = firstSelected->sceneBoundingRect();
-            return grid.mapFromScene(QPointF(rect.right() - 16, rect.center().y()));
+            const auto textRight = firstSelected->m_cells.last()->bounds().right();
+            return grid
+                .mapContentToView(QPointF(textRight + 16, firstSelected->bounds().center().y()))
+                .toPoint();
         };
         const auto chooseRowMenu = [&](const QString &text) {
-            const auto belowRows = grid.mapFromScene(
-                QPointF(16, grid.cellLists().last()->sceneBoundingRect().bottom() + 20));
+            const auto belowRows =
+                grid.mapContentToView(QPointF(16, grid.cellLists().last()->bounds().bottom() + 20))
+                    .toPoint();
             clickAt(grid, belowRows);
-            QVERIFY(grid.scene()->selectedItems().isEmpty());
+            QVERIFY(grid.selectedCells().isEmpty() && grid.selectedRows().isEmpty());
             chooseMenu(grid, blankPosition(), text);
         };
         chooseRowMenu(FillLyric::CellList::tr("move down"));
@@ -318,7 +327,8 @@ void ApplicationGuiTests::lyricGridSplitKeepsTheNewLineEditable() {
         return;
     FillLyric::G2pService g2p(singingClip->singerIdentifier(),
                               SynthrtEngine::instance().languageService());
-    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p);
+    QQuickWindow window;
+    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p, window.contentItem());
     showGrid(grid, {
                        {"one", "two", "three"}
     });
@@ -331,13 +341,42 @@ void ApplicationGuiTests::lyricGridSplitKeepsTheNewLineEditable() {
                               {"one"},
                               {"two", "three"}
     }));
+    const auto editPosition = cellPosition(grid, 1, 0);
+    clickAt(grid, editPosition);
+    QTest::keyClick(&window, Qt::Key_F2);
+    QQuickItem *word = nullptr;
+    QTRY_VERIFY((word = LyricInput::item(&grid, QStringLiteral("lyricCellText"))) &&
+                word->hasActiveFocus());
+    LyricInput::paste(&grid, word, QStringLiteral("replacement"));
+    if (QTest::currentTestFailed())
+        return;
+    QTest::keyClick(&window, Qt::Key_Escape);
+    QVERIFY(!word->isVisible());
+    auto *cell = grid.cellLists().at(1)->m_cells.first();
+    QCOMPARE(cell->lyric(), QStringLiteral("two"));
+
+    for (const bool accept : {false, true}) {
+        chooseMenu(grid, editPosition, cellMenuText("Custom Syllables"));
+        if (QTest::currentTestFailed())
+            return;
+        auto *field = LyricInput::item(&grid, QStringLiteral("lyricSyllableText"));
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        LyricInput::paste(&grid, field, QStringLiteral("t uw"));
+        if (QTest::currentTestFailed())
+            return;
+        QTest::keyClick(&window, accept ? Qt::Key_Return : Qt::Key_Escape);
+        QVERIFY(!field->isVisible());
+        QCOMPARE(cell->note()->revised, accept);
+    }
+    QCOMPARE(cell->note()->syllableRevised, QStringLiteral("t uw"));
     clickAt(grid, cellPosition(grid, 1, 0));
     chooseMenu(grid, cellPosition(grid, 1, 0), cellMenuText("delete cell"));
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(words(grid), (Rows{{"one"}, {"three"}}));
     clickAt(grid, cellPosition(grid, 0, 0));
-    QTest::keyClick(&grid, Qt::Key_Delete);
+    QTest::keyClick(&window, Qt::Key_Delete);
     QCOMPARE(words(grid), (Rows{{"three"}}));
     chooseMenu(grid, cellPosition(grid, 0, 0), cellMenuText("add next cell"));
     if (QTest::currentTestFailed())
@@ -358,7 +397,8 @@ void ApplicationGuiTests::lyricGridMenusInsertAndClearWords() {
         return;
     FillLyric::G2pService g2p(singingClip->singerIdentifier(),
                               SynthrtEngine::instance().languageService());
-    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p);
+    QQuickWindow window;
+    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p, window.contentItem());
     showGrid(grid, {
                        {"one", "two"},
                        {"three"}
@@ -420,7 +460,8 @@ void ApplicationGuiTests::lyricGridZoomAndScrollKeepWordsSelectable() {
     const auto before = context->m_coreRuntime->documentVersion();
     FillLyric::G2pService g2p(singingClip->singerIdentifier(),
                               SynthrtEngine::instance().languageService());
-    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p);
+    QQuickWindow window;
+    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p, window.contentItem());
     auto font = grid.font();
     font.setPointSizeF(12);
     grid.setFont(font);
@@ -436,11 +477,10 @@ void ApplicationGuiTests::lyricGridZoomAndScrollKeepWordsSelectable() {
     const auto originalRect = first->lyricRect();
     QSignalSpy zoomed(&grid, &FillLyric::LyricWrapView::fontSizeChanged);
     const auto wheel = [&](int delta, Qt::KeyboardModifiers modifiers) {
-        const auto position = grid.viewport()->rect().center();
-        QWheelEvent event(QPointF(position),
-                          QPointF(grid.viewport()->mapToGlobal(position)), {}, {0, delta},
+        const auto position = grid.viewportRect().center().toPoint();
+        QWheelEvent event(grid.mapToScene(position), grid.mapToGlobal(position), {}, {0, delta},
                           Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
-        QApplication::sendEvent(grid.viewport(), &event);
+        QApplication::sendEvent(&window, &event);
     };
     wheel(240, Qt::ControlModifier);
     QCOMPARE(grid.font().pointSizeF(), 14);
@@ -448,15 +488,15 @@ void ApplicationGuiTests::lyricGridZoomAndScrollKeepWordsSelectable() {
     QVERIFY(first->lyricRect().height() > originalRect.height());
     QVERIFY(first->isSelected());
     QCOMPARE(words(grid), original);
-    QTRY_VERIFY(grid.verticalScrollBar()->maximum() > 0);
+    QTRY_VERIFY(grid.contentHeight() > grid.viewportRect().height());
     wheel(-120, Qt::NoModifier);
-    QTRY_VERIFY(grid.verticalScrollBar()->value() > 0);
+    QTRY_VERIFY(grid.scrollOffset() > 0);
     QCOMPARE(grid.font().pointSizeF(), 14);
     QCOMPARE(zoomed.size(), 1);
     grid.ensureVisible(first);
-    QTRY_VERIFY(grid.viewport()->rect().contains(cellPosition(grid, 0, 1)));
+    QTRY_VERIFY(grid.viewportRect().contains(cellPosition(grid, 0, 1)));
     clickAt(grid, cellPosition(grid, 0, 1));
-    QTest::keyClick(&grid, Qt::Key_Delete);
+    QTest::keyClick(&window, Qt::Key_Delete);
     original.first().removeLast();
     QCOMPARE(words(grid), original);
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);

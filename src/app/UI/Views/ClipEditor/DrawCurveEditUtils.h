@@ -3,6 +3,7 @@
 
 #include <QList>
 #include <QPoint>
+#include <Qt>
 
 #include <functional>
 #include <optional>
@@ -11,6 +12,9 @@
 class DrawCurve;
 
 namespace DrawCurveEditUtils {
+    enum class StrokeMode { None, Draw, Erase, Trace };
+    [[nodiscard]] StrokeMode strokeMode(Qt::MouseButton button, bool erasing, bool tracing);
+
     using ValueProvider = std::function<std::optional<int>(int)>;
 
     class GeneratedCurveSnapshot {

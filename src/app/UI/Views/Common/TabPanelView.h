@@ -3,16 +3,18 @@
 
 #include "UI/Views/Common/PanelView.h"
 
-class QStackedWidget;
 class TabPanelPage;
 class TabPanelTitleBar;
+class QQuickItem;
 
 class TabPanelView : public PanelView {
     Q_OBJECT
+    Q_PROPERTY(bool active READ panelActive NOTIFY activeChanged)
+    Q_PROPERTY(int headerHeight READ headerHeight NOTIFY layoutHintsChanged)
 
 public:
     explicit TabPanelView(AppGlobal::PanelType type = AppGlobal::Generic,
-                          QWidget *parent = nullptr);
+                          QObject *parent = nullptr);
     ~TabPanelView() override;
 
     void registerPage(TabPanelPage *page);
@@ -25,27 +27,38 @@ public:
     bool setCurrentPageId(const QString &pageId);
 
     [[nodiscard]] TabPanelTitleBar *titleBar() const;
+    void attachQuickPresentation(QQuickItem *slot);
+    [[nodiscard]] QQuickItem *quickContent() const { return m_quickContent; }
+    [[nodiscard]] bool panelVisible() const override;
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 signals:
+    void activeChanged();
     void detachRequested();
     void currentPageChanged(const QString &pageId, AppGlobal::PanelType panelType);
 
 protected:
-    void changeEvent(QEvent *event) override;
-
-private slots:
-    void onSelectionChanged(int index);
-    void onToolBarVisibilityChanged();
+    void afterSetActive() override;
 
 private:
     void retranslateUi();
-    void updateToolBarVisibility(TabPanelPage *page);
+    void selectPage(int index);
+    void updateToolbarHints();
+    void updatePresentedPages();
+    int headerHeight() const;
+    QSize layoutSizeHint(bool minimum) const;
 
     TabPanelTitleBar *m_tabPanelTitleBar;
-    QStackedWidget *m_pageContent;
-
-    QList<TabPanelPage *> m_pages;
+    struct Page {
+        TabPanelPage *controller;
+        QQuickItem *body;
+        QQuickItem *toolbar;
+    };
+    QList<Page> m_pages;
     int m_currentIndex = -1;
+    QQuickItem *m_quickContent = nullptr;
+    QQuickItem *m_pageSlot = nullptr;
 };
 
 

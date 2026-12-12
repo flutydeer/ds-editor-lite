@@ -1,61 +1,115 @@
 #include "AboutDialog.h"
 
+#include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Utils/QuickIconSource.h"
+#include "UI/Utils/WindowControlAppearance.h"
 #include <lite/BuildInfo.h>
 #include <lite/ProductMetadata.h>
-
-#include <lite/GUI/Controls/Button.h>
-
-#include <QApplication>
-#include <QIcon>
-#include <QLabel>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QKeySequence>
+#include <QPalette>
+#include <QQuickItem>
 #include <QScreen>
-#include <QVBoxLayout>
+#include <QTextBlock>
+#include <QTextDocument>
+#include <QTextOption>
 #include <QtGlobal>
+#include <QtMath>
 #include <QMCore/qmsystem.h>
 
-AboutDialog::AboutDialog(QWidget *parent) : Dialog(parent) {
-    setWindowModality(Qt::ApplicationModal);
-    const QString appName = qApp->applicationName();
-
-    setWindowTitle(QApplication::translate("Application", "About %1").arg(appName));
+AboutDialog::AboutDialog(WindowDialogs::Owner parent)
+    : QuickDialogWindow(sharedEditorQmlEngine(), parent) {
+    setModality(Qt::ApplicationModal);
+    setTitle(QCoreApplication::translate("Application", "About %1")
+                 .arg(QCoreApplication::applicationName()));
     setMinimumWidth(460);
 
-    m_textLabel = new QLabel;
-    m_textLabel->setTextFormat(Qt::RichText);
-    m_textLabel->setWordWrap(true);
-    m_textLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-    m_textLabel->setTextInteractionFlags(Qt::TextBrowserInteraction);
-    m_textLabel->setOpenExternalLinks(true);
-    m_textLabel->setText(buildHtml());
+    const auto controlFont = QGuiApplication::font();
+    const auto html = QStringLiteral("<style>a { color: %1; }</style>")
+                          .arg(QGuiApplication::palette().link().color().name()) + buildHtml();
+    QTextDocument document;
+    document.setDefaultFont(controlFont);
+    document.setDocumentMargin(0);
+    auto textOptions = document.defaultTextOption();
+    textOptions.setWrapMode(QTextOption::WordWrap);
+    document.setDefaultTextOption(textOptions);
+    document.setHtml(html);
+    document.adjustSize();
 
-    const auto icon = qApp->windowIcon();
-    const double ratio = screen()->logicalDotsPerInch() / QM::unitDpi();
-    if (!icon.isNull()) {
-        m_iconLabel = new QLabel;
-        m_iconLabel->setPixmap(icon.pixmap(QSize(40, 40) * ratio));
-        m_iconLabel->setAlignment(Qt::AlignHCenter);
+    QVariantList links;
+    for (auto block = document.begin(); block.isValid(); block = block.next()) {
+        for (auto part = block.begin(); !part.atEnd(); ++part) {
+            const auto fragment = part.fragment();
+            const auto href = fragment.charFormat().anchorHref();
+            if (!href.isEmpty()) {
+                links.append(QVariantMap{{"start", fragment.position()},
+                                         {"end", fragment.position() + fragment.length()},
+                                         {"href", href}});
+            }
+        }
     }
 
-    const auto mainLayout = new QVBoxLayout(body());
-    mainLayout->setContentsMargins({});
-    mainLayout->setSpacing(12);
-    if (m_iconLabel)
-        mainLayout->addWidget(m_iconLabel);
-    mainLayout->addWidget(m_textLabel);
+    const auto icon = QGuiApplication::windowIcon();
+    const auto iconRequest = QSize(40, 40) * (screen()->logicalDotsPerInch() / QM::unitDpi());
+    const auto iconSource = quickIconSource(icon, iconRequest, devicePixelRatio(), QIcon::Normal);
+    const auto iconSize = iconSource.isEmpty() ? QSize(0, 0) : icon.actualSize(iconRequest);
 
-    auto *okButton = new Button(tr("OK"));
-    setPositiveButton(okButton);
-    connect(okButton, &Button::clicked, this, &QDialog::accept);
+    setBodySource(QUrl(QStringLiteral("qrc:/ui/AboutForm.qml")),
+                              {{"html", html},
+                               {"links", links},
+                               {"iconSource", QUrl(iconSource)},
+                               {"iconSize", iconSize},
+                               {"naturalWidth", qCeil(document.size().width())},
+                               {"naturalHeight", qCeil(document.size().height())},
+                               {"controlFont", controlFont},
+                               {"okText", tr("OK")}});
+    fitContent();
+}
+
+void AboutDialog::fitContent() {
+    const auto preferredWidth = qCeil(bodyItem()->implicitWidth());
+    const int widthLimit = screen()->geometry().width() * 2 / 3;
+    const int fittedWidth = qMax(minimumWidth(), qMin(preferredWidth, widthLimit));
+    rootObject()->setWidth(fittedWidth);
+    const int contentHeight = qCeil(titleBarHeight() + bodyItem()->implicitHeight());
+    const int availableHeight =
+        screen()->availableGeometry().marginsRemoved(frameMargins()).height();
+    resize(fittedWidth, availableHeight > 0 ? qMin(contentHeight, availableHeight) : contentHeight);
+    rootObject()->setSize(size());
+}
+
+void AboutDialog::showEvent(QShowEvent *event) {
+    QuickDialogWindow::showEvent(event);
+    QMetaObject::invokeMethod(bodyItem(), "prepareForShow");
+}
+
+void AboutDialog::keyPressEvent(QKeyEvent *event) {
+    if (event->matches(QKeySequence::Cancel)) {
+        event->accept();
+        close();
+        return;
+    }
+
+    // A focused license link handles Return before the default button.
+    event->ignore();
+    QuickDialogWindow::keyPressEvent(event);
+    const bool keypadEnter = event->key() == Qt::Key_Enter;
+    if (!event->isAccepted() && (keypadEnter || event->key() == Qt::Key_Return) &&
+        (!event->modifiers() || (keypadEnter && event->modifiers().testFlag(Qt::KeypadModifier)))) {
+        event->accept();
+        close();
+    }
 }
 
 QString AboutDialog::buildHtml() const {
-    const QString appName = qApp->applicationName();
+    const QString appName = QCoreApplication::applicationName();
 
     const QString copyrightInfo =
-        QApplication::translate("Application", "<p>Based on Qt version %1.<br>%2</p>")
+        QCoreApplication::translate("Application", "<p>Based on Qt version %1.<br>%2</p>")
             .arg(QStringLiteral(QT_VERSION_STR), QString::fromUtf8(LiteProductMetadata::Copyright));
 
-    const QString buildInfo = QApplication::translate("Application", "<h3>Build Information</h3>"
+    const QString buildInfo = QCoreApplication::translate("Application", "<h3>Build Information</h3>"
                                                                      "<p>"
                                                                      "Version: %1<br>"
                                                                      "Branch: %2<br>"
@@ -63,7 +117,7 @@ QString AboutDialog::buildHtml() const {
                                                                      "Build date: %4<br>"
                                                                      "Toolchain: %5 %6 %7"
                                                                      "</p>")
-                                  .arg(QApplication::applicationVersion(),
+                                  .arg(QCoreApplication::applicationVersion(),
                                        QStringLiteral(LITE_GIT_BRANCH),           //
                                        QStringLiteral(LITE_GIT_LAST_COMMIT_HASH), //
                                        QStringLiteral(LITE_BUILD_TIME),           //
@@ -72,14 +126,14 @@ QString AboutDialog::buildHtml() const {
                                        QStringLiteral(LITE_COMPILER_VERSION));
 
     const QString aboutInfo =
-        QApplication::translate(
+        QCoreApplication::translate(
             "Application", "<h3>About Application</h3>"
                            "<p>%1 is a cross-platform SVS editing application powered by "
                            "DiffSinger for virtual singer producers to make song compositions.</p>")
             .arg(appName);
 
     const QString licenseInfo =
-        QApplication::translate(
+        QCoreApplication::translate(
             "Application",
             "<h3>License</h3>"
             "<p>Licensed under the Apache License, Version 2.0.<br>"
@@ -90,6 +144,6 @@ QString AboutDialog::buildHtml() const {
             .arg(QStringLiteral(
                 R"(<a href="https://www.apache.org/licenses/LICENSE-2.0">apache.org/licenses</a>)"));
 
-    return QApplication::translate("Application", "<h2>%1</h2>%2%3%4%5")
+    return QCoreApplication::translate("Application", "<h2>%1</h2>%2%3%4%5")
         .arg(appName, copyrightInfo, buildInfo, aboutInfo, licenseInfo);
 }

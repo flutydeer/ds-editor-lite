@@ -1,49 +1,24 @@
 #include "DeveloperOption.h"
 
 namespace {
-    constexpr auto kEditorRenderBackendKey = "editorRenderBackend";
+    constexpr auto retentionKey = "autoRecoveryRetentionDays";
 }
 
 void DeveloperOption::load(const QJsonObject &object) {
-    load_enableDiagnostics(object);
-    load_showLogWindow(object);
-    load_showTimelineDebugInfo(object);
-    load_showClipDebugInfo(object);
-    load_logTouchEvents(object);
-    load_enablePanelDetach(object);
-    load_hideMainMenuInWindow(object);
-    load_autoRecoveryRetentionDays(object);
-    editorRenderBackend = editorRenderBackendFromString(
-        object.value(QLatin1String(kEditorRenderBackendKey)).toString());
+    settings = {};
+    for (const auto &option : switches) {
+        const auto value = object.value(QLatin1String(option.jsonKey));
+        if (value.isBool())
+            settings.*(option.field) = value.toBool();
+    }
+    const auto days = object.value(QLatin1String(retentionKey))
+                          .toInt(AppOptionsGlobal::defaultRecoveryRetentionDays);
+    if (days >= 0)
+        settings.autoRecoveryRetentionDays = days;
 }
 
 void DeveloperOption::save(QJsonObject &object) {
-    object = {
-        serialize_enableDiagnostics(),
-        serialize_showLogWindow(),
-        serialize_showTimelineDebugInfo(),
-        serialize_showClipDebugInfo(),
-        serialize_logTouchEvents(),
-        serialize_enablePanelDetach(),
-        serialize_hideMainMenuInWindow(),
-        serialize_autoRecoveryRetentionDays(),
-        {QLatin1String(kEditorRenderBackendKey), editorRenderBackendToString(editorRenderBackend)},
-    };
-}
-
-QString DeveloperOption::editorRenderBackendToString(const EditorRenderBackend backend) {
-    switch (backend) {
-        case EditorRenderBackend::RhiExperimental:
-            return QStringLiteral("rhi-experimental");
-        case EditorRenderBackend::Legacy:
-        default:
-            return QStringLiteral("legacy");
-    }
-}
-
-DeveloperOption::EditorRenderBackend
-    DeveloperOption::editorRenderBackendFromString(const QString &value) {
-    if (value.compare(QStringLiteral("rhi-experimental"), Qt::CaseInsensitive) == 0)
-        return EditorRenderBackend::RhiExperimental;
-    return EditorRenderBackend::Legacy;
+    object = {{QLatin1String(retentionKey), settings.autoRecoveryRetentionDays}};
+    for (const auto &option : switches)
+        object.insert(QLatin1String(option.jsonKey), settings.*(option.field));
 }

@@ -1,21 +1,23 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/QuickItems.h"
+#include "TransportInput.h"
+#include "UI/Window/DocumentWindowManager.h"
+#include "UI/Window/MainWindow.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/PlaybackController.h"
 #include "Model/AppOptions/AppOptions.h"
-#include "UI/Views/Common/SegmentedTabBar.h"
-#include "UI/Views/Common/TempoEditWidget.h"
+#include "UI/Dialogs/Timeline/EditTempoDialog.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
+#include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/TempoComboBox.h"
-#include "UI/Views/MainTitleBar/TempoPopupWidget.h"
+#include "UI/Views/MainTitleBar/TempoPopup.h"
 #include "UI/Views/MainTitleBar/TimeComboBox.h"
-#include "UI/Views/MainTitleBar/TimePopupWidget.h"
+#include "UI/Views/MainTitleBar/TimecodePopup.h"
 #include "UI/Views/MainTitleBar/TimeSignatureComboBox.h"
-#include "UI/Views/Common/TimeSignaturePopupWidget.h"
+#include "UI/Views/Common/TimeSignaturePopup.h"
 
-#include <lite/GUI/Controls/SvsExpressionDoubleSpinBox.h>
-#include <lite/GUI/Controls/TapTempoButton.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/MusicBase/MusicTimeConverter.h>
 #include <lite/MusicBase/Tempo.h>
@@ -23,36 +25,58 @@
 
 #include <QApplication>
 #include <QClipboard>
-#include <QLineEdit>
 #include <QLocale>
-#include <QPushButton>
+#include <QAccessible>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest/QTest>
 
+namespace {
+    struct TransportSurface {
+        QQuickWindow window;
+        MainTitleBar title{nullptr, &window, {.mainMenu = false}};
+        PlaybackView &controls = *title.playbackView();
+
+        void show() {
+            window.resize(720, title.height());
+            title.attachQuickPresentation(window.contentItem());
+            window.show();
+            window.requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(&window));
+        }
+    };
+}
+
 void ApplicationGuiTests::playbackTextInputsValidateCommitAndCancel() {
     auto &runtime = *context->m_coreRuntime;
     playbackController->setPosition(0);
-    PlaybackView controls;
-    controls.show();
-    controls.activateWindow();
-    QTRY_VERIFY(controls.isActiveWindow());
+    TransportSurface surface;
+    surface.show();
+    auto &controls = surface.controls;
     auto *tempo = controls.findChild<TempoComboBox *>();
     auto *signature = controls.findChild<TimeSignatureComboBox *>();
-    auto *position = controls.findChild<InlineEditLabel *>("elTime");
+    auto *position = controls.findChild<TimeComboBox *>("elTime");
     QVERIFY(tempo && signature && position);
     historyManager->reset();
     const auto original = TestSupport::projectSnapshot(*context->m_appModel);
     const auto before = runtime.documentVersion();
-    const auto enter = [&](InlineEditLabel *label, const QString &value,
-                           Qt::Key finish = Qt::Key_Return) {
-        QTest::mouseDClick(label, Qt::LeftButton);
-        QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-        auto *input = qobject_cast<QLineEdit *>(QApplication::focusWidget());
+    const auto draft = [&](PopupInlineEditLabel *label, const QString &value) {
+        TransportInput::click(label, Qt::LeftButton, true);
+        auto *input = TransportInput::editor(label);
+        QVERIFY(input);
+        QTRY_VERIFY(input->hasActiveFocus());
+        auto *host = TransportInput::host(label);
         QApplication::clipboard()->setText(value);
-        QTest::keySequence(input, QKeySequence::SelectAll);
-        QTest::keySequence(input, QKeySequence::Paste);
-        QTest::keyClick(input, finish);
+        QTest::keySequence(host, QKeySequence::SelectAll);
+        QTest::keySequence(host, QKeySequence::Paste);
+    };
+    const auto enter = [&](PopupInlineEditLabel *label, const QString &value,
+                           Qt::Key finish = Qt::Key_Return) {
+        draft(label, value);
+        if (!QTest::currentTestFailed())
+            QTest::keyClick(TransportInput::host(label), finish);
     };
     enter(tempo, QLocale().toString(132.5));
     if (QTest::currentTestFailed())
@@ -94,23 +118,48 @@ void ApplicationGuiTests::playbackTextInputsValidateCommitAndCancel() {
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
     QVERIFY(!historyManager->canUndo());
+
+    playbackController->setPosition(0);
+    const auto hideTempo = QLocale().toString(144.0);
+    const auto beforeHide = runtime.documentVersion();
+    draft(tempo, hideTempo);
+    if (QTest::currentTestFailed())
+        return;
+    QCOMPARE(runtime.documentVersion(), beforeHide);
+    surface.window.hide();
+    QTRY_VERIFY(!tempo->editing());
+    QCOMPARE(context->m_appModel->timeline().tempoAt(0), 144.0);
+    QCOMPARE(runtime.documentVersion().revision, beforeHide.revision + 1);
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
+    QVERIFY(!historyManager->canUndo());
 }
 
 void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
-    auto &runtime = *context->m_coreRuntime;
+    DocumentWindowManager projects(*context);
+    auto &first = projects.createDocument();
+    auto &second = projects.createDocument();
+    auto &runtime = *first.context->m_coreRuntime;
     QVERIFY(runtime.timeline().setTempo(commandContext(), 0, 120));
     QVERIFY(runtime.timeline().setTempo(commandContext(), 1920, 90));
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 2, 3, 4));
     playbackController->setPosition(0);
-    PlaybackView controls;
-    controls.show();
-    controls.activateWindow();
-    QTRY_VERIFY(controls.isActiveWindow());
-    auto *tempo = controls.findChild<TempoComboBox *>();
-    auto *signature = controls.findChild<TimeSignatureComboBox *>();
+    second.window->setGeometry(first.window->geometry());
+    auto &otherRuntime = *second.context->m_coreRuntime;
+    {
+        const SingletonRegistry::Scope scope(second.context->services());
+        QVERIFY(
+            otherRuntime.timeline().setTempo({.expected = otherRuntime.documentVersion()}, 0, 72));
+        second.context->m_playbackController->setPosition(0);
+    }
+    const auto otherVersion = otherRuntime.documentVersion();
+    projects.activate(first);
+    QVERIFY(QTest::qWaitForWindowActive(first.window.get()));
+    auto *tempo = first.window->findChild<TempoComboBox *>();
+    auto *signature = first.window->findChild<TimeSignatureComboBox *>();
     QVERIFY(tempo && signature);
-    auto *tempoPopup = tempo->findChild<TempoPopupWidget *>();
-    auto *signaturePopup = signature->findChild<TimeSignaturePopupWidget *>();
+    auto *tempoPopup = tempo->findChild<TempoPopup *>();
+    auto *signaturePopup = signature->findChild<TimeSignaturePopup *>();
     QVERIFY(tempoPopup && signaturePopup);
     const auto closePopups = qScopeGuard([&] {
         tempoPopup->close();
@@ -119,17 +168,24 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
 
-    QTest::mouseClick(tempo, Qt::LeftButton);
-    QTRY_VERIFY(tempoPopup->isVisible());
-    auto *spin = tempoPopup->findChild<SVS::ExpressionDoubleSpinBox *>("spinTempo");
+    TransportInput::click(tempo, Qt::LeftButton);
+    QTRY_VERIFY(tempoPopup->isExposed());
+    auto *spin = tempoPopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("spinTempo"));
     QVERIFY(spin);
-    QCOMPARE(spin->value(), 120.0);
+    QCOMPARE(QLocale().toDouble(spin->property("text").toString()), 120.0);
     playbackController->setPosition(1920);
     QCOMPARE(tempo->text(), Tempo::formatValue(90));
-    QTest::mouseClick(spin, Qt::LeftButton);
-    QTest::keySequence(spin, QKeySequence::SelectAll);
-    QTest::keyClicks(spin, "150");
-    QTest::keyClick(spin, Qt::Key_Return);
+    QTest::mouseClick(tempoPopup, Qt::LeftButton, {},
+                      spin->mapToScene(QPointF(12, spin->height() / 2)).toPoint());
+    QTRY_VERIFY(spin->hasActiveFocus());
+    auto *keyWindow = QGuiApplication::focusWindow();
+    QVERIFY(keyWindow);
+    if (QGuiApplication::platformName() == QStringLiteral("windows"))
+        QCOMPARE(keyWindow, first.window.get());
+    QTest::keySequence(keyWindow, QKeySequence::SelectAll);
+    for (const char key : QByteArray("100+50"))
+        QTest::keyClick(keyWindow, key);
+    QTest::keyClick(keyWindow, Qt::Key_Return);
     QCOMPARE(context->m_appModel->timeline().tempoAt(0), 150.0);
     QCOMPARE(context->m_appModel->timeline().tempoAt(1920), 90.0);
     QCOMPARE(tempo->text(), Tempo::formatValue(90));
@@ -141,18 +197,40 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QCOMPARE(tempo->text(), Tempo::formatValue(90));
 
     playbackController->setPosition(0);
-    QTest::mouseClick(signature, Qt::RightButton);
-    QTRY_VERIFY(signaturePopup->isVisible());
-    QPushButton *preset = nullptr;
-    for (auto *button : signaturePopup->findChildren<QPushButton *>()) {
-        if (button->text() == QStringLiteral("%L1/%L2").arg(6).arg(8))
-            preset = button;
-    }
+    TransportInput::click(signature, Qt::RightButton);
+    QTRY_VERIFY(signaturePopup->isExposed());
+    auto *denominator =
+        signaturePopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("cbDenominator"));
+    QVERIFY(denominator);
+    auto *choices = denominator->findChild<QObject *>(QStringLiteral("denominatorMenu"));
+    QVERIFY(choices);
+    const auto position = denominator->mapToScene(denominator->boundingRect().center()).toPoint();
+    QTest::mouseClick(signaturePopup, Qt::LeftButton, {}, position);
+    QTRY_VERIFY(choices->property("opened").toBool());
+    QTest::keyClick(signaturePopup, Qt::Key_Escape);
+    QTRY_VERIFY(!choices->property("visible").toBool());
+    QVERIFY(signaturePopup->isVisible());
+    QTest::mouseClick(signaturePopup, Qt::LeftButton, {}, position);
+    QTRY_VERIFY(choices->property("opened").toBool());
+    QQuickItem *sixteenth = nullptr;
+    QVERIFY(QMetaObject::invokeMethod(choices, "itemAt", Q_RETURN_ARG(QQuickItem *, sixteenth),
+                                      Q_ARG(int, 4)));
+    QVERIFY(sixteenth && sixteenth->window());
+    QTest::mouseClick(sixteenth->window(), Qt::LeftButton, {},
+                      sixteenth->mapToScene(sixteenth->boundingRect().center()).toPoint());
+    QTRY_COMPARE(context->m_appModel->timeline().timeSignatureAt(0).denominator, 16);
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(context->m_appModel->timeline().timeSignatureAt(0).denominator, 4);
+    QVERIFY(signaturePopup->isVisible());
+    auto *preset =
+        signaturePopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("preset6_8"));
     QVERIFY(preset);
+    QCOMPARE(preset->property("text").toString(), QStringLiteral("%L1/%L2").arg(6).arg(8));
     playbackController->setPosition(3840);
     const auto currentSignature = QStringLiteral("%L1/%L2").arg(3).arg(4);
     QCOMPARE(signature->text(), currentSignature);
-    QTest::mouseClick(preset, Qt::LeftButton);
+    QTest::mouseClick(signaturePopup, Qt::LeftButton, {},
+                      preset->mapToScene(preset->boundingRect().center()).toPoint());
     const auto edited = context->m_appModel->timeline().timeSignatureAt(0);
     QCOMPARE(edited.numerator, 6);
     QCOMPARE(edited.denominator, 8);
@@ -165,6 +243,42 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(context->m_appModel->timeline().timeSignatureAt(0).numerator, 4);
     QVERIFY(!historyManager->canUndo());
+
+    playbackController->setPosition(0);
+    TransportInput::click(tempo, Qt::LeftButton, true);
+    auto *input = TransportInput::editor(tempo);
+    QVERIFY(input);
+    QTRY_VERIFY(input->hasActiveFocus());
+    auto *tempoHost = TransportInput::host(tempo);
+    QTest::keySequence(tempoHost, QKeySequence::SelectAll);
+    for (const char digit : QByteArray("135"))
+        QTest::keyClick(tempoHost, digit);
+    playbackController->setPosition(1920);
+    QCOMPARE(input->property("text").toString(), QStringLiteral("135"));
+
+    projects.activate(second);
+    QVERIFY(QTest::qWaitForWindowActive(second.window.get()));
+    auto *otherPosition = second.window->findChild<TimeComboBox *>();
+    QVERIFY(otherPosition);
+    TransportInput::click(otherPosition, Qt::RightButton);
+    auto *otherPopup = otherPosition->findChild<TimecodePopup *>();
+    QTRY_VERIFY(otherPopup && otherPopup->isExposed());
+    const auto closeOther = qScopeGuard([&] { otherPopup->close(); });
+    QTRY_COMPARE(context->m_appModel->timeline().tempoAt(0), 135.0);
+    QCOMPARE(context->m_appModel->timeline().tempoAt(1920), 90.0);
+    QCOMPARE(second.context->m_appModel->timeline().tempoAt(0), 72.0);
+
+    auto *elapsed = otherPopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("edPositionTime"));
+    QVERIFY(elapsed);
+    QTest::mouseClick(otherPopup, Qt::LeftButton, {}, TestSupport::quickCenter(elapsed));
+    QTRY_VERIFY(elapsed->hasActiveFocus());
+    QApplication::clipboard()->setText(QStringLiteral("00:01.000"));
+    QTest::keySequence(otherPopup, QKeySequence::SelectAll);
+    QTest::keySequence(otherPopup, QKeySequence::Paste);
+    QTest::keyClick(otherPopup, Qt::Key_Return);
+    QTRY_VERIFY(qAbs(second.context->m_playbackController->position() - 576.0) < 1.0);
+    QVERIFY(qAbs(playbackController->position() - 1920.0) < 1.0);
+    QCOMPARE(otherRuntime.documentVersion(), otherVersion);
 }
 
 void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
@@ -182,65 +296,81 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     appearance->timecodeFormat = AppearanceOption::TimecodeFormat::BarBeatTick;
     appOptions->notifyOptionsChanged(AppOptionsGlobal::Appearance);
 
-    PlaybackView controls;
-    controls.show();
-    controls.activateWindow();
-    QTRY_VERIFY(controls.isActiveWindow());
+    TransportSurface surface;
+    surface.show();
+    auto &controls = surface.controls;
     auto *combo = controls.findChild<TimeComboBox *>(QStringLiteral("elTime"));
     QVERIFY(combo);
     const auto &timeline = context->m_appModel->timeline();
     QCOMPARE(combo->text(), timeline.getBarBeatTickTime(0));
 
-    auto *popup = combo->findChild<TimePopupWidget *>();
+    auto *popup = combo->findChild<TimecodePopup *>();
     QVERIFY(popup);
     const auto closePopup = qScopeGuard([&] { popup->close(); });
-    auto *barBeatEditor = popup->findChild<QLineEdit *>(QStringLiteral("edPosition"));
-    auto *minSecEditor = popup->findChild<QLineEdit *>(QStringLiteral("edPositionTime"));
-    auto *formatBar = popup->findChild<SegmentedTabBar *>();
-    QVERIFY(barBeatEditor && minSecEditor && formatBar);
-    QCOMPARE(formatBar->count(), 3);
-    QCOMPARE(formatBar->currentIndex(), 0);
 
     historyManager->reset();
     const auto document = runtime.documentVersion();
 
     // A single click opens the popup; both fields describe the same playhead.
-    QTest::mouseClick(combo, Qt::LeftButton);
-    QTRY_VERIFY(popup->isVisible());
-    QCOMPARE(barBeatEditor->text(), QStringLiteral("001:01:000"));
-    QCOMPARE(minSecEditor->text(), QStringLiteral("00:00.000"));
+    TransportInput::click(combo, Qt::LeftButton);
+    QTRY_VERIFY(popup->isVisible() && popup->isExposed());
+    auto *form = popup->rootObject();
+    QVERIFY(form);
+    auto *barBeatEditor = form->findChild<QQuickItem *>(QStringLiteral("edPosition"));
+    auto *minSecEditor = form->findChild<QQuickItem *>(QStringLiteral("edPositionTime"));
+    auto *formatBar = form->findChild<QQuickItem *>(QStringLiteral("formatBar"));
+    QVERIFY(barBeatEditor && minSecEditor && formatBar);
+    const auto click = [popup](const QQuickItem *item) {
+        QTest::mouseClick(popup, Qt::LeftButton, {},
+                          item->mapToScene(item->boundingRect().center()).toPoint());
+    };
+    const auto type = [&](QQuickItem *field, const QString &value) {
+        click(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QTest::keySequence(popup, QKeySequence::SelectAll);
+        QApplication::clipboard()->setText(value);
+        QTest::keySequence(popup, QKeySequence::Paste);
+    };
+    QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("001:01:000"));
+    QCOMPARE(minSecEditor->property("text").toString(), QStringLiteral("00:00.000"));
 
     // The seconds field moves the playhead to that instant: 1 s at 120 BPM
     // is two quarter notes, i.e. tick 960.
-    QTest::mouseClick(minSecEditor, Qt::LeftButton);
-    QTest::keySequence(minSecEditor, QKeySequence::SelectAll);
-    QTest::keyClicks(minSecEditor, QStringLiteral("00:01.000"));
-    QTest::keyClick(minSecEditor, Qt::Key_Return);
+    type(minSecEditor, QStringLiteral("00:01.000"));
+    QTest::keyClick(popup, Qt::Key_Return);
     QTRY_VERIFY(qAbs(playbackController->position() - 960.0) < 1.0);
-    QCOMPARE(minSecEditor->text(), QStringLiteral("00:01.000"));
-    QCOMPARE(barBeatEditor->text(), QStringLiteral("001:03:000"));
+    QCOMPARE(minSecEditor->property("text").toString(), QStringLiteral("00:01.000"));
+    QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("001:03:000"));
     QCOMPARE(combo->text(), QStringLiteral("001:03:000"));
 
     // Unparseable input reverts to the current position instead of jumping.
-    QTest::mouseClick(barBeatEditor, Qt::LeftButton);
-    QTest::keySequence(barBeatEditor, QKeySequence::SelectAll);
-    QTest::keyClicks(barBeatEditor, QStringLiteral("nope"));
-    QTest::keyClick(barBeatEditor, Qt::Key_Return);
-    QCOMPARE(barBeatEditor->text(), QStringLiteral("001:03:000"));
+    type(barBeatEditor, QStringLiteral("nope"));
+    QTest::keyClick(popup, Qt::Key_Return);
+    QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("001:03:000"));
     QVERIFY(qAbs(playbackController->position() - 960.0) < 1.0);
 
-    // The popup keeps following the playhead while it is open.
-    playbackController->setPosition(1920);
-    QTRY_COMPARE(barBeatEditor->text(), QStringLiteral("002:01:000"));
-    QTRY_COMPARE(minSecEditor->text(), QStringLiteral("00:02.000"));
+    type(barBeatEditor, QStringLiteral("002:01:000"));
+    playbackController->setPosition(240);
+    QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("002:01:000"));
+    QTRY_COMPARE(minSecEditor->property("text").toString(), QStringLiteral("00:00.250"));
+    click(minSecEditor);
+    QTRY_VERIFY(qAbs(playbackController->position() - 1920) < 1.0 &&
+                minSecEditor->property("text").toString() == QStringLiteral("00:02.000"));
+    QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("002:01:000"));
 
     // Switching the readout reformats the transport field and persists.
-    formatBar->setCurrentIndex(1);
+    QQuickItem *timeTab = nullptr;
+    QVERIFY(QMetaObject::invokeMethod(formatBar, "tabAt", qReturnArg(timeTab), 1));
+    QVERIFY(timeTab);
+    click(timeTab);
     QCOMPARE(combo->text(), QStringLiteral("00:02.000"));
     QCOMPARE(appearance->timecodeFormat, AppearanceOption::TimecodeFormat::Time);
     QCOMPARE(appearance->value().value(QStringLiteral("timecodeFormat")).toString(),
              QStringLiteral("time"));
-    formatBar->setCurrentIndex(2);
+    click(minSecEditor);
+    QTest::keyClick(popup, Qt::Key_Tab);
+    QTRY_VERIFY(timeTab->hasActiveFocus());
+    QTest::keyClick(popup, Qt::Key_Right);
     QCOMPARE(combo->text(), QStringLiteral("002:01:000 · 00:02.000"));
     QCOMPARE(appearance->timecodeFormat, AppearanceOption::TimecodeFormat::Both);
 
@@ -250,16 +380,20 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
 
     // The inline editor accepts the seconds readout on its own, and the
     // combined readout's musical half stays authoritative.
-    QTest::mouseClick(combo, Qt::LeftButton);
+    type(minSecEditor, QStringLiteral("00:09.000"));
+    QTest::keyClick(popup, Qt::Key_Escape);
     QTRY_VERIFY(!popup->isVisible());
+    QVERIFY(qAbs(playbackController->position() - 1920) < 1.0);
     const auto typeInline = [&](const QString &text) {
-        QTest::mouseDClick(combo, Qt::LeftButton);
-        QTRY_VERIFY(qobject_cast<QLineEdit *>(QApplication::focusWidget()));
-        auto *input = qobject_cast<QLineEdit *>(QApplication::focusWidget());
-        QTest::keySequence(input, QKeySequence::SelectAll);
+        TransportInput::click(combo, Qt::LeftButton, true);
+        auto *input = TransportInput::editor(combo);
+        QVERIFY(input);
+        QTRY_VERIFY(input->hasActiveFocus());
+        auto *host = TransportInput::host(combo);
+        QTest::keySequence(host, QKeySequence::SelectAll);
         QApplication::clipboard()->setText(text);
-        QTest::keySequence(input, QKeySequence::Paste);
-        QTest::keyClick(input, Qt::Key_Return);
+        QTest::keySequence(host, QKeySequence::Paste);
+        QTest::keyClick(host, Qt::Key_Return);
     };
     typeInline(QStringLiteral("00:03.000"));
     if (QTest::currentTestFailed())
@@ -281,28 +415,34 @@ void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange_data() {
 void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange() {
     QFETCH(bool, shortcut);
     auto &runtime = *context->m_coreRuntime;
-    PlaybackView controls;
-    controls.show();
-    controls.activateWindow();
-    QTRY_VERIFY(controls.isActiveWindow());
+    TransportSurface surface;
+    surface.show();
+    auto &controls = surface.controls;
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 0, 3, 4));
     QVERIFY(runtime.playback().clearLoop(commandContext()));
-    auto *loop = controls.findChild<QPushButton *>("btnLoop");
-    QVERIFY(loop && !loop->isChecked());
+    auto *strip = controls.quickTransportItem();
+    QVERIFY(strip && strip->window());
+    auto *loop = strip->findChild<QQuickItem *>(QStringLiteral("btnLoop"));
+    QVERIFY(loop);
+    const auto *accessible = QAccessible::queryAccessibleInterface(loop);
+    QVERIFY(accessible && accessible->state().checkable && !accessible->state().checked);
+    QCOMPARE(accessible->role(), QAccessible::Button);
+    QCOMPARE(accessible->text(QAccessible::Name), PlaybackView::tr("Loop"));
     QVERIFY(runtime.playback().seek(commandContext(), 1920));
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto project = TestSupport::projectSnapshot(*context->m_appModel);
     const auto snapshot = [&] { return runtime.playback().getPlayback(before.documentId); };
-    const auto toggle = [&] {
-        if (shortcut)
-            QTest::keyClick(&controls, Qt::Key_L, Qt::AltModifier);
-        else
-            QTest::mouseClick(loop, Qt::LeftButton);
-    };
-
-    toggle();
-    QVERIFY(loop->isChecked());
+    if (shortcut) {
+        QTest::keyClick(&surface.window, Qt::Key_L, Qt::AltModifier);
+    } else {
+        const auto center = TestSupport::quickCenter(loop);
+        QTest::mousePress(&surface.window, Qt::LeftButton, {}, center);
+        QTest::mouseRelease(&surface.window, Qt::LeftButton, {}, QPoint(2, 2));
+        QVERIFY(!accessible->state().checked);
+        QTest::mouseClick(&surface.window, Qt::LeftButton, {}, center);
+    }
+    QVERIFY(accessible->state().checked);
     QVERIFY(snapshot() && snapshot().get().loop.enabled);
     const LoopSettings selected(true, 1440, 1440);
     QCOMPARE(snapshot().get().loop.start, selected.start);
@@ -311,68 +451,90 @@ void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange() {
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), project);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(snapshot().get().loop, LoopSettings{});
-    QVERIFY(!loop->isChecked());
+    QVERIFY(!loop->property("checked").toBool());
     QVERIFY(!historyManager->canUndo());
     QVERIFY(runtime.history().redo(commandContext()));
     QCOMPARE(snapshot().get().loop, selected);
-    QVERIFY(loop->isChecked());
+    QVERIFY(loop->property("checked").toBool());
 
     const auto beforeDisable = runtime.documentVersion();
-    toggle();
+    if (shortcut) {
+        QTest::keyClick(&surface.window, Qt::Key_L, Qt::AltModifier);
+    } else {
+        // Exercise the focused button without the title bar's playback shortcut.
+        controls.setPresentationWindow(nullptr);
+        loop->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(&surface.window, Qt::Key_Space);
+    }
     QTRY_VERIFY(snapshot() && !snapshot().get().loop.enabled);
     QCOMPARE(snapshot().get().loop, LoopSettings(false, selected.start, selected.length));
-    QVERIFY(!loop->isChecked());
+    QVERIFY(!loop->property("checked").toBool());
     QCOMPARE(runtime.documentVersion().revision, beforeDisable.revision + 1);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(snapshot().get().loop, selected);
-    QVERIFY(loop->isChecked());
+    QVERIFY(loop->property("checked").toBool());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), project);
 }
 
 void ApplicationGuiTests::tapTempoMeasuresASequenceAndResetsAfterInactivity() {
     qint64 nowMs = 0;
-    TempoEditWidget editor(nullptr, [&] { return nowMs; });
-    editor.setTempo(120);
+    EditTempoDialog editor(0, 120, {}, [&] { return nowMs; });
     editor.show();
-    editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow());
-    auto *tap = editor.findChild<TapTempoButton *>("btnTapTempo");
-    QVERIFY(tap);
-    QSignalSpy changed(&editor, &TempoEditWidget::tempoChanged);
-    QTest::mouseClick(tap, Qt::LeftButton);
-    QCOMPARE(tap->text(), TempoEditWidget::tr("Keep Tapping"));
-    QVERIFY(!tap->isStable());
+    editor.requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(&editor));
+    QVERIFY(editor.formItem());
+    auto *marker = editor.findChild<TimelineMarkerEditor *>();
+    auto *tap = editor.formItem()->findChild<QQuickItem *>(QStringLiteral("btnTapTempo"));
+    QVERIFY(marker && tap);
+    const auto press = [&] {
+        QTest::mouseClick(&editor, Qt::LeftButton, {},
+                          tap->mapToScene(tap->boundingRect().center()).toPoint());
+    };
+    QSignalSpy changed(marker, &TimelineMarkerEditor::tempoEdited);
+    press();
+    QCOMPARE(tap->property("text").toString(), TimelineMarkerEditor::tr("Keep Tapping"));
+    QVERIFY(!tap->property("stable").toBool());
     for (int i = 0; i < 16; ++i) {
         nowMs += 500;
-        QTest::mouseClick(tap, Qt::LeftButton);
+        press();
     }
-    QVERIFY(tap->isStable());
-    QCOMPARE(tap->progress(), 1.0);
-    QVERIFY(tap->text().endsWith(QStringLiteral(" BPM")));
-    QCOMPARE(tap->text(), QStringLiteral("%L1 BPM").arg(120));
-    QTest::mouseClick(tap, Qt::LeftButton);
-    QCOMPARE(tap->text(), QStringLiteral("%L1 BPM").arg(120));
+    QVERIFY(tap->property("stable").toBool());
+    QCOMPARE(tap->property("progress").toDouble(), 1.0);
+    QVERIFY(tap->property("text").toString().endsWith(QStringLiteral(" BPM")));
+    QCOMPARE(tap->property("text").toString(), QStringLiteral("%L1 BPM").arg(120));
+    press();
+    QCOMPARE(tap->property("text").toString(), QStringLiteral("%L1 BPM").arg(120));
     for (int i = 0; i < 32; ++i) {
         nowMs += 250;
-        QTest::mouseClick(tap, Qt::LeftButton);
+        press();
     }
-    QCOMPARE(tap->text(), QStringLiteral("%L1 BPM").arg(240));
-    QVERIFY(tap->isStable());
+    QCOMPARE(tap->property("text").toString(), QStringLiteral("%L1 BPM").arg(240));
+    QVERIFY(tap->property("stable").toBool());
     QCOMPARE(editor.tempo(), 120.0);
     QVERIFY(changed.isEmpty());
 
     nowMs += 3100;
-    QTest::mouseClick(tap, Qt::LeftButton);
-    QCOMPARE(tap->text(), TempoEditWidget::tr("Keep Tapping"));
-    QVERIFY(!tap->isStable());
-    QCOMPARE(tap->progress(), 0.0);
+    press();
+    QCOMPARE(tap->property("text").toString(), TimelineMarkerEditor::tr("Keep Tapping"));
+    QVERIFY(!tap->property("stable").toBool());
+    QCOMPARE(tap->property("progress").toDouble(), 0.0);
     nowMs += 500;
-    QTest::mouseClick(tap, Qt::LeftButton);
-    QVERIFY(tap->progress() > 0);
-    QVERIFY(!tap->isStable());
-    editor.resetTapTempo();
-    QCOMPARE(tap->text(), TempoEditWidget::tr("Tap Tempo"));
-    QCOMPARE(tap->progress(), 0.0);
+    press();
+    QVERIFY(tap->property("progress").toDouble() > 0);
+    QVERIFY(!tap->property("stable").toBool());
+    marker->resetTapTempo();
+    QCOMPARE(tap->property("text").toString(), TimelineMarkerEditor::tr("Tap Tempo"));
+    QCOMPARE(tap->property("progress").toDouble(), 0.0);
     QCOMPARE(editor.tempo(), 120.0);
     QVERIFY(changed.isEmpty());
+
+    auto *tempo = editor.formItem()->findChild<QQuickItem *>(QStringLiteral("spinTempo"));
+    QVERIFY(tempo);
+    TestSupport::clickTextEditAction(
+        *tempo, QCoreApplication::translate("SVS::ExpressionSpinBox", "Step Up"));
+    QCOMPARE(editor.tempo(), 121.0);
+    QCOMPARE(QLocale().toDouble(tempo->property("text").toString()), 121.0);
+    TestSupport::clickTextEditAction(
+        *tempo, QCoreApplication::translate("SVS::ExpressionSpinBox", "Step Down"));
+    QCOMPARE(editor.tempo(), 120.0);
 }

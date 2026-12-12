@@ -2,7 +2,7 @@
 #define MAINWINDOW_H
 
 #include <QAction>
-#include <QMainWindow>
+#include "EditorWorkspaceHost.h"
 #include <QTimer>
 
 #include <memory>
@@ -15,7 +15,6 @@
 #include "UI/Views/BottomPanelView.h"
 
 
-class QSplitter;
 class MainTitleBar;
 class MainMenuView;
 class DetachedPanelWindow;
@@ -27,7 +26,7 @@ class ClipEditorView;
 class QAction;
 enum class TerminationMode;
 
-class MainWindow final : public QMainWindow,
+class MainWindow final : public EditorWorkspaceHost,
                          public IMainWindow,
                          public IEditorView,
                          public IDocumentWorkflowUi {
@@ -64,19 +63,19 @@ public:
     void clearFocusPreview() override;
     void updateDiagnosticFilter();
     void updateLogWindowVisible();
+    [[nodiscard]] LogWindow *logWindow() const;
     void updatePanelDetachEnabled();
-    // The detached editor panel is lazily created and reused across detach
-    // cycles. It has no QWidget parent, so this is the only way to reach it.
     [[nodiscard]] DetachedPanelWindow *detachedPanelWindow() const;
-    QWidget *documentWorkflowParentWidget() override;
+    [[nodiscard]] MainMenuView *menuView() const { return m_mainMenu; }
+    WindowDialogs::Owner documentWorkflowOwner() override;
     SaveDecision askDocumentSaveDecision() override;
     SaveDecision askCloseDecision(const QString &progress, bool applicationModal);
     void dockPanel();
     QByteArray detachedGeometry() const;
     void finishApplicationExit(TerminationMode mode);
-    void setWorkflowWindow(QWidget *origin);
+    void prepareDocumentWorkflow(QWindow *origin);
     // An empty file selection creates a project. Menu commands use the configured window mode.
-    void newOrOpenProject(QWidget *origin, const QStringList &paths = {},
+    void newOrOpenProject(QWindow *origin, const QStringList &paths = {},
                           std::optional<AppOptionsGlobal::ProjectWindowMode> windowMode = {});
     QString chooseDocumentSavePath(const QString &suggestedPath) override;
     bool confirmOpenWithoutPackageMetadata() override;
@@ -88,16 +87,14 @@ public slots:
 
     // Opens the standalone options dialog parented to the window whose menu
     // triggered the action (a detached panel window owns its own menu bar).
-    void openAppOptions(AppOptionsGlobal::Option option, QWidget *requestingWindow = nullptr);
+    void openAppOptions(AppOptionsGlobal::Option option, QWindow *requestingWindow = nullptr);
 
 protected:
     bool event(QEvent *event) override;
-    void changeEvent(QEvent *event) override;
     void dropEvent(QDropEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
 
 private slots:
-    void onSplitterMoved(int pos, int index);
     void detachBottomPanel();
     void attachBottomPanel();
 
@@ -108,9 +105,7 @@ private:
     [[nodiscard]] EditorViewGlobal::Region focusedEditorRegion() const;
     void updatePanelVisibilityState(bool trackPanelVisible, bool bottomPanelVisible);
     void closeEvent(QCloseEvent *event) override;
-    bool eventFilter(QObject *watched, QEvent *event) override;
     bool nativeEvent(const QByteArray &eventType, void *message, qintptr *result) override;
-    static void emulateLeaveEvent(QWidget *widget);
     static void restartApp();
     void updateShutdownBlockReason();
     [[nodiscard]] bool mainMenuInWindow() const;
@@ -119,28 +114,25 @@ private:
     bool m_isCloseRequested = false;
     bool m_isAllDone = false;
     bool m_documentCloseApproved = false;
-    QPointer<QWidget> m_workflowWindow;
+    QPointer<QWindow> m_workflowWindow;
     QByteArray m_detachedGeometry;
 
     MainTitleBar *m_titleBar;
     MainMenuView *m_mainMenu = nullptr;
     TrackEditorView *m_trackEditorView;
     BottomPanelView *m_bottomPanelView;
-    QSplitter *m_splitter;
-    QByteArray m_splitterState;
 
     QTimer m_waitDoneDialogDelayTimer;
-    TaskDialog *m_waitDoneDialog = nullptr;
+    std::unique_ptr<TaskDialog> m_waitDoneDialog;
 
     bool m_bottomPanelDetached = false;
     bool m_useNativeFrame = false;
-    QByteArray m_detachSplitterState;
     // The window outlives every detach/attach cycle. The placement must be
     // destroyed before the window it filters, hence the declaration order.
     std::unique_ptr<DetachedPanelWindow> m_detachedWindow;
     std::unique_ptr<WindowPlacement> m_detachedPlacement;
     QObject *m_eventDiagFilter = nullptr;
-    LogWindow *m_logWindow = nullptr;
+    std::unique_ptr<LogWindow> m_logWindow;
 };
 
 

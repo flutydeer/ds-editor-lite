@@ -1,30 +1,33 @@
 #ifndef AUDIO_AUDIOEXPORTPROGRESSDIALOG_H
 #define AUDIO_AUDIOEXPORTPROGRESSDIALOG_H
 
-#include "UI/Dialogs/Base/Dialog.h"
+#include "AudioExportFormWindow.h"
 
 #include <QHash>
 #include <QStringList>
-
-class AccentButton;
-class Button;
-class QLabel;
-class QListWidget;
-class ProgressIndicator;
-class QCloseEvent;
-class ToolButton;
+#include <lite/Tasking/TaskGlobal.h>
 
 namespace Audio {
     class AudioExporter;
 }
 
 namespace Audio::Internal {
-
-    class AudioExportProgressDialog : public Dialog {
+    class AudioExportProgressDialog : public AudioExportFormWindow {
         Q_OBJECT
+        Q_PROPERTY(QString phase READ phase NOTIFY phaseChanged)
+        Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
+        Q_PROPERTY(int taskStatus READ taskStatus NOTIFY taskStatusChanged)
+        Q_PROPERTY(QStringList warnings READ warnings NOTIFY warningsChanged)
+        Q_PROPERTY(QString warningCountText READ warningCountText NOTIFY warningsChanged)
 
     public:
-        explicit AudioExportProgressDialog(AudioExporter *exporter, QWidget *parent = nullptr);
+        explicit AudioExportProgressDialog(AudioExporter *exporter, WindowDialogs::Owner parent = nullptr);
+
+        QString phase() const { return m_phase; }
+        double progress() const { return m_progress; }
+        int taskStatus() const { return m_status; }
+        const QStringList &warnings() const { return m_warnings; }
+        QString warningCountText() const;
 
         [[nodiscard]] bool isTerminal() const;
         void showSuccess(const QStringList &files);
@@ -38,21 +41,20 @@ namespace Audio::Internal {
         void cancelRequested();
         void openFolderRequested(const QStringList &files);
         void dismissed();
-
-    protected:
-        void closeEvent(QCloseEvent *event) override;
+        void phaseChanged();
+        void progressChanged();
+        void taskStatusChanged();
+        void warningsChanged();
 
     private:
+        enum class Action { Cancel, OpenFolder, Close };
         enum class UiState { Running, Succeeded, Failed, Dismissed };
 
         UiState m_uiState = UiState::Running;
-        QLabel *m_phaseLabel;
-        ToolButton *m_warningButton;
-        QListWidget *m_warningList;
-        ProgressIndicator *m_progressIndicator;
-        AccentButton *m_openFolderButton;
-        Button *m_closeButton;
-        Button *m_cancelButton;
+        QString m_phase;
+        double m_progress = 0;
+        TaskGlobal::Status m_status = TaskGlobal::Normal;
+        QStringList m_warnings;
         QStringList m_exportedFiles;
         QString m_projectName;
         QHash<int, double> m_sourceProgress;
@@ -61,6 +63,9 @@ namespace Audio::Internal {
         bool m_cancelPending = false;
 
         void appendWarning(const QString &message);
+        void setPhase(const QString &phase);
+        void setProgress(double value);
+        void refreshActions();
         void enterTerminalState(UiState state);
         void requestCancel();
         void dismissTerminal();

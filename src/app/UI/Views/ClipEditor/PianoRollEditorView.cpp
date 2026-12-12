@@ -1,56 +1,48 @@
 #include "PianoRollEditorView.h"
 
 #include "Controller/PlaybackController.h"
-#include "ParamEditor/ParamEditorGraphicsView.h"
+#include "ParamEditor/ParamEditorCanvas.h"
 #include "ParamEditor/ParamEditorView.h"
 #include "PianoRoll/PianoRollView.h"
+#include "UI/Utils/EditorQmlEngine.h"
 
-#include <QScrollBar>
+#include <QQmlComponent>
+#include <QQuickItem>
 
-#include <algorithm>
+PianoRollEditorView::PianoRollEditorView(QObject *parent)
+    : QObject(parent),
+      m_pianoRollView(new PianoRollView(this)),
+      m_paramEditorView(new ParamEditorView(this)) {
 
-PianoRollEditorView::PianoRollEditorView(QWidget *parent) : OverlaySplitter(Qt::Vertical, parent) {
-    setContentsMargins(0, 0, 0, 0);
-
-    m_pianoRollView = new PianoRollView;
-    m_paramEditorView = new ParamEditorView;
-    addWidget(m_pianoRollView);
-    addWidget(m_paramEditorView);
-
-    setCollapsible(0, false);
-    // 让参数面板在剪辑编辑器调整高度时尽量保持高度不变，优先调整钢琴卷帘区域的高度
-    setStretchFactor(0, 100);
-    setStretchFactor(1, 1);
-
-    const auto paramGraphicsView = m_paramEditorView->graphicsView();
-    // The piano roll owns page turning and forwards its horizontal position to this view.
-    paramGraphicsView->setAutoTurnPage(false);
+    const auto parameterCanvas = m_paramEditorView->canvasItem();
     connect(playbackController, &PlaybackController::visualPositionChanged, this,
             [=](const double tick) { m_pianoRollView->setPlaybackPosition(tick); });
     connect(playbackController, &PlaybackController::visualPositionChanged, this,
-            [=](const double tick) { paramGraphicsView->setPlaybackPosition(tick); });
+            [=](const double tick) { parameterCanvas->setPlaybackPosition(tick); });
     connect(playbackController, &PlaybackController::lastPositionChanged, this,
             [=](const double tick) {
                 m_pianoRollView->setLastPlaybackPosition(tick);
-                paramGraphicsView->setLastPlaybackPosition(tick);
+                parameterCanvas->setLastPlaybackPosition(tick);
             });
     connect(m_pianoRollView, &PianoRollView::scaleChanged, [=](const double sx) {
-        paramGraphicsView->setScaleX(sx);
-        paramGraphicsView->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
+        parameterCanvas->setScaleX(sx);
+        parameterCanvas->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
     });
     connect(m_pianoRollView, &PianoRollView::horizontalBarValueChanged, this, [=] {
-        paramGraphicsView->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
+        parameterCanvas->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
     });
-    connect(paramGraphicsView, &ParamEditorGraphicsView::wheelHorScale, m_pianoRollView,
+    connect(parameterCanvas, &ParamEditorCanvas::wheelHorScale, m_pianoRollView,
             &PianoRollView::onWheelHorScale);
-    connect(paramGraphicsView, &ParamEditorGraphicsView::wheelHorScroll, m_pianoRollView,
+    connect(parameterCanvas, &ParamEditorCanvas::horizontalZoomRequested, m_pianoRollView,
+            &PianoRollView::setTimeViewport);
+    connect(parameterCanvas, &ParamEditorCanvas::wheelHorScroll, m_pianoRollView,
             &PianoRollView::onWheelHorScroll);
     // A finger pan over the parameter panel scrolls the shared timeline, so it
     // goes to the piano roll exactly like Shift + wheel does. Only the delta is
     // forwarded: the panel's own scroll range is narrower than the piano roll's,
     // and copying a value would clamp the timeline short of its end. The panel
     // then follows through the connection above, so the two never drift apart.
-    connect(paramGraphicsView, &ParamEditorGraphicsView::horizontalPanRequested, this,
+    connect(parameterCanvas, &ParamEditorCanvas::horizontalPanRequested, this,
             [=, remainder = 0.0](const double delta) mutable {
                 // The content follows the finger, so the scroll bar moves the
                 // other way; the remainder carries the sub-pixel part over.
@@ -64,6 +56,40 @@ PianoRollEditorView::PianoRollEditorView(QWidget *parent) : OverlaySplitter(Qt::
             });
 }
 
+PianoRollEditorView::~PianoRollEditorView() {
+    attachQuickPresentation(nullptr);
+    if (m_quickContent)
+        disconnect(m_quickContent, nullptr, this, nullptr);
+}
+
+void PianoRollEditorView::ensureQuickPresentation() {
+    if (m_quickContent)
+        return;
+
+    QQmlComponent component(&sharedEditorQmlEngine(),
+                            QUrl(QStringLiteral("qrc:/ui/PianoRollEditorPane.qml")));
+    m_quickContent = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
+        {{"pianoMinimumHeight", m_pianoRollView->minimumHeight()},
+         {"parameterMinimumHeight", m_paramEditorView->minimumHeight()}}));
+    if (!m_quickContent)
+        qFatal("%s", qPrintable(component.errorString()));
+    m_quickContent->setParent(this);
+    auto *piano = m_quickContent->property("pianoSlot").value<QQuickItem *>();
+    auto *parameters = m_quickContent->property("parameterSlot").value<QQuickItem *>();
+    connect(m_quickContent, &QQuickItem::parentChanged, this,
+            [this, piano, parameters](QQuickItem *parent) {
+                m_pianoRollView->attachQuickPresentation(parent ? piano : nullptr);
+                m_paramEditorView->attachQuickPresentation(parent ? parameters : nullptr);
+            });
+}
+
+void PianoRollEditorView::attachQuickPresentation(QQuickItem *slot) {
+    if (slot)
+        ensureQuickPresentation();
+    if (m_quickContent)
+        m_quickContent->setParentItem(slot);
+}
+
 PianoRollView *PianoRollEditorView::pianoRollView() const {
     return m_pianoRollView;
 }
@@ -73,13 +99,10 @@ ParamEditorView *PianoRollEditorView::paramEditorView() const {
 }
 
 bool PianoRollEditorView::regionVisible(const EditorViewGlobal::Region region) const {
-    const auto currentSizes = sizes();
-    if (currentSizes.size() < 2)
-        return false;
     if (region == EditorViewGlobal::Region::PianoRoll)
-        return currentSizes.at(0) > 0;
+        return !m_quickContent || m_quickContent->property("showPiano").toBool();
     if (region == EditorViewGlobal::Region::Parameters)
-        return currentSizes.at(1) > 0;
+        return !m_quickContent || m_quickContent->property("showParameters").toBool();
     return false;
 }
 
@@ -87,33 +110,19 @@ void PianoRollEditorView::setDataContext(SingingClip *clip) const {
     m_pianoRollView->setDataContext(clip);
     m_paramEditorView->setDataContext(clip);
 
-    const auto paramGraphicsView = m_paramEditorView->graphicsView();
-    paramGraphicsView->setScaleX(m_pianoRollView->scaleX());
-    paramGraphicsView->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
+    const auto parameterCanvas = m_paramEditorView->canvasItem();
+    parameterCanvas->setScaleX(m_pianoRollView->scaleX());
+    parameterCanvas->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
 }
 
 bool PianoRollEditorView::setRegionVisibility(const bool pianoRollVisible,
                                               const bool parametersVisible) {
     if (!pianoRollVisible && !parametersVisible)
         return false;
-    const auto currentSizes = sizes();
-    if (currentSizes.size() < 2)
-        return false;
-    const auto currentPianoRollVisible = currentSizes.at(0) > 0;
-    const auto currentParametersVisible = currentSizes.at(1) > 0;
-    if (currentPianoRollVisible == pianoRollVisible &&
-        currentParametersVisible == parametersVisible) {
-        return true;
-    }
-    const auto total = std::max(3, currentSizes.at(0) + currentSizes.at(1));
-    if (pianoRollVisible && parametersVisible)
-        setSizes({total * 2 / 3, total / 3});
-    else if (pianoRollVisible)
-        setSizes({total, 0});
-    else
-        setSizes({0, total});
-    return regionVisible(EditorViewGlobal::Region::PianoRoll) == pianoRollVisible &&
-           regionVisible(EditorViewGlobal::Region::Parameters) == parametersVisible;
+    ensureQuickPresentation();
+    m_quickContent->setProperty("showPiano", pianoRollVisible);
+    m_quickContent->setProperty("showParameters", parametersVisible);
+    return true;
 }
 
 bool PianoRollEditorView::showRegion(const EditorViewGlobal::Region region) {
@@ -121,15 +130,7 @@ bool PianoRollEditorView::showRegion(const EditorViewGlobal::Region region) {
         region != EditorViewGlobal::Region::Parameters) {
         return false;
     }
-    const auto currentSizes = sizes();
-    if (currentSizes.size() < 2)
-        return false;
-    if ((region == EditorViewGlobal::Region::Parameters && currentSizes.at(1) == 0) ||
-        (region == EditorViewGlobal::Region::PianoRoll && currentSizes.at(0) == 0)) {
-        const auto total = std::max(3, currentSizes.at(0) + currentSizes.at(1));
-        setSizes({total * 2 / 3, total / 3});
-    }
-    return true;
+    return regionVisible(region) || setRegionVisibility(true, true);
 }
 
 bool PianoRollEditorView::focusRegion(const EditorViewGlobal::Region region) {

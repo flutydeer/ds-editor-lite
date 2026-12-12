@@ -15,6 +15,7 @@
 #include "Bootstrap/SingleInstanceCoordinator.h"
 #include "Bootstrap/SingleInstanceIdentity.h"
 #include "Bootstrap/StartupArguments.h"
+#include "Bootstrap/StartupDialog.h"
 #include "Bootstrap/WindowPlacement.h"
 #include "Model/AppOptions/AppOptions.h"
 #include <lite/PackageManager/PackageManager.h>
@@ -32,7 +33,6 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
-#include <QMessageBox>
 #include <QTextStream>
 #include <QTimer>
 #include <QUuid>
@@ -71,18 +71,16 @@ int main(int argc, char *argv[]) {
         qEnvironmentVariable("QT_QPA_PLATFORM")
                 .compare(QStringLiteral("offscreen"), Qt::CaseInsensitive) == 0;
     const auto reportBootstrapError = [&](const QString &error) {
-        if (nonInteractiveBootstrapErrors) {
-            QTextStream(stderr) << LiteProductMetadata::ProductName << " bootstrap error: " << error
-                                << Qt::endl;
-            return;
+        if (!nonInteractiveBootstrapErrors) {
+            StartupDialog dialog(StartupDialog::Kind::Critical,
+                                 QString::fromLatin1(LiteProductMetadata::ProductName), error);
+            if (dialog.status() == QQuickView::Ready) {
+                dialog.exec();
+                return;
+            }
         }
-        if (hostMode == AppHostMode::Gui) {
-            QMessageBox::critical(nullptr, QString::fromLatin1(LiteProductMetadata::ProductName),
-                                  error);
-        } else {
-            QTextStream(stderr) << LiteProductMetadata::ProductName << " bootstrap error: " << error
-                                << Qt::endl;
-        }
+        QTextStream(stderr) << LiteProductMetadata::ProductName << " bootstrap error: " << error
+                            << Qt::endl;
     };
     SingleInstanceRequest startupRequest{
         QUuid::createUuid().toString(QUuid::WithoutBraces),
@@ -138,9 +136,10 @@ int main(int argc, char *argv[]) {
                     QTextStream(stderr) << LiteProductMetadata::ProductName << ": " << notice
                                         << Qt::endl;
                     if (!nonInteractiveBootstrapErrors) {
-                        QMessageBox::information(
-                            nullptr, QString::fromLatin1(LiteProductMetadata::ProductName),
-                            notice);
+                        StartupDialog dialog(StartupDialog::Kind::Information,
+                                             QString::fromLatin1(LiteProductMetadata::ProductName),
+                                             notice);
+                        dialog.exec();
                     }
                 }
                 return EXIT_SUCCESS;
@@ -308,7 +307,7 @@ int main(int argc, char *argv[]) {
                 [&requestQueue](const SingleInstanceRequest &request) {
                     return requestQueue.take(request);
                 });
-            w.show();
+            w.setVisible(true);
             coordinator.setPrimaryStage(PrimaryStartupStage::WindowShown);
             coordinator.noteMainThreadHeartbeat();
             logStage(QStringLiteral("window_shown"));
@@ -319,10 +318,8 @@ int main(int argc, char *argv[]) {
                 coordinator.enableAdmission();
                 logStage(QStringLiteral("event_loop_ready"));
             });
-            // Offered after the startup document finished loading, so a project given on the
-            // command line stays in front of the recovery dialog.
             windows.offerRecoveredDocuments();
-            WindowChromeCapture::armIfRequested(w);
+            WindowChromeCapture::armIfRequested(w, windows);
 
             const auto time = static_cast<double>(mstimer.nsecsElapsed()) / 1000000.0;
             qInfo() << "App launched in" << time << "ms";

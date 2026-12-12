@@ -1,21 +1,30 @@
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 
+#include <QPointer>
+#include <QQuickWindow>
+
+bool WindowFrameUtils::captureWindowChrome(QQuickWindow &window, const QString &filePath,
+                                           QString *captureMethod, CaptureBounds bounds) {
+    const QPointer<QQuickWindow> target(&window);
+    return captureChrome(&window, [target] { return target ? target->grabWindow() : QImage(); },
+                         filePath, captureMethod, bounds);
+}
+
 // Windows and X11 share the isolated-CI desktop capture path. macOS has its own
 // target-window-only ScreenCaptureKit implementation and never enters this path.
 #if !defined(Q_OS_MAC)
 
-#  include <QWidget>
-#  include <QApplication>
+#  include <QGuiApplication>
 #  include <QScreen>
 #  include <QWindow>
 #  include <QPainter>
-#  include <QPointer>
 #  include <QEventLoop>
 #  include <QTimer>
 #  include <QThread>
 #  include <QScopeGuard>
 #  include <QImage>
 #  include <QLibrary>
+#  include <QDebug>
 
 #  if defined(Q_OS_WIN)
 #    include <Windows.h>
@@ -37,12 +46,14 @@ namespace {
         return QRect(frame.left, frame.top, frame.right - frame.left, frame.bottom - frame.top);
     }
 
-    QPixmap capturePrintedWindow(QWidget *widget, QString &reason) {
-        if (!widget->isWindow() || !widget->isVisible() || widget->isMinimized()) {
+    QPixmap capturePrintedWindow(QWindow *window, const std::function<QImage()> &clientImage,
+                                 QString &reason) {
+        if (!window->isTopLevel() || !window->isVisible() ||
+            window->windowState() == Qt::WindowMinimized) {
             reason = QStringLiteral("PrintWindow requires a visible top-level window");
             return {};
         }
-        const auto hwnd = reinterpret_cast<HWND>(widget->winId());
+        const auto hwnd = reinterpret_cast<HWND>(window->winId());
         DWORD processId = 0;
         const auto threadId = GetWindowThreadProcessId(hwnd, &processId);
         if (processId != GetCurrentProcessId() || threadId != GetCurrentThreadId()) {
@@ -74,12 +85,12 @@ namespace {
         // WM_PRINT may report success while returning stale or clipped Qt
         // backing-store content after a resize. Render the complete Qt client
         // independently, including any app-drawn title bar and close button.
-        const QPointer<QWidget> target(widget);
-        auto qtClient = widget->grab().toImage();
+        const QPointer<QWindow> target(window);
+        auto qtClient = clientImage();
         const auto geometryMatches = [&] {
             RECT currentFrame{}, currentClient{};
             POINT currentOrigin{};
-            return target && target->internalWinId() == reinterpret_cast<WId>(hwnd) &&
+            return target && target->handle() && target->winId() == reinterpret_cast<WId>(hwnd) &&
                    GetWindowRect(hwnd, &currentFrame) && GetClientRect(hwnd, &currentClient) &&
                    ClientToScreen(hwnd, &currentOrigin) && EqualRect(&frame, &currentFrame) &&
                    EqualRect(&client, &currentClient) && currentOrigin.x == clientOrigin.x &&
@@ -191,7 +202,7 @@ namespace {
         // A genuine native caption lies above the Win32 client. Its wide black
         // stripe cannot be repaired with a Qt grab. Reject that failure while
         // leaving ordinary one-pixel dark borders alone. App-drawn captions are
-        // already inside clientPixels and were captured by QWidget above.
+        // already inside clientPixels and were captured with the Qt client.
         const int captionTop = crop.top() + 2;
         const int captionBottom = clientPixels.top() - 3;
         if (captionBottom - captionTop + 1 >= 8) {
@@ -224,7 +235,7 @@ namespace {
                 }
             }
         }
-        image.setDevicePixelRatio(widget->devicePixelRatioF());
+        image.setDevicePixelRatio(window->devicePixelRatio());
         qInfo("PrintWindow + Qt capture: native frame %dx%d, client (%d,%d %dx%d), "
               "Qt client %dx%d; no DWM shadow/corner guarantee",
               width, height, clientPixels.x(), clientPixels.y(), clientPixels.width(),
@@ -234,11 +245,11 @@ namespace {
 #  endif
 
 #  if defined(LITE_HAS_X11_CAPTURE)
-    QPixmap captureX11WithoutCompositor(QWidget *widget, QRect captureRect, QString &reason) {
+    QPixmap captureX11WithoutCompositor(QWindow *window, QString &reason) {
         // This deliberately captures the real Openbox frame without shadows.
         // Do not read redirected root contents or retain an overlay fallback.
-        if (QGuiApplication::screens().size() != 1 ||
-            widget->screen()->geometry().topLeft() != QPoint(0, 0)) {
+        if (!window->screen() || QGuiApplication::screens().size() != 1 ||
+            window->screen()->geometry().topLeft() != QPoint(0, 0)) {
             reason = QStringLiteral("X11 capture requires one screen at origin (0,0)");
             return {};
         }
@@ -272,7 +283,7 @@ namespace {
         }
         const auto close = qScopeGuard([&] { closeDisplay(display); });
         XWindowAttributes info{};
-        if (!attributes(display, static_cast<Window>(widget->winId()), &info)) {
+        if (!attributes(display, static_cast<Window>(window->winId()), &info)) {
             reason = QStringLiteral("cannot query the X11 target window");
             return {};
         }
@@ -283,65 +294,18 @@ namespace {
             reason = QStringLiteral("X11 frame capture requires a desktop without a compositor");
             return {};
         }
-        QPointer<QWidget> target(widget);
-        const auto nativeId = widget->internalWinId();
+        QPointer<QWindow> target(window);
+        const auto nativeId = window->winId();
         const auto rootId = info.root;
-        QRect previousClient(widget->mapToGlobal(QPoint()), widget->size());
-        widget->raise();
-        int stableObservations = 0;
-        // Openbox may finalize decorations or reposition a newly raised dialog.
-        // Track its real geometry instead of rejecting that first adjustment.
-        // Require two stable intervals, with a total wait bounded to 750 ms.
-        for (int attempt = 0; attempt < 3 && stableObservations < 2; ++attempt) {
-            QEventLoop settle;
-            QTimer::singleShot(250, &settle, &QEventLoop::quit);
-            settle.exec(QEventLoop::ExcludeUserInputEvents);
-            if (!target || !target->isVisible() || target->isMinimized() ||
-                target->internalWinId() != nativeId) {
-                reason = QStringLiteral("X11 capture target disappeared or changed native window");
-                return {};
-            }
-            const auto currentFrame = target->frameGeometry();
-            const QRect currentClient(target->mapToGlobal(QPoint()), target->size());
-            if (currentFrame == captureRect && currentClient == previousClient)
-                ++stableObservations;
-            else
-                stableObservations = 0;
-            captureRect = currentFrame;
-            previousClient = currentClient;
-        }
-        if (stableObservations < 2) {
-            reason = QStringLiteral("X11 capture target geometry did not stabilize within 750 ms");
-            return {};
-        }
-        auto *screen = target->screen();
-        if (!screen || QGuiApplication::screens().size() != 1 ||
-            screen->geometry().topLeft() != QPoint(0, 0) || captureRect.isEmpty() ||
-            !screen->geometry().contains(captureRect)) {
-            reason = QStringLiteral("stable X11 frame is outside the supported single screen");
-            return {};
-        }
-        // Re-query after stabilization: the original native dimensions may have
-        // changed while the WM applied its final frame and client geometry.
-        const auto scale = screen->devicePixelRatio();
-        XWindowAttributes root{};
-        if (!attributes(display, static_cast<Window>(nativeId), &info) || info.root != rootId ||
-            !attributes(display, rootId, &root) ||
-            root.width != qRound(screen->geometry().width() * scale) ||
-            root.height != qRound(screen->geometry().height() * scale) ||
-            info.width != qRound(target->width() * scale) ||
-            info.height != qRound(target->height() * scale)) {
-            reason = QStringLiteral("stable X11 target/screen dimensions do not match Qt scaling");
-            return {};
-        }
-        // QWidget::frameGeometry can briefly expose only the client even after
-        // Openbox has created decorations. Read the WM's physical frame extents
-        // and the actual X11 client origin instead of trusting that cached rect.
-        const auto nativeFrame = [&]() -> QRect {
+        struct NativeGeometry {
+            QRect client;
+            QMargins margins;
+            bool operator==(const NativeGeometry &) const = default;
+        };
+        const auto nativeGeometry = [&]() -> NativeGeometry {
             XWindowAttributes nativeInfo{};
             if (!attributes(display, static_cast<Window>(nativeId), &nativeInfo) ||
-                nativeInfo.root != rootId || nativeInfo.width != qRound(target->width() * scale) ||
-                nativeInfo.height != qRound(target->height() * scale))
+                nativeInfo.root != rootId || nativeInfo.map_state != IsViewable)
                 return {};
             const auto property = internAtom(display, "_NET_FRAME_EXTENTS", True);
             const auto cardinal = internAtom(display, "CARDINAL", True);
@@ -369,22 +333,69 @@ namespace {
             if (!translateCoordinates(display, static_cast<Window>(nativeId), rootId, 0, 0, &x, &y,
                                       &child))
                 return {};
-            const QRect actualClient(qRound(x / scale), qRound(y / scale), target->width(),
-                                     target->height());
-            if (actualClient != QRect(target->mapToGlobal(QPoint()), target->size()))
-                return {};
-            return actualClient.adjusted(-qRound(extents[0] / scale), -qRound(extents[2] / scale),
-                                         qRound(extents[1] / scale), qRound(extents[3] / scale));
+            return {{x, y, nativeInfo.width, nativeInfo.height},
+                    {int(extents[0]), int(extents[2]), int(extents[1]), int(extents[3])}};
         };
-        captureRect = nativeFrame();
+        const auto clientMatchesQt = [&](const QRect &client) {
+            if (!target->screen())
+                return false;
+            const auto scale = target->screen()->devicePixelRatio();
+            return client.size() == target->size() * scale &&
+                   QPoint(qRound(client.x() / scale), qRound(client.y() / scale)) ==
+                       target->mapToGlobal(QPoint());
+        };
+        auto geometry = nativeGeometry();
+        window->raise();
+        int stableObservations = 0;
+        // Qt can receive an older ConfigureNotify after the window manager has
+        // already applied the final placement. Observe the physical frame and
+        // client for two stable intervals while Qt processes its notifications.
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            QEventLoop settle;
+            QTimer::singleShot(250, &settle, &QEventLoop::quit);
+            settle.exec(QEventLoop::ExcludeUserInputEvents);
+            if (!target || !target->isVisible() || target->windowState() == Qt::WindowMinimized ||
+                !target->handle() || target->winId() != nativeId) {
+                reason = QStringLiteral("X11 capture target disappeared or changed native window");
+                return {};
+            }
+            const auto current = nativeGeometry();
+            stableObservations =
+                !current.client.isEmpty() && current == geometry ? stableObservations + 1 : 0;
+            geometry = current;
+            if (stableObservations >= 2 && clientMatchesQt(geometry.client))
+                break;
+        }
+        if (stableObservations < 2) {
+            reason = QStringLiteral("X11 capture target geometry did not stabilize within 750 ms");
+            return {};
+        }
+        auto *screen = target->screen();
+        if (!screen || QGuiApplication::screens().size() != 1 ||
+            screen->geometry().topLeft() != QPoint(0, 0)) {
+            reason = QStringLiteral("X11 capture requires one screen at origin (0,0)");
+            return {};
+        }
+        const auto scale = screen->devicePixelRatio();
+        XWindowAttributes root{};
+        if (!attributes(display, rootId, &root) ||
+            root.width != qRound(screen->geometry().width() * scale) ||
+            root.height != qRound(screen->geometry().height() * scale) ||
+            !clientMatchesQt(geometry.client)) {
+            reason = QStringLiteral("stable X11 target/screen geometry does not match Qt");
+            return {};
+        }
+        const QRect clientRect(target->mapToGlobal(QPoint()), target->size());
+        const auto margins = geometry.margins;
+        const auto captureRect =
+            clientRect.adjusted(-qRound(margins.left() / scale), -qRound(margins.top() / scale),
+                                qRound(margins.right() / scale), qRound(margins.bottom() / scale));
         if (captureRect.isEmpty() || !screen->geometry().contains(captureRect)) {
-            reason =
-                QStringLiteral("X11 native frame extents are unavailable or outside the screen");
+            reason = QStringLiteral("stable X11 frame is outside the supported single screen");
             return {};
         }
         // Probe the target client, not WM-owned decorations, for occlusion.
         // In the isolated CI display this also detects raised fixture windows.
-        const QRect clientRect(target->mapToGlobal(QPoint()), target->size());
         const QPoint center = clientRect.center();
         const QPoint probes[] = {
             clientRect.topLeft(),
@@ -398,7 +409,7 @@ namespace {
             {clientRect.right(), center.y()         }
         };
         for (const auto &point : probes) {
-            if (QGuiApplication::topLevelAt(point) != target->windowHandle()) {
+            if (QGuiApplication::topLevelAt(point) != target) {
                 reason = QStringLiteral("X11 target client is obscured at (%1,%2)")
                              .arg(point.x())
                              .arg(point.y());
@@ -412,7 +423,7 @@ namespace {
         }
         const QPixmap capture = target->screen()->grabWindow(
             0, captureRect.x(), captureRect.y(), captureRect.width(), captureRect.height());
-        if (!target || nativeFrame() != captureRect) {
+        if (!target || nativeGeometry() != geometry || !clientMatchesQt(geometry.client)) {
             reason = QStringLiteral("X11 native frame geometry changed during capture");
             return {};
         }
@@ -447,31 +458,7 @@ namespace {
     }
 #  endif
 
-    class CaptureBackdrop final : public QWidget {
-    public:
-        CaptureBackdrop()
-            : QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus |
-                                   Qt::NoDropShadowWindowHint),
-              m_color(qEnvironmentVariable("LITE_CAPTURE_THEME") == QStringLiteral("light")
-                          ? QColor(244, 244, 244)
-                          : QColor(30, 30, 30)) {
-            setAttribute(Qt::WA_ShowWithoutActivating);
-            setAttribute(Qt::WA_OpaquePaintEvent);
-            setFocusPolicy(Qt::NoFocus);
-        }
-
-    protected:
-        void paintEvent(QPaintEvent *) override {
-            QPainter painter(this);
-            painter.fillRect(rect(), m_color);
-        }
-
-    private:
-        QColor m_color;
-    };
-
-    QPixmap captureDesktopWindow(QWidget *widget,
-                                 [[maybe_unused]] WindowFrameUtils::CaptureBounds bounds,
+    QPixmap captureDesktopWindow(QWindow *window, WindowFrameUtils::CaptureBounds bounds,
                                  QString &reason) {
         // Root capture can contain overlapping windows. It is deliberately
         // opt-in for the isolated screenshot CI process, never a local default.
@@ -485,72 +472,84 @@ namespace {
                 QStringLiteral("desktop capture requires Windows or X11, not %1").arg(platform);
             return {};
         }
-        if (!widget->isWindow() || !widget->isVisible() || widget->isMinimized()) {
+        if (!window->isTopLevel() || !window->isVisible() ||
+            window->windowState() == Qt::WindowMinimized) {
             reason = QStringLiteral("target is not a visible top-level window");
             return {};
         }
-        auto *screen = widget->screen();
+        auto *screen = window->screen();
         const int shadowMargin = platform == QStringLiteral("xcb") ? 0 : 40;
         if (!screen) {
             reason = QStringLiteral("target has no screen");
             return {};
         }
-        QPointer<QWidget> target(widget);
-        const QPoint originalPosition = widget->pos();
+        QPointer<QWindow> target(window);
+        const QPoint originalPosition = window->framePosition();
         bool moved = false;
         const auto restorePosition = qScopeGuard([&] {
             if (moved && target)
-                target->move(originalPosition);
+                target->setFramePosition(originalPosition);
         });
-        QRect captureRect = widget->frameGeometry().adjusted(-shadowMargin, -shadowMargin,
-                                                             shadowMargin, shadowMargin);
         const auto available = screen->availableGeometry();
-        if (captureRect.width() > available.width() || captureRect.height() > available.height()) {
-            reason = QStringLiteral("window with shadow margin (%1x%2) exceeds available screen "
-                                    "(%3x%4)")
-                         .arg(captureRect.width())
-                         .arg(captureRect.height())
-                         .arg(available.width())
-                         .arg(available.height());
+        const bool cropWindow =
+            platform == QStringLiteral("windows") &&
+            bounds == WindowFrameUtils::CaptureBounds::WindowsVisibleFrame;
+        const QMargins padding(shadowMargin, shadowMargin, shadowMargin, shadowMargin);
+        // A visible frame crop needs the entire client on screen. Its surrounding
+        // desktop pixels are discarded, so they need not fit in the work area.
+        const QRect required = cropWindow ? window->geometry() : window->frameGeometry() + padding;
+        if (required.width() > available.width() || required.height() > available.height()) {
+            reason = QStringLiteral("required capture area (%1x%2) exceeds available screen (%3x%4)")
+                         .arg(required.width()).arg(required.height())
+                         .arg(available.width()).arg(available.height());
             return {};
         }
-        if (!available.contains(captureRect)) {
-            const auto delta = available.center() - captureRect.center();
-            widget->move(originalPosition + delta);
+        if (!available.contains(required)) {
+            const auto delta = available.center() - required.center();
+            window->setFramePosition(originalPosition + delta);
             moved = true;
-            captureRect = widget->frameGeometry().adjusted(-shadowMargin, -shadowMargin,
-                                                           shadowMargin, shadowMargin);
         }
-        if (!screen->geometry().contains(captureRect)) {
+        const auto targetFrame = window->frameGeometry();
+        const auto padded = targetFrame + padding;
+        const auto captureRect = cropWindow ? padded.intersected(available) : padded;
+        if (captureRect.isEmpty() || !screen->geometry().contains(captureRect)) {
             reason = QStringLiteral("window manager did not place target within the screen");
             return {};
         }
         if (platform == QStringLiteral("xcb")) {
 #  if defined(LITE_HAS_X11_CAPTURE)
-            return captureX11WithoutCompositor(target, captureRect, reason);
+            return captureX11WithoutCompositor(target, reason);
 #  else
             reason = QStringLiteral("built without X11 capture headers");
             return {};
 #  endif
         }
-        CaptureBackdrop backdrop;
+        QQuickWindow backdrop;
         // Cover the complete capture rectangle so neither the host nor other
         // fixtures appear through the target's actual corner mask and shadow.
         // Avoid a screen-sized window: some WMs give fullscreen windows a
         // separate stacking layer above the dialog we want to capture.
+        backdrop.setFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus |
+                          Qt::NoDropShadowWindowHint);
+        backdrop.setProperty("_q_showWithoutActivating", true);
+        backdrop.setColor(qEnvironmentVariable("LITE_CAPTURE_THEME") == QStringLiteral("light")
+                             ? QColor(244, 244, 244)
+                             : QColor(30, 30, 30));
+        // Raising an owned dialog can also raise its owner. Keep the backdrop above
+        // that owner and below the dialog so the shadow has a uniform background.
+        backdrop.setTransientParent(window->transientParent());
+        backdrop.setScreen(screen);
         backdrop.setGeometry(captureRect);
         backdrop.show();
         backdrop.raise();
-        widget->raise();
+        window->raise();
         // Do not activate either window: native dialog focus remains unchanged.
         // Allow the real window manager/compositor to finish painting, bounded
         // independently of screenshot service availability.
         QEventLoop settle;
         QTimer::singleShot(250, &settle, &QEventLoop::quit);
         settle.exec(QEventLoop::ExcludeUserInputEvents);
-        if (!target || !target->isVisible() ||
-            target->frameGeometry().adjusted(-shadowMargin, -shadowMargin, shadowMargin,
-                                             shadowMargin) != captureRect) {
+        if (!target || !target->isVisible() || target->frameGeometry() != targetFrame) {
             reason = QStringLiteral("target disappeared or moved during capture setup");
             return {};
         }
@@ -570,7 +569,8 @@ namespace {
         };
         for (const auto &point : probes) {
             auto *hit = QGuiApplication::topLevelAt(point);
-            if (hit != backdrop.windowHandle()) {
+            const bool targetAtDesktopEdge = captureRect != padded && hit == target;
+            if (hit != &backdrop && !targetAtDesktopEdge) {
                 reason = QStringLiteral("capture backdrop is obscured or incorrectly stacked at "
                                         "(%1,%2): hit %3, backdrop geometry (%4,%5 %6x%7)")
                              .arg(point.x())
@@ -583,7 +583,7 @@ namespace {
                 return {};
             }
         }
-        if (QGuiApplication::topLevelAt(center) != target->windowHandle()) {
+        if (QGuiApplication::topLevelAt(center) != target) {
             reason = QStringLiteral("target window is obscured");
             return {};
         }
@@ -599,7 +599,7 @@ namespace {
         }
 #  if defined(Q_OS_WIN)
         if (bounds == WindowFrameUtils::CaptureBounds::WindowsVisibleFrame) {
-            const auto hwnd = reinterpret_cast<HWND>(target->internalWinId());
+            const auto hwnd = reinterpret_cast<HWND>(target->winId());
             const auto frame = visibleWindowsFrame(hwnd);
             MONITORINFO monitor{};
             monitor.cbSize = sizeof(monitor);
@@ -612,11 +612,25 @@ namespace {
             // scales its screen-relative logical origin before reading the desktop.
             const auto desktopOrigin = QPoint(monitor.rcMonitor.left, monitor.rcMonitor.top) +
                                        origin * image.devicePixelRatio();
-            const auto crop = frame.translated(-desktopOrigin);
-            if (!image.rect().contains(crop)) {
-                reason = QStringLiteral("visible Windows frame is outside the captured pixels");
+            RECT client{};
+            POINT clientOrigin{};
+            if (!GetClientRect(hwnd, &client) || !ClientToScreen(hwnd, &clientOrigin)) {
+                reason = QStringLiteral("Windows client geometry is unavailable");
                 return {};
             }
+            const QRect clientPixels(QPoint(clientOrigin.x, clientOrigin.y) - desktopOrigin,
+                                     QSize(client.right - client.left, client.bottom - client.top));
+            const QRect nativeFrame = frame.translated(-desktopOrigin);
+            // DWM can extend a native border beyond a client that fills the screen.
+            const QRect crop = nativeFrame.intersected(image.rect());
+            if (clientPixels.size() != window->size() * image.devicePixelRatio() ||
+                !crop.contains(clientPixels)) {
+                reason = QStringLiteral("desktop capture does not contain the complete Windows client");
+                return {};
+            }
+            if (crop != nativeFrame)
+                qInfo() << "Windows frame clipped at the desktop edge:" << nativeFrame
+                        << "visible" << crop << "client" << clientPixels;
             qInfo("Windows desktop frame: (%d,%d %dx%d) within %dx%d capture", crop.x(), crop.y(),
                   crop.width(), crop.height(), image.width(), image.height());
             return image.copy(crop);
@@ -626,37 +640,39 @@ namespace {
     }
 }
 
-bool WindowFrameUtils::captureWindowChrome(QWidget *widget, const QString &filePath,
-                                           QString *captureMethod, CaptureBounds bounds) {
+bool WindowFrameUtils::captureChrome(QQuickWindow *window, const std::function<QImage()> &client,
+                                    const QString &filePath, QString *captureMethod,
+                                    CaptureBounds bounds) {
     if (captureMethod)
         *captureMethod = QStringLiteral("failed");
-    if (!widget || !qApp || QThread::currentThread() != qApp->thread()) {
-        qWarning("Window capture requires a widget and the GUI thread");
+    if (!window || !qApp || QThread::currentThread() != qApp->thread()) {
+        qWarning("Window capture requires a window on the GUI thread");
         return false;
     }
     QString reason;
-    const QPointer<QWidget> target(widget);
-    const auto desktopImage = captureDesktopWindow(widget, bounds, reason);
+    const QPointer<QWindow> target(window);
+    const auto desktopMethod = QGuiApplication::platformName() == QStringLiteral("windows")
+                                   ? QStringLiteral("windows-desktop-window")
+                                   : QStringLiteral("x11-window-without-compositor");
+    const auto desktopImage = captureDesktopWindow(window, bounds, reason);
     if (!desktopImage.isNull()) {
         const bool saved = desktopImage.save(filePath);
-        const auto method = QGuiApplication::platformName() == QStringLiteral("windows")
-                                ? QStringLiteral("windows-desktop-window")
-                                : QStringLiteral("x11-window-without-compositor");
         if (saved && captureMethod)
-            *captureMethod = method;
+            *captureMethod = desktopMethod;
         qInfo("Window capture: %s (actual desktop pixels, available system effects only)",
-              saved ? qPrintable(method) : "failed to write PNG");
+              saved ? qPrintable(desktopMethod) : "failed to write PNG");
         return saved;
     }
-    qWarning("Window capture fallback: %s", qPrintable(reason));
+    qWarning("Desktop capture unavailable: %s", qPrintable(reason));
 #  if defined(Q_OS_WIN)
+    const auto printMethod = QStringLiteral("windows-printwindow-frame-qt-client");
     if (target && QGuiApplication::platformName() == QStringLiteral("windows") &&
         qEnvironmentVariable("LITE_SCREENSHOT_DESKTOP_CAPTURE") == QStringLiteral("1")) {
-        const auto printedImage = capturePrintedWindow(target, reason);
+        const auto printedImage = capturePrintedWindow(target, client, reason);
         if (!printedImage.isNull()) {
             const bool saved = printedImage.save(filePath);
             if (saved && captureMethod)
-                *captureMethod = QStringLiteral("windows-printwindow-frame-qt-client");
+                *captureMethod = printMethod;
             qInfo("Window capture: %s",
                   saved ? "windows-printwindow-frame-qt-client" : "failed to write PNG");
             return saved;
@@ -664,7 +680,7 @@ bool WindowFrameUtils::captureWindowChrome(QWidget *widget, const QString &fileP
         qWarning("PrintWindow capture fallback: %s", qPrintable(reason));
     }
 #  endif
-    const bool saved = target && target->grab().save(filePath);
+    const bool saved = target && client().save(filePath);
     if (captureMethod)
         *captureMethod = saved ? QStringLiteral("qt-client-fallback") : QStringLiteral("failed");
     qInfo("Window capture: %s (Qt client area only)", saved ? "qt-client-fallback" : "failed");

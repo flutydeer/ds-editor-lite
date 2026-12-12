@@ -22,9 +22,22 @@ struct EditorRhiOverlayRect {
     float coverage = 1.0f;
 };
 
+struct EditorRoundedRectVertex {
+    float x, y;
+    float localX, localY;
+    float halfWidth, halfHeight, radius, halfPenWidth;
+    float fill[4];
+    float border[4];
+};
+
 namespace EditorRhiGeometry {
+    void appendOutlinedRectQuad(QVector<EditorRoundedRectVertex> &vertices, const QRectF &rect,
+                                double radius, double penWidth, const QColor &fill,
+                                const QColor &border);
     void appendRect(QVector<EditorRhiSolidVertex> &vertices, const QRectF &physicalRect,
                     const QColor &color, float coverage = 1.0f);
+    void appendAntialiasedRect(QVector<EditorRhiSolidVertex> &vertices, const QRectF &physicalRect,
+                               const QColor &color, const QPointF &physicalCamera);
     void appendClippedTriangles(QVector<EditorRhiSolidVertex> &vertices,
                                 const QVector<EditorRhiSolidVertex> &triangles,
                                 const QRectF &physicalClipRect);
@@ -37,7 +50,7 @@ namespace EditorRhiGeometry {
                               double radius, const QColor &color);
     void appendRoundedRectStroke(QVector<EditorRhiSolidVertex> &vertices,
                                  const QRectF &physicalRect, double radius, double width,
-                                 const QColor &color, double feather = 1.0);
+                                 const QColor &color);
     // A rounded rectangle punched out of a rounded rectangle: the outer edge is
     // the inner rectangle expanded by horizontalBand on the left/right and by
     // verticalBand on the top/bottom, with the outer radius grown by verticalBand
@@ -55,8 +68,9 @@ namespace EditorRhiGeometry {
                                        double top, double bottom, double physicalWidth,
                                        const QColor &color, double physicalCameraX = 0.0);
     void appendAntialiasedVerticalOverlay(QVector<EditorRhiOverlayRect> &rects,
-                                          double physicalViewportX, double top, double bottom,
-                                          double physicalWidth, const QColor &color);
+                                          double physicalX, double top, double bottom,
+                                          double physicalWidth, const QColor &color,
+                                          double physicalOriginX = 0.0);
     void appendAntialiasedHorizontalLine(QVector<EditorRhiSolidVertex> &vertices, double physicalY,
                                          double left, double right, double physicalWidth,
                                          const QColor &color, double physicalCameraY = 0.0);

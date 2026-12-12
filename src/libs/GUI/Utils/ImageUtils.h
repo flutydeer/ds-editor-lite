@@ -8,6 +8,7 @@
 
 class ImageUtils {
 public:
+    static QImage blurredAlpha(QImage mask, qreal radius, const QColor &color);
     static QPixmap gaussianBlur(const QPixmap &pixmap, int blurRadius = 18,
                                 double brightFactor = 1.0, QSize blurPicSize = QSize());
 };

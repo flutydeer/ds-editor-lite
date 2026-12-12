@@ -4,7 +4,6 @@
 #include "Controller/TrackController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
-#include "UI/Dialogs/Base/Dialog.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Window/MainWindow.h"
@@ -27,10 +26,10 @@ namespace TestSupport {
             appOptions->developer()->enablePanelDetach = true;
             window = std::make_unique<MainWindow>();
             if (menuPlacement == MenuPlacement::InWindow) {
-                window->findChild<MainMenuView *>()->setNativeMenuBar(false);
+                window->menuView()->setNativeMenuBar(false);
                 // MainWindow chose its plan before the fixture disabled the platform menu.
                 // Keep the title-bar section and its overflow policy in sync with Qt.
-                auto *titleBar = window->findChild<MainTitleBar *>();
+                auto *titleBar = window->titleBar();
                 titleBar->setInWindowMenu(true);
             }
         }
@@ -40,27 +39,28 @@ namespace TestSupport {
             window->updatePanelDetachEnabled();
             window->setEditorPanelVisibility(trackVisible, bottomVisible);
             documentWorkflowController->setUi(nullptr);
-            trackController->setParentWidget(nullptr);
-            Dialog::setGlobalContext(nullptr);
-            Toast::setGlobalContext(nullptr);
+            trackController->setPresentationWindow(nullptr);
+            Toast::setPresentationWindow(nullptr);
             window.reset();
             appOptions->appearance()->useNativeFrame = nativeFrame;
             appOptions->developer()->enablePanelDetach = detachEnabled;
         }
 
-        void show() const {
+        void show(const QSize &clientSize = {}) const {
+            const QSize preferred(1200, 900);
             if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
-                window->resize(1200, 900);
+                window->resize(clientSize.isEmpty() ? preferred : clientSize);
             } else {
                 // Oversized windows can start zoomed on Cocoa, leaving no normal size to restore.
                 const auto available =
                     window->screen()->availableGeometry().adjusted(40, 40, -40, -40);
-                window->resize(QSize(1200, 900).boundedTo(available.size()));
-                window->move(available.topLeft());
+                window->resize(clientSize.isEmpty() ? preferred.boundedTo(available.size())
+                                                    : clientSize);
+                window->setFramePosition(available.topLeft());
             }
             window->show();
-            window->activateWindow();
-            QTRY_VERIFY(window->isActiveWindow());
+            window->requestActivate();
+            QTRY_VERIFY(window->isActive());
             QVERIFY(window->setEditorPanelVisibility(true, true));
             QCoreApplication::processEvents();
         }

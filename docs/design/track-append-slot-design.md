@@ -5,10 +5,7 @@
 
 ## Overview
 
-轨道窗底部有一条永远存在、**不属于 `AppModel`** 的虚拟行，叫追加槽（append slot）。它同时出现在两半：
-
-- 左侧轨道列表：`TrackListView` 末尾一个 `Qt::NoItemFlags` 的占位行，itemWidget 是 `TrackAppendSlotView`。
-- 右侧画布：竖向内容的最后一行，`trackCount + 1` 条的末尾。
+轨道窗底部的虚拟行称为追加槽（append slot）。左侧 `TrackSidebar` 通过 `ListView.footer` 显示它，右侧画布在相同位置留出一行。追加槽不计入工程轨道数。
 
 起初它只承担「拖放文件的落点」。现在它是「在此新建轨道」的一等入口，三种入口语义一致：
 
@@ -22,14 +19,7 @@
 
 ## 落点解析
 
-两个后端各自提供同一个几何函数：
-
-- `TracksGraphicsScene::dragRowAt(sceneY)`（legacy）
-- `TracksRhiWidget::dragRowAt(viewportPosition)`（RHI）
-
-规则：`sceneY < 0` 返回 -1，否则 `min(floor(sceneY / 行高), 轨道数)`。
-
-也就是说**追加槽下方那片空白属于追加槽**。轨道少时内容高度达不到视口高度（`setEnsureContentFillsViewport(true, false)`，legacy 场景 `updateSceneRect` 取 `max(内容高, 视口高)`），追加槽只占顶部一行，其余是空白。用户往底部拖时多半落在空白里，因此必须把空白折叠到追加槽，否则表现为「没有反应」。
+`TrackCanvasItem::dragRowAt()` 把视口位置映射到轨道坐标。纵坐标小于零时返回 -1，否则返回轨道行号与工程轨道数中的较小值。因此少量轨道下方即使留有大片空白，拖入其中也会命中追加槽。
 
 `trackIndexAt()` 保持原义（只命中真实轨道），双击建剪辑、右键菜单等继续用它。文件拖放专用的 `TrackDropSlot::Kind::Append` 同样覆盖追加槽与下方空白。
 
@@ -43,7 +33,7 @@
 - 多轨选区：整块最多下移一格，**只有最底部那条剪辑进入追加槽**。追加槽只有一行，这是刚性块模型的必然结果，不做「按选区高度建 N 条轨道」。
 - 一次拖放最多新建**一条**轨道。
 
-拖拽期间不写模型。预览靠 `ClipSelectionDrag::Placement::trackIndex` 等于轨道数实现：legacy 直接 `setTrackIndex`（颜色保留源轨道），RHI 在 `buildClipSnapshot` 里对越界的 `displayTrack` 回落到剪辑的真实轨道取色。
+拖拽期间只更新预览。目标为追加槽时，`ClipSelectionDrag::Placement::trackIndex` 等于轨道数，`TrackCanvasItem` 仍按剪辑的来源轨道取色。
 
 ## 提交：一个历史项
 
@@ -78,11 +68,9 @@ MoveClipsWithNewTrackActions = InsertTrackAction + ClipActions::editClips
 
 ## 关键文件
 
-- `src/app/UI/Views/TrackEditor/TrackAppendSlotView.h/.cpp`（占位行的绘制与滚轮策略）
-- `src/app/UI/Views/TrackEditor/TrackListView.h/.cpp`（占位行永远是最后一行，排除计数、选择与排序）
-- `src/app/UI/Views/TrackEditor/TracksGraphicsScene.h/.cpp`（`dragRowAt`、`isAppendSlotAt`）
-- `src/app/UI/Views/TrackEditor/TracksGraphicsView.cpp`（命中、预览、双击、文件落点）
-- `src/app/UI/Views/TrackEditor/TracksRhiWidget.h/.cpp`（同上，RHI 版）
+- `src/app/UI/Views/TrackEditor/TrackSidebar.qml`（侧栏追加槽的显示）
+- `src/app/UI/Views/TrackEditor/TrackListModel.cpp`（轨道计数、行高以及排序的插入位置）
+- `src/app/UI/Views/TrackEditor/TrackCanvasItem.cpp`（命中、预览、双击和文件落点）
 - `src/app/UI/Views/TrackEditor/ClipSelectionDrag.h/.cpp`（`Environment::rowCount`）
 - `src/app/Controller/TrackController.cpp`（`onMoveClips` 分流）
 - `src/app/Controller/Actions/AppModel/Clip/MoveClipsWithNewTrackActions.h/.cpp`

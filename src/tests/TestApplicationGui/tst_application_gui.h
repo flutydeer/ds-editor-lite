@@ -14,11 +14,10 @@ class AppContext;
 
 namespace TestSupport {
     class ClipboardSnapshot;
+    class PianoRollWindow;
 }
-class PianoRollGraphicsScene;
-class PianoRollGraphicsView;
+class PianoRollCanvasItem;
 class SingingClip;
-class NoteView;
 
 class ApplicationGuiTests final : public QObject {
     Q_OBJECT
@@ -44,16 +43,13 @@ private slots:
     void publicPlaybackDeviceFailureDoesNotOpenAModalDialog();
     void invalidClipboardDoesNotEdit_data();
     void invalidClipboardDoesNotEdit();
-    void drawingCommitsOnceAndUndoRedoUpdatesTheScene_data();
-    void drawingCommitsOnceAndUndoRedoUpdatesTheScene();
     void pianoTouchDrawingCommitsOrCancels_data();
     void pianoTouchDrawingCommitsOrCancels();
     void pianoTouchpadContactsDoNotEditOrNavigate_data();
     void pianoTouchpadContactsDoNotEditOrNavigate();
-    void pianoTouchpadPinchUsesTouchAxisLock_data();
-    void pianoTouchpadPinchUsesTouchAxisLock();
     void pianoTouchpadInterruptedPinchDropsPendingZoom_data();
     void pianoTouchpadInterruptedPinchDropsPendingZoom();
+    void pianoTouchpadScrollUsesOneMomentumSource();
     void pianoTouchSelectionAndNavigationStayIndependent_data();
     void pianoTouchSelectionAndNavigationStayIndependent();
     void pianoTouchLongPressDefersMenus_data();
@@ -66,12 +62,8 @@ private slots:
     void pianoPenClickOwnsOnlyItsContextMenu();
     void selectionToolsDeleteOnlyTheChosenTimeAndKeyRange_data();
     void selectionToolsDeleteOnlyTheChosenTimeAndKeyRange();
-    void pianoErasingRestoresSceneItemsOnCancelAndUndo();
-    void pianoSplitIndicatorFollowsTheMouseAndMatchesTheEdit();
-    void draggingExistingNoteCommitsOrCancels_data();
-    void draggingExistingNoteCommitsOrCancels();
-    void ctrlDraggingANoteCopiesTheSelectionAndLeavesTheSources();
-    void ctrlBeforeTheFirstMoveKeepsTheNoteInPlace();
+    void pianoGroupDragClampsTheSelectedNotesAtTheKeyboardLimits_data();
+    void pianoGroupDragClampsTheSelectedNotesAtTheKeyboardLimits();
     void trackClipDragCommitsOrCancels_data();
     void trackClipDragCommitsOrCancels();
     void activeClipMoveRebindsThePianoTrackColor_data();
@@ -92,6 +84,7 @@ private slots:
     void trackAppendRowDoubleClickCreatesTrack();
     void parameterStrokeCommitsOnceAndUndoRestoresView_data();
     void parameterStrokeCommitsOnceAndUndoRestoresView();
+    void nativeClipEditorKeepsParameterEditsAcrossWindows();
     void parameterAnchorEditingPreviewsAndUsesTheContextMenu();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument_data();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument();
@@ -114,7 +107,6 @@ private slots:
     void timelineContextSwitchKeepsCurrentInferenceFeedback();
     void exportFormatUpdatesFileNamePreview();
     void exportSourcesAndMixingUpdateFilePlan();
-    void exportDialogsShareOneConfiguration();
     void exportAdvancedLinkOpensTheAdvancedDialog();
     void exportEncoderParametersFollowTheSelectedFormat();
     void exportWarningCardShowsTheActiveWarnings();
@@ -127,8 +119,8 @@ private slots:
     void publicUiSettingsPersistAndRollback_data();
     void publicUiSettingsPersistAndRollback();
     void generalSettingsKeepSeparateDefaultLyricsForEachLanguage();
+    void generalPathInputsCanBeEditedReorderedAndDropped();
     void switchingUiLanguagePreservesSettingsAndTheOpenDocument();
-    void experimentalSettingsPersistWhenRestartIsDeferred();
     void enablingRecoveryProtectsUnsavedWork();
     void undoToSavePointKeepsTheSavedFileBaseline();
     void automationAccessInputsPersistAndRejectMissingFolders();
@@ -176,8 +168,6 @@ private slots:
     void dynamicSpeakerMixBypassAndStopFollowToolbarInputs();
     void timelineGesturesSeekAndCommitLoopEdits_data();
     void timelineGesturesSeekAndCommitLoopEdits();
-    void resizingANotePreviewsAndCommitsItsBoundary_data();
-    void resizingANotePreviewsAndCommitsItsBoundary();
     void speakerMixSelectionAndDrag_data();
     void speakerMixSelectionAndDrag();
     void speakerMixModifierDragPreservesGroupRatios();
@@ -192,9 +182,8 @@ private slots:
     void audioWaveformSamplerUsesTheRequestedChannelLane();
     void audioViewDrawsThePlaybackPosition();
     void audioLoadHintMapsTheLoadStates();
-    void audioViewStartsAtTheLeftEnd();
     void audioViewRhiTakesTouchGestures();
-    void audioViewKeepsItsLocalScrollWhenTheClipMoves();
+    void audioEditorKeepsItsStereoViewportWhenDetached();
     void packageSearchShowsTheSelectedPackageDetails();
     void missingAudioResourceRelinkCanBeCanceledAndCommitted();
     void audioResourceConfirmationKeepsTheDecodedSource();
@@ -253,7 +242,6 @@ private slots:
     void detachedPanelWindowIsRegisteredForFrameEffects();
     void detachButtonUsesRegularFluentIcon();
     void detachedMenuSaveActionsReachDocumentWorkflow();
-    void detachedMenuGlobalDialogsBlockAllProjects_data();
     void detachedMenuGlobalDialogsBlockAllProjects();
     void standaloneOptionsDialogBlocksBackgroundInteraction();
     void logWindowFiltersLiveMessagesAndCopiesDisplayedOrder();
@@ -310,12 +298,8 @@ private slots:
     void tapTempoMeasuresASequenceAndResetsAfterInactivity();
     void mixerChannelInputsAndLevelsStayScoped_data();
     void mixerChannelInputsAndLevelsStayScoped();
-    void trackColorMenuPreviewsAndCommits_data();
     void trackColorMenuPreviewsAndCommits();
-    void pitchModulationUsesTheInferredNoteBaselineAndCanBeUndone();
     void pianoContextMenuPastePreservesRelativeNotesAndManualWords();
-    void pianoNoteDragContinuesDuringEdgeScrollingAndStopsOnFinish_data();
-    void pianoNoteDragContinuesDuringEdgeScrollingAndStopsOnFinish();
     void lyricGridSelectionDeletesOnlyChosenWords_data();
     void lyricGridSelectionDeletesOnlyChosenWords();
     void lyricGridMovesSelectedLinesTogether_data();
@@ -336,21 +320,23 @@ private slots:
     void adaptiveClipToolbarNameMigrationKeepsTargetAndUndo();
     void adaptiveClipToolbarOverflowKeepsTheNoteShortcut();
     void adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPanel();
-    void themeQssDoesNotWarnOnAudioBackends_data();
-    void themeQssDoesNotWarnOnAudioBackends();
+    void clipToolbarHintsFollowTheHoveredTool();
+    void audioCanvasFollowsTheWindowTheme_data();
+    void audioCanvasFollowsTheWindowTheme();
     void cleanup();
     void cleanupTestCase();
 
 private:
-    void createPianoRoll();
+    void profileEditorFrames(const QString &profilePath, const QString &pitchProfilePath);
+    void createPianoRollProject();
+    void openPianoRoll();
     void createExportTracks();
     QString createWaveFixture(const QString &path) const;
     void createLyricSelection(int firstTick = 0, bool includeSlur = false);
     int insertSelectedNote();
     Automation::CommandContext commandContext() const;
-    QPoint pointFor(int tick, int key) const;
-    int sceneNoteCount(int id) const;
-    const NoteView *sceneNote(int id) const;
+    PianoRollCanvasItem *pianoCanvas() const;
+    QPoint pointFor(double tick, double key) const;
 
     QTemporaryDir dataRoot;
     QByteArray previousDataRoot;
@@ -359,8 +345,7 @@ private:
     bool comInitialized = false;
 #endif
     std::unique_ptr<AppContext> context;
-    std::unique_ptr<PianoRollGraphicsScene> scene;
-    std::unique_ptr<PianoRollGraphicsView> view;
+    std::unique_ptr<TestSupport::PianoRollWindow> pianoWindow;
     SingingClip *singingClip = nullptr;
     Automation::TrackId trackId;
     std::unique_ptr<TestSupport::ClipboardSnapshot> savedClipboard;

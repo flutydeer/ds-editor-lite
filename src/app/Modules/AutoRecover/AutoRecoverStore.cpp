@@ -194,11 +194,18 @@ namespace AutoRecover {
         return fromJson(document.object());
     }
 
-    void removeBackup(const QString &backupId) {
+    QString removeBackup(const QString &backupId) {
         if (backupId.isEmpty())
-            return;
-        QFile::remove(metadataPath(backupId));
-        QFile::remove(contentPath(backupId));
+            return {};
+        // Keep the metadata if the content is locked so the pair can still be recovered.
+        for (const auto &path : {contentPath(backupId), metadataPath(backupId)}) {
+            QFile file(path);
+            if (!file.exists() || file.remove())
+                continue;
+            qCWarning(lcAutoRecover) << "Cannot remove" << path << file.errorString();
+            return path;
+        }
+        return {};
     }
 
     QList<BackupMetadata> pendingBackups() {
@@ -241,10 +248,25 @@ namespace AutoRecover {
         return count;
     }
 
-    void removeAll() {
-        QDir dir(directoryPath());
-        if (dir.exists())
-            dir.removeRecursively();
+    QStringList removeAll() {
+        const QDir dir(directoryPath());
+        if (!dir.exists())
+            return {};
+        if (!dir.isReadable())
+            return {dir.absolutePath()};
+        // Include incomplete pairs, but leave unrelated files in the recovery folder alone.
+        const QStringList patterns{QStringLiteral("*") + QLatin1String(kContentSuffix),
+                                   QStringLiteral("*") + QLatin1String(kMetadataSuffix)};
+        QSet<QString> ids;
+        const auto files = dir.entryInfoList(patterns, QDir::Files | QDir::Hidden | QDir::System);
+        for (const auto &file : files)
+            ids.insert(file.completeBaseName());
+        QStringList failures;
+        for (const auto &id : ids) {
+            if (const auto failed = removeBackup(id); !failed.isEmpty())
+                failures.append(failed);
+        }
+        return failures;
     }
 
     ScanReport scan(const QSet<QString> &openPaths, const int retentionDays) {

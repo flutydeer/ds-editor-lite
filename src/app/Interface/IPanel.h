@@ -18,8 +18,7 @@ public:
         return m_active;
     }
 
-    // Whether the panel is currently on screen. Widget-backed panels override
-    // this so a collapsed panel cannot claim the active context.
+    // A collapsed panel cannot claim the active context.
     [[nodiscard]] virtual bool panelVisible() const {
         return true;
     }

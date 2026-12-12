@@ -3,19 +3,21 @@
 
 #include "Interface/EditorViewState.h"
 
-#include <lite/GUI/Controls/OverlaySplitter.h>
-
+#include <QObject>
 
 class SingingClip;
 class ParamEditorView;
 class PianoRollView;
+class QQuickItem;
 
-class PianoRollEditorView : public OverlaySplitter {
+class PianoRollEditorView : public QObject {
     Q_OBJECT
 public:
-    explicit PianoRollEditorView(QWidget *parent = nullptr);
+    explicit PianoRollEditorView(QObject *parent = nullptr);
+    ~PianoRollEditorView() override;
     [[nodiscard]] PianoRollView *pianoRollView() const;
     [[nodiscard]] ParamEditorView *paramEditorView() const;
+    void attachQuickPresentation(QQuickItem *slot);
     [[nodiscard]] bool regionVisible(EditorViewGlobal::Region region) const;
     void setDataContext(SingingClip *clip) const;
     bool setRegionVisibility(bool pianoRollVisible, bool parametersVisible);
@@ -23,8 +25,11 @@ public:
     bool focusRegion(EditorViewGlobal::Region region);
 
 private:
+    void ensureQuickPresentation();
+
     PianoRollView *m_pianoRollView;
     ParamEditorView *m_paramEditorView;
+    QQuickItem *m_quickContent = nullptr;
 };
 
 

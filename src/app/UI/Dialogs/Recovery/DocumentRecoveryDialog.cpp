@@ -2,18 +2,16 @@
 
 #include "UI/Dialogs/Base/MessageDialog.h"
 
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
-
 #include <QDateTime>
 #include <QFileInfo>
-#include <QHeaderView>
-#include <QTreeWidget>
-#include <QVBoxLayout>
+#include <QFontMetricsF>
+#include <QStandardItemModel>
 
 #include <algorithm>
 
 namespace {
+    enum Action { Later, Recover, DeleteBackups };
+
     QString displayName(const AutoRecover::RecoveryCandidate &candidate) {
         const auto &metadata = candidate.metadata;
         if (!metadata.projectName.isEmpty())
@@ -24,7 +22,6 @@ namespace {
         return DocumentRecoveryDialog::tr("Untitled project");
     }
 
-    // Absolute paths are the useful part; the clock time alone does not say how old a backup is.
     QString backupTime(const QDateTime &written) {
         const auto age = qMax<qint64>(0, written.secsTo(QDateTime::currentDateTime()));
         const auto clock = written.toString(QStringLiteral("HH:mm"));
@@ -39,10 +36,11 @@ namespace {
 }
 
 DocumentRecoveryDialog::DocumentRecoveryDialog(QList<AutoRecover::RecoveryCandidate> candidates,
-                                               QWidget *parent)
-    : Dialog(parent), m_candidates(std::move(candidates)) {
-    setWindowTitle(tr("Document Recovery"));
-    setTitle(tr("Found %1 unsaved document(s)").arg(m_candidates.size()));
+                                               WindowDialogs::Owner owner)
+    : QuickFormDialog(owner), m_candidates(std::move(candidates)),
+      m_projects(new QStandardItemModel(this)) {
+    setTitle(tr("Document Recovery"));
+    setHeading(tr("Found %1 unsaved document(s)").arg(m_candidates.size()));
     auto message = tr("These documents were not closed normally. You can restore them from the "
                       "last automatic backup.");
     message += u' ';
@@ -56,68 +54,80 @@ DocumentRecoveryDialog::DocumentRecoveryDialog(QList<AutoRecover::RecoveryCandid
         message += tr("Entries whose file was modified after the backup are restored without that "
                       "file, so saving asks for a new location.");
     }
-    setMessage(message);
-    setMinimumSize(720, 400);
-    setWindowModality(Qt::WindowModal);
-
-    m_tree = new QTreeWidget;
-    m_tree->setColumnCount(3);
-    m_tree->setHeaderLabels({tr("Project"), tr("Location"), tr("Backup")});
-    m_tree->setRootIsDecorated(false);
-    m_tree->setSelectionMode(QAbstractItemView::NoSelection);
-    m_tree->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    m_tree->header()->setStretchLastSection(false);
-    m_tree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    m_tree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
-
+    setDescription(message);
+    setMinimumSize({720, 400});
+    setModality(Qt::WindowModal);
+    m_projects->setHorizontalHeaderLabels({tr("Project"), tr("Location"), tr("Backup")});
+    m_projects->setItemRoleNames({{Qt::DisplayRole, "display"}, {Qt::CheckStateRole, "checked"}});
     for (const auto &candidate : m_candidates)
         addRow(candidate);
 
-    const auto layout = new QVBoxLayout;
-    layout->addWidget(m_tree);
-    layout->setContentsMargins({});
-    body()->setLayout(layout);
-    m_tree->resizeColumnToContents(2);
+    setFormSource(QUrl(QStringLiteral("qrc:/ui/RecoveryTable.qml")),
+                  {{"dialog", QVariant::fromValue(this)},
+                   {"projects", QVariant::fromValue(m_projects)}});
+    connect(this, &QuickFormDialog::commandTriggered, this, [this](int id) {
+        switch (id) {
+            case Recover:
+                accept();
+                break;
+            case DeleteBackups:
+                onDeleteClicked();
+                break;
+            case Later:
+                reject();
+                break;
+        }
+    });
+    updateCommands();
+    resizeToFormHint();
+}
 
-    m_btnRecover = new AccentButton(tr("Recover"));
-    m_btnDelete = new Button(tr("Ignore and Delete"));
-    m_btnLater = new Button(tr("Remind Me Later"));
-    connect(m_btnRecover, &Button::clicked, this, &Dialog::accept);
-    connect(m_btnDelete, &Button::clicked, this, &DocumentRecoveryDialog::onDeleteClicked);
-    connect(m_btnLater, &Button::clicked, this, &Dialog::reject);
-    setPositiveButton(m_btnRecover, QDialogButtonBox::AcceptRole);
-    setNegativeButton(m_btnLater, QDialogButtonBox::RejectRole);
-    setNeutralButton(m_btnDelete, QDialogButtonBox::DestructiveRole);
-
-    connect(m_tree, &QTreeWidget::itemChanged, this,
-            [this] { updateRecoverButton(); });
-    updateRecoverButton();
+DocumentRecoveryDialog::~DocumentRecoveryDialog() {
+    setFormSource({});
 }
 
 void DocumentRecoveryDialog::addRow(const AutoRecover::RecoveryCandidate &candidate) {
-    const auto item = new QTreeWidgetItem;
-    item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-    // Only entries whose original file is untouched start checked: restoring the others detaches
-    // the document from its file, which must be a deliberate choice.
-    item->setCheckState(0, candidate.state == AutoRecover::CandidateState::Recoverable
-                               ? Qt::Checked
-                               : Qt::Unchecked);
-    item->setText(0, displayName(candidate));
-    if (!candidate.restorePath.isEmpty()) {
-        item->setText(1, candidate.restorePath);
-    } else if (candidate.state == AutoRecover::CandidateState::FileModified) {
-        item->setText(1, tr("The file changed after this backup"));
-    } else {
-        item->setText(1, tr("Not saved to a file"));
+    auto *item = new QStandardItem(displayName(candidate));
+    // A changed file can only be restored as a separate document with explicit consent.
+    const bool modified = candidate.state == AutoRecover::CandidateState::FileModified;
+    item->setCheckState(modified ? Qt::Unchecked : Qt::Checked);
+    if (!modified)
+        ++m_selectedCount;
+    auto location = candidate.restorePath;
+    if (location.isEmpty())
+        location = modified ? tr("The file changed after this backup") : tr("Not saved to a file");
+    m_projects->appendRow({item, new QStandardItem(location),
+                           new QStandardItem(backupTime(candidate.metadata.writtenAt))});
+}
+
+QList<qreal> DocumentRecoveryDialog::columnTextWidths(const QFont &font) const {
+    const QFontMetricsF metrics(font);
+    QList<qreal> widths(m_projects->columnCount(), 0);
+    // Location fills the space left by the two content-sized columns.
+    for (int row = 0; row < m_projects->rowCount(); ++row) {
+        for (const int column : {0, 2}) {
+            const auto *item = m_projects->item(row, column);
+            widths[column] = qMax(widths[column], metrics.horizontalAdvance(item->text()));
+        }
     }
-    item->setText(2, backupTime(candidate.metadata.writtenAt));
-    m_tree->addTopLevelItem(item);
+    return widths;
+}
+
+void DocumentRecoveryDialog::toggleProject(int row) {
+    if (auto *item = m_projects->item(row)) {
+        const bool checked = item->checkState() == Qt::Checked;
+        const bool hadSelection = m_selectedCount > 0;
+        m_selectedCount += checked ? -1 : 1;
+        item->setCheckState(checked ? Qt::Unchecked : Qt::Checked);
+        if (hadSelection != (m_selectedCount > 0))
+            updateCommands();
+    }
 }
 
 QList<AutoRecover::RecoveryCandidate> DocumentRecoveryDialog::selectedCandidates() const {
     QList<AutoRecover::RecoveryCandidate> result;
-    for (int i = 0; i < m_tree->topLevelItemCount(); ++i) {
-        if (m_tree->topLevelItem(i)->checkState(0) == Qt::Checked)
+    for (int i = 0; i < m_projects->rowCount(); ++i) {
+        if (m_projects->item(i)->checkState() == Qt::Checked)
             result.append(m_candidates.at(i));
     }
     return result;
@@ -132,22 +142,19 @@ const QList<AutoRecover::RecoveryCandidate> &DocumentRecoveryDialog::candidates(
 }
 
 void DocumentRecoveryDialog::onDeleteClicked() {
-    // Deleting is the only destructive choice in this flow, so the confirmation uses the
-    // application's dialog and names the consequence instead of a generic OK button.
-    MessageDialog dialog(
-        tr("Delete automatic backups"),
+    MessageDialog::confirmDestructive(
+        *this, tr("Delete automatic backups"),
         tr("Delete %1 automatic backup(s)? Their unsaved content will be lost.")
             .arg(m_candidates.size()),
-        this);
-    dialog.setProjectModal();
-    dialog.addButton(tr("Cancel"), -1, QDialogButtonBox::RejectRole);
-    dialog.addButton(tr("Delete"), 1, QDialogButtonBox::DestructiveRole);
-    if (dialog.exec() != 1)
-        return;
-    m_deleteRequested = true;
-    accept();
+        tr("Delete"), [this] {
+            m_deleteRequested = true;
+            accept();
+        });
 }
 
-void DocumentRecoveryDialog::updateRecoverButton() const {
-    m_btnRecover->setEnabled(!selectedCandidates().isEmpty());
+void DocumentRecoveryDialog::updateCommands() {
+    setCommands({{Recover, tr("Recover"), QDialogButtonBox::AcceptRole, true,
+                  m_selectedCount > 0},
+                 {Later, tr("Remind Me Later"), QDialogButtonBox::RejectRole},
+                 {DeleteBackups, tr("Ignore and Delete"), QDialogButtonBox::DestructiveRole}});
 }

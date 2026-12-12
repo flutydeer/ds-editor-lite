@@ -1,15 +1,15 @@
 #include "ClipTitleInlineEdit.h"
+#include "QuickInlineTextEdit.h"
 
-#include <lite/GUI/Controls/InlineTextEditOverlay.h>
+#include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/Support/ObjectContext.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Clip.h>
 
 #include "Controller/TrackController.h"
 
 #include <QFontMetricsF>
-#include <QLineEdit>
-#include <QVariantMap>
-#include <QWidget>
+#include <QQuickItem>
 
 #include <algorithm>
 #include <cmath>
@@ -19,17 +19,22 @@ namespace {
     // inset the title text is painted at - and the caret needs a little room on
     // top of the widest text it may hold.
     constexpr int kTextPadding = 12;
-    // The overlay refuses to get smaller than its line edit's minimum height.
+    // The field keeps enough height for text and the insertion caret.
     constexpr int kEditorMinimumHeight = 20;
 }
 
-ClipTitleInlineEdit::ClipTitleInlineEdit(QWidget *host, QObject *parent)
-    : QObject(parent), m_host(host) {
+ClipTitleInlineEdit::ClipTitleInlineEdit(QQuickItem *host)
+    : QObject(host), m_host(host), m_editor(new QuickInlineTextEdit(host)) {
+    ObjectContext::bind(this);
+    ObjectContext::connect(m_editor, &QuickInlineTextEdit::textSubmitted, this,
+                           &ClipTitleInlineEdit::onTextSubmitted);
+    connect(m_editor, &QuickInlineTextEdit::editCancelled, this, &ClipTitleInlineEdit::endSession);
+    connect(m_editor, &QuickInlineTextEdit::textChanged, this, &ClipTitleInlineEdit::applyEditorWidth);
 }
 
 void ClipTitleInlineEdit::begin(const int clipId, const QRectF &titleRect, const QString &name,
                                 const QFont &font) {
-    if (!m_host || clipId < 0 || titleRect.isEmpty())
+    if (clipId < 0 || titleRect.isEmpty())
         return;
     if (m_clipId == clipId && isEditing())
         return;
@@ -37,28 +42,21 @@ void ClipTitleInlineEdit::begin(const int clipId, const QRectF &titleRect, const
     // the overlay is repointed at the new one.
     submit();
 
-    ensureOverlay();
-    if (!m_overlay)
-        return;
-
     m_clipId = clipId;
     m_font = font;
     m_anchorBand = titleRect.toAlignedRect();
-    // The ClipTitle role is themed for the canvas, with the text inset the
-    // painted title uses so the name does not shift when the editor opens.
-    const QVariantMap editorProperties = {
-        {QStringLiteral("editRole"), QStringLiteral("ClipTitle")}
-    };
-    m_overlay->showAt(editorRectFor(name), name, font, editorProperties);
-
-    // Keep the field hugging the text while it is being typed. A line edit that
-    // is wider than its content reads as a text box, not as the clip's name.
-    if (m_textChangedConnection)
-        QObject::disconnect(m_textChangedConnection);
-    if (auto *lineEdit = m_overlay->findChild<QLineEdit *>()) {
-        m_textChangedConnection = connect(lineEdit, &QLineEdit::textChanged, this,
-                                          [this](const QString &text) { applyEditorWidth(text); });
-    }
+    const auto *theme = ThemeManager::instance();
+    const auto fill = theme->colorType() == ThemeManager::ThemeColorType::Light
+                          ? ThemeToken::SurfaceSunken : ThemeToken::SurfaceInput;
+    QuickInlineTextEdit::Style style{
+        theme->semanticColor(ThemeToken::ControlForegroundDefault),
+        theme->semanticColor(fill),
+        theme->semanticColor(ThemeToken::BorderFocus),
+        theme->semanticColor(ThemeToken::SelectionTextFill),
+        theme->semanticColor(ThemeToken::SelectionText)};
+    style.accessibleName = tr("Clip name");
+    if (!m_editor->showAt(editorRectFor(name), name, font, style))
+        endSession();
 }
 
 int ClipTitleInlineEdit::editorWidthFor(const QString &text, const QFont &font,
@@ -79,7 +77,7 @@ int ClipTitleInlineEdit::editorWidthFor(const QString &text) const {
 
 QRect ClipTitleInlineEdit::editorRectFor(const QString &text) const {
     auto rect = m_anchorBand;
-    const auto hostRect = m_host->rect();
+    const auto hostRect = m_host->boundingRect().toAlignedRect();
     rect.setWidth(editorWidthFor(text));
     rect.setHeight(std::clamp(rect.height(), kEditorMinimumHeight,
                               std::max(kEditorMinimumHeight, hostRect.height())));
@@ -93,27 +91,27 @@ QRect ClipTitleInlineEdit::editorRectFor(const QString &text) const {
 }
 
 void ClipTitleInlineEdit::applyEditorWidth(const QString &text) {
-    if (m_clipId < 0 || !m_overlay || !m_overlay->isEditing())
+    if (m_clipId < 0 || !isEditing())
         return;
-    m_overlay->setGeometry(editorRectFor(text));
+    m_editor->setGeometry(editorRectFor(text));
 }
 
 void ClipTitleInlineEdit::submit() {
-    if (m_overlay && m_overlay->isEditing())
-        m_overlay->submit();
+    if (m_editor->isEditing())
+        m_editor->submit();
     else
         endSession();
 }
 
 void ClipTitleInlineEdit::cancel() {
-    if (m_overlay && m_overlay->isEditing())
-        m_overlay->dismiss(true);
+    if (m_editor->isEditing())
+        m_editor->cancel();
     else
         endSession();
 }
 
 bool ClipTitleInlineEdit::isEditing() const {
-    return m_overlay && m_overlay->isEditing();
+    return m_editor->isEditing();
 }
 
 int ClipTitleInlineEdit::editingClipId() const {
@@ -121,38 +119,23 @@ int ClipTitleInlineEdit::editingClipId() const {
 }
 
 bool ClipTitleInlineEdit::containsViewportPoint(const QPointF &viewportPosition) const {
-    return isEditing() && m_overlay->geometry().contains(viewportPosition.toPoint());
+    return m_editor->contains(m_host->mapToGlobal(viewportPosition));
 }
 
 bool ClipTitleInlineEdit::relayTouchBegin(const QPointF &viewportPosition) {
-    if (!containsViewportPoint(viewportPosition))
-        return false;
-    return m_overlay->relayTouchBegin(m_host->mapToGlobal(viewportPosition.toPoint()));
+    return m_editor->relayTouchBegin(m_host->mapToGlobal(viewportPosition));
 }
 
 void ClipTitleInlineEdit::relayTouchMove(const QPointF &viewportPosition) {
-    if (m_overlay)
-        m_overlay->relayTouchMove(m_host->mapToGlobal(viewportPosition.toPoint()));
+    m_editor->relayTouchMove(m_host->mapToGlobal(viewportPosition));
 }
 
 void ClipTitleInlineEdit::relayTouchEnd(const QPointF &viewportPosition) {
-    if (m_overlay)
-        m_overlay->relayTouchEnd(m_host->mapToGlobal(viewportPosition.toPoint()));
+    m_editor->relayTouchEnd(m_host->mapToGlobal(viewportPosition));
 }
 
 void ClipTitleInlineEdit::relayTouchCancel() {
-    if (m_overlay)
-        m_overlay->relayTouchCancel();
-}
-
-void ClipTitleInlineEdit::ensureOverlay() {
-    if (m_overlay)
-        return;
-    m_overlay = new InlineTextEditOverlay(m_host);
-    connect(m_overlay.data(), &InlineTextEditOverlay::textSubmitted, this,
-            &ClipTitleInlineEdit::onTextSubmitted);
-    connect(m_overlay.data(), &InlineTextEditOverlay::editCancelled, this,
-            &ClipTitleInlineEdit::endSession);
+    m_editor->relayTouchCancel();
 }
 
 void ClipTitleInlineEdit::endSession() {

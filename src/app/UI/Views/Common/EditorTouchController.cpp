@@ -7,16 +7,17 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppOptions/Options/DeveloperOption.h"
 
-#include <QApplication>
+#include <lite/GUI/Utils/QuickItemCoordinates.h>
+#include <QGuiApplication>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
 #include <QHoverEvent>
 #include <QInputDevice>
 #include <QList>
 #include <QMouseEvent>
+#include <QQuickItem>
 #include <QTimer>
 #include <QTouchEvent>
-#include <QWidget>
 
 #include <cmath>
 
@@ -26,8 +27,6 @@ namespace {
     constexpr int inertiaIntervalMs = 16;
     constexpr double inertiaDecayPerSecond = 3.6;
     constexpr double inertiaStopSpeed = 20.0;
-    // Weight kept on the previous estimate when tracking a single-finger pan.
-    constexpr double panVelocitySmoothing = 0.55;
     // How long after the last touch event a context menu still counts as
     // coming from that gesture, and is therefore swallowed unless it is one we
     // raised ourselves. Nothing is expected to arrive in that window any more
@@ -121,10 +120,8 @@ namespace {
     }
 }
 
-EditorTouchController::EditorTouchController(EditorTouchTarget *target, QWidget *widget,
-                                             QWidget *eventTarget, QObject *parent)
-    : QObject(parent ? parent : widget), m_target(target), m_widget(widget),
-      m_eventTarget(eventTarget ? eventTarget : widget),
+EditorTouchController::EditorTouchController(EditorTouchTarget *target, QQuickItem *item)
+    : QObject(item), m_target(target), m_surface(item),
       m_longPressTimer(new QTimer(this)), m_inertiaTimer(new QTimer(this)) {
     m_clock.start();
     // The interesting failure is one where touch stops reaching this widget, so
@@ -134,7 +131,7 @@ EditorTouchController::EditorTouchController(EditorTouchTarget *target, QWidget 
     // press-and-hold has to stand down: it turns the same contact into a right
     // click on release and draws a translucent square the whole time. Answering
     // that costs nothing here, because the long press already has an owner.
-    EditorSystemGestureSuppressor::addWindow(m_widget);
+    EditorSystemGestureSuppressor::addWindow(m_surface);
 
     m_longPressTimer->setSingleShot(true);
     connect(m_longPressTimer, &QTimer::timeout, this,
@@ -178,9 +175,8 @@ bool EditorTouchController::handleEvent(QEvent *event) {
         case QEvent::HoverEnter:
         case QEvent::HoverMove:
         case QEvent::HoverLeave:
-            // Hover only ever comes from a device that can hover, so it is one
-            // more place where a precise pointer takes the editor back. Never
-            // consumed: QGraphicsView item hover and the pen layer both need it.
+            // A hovering pointer takes over from touch. Forward the event so
+            // the canvas and the pen layer can update their hover state.
             dropTouchAffordanceFor(static_cast<QHoverEvent *>(event));
             return false;
         case QEvent::ContextMenu:
@@ -277,7 +273,7 @@ void EditorTouchController::dropPendingContextMenu() {
 bool EditorTouchController::handleTouchEvent(QTouchEvent *event) {
     // Touchpads also send raw contacts on macOS. Their mouse, wheel and native
     // gesture events already own clicking and navigation.
-    if (!m_target || !m_widget || event->deviceType() != QInputDevice::DeviceType::TouchScreen)
+    if (!m_target || !m_surface || event->deviceType() != QInputDevice::DeviceType::TouchScreen)
         return false;
 
     if (event->type() == QEvent::TouchCancel) {
@@ -363,6 +359,9 @@ bool EditorTouchController::handleTouchEvent(QTouchEvent *event) {
                 break;
             case QEventPoint::State::Updated:
                 dispatch(m_gesture.moved(point.id(), position, timestamp));
+                // The motion that crosses the drag threshold can be the only sample before lift.
+                if (m_panStreamActive && !m_pressDeferred)
+                    m_panVelocity = point.velocity().toPointF();
                 break;
             case QEventPoint::State::Released:
                 // Resolve an expired hold before release discards the pending phase.
@@ -480,7 +479,6 @@ void EditorTouchController::onSingleBegin(const EditorTouchGesture::Event &event
     m_target->stopTouchViewportAnimation();
     m_lastStreamPosition = event.position;
     m_panVelocity = {};
-    m_panTimestamp = now();
 
     // Which side this stream is on is the target's call, and the whole decision
     // is a pure table (EditorTouchTarget::fingerStreamFor) so it stays testable.
@@ -556,14 +554,6 @@ void EditorTouchController::onSingleMove(const EditorTouchGesture::Event &event)
     }
     const auto delta = event.position - m_lastStreamPosition;
     if (m_panStreamActive) {
-        const auto timestamp = now();
-        const auto dt = static_cast<double>(timestamp - m_panTimestamp) / 1000.0;
-        if (dt > 0.0) {
-            const QPointF instant(delta.x() / dt, delta.y() / dt);
-            m_panVelocity = m_panVelocity * panVelocitySmoothing +
-                            instant * (1.0 - panVelocitySmoothing);
-            m_panTimestamp = timestamp;
-        }
         m_lastStreamPosition = event.position;
         m_target->panTouchViewportBy(delta);
         return;
@@ -643,16 +633,15 @@ void EditorTouchController::onLongPress(const EditorTouchGesture::Event &event) 
 void EditorTouchController::sendSyntheticMouse(const QEvent::Type type, const QPointF &position,
                                                const Qt::MouseButton button,
                                                const Qt::MouseButtons buttons) {
-    auto *target = m_eventTarget ? m_eventTarget.data() : m_widget.data();
-    if (!target)
+    if (!m_surface)
         return;
-    const auto global = target->mapToGlobal(position);
+    const auto global = m_surface->mapToGlobal(position);
     // The touch device travels with the event: that is how the rest of the
     // codebase recognizes a finger-driven mouse stream (EditorPointer). The
     // flag wraps the synchronous delivery, so swallowForeignMouseEvent lets
     // our own press, move and release through.
-    QMouseEvent event(type, position, position, global, button, buttons,
-                      QApplication::keyboardModifiers(),
+    QMouseEvent event(type, position, m_surface->mapToScene(position), global, button, buttons,
+                      QGuiApplication::keyboardModifiers(),
                       m_device ? m_device : QPointingDevice::primaryPointingDevice());
     const auto wasSending = m_sendingSyntheticMouse;
     m_sendingSyntheticMouse = true;
@@ -662,20 +651,20 @@ void EditorTouchController::sendSyntheticMouse(const QEvent::Type type, const QP
     // renders the affordance for the new state.
     if (type == QEvent::MouseButtonPress)
         EditorPointer::latchTouchAffordance();
-    QCoreApplication::sendEvent(target, &event);
+    QCoreApplication::sendEvent(m_surface, &event);
     m_sendingSyntheticMouse = wasSending;
 }
 
 void EditorTouchController::postContextMenu(const QPointF &position) {
-    auto *target = m_eventTarget ? m_eventTarget.data() : m_widget.data();
-    if (!target)
+    if (!m_surface)
         return;
-    const auto global = target->mapToGlobal(position).toPoint();
+    const auto global = m_surface->mapToGlobal(position).toPoint();
     // Posted, never sent: context menus run a nested event loop through exec(),
     // and doing that from inside touch delivery wedges the gesture stream.
     QCoreApplication::postEvent(
-        target, new QContextMenuEvent(QContextMenuEvent::Other, position.toPoint(), global,
-                                      QApplication::keyboardModifiers()));
+        m_surface, new QContextMenuEvent(QContextMenuEvent::Other,
+                                         m_surface->mapToScene(position).toPoint(), global,
+                                         QGuiApplication::keyboardModifiers()));
 }
 
 void EditorTouchController::startInertia(const QPointF &velocity) {
@@ -686,7 +675,7 @@ void EditorTouchController::startInertia(const QPointF &velocity) {
     }
     m_inertiaVelocity = velocity;
     m_inertiaTimestamp = now();
-    m_inertiaTimer->setInterval(editorGlideIntervalMs(m_widget, inertiaIntervalMs));
+    m_inertiaTimer->setInterval(editorGlideIntervalMs(m_surface, inertiaIntervalMs));
     m_inertiaTimer->start();
 }
 
@@ -696,7 +685,7 @@ void EditorTouchController::stopInertia() {
 }
 
 void EditorTouchController::onInertiaFrame() {
-    if (!m_target || !m_widget || !m_widget->isVisible()) {
+    if (!m_target || !quickItemWindowVisible(m_surface)) {
         stopInertia();
         return;
     }

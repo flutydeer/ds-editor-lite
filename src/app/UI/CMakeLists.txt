@@ -1,27 +1,35 @@
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Svg GuiPrivate)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick Svg GuiPrivate)
 find_path(INTERVAL_TREE_INCLUDE_DIRS "interval-tree/interval_tree.hpp" REQUIRED)
 
 add_library(EditorGuiCore STATIC
     ../Controller/EditorViewController.cpp
     ../Controller/UndoRedoController.cpp
     ../Model/AppStatus/AppStatus.cpp
-    Controls/TwoLevelComboBox.cpp
-    Dialogs/Base/DialogTitleBar.cpp
+    Controls/SingerMenuActions.cpp
+    Quick/FocusTapObserver.cpp
+    Quick/ScreenControlRaster.cpp
+    Quick/TextContextTarget.cpp
+    Utils/EditorQmlEngine.cpp
+    Utils/QuickMenu.cpp
     Utils/WaveformRenderUtils.cpp
+    Utils/WindowControlAppearance.cpp
     Views/ClipEditor/PianoRoll/PianoRollCoord.cpp
     Views/Common/AudioLoadHint.cpp
     Views/Common/EdgeAutoScroller.cpp
+    Views/Common/EditorCanvasItem.cpp
+    Views/Common/EditorCanvasRaster.cpp
     Views/Common/EditorGlyphAtlas.cpp
     Views/Common/EditorRhiGeometry.cpp
+    Views/Common/EditorStrokeRasterizer.cpp
     Views/Common/EditorTouchGesture.cpp
     Views/Common/EditorTouchTarget.cpp
     Views/Common/EditorPenStroke.cpp
     Views/Common/EditorPenTarget.cpp
-    Views/Common/EditorRhiScrollBarController.cpp
+    Views/Common/EditorScrollBars.cpp
     Views/Common/EditorViewportAnimation.cpp
     Views/Common/EditorViewportController.cpp
-    Views/Common/TimeGraphicsScene.cpp
     Views/TrackEditor/SingingClipPreviewLayout.cpp
+    Views/TrackEditor/TrackClipPaintCache.cpp
     ../Resources/lite_res.qrc
 )
 set_target_properties(EditorGuiCore PROPERTIES AUTOMOC OFF AUTORCC ON)
@@ -35,18 +43,35 @@ target_include_directories(EditorGuiCore PUBLIC
 target_link_libraries(EditorGuiCore PUBLIC
     EditorAutomationCore EditorPreferencesCore
     lite::GUI lite::PackageManager
-    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Svg Qt6::GuiPrivate
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Svg Qt6::GuiPrivate
+)
+
+qt_add_shaders(EditorGuiCore "editor_rhi_shaders"
+    BATCHABLE
+    BASE Views/Common/shaders
+    PREFIX "/editor_rhi"
+    FILES
+        Views/Common/shaders/solid.vert
+        Views/Common/shaders/solid.frag
+        Views/Common/shaders/texture.vert
+        Views/Common/shaders/texture.frag
+        Views/Common/shaders/roundedrect.vert
+        Views/Common/shaders/roundedrect.frag
 )
 
 # Separate moc objects let component consumers link without the application-bound controllers.
 qt6_wrap_cpp(EditorGuiCore
+    Views/Common/EditorCanvasItem.h
     ../Controller/EditorViewController.h
     ../Controller/UndoRedoController.h
     ../Model/AppStatus/AppStatus.h
-    Controls/TwoLevelComboBox.h
-    Dialogs/Base/DialogTitleBar.h
+    Controls/SingerMenuActions.h
+    Quick/FocusTapObserver.h
+    Quick/ScreenControlRaster.h
+    Quick/TextContextTarget.h
+    Utils/EditorQmlEngine.h
+    Utils/QuickMenu.h
     Views/Common/EdgeAutoScroller.h
-    Views/Common/EditorRhiScrollBarController.h
+    Views/Common/EditorScrollBars.h
     Views/Common/EditorViewportController.h
-    Views/Common/TimeGraphicsScene.h
 )

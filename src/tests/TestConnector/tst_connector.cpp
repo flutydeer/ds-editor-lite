@@ -177,9 +177,7 @@ namespace {
         }
 
         ~FakeBootstrap() {
-            for (auto *watcher : std::as_const(m_watchers))
-                watcher->abort();
-            m_server.close();
+            close();
             QLocalServer::removeServer(m_serviceName);
         }
 
@@ -194,6 +192,13 @@ namespace {
 
         qsizetype watcherCount() const {
             return m_watchers.size();
+        }
+
+        void close() {
+            m_server.close();
+            const auto watchers = m_watchers;
+            for (auto *watcher : watchers)
+                watcher->abort();
         }
 
         void publish(SingleInstanceAutomationStatus status) {
@@ -324,6 +329,7 @@ namespace {
         QString applicationTransportCode = QStringLiteral("too_many_requests");
         QString applicationTransportMessage = QStringLiteral("fake request limit reached");
         bool applicationTransportExtraField = false;
+        std::function<void(std::function<void()>)> deferTerminationResponse;
         int extraToolCount = 0;
         int pageSize = 0;
         std::function<void(QJsonObject &, int)> adjustToolsPage;
@@ -763,6 +769,16 @@ namespace {
                         {QStringLiteral("discard_changes"), discardChanges},
                 },
                     false, {}, {}, request.protocolVersion);
+                if (deferTerminationResponse) {
+                    const QPointer<QTcpSocket> guardedSocket(socket);
+                    const auto response = AutomationWire::Mcp::makeResultResponse(
+                        request.id, result, info, request.protocolVersion);
+                    deferTerminationResponse([this, guardedSocket, response] {
+                        if (guardedSocket)
+                            respond(guardedSocket, response);
+                    });
+                    return;
+                }
             } else if (request.name == QStringLiteral("fake.flexible_output")) {
                 const auto shape = request.params.value(QStringLiteral("arguments"))
                                        .toObject()
@@ -2033,35 +2049,84 @@ namespace {
     void TestConnector::forwardedCalls_data() {
         QTest::addColumn<QString>("tool");
         QTest::addColumn<QJsonObject>("arguments");
-        QTest::newRow("typed-query") << QStringLiteral("application.get_info") << QJsonObject{};
-        QTest::newRow("intrinsic-lifecycle") << QStringLiteral("application.request_restart")
-                                             << QJsonObject{
-                                                    {QStringLiteral("discard_changes"), true}
+        QTest::addColumn<QString>("action");
+        QTest::newRow("typed-query") << QStringLiteral("application.get_info") << QJsonObject{}
+                                     << QString{};
+        const QJsonObject discardChanges{
+            {QStringLiteral("discard_changes"), true}
         };
+        QTest::newRow("exit") << QStringLiteral("application.request_exit") << discardChanges
+                              << QStringLiteral("exit");
+        QTest::newRow("restart") << QStringLiteral("application.request_restart") << discardChanges
+                                 << QStringLiteral("restart");
         QTest::newRow("generic-query")
             << QStringLiteral("editor.tools.invoke")
             << QJsonObject{
                    {QStringLiteral("name"),      QStringLiteral("application.get_info")},
                    {QStringLiteral("arguments"), QJsonObject{}                         }
-        };
+        } << QString{};
     }
 
     void TestConnector::forwardedCalls() {
         QFETCH(QString, tool);
         QFETCH(QJsonObject, arguments);
+        QFETCH(QString, action);
+        std::function<void()> sendTerminationReply;
         ConnectedEditorFixture fixture;
         QVERIFY(fixture.start());
+        const auto infoTool = QStringLiteral("application.get_info");
+        const auto inFlightQuery = QStringLiteral("in-flight-query");
+        if (!action.isEmpty()) {
+            fixture.http.deferTerminationResponse = [&sendTerminationReply](auto reply) {
+                sendTerminationReply = std::move(reply);
+            };
+            fixture.http.applicationResponseMode = FakeHttpEditor::ApplicationResponseMode::Hold;
+            fixture.sendTool(inFlightQuery, infoTool);
+        }
         const QString id = QStringLiteral("downstream-request");
         fixture.sendTool(id, tool, arguments);
+        if (!action.isEmpty()) {
+            QVERIFY(waitUntil([&] {
+                return sendTerminationReply && fixture.http.calledTools.contains(infoTool);
+            }));
+            auto stopping = fixture.ready;
+            stopping.state = SingleInstanceAutomationState::EditorStopping;
+            stopping.serverEnabled = false;
+            stopping.serverEndpoint.clear();
+            fixture.bootstrap.publish(stopping);
+            const auto errorCode = [&fixture](const QString &requestId) {
+                const auto response = fixture.response(requestId);
+                const auto result = response.value_or(QJsonObject{}).value(QStringLiteral("result"));
+                return result.toObject()
+                    .value(QStringLiteral("structuredContent"))
+                    .toObject()
+                    .value(QStringLiteral("code"))
+                    .toString();
+            };
+            QCOMPARE(errorCode(inFlightQuery), QStringLiteral("editor_not_connected"));
+            const auto newQuery = QStringLiteral("new-query");
+            fixture.sendTool(newQuery, infoTool);
+            QCOMPARE(errorCode(newQuery), QStringLiteral("editor_not_connected"));
+
+            fixture.bootstrap.close();
+            QVERIFY(waitUntil([&] {
+                return !fixture.runtime.status()
+                            .value(QStringLiteral("bootstrap"))
+                            .toObject()
+                            .value(QStringLiteral("connected"))
+                            .toBool();
+            }));
+            sendTerminationReply();
+        }
         const auto response = fixture.response(id);
         QVERIFY(response);
         QCOMPARE(response->value(QStringLiteral("id")).toString(), id);
         const auto result = response->value(QStringLiteral("result")).toObject();
         QVERIFY(!result.value(QStringLiteral("isError")).toBool());
         const auto content = result.value(QStringLiteral("structuredContent")).toObject();
-        if (tool == QStringLiteral("application.request_restart")) {
+        if (!action.isEmpty()) {
             QVERIFY(content.value(QStringLiteral("accepted")).toBool());
-            QCOMPARE(content.value(QStringLiteral("action")).toString(), QStringLiteral("restart"));
+            QCOMPARE(content.value(QStringLiteral("action")).toString(), action);
             QVERIFY(content.value(QStringLiteral("discard_changes")).toBool());
             QVERIFY(fixture.http.calledTools.contains(tool));
         } else {

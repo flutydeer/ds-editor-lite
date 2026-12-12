@@ -1,6 +1,7 @@
 #include "tst_native_desktop.h"
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/QuickItems.h"
 #include "../TestSupport/WaveFixture.h"
 
 #include "Automation/CoreRuntime.h"
@@ -10,11 +11,9 @@
 #include "Modules/Audio/AudioSettings.h"
 #include "Modules/Audio/subsystem/MidiSystem.h"
 #include "Modules/Audio/utils/MidiPortList.h"
-#include "UI/Dialogs/Options/Pages/AudioPage.h"
+#include "../TestSupport/OptionsPanelFixture.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 
-#include <lite/GUI/Controls/ComboBox.h>
-#include <lite/GUI/Controls/InlineEditLabel.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -36,8 +35,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QAbstractItemView>
-#include <QPushButton>
+#include <QApplication>
+#include <QQuickItem>
 #include <QSignalSpy>
 #include <QtTest/QTest>
 
@@ -77,6 +76,7 @@ void NativeDesktopTests::failedAudioDriverSelectionClearsTheReleasedDevice() {
     talcs::OutputContext output;
     QVERIFY(output.initialize(qEnvironmentVariable("DSEL_TEST_AUDIO_DRIVER"),
                               qEnvironmentVariable("DSEL_TEST_AUDIO_DEVICE")));
+    const auto interaction = beginIsolatedDesktopInteraction();
     const auto driverName = output.driver()->name();
     QPointer<talcs::AudioDevice> previous = output.device();
     QVERIFY(previous && previous->isOpen());
@@ -98,6 +98,7 @@ void NativeDesktopTests::audioSettingsRollbackWithoutAnInitializedBackend() {
     qputenv("DSEL_TEST_DATA_ROOT", directory.path().toUtf8());
     AppOptions options;
     AudioSystem audio;
+    const auto interaction = beginIsolatedDesktopInteraction();
     auto *output = AudioSystem::outputSystem()->outputContext();
     QVERIFY(!output->driver() && !output->device());
     auto *mixer = output->controlMixer();
@@ -204,33 +205,24 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
     {
         QVERIFY(!output->setDriver(QStringLiteral("unavailable-test-backend")));
         QVERIFY(!deviceContext->driver() && !deviceContext->device());
-        AudioPage page;
-        page.resize(900, 700);
-        page.show();
-        page.activateWindow();
-        QTRY_VERIFY(page.isActiveWindow());
-        auto *drivers = page.findChild<ComboBox *>("audioDriver");
-        auto *devices = page.findChild<ComboBox *>("audioDevice");
-        auto *buffers = page.findChild<ComboBox *>("audioBufferSize");
-        auto *rates = page.findChild<ComboBox *>("audioSampleRate");
-        auto *testDevice = page.findChild<QPushButton *>("audioDeviceTest");
+        AppOptionsDialog page(mainWindow.window.get());
+        TestSupport::openOptionsPage(page, AppOptionsGlobal::Audio);
+        if (QTest::currentTestFailed())
+            return;
+        auto *drivers = TestSupport::settingsItem(page.bodyItem(), QStringLiteral("audioDriver"));
+        auto *devices = TestSupport::settingsItem(page.bodyItem(), QStringLiteral("audioDevice"));
+        auto *buffers = TestSupport::settingsItem(page.bodyItem(), QStringLiteral("audioBufferSize"));
+        auto *rates = TestSupport::settingsItem(page.bodyItem(), QStringLiteral("audioSampleRate"));
+        auto *testDevice = TestSupport::settingsItem(page.bodyItem(), QStringLiteral("audioDeviceTest"));
         QVERIFY(drivers && devices && buffers && rates && testDevice);
-        QVERIFY(drivers->currentData().isNull());
+        QVERIFY(drivers->property("selectedValue").isNull());
         QVERIFY(!devices->isEnabled() && !buffers->isEnabled() && !rates->isEnabled());
         QVERIFY(!testDevice->isEnabled());
-        const auto select = [&](ComboBox *combo, const QVariant &value) {
-            const auto index = combo->findData(value);
+        const auto select = [&](QQuickItem *choice, const QVariant &value) {
+            const int index = TestSupport::settingIndex(choice, value);
             QVERIFY(index >= 0);
-            page.ensureWidgetVisible(combo);
-            QTest::mouseClick(combo, Qt::LeftButton);
-            auto *view = combo->view();
-            QTRY_VERIFY(view->isVisible());
-            QTest::keyClick(view, Qt::Key_Home);
-            for (int row = 0; row < index; ++row)
-                QTest::keyClick(view, Qt::Key_Down);
-            QTest::keyClick(view, Qt::Key_Return);
-            QTRY_VERIFY(!view->isVisible());
-            QCOMPARE(combo->currentIndex(), index);
+            TestSupport::chooseSetting(page, choice, index);
+            QCOMPARE(choice->property("selectedValue"), value);
         };
         select(drivers, originalDriverName);
         if (QTest::currentTestFailed())
@@ -239,7 +231,7 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
         QCOMPARE(deviceContext->driver()->name(), originalDriverName);
         QVERIFY(deviceContext->device()->isOpen());
         QVERIFY(devices->isEnabled() && testDevice->isEnabled());
-        QVERIFY(drivers->findData(QVariant{}) < 0);
+        QVERIFY(TestSupport::settingIndex(drivers, QVariant{}) < 0);
         // The combo shows the default entry when the configured name is empty for that device.
         if (deviceContext->device()->name() != originalDeviceName) {
             select(devices, originalDeviceName);
@@ -247,7 +239,7 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
                 return;
             QCOMPARE(AudioSettings::deviceName(), originalDeviceName);
         }
-        QCOMPARE(devices->currentData().toString(), AudioSettings::deviceName());
+        QCOMPARE(devices->property("selectedValue").toString(), AudioSettings::deviceName());
         AppOptions recovered;
         QCOMPARE(recovered.audio()->obj.value(QStringLiteral("driverName")).toString(),
                  originalDriverName);
@@ -287,8 +279,8 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
         QCOMPARE(reopened.audio()->obj.value(QStringLiteral("adoptedSampleRate")).toDouble(),
                  selectedRate);
         page.close();
-        mainWindow.window->activateWindow();
-        QTRY_VERIFY(mainWindow.window->isActiveWindow());
+        mainWindow.window->requestActivate();
+        QTRY_VERIFY(mainWindow.window->isActive());
         QTRY_VERIFY(!QApplication::activePopupWidget());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
@@ -369,12 +361,19 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), modelBeforeSettings);
     QCOMPARE(historyManager->nextUndoEntry(), settingsUndo);
 
-    auto *controls = mainWindow.window->findChild<PlaybackView *>();
+    auto *controls = mainWindow.window->titleBar()->playbackView();
     QVERIFY(controls);
-    auto *play = controls->findChild<QPushButton *>("btnPlay");
-    auto *pause = controls->findChild<QPushButton *>("btnPause");
-    auto *stop = controls->findChild<QPushButton *>("btnStop");
-    auto *position = controls->findChild<InlineEditLabel *>("elTime");
+    auto *strip = controls->quickTransportItem();
+    QVERIFY(strip);
+    auto *input = strip->window();
+    QCOMPARE(input, mainWindow.window.get());
+    auto *play = strip->findChild<QQuickItem *>(QStringLiteral("btnPlay"));
+    auto *pause = strip->findChild<QQuickItem *>(QStringLiteral("btnPause"));
+    auto *stop = strip->findChild<QQuickItem *>(QStringLiteral("btnStop"));
+    const auto click = [input](QQuickItem *button) {
+        QTest::mouseClick(input, Qt::LeftButton, {}, TestSupport::quickCenter(button));
+    };
+    auto *position = strip->findChild<QQuickItem *>(QStringLiteral("elTime"));
     QVERIFY(play && pause && stop && position);
     const auto path = fixture.directory.filePath(QStringLiteral("silence.wav"));
     QVERIFY(TestSupport::writeWave(path, QVector<float>(48000 * 8, 0.0f)));
@@ -397,33 +396,47 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
     const auto before = runtime.documentVersion();
     const auto model = TestSupport::projectSnapshot(*fixture.context->m_appModel);
     const auto snapshot = [&] { return runtime.playback().getPlayback(before.documentId); };
+    auto *audio = AudioContext::instance();
+    auto *transport = audio->transport();
+    const auto &timeline = fixture.context->m_appModel->timeline();
+    const auto transportTick = [&] {
+        return timeline.msToTick(transport->position() * 1000.0 / audio->preMixer()->sampleRate());
+    };
     for (const auto behavior : {0, 1, 2}) {
         qInfo() << "Playback policy:" << behavior;
         AudioSettings::setPlayheadBehavior(behavior);
         QCOMPARE(AudioSettings::playheadBehavior(), behavior);
         QVERIFY(runtime.playback().seek(command(), 480));
         QSignalSpy visualPositions(playbackController, &PlaybackController::visualPositionChanged);
-        QTest::mouseClick(play, Qt::LeftButton);
+        click(play);
         QTRY_VERIFY(snapshot() && snapshot().get().state == Automation::PlaybackState::Playing);
         QVERIFY(deviceContext->device()->isStarted());
-        QVERIFY(play->isChecked() && !pause->isChecked());
+        QVERIFY(play->property("checked").toBool() && !pause->property("checked").toBool());
         QTRY_VERIFY_WITH_TIMEOUT(playbackController->position() > 500, 5000);
         QTRY_VERIFY(
             std::any_of(visualPositions.cbegin(), visualPositions.cend(),
                         [](const auto &arguments) { return arguments.first().toDouble() > 480; }));
-        QTRY_COMPARE(position->text(), fixture.context->m_appModel->timeline().getBarBeatTickTime(
-                                           static_cast<int>(playbackController->position())));
-        QTest::mouseClick(pause, Qt::LeftButton);
-        QTRY_COMPARE(AudioContext::instance()->transport()->playbackStatus(),
-                     talcs::TransportAudioSource::Paused);
+        QTRY_COMPARE(position->property("text").toString(), timeline.getBarBeatTickTime(
+                         static_cast<int>(playbackController->position())));
+        click(pause);
+        QTRY_COMPARE(transport->playbackStatus(), talcs::TransportAudioSource::Paused);
         QTRY_VERIFY(snapshot() && snapshot().get().state == Automation::PlaybackState::Paused);
-        QVERIFY(!play->isChecked() && pause->isChecked());
+        QVERIFY(!play->property("checked").toBool() && pause->property("checked").toBool());
+        // The last audio position report can reach the UI after the pause acknowledgement.
+        QTRY_VERIFY2(qAbs(playbackController->position() - transportTick()) < 1.0,
+                     qPrintable(QStringLiteral("Pause at policy %1 left UI tick %2 at engine tick %3")
+                                    .arg(behavior).arg(playbackController->position())
+                                    .arg(transportTick())));
         const auto pausedAt = playbackController->position();
         QVERIFY(pausedAt > 480);
-        QTest::mouseClick(stop, Qt::LeftButton);
+        click(stop);
         QTRY_VERIFY(snapshot() && snapshot().get().state == Automation::PlaybackState::Stopped);
-        QVERIFY(!play->isChecked() && !pause->isChecked());
-        QTRY_VERIFY(qAbs(playbackController->position() - (behavior == 0 ? 480 : pausedAt)) < 1.0);
+        QVERIFY(!play->property("checked").toBool() && !pause->property("checked").toBool());
+        const auto stoppedAt = behavior == 0 ? 480.0 : pausedAt;
+        QTRY_VERIFY2(qAbs(playbackController->position() - stoppedAt) < 1.0,
+                     qPrintable(QStringLiteral("Stop at policy %1 left UI tick %2 instead of %3")
+                                    .arg(behavior).arg(playbackController->position())
+                                    .arg(stoppedAt)));
         QCOMPARE(playbackController->lastPosition(), 480.0);
 
         QTest::keyClick(mainWindow.window.get(), Qt::Key_Space);
@@ -442,7 +455,7 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
         QVERIFY(qAbs(playbackController->lastPosition() - restartAt) < 1.0);
         QTest::keyClick(mainWindow.window.get(), Qt::Key_Space);
         QTRY_VERIFY(snapshot() && snapshot().get().state == Automation::PlaybackState::Paused);
-        QVERIFY(!play->isChecked() && pause->isChecked());
+        QVERIFY(!play->property("checked").toBool() && pause->property("checked").toBool());
         QVERIFY(runtime.playback().stop(command()));
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);

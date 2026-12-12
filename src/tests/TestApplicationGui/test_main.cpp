@@ -3,13 +3,13 @@
 #include "Automation/CoreRuntime.h"
 #include "Bootstrap/AppDataPaths.h"
 #include "Bootstrap/AppEnvironment.h"
+#include "Utils/ApplicationLocale.h"
 #include "Controller/ClipController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/OutputSystem.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsScene.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/RuntimeResourcesFixture.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/ClipboardSnapshot.h"
@@ -24,7 +24,7 @@
 #include <QtTest/QTest>
 #include <QApplication>
 #include <QDir>
-#include <QDialog>
+#include <QWindow>
 #include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -81,7 +81,7 @@ void ApplicationGuiTests::initTestCase() {
         QVERIFY(!device->isOpen());
         QVERIFY(!device->isStarted());
     }
-    QVERIFY(QApplication::activeModalWidget() == nullptr);
+    QVERIFY(!QGuiApplication::modalWindow());
     const auto initialTheme = qEnvironmentVariableIsEmpty("LITE_UI_GALLERY")
                                   ? ThemeIds::defaultThemeId()
                                   : ThemeIds::themeIdForPreference(captureTheme);
@@ -110,9 +110,9 @@ void ApplicationGuiTests::publicPlaybackDeviceFailureDoesNotOpenAModalDialog() {
     bool dialogShown = false;
     QTimer dismissUnexpectedDialog;
     connect(&dismissUnexpectedDialog, &QTimer::timeout, this, [&] {
-        if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
+        if (auto *dialog = QGuiApplication::modalWindow()) {
             dialogShown = true;
-            dialog->reject();
+            dialog->close();
         }
     });
     dismissUnexpectedDialog.start(10);
@@ -133,11 +133,10 @@ void ApplicationGuiTests::publicPlaybackDeviceFailureDoesNotOpenAModalDialog() {
 }
 
 void ApplicationGuiTests::cleanup() {
-    if (view) {
-        view->setDataContext(nullptr);
-        view.reset();
+    if (pianoWindow) {
+        pianoWindow->view().setDataContext(nullptr);
+        pianoWindow.reset();
     }
-    scene.reset();
     clipController->setClip(nullptr);
     singingClip = nullptr;
 }
@@ -169,6 +168,8 @@ Automation::CommandContext ApplicationGuiTests::commandContext() const {
 #include "Bootstrap/EditorApplication.h"
 
 int main(int argc, char **argv) {
+    ApplicationLocale::initialize();
+    AppEnvironment::configureGuiPlatform();
     EditorApplication application(argc, argv);
     ApplicationGuiTests tests;
     return QTest::qExec(&tests, argc, argv);

@@ -93,8 +93,8 @@ AutomationOption *AppOptions::automation() {
     return &m_automationOption;
 }
 
-DeveloperOption *AppOptions::developer() {
-    return &m_developerOption;
+AppOptionsGlobal::DeveloperSettings *AppOptions::developer() {
+    return &m_developerOption.settings;
 }
 
 WindowOption *AppOptions::window() {

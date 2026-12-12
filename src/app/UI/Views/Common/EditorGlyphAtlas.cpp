@@ -1,4 +1,5 @@
 #include "EditorGlyphAtlas.h"
+#include "UI/Utils/ScreenTextImage.h"
 
 #include <QFontInfo>
 #include <QPainter>
@@ -35,12 +36,16 @@ EditorGlyphAtlas::EditorGlyphAtlas(const QSize pageSize, const int maximumPages)
 
 void EditorGlyphAtlas::beginFrame() {
     ++m_useCounter;
+    m_frameMasks.clear();
+    m_frameMaskIndices.clear();
     for (const auto &page : m_pages)
         page->vertices.clear();
 }
 
 void EditorGlyphAtlas::clear() {
     m_pages.clear();
+    m_frameMasks.clear();
+    m_frameMaskIndices.clear();
     m_blocks.clear();
     m_nextPageId = 0;
     m_hitCount = 0;
@@ -50,7 +55,8 @@ void EditorGlyphAtlas::clear() {
 EditorRhiTextureDrawSpan EditorGlyphAtlas::appendText(
     const QString &text, const QFont &logicalFont, const QPointF &physicalTopLeft,
     const QColor &color, const QRectF &physicalClip, const double devicePixelRatio,
-    const QPointF &physicalCameraOffset, const QPointF &physicalWindowOffset) {
+    const QPointF &physicalCameraOffset, const QPointF &physicalWindowOffset,
+    const QColor &opaqueBackground, const std::optional<QPointF> logicalLayoutOrigin) {
     if (text.isEmpty() || color.alpha() == 0 || !std::isfinite(devicePixelRatio) ||
         devicePixelRatio <= 0.0) {
         return {};
@@ -60,11 +66,21 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendText(
     // QPainter chooses glyph coverage from the final device position. Include the widget's
     // physical window origin for that phase, while keeping the RHI quad in viewport coordinates.
     const auto windowTopLeft = viewportTopLeft + physicalWindowOffset;
-    const QPointF physicalPhase(qtFixedPointPhase(windowTopLeft.x()),
-                                qtFixedPointPhase(windowTopLeft.y()));
+    const auto fraction = [](qreal coordinate) { return coordinate - std::floor(coordinate); };
+    const QPointF physicalPhase = logicalLayoutOrigin
+        ? QPointF(fraction(windowTopLeft.x()), fraction(windowTopLeft.y()))
+        : QPointF(qtFixedPointPhase(windowTopLeft.x()), qtFixedPointPhase(windowTopLeft.y()));
+    std::optional<QPointF> logicalPhase;
+    if (logicalLayoutOrigin)
+        logicalPhase = QPointF(std::fmod(logicalLayoutOrigin->x(), 1.0),
+                               std::fmod(logicalLayoutOrigin->y(), 1.0));
     const QPointF alignedViewportTopLeft(std::floor(viewportTopLeft.x()),
                                          std::floor(viewportTopLeft.y()));
-    auto *block = ensureBlock(logicalFont, text, devicePixelRatio, physicalPhase);
+    const bool solidBackdrop =
+        opaqueBackground.isValid() && opaqueBackground.alpha() == 255 && color.alpha() == 255;
+    auto *block = ensureBlock(logicalFont, text, devicePixelRatio, physicalPhase,
+                              solidBackdrop ? color : QColor(Qt::black),
+                              solidBackdrop ? opaqueBackground : QColor(Qt::white), logicalPhase);
     if (!block || block->rect.isEmpty())
         return {};
     auto pageIterator = std::find_if(m_pages.begin(), m_pages.end(),
@@ -127,11 +143,37 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendImage(const QString &imageKey, 
     return {page.id, vertexOffset, page.vertices.size() - vertexOffset, color};
 }
 
+EditorRhiTextureDrawSpan EditorGlyphAtlas::appendFrameMask(QImage mask,
+                                                           const QPointF &physicalTopLeft,
+                                                           const QColor &color,
+                                                           const QRect &source) {
+    if (mask.isNull() || color.alpha() == 0)
+        return {};
+    const auto key = mask.cacheKey();
+    auto index = m_frameMaskIndices.value(key, -1);
+    if (index < 0) {
+        index = m_frameMasks.size();
+        auto &batch = m_frameMasks.emplaceBack();
+        // Persistent atlas pages have nonnegative IDs. -1 denotes an invalid span.
+        batch.pageId = -2 - int(index);
+        batch.generation = quint64(key);
+        // All consumers sample the same premultiplied RGBA channels as the glyph pages.
+        batch.image = std::move(mask).convertToFormat(QImage::Format_RGBA8888_Premultiplied);
+        m_frameMaskIndices.insert(key, index);
+    }
+    auto &batch = m_frameMasks[index];
+    const auto rect = source.isEmpty() ? batch.image.rect() : source;
+    const auto offset = batch.vertices.size();
+    appendTexturedRect(batch.vertices, {physicalTopLeft, rect.size()}, rect,
+                       batch.image.size(), color);
+    return {batch.pageId, offset, batch.vertices.size() - offset, color};
+}
+
 void EditorGlyphAtlas::populateTextureBatches(QVector<EditorRhiTextureBatch> &batches) const {
     const auto batchCount = std::count_if(m_pages.cbegin(), m_pages.cend(), [](const auto &page) {
         return !page->vertices.isEmpty();
     });
-    batches.resize(batchCount);
+    batches.resize(batchCount + m_frameMasks.size());
     auto batchIndex = qsizetype(0);
     for (const auto &page : m_pages) {
         if (page->vertices.isEmpty())
@@ -143,6 +185,7 @@ void EditorGlyphAtlas::populateTextureBatches(QVector<EditorRhiTextureBatch> &ba
         batch.vertices.resize(page->vertices.size());
         std::copy(page->vertices.cbegin(), page->vertices.cend(), batch.vertices.begin());
     }
+    std::copy(m_frameMasks.cbegin(), m_frameMasks.cend(), batches.begin() + batchIndex);
 }
 
 double EditorGlyphAtlas::hitRate() const {
@@ -152,8 +195,17 @@ double EditorGlyphAtlas::hitRate() const {
 
 EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureBlock(const QFont &font, const QString &text,
                                                        const double devicePixelRatio,
-                                                       const QPointF &physicalPhase) {
-    const auto key = blockKey(font, text, devicePixelRatio, physicalPhase);
+                                                       const QPointF &physicalPhase,
+                                                       const QColor &ink,
+                                                       const QColor &background,
+                                                       std::optional<QPointF> logicalLayoutPhase) {
+    auto key = blockKey(font, text, devicePixelRatio, physicalPhase);
+    if (logicalLayoutPhase)
+        key.prepend(QStringLiteral("%1/%2\n").arg(logicalLayoutPhase->x(), 0, 'f', 6)
+                                           .arg(logicalLayoutPhase->y(), 0, 'f', 6));
+    if (ink != Qt::black || background != Qt::white)
+        key.prepend(QString::number(ink.rgb(), 16) + QLatin1Char('/') +
+                    QString::number(background.rgb(), 16) + QLatin1Char('\n'));
     const auto existing = m_blocks.find(key);
     if (existing != m_blocks.end()) {
         ++m_hitCount;
@@ -175,30 +227,46 @@ EditorGlyphAtlas::Block *EditorGlyphAtlas::ensureBlock(const QFont &font, const 
     const QRect targetBlock(page->cursorX, page->cursorY, blockSize.width(), blockSize.height());
     const auto contentRect =
         targetBlock.adjusted(kBlockPadding, kBlockPadding, -kBlockPadding, -kBlockPadding);
-    QImage rasterizedText(blockSize, QImage::Format_RGB32);
+    ScreenTextImage rasterizedText(QImage(blockSize, QImage::Format_RGB32));
     rasterizedText.setDevicePixelRatio(devicePixelRatio);
-    rasterizedText.fill(Qt::white);
+    rasterizedText.fill(background);
     {
         QPainter painter(&rasterizedText);
         painter.setRenderHint(QPainter::TextAntialiasing, true);
-        painter.setPen(Qt::black);
+        painter.setPen(ink);
         painter.setFont(font);
-        const QTextOption option(Qt::AlignLeft | Qt::AlignVCenter);
-        painter.drawText(QRectF((kBlockPadding + physicalPhase.x()) / devicePixelRatio,
-                                (kBlockPadding + physicalPhase.y()) / devicePixelRatio,
-                                (contentRect.width() - phaseWidth) / devicePixelRatio,
-                                (contentRect.height() - phaseHeight) / devicePixelRatio),
+        QTextOption option(Qt::AlignLeft | Qt::AlignTop);
+        option.setWrapMode(QTextOption::NoWrap);
+        const QPointF target = (QPointF(kBlockPadding, kBlockPadding) + physicalPhase) /
+                               devicePixelRatio;
+        const auto origin = logicalLayoutPhase.value_or(target);
+        // Text shaping fixes the logical line origin before the painter maps it
+        // to device pixels. Keep that distinction for text laid out in an item.
+        painter.translate(target - origin);
+        painter.drawText(QRectF(origin, QSizeF(contentRect.width() - phaseWidth,
+                                              contentRect.height() - phaseHeight) / devicePixelRatio),
                          text, option);
     }
     QImage coverage(blockSize, QImage::Format_RGBA8888_Premultiplied);
     coverage.fill(Qt::transparent);
+    // The native text rasterizer can adjust antialiasing for contrast. Recover
+    // channel coverage from the colors actually used to paint the title.
+    const auto scale = [](int foreground, int backdrop) {
+        return foreground == backdrop ? 0.0 : 255.0 / (foreground - backdrop);
+    };
+    const auto rScale = scale(ink.red(), background.red());
+    const auto gScale = scale(ink.green(), background.green());
+    const auto bScale = scale(ink.blue(), background.blue());
+    const auto channel = [](int sample, int backdrop, double factor) {
+        return std::clamp(qRound((sample - backdrop) * factor), 0, 255);
+    };
     for (int y = 0; y < blockSize.height(); ++y) {
         auto *target = coverage.scanLine(y);
         for (int x = 0; x < blockSize.width(); ++x) {
             const auto source = rasterizedText.pixel(x, y);
-            const auto red = 255 - qRed(source);
-            const auto green = 255 - qGreen(source);
-            const auto blue = 255 - qBlue(source);
+            const auto red = channel(qRed(source), background.red(), rScale);
+            const auto green = channel(qGreen(source), background.green(), gScale);
+            const auto blue = channel(qBlue(source), background.blue(), bScale);
             const auto alpha = std::max({red, green, blue});
             target[x * 4] = static_cast<uchar>(red);
             target[x * 4 + 1] = static_cast<uchar>(green);

@@ -1,8 +1,12 @@
 #include "tst_native_desktop.h"
+#include "../TestSupport/QuickTrackCanvas.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/GuiAppFixture.h"
+#include "../TestSupport/PanelControls.h"
 #include "../TestSupport/VoicebankFixture.h"
 #include "../TestSupport/PointerEvents.h"
 #include "../TestSupport/PointerInput.h"
+#include "../TestSupport/EditorContextMenus.h"
 #include "../TestSupport/WaveFixture.h"
 
 #include "AppContext.h"
@@ -16,30 +20,28 @@
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/OutputSystem.h"
 #include "Modules/Inference/EditSessionManager.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollRhiWidget.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoKeyboardView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.h"
-#include "UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollKeyboardItem.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollUtils.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
-#include "UI/Views/ClipEditor/ParamEditor/ParamEditorGraphicsView.h"
+#include "UI/Views/ClipEditor/ParamEditor/ParamEditorCanvas.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
-#include "UI/Views/TrackEditor/TracksRhiWidget.h"
-#include "UI/Views/TrackEditor/InfoLane/InfoLaneView.h"
-#include "UI/Views/Common/TimelineView.h"
+#include "UI/Views/TrackEditor/TrackCanvasItem.h"
+#include "UI/Views/TrackEditor/InfoLane/InfoLaneItem.h"
+#include "UI/Views/Common/TimelineItem.h"
 #include "UI/Views/Common/EditorPointerUtils.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
+#include "UI/Views/Common/EditorCanvasItem.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/MainWindow.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
-#include "UI/Dialogs/Base/Dialog.h"
 
 #include <lite/GUI/Controls/Toast.h>
-#include <lite/GUI/Controls/Button.h>
 #include <lite/GUI/Controls/ToolTip.h>
-#include <lite/GUI/Controls/OverlayScrollBar.h>
+#include "UI/Views/Common/EditorScrollBars.h"
 
 #include <lite/GUI/Theme/ThemeIds.h>
 #include <lite/GUI/Theme/ThemeLoader.h>
@@ -65,8 +67,7 @@
 #include <QCursor>
 #include <QEventLoop>
 #include <QFileInfo>
-#include <QLineEdit>
-#include <QMenu>
+#include <QAccessible>
 #include <QMap>
 #include <QMouseEvent>
 #include <QPointer>
@@ -81,55 +82,60 @@
 #include <QNativeGestureEvent>
 #include <QPointingDevice>
 #include <QtTest/QTest>
-#include <rhi/qrhi.h>
-#include <rhi/qrhi_platform.h>
+#include <QQuickWindow>
 #include <QtGui/private/qhighdpiscaling_p.h>
 #include <qpa/qwindowsysteminterface.h>
-#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
-#include <QOffscreenSurface>
-#endif
 
 #include <algorithm>
 #include <cmath>
 
 namespace {
-    QString windowInputState(const QWidget &owner, const QWidget &target) {
-        const auto describe = [](const QWidget *widget) {
-            return widget
-                       ? QStringLiteral("%1(%2)").arg(
-                             QLatin1String(widget->metaObject()->className()), widget->objectName())
-                       : QStringLiteral("none");
-        };
-        const auto *handle = owner.windowHandle();
-        return QStringLiteral("ownerActive=%1 exposed=%2 appState=%3 targetVisible=%4 "
-                              "targetFocus=%5 modal=%6 popup=%7 focus=%8 active=%9")
-            .arg(owner.isActiveWindow())
-            .arg(handle && handle->isExposed())
-            .arg(static_cast<int>(QGuiApplication::applicationState()))
-            .arg(target.isVisibleTo(&owner))
-            .arg(target.hasFocus())
-            .arg(describe(QApplication::activeModalWidget()),
-                 describe(QApplication::activePopupWidget()), describe(QApplication::focusWidget()),
-                 describe(QApplication::activeWindow()));
+    void sendStationaryHover(PianoRollCanvasItem &canvas, const QPoint &point) {
+        QHoverEvent hover(QEvent::HoverMove, canvas.mapToScene(point), canvas.mapToGlobal(point),
+                          point);
+        QCoreApplication::sendEvent(&canvas, &hover);
+    }
+
+    QString windowInputState(const QQuickWindow &owner, const QQuickItem &target) {
+        return QStringLiteral("ownerActive=%1 exposed=%2 targetVisible=%3 targetFocus=%4 focus=%5")
+            .arg(owner.isActive()).arg(owner.isExposed()).arg(target.isVisible())
+            .arg(target.hasActiveFocus()).arg(QDebug::toString(QGuiApplication::focusWindow()));
+    }
+
+    class PianoCanvasWindow final : public QQuickWindow {
+    public:
+        PianoCanvasWindow() : canvas(new PianoRollCanvasItem(contentItem())) {
+            ObjectContext::bind(this);
+            bindEditorCanvasDiagnostics(*canvas, QStringLiteral("PianoRollRhi"));
+            canvas->setFocus(true);
+            const auto resizeCanvas = [this] { canvas->setSize(contentItem()->size()); };
+            connect(contentItem(), &QQuickItem::widthChanged, canvas, resizeCanvas);
+            connect(contentItem(), &QQuickItem::heightChanged, canvas, resizeCanvas);
+            resizeCanvas();
+        }
+
+        PianoRollCanvasItem *const canvas;
+    };
+
+    void resizeCanvasWindow(QQuickItem &canvas, QSize size) {
+        canvas.window()->resize(size);
+        QTRY_COMPARE(canvas.size().toSize(), size);
+        QGuiApplication::sync();
+    }
+
+    void typeText(QWindow *window, const QString &text) {
+        for (const auto character : text)
+            QTest::keyClick(window, character.toLatin1());
     }
 
     bool platformRhiAvailable() {
-#if defined(Q_OS_WIN)
-        QRhiD3D12InitParams params;
-        std::unique_ptr<QRhi> device(QRhi::create(
-            QRhi::D3D12, &params, QRhi::PreferSoftwareRenderer | QRhi::SuppressSmokeTestWarnings));
-#elif defined(Q_OS_MACOS)
-        QRhiMetalInitParams params;
-        std::unique_ptr<QRhi> device(
-            QRhi::create(QRhi::Metal, &params, QRhi::SuppressSmokeTestWarnings));
-#else
-        std::unique_ptr<QOffscreenSurface> surface(QRhiGles2InitParams::newFallbackSurface());
-        QRhiGles2InitParams params;
-        params.fallbackSurface = surface.get();
-        std::unique_ptr<QRhi> device(
-            QRhi::create(QRhi::OpenGLES2, &params, QRhi::SuppressSmokeTestWarnings));
-#endif
-        return bool(device);
+        QQuickWindow window;
+        window.resize(8, 8);
+        window.setColor(Qt::cyan);
+        window.create();
+        const auto image = window.grabWindow();
+        return !image.isNull() && image.pixelColor(0, 0) == Qt::cyan &&
+               window.rendererInterface()->graphicsApi() != QSGRendererInterface::Software;
     }
 
     auto preferSoftwareRhi(bool enabled) {
@@ -151,11 +157,12 @@ namespace {
     struct ExistingRhiNoteFixture {
         ~ExistingRhiNoteFixture() {
             if (canvas) {
-                QTest::keyClick(canvas.get(), Qt::Key_Escape);
-                QTest::mouseRelease(canvas.get(), Qt::LeftButton, Qt::NoModifier,
-                                    canvas->rect().center());
+                QTest::keyClick(canvas->window(), Qt::Key_Escape);
+                QTest::mouseRelease(canvas->window(), Qt::LeftButton, Qt::NoModifier,
+                                    canvas->boundingRect().toRect().center());
                 canvas->setDataContext(nullptr);
-                canvas.reset();
+                surface.reset();
+                canvas = nullptr;
                 clipController->setClip(nullptr);
             }
             QCursor::setPos(previousCursor);
@@ -212,7 +219,7 @@ namespace {
                                });
         }
 
-        void initialize(const int clipLength = 3840, bool platformRenderer = false) {
+        void initialize(const int clipLength = 3840) {
             QVERIFY2(app.initialize(), qPrintable(app.error));
             Automation::NoteDraftDto note;
             note.localStart = 480;
@@ -238,27 +245,26 @@ namespace {
             appStatus->activeClipId = clip->id();
             appStatus->pianoRollQuantize = 16;
             appStatus->pianoRollQuantizeEnabled = true;
-            canvas = std::make_unique<PianoRollRhiWidget>();
-            if (!platformRenderer)
-                canvas->setApi(QRhiWidget::Api::Null);
+            surface = std::make_unique<PianoCanvasWindow>();
+            canvas = surface->canvas;
             canvas->setDataContext(clip);
             canvas->setEditMode(ClipEditorGlobal::Select);
-            QObject::connect(canvas.get(), &EditorRhiWidget::backendFailed, canvas.get(),
+            QObject::connect(canvas, &EditorCanvasItem::backendFailed, canvas,
                              [this](const QString &reason) { backendError = reason; });
-            submitted = std::make_unique<QSignalSpy>(canvas.get(), &QRhiWidget::frameSubmitted);
-            TestSupport::placeWindowOnScreen(*canvas, {900, 500});
-            canvas->show();
-            QTRY_VERIFY2(canvas->windowHandle() && canvas->windowHandle()->isExposed(),
-                         qPrintable(windowInputState(*canvas, *canvas)));
+            submitted = std::make_unique<QSignalSpy>(canvas, &EditorCanvasItem::frameSubmitted);
+            TestSupport::placeWindowOnScreen(*surface, {900, 500});
+            surface->show();
+            QTRY_VERIFY2(canvas->window() && canvas->window()->isExposed(),
+                         qPrintable(windowInputState(*surface, *canvas)));
             // Cocoa activation alone does not bring an inactive application forward.
-            canvas->raise();
-            canvas->activateWindow();
-            QTRY_VERIFY2(canvas->isActiveWindow(), qPrintable(windowInputState(*canvas, *canvas)));
+            surface->raise();
+            surface->requestActivate();
+            QTRY_VERIFY2(surface->isActive(), qPrintable(windowInputState(*surface, *canvas)));
             waitForFrame();
             if (QTest::currentTestFailed())
                 return;
-            canvas->setFocus();
-            QTRY_VERIFY2(canvas->hasFocus(), qPrintable(windowInputState(*canvas, *canvas)));
+            canvas->forceActiveFocus();
+            QTRY_VERIFY2(canvas->hasActiveFocus(), qPrintable(windowInputState(*surface, *canvas)));
             QVERIFY(canvas->setViewScale(1, 1));
             QVERIFY(canvas->centerAt(1920, 60));
             QTRY_VERIFY(canvas->startTick() < 480 && canvas->endTick() > 1440);
@@ -292,18 +298,10 @@ namespace {
             historyManager->reset();
         }
 
-        void moveTo(const QPoint &position) const {
-            // Edge scrolling reads the native cursor while waiting for a frame.
-            QCursor::setPos(canvas->mapToGlobal(position));
-            // Deliver pending platform movement before the synthetic drag position.
-            QCoreApplication::processEvents();
-            QTest::mouseMove(canvas.get(), position);
-        }
-
         void hoverAt(const QPoint &position) const {
-            moveTo(position);
-            // QWidget's hover overload only moves the cursor and may not deliver an event.
-            QTest::mouseMove(canvas->windowHandle(), position);
+            QCursor::setPos(canvas->mapToGlobal(position).toPoint());
+            QCoreApplication::processEvents();
+            QTest::mouseMove(canvas->window(), position);
         }
 
         void waitForFrame(QEventLoop::ProcessEventsFlags flags = QEventLoop::AllEvents) const {
@@ -312,11 +310,11 @@ namespace {
             QEventLoop loop;
             QTimer timeout;
             timeout.setSingleShot(true);
-            QObject::connect(canvas.get(), &QRhiWidget::frameSubmitted, &loop, &QEventLoop::quit);
-            QObject::connect(canvas.get(), &EditorRhiWidget::backendFailed, &loop,
+            QObject::connect(canvas, &EditorCanvasItem::frameSubmitted, &loop, &QEventLoop::quit);
+            QObject::connect(canvas, &EditorCanvasItem::backendFailed, &loop,
                              &QEventLoop::quit);
             QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-            canvas->update();
+            canvas->requestFrame();
             if (submitted->size() == count && backendError.isEmpty()) {
                 timeout.start(5000);
                 loop.exec(flags);
@@ -329,7 +327,8 @@ namespace {
         SingingClip *clip = nullptr;
         int noteId = -1;
         int secondNoteId = -1;
-        std::unique_ptr<PianoRollRhiWidget> canvas;
+        std::unique_ptr<PianoCanvasWindow> surface;
+        PianoRollCanvasItem *canvas = nullptr;
         std::unique_ptr<QSignalSpy> submitted;
         QString backendError;
         QPoint previousCursor = QCursor::pos();
@@ -345,24 +344,26 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits_data()
 void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
     QFETCH(bool, scaleDisplay);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     if (scaleDisplay && !platformRhiAvailable())
         QSKIP("No graphics backend is available for framebuffer validation");
     const auto restoreSoftware = preferSoftwareRhi(scaleDisplay);
     ExistingRhiNoteFixture fixture;
-    fixture.initialize(3840, scaleDisplay);
+    fixture.initialize(3840);
     if (QTest::currentTestFailed())
         return;
-    auto *screen = fixture.canvas->screen();
+    auto *screen = fixture.canvas->window()->screen();
     const auto originalFactor =
         QHighDpiScaling::factor(screen) / QHighDpiScaling::factor(static_cast<QScreen *>(nullptr));
-    const auto originalDpr = fixture.canvas->devicePixelRatioF();
+    const auto originalDpr = fixture.canvas->window()->effectiveDevicePixelRatio();
+    const auto logicalSize = fixture.canvas->window()->size();
     const auto originalFrameSize =
-        scaleDisplay ? fixture.canvas->grabFramebuffer().size() : QSize{};
+        scaleDisplay ? fixture.canvas->window()->grabWindow().size() : QSize{};
     const auto setDisplayFactor = [&](qreal factor) {
         QHighDpiScaling::setScreenFactor(screen, factor);
         QWindowSystemInterface::handleWindowDevicePixelRatioChanged<
-            QWindowSystemInterface::SynchronousDelivery>(fixture.canvas->windowHandle());
+            QWindowSystemInterface::SynchronousDelivery>(fixture.canvas->window());
+        resizeCanvasWindow(*fixture.canvas, logicalSize);
     };
     const auto restoreScale = qScopeGuard([&] {
         if (scaleDisplay) {
@@ -420,8 +421,8 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
-        QTRY_VERIFY(qFuzzyCompare(fixture.canvas->devicePixelRatioF(), originalDpr * 1.25));
-        const auto scaledFrame = fixture.canvas->grabFramebuffer();
+        QTRY_VERIFY(qFuzzyCompare(fixture.canvas->window()->effectiveDevicePixelRatio(), originalDpr * 1.25));
+        const auto scaledFrame = fixture.canvas->window()->grabWindow();
         QVERIFY(!scaledFrame.isNull());
         QVERIFY(scaledFrame.size() != originalFrameSize);
         QCOMPARE(runtime.documentVersion(), before);
@@ -430,10 +431,10 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
     }
     fixture.canvas->setEditMode(ClipEditorGlobal::DrawNote);
     const auto position = fixture.pointFor(2040, 60);
-    QVERIFY(fixture.canvas->rect().contains(position));
-    fixture.moveTo(position);
-    QTest::mousePress(fixture.canvas.get(), Qt::LeftButton, Qt::NoModifier, position);
-    QTest::mouseRelease(fixture.canvas.get(), Qt::LeftButton, Qt::NoModifier, position);
+    QVERIFY(fixture.canvas->boundingRect().toRect().contains(position));
+    fixture.hoverAt(position);
+    QTest::mousePress(fixture.canvas->window(), Qt::LeftButton, Qt::NoModifier, position);
+    QTest::mouseRelease(fixture.canvas->window(), Qt::LeftButton, Qt::NoModifier, position);
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
@@ -457,50 +458,45 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
-        QTRY_VERIFY(qFuzzyCompare(fixture.canvas->devicePixelRatioF(), originalDpr));
-        QCOMPARE(fixture.canvas->grabFramebuffer().size(), originalFrameSize);
+        QTRY_VERIFY(qFuzzyCompare(fixture.canvas->window()->effectiveDevicePixelRatio(), originalDpr));
+        QCOMPARE(fixture.canvas->window()->grabWindow().size(), originalFrameSize);
         QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), model);
     }
 }
 
 void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     auto *themes = ThemeManager::instance();
     const auto previousTheme = themes->currentThemeId();
-    const auto backend = appOptions->developer()->editorRenderBackend;
     const auto nativeFrame = appOptions->appearance()->useNativeFrame;
     const auto detachEnabled = appOptions->developer()->enablePanelDetach;
     const auto restore = qScopeGuard([&] {
-        appOptions->developer()->editorRenderBackend = backend;
         appOptions->appearance()->useNativeFrame = nativeFrame;
         appOptions->developer()->enablePanelDetach = detachEnabled;
         themes->applyTheme(previousTheme);
     });
-    appOptions->developer()->editorRenderBackend =
-        DeveloperOption::EditorRenderBackend::RhiExperimental;
     appOptions->appearance()->useNativeFrame = true;
     appOptions->developer()->enablePanelDetach = true;
     QVERIFY2(themes->applyTheme(ThemeIds::defaultThemeId()), qPrintable(ThemeLoader::lastError()));
     MainWindow window;
     const auto detach = qScopeGuard([&] {
         clipController->setClip(nullptr);
-        trackController->setParentWidget(nullptr);
-        Dialog::setGlobalContext(nullptr);
-        Toast::setGlobalContext(nullptr);
+        trackController->setPresentationWindow(nullptr);
+        Toast::setPresentationWindow(nullptr);
     });
-    auto *tracks = window.findChild<TracksRhiWidget *>();
-    auto *piano = window.findChild<PianoRollRhiWidget *>();
+    auto *tracks = window.tracks()->canvas();
+    auto *piano = window.findChild<PianoRollCanvasItem *>();
     auto *editor = window.findChild<ClipEditorView *>();
-    auto *pianoTimeline = window.findChild<TimelineView *>("pianoRollTimelineView");
-    auto *tracksTimeline = window.findChild<TimelineView *>("tracksTimelineView");
+    auto *pianoTimeline = window.findChild<TimelineItem *>("pianoRollTimelineView");
+    auto *tracksTimeline = window.findChild<TimelineItem *>("tracksTimelineView");
     QVERIFY(tracks && piano && editor && pianoTimeline && tracksTimeline);
-    QSignalSpy trackFrames(tracks, &QRhiWidget::frameSubmitted);
-    QSignalSpy pianoFrames(piano, &QRhiWidget::frameSubmitted);
-    QSignalSpy trackErrors(tracks, &QRhiWidget::renderFailed);
-    QSignalSpy pianoErrors(piano, &QRhiWidget::renderFailed);
+    QSignalSpy trackFrames(tracks, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy pianoFrames(piano, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy trackErrors(tracks, &EditorCanvasItem::backendFailed);
+    QSignalSpy pianoErrors(piano, &EditorCanvasItem::backendFailed);
     auto &runtime = *fixture.context->m_coreRuntime;
     const auto command = [&] {
         return Automation::CommandContext{.expected = runtime.documentVersion(),
@@ -518,6 +514,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     draft.notes = {note};
     Automation::TrackDraftDto track;
     track.name = QStringLiteral("Theme switch");
+    draft.properties.name = QStringLiteral("Theme switch phrase");
     track.clips = {draft};
     QVERIFY(runtime.project().insertTrack(command(), 0, track));
     auto *clip = dynamic_cast<SingingClip *>(
@@ -527,10 +524,10 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     TestSupport::placeWindowOnScreen(window, {1200, 900});
     window.show();
     window.raise();
-    window.activateWindow();
+    window.requestActivate();
     QVERIFY(window.setEditorPanelVisibility(true, true));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    QTRY_VERIFY(window.isActiveWindow());
+    QTRY_VERIFY(window.isActive());
     QTRY_VERIFY((!trackFrames.isEmpty() && !pianoFrames.isEmpty()) || !trackErrors.isEmpty() ||
                 !pianoErrors.isEmpty());
     QVERIFY(trackErrors.isEmpty() && pianoErrors.isEmpty());
@@ -545,17 +542,18 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         QVERIFY(window.setPianoRollScale(2, 1));
         QVERIFY(window.centerPianoRollAt(1920, 60));
         auto *panel = window.findChild<ParamEditorView *>();
-        QVERIFY(panel && panel->isVisible());
-        auto *parameters = panel->graphicsView();
-        QVERIFY(parameters && parameters->isVisible());
-        auto *viewport = parameters->viewport();
+        QVERIFY(panel);
+        auto *parameterCanvas = panel->canvasItem();
+        QVERIFY(parameterCanvas);
+        auto *viewport = parameterCanvas->window();
+        QVERIFY(viewport && viewport->isVisible() && parameterCanvas->isVisible());
         const QPointF originalScale(piano->scaleX(), piano->scaleY());
         const auto originalValues = panel->viewState();
         const auto verifyTimeline = [&] {
             QCOMPARE(QPointF(piano->scaleX(), piano->scaleY()), originalScale);
-            QTRY_COMPARE(parameters->scaleX(), piano->scaleX());
+            QTRY_COMPARE(parameterCanvas->scaleX(), piano->scaleX());
             const auto ticksPerPixel = (piano->endTick() - piano->startTick()) / piano->width();
-            QTRY_VERIFY(std::abs(parameters->startTick() - piano->startTick()) <= ticksPerPixel);
+            QTRY_VERIFY(std::abs(parameterCanvas->startTick() - piano->startTick()) <= ticksPerPixel);
             QCOMPARE(panel->viewState().centerRatio, originalValues.centerRatio);
             QCOMPARE(panel->viewState().verticalScale, originalValues.verticalScale);
             QCOMPARE(runtime.documentVersion(), before);
@@ -563,7 +561,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
             QVERIFY(!historyManager->canUndo());
             QVERIFY(!editSessionManager->hasActiveTransaction());
         };
-        const auto position = viewport->rect().center();
+        const auto position = parameterCanvas->mapToScene(parameterCanvas->boundingRect().center()).toPoint();
         const auto beforeWheel = piano->startTick();
         QWheelEvent wheel(position, viewport->mapToGlobal(position), QPoint(0, -80), {},
                           Qt::NoButton, Qt::ShiftModifier, Qt::ScrollUpdate, false);
@@ -582,7 +580,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         appOptions->general()->drawParamWithFinger = false;
         const auto beforePan = piano->startTick();
         const auto beforeFrame = pianoFrames.size();
-        TestSupport::WidgetTouchSequence touch(*viewport, touchDevice);
+        auto touch = QTest::touchEvent(viewport, touchDevice, false);
         touch.press(0, position).commit();
         touch.move(0, position - QPoint(24, 0)).commit();
         touch.move(0, position - QPoint(48, 0)).commit();
@@ -598,10 +596,13 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     const auto darkPiano = piano->property("whiteKeyColor").value<QColor>();
     const auto darkTracks = tracks->property("backgroundColor").value<QColor>();
     const auto verifyTimelines = [&] {
-        // QSS serializes semantic colors to 8-bit channels.
         for (const auto *timeline : {pianoTimeline, tracksTimeline}) {
-            QCOMPARE(timeline->palette().color(QPalette::Window).rgba(),
-                     themes->semanticColor(QStringLiteral("timeline.background")).rgba());
+            const auto image = TestSupport::grabQuickItem(window, *timeline).convertToFormat(QImage::Format_RGB32);
+            QVERIFY(!image.isNull());
+            const auto background = themes->semanticColor(QStringLiteral("surface.panel")).rgb();
+            const auto *pixels = reinterpret_cast<const QRgb *>(image.constBits());
+            QVERIFY(std::count(pixels, pixels + image.sizeInBytes() / sizeof(QRgb), background) >
+                    image.width());
             QCOMPARE(timeline->property("barScaleColor").value<QColor>().rgba(),
                      themes->semanticColor(QStringLiteral("editor.playhead")).rgba());
         }
@@ -640,7 +641,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         const auto restoreThemeRoot = qScopeGuard(restoreRoot);
         QVERIFY(ThemeLoader::load(themeId));
         QVERIFY(ThemeLoader::lastError().isEmpty());
-        const auto originalStyle = window.styleSheet();
+        const auto originalStyle = window.color();
         const auto originalWhiteKey = piano->property("whiteKeyColor").value<QColor>();
         const auto originalBackground = tracks->property("backgroundColor").value<QColor>();
         QSignalSpy changed(themes, &ThemeManager::themeChanged);
@@ -649,7 +650,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         QTRY_VERIFY(ThemeLoader::lastError().contains(themeDirectory));
         QCOMPARE(changed.size(), 0);
         QCOMPARE(themes->currentThemeId(), themeId);
-        QCOMPARE(window.styleSheet(), originalStyle);
+        QCOMPARE(window.color(), originalStyle);
         QCOMPARE(piano->property("whiteKeyColor").value<QColor>(), originalWhiteKey);
         QCOMPARE(tracks->property("backgroundColor").value<QColor>(), originalBackground);
         verifyTimelines();
@@ -667,7 +668,7 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
         QTRY_VERIFY(pianoFrames.size() > pianoBeforeReload &&
                     trackFrames.size() > tracksBeforeReload);
         QCOMPARE(themes->currentThemeId(), themeId);
-        QCOMPARE(window.styleSheet(), originalStyle);
+        QCOMPARE(window.color(), originalStyle);
         QCOMPARE(piano->property("whiteKeyColor").value<QColor>(), originalWhiteKey);
         QCOMPARE(tracks->property("backgroundColor").value<QColor>(), originalBackground);
         verifyTimelines();
@@ -693,25 +694,34 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QCOMPARE(appStatus->activeClipId.get(), -1);
     QVERIFY(window.setEditorPanelVisibility(true, false));
     QCoreApplication::processEvents();
-    const QPoint openPosition(qRound((2880 - tracks->startTick()) * tracks->width() /
+    auto *trackItem = TestSupport::trackItem(tracks);
+    auto *trackInput = tracks->window();
+    QVERIFY(trackItem && trackInput && trackItem->isVisible());
+    const QPoint openPosition(qRound((2880 - tracks->startTick()) * trackItem->width() /
                                      (tracks->endTick() - tracks->startTick())),
                               qRound(0.6 * TracksEditorGlobal::trackHeight * tracks->scaleY() -
                                      tracks->logicalVisibleRect().top()));
-    QVERIFY(tracks->rect().contains(openPosition));
+    QVERIFY(trackItem->boundingRect().contains(openPosition));
     const auto clickedTick = tracks->startTick() + openPosition.x() *
                                                        (tracks->endTick() - tracks->startTick()) /
-                                                       tracks->width();
+                                                       trackItem->width();
     const auto beforeOpenFrame = pianoFrames.size();
-    QTest::mouseClick(tracks, Qt::LeftButton, Qt::NoModifier, openPosition);
-    QTest::mouseDClick(tracks, Qt::LeftButton, Qt::NoModifier, openPosition);
-    QTest::mouseRelease(tracks, Qt::LeftButton, Qt::NoModifier, openPosition);
-    QTRY_VERIFY(editor->isVisible() && piano->isVisible());
+    const auto at = trackItem->mapToScene(openPosition).toPoint();
+    QTest::mouseDClick(trackInput, Qt::LeftButton, Qt::NoModifier, at);
+    QTRY_VERIFY(editor->hasActiveSingingClip() && piano->isVisible() &&
+                piano->window() == trackItem->window());
     QTRY_VERIFY(pianoFrames.size() > beforeOpenFrame);
     QCOMPARE(appStatus->activeClipId.get(), clip->id());
     const auto opened = window.captureEditorViewState();
     QVERIFY(opened.layout.bottomPanelVisible);
     QCOMPARE(opened.layout.bottomPanelPageId, QStringLiteral("ClipEditor"));
-    QTRY_VERIFY(qAbs(window.captureEditorViewState().pianoRoll.centerTick - clickedTick) < 1.0);
+    const auto centeredOnClick = [&] {
+        return qAbs(window.captureEditorViewState().pianoRoll.centerTick - clickedTick) < 1.0;
+    };
+    QTRY_VERIFY2(centeredOnClick(),
+                 qPrintable(QStringLiteral("Clicked tick %1, piano range %2..%3, scale %4")
+                                .arg(clickedTick).arg(piano->startTick()).arg(piano->endTick())
+                                .arg(piano->scaleX())));
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
     QVERIFY(!historyManager->canUndo());
@@ -720,14 +730,19 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QVERIFY(editor->setEditMode(EditorViewGlobal::DrawNote));
     QVERIFY(editor->setRegionVisibility(true, false));
     window.raise();
-    window.activateWindow();
-    QTRY_VERIFY2(window.isActiveWindow(), qPrintable(windowInputState(window, *piano)));
+    window.requestActivate();
+    QTRY_VERIFY2(window.isActive(), qPrintable(QDebug::toString(QGuiApplication::focusWindow())));
     QTRY_VERIFY2(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll),
-                 qPrintable(windowInputState(window, *piano)));
+                 qPrintable(QDebug::toString(QGuiApplication::focusWindow())));
     const auto drawAndUndo = [&] {
         QVERIFY(window.centerPianoRollAt(1440, 60));
-        QTRY_VERIFY(piano->height() > 0 && piano->width() > 0);
-        QTest::mouseClick(piano, Qt::LeftButton, Qt::NoModifier, piano->rect().center());
+        auto *canvas = piano;
+        auto *viewport = canvas->window();
+        QVERIFY(viewport && viewport->isVisible() && canvas->isVisible());
+        QTRY_VERIFY(canvas->height() > 0 && canvas->width() > 0);
+        auto *owner = viewport;
+        const auto position = owner->mapFromGlobal(canvas->mapToGlobal(canvas->boundingRect().center()));
+        QTest::mouseClick(owner, Qt::LeftButton, Qt::NoModifier, position.toPoint());
         QCOMPARE(clip->notes().count(), 2);
         QVERIFY(runtime.history().undo(command()));
         QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
@@ -744,17 +759,15 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
             detached && detached->isVisible())
             detached->close();
     });
-    auto *detachButton = bottom->titleBar()->findChild<Button *>("btnPanelDetach");
-    QVERIFY(detachButton && detachButton->isVisible());
     const auto beforeDetach = runtime.documentVersion();
     const auto beforeDetachFrame = pianoFrames.size();
-    QTest::mouseClick(detachButton, Qt::LeftButton);
+    TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
-    QVERIFY(detached && detached->isWindow() && detached->isVisible());
+    QVERIFY(detached && detached->isTopLevel() && detached->isVisible());
     TestSupport::placeWindowOnScreen(*detached, {1000, 650});
     detached->raise();
-    detached->activateWindow();
-    QTRY_VERIFY(detached->isActiveWindow());
+    detached->requestActivate();
+    QTRY_VERIFY(detached->isActive());
     QTRY_VERIFY(pianoFrames.size() > beforeDetachFrame);
     QCOMPARE(piano->window(), detached);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("ClipEditor"));
@@ -765,14 +778,52 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     if (QTest::currentTestFailed())
         return;
 
+    QVERIFY(editor->setEditMode(EditorViewGlobal::Select));
+    QVERIFY(window.centerPianoRollAt(720, 60));
+    const auto notePoint = TestSupport::pianoPoint(*piano, 720, 60);
+    QVERIFY(piano->contains(notePoint));
+    TestSupport::pianoMouseClick(piano, Qt::LeftButton, {}, notePoint);
+    const auto *editedNote = *clip->notes().begin();
+    const auto accessibilityWasActive = QAccessible::isActive();
+    QAccessible::setActive(true);
+    const auto restoreAccessibility =
+        qScopeGuard([&] { QAccessible::setActive(accessibilityWasActive); });
+    const auto *canvasAccessible = QAccessible::queryAccessibleInterface(piano);
+    QVERIFY(canvasAccessible);
+    QCOMPARE(canvasAccessible->role(), QAccessible::Canvas);
+    QVERIFY(canvasAccessible->text(QAccessible::Name).contains(clip->name()));
+    QVERIFY(canvasAccessible->text(QAccessible::Description).contains(editedNote->lyric()));
+    QVERIFY(canvasAccessible->text(QAccessible::Description).contains(QStringLiteral("C4")));
+    TestSupport::requestPianoMenu(*piano, notePoint);
+    {
+        const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        QCOMPARE(TestSupport::editorContextOwner(*menu), detached);
+    }
+    detached->requestActivate();
+    QTRY_VERIFY(detached->isActive());
+    const auto noteScenePoint = piano->mapToScene(notePoint).toPoint();
+    QTest::mouseDClick(detached, Qt::LeftButton, {}, noteScenePoint);
+    auto *field = piano->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+    QVERIFY(field);
+    QTRY_VERIFY(field->hasActiveFocus());
+    QTest::keySequence(detached, QKeySequence::SelectAll);
+    typeText(detached, QStringLiteral("detached lyric"));
+    QTest::keyClick(detached, Qt::Key_Return);
+    QCOMPARE(editedNote->lyric(), QStringLiteral("detached lyric"));
+    QVERIFY(runtime.history().undo(command()));
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
+    QVERIFY(editor->setEditMode(EditorViewGlobal::DrawNote));
+
     const auto beforeDock = runtime.documentVersion();
     const auto beforeDockFrame = pianoFrames.size();
     detached->close();
     QVERIFY(!detached->isVisible());
-    QVERIFY(bottom->isVisible());
+    QVERIFY(bottom->quickContent()->isVisible());
     window.raise();
-    window.activateWindow();
-    QTRY_VERIFY(window.isActiveWindow());
+    window.requestActivate();
+    QTRY_VERIFY(window.isActive());
     QTRY_VERIFY(pianoFrames.size() > beforeDockFrame);
     QCOMPARE(piano->window(), &window);
     QCOMPARE(bottom->currentPageId(), QStringLiteral("ClipEditor"));
@@ -790,7 +841,7 @@ void NativeDesktopTests::rhiTrackWaveformAndTitleStayAlignedAtHighZoom() {
         QSKIP("A native graphics backend is required for framebuffer validation");
     const auto restoreSoftware = preferSoftwareRhi(true);
     GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     const auto path = fixture.directory.filePath(QStringLiteral("waveform.wav"));
     QVector<float> samples(48000);
     for (int i = 0; i < samples.size(); ++i)
@@ -821,18 +872,19 @@ void NativeDesktopTests::rhiTrackWaveformAndTitleStayAlignedAtHighZoom() {
         QTRY_COMPARE(audio->audioInfo().frames, samples.size());
     }
 
-    TracksRhiWidget canvas;
-    TestSupport::placeWindowOnScreen(canvas, {800, 320});
-    canvas.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+    TestSupport::TrackCanvasWindow surface;
+    auto &canvas = surface.canvas();
+    TestSupport::placeWindowOnScreen(surface, {800, 320});
+    surface.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&surface));
     constexpr auto localTick = 253.0;
     QVERIFY(canvas.setViewScale(10000, 2));
     QCOMPARE(canvas.scaleX(), 10000.0);
     QVERIFY(canvas.centerAt(localTick, 0));
     const auto referenceTick = canvas.viewState().centerTick;
-    const auto reference = canvas.grabFramebuffer();
+    const auto reference = canvas.window()->grabWindow();
     QVERIFY(!reference.isNull());
-    const auto dpr = canvas.devicePixelRatioF();
+    const auto dpr = canvas.window()->effectiveDevicePixelRatio();
     const auto titleBottom = qRound(EditorItemGeometry::clipTitleHeight * dpr);
     const QRect title(0, qRound(2 * dpr), qRound(150 * dpr), titleBottom - qRound(4 * dpr));
     const QRect waveform(qRound(8 * dpr), titleBottom + qRound(3 * dpr),
@@ -849,17 +901,17 @@ void NativeDesktopTests::rhiTrackWaveformAndTitleStayAlignedAtHighZoom() {
 
     QVERIFY(canvas.centerAt(farStart + localTick, 0));
     QCOMPARE(canvas.viewState().centerTick, farStart + referenceTick);
-    const auto direct = canvas.grabFramebuffer();
+    const auto direct = canvas.window()->grabWindow();
     QCOMPARE(direct.copy(waveform), reference.copy(waveform));
     QCOMPARE(direct.copy(title), reference.copy(title));
     QVERIFY(canvas.setViewScale(0.0001, 2));
-    QVERIFY(!canvas.grabFramebuffer().isNull());
+    QVERIFY(!canvas.window()->grabWindow().isNull());
     QVERIFY(canvas.setViewScale(9999, 2));
     QVERIFY(canvas.centerAt(farStart + localTick, 0));
-    QCOMPARE(canvas.grabFramebuffer().copy(title), reference.copy(title));
+    QCOMPARE(canvas.window()->grabWindow().copy(title), reference.copy(title));
     QVERIFY(canvas.setViewScale(10000, 2));
     QVERIFY(canvas.centerAt(farStart + localTick, 0));
-    const auto roundTrip = canvas.grabFramebuffer();
+    const auto roundTrip = canvas.window()->grabWindow();
     QCOMPARE(roundTrip.copy(waveform), reference.copy(waveform));
     QCOMPARE(roundTrip.copy(title), reference.copy(title));
 }
@@ -869,31 +921,40 @@ void NativeDesktopTests::rhiPianoViewportChangesReachTheNextFrame() {
         QSKIP("A native graphics backend is required for framebuffer validation");
     const auto restoreSoftware = preferSoftwareRhi(true);
     ExistingRhiNoteFixture fixture;
-    fixture.initialize(38400, true);
+    fixture.initialize(38400);
     if (QTest::currentTestFailed())
         return;
     auto &canvas = *fixture.canvas;
-    const auto initial = canvas.grabFramebuffer();
+    // Compare the same scrollbar opacity even when the render loop advances between grabs.
+    const auto bars = canvas.findChildren<EditorScrollBar *>();
+    for (auto *bar : bars)
+        bar->setAnimationEnabled(false);
+    const auto grabViewport = [&] {
+        for (auto *bar : bars)
+            bar->showActivity();
+        return canvas.window()->grabWindow();
+    };
+    const auto initial = grabViewport();
     QVERIFY(!initial.isNull());
     QVERIFY(canvas.setViewScale(2.0, 1.0));
-    const auto firstZoom = canvas.grabFramebuffer();
+    const auto firstZoom = grabViewport();
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
-    const auto settledZoom = canvas.grabFramebuffer();
+    const auto settledZoom = grabViewport();
     const QRect noteRows(0, initial.height() / 3, initial.width(), initial.height() / 3);
     QVERIFY(settledZoom.copy(noteRows) != initial.copy(noteRows));
     QCOMPARE(firstZoom.copy(noteRows), settledZoom.copy(noteRows));
 
     const auto originalSize = canvas.size();
-    canvas.resize(originalSize.width() - 180, originalSize.height());
+    resizeCanvasWindow(canvas, originalSize.toSize() - QSize(180, 0));
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
-    const auto narrowWidth = canvas.grabFramebuffer().width();
+    const auto narrowWidth = grabViewport().width();
     QVERIFY(narrowWidth > 0);
-    canvas.resize(originalSize);
-    const auto firstResize = canvas.grabFramebuffer();
+    resizeCanvasWindow(canvas, originalSize.toSize());
+    const auto firstResize = grabViewport();
     QCOMPARE(firstResize.size(), settledZoom.size());
     const QRect exposed(narrowWidth, noteRows.y(), settledZoom.width() - narrowWidth,
                         noteRows.height());
@@ -903,44 +964,40 @@ void NativeDesktopTests::rhiPianoViewportChangesReachTheNextFrame() {
 
 void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     GuiDocumentFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
-    const auto backend = appOptions->developer()->editorRenderBackend;
     const auto tempoLaneVisible = appOptions->appearance()->showTempoLane;
     const auto signatureLaneVisible = appOptions->appearance()->showTimeSignatureLane;
     const auto timeLaneVisible = appOptions->appearance()->showTimeLane;
     const auto restore = qScopeGuard([&] {
-        appOptions->developer()->editorRenderBackend = backend;
         appOptions->appearance()->showTempoLane = tempoLaneVisible;
         appOptions->appearance()->showTimeSignatureLane = signatureLaneVisible;
         appOptions->appearance()->showTimeLane = timeLaneVisible;
         clipController->setClip(nullptr);
     });
-    appOptions->developer()->editorRenderBackend =
-        DeveloperOption::EditorRenderBackend::RhiExperimental;
     appOptions->appearance()->showTempoLane = true;
     appOptions->appearance()->showTimeSignatureLane = true;
     appOptions->appearance()->showTimeLane = true;
-    PianoRollView editor;
-    auto *canvas = editor.findChild<PianoRollRhiWidget *>();
-    auto *keyboard = editor.findChild<PianoKeyboardView *>();
-    auto *timeline = editor.findChild<TimelineView *>();
+    TestSupport::PianoRollWindow surface;
+    auto &editor = surface.view();
+    auto *canvas = editor.findChild<PianoRollCanvasItem *>();
+    auto *keyboard = editor.findChild<PianoKeyboardItem *>("pianoRollKeyView");
+    auto *timeline = editor.findChild<TimelineItem *>();
     QVERIFY(canvas && keyboard && timeline);
-    canvas->setApi(QRhiWidget::Api::Null);
     auto *clip = dynamic_cast<SingingClip *>(
         *fixture.context->m_appModel->tracks().first()->clips().begin());
     QVERIFY(clip);
     editor.setDataContext(clip);
-    TestSupport::placeWindowOnScreen(editor, {1000, 500});
-    editor.show();
-    editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow());
+    TestSupport::placeWindowOnScreen(surface, {1000, 500});
+    surface.show();
+    surface.requestActivate();
+    QTRY_VERIFY(surface.isActive());
     QVERIFY(editor.setViewScale(1, 1));
     QVERIFY(editor.centerAt(1920, 60));
-    QSignalSpy frames(canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(canvas, &QRhiWidget::renderFailed);
-    canvas->update();
+    QSignalSpy frames(canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(canvas, &EditorCanvasItem::backendFailed);
+    canvas->requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     const auto before = fixture.context->m_coreRuntime->documentVersion();
     const auto model = TestSupport::projectSnapshot(*fixture.context->m_appModel);
@@ -955,18 +1012,20 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
         QStringLiteral("Test touchpad"), 1, QInputDevice::DeviceType::TouchPad,
         QPointingDevice::PointerType::Finger, QInputDevice::Capability::Position, 2, 0);
     const auto gestureGlobal = canvas->mapToGlobal(gesturePosition);
-    QNativeGestureEvent gesture(Qt::ZoomNativeGesture, &touchpad, 2, gesturePosition,
-                                gesturePosition, gestureGlobal, 0.25, {});
-    QApplication::sendEvent(canvas, &gesture);
+    const auto gestureScene = canvas->mapToScene(gesturePosition);
+    QNativeGestureEvent gesture(Qt::ZoomNativeGesture, &touchpad, 2, gestureScene,
+                                gestureScene, gestureGlobal, 0.25, {});
+    QApplication::sendEvent(&surface, &gesture);
     QCOMPARE(canvas->scaleX(), 1.25);
     QCOMPARE(canvas->scaleY(), 1.25);
     QVERIFY(std::abs(tickAtPosition() - anchorTick) <= ticksPerPixel);
-    const auto wheel = [](QWidget &target, int delta = 120) {
-        const auto position = target.rect().center();
-        QWheelEvent event(position, target.mapToGlobal(position), {}, {0, delta}, Qt::NoButton,
-                          Qt::NoModifier, Qt::NoScrollPhase, false);
+    const auto wheel = [](QQuickItem &target, int delta = 120, QPoint scenePoint = {}) {
+        if (scenePoint.isNull())
+            scenePoint = TestSupport::quickCenter(&target);
+        QWheelEvent event(scenePoint, target.window()->mapToGlobal(scenePoint), {}, {0, delta},
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
         event.setAccepted(false);
-        QApplication::sendEvent(&target, &event);
+        QApplication::sendEvent(target.window(), &event);
         QVERIFY(event.isAccepted());
     };
     const auto horizontal = canvas->scaleX();
@@ -978,19 +1037,27 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     const auto centerKey = canvas->centerKeyIndex();
     wheel(*canvas);
     QTRY_VERIFY(canvas->centerKeyIndex() != centerKey);
-    const auto lanes = editor.findChildren<InfoLaneView *>();
-    QVERIFY(!lanes.isEmpty());
+    const QList<InfoLaneItem *> lanes{
+        editor.findChild<InfoLaneItem *>("pianoRollTempoLane"),
+        editor.findChild<InfoLaneItem *>("pianoRollTimeSignatureLane"),
+        editor.findChild<InfoLaneItem *>("pianoRollTimeLane")};
+    QVERIFY(editor.setViewScale(1.75, canvas->scaleY()));
     for (auto *lane : lanes) {
-        QVERIFY(lane->isVisible());
+        QVERIFY(lane && lane->isVisible());
+        // Isolate each lane wheel from the previous input's viewport animation.
+        QVERIFY(editor.centerAt(1920, 60));
+        editor.setHorizontalBarValue(64);
         const auto previousKey = canvas->centerKeyIndex();
-        const auto previousTick = canvas->startTick();
+        const QPointF previousTimeRange(canvas->startTick(), canvas->endTick());
+        QVERIFY(std::abs(previousTimeRange.x() - std::round(previousTimeRange.x())) > 0.1);
         const QPointF previousScale(canvas->scaleX(), canvas->scaleY());
         wheel(*lane);
         QTRY_VERIFY(canvas->centerKeyIndex() != previousKey);
-        QCOMPARE(canvas->startTick(), previousTick);
+        QCOMPARE(QPointF(canvas->startTick(), canvas->endTick()), previousTimeRange);
         QCOMPARE(QPointF(canvas->scaleX(), canvas->scaleY()), previousScale);
     }
-    const auto bars = canvas->findChildren<OverlayScrollBar *>();
+    QVERIFY(editor.centerAt(1920, 60));
+    const auto bars = canvas->findChildren<EditorScrollBar *>();
     for (const auto orientation : {Qt::Horizontal, Qt::Vertical}) {
         const auto found = std::find_if(bars.begin(), bars.end(), [&](const auto *bar) {
             return bar->orientation() == orientation;
@@ -1001,7 +1068,7 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
         const auto barValue = bar->value();
         const auto previousTick = canvas->startTick();
         const auto previousKey = canvas->centerKeyIndex();
-        wheel(*bar, -120);
+        wheel(*canvas, -120, bar->mapToScene(bar->boundingRect().center()).toPoint());
         QTRY_VERIFY(bar->value() > barValue);
         // Scrollbar offsets have integer logical-pixel precision.
         if (bar->orientation() == Qt::Horizontal) {
@@ -1009,31 +1076,71 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
             QVERIFY(std::abs(canvas->centerKeyIndex() - previousKey) *
                         ClipEditorGlobal::noteHeight * canvas->scaleY() <=
                     1.0);
+            bar->setValue(0);
+            const auto initialTick = canvas->startTick();
+            const QPoint grip = bar->mapToScene({12, 12}).toPoint();
+            const QPoint outside = grip + QPoint(74, -38);
+            const QPointingDevice pen(
+                QStringLiteral("Scroll pen"), 8, QInputDevice::DeviceType::Stylus,
+                QPointingDevice::PointerType::Pen,
+                QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 1);
+            QVERIFY(TestSupport::sendTabletEvent(surface, pen, QEvent::TabletPress, grip, 0.8,
+                                                 Qt::LeftButton, Qt::LeftButton));
+            QVERIFY(TestSupport::sendTabletEvent(surface, pen, QEvent::TabletMove, outside, 0.8,
+                                                 Qt::NoButton, Qt::LeftButton));
+            QVERIFY(TestSupport::sendTabletEvent(surface, pen, QEvent::TabletRelease, outside, 0,
+                                                 Qt::LeftButton, Qt::NoButton));
+            QTRY_VERIFY(canvas->startTick() > initialTick);
         } else {
             QTRY_VERIFY(canvas->centerKeyIndex() < previousKey);
             QVERIFY(std::abs(canvas->startTick() - previousTick) <=
                     (canvas->endTick() - canvas->startTick()) / canvas->width());
         }
     }
-    QVERIFY(editor.centerAt(1920, 60));
-    const auto touchStartTick = canvas->startTick();
-    const auto touchCenterKey = canvas->centerKeyIndex();
-    const auto press = canvas->rect().center();
+    const auto press = canvas->boundingRect().toRect().center();
     const auto destination = press - QPoint(40, 20);
     auto *touchDevice = QTest::createTouchDevice();
-    TestSupport::WidgetTouchSequence touchSequence(*canvas, touchDevice);
     const auto stopPointer = qScopeGuard([&] {
         QEvent deactivate(QEvent::WindowDeactivate);
-        QApplication::sendEvent(canvas, &deactivate);
+        QApplication::sendEvent(canvas->window(), &deactivate);
     });
-    touchSequence.press(0, press).commit();
-    touchSequence.move(0, destination).commit();
-    QVERIFY(canvas->startTick() > touchStartTick);
-    QVERIFY(canvas->centerKeyIndex() < touchCenterKey);
-    QVERIFY(!editSessionManager->hasActiveTransaction());
-    touchSequence.release(0, destination).commit();
+    const auto sample = [&](ulong timestamp, QEventPoint::State state, const QPoint &position) {
+        QWindowSystemInterface::TouchPoint point;
+        point.state = state;
+        point.area.setSize({4, 4});
+        point.area.moveCenter(QHighDpi::toNativePixels(canvas->mapToGlobal(position), &surface));
+        point.pressure = state == QEventPoint::State::Released ? 0 : 1;
+        QWindowSystemInterface::handleTouchEvent<QWindowSystemInterface::SynchronousDelivery>(
+            &surface, timestamp, touchDevice, {point});
+    };
+    for (const bool glides : {true, false}) {
+        canvas->interruptNavigation();
+        QVERIFY(editor.centerAt(1920, 60));
+        const auto touchStartTick = canvas->startTick();
+        const auto touchCenterKey = canvas->centerKeyIndex();
+        const ulong startedAt = glides ? 1000 : 2000;
+        const ulong liftAt = startedAt + (glides ? 30 : 800);
+        sample(startedAt, QEventPoint::State::Pressed, press);
+        sample(liftAt, QEventPoint::State::Updated, destination);
+        sample(liftAt + 1, QEventPoint::State::Released, destination);
+        const auto releasedTick = canvas->startTick();
+        QVERIFY(releasedTick > touchStartTick);
+        QVERIFY(canvas->centerKeyIndex() < touchCenterKey);
+        const auto moved = [&] { return canvas->startTick() > releasedTick; };
+        if (glides) {
+            QTRY_VERIFY(moved());
+            sample(liftAt + 2, QEventPoint::State::Pressed, press);
+            const auto caught = canvas->scrollOffset();
+            QVERIFY(!QTest::qWaitFor([&] { return canvas->scrollOffset() != caught; }, 80));
+            QWindowSystemInterface::handleTouchCancelEvent<
+                QWindowSystemInterface::SynchronousDelivery>(&surface, touchDevice);
+        } else {
+            QVERIFY(!QTest::qWaitFor(moved, 100));
+        }
+        QVERIFY(!editSessionManager->hasActiveTransaction());
+    }
     const auto previousFrame = frames.size();
-    canvas->update();
+    canvas->requestFrame();
     QTRY_VERIFY(frames.size() > previousFrame);
     QCOMPARE(fixture.context->m_coreRuntime->documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
@@ -1041,11 +1148,13 @@ void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
     QVERIFY(failed.isEmpty());
 }
 
-void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing_data() {
+void NativeDesktopTests::touchpadGesturesNavigateWithoutEditing_data() {
     QTest::addColumn<bool>("tracks");
     QTest::addColumn<Qt::Orientations>("axes");
     for (const bool tracks : {false, true}) {
         const auto editor = tracks ? "tracks" : "piano";
+        QTest::newRow(qPrintable(QStringLiteral("%1-pan").arg(editor)))
+            << tracks << Qt::Orientations{};
         QTest::newRow(qPrintable(QStringLiteral("%1-horizontal").arg(editor)))
             << tracks << Qt::Orientations(Qt::Horizontal);
         QTest::newRow(qPrintable(QStringLiteral("%1-vertical").arg(editor)))
@@ -1055,9 +1164,9 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing_data() {
     }
 }
 
-void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
+void NativeDesktopTests::touchpadGesturesNavigateWithoutEditing() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     QFETCH(bool, tracks);
     QFETCH(Qt::Orientations, axes);
     GuiDocumentFixture fixture;
@@ -1067,33 +1176,47 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
     const auto model = TestSupport::projectSnapshot(*fixture.context->m_appModel);
     historyManager->reset();
 
-    const auto exercise = [&](auto &canvas, double verticalCenter) {
-        canvas.setApi(QRhiWidget::Api::Null);
-        TestSupport::placeWindowOnScreen(canvas, {900, 450});
-        canvas.show();
-        canvas.activateWindow();
-        QVERIFY(QTest::qWaitForWindowExposed(&canvas));
-        QTRY_VERIFY(canvas.isActiveWindow());
+    const auto exercise = [&](QQuickWindow &surface, auto &canvas, double verticalCenter) {
+        TestSupport::placeWindowOnScreen(surface, {900, 450});
+        surface.show();
+        surface.requestActivate();
+        QVERIFY(QTest::qWaitForWindowExposed(&surface));
+        QTRY_VERIFY(surface.isActive());
         QVERIFY(canvas.setViewScale(1, 1));
         QVERIFY(canvas.centerAt(1920, verticalCenter));
-        QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-        QSignalSpy failed(&canvas, &QRhiWidget::renderFailed);
-        canvas.update();
+        QSignalSpy frames(&canvas, &EditorCanvasItem::frameSubmitted);
+        QSignalSpy failed(&canvas, &EditorCanvasItem::backendFailed);
+        canvas.requestFrame();
         QTRY_VERIFY(!frames.isEmpty());
         auto *device = QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad,
                                               QInputDevice::Capability::Position |
                                                   QInputDevice::Capability::MouseEmulation);
-        auto touch = QTest::touchEvent(&canvas, device, false);
+        const auto position = canvas.boundingRect().toRect().center();
+        const auto global = canvas.mapToGlobal(position);
+        if (!axes) {
+            const auto beforeTick = canvas.startTick();
+            const auto pan = [&](Qt::ScrollPhase phase, QPoint pixels = {}) {
+                QWheelEvent wheel(canvas.mapToScene(position), global, pixels, {}, Qt::NoButton,
+                                  Qt::NoModifier, phase, false, Qt::MouseEventNotSynthesized, device);
+                QCoreApplication::sendEvent(&surface, &wheel);
+            };
+            pan(Qt::ScrollBegin, {-20, 0});
+            pan(Qt::ScrollUpdate, {-20, 0});
+            pan(Qt::ScrollUpdate, {-20, 0});
+            QVERIFY(canvas.startTick() > beforeTick);
+            pan(Qt::ScrollEnd);
+            QVERIFY(failed.isEmpty());
+            return;
+        }
+        auto touch = QTest::touchEvent(canvas.window(), device, false);
         const auto cleanup = qScopeGuard([&] {
             QTouchEvent cancel(QEvent::TouchCancel, device);
-            QApplication::sendEvent(&canvas, &cancel);
+            QApplication::sendEvent(canvas.window(), &cancel);
         });
         const QPoint first(250, 120);
         const QPoint second(450, 320);
         const QPoint delta(axes.testFlag(Qt::Horizontal) ? 40 : 0,
                            axes.testFlag(Qt::Vertical) ? 40 : 0);
-        const auto position = canvas.rect().center();
-        const auto global = canvas.mapToGlobal(position);
         const auto tickAtPosition = [&] {
             return canvas.startTick() +
                    (canvas.endTick() - canvas.startTick()) * position.x() / canvas.width();
@@ -1102,7 +1225,7 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
         const auto ticksPerPixel = (canvas.endTick() - canvas.startTick()) / canvas.width();
         const auto sendNative = [&](Qt::NativeGestureType type, double value = 0.0) {
             QNativeGestureEvent event(type, device, 2, position, position, global, value, {});
-            QVERIFY(QApplication::sendEvent(&canvas, &event));
+            QVERIFY(QApplication::sendEvent(canvas.window(), &event));
         };
         touch.press(0, first).commit();
         touch.stationary(0).press(1, second).commit();
@@ -1114,8 +1237,9 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QTest::qWait(20);
         sendNative(Qt::ZoomNativeGesture, 0.25);
-        QCOMPARE(canvas.scaleX(), axes.testFlag(Qt::Horizontal) ? 1.25 : 1.0);
-        QCOMPARE(canvas.scaleY(), axes.testFlag(Qt::Vertical) ? 1.25 : 1.0);
+        // Quick can deliver the contacts that identify the pinch axis on the next frame.
+        QTRY_COMPARE(canvas.scaleX(), axes.testFlag(Qt::Horizontal) ? 1.25 : 1.0);
+        QTRY_COMPARE(canvas.scaleY(), axes.testFlag(Qt::Vertical) ? 1.25 : 1.0);
         QVERIFY(qAbs(tickAtPosition() - anchorTick) <= ticksPerPixel);
         touch.stationary(0).release(1, second + delta).commit();
         touch.release(0, first - delta).commit();
@@ -1124,73 +1248,20 @@ void NativeDesktopTests::rhiTouchpadPinchLocksTheAxisWithoutEditing() {
         QTest::qWait(60);
         QCOMPARE(canvas.scaleX(), axes.testFlag(Qt::Horizontal) ? 1.25 : 1.0);
         QCOMPARE(canvas.scaleY(), axes.testFlag(Qt::Vertical) ? 1.25 : 1.0);
-        QCOMPARE(runtime.documentVersion(), before);
-        QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
-        QVERIFY(!historyManager->canUndo());
         QVERIFY(failed.isEmpty());
     };
     if (tracks) {
-        TracksRhiWidget canvas;
-        exercise(canvas, 0.5);
+        TestSupport::TrackCanvasWindow surface;
+        exercise(surface, surface.canvas(), 0.5);
     } else {
-        PianoRollRhiWidget canvas;
+        PianoCanvasWindow surface;
+        auto &canvas = *surface.canvas;
         auto *clip = dynamic_cast<SingingClip *>(
             *fixture.context->m_appModel->tracks().first()->clips().begin());
         QVERIFY(clip);
         canvas.setDataContext(clip);
-        exercise(canvas, 60);
+        exercise(surface, canvas, 60);
     }
-}
-
-// A two-finger pan reaches the editor as a wheel stroke carrying pixel deltas
-// from a touchpad device. Build the same four events and require the piano roll
-// to follow them, without touching the document.
-void NativeDesktopTests::rhiTouchpadStrokeScrollsWithoutEditing() {
-    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
-    GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
-    auto &runtime = *fixture.context->m_coreRuntime;
-    const auto before = runtime.documentVersion();
-    const auto model = TestSupport::projectSnapshot(*fixture.context->m_appModel);
-    historyManager->reset();
-
-    PianoRollRhiWidget canvas;
-    auto *clip = dynamic_cast<SingingClip *>(
-        *fixture.context->m_appModel->tracks().first()->clips().begin());
-    QVERIFY(clip);
-    canvas.setDataContext(clip);
-    canvas.setApi(QRhiWidget::Api::Null);
-    TestSupport::placeWindowOnScreen(canvas, {900, 450});
-    canvas.show();
-    canvas.activateWindow();
-    QVERIFY(QTest::qWaitForWindowExposed(&canvas));
-    QTRY_VERIFY(canvas.isActiveWindow());
-    QVERIFY(canvas.setViewScale(1, 1));
-    QVERIFY(canvas.centerAt(1920, 60));
-    QSignalSpy frames(&canvas, &QRhiWidget::frameSubmitted);
-    canvas.update();
-    QTRY_VERIFY(!frames.isEmpty());
-
-    const QPointingDevice pad(QStringLiteral("precision touchpad"), 0x50545050,
-                              QInputDevice::DeviceType::TouchPad,
-                              QPointingDevice::PointerType::Finger,
-                              QInputDevice::Capability::Position, 2, 0);
-    const auto position = canvas.rect().center();
-    const auto global = canvas.mapToGlobal(position);
-    const auto sendStroke = [&](Qt::ScrollPhase phase, const QPoint &pixel) {
-        QWheelEvent event(position, global, pixel, {}, Qt::NoButton, Qt::NoModifier, phase, false,
-                          Qt::MouseEventNotSynthesized, &pad);
-        QApplication::sendEvent(&canvas, &event);
-    };
-
-    const auto beforeTick = canvas.startTick();
-    sendStroke(Qt::ScrollBegin, QPoint(-20, 0));
-    sendStroke(Qt::ScrollUpdate, QPoint(-20, 0));
-    sendStroke(Qt::ScrollUpdate, QPoint(-20, 0));
-    QTRY_VERIFY(canvas.startTick() > beforeTick);
-    sendStroke(Qt::ScrollEnd, QPoint());
-
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
     QVERIFY(!historyManager->canUndo());
@@ -1208,7 +1279,7 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
     QFETCH(bool, doubleClick);
     QFETCH(bool, touch);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     GuiDocumentFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
     auto &context = *fixture.context;
@@ -1236,27 +1307,25 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
     historyManager->reset();
 
     QString backendError;
-    PianoRollRhiWidget canvas;
-    // Null exercises the real RHI widget and command path without asserting GPU pixels.
-    canvas.setApi(QRhiWidget::Api::Null);
+    PianoCanvasWindow surface;
+    auto &canvas = *surface.canvas;
     canvas.setDataContext(clip);
     canvas.setEditMode(doubleClick ? ClipEditorGlobal::Select : ClipEditorGlobal::DrawNote);
     const auto detach = qScopeGuard([&] {
         canvas.setDataContext(nullptr);
         clipController->setClip(nullptr);
     });
-    connect(&canvas, &EditorRhiWidget::backendFailed, &canvas,
+    connect(&canvas, &EditorCanvasItem::backendFailed, &canvas,
             [&](const QString &reason) { backendError = reason; });
-    QSignalSpy submitted(&canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy renderFailed(&canvas, &QRhiWidget::renderFailed);
-    canvas.resize(900, 500);
-    canvas.show();
-    canvas.activateWindow();
-    canvas.setFocus();
+    QSignalSpy submitted(&canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy renderFailed(&canvas, &EditorCanvasItem::backendFailed);
+    surface.resize(900, 500);
+    surface.show();
+    surface.requestActivate();
+    canvas.forceActiveFocus();
     QTRY_VERIFY(!submitted.isEmpty() || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
     QVERIFY(renderFailed.isEmpty());
-    QCOMPARE(canvas.api(), QRhiWidget::Api::Null);
     QVERIFY(canvas.setViewScale(1.0, 1.0));
     QVERIFY(canvas.centerAt(1920, 60));
     QTRY_VERIFY(canvas.startTick() < 480 && canvas.endTick() > 1080);
@@ -1267,27 +1336,70 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
     };
     const auto press = pointForTick(540);
     const auto release = pointForTick(1020);
-    QVERIFY(canvas.rect().contains(press));
-    QVERIFY(canvas.rect().contains(release));
+    QVERIFY(canvas.boundingRect().toRect().contains(press));
+    QVERIFY(canvas.boundingRect().toRect().contains(release));
     auto *touchDevice = QTest::createTouchDevice();
-    auto touchSequence = QTest::touchEvent(&canvas, touchDevice, false);
+    auto touchSequence = QTest::touchEvent(canvas.window(), touchDevice, false);
     const auto stopPointer = qScopeGuard([&] {
         QEvent deactivate(QEvent::WindowDeactivate);
-        QApplication::sendEvent(&canvas, &deactivate);
+        QApplication::sendEvent(&surface, &deactivate);
     });
     const auto before = runtime.documentVersion();
+    if (!touch && !doubleClick) {
+        enum class Interruption { Escape, HideWindow, RemoveFromScene, ChangeClip };
+        for (const auto interruption : {Interruption::Escape, Interruption::HideWindow,
+                                        Interruption::RemoveFromScene, Interruption::ChangeClip}) {
+            auto *owner = &surface;
+            QTest::mousePress(owner, Qt::LeftButton, {}, press);
+            QMouseEvent move(QEvent::MouseMove, release, canvas.mapToGlobal(release), Qt::NoButton,
+                             Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(owner, &move);
+            QVERIFY(editSessionManager->hasActiveTransaction());
+            switch (interruption) {
+                case Interruption::Escape:
+                    QTest::keyClick(owner, Qt::Key_Escape);
+                    break;
+                case Interruption::HideWindow:
+                    owner->hide();
+                    break;
+                case Interruption::RemoveFromScene:
+                    canvas.setParentItem(nullptr);
+                    break;
+                case Interruption::ChangeClip:
+                    canvas.setDataContext(nullptr);
+                    break;
+            }
+            QTest::mouseRelease(owner, Qt::LeftButton, {}, release);
+            QVERIFY(!editSessionManager->hasActiveTransaction());
+            QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
+            QCOMPARE(clip->notes().count(), 0);
+            QCOMPARE(runtime.documentVersion(), before);
+            QVERIFY(!historyManager->canUndo());
+            if (interruption == Interruption::HideWindow) {
+                owner->show();
+                owner->raise();
+                owner->requestActivate();
+                QTRY_VERIFY(owner->isActive());
+            }
+            if (interruption == Interruption::RemoveFromScene)
+                canvas.setParentItem(owner->contentItem());
+            if (interruption == Interruption::ChangeClip)
+                canvas.setDataContext(clip);
+            QVERIFY(canvas.centerAt(1920, 60));
+            canvas.forceActiveFocus();
+        }
+    }
     const auto beforePreviewFrame = submitted.size();
     if (touch) {
         touchSequence.press(0, press).commit();
         touchSequence.move(0, release).commit();
     } else {
         if (doubleClick)
-            QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, press);
-        else
-            QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+            QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, press, 1);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press, 1);
         QMouseEvent move(QEvent::MouseMove, QPointF(release), QPointF(canvas.mapToGlobal(release)),
                          Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(&canvas, &move);
+        QApplication::sendEvent(canvas.window(), &move);
     }
     QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 1);
     const auto preview = appStatus->pianoRollNoteEditPreview.get().first();
@@ -1305,7 +1417,7 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
     if (touch)
         touchSequence.release(0, release).commit();
     else
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, release);
     QCOMPARE(clip->notes().count(), 1);
     const auto *note = *clip->notes().begin();
     const auto noteId = note->id();
@@ -1331,7 +1443,7 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
         .source = Automation::InvocationSource::Test};
     QVERIFY(
         runtime.facade().setSelectedNotes(selectionContext, Automation::ClipId(clip->id()), {}));
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, pointForTick(720));
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, pointForTick(720));
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{noteId});
 
     const auto beforeUndoFrame = submitted.size();
@@ -1340,7 +1452,7 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
     QVERIFY(!historyManager->canUndo());
     QTRY_VERIFY(submitted.size() > beforeUndoFrame || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, pointForTick(720));
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, pointForTick(720));
     QVERIFY(appStatus->selectedNotes.get().isEmpty());
 
     QCOMPARE(canvas.focusVisibility(focus), HistoryFocusVisibility::Visible);
@@ -1358,50 +1470,93 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
     QCOMPARE(canvas.focusVisibility(focus), HistoryFocusVisibility::Visible);
     QTRY_VERIFY(submitted.size() > beforeRedoFrame || !backendError.isEmpty());
     QVERIFY2(backendError.isEmpty(), qPrintable(backendError));
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, pointForTick(720));
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, pointForTick(720));
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{noteId});
     QCOMPARE(runtime.documentVersion().revision, before.revision + 3);
     QVERIFY(renderFailed.isEmpty());
 }
 
+void NativeDesktopTests::rhiNoteDragKeepsScrollingUntilTheGestureEnds_data() {
+    QTest::addColumn<bool>("vertical");
+    QTest::newRow("horizontal") << false;
+    QTest::newRow("vertical") << true;
+}
+
 void NativeDesktopTests::rhiNoteDragKeepsScrollingUntilTheGestureEnds() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
+    QFETCH(bool, vertical);
     ExistingRhiNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
         return;
     auto &canvas = *fixture.canvas;
-    const auto oldCursor = QCursor::pos();
-    const auto restoreCursor = qScopeGuard([&] { QCursor::setPos(oldCursor); });
     const auto before = fixture.runtime().documentVersion();
     const auto original = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
     const auto initialStart = canvas.startTick();
     const auto press = fixture.pointFor(720, 60);
-    const auto edge = QPoint(canvas.width() - 2, press.y());
-    QTest::mousePress(canvas.windowHandle(), Qt::LeftButton, Qt::NoModifier, press);
-    QCursor::setPos(canvas.mapToGlobal(edge));
-    QTest::mouseMove(canvas.windowHandle(), edge);
-    QVERIFY(editSessionManager->hasActiveTransaction());
-    const auto afterMove = canvas.startTick();
-    QTRY_VERIFY_WITH_TIMEOUT(canvas.startTick() > afterMove + 60, 3000);
-    QVERIFY(!appStatus->pianoRollNoteEditPreview.get().isEmpty());
-    QCOMPARE(fixture.runtime().documentVersion(), before);
-    QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), original);
-    QTest::keyClick(&canvas, Qt::Key_Escape);
-    QTest::mouseRelease(canvas.windowHandle(), Qt::LeftButton, Qt::NoModifier, edge);
-    QVERIFY(!editSessionManager->hasActiveTransaction());
-    QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
-    QTest::qWait(80);
-    QCOMPARE(canvas.startTick(), initialStart);
-    QCOMPARE(fixture.runtime().documentVersion(), before);
+    const auto edge = vertical ? QPoint(press.x(), qFloor(canvas.height()) - 2)
+                               : QPoint(qFloor(canvas.width()) - 2, press.y());
+    const auto scrollPosition = [&] {
+        return vertical ? canvas.scrollOffset().y() : canvas.startTick();
+    };
+    for (const bool commit : {false, true}) {
+        QVERIFY(canvas.centerAt(1920, 60));
+        fixture.hoverAt(press);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
+        QCursor::setPos(canvas.mapToGlobal(edge).toPoint());
+        QTest::mouseMove(canvas.window(), edge);
+        QVERIFY(editSessionManager->hasActiveTransaction());
+        QCOMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 1);
+        const auto firstPreview = appStatus->pianoRollNoteEditPreview.get().first();
+        const auto afterMove = scrollPosition();
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            const auto previews = appStatus->pianoRollNoteEditPreview.get();
+            return scrollPosition() > afterMove && previews.size() == 1 &&
+                   (vertical ? previews.first().keyIndex < firstPreview.keyIndex
+                             : previews.first().rStart > firstPreview.rStart);
+        }(), 3000);
+        const auto preview = appStatus->pianoRollNoteEditPreview.get().first();
+        QCOMPARE(fixture.runtime().documentVersion(), before);
+        QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), original);
+        if (!commit)
+            QTest::keyClick(canvas.window(), Qt::Key_Escape);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, edge);
+        QVERIFY(!editSessionManager->hasActiveTransaction());
+        QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
+        const auto *note = fixture.clip->findNoteById(fixture.noteId);
+        QVERIFY(note);
+        if (!commit) {
+            QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), original);
+            QVERIFY(!historyManager->canUndo());
+            if (!vertical)
+                QCOMPARE(canvas.startTick(), initialStart);
+        } else if (vertical) {
+            QCOMPARE(note->localStart(), 480);
+            QVERIFY(note->keyIndex() <= preview.keyIndex);
+        } else {
+            QVERIFY(note->localStart() >= preview.rStart);
+            QCOMPARE(note->keyIndex(), 60);
+        }
+        QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + (commit ? 1 : 0));
+        const auto stoppedAt = scrollPosition();
+        QVERIFY(!QTest::qWaitFor([&] { return scrollPosition() != stoppedAt; }, 80));
+    }
+    QVERIFY(fixture.runtime().history().undo(fixture.command()));
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), original);
     QVERIFY(!historyManager->canUndo());
 }
 
+void NativeDesktopTests::rhiCtrlDraggingANoteCopiesTheSelection_data() {
+    QTest::addColumn<bool>("heldBeforePress");
+    QTest::newRow("held-before-press") << true;
+    QTest::newRow("pressed-during-drag") << false;
+}
+
 void NativeDesktopTests::rhiCtrlDraggingANoteCopiesTheSelection() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
+    QFETCH(bool, heldBeforePress);
     ExistingRhiNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
@@ -1413,17 +1568,44 @@ void NativeDesktopTests::rhiCtrlDraggingANoteCopiesTheSelection() {
     QVERIFY(note);
     const auto press = fixture.pointFor(720, 60);
     const auto release = fixture.pointFor(1200, 62);
-    QVERIFY(canvas.rect().contains(press));
-    QVERIFY(canvas.rect().contains(release));
+    QVERIFY(canvas.boundingRect().toRect().contains(press));
+    QVERIFY(canvas.boundingRect().toRect().contains(release));
     const auto before = fixture.runtime().documentVersion();
     const auto original = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
 
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
-    fixture.moveTo(release);
-    // With no pointer event in between, holding Ctrl has to turn the running move
-    // into a copy: the note stays put and the preview shows where the copy lands.
-    QTest::keyPress(&canvas, Qt::Key_Control);
-    QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 1);
+    if (heldBeforePress) {
+        const auto stationary = fixture.pointFor(600, 60);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, stationary);
+        QTest::keyPress(canvas.window(), Qt::Key_Control);
+        for (const auto &preview : appStatus->pianoRollNoteEditPreview.get()) {
+            QCOMPARE(preview.rStart, 480);
+            QCOMPARE(preview.keyIndex, 60);
+        }
+        QTest::keyRelease(canvas.window(), Qt::Key_Control);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, stationary);
+        QCOMPARE(fixture.runtime().documentVersion(), before);
+        QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), original);
+        QVERIFY(!historyManager->canUndo());
+    }
+    const auto modifiers = heldBeforePress ? Qt::ControlModifier : Qt::NoModifier;
+    QTest::mousePress(canvas.window(), Qt::LeftButton, modifiers, press);
+    if (heldBeforePress) {
+        QMouseEvent move(QEvent::MouseMove, release, canvas.mapToGlobal(release), Qt::NoButton,
+                         Qt::LeftButton, Qt::ControlModifier);
+        QApplication::sendEvent(canvas.window(), &move);
+    } else {
+        QTest::mouseMove(canvas.window(), release);
+        QCOMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 1);
+        QCOMPARE(appStatus->pianoRollNoteEditPreview.get().first().id, fixture.noteId);
+        QTest::keyPress(canvas.window(), Qt::Key_Control);
+    }
+    auto releaseControl = qScopeGuard([&] {
+        if (!heldBeforePress)
+            QTest::keyRelease(canvas.window(), Qt::Key_Control);
+    });
+    const auto preview = appStatus->pianoRollNoteEditPreview.get();
+    QCOMPARE(preview.size(), 1);
+    QVERIFY(preview.first().id < 0);
     QCOMPARE(note->localStart(), 480);
     QCOMPARE(note->keyIndex(), 60);
     QCOMPARE(appStatus->pianoRollNoteEditPreview.get().first().rStart, 960);
@@ -1432,8 +1614,10 @@ void NativeDesktopTests::rhiCtrlDraggingANoteCopiesTheSelection() {
     QCOMPARE(fixture.runtime().documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), original);
 
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
-    QTest::keyRelease(&canvas, Qt::Key_Control);
+    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::ControlModifier, release);
+    if (!heldBeforePress)
+        QTest::keyRelease(canvas.window(), Qt::Key_Control);
+    releaseControl.dismiss();
     QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + 1);
@@ -1463,13 +1647,13 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted_data() {
 
 void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     QFETCH(bool, platformRenderer);
     const auto restoreSoftware = preferSoftwareRhi(platformRenderer);
     if (platformRenderer && !platformRhiAvailable())
         QSKIP("No graphics backend is available for framebuffer validation");
     ExistingRhiNoteFixture fixture;
-    fixture.initialize(38400, platformRenderer);
+    fixture.initialize(38400);
     if (QTest::currentTestFailed())
         return;
     auto &canvas = *fixture.canvas;
@@ -1479,11 +1663,12 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
     QVERIFY(note);
     const auto press = fixture.pointFor(720, 60);
     const auto release = fixture.pointFor(1200, 62);
-    QVERIFY(canvas.rect().contains(press));
-    QVERIFY(canvas.rect().contains(release));
+    QVERIFY(canvas.boundingRect().toRect().contains(press));
+    QVERIFY(canvas.boundingRect().toRect().contains(release));
     auto before = fixture.runtime().documentVersion();
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
-    fixture.moveTo(release);
+    fixture.hoverAt(press);
+    QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
+    QTest::mouseMove(canvas.window(), release);
     QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), 1);
     const auto preview = appStatus->pianoRollNoteEditPreview.get().first();
     QCOMPARE(preview.rStart, 960);
@@ -1499,8 +1684,8 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
     canvas.setPlaybackPosition(nextPagePosition);
     QCOMPARE(canvas.startTick(), pageStart);
     canvas.setAutoPageTurn(false);
-    QTest::keyClick(&canvas, Qt::Key_Escape);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+    QTest::keyClick(canvas.window(), Qt::Key_Escape);
+    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, release);
     QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(note->localStart(), 480);
@@ -1523,25 +1708,25 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
         const auto originalView = canvas.viewState();
         const auto originalModel = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
         const auto selected = appStatus->selectedNotes.get();
-        const auto beforeResize = canvas.grabFramebuffer();
+        const auto beforeResize = canvas.window()->grabWindow();
         QVERIFY(!beforeResize.isNull());
         const auto beforeResizeNote =
             beforeResize.copy(regionFor(beforeResize, fixture.pointFor(840, 60)));
-        canvas.resize(originalSize.width() - 180, originalSize.height() - 120);
+        resizeCanvasWindow(canvas, originalSize.toSize() - QSize(180, 120));
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
-        const auto resized = canvas.grabFramebuffer();
+        const auto resized = canvas.window()->grabWindow();
         QVERIFY(!resized.isNull());
-        QCOMPARE(resized.size(), QSize(qRound(canvas.width() * canvas.devicePixelRatioF()),
-                                       qRound(canvas.height() * canvas.devicePixelRatioF())));
+        QCOMPARE(resized.size(), QSize(qRound(canvas.width() * canvas.window()->effectiveDevicePixelRatio()),
+                                       qRound(canvas.height() * canvas.window()->effectiveDevicePixelRatio())));
         QVERIFY(resized.size() != beforeResize.size());
         const auto resizedNoteRegion = regionFor(resized, fixture.pointFor(840, 60));
         QVERIFY(resized.rect().contains(resizedNoteRegion));
         QCOMPARE(resized.copy(resizedNoteRegion), beforeResizeNote);
-        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.pointFor(720, 60));
+        QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(720, 60));
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.noteId});
-        canvas.resize(originalSize);
+        resizeCanvasWindow(canvas, originalSize.toSize());
         QVERIFY(canvas.setViewScale(originalView.horizontalScale, originalView.verticalScale));
         QVERIFY(canvas.centerAt(originalView.centerTick, originalView.centerKeyIndex));
         fixture.waitForFrame();
@@ -1551,7 +1736,7 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
         QCOMPARE(fixture.runtime().documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), originalModel);
         QVERIFY(!historyManager->canUndo());
-        originalFrame = canvas.grabFramebuffer();
+        originalFrame = canvas.window()->grabWindow();
         QVERIFY(!originalFrame.isNull());
         QCOMPARE(originalFrame.size(), beforeResize.size());
         originalRegion = regionFor(originalFrame, fixture.pointFor(840, 60));
@@ -1561,7 +1746,7 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
         QCOMPARE(originalFrame.copy(originalRegion), beforeResize.copy(originalRegion));
         QCOMPARE(originalFrame.copy(movedRegion), beforeResize.copy(movedRegion));
 
-        const auto untrimmedFrame = canvas.grabFramebuffer();
+        const auto untrimmedFrame = canvas.window()->grabWindow();
         const auto keptRegion = regionFor(untrimmedFrame, fixture.pointFor(1320, 64));
         QVERIFY(untrimmedFrame.rect().contains(keptRegion));
         QVERIFY(fixture.runtime().project().resizeClipLeft(
@@ -1571,22 +1756,22 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
         if (QTest::currentTestFailed())
             return;
         QImage trimmedFrame;
-        QTRY_VERIFY(!(trimmedFrame = canvas.grabFramebuffer()).isNull() &&
+        QTRY_VERIFY(!(trimmedFrame = canvas.window()->grabWindow()).isNull() &&
                     trimmedFrame.copy(originalRegion) != untrimmedFrame.copy(originalRegion));
         QCOMPARE(trimmedFrame.copy(keptRegion), untrimmedFrame.copy(keptRegion));
         QVERIFY(fixture.runtime().history().undo(fixture.command()));
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
-        QTRY_COMPARE(canvas.grabFramebuffer().copy(originalRegion),
+        QTRY_COMPARE(canvas.window()->grabWindow().copy(originalRegion),
                      untrimmedFrame.copy(originalRegion));
         QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), originalModel);
         QVERIFY(!historyManager->canUndo());
         before = fixture.runtime().documentVersion();
     }
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
-    fixture.moveTo(release);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+    QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
+    QTest::mouseMove(canvas.window(), release);
+    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, release);
     QCOMPARE(note->localStart(), 960);
     QCOMPARE(note->keyIndex(), 62);
     QCOMPARE(note->length(), 480);
@@ -1598,7 +1783,7 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
         return;
     QImage movedFrame;
     if (platformRenderer) {
-        QTRY_VERIFY(!(movedFrame = canvas.grabFramebuffer()).isNull() &&
+        QTRY_VERIFY(!(movedFrame = canvas.window()->grabWindow()).isNull() &&
                     movedFrame.copy(originalRegion) != originalFrame.copy(originalRegion));
         QVERIFY(movedFrame.copy(movedRegion) != originalFrame.copy(movedRegion));
     }
@@ -1611,12 +1796,12 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
         return;
     if (platformRenderer) {
         QImage restoredFrame;
-        QTRY_VERIFY((restoredFrame = canvas.grabFramebuffer()).copy(originalRegion) ==
+        QTRY_VERIFY((restoredFrame = canvas.window()->grabWindow()).copy(originalRegion) ==
                     originalFrame.copy(originalRegion));
         QCOMPARE(restoredFrame.copy(movedRegion), originalFrame.copy(movedRegion));
     }
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.pointFor(1600, 70));
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(1600, 70));
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.noteId});
     const auto afterEditing = fixture.runtime().documentVersion();
     canvas.setAutoPageTurn(true);
@@ -1665,7 +1850,7 @@ void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion() {
     QFETCH(bool, joint);
     QFETCH(bool, cancel);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     ExistingRhiNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
@@ -1692,10 +1877,10 @@ void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion() {
         historyManager->reset();
     }
     auto *touchDevice = QTest::createTouchDevice();
-    auto touchSequence = QTest::touchEvent(&canvas, touchDevice, false);
+    auto touchSequence = QTest::touchEvent(canvas.window(), touchDevice, false);
     const auto cancelPointer = qScopeGuard([&] {
         QEvent deactivate(QEvent::WindowDeactivate);
-        QApplication::sendEvent(&canvas, &deactivate);
+        QApplication::sendEvent(canvas.window(), &deactivate);
     });
     if (touch) {
         const auto center = fixture.pointFor(720, 60);
@@ -1705,23 +1890,28 @@ void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion() {
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
+        // A mouse can reclaim hover between the selection tap and the next
+        // contact on a hybrid device. The finger still owns its resize handle.
+        QTest::mouseMove(canvas.window(), fixture.pointFor(720, 64));
     }
     const auto inset = touch ? -5 : 2;
     const auto edgeOffset = QPoint(leftEdge ? inset : -inset, 0);
     const auto press = fixture.pointFor(leftEdge ? 480 : 960, 60) + edgeOffset;
     // Left resizing snaps down, so finish inside the requested grid cell.
     const auto release = fixture.pointFor(leftEdge ? 240 : 1200, 60) + QPoint(leftEdge ? 2 : -2, 0);
-    QVERIFY(canvas.rect().contains(press));
-    QVERIFY(canvas.rect().contains(release));
+    QVERIFY(canvas.boundingRect().toRect().contains(press));
+    QVERIFY(canvas.boundingRect().toRect().contains(release));
     const auto before = fixture.runtime().documentVersion();
     const auto beforeProject = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
     if (touch) {
         touchSequence.press(0, press).commit();
         touchSequence.move(0, release).commit();
     } else {
-        QTest::mousePress(&canvas, Qt::LeftButton, joint ? Qt::ShiftModifier : Qt::NoModifier,
+        fixture.hoverAt(press);
+        QTRY_COMPARE(canvas.cursor().shape(), Qt::SizeHorCursor);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, joint ? Qt::ShiftModifier : Qt::NoModifier,
                           press);
-        fixture.moveTo(release);
+        QTest::mouseMove(canvas.window(), release);
     }
     QTRY_COMPARE(appStatus->pianoRollNoteEditPreview.get().size(), joint ? 2 : 1);
     const auto previews = appStatus->pianoRollNoteEditPreview.get();
@@ -1750,12 +1940,12 @@ void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion() {
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), beforeProject);
     if (cancel) {
         QEvent deactivate(QEvent::WindowDeactivate);
-        QApplication::sendEvent(&canvas, &deactivate);
+        QApplication::sendEvent(canvas.window(), &deactivate);
     }
     if (touch)
         touchSequence.release(0, release).commit();
     else
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, release);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
     if (cancel) {
@@ -1778,10 +1968,10 @@ void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion() {
         return;
     const auto extendedArea = fixture.pointFor(leftEdge ? 360 : 1080, 60);
     const auto vacatedNeighborArea = fixture.pointFor(leftEdge ? 360 : 1080, 64);
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, extendedArea);
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, extendedArea);
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.noteId});
     if (neighbor) {
-        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, vacatedNeighborArea);
+        QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, vacatedNeighborArea);
         QVERIFY(appStatus->selectedNotes.get().isEmpty());
     }
     QVERIFY(fixture.runtime().history().undo(fixture.command()));
@@ -1792,10 +1982,10 @@ void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion() {
     if (QTest::currentTestFailed())
         return;
     if (neighbor) {
-        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, vacatedNeighborArea);
+        QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, vacatedNeighborArea);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{neighbor->id()});
     }
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, extendedArea);
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, extendedArea);
     QVERIFY(appStatus->selectedNotes.get().isEmpty());
     QVERIFY(!historyManager->canUndo());
     QVERIFY(historyManager->canRedo());
@@ -1805,9 +1995,9 @@ void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion() {
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
-        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, vacatedNeighborArea);
+        QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, vacatedNeighborArea);
         QVERIFY(appStatus->selectedNotes.get().isEmpty());
-        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, extendedArea);
+        QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, extendedArea);
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.noteId});
     }
 }
@@ -1830,7 +2020,7 @@ void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically() {
     QFETCH(bool, acrossCurves);
     QFETCH(bool, edgeScroll);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     ExistingRhiNoteFixture fixture;
     fixture.initialize(edgeScroll ? 38400 : 3840);
     if (QTest::currentTestFailed())
@@ -1891,16 +2081,16 @@ void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically() {
         }
         const auto start = fixture.pointFor(360, acrossCurves ? 60.5 : 64);
         const auto end = fixture.pointFor(acrossCurves ? 2040 : 1200, acrossCurves ? 59.5 : 59);
-        QVERIFY(canvas.rect().contains(start) && canvas.rect().contains(end));
-        fixture.moveTo(start);
-        QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, start);
-        QTest::mouseMove(&canvas, end);
+        QVERIFY(canvas.boundingRect().toRect().contains(start) && canvas.boundingRect().toRect().contains(end));
+        fixture.hoverAt(start);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas.window(), end);
         fixture.waitForFrame(QEventLoop::ExcludeUserInputEvents);
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(fixture.runtime().documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), beforeModel);
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, end);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, end);
         QCoreApplication::processEvents();
         fixture.waitForFrame();
     };
@@ -1910,30 +2100,31 @@ void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically() {
         release.setX(canvas.width() - 2);
     const auto releasePointer = [&] {
         if (edgeScroll)
-            QTest::mouseRelease(canvas.windowHandle(), Qt::LeftButton, Qt::NoModifier, release);
+            QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, release);
         else
-            QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+            QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, release);
     };
     const auto cancelPointer = qScopeGuard([&] {
         if (edgeScroll) {
             QEvent deactivate(QEvent::WindowDeactivate);
-            QApplication::sendEvent(&canvas, &deactivate);
+            QApplication::sendEvent(canvas.window(), &deactivate);
             releasePointer();
         }
     });
     const auto dragGroup = [&] {
         const auto startTick = canvas.startTick();
-        fixture.moveTo(press);
+        fixture.hoverAt(press);
         if (edgeScroll) {
-            QVERIFY(canvas.windowHandle());
+            QVERIFY(canvas.window());
             // The scroll timer checks Qt's application-wide mouse-button state.
-            QTest::mousePress(canvas.windowHandle(), Qt::LeftButton, Qt::NoModifier, press);
-            QCursor::setPos(canvas.mapToGlobal(release));
-            QTest::mouseMove(canvas.windowHandle(), release);
+            QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
+            QCursor::setPos(canvas.mapToGlobal(release).toPoint());
+            QTest::mouseMove(canvas.window(), release);
             QVERIFY(QGuiApplication::mouseButtons().testFlag(Qt::LeftButton));
+            sendStationaryHover(canvas, press);
         } else {
-            QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
-            QTest::mouseMove(&canvas, release);
+            QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
+            QTest::mouseMove(canvas.window(), release);
         }
         fixture.waitForFrame(QEventLoop::ExcludeUserInputEvents);
         if (edgeScroll) {
@@ -1951,7 +2142,7 @@ void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically() {
     QVERIFY(editSessionManager->hasActiveTransaction());
     QCOMPARE(anchors(), initial);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), beforeModel);
-    QTest::keyClick(&canvas, Qt::Key_Escape);
+    QTest::keyClick(canvas.window(), Qt::Key_Escape);
     releasePointer();
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(fixture.runtime().documentVersion(), before);
@@ -2009,7 +2200,7 @@ void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically() {
 void NativeDesktopTests::rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor() {
     QFETCH(bool, crossCurve);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     ExistingRhiNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
@@ -2043,9 +2234,9 @@ void NativeDesktopTests::rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor(
     historyManager->reset();
     const auto before = fixture.runtime().documentVersion();
     const auto position = fixture.pointFor(960, 62);
-    QVERIFY(canvas.rect().contains(position));
-    QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, position);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, position);
+    QVERIFY(canvas.boundingRect().toRect().contains(position));
+    QTest::mouseDClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, position);
+    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, position);
     QVERIFY(anchorCurve());
     QCOMPARE(anchorCurve()->nodes().count(), 3);
     const auto *inserted = anchorCurve()->nodes().toList().at(1);
@@ -2061,13 +2252,13 @@ void NativeDesktopTests::rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor(
         return;
     const auto beforeAppend = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
     const auto appendPosition = fixture.pointFor(1680, 61);
-    QTest::mouseMove(canvas.windowHandle(), appendPosition);
+    QTest::mouseMove(canvas.window(), appendPosition);
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), beforeAppend);
     QCOMPARE(anchorCurve()->nodes().toList().last()->interpMode(), AnchorNode::None);
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, appendPosition);
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, appendPosition);
     QCOMPARE(anchorCurve()->nodes().count(), 4);
     const auto appendedNodes = anchorCurve()->nodes().toList();
     QVERIFY(qAbs(appendedNodes.last()->pos() - 1680) <= tickPerPixel);
@@ -2082,16 +2273,16 @@ void NativeDesktopTests::rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor(
     const auto press = fixture.pointFor(insertedTick, 62);
     const auto targetTick = crossCurve ? 2400 : insertedTick + 240;
     const auto release = fixture.pointFor(targetTick, 61);
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
-    fixture.moveTo(release);
+    QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
+    QTest::mouseMove(canvas.window(), release);
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
     QVERIFY(editSessionManager->hasActiveTransaction());
     QCOMPARE(inserted->pos(), insertedTick);
     QCOMPARE(inserted->value(), 6200);
-    QTest::keyClick(&canvas, Qt::Key_Escape);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+    QTest::keyClick(canvas.window(), Qt::Key_Escape);
+    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, release);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(fixture.runtime().documentVersion(), beforeCancel);
     QCOMPARE(historyManager->nextUndoEntry(), historyEntry);
@@ -2103,13 +2294,13 @@ void NativeDesktopTests::rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor(
     if (QTest::currentTestFailed())
         return;
     if (crossCurve) {
-        QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
-        fixture.moveTo(release);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mouseMove(canvas.window(), release);
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), beforeAppend);
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, release);
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QCOMPARE(anchorCurve()->nodes().count(), 2);
         const auto *target =
@@ -2131,15 +2322,15 @@ void NativeDesktopTests::rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor(
                 nodeIds.append(node->id());
         }
         const auto beforeMerge = fixture.runtime().documentVersion();
-        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.pointFor(1440, 60));
+        QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(1440, 60));
         const auto nextEndpoint = fixture.pointFor(1920, 60);
-        QTest::mouseMove(canvas.windowHandle(), nextEndpoint);
+        QTest::mouseMove(canvas.window(), nextEndpoint);
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), beforeAppend);
         QCOMPARE(fixture.runtime().documentVersion(), beforeMerge);
-        QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, nextEndpoint);
+        QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, nextEndpoint);
         QCOMPARE(pitch->curves(Param::Edited).size(), 1);
         QVERIFY(anchorCurve());
         const auto mergedNodes = anchorCurve()->nodes().toList();
@@ -2174,7 +2365,7 @@ void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically_data() {
 
 void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     QFETCH(bool, penEraser);
     QFETCH(bool, edgeScroll);
     ExistingRhiNoteFixture fixture;
@@ -2194,7 +2385,7 @@ void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically() {
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(!canvas.rect().contains(fixture.pointFor(secondCenterTick, 62)));
+        QVERIFY(!canvas.boundingRect().toRect().contains(fixture.pointFor(secondCenterTick, 62)));
         historyManager->reset();
     }
     canvas.setEditMode(penEraser ? ClipEditorGlobal::DrawNote : ClipEditorGlobal::EraseNote);
@@ -2202,7 +2393,7 @@ void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically() {
     auto second = fixture.pointFor(1440, 62);
     if (edgeScroll)
         second.setX(canvas.width() - 2);
-    QVERIFY(canvas.rect().contains(first) && canvas.rect().contains(second));
+    QVERIFY(canvas.boundingRect().toRect().contains(first) && canvas.boundingRect().toRect().contains(second));
     const QList<int> erased{fixture.noteId, fixture.secondNoteId};
     const auto before = fixture.runtime().documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
@@ -2212,9 +2403,9 @@ void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically() {
         QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 2);
     const auto cancelPointer = qScopeGuard([&] {
         QEvent deactivate(QEvent::WindowDeactivate);
-        QApplication::sendEvent(&canvas, &deactivate);
+        QApplication::sendEvent(canvas.window(), &deactivate);
         if (edgeScroll)
-            QTest::mouseRelease(canvas.windowHandle(), Qt::LeftButton, Qt::NoModifier, second);
+            QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, second);
     });
     const auto press = [&] {
         if (edgeScroll) {
@@ -2222,44 +2413,44 @@ void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically() {
             fixture.waitForFrame();
             if (QTest::currentTestFailed())
                 return;
-            QTest::mousePress(canvas.windowHandle(), Qt::LeftButton, Qt::NoModifier, first);
+            QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, first);
             QVERIFY(QGuiApplication::mouseButtons().testFlag(Qt::LeftButton));
             return;
         }
         if (penEraser)
-            QVERIFY(TestSupport::sendTabletEvent(canvas, pen, QEvent::TabletPress, first, 0.7,
+            QVERIFY(TestSupport::sendTabletEvent(*canvas.window(), pen, QEvent::TabletPress, first, 0.7,
                                                  Qt::LeftButton, Qt::LeftButton));
         else
-            QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, first);
+            QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, first);
     };
     const auto move = [&] {
         if (edgeScroll) {
             const auto startTick = canvas.startTick();
-            QCursor::setPos(canvas.mapToGlobal(second));
-            QTest::mouseMove(canvas.windowHandle(), second);
+            QCursor::setPos(canvas.mapToGlobal(second).toPoint());
+            QTest::mouseMove(canvas.window(), second);
             QTRY_VERIFY(canvas.startTick() > startTick);
             QTRY_VERIFY(appStatus->pianoRollNoteErasePreview.get().contains(fixture.secondNoteId));
             return;
         }
         if (penEraser)
-            QVERIFY(TestSupport::sendTabletEvent(canvas, pen, QEvent::TabletMove, second, 0.7,
+            QVERIFY(TestSupport::sendTabletEvent(*canvas.window(), pen, QEvent::TabletMove, second, 0.7,
                                                  Qt::NoButton, Qt::LeftButton));
         else
-            fixture.moveTo(second);
+            QTest::mouseMove(canvas.window(), second);
     };
     const auto release = [&] {
         if (edgeScroll) {
-            QTest::mouseRelease(canvas.windowHandle(), Qt::LeftButton, Qt::NoModifier, second);
+            QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, second);
             const auto stoppedTick = canvas.startTick();
             QTest::qWait(80);
             QCOMPARE(canvas.startTick(), stoppedTick);
             return;
         }
         if (penEraser)
-            QVERIFY(TestSupport::sendTabletEvent(canvas, pen, QEvent::TabletRelease, second, 0,
+            QVERIFY(TestSupport::sendTabletEvent(*canvas.window(), pen, QEvent::TabletRelease, second, 0,
                                                  Qt::LeftButton, Qt::NoButton));
         else
-            QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, second);
+            QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, second);
     };
     press();
     move();
@@ -2269,7 +2460,7 @@ void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically() {
     QVERIFY(editSessionManager->hasActiveTransaction());
     QCOMPARE(fixture.clip->notes().count(), 2);
     QCOMPARE(fixture.runtime().documentVersion(), before);
-    QTest::keyClick(&canvas, Qt::Key_Escape);
+    QTest::keyClick(canvas.window(), Qt::Key_Escape);
     release();
     QVERIFY(appStatus->pianoRollNoteErasePreview.get().isEmpty());
     QVERIFY(!editSessionManager->hasActiveTransaction());
@@ -2306,7 +2497,7 @@ void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically() {
         if (QTest::currentTestFailed())
             return;
     }
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, first);
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, first);
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.noteId});
     if (edgeScroll) {
         QVERIFY(canvas.centerAt(secondCenterTick, 62));
@@ -2315,7 +2506,7 @@ void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically() {
             return;
         second = fixture.pointFor(secondCenterTick, 62);
     }
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, second);
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, second);
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.secondNoteId});
 }
 
@@ -2328,7 +2519,7 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes_data() {
 void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     QFETCH(bool, touch);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     ExistingRhiNoteFixture fixture;
     fixture.initialize(38400);
     if (QTest::currentTestFailed())
@@ -2345,76 +2536,83 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
         true, QStringLiteral("la")));
     historyManager->reset();
     auto *touchDevice = QTest::createTouchDevice();
-    auto touchSequence = QTest::touchEvent(&canvas, touchDevice, false);
+    auto touchSequence = QTest::touchEvent(canvas.window(), touchDevice, false);
     const auto cancelPointer = qScopeGuard([&] {
         QEvent deactivate(QEvent::WindowDeactivate);
-        QApplication::sendEvent(&canvas, &deactivate);
+        QApplication::sendEvent(canvas.window(), &deactivate);
     });
     const auto beginEditing = [&](const QPoint &position, const QString &role) {
-        QVERIFY(canvas.rect().contains(position));
+        QVERIFY(canvas.boundingRect().toRect().contains(position));
         if (touch) {
             for (int tap = 0; tap < 2; ++tap) {
                 touchSequence.press(0, position).commit();
                 touchSequence.release(0, position).commit();
             }
         } else {
-            QTest::mouseDClick(&canvas, Qt::LeftButton, Qt::NoModifier, position);
-            QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, position);
+            QTest::mouseDClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, position);
+            QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, position);
         }
-        auto *edit = canvas.findChild<QLineEdit *>();
+        auto *edit =
+            canvas.findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
         QVERIFY(edit);
-        QTRY_VERIFY(edit->isVisible() && edit->hasFocus());
-        QCOMPARE(edit->property("editRole").toString(), role);
-        if (touch) {
-            const auto version = fixture.runtime().documentVersion();
-            const auto *undoBeforeTouch = historyManager->nextUndoEntry();
-            const auto left = edit->mapTo(&canvas, QPoint(3, edit->height() / 2));
-            const auto right = edit->mapTo(&canvas, QPoint(edit->width() - 4, edit->height() / 2));
-            touchSequence.press(0, right).commit();
-            touchSequence.move(0, left).commit();
-            QVERIFY(edit->hasSelectedText());
-            QTouchEvent cancel(QEvent::TouchCancel, touchDevice);
-            cancel.setAccepted(false);
-            QApplication::sendEvent(&canvas, &cancel);
-            QVERIFY(cancel.isAccepted());
-            touchSequence.release(0, left).commit();
-            QVERIFY(edit->isVisible() && edit->hasFocus());
-            QCOMPARE(fixture.runtime().documentVersion(), version);
-            QCOMPARE(historyManager->nextUndoEntry(), undoBeforeTouch);
-            QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
-            touchSequence.press(0, right).commit();
-            touchSequence.move(0, left).commit();
-            QVERIFY(edit->hasSelectedText());
-            touchSequence.release(0, left).commit();
-            QVERIFY(edit->isVisible());
-            QCOMPARE(fixture.runtime().documentVersion(), version);
-            QCOMPARE(historyManager->nextUndoEntry(), undoBeforeTouch);
-            QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
-        }
+        QTRY_VERIFY(edit->isVisible() && edit->hasActiveFocus());
+        const auto *accessible = QAccessible::queryAccessibleInterface(edit);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name),
+                 QCoreApplication::translate("PianoRollCanvasItem", role.toUtf8().constData()));
     };
     beginEditing(fixture.pointFor(720, 60), QStringLiteral("Lyric"));
     if (QTest::currentTestFailed())
         return;
-    auto *edit = canvas.findChild<QLineEdit *>();
-    QCOMPARE(edit->text(), QStringLiteral("la"));
-    QTest::keySequence(edit, QKeySequence::SelectAll);
-    QTest::keyClicks(edit, "hello world");
-    QTest::keyClick(edit, Qt::Key_Tab);
+    auto *edit =
+        canvas.findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("la"));
+    if (touch) {
+        const auto version = fixture.runtime().documentVersion();
+        const auto *undoBeforeTouch = historyManager->nextUndoEntry();
+        const auto view = canvas.viewState();
+        const auto left = edit->mapToScene({3, edit->height() / 2}).toPoint();
+        const auto right = edit->mapToScene({edit->width() - 4, edit->height() / 2}).toPoint();
+        for (const bool cancel : {true, false}) {
+            touchSequence.press(0, right).commit();
+            touchSequence.release(0, right).commit();
+            QCOMPARE(edit->property("selectedText").toString(), QString());
+
+            touchSequence.press(0, right).commit();
+            touchSequence.move(0, left).commit();
+            QTRY_COMPARE(edit->property("selectedText").toString(), QStringLiteral("la"));
+            if (cancel) {
+                QWindowSystemInterface::handleTouchCancelEvent<
+                    QWindowSystemInterface::SynchronousDelivery>(canvas.window(), touchDevice);
+            } else {
+                touchSequence.release(0, left).commit();
+                QCOMPARE(edit->property("selectedText").toString(), QStringLiteral("la"));
+            }
+            QVERIFY(edit->isVisible() && edit->hasActiveFocus());
+            QCOMPARE(canvas.viewState(), view);
+            QCOMPARE(fixture.runtime().documentVersion(), version);
+            QCOMPARE(historyManager->nextUndoEntry(), undoBeforeTouch);
+            QVERIFY(appStatus->pianoRollNoteEditPreview.get().isEmpty());
+        }
+    }
+    QTest::keySequence(canvas.window(), QKeySequence::SelectAll);
+    typeText(canvas.window(), "hello world");
+    QTest::keyClick(canvas.window(), Qt::Key_Tab);
     QCOMPARE(first->lyric(), QStringLiteral("hello world"));
-    QTRY_VERIFY(edit->isVisible() && edit->hasFocus());
-    QCOMPARE(edit->text(), QStringLiteral("li"));
+    QTRY_VERIFY(edit->isVisible() && edit->hasActiveFocus());
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("li"));
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{second->id()});
-    QTest::keySequence(edit, QKeySequence::SelectAll);
-    QTest::keyClicks(edit, "world");
-    QTest::keyClick(edit, Qt::Key_Backtab);
+    QTest::keySequence(canvas.window(), QKeySequence::SelectAll);
+    typeText(canvas.window(), "world");
+    QTest::keyClick(canvas.window(), Qt::Key_Backtab);
     QCOMPARE(second->lyric(), QStringLiteral("world"));
-    QTRY_VERIFY(edit->isVisible() && edit->hasFocus());
-    QCOMPARE(edit->text(), QStringLiteral("hello world"));
+    QTRY_VERIFY(edit->isVisible() && edit->hasActiveFocus());
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("hello world"));
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{first->id()});
     const auto beforeCancel = fixture.runtime().documentVersion();
-    QTest::keySequence(edit, QKeySequence::SelectAll);
-    QTest::keyClicks(edit, "discard this");
-    QTest::keyClick(edit, Qt::Key_Escape);
+    QTest::keySequence(canvas.window(), QKeySequence::SelectAll);
+    typeText(canvas.window(), "discard this");
+    QTest::keyClick(canvas.window(), Qt::Key_Escape);
     QTRY_VERIFY(!edit->isVisible());
     QCOMPARE(first->lyric(), QStringLiteral("hello world"));
     QCOMPARE(fixture.runtime().documentVersion(), beforeCancel);
@@ -2428,14 +2626,10 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
         return;
     auto *tooltip = canvas.findChild<ToolTip *>();
     QVERIFY(tooltip);
-    QSignalSpy hoverCleared(&canvas, &PianoRollRhiWidget::keyHoverCleared);
-    QSignalSpy keyHovered(&canvas, &PianoRollRhiWidget::keyHovered);
+    QSignalSpy hoverCleared(&canvas, &PianoRollCanvasItem::keyHoverCleared);
+    QSignalSpy keyHovered(&canvas, &PianoRollCanvasItem::keyHovered);
     const auto hoverAt = [&](const QPoint &position) {
-        QCursor::setPos(canvas.mapToGlobal(position));
-        QCoreApplication::processEvents();
-        QMouseEvent move(QEvent::MouseMove, position, canvas.mapToGlobal(position), Qt::NoButton,
-                         Qt::NoButton, Qt::NoModifier);
-        QApplication::sendEvent(&canvas, &move);
+        TestSupport::hoverWindowAtGlobal(*canvas.window(), canvas.mapToGlobal(position).toPoint());
     };
     hoverAt(fixture.pointFor(720, 60));
     QTRY_VERIFY2(tooltip->isVisible(), qPrintable(recentInput.join('\n')));
@@ -2444,7 +2638,7 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     QCOMPARE(tooltipText.toPlainText(), first->lyric());
     const auto clears = hoverCleared.size();
     QEvent leave(QEvent::Leave);
-    QApplication::sendEvent(&canvas, &leave);
+    QApplication::sendEvent(canvas.window(), &leave);
     QCOMPARE(hoverCleared.size(), clears + 1);
     QCOMPARE(canvas.cursor().shape(), Qt::ArrowCursor);
     QTRY_VERIFY(!tooltip->isVisible());
@@ -2476,8 +2670,8 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
         beginEditing(fixture.pointFor(720, 60), QStringLiteral("Lyric"));
         if (QTest::currentTestFailed())
             return;
-        QTest::keySequence(edit, QKeySequence::SelectAll);
-        QTest::keyClicks(edit, "committed on tool change");
+        QTest::keySequence(canvas.window(), QKeySequence::SelectAll);
+        typeText(canvas.window(), "committed on tool change");
         QCOMPARE(fixture.runtime().documentVersion(), beforeMode);
         canvas.setEditMode(ClipEditorGlobal::DrawNote);
         QTRY_VERIFY(!edit->isVisible());
@@ -2492,11 +2686,11 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
         const auto committedText = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
         const auto drawFrom = fixture.pointFor(2400, 64);
         const auto drawTo = fixture.pointFor(2880, 64);
-        QVERIFY(canvas.rect().contains(drawFrom) && canvas.rect().contains(drawTo));
-        QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, drawFrom);
-        fixture.moveTo(drawTo);
+        QVERIFY(canvas.boundingRect().toRect().contains(drawFrom) && canvas.boundingRect().toRect().contains(drawTo));
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, drawFrom);
+        QTest::mouseMove(canvas.window(), drawTo);
         QCOMPARE(fixture.clip->notes().count(), 2);
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, drawTo);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, drawTo);
         QCOMPARE(fixture.clip->notes().count(), 3);
         QCOMPARE(fixture.runtime().documentVersion().revision, beforeMode.revision + 2);
         QVERIFY(!editSessionManager->hasActiveTransaction());
@@ -2522,10 +2716,10 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
         beginEditing(fixture.pointFor(720, 60), QStringLiteral("Lyric"));
         if (QTest::currentTestFailed())
             return;
-        QTest::keySequence(edit, QKeySequence::SelectAll);
-        QTest::keyClick(edit, Qt::Key_Backspace);
-        QVERIFY(edit->text().isEmpty());
-        QTest::keyClick(edit, Qt::Key_Return);
+        QTest::keySequence(canvas.window(), QKeySequence::SelectAll);
+        QTest::keyClick(canvas.window(), Qt::Key_Backspace);
+        QVERIFY(edit->property("text").toString().isEmpty());
+        QTest::keyClick(canvas.window(), Qt::Key_Return);
         QTRY_VERIFY(!edit->isVisible());
         QCOMPARE(first->lyric(), QStringLiteral("ah"));
         QCOMPARE(second->lyric(), QStringLiteral("li"));
@@ -2542,9 +2736,9 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     beginEditing(fixture.pointFor(720, 60), QStringLiteral("Lyric"));
     if (QTest::currentTestFailed())
         return;
-    QTest::keySequence(edit, QKeySequence::SelectAll);
-    QTest::keyClicks(edit, "discarded after deleting the note");
-    const auto pendingText = edit->text();
+    QTest::keySequence(canvas.window(), QKeySequence::SelectAll);
+    typeText(canvas.window(), "discarded after deleting the note");
+    const auto pendingText = edit->property("text").toString();
     QVERIFY(fixture.runtime().notes().setPronunciation(
         fixture.command(), Automation::ClipId(fixture.clip->id()), Automation::NoteId(second->id()),
         true, QStringLiteral("lu")));
@@ -2552,12 +2746,12 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     if (QTest::currentTestFailed())
         return;
     QVERIFY(edit->isVisible());
-    QCOMPARE(edit->text(), pendingText);
+    QCOMPARE(edit->property("text").toString(), pendingText);
     QCOMPARE(first->lyric(), QStringLiteral("la"));
     historyManager->undo();
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), contentBeforeRemoval);
     QVERIFY(edit->isVisible());
-    QCOMPARE(edit->text(), pendingText);
+    QCOMPARE(edit->property("text").toString(), pendingText);
     const auto beforeRemoval = fixture.runtime().documentVersion();
     QVERIFY(fixture.runtime().notes().removeNotes(fixture.command(),
                                                   Automation::ClipId(fixture.clip->id()),
@@ -2582,10 +2776,10 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     beginEditing(pronunciationPosition, QStringLiteral("Pronunciation"));
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(edit->text(), QStringLiteral("la"));
-    QTest::keySequence(edit, QKeySequence::SelectAll);
-    QTest::keyClicks(edit, "lu");
-    QTest::keyClick(edit, Qt::Key_Return);
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("la"));
+    QTest::keySequence(canvas.window(), QKeySequence::SelectAll);
+    typeText(canvas.window(), "lu");
+    QTest::keyClick(canvas.window(), Qt::Key_Return);
     QTRY_VERIFY(!edit->isVisible());
     QCOMPARE(first->pronunciation().edited, QStringLiteral("lu"));
     QCOMPARE(first->pronunciation().result(), QStringLiteral("lu"));
@@ -2596,8 +2790,8 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     beginEditing(pronunciationPosition, QStringLiteral("Pronunciation"));
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(edit->text(), QStringLiteral("la"));
-    QTest::keyClick(edit, Qt::Key_Escape);
+    QCOMPARE(edit->property("text").toString(), QStringLiteral("la"));
+    QTest::keyClick(canvas.window(), Qt::Key_Escape);
 }
 
 void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit_data() {
@@ -2613,7 +2807,7 @@ void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit_data() {
 
 void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     QFETCH(EditorViewGlobal::PianoRollEditMode, mode);
     QFETCH(bool, penEraser);
     QFETCH(bool, finger);
@@ -2644,7 +2838,7 @@ void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit() {
     const auto before = fixture.runtime().documentVersion();
     const auto start = fixture.pointFor(480, 61);
     const auto finish = fixture.pointFor(960, 63);
-    QVERIFY(canvas.rect().contains(start) && canvas.rect().contains(finish));
+    QVERIFY(canvas.boundingRect().toRect().contains(start) && canvas.boundingRect().toRect().contains(finish));
     const auto unchanged = [&] {
         QCOMPARE(pitch->curves(Param::Edited).size(), 1);
         const auto *curve = dynamic_cast<const DrawCurve *>(pitch->curves(Param::Edited).first());
@@ -2656,49 +2850,49 @@ void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit() {
         QPointingDevice::PointerType::Eraser,
         QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 2);
     auto *touchDevice = QTest::createTouchDevice();
-    auto touchSequence = QTest::touchEvent(&canvas, touchDevice, false);
+    auto touchSequence = QTest::touchEvent(canvas.window(), touchDevice, false);
     const auto fingerEditing = appOptions->general()->drawParamWithFinger;
     if (finger)
         appOptions->general()->drawParamWithFinger = true;
     const auto cancelPointer = qScopeGuard([&] {
         if (finger) {
             QTouchEvent cancel(QEvent::TouchCancel, touchDevice);
-            QApplication::sendEvent(&canvas, &cancel);
+            QApplication::sendEvent(canvas.window(), &cancel);
         }
         QEvent deactivate(QEvent::WindowDeactivate);
-        QApplication::sendEvent(&canvas, &deactivate);
+        QApplication::sendEvent(canvas.window(), &deactivate);
         appOptions->general()->drawParamWithFinger = fingerEditing;
     });
     const auto press = [&] {
         if (finger)
             touchSequence.press(0, start).commit();
         else if (penEraser)
-            QVERIFY(TestSupport::sendTabletEvent(canvas, pen, QEvent::TabletPress, start, 0.7,
+            QVERIFY(TestSupport::sendTabletEvent(*canvas.window(), pen, QEvent::TabletPress, start, 0.7,
                                                  Qt::LeftButton, Qt::LeftButton));
         else
-            QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, start);
+            QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, start);
     };
     const auto move = [&] {
         if (finger)
             touchSequence.move(0, finish).commit();
         else if (penEraser)
-            QVERIFY(TestSupport::sendTabletEvent(canvas, pen, QEvent::TabletMove, finish, 0.7,
+            QVERIFY(TestSupport::sendTabletEvent(*canvas.window(), pen, QEvent::TabletMove, finish, 0.7,
                                                  Qt::NoButton, Qt::LeftButton));
         else
-            fixture.moveTo(finish);
+            QTest::mouseMove(canvas.window(), finish);
     };
     const auto release = [&] {
         if (finger)
             touchSequence.release(0, finish).commit();
         else if (penEraser)
-            QVERIFY(TestSupport::sendTabletEvent(canvas, pen, QEvent::TabletRelease, finish, 0,
+            QVERIFY(TestSupport::sendTabletEvent(*canvas.window(), pen, QEvent::TabletRelease, finish, 0,
                                                  Qt::LeftButton, Qt::NoButton));
         else
-            QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, finish);
+            QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, finish);
     };
     press();
     move();
-    QVERIFY(editSessionManager->hasActiveTransaction());
+    QTRY_VERIFY(editSessionManager->hasActiveTransaction());
     unchanged();
     QCOMPARE(fixture.runtime().documentVersion(), before);
     fixture.waitForFrame();
@@ -2707,9 +2901,9 @@ void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit() {
     if (finger) {
         QTouchEvent cancel(QEvent::TouchCancel, touchDevice);
         cancel.setAccepted(false);
-        QApplication::sendEvent(&canvas, &cancel);
+        QApplication::sendEvent(canvas.window(), &cancel);
     } else {
-        QTest::keyClick(&canvas, Qt::Key_Escape);
+        QTest::keyClick(canvas.window(), Qt::Key_Escape);
     }
     release();
     QVERIFY(!editSessionManager->hasActiveTransaction());
@@ -2755,10 +2949,22 @@ void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit() {
     historyManager->undo();
     unchanged();
     QVERIFY(!historyManager->canUndo());
+    if (mode == EditorViewGlobal::ErasePitch) {
+        canvas.setEditMode(EditorViewGlobal::DrawPitch);
+        QTest::mousePress(canvas.window(), Qt::RightButton, {}, start);
+        QTest::mouseMove(canvas.window(), finish);
+        QTest::mouseRelease(canvas.window(), Qt::RightButton, {}, finish);
+        QVERIFY(!sampleAt(720));
+        QCOMPARE(sampleAt(200), std::optional<int>(6100));
+        QCOMPARE(sampleAt(1500), std::optional<int>(6100));
+        QVERIFY(historyManager->canUndo());
+        historyManager->undo();
+        unchanged();
+    }
     if (penEraser) {
-        QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, start);
-        fixture.moveTo(finish);
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, finish);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas.window(), finish);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, finish);
         checkDrawnSample();
         historyManager->undo();
         unchanged();
@@ -2776,7 +2982,7 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase_data() {
 void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
     QFETCH(bool, refusedPen);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     if (refusedPen && QGuiApplication::platformName() == QStringLiteral("windows"))
         QSKIP("Windows native pen hover requires pointer messages from a physical device");
     ExistingRhiNoteFixture fixture;
@@ -2786,15 +2992,38 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
     auto &canvas = *fixture.canvas;
     canvas.setEditMode(ClipEditorGlobal::SplitNote);
     const auto before = fixture.runtime().documentVersion();
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.pointFor(480, 60));
+    const QColor splitColor(238, 62, 169);
+    canvas.setSplitLineColor(splitColor);
+    const auto linePosition = fixture.pointFor(720, 60);
+    const auto splitLineVisible = [&] {
+        const auto frame = canvas.window()->grabWindow();
+        const auto physical = linePosition * frame.devicePixelRatio();
+        const QRect region(physical - QPoint(2, 2), QSize(5, 5));
+        const auto samples = region.intersected(frame.rect());
+        for (int y = samples.top(); y <= samples.bottom(); ++y)
+            for (int x = samples.left(); x <= samples.right(); ++x)
+                if (frame.pixelColor(x, y) == splitColor)
+                    return true;
+        return false;
+    };
+    const bool canInspectPixels =
+        canvas.window()->rendererInterface()->graphicsApi() != QSGRendererInterface::Null;
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(480, 60));
     QCOMPARE(fixture.clip->notes().count(), 1);
     QCOMPARE(fixture.runtime().documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
     const auto position = fixture.pointFor(730, 60);
-    QTest::mouseMove(canvas.windowHandle(), position);
+    QTest::mouseMove(canvas.window(), position);
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
+    if (canInspectPixels) {
+        QTRY_VERIFY(splitLineVisible());
+        QTest::mouseMove(canvas.window(), fixture.pointFor(1440, 64));
+        QTRY_VERIFY(!splitLineVisible());
+        QTest::mouseMove(canvas.window(), position);
+        QTRY_VERIFY(splitLineVisible());
+    }
     QCOMPARE(fixture.clip->notes().count(), 1);
     QCOMPARE(fixture.runtime().documentVersion(), before);
     if (refusedPen) {
@@ -2811,15 +3040,15 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
             QApplication::sendEvent(qApp, &leave);
         };
         const auto restorePointer = qScopeGuard(leaveRange);
-        TestSupport::sendTabletEvent(canvas, eraser, QEvent::TabletMove, position, 0.0,
+        TestSupport::sendTabletEvent(*canvas.window(), eraser, QEvent::TabletMove, position, 0.0,
                                      Qt::NoButton, Qt::NoButton);
         QMouseEvent hover(QEvent::MouseMove, position, canvas.mapToGlobal(position), Qt::NoButton,
                           Qt::NoButton, Qt::NoModifier, &eraser);
-        QApplication::sendEvent(&canvas, &hover);
+        QApplication::sendEvent(canvas.window(), &hover);
         QTRY_COMPARE(canvas.cursor().shape(), Qt::ForbiddenCursor);
-        TestSupport::sendTabletEvent(canvas, eraser, QEvent::TabletPress, position, 0.8,
+        TestSupport::sendTabletEvent(*canvas.window(), eraser, QEvent::TabletPress, position, 0.8,
                                      Qt::LeftButton, Qt::LeftButton);
-        TestSupport::sendTabletEvent(canvas, eraser, QEvent::TabletRelease, position, 0.0,
+        TestSupport::sendTabletEvent(*canvas.window(), eraser, QEvent::TabletRelease, position, 0.0,
                                      Qt::LeftButton, Qt::NoButton);
         QCOMPARE(fixture.runtime().documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), content);
@@ -2830,11 +3059,11 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
             return;
         leaveRange();
         // Qt filters QPA mouse moves that leave the global position unchanged.
-        QTest::mouseMove(canvas.windowHandle(), position + QPoint(1, 0));
+        QTest::mouseMove(canvas.window(), position + QPoint(1, 0));
         QTRY_VERIFY(canvas.cursor().shape() != Qt::ForbiddenCursor);
-        QTest::mouseMove(canvas.windowHandle(), position);
+        QTest::mouseMove(canvas.window(), position);
     }
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, position);
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, position);
     QCOMPARE(fixture.clip->notes().count(), 2);
     const auto *first = fixture.clip->findNoteById(fixture.noteId);
     QVERIFY(first);
@@ -2852,6 +3081,8 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
     QCOMPARE(continuation->lyric(), QStringLiteral("-"));
     QCOMPARE(continuation->language(), first->language());
     QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + 1);
+    if (canInspectPixels)
+        QTRY_VERIFY(!splitLineVisible());
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
@@ -2867,13 +3098,13 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
     if (QTest::currentTestFailed())
         return;
     canvas.setEditMode(ClipEditorGlobal::Select);
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.pointFor(840, 60));
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(840, 60));
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.noteId});
 }
 
 void NativeDesktopTests::rhiContextMenuTargetsRespectPronunciationAndSelection() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     ExistingRhiNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
@@ -2888,19 +3119,19 @@ void NativeDesktopTests::rhiContextMenuTargetsRespectPronunciationAndSelection()
     historyManager->reset();
     const auto before = fixture.runtime().documentVersion();
     QList<PianoRollMenuContext> menus;
-    connect(&canvas, &PianoRollRhiWidget::contextMenuRequested, &canvas,
+    connect(&canvas, &PianoRollCanvasItem::contextMenuRequested, &canvas,
             [&](const PianoRollMenuContext &menu) { menus.append(menu); });
     const auto requestAt = [&](const QPoint &position) {
-        QVERIFY(canvas.rect().contains(position));
+        QVERIFY(canvas.boundingRect().toRect().contains(position));
         const auto count = menus.size();
-        QContextMenuEvent event(QContextMenuEvent::Mouse, position, canvas.mapToGlobal(position));
-        QApplication::sendEvent(&canvas, &event);
+        QContextMenuEvent event(QContextMenuEvent::Mouse, position, canvas.mapToGlobal(position).toPoint());
+        QApplication::sendEvent(canvas.window(), &event);
         QCOMPARE(menus.size(), count + 1);
     };
     const auto first = fixture.pointFor(720, 60);
     const auto second = fixture.pointFor(1440, 62);
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, first);
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, second);
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, first);
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::ControlModifier, second);
     const auto selected = appStatus->selectedNotes.get();
     QCOMPARE(selected.size(), 2);
     requestAt(first);
@@ -2912,12 +3143,12 @@ void NativeDesktopTests::rhiContextMenuTargetsRespectPronunciationAndSelection()
     QVERIFY(!menus.last().pronunciationTarget);
     QCOMPARE(appStatus->selectedNotes.get(), selected);
 
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.pointFor(2000, 70));
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(2000, 70));
     QVERIFY(appStatus->selectedNotes.get().isEmpty());
     const auto pronunciation =
         first + QPoint(0, qRound(ClipEditorGlobal::noteHeight * canvas.scaleY() / 2.0) + 8);
     canvas.setEditMode(ClipEditorGlobal::DrawNote);
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, pronunciation);
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, pronunciation);
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.noteId});
     QCOMPARE(fixture.clip->notes().count(), 2);
     QCOMPARE(fixture.runtime().documentVersion(), before);
@@ -2945,7 +3176,7 @@ void NativeDesktopTests::rhiContextMenuTargetsRespectPronunciationAndSelection()
 
 void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     ExistingRhiNoteFixture fixture;
     fixture.initialize(38400);
     if (QTest::currentTestFailed())
@@ -2961,10 +3192,10 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
     const auto selectRange = [&](double upperKey, double lowerKey) {
         const auto start = fixture.pointFor(240, upperKey);
         const auto end = fixture.pointFor(1800, lowerKey);
-        QVERIFY(canvas.rect().contains(start) && canvas.rect().contains(end));
+        QVERIFY(canvas.boundingRect().toRect().contains(start) && canvas.boundingRect().toRect().contains(end));
         // QTest holds simulated buttons only; defer unrelated native input until release.
-        QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, start);
-        QTest::mouseMove(&canvas, end);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas.window(), end);
         const auto preview = appStatus->selectedNotes.get();
         if (preview.size() != 2) {
             qWarning() << "Unexpected marquee preview:" << preview << "press/release:" << start
@@ -2972,8 +3203,10 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
             qWarning().noquote() << recentInput.join('\n');
         }
         QCOMPARE(preview.size(), 2);
+        sendStationaryHover(canvas, start);
+        QCOMPARE(appStatus->selectedNotes.get(), preview);
         fixture.waitForFrame(QEventLoop::ExcludeUserInputEvents);
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, end);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, end);
         QCoreApplication::processEvents();
         const auto selected = appStatus->selectedNotes.get();
         if (selected != preview) {
@@ -2989,15 +3222,15 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(fixture.runtime().documentVersion(), before);
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, fixture.pointFor(1440, 62));
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::ControlModifier, fixture.pointFor(1440, 62));
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{first->id()});
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::ControlModifier, fixture.pointFor(1440, 62));
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::ControlModifier, fixture.pointFor(1440, 62));
     QCOMPARE(appStatus->selectedNotes.get().size(), 2);
     const auto start = fixture.pointFor(720, 60);
     const auto end = fixture.pointFor(1200, 61);
     for (bool commit : {false, true}) {
-        QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, start);
-        fixture.moveTo(end);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas.window(), end);
         QVERIFY(editSessionManager->hasActiveTransaction());
         QCOMPARE(first->localStart(), 480);
         QCOMPARE(second->localStart(), 1200);
@@ -3006,8 +3239,8 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
         if (QTest::currentTestFailed())
             return;
         if (!commit)
-            QTest::keyClick(&canvas, Qt::Key_Escape);
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, end);
+            QTest::keyClick(canvas.window(), Qt::Key_Escape);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, end);
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QCOMPARE(first->localStart(), commit ? 960 : 480);
         QCOMPARE(second->localStart(), commit ? 1680 : 1200);
@@ -3023,7 +3256,7 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
     const auto editedModel = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
     const auto originalSize = canvas.size();
     const auto originalView = canvas.viewState();
-    canvas.resize(originalSize.width(), 200);
+    resizeCanvasWindow(canvas, {qRound(originalSize.width()), 200});
     QVERIFY(canvas.setViewScale(5.0, 8.0));
     QVERIFY(canvas.centerAt(1440, 62));
     fixture.waitForFrame();
@@ -3041,7 +3274,7 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
     QCOMPARE(fixture.runtime().documentVersion(), editedVersion);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), editedModel);
     QCOMPARE(historyManager->nextUndoEntry(), entry);
-    canvas.resize(originalSize);
+    resizeCanvasWindow(canvas, originalSize.toSize());
     QVERIFY(canvas.setViewScale(originalView.horizontalScale, originalView.verticalScale));
     QVERIFY(canvas.centerAt(originalView.centerTick, originalView.centerKeyIndex));
     fixture.waitForFrame();
@@ -3053,7 +3286,7 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
     QCOMPARE(first->keyIndex(), 60);
     QCOMPARE(second->keyIndex(), 62);
     QVERIFY(!historyManager->canUndo());
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.pointFor(240, 64));
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(240, 64));
     QVERIFY(appStatus->selectedNotes.get().isEmpty());
     canvas.setEditMode(ClipEditorGlobal::IntervalSelect);
     selectRange(64, 63);
@@ -3069,7 +3302,7 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
     if (QTest::currentTestFailed())
         return;
     canvas.setEditMode(ClipEditorGlobal::Select);
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, fixture.pointFor(3600, 65));
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(3600, 65));
     QVERIFY(appStatus->selectedNotes.get().isEmpty());
     selectRange(64, 58);
     if (QTest::currentTestFailed())
@@ -3081,9 +3314,9 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
 
 void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     GuiDocumentFixture fixture;
-    QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
+    QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     auto &runtime = *fixture.context->m_coreRuntime;
     const auto command = [&] {
         return Automation::CommandContext{.expected = runtime.documentVersion(),
@@ -3111,12 +3344,10 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     const auto sourceId = (*clip->notes().begin())->id();
     clipController->setClip(clip);
     appStatus->activeClipId = clip->id();
-    appOptions->developer()->editorRenderBackend =
-        DeveloperOption::EditorRenderBackend::RhiExperimental;
-    PianoRollView editor;
-    auto *canvas = editor.findChild<PianoRollRhiWidget *>();
+    TestSupport::PianoRollWindow surface;
+    auto &editor = surface.view();
+    auto *canvas = editor.findChild<PianoRollCanvasItem *>();
     QVERIFY(canvas);
-    canvas->setApi(QRhiWidget::Api::Null);
     editor.setDataContext(clip);
     const auto clearContext = qScopeGuard([&] {
         editor.setDataContext(nullptr);
@@ -3124,12 +3355,15 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     });
     const auto previousCursor = QCursor::pos();
     const auto restore = qScopeGuard([&] { QCursor::setPos(previousCursor); });
-    QSignalSpy frames(canvas, &QRhiWidget::frameSubmitted);
-    QSignalSpy failed(canvas, &QRhiWidget::renderFailed);
-    editor.resize(1000, 550);
-    editor.show();
-    editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow() && !frames.isEmpty());
+    QSignalSpy frames(canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(canvas, &EditorCanvasItem::backendFailed);
+    surface.resize(1000, 550);
+    surface.show();
+    auto *editorWindow = &surface;
+    QVERIFY(editorWindow && QTest::qWaitForWindowExposed(editorWindow));
+    surface.requestActivate();
+    QVERIFY(QTest::qWaitForWindowFocused(editorWindow));
+    QTRY_VERIFY(!frames.isEmpty());
     QVERIFY(editor.setViewScale(1, 1));
     QVERIFY(editor.centerAt(1920, 60));
     QVERIFY(editor.focusEditor());
@@ -3145,53 +3379,38 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     historyManager->reset();
     const auto runMenu = [&](QPoint position, const QString &text, bool paste, bool commit,
                              bool mixedInterpolation = false) {
-        bool entered = false;
-        QTimer respond;
-        respond.setSingleShot(true);
-        connect(&respond, &QTimer::timeout, &editor, [&] {
-            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
-            QVERIFY(menu);
-            const auto close = qScopeGuard([&] { menu->close(); });
-            entered = true;
-            QAction *action = nullptr;
-            for (auto *item : menu->actions()) {
-                if (item->text() == text)
-                    action = item;
+        const auto global = canvas->mapToGlobal(position).toPoint();
+        QTest::mouseMove(editorWindow, surface.mapFromGlobal(global));
+        QContextMenuEvent event(QContextMenuEvent::Mouse, canvas->mapToScene(position).toPoint(), global);
+        QApplication::sendEvent(editorWindow, &event);
+        const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
+        QQuickItem *menu = nullptr;
+        QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+        QCOMPARE(TestSupport::editorContextOwner(*menu), editorWindow);
+        auto *action = TestSupport::editorContextAction(*menu, text);
+        QVERIFY(action && action->isEnabled());
+        if (mixedInterpolation) {
+            for (const auto &label : {PianoRollContextMenuController::tr("Linear"),
+                                      PianoRollContextMenuController::tr("Hermite")}) {
+                auto *entry = TestSupport::editorContextAction(*menu, label);
+                QVERIFY(entry && entry->isEnabled());
+                QVERIFY(!entry->property("checked").toBool());
             }
-            QVERIFY(action && action->isEnabled());
-            if (mixedInterpolation) {
-                const auto items = menu->actions();
-                for (const auto &label : {PianoRollContextMenuController::tr("Linear"),
-                                          PianoRollContextMenuController::tr("Hermite")}) {
-                    const auto entry =
-                        std::find_if(items.cbegin(), items.cend(),
-                                     [&](const auto *item) { return item->text() == label; });
-                    QVERIFY(entry != items.cend());
-                    QVERIFY((*entry)->isEnabled());
-                    QVERIFY(!(*entry)->isChecked());
-                }
-            }
-            const auto target = menu->actionGeometry(action).center();
-            if (paste) {
-                const auto frame = frames.size();
-                QTest::mouseMove(menu->windowHandle(), target);
-                QTRY_COMPARE(menu->activeAction(), action);
-                QTRY_VERIFY(frames.size() > frame);
-                QCOMPARE(clip->notes().count(), 1);
-                QCOMPARE(runtime.documentVersion(), before);
-                QVERIFY(!historyManager->canUndo());
-            }
-            if (commit)
-                QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, target);
-            else
-                QTest::keyClick(menu, Qt::Key_Escape);
-        });
-        const auto global = canvas->mapToGlobal(position);
-        QTest::mouseMove(editor.windowHandle(), editor.mapFromGlobal(global));
-        QContextMenuEvent event(QContextMenuEvent::Mouse, position, global);
-        respond.start(0);
-        QApplication::sendEvent(canvas, &event);
-        QVERIFY(entered);
+        }
+        if (paste) {
+            const auto frame = frames.size();
+            QTest::mouseMove(action->window(), TestSupport::quickCenter(action));
+            QTRY_VERIFY(action->property("highlighted").toBool());
+            QTRY_VERIFY(frames.size() > frame);
+            QCOMPARE(clip->notes().count(), 1);
+            QCOMPARE(runtime.documentVersion(), before);
+            QVERIFY(!historyManager->canUndo());
+        }
+        if (commit)
+            TestSupport::clickEditorContextAction(action);
+        else
+            TestSupport::dismissEditorContextMenu();
+        QTRY_VERIFY(!TestSupport::editorContextMenu());
     };
     runMenu(point(720, 60), PianoRollContextMenuController::tr("&Copy"), false, true);
     if (QTest::currentTestFailed())
@@ -3200,7 +3419,7 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
         runMenu(point(1920, 64), PianoRollContextMenuController::tr("&Paste"), true, commit);
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(clip->notes().count(), commit ? 2 : 1);
+        QTRY_COMPARE(clip->notes().count(), commit ? 2 : 1);
     }
     Note *pasted = nullptr;
     for (auto *candidate : clip->notes()) {
@@ -3221,9 +3440,14 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     QCOMPARE(editor.focusVisibility(entry->focusTransition()->after),
              HistoryFocusVisibility::Visible);
     QVERIFY(!appStatus->pianoRollVisibleRect.get().isEmpty());
-    editor.hide();
+    surface.hide();
     QVERIFY(appStatus->pianoRollVisibleRect.get().isEmpty());
-    editor.show();
+    QTRY_VERIFY(!editorWindow->isExposed());
+    surface.show();
+    QVERIFY(QTest::qWaitForWindowExposed(editorWindow));
+    surface.raise();
+    surface.requestActivate();
+    QVERIFY(QTest::qWaitForWindowFocused(editorWindow));
     QTRY_VERIFY(!appStatus->pianoRollVisibleRect.get().isEmpty());
     historyManager->undo();
     QCOMPARE(clip->notes().count(), 1);
@@ -3261,12 +3485,12 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     const auto beforeMixedMenu = TestSupport::projectSnapshot(*fixture.context->m_appModel);
     const auto mixedVersion = runtime.documentVersion();
     const auto *linearEntry = historyManager->nextUndoEntry();
-    QTest::keyClick(canvas, Qt::Key_Escape);
+    QTest::keyClick(canvas->window(), Qt::Key_Escape);
     const auto selectStart = point(360, 64);
     const auto selectEnd = point(1200, 59);
-    QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, selectStart);
-    QTest::mouseMove(canvas, selectEnd);
-    QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, selectEnd);
+    TestSupport::trackMousePress(canvas, Qt::LeftButton, Qt::NoModifier, selectStart);
+    TestSupport::trackMouseMove(canvas, selectEnd);
+    TestSupport::trackMouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, selectEnd);
     QCOMPARE(runtime.documentVersion(), mixedVersion);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), beforeMixedMenu);
     runMenu(point(960, 61), PianoRollContextMenuController::tr("Hermite"), false, true, true);
@@ -3295,49 +3519,49 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     QVERIFY(!historyManager->canUndo());
 
     editor.onEditModeChanged(ClipEditorGlobal::DrawNote);
-    const auto beforeFallback = runtime.documentVersion();
+    const auto beforeError = runtime.documentVersion();
     const auto sourceNote = clip->findNoteById(sourceId)->serialize();
     const auto viewport = editor.viewState();
     const auto onePixelTicks = (canvas->endTick() - canvas->startTick()) / canvas->width();
-    QPointer<PianoRollRhiWidget> previousCanvas(canvas);
-    QSignalSpy failures(canvas, &EditorRhiWidget::backendFailed);
-    QTest::ignoreMessage(QtCriticalMsg, "[PianoRollRhi] QRhiWidget reported render failure");
-    canvas->renderFailed();
-    canvas->renderFailed();
+    QSignalSpy failures(canvas, &EditorCanvasItem::backendFailed);
+    const auto reason = QStringLiteral("graphics context unavailable");
+    QTest::ignoreMessage(QtCriticalMsg, "[PianoRollRhi] graphics context unavailable");
+    editorWindow->sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
+    editorWindow->sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
     QCOMPARE(failures.size(), 0);
-    QTRY_VERIFY(previousCanvas.isNull());
-    QCOMPARE(failures.size(), 1);
-    QCOMPARE(failures.first().first().toString(),
-             QStringLiteral("QRhiWidget reported render failure"));
-    auto *legacy = editor.findChild<PianoRollGraphicsView *>();
-    QVERIFY(legacy);
-    QTRY_VERIFY(legacy->isVisible());
+    QTRY_COMPARE(failures.size(), 1);
+    QCOMPARE(failures.first().first().toString(), reason);
+    QCOMPARE(editor.findChild<PianoRollCanvasItem *>(), canvas);
     QTRY_COMPARE(editor.viewState().horizontalScale, viewport.horizontalScale);
     QCOMPARE(editor.viewState().verticalScale, viewport.verticalScale);
     QCOMPARE(editor.viewState().editMode, viewport.editMode);
     QTRY_VERIFY(std::abs(editor.viewState().centerTick - viewport.centerTick) <= onePixelTicks);
     QVERIFY(std::abs(editor.viewState().centerKeyIndex - viewport.centerKeyIndex) <=
             1.0 / (ClipEditorGlobal::noteHeight * viewport.verticalScale));
-    QCOMPARE(runtime.documentVersion(), beforeFallback);
-    editor.activateWindow();
-    QTRY_VERIFY(editor.isActiveWindow());
-    QTRY_VERIFY(editor.focusEditor());
-    const auto legacyPoint = [&](int tick, int key) {
-        return legacy->mapFromScene(QPointF(
-            legacy->tickToSceneX(tick), PianoRollCoord::keyIndexToCenterY(
-                                            key, ClipEditorGlobal::noteHeight * legacy->scaleY())));
-    };
-    const auto press = legacyPoint(1440, 64);
-    const auto release = legacyPoint(1680, 64);
-    QVERIFY(legacy->viewport()->rect().contains(press));
-    QVERIFY(legacy->viewport()->rect().contains(release));
-    QTest::mousePress(legacy->viewport(), Qt::LeftButton, Qt::NoModifier, press);
-    QMouseEvent drag(QEvent::MouseMove, QPointF(release),
-                     QPointF(legacy->viewport()->mapToGlobal(release)), Qt::NoButton,
-                     Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(legacy->viewport(), &drag);
-    QTest::mouseRelease(legacy->viewport(), Qt::LeftButton, Qt::NoModifier, release);
-    QCOMPARE(clip->notes().count(), 2);
+    QCOMPARE(runtime.documentVersion(), beforeError);
+    surface.requestActivate();
+    QVERIFY(QTest::qWaitForWindowFocused(editorWindow));
+    QTRY_VERIFY2(editor.focusEditor(), qPrintable(windowInputState(surface, *canvas)));
+    QVERIFY(editor.hasEditorFocus());
+    const auto press = point(1440, 64);
+    const auto release = point(1680, 64);
+    QVERIFY(canvas->boundingRect().toRect().contains(press));
+    QVERIFY(canvas->boundingRect().toRect().contains(release));
+    for (const bool cancel : {true, false}) {
+        TestSupport::trackMousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
+        QMouseEvent drag(QEvent::MouseMove, canvas->mapToScene(release),
+                         QPointF(canvas->mapToGlobal(release)), Qt::NoButton,
+                         Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(editorWindow, &drag);
+        QVERIFY(editSessionManager->hasActiveTransaction());
+        if (cancel) {
+            QTest::keyClick(editorWindow, Qt::Key_Escape);
+            QVERIFY(!editSessionManager->hasActiveTransaction());
+            QCOMPARE(runtime.documentVersion(), beforeError);
+        }
+        TestSupport::trackMouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
+        QCOMPARE(clip->notes().count(), cancel ? 1 : 2);
+    }
     for (const auto *created : clip->notes()) {
         if (created->id() == sourceId)
             QCOMPARE(created->serialize(), sourceNote);
@@ -3355,7 +3579,7 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
 
 void NativeDesktopTests::rhiInferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     ExistingRhiNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
@@ -3408,7 +3632,7 @@ void NativeDesktopTests::rhiInferenceErrorBadgesExplainOverlapsAndFollowUndo() {
             fixture.pointFor(note->localStart() + note->length(), note->keyIndex() + 0.5);
         const QRectF rect(topLeft, QSizeF(topRight.x() - topLeft.x(),
                                           ClipEditorGlobal::noteHeight * canvas.scaleY()));
-        return PianoRollGraphicsViewHelper::noteErrorBadgeRect(rect).center().toPoint();
+        return PianoRollUtils::noteErrorBadgeRect(rect).center().toPoint();
     };
     const auto errorToolTip = [&]() -> ToolTip * {
         for (auto *tip : canvas.findChildren<ToolTip *>()) {
@@ -3431,8 +3655,12 @@ void NativeDesktopTests::rhiInferenceErrorBadgesExplainOverlapsAndFollowUndo() {
              QStringLiteral("This note overlaps another note and is ignored"));
     fixture.hoverAt(fixture.pointFor(1800, 66));
     QTRY_VERIFY(!errorToolTip());
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, badgeCenter(second));
-    QTRY_VERIFY(errorToolTip());
+    const auto secondBadge = badgeCenter(second);
+    fixture.hoverAt(secondBadge);
+    QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, secondBadge);
+    QVERIFY(errorToolTip());
+    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, secondBadge);
+    QVERIFY(errorToolTip());
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(appStatus->selectedNotes.get(), selected);
     QCOMPARE(runtime.documentVersion(), overlappingVersion);
@@ -3457,12 +3685,13 @@ void NativeDesktopTests::rhiInferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), overlappingProject);
     fixture.hoverAt(fixture.pointFor(1800, 66));
     fixture.hoverAt(badgeCenter(first));
-    QTRY_VERIFY(errorToolTip());
+    QTRY_VERIFY2(errorToolTip(),
+                 qPrintable(windowInputState(*canvas.window(), canvas) + '\n' + recentInput.join('\n')));
 }
 
 void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-        QSKIP("RHI widgets require a native window backend");
+        QSKIP("This interaction requires a native window");
     ExistingRhiNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
@@ -3498,20 +3727,20 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
     const auto press = fixture.pointFor(720, 60);
     const auto release = press + QPoint(0, 100);
     for (const auto &point : {start, end, press, release})
-        QVERIFY(canvas.rect().contains(point));
+        QVERIFY(canvas.boundingRect().toRect().contains(point));
     const auto selectRange = [&] {
-        QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, start);
-        QTest::mouseMove(&canvas, end);
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, end);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas.window(), end);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, end);
         for (const auto &boundary :
              {qMakePair(fixture.pointFor(545, 60), start),
               qMakePair(start, fixture.pointFor(545, 60)),
               qMakePair(fixture.pointFor(895, 60), end), qMakePair(end, fixture.pointFor(895, 60)),
               qMakePair(start, fixture.pointFor(520, 60)),
               qMakePair(end, fixture.pointFor(920, 60))}) {
-            QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, boundary.first);
-            QTest::mouseMove(&canvas, boundary.second);
-            QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, boundary.second);
+            QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, boundary.first);
+            QTest::mouseMove(canvas.window(), boundary.second);
+            QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, boundary.second);
         }
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QCOMPARE(runtime.documentVersion(), before);
@@ -3521,11 +3750,11 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
     if (QTest::currentTestFailed())
         return;
     const auto outside = fixture.pointFor(1600, 60);
-    QVERIFY(canvas.rect().contains(outside));
-    QTest::mouseClick(&canvas, Qt::LeftButton, Qt::NoModifier, outside);
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    QVERIFY(canvas.boundingRect().toRect().contains(outside));
+    QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, outside);
+    QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
     QVERIFY(!editSessionManager->hasActiveTransaction());
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
     QCOMPARE(snapshot(), initial);
     QCOMPARE(runtime.documentVersion(), before);
     const auto originalName = fixture.clip->name();
@@ -3560,9 +3789,9 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
         const auto changed = runtime.documentVersion();
         QVERIFY(changed.revision > before.revision);
         QCOMPARE(snapshot(), initial);
-        QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
         QVERIFY(!editSessionManager->hasActiveTransaction());
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
         QCOMPARE(runtime.documentVersion(), changed);
         QCOMPARE(snapshot(), initial);
         QVERIFY(runtime.history().undo(fixture.command()));
@@ -3581,16 +3810,16 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
         selectRange();
         if (QTest::currentTestFailed())
             return;
-        QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, press);
-        QTest::mouseMove(&canvas, release);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mouseMove(canvas.window(), release);
         QVERIFY(editSessionManager->hasActiveTransaction());
         QCOMPARE(snapshot(), initial);
         QCOMPARE(runtime.documentVersion(), before);
         if (rightButton)
-            QTest::mouseClick(&canvas, Qt::RightButton, Qt::NoModifier, release);
+            QTest::mouseClick(canvas.window(), Qt::RightButton, Qt::NoModifier, release);
         else
-            QTest::keyClick(&canvas, Qt::Key_Escape);
-        QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, release);
+            QTest::keyClick(canvas.window(), Qt::Key_Escape);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, release);
         QVERIFY(!editSessionManager->hasActiveTransaction());
         QCOMPARE(snapshot(), initial);
         QCOMPARE(runtime.documentVersion(), before);
@@ -3602,9 +3831,9 @@ void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
         return;
     const auto factorHandle = QPoint(press.x(), 20);
     const auto factorRelease = factorHandle + QPoint(0, 100);
-    QTest::mousePress(&canvas, Qt::LeftButton, Qt::NoModifier, factorHandle);
-    QTest::mouseMove(&canvas, factorRelease);
-    QTest::mouseRelease(&canvas, Qt::LeftButton, Qt::NoModifier, factorRelease);
+    QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, factorHandle);
+    QTest::mouseMove(canvas.window(), factorRelease);
+    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, factorRelease);
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QTRY_VERIFY_WITH_TIMEOUT(settled(), 15000);
     // Committing pitch also invalidates persisted variance results.

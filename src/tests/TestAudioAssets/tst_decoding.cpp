@@ -162,7 +162,7 @@ namespace {
 
     class SaveDecisionUi final : public IDocumentWorkflowUi {
     public:
-        QWidget *documentWorkflowParentWidget() override {
+        WindowDialogs::Owner documentWorkflowOwner() override {
             return nullptr;
         }
 

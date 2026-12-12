@@ -38,7 +38,7 @@ public:
     FillLyricOption *fillLyric();
     InferenceOption *inference();
     AutomationOption *automation();
-    DeveloperOption *developer();
+    AppOptionsGlobal::DeveloperSettings *developer();
     WindowOption *window();
 
 signals:

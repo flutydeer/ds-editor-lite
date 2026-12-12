@@ -1,12 +1,13 @@
 #include "MacApplicationMenu.h"
 
-#include <QMenuBar>
+#include "UI/Views/MainTitleBar/MainMenuView.h"
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 
 namespace MacApplicationMenu {
-    bool isCurrent(QMenuBar &bar) {
-        return bar.isNativeMenuBar() && NSApp.mainMenu == bar.toNSMenu();
+    bool isCurrent(const MainMenuView &bar) {
+        auto *menu = bar.nativeMenu();
+        return menu && NSApp.mainMenu == menu;
     }
 
     bool triggerCommand(char key) {

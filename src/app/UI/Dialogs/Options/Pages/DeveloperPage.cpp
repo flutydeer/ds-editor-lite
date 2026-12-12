@@ -4,13 +4,8 @@
 #include "Automation/CoreRuntime.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/Inference/InferEngine.h"
-#include "UI/Dialogs/Base/RestartDialog.h"
+#include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "Utils/UiLanguageManager.h"
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/CardView.h>
-#include <lite/GUI/Controls/ComboBox.h>
-#include <lite/GUI/Controls/OptionListCard.h>
-#include <lite/GUI/Controls/SwitchButton.h>
 #include <lite/Support/StringUtils.h>
 #include "Utils/AppDumpDirectory.h"
 #include "Utils/AppAutoRecoverDirectory.h"
@@ -23,12 +18,11 @@
 #include <IcuWrapper/IcuWrapper.h>
 
 #include <QMCore/qmsystem.h>
-#include <QHBoxLayout>
+#include <QCoreApplication>
+#include <QFontMetrics>
 #include <QLocale>
-#include <QSignalBlocker>
 #include <QStandardItemModel>
-#include <QTreeView>
-#include <QVBoxLayout>
+#include <algorithm>
 
 namespace {
     /// Resolves a synthrt DisplayText for the UI using frontend-side ICU
@@ -53,191 +47,91 @@ namespace {
     }
 } // namespace
 
-DeveloperPage::DeveloperPage(QWidget *parent) : IOptionPage(parent) {
-    initializePage();
+DeveloperPage::DeveloperPage(AppOptionsDialog *host)
+    : OptionPageModel(host, AppOptionsGlobal::DeveloperOptions),
+      m_state(new QStandardItemModel(this)) {
+    refreshEngineState();
+    connect(this, &OptionPageModel::labelsChanged, this, &DeveloperPage::refreshEngineState);
 }
 
-void DeveloperPage::modifyOption() {
-    applyOptions();
+OptionValues DeveloperPage::values() const {
+    const auto *settings = appOptions->developer();
+    OptionValues result;
+    for (const auto &option : DeveloperOption::switches)
+        result.insert(option.key, settings->*(option.field));
+    result.insert(Key::AutoRecoveryRetentionDays, settings->autoRecoveryRetentionDays);
+    return result;
 }
 
-bool DeveloperPage::applyOptions() {
+OptionValues DeveloperPage::choices() const {
+    QList<int> periods{7, AppOptionsGlobal::defaultRecoveryRetentionDays, 90};
+    const int current = appOptions->developer()->autoRecoveryRetentionDays;
+    if (current > 0 && !periods.contains(current))
+        periods.append(current);
+    QVariantList entries;
+    for (const int days : periods)
+        entries.append(choice(days == 1 ? tr("1 day") : tr("%1 days").arg(days), days));
+    entries.append(choice(tr("Keep until the size limit"), 0));
+    return {{Key::AutoRecoveryRetentionDays, entries}};
+}
+
+bool DeveloperPage::commit(Setting::Key key, const QVariant &value) {
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime)
-        return false;
+        return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
     const auto snapshot = runtime->settings().getSettings();
     if (!snapshot)
-        return false;
-    const auto previous = snapshot.get().developer;
-    auto settings = previous;
-    settings.enableDiagnostics = m_swEnableDiagnostics->value();
-    settings.showLogWindow = m_swShowLogWindow->value();
-    settings.showTimelineDebugInfo = m_swShowTimelineDebugInfo->value();
-    settings.showClipDebugInfo = m_swShowClipDebugInfo->value();
-    settings.logTouchEvents = m_swLogTouchEvents->value();
-    settings.enablePanelDetach = m_swEnablePanelDetach->value();
-    settings.hideMainMenuInWindow = m_swHideMainMenuInWindow->value();
-    settings.editorRenderBackend =
-        m_cbxEditorRenderBackend->currentData().toInt() ==
-                static_cast<int>(DeveloperOption::EditorRenderBackend::RhiExperimental)
-            ? Automation::EditorRenderBackend::RhiExperimental
-            : Automation::EditorRenderBackend::Legacy;
-    settings.autoRecoveryRetentionDays = m_cbxRecoveryRetention->currentData().toInt();
-    if (runtime->settings().updateDeveloper({}, settings))
-        return true;
-
-    const auto restoreSwitch = [](SwitchButton *control, bool value) {
-        const QSignalBlocker blocker(control);
-        control->setValue(value);
-    };
-    restoreSwitch(m_swEnableDiagnostics, previous.enableDiagnostics);
-    restoreSwitch(m_swShowLogWindow, previous.showLogWindow);
-    restoreSwitch(m_swShowTimelineDebugInfo, previous.showTimelineDebugInfo);
-    restoreSwitch(m_swShowClipDebugInfo, previous.showClipDebugInfo);
-    restoreSwitch(m_swLogTouchEvents, previous.logTouchEvents);
-    restoreSwitch(m_swEnablePanelDetach, previous.enablePanelDetach);
-    restoreSwitch(m_swHideMainMenuInWindow, previous.hideMainMenuInWindow);
-    const auto backend =
-        previous.editorRenderBackend == Automation::EditorRenderBackend::RhiExperimental
-            ? DeveloperOption::EditorRenderBackend::RhiExperimental
-            : DeveloperOption::EditorRenderBackend::Legacy;
-    const QSignalBlocker blocker(m_cbxEditorRenderBackend);
-    m_cbxEditorRenderBackend->setCurrentIndex(
-        m_cbxEditorRenderBackend->findData(static_cast<int>(backend)));
-    return false;
+        return fail(snapshot.getError().message);
+    auto settings = snapshot.get().developer;
+    if (key == Key::AutoRecoveryRetentionDays) {
+        bool valid = false;
+        const int days = value.toInt(&valid);
+        if (!valid)
+            return false;
+        settings.autoRecoveryRetentionDays = days;
+    } else {
+        const auto *toggle = std::ranges::find(DeveloperOption::switches, key,
+                                                &DeveloperOption::Switch::key);
+        if (toggle == std::end(DeveloperOption::switches))
+            return false;
+        settings.*(toggle->field) = value.toBool();
+    }
+    const auto result = runtime->settings().updateDeveloper({}, settings);
+    return result || fail(result.getError().message);
 }
 
-QWidget *DeveloperPage::createContentWidget() {
-    const auto widget = new QWidget();
-    const auto option = appOptions->developer();
+void DeveloperPage::trigger(Setting::Key key) {
+    if (key == Key::Config)
+        QM::reveal(appOptions->configPath());
+    else if (key == Key::Logs)
+        AppLogDirectory::openLogDirectory();
+    else if (key == Key::Dumps)
+        AppDumpDirectory::openDumpDirectory();
+    else if (key == Key::RecoveryFolder)
+        AppAutoRecoverDirectory::openAutoRecoverDirectory();
+}
 
-    m_swEnableDiagnostics = new SwitchButton(option->enableDiagnostics);
-    connect(m_swEnableDiagnostics, &SwitchButton::toggled, this, &DeveloperPage::modifyOption);
+int DeveloperPage::keyColumnWidth() const {
+    const QFontMetrics font(m_host->controlFont());
+    int width = font.horizontalAdvance(tr("Key")) + 16;
+    const auto visit = [&](const auto &visit, QStandardItem *item, int depth) -> void {
+        for (int row = 0; row < item->rowCount(); ++row) {
+            if (auto *child = item->child(row)) {
+                width = std::max(width, depth * 10 + 24 + font.horizontalAdvance(child->text()));
+                visit(visit, child, depth + 1);
+            }
+        }
+    };
+    visit(visit, m_state->invisibleRootItem(), 0);
+    return width;
+}
 
-    m_swShowLogWindow = new SwitchButton(option->showLogWindow);
-    connect(m_swShowLogWindow, &SwitchButton::toggled, this, &DeveloperPage::modifyOption);
-
-    m_swShowTimelineDebugInfo = new SwitchButton(option->showTimelineDebugInfo);
-    connect(m_swShowTimelineDebugInfo, &SwitchButton::toggled, this, &DeveloperPage::modifyOption);
-
-    m_swShowClipDebugInfo = new SwitchButton(option->showClipDebugInfo);
-    connect(m_swShowClipDebugInfo, &SwitchButton::toggled, this, &DeveloperPage::modifyOption);
-
-    m_swLogTouchEvents = new SwitchButton(option->logTouchEvents);
-    connect(m_swLogTouchEvents, &SwitchButton::toggled, this, &DeveloperPage::modifyOption);
-
-    m_swEnablePanelDetach = new SwitchButton(option->enablePanelDetach);
-    connect(m_swEnablePanelDetach, &SwitchButton::toggled, this, &DeveloperPage::modifyOption);
-
-    m_swHideMainMenuInWindow = new SwitchButton(option->hideMainMenuInWindow);
-    m_swHideMainMenuInWindow->setObjectName("developerHideMainMenuInWindow");
-    connect(m_swHideMainMenuInWindow, &SwitchButton::toggled, this, &DeveloperPage::modifyOption);
-
-    m_cbxEditorRenderBackend = new ComboBox;
-    m_cbxEditorRenderBackend->setObjectName("developerEditorRenderBackend");
-    m_cbxEditorRenderBackend->addItem(
-        tr("Legacy (QGraphicsView)"),
-        static_cast<int>(DeveloperOption::EditorRenderBackend::Legacy));
-    m_cbxEditorRenderBackend->addItem(
-        tr("Experimental (QRhiWidget)"),
-        static_cast<int>(DeveloperOption::EditorRenderBackend::RhiExperimental));
-    m_cbxEditorRenderBackend->setCurrentIndex(
-        m_cbxEditorRenderBackend->findData(static_cast<int>(option->editorRenderBackend)));
-    connect(m_cbxEditorRenderBackend, &ComboBox::currentIndexChanged, this, [this] {
-        if (!applyOptions())
-            return;
-        const auto message =
-            tr("The editor rendering backend will change after restarting the app. Do you want to "
-               "restart now?");
-        const auto dialog = new RestartDialog(message, true, this);
-        dialog->show();
-    });
-
-    m_btnOpenConfigFolder = new Button(tr("Open Folder..."), this);
-    connect(m_btnOpenConfigFolder, &Button::clicked, this,
-            [=] { QM::reveal(appOptions->configPath()); });
-
-    m_btnOpenLogFolder = new Button(tr("Open Folder..."), this);
-    connect(m_btnOpenLogFolder, &Button::clicked, this,
-            [] { AppLogDirectory::openLogDirectory(); });
-
-    m_btnOpenDumpFolder = new Button(tr("Open Folder..."), this);
-    connect(m_btnOpenDumpFolder, &Button::clicked, this,
-            [] { AppDumpDirectory::openDumpDirectory(); });
-
-    m_cbxRecoveryRetention = new ComboBox;
-    m_cbxRecoveryRetention->addItem(tr("7 days"), 7);
-    m_cbxRecoveryRetention->addItem(tr("30 days"), 30);
-    m_cbxRecoveryRetention->addItem(tr("90 days"), 90);
-    m_cbxRecoveryRetention->addItem(tr("Keep until the size limit"), 0);
-    {
-        const auto index = m_cbxRecoveryRetention->findData(option->autoRecoveryRetentionDays);
-        m_cbxRecoveryRetention->setCurrentIndex(index >= 0 ? index : 1);
-    }
-    connect(m_cbxRecoveryRetention, &ComboBox::currentIndexChanged, this,
-            &DeveloperPage::modifyOption);
-
-    m_btnOpenRecoveryFolder = new Button(tr("Open Folder..."), this);
-    connect(m_btnOpenRecoveryFolder, &Button::clicked, this,
-            [] { AppAutoRecoverDirectory::openAutoRecoverDirectory(); });
-
-    const auto appDataCard = new OptionListCard(tr("App Data"));
-    appDataCard->addItem(tr("Config File"), m_btnOpenConfigFolder);
-    appDataCard->addItem(tr("Log Folder"), m_btnOpenLogFolder);
-    appDataCard->addItem(tr("Dump Folder"), m_btnOpenDumpFolder);
-
-    const auto recoveryCard = new OptionListCard(tr("Document Recovery"));
-    recoveryCard->addItem(
-        tr("Keep unhandled backups"),
-        tr("Backups of documents that were not closed normally are kept this long. Entries you "
-           "handle in the recovery dialog are deleted immediately."),
-        m_cbxRecoveryRetention);
-    recoveryCard->addItem(tr("Backup Folder"), m_btnOpenRecoveryFolder);
-
-    const auto diagnosticsCard = new OptionListCard(tr("Diagnostics"));
-    diagnosticsCard->addItem(tr("Enable diagnostic output"),
-                             tr("Print event loop performance statistics to debug output"),
-                             m_swEnableDiagnostics);
-    diagnosticsCard->addItem(tr("Show log window"),
-                             tr("Open a standalone window that shows application logs with "
-                                "level, tag and text filters"),
-                             m_swShowLogWindow);
-    diagnosticsCard->addItem(tr("Show timeline debug overlay"),
-                             tr("Display piece boundaries and range overlays on the timeline"),
-                             m_swShowTimelineDebugInfo);
-    diagnosticsCard->addItem(tr("Show clip debug info"),
-                             tr("Display clip ID and detailed time info on track clips"),
-                             m_swShowClipDebugInfo);
-    diagnosticsCard->addItem(
-        tr("Log touch events"),
-        tr("Record every touch event the editor receives, with point states and gesture phase. "
-           "Filter the log window by the EditorTouchController tag"),
-        m_swLogTouchEvents);
-
-    const auto experimentalCard = new OptionListCard(tr("Experimental"));
-    experimentalCard->addItem(
-        tr("Enable panel detach"),
-        tr("Show the detach button on panel title bars to separate panels into standalone windows"),
-        m_swEnablePanelDetach);
-    experimentalCard->addItem(
-        tr("Hide the main menu bar in the window"),
-        tr("Drop the menu bar section from the title bar to preview the macOS chrome, where the "
-           "menu lives in the system menu bar"),
-        m_swHideMainMenuInWindow);
-    experimentalCard->addItem(tr("Editor rendering backend"),
-                              tr("Applies to the track editor and piano roll after restart"),
-                              m_cbxEditorRenderBackend);
-
-    // Inference engine state
-    const auto inferStateCard = new OptionsCard();
-    inferStateCard->setTitle(tr("Inference Engine State"));
-
-    auto treeView = new QTreeView();
-    auto stateModel = new QStandardItemModel(treeView);
-    stateModel->setHorizontalHeaderLabels({tr("Key"), tr("Value")});
+void DeveloperPage::refreshEngineState() {
+    m_state->clear();
+    m_state->setHorizontalHeaderLabels({tr("Key"), tr("Value")});
 
     // Root node
-    auto rootItem = stateModel->invisibleRootItem();
+    auto rootItem = m_state->invisibleRootItem();
 
     if (inferEngine) {
         const auto fillEmpty = [](QString str_) {
@@ -283,8 +177,8 @@ QWidget *DeveloperPage::createContentWidget() {
 
         if (!engineInitialized) {
             auto diagnosticsItem = new QStandardItem(tr("diagnostics"));
-            auto diagnosticsValue = new QStandardItem(
-                tr("Engine is initializing. Runtime details are unavailable."));
+            auto diagnosticsValue =
+                new QStandardItem(tr("Engine is initializing. Runtime details are unavailable."));
             engineRoot->appendRow({diagnosticsItem, diagnosticsValue});
         }
 
@@ -411,35 +305,4 @@ QWidget *DeveloperPage::createContentWidget() {
         auto engineValue = new QStandardItem(tr("InferEngine is not created (null pointer)"));
         engineRoot->appendRow({engineItem, engineValue});
     }
-    treeView->setModel(stateModel);
-    treeView->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    treeView->setSelectionBehavior(QAbstractItemView::SelectRows);
-    treeView->setIndentation(10);
-    treeView->expandAll();
-    treeView->resizeColumnToContents(0);
-
-    const auto inferStateLayout = new QHBoxLayout();
-    inferStateLayout->setContentsMargins(10, 10, 10, 10);
-    inferStateLayout->addWidget(treeView, 1);
-    inferStateCard->card()->setLayout(inferStateLayout);
-    inferStateCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    inferStateCard->setMinimumHeight(500);
-
-    const auto mainLayout = new QVBoxLayout();
-    // No Qt::AlignTop on any item: an alignment would pin the item to its
-    // size hint inside its cell, so the surplus height of the page (its
-    // viewport is usually taller than the cards' content) would be left
-    // unpainted below the last card. Leaving the items unaligned lets the
-    // stretch item (the inference state card) grow into that space, so the
-    // page always ends flush with the last card.
-    mainLayout->addWidget(appDataCard, 0);
-    mainLayout->addWidget(diagnosticsCard, 0);
-    mainLayout->addWidget(recoveryCard, 0);
-    mainLayout->addWidget(experimentalCard, 0);
-    mainLayout->addWidget(inferStateCard, 1);
-    mainLayout->setContentsMargins({});
-
-    widget->setLayout(mainLayout);
-    widget->setContentsMargins({});
-    return widget;
 }

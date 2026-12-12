@@ -1,18 +1,18 @@
 #ifndef TRACKLISTHEADERVIEW_H
 #define TRACKLISTHEADERVIEW_H
 
-#include <QWidget>
+#include <QObject>
 
-class QAbstractButton;
 class QAction;
-class QMenu;
+class QQuickItem;
 
-class TrackListHeaderView final : public QWidget {
+class TrackListHeaderView final : public QObject {
     Q_OBJECT
 
 public:
-    explicit TrackListHeaderView(QWidget *parent = nullptr);
-
+    explicit TrackListHeaderView(QObject *parent = nullptr);
+    ~TrackListHeaderView() override;
+    [[nodiscard]] QQuickItem *rootObject() const { return m_root; }
     [[nodiscard]] bool tempoLaneVisible() const;
     [[nodiscard]] bool timeSignatureLaneVisible() const;
     [[nodiscard]] bool timeLaneVisible() const;
@@ -23,16 +23,13 @@ signals:
     void timeLaneToggled(bool visible);
 
 private:
-    void changeEvent(QEvent *event) override;
-    void paintEvent(QPaintEvent *event) override;
-
-    QAbstractButton *m_btnNewTrack = nullptr;
-    QAbstractButton *m_btnLaneOptions = nullptr;
-    QMenu *m_laneMenu = nullptr;
-    QAction *m_actionTempoLane = nullptr;
-    QAction *m_actionTimeSignatureLane = nullptr;
-    QAction *m_actionTimeLane = nullptr;
+    void updateLabels();
+    QAction *m_add;
+    QAction *m_options;
+    QAction *m_time;
+    QAction *m_tempo;
+    QAction *m_signature;
+    QQuickItem *m_root = nullptr;
 };
-
 
 #endif // TRACKLISTHEADERVIEW_H

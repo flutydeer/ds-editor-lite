@@ -5,10 +5,11 @@
 #include <QHash>
 #include <QList>
 #include <QObject>
-#include <QPointer>
 #include <QString>
 
 #include <lite/Core/Singleton.h>
+#include <lite/ThemeToken.h>
+#include <array>
 
 class IAnimatable;
 
@@ -34,19 +35,24 @@ public:
     // --- Query ---
     QString currentThemeId() const;
     ThemeColorType colorType() const;
+    // Compatibility stylesheet for format dialogs.
     QString styleSheet() const;
     QString lyricStyleSheet() const;
     [[nodiscard]] QColor semanticColor(const QString &token) const;
+    [[nodiscard]] QColor semanticColor(ThemeToken token) const {
+        return m_colors.at(static_cast<std::size_t>(token));
+    }
+    [[nodiscard]] QColor semanticColor(ThemeToken token, const QColor &fallback) const {
+        const auto color = semanticColor(token);
+        return color.isValid() ? color : fallback;
+    }
+    void applyColor(QColor &target, ThemeToken token) const {
+        target = semanticColor(token, target);
+    }
 
-    // --- Style roots (windows that receive the full QSS) ---
-    void addStyleRoot(QWidget *root);
-    void removeStyleRoot(QWidget *root);
-
-    // --- Frame effects (existing) ---
+    // --- Animation ---
     void addAnimationObserver(IAnimatable *object);
     void removeAnimationObserver(IAnimatable *object);
-    void addWindow(QWidget *window);
-    void removeWindow(QWidget *window);
 
 signals:
     void themeChanged(const QString &themeId);
@@ -70,7 +76,6 @@ private:
     void applyAnimationSettings(IAnimatable *object) const;
     static QString normalizedThemePreferenceId(const QString &themePreferenceId);
     static QString systemThemeId();
-    bool eventFilter(QObject *watched, QEvent *event) override;
     bool applyThemeInternal(const QString &themeId, ColorSchemePolicy colorSchemePolicy);
 
     // --- Theme state ---
@@ -81,6 +86,7 @@ private:
     QString m_styleSheet;
     QString m_lyricStyleSheet;
     QHash<QString, QColor> m_semanticColors;
+    std::array<QColor, static_cast<std::size_t>(ThemeToken::Count)> m_colors;
 
     // --- Animation ---
     QList<IAnimatable *> m_subscribers;
@@ -89,12 +95,6 @@ private:
 
     // --- Palette (loaded from the theme; the app pulls it) ---
     QList<QColor> m_paletteColors;
-
-    // --- Frame windows ---
-    QList<QPointer<QWidget>> m_windows;
-
-    // --- Style roots ---
-    QList<QPointer<QWidget>> m_styleRoots;
 };
 
 #endif // THEMEMANAGER_H
