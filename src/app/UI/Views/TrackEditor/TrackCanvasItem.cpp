@@ -1368,6 +1368,7 @@ std::optional<TrackCanvasItem::ClipSnapshot>
             QStringLiteral("%1%2 ")
                 .arg(singerName.isEmpty() ? tr("(No singer)") : singerName,
                      speakerName.isEmpty() ? QString() : QStringLiteral(" / ") + speakerName);
+        result.notes.reserve(singing->notes().count());
         for (const auto *note : singing->notes()) {
             result.notes.append({note->id(), note->localStart(), note->length(), note->keyIndex()});
         }

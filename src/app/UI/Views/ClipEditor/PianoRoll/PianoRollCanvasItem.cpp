@@ -1635,23 +1635,15 @@ public:
         if (interaction == Interaction::Draw) {
             preview.append({-1, drawStart, drawEnd - drawStart, drawKey});
         } else if (interaction == Interaction::Move) {
-            if (copyDrag) {
-                // The sources stay where they are, so the thumbnails get the
-                // duplicates as transient notes under their own negative ids.
-                auto ghostId = -2;
-                for (const auto id : appStatus->selectedNotes.get()) {
-                    if (const auto *note = clip->findNoteById(id)) {
-                        preview.append({ghostId--, note->localStart() + interactionDeltaTick,
-                                        note->length(), note->keyIndex() + interactionDeltaKey});
-                    }
-                }
-            } else {
-                for (const auto id : appStatus->selectedNotes.get()) {
-                    if (const auto *note = clip->findNoteById(id)) {
-                        preview.append({id, note->localStart() + interactionDeltaTick,
-                                        note->length(), note->keyIndex() + interactionDeltaKey});
-                    }
-                }
+            // Copies have temporary ids so their sources remain in the track preview.
+            auto ghostId = -2;
+            const auto selection = appStatus->selectedNotes.get();
+            preview.reserve(selection.size());
+            for (const auto id : selection) {
+                if (const auto *note = clip->findNoteById(id))
+                    preview.append({copyDrag ? ghostId-- : id,
+                                    note->localStart() + interactionDeltaTick, note->length(),
+                                    note->keyIndex() + interactionDeltaKey});
             }
         } else if (interaction == Interaction::ResizeLeft ||
                    interaction == Interaction::ResizeRight) {
@@ -2155,6 +2147,7 @@ public:
         windowPixelOrigin = coordinates.windowPixelOrigin;
         frame.physicalCameraOffset = coordinates.sceneGraphCamera;
         glyphAtlas.beginFrame();
+        strokes.beginFrame(q->physicalViewportSize(), rasterCamera, dpr);
 
         if (clip && q->width() > 0 && q->height() > 0) {
             const auto localStart = viewport.startTick();
@@ -2195,6 +2188,7 @@ public:
         frame.solidVertices = std::move(vertices);
         frame.roundedRects = std::move(roundedRects);
         frame.drawList = std::move(drawList);
+        strokes.endFrame();
         glyphAtlas.populateTextureBatches(frame.textureBatches);
     }
 
@@ -2353,9 +2347,8 @@ private:
         auto noteStart = note->localStart();
         auto noteLength = note->length();
         auto noteKey = note->keyIndex();
-        const auto selected = appStatus->selectedNotes.get().contains(note->id());
         // A copy gesture leaves the notes where they are: only the ghosts follow.
-        if (selected && interaction == Interaction::Move && !copyDrag) {
+        if (interaction == Interaction::Move && !copyDrag && selectedNoteIds.contains(note->id())) {
             noteStart += interactionDeltaTick;
             noteKey += interactionDeltaKey;
         } else if (note->id() == interactionNoteId && interaction == Interaction::ResizeLeft) {
@@ -2403,11 +2396,15 @@ private:
         const auto pronunciationColor = q->pronunciationTextColor();
         const auto editedColor = palette.phonemeEdited(trackColorIndex);
         const auto editingPitch = EditorViewGlobal::isPitchEditMode(editMode);
-        const auto selectedNotes = appStatus->selectedNotes.get();
+        // Notes are ordered by start time. Include both ends of a move or shared resize.
+        const auto earliestEnd = localStart - std::max(0, interactionDeltaTick);
+        const auto latestStart = localEnd - std::min(0, interactionDeltaTick);
         for (const auto *note : clip->notes()) {
-            if (erasedNoteIds.contains(note->id()))
+            if (note->localStart() > latestStart)
+                break;
+            if (note->localStart() + note->length() < earliestEnd ||
+                erasedNoteIds.contains(note->id()))
                 continue;
-            const auto selected = selectedNotes.contains(note->id());
             double draggedStart = 0.0;
             double draggedEnd = 0.0;
             const auto rect = noteDrawSceneRect(note, &draggedStart, &draggedEnd);
@@ -2417,6 +2414,7 @@ private:
                 continue;
             if (errors.contains(note->id()))
                 errorBadges.append(PianoRollUtils::noteErrorBadgeRect(rect).topLeft());
+            const bool selected = selectedNoteIds.contains(note->id());
             const auto &colors = selected ? selectedStyle : note->overlapped() ? overlap
                                                                : editingPitch ? editing : normal;
             renderer.appendShape(rect, colors);
@@ -2612,11 +2610,9 @@ private:
 
     void appendCurveMask(const QVector<QPointF> &points, const QColor &color, const QPen &pen,
                          const QVector<quint8> &coverage = {}) {
-        auto tiles = EditorStrokeRasterizer::render(points, q->physicalViewportSize(), rasterCamera,
-                                                   dpr, pen, coverage);
-        for (auto &tile : tiles) {
-            const auto span = glyphAtlas.appendFrameMask(std::move(tile.mask),
-                                                         rasterCamera + tile.viewportOrigin, color);
+        for (const auto &tile : strokes.render(points, pen, coverage)) {
+            const auto span =
+                glyphAtlas.appendFrameMask(tile.mask, rasterCamera + tile.viewportOrigin, color);
             drawList.appendTexture(span, vertices.size());
         }
     }
@@ -2985,6 +2981,7 @@ public:
     int trackColorIndex = 0;
     PianoRollEditMode editMode = Select;
     EditorSelectionUtils::OrderedSelectionModel noteSelection;
+    QSet<int> selectedNoteIds;
     Interaction interaction = Interaction::None;
     int interactionNoteId = -1;
     int interactionStart = 0;
@@ -3063,6 +3060,7 @@ public:
     QVector<Vertex> vertices;
     TimelineLineEmitter timelineEmitter;
     EditorGlyphAtlas glyphAtlas;
+    EditorStrokeRasterizer strokes;
     std::array<QImage, 2> anchorMasks;
     qreal anchorMaskDpr = 0;
     QVector<EditorRoundedRectVertex> roundedRects;
@@ -3127,13 +3125,17 @@ PianoRollCanvasItem::PianoRollCanvasItem(QQuickItem *parent)
 
     ObjectContext::connect(appStatus, &AppStatus::pianoRollQuantizeChanged, this,
                            [this] { d->scheduleSnapshot(); });
+    const auto updateSelection = [this](const QList<int> &selection) {
+        d->noteSelection.synchronize(selection);
+        d->selectedNoteIds = QSet<int>(selection.cbegin(), selection.cend());
+    };
+    updateSelection(appStatus->selectedNotes.get());
     ObjectContext::connect(appStatus, &AppStatus::noteSelectionChanged, this,
-                           [this](const QList<int> &selection) {
-                               d->noteSelection.synchronize(selection);
+                           [this, updateSelection](const QList<int> &selection) {
+                               updateSelection(selection);
                                emit accessibleContentChanged();
                                d->scheduleSnapshot();
                            });
-    d->noteSelection.synchronize(appStatus->selectedNotes.get());
     ObjectContext::connect(appModel, &AppModel::timelineChanged, this, [this] {
         emit accessibleContentChanged();
         if (d->pitchTransformEnabled()) {
@@ -3329,8 +3331,7 @@ EditorTouchTarget::ContentHit
     // from dragging whatever note it happened to land on.
     if (d->editMode != Select)
         return ContentHit::Selected;
-    return appStatus->selectedNotes.get().contains(note->id()) ? ContentHit::Selected
-                                                               : ContentHit::Unselected;
+    return d->selectedNoteIds.contains(note->id()) ? ContentHit::Selected : ContentHit::Unselected;
 }
 
 EditorTouchTarget::BlankDragAction PianoRollCanvasItem::touchBlankDragAction() const {

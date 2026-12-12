@@ -46,10 +46,40 @@ namespace {
     }
 }
 
+void EditorStrokeRasterizer::beginFrame(QSize viewportSize, QPointF camera, qreal dpr) {
+    if (m_viewport != viewportSize || m_camera.x() != camera.x() || m_camera.y() != camera.y() ||
+        m_dpr != dpr) {
+        m_strokes.clear();
+        m_viewport = viewportSize;
+        m_camera = camera;
+        m_dpr = dpr;
+    }
+    m_used = 0;
+}
+
+const QVector<EditorStrokeRasterizer::Tile> &
+    EditorStrokeRasterizer::render(const QVector<QPointF> &points, const QPen &pen,
+                                  const QVector<quint8> &columnCoverage) {
+    // A note drag can rebuild the scene without moving a single pitch sample. Reuse
+    // the white masks in draw order so their texture generations stay unchanged.
+    if (m_used == m_strokes.size())
+        m_strokes.emplaceBack();
+    auto &stroke = m_strokes[m_used++];
+    if (stroke.points != points || stroke.pen != pen || stroke.coverage != columnCoverage) {
+        stroke = {points, pen, columnCoverage,
+                  rasterize(points, m_viewport, m_camera, m_dpr, pen, columnCoverage)};
+    }
+    return stroke.tiles;
+}
+
+void EditorStrokeRasterizer::endFrame() {
+    m_strokes.resize(m_used);
+}
+
 QVector<EditorStrokeRasterizer::Tile>
-    EditorStrokeRasterizer::render(const QVector<QPointF> &points, const QSize &viewportSize,
-                                   const QPointF &camera, qreal dpr, QPen pen,
-                                   const QVector<quint8> &columnCoverage) {
+    EditorStrokeRasterizer::rasterize(const QVector<QPointF> &points, const QSize &viewportSize,
+                                     const QPointF &camera, qreal dpr, QPen pen,
+                                     const QVector<quint8> &columnCoverage) {
     if (points.size() < 2 || viewportSize.isEmpty() || dpr <= 0 || pen.widthF() <= 0 ||
         pen.style() == Qt::NoPen ||
         (!columnCoverage.isEmpty() && columnCoverage.size() != viewportSize.width()))

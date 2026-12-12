@@ -96,6 +96,8 @@ void TrackClipRenderer::appendNotes(const TrackClipSnapshot &clip, const QRectF 
             continue;
         const auto left = std::max(preview.left(), physicalX(start));
         const auto right = std::min(preview.right(), physicalX(end));
+        if (right < -1.0 || left > physicalSize.width() + 1.0)
+            continue;
         const auto top = contentTop + (high - note.keyIndex) * noteHeight;
         EditorRhiGeometry::appendAntialiasedRect(
             frame.solidVertices, QRectF(left, top, right - left, noteHeight), noteColor,
