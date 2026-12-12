@@ -225,8 +225,8 @@ Rectangle {
             activeFocusOnTab: true
             boundsBehavior: Flickable.StopAtBounds
             animate: false
-            // Rows have a fixed height even while the filtered window is hidden.
-            contentHeight: rows * viewer.rowExtent
+            // TableView reads the content height during layout, before it publishes its new rows.
+            contentHeight: viewer.messages.count * viewer.rowExtent
             columnWidthProvider: function(column) {
                 const explicit = explicitColumnWidth(column)
                 if (explicit >= 0)
@@ -238,7 +238,7 @@ Rectangle {
             }
             rowHeightProvider: (row) => viewer.rowExtent
             onWidthChanged: Qt.callLater(forceLayout)
-            onContentHeightChanged: viewer.updateScrollPosition()
+            onRowsChanged: viewer.updateScrollPosition()
             onHeightChanged: viewer.updateScrollPosition()
             onLayoutChanged: {
                 if (scroll.travel === 0)

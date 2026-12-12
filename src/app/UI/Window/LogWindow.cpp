@@ -124,12 +124,14 @@ void LogWindowModel::appendMessage(const Log::LogMessage &message) {
         m_knownTags.insert(message.tag);
         emit knownTagsChanged();
     }
+    emit messagesChanged();
 }
 
 void LogWindowModel::clear() {
     beginResetModel();
     m_messages.clear();
     endResetModel();
+    emit messagesChanged();
 }
 
 const Log::LogMessage &LogWindowModel::messageAt(const int row) const {
@@ -142,22 +144,31 @@ QStringList LogWindowModel::knownTags() const {
     return tags;
 }
 
-LogFilterProxyModel::LogFilterProxyModel(QObject *parent) : QSortFilterProxyModel(parent) {
+LogFilterProxyModel::LogFilterProxyModel(LogWindowModel *source, QObject *parent)
+    : QSortFilterProxyModel(parent) {
+    setSourceModel(source);
+    connect(source, &LogWindowModel::messagesChanged, this, &LogFilterProxyModel::countChanged);
+}
+
+void LogFilterProxyModel::updateFilter() {
+    // A filter can remove several ranges. Resize the viewport only after the last one.
+    invalidateRowsFilter();
+    emit countChanged();
 }
 
 void LogFilterProxyModel::setMinimumLevel(const Log::LogLevel level) {
     m_minimumLevel = level;
-    invalidateRowsFilter();
+    updateFilter();
 }
 
 void LogFilterProxyModel::setTagFilter(const QString &tag) {
     m_tagFilter = tag;
-    invalidateRowsFilter();
+    updateFilter();
 }
 
 void LogFilterProxyModel::setSearchText(const QString &text) {
     m_searchText = text;
-    invalidateRowsFilter();
+    updateFilter();
 }
 
 bool LogFilterProxyModel::filterAcceptsRow(const int sourceRow,
@@ -177,7 +188,7 @@ bool LogFilterProxyModel::filterAcceptsRow(const int sourceRow,
 }
 
 LogWindow::LogWindow(QWindow *owner)
-    : m_model(new LogWindowModel(this)), m_proxyModel(new LogFilterProxyModel(this)),
+    : m_model(new LogWindowModel(this)), m_proxyModel(new LogFilterProxyModel(m_model, this)),
       m_selection(new QItemSelectionModel(m_proxyModel, this)) {
     ObjectContext::bind(this);
     setFlags(Qt::Window);
@@ -185,7 +196,10 @@ LogWindow::LogWindow(QWindow *owner)
         setIcon(owner->icon());
         setTransientParent(owner);
     }
-    m_proxyModel->setSourceModel(m_model);
+    for (const auto &message : LogBus::instance()->recentMessages())
+        m_model->appendMessage(message);
+    connect(LogBus::instance(), &LogBus::messageLogged, m_model, &LogWindowModel::appendMessage,
+            Qt::QueuedConnection);
     QFont logFont;
     logFont.setFamilies({QStringLiteral("Cascadia Code"), QStringLiteral("Microsoft YaHei UI")});
     QStyleOption layout;
@@ -223,11 +237,6 @@ LogWindow::LogWindow(QWindow *owner)
     resize(1280, 640);
     updateTheme();
     retranslateUi();
-
-    for (const auto &message : LogBus::instance()->recentMessages())
-        m_model->appendMessage(message);
-    connect(LogBus::instance(), &LogBus::messageLogged, m_model, &LogWindowModel::appendMessage,
-            Qt::QueuedConnection);
 }
 
 bool LogWindow::event(QEvent *event) {

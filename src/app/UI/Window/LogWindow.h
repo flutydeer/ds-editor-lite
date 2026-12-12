@@ -37,6 +37,7 @@ public slots:
 
 signals:
     void knownTagsChanged();
+    void messagesChanged();
 
 private:
     static constexpr int maxRows = 10000;
@@ -48,9 +49,14 @@ private:
 /// Proxy applying level / tag / text filters on top of LogWindowModel
 class LogFilterProxyModel final : public QSortFilterProxyModel {
     Q_OBJECT
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
-    explicit LogFilterProxyModel(QObject *parent = nullptr);
+    explicit LogFilterProxyModel(LogWindowModel *source, QObject *parent);
+    [[nodiscard]] int count() const { return rowCount(); }
+
+signals:
+    void countChanged();
 
 public slots:
     void setMinimumLevel(Log::LogLevel level);
@@ -62,6 +68,8 @@ protected:
                                         const QModelIndex &sourceParent) const override;
 
 private:
+    void updateFilter();
+
     Log::LogLevel m_minimumLevel = Log::Debug;
     QString m_tagFilter;
     QString m_searchText;
