@@ -1,6 +1,7 @@
 #pragma once
 #include "QuickItems.h"
 
+#include <QAbstractEventDispatcher>
 #include <QAccessible>
 #include <QApplication>
 #include <QEvent>
@@ -10,6 +11,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
+#include <QThread>
 #include <QTimer>
 #include <QWindow>
 #include <functional>
@@ -44,7 +46,14 @@ namespace TestSupport {
                         dialog->close();
                         if (!QTest::currentTestFailed())
                             QFAIL(qPrintable(QStringLiteral("Modal dialog stayed open: %1").arg(title)));
+                        return;
                     }
+#ifdef Q_OS_MACOS
+                    // QTest processes events after a click and can consume the native wakeup
+                    // for the suspended Cocoa modal loop. Let it recheck its exit flag.
+                    if (QThread::currentThread()->loopLevel() > 0)
+                        QAbstractEventDispatcher::instance()->interrupt();
+#endif
                 });
             }
             return false;
